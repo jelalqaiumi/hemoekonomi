@@ -34,6 +34,7 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - [Var dina uppgifter sparas](#var-dina-uppgifter-sparas)
 - [Miljövariabler](#miljövariabler)
 - [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet)
+- [Sökmotorer och Google](#sökmotorer-och-google)
 - [Bra att veta](#bra-att-veta)
 - [Inte byggt](#inte-byggt)
 - [Projektets filer](#projektets-filer)
@@ -280,7 +281,8 @@ Raden visar en text om när räkningen förfaller:
 - `Förfaller om <N> dagar`
 
 Räkningar som har förfallit och räkningar inom påminnelsetiden markeras med
-färg.
+färg. Det är hela påminnelsen: appen skickar inget mejl och ingen notis om en
+räkning.
 
 Varje rad har knappen **Betald**:
 
@@ -443,11 +445,31 @@ Ingen av dem behöver sättas för att köra appen lokalt. Appen läser ingen
 | `PORT` | Porten servern lyssnar på. Förval `3000`. Render sätter den själv. |
 | `DATABASE_URL` | Anslutningssträngen till PostgreSQL (Neon). Satt: appen sparar där. Inte satt: appen sparar lokalt. |
 | `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. |
-| `APP_URL` | Adressen appen nås på, till exempel `https://din-doman.se`. Används i länken för nytt lösenord och **krävs i drift**. |
+| `APP_URL` | Appens publika adress: `https://`, domänen och inget mer. I drift `https://hemochekonomi.se`, utan snedstreck på slutet och utan sökväg. Den styr länken för nytt lösenord och alla absoluta adresser som sökmotorer och delningskort läser: canonical-länken, Open Graph och `twitter:card`, den strukturerade datan (JSON-LD), raden `Sitemap:` i `/robots.txt` och adresserna i `/sitemap.xml`. **Krävs i drift**, se nedan. |
 | `RESEND_API_KEY` | Satt: länken för nytt lösenord mejlas via Resend. Inte satt: lokalt skrivs länken i terminalen, och i drift går Glömt lösenord inte att använda. |
 | `RESEND_FROM` | Avsändaren för mejlet, till exempel `Hem och Ekonomi <noreply@din-doman.se>`. Krävs tillsammans med `RESEND_API_KEY`. |
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | `1` när appen kör bakom en proxy som sätter `X-Forwarded-For`, som på Render. Ska inte vara satt lokalt. |
+
+### När `APP_URL` saknas eller är fel
+
+- **I drift** (`NODE_ENV=production`) startar servern inte utan ett giltigt
+  `APP_URL`. Den skriver den här raden på stderr och avslutas med exitkod 1:
+
+  ```
+  APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.
+  ```
+
+  Giltigt betyder här: börjar med `https://`, har inget efter domänen (ingen
+  sökväg som `/app`, ingen frågesträng) och inget användarnamn eller lösenord.
+  Ett enda snedstreck direkt efter domänen godtas och tas bort, så
+  `https://hemochekonomi.se/` fungerar också, men `https://hemochekonomi.se//`
+  gör det inte. Domänen skrivs om till gemener.
+- **Lokalt, utan `APP_URL`,** startar servern som vanligt. Basadressen byggs då
+  ur adressen du öppnar sidan med, till exempel `http://127.0.0.1:3000` eller
+  `http://127.0.0.1:3100` om du har satt `PORT`.
+- **Lokalt, med ett `APP_URL` som inte går att tolka,** startar servern inte
+  heller, med samma rad som ovan. Lokalt godtas `http://` i `APP_URL`.
 
 ---
 
@@ -474,11 +496,20 @@ Tabellerna skapas automatiskt första gången appen startar.
 2. Välj **New → Blueprint** och peka på ditt repo. Render läser `render.yaml` i
    projektroten och skapar en gratis webbtjänst som kör `npm ci` och `npm start`.
 3. Render frågar efter de hemliga värdena. Fyll i `DATABASE_URL` från Neon och
-   `APP_URL` med adressen tjänsten får, till exempel
-   `https://hemochekonomi.onrender.com` (byt till din egen domän i steg 4).
+   `APP_URL=https://hemochekonomi.se`. Är domänen inte kopplad än kan du
+   tillfälligt sätta adressen tjänsten får, till exempel
+   `https://hemochekonomi.onrender.com`, och byta i steg 4. Så länge pekar
+   canonical och sitemap på den tillfälliga adressen, så lämna inte in någon
+   sitemap till Google förrän `APP_URL` är `https://hemochekonomi.se`.
    `NODE_ENV=production` och `TRUST_PROXY=1` är redan satta av `render.yaml`.
 4. När driftsättningen är klar svarar `https://<din-tjänst>.onrender.com/healthz`
-   med `ok`.
+   med `ok`. Render använder samma adress som hälsokontroll (`healthCheckPath`
+   i `render.yaml`).
+
+Saknas `APP_URL` eller är den fel startar servern inte, och då svarar
+`/healthz` aldrig. Driftsättningen misslyckas, och i Renders logg står raden
+`APP_URL saknas eller är ingen giltig adress. …`, se
+[När `APP_URL` saknas eller är fel](#när-app_url-saknas-eller-är-fel).
 
 Gratistjänsten somnar efter en stund utan besökare och vaknar vid nästa
 besök, vilket kan ta en halv minut. Dina uppgifter påverkas inte, eftersom de
@@ -496,10 +527,127 @@ Utan de två fungerar allt utom Glömt lösenord.
 
 ### 4. Egen domän
 
-1. Välj **Settings → Custom Domains** i Render och lägg till din domän.
+1. Välj **Settings → Custom Domains** i Render och lägg till `hemochekonomi.se`
+   och `www.hemochekonomi.se`.
 2. Lägg in de DNS-poster Render visar hos din domänregistrar. Render ordnar
    HTTPS-certifikatet själv.
-3. Ändra `APP_URL` till `https://din-doman.se`.
+3. Sätt `APP_URL` till `https://hemochekonomi.se` och se till att tjänsten
+   startas om. Starta en ny driftsättning för hand (**Manual Deploy**) om den
+   inte startar om av sig själv.
+
+**Adressen utan www är den riktiga.** Sidornas canonical-länk och sitemap
+pekar alltid på `https://hemochekonomi.se`. Ställ in att
+`www.hemochekonomi.se` omdirigerar dit, i Renders inställningar för den egna
+domänen eller hos din DNS-leverantör. Projektet kan inte styra det, och den här
+README:n påstår inte att Render gör det av sig själv. Kontrollera själv efter
+driftsättningen.
+
+PowerShell:
+
+```
+curl.exe -I https://www.hemochekonomi.se/
+```
+
+Bash:
+
+```
+curl -I https://www.hemochekonomi.se/
+```
+
+Svaret ska ha statuskoden `301` eller `308` och raden
+`location: https://hemochekonomi.se/` (curl kan skriva `Location` med versal).
+Får du `200` i stället visas sidan på båda adresserna. Canonical-länken pekar då
+fortfarande ut adressen utan www för Google, men ställ ändå in omdirigeringen.
+Även `https://<din-tjänst>.onrender.com` kan fortsätta att svara. Där pekar
+canonical-länken på samma sätt ut `https://hemochekonomi.se`.
+
+---
+
+## Sökmotorer och Google
+
+### Vad som får indexeras
+
+| Adress | Indexeras | Hur |
+|---|---|---|
+| `/`, landningssidan | ja | canonical-länk till `<APP_URL>/`, står i `/sitemap.xml` |
+| `/integritet` | ja | canonical-länk till `<APP_URL>/integritet`, står i `/sitemap.xml` |
+| `/app`, också `/app?registrera` och `/app?aterstall=…` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
+| `/api` och allt under `/api/` | nej | `Disallow: /api` i `/robots.txt` |
+| `/healthz` | nej | `Disallow: /healthz` i `/robots.txt` |
+
+`/app` är avsiktligt **inte** spärrad i `robots.txt`. En spärrad sida hämtas
+inte, och då ser Google aldrig `noindex`.
+
+Landningssidan heter `Gratis budgetapp för hushållet | Hem och Ekonomi` i
+sökresultaten. `/` och `/integritet` har också delningskort (Open Graph och
+`twitter:card`), med `bilder/hero.png` som bild. Landningssidan har dessutom
+strukturerad data (JSON-LD) som beskriver appen och de vanliga frågorna.
+
+Med `APP_URL=https://hemochekonomi.se` blir `/robots.txt` enligt koden i
+`src/server/seo.js`:
+
+```
+User-agent: *
+Disallow: /api
+Disallow: /healthz
+
+Sitemap: https://hemochekonomi.se/sitemap.xml
+```
+
+`/sitemap.xml` räknar upp `https://hemochekonomi.se/` och
+`https://hemochekonomi.se/integritet`. Båda filerna kan sparas i en cache i en
+timme (`Cache-Control: public, max-age=3600`).
+
+Lokalt kan du läsa samma filer på `http://127.0.0.1:3000/robots.txt` och
+`http://127.0.0.1:3000/sitemap.xml`. Där är adresserna den lokala adressen.
+
+### Kontrollera efter driftsättningen
+
+PowerShell (`curl.exe`, inte `curl`, som i Windows PowerShell är ett annat
+kommando):
+
+```
+curl.exe https://hemochekonomi.se/robots.txt
+curl.exe https://hemochekonomi.se/sitemap.xml
+curl.exe -I https://hemochekonomi.se/app
+```
+
+Bash: samma rader med `curl` i stället för `curl.exe`.
+
+De två första ska visa adresser som börjar med `https://hemochekonomi.se`. Den
+tredje ska ha raden `x-robots-tag: noindex`, eller `X-Robots-Tag: noindex`
+beroende på curl och HTTP-version. Står en annan adress i filerna har
+`APP_URL` fel värde.
+
+### Google Search Console
+
+1. Gå till [search.google.com/search-console](https://search.google.com/search-console)
+   och logga in med ett Google-konto.
+2. Lägg till en egendom av typen **Domän** och skriv `hemochekonomi.se`.
+   Domänegendomen täcker både adressen med och utan www och både `http` och
+   `https`.
+3. Google visar en TXT-post. Lägg in den i DNS hos din domänregistrar och klicka
+   **Verifiera**. Det kan ta en stund innan DNS-posten syns, så försök igen
+   senare om verifieringen misslyckas.
+4. Öppna **Webbplatskartor** (Sitemaps), lämna in
+   `https://hemochekonomi.se/sitemap.xml` och skicka.
+5. Om du vill att det ska gå fortare: skriv `https://hemochekonomi.se/` i fältet
+   för URL-inspektion överst och välj **Begär indexering**.
+
+Strukturerad data kan du pröva i Googles test för utökade resultat,
+[search.google.com/test/rich-results](https://search.google.com/test/rich-results),
+med adressen `https://hemochekonomi.se/`.
+
+**Vad du kan och inte kan räkna med:**
+
+- Ingen inställning i appen eller i Search Console kan garantera en placering i
+  Google. Inlämnad sitemap betyder bara att Google vet att sidorna finns.
+- Det kan ta dagar eller veckor innan sidan syns i sökresultaten.
+- Utökade resultat visas sällan. Google visar appbetyg bara när det finns betyg
+  eller recensioner, och appen har inga. Utökade resultat för vanliga frågor
+  visar Google i stort sett bara för myndigheter och vårdgivare. Den
+  strukturerade datan är korrekt, men ger troligen inga stjärnor eller
+  utfällbara frågor i sökresultaten.
 
 ---
 

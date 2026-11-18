@@ -224,7 +224,7 @@ test('i drift används APP_URL och aldrig anropets Host, och utan APP_URL blir d
   assert.equal(utan.res.statusCode, 500);
   assert.equal(utan.res.body.error.includes('APP_URL'), true);
 
-  process.env.APP_URL = 'https://hemochekonomi.se/';
+  process.env.APP_URL = 'https://exempel.test/';
   const tidigareNyckel = process.env.RESEND_API_KEY;
   delete process.env.RESEND_API_KEY;
   t.after(() => {

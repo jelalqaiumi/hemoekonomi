@@ -4711,3 +4711,549 @@ tas bort med `history.replaceState` så snart den har gjort sitt, och flaggan de
 satte ska nollställas i samma steg. Varje sådan parameter ska ha ett testfall som
 startar med parametern, går igenom en lyckad inloggning och därefter loggar ut,
 och som asserterar läget i vyn efter utloggningen.
+
+### 2026-11-17 — dokumentation: (SEO2) kräver "exakt 1" förekomst av APP_URL i server.js, men den bindande texten står där med två
+**Vad gick fel:** Återfall av posten 2026-09-14 ("fem antal skrevs in i
+ARKITEKTUR.md utan kommandot, och två av fem stämmer inte"). (SEO2) i del 11
+(`ARKITEKTUR.md` rad 18383–18387) säger att testet "räknar förekomsterna av
+`APP_URL` per fil" och kräver "i `src/server/server.js` exakt `1` (texten i
+`START_MESSAGES.missingAppUrl`)". Den texten, som beslut 2 (rad 17883) gör bindande
+ordagrant, lyder `APP_URL saknas eller är ingen giltig adress. Sätt APP_URL till
+appens adress …` och innehåller `APP_URL` två gånger: körd med
+`t.split('APP_URL').length - 1` gav den `2`. Räknat som rader (`grep -c`) blir
+svaret `1`, räknat som förekomster (`grep -o` till `wc -l`) blir det `2`. Kravet går
+alltså att uppfylla bara med den ena läsningen, och specen skriver inte ut kommandot.
+**Varför:** Antalet härleddes ur att filen får "en text" om `APP_URL`, inte ur
+texten själv, och kontrollen kördes inte mot den ordagranna strängen som står 500
+rader längre upp i samma del. Regeln från 2026-09-14 kräver kommandot just för att
+`grep -c` och `grep -o` ger olika tal.
+**Regel framåt:** Ett antal i en kravpunkt som ett test ska räkna skrivs med det
+uttryck testet använder (`text.split('APP_URL').length - 1` eller
+`text.split('\n').filter((rad) => rad.includes('APP_URL')).length`), och det körs mot
+varje ordagrann text specen själv föreskriver för filen innan punkten skrivs in. För
+(SEO2) ska antingen kravet för `server.js` bli `2` med förekomstuttrycket utskrivet,
+eller starttexten skrivas om så att `APP_URL` står en gång.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-17 — dokumentation: (SEO12) och (SEO13) kräver slutlägets texter i paket 4 och 5, som enligt samma del ska ha de gamla
+**Vad gick fel:** `ARKITEKTUR.md` rad 18259–18262 säger att paket 4 lägger till
+meta-taggarna "med de **då gällande** `<title>`- och `meta description`-texterna"
+och paket 5 JSON-LD "med den då gällande beskrivningen", och att först paket 6 byter
+till `Gratis budgetapp för hushållet | Hem och Ekonomi`. Men (SEO12), paket 4:s test
+(rad 18516–18520), kräver att `og:`-taggarna är "exakt de i 'Taggarna, ordagrant'"
+och samtidigt att `og:title` är lika med `<title>`. Blocket "Taggarna, ordagrant"
+har den nya titeln och den nya beskrivningen, medan `<title>` i `landning.html`
+rad 6 är `Hem och Ekonomi | Full koll på hemmet och ekonomin` fram till paket 6. De
+två kraven kan inte vara sanna samtidigt i paket 4. Samma sak gäller (SEO13), paket
+5:s test (rad 18545–18548): `WebApplication` ska vara `deepEqual` med objektet i
+"Taggarna, ordagrant", vars `description` är den nya texten, och samtidigt lika med
+sidans `meta description`, som är den gamla till paket 6. Paket 4 och 5 kan alltså
+inte lämnas med `fail 0` om testen byggs bokstavligt.
+**Varför:** Kravlistan skrevs mot slutläget, och uppdelningen i paket lades till
+efteråt utan att varje punkt lästes mot det läge filen har när just det paketet är
+klart. "Taggarna, ordagrant" blev därmed facit för två olika tidpunkter, samma fel
+som posten 2026-08-23 ("två facit i samma fil ger olika svar").
+**Regel framåt:** En kravpunkt som hör till paket N jämförs bara mot texter som
+gäller efter paket N. Hänvisar den till ett ordagrant block som beskriver ett
+senare läge ska punkten säga vilka fält som undantas fram till dess (här `og:title`,
+`og:description` och JSON-LD:ns `description`) och i vilket paket undantaget tas
+bort, eller så flyttas texterna till det första paket som rör dem. Kontrollen är att
+för varje punkt skriva ut, i specen, det värde varje jämfört fält har efter just det
+paketet och kräva att alla jämförelser i punkten då är sanna.
+
+### 2026-11-17 — dokumentation: två antal i del 11 är fel, trots beslutsloggens "Inga längder eller andra antal"
+**Vad gick fel:** Återfall av posterna 2026-09-14 och 2026-09-22 ("medan övriga
+rader ger fail 1"). (SEO17) på `ARKITEKTUR.md` rad 18611–18613 säger att texten
+`Gratis budgetapp för hushållets månadsbudget.` "står två gånger i filen efter
+paket 6, i `meta description` och `og:description`". I det ordagranna blocket rad
+18150–18257 står den tre gånger: `grep -o -F` till `wc -l` gav `3`, och den tredje är
+JSON-LD:ns `description` på rad 18181. Rad 18261 säger att "paket 6 byter de fyra
+förekomsterna av titel och beskrivning samtidigt", men efter paket 5 är de fem:
+`<title>`, `og:title`, `meta description`, `og:description` och JSON-LD:ns
+`description` (titeln: `grep -o -F` gav `2`, beskrivningen `3`). Beslutsloggen rad
+18660 påstår samtidigt "Inga längder eller andra antal för de nya texterna står i
+specen". Ankaret i (SEO17) är rätt valt, så ingen mutation går fel, men en byggare
+som byter "de fyra" lämnar JSON-LD:ns beskrivning kvar och fälls av (SEO13).
+**Varför:** JSON-LD lades in efter att meningarna om titel och beskrivning var
+skrivna, och antalen räknades inte om. Påståendet i beslutsloggen kontrollerades
+inte mot texten.
+**Regel framåt:** Skriv inte antal i löptext när uppräkningen finns. Skriv
+"varje förekomst av titeln och beskrivningen (`<title>`, `og:title`,
+`meta description`, `og:description` och JSON-LD:ns `description`)" och låt
+uppräkningen bära antalet. Ett påstående av formen "står N gånger" ska ha kommandot
+`grep -o -F "<texten>" <block> | wc -l` intill sig, kört efter att blocket är
+färdigskrivet.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-17 — test: miljökraven i del 11 nämner bara APP_URL och NODE_ENV, så (SEO3) öppnar användarens riktiga databas och rad 328 står utanför useServer
+**Vad gick fel:** Kravlistan i del 11 (`ARKITEKTUR.md` rad 18333–18334) säger att
+"Tester som rör miljön sparar `process.env.APP_URL` och `process.env.NODE_ENV`".
+(SEO3) (rad 18396–18400) kräver att `start(0)` med `NODE_ENV` och `APP_URL` osatta
+"startar och stängs", men nämner inte `HEMOCHEKONOMI_DB_FILE`. `start()` anropar
+`getDatabase()`, och utan den variabeln pekar `getDatabaseFilePath` i
+`src/server/paths.js` rad 11–18 på användarens riktiga katalog
+`%APPDATA%\hemochekonomi\databas`. De befintliga testen undviker det med
+`useTempDataFile`, som sätter `:memory:` (`tests/server.test.js` rad 62–75), men
+(SEO3) står i en ny fil och följer bara den uppräknade regeln. (SEO10) (rad
+18491–18496) säger att `useServer` ska ta bort `APP_URL` och `NODE_ENV` och att
+"raderna 114, 120 och 328" ska jämföras mot `http://127.0.0.1:${port}`. Rad 328
+ligger dock i testet `start(0) lyssnar på 127.0.0.1 …` (rad 320–329), som anropar
+`start(0)` direkt och aldrig `useServer`. Där tas `APP_URL` alltså inte bort, och
+jämförelsen beror på vad som råkar vara satt i skalet.
+**Varför:** Miljöregeln räknar upp de variabler del 11 själv inför, inte de som de
+testade kodvägarna läser. En regel som pekar ut en hjälpfunktion (`useServer`)
+kontrollerades inte mot vilken hjälpfunktion varje utpekad rad faktiskt använder.
+**Regel framåt:** När en kravpunkt låter ett test anropa `start()` ska kravet ange
+varje miljövariabel som `start()` läser, och `HEMOCHEKONOMI_DB_FILE=':memory:'` ska
+stå med. Kontrollen är att söka efter `process.env.` i varje modul som anropet når
+och räkna upp träffarna i punkten. Pekar en punkt ut rader som ska ändras genom en
+viss hjälpfunktion ska raderna läsas, och varje rad som inte går genom den
+hjälpfunktionen ska få en egen anvisning.
+
+### 2026-11-17 — dokumentation: tre belägg i del 11 är lästa i fel rad eller säger något koden inte gör
+**Vad gick fel:** (1) Beslut 3 (`ARKITEKTUR.md` rad 17951–17952) motiverar
+`Disallow: /api` med att "ingen sida länkar dit med `href`", men `src/web/index.html`
+rad 380 har `href="/api/mig/export"`. (2) Tabellen "Påståenden i sökresultat …"
+rad 18306 anger "månadsväljaren och summeringen i `index.html` rad 76–88", men
+månadsväljaren står på rad 68–71. Rad 76–88 är bara summeringen. (3) Tabellen över
+`APP_URL`:s lägen rad 17906 säger att Glömt lösenord i läge C ger "`500` med
+`MESSAGES.missingAppUrl`, som i dag". Läge C omfattar ett ogiltigt `APP_URL` utanför
+drift, och för det ger dagens `appUrl` (`src/server/api.js` rad 1153–1163) inte
+`null` utan den trimmade strängen, till exempel `exempel.test`, och alltså inget
+`500`. Ändringen är avsiktlig men beskrivs som oförändrad.
+**Varför:** Underlaget säger själv att varje rad är "en läsning eller en sökning,
+ingen körning", men sökningarna gjordes efter det som skulle bekräftas och inte
+efter det som skulle motsäga: `grep -n 'href="/api'` över `src/web` kördes inte, och
+"som i dag" skrevs för läge C i sin helhet utan att varje villkor i läget lästes mot
+`appUrl`.
+**Regel framåt:** Ett belägg av formen "ingen X gör Y" ska ha den sökning som skulle
+hitta ett motexempel utskriven och körd (här `grep -rn 'href="/api\|href="/healthz' src/web`).
+Ett radnummer i en beläggskolumn ska täcka varje sak meningen räknar upp. "Som i
+dag" får bara stå om varje villkor i raden har samma utfall i dagens kod. Annars
+skrivs ändringen ut per villkor.
+
+### 2026-11-17 — dokumentation: (SEO17) säger "skrivet som escapen" men har det råa U+00A0 där escapen skulle stå
+**Vad gick fel:** Återfall av posterna 2026-09-11 och 2026-09-14 ("U+2013 står
+rått i ARKITEKTUR.md, även i meningen som förbjuder det"), i rättelsen efter
+granskningen av del 11. `ARKITEKTUR.md` rad 18697, i mutationen för (SEO17),
+lyder "samma text med tecknet U+00A0 (här skrivet som escapen `` ` ` ``; i kopian
+står det råa tecknet)". Mellan backticks står inte texten `\u00a0`, utan själva
+tecknet: `sed -n 18697p ARKITEKTUR.md | od -c` ger `` ` 302 240 ` ``, och sökningen
+`grep -n $'\xc2\xa0'` över del 11 ger en enda träff, och det är den raden. Den som
+läser meningen ser ett mellanslag mellan två backticks och kan inte avgöra vilket
+tecken mutationen gäller. Det är precis det fel (SEO17) finns för att fånga i
+`landning.html`.
+**Varför:** Meningen skrevs om för att förklara ankaret, och det osynliga tecknet
+skrevs in där escapen skulle stå. Den mätning som posten 2026-09-11 föreskriver
+efter varje rättning som rör ett osynligt tecken kördes inte efter ändringen.
+**Regel framåt:** Efter varje ändring i `ARKITEKTUR.md` som nämner ett osynligt
+tecken ska `grep -n $'\xc2\xa0\|\xe2\x80\x93\|\xe2\x88\x92\|\xef\xbb\xbf\|\xe2\x80\x8b'`
+köras över det ändrade avsnittet, rörledd genom `cat -v`, och utdatan klistras in i
+redovisningen. En träff i en mening som namnger tecknet eller dess escape är
+alltid ett fel. Skriv escapen som de sex ASCII-tecknen `\u00a0`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-17 — dokumentation: tabellen över fält per paket säger att "allt annat i blocket" är som i slutläget redan efter paket 3
+**Vad gick fel:** Tabellen under "Taggarna, ordagrant" (`ARKITEKTUR.md` rad
+18289–18297) infördes för att ge ett facit per paket. Raden "allt annat i blocket"
+har värdet "som i slutläget" i kolumnen "Värde efter paket 3, 4 och 5". Meningen
+direkt under, rad 18299–18300, säger att "Paket 3 lägger in blocket med bara
+canonical, paket 4 lägger till meta-taggarna, paket 5 lägger till JSON-LD". Efter
+paket 3 saknas alltså alla `og:`- och `twitter:`-taggar och JSON-LD, och efter
+paket 4 saknas JSON-LD, så raden stämmer bara efter paket 5. Tabellens egna rader
+för `og:title`, `og:description` och JSON-LD:ns `description` har markeringen "(från
+paket 4)" respektive "(från paket 5)", men raden "allt annat" har ingen sådan
+markering.
+**Varför:** Tabellen skrevs för att lösa motsägelsen om titel och beskrivning, och
+den sista raden skrevs som en sammanfattning av resten utan att läsas mot vad
+paket 3 och 4 faktiskt lägger in. Det är samma form som posten 2026-09-02 om
+`totalYearlyOre`-tabellen: en tabell som ser fullständig ut men ger ett annat svar
+än texten intill för en del av sina fall.
+**Regel framåt:** En tabell som anger värden "efter paket N, M och K" ska ha en
+kolumn per paket, eller ange för varje rad från vilket paket den gäller. Kontrollen
+är att för varje paket i kolumnrubriken läsa varje rad mot den mening i specen som
+säger vad det paketet lägger till, och kräva samma svar. Här ska raden skrivas
+"övriga taggar i blocket (canonical från paket 3, övriga `og:`- och
+`twitter:`-taggar från paket 4, JSON-LD från paket 5) | som i slutläget, från det
+paket som lägger in dem".
+
+### 2026-11-17 — test: fyra delvillkor i publicBaseUrl överlever mutation, och (SEO1) prövar svaret mot det ORIGIN_PATTERN den själv importerar
+**Vad gick fel:** Återfall av posten 2026-10-10 ("tre delvillkor i rapportens nya
+kod överlever mutation"). Mutationerna kördes en i taget i en kopia av trädet
+under scratchpad, med `node --test tests/public-url.test.js tests/seo.test.js
+tests/api.test.js`. Fyra av dem gav `ℹ fail 0` och `EXIT=0` mot
+`src/server/public-url.js`:
+(1) `/^https?:` → `/https?:` i `ORIGIN_PATTERN`;
+(2) `process.env.APP_URL.trim() : ''` → `process.env.APP_URL : ''`;
+(3) `url.username !== '' || url.password !== ''` → `url.password !== ''`;
+(4) `(:[0-9]{1,5})?$` → `(:[0-9]+)?$`.
+Koden skiljer rätt på de indata som avgör fallen. Körda med originalkoden gav
+`Host: a/http://b` svaret `http://127.0.0.1:3000`, `APP_URL='   '` utanför drift
+`http://127.0.0.1:3000`, `APP_URL=https://u@exempel.test` i drift `null` och
+`Host: 127.0.0.1:123456` svaret `http://127.0.0.1:3000`. Med mutationerna blir
+svaren `http://a/http://b`, `null` (servern vägrar starta lokalt),
+`https://exempel.test` respektive `http://127.0.0.1:123456`, och ingen rad i
+(SEO1) har någon av de indata. Påståendet "Dessutom: för varje rad är svaret
+`null` eller en sträng som matchar `ORIGIN_PATTERN`" kan inte fälla (1) eller (4),
+eftersom `tests/public-url.test.js` importerar `ORIGIN_PATTERN` från samma modul
+som muteras. Kontrollen jämför alltså det muterade svaret mot det muterade mönstret.
+**Varför:** Tabellen i (SEO1) och dess mutationslista skrevs utifrån de villkor
+specen räknade upp, en rad per villkor, och inte utifrån varje delvillkor och
+varje del av mönstret i den byggda filen. Fallen med "närliggande värde" saknas
+därför: ett `Host` med en ny `http://` inuti, ett `APP_URL` som bara består av
+blanksteg utanför drift, userinfo med bara användarnamn och en port med sex
+siffror. Att pröva mot en importerad konstant ser ut som en extra spärr men är en
+tautologi.
+**Regel framåt:** En egenskap som ett test ska garantera för svaret prövas mot en
+literal i testfilen, aldrig mot en konstant som importeras från modulen under
+test. Här betyder det
+`/^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/` utskrivet i `tests/public-url.test.js`.
+Varje del av ett reguljärt uttryck som skyddar något (`^`, `$` och varje
+kvantifierare) och varje led i ett `||` ska ha en egen rad i facittabellen med ett
+indata där bara den delen avgör. För (SEO1) ska raderna `Host: a/http://b`,
+`APP_URL='   '` utanför drift, `https://u@exempel.test` i drift och
+`Host: 127.0.0.1:123456` läggas till i `ARKITEKTUR.md`, och mutationerna (1)–(4)
+ovan ska stå i mutationstabellen och ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-17 — dokumentation: tabellen över hängningsspärrar har rader för testfiler som inte finns, och "Tre namn finns" stämmer inte
+**Vad gick fel:** Återfall av posten 2026-08-23 ("ARKITEKTUR.md beskriver kod som
+inte längre ser ut så"). Under "Inget test asserterar på körtid" i `ARKITEKTUR.md`
+(rad 3554–3575) står "Tre namn finns, ett per roll", följt av rader för
+`tests/storage.test.js`, `tests/lock.test.js` (`CHILD_START_TIMEOUT_MS`,
+`RESPONSE_TIMEOUT_MS` och `LOCK_RELEASE_TIMEOUT_MS`) och `tests/api.test.js`
+(`RESPONSE_TIMEOUT_MS`). `tests/storage.test.js` och `tests/lock.test.js` finns
+inte; `git log --oneline -1 -- tests/lock.test.js` ger `6a67dd1 Granskat koden och
+rensat`. `grep -rn "_TIMEOUT_MS\s*=" tests` ger tre träffar och två namn:
+`CHILD_START_TIMEOUT_MS` i `tests/public-url.test.js` och `tests/server.test.js`,
+och `RESPONSE_TIMEOUT_MS` i `tests/server.test.js`. `LOCK_RELEASE_TIMEOUT_MS`
+finns inte, och `tests/api.test.js` har ingen hängningsspärr. Arkitekten lade till
+raden för `tests/public-url.test.js` i det här paketet (rad 3575) utan att läsa
+om tabellen eller meningen om antalet namn.
+**Varför:** Testfilerna togs bort i en rensningscommit som inte gick via
+`ARKITEKTUR.md`. Tabellen räknar upp spärrar vid filnamn, och ingen kontroll
+jämför tabellen med de filer som finns. Den som lägger till en rad läser bara sin
+egen rad.
+**Regel framåt:** Den som lägger till eller ändrar en rad i tabellen över
+hängningsspärrar kör `grep -rn "_TIMEOUT_MS\s*=" tests` i samma ändring och kräver
+en rad i tabellen per träff och en träff per rad. Rader för filer som inte finns
+stryks. En mening som räknar namnen ("Tre namn finns") skrivs utan tal ("Varje
+namn står för en roll"). När en testfil tas bort ska filnamnet sökas upp i
+`ARKITEKTUR.md` med `grep -n "<filnamn>" ARKITEKTUR.md`, och varje träff ska
+rättas eller skrivas om i dåtid.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-17 — test: rättningen av (SEO1) skyddade det ena ledet i username-eller-password, men inte det andra
+**Vad gick fel:** Återfall av posten 2026-11-17 ("fyra delvillkor i
+publicBaseUrl överlever mutation"), vars regel kräver att varje led i ett `||`
+har en egen rad där just det ledet avgör. Raden `https://u@exempel.test` lades
+till för ledet `url.username !== ''`. Mutationen åt andra hållet,
+`url.username !== '' || url.password !== ''` → `url.username !== ''` i
+`src/server/public-url.js`, körd i en kopia med
+`node --test tests/public-url.test.js tests/seo.test.js tests/api.test.js`, gav
+`ℹ fail 0` och `EXIT=0`. Raden `https://u:p@exempel.test` har båda leden satta och
+kan därför inte skilja dem åt. Det indata som skiljer dem är
+`APP_URL=https://:p@exempel.test`: `new URL` ger användarnamnet `""` och lösenordet
+`"p"`, originalkoden ger `null` (körd), och mutationen ger `https://exempel.test`.
+Mutationstabellen i (SEO1) i `ARKITEKTUR.md` (rad ~18461) har bara mutationen
+`→ if (url.password !== '') {`, inte den omvända. Byggarens 28 mutationer i
+`mut2.out` har samma lucka.
+**Varför:** Rättningen gick efter de fyra mutationer som granskningen räknade upp
+och inte efter regeln. Det ena ledet fick sin rad eftersom granskaren råkade
+mutera det, och det andra lämnades.
+**Regel framåt:** Ett villkor med `n` led i ett `||` eller `&&` ska ha `n`
+mutationer i tabellen, en per borttaget led, och `n` rader där bara det ledet
+avgör. Kontrollen är att räkna leden i villkoret och raderna i mutationstabellen
+för villkoret och kräva samma tal. För (SEO1) ska raden `production`,
+`https://:p@exempel.test`, `null` och mutationen
+`→ if (url.username !== '') {` läggas till och ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-17 — dokumentation: tabellen över hängningsspärrar anger rad 217 i tests/public-url.test.js, men konstanten används på rad 231
+**Vad gick fel:** `ARKITEKTUR.md` rad 3568 och 3576 (tabellen under "Inget test
+asserterar på körtid", skriven om i den här rundan) säger att
+`CHILD_START_TIMEOUT_MS` i `tests/public-url.test.js` används på "rad 217". Den
+används på rad 231: `grep -rn "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now" tests`
+ger `tests/public-url.test.js:231:    AbortSignal.timeout(CHILD_START_TIMEOUT_MS)…`,
+och rad 217 är `let stdout = '';`. Radnumren för `tests/server.test.js` (435, 464,
+493, 610, 661, 716 och 722) stämmer.
+**Varför:** Raden lästes innan byggaren lade till de fem nya raderna och testfallet
+för literalen överst i samma fil, och den kördes inte om efter
+kompletteringen. Ett radnummer i en annan fil åldras av varje tillägg ovanför det.
+**Regel framåt:** Ett radnummer i `ARKITEKTUR.md` som pekar in i en fil som ändras
+i samma paket skrivs först när filen är färdig, och sökningen körs om efter
+byggarens sista ändring, med utdatan inklistrad. Kan filen fortfarande ändras ska
+platsen anges med ett sökbart ankare (`AbortSignal.timeout(CHILD_START_TIMEOUT_MS)`
+i testet `(SEO3) node src/server/server.js …`) i stället för med ett radnummer.
+
+### 2026-11-17 — dokumentation: "varje mutation av mönstret ger två kryssrader" gäller inte för {1,5} → {1,4}
+**Vad gick fel:** (SEO1) i `ARKITEKTUR.md` (rad ~18438–18446) säger att den
+separata jämförelsen av mönstren står i ett eget testfall "så att varje mutation
+av mönstret ger två kryssrader: jämförelsens och den tabellrads som står i
+mutationstabellen". Körd i en kopia gav mutationen `{1,5}` → `{1,4}` i
+`ORIGIN_PATTERN` `EXIT=1` med kryssraderna `✖ (SEO1) ORIGIN_PATTERN i
+public-url.js är samma mönster som testets literal` och `✖ (SEO6) läge B: utan
+APP_URL utanför drift blir basadressen Host`, men ingen kryssrad för (SEO1):s
+tabelltest. Ingen tabellrad har en port med fem siffror: de har `3000`, `8080`
+och `123456`. Mutationen fälls därför av jämförelsen och, av en slump, av att den
+tillfälliga porten i (SEO6) har fem siffror.
+**Varför:** Meningen räknar med att varje mutation av mönstret har en rad i
+mutationstabellen. Den prövades bara mot de mutationer som står där.
+**Regel framåt:** Ett påstående om "varje mutation" av en konstruktion ska
+avgränsas till de mutationer som står i tabellen ("varje mutation i tabellen
+nedan ger …"), eller prövas med minst en mutation som inte står där. Varje gräns
+i en kvantifierare (`{1,5}`) ska ha tabellrader på båda sidor om gränsen: för
+`ORIGIN_PATTERN` betyder det en rad med en port på fem siffror, till exempel
+`Host: 127.0.0.1:65535` → `http://127.0.0.1:65535`, utöver raden med sex siffror.
+
+### 2026-11-18 — process: granskarens npm test saknade yttre tidsgräns och stod i åtta timmar när datorn gick i vänteläge
+**Vad gick fel:** Granskaren startade `npm test` för paket 2 i del 11 utan yttre
+tidsgräns den 2026-11-17 kl. 20:33:59 (pid 38116, testfilsprocessen pid 37900 för
+`tests/report-api.test.js`). Körningen blev klar först 2026-11-18 kl. 04:31 med
+`ℹ tests 1005`, `ℹ fail 0` och `EXIT=0`, men med `duration_ms 28649567` och ett
+enda testfall på `28559022.9585ms`:
+`✔ (RA18) 400 med antalets text på båda vägarna för ett tal utanför taket`.
+Windows systemlogg visar att datorn gick in i modernt vänteläge kl. 20:30:01
+(`Orsak: Idle Timeout`) och kom ur det kl. 04:30:39. Processerna låg alltså stilla
+medan maskinen sov, och felet låg varken i koden eller i paket 2. Det visas av:
+`timeout 300 node --test tests/report-api.test.js` gav `EXIT=0`, `ℹ tests 32` och
+`ℹ fail 0` tre gånger i repot (132 s, 88 s och 62 s, de två första parallellt med
+en `npm test`) och två gånger i en kopia av `HEAD` utan paket 2 (62 s och 61 s).
+De tre `npm test` som kördes efter väckningen gav `ℹ tests 1005`, `ℹ fail 0` och
+`EXIT=0`. I åtta timmar fanns ändå ingen exitkod att läsa, och koordinatorn såg
+en körning som såg hängd ut utan att kunna avgöra orsaken.
+**Varför:** Granskarens kommandon kördes i bakgrunden utan `timeout`, så en väntan
+som inte tar slut ger varken ett fel eller en exitkod. Det är det läge som posten
+2026-09-04 ("storage-testet hänger för alltid i stället för att falla") förbjuder
+för testerna själva. Väntelägets början och slut syns bara i systemloggen, och den
+lästes först när koordinatorn frågade.
+**Regel framåt:** Varje körning en agent startar, i förgrunden eller i
+bakgrunden, ska ha en yttre tidsgräns: `timeout 900 npm test` och
+`timeout 300 node --test <fil>`. Ger en körning `EXIT=124`, eller tar ett testfall
+mer än tio gånger sin vanliga tid, ska Windows systemlogg läsas för samma
+tidsfönster
+(`Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-Kernel-Power'}`)
+innan orsaken sägs ligga i koden. Ett vänteläge mitt i en körning gör den ogiltig.
+Den körs då om, och den nya körningens `ℹ fail` och `EXIT=` klistras in.
+
+### 2026-11-18 — test: tre delvillkor i renderPage-spärren överlever mutation, eftersom (SEO7) bara prövar dubbla block och en platshållare efter blocket
+**Vad gick fel:** Återfall av posterna 2026-10-10 och 2026-11-17 om delvillkor
+som överlever mutation. Spärren i `renderPage` (`src/server/seo.js`) har fyra led.
+Tre av dem kan försvagas utan att något test faller. Kört i en kopia, en mutation
+i taget, med `tests/seo.test.js`, `tests/server.test.js`,
+`tests/public-url.test.js` och `tests/hero.test.js`, gav följande `ℹ fail 0` och
+`EXIT=0`:
+(1) `occurrences(html, SEO_BLOCK_START) !== 1` → `… === 0`;
+(2) `occurrences(html, SEO_BLOCK_END) !== 1` → `… === 0`;
+(3) `occurrences(html.slice(start, end), BASE_URL_PLACEHOLDER)` →
+`occurrences(html.slice(0, end), BASE_URL_PLACEHOLDER)`.
+Originalkoden kastar `RangeError` för alla tre indata som skiljer dem åt (körda):
+`'<!-- seo:start -->a<!-- seo:start -->b<!-- seo:end -->'`,
+`'<!-- seo:start -->a<!-- seo:end -->b<!-- seo:end -->'` och
+`'{{BASE_URL}}<!-- seo:start -->x<!-- seo:end -->'`. Med mutation (3) och
+basadressen `null` returnerar `renderPage` den sista strängen med `{{BASE_URL}}`
+kvar. Det är precis det beslut 1 i del 11 säger inte kan hända: "Platshållaren
+kan därmed aldrig nå webbläsaren oersatt". (SEO7) i `ARKITEKTUR.md` (rad
+~18560–18564) räknar upp fallen "inget block, två block, slutet före början, och
+platshållaren utanför blocket". "Två block" fördubblar både början och slutet, och
+"utanför" prövas bara efter blocket.
+**Varför:** Fallen i kravlistan beskriver felformer i ord, och varje ord fick ett
+enda indata. Ett indata som bryter två led samtidigt kan inte visa att vart och
+ett av leden behövs. "Utanför" har två sidor men prövades på den ena.
+**Regel framåt:** En spärr med flera led ska ha ett indata per led där bara det
+ledet är brutet. För `renderPage` betyder det: två början och ett slut, ett
+början och två slut, platshållaren före blocket och platshållaren efter blocket.
+Varje led ska prövas med både basadress och `null`. Arkitekten skriver in
+fallen och mutationerna (1)–(3) i (SEO7), och varje mutation ska ge `EXIT=1`. När
+ett krav säger "utanför" eller "före eller efter" ska båda sidorna ha en rad.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-18 — test: useTempDataFile återställer miljön fel när den anropas två gånger i samma test
+**Vad gick fel:** Återfall av posten 2026-09-22 ("laddarens återställning av den
+frusna dagen lämnar kvar den första dagen när loadApp anropas två gånger i samma
+test"). `useTempDataFile` i `tests/server.test.js`, som i paket 3 fick ta bort
+`APP_URL`, `NODE_ENV`, `DATABASE_URL`, `HOST` och `PORT`, tar en ögonblicksbild
+av miljön vid varje anrop och lägger tillbaka den i en `t.after`. `node:test` kör
+`t.after` i den ordning de lades till, så det andra anropets ögonblicksbild,
+alltså den redan tömda miljön, skriver sist. Körd i en kopia med
+`APP_URL=https://forut.test`: ett test med två `await useTempDataFile(t)` följt av
+ett test som kräver att `APP_URL` är `'https://forut.test'` gav
+`✖ GRANSKNING miljön efteråt` med `actual: undefined` och
+`expected: 'https://forut.test'`. Miljön läcker alltså till efterföljande test.
+Inget test i dag anropar hjälpfunktionen två gånger: varje test anropar antingen
+`useServer` eller `useTempDataFile`, en gång. Men hjälpfunktionen tar nu emot ett
+andra argument just för att återanvändas, och den lärdom som förbjuder formen
+finns redan.
+**Varför:** Återställningen skrevs om utan att regeln från 2026-09-22 lästes. Den
+regeln kräver att en `t.after`-återställning som bygger på en ögonblicksbild
+antingen tål flera anrop i samma test eller avvisar det andra anropet.
+**Regel framåt:** `useTempDataFile` ska bokföra per test: låt hooken läggas till
+bara vid det första anropet för ett givet `t`, eller avvisa ett andra anrop med en
+svensk text. Testfallet är obligatoriskt: ett test som anropar hjälpfunktionen
+två gånger, följt av ett test som kräver att miljön är som före båda. Varje ny
+hjälpfunktion som återställer globalt tillstånd i `t.after` ska prövas så innan
+den används.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-18 — test: (SEO12) ser bara og-taggar med property i gemener, så tre andra stavningar av samma tagg passerar
+**Vad gick fel:** Återfall av posterna 2026-10-14 ("kaskadspärrens led 3 och (H9)
+går förbi med en annan stavning av samma sak") och 2026-10-14 ("(FA7)(d) ser bara
+`<link>` med dubbla citattecken och `rel` i gemener"). `socialTags` i
+`tests/seo-sidor.test.js` räknar en tagg bara när `property` börjar med `og:` eller
+`name` börjar med `twitter:`, med exakt det skiftläget. Var och en av följande
+rader, insatt i SEO-blocket i `landning.html` i en kopia av trädet, gav
+`node --test tests/seo-sidor.test.js` med `ℹ fail 0` och `EXIT=0`:
+`<meta property="OG:title" content="Fel titel" />`,
+`<meta name="og:title" content="Fel titel" />` och
+`<meta property="twitter:card" content="summary" />`. Sidan får därmed en andra
+titel eller ett andra kortformat, som ett delningsprogram kan läsa och som testet
+inte ser. Taggar med enkla citattecken, `PROPERTY` i versaler, en tagg i en
+HTML-kommentar, en dubblett och en tagg utanför blocket fångas: kommentaren gav
+`fail 2` och taggen utanför blocket `fail 3`.
+**Varför:** Spärren skrevs efter den form specen beskriver ("taggarna med
+`property` som börjar med `og:` och med `name` som börjar med `twitter:`") och
+prövades bara med den formen. Rollen är "en tagg som ett delningsprogram läser
+som Open Graph eller Twitter", och då hör både `name=og:` och `property=twitter:`
+och versala värden dit.
+**Regel framåt:** En spärr som ska garantera "exakt dessa taggar" räknar varje
+`<meta>` vars `property` eller `name`, efter `toLowerCase()`, börjar med `og:`
+eller `twitter:`, och jämför nyckeln i gemener. Kravet i (SEO12) skrivs om efter
+rollen, och mutationerna ovan förs in i mutationslistan, där var och en ska ge
+`EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-18 — test: attributeMap låter det sista av två lika attribut vinna, medan webbläsaren tar det första
+**Vad gick fel:** `attributeMap` i `tests/helpers/tema.js` gör `attributes.set`
+för varje träff, så ett attribut som står två gånger får sitt **sista** värde.
+Körd:
+`attributeMap('<meta property="og:type" content="article" content="website" />').get('content')`
+ger `website`. Enligt HTML-standarden är ett dubblerat attribut ett tolkningsfel,
+och det senare attributet tas bort, så webbläsaren och varje delningsprogram ser
+`article`. Med den raden i `landning.html` gav
+`node --test tests/seo-sidor.test.js` `ℹ fail 0` och `EXIT=0`, trots att sidans
+`og:type` då är något annat än det (SEO12) kräver. Samma hjälpfunktion används av
+textspärrarna i `tests/hero.test.js`, `tests/tema.test.js`, `tests/seo.test.js`
+och `tests/seo-sidor.test.js`, så samma stavning tar sig förbi `rel` i led 3,
+(FA7)(d) och canonical-kontrollerna.
+**Varför:** Hjälpfunktionen byggdes för att klara tre citatformer och skiftläge i
+namnen (lärdomen 2026-10-14), och ingen prövade vad den gör när samma attribut
+förekommer två gånger. En `Map` som skrivs över för varje träff ger det
+motsatta mot vad tolkaren gör.
+**Regel framåt:** `attributeMap` ska behålla det första värdet för ett namn: skriv
+`if (!attributes.has(name)) attributes.set(name, value)`. Den ska ha ett eget test
+med ett dubblerat attribut, där det första värdet krävs. När en hjälpfunktion
+efterliknar en tolk (HTML, CSS, URL) ska varje tolkningsfel som tolken hanterar på
+ett bestämt sätt (dubbla attribut, versaler, blanktecken) prövas mot tolkens
+regel, inte mot det som är bekvämt att skriva.
+
+### 2026-11-18 — test: (SEO16) räknar bara `<h1>` utan attribut, så en andra rubrik med en klass passerar
+**Vad gick fel:** Återfall av posterna 2026-10-14 och 2026-11-18 om spärrar som
+bara känner igen sin egen stavning. `onlyMatch` i `tests/seo-sidor.test.js`
+kräver exakt en träff för `/<h1>([\s\S]*?)<\/h1>/g` och felmeddelandet lyder
+"landning.html har inte exakt ett <h1>", men mönstret matchar bara en `<h1>` utan
+attribut. Raden `<h1 class="x">Annan rubrik</h1>` insatt efter den riktiga
+rubriken i en kopia av trädet gav, med `tests/seo-sidor.test.js`,
+`tests/sidor.test.js`, `tests/hero.test.js` och `tests/server.test.js`,
+`ℹ fail 0` och `EXIT=0`. Sidan har då två rubriker på nivå 1, och sökmotorn ser
+en text som inte är den bindande rubriken. Samma form har ingressen:
+`/<p class="hero-ingress">…/` hittar inte `<p class="hero-ingress x">`.
+**Varför:** Testet skrevs för att läsa ut texten ur den tagg som finns, och
+antalskravet lades på samma mönster. Ett mönster som är tillräckligt smalt för
+att läsa ut ett värde är för smalt för att räkna förekomster.
+**Regel framåt:** Ett krav på "exakt en" av ett element räknar elementet med
+attribut tillåtna och skiftläget okänsligt, till exempel `/<h1\b[^>]*>/gi`, och
+läser ut texten först därefter. För klasser används `attributeMap` och en
+uppdelning av `class` på blanksteg. Mutationerna `<h1 class="x">…</h1>` och
+`<p class="hero-ingress x">…</p>` förs in i (SEO16) och ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-18 — dokumentation: del 4:s sektionstabell anger fortfarande den gamla hero-rubriken, och del 11 kallar raden historik
+**Vad gick fel:** Återfall av posten 2026-10-14 ("del 7:s 'Färgerna, bindande'
+säger att --bakgrund är #022d68 i mörkt läge, men del 9 ändrar värdet").
+`ARKITEKTUR.md` rad 9068, i tabellen "Sektionerna uppifrån och ned" under
+"Landningssidan" i del 4, lyder i presens "Rubrik `Full koll på hemmet och
+ekonomin på ett ställe`". Sedan paket 6 i del 11 är rubriken
+`Full koll på hushållets månadsbudget på ett ställe` (`src/web/landning.html`
+rad 158). Raden är ingen historik: den har skrivits om senare (del 7:s bild och
+våg, borttagningen av loggan) och beskriver sidan som den är. (SEO16) säger ändå
+att "Träffar i `ARKITEKTUR.md` före del 11 är historik och står kvar", och
+byggarens sökning efter de gamla texterna (`scratchpad\grep-efter.txt`) visar
+raden utan att den rättades.
+**Varför:** Del 11 förklarade avsnittet "Landningssidan lovar inget som inte
+finns" och tabellen T1–T63 för historik, och undantaget formulerades sedan för
+"alla träffar före del 11". Därmed täcker det också en tabell som fortfarande
+underhålls som en beskrivning av sidan. En allmän mening om att en senare del
+gäller ersätter inte sökningen, och det är vad posten 2026-10-14 säger.
+**Regel framåt:** Ett undantag för historik namnger de avsnitt det gäller, aldrig
+"allt före del N". Varje träff från sökningen efter en gammal text läses: beskriver
+meningen sidan i presens skrivs den om till den nya texten eller får en
+hänvisning till delen som ändrade den. Här ska rad 9068 få
+`Full koll på hushållets månadsbudget på ett ställe` och en hänvisning till del 11,
+beslut 6.
+
+### 2026-11-18 — dokumentation: del 11:s underlag och belägg beskriver koden som den var före paket 2–6, i presens och med gamla radnummer
+**Vad gick fel:** Återfall av posterna 2026-09-04 ("Kvar i paket 3"),
+2026-09-07 ("I dagens …") och 2026-09-22 ("täckningssiffran för schedule.js står
+i presens"). Vid slutgranskningen av del 11 stämmer sju rader i tabellen
+"Underlag, läst i koden 2026-11-17" och i tabellen "Påståenden i sökresultat och
+delningskort" inte med koden, trots att de står i presens:
+`ARKITEKTUR.md` rad 17810 "Var byggs basadressen i dag? `function appUrl(req)` i
+`src/server/api.js` rad 1153–1163", men paket 2 tog bort funktionen och ägaren är
+`publicBaseUrl` i `src/server/public-url.js`. Rad 17811 säger att `api.js`
+importerar `isProduction` (rad 11), och den importen är borttagen. Rad 17813
+anger exempelvärdet `APP_URL=https://din-doman.se`, men `.env.example` har
+`https://hemochekonomi.se`. Rad 17815 "Finns `robots.txt` och `sitemap.xml`? Nej"
+stämmer inte: `curl -i` mot en körande server gav `200` för båda. Rad 17819 anger
+FAQ på `landning.html` rad 257–306, men den står på rad 351–400. I
+påståendetabellen anger rad 18347 `0 kr` på rad 239, rad 18357 `mailto` på rad
+295 och 330, och rad 18359 `Strict-Transport-Security` på `server.js` rad
+147–149. De står nu på rad 333, 389 och 424 respektive 188. Den sökning
+`PLAN.md` paket 7 föreskriver (`Byggaren ska`, `Kvar i`, `inte kör(t|d|da)`,
+`förrän`) hittar ingen av raderna.
+**Varför:** Underlaget skrevs i paket 1 som en ögonblicksbild, men frågorna står i
+presens ("i dag", "Finns …? Nej"), och radnumren skrevs som belägg som ska gälla
+efter bygget. Paket 2–6 ändrade just de filer raderna pekar in i, och ingen
+läste om tabellerna, eftersom de inte innehåller något av de ord som
+markörsökningarna letar efter.
+**Regel framåt:** En underlagstabell som skrivs före bygget får rubriken "läst
+<datum>, före paket N" och sina svar i dåtid ("byggdes … av `appUrl`"). När en
+del avslutas skrivs varje rad om till dåtid eller rättas. Radnummer i en
+beläggskolumn som ska gälla efter bygget kontrolleras i sista paketet med en
+sökning per belägg (`grep -n "<det citerade>" <fil>`), och varje avvikande
+radnummer rättas eller ersätts med ett sökbart ankare. Sökningen efter åldrade
+markörer utökas med `i dag|Finns .*\? Nej|rad [0-9]+–[0-9]+`, och varje träff
+läses.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-18 — dokumentation: rättelsen av del 11:s radnummer gjordes i de två tabeller posten namngav, och radnumren i Beslut 8 och (SEO10)–(SEO11) står kvar i presens
+**Vad gick fel:** Återfall av posterna 2026-09-07 ("rättningen … gjordes till
+hälften"), 2026-09-11 ("rätta efter regeln, inte efter fyndets radnummer") och
+2026-11-18 ("del 11:s underlag och belägg beskriver koden som den var före
+paket 2–6"). Den senaste postens regel säger att sökningen
+`rad [0-9]+–[0-9]+` ska köras och att varje träff ska läsas. Arkitekten skrev om
+underlagstabellen och påståendetabellen, men sökningen över del 11 ger fortfarande
+radnummer i presens som inte stämmer:
+- `ARKITEKTUR.md` rad 18059 och 18060 (Beslut 8) anger led 3 krav 1 i
+  `tests/hero.test.js` på "rad 352–368" och krav 5 på "rad 386–391". Krav 5 står
+  nu på rad 395 (`grep -n "led 3 krav 5: innehåller <style" tests/hero.test.js`).
+- (SEO11) anger "Villkoret på rad 357"; villkoret står på rad 358
+  (`grep -n "rel.length === 1" tests/hero.test.js`).
+- (SEO10), rad 18645–18663, anger `useTempDataFile` på "rad 62–75" (nu rad 92),
+  "rad 114 och 120 ligger i ett test som anropar `useServer` (rad 113)" (testet
+  börjar nu på rad 191) och "rad 328 ligger i testet på rad 320–329" (testet
+  börjar nu på rad 399).
+
+Inget av det påverkar koden eller testerna: `npm test` gav `ℹ tests 1028`,
+`ℹ fail 0` och `EXIT=0`. Men en läsare som följer (SEO10) eller Beslut 8 hittar
+fel rader.
+**Varför:** Rättelsen styrdes av de tabeller posten räknade upp, inte av den
+sökning posten föreskrev. Kravlistorna för paket 2–6 räknades som instruktioner
+och inte som beskrivningar av koden, fast de står i presens ("ligger i testet på
+rad 320–329").
+**Regel framåt:** När en del avslutas körs
+`awk 'NR>=<delens första rad>' ARKITEKTUR.md | grep -nE "rad [0-9]+(–[0-9]+)?"`, och
+varje träff som pekar in i en fil som delen har ändrat skrivs om: till ett sökbart
+ankare (`grep -n "<sträng>" <fil>`) eller till dåtid med paketnumret ("stod på rad
+62–75 före paket 3"). Utfallet av sökningen före och efter klistras in. Det gäller
+kravlistor och beslut lika mycket som underlagstabeller.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.

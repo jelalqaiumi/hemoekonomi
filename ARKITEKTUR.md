@@ -3539,9 +3539,9 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   `grep -n "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now"
   tests/<fil>`, och varje träff ska ha en rad här.
 
-  **Undantag 1 — det enda villkor vars utfall beror på tid.** Räknarvillkoret i
-  atomicitetstestets punkt 4, motiverat i punkt 7. Det står ensamt och får inte
-  åberopas av något annat test.
+  **Undantag 1 — upphävt i del 10.** Räknarvillkoret i atomicitetstestets punkt
+  4 fanns i `tests/storage.test.js`, som togs bort med `src/server/storage.js` i
+  del 10. Inget test i `tests/` har i dag ett villkor vars utfall beror på tid.
 
   **Undantag 2 — hängningsspärrar.** Alla är samma konstruktion av samma skäl: de
   mäter ingenting och kan inte påverka utfallet av ett prov som blir av. De avgör
@@ -3551,43 +3551,39 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   en namngiven konstant i sin testfil, aldrig som en literal, och på minst
   30 000 ms** — gränsen är satt så högt just för att en långsam maskin inte ska
   kunna göra spärren till ett falskt fel. Ett högre värde är alltid tillåtet, ett
-  lägre inte. Tre namn finns, ett per roll:
+  lägre inte. Varje konstant har ett namn per roll: `CHILD_START_TIMEOUT_MS`
+  för en väntan på en barnprocess och `RESPONSE_TIMEOUT_MS` för en väntan på ett
+  svar eller ett löfte i testprocessen.
 
-  Raden för `tests/storage.test.js` har en avvikelse som punkt 8 äger: där
-  fäller spärren inte ensam utan utlöser en omtagning av den kasserade
-  uppsättningen, och det är takräknaren `MAX_CHILD_START_RETRIES` som avgör när
-  en väntan blir ett fallerat test. Avvikelsen gäller bara den raden. Taket är
-  en räknare och ingen tid: det träffas inte av kontrollen ovan, det kan inte
-  påverka utfallet av ett prov som blev av, och det får därför ingen egen rad i
-  tabellen.
+  Tabellen nedan skrevs om 2026-11-17 efter granskningen av paket 2 i del 11. Den
+  gamla tabellen hade rader för `tests/storage.test.js` och `tests/lock.test.js`,
+  som togs bort med del 10, och för konstanter som inte längre finns
+  (`RESPONSE_TIMEOUT_MS` i `tests/api.test.js` och `LOCK_RELEASE_TIMEOUT_MS`).
+  Den nya tabellen har exakt en rad per träff för
+  `grep -rn "_TIMEOUT_MS\s*=" tests`, alltså en rad per deklarerad konstant:
+  `CHILD_START_TIMEOUT_MS` i `tests/public-url.test.js`, `CHILD_START_TIMEOUT_MS`
+  i `tests/server.test.js` och `RESPONSE_TIMEOUT_MS` i `tests/server.test.js`.
+  Varje träff för
+  `grep -rn "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now" tests`
+  står i kolumnen "Väntan spärren bryter" på raden för den konstant den använder,
+  angiven med testfallets eller hjälpfunktionens namn. Radnummer står inte här,
+  eftersom de flyttas när filerna ändras; de aktuella ges av de två kommandona.
+  `performance.now` gav ingen träff när tabellen skrevs.
 
   | Testfil | Konstant | Väntan spärren bryter | Villkoret den skyddar |
   |---------|----------|-----------------------|-----------------------|
-  | `tests/storage.test.js` | `CHILD_START_TIMEOUT_MS` | Barnets `startar`-meddelande, atomicitetstestets punkt 8 | Ett barn som varken skickar `startar`, avslutas eller kastar: en fork som hänger. Ett barn som *dör* — felstavad sökväg, syntaxfel, kastande import — fångas av `exit`-grenen och fäller testet omedelbart, utan att spärren behövs |
-  | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` | Barnets utskrivna rad i autostartfallet, punkt 4 under "Paket 5" | Ett barn som avslutas utan att skriva sin rad |
-  | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` | Barnets `exit` i autostartens felgren, punkt 5 under "Paket 5" | `try`/`catch` runt `start()` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som i stället fortsätter lyssna avslutas aldrig |
-  | `tests/lock.test.js` | `CHILD_START_TIMEOUT_MS` | Barnets utskrivna rad, fall 1–3 under "Paket 5: två instanser mot samma datafil" och fall 7 under "Paket 5: två `start()` i samma process" | Ett barn som avslutas utan att skriva sin rad, t.ex. för att låset felaktigt blockerade det |
-  | `tests/lock.test.js` | `CHILD_START_TIMEOUT_MS` | Instans tvås `exit`, fall 1 och 4 under samma punkt, och barnets `exit` i fall 5 och 7 | `acquireDataFileLock` i `start`: ett barn som i stället startar fortsätter lyssna och avslutas aldrig |
-  | `tests/lock.test.js` | `RESPONSE_TIMEOUT_MS` | Svaret på `GET /api/entries` och `POST /api/entries`, mot ett barn eller mot en server i testprocessen | Att instans ett lever vidare: en instans som dött svarar aldrig |
-  | `tests/api.test.js` | `RESPONSE_TIMEOUT_MS` | `handleApiRequest` som aldrig fullbordar sitt löfte | Lyssnaren på `'error'` i `readBody`: utan den svarar ett avbrutet anrop aldrig |
-  | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` | Ett svar som aldrig kommer på sockeln, och `start()` som aldrig fullbordar sitt löfte | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer` och `once('error', reject)` i `start` — utan dem kommer inget svar respektive inget avslut |
-  | `tests/lock.test.js` | `LOCK_RELEASE_TIMEOUT_MS` | Väntan på att låsfilen försvinner efter `server.close()` | `server.once('close', …)` i `start`: utan den släpps låset aldrig, och väntan på filen vore oändlig |
+  | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1` | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
+  | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `hangGuard()`, kapplöpt med `Promise.race` i hjälpfunktionen `rawLineResponse` (som de råa förfrågningsraderna använder), i testet `rad S3: …` och i testet `start på en upptagen port avvisas …` | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer`, och `once('error', reject)` i `start`: utan dem kommer inget svar på sockeln respektive inget avslut av löftet |
+  | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()` och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
 
-  Raden för `LOCK_RELEASE_TIMEOUT_MS` är en tredje roll, inte en tredje sort:
-  väntan pekar på en **fil** i stället för på ett meddelande eller ett svar,
-  eftersom släppandet i `close`-hanteraren är ett löfte ingen anropare kan
-  invänta. Den fick ett eget namn av samma skäl som de två andra har var sitt —
-  ett namn per roll gör det synligt när en väntan byter innebörd. Konstanten
-  fanns i testfilen utan rad här; raden skrevs in efter granskarens fynd, av
-  samma slag som `LARDOMAR.md` (2026-09-07, en fjärde hängningsspärr byggdes utan
-  den rad ARKITEKTUR.md kräver för den).
-
-  Raden i `tests/api.test.js` fanns som en literal `5000` utan rad här; den
-  skrevs in i paket 5 efter granskarens fynd, och konstanten ersätter literalen.
-  Ett anrop i samma process som svarar, svarar på millisekunder, så 30 000 ms kan
-  inte göra ett prov som blir av till ett falskt fel. Priset står utskrivet i stället för att döljas: en mutationskörning där
+  Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
+  gör det det ska avslutas eller skriver sin rad så fort Node har laddat
+  modulerna. 30 000 ms kan därför inte göra ett prov som blir av till ett falskt
+  fel. Priset står utskrivet i stället för att döljas: en mutationskörning där
   spärren fäller testet tar 30 sekunder innan den ger exit 1, och det är billigare
-  än en körning utan exitkod.
+  än en körning utan exitkod. Tillkommer en träff för sökningen ovan ska den få en
+  rad här innan testfilen lämnas vidare (`LARDOMAR.md` 2026-09-07, en fjärde
+  hängningsspärr byggdes utan den rad ARKITEKTUR.md kräver för den).
 - **Kanonisk lagringsform testas separat från regelkedjan.** `isEntry` ska
   underkänna `amountSek: 199.999999999` och `199.000000001` och godkänna `0.01`,
   `199.5` och `9999999.99`. Fixpunktskörningen för `canonicalAmountSek` som
@@ -9068,11 +9064,11 @@ Sektionerna uppifrån och ned:
 | # | Sektion | Innehåll |
 |---|---|---|
 | 1 | Header, fast | Logga vänster, menyn `Funktioner`, `Priser`, `FAQ` i mitten, `Logga in` som kontur och `Registrera` som fylld till höger. På mobil blir menyn en hamburgare, men `Registrera` syns alltid. |
-| 2 | Hero | Rubrik `Full koll på hemmet och ekonomin på ett ställe`, underrubrik på två meningar och knapparna `Kom igång` och `Se hur det fungerar`. Ingen logga: den togs bort på användarens begäran (kommentaren ovanför `@media (min-width: 840px)` i hero-blocket i `landning.css`). Bakgrund: en ljus bild i sina egna färger, utan slöja, med en mobil till höger, och mörk text, se "Del 7: ny hero-bild utan slöja". Sektionens nederkant är en våg i nästa sektions bakgrundsfärg, se "Vågen i hero" i del 7. Fotot med slöja (del 6, upphävd) och gradienten och rutnätet som stod här först är borttagna. |
+| 2 | Hero | Ingressen och rubriken står i beslut 6 i del 11 (sedan paket 6 i del 11: ingressen `Gratis budgetapp för hushållet` och rubriken `Full koll på hushållets månadsbudget på ett ställe`; före det `Hemmets ekonomi, samlad` och `Full koll på hemmet och ekonomin på ett ställe`), underrubrik på två meningar och knapparna `Kom igång` och `Se hur det fungerar`. Ingen logga: den togs bort på användarens begäran (kommentaren ovanför `@media (min-width: 840px)` i hero-blocket i `landning.css`). Bakgrund: en ljus bild i sina egna färger, utan slöja, med en mobil till höger, och mörk text, se "Del 7: ny hero-bild utan slöja". Sektionens nederkant är en våg i nästa sektions bakgrundsfärg, se "Vågen i hero" i del 7. Fotot med slöja (del 6, upphävd) och gradienten och rutnätet som stod här först är borttagna. |
 | 3 | Fördelar | Punkter med ikon: budget, räkningar, sparmål och översikten över året. Punkten om hushållet ersattes 2026-10-11, se "Landningssidan lovar inget som inte finns" under "Det demon inte visar". |
 | 4 | Varför Hem och Ekonomi | Tre kolumner med ikon, rubrik och kort text. |
 | 5 | Så fungerar det | Tre numrerade steg: registrera, lägg in din ekonomi, få överblick. |
-| 6 | Priser | Tre kort. Mittenkortet upphöjt med guldbadge `Populärast`. |
+| 6 | Priser | Sedan del 10 ett enda kort under rubriken `Gratis att använda`: badgen `Gratis`, `0 kr`, en punktlista och knappen `Skapa konto`. Punkten om räkningar står i beslut 6 i del 11. Tre kort med guldbadgen `Populärast` gällde före del 10. |
 | 7 | FAQ | Frågor som fälls ut med `<details>` och `<summary>` — inget JavaScript behövs för att öppna dem. Frågan om flera i hushållet ströks 2026-10-11, se "Landningssidan lovar inget som inte finns". |
 | 8 | Footer | Logga, länkarna `Priser`, `FAQ`, `Kontakt`, `Villkor`, `Integritetspolicy`, och upphovsrättsrad. Bakgrund `--bla-marin`. |
 
@@ -17780,3 +17776,1236 @@ serverloggen i utveckling, och i drift svarar vägen `502`.
 en utgift i månadsvyn, omladdning med sessionen kvar, export, utloggning,
 fel lösenord, glömt lösenord med länken ur serverloggen, nytt lösenord och
 borttagning av kontot utan fel i sidan.
+
+## Del 11: SEO [användarens beslut 2026-11-17]
+
+Den här delen gäller före allt ovan där de säger emot varandra, också före del 10
+på de punkter del 11 ändrar (`appUrl` i `api.js` och exempelvärdet för
+`APP_URL`). Avsnittet "Landningssidan lovar inget som inte finns" i del 4 och
+tabellen T1–T63 där är **historik i sin helhet**: de skrevs före del 10, testet
+(P20) som prövade dem finns inte längre, och många rader beskriver engångskod,
+planer och demo som inte finns. Tabellen "Påståenden i sökresultat och
+delningskort" nedan ersätter dem för allt del 11 lägger till eller ändrar.
+
+### Användarens beslut
+
+1. Målet är **bara SEO** för landningssidan, inte konvertering eller kundregister.
+2. Appen har en egen domän: **`hemochekonomi.se`**. Drift-värdet är
+   `APP_URL=https://hemochekonomi.se`: apex, `https`, utan snedstreck på slutet.
+   `www.hemochekonomi.se` ska inte vara canonical.
+3. Alla absoluta adresser läses ur `APP_URL` när servern kör. Ingen domän skrivs
+   in i `src/web/` eller i SEO-koden. (Kontaktadressen `info@hemochekonomi.se`
+   står redan i `landning.html` och `integritet.html` och är en e-postadress, inte
+   en basadress. Den används oförändrad i JSON-LD.)
+4. Inga nya beroenden. Ingen ny bild.
+
+### Underlag: läget före del 11, läst i koden 2026-11-17
+
+Tabellen beskriver koden **som den såg ut innan paket 2–6 byggdes**, med de
+radnummer som gällde då. Varje rad var en läsning eller en sökning, ingen
+körning. Kolumnen "Efter del 11" anger vad paket 2–6 ändrade. Radnumren i
+kolumnen "Före" gäller inte längre för de filer del 11 har ändrat.
+
+| Fråga | Före del 11 | Efter del 11 |
+|-------|-------------|--------------|
+| Vilka sidor serveras? | `/` (`landning.html`), `/app` (`index.html`), `/integritet` (`integritet.html`), i `STATIC_ROUTES` i `src/server/server.js` | Samma sidor. `/robots.txt` och `/sitemap.xml` tillkom i `handleRequest` (paket 2) |
+| Var byggdes basadressen? | `function appUrl(req)` i `src/server/api.js`, rad 1153–1163; enda läsaren av `process.env.APP_URL` i `src` | `appUrl` togs bort i paket 2. `publicBaseUrl` i `src/server/public-url.js` är enda läsaren, prövat av (SEO2) |
+| Vem ägde "är vi i drift"? | `export function isProduction()` i `src/server/auth.js`; `api.js` importerade den | `isProduction` står kvar i `auth.js`; `public-url.js` importerar den, och `api.js` gör det inte längre |
+| Hur anger `render.yaml` `APP_URL`? | `- key: APP_URL` med `sync: false`, alltså inget värde i filen; värdet sätts i Renders kontrollpanel | oförändrat |
+| Exempelvärdet i `.env.example` | `APP_URL=https://din-doman.se` | `APP_URL=https://hemochekonomi.se` (paket 2) |
+| Laddar `npm start` eller `npm test` någon `.env`? | Nej: skripten `start` och `test` i `package.json` har ingen `--env-file` | oförändrat |
+| Fanns `robots.txt` och `sitemap.xml`? | Nej; `handleRequest` hade ingen rad för dem och `resolveStaticFile` gav `null`, alltså `404` | Ja, sedan paket 2, enligt "Gränssnitt" och tabellen för `APP_URL`:s lägen |
+| Bilden | `src/web/bilder/hero.png`; (H10) i `tests/hero.test.js` kräver PNG, 1920 x 1080 och högst 400 000 byte | oförändrat |
+| Ikonen | `hem-ekonomi-ikon.svg`, `width="104" height="104"` | oförändrat |
+| Påminde appen? | En räkning fick klassen `bill-paminnelse` när `daysUntilDue <= remindDays` (`billStatus` i `src/core/bill.js`, `billClassName` i `src/web/app.js`, ramen `.bill-paminnelse` i `style.css`). Inget skickades ut: `sendResetMail` i `auth.js` var det enda mejlet | oförändrat |
+| FAQ | sex `<details class="fraga">` i `landning.html` | samma sex frågor; blocket i `<head>` flyttade dem längre ned i filen |
+
+### Besluten
+
+**Beslut 1. Så kommer de absoluta adresserna in i HTML: en platshållare i ett
+avgränsat block, ersatt vid servering.**
+`landning.html` och `integritet.html` får vardera **ett** block i `<head>`, mellan
+raderna `<!-- seo:start -->` och `<!-- seo:end -->`. Inuti blocket står basadressen
+som platshållaren `{{BASE_URL}}`. Platshållaren får inte stå någon annanstans i
+filen. När sidan serveras gör `renderPage` (se "Gränssnitt") så här:
+
+- basadressen finns: varje `{{BASE_URL}}` i filen byts mot basadressen med
+  `split(BASE_URL_PLACEHOLDER).join(baseUrl)`, aldrig med `replace` (som bara byter
+  den första och tolkar `$` i ersättningen). Markeringskommentarerna står kvar.
+- basadressen saknas (`null`): hela blocket, från `<!-- seo:start -->` till och med
+  `<!-- seo:end -->`, tas bort. Allt annat är orört.
+
+Platshållaren kan därmed aldrig nå webbläsaren oersatt. `Content-Length` är
+`Buffer.byteLength(rendered)` av den färdiga strängen. `index.html` får inget block
+och serveras byte för byte som före del 11. Testerna som jämför `/` och `/integritet` med
+filen på disk byte för byte (`tests/server.test.js` rad 114, 120 och 328 före paket 3) jämför i
+stället mot filen med `{{BASE_URL}}` utbytt mot den förväntade basadressen genom
+`split`/`join` i testet, se (SEO10). Ingen sådan assertion tas bort.
+
+*Varför inte relativa adresser:* `og:url`, `og:image` och adresserna i
+`sitemap.xml` måste vara absoluta. *Varför inte att generera hela `<head>` i
+koden:* texterna ska gå att läsa och pröva i HTML-filen, och de befintliga
+textspärrarna läser filen på disk.
+
+**Beslut 2. En ägare för basadressen, och vad som händer i varje läge.**
+Ny modul `src/server/public-url.js` äger regeln. `api.js` tar bort sin `appUrl`
+och importerar `publicBaseUrl`; `server.js` och `seo.js` gör detsamma. Ingen annan
+fil i `src` läser `APP_URL` (prövas av (SEO2)). Regeln, första träff vinner:
+
+| # | Villkor (skrivet som i koden) | Svar |
+|---|------|------|
+| 1 | `const configured = typeof process.env.APP_URL === 'string' ? process.env.APP_URL.trim() : '';` och `if (configured !== '') {` | regel 1a–1e avgör, annars `url.origin` |
+| 1a | `new URL(configured)` kastar (fångas i `try`/`catch`) | `null` |
+| 1b | `if (url.username !== '' \|\| url.password !== '') {` | `null` |
+| 1c | `if (url.pathname !== '/' \|\| url.search !== '' \|\| url.hash !== '') {` | `null` |
+| 1d | `if (url.protocol !== 'https:' && isProduction()) {` | `null` |
+| 1e | `if (!ORIGIN_PATTERN.test(url.origin)) {` | `null` |
+| 1f | annars | `return url.origin;` |
+| 2 | `if (isProduction()) {` | `null`; `Host` läses aldrig i drift |
+| 3 | `const candidate = \`http://${String(req?.headers?.host).toLowerCase()}\`;` och `if (typeof req?.headers?.host === 'string' && ORIGIN_PATTERN.test(candidate)) {` | `candidate` |
+| 4 | annars | `LOCAL_FALLBACK_ORIGIN`, alltså `'http://127.0.0.1:3000'` |
+
+`ORIGIN_PATTERN` är `/^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/`. Varje svar som inte
+är `null` består därmed bara av tecknen `a-z 0-9 . - : /`, och därför escapar
+varken `renderPage`, `robotsTxt` eller `sitemapXml` något: inget av tecknen
+`" ' < > &` kan förekomma. Det är också skälet till att en IPv6-adress som
+`https://[::1]` ger `null` (regel 1e) och ett `Host`-huvud som `[::1]:3000` ger
+`LOCAL_FALLBACK_ORIGIN`. Ett `APP_URL` med en sökväg (`https://x.se/app`) stöds
+inte och ger `null` (regel 1c); likaså ett med flera snedstreck på slutet, som del
+10:s `appUrl` tidigare godtog.
+
+**Servern vägrar starta när `publicBaseUrl(null)` är `null`.** Kontrollen står
+först i `start()`, **före** `try`, så att `asStartError` inte gör om felet:
+`if (publicBaseUrl(null) === null) {` kastar
+`new ServerStartError(START_MESSAGES.missingAppUrl)`. Texten, bindande ordagrant:
+
+`APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.`
+
+Texten har ordet `APP_URL` en enda gång, så att räkningen i (SEO2) är entydig.
+
+`publicBaseUrl(null)` är `null` i drift utan giltigt `APP_URL`, och utanför drift
+bara när `APP_URL` är satt men ogiltigt. Utanför drift utan `APP_URL` blir svaret
+`LOCAL_FALLBACK_ORIGIN`, och servern startar som före del 11. *Skäl:* ett fel
+`APP_URL` i drift ger fel canonical och fel sitemap, och det märks inte förrän
+Google har indexerat fel adress. En tjänst som inte startar märks direkt i Renders
+driftsättning. Del 10 säger redan att `APP_URL` krävs i drift.
+
+Felraden för start, på samma form som övriga:
+
+| Situation | Utfall |
+|-----------|--------|
+| `APP_URL` saknas i drift, eller är satt men ogiltigt i något läge | `start()` avvisar med `ServerStartError` och texten ovan; `npm start` skriver texten och en radbrytning på stderr och avslutas med kod 1. Databasen öppnas inte. |
+
+**Tabellen för `APP_URL`:s lägen.** `B` är basadressen. Läge C nås inte med
+`npm start` (servern startar inte) men väl med `createServer()` i testerna, och
+därför har det ett definierat svar.
+
+| Läge | `publicBaseUrl(req)` | Start | canonical, Open Graph, Twitter och JSON-LD på `/` och `/integritet` | `/robots.txt` | `/sitemap.xml` | Glömt lösenord |
+|------|------|------|------|------|------|------|
+| A: `APP_URL` giltigt (i drift: `https://hemochekonomi.se`) | `url.origin`, oavsett `Host` | startar | blocket kvar, `{{BASE_URL}}` = `B` | med raden `Sitemap: B/sitemap.xml` | `200` med `B/` och `B/integritet` | länk `B/app?aterstall=…` |
+| B: `APP_URL` saknas, utanför drift | `http://<Host i gemener>` om det matchar `ORIGIN_PATTERN`, annars `http://127.0.0.1:3000` | startar | som A, med det `B` | som A | som A | länk `B/app?aterstall=…` |
+| C: `APP_URL` saknas i drift, eller ogiltigt i något läge | `null` | vägrar, se ovan | blocket borttaget | utan `Sitemap`-raden | `404` utan kropp och utan `Content-Type` | `500` med `MESSAGES.missingAppUrl` |
+
+Vad som ändrades mot `appUrl` som den såg ut före paket 2 (då `src/server/api.js`
+rad 1153–1163; funktionen togs bort i paket 2), per villkor:
+
+| Villkor | Före del 11 | Efter del 11 |
+|---------|-------|--------------|
+| `APP_URL` saknas, i drift | `null`, glömt lösenord ger `500` | samma |
+| `APP_URL` giltigt | strängen med snedstreck i slutet bortklippta, skiftläget kvar | `url.origin`, alltså värdnamnet i gemener |
+| `APP_URL` satt men ogiltigt (till exempel `exempel.test`, `https://x.se/app`), i eller utanför drift | den trimmade strängen, och glömt lösenord skickar en länk som börjar med den | `null`: servern startar inte, och via `createServer()` ger glömt lösenord `500` |
+| `APP_URL` saknas utanför drift, `Host` saknas | `http://127.0.0.1:3000` | samma |
+| `APP_URL` saknas utanför drift, `Host` matchar `ORIGIN_PATTERN` i gemener | `http://<Host>` | `http://<Host i gemener>` |
+| `APP_URL` saknas utanför drift, `Host` matchar inte (till exempel `[::1]:3000` eller ett huvud med `"`) | `http://<Host>` oförändrat | `http://127.0.0.1:3000` |
+
+**Drift-värdet.** `render.yaml` anger `APP_URL` med `sync: false`, alltså utan
+värde i filen; värdet sätts i Renders kontrollpanel. `render.yaml` ändras därför
+inte. Raden `APP_URL=` i `.env.example` ändras från `APP_URL=https://din-doman.se` till
+`APP_URL=https://hemochekonomi.se` (paket 2). `RESEND_FROM` i samma fil lämnas
+orörd: en avsändare på den egna domänen kräver att domänen är verifierad hos
+Resend, och det är inget del 11 beslutar. Att `www.hemochekonomi.se` och
+`hemochekonomi.onrender.com` omdirigeras till apex eller bara pekar ut den via
+canonical är en sak för Render och DNS, inte för koden. README (paket 8) skriver
+anvisningen: lägg till `hemochekonomi.se` som egen domän i Render, sätt
+`APP_URL=https://hemochekonomi.se`, och kontrollera med `curl -I` att
+`https://www.hemochekonomi.se/` svarar med en omdirigering till
+`https://hemochekonomi.se/`. Den kontrollen körs av användaren efter
+driftsättningen; ingen agent kan köra den.
+
+Testerna använder basadressen `https://exempel.test` (`.test` är reserverad och
+kan aldrig vara en riktig domän) och det främmande huvudet `Host: ond.example`.
+Den riktiga domänen står inte i något nytt test. Det befintliga testet
+`i drift används APP_URL och aldrig anropets Host, och utan APP_URL blir det 500`
+i `tests/api.test.js` satte före paket 2 `APP_URL = 'https://hemochekonomi.se/'`;
+paket 2 bytte värdet till `'https://exempel.test/'`, eftersom paketet ändå rör den regel
+testet prövar. Assertionerna i testet ändras inte.
+
+**Beslut 3. Vilka sökvägar som indexeras.** Indexeringstabellen, en rad per
+sökväg eller grupp som servern svarar på:
+
+| Sökväg | Svar | Indexeras | Mekanism |
+|--------|------|-----------|----------|
+| `/`, också med frågesträng | `200`, `landning.html` genom `renderPage` | ja | canonical `B/` (aldrig med frågesträng); står i sitemap |
+| `/integritet`, också med frågesträng | `200`, `integritet.html` genom `renderPage` | ja | canonical `B/integritet`; står i sitemap |
+| `/app`, `/app?registrera`, `/app?aterstall=<token>` | `200`, `index.html` byte för byte | nej | huvudet `X-Robots-Tag: noindex` på svaret. Ingen meta-tagg, ingen canonical, ingen `Disallow` |
+| `/landning.css`, `/tema.css`, `/style.css`, `/app.js`, `/core/*.js` | `200` | inga sidor | ingenting. De får inte spärras: Google behöver dem för att rendera sidorna |
+| `/bilder/*.png`, `/bilder/*.svg` | `200` | bilderna får visas | ingenting; `og:image` pekar hit |
+| `/robots.txt` | `200`, text | – | ingenting |
+| `/sitemap.xml` | `200`, eller `404` i läge C | – | ingenting |
+| `/healthz` | `200`, `ok` | nej | `Disallow: /healthz` |
+| `/api` och `/api/*` | JSON | nej | `Disallow: /api` |
+| allt annat | `404` utan kropp | nej | `404` |
+
+*Varför `X-Robots-Tag` och inte `Disallow` för `/app`:* en sökväg med `Disallow`
+hämtas inte, så Google ser aldrig `noindex` och kan ändå lista adressen om någon
+länkar dit, och landningssidan länkar till `/app` från menyn, hero och
+priskortet (`grep -n 'href="/app' src/web/landning.html`). *Varför huvudet
+och inte en meta-tagg:* huvudet sätts av servern för `/app` med alla
+frågesträngar, `index.html` behöver inte ändras och fortsätter serveras byte för
+byte, och sidan har då en mekanism i stället för två som kan glida isär.
+*Varför `Disallow` för `/api` och `/healthz`:* de är inga sidor, och en spärrad
+hämtning kostar ingenting. Granskaren körde 2026-11-17
+`grep -rn 'href="/api\|href="/healthz' src/web`, som gav exakt en träff och
+`EXIT=0`:
+
+```
+src/web/index.html:380:          <a class="button-link" id="account-export" href="/api/mig/export" download="hem-och-ekonomi.json">Ladda ner mina uppgifter</a>
+```
+
+Länken står på `/app`, som inte indexeras, och vägen kräver en inloggad session
+(del 10: `GET /api/mig/export`). `landning.html` och `integritet.html` länkade
+alltså inte till `/api` eller `/healthz`. Ger samma sökning senare en träff till
+ska motiveringen skrivas om.
+
+**Beslut 4. Delningsbilden är `hero.png`.** Den finns, är 1920 x 1080 (prövas av
+(H10)) och högst 400 000 byte. Förhållandet 16:9 godtas av Facebook, LinkedIn och
+X, som beskär till sitt eget format; bildens vänstra halva är tom yta och telefonen
+står till höger, så beskärningen tar ingen text. Bildens svagheter: den visar inte
+namnet Hem och Ekonomi, och ikonen (104 x 104) är för liten för att vara
+delningsbild. **Användarens beslut 2026-11-17: delningsbilden är `hero.png`, och
+ingen ny bild tas fram.** `twitter:card` är
+`summary_large_image`. Värdena: `og:image:type` `image/png`, `og:image:width`
+`1920`, `og:image:height` `1080` (prövas mot IHDR i filen), och
+`og:image:alt` enligt texten under "Taggarna, ordagrant". X läser `og:title`,
+`og:description` och `og:image` när `twitter:*` saknas, så den enda
+`twitter`-taggen är `twitter:card`; en andra kopia av titeln behövs inte.
+
+**Beslut 5. JSON-LD.** Typen är `WebApplication` (appen körs i webbläsaren).
+`applicationCategory` är `FinanceApplication`, `operatingSystem` är `Webbläsare`,
+`offers` är ett `Offer` med `"price": "0"` och `"priceCurrency": "SEK"`, och
+`isAccessibleForFree` är `true` (del 10, beslut 2). `Organization` står som
+`publisher` och har bara `name`, `url` och `email`: projektet har ingen juridisk
+person, adress eller telefon att ange, och ingen logga som uppfyller Googles krav
+på minst 112 x 112 bildpunkter (ikonen är 104 x 104), så `logo` utelämnas.
+**FAQPage skrivs för hand** i `landning.html` och prövas mot `<details
+class="fraga">` av speglingstestet (SEO14). *Varför inte generera vid servering:*
+det kräver en HTML-tolk i servern för sex fasta frågor, och speglingstestet ger
+samma garanti utan kod i drift. Allt JSON-LD står i ett enda
+`<script type="application/ld+json">` med `@graph`, inuti SEO-blocket, eftersom
+`url` bygger på basadressen. I läge C försvinner alltså också FAQPage, vilket är
+avsiktligt: läget nås inte i drift.
+
+Två begränsningar som projektet inte kan ändra, skrivna så att ingen räknar med
+dem: Google visar utökade resultat för en mjukvaruapp bara när det finns betyg
+eller recensioner, och projektet har inga och hittar inga på. Google visar sedan
+2023 utökade FAQ-resultat i stort sett bara för myndigheter och vårdgivare.
+JSON-LD:n är korrekt strukturerad data men ger troligen inga utökade resultat.
+
+**Beslut 6. Sökord och text.** Sökorden är `budgetapp`, `gratis`, `hushåll`,
+`månadsbudget`, `räkningar` och `sparmål`. Placering:
+
+| Plats | Ny text | Gammal text |
+|-------|---------|-------------|
+| `<title>` på `/` | `Gratis budgetapp för hushållet \| Hem och Ekonomi` | `Hem och Ekonomi \| Full koll på hemmet och ekonomin` |
+| `meta description` på `/` | `Gratis budgetapp för hushållets månadsbudget. Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad.` | `Hem och Ekonomi samlar hushållets inkomster, fasta utgifter och sparande på ett ställe och visar vad som är kvar att leva på varje månad och när räkningarna förfaller.` |
+| `<p class="hero-ingress">` | `Gratis budgetapp för hushållet` | `Hemmets ekonomi, samlad` |
+| `<h1>` | `Full koll på hushållets månadsbudget på ett ställe` | `Full koll på hemmet och ekonomin på ett ställe` |
+| punkten i priskortet | `Räkningar som markeras före förfallodagen` | `Räkningar med påminnelser` |
+
+Den sista raden är en rättelse, inte ett sökord: appen skickar ingen påminnelse,
+den ramar in räkningen i vyn (se "Underlag"). Ordet `påminn` får därefter inte stå
+i landningssidans synliga text, meta-texter eller JSON-LD (SEO15). Etiketten
+`Påminn mig` i `index.html` (`<label for="bill-remind-days">Påminn mig</label>`) står kvar: den beskriver fältet, inte ett
+utskick, och `/app` indexeras inte.
+
+Längderna, mätta som `[...text].length`: titeln 30 till 60 tecken, beskrivningen
+70 till 160 tecken, `og:image:alt` högst 420 tecken. Gränserna prövas av (SEO16)
+och (SEO12). Inga tal för de faktiska längderna står här, eftersom de inte är
+körda; byggaren klistrar in testets utfall. Ligger en text utanför sin gräns
+lämnas paket 6 tillbaka till arkitekten.
+
+`/integritet` behåller titeln `Integritetspolicy | Hem och Ekonomi` och
+beskrivningen `Hur Hem och Ekonomi hanterar dina personuppgifter.` Övriga rubriker
+på landningssidan ändras inte. `og:title` och `og:description` är på varje sida
+**identiska** med `<title>` och `meta description` på samma sida, och JSON-LD:ns
+`description` är identisk med `meta description` på `/`. Testerna kräver
+identiteten; därför byter paket 6 varje förekomst av titeln och beskrivningen på
+`/` i samma ändring: `<title>`, `og:title`, `meta description`, `og:description`
+och JSON-LD:ns `description`.
+
+**Beslut 7. Cache och huvuden.** `/robots.txt` och `/sitemap.xml` får
+`Cache-Control: public, max-age=3600`. HTML-sidorna får inget nytt cachehuvud
+(oförändrat). `sitemap.xml` får varken `lastmod`, `changefreq` eller `priority`:
+`lastmod` skulle kräva en klocka eller en filtid, Google bortser från ett `lastmod`
+som inte följer verkliga ändringar och från de två andra helt. `X-Robots-Tag`
+används bara för `/app`, enligt beslut 3.
+
+**Beslut 8. De befintliga spärrarna.** Spärrarna anges med testfallets namn, inte
+med radnummer, eftersom paket 2–6 ändrade testfilerna.
+
+| Spärr | Påverkas? | Behandling |
+|-------|-----------|------------|
+| (FA7) i `tests/tema.test.js`, testfallet `(FA7) landning.html och index.html har ingen egen färg och laddar bara sina stilmallar` | nej | `<link rel="canonical">` innehåller inte ordet `stylesheet`, så listan över stilmallar är oförändrad. Inga nya attribut `fill`, `stroke`, `color`, `style` m.fl. och ingen hexkod: JSON-LD och meta-texterna innehåller inget `#`. Ingen ändring. |
+| Led 3 krav 1 i `tests/hero.test.js`, inuti testfallet `(H12) landning.css har bilden utan slöja, och texten kan inte hamna på bilden`; meddelandena börjar med `landning.html, led 3 krav 1:` | **ja**, en canonical faller på `rel[0] === 'icon' \|\| rel[0] === 'stylesheet'` | Utvidgas i paket 3 enligt (SEO11): tillåtna `rel` är `icon`, `stylesheet` och `canonical`, och det ska finnas exakt en canonical med `href` `{{BASE_URL}}/`. Kravet på exakt ett `rel`-ord och listan `['/tema.css', '/landning.css']` står kvar. |
+| Led 3 krav 5 i samma testfall; meddelandena börjar med `landning.html, led 3 krav 5:` | nej | JSON-LD innehåller varken `<style` eller `style=`. |
+| (L2) i `tests/logga.test.js` | nej | `filter(isIcon)` väljer bara `rel` med ordet `icon`. |
+| `tests/sidor.test.js` | nej i sig; utvidgas | `synligText` tar bort `<script>`, så FORBJUDET prövar inte JSON-LD. (SEO15) lägger därför till prövningen av meta-texter och JSON-LD i samma fil, med samma lista. |
+| (FA6) | nej | Inget av de nya orden innehåller `grön` eller `gron`. |
+| `tests/server.test.js`: byte-jämförelserna av `/` och `/integritet` och sökningen efter rubriken, se (SEO10) och (SEO16) för testfallens namn | **ja** | Se (SEO10) och (SEO16). |
+| (56) i `tests/app.test.js` och `tests/helpers/dom.js` | nej | `index.html` ändras inte. |
+
+Sidans svar "Inga typsnitt eller skript hämtas från någon tredje part" och "Ja,
+den här sidan gör det" (frågan om JavaScript) står sig: `application/ld+json`
+körs inte av webbläsaren, och `"@context": "https://schema.org"` är en sträng som
+ingen hämtar.
+
+### Mappstruktur (tillägg)
+
+```
+src/server/public-url.js   Ägare av den publika basadressen: publicBaseUrl, ORIGIN_PATTERN, LOCAL_FALLBACK_ORIGIN.
+src/server/seo.js          robots.txt, sitemap.xml och renderPage; INDEXED_PATHS och NOINDEX_PATHS.
+tests/public-url.test.js   (SEO1)–(SEO3).
+tests/seo.test.js          (SEO4)–(SEO10) mot funktionerna och mot en riktig server.
+tests/seo-sidor.test.js    (SEO12)–(SEO14), (SEO16) och (SEO17) mot filerna och mot serverns svar.
+```
+
+`src/server/seo.js` och `src/server/public-url.js` ligger under `src/server/` och
+får använda `node:`-moduler, men behöver inga.
+
+### Teknikval (tillägg)
+
+| Val | Varför | Vad vi valde bort |
+|-----|--------|-------------------|
+| Platshållare i HTML, ersatt med `split`/`join` | Ingen mallmotor, inget beroende; texten står kvar läsbar i filen | En mallmotor; HTML byggd i kod |
+| `new URL` och ett reguljärt uttryck för basadressen | Standardbiblioteket | Ett paket för URL-validering |
+| Handskriven FAQPage med speglingstest | Ingen HTML-tolk i servern | Generera FAQPage vid servering |
+
+### Gränssnitt
+
+```js
+// src/server/public-url.js
+export const LOCAL_FALLBACK_ORIGIN = 'http://127.0.0.1:3000';
+export const ORIGIN_PATTERN = /^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/;
+export function publicBaseUrl(req /* http.IncomingMessage | null */) /* : string | null */;
+// importerar isProduction från './auth.js'
+
+// src/server/seo.js
+export const BASE_URL_PLACEHOLDER = '{{BASE_URL}}';
+export const SEO_BLOCK_START = '<!-- seo:start -->';
+export const SEO_BLOCK_END = '<!-- seo:end -->';
+export const INDEXED_PATHS = Object.freeze(['/', '/integritet']);
+export const NOINDEX_PATHS = Object.freeze(['/app']);
+export const ROBOTS_RULES = Object.freeze(['User-agent: *', 'Disallow: /api', 'Disallow: /healthz']);
+export function robotsTxt(baseUrl /* string | null */) /* : string */;
+export function sitemapXml(baseUrl /* string */) /* : string */;
+export function renderPage(html /* string */, baseUrl /* string | null */) /* : string */;
+```
+
+**`robotsTxt`.** Med en basadress: `ROBOTS_RULES.join('\n') + '\n\n' +
+\`Sitemap: ${baseUrl}/sitemap.xml\` + '\n'`. Med `null`:
+`ROBOTS_RULES.join('\n') + '\n'`. Raden för sitemap skrivs i koden exakt som
+`` `Sitemap: ${baseUrl}/sitemap.xml` ``. Valet mellan de två skrivs exakt som
+`if (typeof baseUrl === 'string') {`, så att villkoret `if (baseUrl === null) {`
+står på ett enda ställe i `seo.js`, i `renderPage`, och mutationerna i (SEO4) och
+(SEO7) får var sitt entydiga ankare. Svaret med `B = https://exempel.test`,
+tecken för tecken (raderna slutar med `\n`, och en tom rad står före `Sitemap`):
+
+```
+User-agent: *
+Disallow: /api
+Disallow: /healthz
+
+Sitemap: https://exempel.test/sitemap.xml
+```
+
+**`sitemapXml`.** Raderna nedan, var och en följd av `\n`, med en `<url>`-rad per
+sökväg i `INDEXED_PATHS` i den ordningen, skriven i koden exakt som
+`` `  <url><loc>${baseUrl}${path}</loc></url>` ``. Med `B = https://exempel.test`:
+
+```
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://exempel.test/</loc></url>
+  <url><loc>https://exempel.test/integritet</loc></url>
+</urlset>
+```
+
+`sitemapXml` anropas aldrig med `null`; servern svarar `404` innan.
+
+**`renderPage`.** Spärr, prövad först: om `SEO_BLOCK_START` eller `SEO_BLOCK_END`
+inte förekommer exakt en gång var, om slutet står före början, eller om
+`BASE_URL_PLACEHOLDER` står utanför blocket, kastas
+`new RangeError('renderPage kräver exakt ett SEO-block och platshållaren bara inuti det.')`.
+Därefter: `if (baseUrl === null) {` returnera
+`html.slice(0, start) + html.slice(end + SEO_BLOCK_END.length)`, där `start` och
+`end` är `indexOf` för början och slutet; annars returnera
+`html.split(BASE_URL_PLACEHOLDER).join(baseUrl)`.
+
+**`server.js`.**
+
+- `handleRequest` får efter raden för `/healthz` två rader:
+  `if (pathname === '/robots.txt') {` svarar `200` med `robotsTxt(publicBaseUrl(req))`;
+  `if (pathname === '/sitemap.xml') {` läser `const base = publicBaseUrl(req);`,
+  och `if (base === null) {` svarar `sendNotFound(res)`, annars `200` med
+  `sitemapXml(base)`. Båda svaren har `Content-Type` (`text/plain; charset=utf-8`
+  respektive `application/xml; charset=utf-8`), `Content-Length` lika med
+  `Buffer.byteLength` av texten och `Cache-Control` lika med konstanten
+  `const SEO_CACHE_CONTROL = 'public, max-age=3600';` i `server.js`.
+  Metoden avgör inte svaret, precis som för de statiska filerna.
+- `serveStatic(req, res, pathname)` får `req` som första argument. För en sökväg
+  där `if (INDEXED_PATHS.includes(pathname)) {` är sant körs filens text genom
+  `renderPage(text, publicBaseUrl(req))`. För en sökväg där
+  `if (NOINDEX_PATHS.includes(pathname)) {` är sant sätts huvudet
+  `'X-Robots-Tag': 'noindex'`. Övriga svar är oförändrade.
+- `start()` börjar med kontrollen `if (publicBaseUrl(null) === null) {` före
+  `try`, och `START_MESSAGES` får nyckeln `missingAppUrl` med texten i beslut 2.
+
+**`api.js`.** `function appUrl(req)` tas bort; `handleForgotPassword` anropar
+`publicBaseUrl(req)` i stället. `MESSAGES.missingAppUrl` och `500`-svaret är
+oförändrade.
+
+### Taggarna, ordagrant
+
+`<head>` i `landning.html` efter paket 6, i den här ordningen och med den här
+indragningen. `meta description` står på en rad, och de två första raderna och
+länkarna är oförändrade:
+
+```html
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gratis budgetapp för hushållet | Hem och Ekonomi</title>
+    <meta name="description" content="Gratis budgetapp för hushållets månadsbudget. Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad." />
+    <link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/tema.css" />
+    <link rel="stylesheet" href="/landning.css" />
+    <!-- seo:start -->
+    <link rel="canonical" href="{{BASE_URL}}/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hem och Ekonomi" />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content="Gratis budgetapp för hushållet | Hem och Ekonomi" />
+    <meta property="og:description" content="Gratis budgetapp för hushållets månadsbudget. Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad." />
+    <meta property="og:url" content="{{BASE_URL}}/" />
+    <meta property="og:image" content="{{BASE_URL}}/bilder/hero.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Hem och Ekonomi",
+            "url": "{{BASE_URL}}/",
+            "description": "Gratis budgetapp för hushållets månadsbudget. Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad.",
+            "inLanguage": "sv",
+            "applicationCategory": "FinanceApplication",
+            "operatingSystem": "Webbläsare",
+            "browserRequirements": "Kräver JavaScript.",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "SEK"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Hem och Ekonomi",
+              "url": "{{BASE_URL}}/",
+              "email": "info@hemochekonomi.se"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Vad kostar Hem och Ekonomi?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ingenting. Hem och Ekonomi är gratis, och alla funktioner ingår. Du behöver inte lämna något kortnummer."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Var sparas mina uppgifter?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "I en databas hos vår leverantör inom EU, krypterat på vägen dit. Uppgifterna om din ekonomi säljs aldrig och delas inte med någon. Läs mer i integritetspolicyn."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Vad händer om jag glömmer lösenordet?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Klicka på Glömt lösenordet? under inloggningen. Du får en länk till din e-postadress och väljer ett nytt lösenord."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Hur hanteras en utgift som dras var tredje månad?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Du lägger in den en gång som en återkommande post och väljer intervallet Kvartalsvis. Den räknas med hela beloppet i de månader den dras och syns inte i månaderna emellan."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Hur kontaktar jag er?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Om du har frågor kan du kontakta oss på info@hemochekonomi.se."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Fungerar sidan utan JavaScript?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ja, den här sidan gör det. Frågorna och menyn öppnas av webbläsaren själv. Själva appen behöver JavaScript. Inga typsnitt eller skript hämtas från någon tredje part."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <!-- seo:end -->
+  </head>
+```
+
+Blocket ovan är **slutläget efter paket 6**. Före paket 6 gäller följande, och
+kravpunkterna för paket 3–5 jämför mot detta och inte mot slutläget:
+
+| Fält i `landning.html` | Värde efter paket 3, 4 och 5 | Värde efter paket 6 |
+|------|------|------|
+| `<title>` | oförändrad: `Hem och Ekonomi \| Full koll på hemmet och ekonomin` | `Gratis budgetapp för hushållet \| Hem och Ekonomi` |
+| `meta description` | oförändrad (texten före del 11, i kolumnen "Gammal text" i beslut 6) | den nya texten i beslut 6 |
+| `og:title` (från paket 4) | samma text som `<title>` just då | samma text som `<title>` |
+| `og:description` (från paket 4) | samma text som `meta description` just då | samma text som `meta description` |
+| JSON-LD:ns `description` (från paket 5) | samma text som `meta description` just då | samma text som `meta description` |
+| `<p class="hero-ingress">`, `<h1>`, punkten i priskortet | oförändrade | de nya texterna i beslut 6 |
+| allt annat i blocket | efter paket 3: bara raderna `<!-- seo:start -->`, `<link rel="canonical" …>` och `<!-- seo:end -->`, som i slutläget. Efter paket 4 dessutom varje `<meta property="og:…">` och `<meta name="twitter:card" …>`, som i slutläget med undantagen ovan. Efter paket 5 dessutom `<script type="application/ld+json">`, som i slutläget med undantaget ovan | som i slutläget |
+
+Paket 3 lägger in blocket med bara canonical, paket 4 lägger till meta-taggarna,
+paket 5 lägger till JSON-LD, och paket 6 byter de fält som tabellen anger.
+Testerna i paket 4 och 5 jämför därför `og:title`, `og:description` och JSON-LD:ns
+`description` med sidans `<title>` och `meta description`, aldrig med texterna i
+blocket ovan; först (SEO16) i paket 6 kräver de nya texterna ordagrant.
+
+`<head>` i `integritet.html` efter paket 4; `<title>` och `meta description` är
+oförändrade:
+
+```html
+    <link rel="stylesheet" href="/landning.css" />
+    <!-- seo:start -->
+    <link rel="canonical" href="{{BASE_URL}}/integritet" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hem och Ekonomi" />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content="Integritetspolicy | Hem och Ekonomi" />
+    <meta property="og:description" content="Hur Hem och Ekonomi hanterar dina personuppgifter." />
+    <meta property="og:url" content="{{BASE_URL}}/integritet" />
+    <meta property="og:image" content="{{BASE_URL}}/bilder/hero.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- seo:end -->
+  </head>
+```
+
+`integritet.html` får inget JSON-LD. `index.html` ändras inte alls.
+
+Ändringarna i `<body>` på `landning.html` i paket 6, alla ordagranna:
+`<p class="hero-ingress">Gratis budgetapp för hushållet</p>`,
+`<h1>Full koll på hushållets månadsbudget på ett ställe</h1>` och
+`<li>Räkningar som markeras före förfallodagen</li>`.
+
+Ingen av de nya texterna innehåller U+00A0, U+2013, U+2212, U+200B eller U+FEFF;
+bokstäverna å, ä och ö står som vanliga tecken.
+
+### Påståenden i sökresultat och delningskort
+
+Varje ny eller ändrad mening som en sökmotor eller ett delningskort kan visa,
+med det i koden som visar att den stämmer. Rader utan påstående om appen står
+inte här.
+
+Beläggen anges med den sträng som söks fram, inte med radnummer, eftersom
+radnumren flyttas när filerna ändras. Kontrollen är
+`grep -n -F "<strängen>" <filen>`, som ska ge minst en träff; den som granskar kör
+den för varje rad och klistrar in utfallet. (Radnummer stod här till 2026-11-18;
+de blev fel när paket 3–6 lade till blocket i `<head>`.)
+
+| Text | Påstående | Belägg: sträng och fil |
+|------|-----------|--------|
+| `Gratis budgetapp för hushållet` (titel, `og:title`, ingress) | gratis; en budgetapp i webbläsaren | del 10 beslut 2; `<span class="pris-tal">0 kr</span>` i `src/web/landning.html` |
+| `Gratis budgetapp för hushållets månadsbudget.` | budget per månad | `<div class="card month-picker">` och `<div class="card summary">` i `src/web/index.html` |
+| `Samla inkomster, utgifter, räkningar och sparmål på ett ställe` | fyra slag av uppgifter i samma app | `<h3>Inkomster</h3>`, `<h3>Utgifter</h3>`, `<h3>Räkningar</h3>` och `<h3>Sparmål</h3>` i `src/web/index.html` |
+| `och se vad som är kvar att leva på varje månad.` | summa per månad | `<span class="summary-label">Kvar att leva på</span>` i `src/web/index.html` |
+| `Full koll på hushållets månadsbudget på ett ställe` | som ovan | som ovan |
+| `Räkningar som markeras före förfallodagen` | en räkning markeras i vyn innan den förfaller | `daysUntilDue(bill.dueDate, today) <= bill.remindDays` i `src/core/bill.js`; `` `item bill bill-${status}` `` i `src/web/app.js`; `.bill-paminnelse {` i `src/web/style.css` |
+| `og:image:alt` | beskriver bilden | `hero.png`: månaden `OKTOBER`, `Kvar att leva på`, `Hyra`, `Mat`, `Elräkning` med `Förfaller om 4 dagar`. Dagtexten motsvarar `billDaysText` i `src/core/bill.js` |
+| JSON-LD `isAccessibleForFree: true`, `offers` med `"price": "0"` och `"SEK"` | gratis | del 10 beslut 2 |
+| JSON-LD `applicationCategory`, `operatingSystem: "Webbläsare"` | en ekonomiapp i webbläsaren | `index.html`, `app.js` |
+| JSON-LD `browserRequirements: "Kräver JavaScript."` | appen kräver JavaScript | `<script type="module" src="/app.js">` i `src/web/index.html`; FAQ-svaret om JavaScript |
+| JSON-LD `publisher.email` | kontaktadressen | `href="mailto:info@hemochekonomi.se"` i `src/web/landning.html` (i FAQ och i sidfoten) och i `src/web/integritet.html` |
+| FAQ-svaret om kostnad | gratis, inget kortnummer | del 10 beslut 2; ingen betalväg finns |
+| FAQ-svaret om lagring | databas inom EU, krypterat på vägen | `i datacenter inom EU` och `krypterad (HTTPS)` i `src/web/integritet.html`; `Strict-Transport-Security` i `src/server/server.js` (bara i drift) |
+| FAQ-svaret om lösenord | länk via e-post | `id="forgot-link"` i `src/web/index.html`; `POST /api/auth/glomt-losenord` i del 10 |
+| FAQ-svaret om kvartalsutgift | intervallet Kvartalsvis; hela beloppet i dragningsmånaden | `quarterly: 'Kvartalsvis'` i `src/core/entry.js`; körningen i `LARDOMAR.md` 2026-10-12 |
+| FAQ-svaret om kontakt | e-postadressen | som `publisher.email` |
+| FAQ-svaret om JavaScript | sidan fungerar utan JavaScript; appen kräver det; inget hämtas från tredje part | `landning.html` har inget `<script src>` och inget externt `href` utom `mailto:`; `application/ld+json` körs inte |
+
+### Kravlista för paket 2–6
+
+Paket 2–6 är byggda. Radnummer i kravpunkterna, till exempel i (SEO2), (SEO10),
+(SEO11), (SEO16) och miljöregeln, är de som gällde när punkten skrevs, och de har
+flyttats när paketen ändrade filerna. Testfallen hittas efter sina namn, och
+mutationerna efter sina ankare med `grep -c -F`.
+
+Gäller för varje punkt:
+
+- Varje mutation körs ensam, i en kopia av trädet i scratchpad, aldrig i `src/`,
+  och ska ge `EXIT=1` med punktens egen kryssrad i utfallet; kryssraden klistras
+  in. Ett test som läser filer läser dem relativt testfilens `import.meta.url`.
+- **Innan ett paket lämnas vidare** räknar byggaren varje mutations text före
+  pilen med `grep -c -F "<texten>" <filen>` och kräver exakt `1`. Ger den något
+  annat skrivs ankaret om i `ARKITEKTUR.md` först (lärdomen 2026-10-13 om E-10).
+- **Miljön.** Varje test i del 11 som anropar `publicBaseUrl`, `start()`,
+  `createServer()` eller startar `src/server/server.js` som barnprocess sätter
+  varje miljövariabel som den kodvägen läser, och lägger tillbaka den i `t.after`,
+  också när den var osatt. Listan kommer ur sökningen efter `process.env.` och
+  `env.` i `src/server`, läst 2026-11-17 före paket 2: `resolveHost`,
+  `resolvePort` och säkerhetshuvudena i `server.js`, `clientIp`, `isProduction`
+  och `sendResetMail` i `auth.js`, `resolveDatabaseTarget` i `db.js`,
+  `getDatabaseFilePath` i `paths.js` och `appUrl` i `api.js` (som paket 2 ersatte
+  med `publicBaseUrl` i `public-url.js`):
+  - `APP_URL` och `NODE_ENV`: sätts eller tas bort efter vad punkten prövar.
+  - `HEMOCHEKONOMI_DB_FILE`: sätts till `':memory:'` i varje test som når
+    `getDatabase()`, alltså varje `start()` som inte avvisar och varje förfrågan
+    till en `/api/`-väg. Utan den pekar `getDatabaseFilePath` i `paths.js` på
+    användarens riktiga `%APPDATA%\hemochekonomi\databas`.
+  - `DATABASE_URL`: tas bort i samma test, eftersom `resolveDatabaseTarget` i
+    `db.js` läser den före `HEMOCHEKONOMI_DB_FILE`.
+  - `HOST` och `PORT`: tas bort i varje test som anropar `start()` eller startar
+    en barnprocess, så att `resolveHost` och `resolvePort` inte läser skalets
+    värden. Ett test som behöver en viss port sätter `PORT` till ett känt värde
+    genom samma återställning, se (SEO10) och (SEO3).
+  - En barnprocess får en `env` byggd av `process.env` med samma ändringar.
+  Byggaren söker efter `process.env.` och `env.` i `src/server` igen när paketet är
+  klart, klistrar in utdatan, och lägger till varje ny variabel i listan ovan
+  innan testet skrivs.
+- Varje textspärr läser attribut med `attributeMap` ur `tests/helpers/tema.js`
+  (namnen i gemener, alla tre citatformer) och delar `rel` på blanktecken efter
+  `toLowerCase()`.
+- `npm test` körs tre gånger i rad per paket, med `ℹ fail` och `EXIT=` inklistrade.
+
+#### Paket 2: ägaren, start, `robots.txt` och `sitemap.xml`
+
+**(SEO1) `publicBaseUrl` följer tabellen i beslut 2.** `tests/public-url.test.js`
+anropar `publicBaseUrl` med ett objekt `{ headers: { host } }` eller `null` och
+kräver, en assertion per rad:
+
+| `NODE_ENV` | `APP_URL` | `Host` | Svar |
+|---|---|---|---|
+| `production` | `https://exempel.test` | `ond.example` | `https://exempel.test` |
+| osatt | `  https://EXEMPEL.test/  ` | saknas | `https://exempel.test` |
+| `production` | `https://exempel.test/app` | – | `null` |
+| `production` | `https://exempel.test/?a=1` | – | `null` |
+| `production` | `https://exempel.test/#x` | – | `null` |
+| `production` | `https://u:p@exempel.test` | – | `null` |
+| `production` | `http://exempel.test` | – | `null` |
+| osatt | `http://exempel.test` | – | `http://exempel.test` |
+| osatt | `ftp://exempel.test` | – | `null` |
+| osatt | `https://[::1]` | – | `null` |
+| osatt | `exempel.test` | – | `null`, utan kast |
+| `production` | osatt | `ond.example` | `null` |
+| `production` | `   ` | `ond.example` | `null` |
+| osatt | osatt | `127.0.0.1:3000` | `http://127.0.0.1:3000` |
+| osatt | osatt | `LOCALHOST:8080` | `http://localhost:8080` |
+| osatt | osatt | `ond"><x` | `http://127.0.0.1:3000` |
+| osatt | osatt | `[::1]:3000` | `http://127.0.0.1:3000` |
+| osatt | osatt | (`req` är `null`) | `http://127.0.0.1:3000` |
+| `production` | `https://u@exempel.test` | – | `null` |
+| `production` | `https://:p@exempel.test` | – | `null` |
+| osatt | osatt | `127.0.0.1:65535` | `http://127.0.0.1:65535` |
+| osatt | `   ` | `127.0.0.1:3000` | `http://127.0.0.1:3000` |
+| osatt | osatt | `a/http://b` | `http://127.0.0.1:3000` |
+| osatt | osatt | `127.0.0.1:3000/x` | `http://127.0.0.1:3000` |
+| osatt | osatt | `127.0.0.1:123456` | `http://127.0.0.1:3000` |
+
+Raderna från `https://u@exempel.test` och nedåt lades till 2026-11-17 efter
+granskningen av paket 2. Granskarens körning visade att mutationerna för
+`url.username`, `.trim()`, `^` och `{1,5}` i mutationstabellen nedan gav `fail 0`
+och `EXIT=0` med de tidigare raderna. Raden `127.0.0.1:3000/x` och mutationen
+som tar bort `$` står med därför att de är samma slags ändring som `^`; deras
+utfall redovisas tillsammans med paketets övriga mutationer.
+
+Dessutom: för varje rad är svaret `null` eller en sträng som matchar mönstret
+`/^https?:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/`. **Testfilen skriver mönstret som en
+egen literal och kontrollerar aldrig svaret mot den importerade
+`ORIGIN_PATTERN`; den importerade konstanten används bara i jämförelsen med
+literalen nedan.** En kontroll av svaret mot den importerade konstanten ändras tillsammans med den och kan
+därför aldrig fälla en mutation av mönstret. Testet kräver också att
+`String(ORIGIN_PATTERN)` är lika med `String(<testets literal>)`, så att mönstret
+i modulen och i testet inte kan glida isär utan att testet faller. Den
+jämförelsen står i ett eget testfall, skilt från testfallet med tabellraderna,
+så att varje mutation av mönstret **som står i mutationstabellen nedan** ger två
+kryssrader: jämförelsens och den tabellrads som står bredvid mutationen. Båda
+klistras in. En mutation av mönstret som inte står i tabellen kan fällas av bara
+jämförelsen; den räknas inte som skyddad av en tabellrad förrän den har fått en
+egen rad i tabellen och i mutationslistan.
+
+| Mutation | Fälls av raden |
+|---|---|
+| `if (configured !== '') {` → `if (false) {` | `production`, `https://exempel.test` |
+| `if (url.username !== '' \|\| url.password !== '') {` → `if (false) {` | `https://u:p@exempel.test` |
+| `if (url.pathname !== '/' \|\| url.search !== '' \|\| url.hash !== '') {` → `if (url.search !== '' \|\| url.hash !== '') {` | `https://exempel.test/app` |
+| samma rad → `if (url.pathname !== '/' \|\| url.hash !== '') {` | `?a=1` |
+| samma rad → `if (url.pathname !== '/' \|\| url.search !== '') {` | `#x` |
+| `if (url.protocol !== 'https:' && isProduction()) {` → `if (false) {` | `production`, `http://exempel.test` |
+| `if (!ORIGIN_PATTERN.test(url.origin)) {` → `if (false) {` | `ftp://exempel.test` och `https://[::1]` |
+| `return url.origin;` → `return configured;` | `  https://EXEMPEL.test/  ` |
+| `if (isProduction()) {` → `if (false) {` | `production`, osatt, `ond.example` |
+| `ORIGIN_PATTERN.test(candidate)) {` → `true) {` | `ond"><x` |
+| `if (url.username !== '' \|\| url.password !== '') {` → `if (url.password !== '') {` | `production`, `https://u@exempel.test` |
+| `process.env.APP_URL.trim() : '';` → `process.env.APP_URL : '';` | osatt, `   `, `127.0.0.1:3000` |
+| `ORIGIN_PATTERN = /^https?:` → `ORIGIN_PATTERN = /https?:` | `a/http://b` |
+| `(:[0-9]{1,5})?$/;` → `(:[0-9]{1,5})?/;` | `127.0.0.1:3000/x` |
+| `(:[0-9]{1,5})?$/;` → `(:[0-9]+)?$/;` | `127.0.0.1:123456` |
+| `if (url.username !== '' \|\| url.password !== '') {` → `if (url.username !== '') {` | `production`, `https://:p@exempel.test` |
+| `(:[0-9]{1,5})?$/;` → `(:[0-9]{1,4})?$/;` | `127.0.0.1:65535` |
+
+**(SEO2) En ägare.** `tests/public-url.test.js` läser varje `.js`-fil under `src`
+rekursivt och räknar förekomsterna av `APP_URL` per fil med uttrycket
+`text.split('APP_URL').length - 1`, över hela filen inklusive kommentarer. Kraven:
+i `src/server/api.js` exakt `1` (texten
+`Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.` i
+`MESSAGES.missingAppUrl`, som har ordet en gång), i
+`src/server/server.js` exakt `1` (starttexten i beslut 2, som har ordet en gång),
+i `src/server/public-url.js` minst `1`, i varje annan fil `0`. En kommentar som
+nämner `APP_URL` i `api.js` eller `server.js` fäller alltså testet, och det är
+avsiktligt: kommentaren hör hemma i `public-url.js`. Testet kräver också att `api.js` inte innehåller
+`function appUrl`. Mutationer, en stavning per rad: lägg till raden
+`const x1 = process.env.APP_URL;` sist i `api.js`; lägg till
+`const x2 = process.env['APP_URL'];` sist i `seo.js`; lägg till
+`const { APP_URL: x3 } = process.env;` sist i `server.js`. Varje rad ska ge
+`EXIT=1`. Paket 2 ändrade också, i testfallet
+`i drift används APP_URL och aldrig anropets Host, och utan APP_URL blir det 500`
+i `tests/api.test.js`, tilldelningen till
+`process.env.APP_URL = 'https://exempel.test/';`, och raden `APP_URL=` i
+`.env.example` till `APP_URL=https://hemochekonomi.se`.
+
+**(SEO3) Servern vägrar starta utan giltig adress.** I `tests/public-url.test.js`:
+med `NODE_ENV=production` och `APP_URL` borttaget avvisar `start(0)` med en
+`ServerStartError` vars `message` är texten i beslut 2 ordagrant; med
+`NODE_ENV` osatt och `APP_URL='https://exempel.test/x'` likaså; med `NODE_ENV`
+osatt och `APP_URL` borttaget startar `start(0)` och stängs. Ett fall startar
+`src/server/server.js` som barnprocess med `NODE_ENV=production` och utan
+`APP_URL` och kräver avslutskod `1` och stderr lika med texten följd av `\n`,
+med samma hängningsspärr och sökvägsregel som de befintliga barnprocessfallen i
+`tests/server.test.js` (lärdomen 2026-09-04). Fallet väntar på barnets `close`,
+inte på `exit` som de befintliga fallen gör: `close` kommer först när barnets
+stdout och stderr är stängda, så stderr är färdigläst när den jämförs ordagrant,
+medan `exit` kan komma före den sista datan. Väntan kapplöper mot `error` och mot
+`AbortSignal.timeout(CHILD_START_TIMEOUT_MS)`, och spärren har en egen rad i
+tabellen under "Inget test asserterar på körtid". Mutation:
+`if (publicBaseUrl(null) === null) {` → `if (false) {`.
+Varje fall i punkten följer miljöregeln ovan: `HEMOCHEKONOMI_DB_FILE=':memory:'`
+och `DATABASE_URL`, `HOST` och `PORT` borttagna, också i barnprocessens `env`.
+Barnprocessen får dessutom `PORT` satt till en ledig port, tagen som i
+`probeFreePort()` i `tests/server.test.js` (lyssna på port 0, läs porten, stäng),
+så att en mutant som felaktigt startar inte binder skalets port eller 3000.
+`PORT=0` fungerar inte för det: `resolvePort` ger `3000` för `'0'` (facittabellen
+för `resolvePort`, raden `'0'`).
+Fallet som startar servern når `getDatabase()` och skulle annars öppna användarens
+riktiga databas. Fallen som avvisar når den inte, men får samma miljö så att en
+mutation som flyttar kontrollen efter `getDatabase()` inte heller öppnar den.
+
+**(SEO4) `robotsTxt`.** `tests/seo.test.js` kräver de två strängarna under
+"Gränssnitt" ordagrant med `B = https://exempel.test` och med `null`. Mutationer:
+`'Disallow: /api'` → `'Disallow: /app'`; `, 'Disallow: /healthz'` → (tom);
+`` `Sitemap: ${baseUrl}/sitemap.xml` `` → `` `Sitemap: /sitemap.xml` ``;
+`if (typeof baseUrl === 'string') {` → `if (false) {`.
+
+**(SEO5) `sitemapXml`.** Kräver strängen under "Gränssnitt" ordagrant, och att
+`INDEXED_PATHS` är `['/', '/integritet']` och `NOINDEX_PATHS` är `['/app']`.
+Mutationer: `Object.freeze(['/', '/integritet'])` → `Object.freeze(['/'])`;
+`` `  <url><loc>${baseUrl}${path}</loc></url>` `` →
+`` `  <url><loc>${path}</loc></url>` ``.
+
+**(SEO6) Vägarna i servern, i varje läge.** `tests/seo.test.js` startar en server
+med `createServer()` på port 0 och skickar förfrågningarna med ett uttryckligt
+`Host`-huvud.
+
+- Läge A (`NODE_ENV=production`, `APP_URL=https://exempel.test`, `Host:
+  ond.example`): `/robots.txt` och `/sitemap.xml` ger `200`, kropparna är
+  `robotsTxt('https://exempel.test')` respektive `sitemapXml('https://exempel.test')`
+  ordagrant, `Content-Type`, `Content-Length` och `Cache-Control` är de som står
+  under "Gränssnitt", och ingen av kropparna innehåller `ond.example`.
+- Läge B (`NODE_ENV` och `APP_URL` borttagna, `Host: 127.0.0.1:<port>`): samma med
+  `B = http://127.0.0.1:<port>`.
+- Läge C (`NODE_ENV=production`, `APP_URL` borttaget, `Host: ond.example`):
+  `/robots.txt` ger `robotsTxt(null)` ordagrant, och `/sitemap.xml` ger `404` med
+  tom kropp och utan `Content-Type`. Därefter, mot **samma** server, sätts
+  `APP_URL=https://exempel.test`, och `/sitemap.xml` ska då ge `200`; så visas att
+  `404` kom från den saknade adressen och inte från att vägen saknas (lärdomen
+  2026-10-13 om sonden).
+
+Mutationer: `if (base === null) {` → `if (false) {`;
+`robotsTxt(publicBaseUrl(req))` → `` robotsTxt(`http://${req.headers.host}`) ``;
+`const SEO_CACHE_CONTROL = 'public, max-age=3600';` → `const SEO_CACHE_CONTROL = 'no-store';`.
+Värdet står i `server.js` bara i den konstanten, och båda vägarna läser den.
+
+#### Paket 3: indexering och canonical
+
+**(SEO7) `renderPage`.** I `tests/seo.test.js`, med en egen kort HTML-sträng som
+har två `{{BASE_URL}}` inne i blocket: med en basadress är svaret
+`html.split('{{BASE_URL}}').join(base)`; med `null` är svaret strängen före
+`<!-- seo:start -->` följd av strängen efter `<!-- seo:end -->`. Spärren kastar
+`RangeError` med texten under "Gränssnitt" för: inget block, två block, slutet före
+början, och platshållaren utanför blocket. Dessutom, med samma text, för tre fall
+där bara ett av spärrens delvillkor är sant (tillagda 2026-11-18 efter
+granskningen av paket 3, där fallen ovan lät tre mutationer överleva):
+
+- två `<!-- seo:start -->` och ett `<!-- seo:end -->`, med en platshållare inne i
+  blocket;
+- ett `<!-- seo:start -->` och två `<!-- seo:end -->`, med en platshållare inne i
+  blocket;
+- ett giltigt block med en platshållare inuti, och en `{{BASE_URL}}` **före**
+  `<!-- seo:start -->`.
+
+Mutationer, var och en ska ge `EXIT=1` med kryssraden för (SEO7):
+
+| Mutation i `src/server/seo.js` | Fälls av fallet |
+|---|---|
+| `html.split(BASE_URL_PLACEHOLDER).join(baseUrl)` → `html.replace(BASE_URL_PLACEHOLDER, baseUrl)` | svaret med två platshållare och en basadress |
+| `if (baseUrl === null) {` → `if (false) {` | svaret med `null` |
+| `occurrences(html, SEO_BLOCK_START) !== 1` → `occurrences(html, SEO_BLOCK_START) === 0` | två början och ett slut |
+| `occurrences(html, SEO_BLOCK_END) !== 1` → `occurrences(html, SEO_BLOCK_END) === 0` | en början och två slut |
+| `html.slice(start, end)` → `html.slice(0, end)` | platshållaren före blocket. Den här mutationen är den farligaste: med basadressen `null` tas blocket bort men platshållaren före det står kvar, och `{{BASE_URL}}` når webbläsaren oersatt |
+
+Varje ankare i vänstra kolumnen ska ge exakt `1` med
+`grep -c -F "<ankaret>" src/server/seo.js`. Läst i filen 2026-11-18 står de tre
+nya ankarna en gång var, i spärren i `renderPage`; `html.slice(start, end)` ska
+inte förväxlas med `html.slice(0, start)` och `html.slice(end + SEO_BLOCK_END.length)`
+i `null`-grenen, som är andra strängar. Körningen av `grep` klistras in i
+paketets redovisning.
+
+**(SEO8) Indexeringstabellen mot en riktig server.** I `tests/seo.test.js`, i läge
+A med `Host: ond.example` och i läge B, och för `/` och `/integritet` också i
+läge C:
+
+- `/`, `/?utm_source=x`, `/integritet`: `200`, inget `X-Robots-Tag`, kroppen
+  innehåller inte `{{`, och det finns exakt en `<link>` vars `rel` är `canonical`,
+  med `href` `B/` respektive `B/integritet`, utan `?`. I läge A innehåller kroppen
+  inte `ond.example`. I läge C finns ingen canonical, och kroppen innehåller inte
+  `seo:start`.
+- `/app`, `/app?registrera`, `/app?aterstall=x`: `200`, `X-Robots-Tag: noindex`,
+  kroppen är `index.html` byte för byte, och den har ingen canonical.
+- `/landning.css`, `/app.js`, `/core/entry.js`, `/bilder/hero.png`,
+  `/robots.txt`, `/sitemap.xml`: inget `X-Robots-Tag`.
+- `/robots.txt` innehåller raderna `Disallow: /api` och `Disallow: /healthz` och
+  ingen rad `Disallow: /app`.
+
+Mutationer: `if (NOINDEX_PATHS.includes(pathname)) {` → `if (false) {`;
+`Object.freeze(['/app'])` → `Object.freeze([])`;
+`if (INDEXED_PATHS.includes(pathname)) {` → `if (false) {`.
+
+**(SEO9) Filerna på disk.** I `tests/seo.test.js`: `landning.html` och
+`integritet.html` har var för sig `<!-- seo:start -->` och `<!-- seo:end -->`
+exakt en gång, i den ordningen, och `{{BASE_URL}}` bara mellan dem. Antalet
+`<link>` med `rel` `canonical` är exakt `1`, räknat både i den råa texten och efter
+att `<!--…-->` tagits bort, och dess `href` är `{{BASE_URL}}/` respektive
+`{{BASE_URL}}/integritet`. `index.html` innehåller varken `seo:start`,
+`{{BASE_URL}}`, en canonical, `og:`, `twitter:` eller `application/ld+json`.
+Mutationer, en stavning per rad:
+
+- `<link rel="canonical" href="{{BASE_URL}}/" />` i `landning.html` →
+  `<link rel="canonical" href="{{BASE_URL}}/" /><link REL="Canonical" HREF='/x' />`
+- samma rad → `<link rel="canonical" href="{{BASE_URL}}/" /><!-- --><link rel=canonical href=/x>`
+- `<link rel="canonical" href="{{BASE_URL}}/integritet" />` i `integritet.html` →
+  `<link rel="canonical" href="{{BASE_URL}}/integritet?x" />`
+- `<link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />` i
+  `index.html` → samma rad följd av `<link rel='canonical' href='/app' />`
+- `<p class="sidfot-rad">` i `landning.html` → `<p class="sidfot-rad">{{BASE_URL}}`
+
+**(SEO10) De befintliga byte-jämförelserna.** I `tests/server.test.js` får
+hjälpfunktionen `useTempDataFile`, som redan sätter
+`HEMOCHEKONOMI_DB_FILE=':memory:'`, också ta bort `APP_URL`, `NODE_ENV`,
+`DATABASE_URL`, `HOST` och `PORT` och lägga tillbaka dem i sin `t.after`, enligt
+miljöregeln. `useTempDataFile` tar ett valfritt andra argument med värden som
+läggs ovanpå (`useTempDataFile(t, { PORT: String(port) })`), och testet
+`start() utan argument lyssnar på den port PORT anger` sätter `PORT` så, med
+porten från `probeFreePort()` hämtad före anropet. Hjälpfunktionen `usePortEnv`
+tas bort. Skälet: `node:test` kör `t.after`-hookar i den ordning de lades till
+(`LARDOMAR.md` 2026-09-22), så en senare `usePortEnv` skulle återställa `PORT` sist
+och lämna kvar den borttagning `useTempDataFile` gjorde i stället för skalets
+värde. Med en enda återställning per variabel blir slutläget alltid läget före
+testet. Ändringen görs där och inte i `useServer`, eftersom byte-jämförelserna
+ligger i två olika test: `varje rad i STATIC_ROUTES ger 200 med exakt den
+Content-Type tabellen anger`, som anropar `useServer`, som i sin tur anropar
+`useTempDataFile`; och `start(0) lyssnar på 127.0.0.1 med en tilldelad port och
+svarar på /`, som anropar `useTempDataFile` direkt och sedan `start(0)`. Båda går
+alltså genom `useTempDataFile`.
+Jämförelserna av `/` och `/integritet` i de två testen byts mot en jämförelse mot
+`(await fs.readFile(fil, 'utf8')).split('{{BASE_URL}}').join(\`http://127.0.0.1:${port}\`)`,
+med `Content-Length` lika med `Buffer.byteLength` av den strängen och med kravet
+att kroppen inte innehåller `{{`. Jämförelsen av `/app` står kvar oförändrad. Ingen
+assertion tas bort. Mutation: `renderPage(text, publicBaseUrl(req))` →
+`renderPage(text, 'http://127.0.0.1:3000')` (fälls eftersom servern i testet
+lyssnar på port 0 och alltså får en annan port än `3000`). Mutationen skrivs med
+literalen och inte med `LOCAL_FALLBACK_ORIGIN`, eftersom `server.js` inte behöver
+importera den konstanten och mutationen då skulle fällas av ett `ReferenceError`
+i stället för av fel adress.
+
+**`useTempDataFile` tål flera anrop i samma test (tillagt 2026-11-18 efter
+granskningen av paket 3).** Testet `rad S2: en hanterare som kastar ger 500 …`
+anropar `useHandlerServer`, och därmed `useTempDataFile`, en gång per varv i en
+slinga. Med en ögonblicksbild och en `t.after` per anrop tar det andra anropet sin
+bild av den redan rensade miljön, och eftersom `t.after`-hookar körs i den ordning
+de lades till skriver det andra anropets återställning sist: granskarens körning
+med `APP_URL=https://forut.test` gav i ett efterföljande test `undefined` i stället
+för `'https://forut.test'`. Att avvisa ett andra anrop valdes bort, eftersom ett
+befintligt test behöver det. Hjälpfunktionen bokför i stället **tillståndet** och
+inte anropet (`LARDOMAR.md` 2026-09-22 om WeakSet-spärren och `t.test`):
+
+- två modullokala variabler i testfilen, `let tempEnvDepth = 0;` och
+  `let tempEnvPrevious = null;`;
+- varje nyckel i det andra argumentet ska finnas i `TEMP_ENV`, prövat med
+  `if (!Object.hasOwn(TEMP_ENV, name)) {`, annars kastas
+  `` new Error(`useTempDataFile känner inte variabeln ${name}; lägg till den i TEMP_ENV.`) ``.
+  Då omfattar ögonblicksbilden alltid varje variabel som kan ändras;
+- ögonblicksbilden av varje nyckel i `TEMP_ENV` tas bara när
+  `if (tempEnvDepth === 0) {` är sant, och därefter ökas `tempEnvDepth`;
+- värdena sätts vid varje anrop;
+- `t.after` stänger databasen och återställer miljön bara när
+  `if (--tempEnvDepth === 0) {` är sant.
+
+Slutläget är då läget före testet, oavsett hur många anrop testet gör och om ett
+av dem görs i ett underordnat `t.test`.
+
+**`tempEnvPrevious` nollställs inte efter återställningen.** Ögonblicksbilden
+ligger kvar tills nästa anrop vid djup 0 skriver över den. Skälet kommer från
+byggarens mätning 2026-11-18. När `tempEnvPrevious` sattes till `null` efter
+återställningen gjorde mutationen `if (--tempEnvDepth === 0) {` → `if (true) {`
+att `setEnvValues(null)` kastade i en `t.after`-hook. `node:test` hoppade då över
+testets återstående `t.after`-hookar, så `closeServer` kördes aldrig, och
+testprocessen hängde: `timeout 30` gav `EXIT=124`, alltså ingen utgångskod från
+testet. Med nollställningen borttagen gav samma mutation `EXIT=1` och `fail 1`.
+En rad som gör att en mutation hänger testprocessen i stället för att fälla den
+får inte läggas tillbaka.
+
+Testfallen, i `tests/server.test.js` och i den här ordningen så att det andra
+läser det första testets slutläge (filens test körs i följd):
+
+1. `useTempDataFile återställer miljön efter flera anrop i samma test`: sparar
+   dagens `process.env.APP_URL` i en modullokal variabel, sätter
+   `process.env.APP_URL = 'https://forut.test'` utan egen återställning, anropar
+   `useTempDataFile(t)` två gånger och därefter en gång till i ett underordnat
+   test, `await t.test('barn', async (t2) => { await useTempDataFile(t2); })`.
+   Efter det underordnade testet kräver det att `process.env.APP_URL` fortfarande
+   är `undefined`, alltså att barnets återställning inte kördes för tidigt. Det
+   kräver också att `useTempDataFile(t, { FINNS_INTE: '1' })` kastar texten ovan
+   med `FINNS_INTE` insatt.
+2. `useTempDataFile lämnade tillbaka miljön som den var`: kräver
+   `process.env.APP_URL === 'https://forut.test'` och lägger därefter tillbaka det
+   värde fall 1 sparade.
+
+| Mutation i `tests/server.test.js` | Fälls av |
+|---|---|
+| `if (tempEnvDepth === 0) {` → `if (true) {` | fall 2: det andra anropet tar sin bild av den rensade miljön |
+| `if (--tempEnvDepth === 0) {` → `if (true) {` | fall 1: barnets återställning körs innan föräldern är klar |
+| `if (!Object.hasOwn(TEMP_ENV, name)) {` → `if (false) {` | fall 1: `FINNS_INTE` kastar inget |
+
+Mutationerna görs i en kopia av testfilen i scratchpad. Varje ankare ska ge exakt
+`1` med `grep -c -F` mot `tests/server.test.js`.
+
+**(SEO11) Led 3 krav 1 i `tests/hero.test.js`.** Kontrollen ligger inuti
+testfallet `(H12) landning.css har bilden utan slöja, och texten kan inte hamna på bilden`,
+så det är den kryssraden som ska stå i utfallet av mutationerna nedan. Villkoret
+`rel.length === 1 && (rel[0] === 'icon' || rel[0] === 'stylesheet'),` (före paket 3) blir
+`rel.length === 1 && ['icon', 'stylesheet', 'canonical'].includes(rel[0])`, och
+efter slingan kräver testet att exakt en `<link>` hade `rel` `canonical` och att
+dess `href` var `{{BASE_URL}}/`. Felmeddelandena börjar som före paket 3 med
+`landning.html, led 3 krav 1:`. Listan `['/tema.css', '/landning.css']` och övriga
+krav i led 3 är oförändrade. Mutationer i `landning.html`:
+
+- `<link rel="stylesheet" href="/landning.css" />` → samma rad följd av
+  `<link rel="canonical stylesheet" href="/extra.css" />`
+- samma rad → samma rad följd av `<link REL=Preload href=/extra.css as=style>`
+- `<link rel="canonical" href="{{BASE_URL}}/" />` → (tom)
+
+#### Paket 4: Open Graph och Twitter
+
+**(SEO12) Taggarna i svaret.** I `tests/seo-sidor.test.js`, för `/` och
+`/integritet` i läge A (`Host: ond.example`) och läge B: läs varje `<meta>` med
+`/<meta\b[^>]*>/gi` och `attributeMap`. **Kravet gäller rollen, inte en
+stavning (ändrat 2026-11-18 efter granskningen av paket 4):** testet väljer ut
+varje `<meta>` där värdet av `property` **eller** `name`, efter `.trim()` och
+`toLowerCase()`, börjar med `og:` eller `twitter:`. Trimningen gäller bara urvalet
+(koordinatorns beslut 2026-11-18): utan den slank `property=" og:title"` förbi
+urvalet. Kravet nedan på exakt värde prövar sedan det otrimmade värdet, så ett
+blanksteg först fäller testet. För varje utvald tagg gäller:
+
+- ett `og:`-värde står i `property` och ingen `name` med `og:`; ett
+  `twitter:`-värde står i `name` och ingen `property` med `twitter:`. Värdet står
+  med gemener, exakt som i specen;
+- inget värde förekommer två gånger bland de utvalda taggarna;
+- listan av par `[attributnamn, värde]` är, som mängd, exakt de taggar som står i
+  "Taggarna, ordagrant" för sidan.
+
+Varje tagg har dessutom sitt `content` enligt blocket, med `{{BASE_URL}}` utbytt mot
+`B`, med ett undantag: på `/` jämförs `content` för `og:title` och `og:description` inte med
+blocket utan bara med sidan, se tabellen under "Taggarna, ordagrant" (efter paket 4
+är de titeln och beskrivningen från före del 11, efter paket 6 de nya). På `/integritet` gäller
+inget undantag, eftersom titeln och beskrivningen där inte ändras.
+Dessutom, på båda sidorna: `og:title` är lika med texten i `<title>`,
+`og:description` är lika med `meta description`, `og:url` är lika med canonical-länkens `href`, `og:image` är
+`B/bilder/hero.png`, en hämtning av `/bilder/hero.png` från samma server ger `200`
+och `image/png`, `og:image:width` och `og:image:height` är bredden och höjden ur
+IHDR i `hero.png` (läst som i (H10)), och `og:image:alt` är högst 420 tecken. I
+läge C finns inga `og:`- eller `twitter:`-taggar. Mutationer:
+
+- `<meta name="twitter:card" content="summary_large_image" />` →
+  `<meta name="twitter:card" content="summary" />` (i `landning.html`)
+- `<meta property="og:image:width" content="1920" />` →
+  `<meta property="og:image:width" content="1200" />` (i `landning.html`)
+- `<meta property="og:url" content="{{BASE_URL}}/integritet" />` →
+  `<meta property="og:url" content="{{BASE_URL}}/" />` (i `integritet.html`)
+- `<meta property="og:description" content="Hur Hem och Ekonomi hanterar dina personuppgifter." />`
+  → samma med `hanterar dina uppgifter` (i `integritet.html`)
+- `<meta property="og:image" content="{{BASE_URL}}/bilder/hero.png" />` →
+  `<meta property="og:image" content="/bilder/hero.png" />` (i `landning.html`)
+
+Tillägg, varje rad en tagg som läggs in i blocket i `landning.html` direkt efter
+`<meta property="og:type" content="website" />` (ankaret: den raden), och som
+var och en gav `fail 0` före ändringen:
+
+- `<meta property="OG:title" content="Fel titel" />` (versaler i värdet)
+- `<meta name="og:title" content="Fel titel" />` (`og:` i fel attribut)
+- `<meta property="twitter:card" content="summary" />` (`twitter:` i fel attribut)
+- `<meta property=" og:title" content="Fel titel" />` (blanksteg före värdet;
+  tillagd 2026-11-18, fälls genom trimningen i urvalet)
+
+Och en ändring av en befintlig tagg, fälld genom regeln för upprepade attribut
+nedan:
+
+- `<meta property="og:type" content="website" />` →
+  `<meta property="og:type" content="article" content="website" />`
+
+**Upprepade attribut: det första värdet vinner (`tests/helpers/tema.js`,
+`attributeMap`).** HTML-standarden och webbläsaren använder det första värdet när
+ett attribut står två gånger, men `attributeMap` lät det sista vinna. Det gör
+hjälpfunktionen till en annan läsare än webbläsaren, och felet går åt båda håll:
+`<link rel="stylesheet" rel="icon" href="/extra.css" />` laddas av webbläsaren som
+stilmall men lästes som ikon av (FA7) i `tests/tema.test.js` och led 3 krav 1 i
+`tests/hero.test.js`, alltså en väg förbi båda spärrarna. Beslut: det första
+värdet vinner, så att hjälpfunktionen läser som webbläsaren. Att låta ett
+upprepat attribut fälla testet valdes bort, eftersom hjälpfunktionen då skulle
+bära ett eget felbegrepp som webbläsaren inte har.
+
+Koden i `attributeMap`: namnet läses som `const name = match[1].toLowerCase();`,
+och värdet sätts bara när `if (!attributes.has(name)) {` är sant. Signaturen och
+returtypen är oförändrade.
+
+Testfall i `tests/tema.test.js`,
+`attributeMap: det första värdet vinner när ett attribut står två gånger`:
+`attributeMap('<meta property="og:type" content="article" content="website" />').get('content')`
+är `'article'`, och
+`attributeMap('<link rel="stylesheet" REL="icon" href="/extra.css" />').get('rel')`
+är `'stylesheet'`. Mutation: `if (!attributes.has(name)) {` → `if (true) {`, som
+ska fälla det testfallet. Ankaret ska ge exakt `1` med `grep -c -F` mot
+`tests/helpers/tema.js`.
+
+De befintliga spärrarna som använder `attributeMap` är led 3 krav 1 i
+`tests/hero.test.js`, (FA7) i `tests/tema.test.js`, (SEO9) i `tests/seo.test.js`
+och (SEO12)–(SEO13) i `tests/seo-sidor.test.js`. Läst 2026-11-18 påverkas inget
+av dem av ändringen: varje gång frågar de efter ett enda värde per attribut (`rel`,
+`href`, `property`, `name`, `content`, `type`). Om en tagg i `src/web` ändå har ett
+attribut två gånger byter ändringen vilket värde spärren läser; det är inte
+kontrollerat genom läsning av varje tagg, och ett fallerande test efter ändringen
+rättas i taggen, inte i spärren. Ändringen gör spärrarna riktigare, eftersom de nu läser samma
+värde som webbläsaren. `tests/logga.test.js` har en egen `readAttributes` och
+berörs inte. Att sviten fortfarande ger `fail 0` med ändringen avgörs av
+`npm test`, som körs tre gånger i paketet. Utfallen klistras in.
+
+#### Paket 5: JSON-LD
+
+**(SEO13) Strukturen.** I `tests/seo-sidor.test.js`: hitta varje
+`/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi` och välj de vars `type` enligt
+`attributeMap` är `application/ld+json` efter `toLowerCase()`. `landning.html` har
+exakt ett, i den råa filen och i serverns svar i läge A och B; `integritet.html`
+och `index.html` har inget. Innehållet innehåller varken `</script` eller `<!--`,
+och `JSON.parse` lyckas både på filen och på svaret. I svaret är `@context`
+`https://schema.org`, `@graph` har två element med `@type` `WebApplication` och
+`FAQPage`. `WebApplication` utan fältet `description` är `deepEqual` med objektet
+i "Taggarna, ordagrant" utan samma fält, efter utbyte. `description` jämförs bara
+med sidans `meta description` (efter paket 5 texten från före del 11, efter paket 6 den nya;
+se tabellen under "Taggarna, ordagrant"), och `url` med canonical-länkens `href`.
+Mutationer:
+
+- `"price": "0"` → `"price": "49"`
+- `"priceCurrency": "SEK"` → `"priceCurrency": "USD"`
+- `"applicationCategory": "FinanceApplication"` → `"applicationCategory": "GameApplication"`
+- `"inLanguage": "sv",` → `"inLanguage": "sv"` (ogiltig JSON)
+- `<script type="application/ld+json">` → `<script type="application/json">`
+
+**(SEO14) FAQ-speglingen.** I samma fil: ur `landning.html` (filen på disk) tas
+varje `/<details\b([^>]*)>([\s\S]*?)<\/details>/gi` vars `class`, delad på
+blanktecken, innehåller `fraga`. Frågan är innehållet i `<summary>…</summary>`, och
+svaret är resten efter `</summary>`; båda normaliseras med
+`.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()`. Ingen av dem får innehålla
+`&`. Ur JSON-LD tas `mainEntity` i ordning, med `name` och `acceptedAnswer.text`,
+och båda ska redan vara lika med sig själva efter `.replace(/\s+/g, ' ').trim()`.
+Listorna av par `[fråga, svar]` ska vara `deepEqual`, och längden minst `1`.
+Mutationer:
+
+- `<summary>Vad kostar Hem och Ekonomi?</summary>` →
+  `<summary>Vad kostar Hem och Ekonomi egentligen?</summary>` (bara HTML)
+- `<a href="/integritet">integritetspolicyn</a>.` →
+  `<a href="/integritet">integritetspolicyn</a> och villkoren.` (ett svar, bara HTML)
+- `"name": "Vad kostar Hem och Ekonomi?",` → `"name": "Vad kostar appen?",` (bara JSON-LD)
+- `"text": "Ingenting.` → `"text": "Nästan ingenting.` (ett svar, bara JSON-LD)
+- `<details class="fraga">` närmast före `<summary>Fungerar sidan utan JavaScript?</summary>`
+  tas bort med hela elementet (en fråga bort ur bara HTML; ankaret är summary-raden)
+- frågeobjektet med `"name": "Fungerar sidan utan JavaScript?",` tas bort ur
+  JSON-LD, med kommat före (en fråga bort ur bara JSON-LD)
+- frågeobjekten med `"name": "Hur kontaktar jag er?",` och
+  `"name": "Fungerar sidan utan JavaScript?",` byter plats (ordningen)
+
+**(SEO15) Lovar inget, också i meta och JSON-LD.** I `tests/sidor.test.js`, med
+listan `FORBJUDET` oförändrad: för `landning.html` och `integritet.html` prövas
+också `content` i varje `<meta>` med `name` `description` eller `property` som
+börjar med `og:`, och varje strängvärde i JSON-LD (genomgånget rekursivt). För
+`landning.html` får dessutom varken den synliga texten, de texterna eller
+JSON-LD:s strängar matcha `/påminn/i`. Mutationer:
+`"operatingSystem": "Webbläsare",` → `"operatingSystem": "Webbläsare, demo",`;
+`<li>Räkningar som markeras före förfallodagen</li>` →
+`<li>Räkningar med påminnelser</li>` (efter paket 6; i paket 5 är raden ännu den
+gamla, och påminnelsedelen av (SEO15) skrivs därför i paket 6).
+
+#### Paket 6: texterna
+
+**(SEO16) Texterna ordagrant.** I `tests/seo-sidor.test.js`: `<title>`,
+`meta description`, `<p class="hero-ingress">`, `<h1>` och punkten i priskortet i
+`landning.html` är de nya texterna i beslut 6 ordagrant; titeln är 30 till 60
+tecken och beskrivningen 70 till 160, mätt med `[...text].length`. **Antalen
+räknas efter roll, inte efter en stavning (ändrat 2026-11-18 efter granskningen
+av paket 6):**
+
+- sidan har exakt en rubrik `<h1>`, räknad med `/<h1\b[^>]*>/gi`, och dess text
+  är den nya rubriken;
+- ingressen är varje `<p>`, funnen med `/<p\b[^>]*>/gi`, vars `class` läst med
+  `attributeMap` och delad på blanktecken innehåller `hero-ingress`. Det finns
+  exakt en sådan, och dess text är den nya ingressen.
+I `tests/server.test.js`, testfallet `/ ger landningssidan och /app ger appen, och
+de är inte samma fil`, byts den sökta rubriken till
+`'Full koll på hushållets månadsbudget på ett ställe'`. Före och efter ändringen
+körs, för varje text i kolumnen "Gammal text" i tabellen i beslut 6,
+`grep -rn "<gammal text>" README.md ARKITEKTUR.md src tests`, och utdatan
+klistras in. En träff i `ARKITEKTUR.md` före del 11 står kvar bara om den är
+historik, till exempel tabellen T1–T63 i del 4. En träff som beskriver sidan i
+presens skrivs om eller hänvisar till beslut 6; så gjordes 2026-11-18 med raderna
+2 och 6 i tabellen "Sektionerna uppifrån och ned" i del 3. Varje annan träff
+rättas eller redovisas med skäl. Mutationer, ett ord per rad:
+`<title>Gratis budgetapp för hushållet | Hem och Ekonomi</title>` → med
+`hushållen`; `<h1>Full koll på hushållets månadsbudget på ett ställe</h1>` → med
+`budget` i stället för `månadsbudget`; `<p class="hero-ingress">Gratis budgetapp för hushållet</p>`
+→ med `Fri` i stället för `Gratis`. Dessutom två tillagda element, insatta direkt
+efter `<p class="hero-ingress">Gratis budgetapp för hushållet</p>` (ankaret: den
+raden), som var och en gav `fail 0` före ändringen:
+
+- `<h1 class="x">Annan rubrik</h1>` (en andra rubrik med attribut)
+- `<p class="hero-ingress x">Annan ingress</p>` (en andra ingress med en klass till)
+
+**(SEO17) Inga osynliga tecken.** I `tests/seo-sidor.test.js`: `landning.html`,
+`integritet.html`, `src/server/seo.js` och `src/server/public-url.js` innehåller
+inget av U+00A0, U+2013, U+2212, U+200B eller U+FEFF; testet skriver tecknen som
+escaper. Mutation: `<meta name="description" content="Gratis budgetapp` →
+samma text med tecknet U+00A0 (i testet skrivet som JavaScript-escapen för
+kodpunkten, ett omvänt snedstreck följt av `u00a0`; i kopian står
+det råa tecknet) i stället för mellanslaget mellan `Gratis` och `budgetapp`.
+Ankaret börjar med `<meta name="description"`, eftersom beskrivningen själv står
+på flera ställen i filen (i `meta description`, `og:description` och JSON-LD:ns
+`description`); ankaret ger en träff med `grep -c -F` bara därför att det
+innehåller attributet `name="description"`.
+
+### Risker
+
+- **Ingen agent kan pröva Googles läsning.** JSON-LD och delningskort prövas med
+  `JSON.parse` och med taggarna; Googles test för utökade resultat och Search
+  Console körs av användaren efter driftsättningen (README, paket 8).
+- **`www` och `onrender.com`.** Om Render inte omdirigerar `www` till apex finns
+  två adresser med samma innehåll; canonical pekar ut apex, så Google väljer rätt,
+  men omdirigeringen är bättre. Det är en inställning hos Render, inte kod.
+- **Läge C i drift.** Kan inte uppstå med `npm start`, eftersom servern då inte
+  startar. Det kostar att en felstavad `APP_URL` tar ned tjänsten vid nästa
+  driftsättning, och det är valt: det märks direkt i stället för i Googles index.
+
+### Frågor till användaren
+
+Frågan om en egen delningsbild besvarades 2026-11-17: `hero.png` används (beslut 4).
+
+1. Ska `RESEND_FROM` i `.env.example` ändras till en avsändare på
+   `hemochekonomi.se`? Det kräver att domänen verifieras hos Resend.
+
+### Beslutslogg
+
+- Basadressen sätts in vid servering i ett avgränsat block med platshållaren
+  `{{BASE_URL}}`, och blocket tas bort när adressen saknas. Skäl: absoluta adresser
+  behövs, och texten ska stå i filen där spärrarna läser den. (påverkat av lärdom:
+  ja, 2026-09-07 "app.js hämtas över HTTP och jämförs byte mot byte": de ändrade
+  jämförelserna räknar ut det förväntade svaret i testet i stället för att tas bort)
+- `publicBaseUrl` i `src/server/public-url.js` är den enda läsaren av `APP_URL`, och
+  svaret matchar alltid `ORIGIN_PATTERN` eller är `null`. Skäl: canonical och
+  sitemap får aldrig bygga på `Host` i drift, och ett svar ur en känd teckenmängd
+  behöver ingen escapning. (ja, 2026-09-02 `isPlainObject`: en regel, en ägare)
+- Servern vägrar starta utan giltig adress, i stället för att bara utelämna
+  taggarna. Skäl: ett fel som märks vid driftsättningen är billigare än ett som
+  märks i Googles index. (nej)
+- `/app` får `X-Robots-Tag: noindex`, ingen meta-tagg och ingen `Disallow`. Skäl:
+  `Disallow` döljer `noindex`, och en mekanism i stället för två. (ja, 2026-08-23
+  två facit i samma fil)
+- FAQPage skrivs för hand och speglas av ett test. Skäl: ingen HTML-tolk i drift.
+  (ja, 2026-08-23 och 2026-09-22: två kopior kräver ett test som kräver
+  identitet)
+- `Räkningar med påminnelser` ersätts. Skäl: appen skickar ingen påminnelse.
+  (ja, 2026-10-12 landningssidan lovade det appen inte gör)
+- Den nya canonical-länken tillåts uttryckligen i led 3 krav 1 i stället för att
+  spärren försvagas, och de nya spärrarna prövas med flera stavningar av samma
+  tagg. (ja, 2026-10-14 (FA7)(d) och kaskadspärren)
+- De nya texternas längder står inte i specen, bara gränser som testet prövar,
+  och där specen nämner hur många gånger något förekommer räknas förekomsterna
+  upp i stället för att anges med ett tal. Skäl: arkitekten kan inte köra kod.
+  (ja, 2026-08-18, 2026-09-14 och 2026-11-17 om de två felaktiga antalen)
+- Rättelse efter granskningen 2026-11-17 (posterna daterade 2026-11-17 i
+  `LARDOMAR.md`), och användarens beslut samma dag att delningsbilden är `hero.png`:
+  starttexten har `APP_URL` en gång och (SEO2) skriver ut räkneuttrycket; paket 4
+  och 5 jämför titel och beskrivning med sidan och inte med slutläget, enligt
+  tabellen under "Taggarna, ordagrant"; miljöregeln räknar upp varje variabel
+  `start()` och förfrågningarna läser, med `HEMOCHEKONOMI_DB_FILE=':memory:'`;
+  miljöåterställningen i `server.test.js` ligger i `useTempDataFile`, som båda de
+  utpekade testen går genom; beläggen för `/api`, månadsväljaren och glömt
+  lösenord i läge C är rättade, och det som ändrades mot `appUrl` före paket 2 står per
+  villkor; `robotsTxt` skriver sitt villkor som `typeof baseUrl === 'string'`, så
+  att `if (baseUrl === null) {` bara står i `renderPage`; mutationen i (SEO10)
+  använder literalen och inte en konstant som `server.js` inte importerar.
+  Paketordningen i `PLAN.md` är oförändrad. (ja, se posterna)

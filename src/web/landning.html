@@ -3,14 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Hem och Ekonomi | Full koll på hemmet och ekonomin</title>
-    <meta
-      name="description"
-      content="Hem och Ekonomi samlar hushållets inkomster, fasta utgifter och sparande på ett ställe och visar vad som är kvar att leva på varje månad och när räkningarna förfaller."
-    />
+    <title>Gratis budgetapp för hushållet | Hem och Ekonomi</title>
+    <meta name="description" content="Gratis budgetapp för hushållets månadsbudget. Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad." />
     <link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tema.css" />
     <link rel="stylesheet" href="/landning.css" />
+    <!-- seo:start -->
+    <link rel="canonical" href="{{BASE_URL}}/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hem och Ekonomi" />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content="Gratis budgetapp för hushållet | Hem och Ekonomi" />
+    <meta property="og:description" content="Gratis budgetapp för hushållets månadsbudget. Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad." />
+    <meta property="og:url" content="{{BASE_URL}}/" />
+    <meta property="og:image" content="{{BASE_URL}}/bilder/hero.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Hem och Ekonomi",
+            "url": "{{BASE_URL}}/",
+            "description": "Gratis budgetapp för hushållets månadsbudget. Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad.",
+            "inLanguage": "sv",
+            "applicationCategory": "FinanceApplication",
+            "operatingSystem": "Webbläsare",
+            "browserRequirements": "Kräver JavaScript.",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "SEK"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Hem och Ekonomi",
+              "url": "{{BASE_URL}}/",
+              "email": "info@hemochekonomi.se"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Vad kostar Hem och Ekonomi?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ingenting. Hem och Ekonomi är gratis, och alla funktioner ingår. Du behöver inte lämna något kortnummer."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Var sparas mina uppgifter?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "I en databas hos vår leverantör inom EU, krypterat på vägen dit. Uppgifterna om din ekonomi säljs aldrig och delas inte med någon. Läs mer i integritetspolicyn."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Vad händer om jag glömmer lösenordet?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Klicka på Glömt lösenordet? under inloggningen. Du får en länk till din e-postadress och väljer ett nytt lösenord."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Hur hanteras en utgift som dras var tredje månad?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Du lägger in den en gång som en återkommande post och väljer intervallet Kvartalsvis. Den räknas med hela beloppet i de månader den dras och syns inte i månaderna emellan."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Hur kontaktar jag er?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Om du har frågor kan du kontakta oss på info@hemochekonomi.se."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Fungerar sidan utan JavaScript?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ja, den här sidan gör det. Frågorna och menyn öppnas av webbläsaren själv. Själva appen behöver JavaScript. Inga typsnitt eller skript hämtas från någon tredje part."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <!-- seo:end -->
   </head>
   <body>
     <a class="hoppa" href="#innehall">Hoppa till innehållet</a>
@@ -60,8 +154,8 @@
       <section class="hero">
         <div class="hero-inre">
           <div class="hero-text">
-            <p class="hero-ingress">Hemmets ekonomi, samlad</p>
-            <h1>Full koll på hemmet och ekonomin på ett ställe</h1>
+            <p class="hero-ingress">Gratis budgetapp för hushållet</p>
+            <h1>Full koll på hushållets månadsbudget på ett ställe</h1>
             <p class="hero-under">
               Inkomster, fasta utgifter och sparande i samma vy, räknade i hela
               ören. Du ser vad som är kvar att leva på varje månad och när nästa
@@ -239,7 +333,7 @@
               <p class="pris-belopp"><span class="pris-tal">0 kr</span></p>
               <ul class="pris-punkter">
                 <li>Budget och utgifter, månad för månad</li>
-                <li>Räkningar med påminnelser</li>
+                <li>Räkningar som markeras före förfallodagen</li>
                 <li>Sparmål</li>
                 <li>Diagram, översikt och rapporter</li>
                 <li>Export av dina uppgifter</li>

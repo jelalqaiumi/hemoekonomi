@@ -59,20 +59,86 @@ function closeServer(server) {
   });
 }
 
-function useTempDataFile(t) {
-  const previous = process.env.HEMOCHEKONOMI_DB_FILE;
-  process.env.HEMOCHEKONOMI_DB_FILE = ':memory:';
+// Miljöregeln i ARKITEKTUR.md del 11, (SEO10): databasen i minnet, och APP_URL,
+// NODE_ENV, DATABASE_URL, HOST och PORT borttagna, så att basadressen blir
+// http://127.0.0.1:<port> ur anropets Host och skalets HOST och PORT inte läses.
+// Allt läggs tillbaka i en enda t.after.
+const TEMP_ENV = Object.freeze({
+  HEMOCHEKONOMI_DB_FILE: ':memory:',
+  APP_URL: undefined,
+  NODE_ENV: undefined,
+  DATABASE_URL: undefined,
+  HOST: undefined,
+  PORT: undefined
+});
+
+function setEnvValues(values) {
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
+}
+
+// Bokför tillståndet och inte anropet: ögonblicksbilden tas när inget anrop är
+// aktivt, och miljön läggs tillbaka när det sista anropets t.after har körts. Så
+// blir slutläget läget före testet, också när ett test anropar flera gånger eller
+// gör ett anrop i ett underordnat t.test (ARKITEKTUR.md del 11, (SEO10)).
+let tempEnvDepth = 0;
+let tempEnvPrevious = null;
+
+function useTempDataFile(t, values = {}) {
+  for (const name of Object.keys(values)) {
+    if (!Object.hasOwn(TEMP_ENV, name)) {
+      throw new Error(`useTempDataFile känner inte variabeln ${name}; lägg till den i TEMP_ENV.`);
+    }
+  }
+  if (tempEnvDepth === 0) {
+    tempEnvPrevious = {};
+    for (const name of Object.keys(TEMP_ENV)) {
+      tempEnvPrevious[name] = process.env[name];
+    }
+  }
+  tempEnvDepth += 1;
+  setEnvValues({ ...TEMP_ENV, ...values });
   void closeDatabase();
   t.after(async () => {
-    await closeDatabase();
-    if (previous === undefined) {
-      delete process.env.HEMOCHEKONOMI_DB_FILE;
-    } else {
-      process.env.HEMOCHEKONOMI_DB_FILE = previous;
+    if (--tempEnvDepth === 0) {
+      await closeDatabase();
+      setEnvValues(tempEnvPrevious);
     }
   });
   return Promise.resolve(':memory:');
 }
+
+let appUrlForeFlerAnrop;
+
+test('useTempDataFile återställer miljön efter flera anrop i samma test', async (t) => {
+  appUrlForeFlerAnrop = process.env.APP_URL;
+  process.env.APP_URL = 'https://forut.test';
+  await useTempDataFile(t);
+  await useTempDataFile(t);
+  await t.test('barn', async (t2) => {
+    await useTempDataFile(t2);
+  });
+  assert.equal(process.env.APP_URL, undefined, 'barnets återställning kördes innan föräldern var klar');
+  assert.throws(
+    () => useTempDataFile(t, { FINNS_INTE: '1' }),
+    { message: 'useTempDataFile känner inte variabeln FINNS_INTE; lägg till den i TEMP_ENV.' }
+  );
+});
+
+test('useTempDataFile lämnade tillbaka miljön som den var', () => {
+  const efter = process.env.APP_URL;
+  if (appUrlForeFlerAnrop === undefined) {
+    delete process.env.APP_URL;
+  } else {
+    process.env.APP_URL = appUrlForeFlerAnrop;
+  }
+  assert.equal(efter, 'https://forut.test');
+});
 
 async function useServer(t) {
   const filePath = await useTempDataFile(t);
@@ -99,6 +165,19 @@ async function assertStaticNotFound(port, rawPath) {
   assert.equal(res.headers['content-type'], undefined, rawPath);
 }
 
+// En sida som går genom renderPage: det väntade svaret är filen med
+// {{BASE_URL}} utbytt mot den basadress servern ska ha räknat ut.
+async function assertPageServed(port, rawPath, filePath) {
+  const expected = (await fs.readFile(filePath, 'utf8')).split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`);
+  const res = await rawRequest(port, rawPath);
+  const body = res.body.toString('utf8');
+  assert.equal(res.status, 200, rawPath);
+  assert.equal(res.headers['content-type'], HTML_TYPE, rawPath);
+  assert.equal(res.headers['content-length'], String(Buffer.byteLength(expected)), rawPath);
+  assert.equal(body.includes('{{'), false, `${rawPath} innehåller {{`);
+  assert.equal(body, expected, `${rawPath} levererade inte ${filePath} med basadressen insatt`);
+}
+
 async function assertFileServed(port, rawPath, filePath, type) {
   const expected = await fs.readFile(filePath);
   const res = await rawRequest(port, rawPath);
@@ -111,13 +190,13 @@ async function assertFileServed(port, rawPath, filePath, type) {
 
 test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen anger', async (t) => {
   const { port } = await useServer(t);
-  await assertFileServed(port, '/', path.join(getWebDir(), 'landning.html'), HTML_TYPE);
+  await assertPageServed(port, '/', path.join(getWebDir(), 'landning.html'));
   await assertFileServed(port, '/app', path.join(getWebDir(), 'index.html'), HTML_TYPE);
   await assertFileServed(port, '/landning.css', path.join(getWebDir(), 'landning.css'), CSS_TYPE);
   await assertFileServed(port, '/tema.css', path.join(getWebDir(), 'tema.css'), CSS_TYPE);
   await assertFileServed(port, '/style.css', path.join(getWebDir(), 'style.css'), CSS_TYPE);
   await assertFileServed(port, '/app.js', path.join(getWebDir(), 'app.js'), JS_TYPE);
-  await assertFileServed(port, '/integritet', path.join(getWebDir(), 'integritet.html'), HTML_TYPE);
+  await assertPageServed(port, '/integritet', path.join(getWebDir(), 'integritet.html'));
   await assertFileServed(port, '/core/entry.js', path.join(getCoreDir(), 'entry.js'), JS_TYPE);
 });
 
@@ -132,7 +211,7 @@ test('/ ger landningssidan och /app ger appen, och de är inte samma fil', async
 
   const landningstext = landning.body.toString('utf8');
   const apptext = app.body.toString('utf8');
-  assert.equal(landningstext.includes('Full koll på hemmet och ekonomin på ett ställe'), true);
+  assert.equal(landningstext.includes('Full koll på hushållets månadsbudget på ett ställe'), true);
   assert.equal(landningstext.includes('/landning.css'), true);
   assert.equal(apptext.includes('/app.js'), true);
   assert.equal(apptext.includes('id="login-view"'), true);
@@ -325,7 +404,7 @@ test('start(0) lyssnar på 127.0.0.1 med en tilldelad port och svarar på /', as
   assert.equal(address.address, HOST);
   assert.equal(typeof address.port, 'number');
   assert.notEqual(address.port, 0);
-  await assertFileServed(address.port, '/', path.join(getWebDir(), 'landning.html'), HTML_TYPE);
+  await assertPageServed(address.port, '/', path.join(getWebDir(), 'landning.html'));
 });
 
 async function probeFreePort() {
@@ -341,18 +420,6 @@ async function probeFreePort() {
     server.close(() => resolve());
   });
   return port;
-}
-
-function usePortEnv(t, value) {
-  const previous = process.env.PORT;
-  t.after(() => {
-    if (previous === undefined) {
-      delete process.env.PORT;
-    } else {
-      process.env.PORT = previous;
-    }
-  });
-  process.env.PORT = value;
 }
 
 const SERVER_URL = new URL('../src/server/server.js', import.meta.url).href;
@@ -387,9 +454,8 @@ test('isDirectRun: serverns egen sökväg ger true, varje annan argv1 ger false'
 });
 
 test('start() utan argument lyssnar på den port PORT anger', async (t) => {
-  await useTempDataFile(t);
   const port = await probeFreePort();
-  usePortEnv(t, String(port));
+  await useTempDataFile(t, { PORT: String(port) });
   assert.equal(resolvePort(), port);
   const server = await start();
   t.after(() => closeServer(server));

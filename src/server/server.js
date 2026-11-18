@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
 import { closeDatabase, getDatabase } from './db.js';
 import { getCoreDir, getImageDir, getWebDir } from './paths.js';
+import { publicBaseUrl } from './public-url.js';
+import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
 
 const DEFAULT_PORT = 3000;
 
@@ -23,12 +25,16 @@ const START_MESSAGES = Object.freeze({
     + 'eller sätt PORT till ett annat portnummer och starta om Hem och Ekonomi.',
   accessDenied: (port) => `Port ${port} gick inte att öppna: åtkomst nekades. Sätt PORT till ett annat portnummer.`,
   databaseFailed: 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.',
+  missingAppUrl: 'APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.',
   unexpected: (port) => `Servern kunde inte startas på port ${port}.`
 });
 
 const HTML_TYPE = 'text/html; charset=utf-8';
 const CSS_TYPE = 'text/css; charset=utf-8';
 const JS_TYPE = 'text/javascript; charset=utf-8';
+const ROBOTS_TYPE = 'text/plain; charset=utf-8';
+const SITEMAP_TYPE = 'application/xml; charset=utf-8';
+const SEO_CACHE_CONTROL = 'public, max-age=3600';
 
 const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/': { file: 'landning.html', type: HTML_TYPE },
@@ -53,6 +59,15 @@ const IMAGE_TYPES = Object.freeze(Object.assign(Object.create(null), {
 function sendNotFound(res) {
   res.writeHead(404);
   res.end();
+}
+
+function sendSeoText(res, type, text) {
+  res.writeHead(200, {
+    'Content-Type': type,
+    'Content-Length': Buffer.byteLength(text),
+    'Cache-Control': SEO_CACHE_CONTROL
+  });
+  res.end(text);
 }
 
 function sendJsonError(res, status, message) {
@@ -107,15 +122,25 @@ async function readOrNull(filePath) {
   }
 }
 
-async function serveStatic(res, pathname) {
+async function serveStatic(req, res, pathname) {
   const target = resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
     sendNotFound(res);
     return;
   }
-  res.writeHead(200, { 'Content-Type': target.type, 'Content-Length': content.length });
-  res.end(content);
+  const headers = { 'Content-Type': target.type };
+  let body = content;
+  if (INDEXED_PATHS.includes(pathname)) {
+    const text = content.toString('utf8');
+    body = renderPage(text, publicBaseUrl(req));
+  }
+  if (NOINDEX_PATHS.includes(pathname)) {
+    headers['X-Robots-Tag'] = 'noindex';
+  }
+  headers['Content-Length'] = Buffer.byteLength(body);
+  res.writeHead(200, headers);
+  res.end(body);
 }
 
 async function handleRequest(req, res) {
@@ -133,11 +158,26 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (pathname === '/robots.txt') {
+    sendSeoText(res, ROBOTS_TYPE, robotsTxt(publicBaseUrl(req)));
+    return;
+  }
+
+  if (pathname === '/sitemap.xml') {
+    const base = publicBaseUrl(req);
+    if (base === null) {
+      sendNotFound(res);
+      return;
+    }
+    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base));
+    return;
+  }
+
   if (await handleApiRequest(req, res, pathname)) {
     return;
   }
 
-  await serveStatic(res, pathname);
+  await serveStatic(req, res, pathname);
 }
 
 function setSecurityHeaders(res) {
@@ -193,6 +233,9 @@ export function asStartError(port, error) {
 }
 
 export async function start(port = resolvePort(process.env), host = resolveHost(process.env)) {
+  if (publicBaseUrl(null) === null) {
+    throw new ServerStartError(START_MESSAGES.missingAppUrl);
+  }
   try {
     await getDatabase();
     const server = createServer();

@@ -8,7 +8,6 @@ import {
   clearedSessionCookie,
   clientIp,
   deleteAccount,
-  isProduction,
   logIn,
   logOut,
   readSessionToken,
@@ -37,6 +36,7 @@ import {
   skipMonth,
   updateMonthItem
 } from './months.js';
+import { publicBaseUrl } from './public-url.js';
 import { readReport } from './reports.js';
 
 export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
@@ -1150,25 +1150,13 @@ async function handleLogout(req, res, now) {
   res.end();
 }
 
-function appUrl(req) {
-  const configured = process.env.APP_URL;
-  if (typeof configured === 'string' && configured.trim() !== '') {
-    return configured.trim().replace(/\/+$/, '');
-  }
-  if (isProduction()) {
-    return null;
-  }
-  const host = typeof req?.headers?.host === 'string' ? req.headers.host : '127.0.0.1:3000';
-  return `http://${host}`;
-}
-
 async function handleForgotPassword(req, res, now) {
   const body = parseBody(await readBody(req));
   if (body === UNPARSABLE || body === null || typeof body !== 'object') {
     sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
     return;
   }
-  const url = appUrl(req);
+  const url = publicBaseUrl(req);
   if (url === null) {
     sendJson(res, 500, { error: MESSAGES.missingAppUrl });
     return;

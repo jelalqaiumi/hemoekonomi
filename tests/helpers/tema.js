@@ -118,7 +118,10 @@ export function stripCssComments(css) {
 export function attributeMap(tag) {
   const attributes = new Map();
   for (const match of tag.matchAll(/([^\s=\/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/g)) {
-    attributes.set(match[1].toLowerCase(), match[2] ?? match[3] ?? match[4]);
+    const name = match[1].toLowerCase();
+    if (!attributes.has(name)) {
+      attributes.set(name, match[2] ?? match[3] ?? match[4]);
+    }
   }
   return attributes;
 }

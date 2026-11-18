@@ -332,3 +332,14 @@ test('(FA8) varje kontrasttal i kommentarerna i style.css och landning.css är e
     }
   }
 });
+
+test('attributeMap: det första värdet vinner när ett attribut står två gånger', () => {
+  assert.equal(
+    attributeMap('<meta property="og:type" content="article" content="website" />').get('content'),
+    'article'
+  );
+  assert.equal(
+    attributeMap('<link rel="stylesheet" REL="icon" href="/extra.css" />').get('rel'),
+    'stylesheet'
+  );
+});

@@ -1,68 +1,107 @@
-# Plan: Del 9. Temat följer färgerna i del 8:s nya logga, och grönt tas bort helt ur temat
+# Plan: Del 11. Landningssidan blir fullt sökmotoranpassad (SEO), med alla absoluta adresser hämtade ur APP_URL
 
-Användarens ord (2026-10-14): "ja, ta bort grönt och följ loggans färger".
+Användarens ord (2026-11-17): "Gör SEO 100% på landningssidan så att den syns
+enklare på Google … fixa allt det som saknas." Användaren har bekräftat två saker:
+målet gäller **bara SEO**, inte CRO eller CRM, och appen ska ha en **egen domän**.
+Domännamnet är inte angivet.
 
-Det här är ett temabyte. Inga nya funktioner, ingen ny text mot användaren
-utöver det som färgbytet kräver och inga nya beroenden.
+**Koordinatorns beslut:** alla absoluta adresser härleds när servern körs, ur
+miljövariabeln `APP_URL`. Det gäller canonical, `og:url`, `og:image`,
+`sitemap.xml` och raden `Sitemap:` i `robots.txt`. `APP_URL` finns redan, läses i
+`src/server/api.js` (`appUrl`, ca rad 1153) och står i `ARKITEKTUR.md` del 10
+under "Miljövariabler i drift". Ingen domän skrivs in i koden.
 
-**Underlag som projektledaren har fått (räknat med
-`grep -oiE "#[0-9a-f]{6}" <fil> | sort | uniq -c`, ska köras om av arkitekten):**
+**Om den förra planen:** `PLAN.md` beskrev del 9 (temat följer loggan) och var
+inaktuell. Del 10 (riktig drift: gratis konto, lösenord och PostgreSQL,
+`ARKITEKTUR.md` rad 17653) fick ingen egen plan i `PLAN.md`. Den byggdes och
+verifierades enligt `ARKITEKTUR.md` del 10, "Verifiering". Del 10 gäller före allt
+äldre i `ARKITEKTUR.md`, och därför också före del 11:s underlag nedan där de
+säger emot varandra.
 
-- `src/web/bilder/hem-ekonomi-logga.svg`: `#4a5875` ×21 (gråblå), `#0b2c63` ×12
-  (mörkblå), `#ffffff` ×2, `#e3a21a` ×1 (guld).
-- `src/web/bilder/hem-ekonomi-logga-vit.svg`: `#d6deec` ×21, `#ffffff` ×12,
-  `#0b2c63` ×2, `#e3a21a` ×1.
-- Dagens `src/web/tema.css` har tio "loggans toner" som mättes ur den png-logga
-  som togs bort i del 8 (tre gröna, fyra blå och tre guld), plus de valda tonerna
-  `--positiv` (`#1e9e5a`, grön, för inkomster), `--negativ` och `--fel-text`.
-- Grönt används i dag på fler ställen än i tokenerna `--gron-*`: `--ikon-gron`,
-  `--ikon-gron-pa-mork`, `--ikon-gron-ljus-pa-mork`, `--positiv` (ljust och
-  mörkt läge) och `--yta-mjuk` (`#edf3ec`, den "svaga gröna tonen" i varannan
-  sektion). Tokenerna läses av `landning.css`, `style.css` (där bland annat
-  staplarna för nådda mål och `.left-positive` använder dem),
-  `demo/banner.css` och klassnamnen `sv-fyll-gron`, `sv-linje-gron` och
-  liknande i `landning.html`.
+**Nuläge, kontrollerat av koordinatorn och projektledaren (arkitekten ska köra
+om kontrollerna):**
+
+- `src/web/landning.html` har `lang="sv"`, `<title>`, en `meta description`,
+  exakt en `<h1>` och rubriker `h2`/`h3` i rimlig ordning. FAQ-sektionen
+  (`#faq`) har sex frågor i `<details class="fraga">`.
+- `src/server/server.js` `STATIC_ROUTES` serverar bara sidorna `/`
+  (`landning.html`), `/app` (`index.html`) och `/integritet` (`integritet.html`).
+  Det finns ingen `/robots.txt` och ingen `/sitemap.xml`, så båda ger `404` i dag.
+- Länken för nytt lösenord är `/app?aterstall=<token>` och registreringen är
+  `/app?registrera`. Båda ligger alltså på sidan `/app`.
+- `IMAGE_FILE_PATTERN` släpper bara igenom `png` och `svg`. Rasterbilden som finns
+  är `src/web/bilder/hero.png` (1920×1080). Loggorna finns bara som svg, och svg
+  godtas inte som `og:image` av de vanliga tjänsterna.
+- `appUrl(req)` i `api.js` faller tillbaka på `Host`-huvudet när `APP_URL` saknas
+  utanför drift, och svarar `null` i drift.
+- Det saknas: `robots.txt`, `sitemap.xml`, canonical, `noindex` på `/app`, Open
+  Graph, Twitter-kort och JSON-LD.
+- Arbetsträdet har den ändrade filen `package.json` och den ospårade filen
+  `hemochekonomi-gratis-konto.patch`, som inte hör till del 11. Ingen agent rör
+  dem.
 
 ## Lärdomar som gäller här
 
-- **2026-10-14 (kaskadspärren och kommentarborttagningen), 2026-10-13 (`url()`
-  med en stavning), 2026-09-12 (markörer förankrade i typografi):** en spärr som
-  bara känner igen de stavningar den skrevs för släpper igenom resten. Kravet
-  "inget grönt" ska därför kontrolleras på **färgens nyans** för varje färgvärde
-  i `tema.css`, i båda lägena. En lista över förbjudna tokennamn räcker inte.
-  Mutationerna ska ha minst en grön ton som inte står i dag och skrivs i en annan
-  stavning: versaler, tresiffrig hexkod och en hexkod med alfa.
-- **2026-10-13 (`--gron-djup` blev en token utan användare):** när en token tas
-  bort ska varje `var(--x)` den läste och varje `var()` som läste den sökas upp
-  efteråt. I paket 3 blir detta ett test: varje `var(--namn)` i `src/web/**/*.css`
-  ska vara definierat i `tema.css`.
-- **2026-08-18 (testkommandot), 2026-09-02 (påståenden om exakthet), 2026-09-14
-  och 2026-10-13 (antal och mätningar utan kommando):** varje kontrasttal i
-  `ARKITEKTUR.md`, i `tema.css` och i `style.css` ska komma från en körning, och
-  kommandot och utdatan ska klistras in. Det gäller också de tal som redan står i
-  kommentarerna. Till exempel har tabellen i `style.css` rad 27–29 tal för
-  `--ikon-gron` och `--positiv`, och de blir fel när värdena byts.
-- **2026-09-22 (klassnamnet är ett kontrakt mellan två filer):** byts
-  klassnamnen `sv-*-gron` i `landning.html` och `landning.css` ska namnet sökas i
-  `src/web` och i `tests`, både före och efter bytet.
-- **2026-10-12 (landningssidan lovar det som inte finns), 2026-10-13 (del 7
-  beskriver den tillfälliga bilden i presens), 2026-09-04 och 2026-10-11
-  (åldrade markörer):** när beslutet är fattat ska varje mening om grönt läsas om.
-  Det gäller `ARKITEKTUR.md` ("svag grön ton", "grön stapel", "Ur loggan" med
-  png-histogrammet), kommentarerna i `tema.css` och `style.css`, den synliga
-  texten på landningssidan och `README.md`. Sökningen ska ha med böjningsformer:
-  `grön`, `gröna`, `grönt`, `gron`.
-- **2026-10-13 (E-10 utan ankare), 2026-10-13 (H12/H13 och kaskaden):** varje
-  mutationsrad ska ge exakt en träff. En spärr som läser CSS ska kräva att det är
-  just den deklarationen som gäller, inte bara att den finns någonstans.
-- **2026-09-07 (paket startade under granskningen), 2026-09-10 (`git checkout --`
-  kastade arbete), 2026-09-07 (felsökningsutskrifter kvar i `src`):** paketen körs
-  ett i taget. Granskaren mäter `sha256sum` före och efter granskningen.
-  Mutationer och mätskript körs i en kopia i scratchpad och aldrig i `src/`.
-- **2026-09-15 och 2026-10-12 (opålitliga processtester):** en röd körning av
-  låstestet eller SIGKILL-testet med det kända timeoutmeddelandet räknas inte som
-  ett resultat av temabytet. Varje byggpaket redovisas med tre `npm test` i rad,
-  med `ℹ fail` och `EXIT=` inklistrade.
+- **2026-10-12 (landningssidan lovar det appen inte gör):** varje ny mening som
+  en sökmotor eller ett delningskort visar ska prövas mot dagens app, mening för
+  mening, med den kodrad eller körning som visar att den stämmer. Det gäller
+  `<title>`, `meta description`, `og:title`, `og:description`, `twitter:*`, varje
+  fält i JSON-LD (till exempel `featureList`, `offers` och `description`) och
+  varje ändrad rubrik. Sökord som "påminnelse" får bara stå om appen faktiskt
+  påminner. Del 10 tog bort planer och priser, så ett `offers` som inte är 0 SEK
+  eller som nämner Plus eller Premium är fel. Avsnittet "Landningssidan lovar
+  inget som inte finns" (`ARKITEKTUR.md` rad 9581) och tabellen T1–T55 är skrivna
+  före del 10 och delvis historik. Arkitekten avgör vilka rader som fortfarande
+  gäller och skriver det.
+- **2026-08-23 (två facit i samma fil) och 2026-09-22 (rundgång mellan
+  formaterare och tolk):** FAQPage i JSON-LD är en andra kopia av FAQ-texten.
+  Testet ska läsa både `<details class="fraga">` och JSON-LD ur samma fil och
+  kräva att frågor och svar är identiska, i samma ordning och lika många, efter
+  att blanktecken slagits ihop. Två handskrivna kopior utan ett sådant test är
+  ett fel.
+- **2026-09-07 och 2026-09-02 (det som inte står i en tabell blev inte byggt):**
+  specen ska ha en tabell med en rad per sökväg som servern svarar på, för både
+  sidor, statiska filer, `/api/*`, `/healthz`, `/robots.txt` och `/sitemap.xml`.
+  Varje rad anger om sökvägen får indexeras och med vilken mekanism (meta,
+  `X-Robots-Tag`, `Disallow`, eller ingenting). En tabell per läge av `APP_URL`
+  ska också finnas (satt, saknas utanför drift, saknas i drift).
+- **2026-09-07 (en `async` hanterare som kraschar servern) och del 10:s `Host`:**
+  en absolut adress får aldrig byggas av `Host`-huvudet i drift, för då skriver
+  vem som helst sin egen domän i canonical och sitemap. Arkitekten avgör vad som
+  händer utan `APP_URL`. Svaret ska stå i en tabell och testas i båda lägena, och
+  `appUrl` ska ha **en** ägare som både `api.js` och SEO-koden läser. En andra,
+  handskriven kopia av samma regel får inte finnas (2026-09-02, `isPlainObject`).
+- **2026-10-14 (FA7)(d) och kaskadspärren, 2026-10-13 (`url()` med en stavning),
+  2026-09-07 (`saveEntries as X`):** `tests/tema.test.js` (FA7), `tests/hero.test.js`
+  led 3 och `tests/logga.test.js` läser varje `<link>` i `landning.html` och
+  `index.html`. En ny `<link rel="canonical">` eller `<script type="application/ld+json">`
+  kan fälla dem eller slinka förbi dem. Specen ska säga hur varje befintlig spärr
+  ska behandla de nya taggarna, och de nya testerna ska läsa attribut utan hänsyn
+  till skiftläge och citatform, med den gemensamma attributläsaren i
+  `tests/helpers/tema.js`. Varje ny textspärr ska ha mutationer i minst tre
+  stavningar.
+- **2026-10-13 (sonden `hero-ekonomi.jpeg` gav 404 av fel orsak):** ett test som
+  kräver `404` eller frånvaro av en tagg ska konstrueras så att svaret bara kan
+  komma från den regel som prövas.
+- **2026-10-17 (`?registrera` stod kvar i adressen):** `/app?aterstall=…` och
+  `/app?registrera` ska ha samma indexeringsregel som `/app`, och det ska testas
+  med frågesträngen på. Canonical får aldrig innehålla en frågesträng.
+- **2026-08-18 och 2026-09-14 (kommandon och antal utan körning):** varje kommando,
+  antal och exempelutdata i `ARKITEKTUR.md` och `README.md` (till exempel exakt
+  innehåll i `robots.txt` och `sitemap.xml`) ska komma från en körning mot en
+  lokal server, med utdatan inklistrad.
+- **2026-09-23 (README åldrades när en sträng ändrades):** `README.md` ska ingå
+  i sökningen när `<title>` eller beskrivningen byts.
+- **2026-09-11, 2026-09-14 och 2026-10-10 (osynliga tecken):** JSON-LD och
+  meta-texter får inte innehålla råa U+00A0, U+2013, U+2212 eller U+FEFF. Den
+  breda sökningen efter tecken utanför ASCII i strängliteraler körs på de ändrade
+  filerna.
+- **2026-09-07 (paket startade under granskningen), 2026-10-14 (`git diff HEAD`
+  kan inte bli tom), 2026-09-07 (felsökningsutskrifter i `src`):** paketen körs
+  ett i taget. Granskaren mäter `sha256sum` över `src` och `tests` före och efter.
+  Mutationer körs i en kopia i scratchpad, aldrig i `src/`.
+- **2026-09-15 och 2026-10-12 (opålitliga processtester):** varje byggpaket
+  redovisas med tre `npm test` i rad, med `ℹ fail` och `EXIT=` inklistrade.
 
 ## Arbetspaket
 
@@ -71,70 +110,97 @@ skriftligt besked om det föregående.
 
 | # | Uppgift | Agent | Klar när |
 |---|---------|-------|----------|
-| 1 | **Spec för del 9 i `ARKITEKTUR.md`.** Mät loggans färger ur de två svg-filerna (kör kommandot och klistra in utdatan). Bestäm den nya paletten: vilka av loggans toner som blir tokener, vilka valda toner som behövs och deras värden i ljust och mörkt läge. Skriv en tabell som för varje token som läser grönt i dag anger vad den ersätts med eller att den tas bort, och för varje användare (fil:rad) vad den läser efter bytet. Skriv kontrasttabellen för varje kombination som bär text, och för grafik mot 3:1, i båda lägena. Varje tal ska komma från en körning, med kommandot inklistrat. Skriv om "Färgpaletten (bindande)" och de meningar som beskriver grönt. Skriv kravlistan för testerna i paket 2 och 3, med mutationer. | arkitekt | `ARKITEKTUR.md` har avsnittet "Del 9". Avsnittet har en ny palettabell, mappningen gammal → ny för varje grön token och dess användare, och en kontrasttabell där varje rad har ett tal ur en inklistrad körning. Där står regeln för vad som räknas som "grönt", uttryckt som ett nyansintervall och inte som namn. Kravlistan har mutationer, och varje mutation ger exakt en träff med `grep -c -F`. De beslut som listas under "Beslut för arkitekten" nedan är fattade och skrivna. `grep -niE "grön\|gröna\|grönt\|gron"` mot `ARKITEKTUR.md` har körts, och för varje träff står det att den är omskriven eller att den beskriver historik i dåtid. |
-| 2 | **Nya värden i `tema.css` och ett test som mäter kontrasten.** Byt värdena enligt paket 1, i ljust och mörkt läge. Skriv om filens kommentarer om kontrast och om var tonerna kommer ifrån. Skriv det kontrasttest som kravlistan anger. Det räknar ut kvoten ur `tema.css` för varje rad i kontrasttabellen, på samma sätt som (H11) räknar hero. Komponenternas tokennamn ändras bara om paket 1 säger det. | byggare | Kontrasttestet finns och passerar. Varje mutation i paket 1:s lista för testet ger `EXIT=1` och kryssraden är inklistrad. `npm test` ger `fail 0` och `EXIT=0` tre gånger i rad. Varje kontrasttal i kommentarerna i `tema.css` stämmer med testets tabell, vilket (FA1)(b) prövar. Talen i `style.css` och `landning.css` skrivs om i paket 3 (ARKITEKTUR.md del 9, "Byggarens instruktioner"). `git diff HEAD -- src` innehåller inga felsökningsutskrifter. |
-| 3 | **Användarna läser de nya tokenerna, och de gröna tokenerna tas bort.** Uppdatera `landning.css`, `style.css`, `demo/banner.css` och `landning.html` (klassnamnen) enligt mappningen i paket 1. Ta sedan bort de gröna tokenerna ur `tema.css`. Skriv de test som kravlistan i ARKITEKTUR.md del 9 anger för paket 3, alltså (FA2)–(FA8). Bland dem finns testet att ingen färg som kan nå sidan är grön, i `tema.css`, i de andra stilmallarna och i sidorna. Ett annat test kräver att varje `var(--namn)` i `src/web` är deklarerat i det ljusa `:root` i `tema.css` eller i samma fil. | byggare | `grep -rniE "gron\|grön"` mot `src` och `tests` ger bara de träffar paket 1 uttryckligen tillåter, och utdatan är inklistrad före och efter. (FA2)–(FA8) i ARKITEKTUR.md del 9 passerar. Varje mutation i kravlistan ger `EXIT=1`, också en grön ton i versaler, en i tresiffrig form och en med alfa, och en `var()` till en token som inte finns. Varje kontrasttal i kommentarerna i `style.css` och `landning.css` stämmer med testets tabell, vilket (FA8) prövar. `npm test` ger `fail 0` och `EXIT=0` tre gånger i rad. |
-| 4 | **Slutgranskning av del 9.** Hela kedjan: palett, kontrast, inget grönt kvar och inga åldrade meningar. | granskare | Granskarens beskedet är skrivet, med `sha256sum` före och efter. Sökningarna efter `grön`, `gron`, `Kvar i`, `Byggaren ska` och `inte kört` i del 9 är körda och har klistrats in. Nya fel är skrivna i `LARDOMAR.md`. |
-| 5 | **README.** Läs `README.md` mot det nya temat och rätta det som beskriver färger, om något gör det. | dokumentator | `grep -niE "grön\|gron\|färg"` mot `README.md` har körts, och för varje träff står det om den har rättats eller varför den står kvar. |
+| 1 | **Spec för del 11 i `ARKITEKTUR.md`.** Fatta och skriv besluten under "Beslut för arkitekten" nedan. Skriv indexeringstabellen (en rad per sökväg eller grupp av sökvägar som servern svarar på), tabellen för `APP_URL`:s tre lägen, det exakta innehållet i `robots.txt` och `sitemap.xml`, och ordagrann text för varje ny tagg i `<head>` på `/`, `/integritet` och `/app`: canonical, `robots`, Open Graph, Twitter och JSON-LD. Lägg till en rad per påstående i "lovar inget"-tabellen, med den kodrad som visar att det stämmer. Skriv kravlistan för testerna i paket 2–6 med numrerade punkter och mutationer. | arkitekt | `ARKITEKTUR.md` har avsnittet "Del 11: SEO", med alla tabeller ovan. Varje beslut i listan nedan är fattat och har ett skäl. Varje exempelutdata kommer från en körning, och kommandot är inklistrat. Varje mutation i kravlistan ger exakt en träff med `grep -c -F` i den fil den gäller. `appUrl` har en utpekad ägare och en signatur. Ingen domän står i specen utom som exemplet `https://din-doman.se` från del 10. |
+| 2 | **Den gemensamma adressregeln och `robots.txt` och `sitemap.xml`.** Flytta eller exportera regeln för den publika basadressen till den ägare spec 1 pekar ut, så att `api.js` och de nya vägarna läser samma funktion. Lägg till `/robots.txt` och `/sitemap.xml` i servern, med innehåll, `Content-Type` och cachehuvuden enligt specen. Skriv testerna enligt kravlistan. | byggare | Båda vägarna svarar enligt specen när `APP_URL` är satt, saknas utanför drift och saknas i drift, och varje läge har ett testfall. Ett testfall skickar ett främmande `Host`-huvud och visar att det inte syns i svaret i drift. `grep -rn "process.env.APP_URL" src` ger bara ägaren. Varje mutation i kravlistan för paketet ger `EXIT=1` med kryssraden inklistrad. `npm test` ger `fail 0` och `EXIT=0` tre gånger i rad. |
+| 3 | **Indexeringsregler per sida.** `/app` (även med `?aterstall=…` och `?registrera`) får `noindex` enligt specens mekanism, med meta-tagg och/eller `X-Robots-Tag`. Övriga sökvägar som inte ska indexeras får huvudet enligt indexeringstabellen. `/` och `/integritet` får en canonical utan frågesträng, byggd ur basadressen enligt specen. | byggare | Ett test går igenom varje rad i indexeringstabellen mot en riktig server och kräver det angivna huvudet eller den angivna taggen, eller att de saknas. `/app?aterstall=x` och `/app?registrera` ingår. Canonical prövas i alla tre `APP_URL`-lägen. (FA7), led 3 i `hero.test.js` och `logga.test.js` passerar utan att någon assertion har försvagats. Om en av dem behövde ändras står ändringen först i `ARKITEKTUR.md`. Mutationer och tre gröna `npm test` som i paket 2. |
+| 4 | **Open Graph och Twitter-kort på `/` och `/integritet`.** Taggarna läggs in enligt specens ordagranna text. `og:image` pekar på den bild spec 1 valde, som en absolut adress. | byggare | Ett test läser taggarna ur svaret från servern och kräver specens värden, med `og:url` och `og:image` lika med basadressen plus sökvägen i varje `APP_URL`-läge. Bilden som `og:image` pekar på svarar `200` med rätt `Content-Type` från samma server. Testet kräver också att `og:title` och `og:description` är identiska med de texter specen anger, så att de inte glider isär från `<title>` och `meta description`. Mutationer och tre gröna `npm test`. |
+| 5 | **JSON-LD på `/`.** `WebApplication` (eller den typ specen valt) med pris 0 SEK, `Organization` och `FAQPage`. FAQPage speglar FAQ-sektionen ordagrant. | byggare | Ett test parsar JSON-LD ur sidan med `JSON.parse` utan fel och kräver specens fält. FAQ-testet kräver att frågorna och svaren i `<details class="fraga">` och i FAQPage är lika många, står i samma ordning och har samma text efter att blanktecken slagits ihop. Mutationen "ändra ett ord i ett FAQ-svar i HTML men inte i JSON-LD" ger `EXIT=1`, och likaså mutationen åt andra hållet och mutationen "ta bort en fråga ur bara den ena". Inga råa osynliga tecken (sökningen inklistrad). Tre gröna `npm test`. |
+| 6 | **Title, description och rubriker mot svenska sökord.** Ändra bara den text spec 1 beslutat, ordagrant. | byggare | Den synliga texten och meta-texterna är identiska med specen, vilket `tests/sidor.test.js` eller en ny punkt prövar. Varje ändrad mening har sin rad i "lovar inget"-tabellen. `grep -rn "<gammal text>" README.md ARKITEKTUR.md src tests` är körd före och efter för varje ändrad sträng, och utdatan är inklistrad. Tre gröna `npm test`. |
+| 7 | **Slutgranskning av del 11.** Hela kedjan: indexeringstabellen mot en körande server, alla tre `APP_URL`-lägen, FAQ-speglingen, löftena på sidan, och åldrade meningar. | granskare | Beskedet är skrivet, med `sha256sum` före och efter. En lokal server är startad med `APP_URL` satt och utan, och `curl -i` mot `/`, `/app`, `/app?aterstall=x`, `/integritet`, `/robots.txt`, `/sitemap.xml`, `/healthz` och en `/api/`-väg är inklistrad. JSON-LD är prövat med `JSON.parse`. Sökningen efter `Byggaren ska`, `Kvar i`, `inte kör(t\|d\|da)` och `förrän` i del 11 är körd och inklistrad. Nya fel är skrivna i `LARDOMAR.md`. |
+| 8 | **README.** Skriv i driftavsnittet att `APP_URL` nu också styr canonical, sitemap och delningskort, vad som händer om den saknas, och hur man lämnar in `https://<domän>/sitemap.xml` i Google Search Console. Läs avsnittet om landningssidan mot de nya texterna. | dokumentator | Varje påstående om vad servern svarar är avgränsat till det som kördes, och körningen är inklistrad. `grep -niE "APP_URL\|robots\|sitemap\|title"` mot `README.md` är körd, och för varje träff står det om den har rättats eller varför den står kvar. |
 
-**Stående regel:** granskaren körs efter varje paket, alltså efter paket 1, 2 och
-3 och inte bara som paket 4.
+**Stående regel:** granskaren körs efter varje paket, alltså efter paket 1–6 och
+inte bara som paket 7.
 
 ## Beslut för arkitekten (paket 1)
 
-1. **Inkomsternas färg (`--positiv`).** Den är grön i dag och ska bytas. Den nya
-   färgen ska gå att skilja från `--negativ` (röd) och från guld, och den ska
-   klara 3:1 som stor text på raden *Kvar att leva på* och 3:1 som grafik i
-   översiktens staplar, i båda lägena. Loggan har bara blått, gråblått, vitt och
-   guld, så färgen blir antingen en blå ton ur loggan eller en vald ton med ett
-   utskrivet skäl. Arkitekten avgör också om något mer än färgen ska skilja
-   positivt från negativt. I dag skiljer bara färgen.
-2. **Ersättare för varje annan grön användare.** Det gäller ikonerna på
-   landningssidan (`--ikon-gron` och varianterna `-pa-mork` och `-ljus`),
-   stapeln för ett nått sparmål, märket i `style.css` rad 515–518 och ramen i
-   `landning.css` rad 810. För varje användare ska det stå vilken token den läser
-   efter bytet.
-3. **Guld.** Ska `--guld` bytas mot loggans `#e3a21a`, och vad händer i så fall
-   med `--guld-mork`, `--guld-ljus`, guldknappen (i dag 4,71:1) och myntets K?
-   Det ska avgöras med uppmätt kontrast.
-4. **De blå tonerna.** Ska `--bla-marin` bytas mot loggans `#0b2c63`, och ska
-   `#4a5875` och `#d6deec` bli tokener? `--bla-marin` är bakgrund i det mörka
-   läget och text i hero. (H11) i `tests/hero.test.js` räknar hero-kontrasten ur
-   `tema.css` och påverkas alltså av bytet.
-5. **`--yta-mjuk` (`#edf3ec`).** Tonen är svagt grön. Arkitekten avgör om den
-   faller inom "grönt ska bort helt", och regeln för grönt ska skrivas så att
-   svaret följer av regeln, alltså med ett nyansintervall och en undre gräns för
-   mättnad.
-6. **Namnen.** Ska tokener och klasser med `gron` i namnet döpas om eller tas
-   bort, i stället för att få ett värde som inte är grönt? Ett namn som säger fel
-   färg är ett felaktigt påstående om koden. Valet styr hur stort paket 3 blir.
-7. **Vad målet omfattar.** Gäller "grönt ska bort" temats färger (`tema.css` och
-   allt som läser det), och inte användarens egna bilder i `src/web/bilder/`,
-   som hero-fotot? Det står i dag utanför hexkodsregeln. Om arkitekten inte kan
-   avgöra det ur användarens ord ska det bli en fråga till användaren innan
-   paket 1 lämnas, inte en gissning.
+1. **Hur de absoluta adresserna kommer in i HTML.** Sidorna serveras i dag som
+   statiska filer. Arkitekten väljer mellan att servern sätter in basadressen i
+   `landning.html` och `integritet.html` när sidan serveras (med en platshållare
+   som aldrig kan nå webbläsaren oersatt) eller någon annan mekanism. Beslutet
+   ska ange var platshållaren står, att varje förekomst ersätts och hur
+   `Content-Length` räknas. Det ska också ange vad som gäller för befintliga test
+   som jämför filen på disk med svaret byte för byte.
+2. **När `APP_URL` saknas.** Det finns tre lägen: satt, saknas utanför drift och
+   saknas i drift. För vart och ett anger arkitekten vad canonical, `og:url`,
+   `og:image`, `sitemap.xml` och raden `Sitemap:` blir. De kan utelämnas, bli
+   `http://127.0.0.1:<PORT>` eller något annat. I drift får svaret aldrig bygga på
+   `Host`. Arkitekten avgör också om servern ska vägra starta i drift utan
+   `APP_URL` eller bara utelämna taggarna, och skriver ett eventuellt startfel som
+   en svensk text i feltabellen för start.
+3. **Vilka sökvägar som ska indexeras.** Förslaget är att `/` och `/integritet`
+   indexeras och att `/app` med alla frågesträngar får `noindex`. Arkitekten avgör
+   resten: `/api/*`, `/healthz`, `/core/*`, css, js och `/bilder/*`, och om
+   `robots.txt` ska ha `Disallow` för något. `Disallow` på `/app` skulle hindra
+   Google från att läsa `noindex`, så arkitekten avgör vilket av dem som gäller
+   och skriver skälet.
+4. **`og:image`.** Arkitekten avgör om `hero.png` (1920×1080, 16:9) duger som
+   delningsbild eller om en annan befintlig bild ska användas. Inga nya beroenden
+   får användas, och ingen bild får genereras med ett verktyg som inte finns i
+   projektet. Om en ny bild i 1200×630 behövs är det en fråga till användaren,
+   inte en gissning. Arkitekten avgör också `og:image:width`, `height` och `alt`,
+   och `twitter:card` (`summary_large_image` eller `summary`).
+5. **JSON-LD.** Arkitekten avgör typen (`WebApplication` eller
+   `SoftwareApplication`), `applicationCategory`, `operatingSystem`, `offers`
+   (pris `0`, `priceCurrency` `SEK`) och vad `Organization` får innehålla när det
+   inte finns någon domän eller någon organisation med namn och kontakt i
+   projektet. `logo` och `url` följer beslut 2. Inget fält får påstå något som
+   inte står i appen eller i `integritet.html`. Arkitekten avgör också om FAQPage
+   ska genereras ur HTML-texten vid servering eller skrivas för hand med ett
+   speglingstest. Bara en av de två formerna får väljas.
+6. **Sökord och text.** Arkitekten tar fram de svenska sökord sidan ska rankas på
+   (till exempel hushållsbudget, budgetapp gratis, månadsbudget, räkningar) och
+   bestämmer vilka av dem som står i `<title>`, `meta description`, `<h1>` och
+   rubrikerna. Varje formulering ska stämma med appen. "Påminnelse" får bara
+   användas om appen faktiskt påminner (räkningarnas förfallodag visas i appen,
+   men inget skickas ut). Längden ska anges i tecken, och kommandot som räknar
+   den ska vara inklistrat.
+7. **Cache och huvuden.** Arkitekten avgör `Cache-Control` för `robots.txt`,
+   `sitemap.xml` och HTML-sidorna, om `lastmod` ska stå i sitemap (och i så fall
+   varifrån det kommer, eftersom klockan bara läses i `todayIso()`), och om
+   `X-Robots-Tag` används utöver meta-taggen.
+8. **Befintliga spärrar.** För (FA7), led 3 i `hero.test.js`, `logga.test.js` och
+   `tests/sidor.test.js` anger arkitekten om de nya `<link>`- och
+   `<script>`-taggarna redan är tillåtna eller om spärren ska utvidgas, och i så
+   fall med vilka mutationer.
 
 ## Risker
 
-- **Ingen agent kan se sidan.** Kontrasten går att mäta, men inte om sidan ser
-  bra ut. Det märks först när användaren öppnar `/` och `/app`. Användaren ska
-  därför titta på båda sidorna i ljust och mörkt läge efter paket 3, innan del 9
-  räknas som godkänd.
-- **Kontrasten faller med en ny ton.** Loggans guld (`#e3a21a`) är ljusare än
-  dagens `--guld` och ger lägre kontrast mot ljus bakgrund. En blå inkomstfärg
-  kan bli för lik länkarna eller för mörk i mörkt läge. Det märks i paket 2,
-  eftersom kontrasttestet räknar varje rad i tabellen.
-- **En borttagen token lämnar en `var()` utan värde.** CSS säger ingenting om
-  det, och felet syns bara som en färg som saknas. Testet i paket 3 som kräver
-  att varje `var()` är definierad fångar det. Därför ska det testet vara skrivet
-  och passera innan tokenerna tas bort.
-- **Befintliga test bygger på dagens värden.** (H11) i `tests/hero.test.js`,
-  `--logga-platta: #f7f5ef;` i `tests/logga.test.js` och kontrastkraven för
-  kaskaden kan falla när värdena byts. Det märks i paket 2. Ett test som faller
-  ska rättas genom att `ARKITEKTUR.md` ändras först, aldrig genom att assertionen
-  bara justeras.
-- **Åldrade meningar om grönt finns kvar.** Det gäller till exempel "Varannan
-  sektion har en svag grön ton", "Ett nått mål: grön stapel" och tema.css-texten
-  om att tonerna mättes ur png-loggan. Det märks på sökningen i paket 1 och 4.
-  Den ska täcka böjningsformerna och filerna `ARKITEKTUR.md`, `README.md`, `src`
-  och `tests`.
+- **Ingen agent kan se hur Google läser sidan.** Strukturerad data och
+  delningskort går att pröva lokalt med `JSON.parse` och med att läsa taggarna,
+  men inte med Googles verktyg, eftersom sidan inte är publicerad på en domän.
+  Användaren ska därför efter driftsättningen pröva `/` i Googles test för
+  utökade resultat och lämna in `sitemap.xml` i Search Console. Det står som en
+  egen punkt i README (paket 8). "SEO 100 %" kan inte bevisas av projektet, bara
+  att varje kontroll i specen passerar.
+- **Fel basadress i drift.** Om `APP_URL` saknas eller är fel pekar canonical och
+  sitemap på fel domän, och Google kan indexera fel adress eller ingen alls. Det
+  märks på testerna för de tre lägena i paket 2 och 3, och på granskarens
+  `curl` i paket 7.
+- **`Host`-injektion.** Om reservvägen i `appUrl` (`req.headers.host`) används
+  för SEO-taggarna i drift kan en främmande domän hamna i canonical. Det märks på
+  testfallet med ett främmande `Host` i paket 2.
+- **Befintliga test faller när `<head>` växer.** (FA7), `logga.test.js` och led 3
+  läser `<link>`, och testerna som jämför filen med svaret byte för byte kan falla
+  om servern sätter in basadressen. Det märks direkt i paket 3. Ett test som
+  faller rättas genom att `ARKITEKTUR.md` ändras först, aldrig genom att en
+  assertion bara försvagas.
+- **FAQ och JSON-LD glider isär.** Det märks bara om speglingstestet i paket 5
+  finns och dess mutationer fälls.
+- **Sidan lovar mer än appen gör.** Det är lockande att stoppa in sökord som
+  "påminnelser", "delat hushåll" eller "bank". Det märks på raden i
+  "lovar inget"-tabellen som ska finnas för varje ny mening (paket 1 och 6).
+- **Ospårade och ändrade filer utanför del 11** (`package.json`,
+  `hemochekonomi-gratis-konto.patch`). En `git diff HEAD` kommer att visa dem.
+  Granskaren jämför därför `sha256sum`, och ingen agent kör `git checkout --` mot
+  dem.

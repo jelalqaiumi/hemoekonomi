@@ -1,0 +1,274 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from '../src/server/seo.js';
+import { createServer } from '../src/server/server.js';
+import { attributeMap } from './helpers/tema.js';
+
+// ARKITEKTUR.md del 11, (SEO4)-(SEO9).
+
+const WEB = (name) => fileURLToPath(new URL(`../src/web/${name}`, import.meta.url));
+
+const HOST = '127.0.0.1';
+const B = 'https://exempel.test';
+const ROBOTS_TYPE = 'text/plain; charset=utf-8';
+const SITEMAP_TYPE = 'application/xml; charset=utf-8';
+const CACHE = 'public, max-age=3600';
+
+function useEnv(t, values) {
+  const previous = {};
+  for (const name of Object.keys(values)) {
+    previous[name] = process.env[name];
+  }
+  setEnv(values);
+  t.after(() => {
+    setEnv(previous);
+  });
+}
+
+function setEnv(values) {
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
+}
+
+test('(SEO4) robotsTxt med och utan basadress', () => {
+  assert.equal(
+    robotsTxt(B),
+    'User-agent: *\nDisallow: /api\nDisallow: /healthz\n\nSitemap: https://exempel.test/sitemap.xml\n'
+  );
+  assert.equal(robotsTxt(null), 'User-agent: *\nDisallow: /api\nDisallow: /healthz\n');
+});
+
+test('(SEO5) sitemapXml och sökvägslistorna', () => {
+  assert.equal(
+    sitemapXml(B),
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + '  <url><loc>https://exempel.test/</loc></url>\n'
+    + '  <url><loc>https://exempel.test/integritet</loc></url>\n'
+    + '</urlset>\n'
+  );
+  assert.deepEqual([...INDEXED_PATHS], ['/', '/integritet']);
+  assert.deepEqual([...NOINDEX_PATHS], ['/app']);
+});
+
+function request(port, rawPath, host) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: HOST, port, method: 'GET', path: rawPath, agent: false, headers: { Host: host } },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => {
+          chunks.push(chunk);
+        });
+        res.on('error', reject);
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks);
+          resolve({ status: res.statusCode, headers: res.headers, raw, body: raw.toString('utf8') });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function useSeoServer(t, values) {
+  useEnv(t, {
+    HEMOCHEKONOMI_DB_FILE: ':memory:',
+    DATABASE_URL: undefined,
+    ...values
+  });
+  const server = createServer();
+  t.after(() => new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(() => resolve());
+  }));
+  await new Promise((resolve) => {
+    server.listen(0, HOST, resolve);
+  });
+  return server.address().port;
+}
+
+function assertSeoText(res, type, expected, label) {
+  assert.equal(res.status, 200, label);
+  assert.equal(res.body, expected, label);
+  assert.equal(res.headers['content-type'], type, label);
+  assert.equal(res.headers['content-length'], String(Buffer.byteLength(expected)), label);
+  assert.equal(res.headers['cache-control'], CACHE, label);
+}
+
+test('(SEO6) läge A: i drift med APP_URL läses aldrig Host', async (t) => {
+  const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: B });
+  const robots = await request(port, '/robots.txt', 'ond.example');
+  assertSeoText(robots, ROBOTS_TYPE, robotsTxt(B), 'läge A /robots.txt');
+  const sitemap = await request(port, '/sitemap.xml', 'ond.example');
+  assertSeoText(sitemap, SITEMAP_TYPE, sitemapXml(B), 'läge A /sitemap.xml');
+  assert.equal(robots.body.includes('ond.example'), false);
+  assert.equal(sitemap.body.includes('ond.example'), false);
+});
+
+test('(SEO6) läge B: utan APP_URL utanför drift blir basadressen Host', async (t) => {
+  const port = await useSeoServer(t, { NODE_ENV: undefined, APP_URL: undefined });
+  const base = `http://127.0.0.1:${port}`;
+  const host = `127.0.0.1:${port}`;
+  assertSeoText(await request(port, '/robots.txt', host), ROBOTS_TYPE, robotsTxt(base), 'läge B /robots.txt');
+  assertSeoText(await request(port, '/sitemap.xml', host), SITEMAP_TYPE, sitemapXml(base), 'läge B /sitemap.xml');
+});
+
+test('(SEO6) läge C: utan basadress saknar robots.txt Sitemap-raden och sitemap.xml ger 404, tills APP_URL sätts', async (t) => {
+  const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: undefined });
+  assertSeoText(await request(port, '/robots.txt', 'ond.example'), ROBOTS_TYPE, robotsTxt(null), 'läge C /robots.txt');
+  const sitemap = await request(port, '/sitemap.xml', 'ond.example');
+  assert.equal(sitemap.status, 404);
+  assert.equal(sitemap.body, '');
+  assert.equal(sitemap.headers['content-type'], undefined);
+
+  process.env.APP_URL = B;
+  const efter = await request(port, '/sitemap.xml', 'ond.example');
+  assertSeoText(efter, SITEMAP_TYPE, sitemapXml(B), 'samma server efter att APP_URL satts');
+});
+
+const RENDER_PAGE_MESSAGE = 'renderPage kräver exakt ett SEO-block och platshållaren bara inuti det.';
+
+test('(SEO7) renderPage byter varje platshållare, tar bort blocket utan basadress och spärrar fel form', () => {
+  const fore = '<head>\n  <title>x</title>\n  ';
+  const block = '<!-- seo:start -->\n  <link rel="canonical" href="{{BASE_URL}}/" />\n  <meta content="{{BASE_URL}}/b" />\n  <!-- seo:end -->';
+  const efter = '\n</head>\n<body>{{inte platshållaren}</body>';
+  const html = fore + block + efter;
+  assert.equal(renderPage(html, B), html.split('{{BASE_URL}}').join(B));
+  assert.equal(renderPage(html, B).includes('{{BASE_URL}}'), false);
+  assert.equal(renderPage(html, null), fore + efter);
+
+  const sparrade = [
+    ['inget block', '<head></head>'],
+    ['två block', html + block],
+    ['slutet före början', '<!-- seo:end --><!-- seo:start -->'],
+    ['platshållaren utanför blocket', html + '{{BASE_URL}}'],
+    ['två början och ett slut', fore + '<!-- seo:start -->' + block + efter],
+    ['en början och två slut', fore + block + '<!-- seo:end -->' + efter],
+    ['platshållaren före blocket', '{{BASE_URL}}' + html]
+  ];
+  for (const [namn, fel] of sparrade) {
+    for (const base of [B, null]) {
+      assert.throws(
+        () => renderPage(fel, base),
+        (error) => error instanceof RangeError && error.message === RENDER_PAGE_MESSAGE,
+        `${namn}, basadress ${base}`
+      );
+    }
+  }
+});
+
+function canonicalHrefs(html) {
+  const hrefs = [];
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+    const attributes = attributeMap(tag);
+    const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (rel.includes('canonical')) {
+      hrefs.push(attributes.get('href'));
+    }
+  }
+  return hrefs;
+}
+
+const NOINDEX_SOKVAGAR = ['/app', '/app?registrera', '/app?aterstall=x'];
+const OVRIGA_SOKVAGAR = ['/landning.css', '/app.js', '/core/entry.js', '/bilder/hero.png', '/robots.txt', '/sitemap.xml'];
+
+async function provaIndexering(port, host, base, lage) {
+  const sidor = [['/', '/'], ['/?utm_source=x', '/'], ['/integritet', '/integritet']];
+  for (const [rawPath, sokvag] of sidor) {
+    const res = await request(port, rawPath, host);
+    const etikett = `läge ${lage} ${rawPath}`;
+    assert.equal(res.status, 200, etikett);
+    assert.equal(res.headers['x-robots-tag'], undefined, etikett);
+    assert.equal(res.body.includes('{{'), false, `${etikett}: kroppen innehåller {{`);
+    if (base === null) {
+      assert.deepEqual(canonicalHrefs(res.body), [], etikett);
+      assert.equal(res.body.includes('seo:start'), false, etikett);
+    } else {
+      const hrefs = canonicalHrefs(res.body);
+      assert.deepEqual(hrefs, [`${base}${sokvag}`], etikett);
+      assert.equal(hrefs[0].includes('?'), false, etikett);
+    }
+    if (lage === 'A') {
+      assert.equal(res.body.includes('ond.example'), false, `${etikett}: kroppen innehåller ond.example`);
+    }
+  }
+  if (base === null) {
+    return;
+  }
+
+  const index = await fs.readFile(WEB('index.html'));
+  for (const rawPath of NOINDEX_SOKVAGAR) {
+    const res = await request(port, rawPath, host);
+    const etikett = `läge ${lage} ${rawPath}`;
+    assert.equal(res.status, 200, etikett);
+    assert.equal(res.headers['x-robots-tag'], 'noindex', etikett);
+    assert.equal(res.raw.equals(index), true, `${etikett}: kroppen är inte index.html byte för byte`);
+    assert.deepEqual(canonicalHrefs(res.body), [], etikett);
+  }
+  for (const rawPath of OVRIGA_SOKVAGAR) {
+    const res = await request(port, rawPath, host);
+    assert.equal(res.status, 200, `läge ${lage} ${rawPath}`);
+    assert.equal(res.headers['x-robots-tag'], undefined, `läge ${lage} ${rawPath}`);
+  }
+  const robots = (await request(port, '/robots.txt', host)).body.split('\n');
+  assert.equal(robots.includes('Disallow: /api'), true, `läge ${lage} robots.txt`);
+  assert.equal(robots.includes('Disallow: /healthz'), true, `läge ${lage} robots.txt`);
+  assert.equal(robots.includes('Disallow: /app'), false, `läge ${lage} robots.txt`);
+}
+
+test('(SEO8) indexeringstabellen i läge A, med ett främmande Host', async (t) => {
+  const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: B });
+  await provaIndexering(port, 'ond.example', B, 'A');
+});
+
+test('(SEO8) indexeringstabellen i läge B', async (t) => {
+  const port = await useSeoServer(t, { NODE_ENV: undefined, APP_URL: undefined });
+  await provaIndexering(port, `127.0.0.1:${port}`, `http://127.0.0.1:${port}`, 'B');
+});
+
+test('(SEO8) / och /integritet i läge C har varken canonical eller SEO-block', async (t) => {
+  const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: undefined });
+  await provaIndexering(port, 'ond.example', null, 'C');
+});
+
+function occurrences(text, part) {
+  return text.split(part).length - 1;
+}
+
+for (const [fil, href] of [['landning.html', '{{BASE_URL}}/'], ['integritet.html', '{{BASE_URL}}/integritet']]) {
+  test(`(SEO9) ${fil} har ett SEO-block med platshållaren bara inuti och exakt en canonical`, async () => {
+    const html = await fs.readFile(WEB(fil), 'utf8');
+    assert.equal(occurrences(html, '<!-- seo:start -->'), 1, `${fil}: seo:start`);
+    assert.equal(occurrences(html, '<!-- seo:end -->'), 1, `${fil}: seo:end`);
+    const start = html.indexOf('<!-- seo:start -->');
+    const end = html.indexOf('<!-- seo:end -->');
+    assert.equal(start < end, true, `${fil}: seo:end står före seo:start`);
+    assert.equal(
+      occurrences(html.slice(start, end), '{{BASE_URL}}'),
+      occurrences(html, '{{BASE_URL}}'),
+      `${fil}: {{BASE_URL}} står utanför blocket`
+    );
+    assert.deepEqual(canonicalHrefs(html), [href], `${fil}: canonical i den råa texten`);
+    assert.deepEqual(canonicalHrefs(html.replace(/<!--[\s\S]*?-->/g, '')), [href], `${fil}: canonical utan kommentarer`);
+  });
+}
+
+test('(SEO9) index.html har inget SEO-block, ingen canonical och inga delningstaggar', async () => {
+  const html = await fs.readFile(WEB('index.html'), 'utf8');
+  for (const del of ['seo:start', '{{BASE_URL}}', 'og:', 'twitter:', 'application/ld+json']) {
+    assert.equal(html.includes(del), false, `index.html innehåller ${del}`);
+  }
+  assert.deepEqual(canonicalHrefs(html), [], 'index.html har en canonical i den råa texten');
+  assert.deepEqual(canonicalHrefs(html.replace(/<!--[\s\S]*?-->/g, '')), [], 'index.html har en canonical');
+});

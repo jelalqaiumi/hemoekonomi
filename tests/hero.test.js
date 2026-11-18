@@ -350,17 +350,26 @@ test('(H12) landning.css har bilden utan slöja, och texten kan inte hamna på b
   const htmlUtanKommentarer = html.replace(/<!--[\s\S]*?-->/g, '');
 
   const stylesheets = [];
+  const canonicals = [];
   for (const [tag] of htmlUtanKommentarer.matchAll(/<link\b[^>]*>/gi)) {
     const attributes = attributeMap(tag);
     const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
     assert.ok(
-      rel.length === 1 && (rel[0] === 'icon' || rel[0] === 'stylesheet'),
-      `landning.html, led 3 krav 1: ${tag} har inte rel icon eller stylesheet`
+      rel.length === 1 && ['icon', 'stylesheet', 'canonical'].includes(rel[0]),
+      `landning.html, led 3 krav 1: ${tag} har inte rel icon, stylesheet eller canonical`
     );
     if (rel[0] === 'stylesheet') {
       stylesheets.push(attributes.get('href'));
     }
+    if (rel[0] === 'canonical') {
+      canonicals.push(attributes.get('href'));
+    }
   }
+  assert.deepEqual(
+    canonicals,
+    ['{{BASE_URL}}/'],
+    `landning.html, led 3 krav 1: canonical-länkarna är ${JSON.stringify(canonicals)}, inte exakt en med href {{BASE_URL}}/`
+  );
   assert.deepEqual(
     stylesheets,
     ['/tema.css', '/landning.css'],
