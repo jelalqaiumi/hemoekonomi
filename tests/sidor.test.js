@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { APP_PAGE, UPPHOVSNAMN, avkodaTecken, readPublicPages, synligText } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
 const WEB = fileURLToPath(new URL('../src/web/', import.meta.url));
-
-function synligText(html) {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;|&#160;/g, ' ')
-    .replace(/\s+/g, ' ');
-}
 
 const FORBJUDET = [
   /\bdemo/i,
@@ -30,7 +23,10 @@ const FORBJUDET = [
   /Uppgradera/
 ];
 
-for (const fil of ['landning.html', 'index.html', 'integritet.html']) {
+// ARKITEKTUR.md del 12, (FOT10): listan byggs av de publika sidorna och appens sida.
+const SIDOR = [...(await readPublicPages()).map((sida) => sida.file), APP_PAGE];
+
+for (const fil of SIDOR) {
   test(`${fil} lovar inget som inte finns`, async () => {
     const text = synligText(await fs.readFile(`${WEB}${fil}`, 'utf8'));
     for (const mönster of FORBJUDET) {
@@ -65,12 +61,16 @@ test('integritetspolicyn har kontaktadressen och inga platshållare', async () =
   assert.equal(/\[[A-ZÅÄÖ -]+\]/.test(html), false, 'en platshållare står kvar');
   assert.equal(html.includes('<a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>'), true);
   assert.equal(html.includes('hotmail'), false);
-  assert.equal(html.includes('Qaiumi'), false);
 });
 
 test('landningssidan har kontaktadressen i sidfoten och bland vanliga frågor', async () => {
   const html = await fs.readFile(`${WEB}landning.html`, 'utf8');
-  assert.equal(html.includes('<a href="mailto:info@hemochekonomi.se">Kontakt</a>'), true);
+  // ARKITEKTUR.md del 12, (FOT17): sidfoten länkar till /kontakt och /vanliga-fragor.
+  const start = html.indexOf('<footer class="sidfot">');
+  assert.notEqual(start, -1, 'landning.html har ingen <footer class="sidfot">');
+  const sidfot = html.slice(start, html.indexOf('</footer>', start));
+  assert.equal(sidfot.includes('<a href="/kontakt">Kontakt</a>'), true, 'sidfoten länkar inte till /kontakt');
+  assert.equal(sidfot.includes('<a href="/vanliga-fragor">Vanliga frågor</a>'), true, 'sidfoten länkar inte till /vanliga-fragor');
   assert.equal(html.includes('<summary>Hur kontaktar jag er?</summary>'), true);
   assert.equal(html.includes('<a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>'), true);
 });
@@ -138,4 +138,54 @@ test('(SEO15) landning.html nämner ingen påminnelse, varken synligt, i meta-te
   for (const text of texter) {
     assert.equal(/påminn/i.test(text), false, `landning.html: påminn i "${text.match(/.{0,40}påminn.{0,40}/i)?.[0]}"`);
   }
+});
+
+// ARKITEKTUR.md del 12, tillägget 2026-11-20, (FOT16): upphovspersonens namn står
+// ingenstans. Mönstren står i tests/helpers/sidor.js, ett tecken per escape.
+const ROT = fileURLToPath(new URL('../', import.meta.url));
+const HOPPA_OVER = ['.git', 'node_modules'];
+const BINAR_GRANS = 8000;
+
+function traffarNamnet(text) {
+  return UPPHOVSNAMN.some((monster) => monster.test(text));
+}
+
+test('(FOT16) upphovspersonens namn står ingenstans', async () => {
+  for (const { file, html } of await readPublicPages()) {
+    assert.equal(traffarNamnet(avkodaTecken(html)), false, `${file}: namnet står i filen efter avkodning`);
+    assert.equal(traffarNamnet(synligText(html)), false, `${file}: namnet står i den synliga texten`);
+  }
+
+  // Varje fil i projektet, rekursivt från projektroten; bara .git och
+  // node_modules hoppas över. Filerna väljs inte efter namn eller ändelse.
+  const lasta = [];
+  const binara = [];
+  const ga = async (katalog) => {
+    for (const post of await fs.readdir(path.join(ROT, katalog), { withFileTypes: true })) {
+      const relativ = katalog === '' ? post.name : `${katalog}/${post.name}`;
+      if (post.isDirectory()) {
+        if (!HOPPA_OVER.includes(post.name)) {
+          await ga(relativ);
+        }
+        continue;
+      }
+      let innehall;
+      try {
+        innehall = await fs.readFile(path.join(ROT, relativ));
+      } catch (error) {
+        assert.fail(`${relativ} gick inte att läsa: ${error.code ?? error.message}`);
+      }
+      if (innehall.subarray(0, BINAR_GRANS).includes(0)) {
+        binara.push(relativ);
+        continue;
+      }
+      lasta.push(relativ);
+      assert.equal(traffarNamnet(innehall.toString('utf8')), false, `${relativ}: namnet står i filen`);
+    }
+  };
+  await ga('');
+  for (const fil of ['package.json', '.env.example', 'ARKITEKTUR.md', 'src/web/landning.html']) {
+    assert.equal(lasta.includes(fil), true, `${fil} fanns inte bland de lästa textfilerna`);
+  }
+  assert.equal(binara.includes('src/web/bilder/hero.png'), true, 'src/web/bilder/hero.png fanns inte bland de överhoppade binärfilerna');
 });

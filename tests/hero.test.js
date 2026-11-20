@@ -14,6 +14,7 @@ import {
   shift,
   stripComments
 } from './helpers/tema.js';
+import { readPublicPages } from './helpers/sidor.js';
 
 const IMAGE_PATH = fileURLToPath(new URL('../src/web/bilder/hero.png', import.meta.url));
 const TEMA_PATH = fileURLToPath(new URL('../src/web/tema.css', import.meta.url));
@@ -347,34 +348,39 @@ test('(H12) landning.css har bilden utan slöja, och texten kan inte hamna på b
     'landning.css'
   );
 
-  const htmlUtanKommentarer = html.replace(/<!--[\s\S]*?-->/g, '');
-
-  const stylesheets = [];
-  const canonicals = [];
-  for (const [tag] of htmlUtanKommentarer.matchAll(/<link\b[^>]*>/gi)) {
-    const attributes = attributeMap(tag);
-    const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-    assert.ok(
-      rel.length === 1 && ['icon', 'stylesheet', 'canonical'].includes(rel[0]),
-      `landning.html, led 3 krav 1: ${tag} har inte rel icon, stylesheet eller canonical`
+  // ARKITEKTUR.md del 12, (FOT10): krav 1 och 5 gäller varje publik sida ur
+  // readPublicPages, med sidans egen canonical.
+  const publikaSidor = await readPublicPages();
+  for (const { file, path: sokvag, html: sida } of publikaSidor) {
+    const sidaUtanKommentarer = sida.replace(/<!--[\s\S]*?-->/g, '');
+    const vantadCanonical = `{{BASE_URL}}${sokvag}`;
+    const stylesheets = [];
+    const canonicals = [];
+    for (const [tag] of sidaUtanKommentarer.matchAll(/<link\b[^>]*>/gi)) {
+      const attributes = attributeMap(tag);
+      const rel = (attributes.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      assert.ok(
+        rel.length === 1 && ['icon', 'stylesheet', 'canonical'].includes(rel[0]),
+        `${file}, led 3 krav 1: ${tag} har inte rel icon, stylesheet eller canonical`
+      );
+      if (rel[0] === 'stylesheet') {
+        stylesheets.push(attributes.get('href'));
+      }
+      if (rel[0] === 'canonical') {
+        canonicals.push(attributes.get('href'));
+      }
+    }
+    assert.deepEqual(
+      canonicals,
+      [vantadCanonical],
+      `${file}, led 3 krav 1: canonical-länkarna är ${JSON.stringify(canonicals)}, inte exakt en med href ${vantadCanonical}`
     );
-    if (rel[0] === 'stylesheet') {
-      stylesheets.push(attributes.get('href'));
-    }
-    if (rel[0] === 'canonical') {
-      canonicals.push(attributes.get('href'));
-    }
+    assert.deepEqual(
+      stylesheets,
+      ['/tema.css', '/landning.css'],
+      `${file}, led 3 krav 1: stilmallarna är ${JSON.stringify(stylesheets)}, inte ["/tema.css","/landning.css"]`
+    );
   }
-  assert.deepEqual(
-    canonicals,
-    ['{{BASE_URL}}/'],
-    `landning.html, led 3 krav 1: canonical-länkarna är ${JSON.stringify(canonicals)}, inte exakt en med href {{BASE_URL}}/`
-  );
-  assert.deepEqual(
-    stylesheets,
-    ['/tema.css', '/landning.css'],
-    `landning.html, led 3 krav 1: stilmallarna är ${JSON.stringify(stylesheets)}, inte ["/tema.css","/landning.css"]`
-  );
 
   assert.equal(/!\s*important/i.test(landning), false, 'landning.css, led 3 krav 2: innehåller !important');
   assert.equal(/@import\b/i.test(landning), false, 'landning.css, led 3 krav 2: innehåller @import');
@@ -392,12 +398,15 @@ test('(H12) landning.css har bilden utan slöja, och texten kan inte hamna på b
   assert.equal(landning.includes('\\'), false, 'landning.css, led 3 krav 4: innehåller \\');
   assert.equal(tema.includes('\\'), false, 'tema.css, led 3 krav 4: innehåller \\');
 
-  assert.equal(/<style\b/i.test(htmlUtanKommentarer), false, 'landning.html, led 3 krav 5: innehåller <style');
-  assert.equal(
-    /[\s"'\/]style\s*=/i.test(htmlUtanKommentarer),
-    false,
-    'landning.html, led 3 krav 5: innehåller ett style-attribut'
-  );
+  for (const { file, html: sida } of publikaSidor) {
+    const sidaUtanKommentarer = sida.replace(/<!--[\s\S]*?-->/g, '');
+    assert.equal(/<style\b/i.test(sidaUtanKommentarer), false, `${file}, led 3 krav 5: innehåller <style`);
+    assert.equal(
+      /[\s"'\/]style\s*=/i.test(sidaUtanKommentarer),
+      false,
+      `${file}, led 3 krav 5: innehåller ett style-attribut`
+    );
+  }
 });
 
 const VAG_SVG =

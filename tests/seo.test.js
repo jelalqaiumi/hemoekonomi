@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from '../src/server/seo.js';
-import { createServer } from '../src/server/server.js';
+import { createRequestHandler, createServer } from '../src/server/server.js';
+import { PUBLIC_PAGES } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
 // ARKITEKTUR.md del 11, (SEO4)-(SEO9).
@@ -54,9 +55,14 @@ test('(SEO5) sitemapXml och sökvägslistorna', () => {
     + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + '  <url><loc>https://exempel.test/</loc></url>\n'
     + '  <url><loc>https://exempel.test/integritet</loc></url>\n'
+    + '  <url><loc>https://exempel.test/villkor</loc></url>\n'
+    + '  <url><loc>https://exempel.test/cookies</loc></url>\n'
+    + '  <url><loc>https://exempel.test/tillganglighet</loc></url>\n'
+    + '  <url><loc>https://exempel.test/kontakt</loc></url>\n'
+    + '  <url><loc>https://exempel.test/vanliga-fragor</loc></url>\n'
     + '</urlset>\n'
   );
-  assert.deepEqual([...INDEXED_PATHS], ['/', '/integritet']);
+  assert.deepEqual([...INDEXED_PATHS], ['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']);
   assert.deepEqual([...NOINDEX_PATHS], ['/app']);
 });
 
@@ -81,13 +87,13 @@ function request(port, rawPath, host) {
   });
 }
 
-async function useSeoServer(t, values) {
+async function useSeoServer(t, values, handler = undefined) {
   useEnv(t, {
     HEMOCHEKONOMI_DB_FILE: ':memory:',
     DATABASE_URL: undefined,
     ...values
   });
-  const server = createServer();
+  const server = createServer(handler);
   t.after(() => new Promise((resolve) => {
     server.closeAllConnections();
     server.close(() => resolve());
@@ -138,15 +144,18 @@ test('(SEO6) läge C: utan basadress saknar robots.txt Sitemap-raden och sitemap
 });
 
 const RENDER_PAGE_MESSAGE = 'renderPage kräver exakt ett SEO-block och platshållaren bara inuti det.';
+const RENDER_YEAR_MESSAGE = 'renderPage kräver platshållaren för året exakt en gång, efter SEO-blocket, och ett år med fyra siffror.';
 
+// (FOT1) i ARKITEKTUR.md del 12: strängen efter blocket har {{YEAR}} före
+// </body>, och varje anrop får året som tredje argument.
 test('(SEO7) renderPage byter varje platshållare, tar bort blocket utan basadress och spärrar fel form', () => {
   const fore = '<head>\n  <title>x</title>\n  ';
   const block = '<!-- seo:start -->\n  <link rel="canonical" href="{{BASE_URL}}/" />\n  <meta content="{{BASE_URL}}/b" />\n  <!-- seo:end -->';
-  const efter = '\n</head>\n<body>{{inte platshållaren}</body>';
+  const efter = '\n</head>\n<body>{{inte platshållaren}{{YEAR}}</body>';
   const html = fore + block + efter;
-  assert.equal(renderPage(html, B), html.split('{{BASE_URL}}').join(B));
-  assert.equal(renderPage(html, B).includes('{{BASE_URL}}'), false);
-  assert.equal(renderPage(html, null), fore + efter);
+  assert.equal(renderPage(html, B, '2031'), html.split('{{BASE_URL}}').join(B).split('{{YEAR}}').join('2031'));
+  assert.equal(renderPage(html, B, '2031').includes('{{BASE_URL}}'), false);
+  assert.equal(renderPage(html, null, '2031'), (fore + efter).split('{{YEAR}}').join('2031'));
 
   const sparrade = [
     ['inget block', '<head></head>'],
@@ -160,11 +169,50 @@ test('(SEO7) renderPage byter varje platshållare, tar bort blocket utan basadre
   for (const [namn, fel] of sparrade) {
     for (const base of [B, null]) {
       assert.throws(
-        () => renderPage(fel, base),
+        () => renderPage(fel, base, '2031'),
         (error) => error instanceof RangeError && error.message === RENDER_PAGE_MESSAGE,
         `${namn}, basadress ${base}`
       );
     }
+  }
+});
+
+test('(FOT1) renderPage spärrar platshållaren för året och året, med och utan basadress', () => {
+  const fore = '<head>\n  <title>x</title>\n  ';
+  const block = '<!-- seo:start -->\n  <link rel="canonical" href="{{BASE_URL}}/" />\n  <!-- seo:end -->';
+  const blockMedAr = '<!-- seo:start -->\n  <link rel="canonical" href="{{BASE_URL}}/" />{{YEAR}}\n  <!-- seo:end -->';
+  const efter = '\n</head>\n<body>{{YEAR}}</body>';
+  const utanAr = '\n</head>\n<body></body>';
+  const html = fore + block + efter;
+  const sparrade = [
+    ['ingen {{YEAR}}', fore + block + utanAr, '2031'],
+    ['två {{YEAR}}, båda efter blocket', fore + block + efter + '{{YEAR}}', '2031'],
+    ['en {{YEAR}} inne i blocket och ingen efter', fore + blockMedAr + utanAr, '2031'],
+    ['en {{YEAR}} före seo:start och ingen efter', '{{YEAR}}' + fore + block + utanAr, '2031'],
+    ["året 'x2031'", html, 'x2031'],
+    ["året '20311'", html, '20311'],
+    ["året '203'", html, '203'],
+    ['året undefined', html, undefined]
+  ];
+  for (const [namn, fel, ar] of sparrade) {
+    for (const base of [B, null]) {
+      assert.throws(
+        () => renderPage(fel, base, ar),
+        (error) => error instanceof RangeError && error.message === RENDER_YEAR_MESSAGE,
+        `${namn}, basadress ${base}`
+      );
+    }
+  }
+});
+
+test('(FOT2) servern sätter in året ur den dag den får, på varje indexerad sida', async (t) => {
+  const port = await useSeoServer(t, { NODE_ENV: undefined, APP_URL: undefined }, createRequestHandler(() => '2031-01-01'));
+  const host = `127.0.0.1:${port}`;
+  for (const sokvag of INDEXED_PATHS) {
+    const res = await request(port, sokvag, host);
+    assert.equal(res.status, 200, sokvag);
+    assert.equal(occurrences(res.body, '&#169; 2031 Hem och Ekonomi'), 1, `${sokvag}: &#169; 2031 Hem och Ekonomi`);
+    assert.equal(res.body.includes('{{'), false, `${sokvag}: kroppen innehåller {{`);
   }
 });
 
@@ -184,7 +232,8 @@ const NOINDEX_SOKVAGAR = ['/app', '/app?registrera', '/app?aterstall=x'];
 const OVRIGA_SOKVAGAR = ['/landning.css', '/app.js', '/core/entry.js', '/bilder/hero.png', '/robots.txt', '/sitemap.xml'];
 
 async function provaIndexering(port, host, base, lage) {
-  const sidor = [['/', '/'], ['/?utm_source=x', '/'], ['/integritet', '/integritet']];
+  // ARKITEKTUR.md del 12, (FOT12): varje publik sida, och / med en frågesträng.
+  const sidor = [...PUBLIC_PAGES.map(([, sokvag]) => [sokvag, sokvag]), ['/?utm_source=x', '/']];
   for (const [rawPath, sokvag] of sidor) {
     const res = await request(port, rawPath, host);
     const etikett = `läge ${lage} ${rawPath}`;
@@ -237,7 +286,7 @@ test('(SEO8) indexeringstabellen i läge B', async (t) => {
   await provaIndexering(port, `127.0.0.1:${port}`, `http://127.0.0.1:${port}`, 'B');
 });
 
-test('(SEO8) / och /integritet i läge C har varken canonical eller SEO-block', async (t) => {
+test('(SEO8) de publika sidorna i läge C har varken canonical eller SEO-block', async (t) => {
   const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: undefined });
   await provaIndexering(port, 'ond.example', null, 'C');
 });
@@ -246,7 +295,7 @@ function occurrences(text, part) {
   return text.split(part).length - 1;
 }
 
-for (const [fil, href] of [['landning.html', '{{BASE_URL}}/'], ['integritet.html', '{{BASE_URL}}/integritet']]) {
+for (const [fil, href] of PUBLIC_PAGES.map(([file, sokvag]) => [file, `{{BASE_URL}}${sokvag}`])) {
   test(`(SEO9) ${fil} har ett SEO-block med platshållaren bara inuti och exakt en canonical`, async () => {
     const html = await fs.readFile(WEB(fil), 'utf8');
     assert.equal(occurrences(html, '<!-- seo:start -->'), 1, `${fil}: seo:start`);

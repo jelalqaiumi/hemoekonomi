@@ -9452,9 +9452,10 @@ Demoversion - ingen riktig data eller betalning.  [Se koden på GitHub]  [Åters
 Den går att fälla ihop till en smal remsa men aldrig dölja helt. GitHub-länken är
 en platshållare tills repot finns.
 
-Sidfoten får raden `Portfolio-projekt av Jelal Qaiumi` med platshållare för
-GitHub och LinkedIn. **Den visas alltid**, inte bara i demoläge — den är sann
-oavsett.
+Sidfoten fick då en rad om portfolioprojektet med upphovspersonens namn och
+platshållare för GitHub och LinkedIn. Upphävt: demoläget finns inte längre, och
+enligt användarens beslut 2026-11-20 (del 12) står upphovspersonens namn ingenstans
+i projektet.
 
 ### Inloggning i demoläge
 
@@ -18365,7 +18366,7 @@ de blev fel när paket 3–6 lade till blocket i `<head>`.)
 | JSON-LD `isAccessibleForFree: true`, `offers` med `"price": "0"` och `"SEK"` | gratis | del 10 beslut 2 |
 | JSON-LD `applicationCategory`, `operatingSystem: "Webbläsare"` | en ekonomiapp i webbläsaren | `index.html`, `app.js` |
 | JSON-LD `browserRequirements: "Kräver JavaScript."` | appen kräver JavaScript | `<script type="module" src="/app.js">` i `src/web/index.html`; FAQ-svaret om JavaScript |
-| JSON-LD `publisher.email` | kontaktadressen | `href="mailto:info@hemochekonomi.se"` i `src/web/landning.html` (i FAQ och i sidfoten) och i `src/web/integritet.html` |
+| JSON-LD `publisher.email` | kontaktadressen | `href="mailto:info@hemochekonomi.se"` i `src/web/landning.html` (i FAQ; sidfotens Kontakt går sedan del 12, 2026-11-20, till `/kontakt`) och i `src/web/integritet.html` |
 | FAQ-svaret om kostnad | gratis, inget kortnummer | del 10 beslut 2; ingen betalväg finns |
 | FAQ-svaret om lagring | databas inom EU, krypterat på vägen | `i datacenter inom EU` och `krypterad (HTTPS)` i `src/web/integritet.html`; `Strict-Transport-Security` i `src/server/server.js` (bara i drift) |
 | FAQ-svaret om lösenord | länk via e-post | `id="forgot-link"` i `src/web/index.html`; `POST /api/auth/glomt-losenord` i del 10 |
@@ -19009,3 +19010,1565 @@ Frågan om en egen delningsbild besvarades 2026-11-17: `hero.png` används (besl
   att `if (baseUrl === null) {` bara står i `renderPage`; mutationen i (SEO10)
   använder literalen och inte en konstant som `server.js` inte importerar.
   Paketordningen i `PLAN.md` är oförändrad. (ja, se posterna)
+
+## Del 12: ny footer [användarens beslut 2026-11-19]
+
+Den här delen gäller före allt ovan där de säger emot varandra. Uppmärkningen av
+sidfoten i del 8 ("HTML [logga]", `<div class="sidfot-marke">`) och raden
+`&#169; 2026 Hem och Ekonomi. Gratis att använda.` ersätts. Del 11 gäller i
+övrigt oförändrad; de punkter i del 11 som del 12 ändrar står i tabellen
+"Befintliga spärrar" nedan.
+
+**Texterna är godkända av användaren 2026-11-19.** Sidfotens första stycke under
+`Om tjänsten` och länkarna i kolumnerna är användarens egna (beslut 6 och 7
+nedan), och texterna på de nya sidorna godkändes som de står. Paket 2, 3 och 4 får
+byggas i den ordning `PLAN.md` anger.
+
+**Användarens beslut 2026-11-20 ändrar delen** (se "Tillägg 2026-11-20" sist i
+delen): upphovspersonens namn tas bort överallt, och sidorna `/kontakt` och
+`/vanliga-fragor` tillkommer. De ordagranna blocken nedan är redan skrivna om efter
+de besluten.
+
+### Användarens beslut 2026-11-19
+
+1. Det andra stycket under "Om tjänsten" lyder ordagrant: `Hem och Ekonomi är
+   ett portfolioprojekt och gratis att använda. Ingen betalning dras.`
+2. Länken heter `Om kakor`, inte `Cookieinställningar`. Den är understruken och
+   öppnar en enkel ruta som säger att tjänsten bara använder en nödvändig kaka för
+   inloggningen.
+3. Ingressen är `Koll på hemmets fasta utgifter och prenumerationer` följd av ett
+   tankstreck (U+2013) och `på ett ställe.` Belägget för "prenumerationer" står i
+   tabellen "Påståenden i sidfoten och på de nya sidorna".
+4. Ingen bakgrundsbild: en mörk gradient i appens färger. Inga ikoner för GitHub,
+   LinkedIn eller andra sociala tjänster. Knappen `Skapa konto gratis` pekar på
+   `/app?registrera`. Sidfoten finns bara på de publika sidorna, inte på `/app`.
+   Länken "Räknare" utelämnas.
+5. Texterna på sidorna Om projektet (borttagen 2026-11-20), Cookies, Användarvillkor och Tillgänglighet
+   är korta och lovar inget som inte är prövat. Tillgänglighetssidan påstår inte
+   att något uppfyller WCAG. Ingen sida nämner organisationsnummer, "AB", adress
+   eller tillstånd från en myndighet. Texterna under "De nya sidorna, ordagrant"
+   är godkända som de står.
+6. Det första stycket under "Om tjänsten" lyder ordagrant: `Hem och Ekonomi
+   hjälper dig att få överblick över hushållets fasta utgifter, räkningar och
+   prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga
+   lån eller krediter.`
+7. Kolumnerna, exakt: Hem och Ekonomi: Funktioner (`/#funktioner`), Priser
+   (`/#priser`). Länken Om projektet (`/om`) stod först i kolumnen och togs bort
+   2026-11-20. Hjälp: Vanliga frågor (`/vanliga-fragor`
+   sedan 2026-11-20, tidigare `/#faq`), Så fungerar det (`/#sa-fungerar-det`),
+   Kontakt (`/kontakt` sedan 2026-11-20, tidigare `mailto:info@hemochekonomi.se`).
+   Juridiskt: Integritetspolicy (`/integritet`), Cookies (`/cookies`),
+   Användarvillkor (`/villkor`), Tillgänglighet (`/tillganglighet`). Ingen
+   "Logga in" och ingen "Om kakor" i kolumnerna; Om kakor står bara i sidfotens
+   nedre del.
+
+Från `PLAN.md` del 12 gäller dessutom: vit logga (`hem-ekonomi-logga-vit.svg`) i
+stor storlek, en vit rundad knapp, tre länkkolumner (Hem och Ekonomi, Hjälp,
+Juridiskt), en tunn halvgenomskinlig linje, rubriken `Om tjänsten` med två
+finstilta stycken, och sist raden med upphovsrätt och årtal, hämtat automatiskt.
+Raden lyder sedan användarens beslut 2026-11-20
+`&#169; <år> Hem och Ekonomi &#183; Alla rättigheter förbehållna.`, utan
+upphovspersonens namn.
+
+### Underlag, läst i koden 2026-11-19 före paket 2
+
+Läsningar och sökningar med verktygen Read och Grep, inga körningar. Svaren gäller
+filerna som de såg ut innan paket 2 byggdes.
+
+| Fråga | Svar | Belägg |
+|-------|------|--------|
+| Vilka HTML-filer finns? | `index.html`, `integritet.html`, `landning.html`, alla direkt i `src/web/`; ingen underkatalog har HTML | Glob `src/**/*` |
+| Vilka stilmallar laddar de publika sidorna? | `/tema.css` och `/landning.css` | `<link rel="stylesheet"` i båda filerna |
+| Var står årtalet? | hårdkodat `2026` i `<p class="sidfot-rad">` i båda publika filerna | `&#169; 2026 Hem och Ekonomi` |
+| Vad heter kakan? | `hemochekonomi_session`, `HttpOnly`, `Path=/`, `SameSite=Lax`, `Max-Age` 30 dagar, `Secure` i drift | `SESSION_COOKIE_NAME = 'hemochekonomi_session'`, `SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000` och `function cookieHeader(` i `src/server/auth.js` |
+| Sätter servern någon annan kaka? | nej; varje `'Set-Cookie'` i `src/server/api.js` har `sessionCookie(` eller `clearedSessionCookie()` | Grep `Set-Cookie` i `src/server` |
+| Tas kakan bort vid utloggning? | ja | `res.writeHead(204, { 'Set-Cookie': clearedSessionCookie() });` i `handleLogout` |
+| Hämtar någon sida något från en tredje part? | nej; det enda `https://` i `src/web/*.html` är `"@context": "https://schema.org"` i JSON-LD | Grep `https?://` i `src/web` |
+| Finns kategorin prenumeration? | ja, `subscription: 'Prenumeration'`, och formulärets kategorilista fylls ur den | `CATEGORY_LABELS` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
+| Finns återkommande poster? | ja | `id="item-recurring"` och `<select id="item-interval"` i `src/web/index.html` |
+| Vilka brytpunkter har `landning.css`? | `600px`, `840px` och `960px` | `@media (min-width:` i `src/web/landning.css` |
+| Finns (P18) och (P20)? | nej; Grep efter `\(P18\)\|\(P20\)` i `tests/` gav inga träffar | sökningen |
+| Kräver (L2) att `<span class="markesnamn">` står kvar? | nej; (L2) i `tests/logga.test.js` jämför bara `<img>` och ikonlänken. Lärdomen 2026-10-14 om det dolda namnet blev aldrig byggd | testfallet `(L2) sidorna pekar ut rätt logga, …` |
+| Täcker (FA7) och led 3 `integritet.html`? | nej; (FA7) läser den fasta listan `PAGES` med `landning.html` och `index.html`, och led 3 läser bara `landning.html` | `const PAGES = [` i `tests/tema.test.js`; `LANDNING_HTML_PATH` i `tests/hero.test.js` |
+| Förbjuder något test upphovspersonens namn i `integritet.html`? | ja, efternamnet i klartext i en `includes` i `tests/sidor.test.js` (ersätts 2026-11-20 av (FOT16)) | testfallet `integritetspolicyn har kontaktadressen och inga platshållare` |
+| Tillåter (FA4) en gradient? | nej; ordet `linear-gradient(180deg` är varken en `var()`, ett mått eller ett tillåtet ord | `COLOR_PROPERTY_PATTERN` och ordkontrollen i (FA4) |
+
+### Besluten
+
+**Beslut 1. Sidfoten skrivs för hand i varje publik HTML-fil, och ett test kräver
+att alla kopior är lika.** Varje publik sida (`landning.html`, `integritet.html`
+och sidorna i beslut 4) har samma `<footer class="sidfot">`, ordagrant enligt "Sidfoten,
+ordagrant". Testet (FOT5) jämför varje kopia med samma konstant i
+`tests/sidfot.test.js`, efter att blanktecken slagits ihop till ett mellanslag.
+*Varför inte en sidfot som servern sätter in:* textspärrarna ((FA6), (FA7), led 3,
+(L2), `tests/sidor.test.js`, (SEO17)) läser filerna på disk; en insatt sidfot
+skulle stå utanför dem, eller kräva att varje spärr läser ett fragment till.
+Samma skäl som del 11 beslut 1. Ankarlänkarna skrivs `/#funktioner`,
+`/#sa-fungerar-det`, `/#priser` och `/#faq` på alla sidor; på `/` är det en
+navigering inom samma dokument, så samma text fungerar överallt och kopiorna kan
+vara lika. `Content-Length` räknas som förut, `Buffer.byteLength` av den färdiga
+strängen efter `renderPage`.
+
+**Beslut 2. Årtalet: platshållaren `{{YEAR}}` utanför SEO-blocket, året som
+parameter till `renderPage`, dagen som parameter till servern.** Sidfoten har
+`{{YEAR}}` exakt en gång. `renderPage(html, baseUrl, year)` kräver att `{{YEAR}}`
+står exakt en gång och efter `<!-- seo:end -->`, och att `year` är fyra siffror;
+annars kastas `RangeError`. Det sker efter del 11:s spärr, så att ett trasigt
+SEO-block fortfarande ger del 11:s text. Platshållaren byts mot året både med och
+utan basadress, så den når aldrig webbläsaren oersatt. Servern läser dagen genom
+en funktion den får som parameter, med `todayIso` som förval, och skickar
+`today().slice(0, 4)` till `renderPage`. Klockan läses därmed bara i `todayIso()`,
+och ett test kan injicera `() => '2031-01-01'`. *Varför efter blocket och inte var
+som helst utanför:* sidfoten står alltid i `<body>`, och ett krav med en riktning
+går att pröva med ett indata före och ett i blocket.
+
+**Beslut 3. Rutan Om kakor är ett `<details>`, inte `popover`.** `<details>` och
+`<summary>` öppnas och stängs av webbläsaren utan JavaScript i alla webbläsare
+som sidan riktar sig till, och sidan använder redan samma mekanism för menyn och
+de vanliga frågorna (FAQ-svaret "Frågorna och menyn öppnas av webbläsaren själv"
+gäller då också rutan). `popover` saknas i äldre webbläsare, och där skulle
+länken inte göra något. Med `<details>` behövs ingen reserv. Rutan öppnas i
+flödet under länken, inte ovanpå sidan, så den kan inte hamna utanför skärmen på
+en smal telefon. Rutan har en länk till `/cookies`.
+
+**Beslut 4. Adresserna och SEO för de nya sidorna.** `/cookies`, `/villkor`,
+`/tillganglighet`, `/kontakt` och `/vanliga-fragor`, filerna `cookies.html`,
+`villkor.html`, `tillganglighet.html`, `kontakt.html` och `vanliga-fragor.html` i
+`src/web/` (de två sista sedan 2026-11-20). `/om` och `om.html` byggdes i paket 4
+och togs bort 2026-11-20 enligt användarens beslut. Ingen av dem börjar med
+`/core/`, `/bilder/` eller `/api`, och `STATIC_ROUTES` matchar exakt, så de
+krockar inte. De indexeras, står i `sitemap.xml` och har ett SEO-block som
+`/integritet`: canonical, Open Graph och `twitter:card`, med `hero.png` som bild.
+Inget JSON-LD. *Skäl:* samma regler som `/integritet`, så att varje SEO-test kan
+gå igenom en lista över publika sidor i stället för att ha specialfall.
+
+**Beslut 5. Texterna.** Står ordagrant under "Sidfoten, ordagrant" och "De nya
+sidorna, ordagrant". Varje mening har en rad i tabellen "Påståenden i sidfoten och
+på de nya sidorna". Tecken som inte är bokstäver eller ASCII skrivs som numeriska
+teckenreferenser: `&#169;` (upphovsrättstecknet), `&#183;` (mittpunkten) och
+`&#8211;` (tankstrecket). Därmed står inget U+2013 i filerna, och (SEO17) gäller
+oförändrad.
+
+**Beslut 6. Färgerna och stilen.** Sidfoten ser likadan ut i ljust och mörkt
+läge: den är mörk i båda. Nya tokener i det ljusa `:root` i `tema.css`, inga i
+det mörka:
+
+```css
+  --sidfot-yta-topp: var(--bla-primar);
+  --sidfot-yta-botten: var(--morkt-block);
+  --sidfot-linje: #ffffff40;
+  --sidfot-knapp-yta: #ffffff;
+  --sidfot-knapp-yta-hover: var(--gra-bla-ljus);
+  --sidfot-knapp-text: var(--bla-marin);
+```
+
+Raderna står direkt efter raden `  --morkt-block: var(--bla-marin);`, med en tom
+rad emellan, som ett eget stycke. Texten i sidfoten använder den befintliga
+`--text-pa-mork`; ingen svagare text används, så att inget nytt textpar hamnar
+nära kravet. Gradienten är `linear-gradient(180deg, var(--sidfot-yta-topp),
+var(--sidfot-yta-botten))`. Den kräver att (FA4) godtar en gradient mellan två
+`var()`, se (FOT10). Stilen ligger i `landning.css`, och ingen ny selektor
+innehåller `hero`, `svg` eller `path`, så kaskadspärren (`HERO_RULES` och listan
+över selektorer med `svg`) ser den inte och ändras inte. (FA7) och led 3 utvidgas
+till alla publika sidor genom ett rekursivt urval, se (FOT4) och (FOT10).
+
+**Beslut 7. Brytpunkterna** är de som `landning.css` redan har. Under `600px`:
+allt i en kolumn. Från `600px`: de tre länkkolumnerna bredvid varandra, profilen
+(logga, ingress, knapp) ovanför. Från `960px`: profilen till vänster i en tredjedel
+och kolumnerna till höger. Testerna kan läsa reglerna men inte se layouten; det
+står under "Det testerna inte kan pröva".
+
+**Beslut 8. Det gamla innehållet i sidfoten.** Länktexterna `Pris` och `FAQ`,
+länken `Till startsidan` i `integritet.html` och raden
+`&#169; 2026 Hem och Ekonomi. Gratis att använda.` försvinner. Länkarna heter
+`Priser` och `Vanliga frågor`. Sökningen efter träffar:
+
+- `tests/sidor.test.js`, `assert.match(text, /Gratis att använda/);`: står kvar;
+  den träffar rubriken `<h2>Gratis att använda</h2>` i `#priser`, som inte ändras.
+- `tests/sidor.test.js`, `<a href="mailto:info@hemochekonomi.se">Kontakt</a>`:
+  skrivs om 2026-11-20 till `<a href="/kontakt">Kontakt</a>`, eftersom sidfotens
+  länk Kontakt går till den nya sidan; se (FOT17).
+- (SEO9), mutationen med ankaret `<p class="sidfot-rad">`: står kvar; klassen
+  finns i den nya sidfoten, en gång per fil.
+- Del 4, tabellen T1 till T63 (raderna T60 till T63 om sidfoten), och del 8, "HTML [logga]":
+  historik, ersatta av den här delen.
+- `README.md`: rättas i paket 6 (dokumentator).
+
+### Sidfoten, ordagrant [godkänd av användaren 2026-11-19]
+
+Hela elementet, med fyra mellanslags indrag före `<footer`. Det står sist i
+`<body>`, direkt före `</body>`, i varje publik fil. Det första stycket under
+`Om tjänsten` och kolumnernas länkar är användarens (beslut 6 och 7 bland
+användarens beslut). Rutan Om kakor står i sidfotens nedre del, efter `Om
+tjänsten` och före raden med årtalet, inte i någon kolumn.
+
+```html
+    <footer class="sidfot">
+      <div class="block sidfot-inre">
+        <div class="sidfot-topp">
+          <div class="sidfot-profil">
+            <a class="sidfot-marke" href="/">
+              <img
+                class="sidfot-logga"
+                src="/bilder/hem-ekonomi-logga-vit.svg"
+                alt=""
+                width="428"
+                height="104"
+                decoding="async"
+              />
+              <span class="markesnamn">Hem och Ekonomi</span>
+            </a>
+            <p class="sidfot-ingress">Koll på hemmets fasta utgifter och prenumerationer &#8211; på ett ställe.</p>
+            <a class="knapp sidfot-knapp" href="/app?registrera">Skapa konto gratis</a>
+          </div>
+
+          <nav class="sidfot-kolumner" aria-label="Sidfot">
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Hem och Ekonomi</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/#funktioner">Funktioner</a></li>
+                <li><a href="/#priser">Priser</a></li>
+              </ul>
+            </div>
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Hjälp</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/vanliga-fragor">Vanliga frågor</a></li>
+                <li><a href="/#sa-fungerar-det">Så fungerar det</a></li>
+                <li><a href="/kontakt">Kontakt</a></li>
+              </ul>
+            </div>
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Juridiskt</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/integritet">Integritetspolicy</a></li>
+                <li><a href="/cookies">Cookies</a></li>
+                <li><a href="/villkor">Användarvillkor</a></li>
+                <li><a href="/tillganglighet">Tillgänglighet</a></li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+
+        <hr class="sidfot-linje" />
+
+        <div class="sidfot-om">
+          <h2 class="sidfot-om-rubrik">Om tjänsten</h2>
+          <p class="sidfot-fin">Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.</p>
+          <p class="sidfot-fin">Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.</p>
+        </div>
+
+        <details class="sidfot-kakor">
+          <summary>Om kakor</summary>
+          <div class="sidfot-kakor-ruta">
+            <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den är nödvändig för inloggningen och används inte till något annat. Inga kakor för statistik eller reklam används.</p>
+            <p><a href="/cookies">Mer om kakor</a></p>
+          </div>
+        </details>
+
+        <p class="sidfot-rad">&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.</p>
+      </div>
+    </footer>
+```
+
+Kolumnrubrikerna står med vanliga versaler i HTML och visas med versaler genom
+`text-transform`; en skärmläsare läser då orden och inte bokstäverna. Varje
+`<a>` i sidfoten har ett `href`. Sidfoten har inget `<script>`, inget `popover`,
+inget `style`-attribut och ingen `svg`.
+
+### Stilen i `landning.css`, ordagrant
+
+Reglerna från och med `.sidfot {` till och med det `@media (min-width: 840px) {`
+som innehåller `.sidfot-inre`, `.sidfot-lankar` och `.sidfot-rad` ersätts av
+blocket nedan. Selektorn `.policy a,` följd av `.sidfot-rad a {` blir `.policy a {`
+med samma kropp. Regeln `.markeslank,` `.sidfot-marke {` står kvar oförändrad
+(den prövas av (L3), och `<a class="sidfot-marke">` använder den). Inga
+kommentarer läggs till.
+
+```css
+.sidfot {
+  background: linear-gradient(180deg, var(--sidfot-yta-topp), var(--sidfot-yta-botten));
+  color: var(--text-pa-mork);
+}
+
+.sidfot :focus-visible {
+  outline-color: var(--text-pa-mork);
+}
+
+.sidfot-inre {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.sidfot-topp {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.sidfot-profil {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.sidfot-logga {
+  height: 3.5rem;
+  width: auto;
+  flex: none;
+}
+
+.sidfot-ingress {
+  margin: 0;
+  max-width: 24rem;
+  font-size: 1.125rem;
+}
+
+.sidfot-knapp {
+  background: var(--sidfot-knapp-yta);
+  border-color: var(--sidfot-knapp-yta);
+  color: var(--sidfot-knapp-text);
+}
+
+.sidfot-knapp:hover {
+  background: var(--sidfot-knapp-yta-hover);
+  border-color: var(--sidfot-knapp-yta-hover);
+  color: var(--sidfot-knapp-text);
+}
+
+.sidfot-kolumner {
+  display: grid;
+  gap: 2rem;
+}
+
+.sidfot-rubrik {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sidfot-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sidfot-lista a {
+  display: flex;
+  align-items: center;
+  min-height: var(--traffyta);
+  color: var(--text-pa-mork);
+  text-decoration: none;
+}
+
+.sidfot-lista a:hover {
+  text-decoration: underline;
+}
+
+.sidfot-kakor summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--traffyta);
+  text-decoration-line: underline;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sidfot-kakor summary::-webkit-details-marker {
+  display: none;
+}
+
+.sidfot-kakor-ruta {
+  max-width: 22rem;
+  margin: 0.25rem 0 0;
+  padding: 1rem;
+  border: 1px solid var(--sidfot-linje);
+  border-radius: var(--radie-liten);
+  font-size: 0.9rem;
+}
+
+.sidfot-kakor-ruta p {
+  margin: 0 0 0.75rem;
+}
+
+.sidfot-kakor-ruta p:last-child {
+  margin: 0;
+}
+
+.sidfot-kakor-ruta a {
+  color: var(--text-pa-mork);
+}
+
+.sidfot-linje {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--sidfot-linje);
+}
+
+.sidfot-om-rubrik {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.sidfot-fin {
+  max-width: 48rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.sidfot-rad {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+@media (min-width: 600px) {
+  .sidfot-kolumner {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 960px) {
+  .sidfot-topp {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+```
+
+Kaskaden, läst mot reglerna ovanför blocket i `landning.css`: `a:hover` och
+`.sidfot-lista a` har samma specificitet, och `.sidfot-lista a` står senare, så
+länkarna behåller sin färg vid hovring; `.sidfot-knapp` slår `a` och
+`.sidfot-knapp:hover` slår `a:hover`; `.sidfot :focus-visible` slår den globala
+`:focus-visible`, så fokusramen blir ljus på den mörka ytan.
+
+### Kontrasten
+
+Kontrasttabellen i del 9 och `CONTRAST_ROWS` i `tests/tema.test.js` får raderna
+nedan, efter `FK71`. Värdena är desamma i båda lägena, eftersom
+inget av de inblandade tokenerna skrivs över i det mörka `:root`.
+
+| Id | Läge | Förgrund | Bakgrund | Krav | Uppmätt | Varifrån talet kommer |
+|----|------|----------|----------|------|---------|------------------------|
+| FK72 | ljust | `--text-pa-mork` | `--sidfot-yta-topp` | 4.5 | `9,29` | samma färgpar (`#f7f5ef`, `#014085`) som FK19 |
+| FK73 | ljust | `--text-pa-mork` | `--sidfot-yta-botten` | 4.5 | `12,39` | samma par som FK30 |
+| FK74 | ljust | `--sidfot-knapp-text` | `--sidfot-knapp-yta` | 4.5 | `13,51` | handräknat (`#0b2c63` mot `#ffffff`, 13,5077) |
+| FK75 | ljust | `--sidfot-knapp-text` | `--sidfot-knapp-yta-hover` | 4.5 | `9,98` | samma par (`#0b2c63`, `#d6deec`) som FK31 |
+| FK76 | ljust | `--sidfot-knapp-yta` | `--sidfot-yta-topp` | 3 | `10,13` | samma par (`#ffffff`, `#014085`) som FK17 |
+| FK77 | ljust | `--sidfot-knapp-yta` | `--sidfot-yta-botten` | 3 | `13,51` | som FK74 |
+| FK78 | mörkt | `--text-pa-mork` | `--sidfot-yta-topp` | 4.5 | `9,29` | som FK72 |
+| FK79 | mörkt | `--text-pa-mork` | `--sidfot-yta-botten` | 4.5 | `12,39` | som FK73 |
+| FK80 | mörkt | `--sidfot-knapp-text` | `--sidfot-knapp-yta` | 4.5 | `13,51` | som FK74 |
+| FK81 | mörkt | `--sidfot-knapp-text` | `--sidfot-knapp-yta-hover` | 4.5 | `9,98` | som FK75 |
+| FK82 | mörkt | `--sidfot-knapp-yta` | `--sidfot-yta-topp` | 3 | `10,13` | som FK76 |
+| FK83 | mörkt | `--sidfot-knapp-yta` | `--sidfot-yta-botten` | 3 | `13,51` | som FK74 |
+
+Varje tal utom `13,51` är läst ur en rad som (FA1) redan prövar med samma två
+hexkoder. `13,51` är handräknat med formeln i `luminance` och `contrast` i
+`tests/helpers/tema.js`; (FA1) prövar det i paket 3, och ger testet ett annat tal
+lämnas paket 3 tillbaka hit. Fokusramen (`--text-pa-mork`) täcks av FK72, FK73,
+FK78 och FK79, som ligger över kravet 3:1 för grafik.
+
+**Gradienten mellan ändarna.** Varje punkt på gradienten har i varje kanal (R, G,
+B) ett värde mellan ändarnas, och luminansen växer i varje kanal. Den ljusaste
+tänkbara punkten är därför högst lika ljus som färgen med det större värdet i
+varje kanal (`#0b4085` för `#014085` och `#0b2c63`). (FOT9) prövar texten och
+knappens yta mot den färgen, utan något tal i tabellen.
+
+**Det tabellen inte täcker.** Linjen och rutans ram (`--sidfot-linje`, vitt med
+genomskinlighet) är dekor och skiljer inga kontroller åt; de har inget krav.
+
+### Det testerna inte kan pröva
+
+Testerna läser reglerna och uppmärkningen, men ingen agent kan öppna en
+webbläsare. Användaren tittar efter paket 3 på sidfoten i en telefon (under 600
+bildpunkter), en surfplatta (600 till 959) och en dator (960 och mer), i ljust och
+mörkt läge, och öppnar och stänger rutan Om kakor med mus och tangentbord.
+Granskaren av paket 3 och paket 5 skriver i sitt besked att den kontrollen inte
+är gjord av någon agent.
+
+### De nya sidorna, ordagrant [godkända av användaren 2026-11-19]
+
+Varje ny fil är byggd som `integritet.html`, i den här ordningen:
+
+1. raderna från `<!DOCTYPE html>` till och med `<link rel="stylesheet" href="/landning.css" />`,
+   ordagrant som i `integritet.html`, med `<title>` och `meta description` ur
+   tabellen nedan;
+2. SEO-blocket, ordagrant som blocket i `integritet.html` ("Taggarna, ordagrant" i
+   del 11), med `/integritet` utbytt mot sidans sökväg i canonical och `og:url`,
+   och med `og:title` och `og:description` lika med sidans `<title>` och
+   `meta description`. Övriga taggar, också `og:image:alt`, är oförändrade;
+3. `  </head>` och `  <body>`;
+4. `<header class="sidhuvud">` till och med `</header>`, ordagrant som i
+   `integritet.html`;
+5. en tom rad och sidans `<main>` nedan;
+6. en tom rad och sidfoten;
+7. `  </body>` och `</html>`.
+
+| Fil | Sökväg | `<title>` | `meta description` |
+|-----|--------|-----------|--------------------|
+| `cookies.html` | `/cookies` | `Cookies \| Hem och Ekonomi` | `Hem och Ekonomi använder bara en kaka, och den behövs för inloggningen.` |
+| `villkor.html` | `/villkor` | `Användarvillkor \| Hem och Ekonomi` | `Villkoren för att använda Hem och Ekonomi, en gratis budgetapp.` |
+| `tillganglighet.html` | `/tillganglighet` | `Tillgänglighet \| Hem och Ekonomi` | `Vad som är prövat för tillgängligheten på Hem och Ekonomi, och hur du rapporterar en brist.` |
+| `kontakt.html` (2026-11-20) | `/kontakt` | `Kontakt \| Hem och Ekonomi` | `Kontakta Hem och Ekonomi på info@hemochekonomi.se. Vi svarar inom en arbetsdag.` |
+| `vanliga-fragor.html` (2026-11-20) | `/vanliga-fragor` | `Vanliga frågor \| Hem och Ekonomi` | `Svar på vanliga frågor om Hem och Ekonomi: vad det kostar, var uppgifterna sparas och hur du kommer igång.` |
+
+Sidan Om projektet (`om.html`, `/om`) byggdes i paket 4 och togs bort 2026-11-20
+enligt användarens beslut. Dess text står inte längre här, eftersom en text för en
+sida som inte finns vore ett andra facit.
+
+`cookies.html`:
+
+```html
+    <main id="innehall">
+      <section class="faq">
+        <div class="block block-smal policy">
+          <h1>Cookies</h1>
+          <p>Senast uppdaterad: 19 november 2026.</p>
+          <p>En kaka (cookie) är en liten textfil som webbläsaren sparar åt en webbplats.</p>
+
+          <h2>Kakan som används</h2>
+          <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den sätts när du loggar in och håller dig inloggad. Den är nödvändig för att inloggningen ska fungera och används inte till något annat.</p>
+          <p>Kakan gäller i 30 dagar från inloggningen och tas bort när du loggar ut.</p>
+
+          <h2>Inga andra kakor</h2>
+          <p>Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats. Därför finns det inga kakor att välja bort.</p>
+
+          <h2>Mer information</h2>
+          <p>Hur dina uppgifter hanteras står i <a href="/integritet">integritetspolicyn</a>. Frågor tas emot på <a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>.</p>
+        </div>
+      </section>
+    </main>
+```
+
+`villkor.html`:
+
+```html
+    <main id="innehall">
+      <section class="faq">
+        <div class="block block-smal policy">
+          <h1>Användarvillkor</h1>
+          <p>Senast uppdaterad: 20 november 2026.</p>
+
+          <h2>Tjänsten</h2>
+          <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget och ett portfolioprojekt. Tjänsten är gratis att använda. Ingen betalning dras.</p>
+
+          <h2>Ditt konto</h2>
+          <p>Du skapar ett konto med e-postadress och lösenord. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
+          <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.</p>
+
+          <h2>Ingen rådgivning</h2>
+          <p>Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, och besluten om din ekonomi fattar du själv.</p>
+
+          <h2>Inga garantier</h2>
+          <p>Tjänsten tillhandahålls i befintligt skick. Det finns ingen garanti för att den alltid går att nå, att den är fri från fel eller att uppgifter aldrig går förlorade. Spara gärna en egen kopia med Ladda ner mina uppgifter under Mitt konto.</p>
+          <p>Så långt lagen tillåter ansvarar tjänsten inte för skador eller förluster som uppstår när du använder den.</p>
+          <p>Frågor tas emot på <a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>, och vi svarar inom en arbetsdag.</p>
+
+          <h2>Ändringar</h2>
+          <p>Tjänsten kan ändras eller läggas ned, och villkoren kan ändras. Den senaste versionen av villkoren står alltid på den här sidan.</p>
+          <p>Hur dina personuppgifter hanteras står i <a href="/integritet">integritetspolicyn</a>.</p>
+        </div>
+      </section>
+    </main>
+```
+
+`tillganglighet.html`:
+
+```html
+    <main id="innehall">
+      <section class="faq">
+        <div class="block block-smal policy">
+          <h1>Tillgänglighet</h1>
+          <p>Senast uppdaterad: 19 november 2026.</p>
+          <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
+
+          <h2>Det här är prövat</h2>
+          <ul>
+            <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
+            <li>Startsidan och sidorna om tjänsten fungerar utan JavaScript. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
+          </ul>
+
+          <h2>Det här är inte prövat</h2>
+          <ul>
+            <li>Sidorna och appen har inte granskats mot tillgänglighetsstandarden WCAG, och vi påstår inte att de uppfyller den.</li>
+            <li>Appen, alltså det du ser när du är inloggad, har inte prövats med skärmläsare eller med enbart tangentbord.</li>
+          </ul>
+
+          <h2>Rapportera en brist</h2>
+          <p>Hittar du något som är svårt att använda, skriv till <a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a> och berätta vad som hände och vilken webbläsare du använde.</p>
+        </div>
+      </section>
+    </main>
+```
+
+### Påståenden i sidfoten och på de nya sidorna
+
+En rad per mening. Belägget är en sträng och en fil; kontrollen är
+`grep -n -F "<strängen>" <filen>`, som ska ge minst en träff. Meningar utan
+påstående om appen står med "inget påstående".
+
+| Plats | Mening | Påstående | Belägg |
+|-------|--------|-----------|--------|
+| sidfot | `Koll på hemmets fasta utgifter och prenumerationer &#8211; på ett ställe.` | fasta utgifter och prenumerationer går att lägga in i appen | en prenumeration är en återkommande post med kategorin Prenumeration: `id="item-recurring"` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
+| sidfot | `Skapa konto gratis` | registrering, gratis | `href="/app?registrera"` och `<span class="pris-tal">0 kr</span>` i `src/web/landning.html`; `id="tab-register"` i `src/web/index.html`; del 10 beslut 2 |
+| sidfot, Om kakor | `Hem och Ekonomi använder bara en kaka, hemochekonomi_session.` | en kaka, med det namnet | `SESSION_COOKIE_NAME = 'hemochekonomi_session'` i `src/server/auth.js`; varje `'Set-Cookie'` i `src/server/api.js` bär `sessionCookie(` eller `clearedSessionCookie()`; prövas av (FOT7) |
+| sidfot, Om kakor | `Den är nödvändig för inloggningen och används inte till något annat.` | kakan bär bara sessionen | `readSessionToken` i `src/server/auth.js` är den enda läsaren av `req.headers.cookie`; `Tjänsten använder en enda kaka, som håller dig inloggad.` i `src/web/integritet.html` |
+| sidfot, Om kakor | `Inga kakor för statistik eller reklam används.` | ingen annan kaka | som raden ovan; samma mening i `src/web/integritet.html` |
+| sidfot | `Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer.` | fasta utgifter, räkningar och prenumerationer i appen | `id="item-recurring"` och `<h3>Räkningar</h3>` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
+| sidfot | `Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.` | frånvaro av råd och av förmedling | inget påstående om en funktion; ingen väg i `src/server/api.js` och ingen text i `src/web/` förmedlar lån eller krediter, och appen har ingen funktion som föreslår något (användarens beslut 6) |
+| sidfot | `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.` | gratis, ingen betalväg | användarens beslut 1; del 10 beslut 2 och "Vad som togs bort" |
+| sidfot | `&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.` | året är dagens | `renderPage` och `createRequestHandler`, prövas av (FOT1) och (FOT2) |
+| sidfot, länkar | varje `href` | målet finns | prövas av (FOT14) |
+| `/cookies` | `Senast uppdaterad: 19 november 2026.` | inget påstående om appen | inget |
+| `/cookies` | `En kaka (cookie) är en liten textfil …` | inget påstående om appen | inget |
+| `/cookies` | `Hem och Ekonomi använder bara en kaka, hemochekonomi_session.` | som i sidfoten | som i sidfoten; prövas av (FOT7) |
+| `/cookies` | `Den sätts när du loggar in och håller dig inloggad.` | kakan sätts vid inloggning | `'Set-Cookie': sessionCookie(result.token)` i `src/server/api.js` |
+| `/cookies` | `Den är nödvändig för att inloggningen ska fungera och används inte till något annat.` | som i sidfoten | som i sidfoten |
+| `/cookies` | `Kakan gäller i 30 dagar från inloggningen och tas bort när du loggar ut.` | 30 dagar; borttagen vid utloggning | `SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000` och `` `Max-Age=${maxAgeSeconds}` `` i `src/server/auth.js`; `clearedSessionCookie()` i `handleLogout` i `src/server/api.js` |
+| `/cookies` | `Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats.` | ingen tredje part | underlaget: inget `https://` i `src/web/*.html` utom `schema.org`-strängen; prövas för de publika sidorna av (FOT6) |
+| `/cookies` | `Därför finns det inga kakor att välja bort.` | följer av raderna ovan | inget |
+| `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
+| `/villkor` | `Senast uppdaterad: 20 november 2026.` | inget påstående om appen | inget |
+| `/villkor` | `Hem och Ekonomi är en budgetapp … Ingen betalning dras.` | som i sidfoten | som i sidfoten |
+| `/villkor` | `Du skapar ett konto med e-postadress och lösenord.` | inloggningen | `id="login-email"` och `id="login-password"` i `src/web/index.html` |
+| `/villkor` | `Du ansvarar för att hålla lösenordet hemligt …` | inget påstående om appen | inget |
+| `/villkor` | `Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.` | export och borttagning | `<h2>Mitt konto</h2>`, `id="account-export"` och `id="delete-submit"` i `src/web/index.html`; samma löfte i `src/web/integritet.html` |
+| `/villkor` | `Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, …` | frånvaro av råd | som i sidfoten |
+| `/villkor` | `Tjänsten tillhandahålls i befintligt skick. Det finns ingen garanti …` | inget löfte | inget |
+| `/villkor` | `Spara gärna en egen kopia med Ladda ner mina uppgifter under Mitt konto.` | knappen finns | `>Ladda ner mina uppgifter</a>` i `src/web/index.html` |
+| `/villkor` | `Så långt lagen tillåter ansvarar tjänsten inte …` | inget löfte | inget |
+| `/villkor` | `Frågor tas emot på …, och vi svarar inom en arbetsdag.` | ett svar inom en arbetsdag | inget i koden; ett löfte om en människas svar, användarens beslut 2026-11-20 och samma löfte som på `/kontakt` |
+| `/villkor` | `Tjänsten kan ändras eller läggas ned, och villkoren kan ändras. …` | inget löfte | inget |
+| `/villkor` | `Hur dina personuppgifter hanteras står i integritetspolicyn.` | länken | prövas av (FOT14) |
+| `/tillganglighet` | `Senast uppdaterad: 19 november 2026.` | inget påstående om appen | inget |
+| `/tillganglighet` | `Hem och Ekonomi ska gå att använda för så många som möjligt. …` | en avsikt, inget prövat påstående | inget |
+| `/tillganglighet` | `Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.` | automatiska kontrastprov | `const CONTRAST_ROWS = [` i `tests/tema.test.js`, raderna med krav `4.5` i båda lägena; testfallet `(FA1) varje rad i kontrasttabellen …`; (H11) för texten mot hero-bilden. Påståendet gäller paren i tabellen, inte varje tänkbart par |
+| `/tillganglighet` | `Startsidan och sidorna om tjänsten fungerar utan JavaScript.` | inget skript på de publika sidorna | prövas av (FOT6): inget `<script` utom JSON-LD på någon publik sida |
+| `/tillganglighet` | `Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.` | `<details>` | `<details class="meny-smal">` och `<details class="fraga">` i `src/web/landning.html`; `<details class="sidfot-kakor">` i sidfoten |
+| `/tillganglighet` | `Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse …` | systemets inställningar | `@media (prefers-color-scheme: dark)` i `src/web/tema.css`; `@media (prefers-reduced-motion: reduce)` i `src/web/landning.css` |
+| `/tillganglighet` | `Sidorna och appen har inte granskats mot … WCAG, och vi påstår inte att de uppfyller den.` | frånvaro av granskning | användarens beslut 5 |
+| `/tillganglighet` | `Appen, alltså det du ser när du är inloggad, har inte prövats med skärmläsare eller med enbart tangentbord.` | frånvaro av prov | inget test i `tests/` kör en skärmläsare eller ett tangentbord |
+| `/tillganglighet` | `Hittar du något som är svårt att använda, skriv till …` | kontaktadressen | som ovan |
+| varje ny sida | `<title>` och `meta description` i tabellen ovan | som sidans text | raderna ovan för samma sida |
+
+### Gränssnitt
+
+```js
+// src/server/seo.js, tillägg och ändring
+export const YEAR_PLACEHOLDER = '{{YEAR}}';
+export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']); // efter paket 7 (2026-11-20); '/om' togs bort
+export function renderPage(html /* string */, baseUrl /* string | null */, year /* string, fyra siffror */) /* : string */;
+
+// src/server/server.js, tillägg och ändring
+// importerar todayIso från '../core/dates.js'
+export function createRequestHandler(today /* () => string på formen ÅÅÅÅ-MM-DD */ = todayIso) /* : (req, res) => Promise<void> */;
+export function createServer(handler = createRequestHandler());
+```
+
+**`renderPage`**, i den här ordningen; villkoren skrivs exakt så, så att
+mutationerna får entydiga ankare:
+
+1. del 11:s spärr, oförändrad, med del 11:s text;
+2. `if (occurrences(html, YEAR_PLACEHOLDER) !== 1 || html.indexOf(YEAR_PLACEHOLDER) < end + SEO_BLOCK_END.length) {`
+   kastar `new RangeError(RENDER_YEAR_MESSAGE)`;
+3. `if (!YEAR_PATTERN.test(year)) {` kastar samma fel, med
+   `const YEAR_PATTERN = /^[0-9]{4}$/;` på modulnivå;
+4. `let page;` och `if (baseUrl === null) {` sätter `page` till
+   `html.slice(0, start) + html.slice(end + SEO_BLOCK_END.length)`, annars till
+   `html.split(BASE_URL_PLACEHOLDER).join(baseUrl)`;
+5. `return page.split(YEAR_PLACEHOLDER).join(year);`
+
+`const RENDER_YEAR_MESSAGE = 'renderPage kräver platshållaren för året exakt en gång, efter SEO-blocket, och ett år med fyra siffror.';`
+
+Ett `typeof year !== 'string'` står inte med: `YEAR_PATTERN.test` gör om sitt
+argument till en sträng, och ett tal som `2031` ger samma sida som strängen
+`'2031'`, så delvillkoret kan inte ändra något svar och kan inte fällas av någon
+mutation.
+
+**`server.js`.** `createRequestHandler(today)` returnerar
+`(req, res) => handleRequest(req, res, today)`. `handleRequest` skickar `today`
+vidare till `serveStatic(req, res, pathname, today)`, och raden för sidorna i
+`INDEXED_PATHS` blir `body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));`.
+`today` anropas bara för de sidorna. Efter paket 7 har `STATIC_ROUTES` raderna
+nedan direkt efter raden för `/integritet`, och ingen rad för `/om`:
+
+```js
+  '/villkor': { file: 'villkor.html', type: HTML_TYPE },
+  '/cookies': { file: 'cookies.html', type: HTML_TYPE },
+  '/tillganglighet': { file: 'tillganglighet.html', type: HTML_TYPE },
+  '/kontakt': { file: 'kontakt.html', type: HTML_TYPE },
+  '/vanliga-fragor': { file: 'vanliga-fragor.html', type: HTML_TYPE },
+```
+
+**`sitemapXml`** är oförändrad. Med `INDEXED_PATHS` efter paket 7 och
+`B = https://exempel.test` blir svaret, härlett ur funktionen och prövat av
+(SEO5):
+
+```
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://exempel.test/</loc></url>
+  <url><loc>https://exempel.test/integritet</loc></url>
+  <url><loc>https://exempel.test/villkor</loc></url>
+  <url><loc>https://exempel.test/cookies</loc></url>
+  <url><loc>https://exempel.test/tillganglighet</loc></url>
+  <url><loc>https://exempel.test/kontakt</loc></url>
+  <url><loc>https://exempel.test/vanliga-fragor</loc></url>
+</urlset>
+```
+
+**Indexeringstabellen** i del 11 beslut 3 får raden: `/villkor`, `/cookies`,
+`/tillganglighet`, `/kontakt`, `/vanliga-fragor` (de två sista sedan 2026-11-20;
+`/om` stod här till 2026-11-20 och ger nu `404` under raden "allt annat"), också
+med frågesträng | `200`, filen genom
+`renderPage` | ja | canonical `B<sökvägen>`; står i sitemap. Tabellen för
+`APP_URL`:s lägen gäller för dem som för `/integritet`. `robots.txt` ändras inte.
+
+**Testhjälpen `tests/helpers/sidor.js`** (ny fil, paket 3):
+
+```js
+export const PUBLIC_PAGES = Object.freeze([
+  ['landning.html', '/'],
+  ['integritet.html', '/integritet']
+  // efter paket 7 (2026-11-20) dessutom, i den här ordningen: ['villkor.html', '/villkor'],
+  // ['cookies.html', '/cookies'], ['tillganglighet.html', '/tillganglighet'],
+  // ['kontakt.html', '/kontakt'], ['vanliga-fragor.html', '/vanliga-fragor'];
+  // ['om.html', '/om'] lades till i paket 4 och togs bort i paket 7
+]);
+export const APP_PAGE = 'index.html';
+export async function readPublicPages() /* : Promise<Array<{ file: string, path: string, html: string }>> */;
+export function synligText(html /* string */) /* : string */;           // flyttad från tests/sidor.test.js, se (FOT6)
+export function avkodaTecken(text /* string */) /* : string */;        // steg 2 till 5 i synligText, se (FOT16)
+export const UPPHOVSNAMN /* : ReadonlyArray<RegExp> */;                // se "Namnet i testerna" under tillägget 2026-11-20
+export function utanSeoMarkorer(html /* string */, file /* string */) /* : string */; // se (FOT14)
+```
+
+`readPublicPages` läser `src/web` rekursivt (`fs.readdir(…, { recursive: true })`,
+sökvägen relativ till hjälpfilens `import.meta.url`), tar varje fil som slutar på
+`.html` utom `index.html`, och kräver att de sorterade namnen är lika med de
+sorterade filnamnen i `PUBLIC_PAGES`, med meddelandet
+`` `src/web har de publika sidorna ${hittade}, PUBLIC_PAGES har ${listade}` ``. Den
+returnerar sidorna i `PUBLIC_PAGES` ordning, med `html` läst som `utf8`. En ny
+HTML-fil som inte står i listan fäller därmed varje test som använder hjälpen.
+
+### Befintliga spärrar
+
+| Spärr | Ändras? | Hur |
+|-------|---------|-----|
+| (SEO7) och `renderPage` | ja, paket 2 | se (FOT1) |
+| (SEO8), (SEO9), (SEO12), (SEO13), (SEO17) | ja, paket 4 | listorna över sidor och filer byggs ur `PUBLIC_PAGES`, se (FOT12) |
+| (SEO5) och sitemap-testerna i (SEO6) | ja, paket 4 | (SEO5) kräver listan och strängen under "Gränssnitt"; (SEO6) jämför mot `sitemapXml(...)` och behöver ingen ändring |
+| (SEO10), byte-jämförelserna i `tests/server.test.js` | ja, paket 2 | se (FOT3) |
+| Kaskadspärren led 1 och 2 (`HERO_RULES`, `assertSingleRule`) | nej | ingen ny selektor innehåller `hero`; ingen ny regel har `svg` eller `path` i selektorn; inget `!important` eller `@import` |
+| Kaskadspärren led 3 krav 1 och 5 | ja, paket 3 | läser varje sida ur `readPublicPages`, se (FOT10) |
+| Kaskadspärren led 3 krav 2, 3 och 4 | nej | gäller `landning.css` och `tema.css`; det nya blocket har inget `!important`, `@import` eller `\` |
+| (FA1) | ja, paket 3 | raderna under "Kontrasten" läggs till i `CONTRAST_ROWS` |
+| (FA2) | nej | de nya värdena har tillåtna former; `#ffffff40` och `#ffffff` är inte gröna |
+| (FA3) | nej | varje ny `var()` är deklarerad i det ljusa `:root` |
+| (FA4) | ja, paket 3 | godtar en gradient mellan två `var()`, se (FOT10) |
+| (FA5) | nej | sidfoten har ingen `svg` och ingen `sv-`-klass |
+| (FA6) | nej | inget av de nya orden innehåller `grön` eller `gron` |
+| (FA7) | ja, paket 3 | rekursivt urval, se (FOT10) |
+| (FA8) | nej | inga kommentarer läggs till i `landning.css` |
+| (H9) | nej | sidfoten har ingen `url()` |
+| (H13) | nej | sidfoten är ingen `<section>`, och `hero-vag` nämns inte |
+| (L1), (L3), (L4) | nej | ingen ny bild; `.sidfot-logga` innehåller inte `markes`; regeln `.markeslank, .sidfot-marke` står kvar |
+| (L2) | ja, paket 3 | se (FOT10) |
+| (P18), (P20) | nej | finns inte i `tests/` |
+| (SEO14), (SEO15), (SEO16) | nej | `<details class="sidfot-kakor">` har inte klassen `fraga`; sidfoten har ingen `<h1>` och ingen `hero-ingress`; inget av orden i `FORBJUDET` eller `påminn` står i de nya texterna |
+| `tests/sidor.test.js` | ja, paket 3 | se (FOT10) |
+
+### Kravlista för paket 2, 3 och 4
+
+Reglerna under "Gäller för varje punkt" i del 11 gäller också här: varje mutation
+körs ensam i en kopia av trädet i scratchpad och ska ge `EXIT=1` med punktens egen
+kryssrad i utfallet; varje ankare före pilen ska ge exakt `1` med
+`grep -c -F "<ankaret>" <filen>`, räknat när paketet är byggt och före mutationen;
+miljöregeln gäller varje test som startar en server. Varje körning har en yttre
+tidsgräns (`timeout 900 npm test`), och `npm test` redovisas tre gånger i rad med
+`ℹ fail` och `EXIT=`. Ett fall som specen inte avgör lämnas tillbaka hit innan
+något test skrivs för det.
+
+#### Paket 2: årtalet
+
+Paket 2 ändrar `src/server/seo.js`, `src/server/server.js`, `tests/seo.test.js`
+och `tests/server.test.js`, och i `landning.html` och `integritet.html` bara
+`&#169; 2026 Hem och Ekonomi` till `&#169; {{YEAR}} Hem och Ekonomi`. Inget annat
+på sidorna ändras.
+
+**(FOT1) `renderPage` med året.** I `tests/seo.test.js`, testfallet för (SEO7):
+strängen `efter` får `{{YEAR}}` före `</body>`, och varje anrop får ett tredje
+argument. Med `B` och `'2031'` är svaret
+`html.split('{{BASE_URL}}').join(B).split('{{YEAR}}').join('2031')`; med `null` är
+det `fore + efter` med `{{YEAR}}` utbytt mot `'2031'`. De sju befintliga
+spärrfallen ger fortfarande del 11:s text, också när de får året `'2031'`.
+Dessutom kastar `renderPage` `RangeError` med `RENDER_YEAR_MESSAGE` för vart och
+ett av dessa, med både `B` och `null` och med ett giltigt SEO-block:
+
+| Fall | Brutet delvillkor |
+|------|-------------------|
+| ingen `{{YEAR}}` | antalet |
+| två `{{YEAR}}`, båda efter blocket | bara antalet |
+| en `{{YEAR}}` inne i blocket och ingen efter | bara läget |
+| en `{{YEAR}}` före `<!-- seo:start -->` och ingen efter | bara läget |
+| året `'x2031'` | `^` i mönstret |
+| året `'20311'` | `$` i mönstret |
+| året `'203'` och året `undefined` | mönstret |
+
+| Mutation i `src/server/seo.js` | Fälls av |
+|---|---|
+| `occurrences(html, YEAR_PLACEHOLDER) !== 1` → `occurrences(html, YEAR_PLACEHOLDER) === 0` | två efter blocket |
+| `occurrences(html, YEAR_PLACEHOLDER) !== 1 \|\| html.indexOf(YEAR_PLACEHOLDER) < end + SEO_BLOCK_END.length` → `occurrences(html, YEAR_PLACEHOLDER) !== 1` | i blocket; före blocket |
+| `const YEAR_PATTERN = /^[0-9]{4}$/;` → `const YEAR_PATTERN = /[0-9]{4}$/;` | `'x2031'` |
+| `const YEAR_PATTERN = /^[0-9]{4}$/;` → `const YEAR_PATTERN = /^[0-9]{4}/;` | `'20311'` |
+| `return page.split(YEAR_PLACEHOLDER).join(year);` → `return page;` | svaren med `B` och med `null` |
+
+Den andra mutationens ankare är längre än den första, men grep räknar rader, och
+båda står på samma rad; `grep -c -F` ger `1` för båda.
+
+**(FOT2) Servern sätter in året ur den dag den får.** I `tests/seo.test.js`, i
+läge B: en server från `createServer(createRequestHandler(() => '2031-01-01'))` på
+port 0. För varje sökväg i `INDEXED_PATHS` (importerad från `seo.js`, så att paket
+4:s sidor kommer med) ger svaret `200`, innehåller `&#169; 2031 Hem och Ekonomi`
+exakt en gång och innehåller inte `{{`. Mutationer i `src/server/server.js`:
+`today().slice(0, 4)` → `'2026'`;
+`(req, res) => handleRequest(req, res, today)` → `(req, res) => handleRequest(req, res, todayIso)`.
+
+**(FOT3) Byte-jämförelserna med ett okänt år.** I `tests/server.test.js` jämför
+`assertPageServed` mot filen med `{{BASE_URL}}` utbytt, delad på `{{YEAR}}`: delningen
+ska ge exakt två delar, kroppen ska börja med den första och sluta med den andra,
+det som står emellan ska matcha `/^[0-9]{4}$/`, och `Content-Length` ska vara
+`Buffer.byteLength` av den första delen, `'0000'` och den andra. Testet läser
+alltså ingen klocka (determinismkravet under "Teststrategi"), och året prövas av
+(FOT2). Mutation i `src/server/server.js`: `today().slice(0, 4)` →
+`today().slice(0, 3)` (tre siffror; fälls av (FOT3) och av spärren i `renderPage`,
+som då ger `500`).
+
+**Redovisning i paket 2:** `grep -rn "new Date\|Date.now" src` före och efter,
+med utdatan; ingen ny träff får finnas.
+
+#### Paket 3: sidfoten på `/` och `/integritet`
+
+**(FOT4) `tests/helpers/sidor.js`** enligt "Gränssnitt", med två sidor. Ett
+testfall i `tests/sidfot.test.js` kräver att `[...INDEXED_PATHS]` är lika med
+sökvägarna i `PUBLIC_PAGES`. Mutation: skapa `src/web/extra.html` som en kopia av
+`src/web/integritet.html` (fälls av varje test som använder hjälpen; kryssraden
+för (FOT5) klistras in).
+
+**(FOT5) Sidfoten ordagrant, sist, och bara på de publika sidorna.** I den nya
+`tests/sidfot.test.js`, med konstanten `SIDFOT` lika med blocket under "Sidfoten,
+ordagrant". För varje sida ur `readPublicPages()`: `<footer` förekommer exakt en
+gång (räknat med `/<footer\b/gi`); stycket från `<footer class="sidfot">` till och
+med `</footer>` är, efter `.replace(/\s+/g, ' ').trim()` på båda sidor, lika med
+`SIDFOT`; det som står efter `</footer>` är, efter att blanktecken tagits bort,
+`</body></html>`. `index.html` har inget `<footer` och inget `sidfot`.
+Mutationer:
+
+- `<li><a href="/villkor">Användarvillkor</a></li>` i `integritet.html` →
+  `<li><a href="/villkor/">Användarvillkor</a></li>` (en fil glider isär)
+- `prenumerationer &#8211; på ett ställe.` i `landning.html` →
+  `prenumerationer - på ett ställe.`
+- `<summary>Om kakor</summary>` i `landning.html` →
+  `<summary>Cookieinställningar</summary>`
+- `<a class="knapp sidfot-knapp" href="/app?registrera">Skapa konto gratis</a>` i
+  `integritet.html` → samma med `class="knapp knapp-fylld"`
+- `    </footer>` i `landning.html` → `    </footer>` följd av raden `    <p>x</p>`
+
+**(FOT6) Inget förbjudet innehåll och inga skript.** I `tests/sidfot.test.js`,
+för varje sida ur `readPublicPages()`: den synliga texten (funktionen
+`synligText` från `tests/sidor.test.js`, flyttad till `tests/helpers/sidor.js`
+och exporterad därifrån) matchar inget mönster i listan nedan, och den råa filen
+har inget `<select` (`/<select\b/i`). Listan är förankrad i rollen för varje
+förbud, inte i ordet användaren använde (ändrat 2026-11-19 efter granskningen):
+
+| Roll | Mönster |
+|------|---------|
+| organisationsnummer, i ord | `/organisationsn(umme)?r\|org\.?[\s-]*(nr\|nummer)/i` |
+| organisationsnummer, som siffror | `/\b\d{6}[\s-]?\d{4}\b/` |
+| bolagsform | `/\bAB\b/` och `/aktiebolag/i` |
+| myndighet och tillstånd | `/finansinspektionen/i`, `/tillsyn/i`, `/tillstånd/i` |
+| appbutik | `/app\s*store\|google\s*play/i` |
+| postadress | `/\b\d{3}\s?\d{2}\s+[a-zåäö]+/i` (postnummer och ort) och `/[a-zåäö]*(gatan\|vägen\|gränd\|torget\|backen)\s+\d/i` (gata och nummer) |
+| betyg och recensioner | `/stjärn\|betyg\|recension\|omdöme/i` och en teckenklass med U+2605 och U+2606 (stjärntecknen), skriven med JavaScript-escaper i testet |
+| landsväljare | `<select` i den råa filen, se ovan |
+
+**`synligText` avkodar innan mönstren körs (ändrat 2026-11-19 efter den andra
+granskningen).** I `tests/helpers/sidor.js`, i den här ordningen:
+
+1. ta bort `<!--…-->`, elementen `script`, `style` och `svg` med innehåll, och
+   varje övrig tagg, och ersätt var och en med ett mellanslag (som förut);
+2. avkoda varje numerisk teckenreferens: `&#(\d+);` och `&#x([0-9a-f]+);` (utan
+   hänsyn till skiftläge) blir `String.fromCodePoint` av talet;
+3. avkoda de namngivna referenserna `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`,
+   `&nbsp;` och `&shy;`, utan hänsyn till skiftläge; `&nbsp;` blir ett mellanslag
+   och `&shy;` blir ingenting;
+4. ta bort tecknen som delar ett ord utan att synas: U+00AD, U+200B, U+200C,
+   U+200D, U+2060 och U+FEFF (i testet skrivna som escaper);
+5. gör om varje följd av blanktecken (`/\s+/g`, som också omfattar U+00A0) till ett
+   mellanslag.
+
+Avkodningen sker efter att taggarna tagits bort, så ett avkodat `&lt;` kan inte bli
+en tagg. En namngiven referens utanför listan avkodas inte; se "Det spärren inte
+fångar [del 12]".
+
+Varje `<script\b[^>]*>` på sidan har dessutom `type` lika med
+`application/ld+json` (läst med `attributeMap`, i gemener) och inget `src`.
+
+Mutationer, alla i `integritet.html` med ankaret `<h1>Integritetspolicy</h1>` →
+samma tagg följd av raden i kolumnen till höger, en i taget, var och en med
+`EXIT=1` och (FOT6):s kryssrad:
+
+| Tillägg efter `<h1>Integritetspolicy</h1>` | Roll |
+|------|------|
+| `<p>Under tillsyn av Finansinspektionen.</p>` | myndighet |
+| `<p>Organisationsnr 5566778899</p>` | organisationsnummer, utan bindestreck |
+| `<p>Org-nr 556677-8899</p>` | organisationsnummer, förkortat |
+| `<p>Hem och Ekonomi Aktiebolag</p>` | bolagsform utskriven |
+| `<p>Ladda ner appen i AppStore.</p>` | appbutik utan mellanslag |
+| `<p>Finns på GOOGLE PLAY</p>` | appbutik i versaler |
+| `<p>Storgatan 1, 123 45 Stockholm</p>` | postadress |
+| `<p>4,8 av 5 stjärnor från 1 200 användare</p>` | betyg utan ordet betyg |
+| `<select><option>Sverige</option><option>Norge</option></select>` | landsväljare |
+| `<p>Hem och Ekonomi A&#66;</p>` | bolagsform som teckenreferens |
+| `<p>Ladda ner i App&#32;Store</p>` | appbutik med referens för mellanslaget |
+| `<p>Hem och Ekonomi Aktie&shy;bolag</p>` | bolagsform med mjukt bindestreck |
+| `<p>&#9733;&#9733;&#9733;&#9733;&#9733;</p>` | betyg som stjärntecken |
+| `<p>Org. nummer 556677 8899</p>` | organisationsnummer med ordet nummer och mellanslag |
+| `<p>storgatan 1, 123 45 stockholm</p>` | postadress i gemener |
+
+Och: `<link rel="stylesheet" href="/landning.css" />` i `integritet.html` → samma
+rad följd av `<script src="/app.js"></script>`.
+
+Läst mot de publika sidornas text 2026-11-19 ger inget av mönstren en träff i
+dagens text; ger ett mönster en träff i en godkänd text lämnas paketet tillbaka
+hit, och mönstret avgränsas, inte texten.
+
+**(FOT7) Rutan Om kakor och kakans namn.** I `tests/sidfot.test.js`: `SIDFOT`
+innehåller exakt ett `<details class="sidfot-kakor">`, och dess innehåll
+innehåller `SESSION_COOKIE_NAME` importerad från `src/server/auth.js` exakt en
+gång. Policytexten i `integritet.html`, alltså texten **före**
+`<footer class="sidfot">` med blanktecken ihopslagna (`.replace(/\s+/g, ' ')`),
+innehåller fortfarande `Tjänsten använder en enda kaka, som håller dig inloggad.`
+och `Inga kakor för statistik eller reklam används.` (de två får inte glida isär
+från rutan). Avgränsningen till texten före sidfoten är nödvändig: den andra
+meningen står ordagrant också i rutan Om kakor i sidfoten, så ett krav på hela
+filen skulle vara sant även utan meningen i policyn och kunde inte falla. (Byggarens
+avgörande i paket 3, godkänt här 2026-11-19.) Kravet på `cookies.html` står i
+(FOT13). Mutationer:
+
+- i `src/server/auth.js`: `SESSION_COOKIE_NAME = 'hemochekonomi_session'` →
+  `SESSION_COOKIE_NAME = 'hemochekonomi_sid'`;
+- i `integritet.html`: raden `            annat. Inga kakor för statistik eller reklam används.`
+  (tolv mellanslag först, alltså policyns rad; sidfotens rad har `något annat.`
+  efter `<p>` och innehåller inte de tolv mellanslagen följda av `annat.`) →
+  `            annat.`. Ankaret ger exakt `1` med `grep -c -F`.
+
+**(FOT8) Stilen.** I `tests/sidfot.test.js`, med `landning.css` utan kommentarer
+och med blanktecken ihopslagna (`.replace(/\s+/g, ' ')`): blocket under "Stilen i
+`landning.css`, ordagrant", ihopslaget på samma sätt, förekommer exakt en gång;
+när det och strängen `.markeslank, .sidfot-marke {` har tagits bort förekommer
+`sidfot` inte längre i resten, räknat efter `toLowerCase()`; och ingen selektor
+matchar `/\bfooter\b/i`. Skiftläget spelar ingen roll, eftersom CSS läser
+typselektorer utan hänsyn till versaler och attributvärdet `Sidfot` står med
+versal i uppmärkningen (ändrat 2026-11-19 efter granskningen). Mutationer i
+`landning.css`:
+
+- `background: linear-gradient(180deg, var(--sidfot-yta-topp), var(--sidfot-yta-botten));`
+  → `background: var(--sidfot-yta-botten);`
+- `grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);` →
+  `grid-template-columns: 1fr;`
+- `text-decoration-line: underline;` → `text-decoration-line: none;`
+- en sista rad `.sidfot-lista a { color: var(--lank); }` (en andra regel för samma
+  selektor)
+- en sista rad `footer { display: none; }`
+- en sista rad `FOOTER { display: none; }`
+- en sista rad `nav[aria-label="Sidfot"] { display: none; }`
+
+**(FOT9) Tokenerna och kontrasten.** I `tests/tema.test.js`: raderna FK72 till FK83 i
+`CONTRAST_ROWS`. I `tests/sidfot.test.js`: det mörka `:root` deklarerar inget
+`--sidfot-`-token (läst med `readThemes`, `darkOwn`), och varje `--sidfot-`-token
+ger samma hexkod i båda lägena; mot färgen med det större värdet i varje kanal av
+`--sidfot-yta-topp` och `--sidfot-yta-botten` ger `--text-pa-mork` minst 4,5:1 och
+`--sidfot-knapp-yta` minst 3:1, i båda lägena (med `contrast` ur
+`tests/helpers/tema.js`). Mutationer i `tema.css`:
+
+- `--sidfot-yta-topp: var(--bla-primar);` → `--sidfot-yta-topp: var(--bla-ljus);`
+  (kryssraden för (FA1))
+- `--sidfot-knapp-text: var(--bla-marin);` → `--sidfot-knapp-text: var(--gra-bla);`
+  (kryssraden för (FA1))
+- `    --text: #f7f5ef;` → samma rad följd av `    --sidfot-knapp-yta: #0a3c7e;`
+  (kryssraden för (FOT9))
+- `--sidfot-yta-botten: var(--morkt-block);` → `--sidfot-yta-botten: var(--gra-bla-ljus);`
+  (kryssraden för (FOT9); kanalmaximum blir för ljust)
+
+**(FOT10) De befintliga spärrarna.**
+
+- (FA4) i `tests/tema.test.js`: före ordkontrollen räknas värdet ut som
+  `declaration[2].toLowerCase().trim().replace(/\s+/g, ' ')`, och
+  `if (property === 'background' && GRADIENT_PATTERN.test(value)) {` hoppar över
+  ordkontrollen, med
+  `const GRADIENT_PATTERN = /^linear-gradient\(\d+deg, var\(--[a-z0-9-]+\), var\(--[a-z0-9-]+\)\)$/;`.
+  Hexkoden, färgfunktionen och färgnamnet prövas som förut på hela kroppen.
+  Mutationer i `landning.css`, en stavning per rad, med ankaret
+  `background: linear-gradient(180deg, var(--sidfot-yta-topp), var(--sidfot-yta-botten));`:
+  → `background: linear-gradient(180deg, var(--sidfot-yta-topp), navy);`;
+  → `background: linear-gradient(180deg, var(--sidfot-yta-topp), var(--sidfot-yta-botten), white);`;
+  → `background: radial-gradient(circle, var(--sidfot-yta-topp), var(--sidfot-yta-botten));`.
+- (FA7) i `tests/tema.test.js`: `PAGES` ersätts av sidorna ur `readPublicPages()`,
+  som var och en ska ladda `['/tema.css', '/landning.css']`, plus `index.html`
+  med `['/tema.css', '/style.css']`. Testfallets namn blir
+  `(FA7) varje sida i src/web har ingen egen färg och laddar bara sina stilmallar`.
+  Mutation: `<link rel="stylesheet" href="/landning.css" />` i `integritet.html`
+  → samma rad följd av `<link rel="stylesheet" href="/extra.css" />`.
+- Led 3 krav 1 och 5 i `tests/hero.test.js`, inuti testfallet (H12): körs för varje
+  sida ur `readPublicPages()`, med den förväntade canonical
+  `` `{{BASE_URL}}${path}` ``, och meddelandena börjar med
+  `` `${file}, led 3 krav 1:` `` respektive `` `${file}, led 3 krav 5:` ``. För
+  `landning.html` blir meddelandena desamma som förut. Mutationer i
+  `integritet.html`: `<link rel="stylesheet" href="/landning.css" />` → samma rad
+  följd av `<link rel="preload" href="/extra.css" as="style" />`;
+  `<h1>Integritetspolicy</h1>` → `<h1 style="margin: 0">Integritetspolicy</h1>`.
+- (L2) i `tests/logga.test.js`: för varje sida ur `readPublicPages()` är
+  `<img>`-listan headerns `{ class: 'markessymbol', src: '/bilder/hem-ekonomi-logga.svg', … }`
+  följd av `{ class: 'sidfot-logga', src: '/bilder/hem-ekonomi-logga-vit.svg', alt: '', width: '428', height: '104', decoding: 'async' }`,
+  ikonlänken är densamma som förut, och
+  `<span class="markesnamn">Hem och Ekonomi</span>` förekommer exakt två gånger
+  utan kommentarer. `index.html` har
+  `<span class="sidomeny-namn">Hem och Ekonomi</span>` exakt en gång. Mutationer:
+  raden `              <span class="markesnamn">Hem och Ekonomi</span>` (fjorton
+  mellanslag, alltså sidfotens; headerns har tio) i `landning.html` → (tom);
+  `class="sidfot-logga"` i `integritet.html` → `class="markessymbol"`;
+  `<span class="sidomeny-namn">Hem och Ekonomi</span>` i `index.html` → (tom).
+- `tests/sidor.test.js`: listan i testfallen `… lovar inget som inte finns` byggs
+  av sidorna ur `readPublicPages()` och `index.html`. Kravet om upphovspersonens
+  namn i `integritet.html` ersätts 2026-11-20 av (FOT16), som gäller varje fil och
+  hela filen, sidfoten inräknad.
+
+En jämförelse med kopiorna av `landning.html` och `integritet.html` från före
+paket 3 ska visa att bara sidfoten har ändrats.
+
+#### Paket 4: de nya sidorna
+
+**(FOT11) Servern och sitemap.** `PUBLIC_PAGES` får sidorna i beslut 4, `INDEXED_PATHS`
+och `STATIC_ROUTES` enligt "Gränssnitt". (SEO5) kräver
+`['/', '/integritet', '/om', '/villkor', '/cookies', '/tillganglighet']` och
+sitemap-strängen under "Gränssnitt" (efter paket 7, 2026-11-20, i stället listan
+och strängen under "Gränssnitt" som de står nu, se (FOT18)). I `tests/server.test.js`, testfallet
+`varje rad i STATIC_ROUTES …`: `assertPageServed` för varje sida i `PUBLIC_PAGES`.
+Mutationer i `src/server/server.js` och `src/server/seo.js`, skrivna om
+2026-11-20 för koden efter paket 7 (de gamla ankarna nämnde `/om`):
+`'/cookies': { file: 'cookies.html', type: HTML_TYPE },` → (tom);
+`'/tillganglighet', '/kontakt'` → `'/kontakt'` (i `INDEXED_PATHS`).
+
+**(FOT12) SEO på varje publik sida.** I `tests/seo.test.js` och
+`tests/seo-sidor.test.js` byggs listorna ur `PUBLIC_PAGES`: (SEO8) prövar varje
+sökväg (och `/?utm_source=x`) i läge A, B och C; (SEO9) varje fil med canonical
+`` `{{BASE_URL}}${path}` ``; (SEO12) har för varje ny sida samma taggar som
+`/integritet`, med `og:title` och `og:description` ur tabellen under "De nya
+sidorna, ordagrant" och `og:url` lika med `` `{{BASE_URL}}${path}` ``; (SEO13)
+kräver att ingen publik sida utom `landning.html` har JSON-LD; (SEO17) läser varje
+publik sida, `seo.js` och `public-url.js`. Testnamnen som sa "/ och /integritet"
+säger "de publika sidorna" (byggarens avgörande i paket 4, godkänt här
+2026-11-19): `(SEO8) de publika sidorna i läge C har varken canonical eller SEO-block`,
+`(SEO12) og- och twitter-taggarna på de publika sidorna i läge A, med ett främmande Host`,
+`(SEO12) og- och twitter-taggarna på de publika sidorna i läge B` och
+`(SEO12) i läge C har de publika sidorna inga og- eller twitter-taggar`.
+Mutationer:
+`<link rel="canonical" href="{{BASE_URL}}/kontakt" />` i `kontakt.html` →
+`<link rel="canonical" href="{{BASE_URL}}/" />` (före 2026-11-20 samma mutation i
+`om.html`);
+`<meta property="og:title" content="Cookies | Hem och Ekonomi" />` i
+`cookies.html` → samma med `Kakor`; `<link rel="canonical" href="{{BASE_URL}}/villkor" />`
+i `villkor.html` → samma rad följd av
+`<script type="application/ld+json">{}</script>`; `<h1>Tillgänglighet</h1>` i
+`tillganglighet.html` → samma text med tecknet U+00A0 (i kopian rått, i testet
+som escapen) före `</h1>`.
+
+**(FOT13) Sidornas text och header.** I `tests/sidfot.test.js`: för varje ny sida
+är `<main id="innehall">` till och med `</main>`, efter att blanktecken slagits
+ihop, lika med sidans block under "De nya sidorna, ordagrant"; `<title>` och
+`meta description` är tabellens; `<header class="sidhuvud">` till och med
+`</header>` är, ihopslaget, lika med samma stycke i `integritet.html`.
+`cookies.html` har `SESSION_COOKIE_NAME` i `<main>` exakt en gång. Mutationer:
+`Det finns ingen garanti för att den alltid går att nå` i `villkor.html` → med
+`Det finns en garanti` i början (före 2026-11-20 en mutation i `om.html`);
+`<a class="knapp knapp-kontur knapp-liten" href="/app">Logga in</a>` i
+`villkor.html` → samma med `href="/app?registrera"`;
+`Kakan gäller i 30 dagar` i `cookies.html` → `Kakan gäller i 60 dagar`.
+
+**(FOT14) Varje länk har ett mål.** I `tests/sidfot.test.js`, mot en server från
+`createServer()` i läge B: för varje `href` i `<a>` på varje publik sida (läst med
+`attributeMap`): börjar det med `mailto:` ska det vara
+`mailto:info@hemochekonomi.se`; börjar det med `/#` ska `landning.html` ha ett
+element med `id` lika med resten; börjar det med `#` ska samma sida ha ett sådant
+`id`; annars ska en `GET` av det, med frågesträngen, ge `200`. Inget `href` får
+börja med `http`. Ett `<a>` utan `href` hoppas över (byggarens avgörande i paket
+4, godkänt här 2026-11-19: ett sådant element leder ingenstans och har inget mål
+att pröva).
+
+**Kommentarer läses inte bort, de förbjuds (ändrat 2026-11-19 efter
+granskningen).** Länkarna och `id`-värdena (funktionen `idn`) läses ur filen efter
+hjälpfunktionen `utanSeoMarkorer(html)` i `tests/helpers/sidor.js`. Den tar bort
+de två exakta strängarna `<!-- seo:start -->` och `<!-- seo:end -->`, en gång var,
+och kräver sedan att varken `<!--` eller `-->` finns kvar i texten; annars fäller
+den testet med meddelandet `` `${file} har en HTML-kommentar utöver SEO-blockets markörer` ``.
+Inget reguljärt uttryck tar bort kommentarer. Skälet: ett mönster som
+`/<!--[\s\S]*?-->/g` ser inte attributvärden, så text mellan `<!--` och `-->` i
+två attribut försvann ur det testet läste, fast webbläsaren visar den.
+Läst 2026-11-19 med Grep har de publika sidorna inga andra `<!--` än SEO-blockets
+två markörer, så förbudet ändrar ingen sida.
+
+Mutationer:
+`<section class="steg" id="sa-fungerar-det">` i `landning.html` →
+`<section class="steg" id="sa-fungerar">`;
+`'/villkor': { file: 'villkor.html', type: HTML_TYPE },` i `server.js` → (tom);
+`<section class="steg" id="sa-fungerar-det">` i `landning.html` →
+`<p title="<!--">x</p><a href="/finns-inte">y</a><p title="-->">z</p><section class="steg" id="sa-fungerar-det">`
+(kommentarmarkörer i attributvärden, med en länk till en sida som inte finns
+emellan).
+
+**(FOT15) Det rekursiva urvalet.** Mutation: skapa `src/web/extra.html` som en
+kopia av `src/web/cookies.html` (före 2026-11-20 en kopia av `om.html`).
+Kryssraderna för (FOT5), (FA7) och (L2) klistras in.
+
+### Det spärren inte fångar [del 12]
+
+Textspärrarna i (FOT6), (FOT8) och (FOT14) läser filer som text. De är prövade med
+stavningarna i sina mutationslistor och med inget annat. En textspärr kan aldrig
+fånga varje stavning av samma sak, och den här rundan är den sista som utvidgar dem
+(koordinatorns beslut 2026-11-19). Kända gränser, som inte är krav:
+
+- **En landsväljare byggd av vanliga länkar** (till exempel `<a href="/en">English</a>`
+  bredvid `<a href="/">Svenska</a>`) fångas inte; spärren känner bara igen `<select`.
+  (FOT14) fäller länken bara om adressen inte finns.
+- **En CSS-selektor som döljer sidfoten utan att nämna den**, till exempel
+  `[aria-label^="Sid"] { display: none; }`, `body > :last-child { display: none; }`
+  eller `.block:last-child { … }`, fångas inte av (FOT8), som bara letar efter
+  orden `sidfot` och `footer`.
+- **Teckenreferenser och tecken utanför avkodningen i `synligText`**: en namngiven
+  referens som inte står i listan (till exempel `&ast;` eller `&Aring;`), ett
+  förbjudet ord som delas av en tagg (`Aktie<b></b>bolag`) eller av ett tecken som
+  liknar en bokstav (kyrilliskt A, U+0410, i stället för latinskt `A`) passerar.
+- **Innehåll som inte är text**: en bild med en appbutiks logga, ett betyg i en
+  `svg` eller en adress i ett `alt`- eller `title`-attribut läses inte av
+  `synligText`.
+- **Nya roller**: en sak som användaren förbjuder men som inte står i tabellen i
+  (FOT6), till exempel medialoggor, har inget mönster.
+
+Skyddet mot det som står ovan är granskarens läsning av sidorna, inte testerna.
+Granskaren av varje paket som ändrar en publik sida, och slutgranskningen i
+paket 5, läser varje publik sida i sin helhet, både källan och den visade sidan om
+en webbläsare finns, och prövar den mot användarens förbud (användarens beslut 4
+och 5 och listan i `PLAN.md` del 12). Det som läsningen hittar skrivs i
+`LARDOMAR.md`. Det rättas i sidan, och en ny textspärr byggs bara om samma sak
+redan har hittats en gång tidigare.
+
+### Kontroll av det här avsnittet
+
+Sökning med verktyget Grep 2026-11-19, efter att avsnittet var skrivet, med
+mönstret `[\x{2013}\x{00A0}\x{2212}\x{FEFF}\x{200B}\x{00B7}\x{00A9}]` över
+`ARKITEKTUR.md`: den sista träffen står i del 11 (tabellen T1 till T63 nämns i
+(SEO16)), och ingen träff står från rubriken `## Del 12` till filens slut.
+Tankstrecket, mittpunkten och upphovsrättstecknet står i del 12 bara som
+teckenreferenser (`&#8211;`, `&#183;`, `&#169;`). Synliga tecken utanför ASCII i
+avsnittet är å, ä, ö, `…` och `→`.
+
+Ankarna i kravlistan som gäller filer som finns (`landning.html`,
+`integritet.html`, `index.html`, `tema.css`, `auth.js`) räknades med Grep i läget
+före paket 2: `<section class="steg" id="sa-fungerar-det">`,
+`<link rel="stylesheet" href="/landning.css" />`, `<h1>Integritetspolicy</h1>`,
+`<span class="sidomeny-namn">Hem och Ekonomi</span>`, `--text: #f7f5ef;` och
+`SESSION_COOKIE_NAME = 'hemochekonomi_session'` gav en träff var i sin fil.
+Ankarna i text som paketen skriver räknas av paketet, enligt regeln ovan.
+
+### Risker
+
+- **Texterna är inte granskade av en jurist.** Ingen test kan upptäcka det;
+  användaren läste och godkände dem 2026-11-19.
+- **Responsiviteten går inte att se i testerna.** Se "Det testerna inte kan
+  pröva".
+- **Sex kopior av sidfoten.** Skyddas av (FOT5) och mutationen som ändrar en länk
+  i en fil.
+- **Ett fel i `{{YEAR}}` ger `500`, inte en trasig sida.** `renderPage` kastar,
+  och servern svarar med sitt allmänna fel. Det är valt: (FOT2) och (SEO8) går
+  igenom varje publik sida, så felet syns i testerna och inte hos användaren.
+
+### Frågor till användaren
+
+Besvarade 2026-11-19: det första stycket under "Om tjänsten" och länkarna i
+kolumnerna är användarens egna (användarens beslut 6 och 7), och texterna på de
+nya sidorna och i rutan Om kakor är godkända som de står. Inga öppna frågor står
+kvar för del 12.
+
+### Beslutslogg
+
+- Sidfoten skrivs för hand i varje publik fil, och ett test jämför varje kopia med
+  samma konstant. Skäl: textspärrarna läser filerna på disk. (ja, 2026-08-23 två
+  facit och 2026-09-02 en andra kopia: kopiorna kräver ett identitetstest)
+- Årtalet sätts in av `renderPage` med året som parameter, och servern får dagen
+  som en funktion med `todayIso` som förval. Skäl: klockan läses på ett ställe, och
+  året går att pröva med ett injicerat datum utan att testet läser klockan. (ja,
+  CLAUDE.md om klockan, "Determinism" under "Teststrategi", och 2026-11-18 om
+  `renderPage`-spärrens delvillkor: varje led har ett eget indata, före och efter
+  blocket, med och utan basadress)
+- `typeof year !== 'string'` står inte med i spärren. Skäl: delvillkoret kan inte
+  ändra något svar. (ja, 2026-09-04 om grenar som ingen indata når)
+- Rutan Om kakor är ett `<details>`. Skäl: fungerar utan JavaScript i alla
+  webbläsare, samma mekanism som menyn och frågorna, ingen reserv behövs. (nej)
+- Tecken utanför bokstäverna skrivs som teckenreferenser i HTML. Skäl: (SEO17)
+  förbjuder U+2013 i filerna, och en referens syns i en genomläsning. (ja,
+  2026-09-11, 2026-09-14 och 2026-10-10 om osynliga tecken)
+- Nya tokener för sidfoten, samma i båda lägena; ingen svag text. Skäl: varje
+  textpar har marginal, och varje tal utom `13,51` är läst ur en rad som redan
+  prövas. (ja,
+  2026-10-14 om kontrast i mörkt läge; 2026-08-23 om gränsvärdespåståenden: det
+  handräknade talet ligger långt från avrundningsgränsen och prövas av (FA1) i
+  paket 3)
+- (FA4) godtar exakt en form av gradient, mellan två `var()`. Skäl: en bredare
+  regel skulle släppa igenom en färg i gradienten; mutationerna prövar tre
+  stavningar. (ja, 2026-10-14 om spärrar som bara prövats med sin egen stavning)
+- (FA7), led 3 och (L2) väljer sidorna med `readPublicPages`, som kräver att varje
+  HTML-fil i `src/web` står i listan. Skäl: en ny sida får inte hamna utanför
+  spärrarna. (ja, 2026-10-14 (FA4) om en fast fillista)
+- (L2) kräver nu det dolda namnet två gånger per publik sida och en gång i
+  `index.html`. Skäl: lärdomen 2026-10-14 om det dolda namnet blev aldrig byggd, och
+  sidfoten byts nu. (ja, 2026-10-14)
+- Kravet om upphovspersonens namn i `integritet.html` gällde 2026-11-19 sidan utan
+  sidfoten, eftersom namnet då stod i sidfoten. Upphävt 2026-11-20 av (FOT16):
+  namnet står ingenstans. (nej)
+- Användarens svar 2026-11-19 fördes in: första stycket under "Om tjänsten" och
+  kolumnernas länkar är användarens; `Logga in` togs bort ur sidfoten, och rutan
+  Om kakor flyttades ur kolumnen Juridiskt till sidfotens nedre del, efter `Om
+  tjänsten`. Raderna i "lovar inget" för det första stycket skrevs om efter den nya
+  texten. Texterna godkändes, så paket 3 och 4 får byggas. (nej)
+- Rättelse efter granskningen 2026-11-19 (posterna med samma datum i
+  `LARDOMAR.md`): (FOT6) har ett mönster per roll i stället för per ord, och ett
+  förbud mot `<select`; (FOT8) jämför utan hänsyn till skiftläge; (FOT14) och
+  `idn` tar inte bort kommentarer med ett reguljärt uttryck utan förbjuder varje
+  kommentar utom SEO-blockets markörer; (FOT7) läser bara texten före sidfoten och
+  har en mutation som kan fälla den; byggarens avgöranden (FOT7), `<a>` utan
+  `href` i (FOT14) och de bytta testnamnen i (FOT12) är inskrivna och godkända.
+  (ja, 2026-10-14 om spärrar som bara prövats med sin egen stavning och om
+  kommentarborttagning som äter attributvärden; 2026-10-10 om byggarens egna val)
+- Andra rättelsen efter granskningen 2026-11-19: `synligText` avkodar numeriska
+  och de vanliga namngivna teckenreferenserna och tar bort tecken som delar ett ord
+  utan att synas; adressmönstren är skiftlägesokänsliga; organisationsnummer fångas
+  också med ordet `nummer` och med mellanslag i numret; stjärntecknen är
+  förbjudna. Det som textspärren inte kan fånga står under "Det spärren inte fångar
+  [del 12]", och skyddet för det ligger hos granskarens läsning. Skäl: varje runda
+  har hittat nya stavningar, och en spärr som läser text kan inte bli fullständig.
+  (ja, 2026-10-14 och 2026-11-19 om spärrar som bara prövats med sin egen stavning;
+  del 7 och del 9 skrev ut sina gränser på samma sätt)
+- Inga antal i löptext där uppräkningen står intill, och inga radnummer som belägg.
+  (ja, 2026-11-17 och 2026-11-18)
+
+### Tillägg 2026-11-20: namnet bort, Om projektet bort, och sidorna Kontakt och Vanliga frågor
+
+Användaren fattade besluten efter att ha sett sidorna. De gäller före allt ovan i
+del 12. Sidfotens block, texten på `/villkor`, tabellen "lovar inget",
+tabellen över de nya sidorna och "Gränssnitt" ovan är redan omskrivna efter dem.
+Det här avsnittet bär resten. Arbetet är paket 7 i `PLAN.md` del 12.
+
+#### Användarens beslut 2026-11-20
+
+1. **Upphovspersonens namn står ingenstans:** inte i `src/`, `tests/`,
+   `ARKITEKTUR.md`, `PLAN.md` eller någon annan fil i projektet. Sidfotens sista rad
+   blir `&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.` På
+   `/villkor` står `… månadsbudget och ett portfolioprojekt.` utan namnet. (Sidan
+   `/om` fick först en första mening utan namnet. Den togs sedan bort helt enligt
+   beslut 5.) Stycket
+   `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning
+   dras.` står kvar. I det här dokumentet kallas namnet "upphovspersonens namn".
+2. **Ny sida `/kontakt`.** Sidfotens länk Kontakt går dit, inte till `mailto:`.
+   Sidan lovar svar inom en arbetsdag. Meningen på `/villkor` om support skrivs om,
+   eftersom den motsade det löftet.
+3. **Ny sida `/vanliga-fragor`.** Sidfotens länk Vanliga frågor går dit, inte till
+   `/#faq`. Sidan visar exakt startsidans frågor och svar, med samma `<details>`.
+   Startsidans FAQ och dess JSON-LD (FAQPage) är oförändrade, och JSON-LD finns
+   bara på `/`.
+4. Inget annat ändras. Funktioner, Så fungerar det och Priser länkar fortfarande till
+   avsnitt på startsidan.
+5. **Sidan Om projektet tas bort helt.** `src/web/om.html` tas bort, och `/om`
+   tas bort ur `STATIC_ROUTES`, `INDEXED_PATHS`, sitemap och `PUBLIC_PAGES`.
+   Länken Om projektet tas bort ur sidfotens första kolumn, som därmed har länkarna
+   Funktioner och Priser. `/om` ger `404` utan kropp, enligt raden "allt annat" i
+   indexeringstabellen, och ingen publik sida länkar dit.
+
+#### Sökningen efter motsägelser
+
+Grep efter `support|svarstid|svarar|kontakta|Kontakt` i `src/web/*.html`, läst
+2026-11-20. Den enda motsägelsen var meningen på `/villkor`, `Det finns ingen
+support med svarstider. …`, som blir `Frågor tas emot på info@hemochekonomi.se, och
+vi svarar inom en arbetsdag.` (med länk, se blocket för `/villkor`). Övriga träffar
+säger var man frågar och säger ingenting om när man får svar: `Om du har frågor kan
+du kontakta oss på …` (integritetspolicyn och startsidans FAQ) och `skriv till …`
+(`/tillganglighet`). De står kvar. Ändras FAQ-svaret om kontakt i framtiden, så
+gäller (FOT19) och (SEO14) för båda kopiorna.
+
+#### `kontakt.html`, ordagrant
+
+Byggd enligt mallen under "De nya sidorna, ordagrant", med `<title>` och
+`meta description` ur tabellen där.
+
+```html
+    <main id="innehall">
+      <section class="faq">
+        <div class="block block-smal policy">
+          <h1>Kontakt</h1>
+          <p>Har du en fråga om Hem och Ekonomi, eller har du hittat något som inte fungerar? Skriv till oss.</p>
+          <p><a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a></p>
+          <p>Vi svarar inom en arbetsdag.</p>
+        </div>
+      </section>
+    </main>
+```
+
+#### `vanliga-fragor.html`
+
+Byggd enligt mallen under "De nya sidorna, ordagrant", med `<title>` och
+`meta description` ur tabellen där. `<main>` är:
+
+```html
+    <main id="innehall">
+      <section class="faq">
+        <div class="block block-smal policy">
+          <h1>Vanliga frågor</h1>
+
+          FRÅGORNA
+        </div>
+      </section>
+    </main>
+```
+
+`FRÅGORNA` står här bara som markering i specen, aldrig i filen. I filen står
+varje `<details class="fraga">…</details>` ur `<section class="faq" id="faq">` i
+`landning.html`, i samma ordning och tecken för tecken lika, med samma indrag som i
+`landning.html` och en tom rad mellan elementen. Specen skriver inte en tredje
+kopia av frågorna. Facit är startsidan, och (FOT19) kräver att kopian är lika med
+den. Sidan har inget JSON-LD: (SEO13) kräver redan att ingen publik sida utom
+`landning.html` har det. Två sidor med samma frågor är avsiktligt (användarens
+beslut 3). Varje sida har sin egen canonical, och de vanliga frågorna står i
+sitemap som en egen adress.
+
+#### Namnet i testerna
+
+Namnet kan inte förbjudas i ett test utan att testet känner till det. Testet ska
+ändå inte skriva det i klartext, eftersom (FOT16) också läser `tests/`. Därför
+skrivs mönstret i `tests/helpers/sidor.js` som en export
+`UPPHOVSNAMN = Object.freeze([<förnamnet>, <efternamnet>])`. Där är varje
+element ett reguljärt uttryck med flaggan `i`, och varje tecken i namnet står
+som en JavaScript-escape: ett omvänt snedstreck, bokstaven `u` och tecknets fyra
+hexsiffror. Kodpunkterna, hexadecimalt och i gemener, är `6A 65 6C 61 6C` för
+förnamnet och `71 61 69 75 6D 69` för efternamnet. Kommentaren ovanför säger
+"upphovspersonens för- och efternamn, ett tecken per escape, så att namnet inte
+står i klartext". Den nämner inte namnet. Escapen är ingen hemlighet, eftersom
+den går att avkoda. Syftet är att en sökning efter namnet i projektet ger noll
+träffar, också i testet som förbjuder det.
+
+#### Kravlista för paket 7
+
+Allmänna regler som under "Kravlista för paket 2, 3 och 4" ovan.
+
+**(FOT16) Upphovspersonens namn står ingenstans.** I `tests/sidor.test.js`
+ersätter det här testfallet kravet om namnet i testfallet
+`integritetspolicyn har kontaktadressen och inga platshållare`.
+
+- För varje sida ur `readPublicPages()`, med hela filen och sidfoten inräknad:
+  inget mönster i `UPPHOVSNAMN` matchar `avkodaTecken(html)`, alltså hela filen
+  med steg 2 till 5 i `synligText` men utan att taggarna tas bort. Inget mönster
+  matchar heller `synligText(html)`.
+- Därefter läses varje fil i projektet, rekursivt från projektroten (katalogen
+  ovanför `tests/`, tagen ur testfilens `import.meta.url`). Katalogerna `.git` och
+  `node_modules` hoppas över, oavsett djup. Filerna väljs inte efter namn eller
+  ändelse (ändrat 2026-11-20 efter granskningen av paket 7). Varje fil läses som
+  en `Buffer`. En fil är binär när någon av dess första 8000 byte är `0x00`; den
+  hoppas över och räknas. Det gäller till exempel `hero.png`. Övriga filer avkodas
+  som UTF-8, och inget mönster i `UPPHOVSNAMN` får matcha den texten. Det gäller
+  också `package.json`, `package-lock.json`, `render.yaml`, `.env.example`,
+  `.gitignore` och varje annan rotfil.
+- Testet kräver att filerna `package.json`, `.env.example`, `ARKITEKTUR.md` och
+  `src/web/landning.html` fanns bland de lästa textfilerna, och att
+  `src/web/bilder/hero.png` fanns bland de överhoppade binärfilerna. Så visas att
+  urvalet når rotfilerna och att binärregeln slår till. Listan väljer inga filer,
+  den bara kontrollerar urvalet.
+
+`avkodaTecken` blir en egen export i `tests/helpers/sidor.js`, och `synligText`
+anropar den efter att ha tagit bort taggarna.
+
+Mutationer, i en kopia av trädet:
+
+- `<h1>Integritetspolicy</h1>` i `integritet.html` →
+  `<h1>Integritetspolicy</h1><p>Av &#81;&#97;&#105;&#117;&#109;&#105;</p>`
+  (efternamnet som teckenreferenser);
+- `&#183; Alla rättigheter förbehållna.` i `landning.html` → samma text med
+  `Ett portfolioprojekt av ` följt av förnamnet i klartext och ` &#183; ` före
+  `Alla`. Förnamnet skrivs bara i kopian, aldrig här;
+- en sista rad i `src/server/seo.js`, en kommentar med efternamnet i gemener;
+- en sista rad i `PLAN.md`, efternamnet i versaler;
+- i `package.json`, raden `  "private": true,` → samma rad följd av
+  `  "author": "<namnet>",`, där `<namnet>` är för- och efternamnet i klartext,
+  bara i kopian;
+- en sista rad i `render.yaml`, en kommentar `# ` följd av förnamnet i klartext;
+- en ny fil `src/web/bilder/namn.txt` med efternamnet. Den visar att filer väljs
+  utan att se på ändelsen.
+
+Varje mutation ska ge `EXIT=1` med (FOT16):s kryssrad.
+
+**`/villkor`, datumet.** Blocket för `villkor.html` har sedan 2026-11-20
+`Senast uppdaterad: 20 november 2026.`, eftersom texten ändrades den dagen. (FOT13)
+jämför `<main>` mot blocket, så datumet prövas där. Mutation:
+`<p>Senast uppdaterad: 20 november 2026.</p>` i `villkor.html` →
+`<p>Senast uppdaterad: 19 november 2026.</p>`, med (FOT13):s kryssrad. Kryssraderna klistras in
+utan att namnet syns: byggaren ersätter det med `<namnet>` i redovisningen.
+
+**(FOT17) Sidfotens länkar.** `SIDFOT` i `tests/sidfot.test.js` är blocket under
+"Sidfoten, ordagrant" som det står nu. I `tests/sidor.test.js` kräver testfallet
+`landningssidan har kontaktadressen i sidfoten och bland vanliga frågor` i stället
+`<a href="/kontakt">Kontakt</a>` och `<a href="/vanliga-fragor">Vanliga frågor</a>`
+i sidfoten. FAQ-frågan `<summary>Hur kontaktar jag er?</summary>` och FAQ:s
+`<a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>` står kvar.
+Mutationer:
+
+- `<li><a href="/kontakt">Kontakt</a></li>` i `integritet.html` →
+  `<li><a href="mailto:info@hemochekonomi.se">Kontakt</a></li>` (en kopia
+  glider isär, fälls av (FOT5));
+- samma rad i `landning.html` → samma ändring (fälls av (FOT5) och testfallet i
+  `tests/sidor.test.js`).
+
+**(FOT18) Sidorna i servern och i sitemap.** `PUBLIC_PAGES`, `INDEXED_PATHS` och
+`STATIC_ROUTES` enligt "Gränssnitt". (SEO5) kräver listan och sitemap-strängen
+där. (FOT11) till (FOT15) gäller de nya sidorna genom `PUBLIC_PAGES`. I (SEO12) har de
+nya sidorna samma taggar som `/integritet`, med värden ur tabellen över de nya
+sidorna. Mutationer:
+
+- `'/kontakt': { file: 'kontakt.html', type: HTML_TYPE },` i `server.js` → (tom);
+- `'/vanliga-fragor': { file: 'vanliga-fragor.html', type: HTML_TYPE },` i
+  `server.js` → (tom);
+- i `src/server/seo.js`, `'/kontakt', '/vanliga-fragor']` → `'/kontakt']`.
+
+**(FOT13), tillägg: texten på `/kontakt`.** `<main>` är, ihopslaget, lika med blocket
+ovan. Mutationer i `kontakt.html`: `<p>Vi svarar inom en arbetsdag.</p>` →
+`<p>Vi svarar inom en vecka.</p>`; `<p><a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a></p>`
+→ `<p>info@hemochekonomi.se</p>`.
+
+**(FOT19) Vanliga frågor är lika på båda sidorna.** I `tests/sidfot.test.js`: ur
+`landning.html` och `vanliga-fragor.html` tas varje
+`/<details\b([^>]*)>([\s\S]*?)<\/details>/gi` vars `class`, delad på blanktecken,
+innehåller `fraga`, som i (SEO14). Kraven:
+
+- listorna är lika långa och minst `1`;
+- elementen är parvis lika efter `.replace(/\s+/g, ' ').trim()`, alltså hela
+  uppmärkningen och inte bara texten;
+- paren `[fråga, svar]`, utdragna och normaliserade som i (SEO14), är `deepEqual`;
+- `<main>` i `vanliga-fragor.html` är, ihopslaget, lika med prefixet till och med
+  `<h1>Vanliga frågor</h1>`, de ihopslagna elementen ur `landning.html` med ett
+  mellanslag emellan, och suffixet från `</div>`.
+
+Testet läser filerna med `utanSeoMarkorer`, enligt (FOT14). Mutationer:
+
+- `<summary>Vad kostar Hem och Ekonomi?</summary>` i `vanliga-fragor.html` →
+  `<summary>Vad kostar appen?</summary>` (bara den nya sidan);
+- samma rad i `landning.html` → samma ändring (bara startsidan; fälls också av
+  (SEO14));
+- `<details class="fraga">` närmast före `<summary>Fungerar sidan utan JavaScript?</summary>`
+  i `vanliga-fragor.html` tas bort med hela elementet. Ankaret är summary-raden;
+- `<a href="/integritet">integritetspolicyn</a>` i `vanliga-fragor.html` →
+  `<a href="/integritet/">integritetspolicyn</a>`. Texten är lika, men
+  uppmärkningen inte;
+- i `vanliga-fragor.html` byter frågorna `Hur kontaktar jag er?` och
+  `Fungerar sidan utan JavaScript?` plats.
+
+**(FOT20) Sidan Om projektet finns inte.** I `tests/sidfot.test.js`, mot en server
+från `createServer()` i läge B:
+
+- `/om` och `/om?x` ger `404` med tom kropp och utan `Content-Type`;
+- `PUBLIC_PAGES` innehåller varken `om.html` eller `/om`;
+- `[...INDEXED_PATHS]` innehåller inte `/om`, och `sitemapXml('https://exempel.test')`
+  innehåller inte `/om</loc>`;
+- `src/web/om.html` finns inte, prövat med `fs.access`, som ska avvisas med `ENOENT`;
+- inget `href` på någon publik sida, läst med `attributeMap` efter
+  `utanSeoMarkorer`, har sökvägen `/om`, med eller utan frågesträng, `#` eller
+  avslutande snedstreck. Sökvägen tas ut med
+  `new URL(href, 'http://127.0.0.1').pathname.replace(/\/+$/, '') === '/om'`, och
+  `mailto:` hoppas över;
+- ingen publik sidas synliga text innehåller `Om projektet`.
+
+(FOT14) fäller redan en länk till `/om`, eftersom sidan ger `404`. (FOT20) gör
+förbudet uttryckligt och prövar också att filen och routen är borta. Mutationer:
+
+- i `server.js`: raden `  '/villkor': { file: 'villkor.html', type: HTML_TYPE },` →
+  `  '/om': { file: 'cookies.html', type: HTML_TYPE },` följd av samma rad (en route
+  till `/om` tillbaka);
+- `<li><a href="/#funktioner">Funktioner</a></li>` i `integritet.html` →
+  `<li><a href="/om/">Om projektet</a></li>` följd av samma rad. Fälls också av
+  (FOT5);
+- `<h1>Cookies</h1>` i `cookies.html` → samma tagg följd av
+  `<p><a href="/om?x">Läs om projektet</a></p>`;
+- skapa `src/web/om.html` som en kopia av `src/web/cookies.html`. Den fälls av
+  (FOT20), som kräver att filen inte finns. Den fälls också av (FOT5), (FA7), (L2)
+  och (FOT14), eftersom `readPublicPages` avvisar en HTML-fil som inte står i
+  `PUBLIC_PAGES`. (FOT4) och (FOT15) har inga egna testfall, så de kan inte fälla
+  något. Kryssraderna för (FOT20), (FOT5), (FA7), (L2) och (FOT14) klistras in.
+
+**Lovar inget, tillägg.**
+
+| Plats | Mening | Påstående | Belägg |
+|-------|--------|-----------|--------|
+| `/kontakt` | `Har du en fråga om Hem och Ekonomi, eller har du hittat något som inte fungerar? Skriv till oss.` | inget påstående om appen | inget |
+| `/kontakt` | `info@hemochekonomi.se` | adressen | samma adress som i `src/web/integritet.html` och i JSON-LD:ns `publisher.email` |
+| `/kontakt` | `Vi svarar inom en arbetsdag.` | ett svar inom en arbetsdag | inget i koden; ett löfte om en människas svar, användarens beslut 2. Ingen test kan pröva det |
+| `/kontakt`, beskrivning | `Kontakta Hem och Ekonomi på info@hemochekonomi.se. Vi svarar inom en arbetsdag.` | som ovan | som ovan |
+| `/vanliga-fragor` | varje fråga och svar | som på `/` | raderna för FAQ-svaren i "Påståenden i sökresultat och delningskort" i del 11; (FOT19) håller kopiorna lika |
+| `/vanliga-fragor`, beskrivning | `Svar på vanliga frågor om Hem och Ekonomi: vad det kostar, var uppgifterna sparas och hur du kommer igång.` | frågorna handlar om kostnad, lagring och att komma igång | FAQ-frågorna `Vad kostar Hem och Ekonomi?`, `Var sparas mina uppgifter?` och `Vad händer om jag glömmer lösenordet?` i `src/web/landning.html` |
+
+**Del 11, en beläggsrad.** Raden för JSON-LD `publisher.email` under "Påståenden i
+sökresultat och delningskort" säger att `mailto:` står "i FAQ och i sidfoten" på
+`landning.html`. Efter paket 7 står den bara i FAQ, och raden är omskriven så.
+Belägget håller fortfarande.
+
+#### Det spärren inte fångar, tillägg
+
+(FOT16) fångar inte namnet i en bild, och inte i kodad form, till exempel
+base64, baklänges eller med ett annat skiftläge per tecken i en escape. Det
+fångar inte heller namnet i git-historiken eller i commit-författaren, som inga
+filer i arbetsträdet visar. Skyddet är granskarens läsning, som under "Det
+spärren inte fångar [del 12]".
+
+Filer som (FOT16) hoppar över eller inte kan läsa:
+
+- **Binärfiler**, alltså filer med en nollbyte bland de första 8000 bytena, till
+  exempel `hero.png`. Ett namn i bildens metadata eller i själva bilden syns inte.
+  En textfil i UTF-16 har också nollbyte och hoppas över på samma sätt.
+- **`.git/` och `node_modules/`**: historiken, commit-författaren och beroendenas
+  egna filer.
+- **Filer som inte går att läsa**, till exempel på grund av rättigheter eller för
+  att de är låsta av en annan process. Då fäller testet med filens sökväg i stället
+  för att hoppa över den, så att en oläst fil aldrig räknas som granskad.
+- **Lokala filer som git ignorerar**, till exempel `.env`, `.scratch/` eller en
+  lokal databaskatalog i projektet. Testet läser dem om de finns, men de är inte
+  desamma på varje maskin, och det som står i dem på en annan maskin prövas inte.
+- **SVG-loggornas ritning.** Den är text och läses, men ett namn som är ritat som
+  en `path` är ingen text.
+
+#### Beslutslogg, tillägg 2026-11-20
+
+- Namnet förbjuds i hela projektet, och testets mönster skrivs med en escape per
+  tecken. Skäl: användarens beslut; en sökning efter namnet ska ge noll träffar,
+  också i testerna. (ja, 2026-11-19 om spärrar som bara ser en stavning: sidorna
+  prövas också efter avkodning av teckenreferenser)
+- `/vanliga-fragor` kopierar startsidans `<details>` och prövas mot dem. Specen
+  skriver ingen tredje kopia. Skäl: ett facit per fråga. (ja, 2026-08-23 två
+  facit; 2026-09-02 en andra kopia kräver ett identitetstest)
+- `/villkor` skrevs om så att den inte motsäger `/kontakt`. Skäl: två sidor får
+  inte ge olika svar. (ja, 2026-10-12 om sidan som lovar det appen inte gör)
+- Sidan Om projektet togs bort, och dess text, raderna i "lovar inget" och dess
+  rad i tabellen över de nya sidorna är strukna i stället för att stå kvar som
+  historik. Mutationerna i (FOT11), (FOT12), (FOT13) och (FOT15) som hade
+  `om.html` som ankare fick nya ankare. (FOT20) kräver `404` och att ingen länk
+  finns. Skäl: en text för en sida som inte finns är ett andra facit, och ett
+  ankare som inte finns kan inte köras. (ja, 2026-08-23 två facit; 2026-09-14 om
+  mutationer vars uttryck inte längre finns i koden)

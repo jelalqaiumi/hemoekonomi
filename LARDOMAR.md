@@ -5257,3 +5257,354 @@ ankare (`grep -n "<sträng>" <fil>`) eller till dåtid med paketnumret ("stod p�
 62–75 före paket 3"). Utfallet av sökningen före och efter klistras in. Det gäller
 kravlistor och beslut lika mycket som underlagstabeller.
 **⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-19 — test: (FOT6) känner bara igen de förbjudna orden i en stavning, och tre av användarens förbud har inget mönster alls
+**Vad gick fel:** Återfall av posterna 2026-10-14 ("kaskadspärrens led 3 och (H9)
+går förbi med en annan stavning av samma sak") och 2026-10-11 ("varje
+användarbeslut ska ha minst ett testfall"). `FORBJUDET_INNEHALL` i
+`tests/sidfot.test.js` följer (FOT6) i `ARKITEKTUR.md` del 12 ordagrant, och den
+släpper igenom samma förbjudna innehåll i andra stavningar. Var och en av raderna
+nedan lades in efter `<h1>Integritetspolicy</h1>` i `integritet.html`, en i taget
+i en kopia under scratchpad. Körningen med `tests/sidfot.test.js`, `seo`,
+`seo-sidor`, `server`, `sidor`, `hero`, `tema`, `logga` och `public-url` gav
+`ℹ fail 0` och `EXIT=0` för varje rad:
+- `<p>Organisationsnr 5566778899</p>`: varken `/organisationsnummer/i`,
+  `/\borg\.?\s*nr\b/i` eller `/\b\d{6}-\d{4}\b/` känner igen ordet
+  `Organisationsnr` eller ett nummer utan bindestreck;
+- `<p>Hem och Ekonomi Aktiebolag</p>`: `/\bAB\b/` ser bara förkortningen;
+- `<p>Ladda ner appen i AppStore.</p>`: `/App Store/i` kräver mellanslaget;
+- `<p>Storgatan 1, 123 45 Stockholm</p>`: användarens beslut 5 förbjuder en
+  adress, men listan har inget mönster för en adress;
+- `<p>4,8 av 5 stjärnor från 1 200 användare</p>`: ett betyg utan orden `betyg`
+  och `recension`;
+- `<select><option>Sverige</option><option>Norge</option></select>`: uppdraget
+  förbjuder en landsväljare, men inget test prövar det.
+
+Med `Google&nbsp;Play` på samma rad föll testet, så `&nbsp;` hanteras. Ingen sådan
+text står på sidorna i dag. Det är spärren som är för smal.
+**Varför:** Mönstren skrevs efter de ord användaren råkade använda i sina förbud,
+inte efter vad förbuden gäller: ett bolagsnummer, en bolagsform, en länk till en
+appbutik, en postadress, ett omdöme och ett landsval. Adress och landsväljare är
+svåra att uttrycka som ett ord, och därför fick de inget skydd alls i stället för
+ett brett.
+**Regel framåt:** Ett förbud från användaren ska ha minst ett mönster per *roll*,
+och varje mönster ska prövas med minst tre stavningar innan kravlistan skrivs.
+För (FOT6) betyder det åtminstone följande mönster:
+- `/organisationsn(umme)?r|org\.?[\s-]*nr/i`;
+- `/\b\d{6}-?\d{4}\b/`;
+- `/\bAB\b|aktiebolag/i`;
+- `/app\s*store|google\s*play/i`;
+- `/\b\d{3}\s?\d{2}\s+[A-ZÅÄÖ][a-zåäö]+/` för en postadress;
+- `/stjärn|betyg|recension|omdöme/i`;
+- ett förbud mot `<select` på de publika sidorna.
+
+Arkitekten skriver mönstren i `ARKITEKTUR.md` först. Raderna ovan förs in i
+mutationslistan för (FOT6), och var och en ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-19 — test: (FOT8) söker efter `sidfot` och `footer` med fel skiftläge, så två regler som döljer sidfoten passerar
+**Vad gick fel:** Återfall av posten 2026-10-14 ("kaskadspärrens led 3 och (H9)
+går förbi med en annan stavning av samma sak"). (FOT8) i `tests/sidfot.test.js`
+kräver att `sidfot` inte står utanför det ordagranna blocket
+(`rest.includes('sidfot')`) och att ingen selektor matchar `/\bfooter\b/`. Båda
+kontrollerna skiljer på versaler och gemener. Två regler sattes in före
+`.policy a {` i `landning.css`, en i taget i en kopia, och körda med samma
+testfiler som ovan gav båda `ℹ fail 0` och `EXIT=0`: `FOOTER { display: none; }`
+och `nav[aria-label="Sidfot"] { display: none; }`. Typselektorer skiljer inte på
+versaler och gemener i HTML, så den första regeln döljer hela sidfoten. Den andra
+döljer de tre länkkolumnerna, eftersom attributvärdet står som `Sidfot` i
+uppmärkningen.
+**Varför:** Spärren skrevs mot det kända namnet i gemener (klassnamnen), och
+mutationslistan för (FOT8) prövar bara stavningar i gemener (`footer { … }`,
+`.sidfot-lista a { … }`). Två fall prövades aldrig: ett ord som står med versal i
+uppmärkningen (`aria-label="Sidfot"`) och en typselektor, som CSS läser utan
+hänsyn till versaler.
+**Regel framåt:** En textspärr mot CSS jämför efter `toLowerCase()` när den letar
+efter ett element- eller attributnamn eller ett ord som står i uppmärkningen. Här
+betyder det `rest.toLowerCase().includes('sidfot')` och `/\bfooter\b/i`.
+Mutationerna `FOOTER { display: none; }` och
+`nav[aria-label="Sidfot"] { display: none; }` förs in i (FOT8):s mutationslista i
+`ARKITEKTUR.md` och ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-19 — test: (FOT14) tar bort HTML-kommentarer utan att se attributvärden, så en länk till en sida som inte finns passerar
+**Vad gick fel:** Återfall av posten 2026-10-14 ("kommentarborttagningen före
+kaskadspärren äter en regel eller ett attribut som står mellan två
+kommentarmarkörer i strängar"). (FOT14) i `tests/sidfot.test.js` kör
+`html.replace(/<!--[\s\S]*?-->/g, '')` innan den letar efter `<a`. Byggaren lade
+till borttagningen själv, och specen nämner den inte. Raden
+`<p title="<!--">x</p><a href="/finns-inte">y</a><p title="-->">z</p>` sattes in
+före `<section class="steg" id="sa-fungerar-det">` i `landning.html` i en kopia,
+och körningen gav `ℹ fail 0` och `EXIT=0`. Webbläsaren läser `<!--` och `-->`
+inuti ett attributvärde som vanliga tecken. Länken visas alltså och leder till en
+sida som ger `404`. Funktionen `idn` i samma fil gör samma borttagning, så ett `id`
+mellan två sådana markörer räknas inte heller.
+**Varför:** Kommentarborttagningen behandlades som ett neutralt förarbete, precis
+som i lärdomen 2026-10-14, och prövades inte med någon mutation. Den postens regel
+("Varje steg som tar bort text innan en spärr läser den räknas som en del av
+spärren och ska ha egna mutationer") lästes inte när den nya spärren byggdes.
+**Regel framåt:** En spärr som läser HTML tar bara bort kommentarer med ett mönster
+som hoppar över attributvärden, till exempel
+`html.replace(/("[^"]*"|'[^']*')|<!--[\s\S]*?-->/g, (m, s) => s ?? '')`, eller
+avvisar sidan när `<!--` står inuti ett attributvärde. Lägger byggaren till ett
+förarbete i en spärr ska det skrivas in i kravpunkten i `ARKITEKTUR.md`, med sin
+mutation, innan testet lämnas vidare. Mutationen ovan ska ge `EXIT=1` med
+(FOT14):s kryssrad.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-19 — process: byggarens egna avgöranden i (FOT7), (FOT14) och tre testnamn står inte i ARKITEKTUR.md, och (FOT7) kan inte falla i den form specen har
+**Vad gick fel:** Återfall av posten 2026-10-10 ("två val på rapportvägen byggdes
+och låstes i test utan att ARKITEKTUR.md avgjort dem"). (FOT7) i `ARKITEKTUR.md`
+del 12 kräver att "`integritet.html` innehåller fortfarande ... `Inga kakor för
+statistik eller reklam används.`". Efter paket 3 står meningen ordagrant i
+sidfoten i `integritet.html` (rad 169). Läst bokstavligt är kravet därför sant
+även om meningen tas bort ur policytexten (rad 87). Byggaren såg det och lät
+testet läsa bara texten före `<footer class="sidfot">`, med blanktecken
+ihopslagna. Byggaren gjorde också tre andra ändringar på egen hand:
+- (FOT14) tar bort HTML-kommentarer;
+- (FOT14) hoppar över `<a>` utan `href`;
+- tre testnamn i `tests/seo.test.js` och `tests/seo-sidor.test.js` byttes från
+  "/ och /integritet" till "de publika sidorna".
+
+Inget av det står i `ARKITEKTUR.md`. En sökning efter `före <footer`, `utan href`
+och `kommentar` i del 12 ger bara meningar om CSS-kommentarer. Avgörandet i (FOT7)
+är rätt, men felet ligger i specen, och specen står kvar fel. Avgörandet i (FOT14)
+införde hålet i posten ovan.
+**Varför:** Byggaren bedömde avgörandena som så små att de kunde fattas utan
+arkitekten, och redovisade dem bara i sin rapport. Arkitekten skrev (FOT7) innan
+sidfotens text var bestämd och läste inte om kravet när rutan Om kakor fick samma
+mening som policyn.
+**Regel framåt:** Ett krav av formen "filen X innehåller fortfarande texten T"
+ska ange vilken del av filen som avses. När alla ordagranna block i delen är
+skrivna söker arkitekten efter T i hela X: ger `grep -c -F "T" X` mer än en träff
+är kravet tvetydigt. För (FOT7) skrivs "texten före `<footer class="sidfot">`" in
+i `ARKITEKTUR.md`. Varje avgörande som byggaren fattar utan stöd i specen lämnas
+tillbaka till arkitekten innan testet räknas som klart, och arkitekten skriver in
+det i kravpunkten eller förkastar det.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-19 — process: PLAN.md del 12 nämner fortfarande "Cookieinställningar", (P18) och (P20), som användaren och specen har ersatt
+**Vad gick fel:** Återfall av posten 2026-10-14 ("rättningen av PLAN.md ändrade
+'Klar när' för paket 3 men inte dess 'Uppgift'"). Användarens beslut 2 i
+`ARKITEKTUR.md` del 12 säger att länken heter `Om kakor`, inte
+`Cookieinställningar`. Ändå ger `grep -n "Cookieinställningar" PLAN.md`
+fortfarande träffar i del 12:s inledning (rad 222, 255 och 293) och i raderna för
+paket 1, 3 och 5 (rad 332, 334 och 336). "Klar när" för paket 3 kräver att
+"(P18) och (P20) passerar", medan specens underlag säger att de två inte finns i
+`tests/`: en sökning efter `\(P18\)\|\(P20\)` gav inga träffar. Paketen byggdes
+efter specen, så felet nådde inte koden. Men den som läser planen för att avgöra
+om ett paket är klart får ett krav som inte går att uppfylla.
+**Varför:** Användarens svar fördes in i `ARKITEKTUR.md` men inte i `PLAN.md`, och
+ingen sökte efter det ersatta ordet i planen. Planens rader skrevs före specens
+underlag och lästes inte om när underlaget visade att två spärrar saknas.
+**Regel framåt:** När användaren byter ett namn eller ett begrepp som står i
+`PLAN.md` körs `grep -n "<det gamla ordet>" PLAN.md` i samma ändring, och varje
+träff i den pågående delen skrivs om, både i "Uppgift" och i "Klar när". Nämner ett
+"Klar när" en spärr med id ska id:t sökas med `grep -rn "<id>" tests` innan
+planen lämnas till nästa agent.
+
+### 2026-11-19 — process: paket 4 i del 12 byggdes innan granskaren hade gett besked om paket 3
+**Vad gick fel:** Återfall av två poster från 2026-09-07 ("paket 5 och 6 byggdes
+i arbetsträdet medan paket 4 låg hos granskaren" och "paket 6 byggdes i
+arbetsträdet under granskningen av paket 5"). Paket 3 (sidfoten på `/` och
+`/integritet`) och paket 4 (de nya sidorna) byggdes i följd, utan något skriftligt
+besked från en granskare emellan. Det strider mot "Stående regel" i `PLAN.md`:
+"granskaren körs efter varje paket, alltså efter paket 1–4". Två av fynden i den
+här granskningen, (FOT6) och (FOT8), byggdes i paket 3, och paket 4 utökade
+(FOT6) och (FOT14) till sex sidor ovanpå dem.
+**Varför:** Byggaren och koordinatorn behandlade paket 3 och 4 som en enhet,
+eftersom båda rör samma sidfot, och sköt upp granskningen till slutgranskningen.
+Ingenting i arbetsgången hindrar ett paket från att starta utan granskarens
+besked.
+**Regel framåt:** Ett paket startar först när granskarens skriftliga besked om
+det föregående paketet finns. Ska två paket granskas tillsammans skrivs det in i
+`PLAN.md` som ett beslut, med skälet, innan det första av dem byggs. Byggaren tar
+en kopia av trädet efter varje paket, som gjordes här (`efter-p2` och
+`efter-p3`), och lämnar den till granskaren innan nästa paket börjar.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-19 — test: rättelsen av (FOT6) läser inte teckenreferenser, så `A&#66;` och `App&#32;Store` passerar
+**Vad gick fel:** Återfall av posten 2026-11-19 ("(FOT6) känner bara igen de
+förbjudna orden i en stavning …"), i rättelsen av samma post. Rättelsen fäller
+granskarens sex tidigare rader, men sju nya rader passerade. Var och en lades in
+efter `<h1>Integritetspolicy</h1>` i `integritet.html`, en i taget i en kopia
+under scratchpad. Körningen med `tests/sidfot.test.js`, `seo`, `seo-sidor`,
+`server`, `sidor`, `hero`, `tema`, `logga` och `public-url` gav `ℹ fail 0` och
+`EXIT=0` för varje rad:
+- `<p>Hem och Ekonomi A&#66;</p>`, som webbläsaren visar som `AB`;
+- `<p>Ladda ner appen i App&#32;Store.</p>`;
+- `<p>Hem och Ekonomi Aktie&shy;bolag</p>`;
+- `<p>&#9733;&#9733;&#9733;&#9733;&#9733; 4,8/5 från våra användare</p>`, alltså
+  fem stjärntecken;
+- `<p>STORGATAN 1, 123 45 STOCKHOLM</p>`, eftersom adressmönstren kräver
+  gemener efter versalen;
+- `<p>Org. nummer 556677 8899</p>`, eftersom `org\.?[\s-]*nr` inte ser ordet
+  `nummer` och `\d{6}-?\d{4}` inte ser ett mellanslag i numret;
+- `<p>Land: <a href="/?land=se">Sverige</a> | <a href="/?land=no">Norge</a></p>`,
+  en landsväljare utan `<select`.
+
+Sidorna själva skriver tecken utanför ASCII som teckenreferenser (`&#169;`,
+`&#183;`, `&#8211;`, del 12 beslut 5), så just den stavningen är projektets egen.
+**Varför:** `synligText` i `tests/helpers/sidor.js` gör bara om `&nbsp;` och
+`&#160;` till text. Varje annan teckenreferens står kvar som `&#…;` och bryter
+ordet mitt itu, och därför kan inget mönster i listan se ordet. Rättelsen prövade
+mönstren med de stavningar granskningen räknade upp, och det steg som gör om
+sidan till text innan mönstren läser den prövades inte. Den regeln står redan i
+posten 2026-10-14 om kommentarborttagningen: varje steg före en spärr är en del
+av spärren.
+**Regel framåt:** `synligText` ska avkoda teckenreferenser innan mönstren körs:
+numeriska (`&#(\d+);` och `&#x([0-9a-f]+);` med `String.fromCodePoint`), de
+namngivna som sidorna använder (`&amp;`, `&nbsp;`) och `&shy;`, som ska bli den
+tomma strängen. Mönstren ska dessutom läsas utan hänsyn till skiftläge (flaggan
+`i` också på adressmönstren), siffermönstret ska tillåta ett mellanslag
+(`/\b\d{6}[\s-]?\d{4}\b/`), ordmönstret ska täcka `org\.?\s*nummer`, och
+stjärntecknen `\u2605` och `\u2606` ska höra till rollen betyg. För landsväljaren
+skriver arkitekten in i `ARKITEKTUR.md` vad rollen omfattar (till exempel varje
+`href` med `land=`, `lang=` eller `country=`, och varje landsnamn utom
+`Sverige`), eller för in den under en rubrik "Det spärren inte fångar [del 12]".
+De sju raderna ovan förs in i (FOT6):s mutationstabell, och var och en ska ge
+`EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-19 — dokumentation: del 12 har inget avsnitt om vad (FOT8) inte fångar, och en attributselektor döljer sidfotens kolumner utan att något test faller
+**Vad gick fel:** Raden `[aria-label^="Sid"] { display: none; }`, insatt före
+`.policy a {` i `landning.css` i en kopia, gav `ℹ fail 0` och `EXIT=0`. Regeln
+döljer `<nav class="sidfot-kolumner" aria-label="Sidfot">` på alla sex sidorna.
+(FOT8) letar efter ordet `sidfot` och typselektorn `footer`, och en textspärr kan
+inte fånga varje selektor som träffar sidfoten (prefix, `:last-child`,
+syskonselektorer). Del 12 skriver ändå inte ut den gränsen: en sökning efter
+`inte fångar` i del 12 ger inga träffar. Kaskadspärren i del 7 och färgspärren i
+del 9 har var sitt sådant avsnitt.
+**Varför:** Rättelsen av (FOT8) gjordes mot de två stavningar granskningen
+räknade upp. Frågan om vilka selektorer spärren i princip inte kan se ställdes
+inte, så gränsen står inte i dokumentet. Nästa granskare kan därför inte avgöra
+om en sådan regel är ett fel eller en godtagen gräns.
+**Regel framåt:** Varje textspärr i en kravlista ska ha en rubrik "Det spärren
+inte fångar [del N]", som räknar upp de stavningar spärren medvetet släpper
+igenom, med en körd mutation per stavning som visar att den släpps igenom. För
+(FOT8) står där minst attributselektorer på `aria-label` och strukturella
+selektorer (`body > :last-child`). Antingen godtar användaren gränsen, eller så
+skärps spärren till att förbjuda varje selektor i `landning.css` som innehåller
+`aria-label` eller `:last-child` utanför det ordagranna blocket.
+
+### 2026-11-20 — dokumentation: /villkor ändrades 2026-11-20 men säger fortfarande "Senast uppdaterad: 19 november 2026."
+**Vad gick fel:** Paket 7 i del 12 ändrade två meningar i `<main>` på
+`src/web/villkor.html`. Upphovspersonens namn togs bort, och `Det finns ingen
+support med svarstider. …` blev `Frågor tas emot på info@hemochekonomi.se, och vi
+svarar inom en arbetsdag.`, som är ett nytt löfte till användaren. Raden
+`<p>Senast uppdaterad: 19 november 2026.</p>` står ändå kvar oförändrad, både i
+filen och i specens block i `ARKITEKTUR.md` del 12 (rad 19553). En användare som
+läste villkoren 19 november får alltså veta att inget har ändrats sedan dess.
+Tabellen "Påståenden i sidfoten och på de nya sidorna" (rad 19635) klassar raden
+som "inget påstående om appen", så ingen kontrollerade den när texten under den
+ändrades.
+**Varför:** Tillägget 2026-11-20 skrev om de meningar användarens beslut nämnde
+och lämnade resten av blocket orört. Datumraden är ett påstående om själva
+dokumentet, inte om appen, och därför har den ingen rad i "lovar inget" som
+skulle ha tvingat fram en omläsning. Samma grundorsak som posterna om meningar
+som blir falska när det de beskriver ändras (2026-09-04 `Kvar i paket N`,
+2026-10-13 "del 7 beskriver fortfarande den tillfälliga bilden").
+**Regel framåt:** När ett block med en rad `Senast uppdaterad: <datum>.` ändras
+ska datumet sättas till ändringens datum i samma ändring, både i specens block och
+i filen. I tabellen "lovar inget" klassas raden som "datumet för den senaste
+ändringen av texten under", med belägget `git log -1 --format=%cs -- <filen>` eller
+datumet för beslutet som ändrade texten. Konkret ska `/villkor` få
+`Senast uppdaterad: 20 november 2026.` Arkitekten ändrar det först i
+`ARKITEKTUR.md`, och (FOT13) fäller då en kopia som inte följer med.
+
+### 2026-11-20 — test: (FOT16) läser bara fem filändelser och fem rotfiler, men användarens beslut förbjuder namnet i varje fil i projektet
+**Vad gick fel:** Användarens beslut 1 i tillägget 2026-11-20 i `ARKITEKTUR.md`
+del 12 säger att upphovspersonens namn inte får stå "i `src/`, `tests/`,
+`ARKITEKTUR.md`, `PLAN.md` eller någon annan fil i projektet". (FOT16) i
+`tests/sidor.test.js` läser bara filer under `src/` och `tests/` som slutar på
+`.html`, `.css`, `.js`, `.json` eller `.md`, plus fem namngivna `.md`-filer i
+roten. `package.json`, `package-lock.json`, `render.yaml`, `.env.example` och
+`.gitignore` i roten läses inte, och inte heller en `.svg` under `src/`. Körd i en
+kopia under scratchpad: raden `"author": "<namnet>",` tillagd efter
+`"name": "hemochekonomi",` i `package.json` gav, med `tests/sidfot.test.js`,
+`seo`, `seo-sidor`, `server`, `sidor`, `hero`, `tema` och `logga`, `ℹ fail 0` och
+`EXIT=0`. `author` i `package.json` är just det fält där ett namn brukar stå.
+(Samma namn som en kommentar i en `.svg` under `src/web/bilder/` fälldes, men av
+(L1) och inte av (FOT16).) Ingen fil i projektet innehåller namnet i dag. En
+sökning med mönstret byggt ur kodpunkterna, över varje fil utom `.git/` och
+`node_modules/`, gav inga träffar. Det är spärren som är smalare än beslutet, och
+gränsen står inte under "Det spärren inte fångar, tillägg".
+**Varför:** Kravet skrevs som en uppräkning av filändelser och rotfiler i stället
+för rollen "varje fil i projektet som är text". Uppräkningen täckte de filer
+projektets tidigare spärrar läser, och de konfigurationsfiler i roten som ingen
+tidigare spärr har rört blev aldrig med.
+**Regel framåt:** En spärr som ska gälla "varje fil i projektet" väljer filerna
+med en rekursiv sökning från roten, utesluter `.git/`, `node_modules/` och
+`.scratch/` med namn, och läser varje fil som avkodas som UTF-8 utan
+ersättningstecken, i stället för att räkna upp ändelser. Väljer arkitekten ändå en
+lista ska varje fil i roten som listan inte täcker stå under "Det spärren inte
+fångar", och `git ls-files` ska köras mot listan. Mutationen ovan
+(`"author"` i `package.json`) förs in i (FOT16):s mutationslista och ska ge
+`EXIT=1`.
+
+### 2026-11-20 — dokumentation: (FOT20) säger att en kopia som `om.html` "fälls också av (FOT4) och (FOT15)", men testfallet (FOT4) passerar
+**Vad gick fel:** Den sista mutationen under (FOT20) i tillägget 2026-11-20 i
+`ARKITEKTUR.md` del 12 är "skapa `src/web/om.html` som en kopia av
+`src/web/cookies.html`. Fälls också av (FOT4) och (FOT15)". Körd i en kopia gav
+den `EXIT=1` och `ℹ fail 8` med kryssraderna (FA7), (FOT14), (FOT20), (FOT5),
+(FOT6), (H12), (L2) och `tests\sidor.test.js`. Testfallet
+`(FOT4) INDEXED_PATHS är sökvägarna i PUBLIC_PAGES` föll inte, eftersom det inte
+läser katalogen. (FOT15) är ingen testpunkt utan en mutationspunkt, så den har
+ingen kryssrad. Byggaren redovisade avvikelsen, men specen står kvar. Kravet "ska
+ge `EXIT=1` med punktens egen kryssrad" pekar därmed ut en kryssrad som aldrig
+visas.
+**Varför:** Meningen syftade på hjälpfunktionen `readPublicPages`, som (FOT4)
+definierar, men skrevs som om (FOT4) vore ett testfall. Den skrevs utan att
+mutationen kördes. Samma grundorsak som posterna om utfall som skrevs ur
+resonemang (2026-08-18 om testkommandot, 2026-09-10 "det är punkt (13) som är dess
+test").
+**Regel framåt:** Ett "fälls också av (X)" i en mutationslista får bara namnge en
+punkt vars eget testfall har en kryssrad i den körda mutationen. Avser meningen en
+hjälpfunktion ska hjälpfunktionen namnges, och de testfall som faller räknas upp.
+Konkret ska meningen under (FOT20) bli "Fälls också av (FOT5), (FA7) och (L2),
+genom `readPublicPages`".
+
+### 2026-11-20 — test: (FOT16) hoppar bara över `node_modules` när den är en riktig katalog, och en länkad `node_modules` fäller hela testet med EISDIR
+**Vad gick fel:** (FOT16) i `tests/sidor.test.js` kontrollerar `HOPPA_OVER` bara
+inuti `if (post.isDirectory())`. En katalogkoppling (junction) eller symbolisk
+länk har `isDirectory()` lika med `false`, så den går vidare till
+`fs.readFile`, som avvisar med `EISDIR`, och testet faller på
+`assert.fail(\`${relativ} gick inte att läsa: …\`)`. Körning i en kopia av trädet
+under scratchpad, där `node_modules` var en katalogkoppling till projektets egen,
+utan någon mutation: `AssertionError [ERR_ASSERTION]: node_modules gick inte att
+läsa: EISDIR`, `ℹ fail 1` och `EXIT=1`. `ARKITEKTUR.md` del 12 (rad 20384–20397)
+säger att "Katalogerna `.git` och `node_modules` hoppas över, oavsett djup", och
+nämner inte länkar. Projektets egen `node_modules` är en riktig katalog, så
+`npm test` i arbetsträdet ger `fail 0`. Men varje checkout med en länkad katalog,
+var som helst i trädet, gör sviten röd utan att något namn står någonstans.
+Granskarens tidigare mutationskopior byggdes just så, och deras utfall var därför
+ogiltiga tills `node_modules` flyttades upp en katalog.
+**Varför:** Urvalet skrevs om från en lista med ändelser till en rekursiv
+genomgång, men bara för de två posttyper som finns i dagens träd: vanlig fil och
+vanlig katalog. Länkar är en tredje typ, och `readdir` med `withFileTypes` ger dem
+som varken fil eller katalog. Spärren mot olästa filer (`assert.fail`) gjorde att
+den saknade grenen blev ett fel i stället för en överhoppning.
+**Regel framåt:** En rekursiv genomgång av projektet ska hantera varje posttyp
+som `fs.Dirent` kan ge. Namnkontrollen mot `HOPPA_OVER` görs före typkontrollen,
+och en post där `isSymbolicLink()` är sann, eller där `fs.stat` säger katalog,
+hoppas över och räknas, i stället för att läsas som fil. Testfallet är
+obligatoriskt: en kopia med `node_modules` som katalogkoppling ska ge `fail 0`
+för (FOT16). Arkitekten skriver in i `ARKITEKTUR.md` att länkar inte följs.
+
+### 2026-11-20 — dokumentation: rättelsen under (FOT20) säger att (FOT4) inte har något eget testfall, men det har den
+**Vad gick fel:** Återfall av posten 2026-11-20 ("(FOT20) säger att en kopia som
+`om.html` 'fälls också av (FOT4) och (FOT15)', men testfallet (FOT4) passerar"),
+i rättelsen av den. Den rättade meningen i `ARKITEKTUR.md` del 12 (rad 20511–20515)
+lyder "(FOT4) och (FOT15) har inga egna testfall, så de kan inte fälla något".
+`tests/sidfot.test.js` rad 360 har ändå
+`test('(FOT4) INDEXED_PATHS är sökvägarna i PUBLIC_PAGES', …)`. Det som stämmer
+är att testfallet inte läser katalogen och därför inte fäller en kopia som
+`om.html`. Kryssraderna i meningen, (FOT20), (FOT5), (FA7), (L2) och (FOT14),
+stämmer med granskarens körning.
+**Varför:** Rättelsen skrevs om skälet till att (FOT4) inte faller, och skälet
+härleddes ur specens punktlista i stället för ur testfilen. Ingen sökning efter
+`'(FOT4)` i `tests/` gjordes innan meningen skrevs.
+**Regel framåt:** Ett påstående om att en punkt har eller saknar testfall ska
+föregås av `grep -n "test('(<punkt>)" tests/*.js` och stå tillsammans med utfallet.
+Här ska meningen bli "Testfallet (FOT4) läser inte katalogen och fäller därför
+inte kopian; (FOT15) har inget eget testfall".

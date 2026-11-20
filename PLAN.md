@@ -204,3 +204,245 @@ inte bara som paket 7.
   `hemochekonomi-gratis-konto.patch`). En `git diff HEAD` kommer att visa dem.
   Granskaren jämför därför `sha256sum`, och ingen agent kör `git checkout --` mot
   dem.
+
+---
+
+# Del 12: ny footer
+
+Mål: de publika sidorna (`/`, `/integritet` och de nya sidorna) får en gemensam,
+ny sidfot i appens mörka färger, och sidorna Cookies, Användarvillkor,
+Tillgänglighet, Kontakt och Vanliga frågor byggs. Om projektet byggdes i paket 4
+och tas bort i paket 7 (användarens beslut 2026-11-20). `/app` får ingen ny sidfot.
+
+**Användarens beslut (2026-11-19), bindande:** mörk gradient i marinblått ur
+`tema.css`-tokens och ingen bild. Vit logga (`hem-ekonomi-logga-vit.svg`) i stor
+storlek. Ingressen "Koll på hemmets fasta utgifter och prenumerationer – på ett
+ställe." En vit, rundad knapp "Skapa konto gratis" som pekar på
+`/app?registrera`. Inga sociala ikoner. Tre länkkolumner (HEM OCH EKONOMI, HJÄLP,
+JURIDISKT) med de länkar uppdraget räknar upp, utan "Räknare". En tunn
+halvgenomskinlig linje. Länken "Om kakor" öppnar en ruta som säger att
+bara en nödvändig inloggningskaka används. Rubriken "Om tjänsten" följs av de två
+finstilta styckena ordagrant, och sist kommer raden med upphovsrätt och årtal,
+där årtalet hämtas automatiskt. Sidfoten får **inte** innehålla
+organisationsnummer, "AB", adress, text om tillstånd, Finansinspektionen eller
+tillsyn, appbutiksknappar, landsväljare, betyg, recensioner eller medialoggor.
+Inget annat på sidorna ändras.
+
+**Användarens beslut (2026-11-20), bindande** (se `ARKITEKTUR.md` del 12,
+"Tillägg 2026-11-20"):
+
+- Upphovspersonens namn tas bort överallt i projektet. Sidfotens sista rad blir
+  "© <år> Hem och Ekonomi · Alla rättigheter förbehållna."
+- Den nya sidan `/kontakt` lovar svar inom en arbetsdag, och sidfotens länk
+  Kontakt går dit.
+- Den nya sidan `/vanliga-fragor` visar startsidans frågor och svar, och sidfotens
+  länk Vanliga frågor går dit.
+- Användarvillkoren lovar därför svar inom en arbetsdag i stället för "ingen
+  support".
+- Sidan Om projektet tas bort helt: filen, routen, sitemap-raden och länken i
+  sidfoten. Kolumnen Hem och Ekonomi får länkarna Funktioner och Priser. `/om` ger
+  `404`, och ingen publik sida länkar dit.
+
+**Nuläge, kontrollerat av projektledaren 2026-11-19 (arkitekten kör om
+kontrollerna):**
+
+- Två publika HTML-filer finns: `src/web/landning.html` och
+  `src/web/integritet.html`. Båda laddar exakt `/tema.css` och `/landning.css`,
+  och båda har ett SEO-block mellan `<!-- seo:start -->` och `<!-- seo:end -->`.
+  Sidfötterna i dem är olika: `landning.html` har loggan, en
+  `<nav class="sidfot-lankar">` och raden `&#169; 2026 Hem och Ekonomi. Gratis
+  att använda.`, och `integritet.html` har bara en rad med en länk till
+  startsidan. Årtalet står hårdkodat i båda.
+- `landning.html` har ankarna `#funktioner`, `#sa-fungerar-det`, `#priser` och
+  `#faq`. Sidfotens länkar på andra sidor än `/` måste alltså skrivas `/#…`.
+- `src/server/seo.js`: `INDEXED_PATHS = ['/', '/integritet']`, och samma lista
+  styr `sitemap.xml`. `renderPage` kastar `RangeError` om platshållaren
+  `{{BASE_URL}}` står utanför SEO-blocket, och när basadressen är `null` tas hela
+  blocket bort. Ett årtal i sidfoten ligger utanför blocket och kan därför inte
+  läggas in med dagens platshållarregel.
+- `src/server/server.js` `STATIC_ROUTES` har sidorna `/`, `/app` och
+  `/integritet`. Varje sökväg i `INDEXED_PATHS` går genom `renderPage`.
+- Avsnittet Kakor i `integritet.html` säger att bara en nödvändig kaka används
+  och "Inga kakor för statistik eller reklam används". Sidan säger också "Du kan
+  ta bort kontot och allt innehåll under Mitt konto."
+- Avsnittet `#priser` i `landning.html` visar bara "Gratis att använda" och
+  `0 kr`. Där står inga exempelpriser (se öppen fråga 1).
+- `landning.html` har ett `<script type="application/ld+json">` men inget
+  körbart skript. Rutan Om kakor måste därför öppnas utan
+  JavaScript.
+
+## Lärdomar som gäller här
+
+- **2026-10-12 och 2026-09-07 (sidan lovar det appen inte gör):** varje mening i
+  sidfoten och på de fyra nya sidorna ska ha en rad i tabellen "lovar inget", med
+  den kodrad eller körning som visar att den stämmer. Det gäller till exempel
+  "fasta utgifter och prenumerationer", "räkningar", "bara en nödvändig
+  inloggningskaka", vad villkoren lovar och vad tillgänglighetssidan påstår.
+  Tillgänglighetssidan får bara nämna det som har prövats, till exempel
+  kontrasttabellen i `tests/tema.test.js` och att sidan fungerar utan
+  JavaScript. Den får inte påstå att sidan "uppfyller WCAG".
+- **2026-08-23 (två facit i samma fil) och 2026-09-02 (en andra handskriven
+  kopia):** sidfoten kommer att finnas i sex HTML-filer. Arkitekten avgör om den
+  skrivs en gång och sätts in av servern, eller skrivs för hand i varje fil med
+  ett test som kräver att alla kopior är byte för byte lika. Handskrivna kopior
+  utan ett sådant test är ett fel.
+- **2026-11-18 (renderPage-spärrens delvillkor) och CLAUDE.md (klockan läses på
+  ett ställe):** årtalet får bara komma från `todayIso()` i `src/core/dates.js`,
+  och funktionen som sätter in det tar emot året som parameter. Varje ny
+  platshållare eller ny regel i `renderPage` ska ha ett indata per led där bara
+  det ledet är brutet, både före och efter blocket och med och utan basadress.
+- **2026-10-14 och 2026-10-13 (kaskadspärren, (FA7)(d), grönt och `url()` med en
+  stavning):** sidfotens stil hamnar i `landning.css`, som omfattas av
+  kaskadspärren i `tests/hero.test.js`, spärren mot hexkoder och grönt i
+  `tests/tema.test.js` och den låsta listan över stilmallar i (FA7). Specen ska
+  säga för varje spärr om den nya CSS:en redan är tillåten eller om spärren
+  utvidgas, och i så fall med mutationer i minst tre stavningar. Gradienten får
+  bara använda `var(--…)`, och inga hexkoder får stå utanför `tema.css`.
+- **2026-10-14 (FA4) (en fast fillista släpper igenom en ny fil):** de nya
+  HTML-filerna ska omfattas av spärrarna genom samma rekursiva urval som andra
+  spärrar använder, inte genom att läggas till i en lista med filnamn.
+- **2026-10-14 (logga: det dolda namnet kan tas bort utan att något test
+  faller):** (L2) kräver att `<span class="markesnamn">Hem och Ekonomi</span>`
+  står två gånger i `landning.html`, varav en gång i sidfoten. Den nya sidfoten
+  ska behålla elementet, och (L2) ska utökas till de nya sidorna.
+- **2026-10-11 (#report-error tappade klass och role utan att något test föll):**
+  varje nytt element i sidfoten och i rutan Om kakor ska
+  asserteras med hela sin öppnande tagg, med klass, id och attribut som påverkar
+  tillgänglighet (`popover`, `aria-*`, `role`).
+- **2026-10-14 (kontrast och färger i mörkt läge):** varje nytt par av text och
+  bakgrund i sidfoten, i både ljust och mörkt läge, ska ha en rad i
+  `CONTRAST_ROWS` med minst 4,5:1. Den vita knappens text mot vitt ingår.
+- **2026-09-11, 2026-09-14 och 2026-10-10 (osynliga tecken):** ingressen
+  innehåller ett tankstreck (U+2013), och raden med © innehåller `·` och `©`. I
+  HTML-texten är de typografi. I ett test eller en spec som jämför strängen
+  skrivs de som escape (`–`, `·`, `©`). Den breda sökningen efter
+  tecken utanför ASCII körs på varje ändrad fil.
+- **2026-11-17 och 2026-11-18 (antal och radnummer i specen åldras):** specen
+  skriver inga antal i löptext ("sex sidor", "fyra länkar") när uppräkningen står
+  intill. Radnummer anges som sökbara ankare, inte som tal.
+- **2026-09-23 (README åldrades):** `README.md` ingår i sökningen när en
+  användarvänd sträng byts, till exempel den gamla raden `Gratis att använda.` i
+  sidfoten.
+- **2026-10-10 (val som byggaren låste i test utan att specen avgjort dem):**
+  hittar en byggare ett fall som specen inte avgör lämnas paketet tillbaka till
+  arkitekten innan något test skrivs.
+- **2026-11-18 (npm test utan tidsgräns):** varje körning har en yttre
+  tidsgräns (`timeout 900 npm test`). Tre gröna körningar i rad redovisas med
+  `ℹ fail` och `EXIT=` inklistrade.
+- **2026-09-07 (paket startade under granskningen):** ett paket startar först
+  när granskaren har gett ett skriftligt besked om det föregående. Granskaren
+  mäter `sha256sum` över `src` och `tests` före och efter.
+
+## Arbetspaket
+
+Ordningen är bindande. **Paket 2, 3 och 4 får inte påbörjas förrän paket 1 har
+skrivit deras del i `ARKITEKTUR.md`**, eftersom de ändrar kontrakt som redan är
+bindande: `renderPage` och SEO-spärren (paket 2), `landning.css` under
+kaskadspärren, (L2), (FA7) och `CONTRAST_ROWS` (paket 3), och `INDEXED_PATHS`,
+`sitemap.xml`, `STATIC_ROUTES` och SEO-testerna (paket 4). Mellan paket 1 och 2
+ska användaren besvara de öppna frågorna nedan och läsa texterna till de nya
+sidorna.
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 1 | **Spec för del 12 i `ARKITEKTUR.md`.** Fatta och skriv besluten i "Beslut för arkitekten (del 12)" nedan. Skriv sidfotens uppmärkning ordagrant, med länkar, rutan Om kakor och platshållaren för årtalet. Skriv ordagrann text för `/om`, `/cookies`, `/villkor` och `/tillganglighet` (eller de adresser arkitekten väljer), inklusive `<title>`, `meta description` och SEO-block. Lägg till en rad i tabellen "lovar inget" för varje mening i sidfoten och på de nya sidorna, med belägg. Lägg till rader i indexeringstabellen och i `CONTRAST_ROWS`. Skriv kravlistan för testerna i paket 2–4, med numrerade punkter och mutationer. | arkitekt | `ARKITEKTUR.md` har avsnittet "Del 12: ny footer" där varje beslut nedan har ett skäl. För varje befintlig spärr står om den ändras och hur: (SEO7), `renderPage`, kaskadspärren led 1–3, (FA2)–(FA8), (L2) och sitemap-testerna. Varje mutation i kravlistan ger exakt en träff med `grep -c -F` i den fil den gäller. Inget i sidfoten eller på de nya sidorna tillhör listan över det som inte får finnas. Varje påstående om en körning har kommandot och utdatan inklistrade. Den breda sökningen efter tecken utanför ASCII över det nya avsnittet är inklistrad. |
+| 2 | **Årtalet i sidfoten.** Bygg mekanismen för att sätta in årtalet när sidan serveras, enligt spec 1. Året kommer från `todayIso()`, och funktionen som sätter in det tar emot året som parameter. Inget annat på sidorna ändras än. | byggare | Ett test med ett injicerat datum (till exempel `2031-01-01`) kräver året `2031` i svaret, och ett test kräver att platshållaren aldrig når webbläsaren oersatt, både med basadress och utan. Varje led i den nya eller ändrade spärren har ett indata där bara det ledet är brutet. `grep -rn "new Date\|Date.now" src` visar ingen ny klockläsning utanför `todayIso()`. Varje mutation i paketets kravlista ger `EXIT=1` med kryssraden inklistrad. `timeout 900 npm test` ger `fail 0` och `EXIT=0` tre gånger i rad. |
+| 3 | **Den nya sidfoten på `/` och `/integritet`.** Byt sidfoten mot specens uppmärkning och lägg till stilen i `landning.css` enligt specen: gradient i tokens, tre kolumner, avdelaren, rutan Om kakor utan JavaScript, och responsivitet för surfplatta och mobil. Ändra inget annat i sidorna. | byggare | Testerna enligt kravlistan kräver sidfoten ordagrant i båda filerna, och om specen valt handskrivna kopior kräver ett test att de är identiska. Testerna kräver också länkarna och deras mål, rutans uppmärkning, att rutan nämner exakt den kaka som `cookieHeader` i `src/server/auth.js` sätter, och att inget i listan över förbjudet innehåll finns. Kontrasttabellen täcker varje nytt par i ljust och mörkt läge. Kaskadspärren, (FA2)–(FA8) och (L2) passerar, och varje assertion som ändrats har ändrats i `ARKITEKTUR.md` först. En jämförelse med filerna före paketet visar att inget i `landning.html` och `integritet.html` har ändrats utanför sidfoten och det spec 1 uttryckligen pekar ut. Mutationer och tre gröna `npm test`. |
+| 4 | **De nya sidorna.** Skapa HTML-filerna för Om projektet, Cookies, Användarvillkor och Tillgänglighet med specens text och sidfot. Lägg till dem i `STATIC_ROUTES` och i `INDEXED_PATHS`, och därmed i `sitemap.xml`, med SEO-block enligt specen. | byggare | En riktig server svarar `200` med rätt `Content-Type` på varje ny sökväg, med canonical i varje `APP_URL`-läge. `sitemap.xml` innehåller exakt sökvägarna i specens lista. Varje sidas text är identisk med specen, och sidfoten är densamma som i paket 3. Ett test, inte en genomläsning, visar att varje länk i sidfoten pekar på en sökväg som svarar `200` eller på ett ankare som finns i `landning.html`. (FA7), led 3 och (L2) prövar också de nya filerna, eftersom de väljs med samma rekursiva sökning och inte med en fast lista. Mutationer och tre gröna `npm test`. |
+| 5 | **Slutgranskning av del 12.** Hela kedjan: sidfoten på varje publik sida och inte på `/app`, årtalet, varje länk, rutan Om kakor, de nya sidornas text mot appen och mot `integritet.html`, kontrasten och åldrade meningar. | granskare | Beskedet är skrivet, med `sha256sum` före och efter. En lokal server är startad, och `curl -i` mot varje publik sida, `/app`, `/sitemap.xml` och varje länkmål i sidfoten är inklistrad. Sökningen efter förbjudet innehåll (`organisationsnummer`, `AB`, `Finansinspektionen`, `tillsyn`, `App Store`, `Google Play`) över `src/web` är inklistrad. Sökningen efter åldrade markörer i del 12 är körd och inklistrad. Nya fel står i `LARDOMAR.md`. Har ingen agent kunnat se responsiviteten i en webbläsare står det uttryckligen i beskedet. |
+| 6 | **README.** Uppdatera avsnitten om landningssidan, sidorna som servern svarar på och sitemap, med de nya sidorna och sidfoten. | dokumentator | `grep -rn "Gratis att använda\.\|/integritet\|sitemap" README.md` är körd före och efter, och för varje träff står om den har rättats eller varför den står kvar. Varje påstående om vad servern svarar är avgränsat till det som kördes, och körningen är inklistrad. |
+| 7 | **Användarens beslut 2026-11-20.** Bygg "Tillägg 2026-11-20" i `ARKITEKTUR.md` del 12. Det gäller sex saker: upphovspersonens namn tas bort ur varje fil, sidan Om projektet tas bort, sidorna `/kontakt` och `/vanliga-fragor` tillkommer, sidfotens nya länkar, den omskrivna meningen i `/villkor`, och testerna (FOT16) till (FOT20). Paket 7 byggs och granskas före slutgranskningen (paket 5) och README (paket 6). | byggare | En sökning efter upphovspersonens namn, utan hänsyn till skiftläge, över projektet ger noll träffar. Sökningen redovisas utan att namnet skrivs ut. `/om` ger `404`, och ingen publik sida länkar dit. `/kontakt` och `/vanliga-fragor` svarar `200` med canonical i varje `APP_URL`-läge och står i `sitemap.xml`. Varje mutation i paketets kravlista ger `EXIT=1` med kryssraden inklistrad. `timeout 900 npm test` ger `fail 0` och `EXIT=0` tre gånger i rad. Granskarens skriftliga besked finns innan paket 5 startar. |
+
+**Stående regel:** granskaren körs efter varje paket, alltså efter paket 1–4 och
+inte bara som paket 5.
+
+## Beslut för arkitekten (del 12)
+
+1. **En sidfot eller sex kopior.** Arkitekten avgör om servern sätter in en
+   gemensam sidfot, till exempel med en ny platshållare som `renderPage` eller en
+   funktion bredvid den ersätter, eller om sidfoten skrivs för hand i varje
+   HTML-fil med ett test som kräver identiska kopior. Beslutet ska ange hur
+   `/#…`-ankarna hanteras på `/` och på de andra sidorna, och hur
+   `Content-Length` räknas.
+2. **Årtalet.** Arkitekten avgör var året sätts in. Förslaget är att servern läser
+   `todayIso()` en gång per svar och skickar året som parameter till den funktion
+   som renderar sidan. Arkitekten avgör om platshållaren får stå utanför
+   SEO-blocket, och hur `renderPage`-spärren i så fall ändras. Den ska fortfarande
+   garantera att ingen platshållare når webbläsaren oersatt, även när
+   basadressen är `null`.
+3. **Rutan Om kakor.** Arkitekten väljer hur rutan öppnas och
+   stängs utan JavaScript, till exempel med `popover` och `popovertarget` eller
+   med `<details>`. Arkitekten bestämmer också hur rutan beter sig i webbläsare
+   utan stöd, och om länken då ska peka på `/cookies` som reserv. Texten anger
+   kakans namn och syfte, och båda ska stämma med `cookieHeader` i
+   `src/server/auth.js` och med avsnittet Kakor i `integritet.html`.
+4. **Adresser och SEO för de nya sidorna.** Arkitekten fastställer adresserna
+   (förslag `/om`, `/cookies`, `/villkor` och `/tillganglighet`), om sidorna
+   indexeras och om de får Open Graph som `/integritet` eller bara canonical.
+   Arkitekten kontrollerar också att ingen ny adress krockar med `/core/`,
+   `/bilder/` eller `/api/`.
+5. **Texten på de nya sidorna.** Arkitekten skriver texten ordagrant, kort och
+   ärligt. Om projektet beskriver ett portfolioprojekt. Cookies upprepar
+   integritetspolicyns avsnitt Kakor utan att säga emot det. Användarvillkor
+   lovar ingen tillgänglighet och inget skadestånd (svar inom en arbetsdag sedan
+   användarens beslut 2026-11-20), och säger att
+   tjänsten är gratis och kan upphöra. Tillgänglighet säger vad som är prövat och
+   vad som inte är det, och hur man rapporterar brister
+   (`info@hemochekonomi.se`). Varje mening får en rad i tabellen "lovar inget".
+6. **Sidfotens stil och spärrarna.** Arkitekten anger vilka tokens gradienten
+   och texten använder, och om nya tokens behövs i `tema.css`. Nya tokens ska ha
+   kontrastrader i båda lägena. Arkitekten avgör om sidfoten ser likadan ut i
+   ljust och mörkt läge. För kaskadspärren anger arkitekten om sidfotens nya
+   regler ligger utanför `HERO_SELECTORS`. För (FA7) anger arkitekten om de nya
+   HTML-filerna omfattas av den låsta listan `['/tema.css', '/landning.css']`.
+7. **Brytpunkter.** Arkitekten anger brytpunkterna för surfplatta och mobil
+   utifrån de brytpunkter `landning.css` redan använder, och vad testerna kan och
+   inte kan pröva av layouten.
+8. **Det gamla innehållet i sidfoten.** Länktexterna `Pris` och `FAQ` och raden
+   `Gratis att använda.` försvinner. Arkitekten söker upp varje test och
+   specavsnitt som citerar dem och skriver om det, eller anger varför det står
+   kvar.
+
+## Öppna frågor till användaren (besvaras efter paket 1, före paket 2)
+
+1. **"Priserna på sidan är exempel i ett portfolioprojekt."** Startsidan visar i
+   dag bara priset 0 kr och "Gratis att använda", alltså inga exempelpriser. Ska
+   meningen stå kvar ordagrant, skrivas om (till exempel "Hem och Ekonomi är
+   gratis. Ingen betalning dras.") eller strykas? Projektets regel är att sidan
+   inte får påstå något som inte stämmer.
+2. **Texterna på de nya sidorna.** Användarvillkor, tillgänglighetstext och
+   Om projektet skrivs av arkitekten utan att en jurist har läst dem. Användaren
+   ska läsa och godkänna dem innan de byggs.
+3. **Länkens namn.** Besvarad 2026-11-19: länken heter "Om kakor"
+   (`ARKITEKTUR.md` del 12, användarens beslut 2).
+4. **"prenumerationer" i ingressen.** Appen har återkommande poster och
+   räkningar, men ingen särskild funktion för prenumerationer. Arkitekten
+   prövar ordet mot appen i paket 1. Om belägget saknas avgör användaren om
+   ordet står kvar.
+
+## Risker
+
+- **Sidfoten lovar mer än appen gör.** "Fasta utgifter och prenumerationer" och
+  "Priserna på sidan är exempel" är användarens ordagranna texter, men appen är
+  en månadsbudget och visar bara priset 0 kr. Det märks i paket 1 när raderna i
+  tabellen "lovar inget" ska skrivas. Om belägg saknas går frågan till användaren
+  (öppna frågor 1 och 4) i stället för att texten skrivs om i tysthet.
+- **Sex kopior av sidfoten glider isär.** Det märks bara om spec 1 väljer en
+  mekanism med ett test som jämför kopiorna, och om mutationen "ändra en länk i
+  en fil" fälls.
+- **Årtalet bryter mot klockregeln eller mot `renderPage`-spärren.** En
+  platshållare utanför SEO-blocket kastar `RangeError` i dag. Det märks direkt i
+  paket 2. Spärren får inte försvagas utan att det står i `ARKITEKTUR.md` först.
+- **Befintliga spärrar faller eller slinker förbi.** Kaskadspärren, (FA7) och
+  (L2) läser `landning.html` och `landning.css`. Nya filer som väljs ut
+  med en fast lista kan hamna utanför spärrarna (2026-10-14, (FA4)). Det märks i
+  paket 3 och 4 med mutationen "lägg till en ny fil med förbjudet innehåll".
+- **Responsiviteten går inte att se.** Testerna kan läsa CSS-regler men inte
+  rendera dem. Om ingen agent kan öppna en webbläsare ska användaren titta på
+  sidfoten på mobil, surfplatta och dator efter paket 3. Granskaren skriver det
+  uttryckligen i beskedet.
+- **`popover` saknas i äldre webbläsare.** Då öppnas inte rutan. Det märks inte i
+  testerna, och därför ska spec 1 bestämma en reserv.
+- **Juridisk text skrivs av en agent.** Användarvillkor och tillgänglighetstext
+  har inte granskats av en jurist. Ingen test kan upptäcka den risken, och därför
+  läser användaren texterna efter paket 1 (öppen fråga 2).

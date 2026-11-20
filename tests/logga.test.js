@@ -4,6 +4,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { readPublicPages } from './helpers/sidor.js';
+
 const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
 const IMAGE_DIR = fileURLToPath(new URL('../src/web/bilder/', import.meta.url));
 const LANDNING_HTML_PATH = fileURLToPath(new URL('../src/web/landning.html', import.meta.url));
@@ -135,28 +137,48 @@ function isIcon(attributes) {
   return typeof attributes.rel === 'string' && attributes.rel.toLowerCase().split(/\s+/).includes('icon');
 }
 
+function occurrences(text, part) {
+  return text.split(part).length - 1;
+}
+
+// ARKITEKTUR.md del 12, (FOT10): (L2) gäller varje publik sida ur
+// readPublicPages, och det dolda namnet ska stå kvar.
 test('(L2) sidorna pekar ut rätt logga, med bildens egen storlek, och faviconen är ikonen', async () => {
-  const landning = await fs.readFile(LANDNING_HTML_PATH, 'utf8');
   const index = await fs.readFile(INDEX_HTML_PATH, 'utf8');
 
-  assert.deepEqual(readTags(landning, /<img\b[^>]*>/gi), [
-    {
-      class: 'markessymbol',
-      src: '/bilder/hem-ekonomi-logga.svg',
-      alt: '',
-      width: '428',
-      height: '104',
-      decoding: 'async'
-    },
-    {
-      class: 'markessymbol',
-      src: '/bilder/hem-ekonomi-logga-vit.svg',
-      alt: '',
-      width: '428',
-      height: '104',
-      decoding: 'async'
-    }
-  ]);
+  for (const { file, html } of await readPublicPages()) {
+    assert.deepEqual(readTags(html, /<img\b[^>]*>/gi), [
+      {
+        class: 'markessymbol',
+        src: '/bilder/hem-ekonomi-logga.svg',
+        alt: '',
+        width: '428',
+        height: '104',
+        decoding: 'async'
+      },
+      {
+        class: 'sidfot-logga',
+        src: '/bilder/hem-ekonomi-logga-vit.svg',
+        alt: '',
+        width: '428',
+        height: '104',
+        decoding: 'async'
+      }
+    ], `${file}: bilderna`);
+    assert.deepEqual(readTags(html, /<link\b[^>]*>/gi).filter(isIcon), [
+      { rel: 'icon', href: '/bilder/hem-ekonomi-ikon.svg', type: 'image/svg+xml' }
+    ], `${file}: ikonlänken`);
+    assert.equal(
+      occurrences(stripHtmlComments(html), '<span class="markesnamn">Hem och Ekonomi</span>'),
+      2,
+      `${file}: <span class="markesnamn">Hem och Ekonomi</span> står inte exakt två gånger`
+    );
+  }
+  assert.equal(
+    occurrences(stripHtmlComments(index), '<span class="sidomeny-namn">Hem och Ekonomi</span>'),
+    1,
+    'index.html: <span class="sidomeny-namn">Hem och Ekonomi</span> står inte exakt en gång'
+  );
 
   assert.deepEqual(readTags(index, /<img\b[^>]*>/gi), [
     {
@@ -169,9 +191,6 @@ test('(L2) sidorna pekar ut rätt logga, med bildens egen storlek, och faviconen
     }
   ]);
 
-  assert.deepEqual(readTags(landning, /<link\b[^>]*>/gi).filter(isIcon), [
-    { rel: 'icon', href: '/bilder/hem-ekonomi-ikon.svg', type: 'image/svg+xml' }
-  ]);
   assert.deepEqual(readTags(index, /<link\b[^>]*>/gi).filter(isIcon), [
     { rel: 'icon', href: '/bilder/hem-ekonomi-ikon.svg', type: 'image/svg+xml' }
   ]);

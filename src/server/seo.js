@@ -2,9 +2,10 @@
 // Basadressen kommer alltid från publicBaseUrl i public-url.js och skickas in som
 // argument.
 export const BASE_URL_PLACEHOLDER = '{{BASE_URL}}';
+export const YEAR_PLACEHOLDER = '{{YEAR}}';
 export const SEO_BLOCK_START = '<!-- seo:start -->';
 export const SEO_BLOCK_END = '<!-- seo:end -->';
-export const INDEXED_PATHS = Object.freeze(['/', '/integritet']);
+export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']);
 export const NOINDEX_PATHS = Object.freeze(['/app']);
 export const ROBOTS_RULES = Object.freeze(['User-agent: *', 'Disallow: /api', 'Disallow: /healthz']);
 
@@ -16,12 +17,16 @@ export function robotsTxt(baseUrl) {
 }
 
 const RENDER_PAGE_MESSAGE = 'renderPage kräver exakt ett SEO-block och platshållaren bara inuti det.';
+const RENDER_YEAR_MESSAGE = 'renderPage kräver platshållaren för året exakt en gång, efter SEO-blocket, och ett år med fyra siffror.';
+const YEAR_PATTERN = /^[0-9]{4}$/;
 
 function occurrences(text, part) {
   return text.split(part).length - 1;
 }
 
-export function renderPage(html, baseUrl) {
+// Året kommer som parameter (ARKITEKTUR.md del 12, beslut 2); klockan läses
+// aldrig här.
+export function renderPage(html, baseUrl, year) {
   const start = html.indexOf(SEO_BLOCK_START);
   const end = html.indexOf(SEO_BLOCK_END);
   if (
@@ -32,10 +37,19 @@ export function renderPage(html, baseUrl) {
   ) {
     throw new RangeError(RENDER_PAGE_MESSAGE);
   }
-  if (baseUrl === null) {
-    return html.slice(0, start) + html.slice(end + SEO_BLOCK_END.length);
+  if (occurrences(html, YEAR_PLACEHOLDER) !== 1 || html.indexOf(YEAR_PLACEHOLDER) < end + SEO_BLOCK_END.length) {
+    throw new RangeError(RENDER_YEAR_MESSAGE);
   }
-  return html.split(BASE_URL_PLACEHOLDER).join(baseUrl);
+  if (!YEAR_PATTERN.test(year)) {
+    throw new RangeError(RENDER_YEAR_MESSAGE);
+  }
+  let page;
+  if (baseUrl === null) {
+    page = html.slice(0, start) + html.slice(end + SEO_BLOCK_END.length);
+  } else {
+    page = html.split(BASE_URL_PLACEHOLDER).join(baseUrl);
+  }
+  return page.split(YEAR_PLACEHOLDER).join(year);
 }
 
 export function sitemapXml(baseUrl) {

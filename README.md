@@ -21,6 +21,7 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - [Installera](#installera)
 - [Starta](#starta)
 - [Testa](#testa)
+- [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten)
 - [Skapa konto och logga in](#skapa-konto-och-logga-in)
 - [Mitt konto](#mitt-konto)
 - [Månadsvyn](#månadsvyn)
@@ -79,9 +80,12 @@ Hem och Ekonomi kör på http://127.0.0.1:3000
 **Öppna adressen själv i webbläsaren.** Appen öppnar inget fönster åt dig.
 
 - `http://127.0.0.1:3000/` är landningssidan med funktioner och vanliga frågor.
-  Knapparna **Logga in**, **Registrera**, **Skapa konto** och **Kom igång**
-  leder till appen.
+  Knapparna **Logga in**, **Registrera**, **Skapa konto**, **Kom igång** och
+  **Skapa konto gratis** i sidfoten leder till appen.
 - `http://127.0.0.1:3000/app` är själva appen.
+
+Sidorna om tjänsten, som integritetspolicyn och villkoren, beskrivs i
+[Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten).
 
 **Låt terminalen vara öppen.** Lokalt skickas inga mejl, så länken för nytt
 lösenord skrivs ut där (se [Glömt lösenord](#glömt-lösenord)). Stäng appen med
@@ -121,6 +125,87 @@ det växer med varje tillägg. Raden `ℹ tests` i din egen körning är det som
 `node --test tests/`. På Node 24 tolkas `tests/` som ett glob-mönster som inte
 matchar något, och kommandot avslutas med `Cannot find module`. Använd
 `npm test`, så blir det rätt.
+
+---
+
+## Sidorna om tjänsten och sidfoten
+
+Utöver landningssidan och appen har servern de här sidorna. Varje sida är en
+fil i `src/web/`:
+
+| Adress | Fil | Innehåll |
+|---|---|---|
+| `/` | `landning.html` | Landningssidan. |
+| `/integritet` | `integritet.html` | Integritetspolicy. |
+| `/villkor` | `villkor.html` | Användarvillkor. Lovar svar på frågor inom en arbetsdag. |
+| `/cookies` | `cookies.html` | Vilken kaka tjänsten använder. |
+| `/tillganglighet` | `tillganglighet.html` | Vad som är prövat för tillgängligheten, och hur du rapporterar en brist. |
+| `/kontakt` | `kontakt.html` | Kontaktadressen `info@hemochekonomi.se`. Lovar svar inom en arbetsdag. |
+| `/vanliga-fragor` | `vanliga-fragor.html` | Samma frågor och svar som avsnittet Vanliga frågor på landningssidan. |
+
+Alla sidor i tabellen står i `/sitemap.xml`, se
+[Sökmotorer och Google](#sökmotorer-och-google).
+
+**`/vanliga-fragor` är en kopia av frågorna på landningssidan.** Ändrar du en
+fråga eller ett svar måste du ändra den på båda sidorna. Testet `(FOT19)` i
+`tests/sidfot.test.js` faller om kopiorna skiljer sig.
+
+**Löftet om svar inom en arbetsdag** står på `/kontakt` och `/villkor`. Det är
+ett löfte om att en människa svarar på mejl, och inget i koden kan hålla det.
+
+### Sidfoten
+
+Varje sida i tabellen ovan har samma sidfot. Appen på `/app` har ingen sidfot.
+Sidfoten innehåller:
+
+- den vita loggan, en kort ingress och knappen **Skapa konto gratis**, som
+  öppnar appen i läget Skapa konto (`/app?registrera`);
+- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Priser),
+  **Hjälp** (Vanliga frågor, Så fungerar det, Kontakt) och **Juridiskt**
+  (Integritetspolicy, Cookies, Användarvillkor, Tillgänglighet). Vanliga frågor
+  går till `/vanliga-fragor` och Kontakt till `/kontakt`. Funktioner, Så
+  fungerar det och Priser går till avsnitten på landningssidan;
+- rubriken **Om tjänsten** med två korta stycken;
+- länken **Om kakor**;
+- sist raden `© <år> Hem och Ekonomi · Alla rättigheter förbehållna.`
+
+Sidfoten är mörk i både ljust och mörkt läge.
+
+**Om kakor** är ett `<details>`-element. Webbläsaren öppnar och stänger rutan
+själv, så den fungerar utan JavaScript. Rutan säger att tjänsten bara använder
+en kaka, `hemochekonomi_session`, som behövs för inloggningen, och länkar till
+`/cookies`.
+
+**Årtalet sätts av servern.** I filerna står platshållaren `{{YEAR}}` i stället
+för ett årtal. Servern byter den mot innevarande år varje gång sidan hämtas.
+Året tas ur serverns datum (`todayIso()` i `src/core/dates.js`), alltså i
+serverns tidszon. Du behöver inte ändra något när året byts.
+
+**Sidfoten står för hand i varje fil.** Ändrar du sidfoten måste du ändra den
+likadant i alla filerna i tabellen. Testet `(FOT5)` i `tests/sidfot.test.js`
+jämför varje kopia med konstanten `SIDFOT` i samma testfil, som är samma text
+som "Sidfoten, ordagrant" i `ARKITEKTUR.md` del 12, och faller om en fil
+skiljer sig. Ändra därför `ARKITEKTUR.md` först, sedan testet och filerna.
+Lägger du till en ny HTML-fil i `src/web/` faller testerna också, tills sidan
+står i listan `PUBLIC_PAGES` i `tests/helpers/sidor.js`.
+
+### Kontrollera sidfoten själv
+
+Testerna läser bara HTML och CSS. De kan inte se hur sidfoten ser ut. Öppna en
+av sidorna i tabellen ovan och kontrollera själv:
+
+- på en **mobil** (smalare än 600 bildpunkter): allt står i en kolumn;
+- på en **surfplatta** (600 till 959 bildpunkter): de tre länkkolumnerna står
+  bredvid varandra, med loggan och knappen ovanför;
+- på en **dator** (960 bildpunkter och bredare): loggan och knappen står till
+  vänster och länkkolumnerna till höger;
+- i **ljust och mörkt läge**, som du ställer in i datorns eller telefonens
+  inställningar: texten ska gå att läsa i båda;
+- att rutan **Om kakor** går att öppna och stänga med **musen** och med
+  **tangentbordet**: tryck Tabb tills Om kakor är markerad och tryck Enter.
+
+I webbläsarens utvecklarverktyg kan du ställa in bredden och det mörka läget
+utan en annan enhet.
 
 ---
 
@@ -571,6 +656,7 @@ canonical-länken på samma sätt ut `https://hemochekonomi.se`.
 |---|---|---|
 | `/`, landningssidan | ja | canonical-länk till `<APP_URL>/`, står i `/sitemap.xml` |
 | `/integritet` | ja | canonical-länk till `<APP_URL>/integritet`, står i `/sitemap.xml` |
+| `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt` och `/vanliga-fragor` | ja | canonical-länk till `<APP_URL>` följt av sidans adress, står i `/sitemap.xml` |
 | `/app`, också `/app?registrera` och `/app?aterstall=…` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
 | `/api` och allt under `/api/` | nej | `Disallow: /api` i `/robots.txt` |
 | `/healthz` | nej | `Disallow: /healthz` i `/robots.txt` |
@@ -579,9 +665,10 @@ canonical-länken på samma sätt ut `https://hemochekonomi.se`.
 inte, och då ser Google aldrig `noindex`.
 
 Landningssidan heter `Gratis budgetapp för hushållet | Hem och Ekonomi` i
-sökresultaten. `/` och `/integritet` har också delningskort (Open Graph och
-`twitter:card`), med `bilder/hero.png` som bild. Landningssidan har dessutom
-strukturerad data (JSON-LD) som beskriver appen och de vanliga frågorna.
+sökresultaten. Alla sidor som indexeras har också delningskort (Open Graph och
+`twitter:card`), med `bilder/hero.png` som bild. Bara landningssidan har
+strukturerad data (JSON-LD), som beskriver appen och de vanliga frågorna.
+`/vanliga-fragor` har samma frågor men ingen JSON-LD.
 
 Med `APP_URL=https://hemochekonomi.se` blir `/robots.txt` enligt koden i
 `src/server/seo.js`:
@@ -594,9 +681,21 @@ Disallow: /healthz
 Sitemap: https://hemochekonomi.se/sitemap.xml
 ```
 
-`/sitemap.xml` räknar upp `https://hemochekonomi.se/` och
-`https://hemochekonomi.se/integritet`. Båda filerna kan sparas i en cache i en
-timme (`Cache-Control: public, max-age=3600`).
+`/sitemap.xml` räknar upp de sidor som indexeras, i den här ordningen
+(listan `INDEXED_PATHS` i `src/server/seo.js`):
+
+```
+https://hemochekonomi.se/
+https://hemochekonomi.se/integritet
+https://hemochekonomi.se/villkor
+https://hemochekonomi.se/cookies
+https://hemochekonomi.se/tillganglighet
+https://hemochekonomi.se/kontakt
+https://hemochekonomi.se/vanliga-fragor
+```
+
+Varje adress står i ett eget `<url><loc>…</loc></url>`. Båda filerna kan sparas
+i en cache i en timme (`Cache-Control: public, max-age=3600`).
 
 Lokalt kan du läsa samma filer på `http://127.0.0.1:3000/robots.txt` och
 `http://127.0.0.1:3000/sitemap.xml`. Där är adresserna den lokala adressen.
@@ -694,7 +793,7 @@ Lokalt: kontrollera att terminalen med `npm start` fortfarande kör.
 ```
 src/core/      Beräkningar och regler. Körs både i Node och i webbläsaren.
 src/server/    HTTP-server, API, inloggning och databas.
-src/web/       Det webbläsaren får: landningssidan, appen och integritetspolicyn.
+src/web/       Det webbläsaren får: landningssidan, appen och sidorna om tjänsten.
 tests/         Testsviten som npm test kör.
 ```
 

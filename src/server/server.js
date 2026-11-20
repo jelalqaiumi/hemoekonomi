@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { todayIso } from '../core/dates.js';
 import { UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
 import { closeDatabase, getDatabase } from './db.js';
 import { getCoreDir, getImageDir, getWebDir } from './paths.js';
@@ -40,6 +41,11 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/': { file: 'landning.html', type: HTML_TYPE },
   '/app': { file: 'index.html', type: HTML_TYPE },
   '/integritet': { file: 'integritet.html', type: HTML_TYPE },
+  '/villkor': { file: 'villkor.html', type: HTML_TYPE },
+  '/cookies': { file: 'cookies.html', type: HTML_TYPE },
+  '/tillganglighet': { file: 'tillganglighet.html', type: HTML_TYPE },
+  '/kontakt': { file: 'kontakt.html', type: HTML_TYPE },
+  '/vanliga-fragor': { file: 'vanliga-fragor.html', type: HTML_TYPE },
   '/landning.css': { file: 'landning.css', type: CSS_TYPE },
   '/tema.css': { file: 'tema.css', type: CSS_TYPE },
   '/style.css': { file: 'style.css', type: CSS_TYPE },
@@ -122,7 +128,7 @@ async function readOrNull(filePath) {
   }
 }
 
-async function serveStatic(req, res, pathname) {
+async function serveStatic(req, res, pathname, today) {
   const target = resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
@@ -133,7 +139,7 @@ async function serveStatic(req, res, pathname) {
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
     const text = content.toString('utf8');
-    body = renderPage(text, publicBaseUrl(req));
+    body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
     headers['X-Robots-Tag'] = 'noindex';
@@ -143,7 +149,7 @@ async function serveStatic(req, res, pathname) {
   res.end(body);
 }
 
-async function handleRequest(req, res) {
+async function handleRequest(req, res, today) {
   let pathname;
   try {
     ({ pathname } = new URL(req.url, 'http://127.0.0.1'));
@@ -177,7 +183,7 @@ async function handleRequest(req, res) {
     return;
   }
 
-  await serveStatic(req, res, pathname);
+  await serveStatic(req, res, pathname, today);
 }
 
 function setSecurityHeaders(res) {
@@ -189,7 +195,13 @@ function setSecurityHeaders(res) {
   }
 }
 
-export function createServer(handler = handleRequest) {
+// Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,
+// beslut 2), så att klockan bara läses i todayIso och ett test kan injicera den.
+export function createRequestHandler(today = todayIso) {
+  return (req, res) => handleRequest(req, res, today);
+}
+
+export function createServer(handler = createRequestHandler()) {
   return http.createServer((req, res) => {
     setSecurityHeaders(res);
     try {

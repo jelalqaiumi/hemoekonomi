@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createServer } from '../src/server/server.js';
+import { PUBLIC_PAGES } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
 // ARKITEKTUR.md del 11, (SEO12).
@@ -15,6 +16,25 @@ const HERO_PATH = fileURLToPath(new URL('../src/web/bilder/hero.png', import.met
 const ALT_MAX_LENGTH = 420;
 
 const ALT = 'En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar.';
+
+// ARKITEKTUR.md del 12, (FOT12): de nya sidorna har samma taggar som
+// /integritet, med <title> och meta description ur tabellen under "De nya
+// sidorna, ordagrant" som og:title och og:description.
+const NEW_PAGES = [
+  ['/villkor', 'Användarvillkor | Hem och Ekonomi', 'Villkoren för att använda Hem och Ekonomi, en gratis budgetapp.'],
+  ['/cookies', 'Cookies | Hem och Ekonomi', 'Hem och Ekonomi använder bara en kaka, och den behövs för inloggningen.'],
+  [
+    '/tillganglighet',
+    'Tillgänglighet | Hem och Ekonomi',
+    'Vad som är prövat för tillgängligheten på Hem och Ekonomi, och hur du rapporterar en brist.'
+  ],
+  ['/kontakt', 'Kontakt | Hem och Ekonomi', 'Kontakta Hem och Ekonomi på info@hemochekonomi.se. Vi svarar inom en arbetsdag.'],
+  [
+    '/vanliga-fragor',
+    'Vanliga frågor | Hem och Ekonomi',
+    'Svar på vanliga frågor om Hem och Ekonomi: vad det kostar, var uppgifterna sparas och hur du kommer igång.'
+  ]
+];
 
 // Taggarna i "Taggarna, ordagrant" för varje sida, med {{BASE_URL}} kvar. På /
 // står null för og:title och og:description: de jämförs bara med sidans
@@ -47,7 +67,21 @@ const EXPECTED = Object.freeze({
     ['og:image:height', '1080'],
     ['og:image:alt', ALT],
     ['twitter:card', 'summary_large_image']
-  ]
+  ],
+  ...Object.fromEntries(NEW_PAGES.map(([sokvag, title, description]) => [sokvag, [
+    ['og:type', 'website'],
+    ['og:site_name', 'Hem och Ekonomi'],
+    ['og:locale', 'sv_SE'],
+    ['og:title', title],
+    ['og:description', description],
+    ['og:url', `{{BASE_URL}}${sokvag}`],
+    ['og:image', '{{BASE_URL}}/bilder/hero.png'],
+    ['og:image:type', 'image/png'],
+    ['og:image:width', '1920'],
+    ['og:image:height', '1080'],
+    ['og:image:alt', ALT],
+    ['twitter:card', 'summary_large_image']
+  ]]))
 });
 
 function setEnv(values) {
@@ -173,7 +207,7 @@ async function heroSize() {
 
 async function provaTaggar(port, host, base, lage) {
   const size = await heroSize();
-  for (const sokvag of ['/', '/integritet']) {
+  for (const [, sokvag] of PUBLIC_PAGES) {
     const etikett = `läge ${lage} ${sokvag}`;
     const res = await request(port, sokvag, host);
     assert.equal(res.status, 200, etikett);
@@ -214,19 +248,19 @@ async function provaTaggar(port, host, base, lage) {
   assert.equal(bild.headers['content-type'], 'image/png', `läge ${lage} /bilder/hero.png`);
 }
 
-test('(SEO12) og- och twitter-taggarna på / och /integritet i läge A, med ett främmande Host', async (t) => {
+test('(SEO12) og- och twitter-taggarna på de publika sidorna i läge A, med ett främmande Host', async (t) => {
   const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: A_BASE });
   await provaTaggar(port, 'ond.example', A_BASE, 'A');
 });
 
-test('(SEO12) og- och twitter-taggarna på / och /integritet i läge B', async (t) => {
+test('(SEO12) og- och twitter-taggarna på de publika sidorna i läge B', async (t) => {
   const port = await useSeoServer(t, { NODE_ENV: undefined, APP_URL: undefined });
   await provaTaggar(port, `127.0.0.1:${port}`, `http://127.0.0.1:${port}`, 'B');
 });
 
-test('(SEO12) i läge C har / och /integritet inga og- eller twitter-taggar', async (t) => {
+test('(SEO12) i läge C har de publika sidorna inga og- eller twitter-taggar', async (t) => {
   const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: undefined });
-  for (const sokvag of ['/', '/integritet']) {
+  for (const [, sokvag] of PUBLIC_PAGES) {
     const res = await request(port, sokvag, 'ond.example');
     assert.equal(res.status, 200, `läge C ${sokvag}`);
     assert.deepEqual(socialTags(res.body), [], `läge C ${sokvag}`);
@@ -296,7 +330,8 @@ test('(SEO13) bara landning.html har JSON-LD på disk, och det går att tolka', 
   const landning = ldScripts(await fs.readFile(WEB('landning.html'), 'utf8'));
   assert.equal(landning.length, 1, 'landning.html har inte exakt ett JSON-LD');
   parseLd(landning[0], 'landning.html');
-  for (const fil of ['integritet.html', 'index.html']) {
+  // ARKITEKTUR.md del 12, (FOT12): ingen publik sida utom landning.html har JSON-LD.
+  for (const fil of [...PUBLIC_PAGES.map(([file]) => file).filter((file) => file !== 'landning.html'), 'index.html']) {
     assert.deepEqual(ldScripts(await fs.readFile(WEB(fil), 'utf8')), [], `${fil} har JSON-LD`);
   }
 });
@@ -315,8 +350,10 @@ async function provaJsonLd(port, host, base, lage) {
   assert.deepEqual(app, withBase(EXPECTED_WEB_APPLICATION, base), `${etikett}: WebApplication`);
   assert.equal(description, metaDescription(res.body), `${etikett}: description skiljer sig från meta description`);
   assert.equal(app.url, canonicalHref(res.body), `${etikett}: url skiljer sig från canonical`);
-  const integritet = await request(port, '/integritet', host);
-  assert.deepEqual(ldScripts(integritet.body), [], `läge ${lage} /integritet har JSON-LD`);
+  for (const [, sokvag] of PUBLIC_PAGES.filter(([file]) => file !== 'landning.html')) {
+    const sida = await request(port, sokvag, host);
+    assert.deepEqual(ldScripts(sida.body), [], `läge ${lage} ${sokvag} har JSON-LD`);
+  }
 }
 
 test('(SEO13) JSON-LD i svaret i läge A, med ett främmande Host', async (t) => {
@@ -417,8 +454,7 @@ test('(SEO16) landningssidans titel, beskrivning, ingress, h1 och punkten i pris
 
 const INVISIBLE = ['\u00a0', '\u2013', '\u2212', '\u200b', '\ufeff'];
 const INVISIBLE_FILES = [
-  ['landning.html', new URL('../src/web/landning.html', import.meta.url)],
-  ['integritet.html', new URL('../src/web/integritet.html', import.meta.url)],
+  ...PUBLIC_PAGES.map(([file]) => [file, new URL(`../src/web/${file}`, import.meta.url)]),
   ['seo.js', new URL('../src/server/seo.js', import.meta.url)],
   ['public-url.js', new URL('../src/server/public-url.js', import.meta.url)]
 ];

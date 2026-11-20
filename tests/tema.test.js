@@ -14,6 +14,7 @@ import {
   resolveToken,
   stripCssComments
 } from './helpers/tema.js';
+import { APP_PAGE, readPublicPages } from './helpers/sidor.js';
 
 const TEMA_PATH = fileURLToPath(new URL('../src/web/tema.css', import.meta.url));
 const WEB_DIR = fileURLToPath(new URL('../src/web/', import.meta.url));
@@ -102,7 +103,19 @@ const CONTRAST_ROWS = [
   ['FK68', 'mörkt', '--text-pa-mork', '--morkt-block', 4.5, '12,39'],
   ['FK69', 'mörkt', '--text-svag-pa-mork', '--morkt-block', 4.5, '9,98'],
   ['FK70', 'mörkt', '--guld', '--morkt-block', 3, '6,08'],
-  ['FK71', 'mörkt', '--guld-ljus', '--morkt-block', 4.5, '11,34']
+  ['FK71', 'mörkt', '--guld-ljus', '--morkt-block', 4.5, '11,34'],
+  ['FK72', 'ljust', '--text-pa-mork', '--sidfot-yta-topp', 4.5, '9,29'],
+  ['FK73', 'ljust', '--text-pa-mork', '--sidfot-yta-botten', 4.5, '12,39'],
+  ['FK74', 'ljust', '--sidfot-knapp-text', '--sidfot-knapp-yta', 4.5, '13,51'],
+  ['FK75', 'ljust', '--sidfot-knapp-text', '--sidfot-knapp-yta-hover', 4.5, '9,98'],
+  ['FK76', 'ljust', '--sidfot-knapp-yta', '--sidfot-yta-topp', 3, '10,13'],
+  ['FK77', 'ljust', '--sidfot-knapp-yta', '--sidfot-yta-botten', 3, '13,51'],
+  ['FK78', 'mörkt', '--text-pa-mork', '--sidfot-yta-topp', 4.5, '9,29'],
+  ['FK79', 'mörkt', '--text-pa-mork', '--sidfot-yta-botten', 4.5, '12,39'],
+  ['FK80', 'mörkt', '--sidfot-knapp-text', '--sidfot-knapp-yta', 4.5, '13,51'],
+  ['FK81', 'mörkt', '--sidfot-knapp-text', '--sidfot-knapp-yta-hover', 4.5, '9,98'],
+  ['FK82', 'mörkt', '--sidfot-knapp-yta', '--sidfot-yta-topp', 3, '10,13'],
+  ['FK83', 'mörkt', '--sidfot-knapp-yta', '--sidfot-yta-botten', 3, '13,51']
 ];
 
 const CONTRAST_UNTESTED = ['2,22'];
@@ -206,6 +219,7 @@ const GREEN_NAME_PATTERN =
 const COLOR_PROPERTY_PATTERN =
   /^(color|background|fill|stroke|border|border-(top|right|bottom|left)|outline|box-shadow|text-shadow|column-rule|text-decoration)$|-color$/;
 const MEASURE_PATTERN = /^-?\d+(\.\d+)?(px|rem|em|%)?$/;
+const GRADIENT_PATTERN = /^linear-gradient\(\d+deg, var\(--[a-z0-9-]+\), var\(--[a-z0-9-]+\)\)$/;
 const COLOR_KEYWORDS = [
   'solid',
   'dashed',
@@ -238,6 +252,11 @@ test('(FA4) ingen stilmall i src/web utom tema.css har en egen färg', async () 
         }
         const property = declaration[1].toLowerCase();
         if (property.startsWith('--') || !COLOR_PROPERTY_PATTERN.test(property)) {
+          continue;
+        }
+        // ARKITEKTUR.md del 12, (FOT10): exakt en form av gradient, mellan två var(), godtas.
+        const value = declaration[2].toLowerCase().trim().replace(/\s+/g, ' ');
+        if (property === 'background' && GRADIENT_PATTERN.test(value)) {
           continue;
         }
         for (const word of declaration[2].toLowerCase().trim().split(/[\s,]+/)) {
@@ -297,14 +316,16 @@ test('(FA6) ingen fil i src nämner grönt', async () => {
   }
 });
 
-const PAGES = [
-  ['landning.html', ['/tema.css', '/landning.css']],
-  ['index.html', ['/tema.css', '/style.css']]
-];
+// ARKITEKTUR.md del 12, (FOT10): de publika sidorna väljs med readPublicPages,
+// som kräver att varje HTML-fil i src/web står i listan.
+async function pages() {
+  const publika = (await readPublicPages()).map(({ file, html }) => [file, html, ['/tema.css', '/landning.css']]);
+  const app = await fs.readFile(path.join(WEB_DIR, APP_PAGE), 'utf8');
+  return [...publika, [APP_PAGE, app, ['/tema.css', '/style.css']]];
+}
 
-test('(FA7) landning.html och index.html har ingen egen färg och laddar bara sina stilmallar', async () => {
-  for (const [name, stylesheets] of PAGES) {
-    const html = await fs.readFile(path.join(WEB_DIR, name), 'utf8');
+test('(FA7) varje sida i src/web har ingen egen färg och laddar bara sina stilmallar', async () => {
+  for (const [name, html, stylesheets] of await pages()) {
     const style = /<style\b/i.exec(html);
     assert.equal(style, null, `${name} har ett <style>-element`);
     const attribute = /\s(fill|stroke|color|bgcolor|stop-color|flood-color|lighting-color|style)\s*=/i.exec(html);

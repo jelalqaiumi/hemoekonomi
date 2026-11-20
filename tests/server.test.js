@@ -22,6 +22,7 @@ import {
   resolvePort,
   start
 } from '../src/server/server.js';
+import { PUBLIC_PAGES } from './helpers/sidor.js';
 
 const HOST = '127.0.0.1';
 
@@ -166,16 +167,29 @@ async function assertStaticNotFound(port, rawPath) {
 }
 
 // En sida som går genom renderPage: det väntade svaret är filen med
-// {{BASE_URL}} utbytt mot den basadress servern ska ha räknat ut.
+// {{BASE_URL}} utbytt mot den basadress servern ska ha räknat ut, och med
+// {{YEAR}} utbytt mot fyra siffror. (FOT3) i ARKITEKTUR.md del 12: testet läser
+// ingen klocka, så året jämförs bara mot sin form; värdet prövas av (FOT2).
 async function assertPageServed(port, rawPath, filePath) {
-  const expected = (await fs.readFile(filePath, 'utf8')).split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`);
+  const delar = (await fs.readFile(filePath, 'utf8'))
+    .split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`)
+    .split('{{YEAR}}');
+  assert.equal(delar.length, 2, `${filePath} har inte {{YEAR}} exakt en gång`);
+  const [forsta, andra] = delar;
   const res = await rawRequest(port, rawPath);
   const body = res.body.toString('utf8');
   assert.equal(res.status, 200, rawPath);
   assert.equal(res.headers['content-type'], HTML_TYPE, rawPath);
-  assert.equal(res.headers['content-length'], String(Buffer.byteLength(expected)), rawPath);
+  assert.equal(
+    res.headers['content-length'],
+    String(Buffer.byteLength(forsta) + Buffer.byteLength('0000') + Buffer.byteLength(andra)),
+    rawPath
+  );
   assert.equal(body.includes('{{'), false, `${rawPath} innehåller {{`);
-  assert.equal(body, expected, `${rawPath} levererade inte ${filePath} med basadressen insatt`);
+  assert.equal(body.startsWith(forsta), true, `${rawPath} levererade inte ${filePath} med basadressen insatt (före året)`);
+  assert.equal(body.endsWith(andra), true, `${rawPath} levererade inte ${filePath} med basadressen insatt (efter året)`);
+  const ar = body.slice(forsta.length, body.length - andra.length);
+  assert.match(ar, /^[0-9]{4}$/, `${rawPath}: året är ${JSON.stringify(ar)}`);
 }
 
 async function assertFileServed(port, rawPath, filePath, type) {
@@ -190,13 +204,15 @@ async function assertFileServed(port, rawPath, filePath, type) {
 
 test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen anger', async (t) => {
   const { port } = await useServer(t);
-  await assertPageServed(port, '/', path.join(getWebDir(), 'landning.html'));
   await assertFileServed(port, '/app', path.join(getWebDir(), 'index.html'), HTML_TYPE);
   await assertFileServed(port, '/landning.css', path.join(getWebDir(), 'landning.css'), CSS_TYPE);
   await assertFileServed(port, '/tema.css', path.join(getWebDir(), 'tema.css'), CSS_TYPE);
   await assertFileServed(port, '/style.css', path.join(getWebDir(), 'style.css'), CSS_TYPE);
   await assertFileServed(port, '/app.js', path.join(getWebDir(), 'app.js'), JS_TYPE);
-  await assertPageServed(port, '/integritet', path.join(getWebDir(), 'integritet.html'));
+  // ARKITEKTUR.md del 12, (FOT11): varje publik sida.
+  for (const [file, sokvag] of PUBLIC_PAGES) {
+    await assertPageServed(port, sokvag, path.join(getWebDir(), file));
+  }
   await assertFileServed(port, '/core/entry.js', path.join(getCoreDir(), 'entry.js'), JS_TYPE);
 });
 

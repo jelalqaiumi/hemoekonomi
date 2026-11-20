@@ -404,29 +404,68 @@
 
     <footer class="sidfot">
       <div class="block sidfot-inre">
-        <div class="sidfot-marke">
-          <img
-            class="markessymbol"
-            src="/bilder/hem-ekonomi-logga-vit.svg"
-            alt=""
-            width="428"
-            height="104"
-            decoding="async"
-          />
-          <span class="markesnamn">Hem och Ekonomi</span>
+        <div class="sidfot-topp">
+          <div class="sidfot-profil">
+            <a class="sidfot-marke" href="/">
+              <img
+                class="sidfot-logga"
+                src="/bilder/hem-ekonomi-logga-vit.svg"
+                alt=""
+                width="428"
+                height="104"
+                decoding="async"
+              />
+              <span class="markesnamn">Hem och Ekonomi</span>
+            </a>
+            <p class="sidfot-ingress">Koll på hemmets fasta utgifter och prenumerationer &#8211; på ett ställe.</p>
+            <a class="knapp sidfot-knapp" href="/app?registrera">Skapa konto gratis</a>
+          </div>
+
+          <nav class="sidfot-kolumner" aria-label="Sidfot">
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Hem och Ekonomi</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/#funktioner">Funktioner</a></li>
+                <li><a href="/#priser">Priser</a></li>
+              </ul>
+            </div>
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Hjälp</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/vanliga-fragor">Vanliga frågor</a></li>
+                <li><a href="/#sa-fungerar-det">Så fungerar det</a></li>
+                <li><a href="/kontakt">Kontakt</a></li>
+              </ul>
+            </div>
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Juridiskt</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/integritet">Integritetspolicy</a></li>
+                <li><a href="/cookies">Cookies</a></li>
+                <li><a href="/villkor">Användarvillkor</a></li>
+                <li><a href="/tillganglighet">Tillgänglighet</a></li>
+              </ul>
+            </div>
+          </nav>
         </div>
 
-        <nav class="sidfot-lankar" aria-label="Sidfot">
-          <a href="#funktioner">Funktioner</a>
-          <a href="#priser">Pris</a>
-          <a href="#faq">FAQ</a>
-          <a href="/integritet">Integritetspolicy</a>
-          <a href="mailto:info@hemochekonomi.se">Kontakt</a>
-        </nav>
+        <hr class="sidfot-linje" />
 
-        <p class="sidfot-rad">
-          &#169; 2026 Hem och Ekonomi. Gratis att använda.
-        </p>
+        <div class="sidfot-om">
+          <h2 class="sidfot-om-rubrik">Om tjänsten</h2>
+          <p class="sidfot-fin">Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.</p>
+          <p class="sidfot-fin">Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.</p>
+        </div>
+
+        <details class="sidfot-kakor">
+          <summary>Om kakor</summary>
+          <div class="sidfot-kakor-ruta">
+            <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den är nödvändig för inloggningen och används inte till något annat. Inga kakor för statistik eller reklam används.</p>
+            <p><a href="/cookies">Mer om kakor</a></p>
+          </div>
+        </details>
+
+        <p class="sidfot-rad">&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.</p>
       </div>
     </footer>
 

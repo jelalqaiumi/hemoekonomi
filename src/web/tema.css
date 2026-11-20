@@ -54,6 +54,13 @@
 
   --morkt-block: var(--bla-marin);
 
+  --sidfot-yta-topp: var(--bla-primar);
+  --sidfot-yta-botten: var(--morkt-block);
+  --sidfot-linje: #ffffff40;
+  --sidfot-knapp-yta: #ffffff;
+  --sidfot-knapp-yta-hover: var(--gra-bla-ljus);
+  --sidfot-knapp-text: var(--bla-marin);
+
   --logga-platta: #f7f5ef;
 
   --skugga-kort: 0 1px 2px #0218400f, 0 8px 24px #02184014;
