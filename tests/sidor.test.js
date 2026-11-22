@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -150,6 +151,44 @@ function traffarNamnet(text) {
   return UPPHOVSNAMN.some((monster) => monster.test(text));
 }
 
+// Går igenom varje fil under rot, rekursivt, utan att följa länkar. Första träff
+// avgör: namnet i HOPPA_OVER, sedan länk (också en katalogkoppling i Windows),
+// sedan katalog, sedan fil. relativ skrivs med / som avgränsare.
+async function gaIgenomProjekt(rot) {
+  const lasta = [];
+  const binara = [];
+  const lankar = [];
+  const ga = async (katalog) => {
+    for (const post of await fs.readdir(path.join(rot, katalog), { withFileTypes: true })) {
+      const relativ = katalog === '' ? post.name : `${katalog}/${post.name}`;
+      if (HOPPA_OVER.includes(post.name)) {
+        continue;
+      }
+      if (post.isSymbolicLink()) {
+        lankar.push(relativ);
+        continue;
+      }
+      if (post.isDirectory()) {
+        await ga(relativ);
+        continue;
+      }
+      let innehall;
+      try {
+        innehall = await fs.readFile(path.join(rot, relativ));
+      } catch (error) {
+        assert.fail(`${relativ} gick inte att läsa: ${error.code ?? error.message}`);
+      }
+      if (innehall.subarray(0, BINAR_GRANS).includes(0)) {
+        binara.push(relativ);
+        continue;
+      }
+      lasta.push({ relativ, text: innehall.toString('utf8') });
+    }
+  };
+  await ga('');
+  return { lasta, binara, lankar };
+}
+
 test('(FOT16) upphovspersonens namn står ingenstans', async () => {
   for (const { file, html } of await readPublicPages()) {
     assert.equal(traffarNamnet(avkodaTecken(html)), false, `${file}: namnet står i filen efter avkodning`);
@@ -158,34 +197,53 @@ test('(FOT16) upphovspersonens namn står ingenstans', async () => {
 
   // Varje fil i projektet, rekursivt från projektroten; bara .git och
   // node_modules hoppas över. Filerna väljs inte efter namn eller ändelse.
-  const lasta = [];
-  const binara = [];
-  const ga = async (katalog) => {
-    for (const post of await fs.readdir(path.join(ROT, katalog), { withFileTypes: true })) {
-      const relativ = katalog === '' ? post.name : `${katalog}/${post.name}`;
-      if (post.isDirectory()) {
-        if (!HOPPA_OVER.includes(post.name)) {
-          await ga(relativ);
-        }
-        continue;
-      }
-      let innehall;
-      try {
-        innehall = await fs.readFile(path.join(ROT, relativ));
-      } catch (error) {
-        assert.fail(`${relativ} gick inte att läsa: ${error.code ?? error.message}`);
-      }
-      if (innehall.subarray(0, BINAR_GRANS).includes(0)) {
-        binara.push(relativ);
-        continue;
-      }
-      lasta.push(relativ);
-      assert.equal(traffarNamnet(innehall.toString('utf8')), false, `${relativ}: namnet står i filen`);
-    }
-  };
-  await ga('');
+  const { lasta, binara } = await gaIgenomProjekt(ROT);
+  for (const { relativ, text } of lasta) {
+    assert.equal(traffarNamnet(text), false, `${relativ}: namnet står i filen`);
+  }
+  const lastaNamn = lasta.map((fil) => fil.relativ);
   for (const fil of ['package.json', '.env.example', 'ARKITEKTUR.md', 'src/web/landning.html']) {
-    assert.equal(lasta.includes(fil), true, `${fil} fanns inte bland de lästa textfilerna`);
+    assert.equal(lastaNamn.includes(fil), true, `${fil} fanns inte bland de lästa textfilerna`);
   }
   assert.equal(binara.includes('src/web/bilder/hero.png'), true, 'src/web/bilder/hero.png fanns inte bland de överhoppade binärfilerna');
+});
+
+test('(FOT16) genomgången följer inga länkar', async (t) => {
+  const katalog = await fs.mkdtemp(path.join(os.tmpdir(), 'fot16-'));
+  t.after(() => fs.rm(katalog, { recursive: true, force: true }));
+  await fs.writeFile(path.join(katalog, 'a.txt'), 'a', 'utf8');
+  await fs.mkdir(path.join(katalog, 'mal'));
+  await fs.writeFile(path.join(katalog, 'mal', 'b.txt'), 'b', 'utf8');
+  await fs.mkdir(path.join(katalog, '.git'));
+  await fs.writeFile(path.join(katalog, '.git', 'config.txt'), 'c', 'utf8');
+  // Riktiga kataloger med namn i HOPPA_OVER på djup större än noll: namnkontrollen
+  // görs på varje djup och inte bara i roten.
+  await fs.mkdir(path.join(katalog, 'mal', 'node_modules'));
+  await fs.writeFile(path.join(katalog, 'mal', 'node_modules', 'x.txt'), 'x', 'utf8');
+  await fs.mkdir(path.join(katalog, 'mal', '.git'));
+  await fs.writeFile(path.join(katalog, 'mal', '.git', 'y.txt'), 'y', 'utf8');
+  await fs.symlink(path.join(katalog, 'mal'), path.join(katalog, 'lank'), 'junction');
+  await fs.symlink(path.join(katalog, 'mal'), path.join(katalog, 'node_modules'), 'junction');
+  // mal/inre pekar på katalogen den ligger i: en genomgång som följde den skulle
+  // aldrig ta slut.
+  await fs.symlink(path.join(katalog, 'mal'), path.join(katalog, 'mal', 'inre'), 'junction');
+
+  const { lasta, binara, lankar } = await gaIgenomProjekt(katalog);
+  const lastaNamn = lasta.map((fil) => fil.relativ);
+  assert.deepEqual(lastaNamn.sort(), ['a.txt', 'mal/b.txt']);
+  assert.deepEqual([...lankar].sort(), ['lank', 'mal/inre']);
+  assert.deepEqual(binara, []);
+  const gitFil = '.git/config.txt';
+  assert.equal(
+    lastaNamn.includes(gitFil) || binara.includes(gitFil) || lankar.includes(gitFil),
+    false,
+    `${gitFil} står i lasta, binara eller lankar, fast .git ska hoppas över`,
+  );
+  for (const djupFil of ['mal/node_modules/x.txt', 'mal/.git/y.txt']) {
+    assert.equal(
+      lastaNamn.includes(djupFil) || binara.includes(djupFil) || lankar.includes(djupFil),
+      false,
+      `${djupFil} står i lasta, binara eller lankar, fast namnen i HOPPA_OVER ska hoppas över på varje djup`,
+    );
+  }
 });

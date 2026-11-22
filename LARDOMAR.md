@@ -5608,3 +5608,70 @@ härleddes ur specens punktlista i stället för ur testfilen. Ingen sökning ef
 föregås av `grep -n "test('(<punkt>)" tests/*.js` och stå tillsammans med utfallet.
 Här ska meningen bli "Testfallet (FOT4) läser inte katalogen och fäller därför
 inte kopian; (FOT15) har inget eget testfall".
+
+### 2026-11-20 — test: länktestet för (FOT16) har bara länkar i rotkatalogen och bara `node_modules`, så två delvillkor i gaIgenomProjekt överlever mutation
+**Vad gick fel:** Återfall av posterna 2026-11-18 ("tre delvillkor i
+renderPage-spärren överlever mutation") och 2026-11-20 ("(FOT16) hoppar bara över
+`node_modules` när den är en riktig katalog"), i rättelsen av den senare.
+Testfallet `(FOT16) genomgången följer inga länkar` i `tests/sidor.test.js`
+skapar sina två katalogkopplingar direkt i den tillfälliga rotkatalogen, och den
+enda länk som namnkontrollen prövas med heter `node_modules`. Två mutationer
+kördes en i taget i en kopia under scratchpad, med `node_modules` som
+katalogkoppling, och båda gav `node --test tests/sidor.test.js` med `ℹ fail 0`
+och `EXIT=0`:
+(1) `if (post.isSymbolicLink()) {` → `if (katalog === '' && post.isSymbolicLink()) {`,
+alltså länkar överhoppade bara i roten. Med en katalogkoppling
+`src/web/lank-djup` i kopian ger samma mutation
+`✖ (FOT16) upphovspersonens namn står ingenstans` med
+`src/web/lank-djup gick inte att läsa: EISDIR`, det vill säga exakt det fel
+rättelsen skulle ta bort, men bara när en sådan länk råkar finnas i det riktiga
+trädet. Originalkoden ger `fail 0` med samma koppling.
+(2) `const HOPPA_OVER = ['.git', 'node_modules'];` → `['node_modules']` ger
+`fail 0` också i en kopia med en nyss skapad `.git` (`git init` och en commit).
+Bara med en kopia av projektets egen `.git` faller (FOT16), och då på innehållet
+i `.git/config`, inte på något som testet prövar med avsikt. Mutationerna
+`if (false) {`, borttagen namnkontroll, namnkontrollen begränsad till kataloger
+och borttagen `lankar.push(relativ)` fälls alla med kryssraden för länktestet.
+Kravlistan i `ARKITEKTUR.md` del 12 föreskriver testet med just de två
+kopplingarna i roten och nämner ingen av de två mutationerna.
+**Varför:** Testet byggdes efter det fall som hade gått fel (en länkad
+`node_modules` i roten) och inte efter de två villkor rättelsen inför:
+"oavsett djup" och "varje namn i `HOPPA_OVER`". En rekursiv funktion prövad bara
+på nivå ett kan inte visa att villkoret gäller i rekursionen, och en lista med
+två namn prövad med det ena kan inte visa att det andra behövs. Det är samma
+form som 2026-11-18 ("utanför" har två sidor men prövades på den ena).
+**Regel framåt:** Ett villkor i en rekursiv genomgång prövas på minst två
+nivåer: länktestet ska också ha en katalogkoppling under en underkatalog (till
+exempel `mal/inre` → `mal`) och kräva den i `lankar` som `mal/inre`. Varje namn i
+`HOPPA_OVER` ska ha en egen post i testkatalogen, både som katalog och som
+katalogkoppling (`.git` som katalog med en textfil i, `node_modules` som
+koppling), och ingen av dem får synas i `lasta` eller `lankar`. Mutationerna (1)
+och (2) ovan förs in i mutationslistan för (FOT16) i `ARKITEKTUR.md` och ska ge
+`EXIT=1` med länktestets kryssrad. Generellt: när en lista eller ett villkor i
+en hjälpfunktion får ett testfall ska varje element i listan och varje nivå i
+rekursionen ha en egen rad i testet.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-11-20 — test: överhoppningen av .git och node_modules prövas bara i roten, så "oavsett djup" kan försvagas utan att något test faller
+**Vad gick fel:** `ARKITEKTUR.md` del 12 säger att `.git` och `node_modules`
+"hoppas över, oavsett djup", och rättelsen av (FOT16) flyttade namnkontrollen
+före typkontrollen i `gaIgenomProjekt`. Testfallet `(FOT16) genomgången följer
+inga länkar` har ändå bara `.git` och `node_modules` direkt i den tillfälliga
+katalogens rot. Mutationen `if (HOPPA_OVER.includes(post.name)) {` →
+`if (katalog === '' && HOPPA_OVER.includes(post.name)) {` i
+`tests/sidor.test.js`, körd i en kopia under scratchpad med
+`node --test tests/sidor.test.js`, gav `ℹ fail 0` och `EXIT=0`. De andra
+mutationerna i samma rättelse fälls: `if (false) {`,
+`if (katalog === '' && post.isSymbolicLink()) {`, `['node_modules']`, `['.git']`
+och `if (post.isDirectory() && HOPPA_OVER.includes(post.name)) {` gav alla
+`EXIT=1` med kryssraden `✖ (FOT16) genomgången följer inga länkar`.
+**Varför:** Rättelsen prövade djupet för länkkontrollen (`mal/inre`) men inte
+för namnkontrollen, fast båda står i samma loop och spec-meningen om djup gäller
+namnkontrollen. Det är samma form som posten 2026-11-18 om `renderPage`
+("'utanför' har två sidor men prövades på den ena").
+**Regel framåt:** Ett krav som gäller "oavsett djup" ska ha ett fall på djup
+större än noll för varje kontroll kravet omfattar. Här ska testfallet också
+skapa en riktig katalog `mal/node_modules` med en fil och en riktig katalog
+`mal/.git` med en fil, och kräva att ingen av filerna står i `lasta`,
+`binara` eller `lankar`. Mutationen ovan förs in i (FOT16):s mutationslista i
+`ARKITEKTUR.md` och ska ge `EXIT=1` med kryssraden för testfallet.

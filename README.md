@@ -146,6 +146,14 @@ fil i `src/web/`:
 Alla sidor i tabellen står i `/sitemap.xml`, se
 [Sökmotorer och Google](#sökmotorer-och-google).
 
+**Sidan Om projektet finns inte längre.** Den togs bort i del 12. `/om` svarar
+`404`, och ingen av sidorna i tabellen länkar dit.
+
+Prövat mot en körande server vid granskningen av del 12 (2026-11-20): varje
+adress i tabellen ovan svarade `200`, `/om` svarade `404`, `/sitemap.xml`
+innehöll exakt adresserna i tabellen, och `/app` hade ingen sidfot och svarade
+med huvudet `X-Robots-Tag: noindex`.
+
 **`/vanliga-fragor` är en kopia av frågorna på landningssidan.** Ändrar du en
 fråga eller ett svar måste du ändra den på båda sidorna. Testet `(FOT19)` i
 `tests/sidfot.test.js` faller om kopiorna skiljer sig.

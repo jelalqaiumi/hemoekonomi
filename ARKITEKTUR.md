@@ -20395,6 +20395,62 @@ ersätter det här testfallet kravet om namnet i testfallet
   `src/web/bilder/hero.png` fanns bland de överhoppade binärfilerna. Så visas att
   urvalet når rotfilerna och att binärregeln slår till. Listan väljer inga filer,
   den bara kontrollerar urvalet.
+- Genomgången följer aldrig länkar (ändrat 2026-11-20 efter slutgranskningen av
+  paket 7). Den står i en egen funktion i `tests/sidor.test.js`,
+  `async function gaIgenomProjekt(rot)`, som returnerar
+  `{ lasta, binara, lankar }`: `lasta` är en lista med `{ relativ, text }` för
+  varje textfil, `binara` och `lankar` är listor med relativa sökvägar, och
+  `relativ` skrivs med `/` som avgränsare. (FOT16) anropar den med projektroten
+  och prövar `UPPHOVSNAMN` mot varje `text`. För varje post från
+  `fs.readdir(..., { withFileTypes: true })` görs kontrollerna i den här
+  ordningen, och första träff avgör:
+  1. namnet står i `HOPPA_OVER` (`.git`, `node_modules`): posten hoppas över,
+     oavsett typ, och hamnar i ingen lista;
+  2. `post.isSymbolicLink()` är sann: sökvägen läggs i `lankar`, och posten
+     varken läses som fil eller gås igenom som katalog. En katalogkoppling
+     (junction) i Windows ger `isSymbolicLink()` lika med `true` i Node;
+  3. `post.isDirectory()` är sann: katalogen gås igenom;
+  4. annars läses posten som fil enligt reglerna ovan.
+
+  Kontrollen i steg 2 skrivs ordagrant `if (post.isSymbolicLink()) {`, och den
+  strängen står exakt en gång i `tests/sidor.test.js`.
+
+**(FOT16) genomgången följer inga länkar.** Ett eget testfall i
+`tests/sidor.test.js`. Det skapar en tillfällig katalog med
+`fs.mkdtemp(path.join(os.tmpdir(), 'fot16-'))` och tar bort den med
+`fs.rm(katalog, { recursive: true, force: true })` i `t.after`. I katalogen
+skapas:
+
+- filen `a.txt`;
+- katalogen `mal` med filen `mal/b.txt`;
+- en riktig katalog `.git`, skapad med `fs.mkdir`, med filen `.git/config.txt`;
+- två riktiga kataloger i `mal`, skapade med `fs.mkdir` (tillägg 2026-11-20
+  efter granskningen av rättelsen): `mal/node_modules` med filen
+  `mal/node_modules/x.txt` och `mal/.git` med filen `mal/.git/y.txt`. De prövar
+  namnkontrollen på djup större än noll;
+- tre katalogkopplingar till `mal`: `lank`, `node_modules` och `mal/inre`, alla
+  med `fs.symlink(path.join(katalog, 'mal'), <länkens sökväg>, 'junction')`.
+  `mal/inre` ligger inuti den katalog den pekar på, så en genomgång som följde
+  den skulle aldrig ta slut. Eftersom `lank` och `mal/inre` pekar på `mal` syns
+  `mal/node_modules` och `mal/.git` också genom dem; det påverkar inte utfallet,
+  eftersom länkar inte följs.
+
+Kraven (ändrat 2026-11-20 efter granskningen av testfallet):
+
+- `gaIgenomProjekt(katalog)` uppfylls och kastar inte;
+- de sorterade `relativ` i `lasta` är `['a.txt', 'mal/b.txt']`;
+- de sorterade `lankar` är `['lank', 'mal/inre']`; `node_modules` står inte där,
+  eftersom namnkontrollen görs före typkontrollen, och `mal/inre` står där,
+  eftersom länkkontrollen görs på varje djup och inte bara i roten;
+- `binara` är `[]`;
+- `.git/config.txt` står varken i `lasta`, `binara` eller `lankar`, eftersom
+  `.git` hoppas över också när den är en riktig katalog. Kravet följer redan av
+  de tre listorna ovan och skrivs ut som en egen assertion med sökvägen i
+  meddelandet;
+- `mal/node_modules/x.txt` och `mal/.git/y.txt` står varken i `lasta`, `binara`
+  eller `lankar`, eftersom namnkontrollen görs på varje djup och inte bara i
+  roten. Kravet följer också av listorna ovan, som är oförändrade, och skrivs ut
+  som en egen assertion per fil med sökvägen i meddelandet.
 
 `avkodaTecken` blir en egen export i `tests/helpers/sidor.js`, och `synligText`
 anropar den efter att ha tagit bort taggarna.
@@ -20417,6 +20473,30 @@ Mutationer, i en kopia av trädet:
   utan att se på ändelsen.
 
 Varje mutation ska ge `EXIT=1` med (FOT16):s kryssrad.
+
+Mutationen som tar bort överhoppningen av länkar, i en kopia av trädet: i
+`tests/sidor.test.js`, `if (post.isSymbolicLink()) {` → `if (false) {`. Ankaret
+ska ge exakt en träff i filen innan mutationen körs. Den ska ge `EXIT=1` med
+kryssraden för testfallet `(FOT16) genomgången följer inga länkar`, eftersom
+kopplingen `lank` då läses som fil och `fs.readFile` avvisar med `EISDIR`.
+
+Ytterligare mutationer, i var sin kopia av trädet, alla i `tests/sidor.test.js`.
+Ankaret, alltså strängen före pilen, ska ge exakt en träff i filen innan
+mutationen körs. Varje mutation ska ge `EXIT=1` med kryssraden för testfallet
+`(FOT16) genomgången följer inga länkar`:
+
+- `if (post.isSymbolicLink()) {` →
+  `if (katalog === '' && post.isSymbolicLink()) {`. `katalog` är parametern till
+  den inre funktionen `ga` i `gaIgenomProjekt`, alltså den relativa katalogen, som
+  är `''` i roten. Länkkontrollen görs då bara i roten, och `mal/inre` läses som
+  fil, så `fs.readFile` avvisar med `EISDIR`;
+- `const HOPPA_OVER = ['.git', 'node_modules'];` →
+  `const HOPPA_OVER = ['node_modules'];`. `.git/config.txt` läses då och hamnar i
+  `lasta`;
+- `if (HOPPA_OVER.includes(post.name)) {` →
+  `if (katalog === '' && HOPPA_OVER.includes(post.name)) {` (tillägg 2026-11-20
+  efter granskningen av rättelsen). Namnkontrollen görs då bara i roten, och
+  `mal/node_modules/x.txt` och `mal/.git/y.txt` läses och hamnar i `lasta`.
 
 **`/villkor`, datumet.** Blocket för `villkor.html` har sedan 2026-11-20
 `Senast uppdaterad: 20 november 2026.`, eftersom texten ändrades den dagen. (FOT13)
@@ -20511,8 +20591,8 @@ förbudet uttryckligt och prövar också att filen och routen är borta. Mutatio
 - skapa `src/web/om.html` som en kopia av `src/web/cookies.html`. Den fälls av
   (FOT20), som kräver att filen inte finns. Den fälls också av (FOT5), (FA7), (L2)
   och (FOT14), eftersom `readPublicPages` avvisar en HTML-fil som inte står i
-  `PUBLIC_PAGES`. (FOT4) och (FOT15) har inga egna testfall, så de kan inte fälla
-  något. Kryssraderna för (FOT20), (FOT5), (FA7), (L2) och (FOT14) klistras in.
+  `PUBLIC_PAGES`. Testfallet (FOT4) läser inte katalogen och fäller därför inte
+  kopian; (FOT15) har inget eget testfall. Kryssraderna för (FOT20), (FOT5), (FA7), (L2) och (FOT14) klistras in.
 
 **Lovar inget, tillägg.**
 
@@ -20553,6 +20633,11 @@ Filer som (FOT16) hoppar över eller inte kan läsa:
   desamma på varje maskin, och det som står i dem på en annan maskin prövas inte.
 - **SVG-loggornas ritning.** Den är text och läses, men ett namn som är ritat som
   en `path` är ingen text.
+- **En symbolisk länk till en fil.** Steg 2 i `gaIgenomProjekt` lägger den i
+  `lankar` utan att läsa den, men testfallet `(FOT16) genomgången följer inga
+  länkar` prövar det inte: `fs.symlink` för en fil avvisas med `EPERM` på den här
+  maskinen, så länken går inte att skapa i testets uppställning. Bara
+  katalogkopplingar (`'junction'`) prövas.
 
 #### Beslutslogg, tillägg 2026-11-20
 
