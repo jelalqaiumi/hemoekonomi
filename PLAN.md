@@ -446,3 +446,360 @@ inte bara som paket 5.
 - **Juridisk text skrivs av en agent.** Användarvillkor och tillgänglighetstext
   har inte granskats av en jurist. Ingen test kan upptäcka den risken, och därför
   läser användaren texterna efter paket 1 (öppen fråga 2).
+
+---
+
+# Del 13: kategorier med ikon och färg, egna poster, kvittoskanning, procent, diagram, räknare och färgglad design
+
+Mål (användarens uppdrag 2026-11-20): bygg vidare på den befintliga appen, inte
+om från början, i åtta delsteg i användarens ordning: (1) kategorier med namn,
+typ (inkomst, fast kostnad, rörlig utgift), ikon och färg; (2) "+ Lägg till
+annan" med ruta, kort, ändra och ta bort; (3) kvittoskanning med OCR i
+webbläsaren och bekräftelseruta; (4) procent spenderat och sparat för vald
+månad; (5) ringdiagram, stapeldiagram och sammanfattning; (6) en publik sida
+Räknare för avbetalning och lån; (7) färgglad design i mörkt tema; (8) databas
+och API för allt detta, med ägarkontroll. Klart när allt fungerar, befintliga
+funktioner fungerar som innan, alla tester går igenom och en lista över ändrade
+och nya filer samt instruktioner för att testa kvittoskanning och räknare finns.
+
+**Del 13 startar först när del 12 är slutgranskad, README uppdaterad och
+committad**, och först när användaren har besvarat de öppna frågorna nedan.
+Flera av dem avgör datamodellen och får inte gissas.
+
+**Nuläge, kontrollerat av projektledaren 2026-11-20 (arkitekten kör om
+kontrollerna; radnumren gäller arbetsträdet den dagen och anges som ankare i
+specen):**
+
+- **Frontend.** En enda appsida, `/app` (`src/server/server.js` rad 42 →
+  `src/web/index.html`), med ren JavaScript som ES-modul utan ramverk och utan
+  byggsteg (`index.html` rad 398, `app.js` rad 1–13 importerar `/core/*.js`;
+  `ARKITEKTUR.md` "Teknikval" rad 231–232). Vyerna är `#login-view`,
+  `#month-view`, `#overview-view` och `#account-view` (`index.html` rad 18, 48,
+  321, 363). Stilen ligger i `tema.css` och `style.css` (`index.html` rad 8–9).
+- **"+ Lägg till annan" finns inte.** En sökning efter `Lägg till annan` och
+  `annan` i `src/web/*.html` och `src/web/*.js` ger ingen träff i appen. Det som
+  finns är `+ Ny inkomst`, `+ Ny utgift` och `+ Nytt sparande` (`index.html` rad
+  160, 167, 174), som öppnar ett gemensamt formulär `#item-form` (rad 93–155) via
+  `openForm` (`app.js` rad 1087), samt `+ Ny räkning` (rad 182), `+ Sätt tak`
+  (rad 222) och `+ Nytt sparmål` (rad 246). Posterna kan redan ändras och tas
+  bort, och en återkommande post frågar "Bara <månad>" eller "Från och med
+  <månad>" (`app.js` rad 440–493).
+- **Kategorier.** En fast lista med sex nycklar, `housing`, `subscription`,
+  `insurance`, `transport`, `loan` och `other`, med svenska etiketter
+  (`src/core/entry.js` rad 13–24). Samma lista gäller inkomster, utgifter och
+  sparande (`src/core/item.js` rad 53 anropar `checkCategory`). Kategorier har
+  ingen ikon, ingen färg och kan inte skapas av användaren. Databasen lagrar
+  `category TEXT NOT NULL` utan `CHECK` (`src/server/db.js` rad 92, 110, 134),
+  och budgettaket är unikt per `(user_id, month, category)` (rad 137).
+- **Typ.** `kind` är `income`, `expense` eller `saving` (`item.js` rad 17,
+  `db.js` rad 89 och 107). Fast och rörlig utgift skiljs inte åt. Det som liknar
+  "fast" är en återkommande mall (`templates`, `db.js` rad 85–99), och det som
+  liknar "rörlig" är en engångspost med datum och kommentar (`month_items`, rad
+  103–114). Räkningar (`bills`, rad 140–151) är en tredje, separat sak.
+- **Frekvens.** `monthly`, `quarterly`, `semiannual` och `yearly`
+  (`entry.js` rad 4). "En gång" motsvarar `month_items`. En kvartalspost räknas
+  i dag bara i den månad den dras, inte utslagen per månad
+  (`src/server/months.js` rad 86–90).
+- **Belopp.** `amount_ore > 0` i varje tabell (`db.js` rad 91, 109, 135, 144).
+  Uppdraget kräver att 0 kr godtas.
+- **Tabeller.** `schema_version`, `users`, `login_attempts`, `password_resets`,
+  `sessions`, `templates`, `month_items`, `overrides`, `budgets`, `bills`,
+  `goals`, `goal_deposits` (`db.js` rad 29–169). Schemaversionen är 2, och
+  `migrate` kör bara `CREATE TABLE IF NOT EXISTS` och skriver versionsnumret
+  (`db.js` rad 7 och 260–268). Det finns alltså ingen väg att ändra en befintlig
+  tabell (ny kolumn, ändrad `CHECK`) i en databas som redan har data, varken i
+  Neon eller i PGlite.
+- **API-vägar** (`src/server/api.js` rad 56–87, styrning rad 219–469):
+  `/api/auth/registrera`, `logga-in`, `logga-ut`, `glomt-losenord`,
+  `nytt-losenord`; `/api/mig` (GET, DELETE) och `/api/mig/export`;
+  `/api/manad/<månad>` (GET, POST); `/api/poster/<id>` (PUT, DELETE) och
+  `/api/poster/<id>/manad/<månad>` (PUT); `/api/mallar/<månad>` (POST) och
+  `/api/mallar/<serie>/<månad>` (PUT, DELETE); `/api/budget/<månad>` (PUT) och
+  `/api/budget/<månad>/<kategori>` (DELETE); `/api/rakningar` och
+  `/api/rakningar/<…>`; `/api/sparmal` och `/api/sparmal/<…>`;
+  `/api/oversikt/<månad>` (GET, tolv månader, rad 62) och
+  `/api/rapport/<månad>/<N>` med `/csv`. Ägarskap är per användare: varje
+  datatabell har `user_id … ON DELETE CASCADE`. **Hushåll finns inte**: ingen
+  tabell, ingen kod (sökningen efter `household`, `hushall` och `hushåll` i
+  `src` ger bara texter på de publika sidorna).
+- **Diagram.** Egna SVG-diagram utan bibliotek: liggande staplar per kategori
+  (`renderChart`, `app.js` rad 556) och översiktens staplar per månad
+  (`renderOverviewChart`, rad 1472). Rapportkortet har ett eget diagram
+  (`index.html` rad 297).
+- **Ikoner.** Inline-SVG, inget ikonbibliotek, med skälet att projektet har noll
+  beroenden för gränssnittet (`ARKITEKTUR.md` rad 9079–9081). Typsnitt och
+  resurser hämtas aldrig från tredje part (rad 9083–9086).
+- **Färger.** Ljust och mörkt läge via `prefers-color-scheme` i `tema.css`. Del 9
+  tog bort allt grönt på användarens beslut 2026-10-14 (`ARKITEKTUR.md` rad
+  8976 och 16043), och "Regeln för grönt (bindande)" (rad 16189) prövas av
+  (FA1)–(FA8) i `tests/tema.test.js`.
+- **Beroenden.** Två, `pg` och `@electric-sql/pglite` (`ARKITEKTUR.md` rad 266,
+  `CLAUDE.md`). Servern levererar bara `STATIC_ROUTES`, `/core/*.js` och
+  `/bilder/*.png|svg` (`server.js` rad 40–63 och 97–121): ingen `wasm`, ingen
+  worker och ingen språkdata.
+- **Säkerhetshuvuden.** `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy` och i drift `Strict-Transport-Security`. **Ingen
+  Content-Security-Policy finns** (`server.js` rad 189–196).
+- **Publika sidor** går genom `renderPage` och `INDEXED_PATHS`
+  (`server.js` rad 140–146). Räknaren ska fungera utan inloggning, men `/app`
+  visar inloggningen först. Sidfoten i del 12 utesluter uttryckligen en länk
+  "Räknare" (del 12 ovan, användarens beslut 2026-11-19).
+- **Planer.** Mitt konto säger "Hem och Ekonomi är gratis, och alla funktioner
+  ingår." (`index.html` rad 374). Planer togs bort i del 10.
+- **Integritet.** `integritet.html` nämner Render, Neon och Resend (rad 79) men
+  inget om bilder eller OCR.
+
+## Lärdomar som gäller här
+
+- **CLAUDE.md och 2026-08-18 (nytt beroende):** Tesseract.js, Chart.js och
+  Lucide får inte installeras förrän användaren har godkänt dem och varje
+  beroende har en egen rad i teknikvalstabellen i `ARKITEKTUR.md`. Del 4:s beslut
+  om inline-SVG och inga externa förfrågningar (`ARKITEKTUR.md` rad 9079–9086)
+  gäller tills användaren säger annat.
+- **2026-09-02 (exakthet utan körning) och 2026-08-23 (flyttalsgränser):**
+  räknarens annuitet och effektiva ränta räknas med flyttal och iteration.
+  Specen får inte kalla dem "exakta" utan en körning mot ett känt räkneexempel,
+  och avrundningen till hela kronor och öre ska stå som en regel. Belopp som
+  sparas i budgeten är heltal öre, som allt annat i projektet.
+- **2026-09-22 (rundgång mellan formaterare och tolk):** kvittotolken ska godta
+  det `formatSek` själv visar, till exempel `1 234,50 kr` med hårt blanksteg, och
+  det ska finnas ett rundgångstest.
+- **2026-08-18 (namnlängd i tecken) och 2026-08-23 (stora indata):** "max 40
+  tecken" mäts med `[...text].length` efter en snabb gräns på kodenheter, med ett
+  testfall med emoji och ett med minst 1 000 000 tecken. OCR-texten är indata
+  från användaren och ska ha en övre gräns innan den tolkas.
+- **2026-08-18 (validering i två vägar):** varje fält i rutan, i
+  kvittobekräftelsen och i räknaren valideras i `src/core/` och prövas både som
+  sträng från formuläret och som tal från kod, med samma felmeddelande.
+- **CLAUDE.md (klockan på ett ställe) och 2026-09-22 (klockan i tester):**
+  kvittots förvalda datum, "förra månaden" och räknarens slutmånad tar emot dagens
+  datum som parameter. Inget test får bli rött vid midnatt.
+- **2026-09-02 (en andra kopia av ett begrepp) och 2026-08-23 (två facit):**
+  kategorins namn, typ, ikon och färg får exakt en ägare i `src/core/`. Listor,
+  diagram, legend, budget, rapport, CSV och kvittoregler läser samma ägare.
+- **2026-09-07 (läs-ändra-skriv i två steg) och 2026-09-22 (404 efter
+  borttagning):** "nästa lediga färg", "kom ihåg butik → kategori" och "ta bort
+  kategori som används" är läs-ändra-skriv och görs i en transaktion. En
+  borttagning som ger `404` hämtar om vyn.
+- **2026-10-14 (grönt, kontrast och färgspärrar) och 2026-10-14 (FA4):** varje ny
+  färg ska passera (FA1)–(FA8) och ha rader i `CONTRAST_ROWS` i båda lägena, och
+  nya stilmallar väljs med samma rekursiva urval. Uppdraget kräver grönt, som del
+  9 förbjuder: det är användarens beslut (öppen fråga 6), inte arkitektens.
+- **2026-10-11 (element utan klass och role) och 2026-09-10 (tredje
+  tillståndet):** varje nytt element asserteras med hela sin öppnande tagg.
+  Varje vy (procent, diagram, kort, kvittoruta, räknare) har en rad per tillstånd:
+  laddas, lyckat, tomt, fel och utan inkomster.
+- **2026-09-12 (rendering två gånger) och 2026-09-16 (testdata som inte skiljer
+  fälten åt):** varje ny renderingsfunktion prövas med två anrop med olika data,
+  och testdatan väljs så att varje visat fält skiljer sig från alla andra fält.
+- **2026-10-12 och 2026-09-07 (sidan lovar det appen inte gör):** varje ny mening
+  i integritetspolicyn (kvittobilden), på räknarsidan och på landningssidan får
+  en rad i tabellen "lovar inget" med belägg.
+- **2026-09-11, 2026-09-14 och 2026-10-10 (osynliga tecken):** procenttexten
+  `27,5 %` och texten med tankstreck i uppdraget innehåller tecken som ser ut som
+  mellanslag och bindestreck. I test och spec skrivs de som escape, och den breda
+  sökningen efter tecken utanför ASCII körs på varje ändrad fil.
+- **2026-10-10 (byggaren låser val som specen inte gjort):** OCR-tolkning har
+  många gränsfall. Varje fall som specen inte avgör lämnas tillbaka till
+  arkitekten innan ett test skrivs.
+- **2026-09-24 och 2026-09-04 (mutationer och onåbara grenar):** varje nytt
+  delvillkor prövas med mutation i en kopia av trädet, inte i `src/`.
+- **2026-11-17 (miljön i tester) och 2026-11-18 (`useTempDataFile` två gånger):**
+  migrationstester sätter `HEMOCHEKONOMI_DB_FILE` och återställer miljön en gång
+  per test.
+- **2026-11-18 (tidsgräns) och 2026-09-07 (paket under granskning):** varje
+  körning har `timeout 900 npm test`, tre gröna körningar i rad redovisas, och ett
+  paket startar först när granskaren har gett ett skriftligt besked.
+- **2026-09-07 (det som inte står i en tabell blev inte byggt):** varje ny
+  API-väg står i API-tabellen med alla statuskoder, och varje ny publik sökväg i
+  indexeringstabellen.
+
+## Arbetspaket
+
+Ordningen följer användarens delsteg 1–8. Två avsteg är nödvändiga och prövas i
+öppen fråga 5: (a) en migrationsmekanism (paket 2) måste finnas innan delsteg 1
+kan ändra databasen, och (b) delsteg 8 (databas och API) byggs inte sist i
+klump, utan varje delsteg bygger de tabeller och vägar det självt behöver.
+Paket 30 är då delsteg 8:s samlade kontroll av ägarskap, migrering och
+validering. Varje delsteg börjar med ett specpaket, så att specen kan bygga på det
+som faktiskt byggdes i föregående delsteg.
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 1 | **Grundspec för del 13 i `ARKITEKTUR.md`.** Skriv användarens svar på de öppna frågorna som bindande beslut. Fatta besluten 1–8 under "Beslut för arkitekten (del 13)". Lägg till en rad i teknikvalstabellen för varje beroende användaren har godkänt, och skriv "valt bort" med skäl för dem som avslogs. Skriv begreppsmodellen (kategori, typ, fast, rörlig, frekvens, källa) och dess förhållande till `templates`, `month_items`, `bills` och `budgets`. | arkitekt | Avsnittet "Del 13" finns, och varje beslut har ett skäl. Teknikvalstabellen har en rad per godkänt beroende, med version, storlek och hur det levereras. Det finns en tabell som för varje befintlig tabell och varje ny anger vad som händer med dagens data. Inget i specen säger emot del 9:s regel för grönt utan att användarens beslut om grönt står intill. |
+| 2 | **Migrationsmekanism.** Bygg stegvisa migreringar från schemaversion 2 enligt spec 1, utan någon funktionsändring. | byggare | Ett test skapar en databas i version 2 med data i varje tabell, startar appen och kräver att datan finns kvar och att versionen är den nya. Ett test kör migreringen två gånger och kräver samma utfall. Testerna körs mot PGlite, och en körning mot PostgreSQL på trådnivå (som i del 10) är inklistrad. Ett avbrutet steg lämnar databasen i den gamla versionen. Tre gröna `timeout 900 npm test`. |
+| 3 | **Spec delsteg 1: kategorier.** Standardkategorierna ordagrant med typ, ikon och färg, och hur de sex befintliga nycklarna förs över. Valideringen och felmeddelandena. Färgtokens med kontrast i båda lägena. API-tabellen för kategorier. Kravlista med mutationer för paket 4–6. | arkitekt | Varje standardkategori har en rad med namn, typ, ikonnyckel och färgtoken. Varje färg har rader i `CONTRAST_ROWS` och är prövad mot regeln för grönt eller mot användarens undantag. Mappningen av `housing` … `other` står rad för rad, även för `subscription` och `loan`, som saknas i uppdragets lista. |
+| 4 | **Delsteg 1a: kategorimodellen i `src/core/`.** Ägaren av kategorier: standardlistan, typer, ikonnycklar, färger, validering och "nästa lediga färg". | byggare | `tests/<modul>.test.js` prövar varje export direkt. Namnlängden prövas med emoji och med 1 000 000 tecken. Typvakten avvisar okända fält. Inga `node:`-moduler. Mutationer enligt kravlistan och tre gröna `npm test`. |
+| 5 | **Delsteg 1b: kategorier i databasen och API:et.** Tabellen, migreringssteget för befintliga användare och vägarna för att läsa, skapa, ändra och ta bort, med ägarkontroll. | byggare | Varje väg prövas med en annan användares id och ger `404` utan att röja något. Befintliga poster, mallar, budgettak och rapporter visar samma kategori som före migreringen. Två samtidiga skapanden i 20 omgångar ger två kategorier. API-tabellen har varje statuskod. Tre gröna `npm test`. |
+| 6 | **Delsteg 1c: kategorier i gränssnittet.** Ikon, färg och namn tillsammans överallt där en kategori visas: listor, formulär, diagram, budget, rapport och CSV. | byggare | `tests/app.test.js` kräver ikon, namn och färgklass för varje plats, och ingen plats visar enbart färg. Befintliga tester för rapport och CSV passerar oförändrade, eller ändras först i `ARKITEKTUR.md`. Tre gröna `npm test`. |
+| 7 | **Spec delsteg 2: "+ Lägg till annan".** Var knappen står i varje sektion, rutans fält och felmeddelanden ordagrant, hur 0 kr lagras, hur kvartal, år och en gång lagras och räknas om till månadsbelopp, ikonrutnätet, paletten, kortets uppmärkning och vad en ändring eller borttagning av en återkommande post gör. | arkitekt | Facittabellen för omräkningen har rader på båda sidor om varje avrundningsgräns. Varje felmeddelande står ordagrant. Det står uttryckligen hur rutan förhåller sig till dagens `+ Ny utgift` och om dagens formulär står kvar. |
+| 8 | **Delsteg 2a: validering och omräkning i `src/core/`.** | byggare | Varje regel har ett testfall för strängvägen och talvägen. Omräkningen till månadsbelopp är i heltal öre och har ett test per frekvens och för summan över ett år. Mutationer och tre gröna `npm test`. |
+| 9 | **Delsteg 2b: lagring och API för egna poster**, enligt spec 7, med ägarkontroll och servervalidering. | byggare | Samma ägartest som i paket 5. Servern avvisar det gränssnittet avvisar, med samma svenska text. Befintliga vägar svarar som innan, vilket befintliga tester visar utan ändring. Tre gröna `npm test`. |
+| 10 | **Delsteg 2c: rutan och korten i gränssnittet.** | byggare | Testerna visar att ett sparat kort syns direkt, att ändra och ta bort fungerar, att typen är förvald efter sektion, att nästa lediga färg är förvald, och att varje fel visas vid sitt fält. Rendering två gånger med olika data. Tre gröna `npm test`. |
+| 11 | **Spec delsteg 3: kvittoskanning.** Tolkreglerna för belopp, datum och butik med svenska exempelkvitton som text, regeltabellen butik → kategori, hur användarens val sparas, hur OCR-motorn och språkdatan levereras, CSP, nedskalningen, bekräftelserutans text, meddelandet när inget belopp hittas och den nya texten i integritetspolicyn. | arkitekt | Varje exempelkvitto har det förväntade utfallet utskrivet, också kvitton med moms, växel, rabatt och flera summor. Meningen i integritetspolicyn har en rad i "lovar inget". Det står vilka adresser webbläsaren kontaktar under en skanning. |
+| 12 | **Delsteg 3a: kvittotolken i `src/core/`.** Ur OCR-text till butik, datum och totalbelopp, utan OCR. | byggare | Varje exempelkvitto i specen är ett testfall. Rundgångstestet mot `formatSek` passerar. Stora indata avvisas snabbt. Mutationer på varje nyckelord (`Att betala`, `Totalt`, `Summa`, `Total`) och varje undantag (moms, växel). Tre gröna `npm test`. |
+| 13 | **Delsteg 3b: kategorimatchning och minnet butik → kategori**, i `src/core/` och med tabell och API. | byggare | Varje butik i uppdragets lista matchas i flera stavningar (versaler, mellanslag, `ICA Kvantum`, `Apotek Hjärtat`). Okänd butik ger Övrigt. Ett sparat användarval vinner över regeltabellen, och ägartestet passerar. Tre gröna `npm test`. |
+| 14 | **Delsteg 3c: rörliga utgifter med datum, belopp, butik, kategori och källa**, och manuell inmatning utan kvitto, enligt spec 11. | byggare | En manuell rörlig utgift kan sparas, ändras och tas bort, och syns i rätt månad, kategori och summa. Källan är kvitto eller manuell. Ägartest. Tre gröna `npm test`. |
+| 15 | **Delsteg 3d: leverans av OCR-motorn**, enligt det användaren valde i fråga 1 och 2: beroendet, serverns vägar för worker, `wasm` och språkdata med rätt `Content-Type`, och CSP. Inget gränssnitt ännu. | byggare | Varje ny statisk väg svarar `200` med rätt typ från en riktig server, och en sökväg utanför mönstret ger `404` av rätt orsak. CSP-huvudet prövas på varje sida och bryter inget befintligt test. `npm install` från en ren katalog är körd och inklistrad. Tre gröna `npm test`. |
+| 16 | **Delsteg 3e: skanningen i gränssnittet.** Knapparna på översikten och i utgiftslistan, filvalet, nedskalningen, "Läser kvittot…", bekräftelserutan med bild och redigerbara fält, "Spara utgift" och "Avbryt", och meddelandet när inget belopp hittas. Integritetspolicyns nya text. | byggare | `tests/app.test.js` prövar flödet med en attrapp för OCR-motorn: lyckad tolkning, inget belopp, avbrott och sparning. Inget anrop skickar bilden till servern. Integritetstexten är ordagrann. Användaren har provat en riktig skanning på telefon, eller så står det uttryckligen att ingen har gjort det. Tre gröna `npm test`. |
+| 17 | **Spec delsteg 4: procent.** Formlerna ordagrant, inklusive hur sparande räknas, avrundningsregeln, formateringen, texterna utan inkomster och vid överskridande, jämförelsen med förra månaden och vad som visas när förra månaden saknar inkomster. | arkitekt | Facittabellen har rader för 0 inkomster, exakt 100 %, över 100 %, avrundning på båda sidor om ,x5 och negativa jämförelser. Varje text står med escape för de osynliga tecknen. |
+| 18 | **Delsteg 4a: procentberäkningen i `src/core/`.** | byggare | Varje rad i facittabellen är ett testfall. Inga flyttal i summorna, bara i den sista kvoten. Mutationer och tre gröna `npm test`. |
+| 19 | **Delsteg 4b: procenten i gränssnittet.** De två stora siffrorna med ikon, den delade stapeln, procent per kategori och pilen. | byggare | Varje tillstånd i spec 17 har ett testfall i `tests/app.test.js`, med hela elementen asserterade. Tre gröna `npm test`. |
+| 20 | **Spec delsteg 5: diagram.** Om de egna SVG-diagrammen byggs ut eller ett bibliotek används (enligt fråga 1), ringdiagrammet, stapeldiagrammet för sex månader, sammanfattningen, tooltip, klick på kategori, tomt läge och den dolda tabellen. Vilken API-väg som ger sex månader. | arkitekt | Varje tillstånd har en rad. Det står hur diagrammet är tillgängligt utan att se det, och den dolda tabellens innehåll är ordagrant. |
+| 21 | **Delsteg 5a: ringdiagram med legend och klick.** | byggare | Testerna kräver legendens ikon, namn, belopp och procent per kategori, summan i mitten, den dolda tabellen och det tomma läget. Klick på en kategori visar dess utgifter. Tre gröna `npm test`. |
+| 22 | **Delsteg 5b: stapeldiagram för sex månader och sammanfattningen.** | byggare | Testdata där varje månad skiljer sig från grannarna. Månadsväljaren uppdaterar båda diagrammen. Tre gröna `npm test`. |
+| 23 | **Spec delsteg 6: räknaren.** Adressen, om sidan indexeras, fälten och felmeddelandena, formlerna, avrundningen, den effektiva räntan, betalningsplanen, jämförelsen, ansvarstexten ordagrant, och vad "Lägg till i budgeten" skapar och hur den slutar räknas efter sista månaden. | arkitekt | Ett känt räkneexempel är kört och inklistrat, med källan till exemplet. Varje mening på sidan har en rad i "lovar inget". Indexeringstabellen och sitemap har en rad för sidan. |
+| 24 | **Delsteg 6a: lånekalkylen i `src/core/`.** | byggare | Testfall för 0 %, vanlig ränta, med och utan avgifter och kontantinsats, gränserna 0, 50, 1 och 360, och det kända exemplet. Summan av betalningsplanen är lika med totalbeloppet. Mutationer och tre gröna `npm test`. |
+| 25 | **Delsteg 6b: den publika räknarsidan.** Formuläret, resultatkorten, ringdiagrammet, den kvarvarande skulden, den utfällbara planen och jämförelsen sida vid sida, utan inloggning. | byggare | En riktig server svarar `200` utan cookie. Resultaten uppdateras när ett fält ändras. Sidan omfattas av spärrarna för publika sidor. Tre gröna `npm test`. |
+| 26 | **Delsteg 6c: räknaren för inloggad användare.** Andelen av månadsinkomsten och "Lägg till i budgeten", som skapar en fast kostnad med slutmånad. | byggare | Den skapade posten syns i varje månad från start till och med sista månaden, och inte efter. Utan inloggning syns ingen av de två delarna. Ägartest. Tre gröna `npm test`. |
+| 27 | **Spec delsteg 7: färgglad design.** Tokens, kortens kant och ikonbubbla, rubrikfärger, gradienter, ikonuppsättningen, animationer med `prefers-reduced-motion` och layouten per brytpunkt. | arkitekt | Varje nytt par av text och bakgrund har en rad i `CONTRAST_ROWS` med minst 4,5:1, och grafik minst 3:1. Varje spärr i `tests/tema.test.js` och `tests/hero.test.js` har ett besked om den ändras. |
+| 28 | **Delsteg 7a: färger, kort och ikoner.** | byggare | Kontrasttabellen passerar i båda lägena. Inga emojis i appens uppmärkning eller kod, vilket ett test prövar. Tre gröna `npm test`. |
+| 29 | **Delsteg 7b: animationer och responsiv layout.** | byggare | Varje animation har en regel under `prefers-reduced-motion: reduce`, vilket ett test prövar. Användaren har sett appen på mobil och dator, eller så står det uttryckligen att ingen har gjort det. Tre gröna `npm test`. |
+| 30 | **Delsteg 8: samlad kontroll av databas och API.** Ett test som går igenom varje ny väg med en annan användares id. En migrering från version 2 med verklig data mot PostgreSQL på trådnivå. En kontroll av att servern validerar varje fält och att inga hemligheter står i koden. | byggare | Ägartestet täcker varje rad i API-tabellen för del 13. Migreringen mot PostgreSQL är körd och inklistrad. `grep` efter nycklar och lösenord i `src` och `tests` är inklistrad. Tre gröna `npm test`. |
+| 31 | **Slutgranskning av del 13.** Hela kedjan: att befintliga funktioner fungerar som innan, varje delsteg mot uppdraget, löftena på sidorna, kontrasten, CSP och åldrade meningar. | granskare | Beskedet är skrivet, med `sha256sum` före och efter. En lokal server är startad, och `curl -i` mot `/app`, räknarsidan, de nya statiska vägarna och varje ny API-väg är inklistrad. Sökningen efter åldrade markörer i del 13 är inklistrad. Nya fel står i `LARDOMAR.md`. |
+| 32 | **README och överlämning.** Lista över ändrade och nya filer, och instruktioner för att testa kvittoskanning och räknaren. | dokumentator | Listan kommer ur `git diff --stat` och `git status --porcelain -uall` mot del 12:s commit, med kommandot inklistrat. Varje instruktion är körd. `README.md` ingår i sökningen efter varje ändrad användartext. |
+
+**Stående regel:** granskaren körs efter varje paket, alltså efter paket 1–30 och
+inte bara som paket 31. Ett paket startar först när granskarens skriftliga besked
+om det föregående finns.
+
+## Beslut för arkitekten (del 13)
+
+1. **Begreppsmodellen.** Hur "inkomst, fast kostnad och rörlig utgift" förhåller
+   sig till dagens `kind` (`income`, `expense`, `saving`), till mallar och
+   engångsposter, och till räkningar. Var sparande hamnar. Om rörliga utgifter
+   blir en ny tabell eller en utvidgning av `month_items`. Beslutet ska säga vad
+   som händer med varje befintlig rad.
+2. **Migreringar.** Formen på stegvisa migreringar efter version 2, hur ett steg
+   som misslyckas lämnar databasen, och hur samma steg körs mot Neon och PGlite.
+3. **Kategoriernas ägare och lagring.** Om standardkategorierna står i
+   `src/core/` och bara egna kategorier i databasen, eller om varje användare får
+   en egen kopia. Vad som händer med poster och budgettak när en kategori tas
+   bort. Om budgettaken ska nycklas på kategorins id i stället för på dagens
+   nyckel.
+4. **Omräkning till månadsbelopp.** Hur kvartal och år visas i översikten utan
+   att dagens summa per månad ändras för befintliga användare, och avrundningen i
+   heltal öre.
+5. **Ikoner.** Om ikonerna blir inline-SVG i projektet (som i del 4) eller ett
+   bibliotek, efter användarens svar. Formatet på ikonnyckeln och var SVG-koden
+   bor, så att `src/core/` inte innehåller uppmärkning.
+6. **OCR och CSP.** Hur Tesseract.js, dess worker, `wasm` och språkdatan når
+   webbläsaren, och den Content-Security-Policy som följer av det. CSP gäller
+   alla sidor och får inte bryta JSON-LD, delningskort eller befintliga test.
+7. **Räknarens plats.** Adress, om sidan indexeras, om den får sidfoten från del
+   12, och hur samma sida visar extra delar för en inloggad användare utan att
+   `/app` blir publik.
+8. **Felmeddelanden och tillstånd.** Varje ny text mot användaren står ordagrant i
+   `ARKITEKTUR.md`, och varje vy har en tabell över sina tillstånd.
+
+## Öppna frågor till användaren (besvaras före paket 1)
+
+1. **Nya beroenden.** Uppdraget nämner Tesseract.js, Chart.js och Lucide.
+   `CLAUDE.md` tillåter bara `pg` och `@electric-sql/pglite`, och del 4 valde
+   inline-SVG och inga externa resurser. Appen har redan egna SVG-diagram
+   (`app.js` rad 556 och 1472). Förslag: Tesseract.js tillåts, eftersom OCR inte
+   går att bygga själv; diagrammen byggs ut i egen SVG och ikonerna ritas som
+   inline-SVG, utan Chart.js och Lucide. Vill du det, eller ska alla tre
+   tillåtas? Och ska de levereras från appens egen server eller från en CDN?
+2. **Var OCR-motorn och språkdatan hämtas.** Tesseract.js hämtar worker-kod,
+   `wasm` och språkdatan för svenska, som är flera megabyte. Ska allt ligga på
+   appens egen server (ingen tredje part ser att någon skannar, men större
+   driftsättning på Renders gratisnivå), eller hämtas från en extern adress? En
+   extern adress måste stå i integritetspolicyn, och appen har i dag ingen
+   säkerhetspolicy (CSP), så en sådan skulle införas i samma steg.
+3. **Rörliga utgifter och egna kategorier mot det som finns.** Appen har i dag
+   återkommande poster (mallar), engångsposter med datum och kommentar,
+   räkningar och sex fasta kategorier (Boende, Prenumeration, Försäkring,
+   Transport, Lån, Övrigt). Ska en rörlig utgift vara samma sak som dagens
+   engångsutgift, eller något nytt? Ska de sex gamla kategorierna föras över till
+   de nya, och i så fall: vart går Prenumeration (till Streaming?) och Lån, som
+   saknas i den nya listan? Ska samma utgift aldrig kunna stå både som räkning
+   och som fast kostnad?
+4. **Planer.** Ska de nya funktionerna vara gratis för alla, som allt annat sedan
+   del 10 ("alla funktioner ingår"), eller ligga bakom en plan?
+5. **Ordningen.** Ska uppdragets ordning 1–8 gälla? Planen föreslår två avsteg:
+   en migrationsmekanism byggs först, och databas och API byggs i varje delsteg i
+   stället för sist. Vill du hellre prioritera något, till exempel räknaren eller
+   kvittoskanningen först?
+6. **Grönt.** Del 9 tog bort allt grönt på ditt beslut 2026-10-14, och ett test
+   förbjuder grönt i stilen. Uppdraget vill ha grönt för Inkomster. Ska grönt
+   tillåtas igen (för inkomster, eller också i kategoripaletten), eller ska
+   inkomster få en annan färg?
+7. **Mörkt tema.** Appen följer i dag enhetens inställning för ljust eller mörkt
+   läge. Ska appen alltid vara mörk, eller ska det nya gälla det mörka läget
+   medan det ljusa finns kvar?
+8. **Hushåll.** Uppdraget säger "per användare/hushåll", men appen har inga
+   hushåll: allt sparas per konto. Räcker per konto i del 13, eller ska delat
+   hushåll byggas (det är ett eget, stort steg)?
+9. **0 kr och "en gång".** Ska ett belopp på 0 kr verkligen kunna sparas? I dag
+   kräver varje tabell mer än 0. Och ska "en gång" vara en post i en enda månad,
+   som dagens engångspost?
+10. **Kvartal och år i översikten.** I dag räknas en kvartalspost bara i den
+    månad den dras. Uppdraget vill att den räknas om till månadsbelopp i
+    översikten. Gäller det bara de nya korten, eller också befintliga
+    återkommande poster? Ska "Kvar att leva på" för en månad då också ändras?
+11. **Sparande i procenten.** Appen har en egen typ Sparande. Räknas sparande som
+    utgift i "Spenderat", eller räknas "Sparat" som inkomster minus utgifter, där
+    sparandet då ingår i det sparade? Och ska "Kvar att spendera" ersätta dagens
+    "Kvar att leva på" eller visas bredvid?
+12. **Räknarens sida.** Ska räknaren vara en publik sida som Google får indexera
+    och som syns i sitemap, och ska den få en länk från landningssidan eller
+    sidfoten? Sidfoten i del 12 utesluter uttryckligen "Räknare" på ditt beslut.
+13. **Kvittobilden i bekräftelserutan.** Bilden visas bara i webbläsaren och
+    sparas inte. Godtar du att kvittotexten som läses ut (butik, datum, belopp)
+    sparas, men inte resten av texten?
+
+## Risker
+
+- **Uppdraget är stort och rör nästan varje fil.** 32 paket med granskning efter
+  varje. Risken är att befintliga funktioner går sönder i tysthet. Det märks på
+  att befintliga tester ska passera oförändrade, och ett test som måste ändras
+  ändras i `ARKITEKTUR.md` först.
+- **Migreringen förstör eller tappar data i drift.** Dagens `migrate` kan inte
+  ändra en tabell. Det märks i paket 2, med testet som startar från en databas i
+  version 2 med data, och i paket 30 mot PostgreSQL.
+- **Kategoribytet ändrar dagens budgettak, rapporter och CSV.** De är nycklade på
+  de sex gamla nycklarna. Det märks i paket 5 och 6 på befintliga tester för
+  rapport och CSV.
+- **OCR går inte att pröva i testerna.** Tesseract körs i webbläsaren, och ingen
+  agent kan fotografera ett kvitto. Tolken prövas på text, och flödet med en
+  attrapp. Användaren ska prova en riktig skanning på telefon, och granskaren
+  skriver uttryckligen om det inte har gjorts.
+- **OCR-motorn blir för tung.** Språkdata och `wasm` är flera megabyte, och Renders
+  gratisnivå somnar. Det märks i paket 15 på storleken och på svarstiden från en
+  riktig server.
+- **CSP bryter befintliga sidor.** En ny säkerhetspolicy kan stoppa skript, stilar
+  eller bilder som fungerar i dag. Det märks i paket 15 på befintliga
+  sidtester och på en `curl -i` mot varje sida.
+- **Grönt och färgspärrarna.** Utan användarens beslut i fråga 6 faller
+  (FA1)–(FA8) så snart inkomsterna blir gröna. Det märks direkt i paket 6 och 28.
+- **Räknaren ger fel siffror.** Annuitet och effektiv ränta räknas med flyttal,
+  och ett fel här är ett fel om pengar. Det märks på det kända räkneexemplet och
+  på kravet att betalningsplanen summerar till totalbeloppet (paket 24).
+- **Sidan lovar mer än appen gör.** Integritetspolicyn om kvittobilden,
+  räknarens ansvarstext och eventuella nya meningar på landningssidan. Det märks
+  på raderna i "lovar inget".
+- **Ingen agent kan se designen.** Färger, animationer och layout på mobil går inte
+  att se i testerna. Användaren tittar efter paket 6, 16, 19, 22, 25 och 29.
+- **Del 12 pågår samtidigt.** Arbetsträdet har ändringar från del 12 som inte är
+  committade. Del 13 startar först efter commit, och granskaren jämför
+  `sha256sum`.
+
+## Användarens svar på de öppna frågorna (2026-11-20)
+
+Svaren är bindande för paket 1 i del 13. Frågor som inte står här är obesvarade, och arkitekten lämnar dem tillbaka i stället för att välja själv.
+
+- **Fråga 1, beroenden:** bara Tesseract.js tillåts. Diagram och ikoner byggs vidare i egen SVG. Inget Chart.js och inget Lucide. Tesseract får en rad i teknikvalstabellen, och raden i `CLAUDE.md` om tillåtna beroenden uppdateras.
+- **Fråga 2, OCR-filerna:** worker, wasm och svensk språkdata levereras från appens egen server. Ingen extern adress används.
+- **Fråga 3, kategorier:** de befintliga kategorierna mappas till närmaste nya kategori. Arkitekten skriver en mappningstabell, en rad per gammal nyckel, som användaren godkänner innan migreringen byggs.
+- **Fråga 4, planer:** allt är gratis för alla.
+- **Fråga 5, ordningen:** uppdragets ordning 1–8 gäller, med migrationsmekanismen först (paket 2), som planen föreslår.
+- **Fråga 6, grönt:** grönt tillåts igen. Del 9:s förbud och färgspärrarna (FA1)–(FA8) skrivs om i ARKITEKTUR.md innan något grönt byggs.
+- **Fråga 12, räknaren:** räknaren blir en publik sida, indexeras i `sitemap.xml` och länkas från sidfoten. Det ändrar beslutet i del 12.
+- **Fråga 11, procent:** sparposter räknas som sparat. Spenderat = utgifter / inkomster, och Sparat = (inkomster − utgifter) / inkomster. "Kvar att leva på" står kvar.
+- **Kortvyn:** vyn med kort per kategori, och "+ Lägg till annan" i varje sektion, byggs nytt i månadsvyn och återanvänder det befintliga formuläret.
+- **Fråga 7, tema:** både ljust och mörkt läge finns kvar och följer systemets inställning. Den färgglada designen görs för båda lägena.
+- **Fråga 8, hushåll:** allt sparas per konto, som i dag. Inget delat hushåll byggs.
+- **Fråga 9, belopp:** en post måste vara större än 0 kr, som i dag. 0 kr tillåts inte. "En gång" betyder en post i en enda månad.
+- **Fråga 10, kvartal och år:** posten räknas fortfarande i den månad den dras, så summor, "Kvar att leva på" och procent är oförändrade. Kortet visar dessutom ett ungefärligt månadsbelopp ("≈ X kr/mån") som extra information.
+- **Fråga 13, kvittot:** bara butik, datum och belopp sparas. Bilden och resten av kvittots text sparas aldrig.
