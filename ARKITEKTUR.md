@@ -21096,9 +21096,9 @@ egen transaktion, där versionsnumret skrivs i samma transaktion. En databas med
 ett högre nummer än koden känner vägrar öppnas.
 *Skäl:* PostgreSQL och PGlite har båda transaktionell DDL, så ett steg som
 misslyckas rullas tillbaka helt och lämnar den gamla versionen, vilket `PLAN.md`
-paket 2 kräver. Dagens `migrate` skriver över ett högre versionsnummer med 2,
-vilket efter del 13 skulle få en äldre kod att tro att den kan läsa en nyare
-databas.
+paket 2 kräver. Före paket 2 skrev `migrate` över ett högre versionsnummer med
+2, vilket efter del 13 hade fått en äldre kod att tro att den kunde läsa en nyare
+databas; paket 2 tog bort det (regel 5 under "Migreringarna").
 
 **Beslut 3. Kategoriernas ägare och lagring.** Standardkategorierna står i
 `src/core/` och kopieras aldrig till databasen. Egna kategorier lagras i en ny
@@ -22636,6 +22636,216 @@ Regler för paket 2, som spec för mekanismen:
    `console.log` skrivs i `src/` för migreringen (lärdomen 2026-09-07). Paket 2
    bygger formen med `context`.
 
+#### Tillägg för paket 2: gränssnittet, spärrarna och proven (bindande)
+
+Byggaren lämnade tillbaka paket 2 med sex frågor som regel 1–9 inte avgjorde.
+Svaren nedan preciserar regel 2, 7 och 9 och ersätter dem där de skiljer sig.
+
+**1. Stegslistan.** Den exporteras från `src/server/db.js` som
+`export const MIGRATION_STEPS = Object.freeze([])`, en direkt export och inte en
+nyckel i `INTERNAL`. Varje steg som senare läggs till är ett fryst objekt
+`Object.freeze({ version, up })`. `SCHEMA_VERSION` räknas ur listan:
+`MIGRATION_STEPS.length === 0 ? 2 : MIGRATION_STEPS.at(-1).version` (regel 6).
+Talen 2 (versionen för den frysta `SCHEMA_SQL`) och 3 (det första stegets
+version) är modullokala namngivna konstanter, `BASE_SCHEMA_VERSION` och
+`FIRST_STEP_VERSION`, och exporteras inte. *Skäl:* paket 5, 11 och 19 lägger
+till steg i just den listan, och testerna importerar den för att pröva att den
+klarar spärrarna nedan och att den är tom i paket 2; `INTERNAL` är för det som
+bara testerna läser, och listan läses också av `openDatabase`.
+
+**2. Signaturen.**
+
+```js
+export async function openDatabase(target, options = {}) // options: { steps, today, now, log }
+```
+
+Varje fält i `options` är valfritt. Förvalen är `steps = MIGRATION_STEPS`,
+`today = todayIso()`, `now = nowIso()` och
+``log = (line) => process.stdout.write(`${line}\n`)``. Förvalen för `today` och
+`now` räknas bara när fältet saknas, så klockan läses bara genom `todayIso()` och
+`nowIso()` (`CLAUDE.md`). `getDatabase()` anropar oförändrat
+`openDatabase(resolveDatabaseTarget())`. Alternativobjektet sist följer
+projektets vana (till exempel `pgliteEngine(pglite, { prefix, onClose })`).
+
+**3. Ingångsspärrar i `openDatabase` - bindande, första träff vinner.** Varje
+lista prövas, också den exporterade, eftersom `MIGRATION_STEPS` ändras i senare
+paket och spärren då ska fälla ett felskrivet steg vid första start. Spärrarna
+körs innan något öppnas, så inget behöver stängas när de slår till. Alla kastar
+`TypeError`, som spärren för `target` redan gör: felen är programfel i den kod
+som anropar, inte fel i databasen, och ska inte kunna förväxlas med
+`DatabaseError`. `<i>` är stegets index i listan, `<v>` är `String(värdet)`.
+`isPlainObject` importeras från `src/core/entry.js` och `isValidIsoDate` från
+`src/core/dates.js` (ingen egen kopia, lärdomen 2026-09-02).
+
+| # | Villkor | Meddelande |
+|---|---------|------------|
+| 1 | `typeof target !== 'string' \|\| target === ''` | `openDatabase kräver en sökväg som en icke-tom sträng.` (oförändrad) |
+| 2 | `!isPlainObject(options)` | `openDatabase kräver alternativen som ett objekt.` |
+| 3 | en nyckel i `options` är inte `steps`, `today`, `now` eller `log` | `` `openDatabase känner inte alternativet "${nyckel}".` `` |
+| 4 | `!Array.isArray(steps)` | `openDatabase kräver stegen som en lista.` |
+| 5 | `!isPlainObject(steps[i])` | `` `openDatabase kräver att steg ${i} är ett objekt.` `` |
+| 6 | `Object.keys(steps[i]).sort()` är inte `['up', 'version']` | `` `openDatabase kräver att steg ${i} har exakt fälten version och up.` `` |
+| 7 | `!Number.isSafeInteger(steps[i].version)` | `` `openDatabase kräver att steg ${i} har ett heltal som version, fick "${String(steps[i].version)}".` `` |
+| 8 | `steps[i].version !== FIRST_STEP_VERSION + i` | `` `openDatabase kräver att steg ${i} har version ${FIRST_STEP_VERSION + i}, fick ${steps[i].version}.` `` |
+| 9 | `typeof steps[i].up !== 'function' \|\| /^class[\s{]/.test(Function.prototype.toString.call(steps[i].up))` | `` `openDatabase kräver att steg ${i} har en funktion som up.` `` |
+| 10 | `today` är satt och `!isValidIsoDate(today)` | `` `openDatabase kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".` `` |
+| 11 | `now` är satt och `typeof now !== 'string' \|\| Number.isNaN(Date.parse(now)) \|\| new Date(now).toISOString() !== now` | `` `openDatabase kräver now som en tidpunkt från nowIso, fick "${String(now)}".` `` |
+| 12 | `log` är satt och `typeof log !== 'function' \|\| /^class[\s{]/.test(Function.prototype.toString.call(log))` | `openDatabase kräver log som en funktion.` |
+
+Rad 5–9 prövas för varje steg i tur och ordning: steg 0 prövas helt innan steg 1
+prövas. Rad 8 täcker ensam kraven i regel 2, alltså att det första steget har
+version 3, att numren är stigande, att inget nummer upprepas och att ingen lucka
+finns. Rad 9 och 12 avvisar en klass, som `typeof` kallar `'function'` men som
+kastar `TypeError` när den anropas utan `new` (lärdomen 2026-09-14). "Är satt"
+betyder att nyckeln finns i `options`; ett uttryckligt `undefined` räknas alltså
+som satt och fälls av rad 10, 11 eller 12. Samma sak gäller `steps`:
+`{ steps: undefined }` ger inte förvalet utan fälls av rad 4 (bekräftat efter
+byggarens fråga; förvalen gäller bara när nyckeln saknas). `String(...)` används i stället för
+en mall direkt på värdet, så att `Symbol` ger texten och inte ett nytt
+`TypeError`.
+
+Under körningen gäller regel 4 och 5, med `DatabaseError` och
+`DATABASE_MESSAGES.openFailed`:
+- det lagrade numret är högre än det högsta steget i `steps`, eller högre än 2
+  när `steps` är tom: `cause` är `` new Error(`databasen har schemaversion ${lagrad}, koden känner högst ${högsta}`) ``;
+- ett `up` kastar, eller en fråga i det misslyckas: `cause` är det ursprungliga
+  felet, och stegets transaktion rullas tillbaka.
+Kontrollen av det lagrade numret görs efter `SCHEMA_SQL` och före det första
+steget. Ett nummer under 2 finns inte i någon databas, eftersom dagens kod alltid
+skriver 2, och har ingen egen gren.
+
+**Ordningen per steg** (regel 3), som pseudokod:
+
+```
+för varje steg s i steps, i ordning:
+  i en egen transaktion:
+    v = SELECT version FROM schema_version FOR UPDATE
+    om v >= s.version: hoppa över s (up anropas inte)
+    annars:
+      buffer = []
+      await s.up(query, Object.freeze({ today, now, log: (line) => buffer.push(String(line)) }))
+      UPDATE schema_version SET version = s.version
+  efter COMMIT: anropa log(line) för varje rad i buffer, i ordning
+  vid ROLLBACK: buffer kastas, och felet går till openDatabase som openFailed
+```
+
+`context.log` buffrar alltså raderna, och de skrivs till den riktiga `log` först
+när stegets transaktion har gått igenom. Det är mekanismen bakom regeln under
+"Loggen över vad migreringen flyttade" att serverloggens rad skrivs "efter att
+transaktionen har gått igenom, och bara då".
+
+**4. `query` i `up(query, context)`.** `query(sql, params = [])` tar SQL med `?`
+som platshållare, gör om den med `toPositional` och svarar
+`Promise<{ rows, rowCount }>`, som `Database.run` gör för resten av appen. Varje
+anrop är exakt en SQL-sats; ett steg som behöver flera satser, också DDL, anropar
+`query` en gång per sats. `?` får bara stå som platshållare, aldrig i en sträng i
+SQL-texten, som i resten av appen. *Skäl:* stegen i paket 5, 11 och 19 skrivs i
+samma form som `readRows` och `write` och kan läsas av den som känner resten av
+datalagret. En sats per anrop behövs därför att PGlite kör frågor med
+parametrar som en enda sats, och samma steg ska ge samma utfall mot PGlite och
+PostgreSQL (regel 3).
+
+**5. Körningen mot PostgreSQL på trådnivå.** Byggarens förslag godtas och är
+detsamma som "som i del 10": del 10:s röktest kördes mot pglite-socket
+(teknikvalsraden för `pg` under "Teknikval"). Villkor:
+- pglite-socket och den version av `@electric-sql/pglite` som den kräver
+  installeras i en egen katalog i scratchpad, med `npm install` där, aldrig i
+  projektet. `package.json` och `package-lock.json` i projektet ändras inte;
+  `git diff --stat -- package.json package-lock.json` klistras in och ska vara
+  tom.
+- Ett skript i samma scratchpad-katalog startar servern och anropar projektets
+  `openDatabase` med en `postgresql://…@127.0.0.1:<port>/…`-adress, alltså
+  projektets `pg` och `openPostgres`. Det kör samma fall som provlistan nedan
+  under rubrikerna (a), (b), (c), (e) och (f), med inskickade steg, och skriver en
+  rad per fall med utfallet. Utdatan och de installerade versionerna
+  (`npm ls` i scratchpad-katalogen) klistras in i redovisningen.
+- Serversidan är PGlite 0.3.x och inte projektets 0.2.17. Det är godtaget,
+  eftersom det som prövas är projektets klientväg (`pg`, `openPostgres`,
+  transaktioner och `FOR UPDATE` över trådprotokollet); PGlite-vägen prövas av
+  `npm test` med projektets egen version. Fungerar inte pglite-socket med `pg`:s
+  pool lämnas paketet tillbaka med utdatan, i stället för att kravet byts ut.
+Kravet i `PLAN.md` paket 2 behöver inte ändras.
+
+**6. Testfilen.** Proven står i en ny fil, `tests/db-migrations.test.js`.
+`tests/db.test.js` behåller sina prov av schemat och de övriga exporterna;
+testet `openDatabase kräver en icke-tom sträng` står kvar där. *Skäl:*
+migreringsproven behöver egna hjälpfunktioner (en tillfällig PGlite-katalog som
+öppnas flera gånger, inskickade steg och fångad logg), och en minnesdatabas går
+inte att öppna två gånger, eftersom varje `openDatabase(MEMORY_PATH)` får ett eget
+schema som tas bort vid `close()`.
+
+**Provlista för `tests/db-migrations.test.js`** (mot en tillfällig
+PGlite-katalog under `os.tmpdir()`, som tas bort i `t.after`):
+- (a) En databas i version 2 med minst en rad i varje tabell i `SCHEMA_SQL` öppnas
+  igen med förvalda alternativ: varje rad finns kvar byte för byte, och
+  `schema_version` är `2`.
+- (b) Inskickade steg 3 och 4, där steg 3 skapar en tabell och steg 4 skriver en
+  rad i den: versionen blir `4`, raden finns, och data från (a) finns kvar.
+- (c) Samma katalog öppnas en gång till med samma steg: inget `up` anropas
+  (räknat), och tabellerna och versionen är oförändrade.
+- (d) `SCHEMA_VERSION` är `2` och `MIGRATION_STEPS` är en tom, fryst lista, och
+  `MIGRATION_STEPS` klarar spärrarna (öppnas med förvalen utan fel).
+- (e) Steg 3 lyckas och steg 4 kastar efter att ha skapat en tabell: `openDatabase`
+  avvisar med `DatabaseError` och `openFailed`, versionen är `3`, tabellen från
+  steg 4 finns inte, och data från steg 3 finns kvar.
+- (f) Versionen sätts till `5` och katalogen öppnas med steg 3 och 4: avvisas med
+  `DatabaseError` och `openFailed`, och `schema_version` är fortfarande `5`.
+- (g) Struken. Den byggde på att ett `up` kunde sätta versionen före nästa steg,
+  men pseudokoden skriver `UPDATE schema_version SET version = s.version` efter
+  `up`, så versionen skrivs tillbaka (byggarens körning: "steg 4 anropades 1
+  gånger; version 4"). Grenen "hoppa över" nås redan av (c): versionen läses
+  inne i varje stegs transaktion, och vid den andra öppningen är den 4.
+  Pseudokoden ändras inte.
+- (h) `up` får `query` med `?`-form: steg 3 kör `query('INSERT INTO … VALUES (?)', [x])`
+  och raden finns.
+- (i) `context` är fryst och har exakt nycklarna `today`, `now` och `log`, med de
+  inskickade värdena för `today` och `now`.
+- (j) Ett steg som anropar `context.log('rad')` och lyckas ger raden till den
+  inskickade `log` efter att `openDatabase` har löst sig; ett steg som anropar
+  `context.log('rad')` och sedan kastar ger ingen rad.
+- (k) En rad per spärr 2–12 med hela meddelandet ordagrant och `TypeError`, och
+  för spärrarna med stegindex ett fall där steg 0 är giltigt och steg 1 är det
+  felaktiga. Rad 8 prövas med en lista som börjar på 4, en med `[3, 3]` och en
+  med `[3, 5]`; rad 9 och 12 med `class C {}`; rad 7 med `3.5`, `'3'`, `3n` och
+  `Symbol('v')`; rad 10 med `'2026-02-30'` och `undefined`; rad 11 med
+  `'2026-11-23'` och `'2026-11-23T10:00:00Z'` (saknar millisekunderna, så
+  `toISOString` ger en annan sträng).
+- (l) Spärrarna körs före öppningen. Provet anropar `openDatabase` med en
+  sökväg till en PGlite-katalog som inte finns, `path.join(<tillfällig katalog>,
+  'finns-inte')`, och ett felaktigt alternativ, en gång per spärr 2–12, och kräver
+  efter varje anrop `TypeError` och att katalogen fortfarande inte finns
+  (`fs.existsSync` ger `false`). *Skäl:* `openPgliteDirectory` skapar katalogen
+  med `fs.mkdirSync` innan något annat händer, och `close()` tar inte bort den,
+  så en öppning före spärrarna lämnar ett spår som `catch` i `openDatabase` inte
+  städar bort. Antalet scheman i minnesdatabasen kunde inte mäta det, eftersom
+  `close()` för `:memory:` kör `DROP SCHEMA` (byggarens fynd).
+- (m) Ett `up` som kastar ett `DatabaseError` ger ändå `openFailed`. Steg 3:s `up`
+  kastar `new DatabaseError(DATABASE_MESSAGES.constraintFailed)`. Provet kräver
+  att `openDatabase` avvisar med ett `DatabaseError` vars `message` är
+  `DATABASE_MESSAGES.openFailed` och vars `cause` är samma felobjekt som `up`
+  kastade (`assert.equal(fel.cause, kastat)`), och att versionen fortfarande är
+  `2`. *Skäl:* `catch` kring varje stegs transaktion i `migrate` gör skillnad bara
+  för ett fel som redan är ett `DatabaseError`, eftersom `catch` i `openDatabase`
+  släpper igenom ett sådant oförändrat; utan den inre `catch` skulle användaren få
+  `constraintFailed` för ett fel vid start (granskarens fynd efter paket 2).
+
+Mutationer som ska ge `EXIT=1` med kryssraden för det fall som står inom
+parentes: skrivningen av `UPDATE schema_version` borttagen (b); villkoret
+`v >= s.version` borttaget (c); kontrollen av det högre numret borttagen,
+eller ersatt av överskrivningen från före paket 2 (f); `catch` kring stegets
+transaktion i `migrate` bytt mot `finally {}` (m); varje steg i en och samma transaktion i
+stället för en per steg (e); `context.log` skriver direkt i stället för att
+buffra (j); `toPositional` borttaget ur `query` (h); varje spärr 2–12 borttagen,
+en i taget (k); spärrarna flyttade efter öppningen, så att `TypeError` släpps
+igenom av `catch` men katalogen redan är skapad (l).
+
+**Det testerna inte kan pröva.** `FOR UPDATE` skyddar mot två processer som
+migrerar samma PostgreSQL-databas samtidigt (två instanser vid en publicering).
+PGlite har en anslutning, och pglite-socket tar en anslutning i taget, så ingen
+körning i projektet kan få två transaktioner att vänta på varandra. Grenen som
+hoppar över ett steg prövas ändå, av (c). Att låset finns i SQL-texten prövas
+inte av något beteende; det står här i stället för som en påstådd test.
+
 Stegen som del 13 väntas få, i den ordning delstegen byggs. Numren är
 preliminära och fastställs av det paket som bygger steget; resten av del 13
 namnger därför stegen efter roll (kategoristeget, räkningssteget). Numren 4 och 5
@@ -23479,6 +23689,28 @@ att en andra körning inte ändrar något (beslut 43); fråga 3, ja, notisen vis
     varandra.
   (ja, 2026-11-23 grundspecen tolkar om tre användarsvar utan att fråga, och
   2026-08-19 värdegränser på det lagrade värdet)
+- **Paket 2 lämnades tillbaka med sex frågor; svaren står under "Tillägg för
+  paket 2" i "Migreringarna".** `MIGRATION_STEPS` är en direkt, fryst export;
+  `openDatabase(target, { steps, today, now, log } = {})`; varje lista prövas av
+  samma spärrar med `TypeError`, också den exporterade, och okända alternativ
+  avvisas; `up` får `query` i `?`-form med en sats per anrop; körningen på
+  trådnivå görs mot pglite-socket i scratchpad, utan att projektets beroenden
+  ändras; proven står i `tests/db-migrations.test.js`. `context.log` buffrar och
+  skriver först efter `COMMIT`. Skäl: `TypeError` för programfel som spärren för
+  `target`; samma SQL-form som resten av datalagret; buffringen gör regeln om
+  serverloggen till en mekanism och inte ett löfte. `FOR UPDATE` har inget prov
+  och står under "Det testerna inte kan pröva". **Rättat efter bygget:** prov (g)
+  ströks, eftersom `UPDATE` efter `up` skriver tillbaka versionen och grenen
+  "hoppa över" redan nås av (c); prov (l) mäter nu att en PGlite-katalog som
+  inte finns fortfarande inte finns efter en spärr, eftersom schemaräkningen inte
+  kunde fälla mutationen; `{ steps: undefined }` fälls av rad 4, som för övriga
+  alternativ. Efter granskningen fick provlistan (m), som fäller mutationen
+  "`catch` kring stegets transaktion bytt mot `finally {}`", och meningen under
+  "Besluten" om att `migrate` skriver över ett högre nummer skrevs om i dåtid. Skäl: ett prov och en mening om vilken gren som nås ska bygga på en
+  körning (byggarens), inte på pseudokoden läst för sig.
+  (ja, 2026-09-16 spärrtabell per modul, 2026-09-14 en klass är en funktion som
+  kastar, 2026-08-18 okända fält ska avvisas, 2026-09-04 en gren som ingen indata
+  når, och 2026-11-23 loggen får aldrig bära ett belopp)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

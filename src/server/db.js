@@ -2,9 +2,21 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { isValidIsoDate, nowIso, todayIso } from '../core/dates.js';
+import { isPlainObject } from '../core/entry.js';
 import { getDatabaseFilePath } from './paths.js';
 
-export const SCHEMA_VERSION = 2;
+// Versionen för den frysta SCHEMA_SQL, och versionen för det första steget.
+const BASE_SCHEMA_VERSION = 2;
+const FIRST_STEP_VERSION = 3;
+
+// Stegen efter SCHEMA_SQL, i stigande ordning. Varje steg är
+// Object.freeze({ version, up }), där up(query, context) kör en SQL-sats per
+// anrop av query. Listan är tom tills ett paket lägger till ett steg.
+export const MIGRATION_STEPS = Object.freeze([]);
+
+export const SCHEMA_VERSION =
+  MIGRATION_STEPS.length === 0 ? BASE_SCHEMA_VERSION : MIGRATION_STEPS.at(-1).version;
 
 export const MEMORY_PATH = ':memory:';
 
@@ -257,14 +269,112 @@ class Database {
   }
 }
 
-async function migrate(engine) {
+async function migrate(engine, { steps, today, now, log }) {
   await engine.exec(SCHEMA_SQL);
   const rows = (await engine.query('SELECT version FROM schema_version', [])).rows;
+  let stored;
   if (rows.length === 0) {
-    await engine.query('INSERT INTO schema_version (version) VALUES ($1)', [SCHEMA_VERSION]);
-  } else if (rows[0].version !== SCHEMA_VERSION) {
-    await engine.query('UPDATE schema_version SET version = $1', [SCHEMA_VERSION]);
+    await engine.query('INSERT INTO schema_version (version) VALUES ($1)', [BASE_SCHEMA_VERSION]);
+    stored = BASE_SCHEMA_VERSION;
+  } else {
+    stored = rows[0].version;
   }
+  const highest = steps.length === 0 ? BASE_SCHEMA_VERSION : steps.at(-1).version;
+  if (stored > highest) {
+    throw new DatabaseError(DATABASE_MESSAGES.openFailed, {
+      cause: new Error(`databasen har schemaversion ${stored}, koden känner högst ${highest}`)
+    });
+  }
+  for (const step of steps) {
+    // Raderna från context.log skrivs först när stegets transaktion har gått igenom.
+    const buffer = [];
+    try {
+      await engine.transaction(async (raw) => {
+        const query = (sql, params = []) => raw(toPositional(sql), params);
+        const current = (await query('SELECT version FROM schema_version FOR UPDATE')).rows[0].version;
+        if (current >= step.version) {
+          return;
+        }
+        const context = Object.freeze({
+          today,
+          now,
+          log: (line) => {
+            buffer.push(String(line));
+          }
+        });
+        await step.up(query, context);
+        await query('UPDATE schema_version SET version = ?', [step.version]);
+      });
+    } catch (error) {
+      throw new DatabaseError(DATABASE_MESSAGES.openFailed, { cause: error });
+    }
+    for (const line of buffer) {
+      log(line);
+    }
+  }
+}
+
+const OPTION_KEYS = Object.freeze(['steps', 'today', 'now', 'log']);
+
+function isCallable(value) {
+  return typeof value === 'function' && !/^class[\s{]/.test(Function.prototype.toString.call(value));
+}
+
+// Ingångsspärrarna i ARKITEKTUR.md del 13, "Ingångsspärrar i openDatabase".
+// Första träff vinner, och alla körs innan något öppnas.
+function checkOpenArguments(target, options) {
+  if (typeof target !== 'string' || target === '') {
+    throw new TypeError('openDatabase kräver en sökväg som en icke-tom sträng.');
+  }
+  if (!isPlainObject(options)) {
+    throw new TypeError('openDatabase kräver alternativen som ett objekt.');
+  }
+  for (const key of Object.keys(options)) {
+    if (!OPTION_KEYS.includes(key)) {
+      throw new TypeError(`openDatabase känner inte alternativet "${key}".`);
+    }
+  }
+  const steps = Object.hasOwn(options, 'steps') ? options.steps : MIGRATION_STEPS;
+  if (!Array.isArray(steps)) {
+    throw new TypeError('openDatabase kräver stegen som en lista.');
+  }
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i];
+    if (!isPlainObject(step)) {
+      throw new TypeError(`openDatabase kräver att steg ${i} är ett objekt.`);
+    }
+    const keys = Object.keys(step).sort();
+    if (keys.length !== 2 || keys[0] !== 'up' || keys[1] !== 'version') {
+      throw new TypeError(`openDatabase kräver att steg ${i} har exakt fälten version och up.`);
+    }
+    if (!Number.isSafeInteger(step.version)) {
+      throw new TypeError(`openDatabase kräver att steg ${i} har ett heltal som version, fick "${String(step.version)}".`);
+    }
+    if (step.version !== FIRST_STEP_VERSION + i) {
+      throw new TypeError(`openDatabase kräver att steg ${i} har version ${FIRST_STEP_VERSION + i}, fick ${step.version}.`);
+    }
+    if (!isCallable(step.up)) {
+      throw new TypeError(`openDatabase kräver att steg ${i} har en funktion som up.`);
+    }
+  }
+  if (Object.hasOwn(options, 'today') && !isValidIsoDate(options.today)) {
+    throw new TypeError(`openDatabase kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(options.today)}".`);
+  }
+  if (Object.hasOwn(options, 'now')) {
+    const now = options.now;
+    if (typeof now !== 'string' || Number.isNaN(Date.parse(now)) || new Date(now).toISOString() !== now) {
+      throw new TypeError(`openDatabase kräver now som en tidpunkt från nowIso, fick "${String(now)}".`);
+    }
+  }
+  if (Object.hasOwn(options, 'log') && !isCallable(options.log)) {
+    throw new TypeError('openDatabase kräver log som en funktion.');
+  }
+  return {
+    steps,
+    today: Object.hasOwn(options, 'today') ? options.today : todayIso(),
+    now: Object.hasOwn(options, 'now') ? options.now : nowIso(),
+    log: Object.hasOwn(options, 'log') ? options.log : (line) => process.stdout.write(`${line}\n`)
+  };
 }
 
 async function openPostgres(connectionString) {
@@ -400,10 +510,8 @@ async function openPgliteDirectory(dataDir) {
   return pgliteEngine(pglite);
 }
 
-export async function openDatabase(target) {
-  if (typeof target !== 'string' || target === '') {
-    throw new TypeError('openDatabase kräver en sökväg som en icke-tom sträng.');
-  }
+export async function openDatabase(target, options = {}) {
+  const migration = checkOpenArguments(target, options);
   let engine;
   try {
     if (target === MEMORY_PATH) {
@@ -413,7 +521,7 @@ export async function openDatabase(target) {
     } else {
       engine = await openPgliteDirectory(target);
     }
-    await migrate(engine);
+    await migrate(engine, migration);
   } catch (error) {
     if (engine !== undefined) {
       try {
