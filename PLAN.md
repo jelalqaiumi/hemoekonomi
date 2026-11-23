@@ -462,9 +462,17 @@ och API för allt detta, med ägarkontroll. Klart när allt fungerar, befintliga
 funktioner fungerar som innan, alla tester går igenom och en lista över ändrade
 och nya filer samt instruktioner för att testa kvittoskanning och räknare finns.
 
+**Tillägg efter användarens svar 2026-11-22:** delsteg 1 omfattar också
+kategoriinställningar (dölja standardkategorier, byta deras namn, ikon och färg,
+och ta bort egna kategorier med ett val av var posterna flyttas). Räkning och fast
+kostnad blir en och samma post (se "Användarens svar 2026-11-22" nedan).
+
 **Del 13 startar först när del 12 är slutgranskad, README uppdaterad och
 committad**, och först när användaren har besvarat de öppna frågorna nedan.
-Flera av dem avgör datamodellen och får inte gissas.
+Flera av dem avgör datamodellen och får inte gissas. Del 12 är committad
+(`6e57899`), och planen och svaren från 2026-11-20 är committade (`99a435f`).
+Paket 1 pågår: arkitekten skriver grundspecen, och svaren 2026-11-22 besvarar
+arkitektens frågor från paket 1.
 
 **Nuläge, kontrollerat av projektledaren 2026-11-20 (arkitekten kör om
 kontrollerna; radnumren gäller arbetsträdet den dagen och anges som ankare i
@@ -567,34 +575,53 @@ specen):**
 - **2026-08-18 (namnlängd i tecken) och 2026-08-23 (stora indata):** "max 40
   tecken" mäts med `[...text].length` efter en snabb gräns på kodenheter, med ett
   testfall med emoji och ett med minst 1 000 000 tecken. OCR-texten är indata
-  från användaren och ska ha en övre gräns innan den tolkas.
+  från användaren och ska ha en övre gräns innan den tolkas. Detsamma gäller
+  kategoriernas visningsnamn och räkningens anteckning för OCR-nummer eller
+  bankgiro.
 - **2026-08-18 (validering i två vägar):** varje fält i rutan, i
-  kvittobekräftelsen och i räknaren valideras i `src/core/` och prövas både som
-  sträng från formuläret och som tal från kod, med samma felmeddelande.
+  kvittobekräftelsen, i kategoriinställningarna, i räkningsfälten och i räknaren
+  valideras i `src/core/` och prövas både som sträng från formuläret och som tal
+  från kod, med samma felmeddelande.
 - **CLAUDE.md (klockan på ett ställe) och 2026-09-22 (klockan i tester):**
-  kvittots förvalda datum, "förra månaden" och räknarens slutmånad tar emot dagens
-  datum som parameter. Inget test får bli rött vid midnatt.
+  kvittots förvalda datum, "förra månaden", räknarens slutmånad och om en räkning
+  är förfallen tar emot dagens datum som parameter. Inget test får bli rött vid
+  midnatt.
 - **2026-09-02 (en andra kopia av ett begrepp) och 2026-08-23 (två facit):**
   kategorins namn, typ, ikon och färg får exakt en ägare i `src/core/`. Listor,
-  diagram, legend, budget, rapport, CSV och kvittoregler läser samma ägare.
+  diagram, legend, budget, rapport, CSV och kvittoregler läser samma ägare. Med
+  användarens inställningar (svar 2026-11-22, punkt 4) betyder det en funktion som
+  slår ihop standardlistan med inställningarna, och ingen plats som läser
+  visningsnamnet på egen hand. På samma sätt får en räknings belopp bara finnas
+  på ett ställe (svar 5).
 - **2026-09-07 (läs-ändra-skriv i två steg) och 2026-09-22 (404 efter
-  borttagning):** "nästa lediga färg", "kom ihåg butik → kategori" och "ta bort
-  kategori som används" är läs-ändra-skriv och görs i en transaktion. En
+  borttagning):** "nästa lediga färg", "kom ihåg butik → kategori", "ta bort
+  kategori som används" (flytt av posterna och borttagning i samma steg) och
+  "Markera som betald" är läs-ändra-skriv och görs i en transaktion. En
   borttagning som ger `404` hämtar om vyn.
+- **2026-09-07 (en export utan anropare):** när räkningarna slås ihop med de fasta
+  kostnaderna ska varje funktion och väg för `bills` som tappar sin anropare tas
+  bort eller märkas, och `grep -rn` per export redovisas.
 - **2026-10-14 (grönt, kontrast och färgspärrar) och 2026-10-14 (FA4):** varje ny
   färg ska passera (FA1)–(FA8) och ha rader i `CONTRAST_ROWS` i båda lägena, och
   nya stilmallar väljs med samma rekursiva urval. Uppdraget kräver grönt, som del
-  9 förbjuder: det är användarens beslut (öppen fråga 6), inte arkitektens.
+  9 förbjuder: det är användarens beslut (fråga 6, besvarad 2026-11-20: grönt tillåts igen), inte arkitektens. Det
+  röda för förfallna räkningar och färger som användaren väljer för en kategori
+  omfattas av samma krav.
 - **2026-10-11 (element utan klass och role) och 2026-09-10 (tredje
   tillståndet):** varje nytt element asserteras med hela sin öppnande tagg.
-  Varje vy (procent, diagram, kort, kvittoruta, räknare) har en rad per tillstånd:
-  laddas, lyckat, tomt, fel och utan inkomster.
+  Varje vy (procent, diagram, kort, kvittoruta, räknare, Inställningar →
+  Kategorier, Kommande räkningar) har en rad per tillstånd: laddas, lyckat, tomt,
+  fel och utan inkomster.
 - **2026-09-12 (rendering två gånger) och 2026-09-16 (testdata som inte skiljer
   fälten åt):** varje ny renderingsfunktion prövas med två anrop med olika data,
   och testdatan väljs så att varje visat fält skiljer sig från alla andra fält.
+  För räkningar betyder det olika förfallodagar och minst en förfallen obetald,
+  en förfallen betald och en framtida räkning.
 - **2026-10-12 och 2026-09-07 (sidan lovar det appen inte gör):** varje ny mening
   i integritetspolicyn (kvittobilden), på räknarsidan och på landningssidan får
-  en rad i tabellen "lovar inget" med belägg.
+  en rad i tabellen "lovar inget" med belägg. Landningssidans meningar om
+  räkningar (till exempel att Betald flyttar fram dem) prövas igen när räkningen
+  blir en fast kostnad med status per månad.
 - **2026-09-11, 2026-09-14 och 2026-10-10 (osynliga tecken):** procenttexten
   `27,5 %` och texten med tankstreck i uppdraget innehåller tecken som ser ut som
   mellanslag och bindestreck. I test och spec skrivs de som escape, och den breda
@@ -616,52 +643,76 @@ specen):**
 
 ## Arbetspaket
 
-Ordningen följer användarens delsteg 1–8. Två avsteg är nödvändiga och prövas i
-öppen fråga 5: (a) en migrationsmekanism (paket 2) måste finnas innan delsteg 1
-kan ändra databasen, och (b) delsteg 8 (databas och API) byggs inte sist i
-klump, utan varje delsteg bygger de tabeller och vägar det självt behöver.
-Paket 30 är då delsteg 8:s samlade kontroll av ägarskap, migrering och
+Ordningen följer användarens delsteg 1–8. Två avsteg är nödvändiga och har
+godkänts i svar 5 (2026-11-20): (a) en migrationsmekanism (paket 2) måste finnas
+innan delsteg 1 kan ändra databasen, och (b) delsteg 8 (databas och API) byggs
+inte sist i klump, utan varje delsteg bygger de tabeller och vägar det självt
+behöver. Paket 36 är då delsteg 8:s samlade kontroll av ägarskap, migrering och
 validering. Varje delsteg börjar med ett specpaket, så att specen kan bygga på det
 som faktiskt byggdes i föregående delsteg.
 
+Svaren 2026-11-22 lägger till två omfång. **Kategoriinställningarna** (svar 4)
+hör till delsteg 1 och byggs i paket 7–8, direkt efter kategorierna. **Räkning
+och fast kostnad som en post** (svar 5) byggs i paket 9–12, efter delsteg 1 och
+före delsteg 2. Skälet är att posten bygger på typen fast kostnad och på
+kategorierna, att delsteg 2 återanvänder samma formulär (svar 2026-11-20,
+kortvyn), och att procenten i delsteg 4 räknar summor där en räkning bara får
+räknas en gång. Byggs delsteg 2 före, bygger det på `bills`, som ska slås ihop.
+
+**Numreringen ändrades 2026-11-22.** Paket 1–6 har samma nummer som förut.
+Paket 7–12 är nya. De tidigare paketen 7–32 heter nu 13–38, alltså det gamla
+numret plus 6: 7→13, 8→14, 9→15, 10→16, 11→17, 12→18, 13→19, 14→20, 15→21,
+16→22, 17→23, 18→24, 19→25, 20→26, 21→27, 22→28, 23→29, 24→30, 25→31, 26→32,
+27→33, 28→34, 29→35, 30→36, 31→37 och 32→38. Hänvisningar mellan paketen, i den
+stående regeln och i riskerna är omskrivna till de nya numren. Svaren 2026-11-20
+nedan citeras som de skrevs.
+
 | # | Uppgift | Agent | Klar när |
 |---|---------|-------|----------|
-| 1 | **Grundspec för del 13 i `ARKITEKTUR.md`.** Skriv användarens svar på de öppna frågorna som bindande beslut. Fatta besluten 1–8 under "Beslut för arkitekten (del 13)". Lägg till en rad i teknikvalstabellen för varje beroende användaren har godkänt, och skriv "valt bort" med skäl för dem som avslogs. Skriv begreppsmodellen (kategori, typ, fast, rörlig, frekvens, källa) och dess förhållande till `templates`, `month_items`, `bills` och `budgets`. | arkitekt | Avsnittet "Del 13" finns, och varje beslut har ett skäl. Teknikvalstabellen har en rad per godkänt beroende, med version, storlek och hur det levereras. Det finns en tabell som för varje befintlig tabell och varje ny anger vad som händer med dagens data. Inget i specen säger emot del 9:s regel för grönt utan att användarens beslut om grönt står intill. |
-| 2 | **Migrationsmekanism.** Bygg stegvisa migreringar från schemaversion 2 enligt spec 1, utan någon funktionsändring. | byggare | Ett test skapar en databas i version 2 med data i varje tabell, startar appen och kräver att datan finns kvar och att versionen är den nya. Ett test kör migreringen två gånger och kräver samma utfall. Testerna körs mot PGlite, och en körning mot PostgreSQL på trådnivå (som i del 10) är inklistrad. Ett avbrutet steg lämnar databasen i den gamla versionen. Tre gröna `timeout 900 npm test`. |
-| 3 | **Spec delsteg 1: kategorier.** Standardkategorierna ordagrant med typ, ikon och färg, och hur de sex befintliga nycklarna förs över. Valideringen och felmeddelandena. Färgtokens med kontrast i båda lägena. API-tabellen för kategorier. Kravlista med mutationer för paket 4–6. | arkitekt | Varje standardkategori har en rad med namn, typ, ikonnyckel och färgtoken. Varje färg har rader i `CONTRAST_ROWS` och är prövad mot regeln för grönt eller mot användarens undantag. Mappningen av `housing` … `other` står rad för rad, även för `subscription` och `loan`, som saknas i uppdragets lista. |
-| 4 | **Delsteg 1a: kategorimodellen i `src/core/`.** Ägaren av kategorier: standardlistan, typer, ikonnycklar, färger, validering och "nästa lediga färg". | byggare | `tests/<modul>.test.js` prövar varje export direkt. Namnlängden prövas med emoji och med 1 000 000 tecken. Typvakten avvisar okända fält. Inga `node:`-moduler. Mutationer enligt kravlistan och tre gröna `npm test`. |
-| 5 | **Delsteg 1b: kategorier i databasen och API:et.** Tabellen, migreringssteget för befintliga användare och vägarna för att läsa, skapa, ändra och ta bort, med ägarkontroll. | byggare | Varje väg prövas med en annan användares id och ger `404` utan att röja något. Befintliga poster, mallar, budgettak och rapporter visar samma kategori som före migreringen. Två samtidiga skapanden i 20 omgångar ger två kategorier. API-tabellen har varje statuskod. Tre gröna `npm test`. |
-| 6 | **Delsteg 1c: kategorier i gränssnittet.** Ikon, färg och namn tillsammans överallt där en kategori visas: listor, formulär, diagram, budget, rapport och CSV. | byggare | `tests/app.test.js` kräver ikon, namn och färgklass för varje plats, och ingen plats visar enbart färg. Befintliga tester för rapport och CSV passerar oförändrade, eller ändras först i `ARKITEKTUR.md`. Tre gröna `npm test`. |
-| 7 | **Spec delsteg 2: "+ Lägg till annan".** Var knappen står i varje sektion, rutans fält och felmeddelanden ordagrant, hur 0 kr lagras, hur kvartal, år och en gång lagras och räknas om till månadsbelopp, ikonrutnätet, paletten, kortets uppmärkning och vad en ändring eller borttagning av en återkommande post gör. | arkitekt | Facittabellen för omräkningen har rader på båda sidor om varje avrundningsgräns. Varje felmeddelande står ordagrant. Det står uttryckligen hur rutan förhåller sig till dagens `+ Ny utgift` och om dagens formulär står kvar. |
-| 8 | **Delsteg 2a: validering och omräkning i `src/core/`.** | byggare | Varje regel har ett testfall för strängvägen och talvägen. Omräkningen till månadsbelopp är i heltal öre och har ett test per frekvens och för summan över ett år. Mutationer och tre gröna `npm test`. |
-| 9 | **Delsteg 2b: lagring och API för egna poster**, enligt spec 7, med ägarkontroll och servervalidering. | byggare | Samma ägartest som i paket 5. Servern avvisar det gränssnittet avvisar, med samma svenska text. Befintliga vägar svarar som innan, vilket befintliga tester visar utan ändring. Tre gröna `npm test`. |
-| 10 | **Delsteg 2c: rutan och korten i gränssnittet.** | byggare | Testerna visar att ett sparat kort syns direkt, att ändra och ta bort fungerar, att typen är förvald efter sektion, att nästa lediga färg är förvald, och att varje fel visas vid sitt fält. Rendering två gånger med olika data. Tre gröna `npm test`. |
-| 11 | **Spec delsteg 3: kvittoskanning.** Tolkreglerna för belopp, datum och butik med svenska exempelkvitton som text, regeltabellen butik → kategori, hur användarens val sparas, hur OCR-motorn och språkdatan levereras, CSP, nedskalningen, bekräftelserutans text, meddelandet när inget belopp hittas och den nya texten i integritetspolicyn. | arkitekt | Varje exempelkvitto har det förväntade utfallet utskrivet, också kvitton med moms, växel, rabatt och flera summor. Meningen i integritetspolicyn har en rad i "lovar inget". Det står vilka adresser webbläsaren kontaktar under en skanning. |
-| 12 | **Delsteg 3a: kvittotolken i `src/core/`.** Ur OCR-text till butik, datum och totalbelopp, utan OCR. | byggare | Varje exempelkvitto i specen är ett testfall. Rundgångstestet mot `formatSek` passerar. Stora indata avvisas snabbt. Mutationer på varje nyckelord (`Att betala`, `Totalt`, `Summa`, `Total`) och varje undantag (moms, växel). Tre gröna `npm test`. |
-| 13 | **Delsteg 3b: kategorimatchning och minnet butik → kategori**, i `src/core/` och med tabell och API. | byggare | Varje butik i uppdragets lista matchas i flera stavningar (versaler, mellanslag, `ICA Kvantum`, `Apotek Hjärtat`). Okänd butik ger Övrigt. Ett sparat användarval vinner över regeltabellen, och ägartestet passerar. Tre gröna `npm test`. |
-| 14 | **Delsteg 3c: rörliga utgifter med datum, belopp, butik, kategori och källa**, och manuell inmatning utan kvitto, enligt spec 11. | byggare | En manuell rörlig utgift kan sparas, ändras och tas bort, och syns i rätt månad, kategori och summa. Källan är kvitto eller manuell. Ägartest. Tre gröna `npm test`. |
-| 15 | **Delsteg 3d: leverans av OCR-motorn**, enligt det användaren valde i fråga 1 och 2: beroendet, serverns vägar för worker, `wasm` och språkdata med rätt `Content-Type`, och CSP. Inget gränssnitt ännu. | byggare | Varje ny statisk väg svarar `200` med rätt typ från en riktig server, och en sökväg utanför mönstret ger `404` av rätt orsak. CSP-huvudet prövas på varje sida och bryter inget befintligt test. `npm install` från en ren katalog är körd och inklistrad. Tre gröna `npm test`. |
-| 16 | **Delsteg 3e: skanningen i gränssnittet.** Knapparna på översikten och i utgiftslistan, filvalet, nedskalningen, "Läser kvittot…", bekräftelserutan med bild och redigerbara fält, "Spara utgift" och "Avbryt", och meddelandet när inget belopp hittas. Integritetspolicyns nya text. | byggare | `tests/app.test.js` prövar flödet med en attrapp för OCR-motorn: lyckad tolkning, inget belopp, avbrott och sparning. Inget anrop skickar bilden till servern. Integritetstexten är ordagrann. Användaren har provat en riktig skanning på telefon, eller så står det uttryckligen att ingen har gjort det. Tre gröna `npm test`. |
-| 17 | **Spec delsteg 4: procent.** Formlerna ordagrant, inklusive hur sparande räknas, avrundningsregeln, formateringen, texterna utan inkomster och vid överskridande, jämförelsen med förra månaden och vad som visas när förra månaden saknar inkomster. | arkitekt | Facittabellen har rader för 0 inkomster, exakt 100 %, över 100 %, avrundning på båda sidor om ,x5 och negativa jämförelser. Varje text står med escape för de osynliga tecknen. |
-| 18 | **Delsteg 4a: procentberäkningen i `src/core/`.** | byggare | Varje rad i facittabellen är ett testfall. Inga flyttal i summorna, bara i den sista kvoten. Mutationer och tre gröna `npm test`. |
-| 19 | **Delsteg 4b: procenten i gränssnittet.** De två stora siffrorna med ikon, den delade stapeln, procent per kategori och pilen. | byggare | Varje tillstånd i spec 17 har ett testfall i `tests/app.test.js`, med hela elementen asserterade. Tre gröna `npm test`. |
-| 20 | **Spec delsteg 5: diagram.** Om de egna SVG-diagrammen byggs ut eller ett bibliotek används (enligt fråga 1), ringdiagrammet, stapeldiagrammet för sex månader, sammanfattningen, tooltip, klick på kategori, tomt läge och den dolda tabellen. Vilken API-väg som ger sex månader. | arkitekt | Varje tillstånd har en rad. Det står hur diagrammet är tillgängligt utan att se det, och den dolda tabellens innehåll är ordagrant. |
-| 21 | **Delsteg 5a: ringdiagram med legend och klick.** | byggare | Testerna kräver legendens ikon, namn, belopp och procent per kategori, summan i mitten, den dolda tabellen och det tomma läget. Klick på en kategori visar dess utgifter. Tre gröna `npm test`. |
-| 22 | **Delsteg 5b: stapeldiagram för sex månader och sammanfattningen.** | byggare | Testdata där varje månad skiljer sig från grannarna. Månadsväljaren uppdaterar båda diagrammen. Tre gröna `npm test`. |
-| 23 | **Spec delsteg 6: räknaren.** Adressen, om sidan indexeras, fälten och felmeddelandena, formlerna, avrundningen, den effektiva räntan, betalningsplanen, jämförelsen, ansvarstexten ordagrant, och vad "Lägg till i budgeten" skapar och hur den slutar räknas efter sista månaden. | arkitekt | Ett känt räkneexempel är kört och inklistrat, med källan till exemplet. Varje mening på sidan har en rad i "lovar inget". Indexeringstabellen och sitemap har en rad för sidan. |
-| 24 | **Delsteg 6a: lånekalkylen i `src/core/`.** | byggare | Testfall för 0 %, vanlig ränta, med och utan avgifter och kontantinsats, gränserna 0, 50, 1 och 360, och det kända exemplet. Summan av betalningsplanen är lika med totalbeloppet. Mutationer och tre gröna `npm test`. |
-| 25 | **Delsteg 6b: den publika räknarsidan.** Formuläret, resultatkorten, ringdiagrammet, den kvarvarande skulden, den utfällbara planen och jämförelsen sida vid sida, utan inloggning. | byggare | En riktig server svarar `200` utan cookie. Resultaten uppdateras när ett fält ändras. Sidan omfattas av spärrarna för publika sidor. Tre gröna `npm test`. |
-| 26 | **Delsteg 6c: räknaren för inloggad användare.** Andelen av månadsinkomsten och "Lägg till i budgeten", som skapar en fast kostnad med slutmånad. | byggare | Den skapade posten syns i varje månad från start till och med sista månaden, och inte efter. Utan inloggning syns ingen av de två delarna. Ägartest. Tre gröna `npm test`. |
-| 27 | **Spec delsteg 7: färgglad design.** Tokens, kortens kant och ikonbubbla, rubrikfärger, gradienter, ikonuppsättningen, animationer med `prefers-reduced-motion` och layouten per brytpunkt. | arkitekt | Varje nytt par av text och bakgrund har en rad i `CONTRAST_ROWS` med minst 4,5:1, och grafik minst 3:1. Varje spärr i `tests/tema.test.js` och `tests/hero.test.js` har ett besked om den ändras. |
-| 28 | **Delsteg 7a: färger, kort och ikoner.** | byggare | Kontrasttabellen passerar i båda lägena. Inga emojis i appens uppmärkning eller kod, vilket ett test prövar. Tre gröna `npm test`. |
-| 29 | **Delsteg 7b: animationer och responsiv layout.** | byggare | Varje animation har en regel under `prefers-reduced-motion: reduce`, vilket ett test prövar. Användaren har sett appen på mobil och dator, eller så står det uttryckligen att ingen har gjort det. Tre gröna `npm test`. |
-| 30 | **Delsteg 8: samlad kontroll av databas och API.** Ett test som går igenom varje ny väg med en annan användares id. En migrering från version 2 med verklig data mot PostgreSQL på trådnivå. En kontroll av att servern validerar varje fält och att inga hemligheter står i koden. | byggare | Ägartestet täcker varje rad i API-tabellen för del 13. Migreringen mot PostgreSQL är körd och inklistrad. `grep` efter nycklar och lösenord i `src` och `tests` är inklistrad. Tre gröna `npm test`. |
-| 31 | **Slutgranskning av del 13.** Hela kedjan: att befintliga funktioner fungerar som innan, varje delsteg mot uppdraget, löftena på sidorna, kontrasten, CSP och åldrade meningar. | granskare | Beskedet är skrivet, med `sha256sum` före och efter. En lokal server är startad, och `curl -i` mot `/app`, räknarsidan, de nya statiska vägarna och varje ny API-väg är inklistrad. Sökningen efter åldrade markörer i del 13 är inklistrad. Nya fel står i `LARDOMAR.md`. |
-| 32 | **README och överlämning.** Lista över ändrade och nya filer, och instruktioner för att testa kvittoskanning och räknaren. | dokumentator | Listan kommer ur `git diff --stat` och `git status --porcelain -uall` mot del 12:s commit, med kommandot inklistrat. Varje instruktion är körd. `README.md` ingår i sökningen efter varje ändrad användartext. |
+| 1 | **Grundspec för del 13 i `ARKITEKTUR.md`.** Skriv användarens svar 2026-11-20 och 2026-11-22 som bindande beslut. Fatta besluten under "Beslut för arkitekten (del 13)", utom var vyn Inställningar → Kategorier ligger i appen, som avgörs i paket 3. Lägg till en rad i teknikvalstabellen för Tesseract.js, och skriv "valt bort" med skäl för Chart.js och Lucide (svar fråga 1). Skriv begreppsmodellen: kategori, typ (inkomst, fast kostnad, rörlig utgift, sparande), frekvens, källa och räkning som en egenskap på en post, och dess förhållande till `templates`, `month_items`, `bills`, `budgets` och `goals`. | arkitekt | Avsnittet "Del 13" finns med Beslut 1–8 och användarens beslut, och varje beslut har ett skäl. Räkningsmodellen (beslut 10 i listan nedan) är avgjord i grundspecen. Var vyn Inställningar → Kategorier ligger (en del av beslut 9 i listan nedan) avgörs i paket 3 och krävs inte här. Teknikvalstabellen har raden för Tesseract.js med hur den levereras och en övre gräns på 15 MB för det som levereras. Version och storlek står medvetet inte i raden: de tas fram med `npm view` och skrivs in i paket 21, innan något installeras. Det finns en tabell som för varje befintlig tabell och varje ny anger vad som händer med dagens data, också `bills` och `goals`. Mappningstabellen enligt svar 2 har en rad per gammal nyckel och typ, också `other` och poster vars typ inte passar den nya kategorins typ. De rader som svar 2 inte avgör är godkända av användaren innan paket 5 startar. Det står att inställningar och data gäller per konto (svar fråga 8, 2026-11-20). Inget i specen säger emot del 9:s regel för grönt utan att användarens beslut om grönt står intill. |
+| 2 | **Migrationsmekanism.** Bygg stegvisa migreringar från schemaversion 2 enligt spec 1, utan någon funktionsändring. Mekanismen levereras med en tom stegslista. De verkliga stegen läggs till av de paket som ändrar databasen. | byggare | Ett test skapar en databas i version 2 med data i varje tabell, startar appen med den tomma stegslistan och kräver att datan finns kvar och att versionen fortfarande är 2. Testerna skickar in egna steg och kräver att datan finns kvar och att versionen blir det sista inskickade stegets version. Ett test kör migreringen två gånger och kräver samma utfall. Testerna körs mot PGlite, och en körning mot PostgreSQL på trådnivå (som i del 10) är inklistrad. Ett avbrutet steg lämnar databasen i den gamla versionen. Tre gröna `timeout 900 npm test`. |
+| 3 | **Spec delsteg 1: kategorier och kategoriinställningar.** Standardkategorierna ur svar 1 (2026-11-22) ordagrant, med svenskt namn, typ, intern engelsk nyckel, ikon och färg. Reservkategorin per typ (svar 3). Mappningen av de gamla nycklarna (svar 2), regeln att okända gamla kategorier går till reservkategorin för sin typ, och att migreringen kan köras flera gånger. Inställningarna (svar 4): dölja och visa, byta visningsnamn, ikon och färg, att den interna nyckeln aldrig ändras, att reservkategorier inte kan döljas eller tas bort, att standardkategorier bara kan döljas, och borttagning av en egen kategori med val av vart posterna flyttas. Att egna kategorier också kan döljas, med samma regler som standardkategorier (svar 5, andra omgången). Vad som händer med budgettaket vid borttagning (svar 6, andra omgången), med texten till användaren ordagrant. Hur kategorin Sparmål kopplas till dagens sparmål med insättningar (svar 3, andra omgången). Varningen innan döljning och frågan vid borttagning ordagrant. Valideringen och felmeddelandena. Färgtokens med kontrast i båda lägena. API-tabellen. Tillståndstabellen för Inställningar → Kategorier och var vyn ligger i appen. Kravlista med mutationer för paket 4–8. | arkitekt | Varje rad i svar 1 har en rad i specen med namn, typ och nyckel ordagrant, plus ikonnyckel och färgtoken. Varje färg har rader i `CONTRAST_ROWS` i båda lägena och är prövad mot regeln för grönt i den form användarens beslut 2026-11-20 gav den. Mappningen står rad för rad, med de rader paket 1 lät användaren godkänna. Varje reservkategori är markerad som varken döljbar eller borttagbar, och regeln har mutationer i kravlistan. Det står vad en dold kategori gör i formulären och att dess poster syns i historik, diagram och summor. Varje text står ordagrant. Det står var vyn Inställningar → Kategorier ligger i appen (flyttat hit från paket 1, eftersom grundspecen inte avgjorde det), eller så står det som en öppen fråga till användaren, och då startar paket 8 inte förrän frågan är besvarad. Det står att inställningarna sparas per konto. **Svar 2026-11-23:** specen anger att sparmålsinsättningar räknas som sparande från och med innevarande månad och att ett uttag räknas som negativt sparande i uttagsmånaden (svar 1), regeln för när en vanlig sparpost kan gälla samma pengar som ett sparmål och den mjuka varningens text och två knappar ordagrant (svar 1), att budgettaket på dagens Övrigt följer med till Övrigt (`other_variable`) och engångsnotisens text ordagrant (svar 5), och att texten om budgettaket formateras med `formatSek` och gäller innevarande månad (svar 4). Varje sådan text står med escape för de osynliga tecknen. |
+| 4 | **Delsteg 1a: kategorimodellen i `src/core/`.** Ägaren av kategorier: standardlistan enligt svar 1, typerna inklusive sparande, reservkategorin per typ, ikonnycklar, färger, validering, "nästa lediga färg", och funktionen som slår ihop standardlistan med användarens inställningar (dold, visningsnamn, ikon, färg) utan att den interna nyckeln ändras. | byggare | `tests/<modul>.test.js` prövar varje export direkt. Ett test kräver att varje rad i svar 1 finns med rätt typ och nyckel. Namnlängden prövas med emoji och med 1 000 000 tecken. Typvakten avvisar okända fält. En reservkategori kan inte markeras som dold, och en inställning som byter namn lämnar nyckeln oförändrad, med en mutation per regel. Inga `node:`-moduler. Mutationer enligt kravlistan och tre gröna `timeout 900 npm test`. |
+| 5 | **Delsteg 1b: kategorier i databasen och API:et.** Tabellen för egna kategorier, migreringssteget som för över befintliga poster, mallar, budgettak och rapporter enligt mappningen (svar 2) och okända kategorier till reservkategorin, och vägarna för att läsa, skapa och ändra kategorier, med ägarkontroll. Borttagning med flytt byggs i paket 7. Sparmålsinsättningar och uttag från och med innevarande månad, och flytten av budgettaket på dagens Övrigt till `other_variable` (svar 1 och 5, 2026-11-23). | byggare | Varje väg prövas med en annan användares id och ger `404` utan att röja något. Migreringen körd två gånger ger samma utfall och inga dubbletter. Antalet rader per tabell och summan per användare och månad är lika före och efter migreringen, så inga belopp ändras. Varje gammal nyckel i testdatan, också en okänd, hamnar där mappningen säger. Gamla `other` och poster vars typ inte passar den nya kategorin går till reservkategorin för sin egen typ (utgift till Övrigt, eller Övrig fast kostnad om posten är fast; inkomst till Övrig inkomst; sparande till Övrigt sparande), med ett testfall per typ. Migreringen loggar hur många poster som flyttades och varifrån (gammal nyckel och typ till ny kategori), och ett test kräver loggraderna med antalen för testdatan. **Sparmål (svar 3, andra omgången):** en insättning på ett sparmål räknas som sparande i kategorin Sparmål (`goals`) den månad insättningen görs. Ett test kräver att samma insättning inte både finns som sparmålsinsättning och som separat post, och att månadens sparande räknar den en gång, med en mutation som räknar den två gånger och ger `EXIT=1`. Befintliga insättningar behåller datum och belopp, och summan per användare och månad för passerade månader är lika före och efter migreringen. Två samtidiga skapanden i 20 omgångar ger två kategorier. **Svar 2026-11-23:** sparmålsinsättningar räknas som sparande från och med innevarande månad, och ett uttag räknas som negativt sparande den månad det görs, med ett testfall och en mutation med `EXIT=1` för vardera. Ett test med insättningar och uttag i flera passerade månader kräver att varje passerad månads sparande och "Kvar att leva på" är exakt som före migreringen. Ett budgettak på dagens `other` flyttas till Övrigt (`other_variable`): ett test kräver att taket finns där efteråt, att Övrig fast kostnad inte har fått något tak och att alla summor per användare och månad är oförändrade, och mutationen som flyttar taket till `other_fixed` ger `EXIT=1`. API-tabellen har varje statuskod. Tre gröna `timeout 900 npm test`. |
+| 6 | **Delsteg 1c: kategorier i gränssnittet.** Ikon, färg och namn tillsammans överallt där en kategori visas: listor, formulär, diagram, budget, rapport och CSV. Engångsnotisen om att Övrigt har delats upp, och den mjuka varningen för en sparpost som kan gälla samma pengar som ett sparmål (svar 1 och 5, 2026-11-23). | byggare | `tests/app.test.js` kräver ikon, namn och färgklass för varje plats, och ingen plats visar enbart färg. Befintliga tester för rapport och CSV passerar oförändrade, eller ändras först i `ARKITEKTUR.md`. **Svar 2026-11-23:** en användare som hade ett budgettak på dagens Övrigt ser engångsnotisen ordagrant en gång och inte vid nästa laddning, och en användare utan sådant tak ser den inte. Den mjuka varningen visas när specens regel slår till, med texten och knapparna "Det är olika pengar" och "Ta bort sparposten" ordagrant. Den blockerar inte sparningen, "Det är olika pengar" behåller båda, och "Ta bort sparposten" tar bort bara sparposten och rör inte sparmålets insättning. Testdatan har ett fall där regeln slår till och ett där den inte gör det, och en mutation av regeln ger `EXIT=1`. Tre gröna `timeout 900 npm test`. |
+| 7 | **Delsteg 1d: kategoriinställningar i databasen och API:et.** Lagringen av användarens inställningar per konto (dold, visningsnamn, ikon och färg), för både standardkategorier och egna kategorier, vägarna för att ändra dem, och borttagning av en egen kategori där anropet anger vart posterna flyttas (en annan kategori av samma typ eller reservkategorin). Budgettaket följer med posterna enligt svar 6 (andra omgången). Beloppet i texten om budgettaket formateras med `formatSek` och gäller innevarande månad (svar 4, 2026-11-23). Flytten och borttagningen görs i en transaktion. | byggare | Att dölja en kategori med poster, standard eller egen, ändrar ingen summa och ingen historik: summan per månad är lika före och efter, och kategorin kan visas igen. Vid borttagning med flytt: saknar målkategorin tak flyttas taket dit; har den redan ett tak behålls målets tak, den borttagna kategorins tak tas bort, och svaret bär specens text ordagrant, med innevarande månads tak formaterat med `formatSek` (exempel: `Budgettaket för Gym togs bort. Övrigt behåller sitt tak på 1\u00a0500,00\u00a0kr.`, där `\u00a0` är escapen för U+00A0 och inte ett rått tecken), med ett testfall och en mutation med `EXIT=1` per fall. Ett försök att dölja eller ta bort en reservkategori, eller att ta bort en standardkategori, avvisas med specens svenska text och rör ingen rad. En borttagning av en egen kategori med poster utan angivet mål avvisas och rör ingen rad. Med mål flyttas varje post, mall och budgettak, kategorin tas bort i samma transaktion, och antalet poster och summorna är lika före och efter. Ett mål av fel typ eller en annan användares kategori avvisas. Ett byte av namn, ikon eller färg ändrar inte den interna nyckeln. Ägartestet passerar. **Svar 2026-11-23:** taket i texten är innevarande månads tak. Kan taken skilja sig mellan månader har testet ett tak som skiljer sig, så att innevarande månad går att skilja från de andra. En mutation som skriver beloppet utan `formatSek` ger `EXIT=1`. Två samtidiga borttagningar med flytt i 20 omgångar lämnar varje post i en kategori som finns. Varje delvillkor har en mutation med `EXIT=1`. Tre gröna `timeout 900 npm test`. |
+| 8 | **Delsteg 1e: Inställningar → Kategorier i gränssnittet.** Listan över kategorier per typ med dölj och visa (också för egna kategorier), byt namn, ikon och färg, varningen innan en kategori med poster döljs, frågan vid borttagning av en egen kategori om posterna ska flyttas till en annan kategori eller till reservkategorin, och att dolda kategorier inte erbjuds i formulären men syns där befintliga poster visas. Texten om budgettaket visar innevarande månads tak formaterat med `formatSek` (svar 4, 2026-11-23). | byggare | `tests/app.test.js` har ett testfall per rad i tillståndstabellen från spec 3. Varningen och flyttfrågan är ordagranna, och att avbryta någon av dem skickar inget anrop. Ingen borttagning skickas utan att användaren har bekräftat. En egen kategori kan döljas och visas igen. Efter en borttagning där målet redan hade ett tak visas texten om budgettaket ordagrant, med innevarande månads tak formaterat med `formatSek` (svar 4, 2026-11-23), och där målet saknade tak syns det flyttade taket på målkategorin. Reservkategorierna saknar knapparna för att dölja och ta bort. Ett `404` vid borttagning hämtar om vyn. Visningsnamn, ikon och färg från inställningarna syns på varje plats som paket 6 räknade upp. Rendering två gånger med olika data, och hela öppnande taggar asserteras. Användaren har sett vyn, eller så står det uttryckligen att ingen har gjort det. Tre gröna `timeout 900 npm test`. |
+| 9 | **Spec: räkning och fast kostnad som en post (svar 5, 2026-11-22).** Hur en fast kostnad markeras som räkning med en växel och vilka fält den då får: förfallodag, påminnelse ett antal dagar innan (förval 3), status per månad (Obetald eller Betald, med knappen "Markera som betald") och en valfri anteckning för OCR-nummer eller bankgiro. Hur en räkning som inte är fast skapas med frekvensen "en gång" och i vilken typ den räknas i den månad den förfaller. Regeln för förfallodagar som inte finns i en kortare månad. Vad "förfallen" betyder, med dagens datum som parameter. Listan Kommande räkningar: sortering på förfallodag, ordningen vid lika förfallodag, kategorins färg och ikon, och förfallna obetalda räkningar i rött med en markering som inte bara är färg. Migreringen av varje rad i `bills`, inklusive hur dagens "Betald flyttar fram" blir status per månad. Vad som händer med vägarna `/api/rakningar`. Texter, felmeddelanden och API-tabell ordagrant, och kravlista med mutationer för paket 10–12. Förfallna återkommande räkningar och engångsräkningar från tidigare månader enligt svar 2 och 3 (2026-11-23). Matchningen, startmånaden för en räkning vars nästa förfallodag ligger i en senare månad, de förfallna förekomsterna för en kopplad räkning och engångsnotisens villkor enligt fjärde omgången (svar 1c, 2a, 3a, 4a och 5b, 2026-11-23). Preciseringarna i femte och sjätte omgången (beslut 39–44): NFC i jämförelsen, vid lagring och i befintliga namn, förfallna förekomster för hoppade månader, notisens månad och notisens villkor. | arkitekt | Specen har en tabell med en rad per kolumn och tillstånd i `bills` som anger vad raden blir, och ingen rad försvinner. Det står uttryckligen om dagens räkningar räknas i månadens summa, och om migreringen ändrar någon summa för en befintlig användare. Användaren har godkänt regeln (svar 2, andra omgången): passerade månader ändras inte, och en räkning som inte matchar blir en ny post från och med innevarande månad, med undantaget i svar 3a nedan. **Svar 2026-11-23, fjärde omgången (1c, 2a, 3a, 4a och 5b):** specen skriver in svaren ordagrant och bygger reglerna på dem. (1c och beslut 39) Namnet jämförs efter normalisering: först Unicode NFC, därefter tas blanksteg först och sist bort, flera blanksteg i rad räknas som ett, och versaler räknas som gemener på ett sätt som klarar Å, Ä och Ö. Normaliseringen har en enda ägare, och specen har en facittabell med minst `"El"`, `" el "` och `"EL"`, två namn som bara skiljer sig i antalet blanksteg inuti, ett par per bokstav Å, Ä och Ö i versal och gemen, ett namn med `Å` skrivet som ett tecken (U+00C5) mot samma namn skrivet med `A` och kombinerande ring (U+030A), och namn som inte ska matcha. Belopp, frekvens och förfallodag jämförs exakt. (2a) En räkning kopplas bara till en återkommande fast kostnad. En engångsräkning kopplas aldrig och blir alltid en ny post. (3a) En återkommande räkning vars nästa förfallodag ligger i en senare månad blir en post som börjar i den senare månaden och räknas inte i innevarande månad. Specen anger vad svar 3a betyder för en räkning som kopplas till en fast kostnad, och den fasta kostnadens belopp ändras inte i någon månad (svar 2, andra omgången). (4a) För en kopplad räkning som har varit obetald sedan tidigare månader visas de obetalda förfallodatumen före innevarande månad som förfallna, men deras belopp räknas inte igen i någon summa, eftersom kostnaden redan räknades de månaderna. Undantag (beslut 40 och 42): ett obetalt förfallodatum i en månad där användaren hoppade över den fasta kostnaden blir en förfallen förekomst som räknas en gång i innevarande månad, med den fasta kostnadens kategori. (5b och beslut 44) Engångsnotisen visas när räkningssteget skapade minst en ny rad för kontot, också när den enda nya raden är en förfallen förekomst för en hoppad månad hos en kopplad räkning. Ett konto där varje räkning kopplades utan en sådan förekomst får ingen notis. Specen anger för varje utfall i flytten om det skapar en ny rad: kopplad, kopplad med en hoppad månad, ny post från innevarande månad, ny post från en senare månad (3a), betald engångsräkning från en tidigare månad som sparas orörd och inte visas, och obetald engångsräkning som blir obetald i innevarande månad. (Beslut 41) Notisen nämner den tidigaste månad där någon av kontots nya rader räknas. (Beslut 39 och 43) En posts namn sparas i NFC, med postvalideringen i `src/core/item.js` som ägare, och räkningssteget skriver först om befintliga namn i `templates`, `month_items` och `bills` till NFC, i stegets egen transaktion, så att en andra körning inte ändrar något. Specen anger matchningen enligt svar 1c, 2a och beslut 39, engångsnotisens text med månaden som parameter, notisens månad enligt beslut 41 och dess villkor enligt svar 5b och beslut 44, och påminnelsekanalen: bara i appen nu (Kommande räkningar, en markering på översikten och en notis vid inloggning), bakom ett utbytbart gränssnitt så att e-post via Resend kan läggas till senare utan att logiken skrivs om. Resend får ingen rad i teknikvalstabellen nu. Facittabellen för "förfallen" har rader på båda sidor om förfallodagen och för förfallodagarna 29–31 i en kortare månad. Det röda har rader i `CONTRAST_ROWS` i båda lägena, med minst 4,5:1 för text och 3:1 för grafik, och markeringen för förfallen har en text eller ikon utöver färgen. Varje mening på landningssidan och i FAQ om räkningar har en rad i "lovar inget". **Svar 2026-11-23:** specen anger att en återkommande räkning som är obetald sedan en tidigare månad blir en separat obetald förekomst i innevarande månad utöver månadens vanliga, med "Förföll <datum>" i rött och en markering som inte bara är färg, i vilken månad förekomstens belopp räknas så att det räknas exakt en gång och ingen förekomst försvinner, och att betaldatumet sparas när den markeras som betald. Den anger också att en engångsräkning med förfallodag i en tidigare månad (som enligt svar 2a aldrig kopplas) sparas orörd om den är betald, finns i exporten och inte visas, och blir obetald i innevarande månad med sitt ursprungliga förfallodatum synligt om den är obetald. Datumformatet i "Förföll <datum>" har en facitrad. Ett obligatoriskt testfall står utskrivet: en fast kostnad som också är räkning räknas bara en gång i månadens totalsumma. Varje punkt under 'Krav på spec 9 från granskningen 2026-11-23' i ARKITEKTUR.md är löst i specen, eller har ett utskrivet skäl till att den inte gäller. Reglerna under "Räkningsflytten: regler och underlag för spec 9" i `ARKITEKTUR.md` stämmer med beslut 30–44, och ingen regel där säger emot ett svar från fjärde, femte eller sjätte omgången. |
+| 10 | **Delsteg 1f: räkningsfälten och summeringen i `src/core/`.** Validering av räkningsfälten, status per månad, beräkningen av om en räkning är förfallen, och regeln att en post som är räkning räknas en gång i summor, procent och diagram. Förfallna obetalda återkommande räkningar som separata förekomster i innevarande månad (svar 2, 2026-11-23). För en kopplad räkning räknas de förfallna förekomsterna före innevarande månad inte igen i någon summa (svar 4a, fjärde omgången). För en månad där den fasta kostnaden hoppades över gäller beslut 40 och 42, som räkningssteget bygger i paket 11. Postvalideringen i `src/core/item.js` blir ägare av att en posts namn sparas i NFC (beslut 39), för både `validateMonthItemDraft` och `validateTemplateDraft`, och `normalizeBillName` för matchningen byggs här (NFC, trimning, ihopslagna blanksteg och gemener). | byggare | Testfallet "en fast kostnad som också är räkning räknas bara en gång i månadens totalsumma" finns, och mutationen som räknar räkningens belopp en gång till ger `EXIT=1` med den kryssraden. Varje fält valideras både som sträng och som tal med samma text. Anteckningens längdgräns prövas med emoji och med 1 000 000 tecken. Beräkningen av förfallen tar dagens datum som parameter, har testfall på båda sidor om gränsen och läser ingen klocka. **Svar 2026-11-23:** en förfallen obetald återkommande räkning ger en separat förekomst i innevarande månad utöver månadens vanliga. Ett test över flera månader kräver att varje förekomst räknas exakt en gång i summorna och att ingen försvinner, med en mutation som räknar den förfallna förekomsten två gånger och en som tappar den, båda med `EXIT=1`. **Svar 2026-11-23, fjärde omgången:** för en räkning som är kopplad till en fast kostnad bidrar de förfallna förekomsterna före innevarande månad med 0 kr till innevarande månads summa, procent och diagram, och summan för varje passerad månad är oförändrad (svar 4a), med ett testfall och en mutation som räknar dem igen och ger `EXIT=1`. **Femte och sjätte omgången (beslut 39):** `normalizeBillName` har ett direkt test per rad i specens facittabell, också NFC-paret (U+00C5 mot `A` och U+030A), och mutationen som tar bort `normalize('NFC')` ger `EXIT=1`. Postvalideringen i `src/core/item.js` returnerar namnet i NFC från både `validateMonthItemDraft` och `validateTemplateDraft`, prövar längden både före och efter NFC som specen säger, och lämnar versaler och blanksteg inuti namnet orörda. Varje regel har ett testfall med strängen från formuläret och en mutation som ger `EXIT=1`. `checkName` ändras inte, vilket ett test för sparmål och räkningar visar. Facitrader på båda sidor om månadsskiftet. Varje export har ett direkt test. Mutationer enligt kravlistan och tre gröna `timeout 900 npm test`. |
+| 11 | **Delsteg 1g: migreringen av `bills`, lagringen och API:et.** Migreringssteget enligt spec 9, med engångsräkningar från tidigare månader och betaldatumet enligt svar 2 och 3 (2026-11-23) och med matchningen, startmånaden, de förfallna förekomsterna för kopplade räkningar och notisens villkor enligt fjärde omgången (svar 1c, 2a, 3a, 4a och 5b, 2026-11-23) och femte och sjätte omgången (beslut 39–44: omskrivningen av befintliga namn till NFC först i räkningssteget, förfallna förekomster för hoppade månader med den fasta kostnadens kategori, notisens månad och notisens villkor), lagringen av räkningsfälten och betalstatusen per månad, och vägarna för att markera som betald och ändra räkningsfälten, med ägarkontroll. | byggare | Ett test skapar en databas med räkningar i dagens form, migrerar och kräver att varje räkning finns kvar med samma namn, belopp och förfallodag, att antalet poster och summan per månad är som spec 9 säger, och att en andra körning ger samma utfall utan dubbletter. Räkningssteget skriver först, i sin egen transaktion och före matchningen, om `name` till NFC i `templates`, `month_items` och `bills` (beslut 43). Bara rader vars namn skiljer sig från NFC skrivs, en andra körning skriver inga rader, `goals` och `categories` rörs inte, namn som blir för långa av NFC hanteras som specen säger, och ett fel senare i steget rullar tillbaka omskrivningen. Varje regel har ett testfall och en mutation som ger `EXIT=1`. Nya poster och förfallna förekomster skrivs med räkningens namn i NFC (beslut 39). Ingen räkning finns som en andra post med samma belopp. Två samtidiga "Markera som betald" i 20 omgångar ger en status, inte två. Varje väg prövas med en annan användares id och ger `404`. De gamla vägarna svarar enligt API-tabellen. Varje funktion för `bills` som tappat sin anropare är borttagen eller märkt, med `grep -rn` inklistrat. Ett test med räkningar och fasta kostnader i flera passerade månader kräver att "Kvar att leva på" för varje passerad månad är exakt som före migreringen. En återkommande räkning som stämmer med en befintlig återkommande fast kostnad, med namnet jämfört efter normaliseringen i svar 1c och belopp, frekvens och förfallodag jämförda exakt, kopplas ihop med den posten och ändrar ingen summa, med en mutation per matchningsfält och per normaliseringsregel (NFC, blanksteg först och sist, flera blanksteg i rad, versaler) som ger `EXIT=1`. Testdatan har namn som bara matchar efter normaliseringen (`" el "` mot `"El"`, flera blanksteg inuti, versaler med Å, Ä och Ö, och `Å` som ett tecken mot `A` med U+030A) och namn som inte ska matcha. En engångsräkning kopplas aldrig, också när en post med samma namn, belopp och datum finns, och blir alltid en ny post (svar 2a), med ett testfall och en mutation som kopplar den och ger `EXIT=1`. En räkning som inte matchar blir en ny post (Övrig fast kostnad, eller Övrigt om den gäller en gång) från och med innevarande månad, och finns inte i någon tidigare månad. Undantag (svar 3a): en återkommande räkning vars nästa förfallodag ligger i en senare månad blir en post som börjar i den månaden och räknas inte i innevarande månad, med ett testfall och en mutation som låter den börja i innevarande månad och ger `EXIT=1`. För en kopplad räkning som har varit obetald sedan tidigare månader finns de obetalda förfallodatumen före innevarande månad som förfallna förekomster, men summan för innevarande månad och för varje passerad månad är oförändrad (svar 4a), med en mutation som räknar dem och ger `EXIT=1`. Undantag (beslut 40 och 42): ett obetalt förfallodatum i en månad där användaren hoppade över den fasta kostnaden blir en förfallen förekomst som räknas exakt en gång, i innevarande månad och med den fasta kostnadens kategori, och summan för varje passerad månad är oförändrad. Testet har en mutation som tappar förekomsten, en som räknar den två gånger och en som ger den kategorin `other_fixed`, alla med `EXIT=1`. Engångsnotisen visas en gång, bara för ett konto där räkningssteget skapade minst en ny rad (svar 5b och beslut 44), också för ett konto vars enda räkning kopplades men fick en förfallen förekomst för en hoppad månad. Ett konto där varje räkning kopplades utan en sådan förekomst får ingen notis. Notisen nämner den tidigaste månad där någon av kontots nya rader räknas (beslut 41). Testet har ett fall där den månaden är senare än innevarande månad (svar 3a) och ett där migreringen körs i en annan månad än november, så att texten inte kan vara hårdkodad. Var och en av följande mutationer ger `EXIT=1`: notisen visas för kontot utan ny rad, notisen saknas för kontot med den hoppade månaden, och notisen nämner migreringsmånaden i stället för den tidigaste månaden. Påminnelsen går genom kanalen för appen, och ett test med en attrapp för e-postkanalen kräver noll anrop. **Svar 2026-11-23:** "Markera som betald" sparar betaldatumet, vilket ett test kräver. En engångsräkning med förfallodag i en tidigare månad (som enligt svar 2a aldrig kopplas) sparas orörd om den är betald och finns i exporten men inte i månadsvyns data. Är den obetald blir den obetald i innevarande månad, med det ursprungliga förfallodatumet kvar. Varje fall har ett testfall och en mutation med `EXIT=1`, och summan för passerade månader är oförändrad. Tre gröna `timeout 900 npm test`. |
+| 12 | **Delsteg 1h: räkningen i gränssnittet.** Växeln "Räkning" i formuläret för en fast kostnad, extrafälten som bara visas när växeln är på, "Markera som betald", att skapa en räkning med frekvensen "en gång", och listan Kommande räkningar med kategorins färg och ikon och förfallna obetalda räkningar i rött. Det som ersätter dagens `+ Ny räkning` följer spec 9. Markeringen av kommande räkningar på översikten och notisen vid inloggning (svar 4, andra omgången), samt engångsnotisen efter migreringen. Förfallna räkningar från tidigare månader med "Förföll <datum>" (svar 2 och 3, 2026-11-23). Kopplade räkningars förfallna förekomster (svar 4a) och engångsnotisens villkor (svar 5b), fjärde omgången 2026-11-23. Förfallna förekomster för hoppade månader (beslut 40 och 42), notisens månad (beslut 41) och notisens villkor (beslut 44), femte och sjätte omgången. | byggare | `tests/app.test.js` har ett testfall per tillstånd i spec 9. Testdatan har räkningar med olika förfallodagar, en förfallen obetald, en förfallen betald och en framtida, så att varje visat fält skiljer sig från de andra. **Svar 2026-11-23:** en förfallen obetald återkommande räkning från en tidigare månad visas som en egen rad i innevarande månad, bredvid månadens vanliga, med "Förföll <datum>" i rött och en markering som inte bara bygger på färg. En obetald engångsräkning från en tidigare månad visas med sitt ursprungliga förfallodatum, och en betald engångsräkning från en tidigare månad visas inte. **Svar 2026-11-23, fjärde omgången:** en kopplad räkning med obetalda förfallodatum före innevarande månad visar dem som förfallna, med samma markering, och månadens totalsumma i vyn är densamma med och utan dem (svar 4a). En räkning vars nästa förfallodag ligger i en senare månad räknas inte i innevarande månads totalsumma i vyn (svar 3a). Engångsnotisen om räkningarna visas för ett konto där räkningssteget skapade minst en ny rad, också för ett konto vars kopplade räkning fick en förfallen förekomst för en hoppad månad. Den visas inte för ett konto där alla räkningar kopplades utan en sådan förekomst (svar 5b och beslut 44). Varje fall har ett testfall. Notisen visar den månad som spec 9 anger (beslut 41), och testdatan har en månad som skiljer sig från innevarande. En förfallen förekomst för en hoppad månad visas med "Förföll <datum>" och med den fasta kostnadens kategori, färg och ikon, och den räknas en gång i innevarande månads totalsumma i vyn (beslut 40 och 42). Testdatan har ett ursprungligt förfallodatum som skiljer sig från innevarande månads förfallodag. Markeringen för förfallen asserteras med hela sin tagg och sin text, inte bara med klassen. Dagens datum kommer från den frusna dagen i testerna, och inget test blir rött vid midnatt. Månadens totalsumma i vyn är densamma med växeln på och av. Rendering två gånger med olika data. Kontrasttabellen passerar i båda lägena. Användaren har sett vyn, eller så står det uttryckligen att ingen har gjort det. Tre gröna `timeout 900 npm test`. |
+| 13 | **Spec delsteg 2: "+ Lägg till annan".** Var knappen står i varje sektion, att rutan återanvänder det befintliga formuläret (svar 2026-11-20, kortvyn) med räkningsväxeln från spec 9, rutans fält och felmeddelanden ordagrant, att 0 kr avvisas (svar fråga 9), hur kvartal, år och en gång lagras, att summorna är oförändrade och att kortet visar ett ungefärligt månadsbelopp (svar fråga 10), att dolda kategorier inte erbjuds, ikonrutnätet, paletten, kortets uppmärkning och vad en ändring eller borttagning av en återkommande post gör. | arkitekt | Facittabellen för det ungefärliga månadsbeloppet har rader på båda sidor om varje avrundningsgräns. Varje felmeddelande står ordagrant. Det står uttryckligen hur rutan förhåller sig till dagens `+ Ny utgift` och att dagens formulär återanvänds. |
+| 14 | **Delsteg 2a: validering och det ungefärliga månadsbeloppet i `src/core/`.** | byggare | Varje regel har ett testfall för strängvägen och talvägen. Månadsbeloppet räknas i heltal öre och har ett test per frekvens, och ett test visar att månadens summa inte ändras av omräkningen. Mutationer och tre gröna `timeout 900 npm test`. |
+| 15 | **Delsteg 2b: lagring och API för egna poster**, enligt spec 13, med ägarkontroll och servervalidering. | byggare | Samma ägartest som i paket 5. Servern avvisar det gränssnittet avvisar, med samma svenska text. Befintliga vägar svarar som innan, vilket befintliga tester visar utan ändring. Tre gröna `timeout 900 npm test`. |
+| 16 | **Delsteg 2c: rutan och korten i gränssnittet.** | byggare | Testerna visar att ett sparat kort syns direkt, att ändra och ta bort fungerar, att typen är förvald efter sektion, att nästa lediga färg är förvald, och att varje fel visas vid sitt fält. Rendering två gånger med olika data. Tre gröna `timeout 900 npm test`. |
+| 17 | **Spec delsteg 3: kvittoskanning.** Tolkreglerna för belopp, datum och butik med svenska exempelkvitton som text, regeltabellen butik → kategori (okänd butik ger reservkategorin Övrigt, `other_variable`, enligt svar 3), hur användarens val sparas, hur OCR-motorn och språkdatan levereras från appens egen server (svar fråga 2), CSP, nedskalningen, bekräftelserutans text, meddelandet när inget belopp hittas och den nya texten i integritetspolicyn. | arkitekt | Varje exempelkvitto har det förväntade utfallet utskrivet, också kvitton med moms, växel, rabatt och flera summor. Meningen i integritetspolicyn har en rad i "lovar inget". Det står vilka adresser webbläsaren kontaktar under en skanning. |
+| 18 | **Delsteg 3a: kvittotolken i `src/core/`.** Ur OCR-text till butik, datum och totalbelopp, utan OCR. | byggare | Varje exempelkvitto i specen är ett testfall. Rundgångstestet mot `formatSek` passerar. Stora indata avvisas snabbt. Mutationer på varje nyckelord (`Att betala`, `Totalt`, `Summa`, `Total`) och varje undantag (moms, växel). Tre gröna `timeout 900 npm test`. |
+| 19 | **Delsteg 3b: kategorimatchning och minnet butik → kategori**, i `src/core/` och med tabell och API. | byggare | Varje butik i uppdragets lista matchas i flera stavningar (versaler, mellanslag, `ICA Kvantum`, `Apotek Hjärtat`). Okänd butik ger reservkategorin Övrigt (`other_variable`). Ett sparat användarval vinner över regeltabellen, och ägartestet passerar. Tre gröna `timeout 900 npm test`. |
+| 20 | **Delsteg 3c: rörliga utgifter med datum, belopp, butik, kategori och källa**, och manuell inmatning utan kvitto, enligt spec 17. | byggare | En manuell rörlig utgift kan sparas, ändras och tas bort, och syns i rätt månad, kategori och summa. Källan är kvitto eller manuell. Ägartest. Tre gröna `timeout 900 npm test`. |
+| 21 | **Delsteg 3d: leverans av OCR-motorn**, enligt svaren på fråga 1 och 2: version och storlek för Tesseract.js tas fram med `npm view` och skrivs in i teknikvalsraden i `ARKITEKTUR.md` före installationen, och därefter beroendet, serverns vägar för worker, `wasm` och språkdata med rätt `Content-Type`, och CSP. Inget gränssnitt ännu. | byggare | Varje ny statisk väg svarar `200` med rätt typ från en riktig server, och en sökväg utanför mönstret ger `404` av rätt orsak. CSP-huvudet prövas på varje sida och bryter inget befintligt test. Utdatan från `npm view` för version och storlek är inklistrad, och teknikvalsraden har version och storlek, med storleken under gränsen 15 MB, innan `npm install` körs. `npm install` från en ren katalog är körd och inklistrad. Tre gröna `timeout 900 npm test`. |
+| 22 | **Delsteg 3e: skanningen i gränssnittet.** Knapparna på översikten och i utgiftslistan, filvalet, nedskalningen, "Läser kvittot…", bekräftelserutan med bild och redigerbara fält, "Spara utgift" och "Avbryt", och meddelandet när inget belopp hittas. Integritetspolicyns nya text. | byggare | `tests/app.test.js` prövar flödet med en attrapp för OCR-motorn: lyckad tolkning, inget belopp, avbrott och sparning. Inget anrop skickar bilden till servern. Integritetstexten är ordagrann. Användaren har provat en riktig skanning på telefon, eller så står det uttryckligen att ingen har gjort det. Tre gröna `timeout 900 npm test`. |
+| 23 | **Spec delsteg 4: procent.** Formlerna ur svar 1 (2026-11-22) ordagrant: Spenderat i procent är fasta kostnader plus rörliga utgifter delat med inkomsterna, och Sparat i procent är inkomsterna minus fasta kostnader minus rörliga utgifter, delat med inkomsterna. Det som ligger i sparkategorierna visas som "varav planerat sparande" inom sparat och räknas aldrig som spenderat. En fast kostnad som är räkning räknas en gång. Avrundningsregeln, formateringen, texterna utan inkomster, vid överskridande och när planerat sparande är större än det sparade, jämförelsen med förra månaden och vad som visas när förra månaden saknar inkomster. "Kvar att leva på" står kvar (svar fråga 11, 2026-11-20). | arkitekt | Facittabellen har rader för 0 inkomster, exakt 100 %, över 100 %, avrundning på båda sidor om ,x5, negativa jämförelser, ett sparande större än 0 som inte ändrar Spenderat, ett planerat sparande som är större än det sparade, och en räkning som räknas en gång. Det står, med en körning, om Spenderat och Sparat efter avrundning alltid summerar till 100 %. Varje text står med escape för de osynliga tecknen. |
+| 24 | **Delsteg 4a: procentberäkningen i `src/core/`.** | byggare | Varje rad i facittabellen är ett testfall. Mutationen som räknar sparkategorierna in i Spenderat ger `EXIT=1`, och likaså mutationen som drar planerat sparande från Sparat och mutationen som räknar en räkning två gånger. Inga flyttal i summorna, bara i den sista kvoten. Mutationer och tre gröna `timeout 900 npm test`. |
+| 25 | **Delsteg 4b: procenten i gränssnittet.** De två stora siffrorna med ikon, raden "varav planerat sparande", den delade stapeln, procent per kategori och pilen. | byggare | Varje tillstånd i spec 23 har ett testfall i `tests/app.test.js`, med hela elementen asserterade. Testdatan har spenderat, sparat och planerat sparande som skiljer sig från varandra. Tre gröna `timeout 900 npm test`. |
+| 26 | **Spec delsteg 5: diagram.** De egna SVG-diagrammen byggs ut (svar fråga 1): ringdiagrammet, stapeldiagrammet för sex månader, sammanfattningen, tooltip, klick på kategori, tomt läge och den dolda tabellen. Om sparkategorierna står i ringdiagrammet över utgifter, i linje med svar 1 där sparande inte är spenderat. Att dolda kategorier syns i diagrammen (svar 4). Vilken API-väg som ger sex månader. | arkitekt | Varje tillstånd har en rad. Det står hur diagrammet är tillgängligt utan att se det, och den dolda tabellens innehåll är ordagrant. Det står hur sparkategorier och dolda kategorier visas. |
+| 27 | **Delsteg 5a: ringdiagram med legend och klick.** | byggare | Testerna kräver legendens ikon, namn, belopp och procent per kategori, summan i mitten, den dolda tabellen och det tomma läget. Klick på en kategori visar dess utgifter. Tre gröna `timeout 900 npm test`. |
+| 28 | **Delsteg 5b: stapeldiagram för sex månader och sammanfattningen.** | byggare | Testdata där varje månad skiljer sig från grannarna. Månadsväljaren uppdaterar båda diagrammen. Tre gröna `timeout 900 npm test`. |
+| 29 | **Spec delsteg 6: räknaren.** Adressen, att sidan indexeras och står i `sitemap.xml` och länkas från sidfoten (svar fråga 12), fälten och felmeddelandena, formlerna, avrundningen, den effektiva räntan, betalningsplanen, jämförelsen, ansvarstexten ordagrant, och vad "Lägg till i budgeten" skapar (typ och kategori) och hur den slutar räknas efter sista månaden. | arkitekt | Ett känt räkneexempel är kört och inklistrat, med källan till exemplet. Varje mening på sidan har en rad i "lovar inget". Indexeringstabellen och sitemap har en rad för sidan. Del 12:s ordagranna sidfotsblock och (FOT)-spärrarna har var sitt besked om hur de ändras för länken. |
+| 30 | **Delsteg 6a: lånekalkylen i `src/core/`.** | byggare | Testfall för 0 %, vanlig ränta, med och utan avgifter och kontantinsats, gränserna 0, 50, 1 och 360, och det kända exemplet. Summan av betalningsplanen är lika med totalbeloppet. Mutationer och tre gröna `timeout 900 npm test`. |
+| 31 | **Delsteg 6b: den publika räknarsidan.** Formuläret, resultatkorten, ringdiagrammet, den kvarvarande skulden, den utfällbara planen och jämförelsen sida vid sida, utan inloggning, och länken i sidfoten. | byggare | En riktig server svarar `200` utan cookie. Resultaten uppdateras när ett fält ändras. Sidan omfattas av spärrarna för publika sidor, och sidfotens länk till räknaren ger `200`. Tre gröna `timeout 900 npm test`. |
+| 32 | **Delsteg 6c: räknaren för inloggad användare.** Andelen av månadsinkomsten och "Lägg till i budgeten", som skapar en fast kostnad med slutmånad. | byggare | Den skapade posten syns i varje månad från start till och med sista månaden, och inte efter. Utan inloggning syns ingen av de två delarna. Ägartest. Tre gröna `timeout 900 npm test`. |
+| 33 | **Spec delsteg 7: färgglad design.** Tokens för både ljust och mörkt läge (svar fråga 7), grönt enligt svar fråga 6, kortens kant och ikonbubbla, rubrikfärger, gradienter, ikonuppsättningen, animationer med `prefers-reduced-motion` och layouten per brytpunkt. Kategorifärgerna från spec 3 och det röda från spec 9 är utgångspunkten. | arkitekt | Varje nytt par av text och bakgrund har en rad i `CONTRAST_ROWS` med minst 4,5:1, och grafik minst 3:1, i båda lägena. Varje spärr i `tests/tema.test.js` och `tests/hero.test.js` har ett besked om den ändras. |
+| 34 | **Delsteg 7a: färger, kort och ikoner.** | byggare | Kontrasttabellen passerar i båda lägena. Inga emojis i appens uppmärkning eller kod, vilket ett test prövar. Tre gröna `timeout 900 npm test`. |
+| 35 | **Delsteg 7b: animationer och responsiv layout.** | byggare | Varje animation har en regel under `prefers-reduced-motion: reduce`, vilket ett test prövar. Användaren har sett appen på mobil och dator, eller så står det uttryckligen att ingen har gjort det. Tre gröna `timeout 900 npm test`. |
+| 36 | **Delsteg 8: samlad kontroll av databas och API.** Ett test som går igenom varje ny väg med en annan användares id. En migrering från version 2 med verklig data mot PostgreSQL på trådnivå, som omfattar kategorierna (svar 2) och räkningarna (svar 5). En kontroll av att servern validerar varje fält och att inga hemligheter står i koden. | byggare | Ägartestet täcker varje rad i API-tabellen för del 13, också kategoriinställningarna och räkningsvägarna. Migreringen mot PostgreSQL är körd och inklistrad, med antal rader och summor per månad före och efter. `grep` efter nycklar och lösenord i `src` och `tests` är inklistrad. Tre gröna `timeout 900 npm test`. |
+| 37 | **Slutgranskning av del 13.** Hela kedjan: att befintliga funktioner fungerar som innan, varje delsteg mot uppdraget, varje svar från 2026-11-20, 2026-11-22 och 2026-11-23 mot det byggda, löftena på sidorna, kontrasten, CSP och åldrade meningar. | granskare | Beskedet är skrivet, med `sha256sum` före och efter. Det har en rad per svar från 2026-11-20, 2026-11-22 och 2026-11-23 med belägg. En lokal server är startad, och `curl -i` mot `/app`, räknarsidan, de nya statiska vägarna och varje ny API-väg är inklistrad. Sökningen efter åldrade markörer i del 13 är inklistrad. Nya fel står i `LARDOMAR.md`. |
+| 38 | **README och överlämning.** Lista över ändrade och nya filer, och instruktioner för att testa kvittoskanning och räknaren. | dokumentator | Listan kommer ur `git diff --stat` och `git status --porcelain -uall` mot del 12:s commit, med kommandot inklistrat. Varje instruktion är körd. `README.md` ingår i sökningen efter varje ändrad användartext. |
 
-**Stående regel:** granskaren körs efter varje paket, alltså efter paket 1–30 och
-inte bara som paket 31. Ett paket startar först när granskarens skriftliga besked
+**Stående regel:** granskaren körs efter varje paket, alltså efter paket 1–36 och
+inte bara som paket 37. Ett paket startar först när granskarens skriftliga besked
 om det föregående finns.
+
+**Stående regel (svar 7, andra omgången):** appen ska fungera och gå att använda efter varje paket. Alla tester körs efter varje paket (`timeout 900 npm test`, med `ℹ fail` och `EXIT=` inklistrade). Ingen `git push` till main förrän paketet är granskat och testat, eftersom Render publicerar automatiskt vid varje push.
 
 ## Beslut för arkitekten (del 13)
 
@@ -669,14 +720,16 @@ om det föregående finns.
    sig till dagens `kind` (`income`, `expense`, `saving`), till mallar och
    engångsposter, och till räkningar. Var sparande hamnar. Om rörliga utgifter
    blir en ny tabell eller en utvidgning av `month_items`. Beslutet ska säga vad
-   som händer med varje befintlig rad.
+   som händer med varje befintlig rad. Svar 5 (2026-11-22) avgör att en räkning
+   är en egenskap på en post och inte en egen post.
 2. **Migreringar.** Formen på stegvisa migreringar efter version 2, hur ett steg
    som misslyckas lämnar databasen, och hur samma steg körs mot Neon och PGlite.
+   Varje steg ska kunna köras flera gånger utan dubbletter (svar 2, 2026-11-22).
 3. **Kategoriernas ägare och lagring.** Om standardkategorierna står i
-   `src/core/` och bara egna kategorier i databasen, eller om varje användare får
-   en egen kopia. Vad som händer med poster och budgettak när en kategori tas
-   bort. Om budgettaken ska nycklas på kategorins id i stället för på dagens
-   nyckel.
+   `src/core/` och bara egna kategorier och inställningar i databasen, eller om
+   varje användare får en egen kopia. Om budgettaken ska nycklas på kategorins id
+   i stället för på dagens nyckel. Vad som händer med poster och budgettak när en
+   kategori döljs eller tas bort är avgjort av svar 4 (2026-11-22).
 4. **Omräkning till månadsbelopp.** Hur kvartal och år visas i översikten utan
    att dagens summa per månad ändras för befintliga användare, och avrundningen i
    heltal öre.
@@ -691,6 +744,15 @@ om det föregående finns.
    `/app` blir publik.
 8. **Felmeddelanden och tillstånd.** Varje ny text mot användaren står ordagrant i
    `ARKITEKTUR.md`, och varje vy har en tabell över sina tillstånd.
+9. **Kategoriinställningarnas lagring.** *(2026-11-23: grundspecen avgjorde inte var vyn Inställningar → Kategorier ligger i appen. Den delen avgörs i paket 3, kategorispecen.)* Hur dold, visningsnamn, ikon och färg
+   lagras per konto utan att den interna nyckeln ändras, var vyn Inställningar →
+   Kategorier ligger i appen (dagens vyer är `#month-view`, `#overview-view` och
+   `#account-view`), och hur flytten vid borttagning av en egen kategori görs i en
+   transaktion.
+10. **Räkning och fast kostnad.** *(Avgjort i grundspecen.)* Om räkningsfälten blir kolumner på posten eller
+    en egen tabell som pekar på posten (svar 5 tillåter båda, men beloppet får
+    bara finnas på ett ställe), i vilken typ en räkning med frekvensen "en gång"
+    räknas, och hur påminnelsen visas.
 
 ## Öppna frågor till användaren (besvaras före paket 1)
 
@@ -751,39 +813,81 @@ om det föregående finns.
 
 ## Risker
 
-- **Uppdraget är stort och rör nästan varje fil.** 32 paket med granskning efter
+- **Uppdraget är stort och rör nästan varje fil.** 38 paket med granskning efter
   varje. Risken är att befintliga funktioner går sönder i tysthet. Det märks på
   att befintliga tester ska passera oförändrade, och ett test som måste ändras
   ändras i `ARKITEKTUR.md` först.
 - **Migreringen förstör eller tappar data i drift.** Dagens `migrate` kan inte
   ändra en tabell. Det märks i paket 2, med testet som startar från en databas i
-  version 2 med data, och i paket 30 mot PostgreSQL.
+  version 2 med data, i paket 5 och 11 på antal rader och summor före och efter,
+  och i paket 36 mot PostgreSQL.
 - **Kategoribytet ändrar dagens budgettak, rapporter och CSV.** De är nycklade på
   de sex gamla nycklarna. Det märks i paket 5 och 6 på befintliga tester för
   rapport och CSV.
+- **Gamla poster passar inte den nya kategorins typ.** Dagens sex kategorier
+  gällde inkomster, utgifter och sparande lika, men i svar 1 hör Boende, Lån och
+  de andra till typen fast kostnad. En inkomst med kategorin `housing`, ett
+  sparande med `loan` och alla poster med `other` avgörs inte av svar 2. Det
+  märks i paket 1, där mappningstabellen ska ha en rad för varje sådant fall, och
+  användaren godkänner raderna innan paket 5 (fråga 1 i andra omgången, besvarad 2026-11-22).
+- **"Per användare/hushåll" i svar 4.** Svaret 2026-11-20 på fråga 8 säger att
+  inget delat hushåll byggs och att allt sparas per konto. **Kategoriinställningarna
+  sparas per konto** tills användaren säger något annat. Det märks i paket 3 och
+  7, där specen och ägartestet ska säga per konto.
+- **Räkningarnas migrering ändrar summorna eller räknar dubbelt.** Om dagens
+  räkningar inte räknas i månadens summa ändrar sammanslagningen "Kvar att leva
+  på" för befintliga användare, och om en användare har samma utgift både som
+  mall och som räkning blir den dubbel efter migreringen. Svar 2 kräver att inga
+  belopp ändras, och svar 5 att inget räknas dubbelt. Det märks i paket 9, där
+  specen ska säga vad som händer med summorna, och i paket 10 och 11 på testet att
+  en räkning räknas en gång och på summorna före och efter (frågorna 2 och 3 i andra
+  omgången, besvarade 2026-11-22, och fjärde omgången, besvarad 2026-11-23).
+- **Status per månad ersätter "Betald flyttar fram".** Räkningarna flyttar i dag
+  fram förfallodagen när de markeras som betalda, och landningssidan säger det.
+  Det märks i paket 9 på raderna i "lovar inget" och i paket 11 på migreringen av
+  dagens betalda räkningar.
+- **Förfallna räkningar i rött.** Rött måste ha rader i `CONTRAST_ROWS` i både
+  ljust och mörkt läge, med minst 4,5:1 för text och 3:1 för grafik, och
+  markeringen får inte bygga på enbart färg: en text eller ikon ska säga att
+  räkningen är förfallen. Det märks i paket 9 (spec), 12 (testet som kräver
+  markeringens text) och 34 (kontrasttabellen). Att en räkning är förfallen
+  beror på dagens datum, så testerna använder den frusna dagen.
+- **Procentformeln ändras.** Svar 1 räknar sparkategorierna som sparat och aldrig
+  som spenderat, och visar dem som "varav planerat sparande". Paket 23 och 24 är
+  skrivna efter det. Det märks på mutationen som räknar sparandet in i Spenderat.
+  En risk är att Spenderat och Sparat efter avrundning inte summerar till 100 %,
+  vilket paket 23 ska avgöra med en körning.
+- **Kategorin Sparmål och funktionen Sparmål.** Svar 1 har kategorin Sparmål
+  (`goals`), och appen har redan sparmål med insättningar (`goals`,
+  `goal_deposits`). Blir de två olika saker kan samma pengar räknas två gånger.
+  Det märks i paket 1, där begreppsmodellen ska säga hur de hänger ihop (fråga 4
+  i andra omgången, besvarad 2026-11-22).
 - **OCR går inte att pröva i testerna.** Tesseract körs i webbläsaren, och ingen
   agent kan fotografera ett kvitto. Tolken prövas på text, och flödet med en
   attrapp. Användaren ska prova en riktig skanning på telefon, och granskaren
   skriver uttryckligen om det inte har gjorts.
 - **OCR-motorn blir för tung.** Språkdata och `wasm` är flera megabyte, och Renders
-  gratisnivå somnar. Det märks i paket 15 på storleken och på svarstiden från en
+  gratisnivå somnar. Det märks i paket 21 på storleken och på svarstiden från en
   riktig server.
 - **CSP bryter befintliga sidor.** En ny säkerhetspolicy kan stoppa skript, stilar
-  eller bilder som fungerar i dag. Det märks i paket 15 på befintliga
+  eller bilder som fungerar i dag. Det märks i paket 21 på befintliga
   sidtester och på en `curl -i` mot varje sida.
-- **Grönt och färgspärrarna.** Utan användarens beslut i fråga 6 faller
-  (FA1)–(FA8) så snart inkomsterna blir gröna. Det märks direkt i paket 6 och 28.
+- **Grönt och färgspärrarna.** Användaren har tillåtit grönt igen (svar fråga 6,
+  2026-11-20), men (FA1)–(FA8) förbjuder det tills `ARKITEKTUR.md` och testerna
+  har skrivits om. Det märks direkt i paket 6 och 34.
 - **Räknaren ger fel siffror.** Annuitet och effektiv ränta räknas med flyttal,
   och ett fel här är ett fel om pengar. Det märks på det kända räkneexemplet och
-  på kravet att betalningsplanen summerar till totalbeloppet (paket 24).
+  på kravet att betalningsplanen summerar till totalbeloppet (paket 30).
 - **Sidan lovar mer än appen gör.** Integritetspolicyn om kvittobilden,
-  räknarens ansvarstext och eventuella nya meningar på landningssidan. Det märks
-  på raderna i "lovar inget".
+  räknarens ansvarstext, meningarna om räkningar och eventuella nya meningar på
+  landningssidan. Det märks på raderna i "lovar inget".
 - **Ingen agent kan se designen.** Färger, animationer och layout på mobil går inte
-  att se i testerna. Användaren tittar efter paket 6, 16, 19, 22, 25 och 29.
-- **Del 12 pågår samtidigt.** Arbetsträdet har ändringar från del 12 som inte är
-  committade. Del 13 startar först efter commit, och granskaren jämför
-  `sha256sum`.
+  att se i testerna. Användaren tittar efter paket 6, 8, 12, 22, 25, 28, 31 och
+  35.
+- **Numreringen ändrades 2026-11-22.** En agent som läser en äldre redovisning
+  eller en hänvisning i `ARKITEKTUR.md` till de gamla paketnumren 7–32 hamnar på
+  fel paket. Det märks när arkitekten skriver kravlistorna: varje hänvisning till
+  ett paketnummer i del 13 ska använda de nya numren.
 
 ## Användarens svar på de öppna frågorna (2026-11-20)
 
@@ -803,3 +907,150 @@ Svaren är bindande för paket 1 i del 13. Frågor som inte står här är obesv
 - **Fråga 9, belopp:** en post måste vara större än 0 kr, som i dag. 0 kr tillåts inte. "En gång" betyder en post i en enda månad.
 - **Fråga 10, kvartal och år:** posten räknas fortfarande i den månad den dras, så summor, "Kvar att leva på" och procent är oförändrade. Kortet visar dessutom ett ungefärligt månadsbelopp ("≈ X kr/mån") som extra information.
 - **Fråga 13, kvittot:** bara butik, datum och belopp sparas. Bilden och resten av kvittots text sparas aldrig.
+
+## Användarens svar 2026-11-22
+
+Användaren svarade på arkitektens frågor från paket 1. Svaren är bindande och står
+ordagrant i
+`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-22.md`.
+Filen ligger i scratchpad och kan försvinna, så svaren sammanfattas troget här.
+Arkitekten skriver in dem ordagrant i `ARKITEKTUR.md` i paket 1. Där svaren säger
+emot svaren 2026-11-20 gäller de nya, utom för hushåll (se Risker).
+
+1. **Nya kategorier.** Interna nycklar på engelska i kod och databas, svenska namn
+   i gränssnittet. Namn, typ och nyckel:
+   - Inkomst (`income`): Lön `salary`, Barnbidrag `child_benefit`, Underhåll
+     `maintenance`, Bostadsbidrag `housing_allowance`, Övrig inkomst
+     `other_income` (reserv).
+   - Fast kostnad (`fixed`): Boende `housing`, El `electricity`, Mobil `mobile`,
+     Internet `internet`, Bil/Transport `transport`, Försäkringar `insurance`,
+     Streaming & prenumerationer `subscription`, Lån & krediter `loan`, Övrig fast
+     kostnad `other_fixed` (reserv).
+   - Rörlig utgift (`variable`): Mat & dagligvaror `groceries`, Restaurang & café
+     `restaurants`, Kläder `clothing`, Hälsa & apotek `health`, Nöje
+     `entertainment`, Hem & inredning `home`, Barn `children`, Övrigt
+     `other_variable` (reserv).
+   - Sparande (`savings`): Buffert `buffer`, Sparmål `goals`, Pension & fonder
+     `investments`, Övrigt sparande `other_savings` (reserv).
+
+   Sparande räknas som sparat och inte som spenderat. Spenderat i procent är fasta
+   kostnader plus rörliga utgifter delat med inkomsterna. Sparat i procent är
+   inkomsterna minus fasta kostnader minus rörliga utgifter, delat med
+   inkomsterna. Det som läggs i sparkategorierna visas som "varav planerat
+   sparande" inom sparat.
+2. **Flytt av befintliga kategorier.** `housing` blir Boende, `subscription`
+   Streaming & prenumerationer, `insurance` Försäkringar, `transport`
+   Bil/Transport och `loan` Lån & krediter, alla med samma nyckel. Befintlig data
+   migreras så att inget försvinner och inga belopp ändras. Migreringen kan köras
+   flera gånger utan att skapa dubbletter. Okända gamla kategorier flyttas till
+   reservkategorin för sin typ.
+3. **Reservkategori per typ.** Övrig inkomst, Övrig fast kostnad, Övrigt och
+   Övrigt sparande. De används när en kategori saknas, inte går att tolka (till
+   exempel en okänd butik vid kvittoskanning) eller när en egen kategori tas bort
+   och har poster kvar. De kan inte döljas eller tas bort.
+4. **Dölja och byta namn.** Användaren kan dölja standardkategorier och visa dem
+   igen under Inställningar → Kategorier, och byta visningsnamn, ikon och färg på
+   standardkategorier. Den interna nyckeln ändras aldrig. Standardkategorier kan
+   bara döljas, egna kategorier kan tas bort. Döljs en kategori med poster finns
+   posterna kvar och syns i historik, diagram och summor, och en varning visas
+   innan. Tas en egen kategori med poster bort frågar appen om posterna ska
+   flyttas till en annan kategori eller till reservkategorin, och ingen data får
+   försvinna utan att användaren har bekräftat. Inställningarna sparas "per
+   användare/hushåll", vilket i del 13 betyder per konto (se Risker).
+5. **Räkning och fast kostnad är en post.** En fast kostnad kan markeras som
+   räkning med en växel och får då förfallodag, påminnelse ett antal dagar innan
+   (förval 3 dagar), status per månad (Obetald eller Betald, med knappen "Markera
+   som betald") och en valfri anteckning för OCR-nummer eller bankgiro. Posten
+   räknas en gång i summor, procent och diagram. En räkning som inte är fast (till
+   exempel tandläkare eller en engångsfaktura) skapas med frekvensen "en gång" och
+   räknas som utgift i den månad den förfaller. Listan "Kommande räkningar" visar
+   alla poster som är markerade som räkning, sorterade på förfallodag, med
+   kategorins färg och ikon, och förfallna obetalda räkningar i rött. Finns det
+   separata tabeller för räkningar och fasta kostnader ska de kopplas ihop, så att
+   en räkning pekar på sin fasta kostnad i stället för att duplicera beloppet,
+   eller slås ihop, och befintlig data migreras utan att något försvinner. Det ska
+   finnas tester som visar att en fast kostnad som också är räkning bara räknas en
+   gång i månadens totalsumma.
+
+## Användarens svar 2026-11-22, andra omgången
+
+Svaren är bindande och står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-22-b.md`. Scratchpad kan rensas, och sammanfattningen här gäller.
+
+1. **Kategorier som inte passar:** gamla `other` och poster vars typ inte passar den nya kategorin går till reservkategorin för sin egen typ (utgift till Övrigt, eller Övrig fast kostnad om posten är fast; inkomst till Övrig inkomst; sparande till Övrigt sparande). Migreringen loggar hur många poster som flyttades och varifrån.
+2. **Befintliga räkningar:** alternativ b med exakt matchning. En räkning som stämmer exakt med en fast kostnad (namn, belopp, frekvens och förfallodag) kopplas ihop med den. Annars blir den en ny post (Övrig fast kostnad, eller Övrigt om den gäller en gång) från och med innevarande månad. Passerade månader ändras inte, och "Kvar att leva på" i historiken är exakt som innan. En engångsnotis visas: "Dina räkningar räknas nu in i månadens budget från och med november." Månaden är den då migreringen körs. (Preciserat av svaren i fjärde omgången, 2026-11-23: matchningen enligt svar 1c och 2a, startmånaden enligt svar 3a och notisens villkor enligt svar 5b, och av femte och sjätte omgången: NFC i namnen (beslut 39 och 43), notisens månad, som är den tidigaste månad där en ny rad räknas och inte alltid migreringsmånaden (beslut 41), och notisens villkor (beslut 44).)
+3. **Sparmål:** kategorin Sparmål kopplas till dagens sparmål med insättningar. En insättning räknas som sparande i Sparmål den månad den görs, utan dubbelräkning, och befintliga insättningar behåller datum och belopp.
+4. **Påminnelser:** bara i appen tills vidare (Kommande räkningar, en markering på översikten och en notis vid inloggning). Byggs så att e-post via Resend kan läggas till senare utan omskrivning. Ingen e-post skickas nu.
+5. **Dölja egna kategorier:** ja, med samma regler som standardkategorier.
+6. **Budgettak vid borttagning:** taket följer med posterna. Saknar målet tak flyttas det dit. Har målet redan ett tak behålls det, och användaren ser vad som hände ("Budgettaket för Gym togs bort. Övrigt behåller sitt tak på 1 500 kr."). Användaren tillfrågas alltid innan något tas bort.
+7. **Ordningen:** räkningspaketen före "+ Lägg till annan" är godkänt, på villkor att appen fungerar efter varje paket, att alla tester körs efter varje paket och att inget pushas till main förrän paketet är klart och testat.
+
+## Användarens svar 2026-11-23, tredje omgången
+
+Svaren är bindande och står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23.md`. Scratchpad kan rensas, och sammanfattningen här gäller. Arkitekten skriver in dem ordagrant i `ARKITEKTUR.md` i spec 3 och spec 9.
+
+1. **Sparmålsinsättningar:** räknas som sparande från och med innevarande månad. Historiken lämnas orörd, med samma princip som för räkningarna. Ett uttag räknas som negativt sparande i den månad det görs. När en vanlig sparpost kan gälla samma pengar som ett sparmål, till exempel samma belopp i samma månad, visas en mjuk varning som inte blockerar: "Gäller det här samma pengar som insättningen på sparmålet Resa? Då räknas de två gånger." med knapparna "Det är olika pengar" och "Ta bort sparposten".
+2. **Återkommande räkning som varit obetald sedan en tidigare månad:** den blir en obetald räkning i innevarande månad, så att den inte missas, och visar tydligt sitt ursprungliga förfallodatum, till exempel "Förföll 28 okt" i rött. Den är en separat förekomst utöver innevarande månads vanliga räkning. Ingen förekomst får räknas två gånger, och ingen får försvinna. När den markeras som betald sparas betaldatumet.
+3. **Engångsräkning med förfallodag i en tidigare månad som inte matchar någon post:** som förslaget. En betald räkning sparas orörd, finns med i exporten men visas inte. En obetald räkning blir obetald i innevarande månad, med det ursprungliga förfallodatumet synligt.
+4. **Texten om budgettaket:** följer resten av appen, alltså "1 500,00 kr" (i appen det `formatSek` ger, med `\u00a0`), så att allt är enhetligt. Texten gäller bara innevarande månad. Frågan om hela kronor i hela gränssnittet är en separat uppgift till senare (se "Uppgift efter del 13" sist i filen).
+5. **Budgettaket på dagens Övrigt:** som arkitektens förslag följer taket med till Övrigt för rörliga utgifter (`other_variable`). Summorna får inte ändras. En engångsnotis visas: "Övrigt har delats upp i Övrig fast kostnad och Övrigt. Ditt budgettak gäller nu Övrigt (rörliga utgifter)." Användaren kan själv sätta ett tak på Övrig fast kostnad i efterhand.
+
+## Öppna frågor till användaren (efter svaren 2026-11-22)
+
+**De fem frågorna i den här listan (andra omgången) är besvarade 2026-11-22.** Frågorna i fjärde omgången besvarades 2026-11-23, se avsnittet "Användarens svar 2026-11-23, fjärde omgången" nedan. Svaren: fråga 1 av svar 1, fråga 2 och 3 av svar 2, fråga 4 av svar 3 och fråga 5 av svar 4.
+
+Arkitekten tar med dem i paket 1 och väntar på svaren innan de paket som anges.
+
+1. (Besvarad) **Gamla poster som inte passar den nya typen (före paket 5).** Svar 2 avgör
+   fem nycklar men inte `other`, och inte poster vars typ inte passar den nya
+   kategorin, till exempel en inkomst eller ett sparande med kategorin Boende.
+   Förslag: varje sådan post går till reservkategorin för sin egen typ. Godtar du
+   det?
+2. (Besvarad) **Räkningar som redan finns som fast kostnad (före paket 11).** Har en
+   användare i dag samma utgift både som återkommande post och som räkning, ska
+   migreringen koppla räkningen till den befintliga posten (i så fall: när räknas
+   de som samma, till exempel samma namn och belopp), eller ska varje räkning bli
+   en egen fast kostnad, så att du själv tar bort en eventuell dubblett?
+3. (Besvarad) **Om summorna ändras (före paket 11, bara om paket 9 visar det).** Räknas
+   dagens räkningar inte i månadens summa i dag, ändrar sammanslagningen "Kvar att
+   leva på" för befintliga användare. Godtar du det?
+4. (Besvarad) **Kategorin Sparmål och funktionen Sparmål (före paket 5).** Ska kategorin
+   Sparmål (`goals`) vara samma sak som dagens sparmål med insättningar, eller två
+   olika saker?
+5. (Besvarad) **Påminnelsen (före paket 9).** Ska påminnelsen X dagar innan bara synas i
+   appen, eller ska den skickas, till exempel som e-post?
+
+## Användarens svar 2026-11-23, fjärde omgången
+
+Användaren besvarade de fem frågorna i fjärde omgången 2026-11-23: **1c, 2a, 3a, 4a och 5b.** Svaren är bindande och står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-b.md`. Scratchpad kan rensas, så svaren citeras ordagrant nedan. Den bindande lydelsen i specen står i `ARKITEKTUR.md` del 13, där arkitekten skriver in svaren i spec 9 (paket 9). Vid skillnad mellan den här sammanfattningen och `ARKITEKTUR.md` gäller `ARKITEKTUR.md`, och skillnaden lämnas till projektledaren.
+
+Inga paket är spärrade av frågor till användaren, och inga frågor om räkningsflytten är öppna. Svar 1c, 4a och 5b preciseras av femte och sjätte omgången nedan (beslut 39–44). Paket 9 är klart när Klar när för paket 9 är uppfyllt, och paket 10–12 startar som vanligt efter granskarens besked om föregående paket.
+
+Frågorna står bara på ett ställe: i `ARKITEKTUR.md` del 13, under "Frågorna till användaren 2026-11-23, fjärde omgången". Här står bara frågans nummer, rubrik och svar.
+
+1. (Besvarad: 1c) **Namnet vid matchning.** Svaret ordagrant: "Blanksteg först och sist ignoreras, flera blanksteg i rad räknas som ett, och versaler räknas som gemener (Unicode-medvetet, så att Å/Ä/Ö fungerar). 'El', ' el ' och 'EL' ska räknas som samma namn. Belopp, frekvens och förfallodag måste fortfarande stämma exakt, så risken för felaktig matchning är liten."
+2. (Besvarad: 2a) **Vad en räkning får kopplas till.** Svaret ordagrant: "Bara en återkommande fast kostnad. En engångsräkning blir alltid en ny post."
+3. (Besvarad: 3a) **En räkning vars nästa förfallodag ligger i en senare månad.** Svaret ordagrant: "Posten börjar i den senare månaden och räknas inte i innevarande månad."
+4. (Besvarad: 4a) **En räkning som kopplas till en fast kostnad men har varit obetald sedan tidigare månader.** Svaret ordagrant: "De obetalda datumen visas som förfallna men räknas inte igen, eftersom kostnaden redan räknades de månaderna."
+5. (Besvarad: 5b) **Vem som får notisen om att räkningarna räknas in i budgeten.** Svaret ordagrant: "Visa den bara när flytten faktiskt ändrade något, alltså när minst en räkning blev en ny post. Om allt kopplades till befintliga fasta kostnader ändrades inget i budgeten, och då behövs ingen notis."
+
+## Användarens svar 2026-11-23, femte omgången
+
+Användaren svarade 2026-11-23 på fråga 1–3 i femte omgången, med 1a, 2a och 3a och tillägget "Lägg till tester för alla tre fallen." Svaren står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-c.md`, som kan rensas. Frågorna står bara i `ARKITEKTUR.md` del 13, under "Frågorna till användaren 2026-11-23, femte omgången (besvarade 2026-11-23)". Den bindande lydelsen är beslut 39–41 under "Användarens beslut 2026-11-23, femte omgången (bindande)". I korthet, och vid skillnad gäller `ARKITEKTUR.md`:
+
+- **Beslut 39 (svar 1):** namnet jämförs efter Unicode NFC, före reglerna i svar 1c. En posts namn sparas i NFC när posten skapas eller ändras. Ägaren är postvalideringen i `src/core/item.js`, som byggs i paket 10. Versaler och blanksteg inuti namnet sparas som användaren skrev dem.
+- **Beslut 40 (svar 2):** ett obetalt förfallodatum för en kopplad räkning i en månad där användaren hoppade över den fasta kostnaden visas som förfallet och räknas en gång i innevarande månad, som för en räkning som inte kopplas. Svaret är märkt "a", men dess text beskriver alternativ (c) i frågan, och enligt `ARKITEKTUR.md` gäller texten.
+- **Beslut 41 (svar 3):** notisen nämner den tidigaste månad där någon av kontots nya rader från räkningssteget räknas, till exempel december, och inte alltid den månad migreringen körs.
+
+## Användarens svar 2026-11-23, sjätte omgången
+
+Användaren svarade 2026-11-23 "Som förslaget: 1a 2a 3a.", med ett tillägg till 2a. Svaren står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-d.md`, som kan rensas. Frågorna står bara i `ARKITEKTUR.md` del 13, under "Frågorna till användaren 2026-11-23, sjätte omgången (besvarade 2026-11-23)". Den bindande lydelsen är beslut 42–44 under "Användarens beslut 2026-11-23, sjätte omgången (bindande)". I korthet, och vid skillnad gäller `ARKITEKTUR.md`:
+
+- **Beslut 42 (svar 1a):** den förfallna förekomsten för en hoppad månad får den fasta kostnadens kategori, till exempel El, och inte `other_fixed`.
+- **Beslut 43 (svar 2a med tillägget):** befintliga namn i `templates`, `month_items` och `bills` skrivs om till NFC först i räkningssteget (migreringssteg 4, paket 11), i stegets egen transaktion och före matchningen. En andra körning ändrar ingenting.
+- **Beslut 44 (svar 3a):** notisen visas också när en kopplad räkning fick en förfallen förekomst för en hoppad månad, eftersom budgeten för innevarande månad då ändrades. Notisen visas alltså när räkningssteget skapade minst en ny rad för kontot.
+
+Inga frågor om räkningsflytten är öppna efter sjätte omgången.
+
+## Uppgift efter del 13 (inte ett paket i del 13)
+
+**Utred hela kronor i hela gränssnittet** (svar 4, 2026-11-23): ska appen visa "1 500 kr" när ören är ,00 och behålla decimaler bara när de behövs? Det ändras överallt samtidigt eller inte alls, aldrig på ett enskilt ställe. Uppgiften startar först när del 13 är slutgranskad, och den planeras som en egen del när användaren har sagt till.

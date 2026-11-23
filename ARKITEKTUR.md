@@ -19042,7 +19042,8 @@ de besluten.
 4. Ingen bakgrundsbild: en mörk gradient i appens färger. Inga ikoner för GitHub,
    LinkedIn eller andra sociala tjänster. Knappen `Skapa konto gratis` pekar på
    `/app?registrera`. Sidfoten finns bara på de publika sidorna, inte på `/app`.
-   Länken "Räknare" utelämnas.
+   Länken "Räknare" utelämnas. (Upphävd av del 13, användarens beslut 12: sidfoten
+   får länken `Räknare`, och blocket skrivs om i spec 29.)
 5. Texterna på sidorna Om projektet (borttagen 2026-11-20), Cookies, Användarvillkor och Tillgänglighet
    är korta och lovar inget som inte är prövat. Tillgänglighetssidan påstår inte
    att något uppfyller WCAG. Ingen sida nämner organisationsnummer, "AB", adress
@@ -20657,3 +20658,2846 @@ Filer som (FOT16) hoppar över eller inte kan läsa:
   finns. Skäl: en text för en sida som inte finns är ett andra facit, och ett
   ankare som inte finns kan inte köras. (ja, 2026-08-23 två facit; 2026-09-14 om
   mutationer vars uttryck inte längre finns i koden)
+
+## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22 och 2026-11-23]
+
+Det här avsnittet är paket 1 i `PLAN.md` del 13: grundspecen. Den fattar de
+beslut som datamodellen, migreringen och leveransen av OCR-motorn vilar på. De
+detaljerade specarna för varje delsteg (paket 3, 9, 13, 17, 23, 26, 29 och 33)
+skrivs senare, som egna underavsnitt här, och får inte säga emot det som står i
+det här avsnittet utan att det ändras först.
+
+Paketnumren i det här avsnittet är `PLAN.md`:s numrering från 2026-11-22, där
+de tidigare paketen 7–32 blev 13–38. Kontrollen är att söka efter varje
+`paket <N>` och `spec <N>` i avsnittet och jämföra meningens innehåll med
+paketets uppgift i `PLAN.md`; utfallet för rättelsen 2026-11-23 står i
+beslutsloggen.
+
+Avsnittet är skrivet efter läsningar och sökningar i `src/` och `tests/` med
+verktygen Read och Grep. Ingen körning ligger bakom något påstående här.
+Belägg anges som sökbara ankare (en sträng och en fil), inte som radnummer.
+
+### Användarens beslut (bindande)
+
+Ur "Användarens svar på de öppna frågorna (2026-11-20)" i `PLAN.md` del 13.
+
+1. **Beroenden.** Bara Tesseract.js tillåts. Diagram och ikoner byggs vidare i
+   egen SVG. Inget Chart.js och inget Lucide. Tesseract.js får en rad i
+   teknikvalstabellen, och raden i `CLAUDE.md` om tillåtna beroenden uppdateras.
+2. **OCR-filerna.** Worker, wasm och svensk språkdata levereras från appens egen
+   server. Ingen extern adress används.
+3. **Kategorier.** De befintliga kategorierna mappas till närmaste nya kategori.
+   Mappningstabellen, en rad per gammal nyckel, godkänns av användaren innan
+   migreringen byggs.
+4. **Planer.** Allt är gratis för alla. Texten `Hem och Ekonomi är gratis, och
+   alla funktioner ingår.` i `src/web/index.html` står kvar.
+5. **Ordningen.** Uppdragets ordning 1-8 gäller, med migrationsmekanismen först
+   (paket 2). **Ändrat 2026-11-22 (användarens beslut 27, rättat 2026-11-23):**
+   räkningspaketen byggs före "+ Lägg till annan", med villkoren i "Stående
+   regel för del 13". Kategoripaketen byggs fortfarande före räkningspaketen.
+6. **Grönt.** Grönt tillåts igen. Del 9:s förbud och färgspärrarna (FA1)-(FA8)
+   skrivs om i `ARKITEKTUR.md` innan något grönt byggs (se "Grönt igen" nedan).
+7. **Tema.** Både ljust och mörkt läge finns kvar och följer systemets
+   inställning (`prefers-color-scheme`). Den färgglada designen görs för båda
+   lägena.
+8. **Hushåll.** Allt sparas per konto, som i dag. Inget delat hushåll byggs.
+9. **Belopp och "en gång".** En post måste vara större än 0 kr, som i dag. 0 kr
+   tillåts inte. "En gång" betyder en post i en enda månad.
+10. **Kvartal och år.** En post räknas fortfarande i den månad den dras, så
+    summor, "Kvar att leva på" och procent är oförändrade. Kortet visar dessutom
+    ett ungefärligt månadsbelopp som extra information. Uppdragets text inleds
+    med tecknet U+2248 (ungefär lika med); den ordagranna texten står i spec 13.
+11. **Procent.** Sparposter räknas som sparat. Spenderat är utgifter delat med
+    inkomster, och Sparat är inkomster minus utgifter, delat med inkomster.
+    "Kvar att leva på" står kvar.
+12. **Räknaren.** En publik sida, indexerad och i `sitemap.xml`, med en länk från
+    sidfoten. Det upphäver punkten "Länken 'Räknare' utelämnas." under
+    "Användarens beslut 2026-11-19" i del 12.
+13. **Kvittot.** Bara butik, datum och belopp sparas. Bilden och resten av
+    kvittots text sparas aldrig.
+14. **Kortvyn.** Vyn med kort per kategori, och "+ Lägg till annan" i varje
+    sektion, byggs nytt i månadsvyn och återanvänder det befintliga formuläret
+    `#item-form` (`src/web/index.html`) och `openForm` (`src/web/app.js`).
+
+### Användarens beslut 2026-11-22 (bindande)
+
+Svar på frågorna under "Frågorna till användaren 2026-11-20" nedan. Där svaren
+ändrar ett beslut ovan gäller svaren, och beslutet är omskrivet.
+
+15. **Standardkategorierna.** Namn, typ och intern nyckel, ordagrant. Nycklarna är
+    engelska i koden och databasen, namnen svenska i gränssnittet. Kolumnen
+    "Reserv" markerar reservkategorin för typen.
+
+    | Namn | Typ | Nyckel | Reserv |
+    |------|-----|--------|--------|
+    | Lön | `income` | `salary` | |
+    | Barnbidrag | `income` | `child_benefit` | |
+    | Underhåll | `income` | `maintenance` | |
+    | Bostadsbidrag | `income` | `housing_allowance` | |
+    | Övrig inkomst | `income` | `other_income` | ja |
+    | Boende | `fixed` | `housing` | |
+    | El | `fixed` | `electricity` | |
+    | Mobil | `fixed` | `mobile` | |
+    | Internet | `fixed` | `internet` | |
+    | Bil/Transport | `fixed` | `transport` | |
+    | Försäkringar | `fixed` | `insurance` | |
+    | Streaming & prenumerationer | `fixed` | `subscription` | |
+    | Lån & krediter | `fixed` | `loan` | |
+    | Övrig fast kostnad | `fixed` | `other_fixed` | ja |
+    | Mat & dagligvaror | `variable` | `groceries` | |
+    | Restaurang & café | `variable` | `restaurants` | |
+    | Kläder | `variable` | `clothing` | |
+    | Hälsa & apotek | `variable` | `health` | |
+    | Nöje | `variable` | `entertainment` | |
+    | Hem & inredning | `variable` | `home` | |
+    | Barn | `variable` | `children` | |
+    | Övrigt | `variable` | `other_variable` | ja |
+    | Buffert | `savings` | `buffer` | |
+    | Sparmål | `savings` | `goals` | |
+    | Pension & fonder | `savings` | `investments` | |
+    | Övrigt sparande | `savings` | `other_savings` | ja |
+
+    Typnyckeln för sparande är `savings`, som i svaret. Slaget i kolumnen `kind`
+    heter fortfarande `saving` (`export const ITEM_KINDS` i `src/core/item.js`),
+    så typ och slag har olika stavning för sparande. Det är medvetet: slaget är en
+    befintlig databaskolumn med `CHECK`, typen är ny.
+16. **Procent.** Sparande räknas som sparat och inte som spenderat:
+    - Spenderat % = (fasta kostnader + rörliga utgifter) / inkomster.
+    - Sparat % = (inkomster - fasta kostnader - rörliga utgifter) / inkomster.
+    - Det som läggs i sparkategorierna visas som "varav planerat sparande" inom
+      sparat.
+
+    (Minustecknet står här som ASCII-bindestreck. Hur tecknet skrivs i
+    gränssnittet bestäms i spec 23, med escape.) Se "Procenten" nedan.
+17. **Flytt av de befintliga kategorierna.** `housing` till Boende (`housing`),
+    `subscription` till Streaming & prenumerationer (`subscription`), `insurance`
+    till Försäkringar (`insurance`), `transport` till Bil/Transport (`transport`)
+    och `loan` till Lån & krediter (`loan`). Befintlig data migreras så att inget
+    försvinner och inga belopp ändras. Migreringen ska kunna köras flera gånger
+    utan att skapa dubbletter. Okända gamla kategorier flyttas till
+    reservkategorin för sin typ. Se "Mappningstabellen" nedan. **Ändrat
+    2026-11-22 (användarens beslut 22):** "inga belopp ändras" betyder att inget
+    belopp i en befintlig post ändras och att ingen månad före migreringsmånaden
+    får en ändrad summa. Räkningar som blir nya poster räknas från och med
+    migreringsmånaden, och då ändras summorna för den månaden och de som följer.
+    **Ändrat 2026-11-23 (användarens beslut 36):** en räkning vars nästa
+    förfallodag ligger i en senare månad räknas först från den månaden.
+    Hur detta görs i detalj avgörs i spec 9.
+18. **Reservkategorierna.** Inkomst: Övrig inkomst. Fast kostnad: Övrig fast
+    kostnad. Rörlig utgift: Övrigt. Sparande: Övrigt sparande. De används när en
+    kategori saknas, inte går att tolka (till exempel en okänd butik vid
+    kvittoskanning) eller när en egen kategori tas bort och har poster kvar. De
+    kan inte döljas eller tas bort.
+19. **Dölja och byta namn.** Användaren kan dölja standardkategorier och visa dem
+    igen under Inställningar, Kategorier. Användaren kan byta visningsnamn, ikon
+    och färg på standardkategorier. Den interna nyckeln ändras aldrig.
+    Standardkategorier kan inte tas bort, bara döljas. Egna kategorier kan tas
+    bort. Döljs en kategori som har poster finns posterna kvar och syns i historik,
+    diagram och summor, och en varning visas innan. Tas en egen kategori med poster
+    bort frågas användaren om posterna ska flyttas till en annan kategori eller
+    till reservkategorin. Ingen data får försvinna utan att användaren har
+    bekräftat. Svaret säger att inställningarna sparas "per användare/hushåll".
+    Eftersom inget hushåll byggs (beslut 8) gäller **per konto**. **Ändrat
+    2026-11-22 (användarens beslut 25 och 26):** egna kategorier kan också döljas,
+    och ett budgettak flyttas till målkategorin när en egen kategori tas bort, om
+    målet saknar tak.
+20. **Räkning och fast kostnad är en post.** En fast kostnad (till exempel El,
+    Boende eller Försäkring) kan markeras som räkning med en växel. Då får den förfallodag, påminnelse ett antal dagar innan (förval
+    3), status per månad (Obetald eller Betald, med knappen "Markera som betald")
+    och, valfritt, OCR-nummer eller bankgiro som anteckning. Posten räknas bara en
+    gång i summor, procent och diagram. En räkning som inte är fast (till exempel
+    tandläkare eller en engångsfaktura) skapas med frekvensen "en gång" och räknas
+    som utgift i den månad den förfaller. Listan "Kommande räkningar" visar alla
+    poster som är markerade som räkning, sorterade på förfallodag, med kategorins
+    färg och ikon. Förfallna obetalda räkningar visas i rött. Dagens räkningar i
+    `bills` kopplas ihop eller slås ihop med fasta kostnader utan att beloppet
+    dupliceras, och migreras utan att något försvinner. Ett test ska visa att en
+    fast kostnad som också är räkning bara räknas en gång i månadens totalsumma.
+    Se "Räkningen som en egenskap hos posten" nedan.
+
+### Användarens beslut 2026-11-22, andra omgången (bindande)
+
+Svar på frågorna under "Frågorna till användaren 2026-11-22, första omgången"
+nedan. Svaren står ordagrant i användarens meddelande; här står vad de betyder för
+specen. Där de ändrar ett beslut ovan gäller de, och beslutet är omskrivet.
+
+21. **Mappningen av de gamla kategorierna är godkänd.** Gamla `other` och poster
+    vars slag inte passar den nya kategorin går till reservkategorin för sitt
+    eget slag: en utgift till Övrigt (`other_variable`), eller till Övrig fast
+    kostnad (`other_fixed`) om posten är fast; en inkomst till Övrig inkomst
+    (`other_income`); ett sparande till Övrigt sparande (`other_savings`).
+    "Fast" läses som **återkommande**, alltså en rad i `templates`, eftersom de
+    gamla posterna saknar typ och frekvensen är det enda i dagens data som skiljer
+    en fast utgift från en rörlig. Migreringen loggar hur många poster som
+    flyttades och varifrån; se "Loggen över vad migreringen flyttade". Se
+    "Mappningstabellen" nedan.
+22. **Räkningarna: alternativ b med exakt matchning.** En räkning som stämmer
+    exakt med en befintlig **fast kostnad** (namn, belopp, frekvens och
+    förfallodag) kopplas ihop med den, och inga summor ändras. Annars blir
+    räkningen en ny post, i Övrig fast kostnad om den är återkommande och i Övrigt
+    om den bara gäller en gång, **från och med innevarande månad**. Månader som
+    redan har passerat ändras inte: "Kvar att leva på" i historiken är exakt som
+    före migreringen. Inget belopp räknas två gånger, och ingen räkning
+    försvinner. Användaren får en engångsnotis om att räkningarna räknas in från
+    och med migreringsmånaden. Beslut 17 är omskrivet. **Ändrat 2026-11-23
+    (användarens beslut 34–38):** namnet jämförs utan hänsyn till blanksteg först
+    och sist, blanksteg i rad och versaler (beslut 34); bara en återkommande fast
+    kostnad kan få en räkning kopplad, och en engångsräkning blir alltid en ny
+    post (beslut 35); en återkommande räkning vars nästa förfallodag ligger i en
+    senare månad blir en post från och med den månaden och räknas inte i
+    innevarande månad, och en engångsräkning räknas i den månad den förfaller
+    (beslut 36 och beslut 20); notisen visas bara för ett konto där minst en
+    räkning blev en ny post (beslut 38). **Ändrat 2026-11-23, femte omgången
+    (beslut 39–41):** namnet jämförs dessutom efter NFC, och en posts namn sparas
+    i NFC (beslut 39); ett obetalt datum i en hoppad månad för en kopplad räkning
+    räknas en gång i innevarande månad (beslut 40); notisen nämner den månad då
+    den första nya posten räknas (beslut 41). **Ändrat 2026-11-23, sjätte
+    omgången (beslut 42–44):** ett sådant datum får den fasta kostnadens kategori
+    (beslut 42); befintliga namn skrivs om till NFC i migreringen (beslut 43); en
+    kopplad räkning som fick ett sådant datum ger också notisen (beslut 44). Hur
+    detta görs i detalj avgörs i spec 9.
+    Se "Dagens rader i `bills`: principerna" nedan.
+23. **Sparmål.** Kategorin Sparmål (`goals`) kopplas till dagens sparmål med
+    insättningar (tabellerna `goals` och `goal_deposits`) och är ingen separat
+    kategori bredvid dem. En insättning räknas som sparande i Sparmål den månad
+    den görs. Samma insättning får inte räknas både som insättning och som
+    separat post. Befintliga insättningar behåller datum och belopp. Svaret
+    ändrade summorna för passerade månader och kunde därför inte byggas som det
+    stod; användarens beslut 28 (2026-11-23) avgör det. Se "Sparmålen och
+    kategorin Sparmål".
+24. **Påminnelser visas bara i appen:** listan "Kommande räkningar", en
+    markering på översikten och en notis vid inloggning. Logiken byggs så att
+    e-post via Resend kan läggas till senare utan att den skrivs om, men ingen
+    e-post skickas och inget beroende läggs till. Se "Påminnelserna" nedan.
+25. **Egna kategorier kan döljas,** med samma regler som standardkategorier:
+    posterna finns kvar i historik, summor och diagram, och kategorin kan visas
+    igen under Inställningar, Kategorier. Beslut 3 och begreppsmodellen är
+    omskrivna.
+26. **Budgettak följer med posterna när en egen kategori tas bort.** Saknar
+    målkategorin tak flyttas taket dit. Har målkategorin redan ett tak behålls
+    det, och användaren ser vad som hände. Användaren tillfrågas alltid innan
+    något tas bort. Beslut 3 är omskrivet; texten står under "Budgettaken när en
+    egen kategori tas bort" nedan.
+27. **Ordningen.** Räkningspaketen byggs före "+ Lägg till annan". Villkor: appen
+    fungerar och går att använda efter varje paket, alla tester körs efter varje
+    paket, och inget pushas till `main` förrän paketet är klart och testat,
+    eftersom Render publicerar `main` automatiskt. Se "Stående regel för del 13"
+    nedan. **Rättat 2026-11-23:** fram till dess lästes svaret som att
+    räkningspaketen fick byggas före kategoripaketen, och specen innehöll regler
+    för den ordningen (tillfälliga `other`-nycklar för nya räkningsposter och en
+    omvänd numrering av migreringsstegen). Svaret gällde ordningen mot "+ Lägg
+    till annan". I `PLAN.md` ligger kategoripaketen (3-8) före räkningspaketen
+    (9-12) och de före "+ Lägg till annan" (13-16). Kategoristeget körs därför
+    alltid före räkningssteget, och reglerna för den andra ordningen är strukna.
+
+### Användarens beslut 2026-11-23, tredje omgången (bindande)
+
+Svar på frågorna under "Frågorna till användaren 2026-11-22, andra omgången"
+nedan. Svaren står ordagrant i användarens meddelande; här står vad de betyder för
+specen. Där de ändrar ett beslut ovan gäller de, och beslutet är omskrivet.
+
+28. **Sparmålens insättningar räknas från och med innevarande månad.** En
+    insättning räknas som sparande i Sparmål (`goals`) i den månad den görs, men
+    bara i månader från och med sparmålens startmånad `S` för kontot. Månader före
+    `S` lämnas orörda, samma princip som för räkningarna (beslut 22). Ett uttag
+    (en negativ insättning) räknas som negativt sparande i den månad uttaget
+    görs. Beslut 23 är omskrivet. Se "Sparmålen och kategorin Sparmål".
+29. **En mjuk varning när en sparpost kan gälla samma pengar som ett sparmål.**
+    Varningen blockerar ingenting. Text och knappar ordagrant, regeln för när den
+    visas och vad knapparna gör står under "Varningen om samma pengar" nedan.
+30. **En återkommande räkning som varit obetald sedan en tidigare månad** blir en
+    obetald räkning i innevarande månad, så att den inte missas. Den visar sitt
+    ursprungliga förfallodatum, till exempel `Förföll 28 okt`, i rött och med
+    en markering som inte bara bygger på färg. Den är en separat förekomst utöver
+    innevarande månads vanliga räkning. Ingen förekomst räknas två gånger, och
+    ingen försvinner. När den markeras som betald sparas betaldatumet. För en
+    räkning som kopplas till en fast kostnad gäller i stället beslut 37: de
+    obetalda datumen visas som förfallna men räknas inte igen.
+    Hur detta görs i detalj avgörs i spec 9. Se "Förfallen sedan
+    tidigare månad".
+31. **En engångsräkning med förfallodag i en tidigare månad som inte matchar
+    någon post** (sedan användarens beslut 35 kopplas en engångsräkning aldrig, så
+    beslutet gäller varje sådan engångsräkning), som förslaget: en betald räkning sparas orörd i `bills`, finns
+    med i exporten men visas inte. En obetald räkning blir obetald i innevarande
+    månad, med det ursprungliga förfallodatumet synligt (som i beslut 30). Hur
+    detta görs i detalj avgörs i spec 9.
+32. **Texten om budgettaket** använder appens vanliga format, `formatSek`, alltså
+    för 150000 öre tecknen `1`, U+00A0, `500,00`, U+00A0 och `kr` (i kod och test
+    skrivs U+00A0 som escape, beslut 8).
+    Texten gäller bara innevarande månad. Se "Budgettaken när en egen kategori
+    tas bort". Frågan om hela kronor i hela gränssnittet är en separat uppgift för
+    senare och ingår inte i del 13; se "Uppgift för senare: hela kronor i
+    gränssnittet" efter del 13.
+33. **Budgettaket på dagens Övrigt** följer med till Övrigt för rörliga utgifter
+    (`other_variable`), som arkitektens förslag. Summorna ändras inte. Ett konto
+    vars tak flyttades får en engångsnotis, ordagrant under "Engångsnotisen om
+    Övrigt". Användaren kan själv sätta ett tak på Övrig fast kostnad
+    (`other_fixed`) i efterhand, som på varje annan utgiftskategori.
+
+### Användarens beslut 2026-11-23, fjärde omgången (bindande)
+
+Svar på frågorna under "Frågorna till användaren 2026-11-23, fjärde omgången
+(besvarade 2026-11-23)" nedan. Svaren står ordagrant i filen
+`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-b.md`.
+Filen ligger i en tillfällig katalog som kan rensas, så det som gäller står här,
+med användarens ord citerade där de bär regeln. Där svaren ändrar ett beslut ovan
+gäller de, och beslutet är omskrivet.
+
+34. **Namnet vid exakt matchning (svar 1, alternativ c).** Användarens ord:
+    "Blanksteg först och sist ignoreras, flera blanksteg i rad räknas som ett, och
+    versaler räknas som gemener (Unicode-medvetet, så att Å/Ä/Ö fungerar). 'El',
+    ' el ' och 'EL' ska räknas som samma namn. Belopp, frekvens och förfallodag
+    måste fortfarande stämma exakt". Regeln som funktion står under
+    "Namnjämförelsen" i "Räkningsflytten: regler och underlag för spec 9".
+35. **Vad en räkning får kopplas till (svar 2, alternativ a).** Användarens ord:
+    "Bara en återkommande fast kostnad. En engångsräkning blir alltid en ny post."
+    En återkommande fast kostnad är en mallserie (`templates`) i en kategori av
+    typen `fixed` (se "Begreppsmodellen").
+36. **En räkning vars nästa förfallodag ligger i en senare månad (svar 3,
+    alternativ a).** Användarens ord: "Posten börjar i den senare månaden och
+    räknas inte i innevarande månad." För en återkommande räkning som blir en ny
+    post betyder det att mallserien börjar i räkningens förfallomånad `m`. För en
+    återkommande räkning som kopplas till en fast kostnad betyder det att den
+    fasta kostnaden markeras som räkning från `m`; den fasta kostnadens belopp i
+    innevarande månad räknas som förut, eftersom den är en befintlig post och en
+    kopplad räkning inte ändrar någon summa (beslut 22). För en engångsräkning
+    avgör beslut 20 månaden: den räknas i den månad den förfaller, alltså också i
+    `m`, och kopplas aldrig (beslut 35).
+37. **En räkning som kopplas till en fast kostnad men har varit obetald sedan en
+    tidigare månad (svar 4, alternativ a).** Användarens ord: "De obetalda datumen
+    visas som förfallna men räknas inte igen, eftersom kostnaden redan räknades de
+    månaderna." Hur det lagras står under "Dagens rader i `bills`: principerna".
+    För en månad där den fasta kostnaden hoppades över gäller beslut 40.
+38. **Vem som får notisen om räkningarna (svar 5, alternativ b).** Användarens
+    ord: "Visa den bara när flytten faktiskt ändrade något, alltså när minst en
+    räkning blev en ny post. Om allt kopplades till befintliga fasta kostnader
+    ändrades inget i budgeten, och då behövs ingen notis." En räkning "blev en ny
+    post" när den varken kopplades eller står kvar orörd i `bills` (beslut 31),
+    alltså när den blev en ny mallserie, en ny rad i `month_items` eller en
+    förfallen förekomst. Se "Engångsnotisen om räkningarna".
+
+### Användarens beslut 2026-11-23, femte omgången (bindande)
+
+Svar på frågorna under "Frågorna till användaren 2026-11-23, femte omgången
+(besvarade 2026-11-23)" nedan. Svaren står ordagrant i filen
+`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-c.md`.
+Filen ligger i en tillfällig katalog som kan rensas, så det som gäller står här,
+med användarens ord citerade. Användaren avslutade med "Lägg till tester för alla
+tre fallen."; varje beslut nedan har därför testfall och mutationer under
+"Räkningsflytten: regler och underlag för spec 9" och "Engångsnotisen om
+räkningarna".
+
+39. **Namn som ser lika ut men är skrivna med olika tecken (svar 1).**
+    Användarens ord: "De räknas som samma namn. Normalisera namnen med Unicode
+    NFC (string.normalize('NFC')) innan jämförelsen, tillsammans med reglerna från
+    förra svaret (trimma, slå ihop blanksteg, gemener). Spara normaliserade namn
+    konsekvent även när nya poster skapas." Två följder:
+    - **Jämförelsen** får NFC före de tre reglerna i beslut 34; se
+      "Namnjämförelsen".
+    - **Lagringen.** Namnet på en post (`templates` och `month_items`) sparas
+      NFC-normaliserat när posten skapas eller ändras, genom appen eller genom
+      räkningssteget; befintliga namn skrivs om av räkningssteget (**ändrat i
+      sjätte omgången, beslut 43**). Bara NFC sparas: versaler och blanksteg inuti namnet sparas
+      som användaren skrev dem (trimningen sker redan i dag, i `checkName` i
+      `src/core/entry.js`), eftersom gemener och ihopslagna blanksteg är en regel
+      för jämförelsen och inte för visningen. Se "Namnet på en post sparas i NFC".
+40. **Hoppad månad för en kopplad räkning (svar 2).** Användarens ord:
+    "Räkningen visas som förfallen och räknas en gång i innevarande månad, precis
+    som en räkning som inte har kopplats. Ingenting får räknas två gånger, och
+    ingenting får falla bort." Ett obetalt förfallodatum för en kopplad räkning i
+    en månad där användaren hoppade över den fasta kostnaden blir alltså en
+    förfallen förekomst som räknas i `M`, på samma sätt som för en räkning som
+    inte kopplas (beslut 30), men med den fasta kostnadens kategori (**ändrat i
+    sjätte omgången, beslut 42**). Svaret är märkt "a", men texten beskriver alternativ
+    (c) i frågan som den ställdes i `ARKITEKTUR.md`; texten är entydig, och det är
+    texten som gäller.
+41. **Notisens månad (svar 3).** Användarens ord: "Notisen nämner den månad då
+    den första nya posten räknas, t.ex. '… från och med december.'" `<månad>` i
+    notisen är alltså den tidigaste månad där någon av kontots nya poster från
+    räkningssteget räknas, inte alltid `M`. Se "Engångsnotisen om räkningarna".
+
+### Användarens beslut 2026-11-23, sjätte omgången (bindande)
+
+Svar på frågorna under "Frågorna till användaren 2026-11-23, sjätte omgången
+(besvarade 2026-11-23)" nedan. Svaren står ordagrant i filen
+`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-d.md`,
+som kan rensas; det som gäller står här. Användaren svarade "Som förslaget: 1a 2a
+3a", med ett tillägg till 2a.
+
+42. **Kategorin för ett obetalt datum i en hoppad månad (svar 1a).** Den
+    förfallna förekomsten får samma kategori som den fasta kostnaden, till exempel
+    El, och inte `other_fixed`. Beslut 40 är omskrivet efter det.
+43. **Befintliga namn skrivs om till NFC när migreringen körs (svar 2a).**
+    Användarens tillägg, ordagrant: "kör NFC-omskrivningen i samma transaktion som
+    resten av migreringen, så att den kan köras flera gånger utan att något ändras
+    andra gången." Se "Befintliga namn skrivs om till NFC" under
+    "Räkningsflytten: regler och underlag för spec 9".
+44. **Notisen när en kopplad räkning fick en förfallen förekomst för en hoppad
+    månad (svar 3a).** Notisen visas, eftersom budgeten för innevarande månad
+    ändrades. Villkoret i beslut 38 läses därför som "flytten ändrade budgeten",
+    vilket svaret i femte omgången också gav som skäl ("Visa den bara när flytten
+    faktiskt ändrade något"). Se "Engångsnotisen om räkningarna".
+
+### Underlag: läget före del 13, läst 2026-11-22
+
+Svaren beskriver koden som den var när paket 1 skrevs. De skrivs om i dåtid när
+paket 37 avslutar del 13.
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Kategoriernas ägare | En fast lista med sex nycklar och etiketter | `export const CATEGORIES` och `export const CATEGORY_LABELS` i `src/core/entry.js` |
+| Validering av kategori | Bara de sex nycklarna godtas, oavsett slag | `export function checkCategory(raw)` i `src/core/entry.js`; `checkCategory(source.category)` i `src/core/item.js` |
+| Var kategorierna läses | Budgetraderna, rapporten, CSV:n och gränssnittet | `for (const category of CATEGORIES)` i `src/server/months.js` och `src/core/report.js`; `CATEGORY_LABELS[row.category]` i `src/core/report-csv.js`; `CATEGORY_LABELS[` i `src/web/app.js` |
+| Kategori i databasen | `category TEXT NOT NULL` utan `CHECK` i `templates`, `month_items` och `budgets`; inget i `bills`, `goals` eller `overrides` | `category    TEXT NOT NULL` i `src/server/db.js` |
+| Budgettakets nyckel | `UNIQUE (user_id, month, category)` | samma sträng i `src/server/db.js` |
+| Slag | `income`, `expense`, `saving` | `export const ITEM_KINDS` i `src/core/item.js`; `CHECK (kind IN ('income', 'expense', 'saving'))` i `src/server/db.js` |
+| Frekvenser | `monthly`, `quarterly`, `semiannual`, `yearly` | `export const INTERVALS` i `src/core/entry.js` |
+| En kvartalspost i månaden | Räknas bara i den månad den dras | `if (monthOfIsoDate(dueDate) !== month)` i `src/server/months.js` |
+| Kvar att leva på | inkomster minus utgifter minus sparande | `export function monthTotals(items)` i `src/core/budget.js` |
+| Räkningar i månadens summa | Nej, `readMonth` läser inte `bills` | `export async function readMonth` i `src/server/months.js` läser `templates`, `overrides`, `month_items` och `budgets` |
+| Räkningarnas kolumner | Namn, belopp, förfallodag, ankardatum, frekvens (`NULL` betyder engångs), påminnelsedagar 0-30 med förval 3, `paid_at`; ingen kategori och inget slag | `CREATE TABLE IF NOT EXISTS bills (` i `src/server/db.js`; `export const REMIND_DAYS_DEFAULT = 3;` i `src/core/bill.js` |
+| Betald räkning | En engångsräkning får `paid_at`; en återkommande flyttas fram till nästa förfallodag och får `paid_at = NULL`, så ingen historik per månad finns | `if (row.interval === null) {` och `SQL_MOVE_BILL_FORWARD` i `src/server/bills.js` |
+| Förfallodagen för en mall | Mallens dragningsdatum i månaden, räknat ur `start_date` och frekvensen | `const dueDate = nextDueDate({ interval: template.interval, startDate: template.start_date }, firstDay);` i `src/server/months.js` |
+| Borttagning av en mall | Versioner från och med en månad tas bort | `DELETE FROM templates` med `AND from_month >= ?` i `src/server/months.js` |
+| Datum på en engångspost | Valfritt och inte bundet till postens månad | `function checkOccurredOn(raw)` i `src/core/item.js` |
+| Räkningarnas vägar | `POST /api/rakningar`; `POST /api/rakningar/<id>/betald`; `GET /api/rakningar/<dag>` (listan, med dagens datum i adressen); `PUT /api/rakningar/<id>` och `DELETE /api/rakningar/<id>`. Varje annan metod ger `405` | `const BILLS_PATH = '/api/rakningar';`, `const paidBillId = billPaidFromPath(pathname);` och `const billSegment = segmentAfter(pathname, BILL_PATH_PREFIX);` med grenarna `req.method === 'GET'`, `'PUT'` och `'DELETE'` i `src/server/api.js`; `` fetch(`/api/rakningar/${TODAY}`) `` (GET-vägen) i `src/web/app.js` |
+| Migrering | Bara `CREATE TABLE IF NOT EXISTS` och versionsnumret skrivs över, också om databasen har ett högre nummer | `async function migrate(engine)` och `export const SCHEMA_VERSION = 2;` i `src/server/db.js` |
+| Export av kontot | Kolumnerna räknas upp per tabell | `['month_items', 'id, month, kind, name, amount_ore, category, occurred_on, note, created_at']` i `src/server/api.js` |
+| Månadsbelopp för en post | Finns, i kronor, men används inte av servern eller gränssnittet | `export function monthlyOre(entry)` i `src/core/cost.js`; ingen import av `cost.js` i `src/server/` eller `src/web/` |
+| Statiska filer | En fast lista, `/core/*.js` och `/bilder/*.png` eller `.svg`; ingen wasm, ingen worker | `const STATIC_ROUTES`, `CORE_FILE_PATTERN` och `IMAGE_FILE_PATTERN = /^[a-z0-9-]+\.(png|svg)$/` i `src/server/server.js` |
+| Säkerhetshuvuden | Ingen `Content-Security-Policy` | `function setSecurityHeaders(res)` i `src/server/server.js` |
+| Inline-skript och inline-stil | Inga: det enda `<script>` utan `src` är JSON-LD, och inget `style=` finns | sökningen efter `style=`, `<script`, `<style` och `.style.` i `src/web` gav `type="module" src="/app.js"` i `index.html` och `type="application/ld+json"` i `landning.html`, inget annat |
+| Diagram | Egen SVG | `function svgElement`, `function renderChart` och `function renderOverviewChart` i `src/web/app.js` |
+| Grönt | Förbjudet | "Regeln för grönt (bindande) [del 9]" här; `test('(FA2) ingen färg i tema.css är grön` och `test('(FA6) ingen fil i src nämner grönt'` i `tests/tema.test.js` |
+| Räknare i sidfoten | Utesluten | `Länken "Räknare" utelämnas.` i del 12 här |
+
+### Besluten
+
+**Beslut 1. Begreppsmodellen.** Se "Begreppsmodellen" nedan. Kort: typen bor på
+kategorin, frekvensen på posten, och lagringen följer frekvensen. "Fast kostnad"
+och "rörlig utgift" är två typer av utgiftskategori, inte två tabeller. En post
+med frekvensen "en gång" lagras i `month_items`, en återkommande i `templates`.
+En rörlig utgift är en rad i `month_items` med slaget `expense`. Ingen ny tabell
+för rörliga utgifter: `month_items` får kolumnen `source`. **Ändrat 2026-11-22
+(användarens beslut 20):** en räkning är inte längre en egen sak utan en
+egenskap hos en post i `templates` eller `month_items`, och `bills` slås ihop med
+posterna (se "Räkningen som en egenskap hos posten"). Den tidigare lydelsen, att
+`bills` förblir en separat påminnelse utanför summorna, är upphävd.
+*Skäl:* `month_items` har redan månad, datum (`occurred_on`) och kommentar, och
+användarens beslut 9 säger att "en gång" är en post i en enda månad, vilket är
+exakt vad tabellen bär. En andra tabell för samma sak vore en andra kopia av ett
+begrepp (lärdomen 2026-09-02) och skulle kräva att summor, rapport, CSV och
+export läser två ställen. Samma skäl gäller räkningarna: med beloppet på ett
+ställe kan det inte räknas två gånger.
+
+**Beslut 2. Migreringar.** Se "Migreringarna" nedan. Kort: dagens `SCHEMA_SQL`
+fryses som version 2. Varje senare ändring är ett numrerat steg som körs i en
+egen transaktion, där versionsnumret skrivs i samma transaktion. En databas med
+ett högre nummer än koden känner vägrar öppnas.
+*Skäl:* PostgreSQL och PGlite har båda transaktionell DDL, så ett steg som
+misslyckas rullas tillbaka helt och lämnar den gamla versionen, vilket `PLAN.md`
+paket 2 kräver. Dagens `migrate` skriver över ett högre versionsnummer med 2,
+vilket efter del 13 skulle få en äldre kod att tro att den kan läsa en nyare
+databas.
+
+**Beslut 3. Kategoriernas ägare och lagring.** Standardkategorierna står i
+`src/core/` och kopieras aldrig till databasen. Egna kategorier lagras i en ny
+tabell `categories`, per användare. En post, en mall och ett budgettak pekar på
+sin kategori med en textnyckel i den befintliga kolumnen `category`: en
+standardnyckel eller den egna kategorins `id`. **Ändrat 2026-11-22 (användarens
+beslut 19):** en standardkategori kan döljas och få eget visningsnamn, egen ikon
+och egen färg per konto. Det lagras i en ny tabell `category_settings` med en rad
+per konto och standardnyckel, och bara de fält användaren har ändrat är satta;
+ett fält som är `NULL` betyder standardvärdet ur `src/core/`. Nyckeln i kolumnen
+`category` ändras aldrig, varken i `category_settings` eller i posterna.
+Standardkategorier kan inte tas bort. Reservkategorierna kan inte döljas, men
+deras namn, ikon och färg kan ändras som för andra standardkategorier (beslut 18
+förbjuder att dölja och ta bort, beslut 19 tillåter namn, ikon och färg för varje
+standardkategori). En dold kategori erbjuds inte när en ny post skapas, men
+befintliga poster i den visas och räknas som vanligt, och budgettak för den står
+kvar. När en egen kategori tas bort väljer användaren ett mål: en annan synlig
+kategori av samma typ eller reservkategorin för typen. Har kategorin inga poster
+behövs inget mål. I en och samma transaktion flyttas varje post och varje
+mallversion som använder den till målet, butiksminnen som pekar på den pekas om
+till målet, och budgettaken behandlas enligt "Budgettaken när en egen kategori
+tas bort" (**ändrat 2026-11-22, användarens beslut 26**: ett tak flyttas till
+målet för varje månad där målet saknar tak, och tas bort där målet redan har ett;
+den tidigare lydelsen, att alla tak tas bort, är upphävd). Användaren bekräftar
+alltid innan en egen kategori tas bort, också när den saknar poster och tak, och
+bekräftelsen räknar upp vad som händer med poster och tak (beslut 19 och 26).
+**Ändrat 2026-11-22 (användarens beslut 25):** en egen kategori kan också döljas,
+med samma regler som en standardkategori; det lagras i kolumnen `hidden` i
+`categories`. Budgettaken nycklas även fortsättningsvis på kolumnen `category`,
+alltså på samma nyckel som posterna. Texterna för varningen vid döljning och för
+bekräftelsen vid borttagning står ordagrant i spec 3.
+*Skäl:* En ägare per begrepp (lärdomen 2026-09-02): namn, typ, ikon och färg för
+en standardkategori finns på ett ställe, och en framtida ändring av en
+standardetikett når alla användare utan migrering. En kopia per användare hade
+gjort varje ändring av standardlistan till ett migreringssteg. Att behålla
+textnyckeln gör att `budgets`, `templates` och `month_items` inte behöver nya
+kolumner, och `UNIQUE (user_id, month, category)` gäller oförändrat. Ett tak på
+en kategori som inte längre finns säger ingenting och kan inte flyttas till
+reservkategorin utan att krocka med ett tak som redan finns där. Borttagningen
+är läs-ändra-skriv och görs därför i en transaktion (lärdomen 2026-09-07).
+Inställningarna för en standardkategori lagras som avvikelser från
+standardvärdet, inte som en kopia av hela kategorin, så att en framtida ändring av
+standardnamnet fortfarande når den som inte har döpt om kategorin. Målet vid
+borttagning måste ha samma typ, eftersom slaget följer typen och postens `kind`
+annars skulle bli fel. Ett tak på målet kan redan finnas, och två tak på samma
+nyckel och månad går inte att lagra (`UNIQUE (user_id, month, category)`). Det var
+skälet till att taken först inte flyttades; sedan användarens beslut 26 flyttas ett
+tak där målet saknar tak, och där målet har ett tak vinner målets.
+
+**Beslut 4. Månadsbelopp.** Summorna ändras inte (användarens beslut 10). Det
+ungefärliga månadsbeloppet räknas bara för visning, i heltal öre, som
+`divideRoundHalfUp(amountOre * PAYMENTS_PER_YEAR[interval], MONTHS_PER_YEAR)`,
+och visas bara när frekvensen inte är `monthly`. Funktionen får sin ägare i
+`src/core/cost.js` som en ny export som tar öre, eftersom dagens `monthlyOre`
+tar kronor (`sekToOre(entry.amountSek)` i `yearlyOre`). Den nya exporten ska
+anropa samma `divideRoundHalfUp` och samma `PAYMENTS_PER_YEAR`, inte skriva
+egna kopior.
+*Skäl:* Att räkna visningsvärdet i samma modul som årsbeloppet ger ett facit för
+omräkningen. Avrundningen "halva öret uppåt" är redan projektets regel
+("Avrundningsregel" här). Facittabellen med rader på båda sidor om varje
+avrundningsgräns skrivs i spec 13, med körda värden (lärdomarna 2026-08-23 och
+2026-09-02).
+
+**Beslut 5. Ikoner.** Inline-SVG, som i del 4. En ikonnyckel är en sträng som
+matchar `^[a-z][a-z0-9-]{0,31}$`. `src/core/` äger listan över tillåtna nycklar
+och vilken nyckel varje standardkategori har, men ingen uppmärkning. SVG-ritningen
+för varje nyckel bor i en ny webbmodul, `src/web/ikoner.js`, som bara exporterar
+en fryst tabell från nyckel till ritning och en funktion som bygger elementet med
+`svgElement` i `app.js` eller en egen motsvarighet. Modulen serveras som en rad i
+`STATIC_ROUTES`. Ett test kräver att varje nyckel i `src/core/` har en ritning i
+`ikoner.js` och tvärtom (samma form som `PAYMENTS_PER_YEAR` mot `INTERVALS`,
+lärdomen 2026-09-02). Färgen på en kategori är på samma sätt en färgnyckel i
+`src/core/`, och dess värde är en token i `src/web/tema.css`.
+*Skäl:* Användarens beslut 1. `src/core/` körs också i webbläsaren och får bara
+importera från `src/core/` (`CLAUDE.md`), och uppmärkning där skulle göra
+kärnans tester till tester av ritningar. (FA4) tillåter färgvärden bara i
+`tema.css`, så kärnan får bära nyckeln men aldrig hexkoden.
+
+**Beslut 6. OCR-motorn och CSP.** Se "Leveransen av OCR-motorn" och
+"Content-Security-Policy" nedan. Kort: Tesseract.js installeras som npm-beroende
+och dess filer i webbläsaren serveras av appens server under prefixet `/ocr/`
+från en fryst tabell med exakta filnamn, inte från ett mönster. Den svenska
+språkdatan checkas in i projektet som en fil. Ingen worker skapas från en
+`blob:`-adress, och ingen språkdata sparas i webbläsarens lagring. En CSP införs
+för varje svar från servern i samma paket som OCR-vägarna (paket 21).
+*Skäl:* Användarens beslut 2. En fast tabell gör att ingen annan fil i
+`node_modules` kan nås genom servern. Att checka in språkdatan i stället för att
+installera ett andra npm-paket håller beroendena till det användaren godkänt
+(beslut 1). En worker från egen adress och ingen lokal lagring gör CSP:n
+smalare och ger inget nytt påstående om vad appen sparar i webbläsaren, som
+sidorna `/cookies` och `/integritet` annars skulle behöva säga.
+
+**Beslut 7. Räknarens plats.** Adressen är `/raknare`. Sidan är en publik sida
+som de andra i del 12: den går genom `renderPage`, står i `INDEXED_PATHS`,
+`PUBLIC_PAGES` och `sitemap.xml`, och har sidfoten från del 12. Sidfoten får
+länken `Räknare` i kolumnen "Hem och Ekonomi", efter `Priser`; det ordagranna
+blocket under "Sidfoten, ordagrant" i del 12 skrivs om i spec 29 innan den byggs.
+Sidan har ett eget skript, `/raknare.js`, som importerar kalkylen från
+`src/core/` och aldrig importerar `app.js`. De delar som bara gäller en inloggad
+användare (andelen av månadsinkomsten och "Lägg till i budgeten") visas först
+när ett anrop till en befintlig väg som kräver session svarar `200`; vid `401`
+visas de inte. `/app` står kvar i `NOINDEX_PATHS` och visar inloggningen först.
+*Skäl:* Användarens beslut 12. Räknaren ska fungera utan konto, så den kan inte
+ligga i `/app`. Ett eget skript håller sidan lätt och gör att `app.js`
+inloggningsflöde aldrig körs på en publik sida. Servern skickar samma sida till
+alla, och sessionen avgör bara vad skriptet visar, så ingen data om en
+användare hamnar i en indexerad sida.
+
+**Beslut 8. Felmeddelanden och tillstånd.** Varje ny text mot användaren står
+ordagrant i `ARKITEKTUR.md` innan den byggs, med varje osynligt tecken skrivet
+som escape: ett omvänt snedstreck, bokstaven u och kodpunktens fyra
+hexsiffror, för U+00A0, U+2212, U+2013 och varje annat tecken som inte syns.
+Varje ny vy (kort, procent, diagram,
+kvittoruta, räknare) har en tabell över sina tillstånd: laddas, lyckat, tomt,
+fel, och utan inkomster där det är relevant. Varje ny API-väg står i en
+API-tabell med varje statuskod den kan ge, och varje ny modul som kastar har en
+tabell "Ingångsspärrar i `<modul>` - bindande, första träff vinner".
+*Skäl:* Det som inte står i en tabell blev inte byggt (lärdomen 2026-09-07), och
+felmeddelanden är bindande ordagrant enligt `CLAUDE.md`. Tabellerna skrivs i
+respektive delstegs spec.
+
+### Teknikval (tillägg)
+
+| Val | Varför | Vad vi valde bort |
+|-----|--------|-------------------|
+| **Tesseract.js**, npm-beroende i `dependencies`. Versionen är den senaste stabila som `npm view tesseract.js version` ger när paket 21 börjar; numret, `integrity` ur `package-lock.json` och storleken på varje levererad fil skrivs in i den här raden innan `npm install` körs, med kommandot och utdatan inklistrade. Godkänt av användaren 2026-11-20. | OCR i webbläsaren går inte att bygga själv inom projektet. Biblioteket kör motorn i en worker med WebAssembly, så bilden lämnar aldrig telefonen. **Leverans:** bibliotekets ESM-fil, worker-filen och motorns wasm-filer (paketet `tesseract.js-core`, som följer med som Tesseract.js eget beroende) läses av servern ur `node_modules` och serveras under `/ocr/` från en fryst tabell med exakta namn och `Content-Type`. Den svenska språkdatan (`swe.traineddata.gz`) är en incheckad fil i `src/web/ocr/`, hämtad en gång vid bygget ur Tesseracts officiella språkdata; källan, licensen (Apache-2.0) och `sha256` skrivs i spec 17. **Gräns:** de filer en skanning hämtar får tillsammans vara högst 15 MB okomprimerat; överskrids gränsen lämnas paket 21 tillbaka till arkitekten. | Hämtning från en CDN (användarens beslut 2); molntjänster för OCR (bilden skulle lämna enheten); `@tesseract.js-data/swe` som npm-paket (ett andra beroende som användaren inte godkänt vid namn); att bygga en egen OCR. |
+| **En egen lista med migrationssteg i `src/server/db.js`** | Ett fåtal steg, SQL som redan skrivs för hand, och transaktionerna finns redan i `Database.transaction`. | `node-pg-migrate`, Knex, Umzug (beroenden för något som är några rader). |
+| **`Content-Security-Policy` som ett svarshuvud från `setSecurityHeaders`** | Standard i varje webbläsare, inget beroende. Behövs när appen börjar köra wasm och en worker. | En `<meta http-equiv>` per sida (måste upprepas i varje fil och gäller inte workern). |
+| **Diagram i egen SVG** (ringdiagram och stapeldiagram) | Appen har redan `svgElement`, `renderChart` och `renderOverviewChart`. | **Chart.js, valt bort** (användarens beslut 1): ett beroende för något appen redan ritar själv, ritar på `<canvas>`, som inte går att läsa för en skärmläsare eller pröva med DOM-attrappen i `tests/helpers/dom.js`, och kräver en extra statisk väg. |
+| **Ikoner som inline-SVG** i `src/web/ikoner.js` | Inga externa förfrågningar och inga beroenden, som i del 4 (`**Ikonerna ritas som inline-SVG**` här). | **Lucide, valt bort** (användarens beslut 1): ett beroende med hundratals ikoner där appen behöver några tiotal, och en ikon ur ett bibliotek får sin färg och form från biblioteket i stället för från `tema.css`. |
+
+**Beroenden efter paket 21: 3 (`pg`, `@electric-sql/pglite` och
+`tesseract.js`).** Meningen "Runtime-beroenden: 2" under "Teknikval" här skrivs
+om i paket 21, i samma ändring som installationen. Fram till paket 21 gäller
+den.
+
+**`CLAUDE.md` ska uppdateras** i paket 21, i samma ändring som installationen,
+och inte före. Arkitekten ändrar inte filen. Två meningar berörs:
+"Inga nya beroenden utöver `pg` och `@electric-sql/pglite`." och "`npm install`
+hämtar projektets två beroenden, `pg` och `@electric-sql/pglite`." Förslag på ny
+lydelse: "Inga nya beroenden utöver `pg`, `@electric-sql/pglite` och
+`tesseract.js`." respektive "`npm install` hämtar projektets tre beroenden,
+`pg`, `@electric-sql/pglite` och `tesseract.js`." Kommandot `npm install` ska ha
+körts och avslutats med exit 0 innan meningen skrivs (lärdomen 2026-08-18).
+
+### Begreppsmodellen
+
+| Begrepp | Betydelse | Var det bor |
+|---------|-----------|-------------|
+| **Kategori** | Namn (högst 40 tecken, räknat med `[...text].length` efter en snabb gräns på kodenheter), typ, ikonnyckel och färgnyckel | standardkategorier i `src/core/`; egna i tabellen `categories` |
+| **Typ** | En egenskap hos kategorin: `income` (Inkomst), `fixed` (Fast kostnad), `variable` (Rörlig utgift) eller `savings` (Sparande; stavningen ur användarens beslut 15) | kategorin |
+| **Standardkategori** | En av raderna i användarens beslut 15, med en nyckel som aldrig ändras | `src/core/`; per konto dessutom döljning, namn, ikon och färg i `category_settings` |
+| **Reservkategori** | `other_income`, `other_fixed`, `other_variable` och `other_savings`, en per typ | `src/core/`; kan inte döljas eller tas bort |
+| **Räkning** | En egenskap hos en utgiftspost: växeln "Räkning", påminnelsedagar, valfri betalningsreferens och status per månad | kolumner i `templates` och `month_items`; status i `bill_payments` |
+| **Fast kostnad** | En utgift i en kategori av typen `fixed` | kategorin; posten har slaget `expense` |
+| **Rörlig utgift** | En utgift i en kategori av typen `variable` | kategorin; posten har slaget `expense` |
+| **Frekvens** | `once` (en gång) eller någon av `INTERVALS` | posten. `once` betyder en rad i `month_items`; övriga betyder en mall i `templates` |
+| **Källa** | `manual` eller `receipt` | kolumnen `source` i `month_items`; en mall har alltid källan `manual` och lagrar den inte |
+
+Regler:
+
+- **Slaget följer typen.** En post i en kategori av typen `income` har slaget
+  `income`, `fixed` och `variable` ger `expense`, och `savings` ger `saving`.
+  Kolumnen `kind` i `templates` och `month_items` står kvar och är det
+  summorna läser (`sumByKind` i `src/core/budget.js`), så `monthTotals`, "Kvar att
+  leva på", översikten och rapporten ändras inte av del 13. Servern avvisar en post
+  vars slag inte stämmer med kategorins typ; texten står i spec 3.
+- **Frekvensen avgör lagringen, inte typen.** En fast kostnad kan ha frekvensen
+  `once`, och en rörlig utgift kan vara återkommande. Typen styr vilken sektion
+  kortet visas i och vilken typ som är förvald i rutan, inget annat.
+- **Sparande** behåller sitt eget slag och får egna kategorier av typen
+  `savings`. Procenten räknar sparposter som sparat (användarens beslut 11 och
+  16).
+- **Räkningar** är poster, inte en egen tabell (användarens beslut 20). En post
+  med slaget `expense` kan vara räkning när dess kategori har typen `fixed`, med
+  vilken frekvens som helst, eller när frekvensen är `once`, med vilken
+  utgiftstyp som helst. Beloppet finns bara i posten, så räkningen räknas en gång.
+  Se "Räkningen som en egenskap hos posten".
+- **Budgettak** (`budgets`) gäller kategorier av typen `fixed` eller `variable`
+  och jämförs, som i dag, med summan av slaget `expense` i samma kategori
+  (`function budgetLines` i `src/server/months.js`).
+- **Reservkategori.** Standardlistan har exakt en reservkategori per typ
+  (användarens beslut 18). Hit går en kategori som saknas eller inte går att
+  tolka, en okänd butik vid kvittoskanning, och posterna i en egen kategori som
+  tas bort när användaren väljer reservkategorin som mål.
+- **Dold kategori.** En kategori som användaren har dolt, standard eller egen,
+  finns kvar i summor, diagram, historik, rapport och CSV, men erbjuds inte när
+  en ny post skapas och inte som mål när en egen kategori tas bort. Den visas
+  igen under Inställningar, Kategorier. En standardkategori döljs med
+  `category_settings`, en egen med kolumnen `hidden` i `categories`. Fram till
+  2026-11-22 kunde egna kategorier inte döljas; användarens beslut 25 ändrade
+  det. Reservkategorierna kan fortfarande inte döljas (beslut 18).
+- **Visningsnamn, ikon och färg** för en kategori läses som: inställningen i
+  `category_settings` om den är satt, annars standardvärdet. Varje plats som visar
+  en kategori går genom samma funktion i `src/core/`, som tar inställningarna som
+  parameter.
+- **Giltiga kategorier för en användare** är standardlistan plus användarens
+  rader i `categories`. Validering i `src/core/` tar listan som parameter, i
+  stället för att läsa `CATEGORIES` direkt, eftersom kärnan inte kan läsa
+  databasen. Servern bygger listan och kontrollerar ägarskapet i samma
+  transaktion som skrivningen.
+
+Förhållandet till tabellerna:
+
+| Tabell | Roll i begreppsmodellen |
+|--------|-------------------------|
+| `templates` | Varje post med frekvens `monthly`, `quarterly`, `semiannual` eller `yearly`, av vilken typ som helst. Räknas i den månad den dras. |
+| `month_items` | Varje post med frekvensen `once`, av vilken typ som helst. Rörliga utgifter från kvitto eller manuellt hamnar här, med datum i `occurred_on`, butiken i `name` och källan i `source`. |
+| `bills` | Räkningssteget i migreringen gör raderna till poster och tar bort dem. Tabellen står kvar, eftersom den frysta `SCHEMA_SQL` skapar den vid varje start, och ingen kod utom exporten läser eller skriver den efter steget. En betald engångsräkning med förfallodag före migreringsmånaden står kvar orörd i `bills`, med i exporten men inte i appen (användarens beslut 31). |
+| `bill_payments` (ny) | Status Betald per räkning och månad. Saknas en rad är förekomsten obetald. |
+| `budgets` | Tak per månad och utgiftskategori, nycklat på samma nyckel som posterna. |
+| `categories` (ny) | Användarens egna kategorier, med kolumnen `hidden` (`SMALLINT NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))`) för döljning (användarens beslut 25). |
+| `category_settings` (ny) | Döljning, visningsnamn, ikon och färg för en standardkategori, per konto. |
+| `merchant_categories` (ny, paket 19) | Användarens val butik till kategori, så att nästa kvitto från samma butik får samma kategori. |
+| `migration_log` (ny, kategoristeget) | Per konto: hur många rader ett migreringssteg flyttade, från vad och till vad. Inga belopp och inga namn. Se "Loggen över vad migreringen flyttade". |
+| `account_notices` (ny, kategoristeget) | Engångsnotiser per konto och om de har visats. Se "Engångsnotisen om Övrigt" och "Engångsnotisen om räkningarna". |
+| `goals`, `goal_deposits` | Sparmålen och insättningarna, som i dag. En insättning räknas som sparande i Sparmål i sin månad, från och med kontots startmånad `S` (användarens beslut 28); se "Sparmålen och kategorin Sparmål". |
+| `goal_counting_start` (ny, kategoristeget) | Startmånaden `S` per konto: den första månad där insättningar räknas i månadens sparande. |
+| `saving_overlap_dismissals` (ny, kategoristeget) | Par av sparpost och sparmål som användaren har sagt är olika pengar, så att varningen inte visas igen för paret. Se "Varningen om samma pengar". |
+
+### Räkningen som en egenskap hos posten [användarens beslut 20]
+
+Valet är **ihopslagning**, inte en koppling från `bills` till en fast kostnad.
+*Skäl:* en koppling hade lämnat två rader med varsitt belopp, namn och datum, som
+kan glida isär, och användaren kräver en post. Med växeln på posten finns
+beloppet på ett ställe, och `readMonth` och `monthTotals` behöver inte läsa
+något nytt för att summan ska bli rätt.
+
+**Lagringen.**
+
+- `templates` och `month_items` får var sin kolumn `is_bill` (`SMALLINT NOT NULL
+  DEFAULT 0`, `0` eller `1`), `remind_days` (`INTEGER`, `NULL` när `is_bill = 0`,
+  annars 0-30, med samma gränser och förval som `REMIND_DAYS_MIN`,
+  `REMIND_DAYS_MAX` och `REMIND_DAYS_DEFAULT` i `src/core/bill.js`) och
+  `bill_reference` (`TEXT`, valfri, OCR-nummer eller bankgiro som anteckning;
+  längdgränsen bestäms i specen för räkningarna). En `CHECK` kräver att
+  `is_bill = 1` medför `kind = 'expense'` och `remind_days IS NOT NULL`, och att
+  `is_bill = 0` medför `remind_days IS NULL` och `bill_reference IS NULL`. Att
+  kategorin har typen `fixed` eller att frekvensen är `once` prövas av servern,
+  eftersom databasen inte känner kategoriernas typer.
+- `month_items` med `is_bill = 1` kräver dessutom `occurred_on IS NOT NULL` och
+  att `month` är månaden i `occurred_on`, så att räkningen räknas i den månad den
+  förfaller (beslut 20). Servern prövar månaden; `CHECK` kräver datumet.
+- `month_items` får dessutom kolumnen `original_due_on` (`TEXT COLLATE "C"`,
+  `NULL` utom för förekomster som förföll före migreringen, användarens beslut 30
+  och 31). En `CHECK` kräver att ett satt `original_due_on` är ett giltigt datum
+  (`${DATE_CHECK}`), att `is_bill = 1` och att `original_due_on < occurred_on`.
+  Bara räkningssteget skriver kolumnen; ingen väg i API:t sätter eller ändrar
+  den. Se "Förfallen sedan tidigare månad".
+- **Förfallodagen är postens dragningsdatum, ingen ny kolumn.** För en mall är
+  det `dueDate` som `readMonth` redan räknar ut ur `start_date` och frekvensen,
+  för en engångspost `occurred_on`. "Den 28:e varje månad" är alltså dagen i
+  `start_date`, klampad som i dag. *Skäl:* för en kvartals- eller årspost avgör
+  dragningsdatumet vilken månad posten räknas i, och ett andra datum för
+  förfallodagen kunde ge en räkning som förfaller i en annan månad än den räknas
+  i. En ägare per datum (lärdomen 2026-09-02).
+- En ny tabell `bill_payments` bär status Betald:
+  `id`, `user_id` (med `ON DELETE CASCADE`), `series_id` (`TEXT`, för en mall),
+  `month_item_id` (`TEXT REFERENCES month_items(id) ON DELETE CASCADE`, för en
+  engångspost), `month`, `paid_at` och `created_at`, med `CHECK` att exakt en av
+  `series_id` och `month_item_id` är satt, `UNIQUE (user_id, series_id, month)` och
+  `UNIQUE (month_item_id)`. En mall nycklas på `series_id`, inte på versionens
+  `id`, så att en ändring "från och med den här månaden", som skapar en ny
+  version, inte tappar månadens status. Eftersom `series_id` inte har någon
+  tabell att peka på tar varje borttagning av mallversioner från och med en månad
+  (`DELETE FROM templates` med `AND from_month >= ?` i `src/server/months.js`)
+  bort seriens rader i `bill_payments` från och med samma månad, i samma
+  transaktion.
+- **Status per förekomst:** Betald om en rad i `bill_payments` finns för
+  förekomstens serie och månad (eller engångspost), annars Obetald. En obetald
+  förekomst vars förfallodag är före dagens datum är förfallen och visas i rött.
+  En hoppad månad (`overrides` med `skipped = 1`) har ingen förekomst. En månad
+  med ändrat belopp (`overrides`) visar det ändrade beloppet.
+- En mall som markeras som räkning, eller avmarkeras, följer samma
+  versionsregler som varje annan ändring av en mall: ändringen gäller från en
+  månad, och tidigare versioner står kvar. Månader före den första versionen med
+  `is_bill = 1` har inga förekomster i listan och kan därför inte bli förfallna.
+  Meningen gäller en växel som användaren slår om i appen. När en räkning ur
+  `bills` kopplas till en fast kostnad i migreringen markeras serien som räkning
+  från räkningens förfallomånad, också när den månaden har passerat (användarens
+  beslut 36 och 37; se "Dagens rader i `bills`: principerna" nedan).
+
+**Summorna.** `readMonth`, `monthTotals`, översikten, rapporten och CSV:n läser
+posterna som i dag, och `is_bill` ändrar inget belopp. Bindande testfall (beslut
+20): en mall med slaget `expense`, kategorin `electricity` och `is_bill = 1`
+ger samma `totals` för månaden som samma mall med `is_bill = 0`, och utgifterna
+är lika med mallens belopp, inte det dubbla. Testet ska stå i det paket som
+bygger räkningskolumnerna, med mutationen "`readMonth` lägger till förekomsten en
+gång till när `is_bill = 1`" körd med `EXIT=1`.
+
+**Listan "Kommande räkningar"** bygger på förekomsterna ovan, sorterade på
+förfallodag (därefter namn och `id`, som `compareBills` i `src/server/bills.js`),
+med kategorins visningsnamn, ikon och färg. Vilka månader listan söker i, hur
+"Markera som betald" anropas, vad som händer med vägarna `/api/rakningar`, och
+alla texter och tillstånd skrivs i specen för räkningarna innan något byggs
+(beslut 8). `PLAN.md` anger vilket paket som skriver den specen och vilket som
+bygger den.
+
+**Dagens rader i `bills`: principerna (bindande).** Räkningssteget i migreringen
+för över raderna i `bills`. Det här är användarens principer, i hennes ord
+(beslut 17, 20, 22 och 30–44). `M` är innevarande månad när steget körs
+(migreringsmånaden) och `m` månaden i räkningens förfallodag `due_date`.
+
+- En räkning som stämmer exakt med en befintlig fast kostnad (namn, belopp,
+  frekvens och förfallodag) kopplas ihop med den, och inga summor ändras. Namnet
+  jämförs efter Unicode-normalisering (NFC) och utan hänsyn till blanksteg först
+  och sist, blanksteg i rad och versaler; belopp, frekvens och förfallodag måste
+  stämma exakt (beslut 34 och 39).
+- Bara en återkommande fast kostnad kan få en räkning kopplad. En
+  engångsräkning blir alltid en ny post (beslut 35).
+- En kopplad fast kostnad markeras som räkning från `m`: när `m` är senare än
+  `M` börjar kopplingen i den senare månaden (beslut 36), och när `m` är före `M`
+  är förekomsterna från `due_date` fram till `M` de obetalda datum som ska visas
+  som förfallna (beslut 37).
+- Annars blir räkningen en ny post, i Övrig fast kostnad om den är återkommande
+  och i Övrigt om den bara gäller en gång, från och med innevarande månad. Två
+  undantag: en återkommande räkning vars nästa förfallodag ligger i en senare
+  månad börjar i den månaden och räknas inte i innevarande månad (beslut 36), och
+  en engångsräkning räknas i den månad den förfaller (beslut 20), eller, när den
+  förföll före `M`, enligt beslut 31.
+- Månader som redan har passerat ändras inte: "Kvar att leva på" i historiken är
+  exakt som före migreringen.
+- Beloppet dupliceras inte: ingen räkning och ingen förekomst räknas två gånger.
+- Ingen räkning försvinner, och migreringen kan köras flera gånger utan att skapa
+  dubbletter.
+- En återkommande räkning som inte kopplas och har varit obetald sedan en
+  tidigare månad blir en obetald räkning i innevarande månad, så att den inte
+  missas. Den visar sitt ursprungliga förfallodatum, är en separat förekomst
+  utöver innevarande månads vanliga räkning, och visas som förfallen (beslut 30).
+  En obetald engångsräkning med förfallodag i en tidigare månad blir obetald i
+  innevarande månad, med det ursprungliga förfallodatumet synligt. En betald
+  sådan engångsräkning sparas orörd i `bills`, finns med i exporten men visas
+  inte (beslut 31).
+- En återkommande räkning som kopplas och har varit obetald sedan en tidigare
+  månad: de obetalda datumen visas som förfallna men räknas inte igen, eftersom
+  kostnaden redan räknades de månaderna (beslut 37). I en månad där användaren
+  hoppade över den fasta kostnaden räknades kostnaden inte; där visas det
+  obetalda datumet som förfallet och räknas en gång i innevarande månad, precis
+  som för en räkning som inte har kopplats (beslut 40).
+- När en förfallen förekomst markeras som betald sparas betaldatumet.
+- Notisen om räkningarna visas bara för ett konto där minst en räkning blev en ny
+  post (beslut 38), och nämner den månad då den första nya posten räknas
+  (beslut 41).
+- En posts namn sparas i NFC när posten skapas eller ändras, också när
+  räkningssteget skapar den (beslut 39), och räkningssteget skriver om befintliga
+  namn till NFC i sin egen transaktion, så att en andra körning inte ändrar
+  något (beslut 43).
+- Ett obetalt datum i en hoppad månad får den fasta kostnadens kategori (beslut
+  42), och en kopplad räkning som fick ett sådant datum räknas som att budgeten
+  ändrades, så att notisen visas (beslut 44).
+
+**Lagringen för beslut 37 (bindande).** De obetalda förfallodatumen före `M` för
+en kopplad räkning får **ingen ny rad**. De är förekomster av den fasta
+kostnadens egen serie: räkningssteget markerar serien som räkning
+(`is_bill = 1`) från `m`, och varje förekomst av serien från `due_date` till och
+med den sista före `firstDayOfMonth(M)` blir då en obetald förekomst utan rad i
+`bill_payments`, med sitt eget dragningsdatum som förfallodag och sitt belopp i
+sin egen månad. Förfallodagen är före dagens datum, så förekomsten är förfallen
+och visas som förfallen (se "Status per förekomst" under "Lagringen" ovan).
+Beloppet räknas bara i den egna månaden, där den fasta kostnaden redan räknades,
+och växeln ändrar inget belopp (beslut 20); därför ändras ingen summa i en
+passerad månad, bara växeln på versionerna från `m`. Att de datumen är obetalda
+följer av koden: varje tryck på Betald flyttar `due_date` förbi det datum som
+trycktes (se "Vad koden visar om förfallodagen" nedan), så inget förfallodatum
+från och med `due_date` har markerats som betalt. När användaren markerar en
+sådan förekomst som betald skrivs en rad i `bill_payments` med seriens
+`series_id`, förekomstens månad och `paid_at` lika med tidpunkten för anropet.
+*Skäl:* en rad i `month_items` räknas alltid i sin månads summa (`readMonth`,
+`monthTotals`, översikten, rapporten och CSV:n läser alla rader). En rad som
+visas men inte räknas skulle kräva ett undantag i var och en av dem, alltså en
+andra regel för vad som räknas. Status per förekomst finns redan i
+`bill_payments`, och en förekomst av serien i sin egen månad är exakt "kostnaden
+som redan räknades de månaderna". Valt bort: en ny rad i `month_items` med en
+flagga som utesluter den ur summorna (skälet ovan), och en rad i `month_items`
+som räknas i `M` (den räknar kostnaden två gånger, vilket beslut 37 förbjuder).
+Följden för listan "Kommande räkningar" är ett krav på spec 9: listan tar med
+obetalda förekomster i månader före innevarande, tillbaka till seriens första
+version med `is_bill = 1`.
+
+**Hoppad månad (bindande, användarens beslut 40).** Har serien en hoppad månad
+(`overrides` med `skipped = 1` på den version som gäller den månaden) mellan `m`
+och `M`, har serien ingen förekomst där ("En hoppad månad har ingen förekomst"
+under "Lagringen"), och kostnaden räknades inte den månaden. Räkningens obetalda
+datum i den månaden, `d`, är det datum `V` skulle ha dragits den månaden, räknat
+med `nextDueDate` ur `V`:s `start_date` och `interval` som i punkt 1. För varje
+sådant `d` skriver räkningssteget en **förfallen förekomst** i `month_items`,
+med samma form som för en återkommande räkning utan matchning (punkt 2 under
+"Räkningsflytten: regler och underlag för spec 9"), utom kategorin: `month` lika
+med `M`, `occurred_on` lika med `firstDayOfMonth(M)`, `original_due_on` lika med
+`d`, slaget `expense`, räkningens namn (i NFC, beslut 39) och belopp, **`V`:s
+kategori** (den fasta kostnadens, till exempel `electricity`; användarens beslut
+42), `source = 'manual'`, `is_bill = 1`, räkningens `remind_days`,
+`bill_reference = NULL` och `created_at` lika med stegets `now`. Den räknas en
+gång, i `M`. Ingen summa i en passerad månad ändras: den hoppade månaden
+räknade inte kostnaden före steget och gör det inte efter. *Skäl för `V`:s
+kategori och inte kategorin i en senare version:* `V` gäller i varje månad från
+`m` till `M` (punkt 1), alltså också i den hoppade månaden, så det är den
+kategori kostnaden hade den månaden. Namnet är räkningens, som för andra
+förfallna förekomster; det ger `sameBillName` lika med `true` mot den fasta
+kostnadens namn (punkt 1), så användaren känner igen båda. En månad med ändrat belopp (`overrides` med annat
+belopp) är inte hoppad: kostnaden räknades där med det ändrade beloppet, och
+datumet följer beslut 37 som de andra.
+
+Hur detta görs i detalj avgörs i spec 9, efter principerna ovan och reglerna
+under "Räkningsflytten: regler och underlag för spec 9" nedan.
+
+**Konflikten med beslut 17.** Beslut 17 säger att migreringen inte ändrar några
+belopp. Beslut 22 kom senare och är mer precist: inget befintligt belopp ändras
+och ingen månad före migreringsmånaden får en ändrad summa, men från och med
+migreringsmånaden räknas räkningarnas belopp in (en räkning vars nästa
+förfallodag ligger senare först från den månaden, beslut 36), och det är syftet
+med beslutet. Beslut 17 är omskrivet efter det.
+
+### Räkningsflytten: regler och underlag för spec 9 [användarens beslut 20, 22 och 30–44]
+
+Reglerna i det här avsnittet följer av användarens svar 2026-11-22 och
+2026-11-23 och är bindande i sak. Spec 9 (paket 9) skriver den fullständiga
+specen för räkningsflytten: den löser varje punkt under "Krav på spec 9 från
+granskningen 2026-11-23" nedan, skriver texter, tillstånd, vägar och
+ingångsspärrar (beslut 8), och får inte säga emot reglerna här utan att de
+ändras här först. Där en punkt i kraven ändrar en regel (till exempel att
+matchningen ska ta hänsyn till `overrides`) skriver spec 9 om regeln här.
+Testfallen och mutationerna i avsnittet är det minsta spec 9 gör till krav, och
+spec 9 får lägga till fler. Fram till användarens svar 2026-11-23, fjärde
+omgången, var avsnittet ett utkast utan bindande verkan, eftersom fråga 1–5 då
+var obesvarade.
+
+Räkningssteget för över raderna i en och samma transaktion, en rad i taget i
+ordningen `created_at`, sedan `id`.
+
+Beteckningar: `M` är **migreringsmånaden**, alltså månaden i den `today` som
+steget får av `migrate` (regel 9 under "Migreringarna"), och `m` är månaden i
+räkningens `due_date`. "Exakt" betyder (beslut 34 och 39): namnet jämförs med
+`sameBillName` nedan, beloppet med `===` på `amount_ore`, frekvensen med `===`
+på `interval` och förfallodagen med `===` på datumsträngen.
+
+**Namnjämförelsen (bindande).** Två rena funktioner med ägare i `src/core/`
+(modulen och ingångsspärrarna för icke-strängar bestäms i spec 9):
+
+```js
+export function normalizeBillName(name) // (string) -> string
+export function sameBillName(a, b)      // (string, string) -> boolean
+```
+
+`normalizeBillName(name)` ger värdet av uttrycket
+`name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()`, och
+`sameBillName(a, b)` ger
+`normalizeBillName(a) === normalizeBillName(b)`. Matchningen anropar
+`sameBillName` och har ingen egen kopia av uttrycket.
+
+- `trim()` tar bort blanksteg först och sist, och `replace(/\s+/g, ' ')` gör
+  varje följd av blanksteg mitt i namnet till ett enda blanksteg (användarens
+  "flera blanksteg i rad räknas som ett"). Blanksteg mitt i namnet tas inte bort:
+  `e l` och `el` är olika namn.
+- "Blanksteg" är de tecken som `trim()` tar bort. Enligt ECMAScript-specifikationen
+  matchar `\s` samma mängd (WhiteSpace och LineTerminator, bland dem U+0020,
+  tabbtecknet och U+00A0), så de två reglerna har en och samma definition.
+  Påståendet prövas av testfallen med tabb och U+00A0 nedan, inte av den här
+  meningen.
+- `toLowerCase()` och inte `toLocaleLowerCase('sv')`: `toLowerCase()` följer
+  Unicodes standardregler för gemener och beror inte på maskinens språk (samma
+  skäl som lärdomen 2026-09-12 om `localeCompare`), och Unicodes regler ger `å`,
+  `ä` och `ö` för `Å`, `Ä` och `Ö` (användarens "Unicode-medvetet, så att Å/Ä/Ö
+  fungerar").
+- **Unicode-normalisering (NFC) först (användarens beslut 39).** `normalize('NFC')`
+  gör `Å` skrivet som ett tecken (U+00C5) och som `A` följt av det kombinerande
+  tecknet U+030A till samma tecken, så två sådana namn är samma namn. Den står
+  först, som i svaret ("innan jämförelsen, tillsammans med reglerna från förra
+  svaret"). Fram till femte omgången var NFC medvetet inte med, eftersom svaret i
+  fjärde omgången inte nämnde den; det var fråga 1 i femte omgången.
+- Namnen som jämförs är högst 60 tecken (`checkName` i `src/core/entry.js` för
+  posterna, `validateBillDraft` för räkningarna), så `normalize` körs aldrig på
+  en obegränsat lång sträng.
+
+Testfall för `sameBillName`, som spec 9 gör till krav. I testkoden skrivs varje
+tecken som inte syns, och varje kombinerande tecken, som escape (beslut 8); här
+står de som kodpunkter i ord, så att inget osynligt tecken står i den här filen:
+- `true` för `('El', ' el ')`, `('El', 'EL')`, `('El', 'el')`,
+  `('E  l', 'e l')` (två blanksteg mot ett), `('Åkeri', 'åKERI')`,
+  `('ÄLG ÖST', 'älg öst')`, `'El'` + tabbtecknet + `'avtal'` mot
+  `'el avtal'`, `'El'` + U+00A0 + `'avtal'` mot `'el avtal'`, U+00C5 mot `'A'` +
+  U+030A (NFC, beslut 39), och `'Hyra '` + U+00C5 + `'rsvis'` mot `' hyra a'` +
+  U+030A + `'rsvis'` (NFC tillsammans med blanksteg och versaler);
+- `false` för `('e l', 'el')`, `('El', 'Elen')` och U+00C5 mot `'A'` (bara
+  basbokstaven, utan ringtecknet).
+
+Mutationer som ska ge `EXIT=1` med testets kryssrad: `trim()` borttaget;
+`replace(/\s+/g, ' ')` borttaget; `/\s+/g` bytt mot `/ +/g`; ersättningen `' '`
+bytt mot `''`; `toLowerCase()` borttaget; `.normalize('NFC')` borttaget (fälls av
+U+00C5 mot `'A'` + U+030A, beslut 39); `.normalize('NFC')` bytt mot
+`.normalize('NFD')` följt av att varje kombinerande tecken tas bort (fälls av
+U+00C5 mot `'A'`, som då blir samma namn).
+
+**Namnet på en post sparas i NFC (bindande, användarens beslut 39).** När en
+post skapas eller ändras sparas dess namn som `checkName`-värdet i NFC; versaler
+och blanksteg inuti namnet sparas som användaren skrev dem. Regler:
+- **Ägaren** är valideringen av en post i `src/core/item.js` (den rad som i dag
+  anropar `checkName(source.name)`), som både `validateMonthItemDraft` och
+  `validateTemplateDraft` går genom. Den anropar `checkName(source.name)` och,
+  när den godkänner, `checkName(<det godkända värdet>.normalize('NFC'))`, och det
+  andra anropets värde är det som returneras och sparas. *Skäl:* det första
+  anropet avvisar en för lång sträng innan något räknas på den (lärdomen
+  2026-08-23 om att materialisera hela indatan), och det andra prövar längden på
+  det värde som faktiskt sparas, eftersom NFC kan ändra antalet tecken (lärdomen
+  2026-08-19 om att pröva gränserna på det lagrade värdet). `checkName` ändras
+  inte: den används också för sparmål och räkningar, som svaret inte nämner.
+- **Räkningssteget** skriver varje ny post, och varje förfallen förekomst, med
+  räkningens namn i NFC, genom samma ägare. Mallens namn ändras inte av en
+  koppling.
+- **Befintliga namn** skrivs om av räkningssteget; se "Befintliga namn skrivs om
+  till NFC" nedan (användarens beslut 43).
+- **Paket.** Ägaren i `src/core/item.js` och `normalizeBillName` byggs i paket 10
+  (räkningsfälten och reglerna i `src/core/`). Räkningssteget i paket 11 anropar
+  dem. Servervägarna som skapar och ändrar poster ändras inte; de får det
+  normaliserade namnet ur valideringen.
+
+**Befintliga namn skrivs om till NFC (bindande, användarens beslut 43).**
+- **Var:** först i räkningssteget (migreringssteg 4 i tabellen under
+  "Migreringarna", byggt i paket 11), i stegets egen transaktion, före
+  matchningen. Användaren bad om "samma transaktion som resten av migreringen";
+  varje steg har sin egen transaktion (regel 2 och 3 under "Migreringarna"), och
+  räkningssteget är det steg vars övriga arbete läser namnen. Misslyckas något i
+  steget rullas omskrivningen tillbaka med resten.
+- **Vilka kolumner:** `name` i `templates` (varje version), `name` i
+  `month_items` och `name` i `bills`. Det är de tabeller där användaren har
+  skrivit namnet på en post, en mall eller en räkning. Raderna i `bills` skrivs om
+  innan de förs över, så att också de som står kvar orörda (beslut 31) och syns i
+  exporten har NFC-namn. Inte med: `goals.name` (sparmål är varken post eller
+  räkning, och svaren gäller poster och räkningar) och `categories.name` (en
+  kategoris namn, inte en posts).
+- **Hur:** steget läser `id` och `name` för varje rad i de tre tabellerna,
+  räknar `name.normalize('NFC')` i JavaScript och skriver `UPDATE … SET name = ?
+  WHERE id = ?` bara för de rader där värdet skiljer sig. *Skäl:* samma funktion
+  som vid lagring (beslut 39), och ingen beroende av hur databasmotorn
+  normaliserar (PostgreSQL och PGlite körs med samma kod, regel 3).
+- **Idempotent:** en rad vars namn redan är i NFC skrivs inte. Andra körningen
+  hittar därför ingen rad att skriva och ändrar ingenting (användarens tillägg).
+- **Namn som blir för långa:** ger NFC ett namn med fler än 60 tecken (räknat som
+  `checkName` räknar) skrivs raden inte om, och namnet står kvar som det var.
+  *Skäl:* varje lagrat namn ska klara `checkName`, så att posten går att ändra i
+  appen utan att namnet avvisas (lärdomen 2026-08-19 om värdegränser på det
+  lagrade värdet). Jämförelsen normaliserar ändå båda sidor, så matchningen
+  påverkas inte. Fallet kräver tecken som NFC gör längre och ett namn nära
+  gränsen; det är inte ett nytt användarbeslut utan en följd av att namn redan har
+  en längdgräns.
+- **Ingen logg:** omskrivningen ändrar inget som syns, så den ger inga rader i
+  `migration_log` och ingen rad i serverloggen. *Skäl:* loggarna räknar flyttar
+  av kategorier och räkningar (beslut 21), och ett namn som ser likadant ut är
+  ingen flytt.
+
+Testfall, i paket 11: före steget skrivs, direkt med SQL, en mall, en
+engångspost och en räkning vars namn har `'A'` + U+030A i stället för U+00C5,
+och en mall vars namn redan är i NFC. Efter steget har de tre första namnet med
+U+00C5 och den fjärde är byte för byte oförändrad; en andra körning av steget ger
+samma rader byte för byte, och testet räknar `UPDATE`-satserna mot de tre
+tabellerna under andra körningen och kräver `0`. Ett namn på 60 tecken som NFC
+gör längre står kvar oförändrat (samma körda tecken som i testfallen för
+lagringen ovan). Mutationer som ska ge `EXIT=1` med testets kryssrad:
+omskrivningen borttagen; `month_items` utelämnad; `bills` utelämnad;
+villkoret "bara rader där värdet skiljer sig" borttaget (fälls av räkningen av
+`UPDATE` i andra körningen); längdkontrollen borttagen (fälls av namnet på 60
+tecken).
+
+Testfall för lagringen, som spec 9 gör till krav: en post som skapas med
+`'A'` + U+030A + `'rsavgift'` sparas och läses tillbaka som U+00C5 + `'rsavgift'`
+(`GET` för månaden ger det namnet); en post som ändras till samma namn sparas på
+samma sätt; en post som skapas med `'  El  Avtal '` sparas som `'El  Avtal'`
+(versaler och de två blankstegen inuti står kvar); en ny post från räkningssteget
+för en räkning vars namn har ett kombinerande tecken sparas i NFC; ett namn på 60
+tecken där NFC ger fler än 60 tecken avvisas med `checkName`s text för för långt
+namn (spec 9 väljer ett sådant tecken och klistrar in körningen som visar att NFC
+gör det längre, innan testfallet skrivs). Mutationer som ska ge `EXIT=1`: det
+andra `checkName`-anropet borttaget (det sparade namnet är inte i NFC);
+`normalize('NFC')` bytt mot `normalizeBillName` (versaler och blanksteg försvinner
+ur det sparade namnet); normaliseringen borttagen ur räkningssteget.
+
+**Vad koden visar om förfallodagen** (läst 2026-11-23 i `src/server/bills.js` och
+`src/core/bill.js`, ingen körning; det var underlaget för fråga 3 i fjärde
+omgången och är skälet till lagringen för beslut 37). `due_date` skrivs på
+följande vägar:
+- `addBill` och `updateBill` skriver `draft?.dueDate` både som `due_date` och som
+  `anchor_date` (de två raderna `draft?.dueDate,` efter varandra i båda
+  funktionerna). En räkning som har skapats eller ändrats med en förfallodag i en
+  senare månad har alltså `m` senare än `M` utan att något har betalats, och dess
+  rutnät börjar vid `due_date`.
+- `markBillPaid` skriver för en återkommande räkning
+  `nextBillDueDate(series, today)` med `SQL_MOVE_BILL_FORWARD`, som sätter
+  `paid_at = NULL`. `nextBillDueDate` börjar från
+  `const from = compareIsoDates(today, afterPaid) > 0 ? today : afterPaid;`, så
+  en räkning som betalas sent hoppar över varje förfallodatum mellan det betalda
+  och dagens datum. Ett tryck på Betald markerar ett datum, men vilket datum,
+  och när, sparas inte.
+- Inget annat skriver `due_date`.
+
+Koden visar alltså aldrig att en viss förekomst före `due_date` är betald. Den
+visar bara att varje förfallodatum från och med `due_date` är obetalt, eftersom
+ett tryck på Betald alltid flyttar `due_date` förbi det datum som trycktes, och
+att `due_date` ligger på rutnätet från `anchor_date` (antingen är de lika, eller
+så kommer `due_date` ur `nextDueDate` med `startDate: bill.anchorDate`). Om en
+förekomst mellan `M` och `due_date` visas som betald, obetald eller inte alls var
+fråga 3 i fjärde omgången. Användaren valde att posten börjar i den senare
+månaden (beslut 36), så ingen förekomst mellan `M` och `due_date` finns som
+räkning, och ingen rad skrivs i `bill_payments` för en förekomst som koden inte
+visar är betald.
+
+Reglerna för varje rad i `bills`:
+
+1. **Exakt matchning: en återkommande räkning kopplas ihop med en befintlig
+   återkommande fast kostnad** (beslut 22, 34 och 35).
+   - **`F`**, månaden från vilken en kopplad serie markeras som räkning, är `m`
+     i alla tre fallen. När `m` är senare än `M` börjar kopplingen i den senare
+     månaden (beslut 36). När `m` är lika med `M` är `F` lika med `M`. När `m` är
+     före `M` blir förekomsterna av serien från `due_date` fram till `M` de
+     obetalda datum som visas som förfallna utan att räknas igen (beslut 37,
+     "Lagringen för beslut 37" ovan). Fram till fjärde omgången hängde `F` på
+     fråga 3 och 4.
+   - En återkommande räkning (`interval IS NOT NULL`) kopplas när det finns
+     exakt en mallserie för samma konto med en version `V` som gäller i varje
+     månad från och med den tidigare av `m` och `M` till och med den senare av
+     dem, och `V` har slaget `expense`, en kategori av typen `fixed` (en fast
+     kostnad, se "Begreppsmodellen"), ett namn som ger `sameBillName` lika med
+     `true` mot räkningens, samma `amount_ore` och samma `interval` som räkningen,
+     och `V`:s dragningsdatum i `m`, räknat med `nextDueDate` ur `V`:s
+     `start_date` och `interval`, är lika med `due_date`. Alla jämförelser görs
+     mot `V`, och det är `V` som markeras: serien markeras som räkning från `F`,
+     med räkningens `remind_days`. Gäller `V` även före `F` delas den i en
+     oförändrad version före `F` och en ny från `F`; den nya versionen och alla
+     seriens versioner som börjar senare får `is_bill = 1`. Versioner före `F`
+     ändras inte. Mallens namn ändras inte av kopplingen. Hur delningen behandlar
+     seriens `overrides`, och hur matchningen tar hänsyn till dem, är krav på
+     spec 9 (se nedan). *Skäl:* kravet att `V` gäller från `m` till `M` gör, för
+     `m` före `M`, att varje obetalt förfallodatum från `due_date` fram till `M`
+     är en förekomst av `V` med räkningens belopp (beslut 37), och för `m` senare
+     än `M` att räkningen bara kopplas till en fast kostnad som är **befintlig**,
+     alltså gäller i innevarande månad, med samma belopp fram till `m`. Med en
+     tidigare lydelse (en version som gäller i `M`, men dragningsdatumet i `m`)
+     kopplades en räkning till en serie som slutar i `M` eller har ett annat
+     belopp från `m`; ingen version fick då räkningens datum och belopp, och
+     räkningen togs bort ur `bills` utan att finnas någon annanstans (rättat
+     2026-11-23). Växeln ändrar inget belopp (beslut 20), så `F` påverkar ingen
+     summa.
+   - En engångsräkning (`interval IS NULL`) kopplas aldrig (beslut 35). Den går
+     till punkt 2.
+   - En mallserie som redan har kopplats i steget är ingen kandidat för en senare
+     räkning. Finns två eller fler kandidater kopplas inget, och räkningen går
+     till punkt 2.
+2. **Annars en ny post** (beslut 22), från och med `M`, med två undantag: en
+   återkommande räkning med `m` senare än `M` börjar i `m` och räknas inte i `M`
+   (beslut 36), och en engångsräkning räknas i den månad den förfaller (beslut
+   20), eller, när den förföll före `M`, enligt beslut 31.
+   - **Återkommande räkning, `m` lika med `M`:** en ny mallserie med slaget
+     `expense`, namn, belopp och frekvens från räkningen, kategorin enligt
+     punkt 5, `start_date` lika med `anchor_date` (så att dragningsdagarna blir
+     räkningens), `from_month` lika med `M`, `to_month` lika med `NULL`,
+     `is_bill = 1`, räkningens `remind_days` och `bill_reference = NULL`. Seriens
+     första förekomst är `due_date`, eftersom `due_date` ligger på rutnätet från
+     `anchor_date` och är det enda datumet på rutnätet i `M`. Ingen rad skrivs i
+     `bill_payments`.
+   - **Återkommande räkning, `m` senare än `M` (användarens beslut 36):** en ny
+     mallserie som i fallet ovan, men med `from_month` lika med `m`. Den räknas
+     inte i `M` eller någon annan månad före `m`, och ingen rad skrivs i
+     `bill_payments`. Seriens första förekomst är `due_date`, eftersom
+     `due_date` ligger på rutnätet från `anchor_date` och är det enda datumet på
+     rutnätet i `m`. Underlaget står i "Vad koden visar om förfallodagen" ovan:
+     en förekomst mellan `M` och `due_date` har antingen aldrig funnits
+     (räkningen skapades eller ändrades med förfallodagen `due_date`), betalats
+     en gång vid okänd tidpunkt eller hoppats över, och koden kan inte skilja de
+     tre åt; användaren valde att posten börjar i `m`.
+   - **Återkommande räkning utan matchning, `m` före `M` (användarens beslut
+     30):** räkningen har obetalda förekomster i månader som har passerat. Två
+     saker skapas:
+     (a) en ny mallserie exakt som i fallet `m` lika med `M`, med `from_month`
+     lika med `M`
+     och utan rader i `bill_payments`; (b) en **förfallen förekomst** per obetalt
+     förfallodatum `d` före `M`: en ny rad i `month_items` med `month` lika med
+     `M`, `occurred_on` lika med `firstDayOfMonth(M)`, `original_due_on` lika med
+     `d`, slaget `expense`, namn och belopp från räkningen, kategorin
+     `other_fixed`, `source = 'manual'`, `is_bill = 1`, räkningens `remind_days`,
+     `bill_reference = NULL` och `created_at` lika med stegets `now`. De obetalda
+     förfallodatumen är `due_date` och därefter varje datum
+     `addMonthsClamped(anchor_date, k * <månader per period>)`, för `k` från 0
+     och uppåt, som är strikt senare än `due_date` och strikt tidigare än
+     `firstDayOfMonth(M)`. *Skäl:* varje tryck på "Betald" flyttar `due_date`
+     förbi det datum som trycktes (`SQL_MOVE_BILL_FORWARD` i
+     `src/server/bills.js`; se "Vad koden visar om förfallodagen"), så när
+     `due_date` ligger före `M` har inget förfallodatum från `due_date` fram till
+     `M` markerats som betalt, och användarens krav "ingen får försvinna" betyder
+     att vart och ett blir en förekomst. Ingen rad skrivs i `bill_payments`. Datumen räknas på samma rutnät från `anchor_date` som
+     den nya seriens `start_date`, så ett datum är antingen strikt före
+     `firstDayOfMonth(M)` (en förfallen förekomst) eller i `M` eller senare (en
+     förekomst av serien), aldrig båda. Har en månadsräkning varit obetald i tre
+     månader blir det alltså tre förfallna förekomster i `M`, och `M`:s utgifter
+     ökar med tre gånger beloppet, utöver seriens egen förekomst i `M`.
+   - **Engångsräkning, `m` lika med eller senare än `M`:** en ny rad i
+     `month_items` med `month` lika med `m`, `occurred_on` lika med `due_date`,
+     slaget `expense`, kategorin enligt punkt 5, `source = 'manual'`,
+     `is_bill = 1`, räkningens `remind_days` och `created_at` från räkningen. Har
+     räkningen `paid_at` får den en rad i `bill_payments` med samma `paid_at`.
+   - **Engångsräkning, `m` före `M`, med `paid_at` (användarens beslut 31):**
+     raden förs inte över och står kvar orörd i `bills`. Den finns med i
+     exporten men visas inte i appen, och den räknas inte i någon månad. En post
+     i `m` hade ändrat en passerad månad.
+   - **Engångsräkning, `m` före `M`, utan `paid_at` (användarens beslut 31):**
+     en förfallen förekomst, en ny rad i `month_items` med `month` lika med `M`,
+     `occurred_on` lika med `firstDayOfMonth(M)`, `original_due_on` lika med
+     `due_date`, slaget `expense`, namn och belopp från räkningen, kategorin
+     `other_variable`, `source = 'manual'`, `is_bill = 1`, räkningens
+     `remind_days`, `bill_reference = NULL` och `created_at` från räkningen.
+3. Varje överförd räkning tas bort ur `bills` i samma transaktion. Den enda rad
+   som står kvar är en betald engångsräkning med `m` före `M`, och den förs inte
+   över vid en andra körning heller, eftersom reglerna ger samma utfall. Körs
+   steget igen finns alltså inga överförda rader kvar, så inga dubbletter uppstår
+   (beslut 17).
+4. Steget räknar dragningsdatum med `nextDueDate` ur `src/core/schedule.js`, som
+   `readMonth` gör. Steget skrivs i JavaScript i listan med migreringssteg och
+   läser klockan bara genom `today` och `now` i sitt sammanhang (regel 9).
+5. **Kategorin för en ny post.** En ny mallserie får `other_fixed` och en ny
+   engångspost från en engångsräkning `other_variable`, som användaren
+   beslutade (beslut 22). En förfallen förekomst av en återkommande räkning får
+   `other_fixed`, eftersom räkningen är återkommande (beslut 21 läser "fast" som
+   återkommande). Kategoristeget har alltid ett lägre nummer än räkningssteget
+   (beslut 27), så nycklarna finns när steget körs.
+6. Steget skapar engångsnotisen och skriver loggen; se "Engångsnotisen om
+   räkningarna" och "Loggen över vad migreringen flyttade".
+
+**Följden för summorna.** En kopplad räkning ändrar inget belopp, också när
+serien markeras som räkning från en passerad månad (beslut 37). En ny post räknas
+som utgift från och med `M`, så summorna för `M` och senare månader blir högre
+med räkningarnas belopp. En ny återkommande serie vars `due_date` ligger i en
+senare månad `m` räknas först från `m` och inte i `M` (beslut 36), och en ny
+engångspost räknas i sin förfallomånad (beslut 20). Varje förfallen förekomst av
+en räkning utan matchning räknas som utgift i `M` och i ingen annan månad, så
+`M`:s utgifter ökar dessutom med deras belopp (användarens beslut 30 och 31). En
+betald engångsräkning med `m` före `M` räknas inte i någon månad. Varje månad
+före `M` har samma `totals` som före migreringen, alltså också samma "Kvar att
+leva på" (användarens beslut 22). En räkning som användaren redan har lagt in som
+fast kostnad under ett namn som skiljer sig på annat sätt än i blanksteg först
+och sist, blanksteg i rad och versaler (beslut 34), med ett annat belopp eller en
+annan dag, och varje engångsräkning som användaren också har lagt in som
+engångsutgift (beslut 35), kopplas inte och räknas därför två gånger från sin
+första månad, tills användaren tar bort den ena. Användaren valde det i fråga 2
+i första omgången och i fråga 1 och 2 i fjärde omgången.
+
+**Test: historiken är oförändrad.** Testet står i det paket som bygger
+räkningssteget. `M` är `2026-11`, och steget körs med `today` lika med
+`2026-11-20`. Testet lägger upp ett konto med poster i flera månader och
+räkningar av varje slag ovan: en återkommande räkning med `m` lika med `M` som
+kopplas, mot en mall vars version börjar före `M` (så att versionen delas); en
+återkommande månadsräkning med `m` lika med `M - 2` som kopplas, mot en mall vars
+version gäller från före `M - 2` till efter `M` (två obetalda förfallodatum före
+`M`, beslut 37); en återkommande räkning med `m` lika med `M + 1` som kopplas,
+mot en mall vars version gäller från före `M` till efter `M + 1` (beslut 36); en
+återkommande med `m` lika med `M` utan matchning; en återkommande som har
+skapats med förfallodagen två månader efter `M` (`anchor_date` lika med
+`due_date`); en kvartalsräkning som har betalats sent med `markBillPaid` så att
+ett förfallodatum hoppades över och `due_date` hamnade två månader efter `M`; en
+engångsräkning med samma namn, belopp och datum som en engångsutgift i
+`month_items` (den kopplas inte, beslut 35); en engångsräkning med `m` lika med
+`M`; en engångsräkning med `m` lika med `M + 1`; en månadsräkning med `m` tre
+månader före `M` (tre obetalda förfallodatum före `M`); en kvartalsräkning med
+`m` före `M` (ett obetalt förfallodatum före `M`); en betald engångsräkning med
+`m` före `M`; och en obetald engångsräkning med `m` före `M`.
+
+Den sent betalda kvartalsräkningen skapas så här: testet skriver en rad i `bills`
+med `interval` lika med `'quarterly'`, `due_date` lika med `'2026-07-10'` och
+`anchor_date` lika med `'2026-04-10'`, och anropar `markBillPaid` för den med
+`today` lika med `'2026-11-20'`. Granskarens körning 2026-11-23 av
+`nextBillDueDate` med `{ interval: 'quarterly', dueDate: '2026-07-10',
+anchorDate: '2026-04-10' }` och dagen `2026-11-20` gav `2027-01-10`, alltså
+`M + 2`. Testet prövar det värdet på `due_date` innan steget körs. Fallet går inte
+att skapa med en månadsräkning när betalningen sker i `M`: granskarens körning av
+`nextBillDueDate` för månadsräkningar med förfallodag i september till november,
+betalda någon dag 2026-11-01 till 2026-11-30, gav som senast `2026-12-15`, alltså
+`M + 1`.
+
+Dessutom återkommande räkningar med `m` lika med `M`, `due_date` och
+`anchor_date` lika med `2026-11-15`, var och en med ett eget namn och exakt en
+mall. Följande stämmer i allt utom namnets blanksteg och versaler och **kopplas**
+därför (beslut 34):
+- mallens namn är räkningens namn med ett blanksteg först och ett sist;
+- mallens namn har två blanksteg i rad där räkningens har ett;
+- mallens namn skiljer sig från räkningens bara i versaler, också i `Å`, `Ä` och
+  `Ö` (räkningen `Årsavgift Öland`, mallen `årsavgift öland`).
+
+Följande stämmer i allt utom en sak och kopplas därför inte:
+- mallens namn skiljer sig från räkningens i en bokstav (räkningen `Elavtal`,
+  mallen `Elavtalet`);
+- mallens namn har inget blanksteg där räkningens har ett (räkningen `El avtal`,
+  mallen `Elavtal`);
+- mallen har en kategori av typen `variable`;
+- bara beloppet skiljer sig: mallens `amount_ore` är räkningens plus `1`;
+- bara intervallet skiljer sig: räkningen har `interval` lika med `'monthly'` och
+  mallen `'quarterly'`, och mallens `start_date` är räkningens `due_date`, så att
+  mallens dragningsdatum i `M` är lika med `due_date`;
+- bara dragningsdatumet skiljer sig: mallens `start_date` är räkningens
+  `anchor_date` plus en dag, så att mallens dragningsdatum i `M` är `due_date`
+  plus en dag.
+
+Och två återkommande räkningar med `m` lika med `M + 1`, var och en med en mall
+som har samma namn, belopp, intervall och dragningsdag men inte gäller med samma
+belopp i `m`, och som därför inte kopplas (se punkt 1):
+- mallens enda version har `to_month` lika med `M`;
+- mallens version med räkningens belopp har `to_month` lika med `M`, och en ny
+  version från `M + 1` har räkningens `amount_ore` plus `100`.
+
+Testet läser `readMonth` för varje månad från den tidigaste månaden med en post
+eller räkning till och med `M - 1`, kör steget, läser samma månader igen och
+jämför `totals` med `assert.deepEqual` för varje månad, med månaden i
+meddelandet; jämförelsen gäller också månaderna `M - 2` och `M - 1`, där den
+kopplade räkningens serie har fått `is_bill = 1` (beslut 37). För `M` och de två
+följande månaderna prövar det att utgifterna har ökat med exakt de nya posternas
+och de förfallna förekomsternas belopp och inte med de kopplades, och att en ny
+post från en räkning med `m` senare än `M` räknas först i `m` och inte i `M`
+(beslut 36). Testet prövar för varje kopplad räkning (den med `m` före `M`, de
+med `m` lika med `M` och den med `m` efter `M`) att
+seriens version före `F` (alltså före `m`) har `is_bill = 0` och versionen från
+`F` `is_bill = 1`; att `bill_payments` saknar rader för varje ny serie och för
+varje kopplad serie efter steget; och, för den kopplade räkningen med `m` lika
+med `M - 2`, att seriens förekomster i `M - 2` och `M - 1` är obetalda och
+förfallna med `today` lika med `2026-11-20`, och att ingen rad i `month_items`
+med räkningens namn skapades.
+
+**Test: ingen räkning försvinner.** För varje rad som fanns i `bills` före
+steget prövar testet, efter steget, att exakt ett av följande gäller, med
+räkningens namn i meddelandet:
+(a) raden står kvar orörd i `bills` (bara den betalda engångsräkningen med `m`
+före `M`); (b) en mallversion med `is_bill = 1`, ett namn som ger `sameBillName`
+lika med `true` mot räkningens och räkningens `amount_ore`, har en förekomst med
+datumet `due_date`, räknad med `nextDueDate` i testet; (c) en rad i
+`month_items` med `is_bill = 1`, räkningens `name` och `amount_ore`, har
+`occurred_on` eller `original_due_on` lika med `due_date`. Villkor (b) tar inte
+hänsyn till versionens `from_month` eller till `overrides`; se "Krav på spec 9
+från granskningen 2026-11-23".
+
+Mutationer som ska ge `EXIT=1` med testets kryssrad:
+- jämförelsen av `amount_ore` tas bort ur matchningen;
+- jämförelsen av `interval` tas bort ur matchningen;
+- jämförelsen av dragningsdatumet i `m` med `due_date` tas bort ur matchningen;
+- matchningen kräver en version som gäller i `M` i stället för en version `V`
+  som gäller från den tidigare av `m` och `M` till den senare (en tidigare
+  lydelse); fälls av mallen med `to_month` lika med `M`, vars räkning annars
+  försvinner;
+- beloppet jämförs mot den version som gäller i `M` i stället för mot `V`; fälls
+  av mallen med en ny version från `M + 1`, vars räkning annars får en förekomst
+  med fel belopp;
+- namnet jämförs med `===` i stället för med `sameBillName`; fälls av mallarna
+  med blanksteg och versaler, vars räkningar annars blir nya poster;
+- namnet jämförs med `normalizeBillName` på bara den ena sidan; fälls av mallen
+  med versaler;
+- villkoret att mallens kategori har typen `fixed` tas bort;
+- en engångsräkning kopplas mot en engångsutgift med samma namn, belopp och
+  datum (beslut 35);
+- `from_month` lika med `m` i stället för `M` för en ny mallserie vars `m` är
+  före `M`;
+- `from_month` lika med `M` i stället för `m` för en ny mallserie vars `m` är
+  senare än `M` (beslut 36); fälls av den nya posten som annars räknas i `M`;
+- en kopplad serie markeras som räkning från `M` i stället för från `m`; fälls av
+  de kopplade räkningarna med `m` före och efter `M` (beslut 36 och 37);
+- en kopplad räkning med `m` före `M` får förfallna förekomster i `month_items`
+  i stället för förekomster av serien; fälls av utgifterna i `M`, som annars
+  ökar (beslut 37: räknas inte igen);
+- en ny engångspost läggs i `m` i stället för i `M` när `m` är före `M`;
+- en betald engångsräkning med `m` före `M` blir en post i `M`;
+- en kopplad räkning får också en ny post;
+- den förfallna förekomsten läggs i månaden för `original_due_on` i stället för
+  i `M`.
+
+**Test: ingen förfallen förekomst räknas två gånger och ingen försvinner**
+(användarens beslut 30). Testet står i samma paket.
+För var och en av månadsräkningen med tre obetalda förfallodatum och
+kvartalsräkningen ovan prövar det, efter steget, att mängden förfallodatum som räkningen har efter
+migreringen (varje `original_due_on` för räkningens förfallna förekomster plus
+varje förekomst av den nya serien från `M` till och med `M + 12`) är exakt
+mängden datum `due_date`, därefter varje datum på rutnätet från `anchor_date`,
+till och med den sista förekomsten i `M + 12`, räknad oberoende i testet med
+`addMonthsClamped`, och att inget datum förekommer två gånger. För den kopplade
+månadsräkningen med `m` lika med `M - 2` prövar det på samma sätt att mängden
+förekomster av serien med `is_bill = 1` från `due_date` till och med `M + 12` är
+exakt rutnätets datum i samma intervall, och att räkningen inte har någon
+förfallen förekomst i `month_items` (beslut 37). Mutationer som ska ge `EXIT=1`
+med testets kryssrad:
+- bara en förfallen förekomst skapas (för `due_date`), också när fler datum är
+  obetalda;
+- villkoret "strikt tidigare än `firstDayOfMonth(M)`" byts mot "tidigare än eller
+  lika med den sista dagen i `M`", så att seriens förekomst i `M` också blir en
+  förfallen förekomst;
+- villkoret "strikt senare än `due_date`" byts mot "senare än eller lika med
+  `due_date`" för en räkning vars `due_date` ligger på rutnätet, så att
+  `due_date` blir två förekomster;
+- den nya seriens `from_month` sätts till `shiftMonth(M, 1)`.
+
+**Test: hoppad månad för en kopplad räkning** (användarens beslut 40). Testet
+står i samma paket. En månadsräkning med `m` lika med `M - 3` kopplas mot en
+mall vars version gäller från före `M - 3` till efter `M`, och mallen har
+`overrides` med `skipped = 1` i `M - 2`. Efter steget prövar testet:
+- att `M - 2` har samma `totals` som före steget, och att serien inte har någon
+  förekomst där;
+- att det finns exakt en förfallen förekomst i `month_items` för räkningen, med
+  `month` lika med `M`, `original_due_on` lika med mallens dragningsdatum i
+  `M - 2`, räkningens belopp och mallens kategori (testet ger mallen kategorin
+  `electricity`, beslut 42);
+- att utgifterna i `M` har ökat med exakt ett belopp (den förfallna förekomsten)
+  jämfört med före steget;
+- att förekomsterna i `M - 3` och `M - 1` är obetalda förekomster av serien
+  utan egna rader i `month_items` (beslut 37);
+- att mängden förfallodatum för räkningen (seriens förekomster från `due_date`
+  plus varje `original_due_on`) är exakt rutnätets datum från `due_date` till och
+  med `M + 12`, utan dubbletter.
+
+Mutationer som ska ge `EXIT=1` med testets kryssrad: ingen förfallen förekomst
+skrivs för den hoppade månaden (datumet faller bort); den förfallna förekomsten
+skrivs också för månader som inte är hoppade (räknas två gånger); den förfallna
+förekomsten läggs i den hoppade månaden i stället för i `M` (ändrar en passerad
+månad); den förfallna förekomsten får kategorin `other_fixed` i stället för
+mallens (beslut 42).
+
+**Test: betaldatumet sparas.** En förfallen förekomst i `month_items` som
+markeras som betald får en rad i `bill_payments` med `month_item_id` lika med
+förekomstens `id` och `paid_at` lika med tidpunkten för anropet. Testet prövar
+raden och tidpunkten, och att `original_due_on` och `occurred_on` är oförändrade
+efteråt; mutationen som sätter `paid_at` till förekomstens `original_due_on` ska
+ge `EXIT=1`. En förfallen förekomst av en kopplad serie (beslut 37) som markeras
+som betald får en rad i `bill_payments` med seriens `series_id`, förekomstens
+månad och `paid_at` lika med tidpunkten för anropet; testet prövar raden, och
+mutationen som skriver raden med månaden `M` i stället för förekomstens månad
+ska ge `EXIT=1`. Hur anropet ser ut skrivs i spec 9.
+
+**Förfallen förekomst i migreringen.** En förfallen förekomst av en räkning som
+inte kopplas är en rad i `month_items` med `original_due_on` satt, och den skapas
+bara av räkningssteget (punkt 2 ovan). Den visas i listan "Kommande räkningar" och i
+månadsvyn för `M` som obetald och förfallen så länge den saknar rad i
+`bill_payments`, oavsett om `occurred_on` (den första dagen i `M`) är före, lika
+med eller efter dagens datum; det är `original_due_on` som gör den förfallen.
+Den räknas som utgift i `M`, i sin kategori, en gång, som varje annan post. För
+en kopplad räkning skapas ingen sådan rad: dess obetalda förfallodatum före `M`
+är förekomster av den fasta kostnadens serie i sina egna månader och räknas inte
+igen (beslut 37, "Lagringen för beslut 37"). Om en förfallen förekomst
+kan ändras eller tas bort, och om `original_due_on` då står kvar, avgör spec 9;
+ingen väg i API:t sätter eller ändrar `original_due_on`.
+
+### Krav på spec 9 från granskningen 2026-11-23
+
+Granskningarna 2026-11-23 lämnade dessa krav på spec 9. Källorna är posterna i
+`LARDOMAR.md` med rubrikerna nedan, ordagrant efter `### ` (backticks i
+rubrikerna står som i `LARDOMAR.md`):
+- 2026-11-23 — dokumentation: matchningen och delningen av mallversionen bortser från `overrides`, så en kopplad räkning kan ändra en summa eller försvinna
+- 2026-11-23 — test: historiktestet saknar fall för fyra av matchningens villkor, däribland att mallen tillhör samma konto
+- 2026-11-23 — test: villkor (b) i "Ingen räkning försvinner" säger inte i vilka månader förekomsten räknas, så "exakt ett" kan bli falskt
+- 2026-11-23 — process: kraven på spec 9 saknar testfallen för `overrides` och står inte i Klar när för paket 9
+
+Spec 9 löser varje punkt, eller skriver ut varför den inte gäller. Där en punkt
+ändrar en regel under "Räkningsflytten: regler och underlag för spec 9" skriver
+spec 9 om regeln där.
+
+- `overrides` pekar på versionens `id` (`template_id  TEXT NOT NULL REFERENCES
+  templates(id)` i `src/server/db.js`, `overrideByTemplateId.get(template.id)` i
+  `src/server/months.js`). En delning av `V` får därför inte tappa ändrade belopp
+  eller hoppade månader, och en hoppad månad i `m` får inte göra att en räkning
+  försvinner. Matchningen jämför mot det `readMonth` visar i `m`, alltså med
+  `overrides`.
+- Historiktestet ("Test: historiken är oförändrad") får tre fall med en mall som
+  annars stämmer med räkningen: en kopplad mall med en override i `M` (ändrat
+  belopp eller `skipped = 1`); en mall med `skipped = 1` i `m`; och en mall med
+  ändrat belopp i `m`. Spec 9 skriver det förväntade utfallet för vart och ett
+  (kopplas eller inte, och var räkningen finns efter steget), och för varje fall
+  en mutation som ska ge `EXIT=1`: att delningen tappar seriens `overrides` från
+  och med `F` (fälls av det första fallet), och att matchningen jämför mot `V`
+  utan `overrides` i `m` (fälls av det andra och det tredje fallet).
+- Listan "Kommande räkningar" tar med obetalda förekomster i månader före
+  innevarande, tillbaka till seriens första version med `is_bill = 1`, så att en
+  kopplad räknings obetalda förfallodatum visas som förfallna (beslut 37). Spec 9
+  skriver hur de visas, däribland om de bär texten `Förföll <dag> <månad>` under
+  "Förfallen sedan tidigare månad", och ett testfall som visar dem för den
+  kopplade räkningen med `m` lika med `M - 2`.
+- Testfall och mutation för vart och ett av matchningens villkor: samma konto
+  (en mall med samma värden hos ett annat konto kopplas inte), exakt en kandidat
+  (två mallar som båda stämmer ger ingen koppling) och redan kopplad serie (två
+  räkningar som båda stämmer mot samma mall ger bara en koppling).
+- Villkoret om slaget `expense` är dött efter kategoristeget, eftersom
+  mappningen ger varje mall en kategori av sin egen typ. Det stryks ur
+  matchningen, eller så skrivs det ut varför det står kvar.
+- Villkor (b) i "ingen räkning försvinner" tar hänsyn till versionens
+  `from_month` (och till `overrides`), till exempel genom att räkna med
+  `readMonth`, så att en räkning som förts över till både en ny serie och en
+  förfallen förekomst inte bryter "exakt ett".
+- Matchningen kräver i dag att `V` gäller i varje månad från `m` till `M`, men
+  inte att ingen av dem är hoppad. Det är avsiktligt: en hoppad månad mellan `m`
+  och `M` hindrar inte kopplingen, utan ger en förfallen förekomst enligt
+  "Hoppad månad" (beslut 40). Spec 9 skriver in den regeln i punkt 1 när den
+  skriver kravet om `overrides` ovan, och skiljer den från en hoppad månad i `m`
+  själv, där räkningens eget förfallodatum saknar förekomst.
+
+Fråga 1–5 i fjärde omgången och fråga 1–3 i femte och sjätte omgången
+besvarades 2026-11-23, och svaren står i beslut 34–44.
+
+### Förfallen sedan tidigare månad [användarens beslut 30 och 31]
+
+En **förfallen förekomst** är en räkning som varit obetald sedan en tidigare
+månad och visas i innevarande månad (användarens beslut 30 och 31). Den bär sitt
+ursprungliga förfallodatum i `original_due_on` (se "Lagringen" ovan). Vilka
+förekomster som skapas och i vilken månad de räknas står under "Räkningsflytten:
+regler och underlag för spec 9" ovan; resten avgörs i spec 9. Punkterna nedan
+gäller en sådan rad i `month_items`. En obetald förekomst av en kopplad serie i
+en passerad månad (beslut 37) är också förfallen men har ingen sådan rad och
+inget `original_due_on`; hur den visas avgör spec 9 (se kraven ovan). Undantaget
+är en hoppad månad (beslut 40): där är räkningens datum en sådan rad.
+
+- Den visas som obetald och förfallen tills den markeras som betald.
+- Den bär texten nedan, bindande ordagrant, med platshållare:
+
+  ```
+  Förföll <dag> <månad>
+  ```
+
+  `<dag>` är dagen i `original_due_on` utan inledande nolla. `<månad>` är de
+  tre första tecknen i `monthName` för månaden i `original_due_on`, alltså
+  `jan`, `feb`, `mar`, `apr`, `maj`, `jun`, `jul`, `aug`, `sep`, `okt`, `nov`
+  och `dec`. Ligger `original_due_on` i ett annat år än dagens datum läggs ett
+  mellanslag och året till: `Förföll 28 okt 2025`. Mellanslagen är U+0020.
+  Funktionen som bygger texten får sin ägare i `src/core/dates.js` och tar
+  dagens datum som parameter; namnet och dess ingångsspärrar skrivs i specen
+  för räkningarna (paket 9). För `2026-10-28` med dagens datum `2026-11-23`
+  blir texten användarens exempel, `Förföll 28 okt`, och det är ett testfall.
+- Texten visas i rött (samma token som för förfallna räkningar, med rader i
+  `CONTRAST_ROWS` i båda lägena, beslut 8). Markeringen bygger inte bara på
+  färg: själva texten säger att räkningen har förfallit, och elementet
+  asserteras i testerna med hela sin öppnande tagg och sin text, inte bara med
+  klassen (lärdomen 2026-09-22).
+- I listan "Kommande räkningar" sorteras den på `original_due_on`, så att
+  förfallna förekomster står först, äldst överst.
+- "Markera som betald" sparar betaldatumet (användarens beslut 30). Efter det
+  visas den som betald och inte i rött. Hur betaldatumet lagras avgörs i spec 9.
+- Ingen väg i API:t sätter eller ändrar `original_due_on`.
+
+### Engångsnotisen om räkningarna [användarens beslut 22 och 38]
+
+Texten, bindande ordagrant, med en platshållare:
+
+```
+Dina räkningar räknas nu in i månadens budget från och med <månad>.
+```
+
+`<månad>` är `monthName(<notisens månad>)` ur `src/core/dates.js`, alltså
+månadsnamnet med gemen begynnelsebokstav. **Notisens månad (användarens beslut
+41)** är den månad då kontots första nya post från räkningssteget räknas, alltså
+den tidigaste av: `from_month` för varje ny mallserie (`M`, eller `m` när
+räkningens nästa förfallodag ligger i en senare månad, beslut 36), `month` för
+varje ny rad i `month_items` från en engångsräkning (`m` när `m` är lika med
+eller senare än `M`, beslut 20), och `M` för varje förfallen förekomst. Månaden
+räknas i steget och sparas i kolumnen `month` med notisen. För ett konto vars
+första nya post räknas i `2026-11` blir texten den användaren skrev 2026-11-22;
+för ett konto vars enda nya post är en mallserie från `2026-12` blir den
+användarens exempel i beslut 41, "… från och med december.". **Notisens text innehåller inget fast månadsnamn:** funktionen
+som bygger texten tar månadsnamnet ur `monthName` för notisens sparade månad och
+har inget månadsnamn som strängliteral. Kravet gäller notisens text och prövas
+med ett test av den texten, inte med en sökning över `src/` (där
+månadsnamnen står i listan som `monthName` läser i `src/core/dates.js` och i
+raderna `Senast uppdaterad:` på de publika sidorna). Testet kör steget med två
+olika `today`, `2026-11-03` och `2027-01-15`, för ett konto vars enda räkning
+blir en ny post i migreringsmånaden, och kräver att `GET /api/notiser`
+ger hela texten ordagrant, `Dina räkningar räknas nu in i månadens budget från och
+med november.` respektive `Dina räkningar räknas nu in i månadens budget från och
+med januari.`; mutationen som byter platshållaren mot den fasta strängen
+`november` ska ge `EXIT=1` med testets kryssrad.
+
+**Test: notisens månad (användarens beslut 41).** Steget körs med `today` lika
+med `2026-11-20` (`M` lika med `2026-11`) för dessa konton:
+- konto G, vars enda räkning är en återkommande räkning utan matchning med `m`
+  lika med `2026-12` (en ny mallserie från `2026-12`): texten slutar
+  `från och med december.` och notisens `month` är `2026-12`;
+- konto H, vars enda räkning är en engångsräkning med `m` lika med `2027-01`:
+  texten slutar `från och med januari.`;
+- konto I, med en räkning som i konto G och en återkommande räkning utan
+  matchning med `m` lika med `M`: texten slutar `från och med november.`;
+- konto J, med en räkning som i konto G och en obetald engångsräkning före `M`
+  (en förfallen förekomst i `M`): texten slutar `från och med november.`.
+
+Mutationer som ska ge `EXIT=1` med testets kryssrad: notisens månad sätts alltid
+till `M` (fälls av konto G och H); den senaste i stället för den tidigaste av
+månaderna (fälls av konto I och J); en förfallen förekomst räknas inte med bland
+månaderna (fälls av konto J).
+
+**Vem som får notisen (användarens beslut 38 och 44).** Bara ett konto där minst
+en räkning blev en ny post i räkningssteget, eller där en kopplad räkning fick
+en förfallen förekomst (tillägget nedan). En ny post är en ny mallserie, en ny rad i
+`month_items` eller en förfallen förekomst i `month_items`. Användarens ord:
+"Visa den bara när flytten faktiskt ändrade något, alltså när minst en räkning
+blev en ny post. Om allt kopplades till befintliga fasta kostnader ändrades inget
+i budgeten, och då behövs ingen notis." Tillägget (användarens beslut 44): en
+kopplad räkning som fick en förfallen förekomst för en hoppad månad (beslut 40)
+ändrade budgeten och ger också notisen. Ett konto vars räkningar alla kopplades
+utan någon sådan förekomst, alla står kvar orörda i `bills` (betalda
+engångsräkningar före `M`, beslut 31), eller som har en blandning av de två, får
+ingen notis, och inte heller ett konto utan rader i `bills`. **Villkoret,
+exakt:** kontot får notisen om och endast om räkningssteget skapade minst en ny
+rad i `month_items` eller `templates` för kontot (omskrivningen av namn till NFC,
+beslut 43, skapar inga rader och räknas inte), det vill säga minst en rad i
+`migration_log` för steget med `to_value` lika med `new_template`,
+`new_month_item` eller `overdue_month_item`. Utan tillägget vore det detsamma som
+att kontots bidrag till `<nya>` i serverloggens rad är minst 1 (se "Loggen över
+vad migreringen flyttade"). En kopplad räkning med en förfallen förekomst för
+en hoppad månad räknas ändå i `<kopplade>` i serverloggen, inte i `<nya>`; se
+"Loggen över vad migreringen flyttade" för skälet. Den förfallna förekomsten
+räknas i `M`, så notisens månad (beslut 41) är då `M`.
+
+Testfall, i det paket som bygger räkningssteget: konto A, vars enda räkning
+kopplas, får ingen notis; konto B, med en räkning som kopplas och en som blir en
+ny mallserie, får notisen; konto C, vars enda räkning är en betald
+engångsräkning före `M`, får ingen; konto D, vars enda räkning är en obetald
+engångsräkning före `M` (en förfallen förekomst), får notisen; konto E, vars
+enda räkning är en engångsräkning med `m` lika med `M`, får notisen; konto F,
+utan räkningar, får ingen; konto K, vars enda räkning kopplas till en mall som
+har `skipped = 1` i en månad mellan `m` och `M` (beslut 40), får notisen med
+månaden `M` (beslut 44), och serverloggens rad räknar räkningen i `<kopplade>`.
+Testet kräver för varje konto antalet rader med
+`kind = 'bills_counted'` i `account_notices` (`0` eller `1`), också efter en
+andra körning av steget. Mutationer som ska ge `EXIT=1` med testets kryssrad:
+notisen skrivs för varje konto med minst en rad i `bills` (fälls av konto A och
+C); notisen skrivs bara när minst en räkning blev en ny mallserie (fälls av konto
+D och E); notisen skrivs inte när kontot också har en kopplad räkning (fälls av
+konto B); notisen skrivs bara när kontots `<nya>` är minst 1 (fälls av konto K,
+beslut 44); räkningen i konto K räknas i `<nya>` i stället för `<kopplade>` (fälls
+av serverloggens rad).
+
+**Var "visad" sparas.** I tabellen `account_notices`. Den skapas av
+kategoristeget, eftersom det steget skapar den första notisen ("Engångsnotisen om
+Övrigt"), med `kind` begränsad till `'other_budget_moved'` genom en namngiven
+`CONSTRAINT account_notices_kind_check`. Räkningssteget byter den begränsningen
+mot en som också tillåter `'bills_counted'` (`ALTER TABLE … DROP CONSTRAINT` och
+`ADD CONSTRAINT` med samma namn, i stegets transaktion). Efter räkningssteget ser
+tabellen ut så här:
+
+| Kolumn | Typ | Regel |
+|--------|-----|-------|
+| `id` | `TEXT PRIMARY KEY` | |
+| `user_id` | `TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE` | |
+| `kind` | `TEXT NOT NULL`, med `CONSTRAINT account_notices_kind_check CHECK (kind IN ('other_budget_moved', 'bills_counted'))` | En nyckel per sorts notis. |
+| `month` | `TEXT COLLATE "C" NOT NULL CHECK (month ${MONTH_CHECK})` | Månaden texten nämner. |
+| `shown_at` | `TEXT` | `NULL` tills notisen har visats; därefter tidpunkten. |
+| `created_at` | `TEXT COLLATE "C" NOT NULL` | |
+| | `UNIQUE (user_id, kind)` | En notis av varje sort per konto. |
+
+Notisen lagras i databasen och inte i webbläsaren, så att den visas en gång per
+konto oavsett enhet, och så att sidorna `/cookies` och `/integritet` inte behöver
+säga något nytt om webbläsarens lagring.
+
+**Vägarna.** Byggs i det paket som bygger kategoristeget, eftersom den första
+notisen kommer därifrån; de står i API-tabellen i spec 3 och gäller oförändrade
+för räkningarnas notis (beslut 8):
+
+| Väg | Svar |
+|-----|------|
+| `GET /api/notiser` | `200 { "notices": [{ "kind": "<kind>", "text": "<notisens text, med månaden insatt där texten har en>" }] }` med varje notis där `shown_at` är `NULL`, sorterade på `created_at`, därefter `id`; `401` utan session; `500` vid databasfel. |
+| `POST /api/notiser/<kind>/visad` | `204` när notisen finns, också om den redan var visad; `404` för en `kind` som kontot inte har; `401` utan session; `500` vid databasfel. |
+
+Gränssnittet anropar `POST … /visad` direkt när notisen har visats. Misslyckas
+anropet visas notisen igen vid nästa start. Var en notis står i vyn, hur den
+stängs och dess tillstånd skrivs i spec 3, eftersom den första notisen byggs
+där; specen för räkningarna lägger bara till sin text.
+
+### Engångsnotisen om Övrigt [användarens beslut 33]
+
+Texten, bindande ordagrant, utan platshållare:
+
+```
+Övrigt har delats upp i Övrig fast kostnad och Övrigt. Ditt budgettak gäller nu Övrigt (rörliga utgifter).
+```
+
+**Vem som får notisen.** Kategoristeget skriver en rad i `account_notices` med
+`kind = 'other_budget_moved'` och `month` lika med kategoristegets
+migreringsmånad för varje konto som hade minst ett budgettak med den gamla
+nyckeln `other`, i någon månad. Ett konto utan sådant tak får ingen notis. Ett tak
+med en okänd nyckel flyttas också till `other_variable` (mappningstabellen) men
+ger ingen notis, eftersom texten handlar om Övrigt; flytten syns i
+`migration_log`. `UNIQUE (user_id, kind)` gör att en andra körning av steget inte
+ger en andra notis.
+
+**Bindande test.** Testet står i det paket som bygger kategoristeget. Ett konto
+med tak på `other` i två månader, ett med tak bara på en okänd nyckel och ett
+utan tak migreras. Testet kräver:
+- exakt en notis med `kind = 'other_budget_moved'` för det första kontot och
+  ingen för de andra två, också efter en andra körning av steget;
+- att `GET /api/notiser` för det första kontot ger texten ovan ordagrant;
+- att varje tak som hade nyckeln `other` har nyckeln `other_variable` och
+  samma `amount_ore` efter steget;
+- att `totals` ur `readMonth` är lika före och efter steget för varje månad med
+  ett tak (taken ingår inte i `totals`, användarens beslut 33: "Summorna får inte
+  ändras").
+
+Mutationer som ska ge `EXIT=1` med testets kryssrad: taket på `other` flyttas
+till `other_fixed`; notisen skrivs också för ett konto med tak bara på en okänd
+nyckel; notisen skrivs för ett konto utan tak; `amount_ore` för ett flyttat tak
+ändras.
+
+### Procenten [användarens beslut 11 och 16]
+
+Formlerna, i heltal öre fram till den sista kvoten, med summorna ur
+`monthTotals` (`export function monthTotals(items)` i `src/core/budget.js`):
+
+- utgifter = summan av slaget `expense` (fasta kostnader och rörliga utgifter;
+  båda har slaget `expense`, så summan är densamma som `sumByKind` ger i dag);
+- Spenderat % = utgifter / inkomster;
+- Sparat % = (inkomster - utgifter) / inkomster;
+- varav planerat sparande = summan av slaget `saving`, visad inom Sparat, som
+  belopp och som andel av inkomsterna. Summan omfattar de insättningar som räknas
+  i månaden (användarens beslut 28), eftersom `readMonth` lägger in dem med slaget
+  `saving`; ett uttag sänker den.
+
+Före avrundning summerar Spenderat och Sparat till 100 % när inkomsterna är
+större än 0, eftersom utgifter / inkomster + (inkomster - utgifter) / inkomster
+är 1. Om de avrundade, visade talen alltid summerar till 100 % är inte avgjort
+här; det avgörs med en körning i spec 23 (`PLAN.md` paket 23). "Kvar att
+leva på" står kvar oförändrad (inkomster minus utgifter minus sparande), och är
+alltså Sparat-beloppet minus det planerade sparandet. En räkning räknas med i
+utgifterna en gång, som varje annan post. Avrundningen, texterna när inkomsterna
+är 0 och när utgifterna är större än inkomsterna (Sparat blir då negativt),
+formateringen och jämförelsen med förra månaden skrivs i spec 23, med en
+facittabell.
+
+### Sparmålen och kategorin Sparmål [användarens beslut 23, 28 och 29]
+
+**Läget i koden, läst 2026-11-22, före del 13** (läsningar och sökningar, ingen
+körning):
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Räknades en insättning i någon månadssumma? | Nej. `readMonth` läser `templates`, `overrides`, `month_items` och `budgets`; `goal_deposits` läses bara för sparmålets förlopp | `const SAVED_ORE_COLUMN` och `FROM goal_deposits d` i `src/server/goals.js`; sökningen efter `goal_deposits` i `src` gav bara `src/server/db.js`, `src/server/goals.js` och exportraden i `src/server/api.js` |
+| Kan en insättning vara negativ? | Ja, ett uttag | `amount_ore  INTEGER NOT NULL CHECK (amount_ore <> 0)` i `src/server/db.js` |
+| Vilka datum tillåts? | Varje giltigt datum, också framåt i tiden | `function checkMadeOn(raw)` i `src/core/goal.js` |
+
+**Varför beslut 23 inte kunde byggas som det stod.** Hade varje befintlig
+insättning räknats som sparande i den månad den gjordes, hade varje passerad
+månad med insättningar fått ett annat sparande och ett annat "Kvar att leva på"
+(inkomster minus utgifter minus sparande, `export function monthTotals(items)` i
+`src/core/budget.js`). Det stred mot principen i beslut 22. Användaren avgjorde
+det 2026-11-23 (beslut 28): insättningar räknas från och med innevarande månad.
+
+**Startmånaden `S`.** Varje konto har en startmånad `S`, den första månad där
+insättningar räknas i månadens sparande. Den lagras i en ny tabell
+`goal_counting_start`, som kategoristeget skapar:
+
+| Kolumn | Typ | Regel |
+|--------|-----|-------|
+| `user_id` | `TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` | En rad per konto. |
+| `from_month` | `TEXT COLLATE "C" NOT NULL CHECK (from_month ${MONTH_CHECK})` | `S`. |
+| `created_at` | `TEXT COLLATE "C" NOT NULL` | |
+
+- Kategoristeget skriver en rad för varje befintligt konto, med `from_month` lika
+  med stegets migreringsmånad (månaden i `context.today`). Raden skrivs med
+  `ON CONFLICT (user_id) DO NOTHING`, så en andra körning ändrar inget.
+- Ett konto som skapas efter steget får sin rad i samma transaktion som raden i
+  `users`, med `from_month` lika med månaden i dagens datum (läst genom
+  `todayIso()`, som skickas in).
+- Saknar ett konto rad är det ett fel och inte ett tyst noll: läsningen av
+  månaden kastar, och servern svarar `500` med den text spec 3 anger. Ett test
+  kräver raden efter registrering och efter steget.
+
+**Regeln.** En insättning räknas som sparande i kategorin Sparmål (`goals`) i
+månaden för sin `made_on`, med sitt tecken, om och bara om den månaden är `S` eller
+senare. En insättning med `made_on` före `S` räknas inte i någon månad, också om
+den läggs in efter steget; den räknas fortfarande i sparmålets förlopp
+(`SAVED_ORE_COLUMN` i `src/server/goals.js`), som är oförändrat. Ett uttag (en
+negativ `amount_ore`) sänker alltså månadens sparande och höjer "Kvar att leva
+på" med beloppet, i månaden för sin `made_on` (användarens beslut 28). `readMonth`
+lägger in de räknade insättningarna i månadens poster med slaget `saving` och
+kategorin `goals`, så att `monthTotals`, procenten ("varav planerat sparande")
+och diagrammen räknar dem utan en andra regel. Hur raderna ser ut i svaret från
+`readMonth` och i månadsvyn skriver spec 3.
+
+**Bindande test: historiken är orörd** (användarens beslut 28). Testet står i det
+paket som bygger kategoristeget. `M` är här kategoristegets migreringsmånad, och
+`S` blir lika med `M`. Ett konto har insättningar och ett uttag i två månader före
+`M`, en insättning den sista dagen i `M - 1`, en den första dagen i
+`M`, ett uttag i `M` och en insättning i `M + 1`. Testet läser `readMonth` för
+varje månad från den tidigaste insättningen till och med `M + 1` före steget, kör
+steget med `today` i `M` och läser igen. Det kräver `assert.deepEqual` på `totals`
+för varje månad före `M`, med månaden i meddelandet, och för `M` och `M + 1` att
+sparandet har ändrats med exakt summan av månadens insättningar, med uttaget
+negativt. Därefter läggs en insättning med `made_on` i `M - 1` in genom API:t, och
+`totals` för `M - 1` ska fortfarande vara lika med värdet före steget. Mutationer
+som ska ge `EXIT=1` med testets kryssrad:
+- villkoret "månaden är `S` eller senare" tas bort;
+- villkoret blir "månaden är senare än `S`" (insättningen den första dagen i `M`
+  räknas inte);
+- `S` jämförs med insättningens `created_at` i stället för med `made_on`;
+- beloppet räknas med `Math.abs`, så att uttaget höjer sparandet;
+- bara positiva belopp räknas, så att uttaget inte sänker sparandet;
+- kategoristeget skriver `from_month` lika med `shiftMonth(M, -1)`.
+
+**Bindande test: ingen dubbelräkning** (användarens beslut 23 och 28). Testet står
+i samma paket. Ett konto med ett sparmål, två insättningar i `M` och en vanlig
+sparpost i `M` med ett annat belopp: månadens sparande ska vara exakt summan av
+postens och de två insättningarnas belopp, och sparmålets förlopp ska vara summan
+av insättningarna. Mutationer som ska ge `EXIT=1`: `readMonth` lägger in varje
+räknad insättning två gånger; en post med kategorin `goals` godtas av servern
+(den ska avvisas med spec 3:s text); sparmålets förlopp räknar bara insättningar
+från `S`.
+
+**Det som gällde redan före beslut 28 och står kvar:**
+
+- Insättningarna står kvar i `goal_deposits` med oförändrade `made_on` och
+  `amount_ore` (beslut 23). Ingen kopia av en insättning skrivs till
+  `month_items` eller `templates`.
+- Kategorin `goals` får inga poster i `templates` eller `month_items`. Servern
+  avvisar en post med kategorin `goals`; texten skrivs i spec 3. Sparande i
+  Sparmål kommer bara från insättningar, och därför kan en ny insättning inte
+  räknas både som insättning och som post (beslut 23: ingen dubbelräkning). "+
+  Lägg till annan" i sektionen Sparmål (beslut 14) gör därför en insättning på
+  ett sparmål, inte en ny post. Hur det ser ut skrivs i spec 3.
+- Ett befintligt sparande som användaren redan har lagt in som en vanlig post
+  för samma pengar som ett sparmål, till exempel en mall "Spara till resan",
+  går inte att känna igen säkert. Användaren valde en mjuk varning (beslut 29);
+  se nästa avsnitt.
+
+### Varningen om samma pengar [användarens beslut 29]
+
+Texten, bindande ordagrant, med en platshållare:
+
+```
+Gäller det här samma pengar som insättningen på sparmålet <sparmål>? Då räknas de två gånger.
+```
+
+Knapparna, bindande ordagrant: `Det är olika pengar` och `Ta bort sparposten`.
+`<sparmål>` är sparmålets namn ur `goals`. För ett sparmål som heter `Resa` blir
+texten användarens exempel, och det är ett testfall.
+
+**När varningen visas.** Ett **par** är en sparpost och en insättning som uppfyller
+allt detta:
+1. sparposten är en förekomst i månaden `m` av en post med slaget `saving` (en
+   mallförekomst, med ett ändrat belopp ur `overrides` om det finns, eller en
+   rad i `month_items`), och den är inte hoppad;
+2. insättningen räknas i `m` enligt regeln under "Sparmålen och kategorin
+   Sparmål", alltså `m` är `S` eller senare;
+3. insättningens `amount_ore` är lika med sparpostens belopp i `m` (ett uttag
+   har ett negativt belopp och kan därför aldrig bilda ett par);
+4. det finns ingen rad i `saving_overlap_dismissals` för kontot, sparpostens
+   nyckel och insättningens sparmål.
+
+Sparpostens nyckel är `series:<series_id>` för en mall och `item:<id>` för en rad
+i `month_items`, samma form som `key` i `collectReminders`. Varningen visas i
+månadsvyn för `m`, vid sparpostens rad, när minst ett par finns i `m`. Har en
+sparpost flera par visas ett i taget, i ordningen sparmålets `created_at`, sedan
+sparmålets `id`. Ägaren av regeln är en ren funktion i `src/core/` som tar
+månadens sparförekomster, de räknade insättningarna, sparmålens namn och
+avfärdandena som parametrar; namnet och ingångsspärrarna skriver spec 3.
+Varningen blockerar ingenting: posten och insättningen är redan sparade, och
+månadens summor visas som vanligt.
+
+**Det här är en gissning, inte en kontroll.** Samma belopp i samma månad är det
+användarens exempel nämner, och det är den enda regeln. Två olika pengar med
+samma belopp ger en varning i onödan (därav `Det är olika pengar`), och samma
+pengar med olika belopp ger ingen varning.
+
+**Knapparna.**
+- `Det är olika pengar` skickar ett anrop som skriver en rad i
+  `saving_overlap_dismissals` och tar bort varningen för det paret. Paret
+  visas aldrig igen, i någon månad, eftersom raden gäller sparposten och
+  sparmålet, inte en enskild insättning. Ingen post och ingen insättning ändras.
+- `Ta bort sparposten` gör samma sak som knappen `Ta bort` på sparpostens rad i
+  månadsvyn: för en rad i `month_items` anropet `DELETE /api/poster/<id>`, och
+  för en mallförekomst samma fråga om "bara den här månaden" eller "från och med"
+  som `Ta bort` ställer i dag (`REMOVE_QUESTION` i `src/web/app.js`). Insättningen
+  rörs aldrig.
+
+**Tabellen `saving_overlap_dismissals`**, som kategoristeget skapar:
+
+| Kolumn | Typ | Regel |
+|--------|-----|-------|
+| `id` | `TEXT PRIMARY KEY` | |
+| `user_id` | `TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE` | |
+| `post_key` | `TEXT COLLATE "C" NOT NULL` | `series:<series_id>` eller `item:<id>`. |
+| `goal_id` | `TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE` | |
+| `created_at` | `TEXT COLLATE "C" NOT NULL` | |
+| | `UNIQUE (user_id, post_key, goal_id)` | Två klick ger en rad. |
+
+En rad vars sparpost har tagits bort står kvar och påverkar ingenting, eftersom
+ingen förekomst längre har dess nyckel. Exporten tar med tabellen (kolumnerna
+`post_key, goal_id, created_at`). Vägen, dess statuskoder (med ägarkontroll av
+`goal_id` och av sparposten) och varningens tillstånd skriver spec 3.
+
+**Bindande tester** (i de paket `PLAN.md` anger för sparmålen och för månadsvyn).
+Funktionen i `src/core/` har ett testfall per villkor 1–4 där bara det villkoret
+avgör, med en mutation per villkor som ger `EXIT=1`: villkor 1 utan kravet på
+slaget `saving`; villkor 2 utan kravet på `S`; villkor 3 med `Math.abs` på
+insättningens belopp (ett uttag med samma belopp ger då en varning); villkor 4
+utan avfärdandet. Dessutom: samma belopp i olika månader ger ingen varning; en
+mallförekomst med ändrat belopp jämförs med det ändrade beloppet. I gränssnittet
+kräver testerna texten och knapparna ordagrant med hela öppnande taggar, att
+varningen syns utan att någon knapp har tryckts och utan att något anrop har
+skickats, att `Det är olika pengar` skickar exakt ett anrop och inte tar bort
+något, att `Ta bort sparposten` skickar samma anrop som `Ta bort` och aldrig ett
+anrop mot insättningarna, och att varningen inte visas igen efter en omhämtning
+när paret är avfärdat.
+
+### Påminnelserna [användarens beslut 24]
+
+**Var de visas.** Bara i appen: listan "Kommande räkningar", en markering på
+översikten och en notis när användaren loggar in. Texterna, tillstånden och
+platserna skrivs i specen för räkningarna (beslut 8).
+
+**Vilka påminnelser som gäller.** Ägaren är `billStatus(bill, today)` i
+`src/core/bill.js`, som redan finns. En förekomst har en påminnelse när
+statusen är `paminnelse` eller `forfallen`. Ingen andra regel skrivs. I del 13
+tar funktionen emot en förekomst av en post som är räkning, med fälten
+`dueDate`, `remindDays` och `paidAt` (`paidAt` ur `bill_payments`, annars `null`).
+För en förfallen förekomst (användarens beslut 30 och 31) är `dueDate` dess
+`original_due_on`, så att den alltid har statusen `forfallen` tills den är betald.
+Om funktionen får en ny signatur avgör specen för räkningarna.
+
+**Sömmen för e-post.** Servern får en funktion, och bara en, som samlar
+förekomsterna med påminnelse för ett konto:
+
+```
+// src/server/reminders.js
+export async function collectReminders(userId, today, { db = getDatabase() } = {})
+// -> Promise<Array<{ key: string, name: string, amountOre: number,
+//                    dueDate: string, status: 'paminnelse' | 'forfallen',
+//                    category: string }>>
+```
+
+`key` identifierar förekomsten: `series:<series_id>:<month>` för en mall och
+`item:<month_item_id>` för en engångspost. Listan sorteras som `compareBills` i
+`src/server/bills.js`. Notisen vid inloggning och markeringen på översikten läser
+den här funktionen, genom den väg specen för räkningarna anger.
+
+En e-posttjänst som läggs till senare anropar samma `collectReminders` och
+skriver ingen egen regel för vad som är en påminnelse. **Inget av följande byggs
+i del 13:** något anrop till Resend, ett beroende för det, en tabell över skickade
+påminnelser, schemaläggning, eller ett gränssnitt för kanaler. *Skäl:* en export
+utan anropare i `src/` är förbjuden (lärdomen 2026-09-16), och det som e-post
+behöver utöver `collectReminders` (en tabell över skickade påminnelser, nyckeln
+`key` ovan, och en rad i teknikvalstabellen för Resend) kan läggas till utan att
+logiken skrivs om. Därför är `key` stabil: den bygger på serien och månaden och
+inte på en versions `id`.
+
+### Budgettaken när en egen kategori tas bort [användarens beslut 26]
+
+Taken är per månad (`UNIQUE (user_id, month, category)` i `src/server/db.js`), så
+regeln gäller **varje månad för sig**, i samma transaktion som posterna flyttas:
+
+| Läge i månaden | Vad som händer |
+|----------------|----------------|
+| Den borttagna kategorin har inget tak | Ingenting. |
+| Den har ett tak, och målet saknar tak | Taket flyttas: raden får målets nyckel, och beloppet är oförändrat. |
+| Den har ett tak, och målet har ett tak | Målets tak står kvar oförändrat, och den borttagna kategorins tak tas bort. Användaren ser texten nedan. |
+
+Målet är alltid en kategori av typen `fixed` eller `variable` när det finns tak,
+eftersom tak bara gäller utgiftskategorier och målet har samma typ som den
+borttagna kategorin (beslut 3).
+
+**Texten när målet redan hade ett tak**, bindande ordagrant, med platshållare:
+
+```
+Budgettaket för <kategori> togs bort. <målkategori> behåller sitt tak på <belopp>.
+```
+
+- `<kategori>` är den borttagna kategorins namn.
+- `<målkategori>` är målets visningsnamn, med användarens namn om det är omdöpt
+  (begreppsmodellen, "Visningsnamn, ikon och färg").
+- `<belopp>` är målets tak formaterat med `formatSek` ur `src/core/money.js`.
+  För 150000 öre ger `formatSek` tecknen `1`, U+00A0 (hårt blanksteg),
+  `500,00`, U+00A0 och `kr`, alltså med decimaler, medan användarens exempel
+  skrev `1 500 kr` utan decimaler. I kod och test skrivs tecknet som escape
+  (beslut 8). Användaren bestämde 2026-11-23 att texten följer resten av appen
+  (beslut 32), så `formatSek` gäller, och ingen andra beloppsformatering införs.
+- Exemplet i användarens svar, med `Gym`, `Övrigt` och 150000 öre, är ett
+  testfall. Den förväntade texten är platshållarformen ovan med `Gym`, `Övrigt`
+  och `formatSek(150000)` insatta, alltså med tecknen `1`, U+00A0, `500,00`,
+  U+00A0 och `kr` på beloppets plats.
+
+**Texten gäller bara innevarande månad** (användarens beslut 32). Innevarande
+månad är månaden i dagens datum, som servern får genom `todayIso()` och skickar
+vidare som parameter, inte den månad användaren tittar på. Texten visas efter
+borttagningen när konflikten (den borttagna kategorin och målet har båda tak)
+finns i innevarande månad, och då en gång. Finns konflikten bara i andra månader
+visas ingen text, men taken behandlas som i tabellen ovan i varje månad, och
+bekräftelsen före borttagningen räknar upp dem (se nedan). Bindande testfall:
+konflikt i innevarande månad och i en annan månad ger texten exakt en gång, med
+innevarande månads tak för målet; konflikt bara i en annan månad ger ingen text.
+Mutationer som ska ge `EXIT=1`: texten byggs med taket ur den andra månaden;
+texten visas också för en konflikt utanför innevarande månad; innevarande månad
+tas ur månadsvyns månad i stället för ur dagens datum (testet låter de två skilja
+sig).
+
+**Bekräftelsen.** Användaren bekräftar alltid innan en egen kategori tas bort,
+också när den saknar poster och tak. Bekräftelsen räknar upp vad som kommer att
+hända: hur många poster som flyttas och vart, och vilka tak som flyttas eller tas
+bort. Texterna skrivs i spec 3. Avbryter användaren ändras ingenting.
+
+### Migreringarna
+
+Regler för paket 2, som spec för mekanismen:
+
+1. Dagens `SCHEMA_SQL` i `src/server/db.js` är version 2 och ändras aldrig mer.
+   Varje ny tabell, kolumn eller ändrad `CHECK` skrivs som ett steg.
+2. Stegen står i en fryst lista i `src/server/db.js`, i stigande ordning, med
+   formen `{ version: <heltal>, up: async (query) => { ... } }`. Det första
+   steget har version 3. Två steg får aldrig ha samma nummer, och numren följer
+   på varandra utan lucka; ett test kräver båda.
+3. `migrate` kör först `SCHEMA_SQL` (som i dag, `CREATE TABLE IF NOT EXISTS`)
+   och skriver version 2 om tabellen `schema_version` är tom. Därefter körs varje
+   steg vars nummer är högre än det lagrade, ett i taget och vart och ett i en
+   egen transaktion. I transaktionen läses versionen med `FOR UPDATE`, steget
+   hoppas över om versionen redan är minst stegets nummer, annars körs `up` och
+   versionen sätts till stegets nummer. Samma kod körs mot PostgreSQL och PGlite.
+4. Misslyckas ett steg rullas dess transaktion tillbaka, databasen står kvar i
+   versionen före steget, och `openDatabase` kastar `DatabaseError` med
+   `DATABASE_MESSAGES.openFailed`.
+5. Är det lagrade numret högre än det högsta steg koden känner, öppnas inte
+   databasen: `openDatabase` kastar `DatabaseError` med
+   `DATABASE_MESSAGES.openFailed`. Dagens beteende, att skriva över numret, tas
+   bort.
+6. `SCHEMA_VERSION` blir det högsta stegets nummer, eller 2 när listan är tom.
+7. Paket 2 levererar mekanismen med en tom lista i produktionen, så att ingen
+   funktion ändras. Testerna prövar mekanismen med steg som skickas in genom ett
+   internt argument till `openDatabase`, aldrig genom att ändra den exporterade
+   listan. Det första riktiga steget (kategorierna, version 3) byggs i paket 5.
+   Klar när för paket 2 i `PLAN.md` lyder (läst 2026-11-23 i `PLAN.md`): "startar
+   appen med den tomma stegslistan och kräver att datan finns kvar och att
+   versionen fortfarande är 2. Testerna skickar in egna steg och kräver att datan
+   finns kvar och att versionen blir det sista inskickade stegets version." Regeln
+   ovan säger samma sak.
+8. Ett steg som skriver om data (till exempel kategorinycklar) gör det med
+   `UPDATE` i samma transaktion som eventuell DDL, så att ett avbrott aldrig
+   lämnar halvt omskrivna nycklar.
+9. **Sammanhanget för ett steg** (tillagt 2026-11-22, användarens beslut 21 och
+   22). Formen i regel 2 blir `{ version: <heltal>, up: async (query, context) =>
+   { ... } }`, där `context` är ett fryst objekt `{ today, now, log }`: `today`
+   är en dag på formen `ÅÅÅÅ-MM-DD`, `now` en tidpunkt från `nowIso()`, och `log`
+   en funktion som tar en rad text. `openDatabase` tar emot dem som interna
+   alternativ med förvalen `todayIso()`, `nowIso()` och en funktion som skriver
+   raden och en radbrytning med `process.stdout.write`. `migrate` läser alltså
+   klockan på ett ställe och skickar den vidare (`CLAUDE.md`: klockan läses bara i
+   `todayIso()`), och testerna skickar in sin egen dag och fångar loggen. Ingen
+   `console.log` skrivs i `src/` för migreringen (lärdomen 2026-09-07). Paket 2
+   bygger formen med `context`.
+
+Stegen som del 13 väntas få, i den ordning delstegen byggs. Numren är
+preliminära och fastställs av det paket som bygger steget; resten av del 13
+namnger därför stegen efter roll (kategoristeget, räkningssteget). Numren 4 och 5
+bytte plats 2026-11-23, när räkningspaketen visade sig byggas före kvittopaketen.
+
+| Steg | Paket | Innehåll |
+|------|-------|----------|
+| 3 | 5 | tabellerna `categories` (med `hidden`), `category_settings`, `migration_log`, `account_notices` (med `kind` begränsad till `'other_budget_moved'`), `goal_counting_start` och `saving_overlap_dismissals`; kolumnen `source` i `month_items`; omskrivning av `category` i `templates`, `month_items` och `budgets` enligt den godkända mappningstabellen, med en rad i `migration_log` per konto och flytt; en rad i `goal_counting_start` per konto; engångsnotisen om Övrigt |
+| 4 | 11 | först omskrivningen av `name` till NFC i `templates`, `month_items` och `bills` (beslut 43); kolumnerna `is_bill`, `remind_days` och `bill_reference` i `templates` och `month_items` och `original_due_on` i `month_items`; tabellen `bill_payments`; begränsningen `account_notices_kind_check` utökad med `'bills_counted'`; överföringen av raderna i `bills` enligt principerna under "Dagens rader i `bills`: principerna" och spec 9, med notis och logg |
+| 5 | 19 | tabellen `merchant_categories` |
+
+**Ordningen mellan stegen** följer `PLAN.md`: kategoripaketen (3-8) före
+räkningspaketen (9-12) och dem före kvittopaketen (17-22) (användarens beslut 27,
+rättat 2026-11-23). Kategoristeget körs alltså alltid före räkningssteget, och
+regeln "en post kan vara räkning när dess kategori har typen `fixed` eller
+frekvensen är `once`" (begreppsmodellen) går att pröva från första början.
+Fram till 2026-11-23 stod här regler för den omvända ordningen; de är strukna.
+
+Omskrivningen av kategorinycklar i kategoristeget är idempotent av sig själv: den
+skriver bara rader vars nyckel inte redan är en giltig ny nyckel, så en andra
+körning ändrar ingenting och skriver inga loggrader (beslut 17). Raderna i
+`goal_counting_start` skrivs med `ON CONFLICT DO NOTHING`, och notiserna har
+`UNIQUE (user_id, kind)`. Räkningssteget kan köras flera gånger utan att skapa
+dubbletter (beslut 17); hur det uppnås avgörs i spec 9.
+
+### Loggen över vad migreringen flyttade [användarens beslut 21]
+
+Användaren vill kunna kontrollera hur många poster som flyttades och varifrån.
+Loggen har två delar, med olika innehåll.
+
+**1. Per konto, i databasen: tabellen `migration_log`.**
+
+| Kolumn | Typ | Innehåll |
+|--------|-----|----------|
+| `id` | `TEXT PRIMARY KEY` | |
+| `user_id` | `TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE` | |
+| `version` | `INTEGER NOT NULL` | Stegets nummer. |
+| `table_name` | `TEXT NOT NULL` | `templates`, `month_items`, `budgets` eller `bills`. |
+| `kind` | `TEXT` | Radernas slag (`income`, `expense`, `saving`); `NULL` för `budgets` och `bills`. |
+| `from_value` | `TEXT NOT NULL` | Den gamla kategorinyckeln, eller `bills` för räkningssteget. |
+| `to_value` | `TEXT NOT NULL` | Den nya kategorinyckeln, eller för räkningssteget en av `linked`, `new_template`, `new_month_item`, `overdue_month_item` (en förfallen förekomst; `row_count` räknar förekomsterna) och `kept`. |
+| `row_count` | `INTEGER NOT NULL CHECK (row_count > 0)` | Antalet rader. |
+| `created_at` | `TEXT COLLATE "C" NOT NULL` | Stegets `now`. |
+
+En rad skrivs per konto och unik kombination av tabell, slag, från och till, och
+bara när minst en rad flyttades; därför har `row_count` ingen nolla. För
+`templates` räknas mallversioner, inte serier, eftersom det är raderna som
+skrivs om. Tabellen innehåller inga belopp och inga namn, bara nycklar och antal. Den
+skrivs i samma transaktion som flytten, så loggen och datan kan inte glida isär.
+Exporten (`/api/mig/export`) tar med tabellen, med kolumnerna `version,
+table_name, kind, from_value, to_value, row_count, created_at`, så att användaren
+själv kan se vad som flyttades.
+
+**2. Totalt, i serverloggen: en rad per steg**, genom `context.log`. Raden räknar
+bara totaler över alla konton och nämner aldrig ett konto, en e-postadress, ett
+namn eller ett belopp. Formerna, bindande ordagrant, med platshållare för heltal:
+
+```
+Migreringssteg <version>: <rader> rader fick ny kategori i <konton> konton.
+Migreringssteg <version>: <kopplade> räkningar kopplades till en befintlig fast kostnad, <nya> blev nya poster och <kvar> står kvar i bills, i <konton> konton.
+```
+
+`<nya>` räknar räkningar, inte förfallna förekomster: en återkommande räkning med
+tre förfallna förekomster räknas en gång. Antalet förekomster står i
+`migration_log` (`overdue_month_item`). Varje räkning räknas i exakt en av
+`<kopplade>` (kopplad till en återkommande fast kostnad, beslut 35), `<kvar>`
+(står kvar orörd i `bills`, beslut 31) och `<nya>` (allt annat: en ny
+mallserie, en ny rad i `month_items` eller en förfallen förekomst), så de tre
+summerar till antalet rader i `bills` före steget. En kopplad räkning som också
+fick en förfallen förekomst för en hoppad månad (beslut 40) räknas i
+`<kopplade>`, och förekomsten syns i `migration_log` som `overdue_month_item`.
+*Skäl:* raden säger att räkningen "kopplades till en befintlig fast kostnad", och
+det är sant om den; att räkna den bland dem som "blev nya poster" vore osant.
+Notisen avgörs i stället av om steget skrev någon ny rad för kontot (beslut 38
+och 44), alltså av `migration_log`, som är samma källa som serverloggens tal är
+summor av. Loggen och notisen kan därför inte säga emot varandra: varje konto med
+`<nya>` minst 1 får notisen, och ett konto där varje räkning räknades i
+`<kopplade>` eller `<kvar>` får den bara om `migration_log` visar en förfallen
+förekomst för kontot.
+
+Den första gäller kategoristeget och den andra räkningssteget. Raden skrivs efter
+att transaktionen har gått igenom, och bara då. *Skäl:* serverloggen hos Render
+läses av fler än användaren och sparas utanför databasen, så den får bara bära
+det som behövs för att se att steget har körts och ungefär hur mycket det gjorde.
+Detaljerna per konto stannar i databasen och följer med kontot när det tas bort
+(`ON DELETE CASCADE`).
+
+Testfallen är obligatoriska i det paket som bygger respektive steg: ett konto med
+en rad av varje sort i mappningstabellen ska ge exakt de förväntade raderna i
+`migration_log`, och en andra körning av steget ska inte ge några nya rader.
+
+**Förbudet mot belopp i serverloggen prövas genom att hela loggen jämförs med
+mallen** (rättat 2026-11-23). Testet samlar varje rad som `context.log` fick under
+steget och kräver med `assert.deepEqual` att listan är exakt de förväntade
+raderna: den ordagranna formen ovan med testdatans tal insatta, och inget annat.
+Mallens platshållare är heltal som räknar rader, konton och räkningar, så ett
+belopp, ett namn eller en e-postadress i någon stavning gör listan olik.
+Testdatan väljs så att inget belopp i den, i öre eller i kronor, är lika med
+något av talen i de förväntade raderna (stegets nummer, antal rader, antal
+räkningar och antal konton); använd till exempel belopp på minst 1 000 kr.
+Mutationerna nedan ska var för sig ge `EXIT=1` med testets kryssrad, och varje
+mutation lägger till ett belopp `b` ur testdatan sist i loggraden, efter ett
+mellanslag, i en stavning:
+- öretalet, `String(b)`, till exempel `150000`;
+- hela kronor, `String(b / 100)` för ett `b` som är jämnt delbart med 100, till
+  exempel `1500`;
+- kronor med punkt, `(b / 100).toFixed(2)`, till exempel `1500.00`;
+- kronor med komma, `(b / 100).toFixed(2).replace('.', ',')`, till exempel
+  `1500,00`;
+- `formatSek(b)`, för 150000 öre tecknen `1`, U+00A0, `500,00`, U+00A0 och `kr`
+  (i kod och test skrivs U+00A0 som escape, beslut 8).
+
+En mutation som byter ett av de räknade talen mot ett belopp (till exempel
+`<rader>` mot ett belopp) ska också ge `EXIT=1`.
+
+Fler steg i senare paket kräver en rad här först.
+
+### Vad som händer med dagens data
+
+| Tabell | Vad som händer |
+|--------|----------------|
+| `schema_version` | Raden står kvar; numret går från 2 till det högsta steget, ett steg i taget. |
+| `users` | Oförändrad. |
+| `login_attempts` | Oförändrad. |
+| `password_resets` | Oförändrad. |
+| `sessions` | Oförändrad. Ingen användare loggas ut av migreringen. |
+| `templates` | Kategoristeget: varje version av varje mall behåller allt utom `category`, som skrivs om enligt mappningstabellen efter radens `kind` och gamla nyckel. `kind`, belopp, frekvens, start och period är oförändrade, så varje månads summa är densamma före och efter. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga versioner, utom för de återkommande fasta kostnader som en räkning kopplas ihop med, som markeras som räkning från räkningens förfallomånad `m`, också när `m` har passerat (beslut 36 och 37; växeln ändrar ingen summa). Återkommande räkningar som inte kopplas blir nya poster från och med innevarande månad, eller från `m` när `m` ligger senare (beslut 36). Ingen passerad månads summa ändras (beslut 22). Räkningssteget skriver först om `name` till NFC på varje version där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny mallserie sparas i NFC (beslut 39). Detaljerna avgörs i spec 9; se "Dagens rader i `bills`: principerna". |
+| `month_items` | Kategoristeget: `category` skrivs om som i `templates`. Den nya kolumnen `source` får `manual` för varje befintlig rad. `name`, `occurred_on` och `note` är oförändrade. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga rader. Engångsräkningar som blir nya poster och de förfallna förekomster som beslut 30 och 31 kräver kan bli nya rader. Ingen passerad månad ändras (beslut 22). En engångsräkning kopplas aldrig mot en befintlig rad (beslut 35) och räknas i den månad den förfaller (beslut 20), eller, när den förföll före `M`, enligt beslut 31. För en kopplad räkning skapas inga rader (beslut 37), utom en förfallen förekomst med den fasta kostnadens kategori för varje obetalt datum i en månad där den fasta kostnaden hoppades över (beslut 40 och 42). Räkningssteget skriver först om `name` till NFC på varje rad där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny rad sparas i NFC (beslut 39). Detaljerna avgörs i spec 9. |
+| `overrides` | Oförändrad; den pekar på en mall, inte på en kategori. |
+| `budgets` | `category` skrivs om enligt kolumnen för tak i mappningstabellen, med oförändrat `amount_ore`. Två tak för samma användare och månad kan inte hamna på samma nya nyckel; se regeln under "Mappningstabellen". Ett tak vars nya kategori inte har typen `fixed` eller `variable` kan inte uppstå, eftersom tak bara mappas till utgiftskategorier. Taken på `other` och okända nycklar hamnar på `other_variable` med oförändrat belopp (användarens beslut 33). |
+| `bills` | Räkningssteget: raderna förs över till poster, kopplade till en befintlig återkommande fast kostnad eller nya, och de överförda raderna tas bort ur `bills`. Ingen räkning försvinner, och inget belopp räknas två gånger. En betald engångsräkning med förfallodag i en tidigare månad står kvar orörd i `bills` och i exporten, och visas inte (beslut 31). Räkningssteget skriver först om `name` till NFC på varje rad (beslut 43). Principerna är användarens beslut 20, 22 och 30–44; detaljerna avgörs i spec 9. |
+| `goals` | Oförändrad. |
+| `goal_deposits` | Oförändrad: varje insättning behåller `made_on` och `amount_ore` (beslut 23). Insättningar med `made_on` före kontots `S` räknas inte i någon månads sparande (beslut 28). |
+| `migration_log` (ny) | Får en rad per konto och flytt i kategoristeget och räkningssteget. |
+| `account_notices` (ny) | Kategoristeget: en rad med `kind = 'other_budget_moved'` för varje konto med minst ett tak på `other` (beslut 33). Räkningssteget: en rad med `kind = 'bills_counted'` för varje konto där steget ändrade budgeten, alltså där minst en räkning blev en ny post eller en kopplad räkning fick en förfallen förekomst för en hoppad månad, och för inget annat konto (beslut 38 och 44), med `month` lika med den månad då kontots första nya post räknas, som är `M` eller senare (beslut 41; se "Engångsnotisen om räkningarna"). |
+| `goal_counting_start` (ny) | Kategoristeget: en rad per befintligt konto med `from_month` lika med stegets migreringsmånad. |
+| `saving_overlap_dismissals` (ny) | Skapas tom för alla. |
+| `categories` (ny) | Skapas tom för alla. Standardkategorierna är inga rader. |
+| `category_settings` (ny) | Skapas tom för alla: ingen standardkategori är dold eller omdöpt efter migreringen. |
+| `bill_payments` (ny) | Status Betald per förekomst. Räkningssteget skriver en rad bara för en engångsräkning med `m` lika med eller senare än `M` som har `paid_at`, med samma `paid_at`. Ingen rad skrivs för en förekomst som koden inte visar är betald: inte för en kopplad räknings obetalda förfallodatum (beslut 37), och inte för en förekomst mellan `M` och `due_date`, eftersom en sådan post börjar i `m` (beslut 36). Detaljerna avgörs i spec 9. |
+| `merchant_categories` (ny) | Skapas tom för alla. |
+
+Exporten (`/api/mig/export`) räknar upp sina kolumner per tabell
+(`['month_items', 'id, month, kind, name, amount_ore, category, occurred_on,
+note, created_at']` i `src/server/api.js`). Paketen som bygger kategoristeget
+och tabellen för butiksminnet lägger till `source`, `categories`,
+`category_settings`, `migration_log`, `account_notices` (kolumnerna
+`kind, month, shown_at, created_at`), `goal_counting_start` (kolumnerna
+`from_month, created_at`), `saving_overlap_dismissals` och `merchant_categories`
+i den uppräkningen i samma paket som kolumnen eller tabellen skapas. Paketet som
+bygger räkningssteget lägger till `is_bill`, `remind_days` och `bill_reference`
+för `templates` och `month_items`, `original_due_on` för `month_items` och raden
+för `bill_payments`. Raden
+`['bills', 'id, name, amount_ore, due_date, anchor_date, interval, remind_days, paid_at, created_at']`
+står kvar, eftersom betalda engångsräkningar med förfallodag före migreringsmånaden
+står kvar i `bills` och ska finnas i exporten (användarens beslut 31). Rapporten och CSV:n visar efter migreringen den
+nya kategorins namn; befintliga tester för rapport och CSV som jämför mot de
+gamla etiketterna ändras i `ARKITEKTUR.md` först (spec 3), sedan i testerna.
+
+### Mappningstabellen för de gamla kategorierna [godkänd av användaren 2026-11-22; taken på `other` och okända nycklar godkända 2026-11-23]
+
+Varje cell för poster är godkänd av användaren 2026-11-22 (beslut 17, 18 och 21).
+Fram till användarens andra svar 2026-11-22 var cellerna för `income` och
+`saving` i de kända nycklarna och för `expense` i `other` och okända nycklar
+härledda av arkitekten och väntade på godkännande; svaret godkände dem och delade
+dessutom utgifterna i `other` och okända nycklar efter om posten är fast.
+Kolumnen för budgettak på `other` och okända nycklar var öppen efter andra
+omgången och godkändes 2026-11-23 som förslaget, `other_variable` (användarens
+beslut 33).
+
+Eftersom de nya kategorierna har en typ och de gamla användes för alla tre slagen
+(till exempel `post('…', 'income', 'Lön', 3000000, 'other')` i
+`tests/app.test.js`), avgörs målet av både den gamla nyckeln och radens `kind`,
+och för utgifter i `other` och okända nycklar också av tabellen: en rad i
+`templates` är en fast utgift (beslut 21), en rad i `month_items` en rörlig.
+Budgettak har inget slag och ingen tabell för posten, och har därför en egen
+kolumn.
+
+| Gammal nyckel | Gammal etikett | Mål för `expense` i `templates` | Mål för `expense` i `month_items` | Mål för `income` | Mål för `saving` | Mål för budgettak |
+|---------------|----------------|---------------------------------|-----------------------------------|------------------|------------------|-------------------|
+| `housing` | Boende | `housing` | `housing` | `other_income` | `other_savings` | `housing` |
+| `subscription` | Prenumeration | `subscription` | `subscription` | `other_income` | `other_savings` | `subscription` |
+| `insurance` | Försäkring | `insurance` | `insurance` | `other_income` | `other_savings` | `insurance` |
+| `transport` | Transport | `transport` | `transport` | `other_income` | `other_savings` | `transport` |
+| `loan` | Lån | `loan` | `loan` | `other_income` | `other_savings` | `loan` |
+| `other` | Övrigt | `other_fixed` (Övrig fast kostnad) | `other_variable` (Övrigt) | `other_income` | `other_savings` | `other_variable` (beslut 33) |
+| varje annan nyckel (okänd) | ingen | `other_fixed` | `other_variable` | `other_income` | `other_savings` | `other_variable` (beslut 33) |
+
+**Följden av delningen för budgettaken.** Ett tak på `other` jämförs i dag med
+summan av alla utgifter i `other`, både mallar och engångsposter (`function
+budgetLines` i `src/server/months.js`). Efter delningen finns de posterna i två
+kategorier, och ett tak kan bara stå på den ena. Hamnar taket på `other_variable`
+jämförs det bara med engångsposterna, så taklinjen för en passerad månad visar
+ett annat förbrukat belopp än före migreringen. Månadens `totals` och "Kvar att
+leva på" ändras inte, eftersom taken inte ingår i dem. Det var skälet till fråga
+5 i andra omgången; användaren godtog följden (beslut 33), och kontot får
+engångsnotisen om Övrigt.
+
+Regler:
+
+- De fem nycklar användaren har beslutat behåller sin nyckel, så rader med
+  slaget `expense` i dem skrivs inte om alls. Steg 3 skriver bara rader vars
+  nyckel inte är en giltig ny nyckel för radens slag: alla rader med `other`, rader
+  med en okänd nyckel, och rader med slaget `income` eller `saving` i en av de
+  fem nycklarna.
+- Målet för en rad med `kind = 'expense'` är alltid en kategori av typen `fixed`
+  eller `variable`, för `income` en kategori av typen `income`, för `saving` en
+  av typen `savings`.
+- Ingen kolumn med belopp, frekvens, datum eller slag ändras av steg 3, så varje
+  månads summa är densamma före och efter.
+- **Två budgettak på samma nya nyckel kan inte uppstå,** och steget slår inte
+  ihop några tak (rättat 2026-11-23; den tidigare regeln, att två sådana tak blev
+  ett med summan av beloppen, ändrade ett belopp utan användarens beslut och är
+  struken). Belägg: `validateBudgetDraft` i `src/core/item.js` anropar
+  `const category = checkCategory(source.category);`, och den enda vägen som
+  skriver ett tak, `const result = validateBudgetDraft(body);` i
+  `src/server/api.js` före `SQL_UPSERT_BUDGET` i `src/server/months.js`, godtar
+  därför bara de sex nycklarna i `CATEGORIES`. Av dem byter bara `other` nyckel
+  (till `other_variable`), och de fem andra behåller sin, så ett tak kan inte
+  hamna på en nyckel som redan har ett tak samma månad. En okänd nyckel i
+  `budgets` kan bara ha skrivits utanför API:t. Skulle två tak ändå krocka på
+  `UNIQUE (user_id, month, category)` misslyckas steget, rullas tillbaka enligt
+  regel 4 under "Migreringarna", och inget tak ändras.
+- Varje omskriven rad räknas i `migration_log` (se "Loggen över vad migreringen
+  flyttade"), och totalen skrivs i serverloggen.
+- Rubrikens märkning ändrades 2026-11-23, när fråga 5 var besvarad.
+
+### Leveransen av OCR-motorn
+
+Bindande principer för spec 17 och paket 21. Exakta filnamn, typer och
+storlekar skrivs i spec 17 efter att paketet har installerats i en kopia och
+katalogen listats; namnen nedan är roller, inte filnamn.
+
+- Servern får prefixet `/ocr/` med en fryst tabell från namn till fil och typ:
+  bibliotekets ESM-fil och worker-filen (`text/javascript; charset=utf-8`),
+  motorns wasm- eller wasm-js-filer (`application/wasm` respektive
+  `text/javascript; charset=utf-8`) och `swe.traineddata.gz`
+  (`application/octet-stream`, skickad som den är, utan `Content-Encoding`).
+  Ett namn som inte står i tabellen ger `404` utan kropp, också om filen finns i
+  `node_modules`.
+- Webbläsaren laddar biblioteket med `import` från `/ocr/` och skapar workern
+  med en `workerPath`, `corePath` och `langPath` under `/ocr/`. Workern skapas
+  från sin egen adress, inte från en `blob:`-adress, och språkdatan cachas inte i
+  webbläsarens lagring. Vilka alternativ i Tesseract.js som ger det läses ur den
+  installerade versionens dokumentation i spec 17; går något av det inte att
+  uppnå lämnas spec 17 tillbaka till användaren.
+- Filerna under `/ocr/` får `Cache-Control: public, max-age=86400`, så att en
+  andra skanning inte hämtar språkdatan igen.
+- Under en skanning kontaktar webbläsaren bara appens egen adress. Spec 17
+  skriver ut listan över adresser, och spec 17:s text i integritetspolicyn får en
+  rad i "lovar inget".
+
+### Content-Security-Policy
+
+Utgångsläget för spec 17, som skriver strängen ordagrant och paket 21 som bygger
+den. Huvudet sätts i `setSecurityHeaders` för varje svar, också för filerna
+under `/ocr/`, eftersom en worker får sin policy från sitt eget svar.
+
+```
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+```
+
+- Policyn bryter inte JSON-LD: `<script type="application/ld+json">` körs inte,
+  och därför prövar webbläsaren det inte mot `script-src`. Delningskorten är
+  `<meta>`-taggar och berörs inte. Sökningen i underlaget visar inget inline-skript
+  och inget `style=` att släppa igenom.
+- `blob:` i `img-src` är för förhandsbilden av kvittot i bekräftelserutan.
+- Kräver Tesseract.js mer än policyn ovan (till exempel `'unsafe-eval'` eller
+  `blob:` i `worker-src`) lämnas spec 17 tillbaka till arkitekten och användaren;
+  byggaren vidgar aldrig policyn själv.
+- Paket 21 prövar huvudet på varje publik sida, på `/app` och på `/ocr/`, och
+  varje befintligt test ska passera oförändrat. En riktig skanning i en riktig
+  webbläsare med policyn på plats är det enda som visar att den räcker; görs den
+  inte står det uttryckligen i redovisningen (`PLAN.md` paket 22).
+
+### Grönt igen [användarens beslut 6]
+
+**Del 9:s förbud mot grönt och spärrarna (FA1)-(FA8) skrivs om innan något grönt
+byggs.** Inget grönt får läggas i `src/` förrän omskrivningen står i
+`ARKITEKTUR.md`.
+
+Var omskrivningen görs: **i spec 3 (paket 3), i ett underavsnitt "Färgregeln
+efter del 13" i det här avsnittet**, i samma ändring som kategoriernas
+färgtokens skrivs. Den ändringen ska också:
+
+- lägga till en hänvisning under rubriken "Regeln för grönt (bindande) [del 9]"
+  och under "Kravlista [del 9]" om att regeln är upphävd av del 13, och vid
+  vilket underavsnitt; texten i del 9 står annars kvar som historik;
+- ange för var och en av (FA1)-(FA8) i `tests/tema.test.js` om den står kvar,
+  skrivs om eller tas bort, med skäl. Utgångsläget är att förbuden som bara gäller
+  grönt ((FA2):s gröna del och (FA6)) tas bort, och att spärrarna mot färger
+  utanför `tema.css` ((FA3), (FA4), (FA7)) och kontrastkraven ((FA1), (FA8)) står
+  kvar, eftersom de inte handlar om grönt;
+- köra sökningen efter åldrade meningar om grönt (som "Åldrade meningar om grönt"
+  i del 9) över hela `ARKITEKTUR.md`, och lägga varje träff som beskriver
+  nuläget i en tabell med åtgärd.
+
+Testerna i `tests/tema.test.js` ändras i det paket som lägger in den första
+gröna ton (paket 6, kategorierna i gränssnittet), efter spec 3, och inte före.
+Varje ny färg ska ha rader i `CONTRAST_ROWS` i båda lägena (användarens beslut 7).
+
+### Stående regel för del 13 [användarens beslut 27]
+
+Gäller varje paket i del 13, i den ordning `PLAN.md` anger: kategoripaketen
+före räkningspaketen, och räkningspaketen före "+ Lägg till annan" (beslut 27,
+rättat 2026-11-23). Fram till 2026-11-23 inleddes regeln med "i vilken ordning
+paketen än byggs", eftersom svaret lästes som att räkningspaketen fick byggas
+före kategorierna; den läsningen var fel och är struken.
+
+1. **Appen fungerar efter varje paket.** Varje funktion som fanns före paketet
+   går att använda som förut, och inget som paketet lägger till är synligt eller
+   nåbart i halvfärdigt skick. Ett migreringssteg som ändrar eller tömmer en
+   tabell levereras i samma paket som den kod som läser den nya formen: för
+   räkningssteget betyder det att listan och vägarna för räkningarna läser
+   posterna i samma paket som `bills` töms, och för kategoristeget att varje
+   plats som visar en kategori klarar de nya nycklarna i samma paket som de
+   skrivs. Kräver ett paket ett senare paket för att appen ska fungera, lämnas
+   det tillbaka till projektledaren innan det byggs.
+2. **Alla tester körs efter varje paket.** `timeout 900 npm test`, hela sviten och
+   inte en delmängd, ska ge `ℹ fail 0` och `EXIT=0`, och raderna `ℹ tests`,
+   `ℹ fail` och `EXIT=` klistras in ordagrant från den sista körningen (lärdomarna
+   2026-09-07 och 2026-11-18). Granskaren körs efter varje paket, och nästa
+   paket startar först när granskarens skriftliga besked finns (lärdomen
+   2026-11-19).
+3. **Ingen push till `main` förrän paketet är klart och testat,** alltså efter
+   punkt 2 och granskarens besked "godkänt", eftersom Render publicerar `main`
+   automatiskt. Arbete i ett paket som inte är klart får committas lokalt eller
+   på en annan gren, men aldrig pushas till `main`. Ett migreringssteg körs mot
+   driftens databas så snart `main` publiceras, och kan inte göras ogjort; därför
+   gäller punkten särskilt för de paket som bygger ett steg.
+
+### Frågorna till användaren 2026-11-20 (besvarade 2026-11-22)
+
+Paket 1 ställde fem frågor. Alla fick svar 2026-11-22:
+
+1. Uppdragets lista över de nya kategorierna saknades. Den står nu i användarens
+   beslut 15.
+2. Målen i mappningstabellen för `housing`, `subscription`, `insurance`,
+   `transport` och `loan` frågades efter. Svaret är beslut 17. Förslagen för
+   `other` och för inkomster och sparande besvarades inte uttryckligen den
+   gången och ställdes igen; de besvarades i andra omgången (beslut 21).
+3. Reservkategorin för varje typ frågades efter. Svaret är beslut 18.
+4. Om standardkategorier skulle kunna döljas eller döpas om frågades. Svaret
+   (beslut 19) var ja, och beslut 3 är omskrivet.
+5. Om samma utgift skulle kunna stå både som räkning och som fast kostnad
+   frågades. Svaret (beslut 20) var en post, och beslut 1 är omskrivet.
+
+### Frågorna till användaren 2026-11-22, första omgången (besvarade 2026-11-22)
+
+Efter användarens första svar 2026-11-22 stod fem frågor öppna. Alla fick svar
+samma dag, i användarens andra omgång:
+
+1. Om inkomster och sparande i de gamla kategorierna skulle gå till Övrig inkomst
+   och Övrigt sparande, och utgifter i Övrigt och okända kategorier till
+   `other_variable`, frågades. Svaret (beslut 21) var ja, med tillägget att en
+   fast utgift går till `other_fixed`.
+2. Om räkningarna i `bills` skulle kopplas vid exakt matchning och annars bli nya
+   poster frågades. Svaret (beslut 22) var alternativ b med exakt matchning, och
+   att nya poster räknas från och med innevarande månad.
+3. Om kategorin Sparmål skulle kopplas till appens sparmål frågades. Svaret
+   (beslut 23) var ja; svaret ändrade summorna för passerade månader, och det
+   ställdes som fråga 1 i andra omgången nedan.
+4. Om egna kategorier skulle kunna döljas frågades. Svaret (beslut 25) var ja.
+5. Om budgettaken skulle tas bort när en egen kategori tas bort frågades. Svaret
+   (beslut 26) var att de flyttas till målet om målet saknar tak.
+
+### Frågorna till användaren 2026-11-22, andra omgången (besvarade 2026-11-23)
+
+Efter användarens andra omgång 2026-11-22 stod fem frågor öppna. Alla fick svar
+2026-11-23, i användarens tredje omgång:
+
+1. **Sparmålens insättningar i passerade månader.** Frågan var om insättningar
+   skulle räknas från och med innevarande månad, så att historiken var oförändrad,
+   eller i sin egen månad också bakåt i tiden; om ett uttag skulle sänka
+   sparandet; och om appen skulle varna när en vanlig sparpost kan gälla samma
+   pengar som ett sparmål. Svaret var från och med innevarande månad, att uttag
+   räknas som negativt sparande (beslut 28), och en mjuk varning med text och
+   knappar ordagrant (beslut 29).
+2. **En återkommande räkning som var förfallen sedan en tidigare månad.**
+   Förslaget var att den förfallna dagen inte skulle visas, och alternativet att
+   den skulle bli en obetald räkning i innevarande månad. Svaret var alternativet,
+   med det ursprungliga förfallodatumet synligt i rött, som en separat förekomst,
+   utan dubbelräkning och utan att någon förekomst försvinner, och med betaldatumet
+   sparat (beslut 30).
+3. **En engångsräkning med förfallodag i en tidigare månad, utan matchning.**
+   Svaret var förslaget, med ändringen att det ursprungliga förfallodatumet syns i
+   stället för den första dagen i månaden (beslut 31).
+4. **Texten om budgettaket.** Svaret var appens vanliga format, `formatSek`, och
+   att texten bara gäller innevarande månad (beslut 32). Frågan om hela kronor i
+   hela gränssnittet lades som en separat uppgift för senare.
+5. **Budgettak på Övrigt när Övrigt delas.** Svaret var förslaget, taket på
+   Övrigt för rörliga utgifter, med oförändrade summor och en engångsnotis
+   (beslut 33).
+
+### Frågorna till användaren 2026-11-23, fjärde omgången (besvarade 2026-11-23)
+
+Granskningen av paket 1 visade att specen hade lagt till villkor som användarens
+svar inte innehöll. Villkoren ströks, och frågorna nedan ställdes utan förval.
+Alla fem fick svar 2026-11-23; svaren står i beslut 34–38, och frågorna står kvar
+här som historik, i den lydelse de ställdes. Svaren i korthet: fråga 1
+alternativet att blanksteg först och sist, blanksteg i rad och versaler inte
+spelar någon roll (beslut 34); fråga 2 att en engångsräkning alltid blir en ny
+post (beslut 35); fråga 3 alternativ (a) (beslut 36); fråga 4 alternativ (a)
+(beslut 37); fråga 5 att notisen bara visas för konton där budgeten ändrades
+(beslut 38).
+
+1. **Namnet vid exakt matchning.** När en räkning jämförs med en fast kostnads
+   namn: ska `El` och `el`, eller `El` och `El ` med ett blanksteg sist, räknas
+   som samma namn eller som olika namn?
+2. **Engångsräkningar och exakt matchning.** Svaret säger att en räkning kopplas
+   när den stämmer exakt med en befintlig fast kostnad i namn, belopp, frekvens
+   och förfallodag. En engångsräkning har frekvensen "en gång", och ingen fast
+   kostnad i appen har det. Ska en engångsräkning kunna kopplas mot en befintlig
+   engångsutgift med samma namn, belopp och datum, och i så fall bara mot en i en
+   kategori för fasta kostnader eller mot vilken utgift som helst, eller ska den
+   alltid bli en ny post?
+3. **En räkning vars nästa förfallodag ligger i en senare månad.** Det kan bero
+   på att användaren tryckte på Betald före migreringen, på att räkningen skapades
+   eller ändrades med en förfallodag i en senare månad, eller på att en sen
+   betalning hoppade över ett förfallodatum. Appen sparar i dag inte vilken
+   förfallodag som betalades eller när, och kan inte skilja fallen åt. Vilket av
+   alternativen ska gälla för den nya posten, eller för kopplingen till en fast
+   kostnad?
+   (a) Den börjar i månaden för nästa förfallodag och räknas inte i innevarande
+   månad.
+   (b) Den börjar i innevarande månad, och förekomsten där visas som obetald.
+   (c) Den börjar i innevarande månad, och förekomsten där visas som betald.
+4. **En räkning som kopplas till en fast kostnad men har varit obetald sedan en
+   tidigare månad.** Den fasta kostnaden räknades redan i de månaderna. Vilket av
+   alternativen ska gälla för de obetalda förfallodagarna före innevarande månad?
+   (a) De visas som förfallna men räknas inte igen i någon summa.
+   (b) De visas inte.
+   (c) Något annat, och i så fall vad.
+5. **Vem som får notisen "Dina räkningar räknas nu in i månadens budget från och
+   med <månad>."** Ska den visas för varje konto som hade minst en räkning före
+   migreringen, eller bara för konton där migreringen ändrade något i budgeten,
+   alltså inte för ett konto vars räkningar alla kopplades till fasta kostnader
+   eller bara var betalda engångsräkningar från tidigare månader?
+
+### Frågorna till användaren 2026-11-23, femte omgången (besvarade 2026-11-23)
+
+Frågorna ställdes efter fjärde omgången och fick svar samma dag; svaren står i
+beslut 39–41, och frågorna står kvar här som historik, i den lydelse de ställdes.
+Svaren i korthet: fråga 1, samma namn efter NFC, och namn sparas i NFC (beslut
+39); fråga 2, alternativ (c) i texten nedan, en förfallen förekomst som räknas en
+gång i innevarande månad (beslut 40; användarens svar är märkt "a", men dess text
+beskriver (c)); fråga 3, den månad då den första nya posten räknas (beslut 41).
+
+1. **Namn som ser lika ut men är skrivna med olika tecken.** Bokstaven `Å` kan
+   lagras som ett enda tecken eller som `A` följt av ett kombinerande ringtecken.
+   De ser likadana ut på skärmen. Beslut 34 jämför namnen tecken för tecken efter
+   blanksteg och versaler, så två sådana namn räknas som olika, och räkningen blir
+   en ny post i stället för att kopplas. Ska appen dessutom räkna sådana namn som
+   samma namn (Unicode-normalisering), eller räcker reglerna i beslut 34 som de
+   står?
+2. **En kopplad räkning som varit obetald sedan tidigare månader, när användaren
+   hoppade över den fasta kostnaden en av de månaderna.** Beslut 37 säger att de
+   obetalda datumen visas som förfallna men inte räknas igen, "eftersom kostnaden
+   redan räknades de månaderna". I en månad där användaren har valt att hoppa över
+   den fasta kostnaden räknades kostnaden inte, och appen visar i dag ingen
+   förekomst för en hoppad månad. Vilket ska gälla för räkningens obetalda datum i
+   en sådan månad?
+   (a) Det visas inte, eftersom användaren hoppade över månaden.
+   (b) Det visas som förfallet och räknas inte, som de andra datumen.
+   (c) Det blir en förfallen förekomst som räknas i innevarande månad, som för en
+   räkning som inte kopplas (beslut 30).
+   (d) Räkningen kopplas inte alls, utan blir en ny post enligt beslut 30.
+3. **Månaden i notisen när den enda nya posten börjar senare.** Notisen lyder
+   "Dina räkningar räknas nu in i månadens budget från och med <månad>.", med
+   innevarande månad. Om ett kontos enda nya post är en återkommande räkning som
+   enligt beslut 36 börjar i en senare månad, säger notisen ändå innevarande
+   månad. Ska den göra det, eller ska den nämna den senare månaden?
+
+### Frågorna till användaren 2026-11-23, sjätte omgången (besvarade 2026-11-23)
+
+Frågorna ställdes efter femte omgången och fick svar samma dag, genom
+koordinatorn, som "Som förslaget: 1a 2a 3a" med ett tillägg till 2a. Svaren står
+i beslut 42–44, och frågorna står kvar här som historik, i den lydelse de
+ställdes. Svaren i korthet: fråga 1, den fasta kostnadens kategori (beslut 42);
+fråga 2, ja, befintliga namn skrivs om i migreringen, i samma transaktion och så
+att en andra körning inte ändrar något (beslut 43); fråga 3, ja, notisen visas
+(beslut 44). Inga frågor om räkningsflytten står öppna efter sjätte omgången.
+
+1. **Kategorin för ett obetalt datum i en hoppad månad.** Svaret säger att det
+   räknas i innevarande månad "precis som en räkning som inte har kopplats". En
+   sådan räkning hamnar i Övrig fast kostnad, eftersom appen inte vet vad den
+   gäller. Här är räkningen kopplad till en fast kostnad som har en egen kategori,
+   till exempel El. Ska den förfallna raden ligga i Övrig fast kostnad, som en
+   räkning som inte kopplats, eller i den fasta kostnadens kategori?
+2. **Namn som redan finns.** Svaret säger att namn sparas normaliserade "även när
+   nya poster skapas". Specen normaliserar nya och ändrade poster men skriver inte
+   om namnen på poster som redan finns, eftersom jämförelsen ändå normaliserar
+   båda sidor. Ska migreringen också skriva om namnen på alla befintliga poster?
+   Det ändrar inget som syns på skärmen.
+3. **Notisen när det enda som tillkom är ett datum från en hoppad månad.** Om ett
+   kontos räkningar alla kopplades, men en av dem gav en förfallen rad för en
+   hoppad månad som räknas i innevarande månad, ändrade flytten budgeten. Räknas
+   det som att en räkning "blev en ny post", så att notisen visas?
+
+### Beslutslogg
+
+- Typen bor på kategorin och frekvensen på posten; rörliga utgifter blir rader i
+  `month_items` med en ny kolumn `source`. Skäl: en tabell per begrepp, och
+  summorna läser redan `kind`. (ja, 2026-09-02 en andra kopia av ett begrepp)
+- Standardkategorierna kopieras inte till databasen; egna kategorier refereras med
+  sitt `id` i den befintliga textkolumnen. Skäl: en ägare per standardkategori och
+  inga nya kolumner i tre tabeller. (ja, 2026-09-02 och 2026-08-23 två facit)
+- Borttagning av en egen kategori flyttade först posterna till reservkategorin;
+  sedan 2026-11-22 flyttas de till det mål användaren väljer (en kategori av samma
+  typ eller reservkategorin), i en transaktion. Taken togs först bort; sedan
+  användarens beslut 26 flyttas de till målet där målet saknar tak. Skäl:
+  användarens beslut 19 och läs-ändra-skriv i ett steg. (ja, 2026-09-07
+  läs-ändra-skriv i två steg)
+- Döljning, namn, ikon och färg för en standardkategori lagras som avvikelser per
+  konto i `category_settings`, och nyckeln ändras aldrig. Skäl: användarens beslut
+  19, och en kopia per konto hade gjort standardlistan till en andra ägare. (ja,
+  2026-09-02 en andra kopia av ett begrepp)
+- Räkningar slås ihop med posterna i stället för att kopplas. Förfallodagen är
+  postens dragningsdatum, och status per månad ligger i `bill_payments`, nycklad på
+  serien. Skäl: användarens beslut 20; ett belopp på ett ställe kan inte räknas
+  två gånger, och ett andra datum kunde lägga förfallodagen i en annan månad än
+  den posten räknas i. (ja, 2026-09-02 en andra kopia av ett begrepp)
+- Regeln för att föra över `bills` och de härledda cellerna i mappningstabellen
+  skrevs först som förslag och väntade på användaren, eftersom de ändrade belopp
+  eller kategori på sätt som användarens beslut 17 inte avgjorde. Användaren
+  godkände dem 2026-11-22 (beslut 21 och 22), med ändringen att nya poster räknas
+  från migreringsmånaden. (ja, 2026-10-10 byggaren låser val som specen inte
+  gjort; samma sak gäller arkitekten)
+- Nya poster från `bills` började i migreringsmånaden `M`, inte i en passerad
+  räkningsmånad, och de fall där räkningen hörde till en passerad månad utan att
+  kopplas ställdes som frågor i stället för att arkitekten valde; användaren
+  avgjorde dem 2026-11-23 (beslut 30 och 31). En ny återkommande post vars
+  förfallodag ligger i en senare månad börjar sedan beslut 36 i den månaden.
+  Skäl: användarens beslut 22 kräver att
+  historiken är exakt oförändrad, och de fallen gick inte att föra över utan att
+  antingen ändra en passerad månad eller tappa en påminnelse. (ja, 2026-10-10 val
+  som specen inte gjort)
+- Beslut 17 skrevs om till "inget befintligt belopp ändras och ingen månad före
+  `M` får en ändrad summa". Skäl: beslut 22 är senare och kräver att räkningarna
+  räknas in från `M`; två svar på samma fråga i samma fil är förbjudna. (ja,
+  2026-08-23 två facit i samma fil)
+- "Exakt" i beslut 22 lästes först som namn efter `trim` och utan hänsyn till
+  versaler. **Rättat 2026-11-23:** läsningen ströks, utkastet för spec 9 läste
+  exakt som identiska värden, och frågan ställdes som fråga 1 i fjärde omgången.
+  Användaren svarade samma dag (beslut 34) att blanksteg först och sist,
+  blanksteg i rad och versaler inte spelar någon roll, och regeln är nu
+  `sameBillName`. Skäl: läsningen lade till ett villkor som varken svaret eller
+  frågan innehöll, och bara användaren kunde lägga till det. (ja, 2026-11-23
+  grundspecen tolkar om tre användarsvar utan att fråga)
+- Matchningen gäller en befintlig **fast kostnad**, som i användarens svar, och
+  inte vilken post som helst. Om en engångsräkning kunde kopplas mot en
+  engångsutgift ställdes som fråga 2 i fjärde omgången, och användaren svarade
+  (beslut 35) att bara en återkommande fast kostnad kan få en räkning kopplad och
+  att en engångsräkning alltid blir en ny post. Skäl: svarets ord, och att en
+  engångsräkning inte kan stämma med en mall i frekvens. (ja, 2026-11-23
+  grundspecen tolkar om tre användarsvar utan att fråga)
+- Sammanslagningen av två budgettak på samma nyckel till ett tak med summan
+  strök 2026-11-23, och fallet är skrivet som "kan inte uppstå" med belägget
+  `const category = checkCategory(source.category);` i `validateBudgetDraft`.
+  Skäl: regeln ändrade ett belopp utan användarens beslut, för ett fall som API:t
+  inte kan skapa. (ja, 2026-11-23 grundspecen tolkar om tre användarsvar utan att
+  fråga)
+- Engångsnotisen om räkningarna visas bara för ett konto där minst en räkning
+  blev en ny post (användarens beslut 38, 2026-11-23). Villkoret stod först i
+  specen utan att användaren hade gett det, ströks 2026-11-23 och ställdes som
+  fråga 5 i fjärde omgången; under tiden fanns ett bindande test och en mutation
+  som låste det andra svaret, vilket granskningen underkände. Användaren valde
+  villkoret, och testet och mutationerna under "Engångsnotisen om räkningarna"
+  är skrivna om efter svaret. Skäl: ett villkor som bara användaren kan ge får
+  inte stå innan hon har gett det, och inte heller dess motsats. (ja, 2026-11-23
+  grundspecen tolkar om tre användarsvar utan att fråga, och 2026-11-23 "Vem som
+  får notisen" avgör fråga 5 med ett bindande test och en mutation)
+- Fram till första rättelsen 2026-11-23 skrev regeln en rad i `bill_payments`
+  med stegets `now` för varje förekomst från `M` till månaden före `due_date`,
+  med skälet att "Betald" hade flyttat fram förfallodagen. Skälet stämde inte:
+  `addBill` och `updateBill` skriver `draft?.dueDate` både som `due_date` och som
+  `anchor_date`, och `nextBillDueDate` hoppar över förfallodatum vid en sen
+  betalning. Raden ströks. Rättelsen ersatte den först med en regel som började
+  serien i månaden för `due_date`; den regeln var ett svar på fråga 3 som
+  användaren inte hade gett, och den ströks också (se andra och tredje
+  återlämningen nedan). Användaren valde 2026-11-23 samma utfall (beslut 36):
+  posten börjar i den senare månaden, och ingen rad skrivs för en förekomst
+  mellan `M` och `due_date`. (ja, 2026-11-23 skälet för betalda förekomster
+  bygger på en läsning av bills.js som inte stämmer)
+- Förbudet mot belopp i serverloggen prövas genom att hela den fångade loggen
+  jämförs med mallen, med en mutation per stavning av ett belopp (öre, hela
+  kronor, kronor med punkt och med komma, `formatSek`). Skäl: en spärr mot en
+  enda stavning släpper igenom de andra. (ja, 2026-11-23 loggtestet prövar med en
+  enda stavning)
+- Kravet att notisens text saknar fast månadsnamn skrevs om efter rollen och
+  prövas med notisens hela text för två migreringsmånader, inte med en sökning
+  över `src/`. Skäl: `src/` innehåller månadsnamnen på ställen som har rätt att ha
+  dem. (ja, 2026-11-23 "Månadsnamnet står aldrig som en fast sträng i src/")
+- "Spenderat och Sparat summerar till 100 %" gäller bara före avrundning; om de
+  visade talen gör det avgörs med en körning i spec 23. Skäl: ett påstående om
+  avrundade tal får inte stå utan körning. (ja, 2026-08-23 gränsvärdespåstående om
+  flyttal skrevs ned utan att köras)
+- Paketnumren i del 13 skrevs om till `PLAN.md`:s numrering från 2026-11-22
+  (gamla 7–32 blev 13–38): `paket 3, 7, 11, 17, 20, 23 och 27` blev
+  `paket 3, 9, 13, 17, 23, 26, 29 och 33`, spec 7 blev 13, spec 17 (procenten)
+  blev 23, paket 31 blev 37, spec 23 (räknaren) blev 29, paket 15 (OCR-leveransen)
+  blev 21, spec 11 blev 17 och paket 16 blev 22. Sökningen
+  `([Pp]aket(en|et)?|[Ss]pec(en)?) [0-9]+` med Grep över raderna i del 13, körd
+  efter rättelsen, gav paket 1, 2, 3, 5, 6, 9, 11, 19, 21, 22, 23 och 37 och spec
+  3, 13, 17, 23 och 29 (och i uppräkningen överst i del 13 dessutom paket 9, 13,
+  17, 23, 26, 29 och 33), och varje träff stämmer med paketets uppgift i
+  `PLAN.md`. De enda andra träffarna är de gamla numren i den här punkten och
+  `paketen 7–32` i inledningen av del 13, som beskriver omnumreringen. Skäl: ett
+  gammalt nummer ser ut exakt som ett nytt. (ja, 2026-11-23 grundspecen använder
+  paketnumren från före omnumreringen)
+- "Fast" i beslut 21 läses som återkommande (`templates`). Skäl: de gamla
+  posterna saknar typ, och frekvensen är det enda som skiljer dem. (nej)
+- Engångsnotisens "visad" sparas i en ny tabell `account_notices` i databasen,
+  och månadsnamnet räknas med `monthName` ur den sparade månaden. Skäl: notisen
+  ska visas en gång per konto oavsett enhet, och webbläsarens lagring skulle
+  kräva nya meningar på `/cookies` och `/integritet`. Månaden får inte vara en
+  fast sträng (användarens krav). (ja, 2026-09-02 en ägare per begrepp)
+- Migreringens logg delas i en tabell per konto utan belopp och namn och en rad
+  totaler i serverloggen, skriven genom ett injicerat `log` och inte med
+  `console.log`. Skäl: användaren vill kunna kontrollera flytten, och serverloggen
+  läses utanför kontot. (ja, 2026-09-07 felsökningsutskrifter i `src/`)
+- `migrate` får dag, tidpunkt och logg som sammanhang för varje steg. Skäl:
+  klockan läses bara i `todayIso()`, och stegen måste kunna testas med en fast
+  dag. (nej)
+- Påminnelserna får en enda insamlingsfunktion, `collectReminders`, och inget
+  gränssnitt för kanaler, ingen tabell för skickade påminnelser och inget
+  beroende för e-post. Skäl: användarens beslut 24 och att en export utan
+  anropare är förbjuden. (ja, 2026-09-16 `daysUntilNextDue` utan anropare)
+- Kategorin `goals` får inga poster; sparande i Sparmål kommer bara från
+  insättningar. Hur insättningarna räknas i en passerad månad lämnades tillbaka
+  till användaren, som avgjorde det 2026-11-23 (beslut 28). Skäl: beslut 23 förbjuder dubbelräkning, och att räkna dagens
+  insättningar i deras månad ändrar historiken, som beslut 22 förbjöd för
+  räkningarna. (ja, 2026-10-10 val som specen inte gjort)
+- Budgettak vid borttagning av en egen kategori prövas per månad. Skäl: taken
+  är per månad, så målet kan sakna tak i en månad och ha ett i en annan. (nej)
+- Beloppet i texten om budgettaket formateras med `formatSek`, och skillnaden mot
+  användarens exempel lämnades som en fråga, som användaren besvarade 2026-11-23
+  med `formatSek` (beslut 32). Skäl: en formatering per begrepp. (ja, 2026-09-02
+  en andra kopia av ett begrepp)
+- "Stående regel för del 13" skrevs efter användarens beslut 27. Skäl:
+  migreringssteg körs mot driftens databas vid varje publicering och kan inte
+  göras ogjorda. (ja, 2026-11-19 paket byggdes utan granskarens besked)
+- "Per användare/hushåll" i användarens beslut 19 läses som per konto. Skäl:
+  användarens beslut 8 säger att inget hushåll byggs. (nej)
+- Migreringar som numrerade steg i egna transaktioner, och en nyare databas vägrar
+  öppnas. Skäl: transaktionell DDL i båda motorerna; dagens kod skriver över ett
+  högre nummer. (nej)
+- Mappningen avgörs av både gammal nyckel och slag. Skäl: de nya kategorierna har
+  en typ, och de gamla användes för alla slag. (nej)
+- Målen i mappningstabellen lämnades som frågor 2026-11-20, eftersom uppdragets
+  lista inte fanns i projektet. Användarens svar 2026-11-22 fyllde i målen för de
+  fem nycklarna och för okända nycklar med slaget `income` och `saving`. (ja,
+  2026-10-10 byggaren låser val som specen inte gjort; samma sak gäller
+  arkitekten)
+- Version och storlek för Tesseract.js skrivs inte in före installationen, men
+  en övre gräns gör det. Skäl: ett tal som inte körts får inte stå i en bindande
+  text. (ja, 2026-08-18 testkommandot och 2026-09-02 påståenden utan körning)
+- Språkdatan checkas in i stället för att installeras som ett npm-paket. Skäl:
+  användaren godkände ett beroende. (nej)
+- CSP:n skrivs som utgångsläge och fastställs ordagrant i spec 17. Skäl: vad
+  Tesseract.js kräver kan bara visas i en webbläsare. (ja, 2026-08-18 kommandon
+  skrivna utan körning)
+- Omskrivningen av regeln för grönt görs i spec 3, före den första gröna tonen i
+  paket 6. Skäl: användarens beslut 6 kräver att omskrivningen står först.
+  (ja, 2026-10-14 åldrade meningar om färger i tidigare delar)
+- Paket 2 levererar migreringsmekanismen med en tom stegslista i produktionen, och
+  testerna prövar den med egna inskickade steg. Skäl: paketet ska inte ändra någon
+  funktion. Projektledaren skrev om Klar när för paket 2 i `PLAN.md` 2026-11-23,
+  och den lyder nu: tom stegslista med versionen kvar på 2, och inskickade steg
+  med versionen lika med det sista inskickade stegets version (citerat i regel 7
+  under "Migreringarna"). (ja, 2026-10-14 PLAN.md och ARKITEKTUR.md ger olika
+  besked, och 2026-11-23 del 13 citerar en text i PLAN.md som inte längre finns)
+- **Rättat 2026-11-23:** beslut 27 lästes som att räkningspaketen fick byggas
+  före kategoripaketen, och specen fick regler för den ordningen (nyckeln
+  `other` på nya räkningsposter, omvänd stegnumrering, en fråga om vilka poster
+  som får vara räkning före kategorierna). Användarens svar gällde ordningen mot
+  "+ Lägg till annan", och `PLAN.md` har kategoripaketen först. Reglerna är
+  strukna, beslut 5 och 27 och "Stående regel för del 13" är omskrivna, och
+  stegen namnges efter roll i stället för nummer. Skäl: två ordningar i samma
+  spec är två facit. (ja, 2026-08-23 två facit i samma fil, och 2026-11-19 PLAN.md
+  och ARKITEKTUR.md ger olika besked)
+- Sparmålens startmånad `S` lagras per konto i en egen tabell och skrivs vid
+  registrering, i stället för att härledas ur `users.created_at` eller ur
+  kategoristegets datum. Skäl: en månad i svensk tid ur en UTC-tidpunkt är en
+  andra regel för "innevarande månad", och ett konto som skapas efter steget
+  behöver en egen `S`. En saknad rad kastar i stället för att ge noll, så att ett
+  fel inte syns som ett lägre sparande. (ja, 2026-09-02 en andra kopia av ett
+  begrepp, och 2026-09-02 tyst `NaN` i stället för fel)
+- En insättning med `made_on` före `S` räknas aldrig i en månad, också om den
+  läggs in efter steget. Skäl: annars kunde en månad före `S` ändras, vilket
+  beslut 28 förbjuder ("Historiken lämnas orörd"). (nej)
+- Varningen om samma pengar avfärdas per sparpost och sparmål, inte per
+  insättning. Skäl: en månatlig mall och månatliga insättningar hade annars gett
+  en ny varning varje månad för samma två saker som användaren redan sagt är
+  olika. (nej)
+- `Ta bort sparposten` återanvänder den befintliga borttagningen, med frågan om
+  "bara den här månaden" eller "från och med" för en mall. Skäl: knappen ska göra
+  det `Ta bort` gör, och en mall har två sätt att tas bort. (ja, 2026-09-02 en
+  andra kopia av ett begrepp)
+- En återkommande räkning utan matchning som förföll före migreringsmånaden får
+  en förfallen förekomst per obetalt förfallodatum, inte bara en; för en kopplad
+  räkning gäller beslut 37 (se punkten om lagringen för beslut 37 nedan). Skäl:
+  varje tryck på
+  "Betald" flyttar `due_date` förbi det datum som trycktes, så varje datum från
+  `due_date` fram till `M` är obetalt (rättat 2026-11-23; skälet sade först att
+  "Betald" flyttar fram en period i taget, vilket inte gäller vid en sen
+  betalning), och användaren kräver att ingen förekomst försvinner. Datumen räknas
+  på samma rutnät som den nya serien, så inget datum hamnar i båda. (ja,
+  2026-09-14 ett villkor på två kodvägar som testas på den ena)
+- Det ursprungliga förfallodatumet lagras i en ny kolumn `original_due_on` i
+  stället för i `occurred_on`. Skäl: en räkning i `month_items` måste ha
+  `occurred_on` i sin månad, och förekomsten räknas i `M`; ett datum per roll.
+  (ja, 2026-09-02 en ägare per begrepp)
+- "Innevarande månad" i texten om budgettaket är månaden i dagens datum, inte
+  månadsvyns månad. Skäl: en kategori tas bort under Inställningar, där ingen
+  månad är vald. (nej)
+- `account_notices` skapas av kategoristeget, eftersom notisen om Övrigt är den
+  första, och räkningssteget utökar den namngivna begränsningen på `kind`. Skäl:
+  tabellen skulle annars behöva skapas av ett steg som körs senare än den första
+  notisen. (nej)
+- Användarens fråga om hela kronor ("1 500 kr") byggs inte i del 13 och står som
+  en separat uppgift efter del 13. Skäl: användaren bad om det, och ändringen
+  gäller hela gränssnittet på en gång. (nej)
+- **Rättat 2026-11-23, andra återlämningen av paket 1:** `from_month` och `F`
+  för en räkning med `m` senare än `M`, och de obetalda förfallodatumen för en
+  kopplad räkning med `m` före `M`, hänvisades till fråga 3 och 4 i fjärde
+  omgången, och mutationerna som låste svaren ströks: "`from_month` lika med `M`
+  i stället för `m`", "en kopplad serie markeras som räkning från `M` i stället
+  för från `m`" och, av samma skäl, "en rad i `bill_payments` med stegets `now`
+  skrivs för varje förekomst … från `M` till och med månaden före `m`", som
+  uteslöt alternativ (c), "betald", i fråga 3. Skäl: en öppen fråga får inte ha en
+  bindande regel som svarar på den. Efter användarens svar 2026-11-23 (beslut 36
+  och 37) är de två första mutationerna återinförda, nu som följd av svaren, och
+  den tredje står kvar struken, eftersom svaret var alternativ (a). (ja,
+  2026-11-23 rättelsen binder två läsningar av användarsvar som är öppna frågor)
+- **Rättat 2026-11-23:** matchningen skrevs om till att kräva en version `V` som
+  gäller från den tidigare av `m` och `F` till den senare, med namn, belopp,
+  intervall och dragningsdatum jämförda mot `V`, och historiktestet fick ett
+  villkor om att ingen räkning försvinner, fall där bara beloppet, intervallet
+  eller dragningsdatumet skiljer sig, och två mutationer för den tidigare
+  lydelsen. Allt det flyttades vid tredje återlämningen till utkastet för spec 9,
+  som sedan fjärde omgången heter "Räkningsflytten: regler och underlag för spec
+  9". Skäl: en räkning kunde kopplas till en serie som inte har räkningens datum och
+  belopp i `m` och tas bort ur `bills` utan att finnas någon annanstans. (ja,
+  2026-11-23 matchningen läser mallens version i M men räkningens förfallodag i
+  m, och 2026-11-23 historiktestet prövar bara tre av matchningens villkor)
+- **Rättat 2026-11-23, tredje återlämningen av paket 1 (koordinatorns beslut):**
+  detaljreglerna för hur dagens `bills` förs över flyttades till spec 9, och
+  grundspecen sade bara användarens principer i beslut 17, 20, 22, 30 och 31,
+  och "Dagens rader i `bills`: principerna". Matchningen med `V`, punkt 1–6,
+  historiktestet och dess mutationer, villkoret "ingen räkning försvinner",
+  testet för betaldatumet och den del av "Förfallen sedan tidigare månad" som rör
+  migreringen stod i "Underlag för spec 9", märkt som utkast och inte bindande.
+  Tabellen "Vad som händer med dagens data" sade för `templates`, `month_items`,
+  `bills` och `bill_payments` bara principen och hänvisade till spec 9. Fråga 3
+  och 4 stod utan förval. Granskningens krav står under "Krav på spec 9 från
+  granskningen 2026-11-23". Skäl: varje rättelse dittills hade lämnat kvar ett
+  ställe som låste ett svar på en öppen fråga. (ja, posterna i `LARDOMAR.md` med
+  rubrikerna "2026-11-23 — process: tabellen "Vad som händer med dagens data"
+  svarar fortfarande på fråga 3 och 4 och utesluter alternativ (c)", "2026-11-23
+  — process: fråga 3 i PLAN.md beskriver alternativ (a) som specens nuvarande
+  regel, medan ARKITEKTUR.md säger att specen saknar regel", "2026-11-23 —
+  dokumentation: matchningen och delningen av mallversionen bortser från
+  `overrides`, så en kopplad räkning kan ändra en summa eller försvinna",
+  "2026-11-23 — test: historiktestet saknar fall för fyra av matchningens
+  villkor, däribland att mallen tillhör samma konto" och "2026-11-23 — test:
+  villkor (b) i "Ingen räkning försvinner" säger inte i vilka månader
+  förekomsten räknas, så "exakt ett" kan bli falskt", och 2026-11-23 rättelsen
+  binder två läsningar av användarsvar som är öppna frågor)
+- **Användarens svar 2026-11-23, fjärde omgången (beslut 34–38):** fråga 1–5
+  besvarades. Principerna under "Dagens rader i `bills`: principerna" och
+  tabellen "Vad som händer med dagens data" skrevs om efter svaren, och utkastet
+  blev "Räkningsflytten: regler och underlag för spec 9", bindande i sak, medan
+  spec 9 fortfarande skriver den fullständiga specen och löser kraven från
+  granskningen. Notisen om räkningarna följer beslut 38, med nya testfall och
+  mutationer. Skäl: utkastet var inte bindande bara därför att frågorna var
+  öppna; med svaren är innehållet avgjort, men overrides, listans sökning bakåt
+  och visningen av förfallna förekomster är fortfarande inte skrivna. (ja,
+  2026-11-23 rättelsen binder två läsningar av användarsvar som är öppna frågor)
+- **`F` är `m` för varje kopplad räkning.** Beslut 36 ger `F` lika med `m` när
+  `m` är senare än `M`. För `m` före `M` ger samma val lagringen för beslut 37:
+  de obetalda förfallodatumen blir förekomster av den fasta kostnadens serie i
+  sina egna månader, med `is_bill = 1` från `m` och utan rad i `bill_payments`.
+  Valt bort: en rad i `month_items` som visas men inte räknas (kräver ett
+  undantag i `readMonth`, `monthTotals`, översikten, rapporten och CSV:n, alltså
+  en andra regel för vad som räknas), och en rad som räknas i `M` (räknar
+  kostnaden två gånger, vilket beslut 37 förbjuder). Följden, att versioner i
+  passerade månader får `is_bill = 1`, ändrar ingen summa (beslut 20), och
+  historiktestet jämför `totals` också för de månaderna. En hoppad månad mellan
+  `m` och `M` ställdes som fråga 2 i femte omgången och avgjordes av beslut 40.
+  (ja, 2026-09-02 en andra kopia av ett begrepp)
+- **Namnjämförelsen var efter fjärde omgången
+  `name.trim().replace(/\s+/g, ' ').toLowerCase()`**, med ägare i `src/core/` och
+  utan NFC. Skäl: reglerna i svaret och inget mer; `toLowerCase()` beror inte på
+  maskinens språk, vilket `toLocaleLowerCase` gör; `\s` och `trim()` har samma
+  mängd blanktecken enligt ECMAScript-specifikationen, vilket testfallen med tabb
+  och U+00A0 prövar. NFC vidgade matchningen utöver svaret och ställdes som fråga
+  1 i femte omgången; användaren valde NFC (beslut 39), och uttrycket inleds nu med
+  `normalize('NFC')`. (ja, 2026-11-23 grundspecen tolkar om tre användarsvar utan
+  att fråga, och 2026-09-12 språkargumentet i localeCompare)
+- **Användarens svar 2026-11-23, femte omgången (beslut 39–41).** NFC i
+  jämförelsen och vid lagring, en förfallen förekomst som räknas i `M` för ett
+  obetalt datum i en hoppad månad, och notisens månad lika med den månad då
+  kontots första nya post räknas. Varje beslut fick testfall och mutationer,
+  eftersom användaren bad om det. Tre frågor som svaren inte avgjorde ställdes i
+  sjätte omgången. Användarens svar på fråga 2 är märkt "a" men beskriver alternativ (c);
+  texten gäller, eftersom den är entydig och bokstäverna i frågan som användaren
+  fick kan ha skilt sig från dem i `ARKITEKTUR.md`. (ja, 2026-11-23 grundspecen
+  tolkar om tre användarsvar utan att fråga)
+- **NFC vid lagring: `checkName` före och efter `normalize('NFC')`, i valideringen
+  av en post i `src/core/item.js`, byggt i paket 10.** Skäl: det första anropet
+  avvisar en för lång sträng innan något räknas på den (2026-08-23), det andra
+  prövar längden på det värde som sparas, eftersom NFC kan ändra antalet tecken
+  (2026-08-19). `checkName` ändras inte, eftersom den också gäller sparmål och
+  räkningar, som svaret inte nämner. Bara NFC sparas; gemener och ihopslagna
+  blanksteg gäller jämförelsen, så att namnet visas som användaren skrev det.
+  Befintliga namn skrevs först inte om; sedan sjätte omgången (beslut 43) skriver
+  räkningssteget om dem. (ja, 2026-08-23 namnlängden materialiserar hela
+  strängen, och 2026-08-19 värdegränser på det lagrade värdet)
+- **Ett obetalt datum i en hoppad månad blir en förfallen förekomst i
+  `month_items`, med samma form som för en räkning utan matchning.** Skäl: svaret
+  säger "precis som en räkning som inte har kopplats", och den formen räknas en
+  gång i `M` utan att ändra en passerad månad. Kategorin var först `other_fixed`
+  efter samma ord; användaren valde den fasta kostnadens kategori i sjätte
+  omgången (beslut 42), och `V`:s kategori används eftersom `V` gäller i den
+  hoppade månaden. (nej)
+- **Användarens svar 2026-11-23, sjätte omgången (beslut 42–44).**
+  - Befintliga namn i `templates`, `month_items` och `bills` skrivs om till NFC
+    först i räkningssteget, i dess transaktion, bara där värdet skiljer sig, så att
+    en andra körning inte skriver något. `goals` och `categories` är inte med,
+    eftersom svaren gäller poster och räkningar. Ett namn som NFC skulle göra
+    längre än 60 tecken står kvar, så att varje lagrat namn klarar `checkName`;
+    det avgjordes här i stället för som en sjunde fråga, eftersom längdgränsen
+    redan är bestämd och jämförelsen ändå normaliserar. Omskrivningen loggas
+    inte, eftersom den inte ändrar något synligt.
+  - Notisen visas när steget skrev en ny rad för kontot, också en förfallen
+    förekomst för en kopplad räkning; en sådan räkning räknas ändå i
+    `<kopplade>`. Skäl: serverloggens rad säger "kopplades till en befintlig fast
+    kostnad", vilket är sant om räkningen, och notisens villkor läses ur
+    `migration_log`, som serverloggens tal summerar, så de två kan inte säga emot
+    varandra.
+  (ja, 2026-11-23 grundspecen tolkar om tre användarsvar utan att fråga, och
+  2026-08-19 värdegränser på det lagrade värdet)
+
+## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
+
+**Ingår inte i del 13 och ska inte byggas förrän användaren beställer det.**
+
+Användaren bad 2026-11-23 att det noteras som en separat uppgift att utreda om
+appen i hela gränssnittet ska visa hela kronor när örena är `,00` (`1 500 kr`)
+och behålla decimaler bara när de behövs. Om det ändras, ändras det överallt
+samtidigt, aldrig på ett enskilt ställe.
+
+Det som en sådan utredning har att utgå från, läst 2026-11-23 (ingen körning):
+
+- Ägaren av beloppsformateringen är `formatSek` i `src/core/money.js`; varje
+  plats i gränssnittet som visar ett belopp ska gå genom den, så en ändring görs
+  där och ingen annanstans.
+- Ordagranna texter och tester som innehåller `formatSek`-utdata (med U+00A0
+  skrivet som escape) finns i flera delar av `ARKITEKTUR.md` och i `tests/`, och lärdomen
+  2026-09-22 om rundgång mellan formaterare och tolk gäller: ett format appen
+  visar ska antingen godtas som indata eller mötas av ett vägledande
+  felmeddelande.
+- Fram till dess gäller `formatSek` med två decimaler överallt, också i del 13
+  (användarens beslut 32).
