@@ -16188,6 +16188,9 @@ tal ur `tema.css` i paket 2 och kräver samma två decimaler.
 
 ### Regeln för grönt (bindande) [del 9]
 
+**Upphävd av del 13 (användarens beslut 6, 2026-11-20), se "Färgregeln efter del
+13" under "Spec delsteg 1".** Texten nedan står kvar som historik.
+
 En färg räknas som **grön** när dess HSL-nyans ligger mellan 70 och 175 grader,
 gränserna inräknade, **och** dess HSL-mättnad är minst 10 procent. Nyans och
 mättnad räknas utan avrundning ur kanalerna R, G och B, var och en delad med
@@ -16697,6 +16700,10 @@ luminansen och på kvoten.
 
 ### Kravlista [del 9]
 
+**(FA2):s gröna del, (FA4):s namnlista för grönt och (FA6) är upphävda av del 13;
+vad som gäller för (FA1)-(FA8) står under "Färgregeln efter del 13" i "Spec
+delsteg 1".** Övrig text nedan står kvar.
+
 Testnamnen börjar med punktens nummer. Ny testfil: `tests/tema.test.js`. Den
 startar ingen server och har inga tidsgränser, och dess första kommentar säger
 att den prövar ARKITEKTUR.md del 9.
@@ -16822,6 +16829,9 @@ dessutom upp varje `if` och varje `assert` i `tests/tema.test.js` och prövar
 dem.
 
 ### Det spärren inte fångar [del 9]
+
+**Punkterna om grönt nedan gäller inte efter del 13** (se "Färgregeln efter del
+13" under "Spec delsteg 1"); övriga punkter står kvar.
 
 Kända gränser för (FA2)–(FA8). De är inga krav:
 
@@ -21119,7 +21129,8 @@ kvar. När en egen kategori tas bort väljer användaren ett mål: en annan synl
 kategori av samma typ eller reservkategorin för typen. Har kategorin inga poster
 behövs inget mål. I en och samma transaktion flyttas varje post och varje
 mallversion som använder den till målet, butiksminnen som pekar på den pekas om
-till målet, och budgettaken behandlas enligt "Budgettaken när en egen kategori
+till målet (steget skrivs i spec 17 och byggs i paket 19, där tabellen
+`merchant_categories` skapas), och budgettaken behandlas enligt "Budgettaken när en egen kategori
 tas bort" (**ändrat 2026-11-22, användarens beslut 26**: ett tak flyttas till
 målet för varje månad där målet saknar tak, och tas bort där målet redan har ett;
 den tidigare lydelsen, att alla tak tas bort, är upphävd). Användaren bekräftar
@@ -22407,7 +22418,9 @@ från `S`.
   Sparmål kommer bara från insättningar, och därför kan en ny insättning inte
   räknas både som insättning och som post (beslut 23: ingen dubbelräkning). "+
   Lägg till annan" i sektionen Sparmål (beslut 14) gör därför en insättning på
-  ett sparmål, inte en ny post. Hur det ser ut skrivs i spec 3.
+  ett sparmål, inte en ny post. Hur det ser ut skrivs i spec 13 (paket 13,
+  kortvyn); spec delsteg 1 avgör bara att inget formulär erbjuder `goals` som
+  kategori för en post.
 - Ett befintligt sparande som användaren redan har lagt in som en vanlig post
   för samma pengar som ett sparmål, till exempel en mall "Spara till resan",
   går inte att känna igen säkert. Användaren valde en mjuk varning (beslut 29);
@@ -23711,6 +23724,1346 @@ att en andra körning inte ändrar något (beslut 43); fråga 3, ja, notisen vis
   (ja, 2026-09-16 spärrtabell per modul, 2026-09-14 en klass är en funktion som
   kastar, 2026-08-18 okända fält ska avvisas, 2026-09-04 en gren som ingen indata
   når, och 2026-11-23 loggen får aldrig bära ett belopp)
+
+### Spec delsteg 1: kategorier och kategoriinställningar [paket 3, gäller paket 4–8]
+
+Det här avsnittet är paket 3 i `PLAN.md` del 13. Det bygger på grundspecen ovan
+och säger inte emot den utom där det står "preciserar beslut N" med skäl. Allt
+som står här är bindande för paket 4–8: fältnamn, signaturer, texter mot
+användaren, felmeddelanden och tabellformer följs ordagrant.
+
+Påståendena om koden bygger på läsningar och sökningar med verktygen Read och
+Grep 2026-11-23, i trädet efter commit `37c8d9c`, och belägg anges som sökbara
+ankare. Ett tal som bara en körning kan ge står inte här (se "Kontrastraderna").
+
+#### Underlag, läst 2026-11-23 före paket 4
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Vilka moduler läste kategorilistan? | `months.js` (budgetraderna), `report.js` (rapportens rader), `report-csv.js` (CSV:ns namn), `item.js` (valideringen) och `app.js` (namn i listor, diagram, budget och rapport, och formulärens listor) | `for (const category of CATEGORIES)` i `src/server/months.js` och `src/core/report.js`; `CATEGORY_LABELS[row.category]` i `src/core/report-csv.js`; `checkCategory(source.category)` i `src/core/item.js`; `CATEGORY_LABELS[` och `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
+| Vem mer använde `CATEGORIES`? | `validateEntryDraft` och `isEntry` i den gamla filmodellen, som ingen fil i `src/` anropade | `const category = checkCategory(source.category);` i `src/core/entry.js`; sökningen efter `validateEntryDraft` i `src` gav bara `src/core/entry.js` |
+| Hur valdes postens slag i formuläret? | Av knappen (`+ Ny inkomst`, `+ Ny utgift`, `+ Nytt sparande`), inte av ett fält | `id="add-income"`, `id="add-expense"`, `id="add-saving"` i `src/web/index.html`; `formKind = kind;` i `src/web/app.js` |
+| Hur nåddes andra vyer? | Knappar i `.sidomeny` i månadsvyn; varje annan vy har en egen tillbakaknapp | `id="show-overview"` och `id="show-account"` i `src/web/index.html` |
+| Hur svarade en väg på fel metod? | `405` med `Metoden stöds inte.` | `methodNotAllowed: 'Metoden stöds inte.'` i `src/server/api.js` |
+| Hur skapades ett konto? | `INSERT INTO users` i en transaktion i `register`, som fick `now` men inte dagens datum | `export async function register(db, {` i `src/server/auth.js` |
+| Hur lästes en insättning? | Bara i sparmålets förlopp | `const SAVED_ORE_COLUMN` i `src/server/goals.js` |
+| Tillät `monthTotals` negativa belopp? | Ja, den kräver bara heltal | `if (!Number.isSafeInteger(item.amountOre))` i `src/core/budget.js` |
+| Hur levererades webbmoduler? | `/core/*.js` med ett mönster, övriga skript som rader i `STATIC_ROUTES` | `'/app.js': { file: 'app.js', type: JS_TYPE }` i `src/server/server.js` |
+| Vilka grön-spärrar fanns? | (FA2) prövade nyansen, (FA4) en lista med gröna färgnamn, (FA6) ordet i `src/` | `const GREEN_CASES`, `const GREEN_NAME_PATTERN` och `test('(FA6) ingen fil i src nämner grönt'` i `tests/tema.test.js` |
+| Deklarerade någon stilmall utom `tema.css` en egen egenskap? | Ja, `--vag-hojd` med `max(…)` och `clamp(…)` | `--vag-hojd: max(1.5rem, 5vw);` i `src/web/landning.css` |
+
+#### Paketen och vad som byggs i vilket
+
+| Paket | Innehåll |
+|-------|----------|
+| 4 | `src/core/category.js` utom etiketterna för ikoner och färger och funktionerna för borttagning (se gränssnittet nedan); `tests/category.test.js`. Inget i `src/` utanför modulen ändras. |
+| 5 | `src/server/sql-checks.js`, `src/server/migration-categories.js` (kategoristeget, version 3), `src/server/categories.js` (läsa och skapa), `src/server/notices.js`, `src/core/notice.js`; ändringar i `db.js`, `months.js`, `reports.js`, `auth.js`, `api.js`, `item.js`, `report.js`, `report-csv.js`; vägarna `GET` och `POST /api/kategorier`, `GET /api/notiser` och `POST /api/notiser/<kind>/visad`; i `app.js` den textversion av kategorierna som behövs för att appen ska fungera med de nya nycklarna (se "Gränssnittet, paket 5"). |
+| 6 | Färgtokens i `tema.css`, klasser i `style.css`, `src/web/ikoner.js` med raden i `STATIC_ROUTES`, märket med ikon, namn och färg på varje plats, notiskortet, varningen om samma pengar med `src/core/overlap.js` och vägen `POST /api/sparvarning`, och omskrivningen av (FA2), (FA4) och (FA6). |
+| 7 | `PUT` och `DELETE /api/kategorier/<nyckel>`, fältet `usage` i `GET /api/kategorier`, och i `src/core/category.js` exporterna `checkMoveTarget` och `budgetRemovedText`. |
+| 8 | Vyn Inställningar med kortet Kategorier, och i `src/core/category.js` exporterna `removalConfirmationText`, `CATEGORY_ICON_LABELS` och `CATEGORY_COLOR_LABELS`. |
+
+**Avvikelser från `PLAN.md`, med skäl.** Lämnas till projektledaren, som skriver
+om Klar när där det behövs:
+
+- **Paket 5 ändrar `app.js`.** Kategoristeget skriver nya nycklar i datan, och
+  `CATEGORY_LABELS[item.category]` ger då `undefined` för till exempel
+  `other_variable`. "Stående regel för del 13", punkt 1, kräver att varje plats
+  som visar en kategori klarar de nya nycklarna i samma paket som de skrivs.
+  Paket 5 byter därför varje uppslag i `CATEGORY_LABELS` mot namnet ur
+  kategorilistan och fyller formulärens listor ur den, som text utan ikon och
+  färg. Paket 6 gör texten till ett märke med ikon och färg.
+- **Vägen för att ändra en kategori byggs i paket 7, inte i paket 5.** En
+  ändring av en kategori är detsamma som en ändring av dess inställningar (namn,
+  ikon, färg, dold), som `PLAN.md` lägger i paket 7. Paket 5 bygger läsa och
+  skapa.
+- **Att skapa en egen kategori i gränssnittet byggs i paket 8.** Klar när för
+  paket 8 räknar inte upp det, men utan det går en egen kategori bara att skapa
+  genom API:t, och döljning och borttagning av egna kategorier (beslut 19, 25)
+  går då inte att använda.
+- **Kontrasttalen för de nya färgerna står inte i den här specen.** Klar när för
+  paket 3 kräver rader i `CONTRAST_ROWS` för varje färg. Raderna (par och krav)
+  står här, men det uppmätta talet kräver en körning, och arkitekten har ingen.
+  Se "Kontrastraderna".
+- **Vägen `POST /api/sparvarning` och fältet `overlaps` byggs i paket 6,** där
+  varningen byggs, och fältet `usage` i paket 7, där döljning och borttagning
+  byggs, så att ingen del av svaret saknar läsare i det paket det byggs.
+
+#### Standardkategorierna med ikon och färg (bindande)
+
+Namn, typ, nyckel och reserv är användarens beslut 15 och 18, ordagrant. Ikon och
+färg väljer arkitekten; användaren kan byta dem per konto (beslut 19).
+
+| Namn | Typ | Nyckel | Reserv | Ikonnyckel | Färgnyckel |
+|------|-----|--------|--------|------------|------------|
+| Lön | `income` | `salary` | | `briefcase` | `green` |
+| Barnbidrag | `income` | `child_benefit` | | `stroller` | `teal` |
+| Underhåll | `income` | `maintenance` | | `handshake` | `indigo` |
+| Bostadsbidrag | `income` | `housing_allowance` | | `house-coin` | `amber` |
+| Övrig inkomst | `income` | `other_income` | ja | `coins` | `slate` |
+| Boende | `fixed` | `housing` | | `house` | `blue` |
+| El | `fixed` | `electricity` | | `bolt` | `amber` |
+| Mobil | `fixed` | `mobile` | | `phone` | `purple` |
+| Internet | `fixed` | `internet` | | `wifi` | `indigo` |
+| Bil/Transport | `fixed` | `transport` | | `car` | `orange` |
+| Försäkringar | `fixed` | `insurance` | | `shield` | `teal` |
+| Streaming & prenumerationer | `fixed` | `subscription` | | `play` | `raspberry` |
+| Lån & krediter | `fixed` | `loan` | | `bank` | `brown` |
+| Övrig fast kostnad | `fixed` | `other_fixed` | ja | `receipt` | `slate` |
+| Mat & dagligvaror | `variable` | `groceries` | | `basket` | `green` |
+| Restaurang & café | `variable` | `restaurants` | | `cup` | `orange` |
+| Kläder | `variable` | `clothing` | | `shirt` | `purple` |
+| Hälsa & apotek | `variable` | `health` | | `pill` | `raspberry` |
+| Nöje | `variable` | `entertainment` | | `ticket` | `amber` |
+| Hem & inredning | `variable` | `home` | | `sofa` | `brown` |
+| Barn | `variable` | `children` | | `teddy` | `teal` |
+| Övrigt | `variable` | `other_variable` | ja | `tag` | `slate` |
+| Buffert | `savings` | `buffer` | | `umbrella` | `blue` |
+| Sparmål | `savings` | `goals` | | `target` | `amber` |
+| Pension & fonder | `savings` | `investments` | | `chart-up` | `indigo` |
+| Övrigt sparande | `savings` | `other_savings` | ja | `piggy-bank` | `slate` |
+
+Regler för valet, som paket 4 prövar: varje ikonnyckel används av exakt en
+standardkategori; inom en typ har ingen färg två standardkategorier; varje
+reservkategori har färgen `slate`.
+
+**Varför samma färg i flera typer.** Typerna visas i var sin sektion och i var
+sitt diagram, och tio färger räcker då till nio kategorier i den största typen.
+En kategori visas aldrig med bara färg (se "Märket"), så två kategorier med samma
+färg i olika typer går alltid att skilja åt.
+
+#### Färgerna (bindande)
+
+Färgnycklarna står i `CATEGORY_COLORS` i den här ordningen, som också är
+ordningen för "nästa lediga färg". Varje nyckel har en token i båda `:root` i
+`src/web/tema.css`, med namnet `--kategori-<färgnyckel>`.
+
+| Färgnyckel | Token | Ljust läge | Mörkt läge |
+|------------|-------|------------|------------|
+| `blue` | `--kategori-blue` | `#1f5fbf` | `#7cb8ff` |
+| `green` | `--kategori-green` | `#2e7d32` | `#81c784` |
+| `teal` | `--kategori-teal` | `#00796b` | `#4dd0c0` |
+| `amber` | `--kategori-amber` | `#a35f00` | `#ffc46b` |
+| `orange` | `--kategori-orange` | `#c2410c` | `#ff9e6b` |
+| `raspberry` | `--kategori-raspberry` | `#ad1457` | `#f48fb1` |
+| `purple` | `--kategori-purple` | `#6a1b9a` | `#ce93d8` |
+| `indigo` | `--kategori-indigo` | `#3949ab` | `#9fa8ff` |
+| `brown` | `--kategori-brown` | `#795548` | `#d7a98c` |
+| `slate` | `--kategori-slate` | `#546e7a` | `#b0bec5` |
+
+`green` är grön i del 9:s mening och `teal` ligger nära gränsen; båda är tillåtna
+efter användarens beslut 6 (se "Färgregeln efter del 13"). Ingen färg står för
+förfallna räkningar eller fel: rött i appen är `--negativ` och `--fel-text`, och
+paletten har inget rent rött.
+
+**Färgen bär aldrig text.** Kategorins namn skrivs alltid med `--text`.
+Färgtoken används bara för ikonens linjer och för diagrammets staplar, alltså
+grafik med betydelse, och kravet är därför 3:1 mot ytan (WCAG 1.4.11).
+
+**Klasserna i `src/web/style.css`.** En regel per färgnyckel, och inget annat
+läser tokenerna:
+
+```css
+.category-color-blue { --category-color: var(--kategori-blue); }
+```
+
+och likadant för varje nyckel i tabellen ovan, i tabellens ordning. Ikonen och
+stapeln läser `var(--category-color)`. `app.js` sätter bara klassen
+`category-color-<färgnyckel>` och aldrig en färg eller ett `style`.
+
+##### Kontrastraderna
+
+Varje färg får fem rader i `CONTRAST_ROWS` i `tests/tema.test.js`, alla med kravet
+`3`, i den här ordningen: ljust läge mot `--yta` och mot `--yta-mjuk`; mörkt läge
+mot `--yta`, mot `--yta-upphojd` och mot `--yta-mjuk`. I ljust läge är
+`--yta-upphojd` lika med `--yta` (`--yta-upphojd: var(--yta);` i `tema.css`) och
+har ingen egen rad. Id:na fortsätter från `FK83`:
+
+| Färgnyckel | Ljust mot `--yta` | Ljust mot `--yta-mjuk` | Mörkt mot `--yta` | Mörkt mot `--yta-upphojd` | Mörkt mot `--yta-mjuk` |
+|------------|------|------|------|------|------|
+| `blue` | FK84 | FK85 | FK86 | FK87 | FK88 |
+| `green` | FK89 | FK90 | FK91 | FK92 | FK93 |
+| `teal` | FK94 | FK95 | FK96 | FK97 | FK98 |
+| `amber` | FK99 | FK100 | FK101 | FK102 | FK103 |
+| `orange` | FK104 | FK105 | FK106 | FK107 | FK108 |
+| `raspberry` | FK109 | FK110 | FK111 | FK112 | FK113 |
+| `purple` | FK114 | FK115 | FK116 | FK117 | FK118 |
+| `indigo` | FK119 | FK120 | FK121 | FK122 | FK123 |
+| `brown` | FK124 | FK125 | FK126 | FK127 | FK128 |
+| `slate` | FK129 | FK130 | FK131 | FK132 | FK133 |
+
+**Talen.** (FA1) kräver det uppmätta talet med två decimaler på varje rad, och ett
+sådant tal får bara skrivas efter en körning (lärdomarna 2026-08-23 och
+2026-10-14). Paket 6 inleds därför med en körning i en kopia av trädet: de nya
+tokenerna läggs in i kopians `tema.css`, och `contrast` ur
+`tests/helpers/tema.js` körs för varje rad ovan med samma uttryck som (FA1)
+(`Math.max(contrast(fg, bg), contrast(bg, fg))`, utskrivet både oavrundat och med
+`toFixed(2)`). Utdatan går till arkitekten, som skriver in talen i tabellen ovan
+med kommandot och utdatan; raderna i `CONTRAST_ROWS` skrivs därefter, ordagrant
+efter tabellen. Ger en rad under `3` byter arkitekten färgen i den här specen
+först.
+
+#### Färgregeln efter del 13 (bindande) [användarens beslut 6]
+
+Grundspecen ("Grönt igen") kräver den här omskrivningen innan något grönt byggs.
+
+**Regeln.** Grönt är tillåtet i `tema.css`, i båda lägena, som varje annan ton.
+Del 9:s nyansregel ("Regeln för grönt (bindande) [del 9]") gäller inte längre och
+har en hänvisning hit. Kraven som inte handlar om grönt står kvar: varje färgvärde
+står i `tema.css` och bara där, varje färgpar som bär betydelse har en rad i
+kontrasttabellen i båda lägena, och sidorna har ingen egen färg.
+
+**Spärrarna (FA1)–(FA8) i `tests/tema.test.js` efter paket 6:**
+
+| Spärr | Efter del 13 | Skäl |
+|-------|--------------|------|
+| (FA1) | Står kvar. Får raderna FK84–FK133. | Kontrastkravet gäller varje ny färg (användarens beslut 7). |
+| (FA2) | Skrivs om och heter `(FA2) varje värde i tema.css har en tillåten form, i båda lägena`. Kontrollen av blockens form och värdenas form står kvar ordagrant; slingan som kräver `isGreen(hex) === false` och listan `GREEN_CASES` tas bort, liksom importen av `isGreen` och `hueSaturation`. | Nyansregeln är upphävd; formkravet hindrar fortfarande färger i andra stavningar än hexkod. |
+| (FA3) | Står kvar. | Handlar om att varje `var(--namn)` finns. |
+| (FA4) | Skrivs om: kontrollen mot `GREEN_NAME_PATTERN` tas bort och ersätts av kravet nedan på egna egenskaper. Övriga kontroller står kvar. | Namnlistan gällde bara grönt. Utan den skulle en egen egenskap med ett färgnamn (`--x: red;`) gå förbi, eftersom ordkontrollen hoppar över egenskaper som börjar på `--`. |
+| (FA5) | Står kvar. | Handlar om klasserna i `landning.html`. |
+| (FA6) | Tas bort. | Förbjöd ordet; ordet är inte längre förbjudet. |
+| (FA7) | Står kvar. | Sidorna har ingen egen färg. |
+| (FA8) | Står kvar. | Handlar om kontrasttalen i kommentarerna. |
+
+`hueSaturation` och `isGreen` i `tests/helpers/tema.js` tappar sina anropare och
+tas bort i samma paket; `grep -rn "hueSaturation\|isGreen" tests` ska ge noll
+rader efteråt.
+
+**Det nya kravet i (FA4).** För varje deklaration i en regelkropp i en stilmall
+utom `tema.css`, vars egenskap börjar med `--`: ta bort varje förekomst av
+`var(--[a-z0-9-]+)` ur värdet i gemener; därefter får varje följd av bokstäver i
+det som är kvar (`/[a-z]+/g`) bara vara ett av orden `max`, `min`, `clamp`, `calc`,
+`px`, `rem`, `em`, `vw`, `vh`. `--vag-hojd: max(1.5rem, 5vw);` och
+`--category-color: var(--kategori-blue);` klarar kravet; `--x: red;` och
+`--x: seagreen;` gör det inte. Meddelandet:
+`` `${name}: ${egenskap} har ordet ${ord}, som varken är en var(), ett mått eller en tillåten funktion` ``.
+
+Mutationer som ska ge `EXIT=1` med kryssraden för (FA4): raden `--x: red;` i en ny
+regel `.x { --x: red; }` sist i `src/web/style.css`; samma med `seagreen`; samma
+med `RED` (kontrollen läser värdet i gemener); en ny fil `src/web/x.css` med
+`.x { --x: red; }` (urvalet är rekursivt). Mutationer som ska ge `EXIT=0`, alltså
+visa att det gröna inte längre fälls: `--kategori-green` med sitt värde i båda
+`:root`. Mutation som ska ge `EXIT=1` med kryssraden för (FA2): `--x: green;` i
+det ljusa `:root` i `tema.css` (värdets form).
+
+**Åldrade meningar om grönt.** `grep -niE "grön|gröna|grönt|gron" ARKITEKTUR.md`
+kördes med Grep-verktyget 2026-11-23 före den här ändringen. Varje träff som
+beskriver hur appen är eller ska vara efter del 13:
+
+| Träff | Åtgärd |
+|-------|--------|
+| rubriken "Regeln för grönt (bindande) [del 9]" och dess regel | Hänvisning hit under rubriken, i samma ändring som det här avsnittet. |
+| rubriken "Kravlista [del 9]", med (FA2), (FA4) och (FA6) | Hänvisning hit under rubriken, i samma ändring. |
+| rubriken "Det spärren inte fångar [del 9]", punkterna om grönt | Hänvisning hit under rubriken, i samma ändring. |
+| `| Grönt | Förbjudet |` i "Underlag: läget före del 13" | Står kvar: tabellen beskriver läget före del 13. |
+| raderna för (FA2) och (FA6) i tabellerna "Befintliga spärrar" i del 11 och del 12 | Står kvar: de säger vilka spärrar som berördes i de delarna. |
+| "grön svit", "gröna tester", "tre gröna körningar" och liknande | Står kvar: de handlar om testresultat. |
+| övriga träffar (del 3, 6, 7, 8 och del 9 utom ovan) | Står kvar som historik; de beskriver toner och tokener som togs bort i del 9. |
+
+#### Ikonerna (bindande)
+
+`CATEGORY_ICONS` i `src/core/category.js` är exakt de ikonnycklar som står i
+tabellen över standardkategorierna, i tabellens ordning. En egen kategori väljer
+bland samma nycklar. Varje nyckel matchar `^[a-z][a-z0-9-]{0,31}$` (beslut 5).
+
+`src/web/ikoner.js` (paket 6) har exakt dessa exporter:
+
+```js
+export const ICON_DRAWINGS; // Object.freeze({ <ikonnyckel>: Object.freeze([[<elementnamn>, { <attribut>: <värde> }], ...]) })
+export function iconElement(key) // -> SVGSVGElement
+```
+
+`ICON_DRAWINGS` har en nyckel per post i `CATEGORY_ICONS` och inga andra.
+Elementnamnen är `path`, `circle`, `rect`, `line` och `polyline`, och
+attributen är geometri (`d`, `cx`, `cy`, `r`, `x`, `y`, `width`, `height`, `rx`,
+`x1`, `y1`, `x2`, `y2`, `points`); aldrig `fill`, `stroke` eller `style` (färgen
+kommer ur `style.css`). `iconElement(key)` bygger med
+`document.createElementNS('http://www.w3.org/2000/svg', …)`:
+
+```html
+<svg class="category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">…</svg>
+```
+
+och kastar `RangeError` med `` `iconElement kräver en känd ikonnyckel, fick "${String(key)}".` ``
+när `!Object.hasOwn(ICON_DRAWINGS, key)`. Ritningarna gör byggaren, på en yta av
+24 gånger 24 med linjer och utan fyllning. `style.css` får reglerna
+`.category-icon { width: 1.25rem; height: 1.25rem; color: var(--category-color); }`
+och `.category-icon * { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }`.
+`'/ikoner.js': { file: 'ikoner.js', type: JS_TYPE }` läggs till sist i
+`STATIC_ROUTES`.
+
+#### `src/core/category.js` — gränssnitt (bindande)
+
+Modulen importerar bara från `src/core/` (`isPlainObject` från `./entry.js`,
+`formatSek` från `./money.js`, `monthName` och `isValidIsoMonth` från
+`./dates.js`) och inga `node:`-moduler. **Den importerar aldrig från
+`./item.js`**, eftersom `item.js` importerar från `category.js` från paket 5 och
+ett varv mellan två moduler i kärnan ger `ReferenceError` så snart en av dem läser
+den andras bindning på toppnivå. Slagen läses i stället som värdena i
+`KIND_BY_CATEGORY_TYPE`; att de är lika med `ITEM_KINDS` prövas av (KM3), som
+importerar båda. Den äger kategoriernas namn, typ, ikon, färg, reservkategorierna,
+sammanslagningen med inställningarna och valideringen av en kategori.
+
+```js
+export const CATEGORY_TYPES;          // Object.freeze(['income', 'fixed', 'variable', 'savings'])
+export const CATEGORY_TYPE_LABELS;    // Object.freeze({ income: 'Inkomst', fixed: 'Fast kostnad', variable: 'Rörlig utgift', savings: 'Sparande' })
+export const KIND_BY_CATEGORY_TYPE;   // Object.freeze({ income: 'income', fixed: 'expense', variable: 'expense', savings: 'saving' })
+export const GOALS_CATEGORY_KEY;      // 'goals'
+export const CATEGORY_ICONS;          // frusen lista, ikonkolumnen i tabellen över standardkategorierna, i tabellens ordning
+export const CATEGORY_COLORS;         // Object.freeze(['blue', 'green', 'teal', 'amber', 'orange', 'raspberry', 'purple', 'indigo', 'brown', 'slate'])
+export const STANDARD_CATEGORIES;     // frusen lista med frusna { key, type, name, icon, color, reserve }, en per rad i tabellen, i tabellens ordning
+
+export function resolveCategories(settings, custom)              // -> Category[]
+export function findCategory(categories, key)                    // -> Category | null
+export function validateNewCategory(draft)                       // -> { ok: true, value: { name, type, icon, color } } | { ok: false, errors }
+export function validateCategoryChange(draft, category)          // -> { ok: true, value: { name?, icon?, color?, hidden? } } | { ok: false, errors }
+export function nextFreeColor(type, categories)                  // -> färgnyckel
+export function checkItemCategory(raw, kind, categories)         // -> { value } | { message }
+export function checkBudgetCategory(raw, categories)             // -> { value } | { message }
+export function migratedCategoryKey(oldKey, kind, table)         // -> nyckel
+
+// Paket 7:
+export function checkMoveTarget(raw, category, categories)       // -> { value } | { message }
+export function budgetRemovedText(categoryName, targetName, amountOre) // -> string
+
+// Paket 8:
+export function removalConfirmationText({ name, targetName, posts, movedMonths, removedMonths }) // -> string
+export const CATEGORY_ICON_LABELS;    // frusen, { <ikonnyckel>: '<svensk text>' }, se "Texter mot användaren"
+export const CATEGORY_COLOR_LABELS;   // frusen, { <färgnyckel>: '<svensk text>' }
+```
+
+**Första anropare i `src/`**, som kontrollen `grep -rn "<export>" src/` ska visa
+när paket 8 lämnas: `findCategory` och `resolveCategories` i
+`src/server/categories.js` (paket 5); `CATEGORY_TYPES` i `src/web/app.js`
+(paket 8, gruppernas ordning); `CATEGORY_TYPE_LABELS`,
+`KIND_BY_CATEGORY_TYPE` och `GOALS_CATEGORY_KEY` i `src/web/app.js` (paket 5);
+`GOALS_CATEGORY_KEY` också i `src/server/months.js` (paket 5); `CATEGORY_ICONS`
+och `CATEGORY_COLORS` i `src/web/app.js` (paket 8); `STANDARD_CATEGORIES` i
+`src/server/categories.js` (paket 7, valet mellan inställning och egen kategori);
+`validateNewCategory` i `src/server/api.js` (paket 5); `validateCategoryChange`,
+`checkMoveTarget` och `budgetRemovedText` i `src/server/api.js` eller
+`src/server/categories.js` (paket 7); `nextFreeColor`, `removalConfirmationText`,
+`CATEGORY_ICON_LABELS` och `CATEGORY_COLOR_LABELS` i `src/web/app.js` (paket 8); `checkItemCategory` och
+`checkBudgetCategory` i `src/core/item.js` (paket 5); `migratedCategoryKey` i
+`src/server/migration-categories.js` (paket 5). Mellan paket 4 och paketet som
+anropar en export har den ingen anropare; det är den enda tillåtna luckan, och
+den står här.
+
+**`Category`, en kategori efter sammanslagningen**, har exakt fälten
+`color, hidden, icon, key, name, reserve, standard, type` (sorterade):
+
+| Fält | Typ | Regel |
+|------|-----|-------|
+| `key` | sträng | Standardnyckeln, eller den egna kategorins `id`. Ändras aldrig. |
+| `type` | sträng | En av `CATEGORY_TYPES`. |
+| `name` | sträng | Visningsnamnet: inställningens namn om det är satt, annars standardnamnet; för en egen kategori dess namn. Trimmat, 1–40 tecken. |
+| `icon` | sträng | En av `CATEGORY_ICONS`. |
+| `color` | sträng | En av `CATEGORY_COLORS`. |
+| `standard` | boolean | `true` för en rad i `STANDARD_CATEGORIES`. |
+| `reserve` | boolean | `true` bara för de fyra reservnycklarna; då är också `standard` `true`. |
+| `hidden` | boolean | Alltid `false` när `reserve` är `true`. |
+
+Typvakten `isCategory(value)` är modulintern (ingen export) och kräver allt i
+tabellen: ett vanligt objekt (`isPlainObject`), `Object.keys(value).sort()` lika
+med fältlistan ovan, och varje fältregel. Den prövas genom spärrarna i
+`findCategory`, `checkItemCategory`, `checkBudgetCategory`, `nextFreeColor`,
+`validateCategoryChange` och `checkMoveTarget`.
+
+**Inställningar och egna kategorier som parametrar.** En inställning (en rad ur
+`category_settings`) har exakt fälten `color, hidden, icon, key, name`: `key` en
+standardnyckel, `hidden` boolean, `name`, `icon` och `color` antingen `null`
+(standardvärdet) eller ett giltigt värde. En egen kategori (en rad ur
+`categories`) har exakt fälten `color, hidden, icon, id, name, type`.
+
+**Ordningen i `resolveCategories`.** Typ för typ i `CATEGORY_TYPES` ordning. Inom
+en typ först standardkategorierna som inte är reserv, i tabellens ordning; sedan
+de egna, sorterade på namn med `new Intl.Collator('sv').compare` och vid lika namn
+på `id` med `<`; sist typens reservkategori. Dolda kategorier ingår, med
+`hidden: true`.
+
+**`nextFreeColor(type, categories)`.** Räkna för varje färgnyckel hur många
+kategorier i `categories` med samma `type` som har den färgen, dolda inräknade.
+Svaret är den första nyckeln i `CATEGORY_COLORS` ordning med det minsta antalet.
+Med standardlistan och inga egna kategorier ger regeln `blue` för `income`,
+`green` för `fixed`, `blue` för `variable` och `green` för `savings`, eftersom
+det är den första färgen i ordningen som typens standardkategorier inte har;
+(KM17) prövar de fyra svaren.
+
+**`migratedCategoryKey(oldKey, kind, table)`** är mappningstabellen som funktion.
+`table` är `'templates'`, `'month_items'` eller `'budgets'`; `kind` är ett av
+värdena i `KIND_BY_CATEGORY_TYPE` (`income`, `expense`, `saving`) för de två
+första och `null` för `'budgets'`.
+
+1. `table === 'budgets'`: är `oldKey` en standardnyckel med typen `fixed` eller
+   `variable` blir svaret `oldKey`; annars `'other_variable'`.
+2. Annars: är `oldKey` en standardnyckel vars typ ger `kind` enligt
+   `KIND_BY_CATEGORY_TYPE`, och inte `GOALS_CATEGORY_KEY`, blir svaret `oldKey`.
+3. Annars efter `kind` och `table`: `expense` i `templates` ger `'other_fixed'`,
+   `expense` i `month_items` ger `'other_variable'`, `income` ger
+   `'other_income'` och `saving` ger `'other_savings'`.
+
+Regel 1 och 2 gör funktionen idempotent: varje svar ger sig självt tillbaka.
+Regel 2 är det grundspecen kallar "en giltig ny nyckel för radens slag", och
+`goals` är ingen sådan för en post (en post med kategorin `goals` avvisas). Varje
+cell i "Mappningstabellen för de gamla kategorierna" följer av regel 1–3.
+
+**`checkItemCategory(raw, kind, categories)`**, första träff vinner:
+
+| # | Villkor | Meddelande |
+|---|---------|------------|
+| 1 | `typeof raw !== 'string'` eller `findCategory(categories, raw) === null` | `Välj en giltig kategori.` |
+| 2 | `raw === GOALS_CATEGORY_KEY` | `Sparande till ett sparmål läggs in som en insättning på sparmålet.` |
+| 3 | `kind` är ett av värdena i `KIND_BY_CATEGORY_TYPE` och `KIND_BY_CATEGORY_TYPE[kategorins typ] !== kind` | `Kategorin passar inte för den här sortens post.` |
+
+Annars `{ value: raw }`. En dold kategori godtas: döljningen styr vad formulären
+erbjuder, inte vad servern sparar, så att en befintlig post i en dold kategori går
+att ändra utan att byta kategori. Är `kind` ogiltigt prövas inte rad 3, eftersom
+fältet `kind` redan har sitt eget fel.
+
+**`checkBudgetCategory(raw, categories)`**, första träff vinner:
+
+| # | Villkor | Meddelande |
+|---|---------|------------|
+| 1 | `typeof raw !== 'string'` eller `findCategory(categories, raw) === null` | `Välj en giltig kategori.` |
+| 2 | kategorins typ är varken `fixed` eller `variable` | `Budgettak kan bara sättas på en utgiftskategori.` |
+
+**`validateNewCategory(draft)`.** Ett `draft` som inte är ett vanligt objekt läses
+som `{}`, som i `src/core/item.js`. Fälten prövas i ordningen `name`, `type`,
+`icon`, `color`, och alla fel samlas:
+
+| Fält | Villkor | Meddelande |
+|------|---------|------------|
+| `name` | inte en sträng, eller tom efter `trim()` | `Kategorin måste ha ett namn.` |
+| `name` | `trimmed.length > 80`, eller `[...trimmed].length > 40` | `Kategorins namn får vara högst 40 tecken.` |
+| `type` | inte ett av `CATEGORY_TYPES` | `Välj en typ: inkomst, fast kostnad, rörlig utgift eller sparande.` |
+| `icon` | inte ett av `CATEGORY_ICONS` | `Välj en ikon i listan.` |
+| `color` | inte ett av `CATEGORY_COLORS` | `Välj en färg i listan.` |
+
+Talen `40` och `80` kommer ur en modullokal konstant
+`CATEGORY_NAME_MAX_LENGTH = 40` (`2 * CATEGORY_NAME_MAX_LENGTH` för den snabba
+gränsen, lärdomen 2026-08-23), och meddelandet byggs ur samma konstant. Värdet
+har namnet trimmat.
+
+**`validateCategoryChange(draft, category)`.** `draft` får bara ha nycklarna
+`name`, `icon`, `color` och `hidden`, och minst en av dem. Första träff vinner för
+formen, därefter samlas fältfelen i ordningen `name`, `icon`, `color`, `hidden`:
+
+| # | Villkor | Fält | Meddelande |
+|---|---------|------|------------|
+| 1 | `draft` är inte ett vanligt objekt, har en annan nyckel än de fyra, eller ingen av dem | `change` | `Ange vad som ska ändras: namn, ikon, färg eller om kategorin är dold.` |
+| 2 | `name` finns och klarar inte namnreglerna ovan | `name` | samma texter som i `validateNewCategory` |
+| 3 | `icon` finns och är inte ett av `CATEGORY_ICONS` | `icon` | `Välj en ikon i listan.` |
+| 4 | `color` finns och är inte ett av `CATEGORY_COLORS` | `color` | `Välj en färg i listan.` |
+| 5 | `hidden` finns och är inte `true` eller `false` | `hidden` | `Ange dold som sant eller falskt.` |
+| 6 | `hidden === true` och `category.reserve === true` | `hidden` | `Den här kategorin används när ingen annan passar och kan inte döljas.` |
+
+Värdet har bara de nycklar som fanns i `draft`, med namnet trimmat. Det har
+aldrig `key` eller `type`: en ändring kan inte byta nyckel eller typ.
+
+**`checkMoveTarget(raw, category, categories)`** (paket 7), första träff vinner:
+
+| # | Villkor | Meddelande |
+|---|---------|------------|
+| 1 | `raw` är `undefined`, `null` eller `''` | `Välj vart posterna ska flyttas.` |
+| 2 | `typeof raw !== 'string'` eller `findCategory(categories, raw) === null` | `Välj en kategori att flytta till.` |
+| 3 | `raw === category.key` | `Välj en annan kategori än den som tas bort.` |
+| 4 | målets typ är inte `category.type` | `Posterna kan bara flyttas till en kategori av samma typ.` |
+| 5 | `raw === GOALS_CATEGORY_KEY` | `Poster kan inte flyttas till Sparmål.` |
+| 6 | målet har `hidden: true` | `Posterna kan inte flyttas till en dold kategori.` |
+
+Annars `{ value: raw }`. Rad 5 behövs eftersom `goals` har typen `savings` och
+en egen sparkategori annars kunde flytta sina poster dit, och en post i `goals` är
+förbjuden. Rad 6 följer begreppsmodellen ("erbjuds inte ... som mål när en egen
+kategori tas bort").
+
+**`budgetRemovedText(categoryName, targetName, amountOre)`** (paket 7) ger
+grundspecens text under "Budgettaken när en egen kategori tas bort" med
+platshållarna ifyllda och beloppet som `formatSek(amountOre)`. För `'Gym'`,
+`'Övrigt'` och `150000` blir svaret
+`Budgettaket för Gym togs bort. Övrigt behåller sitt tak på 1\u00a0500,00\u00a0kr.`,
+där `\u00a0` är escapen för U+00A0 (två gånger).
+
+**`removalConfirmationText({ name, targetName, posts, movedMonths, removedMonths })`**
+(paket 8) är facit för frågan vid borttagning när kategorin har poster eller tak
+(raden i "Texter mot användaren"). **Preciserar "Budgettaken när en egen
+kategori tas bort", stycket "Bekräftelsen":** texten räknar upp i vilka månader
+taket flyttas och i vilka det tas bort, för det mål som är valt; i stället för
+antal tak står månaderna, eftersom ett tak gäller en månad. Det är inom
+användarens beslut 26: taket flyttas där målet saknar tak och tas bort där målet
+har ett, och användaren ser det före borttagningen. `name` och `targetName` är
+visningsnamn, `posts` ett heltal minst `0`, och de två listorna månader på formen
+`ÅÅÅÅ-MM` i stigande ordning utan gemensamma element. Med `Gym`, `Övrigt`, `3`,
+`['2026-10']` och `['2026-11', '2026-12']` blir svaret
+`Vill du ta bort kategorin Gym? 3 poster flyttas till Övrigt. Budgettaket flyttas till Övrigt för oktober 2026. Budgettaket för Gym tas bort för november 2026 och december 2026, eftersom Övrigt redan har ett tak de månaderna.`
+
+##### Ingångsspärrar i `src/core/category.js` — bindande, första träff vinner
+
+Alla kastar `RangeError`. `<i>` är index i listan, `<v>` är `String(värdet)`.
+Spärrarna för listan i rad C1–C2 gäller varje funktion som tar `categories`, med
+funktionens eget namn i texten.
+
+| # | Funktion | Villkor | Meddelande |
+|---|----------|---------|------------|
+| R1 | `resolveCategories` | `!Array.isArray(settings)` | `resolveCategories kräver inställningarna som en lista.` |
+| R2 | `resolveCategories` | `!isPlainObject(settings[i])` | `` `resolveCategories kräver att inställning ${i} är ett objekt.` `` |
+| R3 | `resolveCategories` | `Object.keys(settings[i]).sort()` är inte `['color', 'hidden', 'icon', 'key', 'name']` | `` `resolveCategories kräver att inställning ${i} har exakt fälten color, hidden, icon, key och name.` `` |
+| R4 | `resolveCategories` | `key` är ingen standardnyckel | `` `resolveCategories kräver att inställning ${i} gäller en standardkategori, fick "${String(key)}".` `` |
+| R5 | `resolveCategories` | samma `key` i en tidigare inställning | `` `resolveCategories kräver högst en inställning per kategori, fick "${key}" två gånger.` `` |
+| R6 | `resolveCategories` | `typeof hidden !== 'boolean'` | `` `resolveCategories kräver att inställning ${i} har hidden som sant eller falskt.` `` |
+| R7 | `resolveCategories` | `hidden === true` och nyckeln är en reservnyckel | `` `resolveCategories kräver att reservkategorin ${key} inte är dold.` `` |
+| R8 | `resolveCategories` | `name !== null` och `name` är inte ett giltigt, redan trimmat namn | `` `resolveCategories kräver att inställning ${i} har ett giltigt namn eller null.` `` |
+| R9 | `resolveCategories` | `icon !== null` och inte ett av `CATEGORY_ICONS` | `` `resolveCategories kräver att inställning ${i} har en känd ikon eller null.` `` |
+| R10 | `resolveCategories` | `color !== null` och inte ett av `CATEGORY_COLORS` | `` `resolveCategories kräver att inställning ${i} har en känd färg eller null.` `` |
+| R11 | `resolveCategories` | `!Array.isArray(custom)` | `resolveCategories kräver de egna kategorierna som en lista.` |
+| R12 | `resolveCategories` | `!isPlainObject(custom[i])` | `` `resolveCategories kräver att egen kategori ${i} är ett objekt.` `` |
+| R13 | `resolveCategories` | `Object.keys(custom[i]).sort()` är inte `['color', 'hidden', 'icon', 'id', 'name', 'type']` | `` `resolveCategories kräver att egen kategori ${i} har exakt fälten color, hidden, icon, id, name och type.` `` |
+| R14 | `resolveCategories` | `id` är ingen icke-tom sträng, eller är en standardnyckel | `` `resolveCategories kräver att egen kategori ${i} har ett id som inte är en standardnyckel.` `` |
+| R15 | `resolveCategories` | samma `id` i en tidigare egen kategori | `` `resolveCategories kräver unika id, fick "${id}" två gånger.` `` |
+| R16 | `resolveCategories` | `type` inte ett av `CATEGORY_TYPES` | `` `resolveCategories kräver att egen kategori ${i} har en känd typ.` `` |
+| R17 | `resolveCategories` | `name` är inte ett giltigt, redan trimmat namn | `` `resolveCategories kräver att egen kategori ${i} har ett giltigt namn.` `` |
+| R18 | `resolveCategories` | `icon` inte ett av `CATEGORY_ICONS` | `` `resolveCategories kräver att egen kategori ${i} har en känd ikon.` `` |
+| R19 | `resolveCategories` | `color` inte ett av `CATEGORY_COLORS` | `` `resolveCategories kräver att egen kategori ${i} har en känd färg.` `` |
+| R20 | `resolveCategories` | `typeof hidden !== 'boolean'` | `` `resolveCategories kräver att egen kategori ${i} har hidden som sant eller falskt.` `` |
+| C1 | varje funktion som tar `categories` | `!Array.isArray(categories)` | `` `${funktion} kräver kategorierna som en lista.` `` |
+| C2 | samma | `!isCategory(categories[i])` | `` `${funktion} kräver att post ${i} är en kategori.` `` |
+| N1 | `nextFreeColor` | `type` inte ett av `CATEGORY_TYPES` | `` `nextFreeColor kräver en känd typ, fick "${String(type)}".` `` |
+| V1 | `validateCategoryChange`, `checkMoveTarget` | `!isCategory(category)` | `` `${funktion} kräver kategorin som en kategori.` `` |
+| M1 | `migratedCategoryKey` | `table` inte ett av de tre | `` `migratedCategoryKey kräver tabellen templates, month_items eller budgets, fick "${String(table)}".` `` |
+| M2 | `migratedCategoryKey` | `table === 'budgets'` och `kind !== null`, eller annars `kind` inte ett av värdena i `KIND_BY_CATEGORY_TYPE` | `` `migratedCategoryKey kräver ett slag som passar tabellen, fick "${String(kind)}".` `` |
+| M3 | `migratedCategoryKey` | `typeof oldKey !== 'string'` | `` `migratedCategoryKey kräver nyckeln som en sträng, fick "${String(oldKey)}".` `` |
+| B1 | `budgetRemovedText` | `categoryName` eller `targetName` är inte en icke-tom sträng | `budgetRemovedText kräver två namn.` |
+| T1 | `removalConfirmationText` | argumentet är inte ett vanligt objekt | `removalConfirmationText kräver ett objekt.` |
+| T2 | `removalConfirmationText` | `name` eller `targetName` är inte en icke-tom sträng | `removalConfirmationText kräver två namn.` |
+| T3 | `removalConfirmationText` | `!Number.isSafeInteger(posts) \|\| posts < 0` | `` `removalConfirmationText kräver antalet poster som ett heltal, fick "${String(posts)}".` `` |
+| T4 | `removalConfirmationText` | `movedMonths` eller `removedMonths` är ingen lista, eller ett element är inte en giltig månad (`isValidIsoMonth`) | `removalConfirmationText kräver månaderna som listor med ÅÅÅÅ-MM.` |
+| T5 | `removalConfirmationText` | en lista är inte i strikt stigande ordning, eller en månad står i båda | `removalConfirmationText kräver månaderna i stigande ordning och i en lista var.` |
+| T6 | `removalConfirmationText` | `posts === 0` och båda listorna är tomma | `removalConfirmationText kräver poster eller tak att räkna upp.` |
+
+R1–R10 prövas för hela `settings` innan R11–R20 prövas för `custom`; inom en lista
+prövas element för element, och för varje element raderna i tur och ordning.
+`budgetRemovedText` får sin beloppsspärr av `formatSek`, som redan kastar
+`RangeError` för allt som inte är ett heltal. I `nextFreeColor` prövas N1 före
+C1–C2; i `validateCategoryChange` och `checkMoveTarget` prövas C1–C2 (där
+`categories` finns) före V1; i `checkItemCategory` och `checkBudgetCategory`
+prövas bara C1–C2. Raderna T1–T6 prövas i tur och ordning.
+
+#### Ändringar i befintliga moduler i `src/core/` (paket 5)
+
+- **`src/core/item.js`.** `checkSharedFields(source, categories)` anropar
+  `checkItemCategory(source.category, source.kind, categories)` i stället för
+  `checkCategory`. Signaturerna blir `validateMonthItemDraft(draft, categories)`,
+  `validateTemplateDraft(draft, month, categories)` och
+  `validateBudgetDraft(draft, categories)` (som anropar `checkBudgetCategory`).
+  Fältens ordning och övriga meddelanden är oförändrade. Importen av
+  `checkCategory` tas bort.
+- **`src/core/report.js`.** `reportRows(monthsData, categories)`: slingan
+  `for (const category of CATEGORIES)` går över `categories` (nycklarna i
+  listans ordning). Spärr: C1–C2 ovan med funktionsnamnet `reportRows`, prövade
+  efter de befintliga spärrarna. En nyckel i datan som inte finns i listan ger
+  ingen rad, som för en okänd nyckel före del 13.
+- **`src/core/report-csv.js`.** `reportCsvRows(report, categories)`: kolumnen
+  `Kategori` får `findCategory(categories, row.category).name`. Spärr: C1–C2 med
+  namnet `reportCsvRows`, och en ny rad efter de befintliga:
+  `findCategory(categories, row.category) === null` ger
+  `` `reportCsvRows kräver att rad ${i} har en kategori i listan, fick "${String(row.category)}".` ``
+  (en rad ur `reportRows` med samma lista har alltid en). Facitraden
+  `| Kategori | CATEGORY_LABELS[category] | text |` under "CSV-filens innehåll
+  (bindande)" i del 5 ersätts av den här regeln.
+- **`src/core/entry.js`** ändras inte. `CATEGORIES`, `CATEGORY_LABELS` och
+  `checkCategory` har efter paket 6 inga anropare i `src/` utanför `entry.js` och
+  behålls, därför att den gamla filmodellen (`validateEntryDraft`, `isEntry`)
+  läser dem; de är inte kategoriernas ägare i del 13.
+
+**`src/core/notice.js`** (paket 5) äger notisernas texter:
+
+```js
+export const NOTICE_KINDS; // Object.freeze(['other_budget_moved'])
+export function noticeText(kind, month) // -> string
+```
+
+`noticeText('other_budget_moved', month)` ger texten under "Engångsnotisen om
+Övrigt" ordagrant och läser inte `month`. Spärrar, `RangeError`, första träff
+vinner: `kind` inte ett av `NOTICE_KINDS` ger
+`` `noticeText känner inte notisen "${String(kind)}".` ``; `!isValidIsoMonth(month)` ger
+`` `noticeText kräver en månad på formen ÅÅÅÅ-MM, fick "${String(month)}".` ``.
+Räkningssteget lägger till `'bills_counted'` och dess text (spec 9).
+
+**`src/core/overlap.js`** (paket 6) äger regeln under "Varningen om samma pengar":
+
+```js
+export function savingOverlaps({ month, startMonth, items, deposits, goals, dismissals })
+// -> Array<{ postKey: string, itemId: string, goalId: string, goalName: string }>
+```
+
+- `items` är postlistan ur `readMonth` för `month` utan insättningsraderna, alltså
+  varje post med `goalId === null`. Sparpostens nyckel är
+  `` `series:${item.seriesId}` `` när `item.recurring === true`, annars
+  `` `item:${item.id}` ``.
+- `deposits` är kontots insättningar med `made_on` i `month`, som
+  `{ goalId, amountOre }`, oavsett `startMonth`.
+- `goals` är kontots sparmål som `{ id, name, createdAt }`; `dismissals` är
+  raderna i `saving_overlap_dismissals` som `{ postKey, goalId }`.
+- Ett par är en post och en insättning där (1) `item.kind === 'saving'`, (2)
+  `compareMonths(month, startMonth) >= 0`, (3) `deposit.amountOre === item.amountOre`
+  och (4) ingen rad i `dismissals` har sparpostens nyckel och insättningens
+  `goalId`. Villkoren är grundspecens villkor 1–4; att förekomsten inte är hoppad
+  och att mallens belopp är det ändrade följer av att `items` kommer ur
+  `readMonth`.
+- Svaret har högst ett element per sparpost: det par vars sparmål kommer först i
+  ordningen `createdAt`, sedan `id`. Elementen står i `items` ordning.
+
+Spärrar, `RangeError`, första träff vinner: argumentet är inte ett vanligt objekt;
+`month` eller `startMonth` inte `ÅÅÅÅ-MM`; `items`, `deposits`, `goals` eller
+`dismissals` inte en lista; ett element i någon av dem inte ett vanligt objekt;
+en insättning vars `goalId` saknas i `goals`. Texterna har formen
+`` `savingOverlaps kräver <vad>.` `` med `<vad>` i tur och ordning: `ett objekt`,
+`month på formen ÅÅÅÅ-MM`, `startMonth på formen ÅÅÅÅ-MM`, `items som en lista`,
+`deposits som en lista`, `goals som en lista`, `dismissals som en lista`,
+`` `att element ${i} i ${listans namn} är ett objekt` `` och
+`` `att insättningens sparmål finns i goals, fick "${String(goalId)}"` ``.
+
+#### Databasen: kategoristeget (paket 5)
+
+**Ny modul `src/server/sql-checks.js`** med `export const DATE_CHECK` och
+`export const MONTH_CHECK`, ordagrant de två konstanterna som står i
+`src/server/db.js`; `db.js` importerar dem därifrån och definierar dem inte
+själv. Skäl: stegfilen behöver samma `CHECK`, och en import från `db.js` till
+stegfilen och tillbaka vore ett importvarv.
+
+**Ny modul `src/server/migration-categories.js`** med
+`export const CATEGORIES_STEP = Object.freeze({ version: 3, up })`. `db.js`
+importerar den och skriver `export const MIGRATION_STEPS = Object.freeze([CATEGORIES_STEP]);`.
+Därmed blir `SCHEMA_VERSION` `3`, och prov (d) i `tests/db-migrations.test.js`
+skrivs om till `SCHEMA_VERSION` är `3`, `MIGRATION_STEPS` är fryst och har exakt
+`CATEGORIES_STEP`, och listan klarar spärrarna.
+
+`up(query, context)` kör satserna i den här ordningen, en per anrop av `query`:
+
+1. **Tabellerna**, var och en med `CREATE TABLE IF NOT EXISTS`, så att en andra
+   körning av `up` inte kastar:
+
+```sql
+CREATE TABLE IF NOT EXISTS categories (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type        TEXT NOT NULL CHECK (type IN ('income', 'fixed', 'variable', 'savings')),
+  name        TEXT NOT NULL,
+  icon        TEXT NOT NULL,
+  color       TEXT NOT NULL,
+  hidden      SMALLINT NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+  created_at  TEXT COLLATE "C" NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS category_settings (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category_key  TEXT COLLATE "C" NOT NULL,
+  hidden        SMALLINT NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+  name          TEXT,
+  icon          TEXT,
+  color         TEXT,
+  created_at    TEXT COLLATE "C" NOT NULL,
+  UNIQUE (user_id, category_key)
+);
+```
+
+   samt `migration_log` enligt "Loggen över vad migreringen flyttade",
+   `account_notices` enligt "Engångsnotisen om räkningarna" med
+   `CONSTRAINT account_notices_kind_check CHECK (kind IN ('other_budget_moved'))`,
+   `goal_counting_start` enligt "Sparmålen och kategorin Sparmål" och
+   `saving_overlap_dismissals` enligt "Varningen om samma pengar". `${MONTH_CHECK}`
+   ur `sql-checks.js` fylls i där grundspecen skriver det.
+2. **Kolumnen** `ALTER TABLE month_items ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'receipt'))`.
+3. **Notisen om Övrigt:** `INSERT INTO account_notices (id, user_id, kind, month, shown_at, created_at) SELECT … FROM (SELECT DISTINCT user_id FROM budgets WHERE category = 'other') … ON CONFLICT (user_id, kind) DO NOTHING`, med `month` lika med månaden i `context.today`, `shown_at` `NULL` och `created_at` `context.now`. Satsen står före omskrivningen, eftersom den läser den gamla nyckeln.
+4. **Omskrivningen.** För `templates` och `month_items` läses
+   `SELECT user_id, kind, category, COUNT(*) AS n … GROUP BY user_id, kind, category`,
+   och för `budgets` `SELECT user_id, category, COUNT(*) AS n … GROUP BY user_id, category`.
+   För varje grupp räknas `to = migratedCategoryKey(category, kind, tabell)`
+   (`kind` är `null` för `budgets`). Är `to !== category` körs
+   `UPDATE <tabell> SET category = ? WHERE user_id = ? AND kind = ? AND category = ?`
+   (utan `kind` för `budgets`) och en rad skrivs i `migration_log` med
+   `version 3`, tabellen, slaget, `from_value` lika med `category`, `to_value`
+   lika med `to`, `row_count` lika med `n` och `created_at` lika med
+   `context.now`. Grupper där `to === category` ger varken `UPDATE` eller loggrad.
+5. **Startmånaden:** `INSERT INTO goal_counting_start (user_id, from_month, created_at) SELECT id, ?, ? FROM users ON CONFLICT (user_id) DO NOTHING` med parametrarna `[monthOfIsoDate(context.today), context.now]`. Satsen i punkt 3 får sin månad på samma sätt, `monthOfIsoDate(context.today)`.
+6. **Serverloggen:** `context.log` med grundspecens första form, där `<rader>` är
+   summan av `n` över grupperna i punkt 4 som skrevs om och `<konton>` antalet
+   olika `user_id` bland dem. Raden skrivs också när talen är `0`.
+
+En andra körning av `up` (se (KD2)) ger inga nya rader i någon tabell och raden
+`Migreringssteg 3: 0 rader fick ny kategori i 0 konton.`.
+
+#### Servern (paket 5 och 7)
+
+**`src/server/categories.js`:**
+
+```js
+export async function readCategories(userId, { db = getDatabase() } = {})              // -> Category[]  (paket 5)
+export async function addCategory(userId, value, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) // -> Category (paket 5)
+export async function readCategoryUsage(userId, { db = getDatabase() } = {})           // -> { [key]: { posts, budgetMonths } } (paket 7)
+export async function changeCategory(userId, key, change, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) // -> { status: 'changed', category } | { status: 'notFound' } | { status: 'invalid', errors } (paket 7)
+export async function removeCategory(userId, key, target, today, { db = getDatabase() } = {}) // -> { status: 'removed', budgetNotice } | { status: 'notFound' } | { status: 'standard' } | { status: 'invalid', errors } (paket 7)
+```
+
+- `readCategories` läser kontots rader i `category_settings` (som inställningar,
+  `hidden` som boolean) och i `categories` (som egna kategorier) och ger
+  `resolveCategories(inställningar, egna)`.
+- `addCategory` skriver en rad i `categories` med `hidden = 0` och ger den
+  sammanslagna kategorin ur en ny `readCategories`.
+- `readCategoryUsage` ger ett element per kategori i `readCategories`: `posts` är
+  antalet rader i `month_items` plus antalet olika `series_id` i `templates` med
+  nyckeln, `budgetMonths` är månaderna för kategorins rader i `budgets`, i
+  stigande ordning. Med månaderna för den borttagna kategorin och för målet kan
+  gränssnittet räkna ut, för varje mål användaren väljer, i vilka månader taket
+  flyttas och i vilka det tas bort, utan ett anrop till.
+- `changeCategory` gör allt i en transaktion: listan läses, `findCategory` ger
+  `notFound`, `validateCategoryChange` ger `invalid`. För en standardkategori
+  skrivs raden i `category_settings` med `INSERT … ON CONFLICT (user_id,
+  category_key) DO UPDATE`; ett namn, en ikon eller en färg som är lika med
+  standardvärdet sparas som `NULL`, så att en framtida ändring av standardvärdet
+  når den som inte har ändrat det. För en egen kategori uppdateras raden i
+  `categories`. Svaret är kategorin ur en ny `readCategories`.
+- `removeCategory` gör allt i en transaktion, i den här ordningen:
+  1. raderna i `categories` för den borttagna och, om målet är en egen kategori,
+     målet läses med `FOR UPDATE` i `id`-ordning;
+  2. listan läses; saknas nyckeln: `notFound`; är den en standardkategori:
+     `standard`;
+  3. användningen läses; har kategorin poster eller minst en månad i
+     `budgetMonths` prövas målet med
+     `checkMoveTarget` (fel ger `invalid` med fältet `target`); annars läses inte
+     målet alls;
+  4. `UPDATE month_items SET category = ? WHERE user_id = ? AND category = ?` och
+     samma för `templates` (alla versioner);
+  5. taken månad för månad enligt "Budgettaken när en egen kategori tas bort":
+     först läses målets tak i innevarande månad (`monthOfIsoDate(today)`) om båda
+     har tak den månaden; sedan `DELETE` av den borttagnas tak i varje månad där
+     målet har tak, och därefter `UPDATE budgets SET category = ?` för resten;
+  6. `DELETE FROM categories WHERE user_id = ? AND id = ?`; butiksminnena
+     (`merchant_categories`) finns inte i delsteg 1, och steget som pekar om dem
+     till målet läggs till här av spec 17 och byggs i paket 19;
+  7. `budgetNotice` är `budgetRemovedText(namn, målets namn, målets tak)` när
+     konflikten fanns i innevarande månad, annars `null`.
+
+  **Preciserar beslut 3:** målet krävs när kategorin har poster **eller**
+  budgettak. Beslut 3 säger att inget mål behövs utan poster, men ett tak utan
+  poster skulle då tas bort utan att följa med, och användarens beslut 26 säger
+  att taket följer med.
+
+**`src/server/notices.js`** (paket 5):
+
+```js
+export async function readNotices(userId, { db = getDatabase() } = {})         // -> Array<{ kind, text }>
+export async function markNoticeShown(userId, kind, { db = getDatabase(), now = nowIso() } = {}) // -> boolean
+```
+
+`readNotices` läser raderna med `shown_at IS NULL`, sorterade på `created_at`,
+sedan `id`, och ger `{ kind, text: noticeText(kind, month) }`. `markNoticeShown`
+sätter `shown_at = COALESCE(shown_at, ?)` och ger `true` när raden finns.
+
+**`src/server/months.js` (paket 5).**
+
+- `readMonth` läser kategorilistan med `readCategories(userId, { db })`, och
+  `budgetLines(budgetRows, items, categories)` går över listan i stället för
+  `CATEGORIES`. Importen av `CATEGORIES` tas bort.
+- Varje post i `items` får fältet `goalId`, `null` för mallar och engångsposter.
+- `readMonth` läser `SELECT from_month FROM goal_counting_start WHERE user_id = ?`.
+  Saknas raden kastas `new Error(MONTH_MESSAGES.countingStartMissing)` med
+  `MONTH_MESSAGES = Object.freeze({ countingStartMissing: 'Sparmålen kunde inte räknas in i månaden. Kontakta den som driftar appen.' })`.
+  `api.js` svarar `500` med texten, som för varje annat fel ur `readMonth`.
+- Är `compareMonths(month, S) >= 0` läses
+  `SELECT d.id, d.goal_id, d.amount_ore, d.made_on, g.name AS goal_name FROM goal_deposits d JOIN goals g ON g.id = d.goal_id WHERE d.user_id = ? AND substr(d.made_on, 1, 7) = ?`,
+  och varje rad blir en post `{ id: d.id, kind: 'saving', name: goal_name,
+  amountOre: amount_ore, category: GOALS_CATEGORY_KEY, occurredOn: made_on,
+  note: null, dueDate: null, recurring: false, seriesId: null, overridden: false,
+  interval: null, toMonth: null, goalId: goal_id }`. Posterna sorteras med de
+  övriga (`compareItems`), och `monthTotals` räknar dem.
+- **Paket 6:** svaret från `readMonth` får fältet `overlaps`, ur
+  `savingOverlaps` med kontots insättningar i månaden (oavsett `S`), sparmål och
+  avfärdanden, och `GET /api/manad/<månad>` skickar det vidare.
+
+**`src/server/reports.js` (paket 5).** `readReport` läser kategorilistan och
+anropar `reportRows(monthsData, categories)`. `api.js` läser listan med
+`readCategories` före `reportCsvRows(result, categories)` på CSV-vägen.
+
+**`src/server/auth.js` (paket 5).** `register` får alternativet
+`today = todayIso()` (förvalet räknas bara när alternativet saknas, som
+`today` i `openDatabase`; klockan läses alltså bara i `todayIso()`), och
+`api.js` skickar `today: todayIso()` uttryckligen. `register` skriver i samma
+transaktion som raden i `users` raden `INSERT INTO goal_counting_start (user_id,
+from_month, created_at) VALUES (?, ?, ?)` med `monthOfIsoDate(today)` och `now`.
+Spärr, före allt annat i `register`: är `today` satt och `!isValidIsoDate(today)`
+kastas `RangeError` med
+`` `register kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".` ``.
+Anropen i `tests/auth.test.js` utan `today` fungerar därför oförändrade och
+skriver startmånaden ur dagens datum, vilket inget av dem läser.
+
+**Exporten (paket 5).** Uppräkningen i `src/server/api.js` får `source` sist i
+raden för `month_items`, och raderna
+`['categories', 'id, type, name, icon, color, hidden, created_at']`,
+`['category_settings', 'category_key, hidden, name, icon, color, created_at']`,
+`['migration_log', 'version, table_name, kind, from_value, to_value, row_count, created_at']`,
+`['account_notices', 'kind, month, shown_at, created_at']`,
+`['goal_counting_start', 'from_month, created_at']` och
+`['saving_overlap_dismissals', 'post_key, goal_id, created_at']`.
+
+#### HTTP-API (bindande)
+
+Alla vägar kräver session: utan den `401` som i dag. Varje annan metod på en väg i
+tabellen ger `405` med `Metoden stöds inte.`. `<nyckel>` läses med
+`segmentAfter(pathname, '/api/kategorier/')`.
+
+| Väg | Kropp | Svar | Paket |
+|-----|-------|------|-------|
+| `GET /api/kategorier` | — | `200 { "categories": Category[] }`, från paket 7 `200 { "categories": Category[], "usage": { "<nyckel>": { "posts": n, "budgetMonths": ["ÅÅÅÅ-MM"] } } }` med en nyckel per kategori och månaderna i stigande ordning · `401` · `500 { error }` vid databasfel | 5, 7 |
+| `POST /api/kategorier` | `{ name, type, icon, color }` | `201 { "category": Category }` · `400 { error, fieldErrors }` från `validateNewCategory` · `400 { error: "Kunde inte tolka anropet." }` · `401` · `500` | 5 |
+| `PUT /api/kategorier/<nyckel>` | `{ name?, icon?, color?, hidden? }` | `200 { "category": Category }` · `400 { error, fieldErrors }` från `validateCategoryChange` · `400` vid trasig JSON · `404 { error: "Kategorin finns inte." }` för en nyckel som inte finns i kontots lista · `401` · `500` | 7 |
+| `DELETE /api/kategorier/<nyckel>` | `{ target? }`, alltid ett JSON-objekt | `200 { "budgetNotice": string \| null }` · `400 { error: "Standardkategorier kan inte tas bort, bara döljas." }` · `400 { error, fieldErrors: [{ field: "target", message }] }` från `checkMoveTarget` · `400` vid trasig eller tom kropp · `404 { error: "Kategorin finns inte." }` · `401` · `500` | 7 |
+| `GET /api/notiser` | — | som under "Engångsnotisen om räkningarna" | 5 |
+| `POST /api/notiser/<kind>/visad` | ingen | som under "Engångsnotisen om räkningarna"; `404 { error: "Notisen finns inte." }` | 5 |
+| `POST /api/sparvarning` | `{ postKey, goalId }` | `204` också när raden redan fanns · `400 { error: "Kunde inte tolka anropet." }` när kroppen inte är ett objekt med två strängar där `postKey` matchar `^(series\|item):[^\s]+$` · `404 { error: "Sparposten eller sparmålet finns inte." }` när sparmålet inte är kontots, eller sparposten inte är en mall (`series_id`) eller rad i `month_items` med slaget `saving` för kontot · `401` · `500` | 6 |
+
+Befintliga vägar: `POST /api/manad/<månad>`, `POST /api/mallar/<månad>`,
+`PUT /api/poster/<id>`, `PUT /api/mallar/<serie>/<månad>` och
+`PUT /api/budget/<månad>` läser kategorilistan med `readCategories` och skickar
+den till valideringen; deras nya `400`-texter är de i `checkItemCategory` och
+`checkBudgetCategory`. `GET /api/manad/<månad>` kan ge `500` med
+`countingStartMissing`. En nyckel som är en annan användares egna kategori finns
+inte i listan och ger `400` med `Välj en giltig kategori.`, så svaret röjer inte
+att den finns.
+
+#### Gränssnittet, paket 5: kategorierna som text
+
+- `app.js` får `let categories = [];` och `async function loadCategories()`, som
+  hämtar `GET /api/kategorier` och sparar listan. `loadMe` anropar
+  `await loadCategories()` före `await loadMonth()`. Svarar vägen inte `200`, eller
+  avvisas `fetch`, sätts `MONTH_ERROR.textContent` som för `loadMonth`
+  (`GENERAL_ERROR` respektive serverns text), listan förblir tom, och appen
+  fortsätter att ladda månaden.
+- `function categoryName(key)` ger namnet ur `findCategory(categories, key)`,
+  eller `Okänd kategori` när kategorin inte finns i listan. Varje
+  `CATEGORY_LABELS[…]` i `app.js` (posternas rad, diagrammets etikett,
+  budgetraden och rapportens rad) ersätts av `categoryName(…)`. Importen av
+  `CATEGORY_LABELS` tas bort.
+- `fillOptions('#item-category', CATEGORY_LABELS)` och
+  `fillOptions('#budget-category', CATEGORY_LABELS)` tas bort. `openForm` fyller
+  `#item-category` för formulärets slag: för `income` och `saving` ett
+  `<option value="<nyckel>">` per synlig kategori med den typ som ger slaget, i
+  listans ordning, utan `goals`; för `expense` två `<optgroup>` med
+  `label` lika med `CATEGORY_TYPE_LABELS.fixed` respektive
+  `CATEGORY_TYPE_LABELS.variable`, var och en med sina synliga kategorier. När en
+  befintlig post ändras och dess kategori är dold läggs dess `<option>` till sist
+  i sin grupp, så att den förblir vald. `#budget-category` fylls efter
+  `loadCategories` med samma två `<optgroup>`, bara med synliga kategorier: ett
+  nytt tak sätts aldrig på en dold kategori, och ett befintligt tak på en dold
+  kategori står kvar i budgetlistan (beslut 3).
+- En post med `goalId !== null` (en insättning) visas i sparandets lista med namn,
+  kategori och belopp och cellen `<span class="item-goal">Insättning på sparmålet</span>`,
+  utan knapparna `Ändra` och `Ta bort`.
+
+#### Gränssnittet, paket 6: märket, notisen och varningen
+
+**Märket.** En funktion `categoryBadge(key)` i `app.js` bygger, för en kategori i
+listan:
+
+```html
+<span class="category category-color-<färgnyckel>"><svg class="category-icon" …>…</svg><span class="category-name"><namn></span></span>
+```
+
+med ikonen ur `iconElement`, och för en nyckel som inte finns i listan
+`<span class="category category-unknown"><span class="category-name">Okänd kategori</span></span>`.
+Märket ersätter texten ur `categoryName` i posternas rad (cellen
+`item-category`), budgetraden (`budget-category`) och rapportens rad
+(`report-category`). I diagrammen (`renderChart`) står ikonen till vänster om
+etiketten, och stapeln (`chart-bar`) får också klassen
+`category-color-<färgnyckel>`; `.chart-bar` läser `fill: var(--category-color)`.
+I formuläret visar elementet
+`<span class="category-preview" id="item-category-preview"></span>` direkt efter
+`#item-category` märket för den valda kategorin och skrivs om vid varje `change`.
+Ett `<option>` kan inte bära en ikon, och CSV-filen är text; de två visar bara
+namnet. Ingen plats visar bara färg: färgen sitter bara på ikonen och stapeln,
+och namnet står alltid bredvid.
+
+**Notiskortet.** Efter `.month-picker` i `#month-view`:
+
+```html
+<div class="card notice" id="notice-card" role="status" hidden>
+  <ul class="notice-list" id="notice-list"></ul>
+  <button type="button" class="secondary" id="notice-close">Stäng</button>
+</div>
+```
+
+`loadMe` anropar `loadNotices()` efter `loadMonth()`. Tillstånden:
+
+| Läge | `#notice-card` | `#notice-list` | Anrop efteråt |
+|------|----------------|----------------|---------------|
+| hämtningen pågår | dold | tom | — |
+| `200` med minst en notis | synlig | ett `<li class="notice-text">` per notis med `text` | ett `POST /api/notiser/<kind>/visad` per notis, i ordning; ett misslyckat anrop ändrar ingenting i vyn |
+| `200` utan notiser | dold | tom | inga |
+| `fetch` avvisas eller status ≠ `200` | dold | tom | inga; ingen feltext, eftersom notisen visas igen vid nästa start |
+| `Stäng` | dold | tom | inga |
+
+**Varningen om samma pengar.** För varje element i `overlaps` får sparpostens rad
+(raden med `item.id === itemId`) ett sista barn:
+
+```html
+<div class="overlap" role="status">
+  <p class="overlap-text">Gäller det här samma pengar som insättningen på sparmålet <sparmål>? Då räknas de två gånger.</p>
+  <button type="button" class="secondary overlap-different">Det är olika pengar</button>
+  <button type="button" class="danger overlap-remove">Ta bort sparposten</button>
+</div>
+```
+
+`Det är olika pengar` skickar `POST /api/sparvarning` med `{ postKey, goalId }`,
+spärras under anropet och hämtar om månaden vid `204`; annat svar visar texten i
+`#month-error`. `Ta bort sparposten` anropar samma funktion som radens `Ta bort`.
+
+#### Gränssnittet, paket 8: Inställningar och Kategorier
+
+**Var vyn ligger.** Sidomenyn i `#month-view` får
+`<button type="button" class="secondary" id="show-settings">Inställningar</button>`
+efter `#show-account`. Den öppnar en ny vy efter `#account-view`:
+
+```html
+<section id="settings-view" hidden>
+  <div class="card overview-head">
+    <h2>Inställningar</h2>
+    <button type="button" id="back-from-settings">Tillbaka till månaden</button>
+  </div>
+  <section class="card" id="category-settings">
+    <h3>Kategorier</h3>
+    <p class="lead" id="category-settings-status" role="status"></p>
+    <p class="form-error" id="category-settings-error" role="alert"></p>
+    <div class="card" id="category-dialog" hidden>
+      <p id="category-dialog-text"></p>
+      <div class="field" id="category-dialog-target-field" hidden>
+        <label for="category-dialog-target">Flytta till</label>
+        <select id="category-dialog-target"></select>
+      </div>
+      <p class="field-error" id="error-target" role="alert"></p>
+      <button type="button" class="danger" id="category-dialog-confirm"></button>
+      <button type="button" class="secondary" id="category-dialog-cancel">Avbryt</button>
+    </div>
+    <div id="category-groups"></div>
+  </section>
+</section>
+```
+
+Skäl: användaren skrev "Inställningar → Kategorier" (beslut 19), och appen hade
+ingen plats som hette Inställningar; en egen vy med samma form som `#account-view`
+ger den platsen utan att blanda in kontouppgifterna.
+
+**Grupperna.** `#category-groups` får en
+`<section class="category-group" data-type="<typ>">` per typ i
+`CATEGORY_TYPES` ordning, med `<h4>` lika med `CATEGORY_TYPE_LABELS[typ]`, en
+`<ul class="category-list">` med en `<li class="category-row">` per kategori i
+listans ordning, och sist `<button type="button" class="add category-add">+ Ny kategori</button>`.
+En rad har märket, för en dold kategori `<span class="category-hidden">Dold</span>`,
+och knapparna `Ändra` (klass `edit`), `Dölj` eller `Visa` (klass
+`category-toggle`, saknas för en reservkategori) och `Ta bort` (klass `remove`,
+bara för en egen kategori).
+
+**Formuläret för att skapa och ändra.** `Ändra` och `+ Ny kategori` öppnar en
+`<form class="category-form" novalidate>` i stället för raden respektive före
+knappen, med fälten `Namn` (`<input name="name">`), `Ikon`
+(`<select name="icon">`, ett `<option>` per `CATEGORY_ICONS` med texten ur
+`CATEGORY_ICON_LABELS`), `Färg` (`<select name="color">`, ur `CATEGORY_COLORS`
+och `CATEGORY_COLOR_LABELS`), felraderna `<p class="field-error" data-field="<fält>">`
+och knapparna `Spara` och `Avbryt`. Ett nytt formulär är förifyllt med typens
+reservikon och `nextFreeColor(typ, categories)`. `Spara` skickar `POST
+/api/kategorier` med `type` från gruppen, eller `PUT /api/kategorier/<nyckel>`
+med de tre fälten.
+
+**Dölj, visa och ta bort.**
+- `Visa` skickar `PUT` med `{ hidden: false }` direkt.
+- `Dölj` för en kategori med `usage[nyckel].posts > 0` visar dialogen med
+  varningstexten och `Dölj` på `#category-dialog-confirm`; först `Dölj` i dialogen
+  skickar `PUT` med `{ hidden: true }`. Utan poster skickas `PUT` direkt.
+- `Ta bort` visar alltid dialogen, med `Ta bort` på `#category-dialog-confirm`.
+  Har kategorin poster eller minst en månad i `budgetMonths` visas
+  `#category-dialog-target-field` med ett `<option>` för typens reservkategori
+  först (förvald) och sedan varje annan synlig kategori av samma typ utom
+  kategorin själv och `goals`, och `DELETE` skickas med `{ target }`; annars
+  skickas `{}`. `#category-dialog-text` får texten ur
+  `removalConfirmationText`, med `movedMonths` lika med den borttagna
+  kategorins `budgetMonths` som målet saknar och `removedMonths` lika med dem
+  målet också har, och skrivs om vid varje `change` på
+  `#category-dialog-target`, så att bekräftelsen alltid räknar upp taken för det
+  mål som är valt när användaren trycker `Ta bort`.
+- `Avbryt` döljer dialogen och skickar inget anrop.
+
+**Svaren.** Efter `200` på `PUT`, `POST` eller `DELETE` hämtas listan om. Efter
+`DELETE` skrivs `budgetNotice` i `#category-settings-status` när det inte är
+`null`, annars `Kategorin <kategori> togs bort.`. `400` med `fieldErrors` skriver
+texterna i formulärets eller dialogens felrader; `400` utan `fieldErrors` och
+varje annan status skriver `generalText(body)` i `#category-settings-error`. `404`
+skriver texten och hämtar om listan (lärdomen 2026-09-22). Knappen som skickade
+anropet spärras tills svaret har kommit. Ett avvisat `fetch` skriver
+`GENERAL_ERROR`.
+
+**Tillstånden för vyn:**
+
+| Läge | `#category-groups` | `#category-settings-status` | `#category-settings-error` | `#category-dialog` |
+|------|--------------------|-----------------------------|----------------------------|--------------------|
+| vyn öppnas, hämtningen pågår | tom | `''` | `''` | dold |
+| `200` | fyra grupper | oförändrad | `''` | dold |
+| `fetch` avvisas | tom | `''` | `GENERAL_ERROR` | dold |
+| status ≠ `200` och ≠ `401` | tom | `''` | serverns `error` | dold |
+| `401` | som `sessionExpired` i övriga vyer | | | |
+| dialog öppen | oförändrad | oförändrad | `''` | synlig |
+| efter `Avbryt` | oförändrad | oförändrad | oförändrad | dold |
+
+Listan är aldrig tom, eftersom standardkategorierna alltid finns; läget "tomt"
+finns därför inte, och läget "utan inkomster" gäller inte vyn.
+
+#### Texter mot användaren (bindande ordagrant)
+
+Utöver felmeddelandena i tabellerna ovan och grundspecens texter (notisen om
+Övrigt, varningen om samma pengar, texten om budgettaket). `<kategori>` och
+`<mål>` är visningsnamn; `<antal poster>` är `1 post` när antalet är 1 och
+`<n> poster` annars; `<månader>` är månaderna i stigande ordning, var och en som
+`` `${monthName(m)} ${år}` `` (till exempel `oktober 2026`), förenade med `, `
+mellan alla utom de två sista och ` och ` mellan de två sista.
+
+| Plats | Text |
+|-------|------|
+| knapp i sidomenyn | `Inställningar` |
+| rubriker | `Inställningar`, `Kategorier` |
+| tillbaka | `Tillbaka till månaden` |
+| okänd kategori | `Okänd kategori` |
+| insättning i listan | `Insättning på sparmålet` |
+| markering för dold | `Dold` |
+| knappar | `Ändra`, `Dölj`, `Visa`, `Ta bort`, `+ Ny kategori`, `Spara`, `Avbryt`, `Stäng` |
+| fältetiketter | `Namn`, `Ikon`, `Färg`, `Flytta till` |
+| varning före döljning | `Kategorin <kategori> har poster. De finns kvar och räknas i summor, diagram och historik, men kategorin visas inte när du lägger till en ny post. Du kan visa den igen här.` |
+| fråga vid borttagning, utan poster och tak | `Vill du ta bort kategorin <kategori>? Den används inte av någon post eller något budgettak.` |
+| fråga vid borttagning, med poster eller tak (facit: `removalConfirmationText`) | `Vill du ta bort kategorin <kategori>?`, följt av, för varje led som gäller och i den här ordningen, ett mellanslag och ledet: när posterna är fler än 0 `<antal poster> flyttas till <mål>.`; när `movedMonths` inte är tom `Budgettaket flyttas till <mål> för <månader>.`; när `removedMonths` inte är tom `Budgettaket för <kategori> tas bort för <månader>, eftersom <mål> redan har ett tak de månaderna.` |
+| efter borttagning utan text om taket | `Kategorin <kategori> togs bort.` |
+| 404 på kategori | `Kategorin finns inte.` |
+| borttagning av standardkategori | `Standardkategorier kan inte tas bort, bara döljas.` |
+| 404 på notis | `Notisen finns inte.` |
+| 404 på sparvarning | `Sparposten eller sparmålet finns inte.` |
+| saknad startmånad | `Sparmålen kunde inte räknas in i månaden. Kontakta den som driftar appen.` |
+
+**Ikonernas och färgernas etiketter** (`CATEGORY_ICON_LABELS`,
+`CATEGORY_COLOR_LABELS`, paket 8):
+
+| Ikonnyckel | Etikett | Ikonnyckel | Etikett |
+|------------|---------|------------|---------|
+| `briefcase` | Portfölj | `basket` | Korg |
+| `stroller` | Barnvagn | `cup` | Kopp |
+| `handshake` | Handslag | `shirt` | Tröja |
+| `house-coin` | Hus med mynt | `pill` | Tablett |
+| `coins` | Mynt | `ticket` | Biljett |
+| `house` | Hus | `sofa` | Soffa |
+| `bolt` | Blixt | `teddy` | Nalle |
+| `phone` | Telefon | `tag` | Etikett |
+| `wifi` | Wifi | `umbrella` | Paraply |
+| `car` | Bil | `target` | Måltavla |
+| `shield` | Sköld | `chart-up` | Stigande diagram |
+| `play` | Spela | `piggy-bank` | Spargris |
+| `bank` | Bank | `receipt` | Kvitto |
+
+| Färgnyckel | Etikett |
+|------------|---------|
+| `blue` | Blå |
+| `green` | Grön |
+| `teal` | Blågrön |
+| `amber` | Bärnsten |
+| `orange` | Orange |
+| `raspberry` | Hallon |
+| `purple` | Lila |
+| `indigo` | Indigo |
+| `brown` | Brun |
+| `slate` | Skiffer |
+
+Ingen av texterna innehåller ett osynligt tecken. Texten om budgettaket har två
+U+00A0 ur `formatSek`, och i kod och test skrivs de som escapen `\u00a0`.
+
+#### Kravlista
+
+Testnamnen börjar med punktens nummer. Varje mutation körs en i taget i en kopia
+av trädet (aldrig i `src/`), mot hela sviten med `timeout 900 npm test`, och ska ge
+`EXIT=1` med punktens egen kryssrad i utfallet. För en fil som paketet skapar finns
+inget ankare att citera här; mutationen beskrivs därför efter sin roll, och
+byggaren redovisar för varje mutation raden den ändrade och att
+`grep -c -F "<raden>" <filen>` ger `1`. Listan är ett minimum: varje `if`, varje
+led i ett `||` eller `&&` och varje `catch` i de ändrade raderna prövas
+(lärdomarna 2026-09-04 och 2026-09-12).
+
+##### Paket 4: `tests/category.test.js`
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KM1) | `STANDARD_CATEGORIES` är `deepEqual` med tabellen över standardkategorierna, rad för rad (`key, type, name, icon, color, reserve`), och listan och varje element är frusna | ett namn ändrat (`Hälsa & apotek` till `Hälsa`); `electricity` får typen `variable`; en ikon i en rad bytt |
+| (KM2) | exakt en reservkategori per typ, och den är `other_income`, `other_fixed`, `other_variable` respektive `other_savings`, med färgen `slate` | `buffer` markerad som reserv |
+| (KM3) | `CATEGORY_TYPES`, `CATEGORY_TYPE_LABELS` och `KIND_BY_CATEGORY_TYPE` ordagrant, nycklarna i de två tabellerna sorterade lika med typerna sorterade, och de olika värdena i `KIND_BY_CATEGORY_TYPE` sorterade lika med `ITEM_KINDS` sorterade (testet importerar båda) | `savings` ger `expense` |
+| (KM4) | `CATEGORY_ICONS` är ikonkolumnen i tabellens ordning, utan dubbletter, varje nyckel matchar `^[a-z][a-z0-9-]{0,31}$` | en ikon upprepad i två standardkategorier |
+| (KM5) | `CATEGORY_COLORS` ordagrant; inom en typ har ingen färg två standardkategorier | `clothing` får färgen `orange` |
+| (KM6) | `resolveCategories([], [])` ger 26 kategorier, i ordningen typ för typ med reserven sist i varje typ, alla med `standard: true` och `hidden: false` | reserven placeras först i sin typ |
+| (KM7) | egna kategorier `Zebra` och `Ångbåt` av typen `variable` står efter `Barn` och före `Övrigt`, i ordningen `Zebra`, `Ångbåt`; testet kräver dessutom `new Intl.Collator('en').compare('Ångbåt', 'Zebra') < 0`, så att ordningen skiljer sig från engelsk (lärdomen 2026-09-12); två egna med samma namn ordnas på `id` | `new Intl.Collator('sv')` byts mot `new Intl.Collator('en')`; jämförelsen på `id` tas bort |
+| (KM8) | en inställning med `name: 'Elräkning'` för `electricity` ger `name: 'Elräkning'` och `key: 'electricity'`; `name: null` ger `El`; samma för `icon` och `color` | nyckeln tas ur inställningens namn; `null` läses som tom sträng |
+| (KM9) | `hidden: true` för `electricity` i en inställning och för en egen kategori ger `hidden: true`; `hidden: true` för `other_fixed` kastar R7 ordagrant | R7 borttagen |
+| (KM10) | en rad per spärr R1–R20, C1–C2 (för varje funktion i paket 4 som tar `categories`), N1 (också med en ogiltig typ och en ogiltig lista, så att ordningen N1 före C1 prövas), V1 för `validateCategoryChange` och M1–M3, var och en med en indata där bara den raden slår till, med hela meddelandet ordagrant och `RangeError`; R4 och R14 prövas också med `1n` och `Symbol('x')` | varje spärr borttagen, en i taget |
+| (KM11) | typvakten via `findCategory`: en kategori med ett extra fält, en utan `reserve`, en med `reserve: true` och `hidden: true`, en med `reserve: true` och `standard: false`, en med ett namn med blanksteg först, en med en okänd ikon, och `[]`, `[1]` och `new Date()` som element ger C2 | kontrollen av fältlistan borttagen; kontrollen av reserv och dold borttagen |
+| (KM12) | `findCategory` ger kategorin för en nyckel, `null` för en okänd och `null` för `42` | `null` byts mot `undefined` |
+| (KM13) | `validateNewCategory`: varje rad i tabellen, med namnet som sträng och som tal (`42` ger namntexten); 40 tecken godtas, 41 avvisas; 40 emoji godtas och 41 avvisas; 1 000 000 tecken avvisas med namntexten; namnet trimmas; fel i alla fyra fält samlas i ordningen `name`, `type`, `icon`, `color` | `[...trimmed].length` byts mot `trimmed.length` (fälls av emojifallet); fälten samlas i en annan ordning |
+| (KM14) | `validateCategoryChange`: varje rad 1–6 för sig; `{}` och `{ key: 'x' }` ger rad 1; `{ hidden: false }` för en reserv godtas; värdet saknar `key` och `type` också när `draft` har `name` | rad 6 borttagen; rad 1:s kontroll av okända nycklar borttagen |
+| (KM15) | `checkItemCategory`: rad 1 med en okänd nyckel och med `3`; rad 2 med `goals` och slaget `saving`; rad 3 med `income` och `electricity`; ett ogiltigt slag ger `{ value }`; en dold kategori godtas | rad 2 borttagen; rad 3 borttagen; rad 3 jämför typen med slaget utan `KIND_BY_CATEGORY_TYPE` |
+| (KM16) | `checkBudgetCategory`: okänd nyckel; `salary`, `buffer` och `goals` ger rad 2; `housing` och `groceries` godtas | `savings` godtas |
+| (KM17) | `nextFreeColor` för varje typ med standardlistan ger svaren i "nextFreeColor" ovan; med en egen kategori i `green` av typen `fixed` blir svaret för `fixed` den första färgen med minst användning; en dold kategori räknas | dolda kategorier räknas inte; alla typer räknas |
+| (KM18) | `migratedCategoryKey` för varje cell i "Mappningstabellen för de gamla kategorierna", med `gym` som okänd nyckel; `goals` med `saving` ger `other_savings`; varje svar ger sig självt tillbaka (`migratedCategoryKey(svar, kind, table) === svar`) | `expense` i `templates` ger `other_variable`; tak på `other` ger `other_fixed`; regel 2 borttagen (fälls av idempotensen) |
+| (KM19) | `src/core/category.js` importerar bara med `./`, nämner inte `node:` och har ingen import från `./item.js` | en import från `./item.js` tillagd (textkontroll, som för övriga moduler i `src/core/`) |
+
+Det testerna inte kan pröva: att den snabba gränsen `trimmed.length > 80` sparar
+tid. Mutationen som tar bort den ger samma svar, och inget test asserterar på
+körtid; raden står kvar för att 1 000 000 tecken inte ska bygga en lista
+(lärdomen 2026-08-23).
+
+##### Paket 5
+
+**`tests/category-migration.test.js`** (mot en tillfällig PGlite-katalog, som
+`tests/db-migrations.test.js`, med `today` och `now` inskickade och loggen fångad):
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KD1) | en databas i version 2 med ett konto per kombination av gammal nyckel (de sex och `gym`), slag och tabell (`templates`, `month_items`) och ett tak per gammal nyckel; efter steget har varje rad nyckeln `migratedCategoryKey` ger, och antalet rader per tabell och `amount_ore` per rad är oförändrade | `month_items` skrivs om med `templates` som tabell; `budgets` skrivs inte om |
+| (KD2) | steget körs två gånger genom `openDatabase(target, { steps: [CATEGORIES_STEP, Object.freeze({ version: 4, up: CATEGORIES_STEP.up })], … })`: tabellernas innehåll är byte för byte lika efter första och andra körningen, och den andra körningen ger inga nya rader i `migration_log`, `account_notices` eller `goal_counting_start` | `IF NOT EXISTS` borttaget i en `CREATE TABLE` (fälls av den andra körningen); loggraden skrivs också när `to === category` |
+| (KD3) | `migration_log` har exakt de förväntade raderna (tabell, slag, från, till, antal) för varje konto | `row_count` räknas som 1 per grupp |
+| (KD4) | serverloggen är med `deepEqual` exakt raden `Migreringssteg 3: <rader> rader fick ny kategori i <konton> konton.` med testdatans tal, och efter den andra körningen dessutom raden med `0`; beloppsmutationerna under "Loggen över vad migreringen flyttade" | varje stavning av ett belopp sist i raden; `<rader>` byts mot ett belopp |
+| (KD5) | notisen om Övrigt enligt grundspecens "Bindande test" under "Engångsnotisen om Övrigt" | grundspecens mutationer |
+| (KD6) | "Bindande test: historiken är orörd" och "Bindande test: ingen dubbelräkning" under "Sparmålen och kategorin Sparmål", och att `totals` per konto och månad är lika före och efter steget för ett konto utan insättningar | grundspecens mutationer; insättningarna läggs in för månader före `S` |
+| (KD7) | `month_items.source` är `manual` för varje befintlig rad efter steget | standardvärdet `receipt` |
+
+**`tests/category-api.test.js`** (paket 5-delen):
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KA1) | `GET /api/kategorier` ger 26 kategorier för ett nytt konto, `401` utan session | — |
+| (KA2) | `POST /api/kategorier` ger `201` med kategorin; varje fältfel ger `400` med `fieldErrors` ordagrant; trasig JSON ger `400` | `validateNewCategory` anropas inte |
+| (KA3) | konto B:s egna kategori är inte med i konto A:s `GET`, och en post för A med B:s nyckel ger `400` med `Välj en giltig kategori.` | listan läses utan `user_id` |
+| (KA4) | 20 omgångar av två samtidiga `POST` ger två kategorier var | — |
+| (KA5) | en post med `kind: 'income'` och `category: 'electricity'` ger `400` med `Kategorin passar inte för den här sortens post.`; `goals` ger goals-texten; ett tak på `salary` ger tak-texten; en post i en dold egen kategori (dold direkt i databasen) godtas | `checkItemCategory` byts mot en kontroll av bara nyckeln |
+| (KA6) | registrering skriver raden i `goal_counting_start` med månaden i det inskickade `today`; `register` med `today: '2026-02-30'` och med `today: undefined` kastar spärrens text ordagrant och skriver ingen rad i `users`; ett konto utan rad ger `500` med `countingStartMissing` på `GET /api/manad/<månad>` | raden skrivs inte vid registrering; spärren borttagen |
+| (KA7) | exporten har varje ny tabell och kolumnen `source` | en rad i uppräkningen borttagen |
+
+**`tests/notices-api.test.js`**: `GET /api/notiser` och `POST /api/notiser/<kind>/visad`
+med varje statuskod i API-tabellen; en visad notis kommer inte tillbaka; ett
+andra `POST` ger `204`; konto B kan inte markera konto A:s notis (`404`). Mutation:
+`shown_at IS NULL` borttaget ur läsningen.
+
+**`tests/notice.test.js`**: `noticeText` ordagrant och dess två spärrar.
+
+**Konton som testerna skapar med SQL.** `readMonth` kastar när kontot saknar
+rad i `goal_counting_start`, så varje sådant konto får en rad. Sökningen
+`grep -rn "INSERT INTO users" tests` (Grep-verktyget, 2026-11-24) gav
+`tests/helpers/sql.js` (i `insertUser`), `tests/months.test.js`,
+`tests/report-api.test.js`, `tests/goals.test.js` och `tests/bills.test.js`, och
+`insertUser` anropas av `tests/bill-api.test.js`, `tests/goal-api.test.js`,
+`tests/month-api.test.js`, `tests/report-api.test.js`, `tests/db.test.js` och
+`tests/db-migrations.test.js`. Regeln:
+
+- `tests/helpers/sql.js` får `export const TEST_COUNTING_START = '2099-12';` och
+  `export async function insertAccount(db, id, email, createdAt, countingStart = TEST_COUNTING_START)`,
+  som anropar `insertUser` och därefter skriver raden i `goal_counting_start`
+  med `countingStart` och `createdAt`. `insertUser` ändras inte.
+- Varje anrop av `insertUser` i `bill-api`, `goal-api`, `month-api` och
+  `report-api` byts mot `insertAccount`, och varje handskrivet
+  `INSERT INTO users` i `months`, `report-api`, `goals` och `bills` byts mot
+  `insertAccount`. `tests/db.test.js` och `tests/db-migrations.test.js` behåller
+  `insertUser`: de prövar schemat och migreringen, inte månaden, och
+  `db-migrations` skapar sina konton i en databas i version 2, där tabellen inte
+  finns.
+- **Startmånaden `2099-12`** ligger efter varje månad testerna läser, så att
+  ingen insättning räknas i deras månader och varje befintlig assertion om
+  `totals`, översikten och rapporten gäller oförändrad. Ett test som prövar att
+  insättningar räknas anger sin startmånad uttryckligen.
+
+**Befintliga tester som ändras i paket 5**, därför att nycklarna och svaren
+ändras: varje test som skapar poster eller tak med de gamla nycklarna byter till
+en nyckel som är giltig för postens slag (`other` med slaget `income` blir
+`other_income`, och så vidare enligt mappningstabellen); varje test som jämför
+`items` ur `readMonth` med `deepEqual` får `goalId: null`; testerna för
+`reportRows` och `reportCsvRows` får `categories` som argument och de nya namnen
+(`Streaming & prenumerationer` i stället för `Prenumeration`, och så vidare);
+prov (d) i `tests/db-migrations.test.js` enligt "Databasen: kategoristeget"; prov
+(a) räknar de nya tabellerna. Ingen assertion tas bort; varje ändring redovisas
+med filnamn och testnamn.
+
+**`tests/app.test.js`** (paket 5): (KA8) en post med en ny nyckel visar namnet ur
+listan; ett misslyckat `GET /api/kategorier` ger `Okänd kategori` och texten i
+`#month-error`; formuläret för `+ Ny inkomst` erbjuder bara inkomstkategorier,
+`+ Ny utgift` två `<optgroup>` med etiketterna ordagrant, `+ Nytt sparande` inte
+`goals`; en post i en dold kategori som ändras har sin kategori vald; en
+insättning visas med `Insättning på sparmålet` och utan knappar; en dold
+kategori finns inte i `#budget-category`. Mutationer: `goals` erbjuds; den dolda
+kategorin läggs inte till; knapparna visas för en insättning; dolda kategorier
+fylls i `#budget-category`.
+
+##### Paket 6
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KG1) | `tema.css` har `--kategori-<färgnyckel>` i båda `:root` för varje nyckel i `CATEGORY_COLORS` och inga andra `--kategori-`-namn; värdena är tabellens | en token borttagen ur det mörka `:root`; ett värde ändrat |
+| (KG2) | (FA1) med raderna FK84–FK133 och de uppmätta talen | ett värde i `tema.css` ändrat så att talet ändras |
+| (KG3) | (FA2) och (FA4) enligt "Färgregeln efter del 13", och att (FA6) inte finns | mutationerna under "Färgregeln efter del 13" |
+| (KG4) | `style.css` har exakt en regel `.category-color-<nyckel>` per färgnyckel med `--category-color: var(--kategori-<nyckel>)`; inga andra regler med `category-color-` | en regel borttagen; en regel med fel token |
+| (KG5) | `tests/ikoner.test.js`: nycklarna i `ICON_DRAWINGS` sorterade är `CATEGORY_ICONS` sorterade; `iconElement` för varje nyckel ger hela den öppnande taggen ordagrant; en okänd nyckel ger `RangeError` ordagrant; inga attribut `fill`, `stroke` eller `style` i någon ritning; `/ikoner.js` levereras med `JS_TYPE` | en nyckel borttagen ur `ICON_DRAWINGS`; `Object.hasOwn` byts mot ett uppslag (fälls med `constructor`) |
+| (KG6) | märket på varje plats (posternas rad, budgetraden, rapportens rad, diagrammets rad, förhandsvisningen i formuläret) med hela öppnande taggar, ikonen och klassen `category-color-<färgnyckel>`; testdatan har två kategorier med olika ikon, färg och namn, och en omdöpt standardkategori, så att varje fält skiljer sig (lärdomen 2026-09-16); varje plats renderas två gånger med olika data (lärdomen 2026-09-12) | märket byggs med standardnamnet i stället för visningsnamnet; klassen tas ur ikonnyckeln |
+| (KG7) | notiskortet: varje rad i tillståndstabellen; texten om Övrigt ordagrant en gång och inte vid nästa start (svaret har då inga notiser); ett konto utan notis ser inget kort; `POST … /visad` skickas en gång per notis | anropet till `/visad` tas bort; kortet visas också när listan är tom |
+| (KG8) | `tests/overlap.test.js`: ett testfall per villkor 1–4 där bara det villkoret avgör, och grundspecens övriga fall; spärrarna ordagrant | grundspecens mutationer för villkor 1–4 |
+| (KG9) | varningen i gränssnittet enligt grundspecens "Bindande tester", och vägen `POST /api/sparvarning` med varje statuskod, med konto B:s sparmål och konto B:s sparpost (`404`) | ägarkontrollen av sparposten borttagen; `ON CONFLICT DO NOTHING` borttaget (fälls av två klick) |
+
+##### Paket 7 (`tests/category-api.test.js`, paket 7-delen)
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KI1) | `PUT` byter namn, ikon och färg på en standardkategori och på en egen; nyckeln är oförändrad i svaret, i `category_settings` och i varje post | nyckeln skrivs om med namnet |
+| (KI2) | `PUT` med standardvärdet sparar `NULL` | värdet sparas som det kom |
+| (KI3) | `PUT { hidden: true }` på en standardkategori och en egen kategori med poster: summan per månad och `readMonth` för tre månader är oförändrade; `{ hidden: false }` visar dem igen | — |
+| (KI4) | `PUT { hidden: true }` på en reservkategori och `DELETE` på en reservkategori och en annan standardkategori ger `400` med texterna ordagrant och rör ingen rad (räknat i varje tabell) | rad 6 i `validateCategoryChange` borttagen; kontrollen av `standard` i `removeCategory` borttagen |
+| (KI5) | `DELETE` av en egen kategori med poster utan `target` ger `400` med `Välj vart posterna ska flyttas.` och rör ingen rad; varje rad 2–6 i `checkMoveTarget` ger sin text, med konto B:s kategori som mål på rad 2 | varje rad borttagen, en i taget |
+| (KI6) | `DELETE` med mål: varje post och varje mallversion har målets nyckel, kategorin finns inte, antalet poster och `totals` per månad är lika före och efter | `templates` uppdateras inte; kategorin tas bort före posterna flyttas och transaktionen tas bort (fälls av ett tvingat fel mellan stegen) |
+| (KI7) | taken: målet saknar tak en månad, taket flyttas; målet har tak en annan månad, målets tak står kvar och den borttagnas tas bort; ett konto med tak men utan poster kräver mål (beslut 3 preciserat) | taket flyttas alltid; målets tak skrivs över |
+| (KI8) | texten om budgettaket: konflikt i innevarande månad och i en annan månad, med olika tak för målet, ger texten exakt en gång med innevarande månads tak, `Budgettaket för Gym togs bort. Övrigt behåller sitt tak på 1\u00a0500,00\u00a0kr.` (escapen står för U+00A0); konflikt bara i en annan månad ger `null`; innevarande månad tas ur `today`, och testet låter den skilja sig från de andra månaderna | grundspecens mutationer; beloppet skrivs med `String(amountOre / 100)` i stället för `formatSek` |
+| (KI9) | 20 omgångar av två samtidiga `DELETE` där A flyttar till B och B flyttar till A: efteråt har varje post och tak en nyckel som finns i kontots lista | `FOR UPDATE` borttaget (prövas mot PGlite; se nedan) |
+| (KI10) | `GET /api/kategorier` har `usage` för en kategori med två mallversioner i en serie, en engångspost och tak i `2026-12` och `2026-10` som `{ posts: 2, budgetMonths: ['2026-10', '2026-12'] }` | `templates` räknas per version; månaderna sorteras inte |
+| (KI11) | `PUT` och `DELETE` på konto B:s nyckel ger `404` med `Kategorin finns inte.` och rör ingen rad | listan läses utan `user_id` |
+
+**`tests/category.test.js`, paket 7-delen** (lärdomen 2026-11-23 om exporter
+utan egna testpunkter):
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KI12) | `checkMoveTarget`: rad 1 med `undefined`, `null` och `''`; rad 2–6 var för sig med en indata där bara den raden slår till; ett giltigt mål ger `{ value }`; spärrarna C1–C2 och V1 för `checkMoveTarget` med hela meddelandet, i ordningen C1–C2 före V1 | varje rad 1–6 borttagen, en i taget; rad 5 och 6 i omvänd ordning (fälls av ett dolt `goals`) |
+| (KI13) | `budgetRemovedText('Gym', 'Övrigt', 150000)` ordagrant, med escapen för U+00A0 i testet; B1 med `''`, `null` och `1n` för vart och ett av namnen; ett belopp som `1.5` ger `RangeError` ur `formatSek` | B1 borttagen; `formatSek` byts mot `String(amountOre / 100)` |
+
+Det testerna inte kan pröva:
+- Att `FOR UPDATE` i `removeCategory` hindrar två processer från att flytta
+  poster till en kategori som samtidigt tas bort. PGlite har en anslutning, så
+  mutationen i (KI9) kan överleva; den står i redovisningen med sitt utfall, som
+  för `FOR UPDATE` i "Migreringarna".
+- **En post som skapas medan dess kategori tas bort.** Vägarna som skapar och
+  ändrar poster och tak läser kategorilistan och skriver posten i två skilda
+  satser och låser inte raden i `categories`; att lägga dem i en transaktion går
+  inte, eftersom `changeTemplateFrom` öppnar en egen och transaktionerna i
+  `src/server/db.js` inte kan nästlas. Hinner en `DELETE` köras mellan läsningen
+  och skrivningen får posten en nyckel som inte finns. Följden är avgränsad:
+  `totals` räknar posten som vanligt (de läser `kind`), posten visas som
+  `Okänd kategori`, och budgetraden och rapportens rader tar inte med den.
+  Användaren kan ändra posten till en kategori som finns. Avgjort så, eftersom
+  fallet kräver två samtidiga anrop från samma konto mot samma egna kategori.
+
+##### Paket 8 (`tests/app.test.js`)
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KV1) | uppmärkningen för `#show-settings` och `#settings-view` med hela öppnande taggar, i `index.html` ordagrant | `role="alert"` borttaget på `#category-settings-error` |
+| (KV2) | ett testfall per rad i vyns tillståndstabell | `#category-settings-error` töms inte vid `200` |
+| (KV3) | grupperna: rubrikerna ur `CATEGORY_TYPE_LABELS`, en rad per kategori, `Dold` för en dold; en reservkategori saknar `Dölj` och `Ta bort`; en standardkategori saknar `Ta bort`; en egen har båda | `Dölj` visas för reservkategorin |
+| (KV4) | varningen före döljning ordagrant för en kategori med poster; `Avbryt` skickar inget anrop; `Dölj` i dialogen skickar `PUT` med `{ hidden: true }`; utan poster skickas `PUT` direkt; en egen kategori kan döljas och visas igen | varningen visas inte; `Avbryt` skickar anropet |
+| (KV5) | frågan vid borttagning utan poster och tak, och med poster och tak i tre månader, där reserven har tak i en av dem och den andra kategorin av samma typ i två: texten för det förvalda målet ordagrant, och efter `change` till det andra målet texten för det målet ordagrant (månaderna byter led); målens ordning (reserven först, inte `goals`, inte dolda, inte kategorin själv); `Avbryt` skickar inget; ingen `DELETE` skickas utan `Ta bort` i dialogen, och `target` i anropet är målet som var valt | `goals` erbjuds; reserven står inte först; texten skrivs inte om vid `change` |
+| (KV6) | efter en borttagning där målet hade tak står texten ur `budgetNotice` ordagrant i `#category-settings-status`; där målet saknade tak syns taket på målkategorin efter omhämtningen av månaden | texten skrivs inte |
+| (KV7) | `404` på `DELETE` hämtar om listan och visar texten | omhämtningen tas bort |
+| (KV8) | formuläret: skapa med förifylld ikon och `nextFreeColor`; ändra namn, ikon och färg; fältfel i rätt felrad; ikonernas och färgernas etiketter ordagrant | förvalet tas ur första färgen i stället för `nextFreeColor` |
+| (KV9) | visningsnamn, ikon och färg ur inställningarna syns på varje plats i (KG6) efter en ändring | — |
+| (KV10) | vyn renderas två gånger med olika listor, och den andra renderingen har inga rader kvar från den första | `replaceChildren` borttaget |
+| (KV11) | `tests/category.test.js`: `removalConfirmationText` med exemplet ovan ordagrant; varje led för sig (bara poster, `1 post` och `2 poster`; bara `movedMonths`; bara `removedMonths`); månadslistor med en, två och tre månader (`a`, `a och b`, `a, b och c`); spärrarna T1–T6 var för sig med hela meddelandet | `1 post` blir `1 poster`; ` och ` mellan alla månader; T5 borttagen; T6 borttagen |
+| (KV12) | `tests/category.test.js`: nycklarna i `CATEGORY_ICON_LABELS` sorterade är `CATEGORY_ICONS` sorterade och nycklarna i `CATEGORY_COLOR_LABELS` sorterade är `CATEGORY_COLORS` sorterade; varje etikett ordagrant enligt tabellerna i "Texter mot användaren"; båda tabellerna är frusna | en etikett borttagen; en etikett ändrad |
+
+Ingen agent kan öppna en webbläsare. Paketet är färdigt när användaren har sett
+vyn, eller när redovisningen uttryckligen säger att ingen har gjort det (Klar när
+för paket 8).
+
+#### Meningar i tidigare delar som delsteg 1 gör osanna
+
+Meningarna nedan beskriver koden korrekt fram till det paket som står i kolumnen.
+De skrivs om när det paketet har godkänts av granskaren, med en hänvisning hit på
+samma rad (lärdomen 2026-11-23 om upphävda meningar). Sökningen
+`grep -n "CATEGORIES\|CATEGORY_LABELS" ARKITEKTUR.md` kördes med Grep-verktyget
+2026-11-23 före den här ändringen.
+
+| Ankare i `ARKITEKTUR.md` | Gäller till och med | Åtgärd |
+|--------------------------|---------------------|--------|
+| Del 1, "Etiketter mot användaren": meningen som slutar med "Ingen svensk etikett får skrivas hårdkodad i `app.js`." | paket 5 | Etiketterna för kategorier kommer ur `resolveCategories`. |
+| Del 2, "Varför kolumnerna ser ut så": punkten som börjar "`category` har inget `CHECK`." | paket 5 | Kategoriernas ägare är `src/core/category.js`. |
+| Del 2, "Diagrammet": punkten "Varje stapel har kategorinamnet ur `CATEGORY_LABELS`" | paket 6 | Märket med ikon och namn ur listan. |
+| Del 5, "Tabellen" under "Budget per kategori": meningen med "`CATEGORY_LABELS` i kärnan, inte i schemat" | paket 5 | Valideringen läser kontots lista. |
+| Del 5, "Rättelser till steg 2": stycket om `budgets`-listans ordning | paket 5 | Ordningen följer `resolveCategories`. |
+| Del 5, "API-vägar" under "Diagram och rapporter": kommentaren "en nyckel ur CATEGORIES" | paket 5 | En nyckel i kontots lista. |
+| Del 5, "CSV-filens innehåll (bindande)": raden för kolumnen `Kategori`; "Ingångsspärrar i `src/core/report-csv.js`": stycket om `ITEM_KIND_LABELS` och `CATEGORY_LABELS`; punkt (RA28) | paket 5 | `findCategory(categories, row.category).name`. |
+| Del 5, "En tabellrad: `reportRow(row)`": raden för `report-category` | paket 6 | Märket. |
+| Del 12, tabellerna "Underlag" och "Påståenden i sidfoten …": beläggen med `subscription: 'Prenumeration'` och `fillOptions('#item-category', CATEGORY_LABELS);` | paket 5 | Påståendet om prenumerationer står kvar (kategorin heter `Streaming & prenumerationer`); beläggen byts mot `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`. |
+
+#### Frågor till användaren (spec delsteg 1)
+
+Inga. Det svaren inte avgjorde är tekniska val eller utseende som användaren kan
+ändra per konto (ikoner och färger), och de står i beslutsloggen nedan. Var vyn
+Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
+
+#### Beslutslogg [spec delsteg 1]
+
+- Standardkategoriernas ikoner och färger väljs av arkitekten, tio färger med
+  egna värden i båda lägena. Skäl: Klar när för paket 3 kräver dem, och
+  användaren kan byta dem per konto (beslut 19). (nej)
+- Färgen sitter bara på ikonen och stapeln, aldrig på texten, och kravet är 3:1.
+  Skäl: en färg som bär text kräver 4,5:1 och smalnar av paletten; namnet bär
+  informationen. (ja, 2026-10-14 kontrast i båda lägena)
+- Kontrasttalen skrivs in efter en körning i paket 6, inte i den här specen.
+  Skäl: ett tal får bara skrivas efter en körning. (ja, 2026-08-23 och 2026-10-14)
+- Del 9:s grön-regel upphävs, (FA6) tas bort, (FA4):s namnlista ersätts av ett
+  krav på egna egenskaper, och hänvisningar läggs in under tre rubriker i del 9 i
+  samma ändring som det här avsnittet. Skäl: grundspecens "Grönt igen" kräver
+  det, och en upphävd mening ska få hänvisningen på sin rad. (ja, 2026-11-23
+  upphävda meningar i tidigare delar, och 2026-10-14 en spärr förankrad i en
+  sluten namnlista)
+- `isCategory` exporteras inte; typvakten prövas genom spärrarna. Skäl: ingen
+  fil i `src/` behöver den utanför modulen. (ja, 2026-09-16 en export utan
+  anropare)
+- Servern godtar en post i en dold kategori. Skäl: döljningen styr vad
+  formulären erbjuder, och en befintlig post ska gå att ändra utan att byta
+  kategori. (nej)
+- En post med kategorin `goals` avvisas av `checkItemCategory`, och `goals` kan
+  inte vara mål vid flytt. Skäl: grundspecens "ingen dubbelräkning". (nej)
+- Paket 5 ändrar `app.js` till textversionen av kategorierna. Skäl: "Stående
+  regel för del 13", punkt 1. (ja, 2026-10-14 PLAN.md och ARKITEKTUR.md ger
+  olika besked: avvikelsen står uttryckligen ovan)
+- Målet vid borttagning krävs också när kategorin bara har tak; beslut 3 är
+  preciserat. Skäl: användarens beslut 26 säger att taket följer med. (nej)
+- En ändring av en standardkategori till standardvärdet sparas som `NULL`. Skäl:
+  beslut 3, avvikelser lagras, inte kopior. (nej)
+- Stegets kod står i en egen modul, och `DATE_CHECK` och `MONTH_CHECK` flyttas
+  till `src/server/sql-checks.js`. Skäl: ett importvarv mellan `db.js` och
+  stegfilen, och ingen andra kopia av samma `CHECK`. (ja, 2026-09-02 en andra
+  kopia av ett begrepp)
+- Idempotensen prövas genom att samma `up` skickas in som version 3 och 4 i
+  mekanismen från paket 2. Skäl: mekanismen hoppar över ett steg vars version
+  redan är skriven, så en andra öppning prövar inte stegets egen idempotens.
+  (nej)
+- Insättningarna blir poster i `readMonth` med `goalId`, och varje annan post får
+  `goalId: null`. Skäl: summor, procent, översikt, rapport och diagram räknar då
+  insättningarna utan en andra regel, som grundspecen kräver. (ja, 2026-09-02 en
+  andra kopia av ett begrepp)
+- Varningen om samma pengar räknas på servern och skickas som `overlaps`. Skäl:
+  regeln behöver kontots avfärdanden och sparmålens `created_at`, som klienten
+  inte har. (nej)
+- Vyn Inställningar är en egen vy med en knapp i sidomenyn. Skäl: användarens ord
+  "Inställningar → Kategorier"; frågan ställdes inte till användaren, eftersom
+  platsen är ett gränssnittsval och inte ändrar något användaren har sagt. (ja,
+  2026-11-23 grundspecen tolkar om användarsvar: valet ändrar inget svar)
+- **Rättat 2026-11-24 efter granskningen.** Bekräftelsen vid borttagning byggs
+  av `removalConfirmationText`, räknas om när målet byts och räknar upp
+  månaderna där taket flyttas och där det tas bort, ur `budgetMonths` i
+  `usage`; preciseringen står vid funktionen. `register` får `today =
+  todayIso()` med en spärr, och testkonton som skapas med SQL får startmånaden
+  `2099-12` genom `insertAccount`. `category.js` importerar inte från `item.js`.
+  Kravlistan fick (KI12), (KI13), (KV11) och (KV12), och (KM10) gäller bara
+  spärrarna i paket 4. "+ Lägg till annan" i Sparmål går till spec 13 och
+  butiksminnena till spec 17 och paket 19, med hänvisningar i grundspecen.
+  Racet mellan att skapa en post och att ta bort dess kategori står under "Det
+  testerna inte kan pröva". Skäl: grundspecen krävde att bekräftelsen räknar upp
+  taken, och kraven skulle annars ha stoppat paket 5, 7 och 8. (ja, 2026-11-23
+  bekräftelsen räknar inte upp taken; startmånad och `today` utan lista över
+  tester; exporter utan testpunkter; importvarv; två frågor till spec 3)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 
