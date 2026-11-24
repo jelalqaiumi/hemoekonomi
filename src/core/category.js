@@ -1,0 +1,481 @@
+import { isPlainObject } from './entry.js';
+
+// Äger kategoriernas namn, typ, ikon, färg, reservkategorierna,
+// sammanslagningen med kontots inställningar och valideringen av en kategori
+// (ARKITEKTUR.md del 13, spec delsteg 1). Importerar aldrig från ./item.js:
+// item.js importerar från den här modulen, och ett varv mellan två moduler i
+// kärnan ger ReferenceError så snart en av dem läser den andras bindning på
+// toppnivå. Slagen läses därför som värdena i KIND_BY_CATEGORY_TYPE.
+
+export const CATEGORY_TYPES = Object.freeze(['income', 'fixed', 'variable', 'savings']);
+
+export const CATEGORY_TYPE_LABELS = Object.freeze({
+  income: 'Inkomst',
+  fixed: 'Fast kostnad',
+  variable: 'Rörlig utgift',
+  savings: 'Sparande'
+});
+
+export const KIND_BY_CATEGORY_TYPE = Object.freeze({
+  income: 'income',
+  fixed: 'expense',
+  variable: 'expense',
+  savings: 'saving'
+});
+
+export const GOALS_CATEGORY_KEY = 'goals';
+
+export const CATEGORY_COLORS = Object.freeze([
+  'blue', 'green', 'teal', 'amber', 'orange', 'raspberry', 'purple', 'indigo', 'brown', 'slate'
+]);
+
+function standard(name, type, key, reserve, icon, color) {
+  return Object.freeze({ key, type, name, icon, color, reserve });
+}
+
+export const STANDARD_CATEGORIES = Object.freeze([
+  standard('Lön', 'income', 'salary', false, 'briefcase', 'green'),
+  standard('Barnbidrag', 'income', 'child_benefit', false, 'stroller', 'teal'),
+  standard('Underhåll', 'income', 'maintenance', false, 'handshake', 'indigo'),
+  standard('Bostadsbidrag', 'income', 'housing_allowance', false, 'house-coin', 'amber'),
+  standard('Övrig inkomst', 'income', 'other_income', true, 'coins', 'slate'),
+  standard('Boende', 'fixed', 'housing', false, 'house', 'blue'),
+  standard('El', 'fixed', 'electricity', false, 'bolt', 'amber'),
+  standard('Mobil', 'fixed', 'mobile', false, 'phone', 'purple'),
+  standard('Internet', 'fixed', 'internet', false, 'wifi', 'indigo'),
+  standard('Bil/Transport', 'fixed', 'transport', false, 'car', 'orange'),
+  standard('Försäkringar', 'fixed', 'insurance', false, 'shield', 'teal'),
+  standard('Streaming & prenumerationer', 'fixed', 'subscription', false, 'play', 'raspberry'),
+  standard('Lån & krediter', 'fixed', 'loan', false, 'bank', 'brown'),
+  standard('Övrig fast kostnad', 'fixed', 'other_fixed', true, 'receipt', 'slate'),
+  standard('Mat & dagligvaror', 'variable', 'groceries', false, 'basket', 'green'),
+  standard('Restaurang & café', 'variable', 'restaurants', false, 'cup', 'orange'),
+  standard('Kläder', 'variable', 'clothing', false, 'shirt', 'purple'),
+  standard('Hälsa & apotek', 'variable', 'health', false, 'pill', 'raspberry'),
+  standard('Nöje', 'variable', 'entertainment', false, 'ticket', 'amber'),
+  standard('Hem & inredning', 'variable', 'home', false, 'sofa', 'brown'),
+  standard('Barn', 'variable', 'children', false, 'teddy', 'teal'),
+  standard('Övrigt', 'variable', 'other_variable', true, 'tag', 'slate'),
+  standard('Buffert', 'savings', 'buffer', false, 'umbrella', 'blue'),
+  standard('Sparmål', 'savings', 'goals', false, 'target', 'amber'),
+  standard('Pension & fonder', 'savings', 'investments', false, 'chart-up', 'indigo'),
+  standard('Övrigt sparande', 'savings', 'other_savings', true, 'piggy-bank', 'slate')
+]);
+
+export const CATEGORY_ICONS = Object.freeze(STANDARD_CATEGORIES.map((row) => row.icon));
+
+const CATEGORY_NAME_MAX_LENGTH = 40;
+
+const STANDARD_KEYS = Object.freeze(STANDARD_CATEGORIES.map((row) => row.key));
+const RESERVE_KEYS = Object.freeze(STANDARD_CATEGORIES.filter((row) => row.reserve).map((row) => row.key));
+const ITEM_KIND_VALUES = Object.freeze([...new Set(Object.values(KIND_BY_CATEGORY_TYPE))]);
+const MIGRATION_TABLES = Object.freeze(['templates', 'month_items', 'budgets']);
+
+const CATEGORY_FIELDS = JSON.stringify(['color', 'hidden', 'icon', 'key', 'name', 'reserve', 'standard', 'type']);
+const SETTING_FIELDS = JSON.stringify(['color', 'hidden', 'icon', 'key', 'name']);
+const CUSTOM_FIELDS = JSON.stringify(['color', 'hidden', 'icon', 'id', 'name', 'type']);
+const CHANGE_KEYS = Object.freeze(['name', 'icon', 'color', 'hidden']);
+
+const NAME_COLLATOR = new Intl.Collator('sv');
+
+const MESSAGES = Object.freeze({
+  nameEmpty: 'Kategorin måste ha ett namn.',
+  nameTooLong: `Kategorins namn får vara högst ${CATEGORY_NAME_MAX_LENGTH} tecken.`,
+  type: 'Välj en typ: inkomst, fast kostnad, rörlig utgift eller sparande.',
+  icon: 'Välj en ikon i listan.',
+  color: 'Välj en färg i listan.',
+  change: 'Ange vad som ska ändras: namn, ikon, färg eller om kategorin är dold.',
+  hidden: 'Ange dold som sant eller falskt.',
+  hiddenReserve: 'Den här kategorin används när ingen annan passar och kan inte döljas.',
+  category: 'Välj en giltig kategori.',
+  goals: 'Sparande till ett sparmål läggs in som en insättning på sparmålet.',
+  kindMismatch: 'Kategorin passar inte för den här sortens post.',
+  budgetType: 'Budgettak kan bara sättas på en utgiftskategori.'
+});
+
+function isStandardKey(key) {
+  return STANDARD_KEYS.includes(key);
+}
+
+function isReserveKey(key) {
+  return RESERVE_KEYS.includes(key);
+}
+
+// Namnreglerna i validateNewCategory: en sträng som efter trim() har 1 till 40
+// tecken. Den snabba gränsen på kodenheter avvisar ett långt namn innan det
+// byggs om till en lista (LARDOMAR.md 2026-08-23).
+function checkCategoryName(raw) {
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    return { message: MESSAGES.nameEmpty };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length > 2 * CATEGORY_NAME_MAX_LENGTH || [...trimmed].length > CATEGORY_NAME_MAX_LENGTH) {
+    return { message: MESSAGES.nameTooLong };
+  }
+  return { value: trimmed };
+}
+
+// "Ett giltigt, redan trimmat namn". Kravet på en sträng står först, så att
+// undefined inte godtas genom att båda leden i likheten blir undefined.
+function isValidTrimmedName(value) {
+  return typeof value === 'string' && checkCategoryName(value).value === value;
+}
+
+function isCategory(value) {
+  if (!isPlainObject(value)) {
+    return false;
+  }
+  if (JSON.stringify(Object.keys(value).sort()) !== CATEGORY_FIELDS) {
+    return false;
+  }
+  if (typeof value.key !== 'string' || value.key === '') {
+    return false;
+  }
+  if (!CATEGORY_TYPES.includes(value.type)) {
+    return false;
+  }
+  if (!isValidTrimmedName(value.name)) {
+    return false;
+  }
+  if (!CATEGORY_ICONS.includes(value.icon) || !CATEGORY_COLORS.includes(value.color)) {
+    return false;
+  }
+  if (typeof value.hidden !== 'boolean') {
+    return false;
+  }
+  // standard och reserve prövas som likheter med nyckelns roll; ett värde som
+  // inte är en boolean är aldrig lika med svaret.
+  if (value.standard !== isStandardKey(value.key)) {
+    return false;
+  }
+  const row = STANDARD_CATEGORIES.find((candidate) => candidate.key === value.key);
+  if (row !== undefined && value.type !== row.type) {
+    return false;
+  }
+  if (value.reserve !== isReserveKey(value.key)) {
+    return false;
+  }
+  if (value.reserve && value.hidden) {
+    return false;
+  }
+  return true;
+}
+
+function checkCategoryList(functionName, categories) {
+  if (!Array.isArray(categories)) {
+    throw new RangeError(`${functionName} kräver kategorierna som en lista.`);
+  }
+  // Ett index i taget, så att ett hål läses som undefined och fälls av C2.
+  for (let i = 0; i < categories.length; i += 1) {
+    const category = categories[i];
+    if (!isCategory(category)) {
+      throw new RangeError(`${functionName} kräver att post ${i} är en kategori.`);
+    }
+  }
+}
+
+function checkSettings(settings) {
+  if (!Array.isArray(settings)) {
+    throw new RangeError('resolveCategories kräver inställningarna som en lista.');
+  }
+  const seen = [];
+  for (let i = 0; i < settings.length; i += 1) {
+    const setting = settings[i];
+    if (!isPlainObject(setting)) {
+      throw new RangeError(`resolveCategories kräver att inställning ${i} är ett objekt.`);
+    }
+    if (JSON.stringify(Object.keys(setting).sort()) !== SETTING_FIELDS) {
+      throw new RangeError(`resolveCategories kräver att inställning ${i} har exakt fälten color, hidden, icon, key och name.`);
+    }
+    const { key } = setting;
+    if (!isStandardKey(key)) {
+      throw new RangeError(`resolveCategories kräver att inställning ${i} gäller en standardkategori, fick "${String(key)}".`);
+    }
+    if (seen.includes(key)) {
+      throw new RangeError(`resolveCategories kräver högst en inställning per kategori, fick "${key}" två gånger.`);
+    }
+    seen.push(key);
+    if (typeof setting.hidden !== 'boolean') {
+      throw new RangeError(`resolveCategories kräver att inställning ${i} har hidden som sant eller falskt.`);
+    }
+    if (setting.hidden === true && isReserveKey(key)) {
+      throw new RangeError(`resolveCategories kräver att reservkategorin ${key} inte är dold.`);
+    }
+    if (setting.name !== null && !isValidTrimmedName(setting.name)) {
+      throw new RangeError(`resolveCategories kräver att inställning ${i} har ett giltigt namn eller null.`);
+    }
+    if (setting.icon !== null && !CATEGORY_ICONS.includes(setting.icon)) {
+      throw new RangeError(`resolveCategories kräver att inställning ${i} har en känd ikon eller null.`);
+    }
+    if (setting.color !== null && !CATEGORY_COLORS.includes(setting.color)) {
+      throw new RangeError(`resolveCategories kräver att inställning ${i} har en känd färg eller null.`);
+    }
+  }
+}
+
+function checkCustom(custom) {
+  if (!Array.isArray(custom)) {
+    throw new RangeError('resolveCategories kräver de egna kategorierna som en lista.');
+  }
+  const seen = [];
+  for (let i = 0; i < custom.length; i += 1) {
+    const row = custom[i];
+    if (!isPlainObject(row)) {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} är ett objekt.`);
+    }
+    if (JSON.stringify(Object.keys(row).sort()) !== CUSTOM_FIELDS) {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} har exakt fälten color, hidden, icon, id, name och type.`);
+    }
+    const { id } = row;
+    if (typeof id !== 'string' || id === '' || isStandardKey(id)) {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} har ett id som inte är en standardnyckel.`);
+    }
+    if (seen.includes(id)) {
+      throw new RangeError(`resolveCategories kräver unika id, fick "${id}" två gånger.`);
+    }
+    seen.push(id);
+    if (!CATEGORY_TYPES.includes(row.type)) {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} har en känd typ.`);
+    }
+    if (!isValidTrimmedName(row.name)) {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} har ett giltigt namn.`);
+    }
+    if (!CATEGORY_ICONS.includes(row.icon)) {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} har en känd ikon.`);
+    }
+    if (!CATEGORY_COLORS.includes(row.color)) {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} har en känd färg.`);
+    }
+    if (typeof row.hidden !== 'boolean') {
+      throw new RangeError(`resolveCategories kräver att egen kategori ${i} har hidden som sant eller falskt.`);
+    }
+  }
+}
+
+function compareCustom(a, b) {
+  const byName = NAME_COLLATOR.compare(a.name, b.name);
+  if (byName !== 0) {
+    return byName;
+  }
+  // Två egna kategorier har aldrig samma id (rad R15), så svaret är aldrig 0.
+  return a.key < b.key ? -1 : 1;
+}
+
+export function resolveCategories(settings, custom) {
+  checkSettings(settings);
+  checkCustom(custom);
+
+  const resolved = [];
+  for (const type of CATEGORY_TYPES) {
+    const standardRows = STANDARD_CATEGORIES
+      .filter((row) => row.type === type)
+      .map((row) => {
+        const setting = settings.find((candidate) => candidate.key === row.key);
+        return {
+          key: row.key,
+          type: row.type,
+          name: setting && setting.name !== null ? setting.name : row.name,
+          icon: setting && setting.icon !== null ? setting.icon : row.icon,
+          color: setting && setting.color !== null ? setting.color : row.color,
+          standard: true,
+          reserve: row.reserve,
+          hidden: setting ? setting.hidden : false
+        };
+      });
+    const customRows = custom
+      .filter((row) => row.type === type)
+      .map((row) => ({
+        key: row.id,
+        type: row.type,
+        name: row.name,
+        icon: row.icon,
+        color: row.color,
+        standard: false,
+        reserve: false,
+        hidden: row.hidden
+      }))
+      .sort(compareCustom);
+    resolved.push(...standardRows.filter((row) => !row.reserve));
+    resolved.push(...customRows);
+    resolved.push(...standardRows.filter((row) => row.reserve));
+  }
+  return resolved;
+}
+
+export function findCategory(categories, key) {
+  checkCategoryList('findCategory', categories);
+  const found = categories.find((category) => category.key === key);
+  return found === undefined ? null : found;
+}
+
+export function validateNewCategory(draft) {
+  const source = isPlainObject(draft) ? draft : {};
+  const errors = [];
+  const value = {};
+
+  const name = checkCategoryName(source.name);
+  if (name.message) {
+    errors.push({ field: 'name', message: name.message });
+  } else {
+    value.name = name.value;
+  }
+
+  if (!CATEGORY_TYPES.includes(source.type)) {
+    errors.push({ field: 'type', message: MESSAGES.type });
+  } else {
+    value.type = source.type;
+  }
+
+  if (!CATEGORY_ICONS.includes(source.icon)) {
+    errors.push({ field: 'icon', message: MESSAGES.icon });
+  } else {
+    value.icon = source.icon;
+  }
+
+  if (!CATEGORY_COLORS.includes(source.color)) {
+    errors.push({ field: 'color', message: MESSAGES.color });
+  } else {
+    value.color = source.color;
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, value };
+}
+
+export function validateCategoryChange(draft, category) {
+  if (!isCategory(category)) {
+    throw new RangeError('validateCategoryChange kräver kategorin som en kategori.');
+  }
+
+  if (!isPlainObject(draft)) {
+    return { ok: false, errors: [{ field: 'change', message: MESSAGES.change }] };
+  }
+  const keys = Object.keys(draft);
+  if (keys.length === 0 || keys.some((key) => !CHANGE_KEYS.includes(key))) {
+    return { ok: false, errors: [{ field: 'change', message: MESSAGES.change }] };
+  }
+
+  const errors = [];
+  const value = {};
+
+  if (Object.hasOwn(draft, 'name')) {
+    const name = checkCategoryName(draft.name);
+    if (name.message) {
+      errors.push({ field: 'name', message: name.message });
+    } else {
+      value.name = name.value;
+    }
+  }
+
+  if (Object.hasOwn(draft, 'icon')) {
+    if (!CATEGORY_ICONS.includes(draft.icon)) {
+      errors.push({ field: 'icon', message: MESSAGES.icon });
+    } else {
+      value.icon = draft.icon;
+    }
+  }
+
+  if (Object.hasOwn(draft, 'color')) {
+    if (!CATEGORY_COLORS.includes(draft.color)) {
+      errors.push({ field: 'color', message: MESSAGES.color });
+    } else {
+      value.color = draft.color;
+    }
+  }
+
+  if (Object.hasOwn(draft, 'hidden')) {
+    if (draft.hidden !== true && draft.hidden !== false) {
+      errors.push({ field: 'hidden', message: MESSAGES.hidden });
+    } else if (draft.hidden === true && category.reserve === true) {
+      errors.push({ field: 'hidden', message: MESSAGES.hiddenReserve });
+    } else {
+      value.hidden = draft.hidden;
+    }
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, value };
+}
+
+export function nextFreeColor(type, categories) {
+  if (!CATEGORY_TYPES.includes(type)) {
+    throw new RangeError(`nextFreeColor kräver en känd typ, fick "${String(type)}".`);
+  }
+  checkCategoryList('nextFreeColor', categories);
+
+  const sameType = categories.filter((category) => category.type === type);
+  const counts = CATEGORY_COLORS.map((color) => sameType.filter((category) => category.color === color).length);
+  return CATEGORY_COLORS[counts.indexOf(Math.min(...counts))];
+}
+
+export function checkItemCategory(raw, kind, categories) {
+  checkCategoryList('checkItemCategory', categories);
+
+  // findCategory ger null för allt som inte är en sträng, eftersom varje nyckel
+  // i listan är en sträng; villkoret typeof raw !== 'string' i spärrtabellen
+  // ligger därmed i det här anropet.
+  const category = findCategory(categories, raw);
+  if (category === null) {
+    return { message: MESSAGES.category };
+  }
+  if (raw === GOALS_CATEGORY_KEY) {
+    return { message: MESSAGES.goals };
+  }
+  if (ITEM_KIND_VALUES.includes(kind) && KIND_BY_CATEGORY_TYPE[category.type] !== kind) {
+    return { message: MESSAGES.kindMismatch };
+  }
+  return { value: raw };
+}
+
+export function checkBudgetCategory(raw, categories) {
+  checkCategoryList('checkBudgetCategory', categories);
+
+  // findCategory ger null för allt som inte är en sträng, eftersom varje nyckel
+  // i listan är en sträng; villkoret typeof raw !== 'string' i spärrtabellen
+  // ligger därmed i det här anropet.
+  const category = findCategory(categories, raw);
+  if (category === null) {
+    return { message: MESSAGES.category };
+  }
+  if (category.type !== 'fixed' && category.type !== 'variable') {
+    return { message: MESSAGES.budgetType };
+  }
+  return { value: raw };
+}
+
+export function migratedCategoryKey(oldKey, kind, table) {
+  if (!MIGRATION_TABLES.includes(table)) {
+    throw new RangeError(`migratedCategoryKey kräver tabellen templates, month_items eller budgets, fick "${String(table)}".`);
+  }
+  if (table === 'budgets' ? kind !== null : !ITEM_KIND_VALUES.includes(kind)) {
+    throw new RangeError(`migratedCategoryKey kräver ett slag som passar tabellen, fick "${String(kind)}".`);
+  }
+  if (typeof oldKey !== 'string') {
+    throw new RangeError(`migratedCategoryKey kräver nyckeln som en sträng, fick "${String(oldKey)}".`);
+  }
+
+  const row = STANDARD_CATEGORIES.find((candidate) => candidate.key === oldKey);
+
+  if (table === 'budgets') {
+    if (row !== undefined && (row.type === 'fixed' || row.type === 'variable')) {
+      return oldKey;
+    }
+    return 'other_variable';
+  }
+
+  if (row !== undefined && KIND_BY_CATEGORY_TYPE[row.type] === kind && oldKey !== GOALS_CATEGORY_KEY) {
+    return oldKey;
+  }
+
+  if (kind === 'expense') {
+    return table === 'templates' ? 'other_fixed' : 'other_variable';
+  }
+  if (kind === 'income') {
+    return 'other_income';
+  }
+  return 'other_savings';
+}

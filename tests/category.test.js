@@ -1,0 +1,508 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  CATEGORY_COLORS,
+  CATEGORY_ICONS,
+  CATEGORY_TYPES,
+  CATEGORY_TYPE_LABELS,
+  GOALS_CATEGORY_KEY,
+  KIND_BY_CATEGORY_TYPE,
+  STANDARD_CATEGORIES,
+  checkBudgetCategory,
+  checkItemCategory,
+  findCategory,
+  migratedCategoryKey,
+  nextFreeColor,
+  resolveCategories,
+  validateCategoryChange,
+  validateNewCategory
+} from '../src/core/category.js';
+import { ITEM_KINDS } from '../src/core/item.js';
+
+// Tabellen över standardkategorierna i ARKITEKTUR.md del 13, spec delsteg 1,
+// rad för rad: namn, typ, nyckel, reserv, ikon, färg.
+const TABLE = [
+  ['Lön', 'income', 'salary', false, 'briefcase', 'green'],
+  ['Barnbidrag', 'income', 'child_benefit', false, 'stroller', 'teal'],
+  ['Underhåll', 'income', 'maintenance', false, 'handshake', 'indigo'],
+  ['Bostadsbidrag', 'income', 'housing_allowance', false, 'house-coin', 'amber'],
+  ['Övrig inkomst', 'income', 'other_income', true, 'coins', 'slate'],
+  ['Boende', 'fixed', 'housing', false, 'house', 'blue'],
+  ['El', 'fixed', 'electricity', false, 'bolt', 'amber'],
+  ['Mobil', 'fixed', 'mobile', false, 'phone', 'purple'],
+  ['Internet', 'fixed', 'internet', false, 'wifi', 'indigo'],
+  ['Bil/Transport', 'fixed', 'transport', false, 'car', 'orange'],
+  ['Försäkringar', 'fixed', 'insurance', false, 'shield', 'teal'],
+  ['Streaming & prenumerationer', 'fixed', 'subscription', false, 'play', 'raspberry'],
+  ['Lån & krediter', 'fixed', 'loan', false, 'bank', 'brown'],
+  ['Övrig fast kostnad', 'fixed', 'other_fixed', true, 'receipt', 'slate'],
+  ['Mat & dagligvaror', 'variable', 'groceries', false, 'basket', 'green'],
+  ['Restaurang & café', 'variable', 'restaurants', false, 'cup', 'orange'],
+  ['Kläder', 'variable', 'clothing', false, 'shirt', 'purple'],
+  ['Hälsa & apotek', 'variable', 'health', false, 'pill', 'raspberry'],
+  ['Nöje', 'variable', 'entertainment', false, 'ticket', 'amber'],
+  ['Hem & inredning', 'variable', 'home', false, 'sofa', 'brown'],
+  ['Barn', 'variable', 'children', false, 'teddy', 'teal'],
+  ['Övrigt', 'variable', 'other_variable', true, 'tag', 'slate'],
+  ['Buffert', 'savings', 'buffer', false, 'umbrella', 'blue'],
+  ['Sparmål', 'savings', 'goals', false, 'target', 'amber'],
+  ['Pension & fonder', 'savings', 'investments', false, 'chart-up', 'indigo'],
+  ['Övrigt sparande', 'savings', 'other_savings', true, 'piggy-bank', 'slate']
+];
+
+const STANDARD = () => resolveCategories([], []);
+
+function setting(fields) {
+  return { key: 'electricity', name: null, icon: null, color: null, hidden: false, ...fields };
+}
+
+function custom(fields) {
+  return { id: 'c1', type: 'variable', name: 'Gym', icon: 'tag', color: 'blue', hidden: false, ...fields };
+}
+
+function category(fields) {
+  return {
+    key: 'electricity', type: 'fixed', name: 'El', icon: 'bolt', color: 'amber',
+    standard: true, reserve: false, hidden: false, ...fields
+  };
+}
+
+function throwsExactly(fn, message) {
+  assert.throws(fn, (error) => {
+    assert.equal(error instanceof RangeError, true, `fel typ: ${error}`);
+    assert.equal(error.message, message);
+    return true;
+  });
+}
+
+test('(KM1) STANDARD_CATEGORIES är tabellen över standardkategorierna, rad för rad, och fryst', () => {
+  const expected = TABLE.map(([name, type, key, reserve, icon, color]) => ({ key, type, name, icon, color, reserve }));
+  assert.equal(STANDARD_CATEGORIES.length, TABLE.length);
+  STANDARD_CATEGORIES.forEach((row, i) => {
+    assert.deepEqual({ ...row }, expected[i], `rad ${i}`);
+    assert.deepEqual(Object.keys(row).sort(), ['color', 'icon', 'key', 'name', 'reserve', 'type']);
+    assert.equal(Object.isFrozen(row), true, `rad ${i} är inte fryst`);
+  });
+  assert.equal(Object.isFrozen(STANDARD_CATEGORIES), true);
+  assert.throws(() => {
+    STANDARD_CATEGORIES[0].name = 'x';
+  }, TypeError);
+  assert.throws(() => {
+    STANDARD_CATEGORIES.push({});
+  }, TypeError);
+});
+
+test('(KM2) exakt en reservkategori per typ, med färgen slate', () => {
+  const reserves = STANDARD_CATEGORIES.filter((row) => row.reserve);
+  assert.deepEqual(reserves.map((row) => [row.type, row.key, row.color]), [
+    ['income', 'other_income', 'slate'],
+    ['fixed', 'other_fixed', 'slate'],
+    ['variable', 'other_variable', 'slate'],
+    ['savings', 'other_savings', 'slate']
+  ]);
+  for (const row of STANDARD_CATEGORIES) {
+    assert.equal(typeof row.reserve, 'boolean', row.key);
+  }
+});
+
+test('(KM3) typerna, deras etiketter och slag ordagrant, och slagen är ITEM_KINDS', () => {
+  assert.deepEqual([...CATEGORY_TYPES], ['income', 'fixed', 'variable', 'savings']);
+  assert.deepEqual({ ...CATEGORY_TYPE_LABELS }, { income: 'Inkomst', fixed: 'Fast kostnad', variable: 'Rörlig utgift', savings: 'Sparande' });
+  assert.deepEqual({ ...KIND_BY_CATEGORY_TYPE }, { income: 'income', fixed: 'expense', variable: 'expense', savings: 'saving' });
+  assert.deepEqual(Object.keys(CATEGORY_TYPE_LABELS).sort(), [...CATEGORY_TYPES].sort());
+  assert.deepEqual(Object.keys(KIND_BY_CATEGORY_TYPE).sort(), [...CATEGORY_TYPES].sort());
+  assert.deepEqual([...new Set(Object.values(KIND_BY_CATEGORY_TYPE))].sort(), [...ITEM_KINDS].sort());
+  for (const value of [CATEGORY_TYPES, CATEGORY_TYPE_LABELS, KIND_BY_CATEGORY_TYPE]) {
+    assert.equal(Object.isFrozen(value), true);
+  }
+  assert.equal(GOALS_CATEGORY_KEY, 'goals');
+});
+
+test('(KM4) CATEGORY_ICONS är ikonkolumnen i tabellens ordning, utan dubbletter och med rätt form', () => {
+  assert.deepEqual([...CATEGORY_ICONS], TABLE.map((row) => row[4]));
+  assert.equal(new Set(CATEGORY_ICONS).size, CATEGORY_ICONS.length);
+  for (const icon of CATEGORY_ICONS) {
+    assert.match(icon, /^[a-z][a-z0-9-]{0,31}$/);
+  }
+  assert.equal(Object.isFrozen(CATEGORY_ICONS), true);
+});
+
+test('(KM5) CATEGORY_COLORS ordagrant, och inom en typ har ingen färg två standardkategorier', () => {
+  assert.deepEqual([...CATEGORY_COLORS], ['blue', 'green', 'teal', 'amber', 'orange', 'raspberry', 'purple', 'indigo', 'brown', 'slate']);
+  assert.equal(Object.isFrozen(CATEGORY_COLORS), true);
+  for (const type of CATEGORY_TYPES) {
+    const colors = STANDARD_CATEGORIES.filter((row) => row.type === type).map((row) => row.color);
+    assert.equal(new Set(colors).size, colors.length, type);
+  }
+});
+
+test('(KM6) resolveCategories([], []) ger 26 kategorier typ för typ med reserven sist', () => {
+  const result = STANDARD();
+  assert.equal(result.length, 26);
+  const expected = [];
+  for (const type of CATEGORY_TYPES) {
+    const rows = TABLE.filter((row) => row[1] === type);
+    expected.push(...rows.filter((row) => !row[3]), ...rows.filter((row) => row[3]));
+  }
+  assert.deepEqual(result, expected.map(([name, type, key, reserve, icon, color]) => ({
+    key, type, name, icon, color, standard: true, reserve, hidden: false
+  })));
+  for (const item of result) {
+    assert.deepEqual(Object.keys(item).sort(), ['color', 'hidden', 'icon', 'key', 'name', 'reserve', 'standard', 'type']);
+  }
+});
+
+test('(KM7) egna kategorier sorteras på namn i svensk ordning och vid lika namn på id', () => {
+  assert.equal(new Intl.Collator('sv').compare('Ångbåt', 'Zebra') > 0, true);
+  assert.equal(new Intl.Collator('en').compare('Ångbåt', 'Zebra') < 0, true);
+  for (const order of [['Zebra', 'Ångbåt'], ['Ångbåt', 'Zebra']]) {
+    const result = resolveCategories([], order.map((name) => custom({ id: `id-${name}`, name })));
+    const variable = result.filter((item) => item.type === 'variable').map((item) => item.name);
+    assert.deepEqual(variable.slice(-4), ['Barn', 'Zebra', 'Ångbåt', 'Övrigt']);
+    const zebra = result.find((item) => item.name === 'Zebra');
+    assert.deepEqual(zebra, { key: 'id-Zebra', type: 'variable', name: 'Zebra', icon: 'tag', color: 'blue', standard: false, reserve: false, hidden: false });
+  }
+  for (const ids of [['b', 'a'], ['a', 'b']]) {
+    const result = resolveCategories([], ids.map((id) => custom({ id, name: 'Gym' })));
+    assert.deepEqual(result.filter((item) => !item.standard).map((item) => item.key), ['a', 'b'], ids.join());
+  }
+});
+
+test('(KM8) en inställning ändrar namn, ikon och färg men aldrig nyckeln; null ger standardvärdet', () => {
+  const changed = resolveCategories([setting({ name: 'Elräkning', icon: 'car', color: 'blue' })], []);
+  assert.deepEqual(findCategory(changed, 'electricity'), category({ name: 'Elräkning', icon: 'car', color: 'blue' }));
+  const unchanged = resolveCategories([setting({})], []);
+  assert.deepEqual(findCategory(unchanged, 'electricity'), category({}));
+  assert.equal(findCategory(changed, 'Elräkning'), null);
+});
+
+test('(KM9) hidden från en inställning och från en egen kategori, och en dold reserv avvisas med R7', () => {
+  const result = resolveCategories([setting({ hidden: true })], [custom({ hidden: true })]);
+  assert.equal(findCategory(result, 'electricity').hidden, true);
+  assert.equal(findCategory(result, 'c1').hidden, true);
+  assert.equal(findCategory(result, 'housing').hidden, false);
+  const reserve = resolveCategories([setting({ key: 'other_fixed', name: 'Rest', hidden: false })], []);
+  assert.deepEqual(findCategory(reserve, 'other_fixed'), category({
+    key: 'other_fixed', name: 'Rest', icon: 'receipt', color: 'slate', reserve: true
+  }));
+  throwsExactly(() => resolveCategories([setting({ key: 'other_fixed', hidden: true })], []),
+    'resolveCategories kräver att reservkategorin other_fixed inte är dold.');
+});
+
+test('(KM10) varje spärr i resolveCategories ger sitt meddelande ordagrant', () => {
+  const cases = [
+    [() => resolveCategories('x', []), 'resolveCategories kräver inställningarna som en lista.'],
+    [() => resolveCategories([null], []), 'resolveCategories kräver att inställning 0 är ett objekt.'],
+    [() => resolveCategories([setting({}), []], []), 'resolveCategories kräver att inställning 1 är ett objekt.'],
+    [() => resolveCategories([setting({ extra: 1 })], []), 'resolveCategories kräver att inställning 0 har exakt fälten color, hidden, icon, key och name.'],
+    [() => resolveCategories([{ key: 'electricity', name: null, icon: null, color: null }], []), 'resolveCategories kräver att inställning 0 har exakt fälten color, hidden, icon, key och name.'],
+    [() => resolveCategories([setting({ key: 'gym' })], []), 'resolveCategories kräver att inställning 0 gäller en standardkategori, fick "gym".'],
+    [() => resolveCategories([setting({ key: 1n })], []), 'resolveCategories kräver att inställning 0 gäller en standardkategori, fick "1".'],
+    [() => resolveCategories([setting({ key: Symbol('x') })], []), 'resolveCategories kräver att inställning 0 gäller en standardkategori, fick "Symbol(x)".'],
+    [() => resolveCategories([setting({}), setting({ hidden: true })], []), 'resolveCategories kräver högst en inställning per kategori, fick "electricity" två gånger.'],
+    [() => resolveCategories([setting({ hidden: 'ja' })], []), 'resolveCategories kräver att inställning 0 har hidden som sant eller falskt.'],
+    [() => resolveCategories([setting({ key: 'other_income', hidden: true })], []), 'resolveCategories kräver att reservkategorin other_income inte är dold.'],
+    [() => resolveCategories([setting({ name: ' El' })], []), 'resolveCategories kräver att inställning 0 har ett giltigt namn eller null.'],
+    [() => resolveCategories([setting({ name: '' })], []), 'resolveCategories kräver att inställning 0 har ett giltigt namn eller null.'],
+    [() => resolveCategories([setting({ name: 'a'.repeat(41) })], []), 'resolveCategories kräver att inställning 0 har ett giltigt namn eller null.'],
+    [() => resolveCategories([setting({ name: 42 })], []), 'resolveCategories kräver att inställning 0 har ett giltigt namn eller null.'],
+    [() => resolveCategories([setting({ name: undefined })], []), 'resolveCategories kräver att inställning 0 har ett giltigt namn eller null.'],
+    [() => resolveCategories([setting({ name: 1n })], []), 'resolveCategories kräver att inställning 0 har ett giltigt namn eller null.'],
+    [() => resolveCategories([setting({ icon: 'x' })], []), 'resolveCategories kräver att inställning 0 har en känd ikon eller null.'],
+    [() => resolveCategories([setting({ color: 'red' })], []), 'resolveCategories kräver att inställning 0 har en känd färg eller null.'],
+    [() => resolveCategories([], 'x'), 'resolveCategories kräver de egna kategorierna som en lista.'],
+    [() => resolveCategories([], [null]), 'resolveCategories kräver att egen kategori 0 är ett objekt.'],
+    [() => resolveCategories([], [custom({}), [1]]), 'resolveCategories kräver att egen kategori 1 är ett objekt.'],
+    [() => resolveCategories([], [custom({ key: 'x' })]), 'resolveCategories kräver att egen kategori 0 har exakt fälten color, hidden, icon, id, name och type.'],
+    [() => resolveCategories([], [custom({ id: '' })]), 'resolveCategories kräver att egen kategori 0 har ett id som inte är en standardnyckel.'],
+    [() => resolveCategories([], [custom({ id: 'salary' })]), 'resolveCategories kräver att egen kategori 0 har ett id som inte är en standardnyckel.'],
+    [() => resolveCategories([], [custom({ id: 1n })]), 'resolveCategories kräver att egen kategori 0 har ett id som inte är en standardnyckel.'],
+    [() => resolveCategories([], [custom({ id: Symbol('x') })]), 'resolveCategories kräver att egen kategori 0 har ett id som inte är en standardnyckel.'],
+    [() => resolveCategories([], [custom({}), custom({ name: 'Annat' })]), 'resolveCategories kräver unika id, fick "c1" två gånger.'],
+    [() => resolveCategories([], [custom({ type: 'expense' })]), 'resolveCategories kräver att egen kategori 0 har en känd typ.'],
+    [() => resolveCategories([], [custom({ name: 'Gym ' })]), 'resolveCategories kräver att egen kategori 0 har ett giltigt namn.'],
+    [() => resolveCategories([], [custom({ name: null })]), 'resolveCategories kräver att egen kategori 0 har ett giltigt namn.'],
+    [() => resolveCategories([], [custom({ name: undefined })]), 'resolveCategories kräver att egen kategori 0 har ett giltigt namn.'],
+    [() => resolveCategories([], [custom({ name: 42 })]), 'resolveCategories kräver att egen kategori 0 har ett giltigt namn.'],
+    [() => resolveCategories(new Array(1), []), 'resolveCategories kräver att inställning 0 är ett objekt.'],
+    [() => resolveCategories([setting({}), , setting({ key: 'mobile' })], []), 'resolveCategories kräver att inställning 1 är ett objekt.'],
+    [() => resolveCategories([], new Array(1)), 'resolveCategories kräver att egen kategori 0 är ett objekt.'],
+    [() => resolveCategories([], [custom({}), , custom({ id: 'c2' })]), 'resolveCategories kräver att egen kategori 1 är ett objekt.'],
+    [() => resolveCategories([], [custom({ icon: 'x' })]), 'resolveCategories kräver att egen kategori 0 har en känd ikon.'],
+    [() => resolveCategories([], [custom({ color: 'red' })]), 'resolveCategories kräver att egen kategori 0 har en känd färg.'],
+    [() => resolveCategories([], [custom({ hidden: 0 })]), 'resolveCategories kräver att egen kategori 0 har hidden som sant eller falskt.']
+  ];
+  for (const [fn, message] of cases) {
+    throwsExactly(fn, message);
+  }
+});
+
+test('(KM10) ordningen i resolveCategories: inställningarna före de egna, raderna i tur och ordning', () => {
+  throwsExactly(() => resolveCategories([setting({ key: 'gym' })], 'x'),
+    'resolveCategories kräver att inställning 0 gäller en standardkategori, fick "gym".');
+  throwsExactly(() => resolveCategories([setting({ key: 'gym', hidden: 'x' })], []),
+    'resolveCategories kräver att inställning 0 gäller en standardkategori, fick "gym".');
+  throwsExactly(() => resolveCategories([], [custom({ id: 'salary', type: 'x' })]),
+    'resolveCategories kräver att egen kategori 0 har ett id som inte är en standardnyckel.');
+});
+
+test('(KM10) C1 och C2 för varje funktion som tar kategorierna', () => {
+  const calls = {
+    findCategory: (list) => findCategory(list, 'housing'),
+    checkItemCategory: (list) => checkItemCategory('housing', 'expense', list),
+    checkBudgetCategory: (list) => checkBudgetCategory('housing', list),
+    nextFreeColor: (list) => nextFreeColor('fixed', list)
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    throwsExactly(() => call('x'), `${name} kräver kategorierna som en lista.`);
+    throwsExactly(() => call(undefined), `${name} kräver kategorierna som en lista.`);
+    throwsExactly(() => call([...STANDARD(), 1]), `${name} kräver att post 26 är en kategori.`);
+    throwsExactly(() => call(new Array(1)), `${name} kräver att post 0 är en kategori.`);
+    throwsExactly(() => call([, STANDARD()[5]]), `${name} kräver att post 0 är en kategori.`);
+  }
+});
+
+test('(KM10) N1 för nextFreeColor, före C1', () => {
+  throwsExactly(() => nextFreeColor('expense', STANDARD()), 'nextFreeColor kräver en känd typ, fick "expense".');
+  throwsExactly(() => nextFreeColor(Symbol('x'), STANDARD()), 'nextFreeColor kräver en känd typ, fick "Symbol(x)".');
+  throwsExactly(() => nextFreeColor('x', 'x'), 'nextFreeColor kräver en känd typ, fick "x".');
+});
+
+test('(KM10) V1 för validateCategoryChange, före formen', () => {
+  throwsExactly(() => validateCategoryChange({ name: 'Ny' }, null), 'validateCategoryChange kräver kategorin som en kategori.');
+  throwsExactly(() => validateCategoryChange('x', category({ extra: 1 })), 'validateCategoryChange kräver kategorin som en kategori.');
+});
+
+test('(KM10) M1 till M3 för migratedCategoryKey, i tur och ordning', () => {
+  throwsExactly(() => migratedCategoryKey('housing', 'expense', 'bills'),
+    'migratedCategoryKey kräver tabellen templates, month_items eller budgets, fick "bills".');
+  throwsExactly(() => migratedCategoryKey(1, 'x', Symbol('t')),
+    'migratedCategoryKey kräver tabellen templates, month_items eller budgets, fick "Symbol(t)".');
+  throwsExactly(() => migratedCategoryKey('housing', 'expense', 'budgets'),
+    'migratedCategoryKey kräver ett slag som passar tabellen, fick "expense".');
+  throwsExactly(() => migratedCategoryKey('housing', undefined, 'budgets'),
+    'migratedCategoryKey kräver ett slag som passar tabellen, fick "undefined".');
+  throwsExactly(() => migratedCategoryKey('housing', null, 'templates'),
+    'migratedCategoryKey kräver ett slag som passar tabellen, fick "null".');
+  throwsExactly(() => migratedCategoryKey(1, 'gift', 'month_items'),
+    'migratedCategoryKey kräver ett slag som passar tabellen, fick "gift".');
+  throwsExactly(() => migratedCategoryKey(42, 'expense', 'templates'),
+    'migratedCategoryKey kräver nyckeln som en sträng, fick "42".');
+  throwsExactly(() => migratedCategoryKey(Symbol('k'), null, 'budgets'),
+    'migratedCategoryKey kräver nyckeln som en sträng, fick "Symbol(k)".');
+});
+
+test('(KM11) typvakten avvisar allt som inte är en kategori efter sammanslagningen', () => {
+  const C2 = 'findCategory kräver att post 0 är en kategori.';
+  const bad = [
+    category({ extra: 1 }),
+    (() => { const value = category({}); delete value.reserve; return value; })(),
+    category({ key: 'other_fixed', type: 'fixed', name: 'Övrig fast kostnad', icon: 'receipt', color: 'slate', reserve: true, hidden: true }),
+    category({ key: 'gym', standard: false, reserve: true }),
+    category({ key: 'electricity', reserve: true }),
+    category({ key: 'electricity', type: 'variable' }),
+    category({ key: 'other_fixed', type: 'fixed', name: 'Övrig fast kostnad', icon: 'receipt', color: 'slate', reserve: false }),
+    category({ key: 'gym', standard: true }),
+    category({ name: ' El' }),
+    category({ name: '' }),
+    category({ name: 'a'.repeat(41) }),
+    category({ icon: 'x' }),
+    category({ color: 'red' }),
+    category({ type: 'expense' }),
+    category({ key: 'gym', standard: false, type: 'okänd' }),
+    category({ name: undefined }),
+    category({ key: '', standard: false }),
+    category({ key: 1, standard: false }),
+    category({ key: 'gym' }),
+    category({ standard: false }),
+    category({ standard: 'true' }),
+    category({ reserve: 0 }),
+    category({ hidden: 0 }),
+    [],
+    [1],
+    new Date(),
+    null,
+    'electricity'
+  ];
+  bad.forEach((value, i) => {
+    throwsExactly(() => findCategory([value], 'electricity'), C2, `fall ${i}`);
+  });
+  const good = [
+    category({}),
+    category({ key: 'gym', standard: false, hidden: true }),
+    category({ key: 'gym', type: 'income', standard: false }),
+    category({ key: 'other_fixed', reserve: true }),
+    category({ name: 'Elräkning', icon: 'car', color: 'blue' }),
+    ...STANDARD()
+  ];
+  for (const value of good) {
+    assert.equal(findCategory([value], value.key), value);
+  }
+});
+
+test('(KM12) findCategory ger kategorin, eller null för en okänd nyckel', () => {
+  const list = STANDARD();
+  assert.equal(findCategory(list, 'housing'), list[5]);
+  assert.equal(findCategory(list, 'gym'), null);
+  assert.equal(findCategory(list, 42), null);
+  assert.equal(findCategory([], 'housing'), null);
+});
+
+test('(KM13) validateNewCategory prövar namn, typ, ikon och färg och samlar felen i ordning', () => {
+  const valid = { name: 'Gym', type: 'variable', icon: 'tag', color: 'blue' };
+  assert.deepEqual(validateNewCategory(valid), { ok: true, value: valid });
+  assert.deepEqual(validateNewCategory({ ...valid, name: '  Gym  ' }), { ok: true, value: valid });
+
+  const nameEmpty = [{ field: 'name', message: 'Kategorin måste ha ett namn.' }];
+  const nameLong = [{ field: 'name', message: 'Kategorins namn får vara högst 40 tecken.' }];
+  for (const name of [42, '', '   ', undefined, null]) {
+    assert.deepEqual(validateNewCategory({ ...valid, name }), { ok: false, errors: nameEmpty }, String(name));
+  }
+  assert.equal(validateNewCategory({ ...valid, name: 'a'.repeat(40) }).ok, true);
+  assert.deepEqual(validateNewCategory({ ...valid, name: 'a'.repeat(41) }), { ok: false, errors: nameLong });
+  const emoji = '\u{1F600}';
+  assert.deepEqual(validateNewCategory({ ...valid, name: emoji.repeat(40) }), { ok: true, value: { ...valid, name: emoji.repeat(40) } });
+  assert.deepEqual(validateNewCategory({ ...valid, name: emoji.repeat(41) }), { ok: false, errors: nameLong });
+  assert.deepEqual(validateNewCategory({ ...valid, name: emoji.repeat(39) + 'ab' }), { ok: false, errors: nameLong });
+  assert.deepEqual(validateNewCategory({ ...valid, name: 'a'.repeat(1000000) }), { ok: false, errors: nameLong });
+
+  assert.deepEqual(validateNewCategory({ ...valid, type: 'expense' }),
+    { ok: false, errors: [{ field: 'type', message: 'Välj en typ: inkomst, fast kostnad, rörlig utgift eller sparande.' }] });
+  assert.deepEqual(validateNewCategory({ ...valid, icon: 'x' }),
+    { ok: false, errors: [{ field: 'icon', message: 'Välj en ikon i listan.' }] });
+  assert.deepEqual(validateNewCategory({ ...valid, color: 'red' }),
+    { ok: false, errors: [{ field: 'color', message: 'Välj en färg i listan.' }] });
+
+  const all = [
+    { field: 'name', message: 'Kategorin måste ha ett namn.' },
+    { field: 'type', message: 'Välj en typ: inkomst, fast kostnad, rörlig utgift eller sparande.' },
+    { field: 'icon', message: 'Välj en ikon i listan.' },
+    { field: 'color', message: 'Välj en färg i listan.' }
+  ];
+  for (const draft of [{}, null, 'x', [], { name: '', type: 1, icon: 1, color: 1 }]) {
+    assert.deepEqual(validateNewCategory(draft), { ok: false, errors: all });
+  }
+});
+
+test('(KM14) validateCategoryChange: rad 1 till 6, och värdet har aldrig key eller type', () => {
+  const plain = category({});
+  const reserve = findCategory(STANDARD(), 'other_variable');
+  const change = [{ field: 'change', message: 'Ange vad som ska ändras: namn, ikon, färg eller om kategorin är dold.' }];
+  for (const draft of [{}, { key: 'x' }, { name: 'Ny', key: 'x' }, { type: 'income' }, null, [], 'x']) {
+    assert.deepEqual(validateCategoryChange(draft, plain), { ok: false, errors: change }, JSON.stringify(draft));
+  }
+  assert.deepEqual(validateCategoryChange({ name: '' }, plain),
+    { ok: false, errors: [{ field: 'name', message: 'Kategorin måste ha ett namn.' }] });
+  assert.deepEqual(validateCategoryChange({ name: 'a'.repeat(41) }, plain),
+    { ok: false, errors: [{ field: 'name', message: 'Kategorins namn får vara högst 40 tecken.' }] });
+  assert.deepEqual(validateCategoryChange({ icon: 'x' }, plain),
+    { ok: false, errors: [{ field: 'icon', message: 'Välj en ikon i listan.' }] });
+  assert.deepEqual(validateCategoryChange({ color: 'x' }, plain),
+    { ok: false, errors: [{ field: 'color', message: 'Välj en färg i listan.' }] });
+  assert.deepEqual(validateCategoryChange({ hidden: 'ja' }, plain),
+    { ok: false, errors: [{ field: 'hidden', message: 'Ange dold som sant eller falskt.' }] });
+  assert.deepEqual(validateCategoryChange({ hidden: true }, reserve),
+    { ok: false, errors: [{ field: 'hidden', message: 'Den här kategorin används när ingen annan passar och kan inte döljas.' }] });
+  assert.deepEqual(validateCategoryChange({ name: '', icon: 'x', color: 'x', hidden: 1 }, plain), {
+    ok: false,
+    errors: [
+      { field: 'name', message: 'Kategorin måste ha ett namn.' },
+      { field: 'icon', message: 'Välj en ikon i listan.' },
+      { field: 'color', message: 'Välj en färg i listan.' },
+      { field: 'hidden', message: 'Ange dold som sant eller falskt.' }
+    ]
+  });
+
+  assert.deepEqual(validateCategoryChange({ hidden: false }, reserve), { ok: true, value: { hidden: false } });
+  assert.deepEqual(validateCategoryChange({ hidden: true }, plain), { ok: true, value: { hidden: true } });
+  assert.deepEqual(validateCategoryChange({ hidden: false }, plain), { ok: true, value: { hidden: false } });
+  assert.deepEqual(validateCategoryChange({ name: '  Elräkning ' }, plain), { ok: true, value: { name: 'Elräkning' } });
+  assert.deepEqual(validateCategoryChange({ icon: 'car' }, plain), { ok: true, value: { icon: 'car' } });
+  assert.deepEqual(validateCategoryChange({ color: 'blue' }, plain), { ok: true, value: { color: 'blue' } });
+  assert.deepEqual(validateCategoryChange({ name: 'Ny', icon: 'car', color: 'blue', hidden: true }, plain),
+    { ok: true, value: { name: 'Ny', icon: 'car', color: 'blue', hidden: true } });
+});
+
+test('(KM15) checkItemCategory: rad 1 till 3, ogiltigt slag och dold kategori', () => {
+  const list = STANDARD();
+  const invalid = { message: 'Välj en giltig kategori.' };
+  assert.deepEqual(checkItemCategory('gym', 'expense', list), invalid);
+  assert.deepEqual(checkItemCategory(3, 'expense', list), invalid);
+  assert.deepEqual(checkItemCategory(undefined, 'expense', list), invalid);
+  assert.deepEqual(checkItemCategory('goals', 'saving', list),
+    { message: 'Sparande till ett sparmål läggs in som en insättning på sparmålet.' });
+  assert.deepEqual(checkItemCategory('goals', 'expense', list),
+    { message: 'Sparande till ett sparmål läggs in som en insättning på sparmålet.' });
+  const mismatch = { message: 'Kategorin passar inte för den här sortens post.' };
+  assert.deepEqual(checkItemCategory('electricity', 'income', list), mismatch);
+  assert.deepEqual(checkItemCategory('salary', 'expense', list), mismatch);
+  assert.deepEqual(checkItemCategory('buffer', 'expense', list), mismatch);
+  for (const [key, kind] of [['salary', 'income'], ['electricity', 'expense'], ['groceries', 'expense'], ['buffer', 'saving'], ['other_savings', 'saving']]) {
+    assert.deepEqual(checkItemCategory(key, kind, list), { value: key }, `${key} ${kind}`);
+  }
+  assert.deepEqual(checkItemCategory('electricity', 'gift', list), { value: 'electricity' });
+  assert.deepEqual(checkItemCategory('electricity', undefined, list), { value: 'electricity' });
+  const hidden = resolveCategories([setting({ hidden: true })], []);
+  assert.deepEqual(checkItemCategory('electricity', 'expense', hidden), { value: 'electricity' });
+});
+
+test('(KM16) checkBudgetCategory: bara utgiftskategorier', () => {
+  const list = STANDARD();
+  assert.deepEqual(checkBudgetCategory('gym', list), { message: 'Välj en giltig kategori.' });
+  assert.deepEqual(checkBudgetCategory(3, list), { message: 'Välj en giltig kategori.' });
+  for (const key of ['salary', 'buffer', 'goals']) {
+    assert.deepEqual(checkBudgetCategory(key, list), { message: 'Budgettak kan bara sättas på en utgiftskategori.' }, key);
+  }
+  for (const key of ['housing', 'groceries']) {
+    assert.deepEqual(checkBudgetCategory(key, list), { value: key });
+  }
+});
+
+test('(KM17) nextFreeColor ger den första minst använda färgen inom typen, dolda inräknade', () => {
+  const list = STANDARD();
+  assert.equal(nextFreeColor('income', list), 'blue');
+  assert.equal(nextFreeColor('fixed', list), 'green');
+  assert.equal(nextFreeColor('variable', list), 'blue');
+  assert.equal(nextFreeColor('savings', list), 'green');
+  const withGreen = resolveCategories([], [custom({ type: 'fixed', color: 'green' })]);
+  assert.equal(nextFreeColor('fixed', withGreen), 'blue');
+  const hiddenGreen = resolveCategories([], [custom({ type: 'fixed', color: 'green', hidden: true })]);
+  assert.equal(nextFreeColor('fixed', hiddenGreen), 'blue');
+  const hiddenStandard = resolveCategories([setting({ key: 'salary', hidden: true })], []);
+  assert.equal(nextFreeColor('income', hiddenStandard), 'blue');
+  const income = resolveCategories([], [custom({ type: 'income', color: 'blue' })]);
+  assert.equal(nextFreeColor('income', income), 'orange');
+  assert.equal(nextFreeColor('fixed', []), 'blue');
+});
+
+test('(KM18) migratedCategoryKey följer mappningstabellen och ger varje svar sig självt tillbaka', () => {
+  const known = ['housing', 'subscription', 'insurance', 'transport', 'loan'];
+  const rows = [];
+  for (const key of known) {
+    rows.push([key, 'expense', 'templates', key], [key, 'expense', 'month_items', key], [key, null, 'budgets', key]);
+  }
+  for (const key of ['other', 'gym']) {
+    rows.push([key, 'expense', 'templates', 'other_fixed'], [key, 'expense', 'month_items', 'other_variable'], [key, null, 'budgets', 'other_variable']);
+  }
+  for (const key of [...known, 'other', 'gym']) {
+    for (const table of ['templates', 'month_items']) {
+      rows.push([key, 'income', table, 'other_income'], [key, 'saving', table, 'other_savings']);
+    }
+  }
+  rows.push(
+    ['goals', 'saving', 'templates', 'other_savings'],
+    ['goals', 'saving', 'month_items', 'other_savings'],
+    ['goals', null, 'budgets', 'other_variable'],
+    ['salary', null, 'budgets', 'other_variable'],
+    ['buffer', 'saving', 'month_items', 'buffer'],
+    ['salary', 'income', 'templates', 'salary'],
+    ['groceries', 'expense', 'templates', 'groceries'],
+    ['groceries', null, 'budgets', 'groceries']
+  );
+  for (const [key, kind, table, expected] of rows) {
+    const answer = migratedCategoryKey(key, kind, table);
+    assert.equal(answer, expected, `${key} ${kind} ${table}`);
+    assert.equal(migratedCategoryKey(answer, kind, table), answer, `idempotens ${key} ${kind} ${table}`);
+  }
+});

@@ -24055,19 +24055,27 @@ den står här.
 | Fält | Typ | Regel |
 |------|-----|-------|
 | `key` | sträng | Standardnyckeln, eller den egna kategorins `id`. Ändras aldrig. |
-| `type` | sträng | En av `CATEGORY_TYPES`. |
+| `type` | sträng | En av `CATEGORY_TYPES`. För en standardnyckel exakt typen i `STANDARD_CATEGORIES`. |
 | `name` | sträng | Visningsnamnet: inställningens namn om det är satt, annars standardnamnet; för en egen kategori dess namn. Trimmat, 1–40 tecken. |
 | `icon` | sträng | En av `CATEGORY_ICONS`. |
 | `color` | sträng | En av `CATEGORY_COLORS`. |
-| `standard` | boolean | `true` för en rad i `STANDARD_CATEGORIES`. |
-| `reserve` | boolean | `true` bara för de fyra reservnycklarna; då är också `standard` `true`. |
+| `standard` | boolean | `true` exakt när `key` är en nyckel i `STANDARD_CATEGORIES`. |
+| `reserve` | boolean | `true` exakt när `key` är en av de fyra reservnycklarna (raden har `reserve: true` i `STANDARD_CATEGORIES`). |
 | `hidden` | boolean | Alltid `false` när `reserve` är `true`. |
 
 Typvakten `isCategory(value)` är modulintern (ingen export) och kräver allt i
 tabellen: ett vanligt objekt (`isPlainObject`), `Object.keys(value).sort()` lika
 med fältlistan ovan, och varje fältregel. Den prövas genom spärrarna i
 `findCategory`, `checkItemCategory`, `checkBudgetCategory`, `nextFreeColor`,
-`validateCategoryChange` och `checkMoveTarget`.
+`validateCategoryChange` och `checkMoveTarget`. **Avgjort 2026-11-24:** för en
+standardnyckel kräver vakten `type` och `reserve` lika med raden i
+`STANDARD_CATEGORIES`, och `standard` och `reserve` prövas som likheter
+(`value.standard === isStandardKey(key)`, `value.reserve === <radens reserve>`),
+inte med ett eget `typeof`. Namn, ikon och färg får skilja sig från tabellen,
+eftersom inställningarna ändrar dem. Skäl: `checkItemCategory` och
+`checkBudgetCategory` avgör slag och tak på `type`, så en lista där
+`electricity` har typen `variable` skulle annars godta en fel post, och en
+reservnyckel med `reserve: false` skulle visa knappen `Dölj`.
 
 **Inställningar och egna kategorier som parametrar.** En inställning (en rad ur
 `category_settings`) har exakt fälten `color, hidden, icon, key, name`: `key` en
@@ -24111,7 +24119,7 @@ cell i "Mappningstabellen för de gamla kategorierna" följer av regel 1–3.
 
 | # | Villkor | Meddelande |
 |---|---------|------------|
-| 1 | `typeof raw !== 'string'` eller `findCategory(categories, raw) === null` | `Välj en giltig kategori.` |
+| 1 | `findCategory(categories, raw) === null` (också för en `raw` som inte är en sträng, se `findCategory`) | `Välj en giltig kategori.` |
 | 2 | `raw === GOALS_CATEGORY_KEY` | `Sparande till ett sparmål läggs in som en insättning på sparmålet.` |
 | 3 | `kind` är ett av värdena i `KIND_BY_CATEGORY_TYPE` och `KIND_BY_CATEGORY_TYPE[kategorins typ] !== kind` | `Kategorin passar inte för den här sortens post.` |
 
@@ -24124,7 +24132,7 @@ fältet `kind` redan har sitt eget fel.
 
 | # | Villkor | Meddelande |
 |---|---------|------------|
-| 1 | `typeof raw !== 'string'` eller `findCategory(categories, raw) === null` | `Välj en giltig kategori.` |
+| 1 | `findCategory(categories, raw) === null` (också för en `raw` som inte är en sträng) | `Välj en giltig kategori.` |
 | 2 | kategorins typ är varken `fixed` eller `variable` | `Budgettak kan bara sättas på en utgiftskategori.` |
 
 **`validateNewCategory(draft)`.** Ett `draft` som inte är ett vanligt objekt läses
@@ -24165,7 +24173,7 @@ aldrig `key` eller `type`: en ändring kan inte byta nyckel eller typ.
 | # | Villkor | Meddelande |
 |---|---------|------------|
 | 1 | `raw` är `undefined`, `null` eller `''` | `Välj vart posterna ska flyttas.` |
-| 2 | `typeof raw !== 'string'` eller `findCategory(categories, raw) === null` | `Välj en kategori att flytta till.` |
+| 2 | `findCategory(categories, raw) === null` (också för en `raw` som inte är en sträng) | `Välj en kategori att flytta till.` |
 | 3 | `raw === category.key` | `Välj en annan kategori än den som tas bort.` |
 | 4 | målets typ är inte `category.type` | `Posterna kan bara flyttas till en kategori av samma typ.` |
 | 5 | `raw === GOALS_CATEGORY_KEY` | `Poster kan inte flyttas till Sparmål.` |
@@ -24246,6 +24254,23 @@ prövas element för element, och för varje element raderna i tur och ordning.
 C1–C2; i `validateCategoryChange` och `checkMoveTarget` prövas C1–C2 (där
 `categories` finns) före V1; i `checkItemCategory` och `checkBudgetCategory`
 prövas bara C1–C2. Raderna T1–T6 prövas i tur och ordning.
+
+**Varje index prövas, också ett hål** (avgjort 2026-11-24 efter granskningen av
+paket 4). Listorna i R1–R20, C1–C2 och T4 gås igenom med
+`for (let i = 0; i < lista.length; i += 1)` och läser `lista[i]`, aldrig med
+`forEach`, `map`, `some`, `every` eller `for … in`, som hoppar över hål. Ett hål
+läses som `undefined` och fälls av R2, R12 respektive C2 (inget vanligt objekt),
+eller av T4 (ingen giltig månad). Samma regel gäller varje annan funktion i
+`src/core/` som delsteg 1 skriver och som prövar element i en lista
+(`savingOverlaps`, `reportRows` och `reportCsvRows` för `categories`).
+
+**"Ett giltigt, redan trimmat namn"** i R8, R17 och i fältregeln för `name` i
+`isCategory` betyder `typeof name === 'string' && checkCategoryName(name).value === name`,
+där `checkCategoryName` är den modulinterna namnkontrollen som
+`validateNewCategory` använder. Kravet på en sträng står först, så att
+`undefined` inte godtas genom att både vänster- och högerledet blir `undefined`
+(granskningen av paket 4). I R8 godtas dessutom `null` (standardnamnet), men
+inget annat icke-strängvärde.
 
 #### Ändringar i befintliga moduler i `src/core/` (paket 5)
 
@@ -24803,8 +24828,8 @@ led i ett `||` eller `&&` och varje `catch` i de ändrade raderna prövas
 | (KM7) | egna kategorier `Zebra` och `Ångbåt` av typen `variable` står efter `Barn` och före `Övrigt`, i ordningen `Zebra`, `Ångbåt`; testet kräver dessutom `new Intl.Collator('en').compare('Ångbåt', 'Zebra') < 0`, så att ordningen skiljer sig från engelsk (lärdomen 2026-09-12); två egna med samma namn ordnas på `id` | `new Intl.Collator('sv')` byts mot `new Intl.Collator('en')`; jämförelsen på `id` tas bort |
 | (KM8) | en inställning med `name: 'Elräkning'` för `electricity` ger `name: 'Elräkning'` och `key: 'electricity'`; `name: null` ger `El`; samma för `icon` och `color` | nyckeln tas ur inställningens namn; `null` läses som tom sträng |
 | (KM9) | `hidden: true` för `electricity` i en inställning och för en egen kategori ger `hidden: true`; `hidden: true` för `other_fixed` kastar R7 ordagrant | R7 borttagen |
-| (KM10) | en rad per spärr R1–R20, C1–C2 (för varje funktion i paket 4 som tar `categories`), N1 (också med en ogiltig typ och en ogiltig lista, så att ordningen N1 före C1 prövas), V1 för `validateCategoryChange` och M1–M3, var och en med en indata där bara den raden slår till, med hela meddelandet ordagrant och `RangeError`; R4 och R14 prövas också med `1n` och `Symbol('x')` | varje spärr borttagen, en i taget |
-| (KM11) | typvakten via `findCategory`: en kategori med ett extra fält, en utan `reserve`, en med `reserve: true` och `hidden: true`, en med `reserve: true` och `standard: false`, en med ett namn med blanksteg först, en med en okänd ikon, och `[]`, `[1]` och `new Date()` som element ger C2 | kontrollen av fältlistan borttagen; kontrollen av reserv och dold borttagen |
+| (KM10) | en rad per spärr R1–R20, C1–C2 (för varje funktion i paket 4 som tar `categories`), N1 (också med en ogiltig typ och en ogiltig lista, så att ordningen N1 före C1 prövas), V1 för `validateCategoryChange` och M1–M3, var och en med en indata där bara den raden slår till, med hela meddelandet ordagrant och `RangeError`; R4 och R14 prövas också med `1n` och `Symbol('x')`; **namn:** R8 med `name: undefined`, `42` och `1n` (och `null` godtas), R17 med `name: undefined`, `null` och `42`; **hål:** `resolveCategories(new Array(1), [])` ger R2, `resolveCategories([], new Array(1))` ger R12, och `new Array(1)` samt `[, <en giltig kategori>]` som `categories` ger C2 med index `0` i `findCategory`, `checkItemCategory`, `checkBudgetCategory`, `nextFreeColor('fixed', …)` och `checkMoveTarget` (paket 7) | varje spärr borttagen, en i taget; kravet `typeof name === 'string'` borttaget ur namnregeln (fälls av `undefined`); slingan över en lista skriven med `forEach` (fälls av hålen) |
+| (KM11) | typvakten via `findCategory`: en kategori med ett extra fält, en utan `reserve`, en reservnyckel med `hidden: true`, en egen nyckel med `standard: true`, en standardnyckel med `standard: false`, `electricity` med `type: 'variable'`, `other_fixed` med `reserve: false`, `electricity` med `reserve: true`, en med ett namn med blanksteg först, en med en okänd ikon, och `[]`, `[1]` och `new Date()` som element ger C2; `electricity` med ett annat namn, en annan ikon och en annan färg godtas; en egen nyckel med `type: 'okänd'` ger C2; en egen nyckel med `type: 'income'` godtas; `name: undefined` ger C2 | `!CATEGORY_TYPES.includes(value.type)` borttaget (fälls av den okända typen); kontrollen av fältlistan borttagen; kontrollen av reserv och dold borttagen; jämförelsen av `type` med tabellen borttagen; jämförelsen av `reserve` med tabellen borttagen; `standard` jämförs inte med `isStandardKey` |
 | (KM12) | `findCategory` ger kategorin för en nyckel, `null` för en okänd och `null` för `42` | `null` byts mot `undefined` |
 | (KM13) | `validateNewCategory`: varje rad i tabellen, med namnet som sträng och som tal (`42` ger namntexten); 40 tecken godtas, 41 avvisas; 40 emoji godtas och 41 avvisas; 1 000 000 tecken avvisas med namntexten; namnet trimmas; fel i alla fyra fält samlas i ordningen `name`, `type`, `icon`, `color` | `[...trimmed].length` byts mot `trimmed.length` (fälls av emojifallet); fälten samlas i en annan ordning |
 | (KM14) | `validateCategoryChange`: varje rad 1–6 för sig; `{}` och `{ key: 'x' }` ger rad 1; `{ hidden: false }` för en reserv godtas; värdet saknar `key` och `type` också när `draft` har `name` | rad 6 borttagen; rad 1:s kontroll av okända nycklar borttagen |
@@ -24812,9 +24837,17 @@ led i ett `||` eller `&&` och varje `catch` i de ändrade raderna prövas
 | (KM16) | `checkBudgetCategory`: okänd nyckel; `salary`, `buffer` och `goals` ger rad 2; `housing` och `groceries` godtas | `savings` godtas |
 | (KM17) | `nextFreeColor` för varje typ med standardlistan ger svaren i "nextFreeColor" ovan; med en egen kategori i `green` av typen `fixed` blir svaret för `fixed` den första färgen med minst användning; en dold kategori räknas | dolda kategorier räknas inte; alla typer räknas |
 | (KM18) | `migratedCategoryKey` för varje cell i "Mappningstabellen för de gamla kategorierna", med `gym` som okänd nyckel; `goals` med `saving` ger `other_savings`; varje svar ger sig självt tillbaka (`migratedCategoryKey(svar, kind, table) === svar`) | `expense` i `templates` ger `other_variable`; tak på `other` ger `other_fixed`; regel 2 borttagen (fälls av idempotensen) |
-| (KM19) | `src/core/category.js` importerar bara med `./`, nämner inte `node:` och har ingen import från `./item.js` | en import från `./item.js` tillagd (textkontroll, som för övriga moduler i `src/core/`) |
+| (KM19) | **Vilka moduler `category.js` laddar**, prövat i en egen testfil `tests/category-imports.test.js` som inte importerar något ur `src/` statiskt. Filen anropar först `registerHooks` ur `node:module` med en `resolve`-krok som anropar `nextResolve` och sparar varje upplöst `url`, och gör därefter `await import('../src/core/category.js')`. Testet kräver att mängden sparade adresser, sorterad, är exakt adresserna för `src/core/category.js`, `src/core/dates.js`, `src/core/entry.js` och `src/core/money.js` (byggda med `new URL('../src/core/<fil>', import.meta.url).href`), alltså ingen `item.js`, ingen annan fil och ingen `node:`-modul. Prövningen gäller vad som laddas, inte hur importen är stavad. **Dessutom, i samma fil, en textkontroll av det som bara laddas när en funktion körs:** den råa källtexten i `category.js` läses, utan något borttagningssteg, och prövas med två krav, förankrade i rollen "ordet `import` står bara i en statisk importrad" i stället för i stavningar av en dynamisk import: (a) antalet träffar på `/\bimport\b/g` är lika med antalet rader som matchar `/^import \{[^}]*\} from '\.\/[a-z-]+\.js';\r?$/gm`, så att varje förekomst av ordet, vad som än står mellan det och en parentes, står i en sådan rad; (b) texten matchar varken `/\brequire\b/`, `/\bprocess\b/`, `/getBuiltinModule/` eller `/node:/`, var som helst. Kraven gäller kod, strängar, reguljära uttryck och kommentarer; en kommentar i `category.js` får alltså inte innehålla ordet `import` eller något av orden i (b). Vilka filer importraderna laddar prövar kroken ovan. Skäl: ett borttagningssteg för kommentarer läser `//` i ett reguljärt uttryck som en kommentar och tar bort resten av raden, och utan steget finns inget sådant hål. | var och en sist i `category.js`, en i taget: `import './item.js';`; `import { ITEM_KINDS as K } from './item.js';`; `export { ITEM_KINDS } from './item.js';`; `import { ITEM_KINDS } from './ite\u005cu006d.js';` (escapen `\u005cu006d` står för `m`); `await import('./item.js');` på toppnivå; `import crypto from 'node:crypto';`; `export async function zz() { return import('./item.js'); }`; samma med `import('node:fs')`; samma med `import ('./item.js')` och med en radbrytning före parentesen; `export function zz() { return require('./item.js'); }`; `export function zz() { return process.getBuiltinModule('fs'); }`; raden `// import('./item.js')` sist i filen (kommentarer prövas också); raden `const r = /\//; export async function z() { return import("node:fs"); }` sist i filen; `export async function z() { return import/**/("./item.js"); }`; samma med `import /* x */` följt av en radbrytning och `("./item.js")`. |
 
-Det testerna inte kan pröva: att den snabba gränsen `trimmed.length > 80` sparar
+Det testerna inte kan pröva: ett nyckelord skrivet med en Unicode-escape
+(till exempel `imp` följt av en escape för `o` och `rt`) är ett syntaxfel i
+JavaScript och laddas aldrig, så (KM19) prövar det inte. Vidare kod som byggs ur
+en sträng när programmet körs.
+`eval`, `new Function` och `Function('…')` kan anropa `import(…)` med en
+sammansatt adress utan att någon av orden i (KM19):s textkontroll står i
+källtexten, och kroken ser bara det som laddas vid importen. (KM19) räknar dem
+inte; en sådan rad i `src/core/` är ett fel som granskaren hittar genom att läsa
+diffen. Vidare: att den snabba gränsen `trimmed.length > 80` sparar
 tid. Mutationen som tar bort den ger samma svar, och inget test asserterar på
 körtid; raden står kvar för att 1 000 000 tecken inte ska bygga en lista
 (lärdomen 2026-08-23).
@@ -25064,6 +25097,39 @@ Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
   taken, och kraven skulle annars ha stoppat paket 5, 7 och 8. (ja, 2026-11-23
   bekräftelsen räknar inte upp taken; startmånad och `today` utan lista över
   tester; exporter utan testpunkter; importvarv; två frågor till spec 3)
+- **Avgjort 2026-11-24 efter byggarens frågor i paket 4.** `isCategory` kräver
+  för en standardnyckel samma `type` och `reserve` som i `STANDARD_CATEGORIES`,
+  och `standard` och `reserve` prövas som likheter med nyckelns roll. Leden
+  `typeof raw !== 'string'` i `checkItemCategory`, `checkBudgetCategory` och
+  `checkMoveTarget`, `typeof standard` och `!value.standard` i reservregeln togs
+  bort, eftersom ingen indata kan avgöra dem; tabellerna beskriver villkoren som
+  de står i koden. Skäl: slag och tak avgörs på `type`, och en gren som ingen
+  indata når är en osann uppgift om vad koden hanterar. (ja, 2026-09-04 grenar
+  som ingen indata når, och 2026-09-02 en svagare kopia av ett begrepp)
+- **Avgjort 2026-11-24 efter granskningen av paket 4.** (KM19) prövar vilka
+  moduler `category.js` faktiskt laddar, med en `resolve`-krok i en egen
+  testfil, i stället för importens text; namnregeln kräver en sträng först; varje
+  index i en lista prövas, och ett hål fälls som `undefined`; (KM11) fick
+  byggarens två fall om typen. Skäl: en textspärr fälls av en annan stavning av
+  samma import, och `forEach` hoppar över hål. (ja, 2026-10-14 och 2026-11-18
+  spärrar som bara känner igen sin egen stavning, och 2026-09-04 en gren som
+  ingen indata når)
+- **Avgjort 2026-11-24 efter omgranskningen av paket 4.** (KM19) får en
+  textkontroll vid sidan av kroken mot den råa källtexten i `category.js`,
+  kommentarer och strängar inräknade; dess slutliga form står i rättelserna
+  nedan och i (KM19). `eval` och `new Function` räknas inte och
+  står under "Det testerna inte kan pröva". Skäl: kroken ser bara det som laddas
+  vid importen, inte en `import()` i en funktion som ingen kör. **Rättat samma
+  dag:** ett första utkast tog bort kommentarerna före jämförelsen, men
+  borttagningen läste `//` i ett reguljärt uttryck som en kommentar
+  (granskarens fynd); utan borttagningssteget finns inget sådant hål, och de fem
+  mönstren gav enligt granskaren noll träffar mot den råa filen. **Rättat igen
+  samma dag:** `import/**/("./item.js")` gick förbi `/\bimport\s*\(/`, den
+  fjärde stavningen i rad; kravet förankras nu i rollen: varje förekomst av
+  ordet `import` ska stå i en statisk importrad, och `require`, `process`,
+  `getBuiltinModule` och `node:` är förbjudna var som helst. (ja, 2026-10-14
+  kommentarborttagning före en spärr är en del av spärren, och 2026-11-18 en
+  spärr som bara känner igen sin egen stavning)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 
