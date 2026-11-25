@@ -36,6 +36,8 @@ const NU = '2026-10-17T10:00:00.000Z';
 const EPOST = 'anna@example.se';
 const LOSENORD = 'ett långt lösenord';
 const IP = '198.51.100.7';
+// Registreringens dag: register kräver today (ARKITEKTUR.md del 13, paket 5).
+const IDAG = '2026-11-24';
 
 function plus(iso, ms) {
   return new Date(Date.parse(iso) + ms).toISOString();
@@ -48,7 +50,7 @@ async function nyDatabas(t) {
 }
 
 async function konto(db, { email = EPOST, password = LOSENORD } = {}) {
-  const result = await register(db, { email, password, ip: IP, now: NU });
+  const result = await register(db, { email, password, ip: IP, now: NU, today: IDAG });
   assert.equal(result.status, 201, JSON.stringify(result));
   return result;
 }
@@ -135,10 +137,10 @@ test('två konton med samma lösenord får olika salt och olika hash', async (t)
 
 test('register avvisar en ogiltig adress och ett för kort lösenord med fältet utpekat', async (t) => {
   const db = await nyDatabas(t);
-  assert.deepEqual(await register(db, { email: 'inte-en-adress', password: LOSENORD, now: NU }), {
+  assert.deepEqual(await register(db, { email: 'inte-en-adress', password: LOSENORD, now: NU, today: IDAG }), {
     status: 400, message: AUTH_MESSAGES.invalidEmail, field: 'email'
   });
-  assert.deepEqual(await register(db, { email: EPOST, password: 'kort', now: NU }), {
+  assert.deepEqual(await register(db, { email: EPOST, password: 'kort', now: NU, today: IDAG }), {
     status: 400, message: AUTH_MESSAGES.passwordTooShort, field: 'password'
   });
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM users').get()).antal, 0);
@@ -147,7 +149,7 @@ test('register avvisar en ogiltig adress och ett för kort lösenord med fältet
 test('register ger 409 när adressen redan har ett konto, oavsett skiftläge', async (t) => {
   const db = await nyDatabas(t);
   await konto(db);
-  assert.deepEqual(await register(db, { email: 'ANNA@example.se', password: 'ett annat lösenord', now: NU }), {
+  assert.deepEqual(await register(db, { email: 'ANNA@example.se', password: 'ett annat lösenord', now: NU, today: IDAG }), {
     status: 409, message: AUTH_MESSAGES.emailTaken, field: 'email'
   });
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM users').get()).antal, 1);
@@ -156,8 +158,8 @@ test('register ger 409 när adressen redan har ett konto, oavsett skiftläge', a
 test('två samtidiga registreringar med samma adress ger ett konto och ett 409', async (t) => {
   const db = await nyDatabas(t);
   const svar = await Promise.all([
-    register(db, { email: EPOST, password: LOSENORD, now: NU }),
-    register(db, { email: EPOST, password: LOSENORD, now: NU })
+    register(db, { email: EPOST, password: LOSENORD, now: NU, today: IDAG }),
+    register(db, { email: EPOST, password: LOSENORD, now: NU, today: IDAG })
   ]);
   assert.deepEqual(svar.map((s) => s.status).sort(), [201, 409]);
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM users').get()).antal, 1);

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
-import { insertUser, prepare } from './helpers/sql.js';
+import { prepare } from './helpers/sql.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
 import { addDeposit, addGoal } from '../src/server/goals.js';
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resolveCategories } from '../src/core/category.js';
 import { INTERVALS, checkAmountSek } from '../src/core/entry.js';
 import { ITEM_KINDS, ITEM_KIND_LABELS, isItemKind, validateMonthItemDraft, validateOverrideDraft, validateTemplateDraft } from '../src/core/item.js';
 
@@ -51,32 +52,38 @@ test('isItemKind är false för varje annat värde och kastar för ingen indata'
 
 const KIND_TEXT = 'Välj inkomst, utgift eller sparande.';
 
+// Standardlistan, som ett nytt konto har (del 13, paket 5).
+const KATEGORIER = resolveCategories([], []);
+
+// En kategori som passar varje slag.
+const GILTIG_KATEGORI = Object.freeze({ income: 'other_income', expense: 'other_variable', saving: 'other_savings' });
+
 function draft(overrides = {}) {
-  return { kind: 'expense', name: 'Tandläkare', amountSek: '950,50', category: 'other', ...overrides };
+  return { kind: 'expense', name: 'Tandläkare', amountSek: '950,50', category: 'other_variable', ...overrides };
 }
 
 test('V1: ett giltigt utkast ger ok och amountOre i heltal ören', () => {
-  const resultat = validateMonthItemDraft(draft());
+  const resultat = validateMonthItemDraft(draft(), KATEGORIER);
   assert.deepEqual(resultat, {
     ok: true,
     value: {
       kind: 'expense',
       name: 'Tandläkare',
       amountOre: 95050,
-      category: 'other',
+      category: 'other_variable',
       occurredOn: null,
       note: null
     }
   });
   assert.equal(Object.hasOwn(resultat.value, 'amountSek'), false);
-  assert.equal(validateMonthItemDraft(draft({ amountSek: 950.5 })).value.amountOre, 95050);
-  assert.equal(validateMonthItemDraft(draft({ amountSek: '0,01' })).value.amountOre, 1);
-  assert.equal(validateMonthItemDraft(draft({ name: '  Hyra  ' })).value.name, 'Hyra');
+  assert.equal(validateMonthItemDraft(draft({ amountSek: 950.5 }), KATEGORIER).value.amountOre, 95050);
+  assert.equal(validateMonthItemDraft(draft({ amountSek: '0,01' }), KATEGORIER).value.amountOre, 1);
+  assert.equal(validateMonthItemDraft(draft({ name: '  Hyra  ' }), KATEGORIER).value.name, 'Hyra');
 });
 
 test('V1: varje slag i ITEM_KINDS godkänns', () => {
   for (const kind of ITEM_KINDS) {
-    const resultat = validateMonthItemDraft(draft({ kind }));
+    const resultat = validateMonthItemDraft(draft({ kind, category: GILTIG_KATEGORI[kind] }), KATEGORIER);
     assert.equal(resultat.ok, true, kind);
     assert.equal(resultat.value.kind, kind);
   }
@@ -84,7 +91,7 @@ test('V1: varje slag i ITEM_KINDS godkänns', () => {
 
 test('V2: ett ogiltigt kind ger kind-texten ordagrant', () => {
   for (const kind of ['gift', '', 'Income', 'INCOME', ' expense', 'constructor', '__proto__', undefined, null, 42, 1n, Symbol('x'), {}, []]) {
-    const resultat = validateMonthItemDraft(draft({ kind }));
+    const resultat = validateMonthItemDraft(draft({ kind }), KATEGORIER);
     assert.equal(resultat.ok, false, String(kind));
     assert.deepEqual(resultat.errors, [{ field: 'kind', message: KIND_TEXT }], String(kind));
   }
@@ -94,7 +101,7 @@ test('V2: ett ogiltigt kind ger kind-texten ordagrant', () => {
 });
 
 test('V3: fyra fel ger fyra poster i errors, i fältordningen', () => {
-  const resultat = validateMonthItemDraft({ kind: 'gift', name: '', amountSek: 'abc', category: 'x' });
+  const resultat = validateMonthItemDraft({ kind: 'gift', name: '', amountSek: 'abc', category: 'x' }, KATEGORIER);
   assert.equal(resultat.ok, false);
   assert.equal(Object.hasOwn(resultat, 'value'), false);
   assert.deepEqual(resultat.errors.map((fel) => fel.field), ['kind', 'name', 'amountSek', 'category']);
@@ -108,7 +115,7 @@ test('V3: fyra fel ger fyra poster i errors, i fältordningen', () => {
 
 test('V3: ett utkast som inte är ett objekt ger fyra fel och kastar inte', () => {
   for (const värde of [undefined, null, 'abc', 42, true, [], 1n, Symbol('x')]) {
-    const resultat = validateMonthItemDraft(värde);
+    const resultat = validateMonthItemDraft(värde, KATEGORIER);
     assert.equal(resultat.ok, false, String(värde));
     assert.deepEqual(resultat.errors.map((fel) => fel.field), ['kind', 'name', 'amountSek', 'category'], String(värde));
   }
@@ -117,7 +124,7 @@ test('V3: ett utkast som inte är ett objekt ger fyra fel och kastar inte', () =
 test('V4: ett belopp med mellanslag ger den vägledande texten ur checkAmountSek', () => {
   const vägledande = 'Skriv beloppet med siffror, utan mellanslag och utan kr. Till exempel 12000 eller 139,50.';
   for (const amountSek of ['12 000', '12 000 kr', '1 234,50 kr']) {
-    const resultat = validateMonthItemDraft(draft({ amountSek }));
+    const resultat = validateMonthItemDraft(draft({ amountSek }), KATEGORIER);
     assert.equal(resultat.ok, false, amountSek);
     assert.deepEqual(resultat.errors, [{ field: 'amountSek', message: vägledande }], amountSek);
   }
@@ -128,7 +135,7 @@ test('V4: varje annan beloppsregel kommer också från ägaren', () => {
   for (const amountSek of ['0', '-5', '10000000', '1,234', 'abc', '', null]) {
     const förväntat = checkAmountSek(amountSek).message;
     assert.equal(typeof förväntat, 'string', String(amountSek));
-    const resultat = validateMonthItemDraft(draft({ amountSek }));
+    const resultat = validateMonthItemDraft(draft({ amountSek }), KATEGORIER);
     assert.deepEqual(resultat.errors, [{ field: 'amountSek', message: förväntat }], String(amountSek));
   }
 });
@@ -147,7 +154,7 @@ function mallUtkast(extra = {}) {
 }
 
 test('validateTemplateDraft ger de sex fälten med beloppet i ören och toMonth null', () => {
-  const resultat = validateTemplateDraft(mallUtkast(), MALL_MANAD);
+  const resultat = validateTemplateDraft(mallUtkast(), MALL_MANAD, KATEGORIER);
   assert.equal(resultat.ok, true);
   assert.deepEqual(resultat.value, {
     kind: 'expense',
@@ -161,7 +168,7 @@ test('validateTemplateDraft ger de sex fälten med beloppet i ören och toMonth 
 
 test('validateTemplateDraft tar emot varje värde i INTERVALS', () => {
   for (const interval of INTERVALS) {
-    const resultat = validateTemplateDraft(mallUtkast({ interval }), MALL_MANAD);
+    const resultat = validateTemplateDraft(mallUtkast({ interval }), MALL_MANAD, KATEGORIER);
     assert.equal(resultat.ok, true, interval);
     assert.equal(resultat.value.interval, interval, interval);
   }
@@ -169,7 +176,7 @@ test('validateTemplateDraft tar emot varje värde i INTERVALS', () => {
 
 test('validateTemplateDraft ger intervallets egen text för ett intervall utanför INTERVALS', () => {
   for (const interval of ['weekly', 'veckovis', 'MONTHLY', '', ' monthly', null, undefined, 42, 1n, Symbol('x'), {}, [], ['monthly']]) {
-    const resultat = validateTemplateDraft(mallUtkast({ interval }), MALL_MANAD);
+    const resultat = validateTemplateDraft(mallUtkast({ interval }), MALL_MANAD, KATEGORIER);
     assert.equal(resultat.ok, false, String(interval));
     assert.deepEqual(
       resultat.errors,
@@ -181,7 +188,7 @@ test('validateTemplateDraft ger intervallets egen text för ett intervall utanf�
 
 test('validateTemplateDraft läser utelämnad, null och tom toMonth som tills vidare', () => {
   for (const toMonth of [undefined, null, '', '   ']) {
-    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD);
+    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD, KATEGORIER);
     assert.equal(resultat.ok, true, JSON.stringify(toMonth));
     assert.equal(resultat.value.toMonth, null, JSON.stringify(toMonth));
   }
@@ -189,7 +196,7 @@ test('validateTemplateDraft läser utelämnad, null och tom toMonth som tills vi
 
 test('validateTemplateDraft tar emot en toMonth i eller efter månaden, trimmad', () => {
   for (const [toMonth, väntat] of [['2026-10', '2026-10'], ['2026-11', '2026-11'], ['2099-12', '2099-12'], ['  2026-12  ', '2026-12']]) {
-    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD);
+    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD, KATEGORIER);
     assert.equal(resultat.ok, true, toMonth);
     assert.equal(resultat.value.toMonth, väntat, toMonth);
   }
@@ -197,7 +204,7 @@ test('validateTemplateDraft tar emot en toMonth i eller efter månaden, trimmad'
 
 test('validateTemplateDraft ger formattexten för en toMonth som inte är en månad', () => {
   for (const toMonth of ['2026-13', '2026-00', '2026-1', '2026', '2026-10-01', 'oktober', '2026-1O', 202610, 1n, Symbol('x'), {}, [], true]) {
-    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD);
+    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD, KATEGORIER);
     assert.equal(resultat.ok, false, String(toMonth));
     assert.deepEqual(
       resultat.errors,
@@ -209,7 +216,7 @@ test('validateTemplateDraft ger formattexten för en toMonth som inte är en må
 
 test('validateTemplateDraft ger den egna texten för en toMonth före månaden', () => {
   for (const toMonth of ['2026-09', '2026-01', '2025-12', '1970-01']) {
-    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD);
+    const resultat = validateTemplateDraft(mallUtkast({ toMonth }), MALL_MANAD, KATEGORIER);
     assert.equal(resultat.ok, false, toMonth);
     assert.deepEqual(
       resultat.errors,
@@ -217,15 +224,15 @@ test('validateTemplateDraft ger den egna texten för en toMonth före månaden',
       toMonth
     );
   }
-  assert.equal(validateTemplateDraft(mallUtkast({ toMonth: '2026-10' }), MALL_MANAD).ok, true);
-  assert.equal(validateTemplateDraft(mallUtkast({ toMonth: '2026-09' }), MALL_MANAD).ok, false);
+  assert.equal(validateTemplateDraft(mallUtkast({ toMonth: '2026-10' }), MALL_MANAD, KATEGORIER).ok, true);
+  assert.equal(validateTemplateDraft(mallUtkast({ toMonth: '2026-09' }), MALL_MANAD, KATEGORIER).ok, false);
 });
 
 test('validateTemplateDraft ger sex fel i fältordning för ett utkast där allt är fel', () => {
   const resultat = validateTemplateDraft(
     { kind: 'gift', name: '', amountSek: 'abc', category: 'x', interval: 'weekly', toMonth: '2026-09' },
     MALL_MANAD
-  );
+  , KATEGORIER);
   assert.equal(resultat.ok, false);
   assert.deepEqual(resultat.errors.map((fel) => fel.field), [
     'kind', 'name', 'amountSek', 'category', 'interval', 'toMonth'
@@ -234,14 +241,14 @@ test('validateTemplateDraft ger sex fel i fältordning för ett utkast där allt
 
 test('validateTemplateDraft ger samma fel som validateMonthItemDraft för de fyra gemensamma fälten', () => {
   const trasigt = { kind: 'gift', name: '', amountSek: '12 000', category: 'x' };
-  const mall = validateTemplateDraft({ ...trasigt, interval: 'monthly' }, MALL_MANAD);
-  const månad = validateMonthItemDraft(trasigt);
+  const mall = validateTemplateDraft({ ...trasigt, interval: 'monthly' }, MALL_MANAD, KATEGORIER);
+  const månad = validateMonthItemDraft(trasigt, KATEGORIER);
   assert.deepEqual(mall.errors, månad.errors);
 });
 
 test('validateTemplateDraft ger fältfel för ett utkast som inte är ett objekt', () => {
   for (const draft of [undefined, null, 'abc', 42, true, [], 1n, Symbol('x')]) {
-    const resultat = validateTemplateDraft(draft, MALL_MANAD);
+    const resultat = validateTemplateDraft(draft, MALL_MANAD, KATEGORIER);
     assert.equal(resultat.ok, false, String(draft));
     assert.deepEqual(resultat.errors.map((fel) => fel.field), ['kind', 'name', 'amountSek', 'category', 'interval'], String(draft));
   }
@@ -250,7 +257,7 @@ test('validateTemplateDraft ger fältfel för ett utkast som inte är ett objekt
 test('validateTemplateDraft kastar RangeError för en månad som inte är en månad', () => {
   for (const month of ['2026-13', '2026-00', '2026-1', '2026-10-01', '', null, undefined, 202610, 1n, Symbol('x')]) {
     assert.throws(
-      () => validateTemplateDraft(mallUtkast(), month),
+      () => validateTemplateDraft(mallUtkast(), month, KATEGORIER),
       { name: 'RangeError', message: `validateTemplateDraft kräver en månad på formen ÅÅÅÅ-MM, fick "${String(month)}".` },
       String(month)
     );
@@ -332,7 +339,7 @@ const NOTE_TEXT_LANG = 'Kommentaren får vara högst 200 tecken.';
 
 test('occurredOn och note är valfria: utan dem, som null och som tom sträng ger null', () => {
   for (const extra of [{}, { occurredOn: null, note: null }, { occurredOn: '', note: '' }, { occurredOn: '   ', note: '   ' }]) {
-    const resultat = validateMonthItemDraft(draft(extra));
+    const resultat = validateMonthItemDraft(draft(extra), KATEGORIER);
     assert.equal(resultat.ok, true, JSON.stringify(extra));
     assert.equal(resultat.value.occurredOn, null, JSON.stringify(extra));
     assert.equal(resultat.value.note, null, JSON.stringify(extra));
@@ -340,10 +347,10 @@ test('occurredOn och note är valfria: utan dem, som null och som tom sträng ge
 });
 
 test('occurredOn tas emot som ett datum och trimmas, och är inte dueDate', () => {
-  assert.equal(validateMonthItemDraft(draft({ occurredOn: '2026-10-03' })).value.occurredOn, '2026-10-03');
-  assert.equal(validateMonthItemDraft(draft({ occurredOn: '  2026-10-03  ' })).value.occurredOn, '2026-10-03');
-  assert.equal(validateMonthItemDraft(draft({ occurredOn: '2024-02-29' })).value.occurredOn, '2024-02-29');
-  assert.equal(Object.hasOwn(validateMonthItemDraft(draft({ occurredOn: '2026-10-03' })).value, 'dueDate'), false);
+  assert.equal(validateMonthItemDraft(draft({ occurredOn: '2026-10-03' }), KATEGORIER).value.occurredOn, '2026-10-03');
+  assert.equal(validateMonthItemDraft(draft({ occurredOn: '  2026-10-03  ' }), KATEGORIER).value.occurredOn, '2026-10-03');
+  assert.equal(validateMonthItemDraft(draft({ occurredOn: '2024-02-29' }), KATEGORIER).value.occurredOn, '2024-02-29');
+  assert.equal(Object.hasOwn(validateMonthItemDraft(draft({ occurredOn: '2026-10-03' }), KATEGORIER).value, 'dueDate'), false);
 });
 
 test('ett occurredOn som inte är ett giltigt datum avvisas med textens exakta lydelse', () => {
@@ -353,29 +360,29 @@ test('ett occurredOn som inte är ett giltigt datum avvisas med textens exakta l
     42, true, {}, [], 1n, Symbol('x'), new Date('2026-10-03')
   ];
   for (const occurredOn of trasiga) {
-    const resultat = validateMonthItemDraft(draft({ occurredOn }));
+    const resultat = validateMonthItemDraft(draft({ occurredOn }), KATEGORIER);
     assert.equal(resultat.ok, false, String(occurredOn));
     assert.deepEqual(resultat.errors, [{ field: 'occurredOn', message: DATUM_TEXT }], String(occurredOn));
   }
 });
 
 test('note trimmas, tar emot 200 tecken och avvisar 201 i tecken och inte i kodenheter', () => {
-  assert.equal(validateMonthItemDraft(draft({ note: '  lagning  ' })).value.note, 'lagning');
+  assert.equal(validateMonthItemDraft(draft({ note: '  lagning  ' }), KATEGORIER).value.note, 'lagning');
   for (const tecken of ['a', '\u{1f600}']) {
-    assert.equal(validateMonthItemDraft(draft({ note: tecken.repeat(200) })).ok, true, tecken);
-    const resultat = validateMonthItemDraft(draft({ note: tecken.repeat(201) }));
+    assert.equal(validateMonthItemDraft(draft({ note: tecken.repeat(200) }), KATEGORIER).ok, true, tecken);
+    const resultat = validateMonthItemDraft(draft({ note: tecken.repeat(201) }), KATEGORIER);
     assert.equal(resultat.ok, false, tecken);
     assert.deepEqual(resultat.errors, [{ field: 'note', message: NOTE_TEXT_LANG }], tecken);
   }
   assert.deepEqual(
-    validateMonthItemDraft(draft({ note: 'a'.repeat(1000000) })).errors,
+    validateMonthItemDraft(draft({ note: 'a'.repeat(1000000) }), KATEGORIER).errors,
     [{ field: 'note', message: NOTE_TEXT_LANG }]
   );
 });
 
 test('en note som inte är text avvisas med sin egen text', () => {
   for (const note of [42, true, {}, [], 1n, Symbol('x'), new Date()]) {
-    const resultat = validateMonthItemDraft(draft({ note }));
+    const resultat = validateMonthItemDraft(draft({ note }), KATEGORIER);
     assert.equal(resultat.ok, false, String(note));
     assert.deepEqual(resultat.errors, [{ field: 'note', message: NOTE_TEXT_TYP }], String(note));
   }
@@ -389,7 +396,7 @@ test('fältordningen i errors är kind, name, amountSek, category, occurredOn, n
     category: 'x',
     occurredOn: 'igår',
     note: 42
-  });
+  }, KATEGORIER);
   assert.equal(resultat.ok, false);
   assert.deepEqual(resultat.errors.map((fel) => fel.field), [
     'kind', 'name', 'amountSek', 'category', 'occurredOn', 'note'

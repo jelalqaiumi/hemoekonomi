@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import { migratedCategoryKey } from '../src/core/category.js';
 import {
   DATABASE_MESSAGES,
   DatabaseError,
@@ -15,6 +16,7 @@ import {
   readRows,
   write
 } from '../src/server/db.js';
+import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
 import { insertUser } from './helpers/sql.js';
 
 // Proven (a)-(l) för migreringarna i ARKITEKTUR.md del 13, "Tillägg för paket 2".
@@ -22,6 +24,9 @@ import { insertUser } from './helpers/sql.js';
 const NU = '2026-11-23T10:00:00.000Z';
 const IDAG = '2026-11-23';
 const TYST = Object.freeze({ log: () => {} });
+// En databas i version 2: från och med paket 5 kör förvalen kategoristeget, så
+// ett prov som behöver version 2 öppnar med en tom stegslista.
+const VERSION_2 = Object.freeze({ ...TYST, steps: [] });
 
 // Varje tabell i SCHEMA_SQL utom schema_version, med en kolumn att sortera på.
 const DATATABELLER = Object.freeze([
@@ -99,7 +104,7 @@ async function allData(db) {
 // En databas i version 2 med en rad i varje tabell, och dess innehåll.
 async function version2MedData(t) {
   const target = await nyKatalog(t);
-  const före = await medDatabas(target, TYST, async (db) => {
+  const före = await medDatabas(target, VERSION_2, async (db) => {
     await fyllVarjeTabell(db);
     return allData(db);
   });
@@ -122,11 +127,41 @@ function tvåSteg(räknare = { tre: 0, fyra: 0 }) {
   ];
 }
 
-test('(a) en databas i version 2 öppnas med förvalda alternativ: datan finns kvar och versionen är 2', async (t) => {
+test('(a) en databas i version 2 öppnas med en tom stegslista: datan finns kvar och versionen är 2', async (t) => {
   const { target, före } = await version2MedData(t);
-  await medDatabas(target, undefined, async (db) => {
+  await medDatabas(target, { steps: [] }, async (db) => {
     assert.deepEqual(await allData(db), före);
     assert.deepEqual(await version(db), [{ version: 2 }]);
+  });
+});
+
+// Tabellerna vars nyckel kategoristeget skriver om.
+const KATEGORITABELLER = Object.freeze(['templates', 'month_items', 'budgets']);
+
+test('(a2) en databas i version 2 öppnas med förvalda alternativ: versionen är 3 och varje rad finns kvar', async (t) => {
+  const { target, före } = await version2MedData(t);
+  await medDatabas(target, TYST, async (db) => {
+    assert.deepEqual(await version(db), [{ version: 3 }]);
+    const efter = await allData(db);
+    for (const tabell of DATATABELLER) {
+      const förväntat = före[tabell].map((rad) => {
+        if (!KATEGORITABELLER.includes(tabell)) {
+          return rad;
+        }
+        const kind = tabell === 'budgets' ? null : rad.kind;
+        return { ...rad, category: migratedCategoryKey(rad.category, kind, tabell) };
+      });
+      // Kolumnen source finns bara efter steget; den prövas i (KD7).
+      const lästa = efter[tabell].map((rad) => {
+        if (tabell !== 'month_items') {
+          return rad;
+        }
+        const { source, ...utan } = rad;
+        assert.equal(source, 'manual', 'month_items.source');
+        return utan;
+      });
+      assert.deepEqual(lästa, förväntat, tabell);
+    }
   });
 });
 
@@ -153,15 +188,16 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
-test('(d) SCHEMA_VERSION är 2, MIGRATION_STEPS är tom och fryst och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 2);
-  assert.deepEqual(MIGRATION_STEPS, []);
+test('(d) SCHEMA_VERSION är 3, MIGRATION_STEPS är fryst med exakt kategoristeget och klarar spärrarna', async () => {
+  assert.equal(SCHEMA_VERSION, 3);
+  assert.equal(MIGRATION_STEPS.length, 1);
+  assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 2 }]);
+    assert.deepEqual(await version(db), [{ version: 3 }]);
   });
   await medDatabas(MEMORY_PATH, { steps: MIGRATION_STEPS }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 2 }]);
+    assert.deepEqual(await version(db), [{ version: 3 }]);
   });
 });
 
@@ -198,7 +234,7 @@ test('(e) ett steg som kastar rullas tillbaka: versionen står kvar på steget f
 
 test('(f) ett lagrat nummer högre än det högsta steget öppnas inte, och numret skrivs inte över', async (t) => {
   const target = await nyKatalog(t);
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, VERSION_2, async (db) => {
     await write(db, 'UPDATE schema_version SET version = ?', [5]);
   });
   const räknare = { tre: 0, fyra: 0 };
@@ -211,7 +247,7 @@ test('(f) ett lagrat nummer högre än det högsta steget öppnas inte, och numr
   assert.equal(fel.cause.message, 'databasen har schemaversion 5, koden känner högst 4');
   assert.deepEqual(räknare, { tre: 0, fyra: 0 });
   // Utan steg är det högsta numret 2.
-  const utanSteg = await openDatabase(target, TYST).then((db) => db.close().then(() => null), (error) => error);
+  const utanSteg = await openDatabase(target, VERSION_2).then((db) => db.close().then(() => null), (error) => error);
   assert.ok(utanSteg instanceof DatabaseError);
   assert.equal(utanSteg.message, DATABASE_MESSAGES.openFailed);
   assert.equal(utanSteg.cause.message, 'databasen har schemaversion 5, koden känner högst 2');

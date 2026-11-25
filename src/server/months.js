@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 
 import { monthTotals, sumByKind } from '../core/budget.js';
 import { compareMonths, firstDayOfMonth, isValidIsoMonth, monthOfIsoDate, nowIso, parseIsoDate, shiftMonth } from '../core/dates.js';
-import { CATEGORIES } from '../core/entry.js';
+import { GOALS_CATEGORY_KEY } from '../core/category.js';
 import { ITEM_KINDS } from '../core/item.js';
 import { nextDueDate } from '../core/schedule.js';
+import { readCategories } from './categories.js';
 import { getDatabase, readRows, transaction, write } from './db.js';
 
 const NAME_COLLATOR = new Intl.Collator('sv');
@@ -69,6 +70,22 @@ DELETE FROM budgets
    AND month = ?
    AND category = ?`;
 
+const SQL_COUNTING_START = `
+SELECT from_month
+  FROM goal_counting_start
+ WHERE user_id = ?`;
+
+const SQL_COUNTED_DEPOSITS = `
+SELECT d.id, d.goal_id, d.amount_ore, d.made_on, g.name AS goal_name
+  FROM goal_deposits d
+  JOIN goals g ON g.id = d.goal_id
+ WHERE d.user_id = ?
+   AND substr(d.made_on, 1, 7) = ?`;
+
+const MONTH_MESSAGES = Object.freeze({
+  countingStartMissing: 'Sparmålen kunde inte räknas in i månaden. Kontakta den som driftar appen.'
+});
+
 export const OVERVIEW_MIN_MONTHS = 1;
 export const OVERVIEW_MAX_MONTHS = 36;
 
@@ -79,6 +96,11 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
   const overrides = await readRows(db, SQL_OVERRIDES, [userId, month]);
   const oneOffItems = await readRows(db, SQL_MONTH_ITEMS, [userId, month]);
   const budgetRows = await readRows(db, SQL_BUDGETS, [userId, month]);
+  const categories = await readCategories(userId, { db });
+  const countingStart = await readRows(db, SQL_COUNTING_START, [userId]);
+  if (countingStart.length === 0) {
+    throw new Error(MONTH_MESSAGES.countingStartMissing);
+  }
 
   const overrideByTemplateId = new Map(overrides.map((row) => [row.template_id, row]));
 
@@ -106,7 +128,8 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
       seriesId: template.series_id,
       overridden,
       interval: template.interval,
-      toMonth: template.to_month
+      toMonth: template.to_month,
+      goalId: null
     });
   }
 
@@ -114,14 +137,36 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
     items.push(toMonthItem(row));
   }
 
+  // Insättningarna räknas som sparande från och med kontots startmånad.
+  if (compareMonths(month, countingStart[0].from_month) >= 0) {
+    for (const deposit of await readRows(db, SQL_COUNTED_DEPOSITS, [userId, month])) {
+      items.push({
+        id: deposit.id,
+        kind: 'saving',
+        name: deposit.goal_name,
+        amountOre: deposit.amount_ore,
+        category: GOALS_CATEGORY_KEY,
+        occurredOn: deposit.made_on,
+        note: null,
+        dueDate: null,
+        recurring: false,
+        seriesId: null,
+        overridden: false,
+        interval: null,
+        toMonth: null,
+        goalId: deposit.goal_id
+      });
+    }
+  }
+
   items.sort(compareItems);
-  return { items, totals: monthTotals(items), budgets: budgetLines(budgetRows, items) };
+  return { items, totals: monthTotals(items), budgets: budgetLines(budgetRows, items, categories) };
 }
 
-function budgetLines(budgetRows, items) {
+function budgetLines(budgetRows, items, categories) {
   const amountByCategory = new Map(budgetRows.map((row) => [row.category, row.amount_ore]));
   const lines = [];
-  for (const category of CATEGORIES) {
+  for (const { key: category } of categories) {
     if (!amountByCategory.has(category)) {
       continue;
     }
@@ -216,7 +261,8 @@ function toMonthItem(row) {
     seriesId: null,
     overridden: false,
     interval: null,
-    toMonth: null
+    toMonth: null,
+    goalId: null
   };
 }
 

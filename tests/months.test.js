@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { monthTotals } from '../src/core/budget.js';
-import { CATEGORIES } from '../src/core/entry.js';
+import { resolveCategories } from '../src/core/category.js';
 import { validateMonthItemDraft, validateTemplateDraft } from '../src/core/item.js';
 import { MEMORY_PATH, openDatabase } from '../src/server/db.js';
 import {
@@ -20,17 +20,19 @@ import {
   skipMonth,
   updateMonthItem
 } from '../src/server/months.js';
-import { prepare } from './helpers/sql.js';
+import { insertAccount, prepare } from './helpers/sql.js';
 
 const NOW = '2026-09-25T18:03:00.000Z';
 const ANNA = 'u-anna';
 const BERIT = 'u-berit';
 
+// Standardlistan, som ett nytt konto har (del 13, paket 5).
+const KATEGORIER = resolveCategories([], []);
+
 async function freshDatabase() {
   const db = await openDatabase(MEMORY_PATH);
-  const insertUser = prepare(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, '', '', ?)");
-  await insertUser.run(ANNA, 'anna@example.se', NOW);
-  await insertUser.run(BERIT, 'berit@example.se', NOW);
+  await insertAccount(db, ANNA, 'anna@example.se', NOW);
+  await insertAccount(db, BERIT, 'berit@example.se', NOW);
   return db;
 }
 
@@ -68,7 +70,7 @@ async function insertMonthItemRow(db, row) {
     kind: 'expense',
     name: 'Tandläkare',
     amount_ore: 95000,
-    category: 'other',
+    category: 'other_variable',
     created_at: NOW,
     ...row
   };
@@ -224,7 +226,7 @@ test('M9: updateMonthItem mot någon annans id svarar som mot ett okänt id', as
   const db = await freshDatabase();
   await insertMonthItemRow(db, { id: 'm-anna', user_id: ANNA, month: '2026-10', name: 'Tandläkare', amount_ore: 95000 });
 
-  const draft = { kind: 'expense', name: 'Kapad', amountOre: 100, category: 'other' };
+  const draft = { kind: 'expense', name: 'Kapad', amountOre: 100, category: 'other_variable' };
   assert.equal(await updateMonthItem(BERIT, 'm-anna', draft, { db }), null);
   assert.equal(await updateMonthItem(BERIT, 'finns-inte', draft, { db }), null);
   assert.equal(await removeMonthItem(BERIT, 'm-anna', { db }), false);
@@ -237,9 +239,9 @@ test('M9: updateMonthItem mot någon annans id svarar som mot ett okänt id', as
 
 test('M10: readMonth ger samma summor som monthTotals på dess egna poster', async () => {
   const db = await freshDatabase();
-  await insertTemplate(db, { id: 't-lon', kind: 'income', name: 'Lön', amount_ore: 3000000, category: 'other', start_date: '2026-01-25' });
+  await insertTemplate(db, { id: 't-lon', kind: 'income', name: 'Lön', amount_ore: 3000000, category: 'other_income', start_date: '2026-01-25' });
   await insertTemplate(db, { id: 't-hyra', kind: 'expense', name: 'Hyra', amount_ore: 1250000, category: 'housing', start_date: '2026-01-31' });
-  await insertTemplate(db, { id: 't-spar', kind: 'saving', name: 'Buffert', amount_ore: 500000, category: 'other', start_date: '2026-01-05' });
+  await insertTemplate(db, { id: 't-spar', kind: 'saving', name: 'Buffert', amount_ore: 500000, category: 'other_savings', start_date: '2026-01-05' });
   await insertMonthItemRow(db, { id: 'm-tand', kind: 'expense', name: 'Tandläkare', amount_ore: 95000, month: '2026-10' });
 
   const { items, totals } = await readMonth(ANNA, '2026-10', { db });
@@ -292,14 +294,14 @@ test('namnordningen är svensk och skiljer sig från den engelska', async () => 
 
 test('addMonthItem skapar posten och svarar med den', async () => {
   const db = await freshDatabase();
-  const skapad = await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' }, { db, now: NOW, makeId: () => 'm-ny' });
+  const skapad = await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' }, { db, now: NOW, makeId: () => 'm-ny' });
 
   assert.deepEqual(skapad, {
     id: 'm-ny',
     kind: 'expense',
     name: 'Tandläkare',
     amountOre: 95000,
-    category: 'other',
+    category: 'other_variable',
     occurredOn: null,
     note: null,
     dueDate: null,
@@ -307,7 +309,8 @@ test('addMonthItem skapar posten och svarar med den', async () => {
     seriesId: null,
     overridden: false,
     interval: null,
-    toMonth: null
+    toMonth: null,
+    goalId: null
   });
   assert.deepEqual(await namesIn(db, ANNA, '2026-10'), ['Tandläkare']);
   assert.deepEqual(await namesIn(db, ANNA, '2026-11'), []);
@@ -316,7 +319,7 @@ test('addMonthItem skapar posten och svarar med den', async () => {
 
 test('addMonthItem skriver created_at ur now och läser ingen klocka', async () => {
   const db = await freshDatabase();
-  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' }, { db, now: NOW, makeId: () => 'm-ny' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' }, { db, now: NOW, makeId: () => 'm-ny' });
   const rows = await prepare(db, 'SELECT created_at FROM month_items WHERE id = ?').all('m-ny');
   assert.equal(rows.length, 1);
   assert.equal(rows[0].created_at, NOW);
@@ -327,10 +330,11 @@ test('updateMonthItem ändrar posten och svarar med den', async () => {
   const db = await freshDatabase();
   await insertMonthItemRow(db, { id: 'm-1', month: '2026-10', name: 'Tandläkare', amount_ore: 95000 });
 
-  const ändrad = await updateMonthItem(ANNA, 'm-1', { kind: 'saving', name: 'Tandvård', amountOre: 120000, category: 'other' }, { db });
+  const ändrad = await updateMonthItem(ANNA, 'm-1', { kind: 'saving', name: 'Tandvård', amountOre: 120000, category: 'other_savings' }, { db });
   assert.equal(ändrad.name, 'Tandvård');
   assert.equal(ändrad.amountOre, 120000);
   assert.equal(ändrad.kind, 'saving');
+  assert.equal(ändrad.goalId, null);
   assert.deepEqual((await readMonth(ANNA, '2026-10', { db })).totals, {
     incomeOre: 0,
     expenseOre: 0,
@@ -364,7 +368,7 @@ test('readMonth avvisar en månad som inte är en månad, före varje fråga', a
 
 test('addMonthItem avvisar en månad som inte är en månad, före skrivningen', async () => {
   const db = await freshDatabase();
-  const draft = { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' };
+  const draft = { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' };
   for (const month of ['2026-13', '2026-1', '', null, undefined, 202610, 1n, Symbol('x')]) {
     await assert.rejects(
       async () => await addMonthItem(ANNA, month, draft, { db, now: NOW, makeId: () => 'm-ny' }),
@@ -863,7 +867,7 @@ test('en avvikelse på en borttagen framtida version försvinner med den', async
 });
 
 async function insertYear(db, userId = ANNA) {
-  await insertTemplate(db, { id: `${userId}-lon`, user_id: userId, kind: 'income', name: 'Lön', amount_ore: 3000000, category: 'other', interval: 'monthly', start_date: '2026-01-01', from_month: '2026-01' });
+  await insertTemplate(db, { id: `${userId}-lon`, user_id: userId, kind: 'income', name: 'Lön', amount_ore: 3000000, category: 'other_income', interval: 'monthly', start_date: '2026-01-01', from_month: '2026-01' });
   await insertTemplate(db, { id: `${userId}-hyra`, user_id: userId, kind: 'expense', name: 'Hyra', amount_ore: 1250000, category: 'housing', interval: 'monthly', start_date: '2026-01-01', from_month: '2026-01' });
   await insertTemplate(db, { id: `${userId}-buffert`, user_id: userId, kind: 'saving', name: 'Buffert', amount_ore: 200000, category: 'savings', interval: 'monthly', start_date: '2026-01-01', from_month: '2026-01' });
 }
@@ -887,7 +891,7 @@ test('M26: readOverview ger tolv månader, äldst först, med endMonth sist', as
 test('M27: varje rad i översikten bär exakt de tal readMonth ger för månaden', async () => {
   const db = await freshDatabase();
   await insertYear(db);
-  await insertMonthItemRow(db, { id: 'm-tand', month: '2026-08', kind: 'expense', name: 'Tandläkare', amount_ore: 95000, category: 'other' });
+  await insertMonthItemRow(db, { id: 'm-tand', month: '2026-08', kind: 'expense', name: 'Tandläkare', amount_ore: 95000, category: 'other_variable' });
   await insertOverrideRow(db, { id: 'o-hyra', template_id: `${ANNA}-hyra`, month: '2026-09', amount_ore: 1300000, skipped: 0 });
 
   const översikt = await readOverview(ANNA, '2026-10', 12, { db });
@@ -1013,15 +1017,28 @@ test('B1: budget — ett tak satt i oktober saknas i september och november', as
   db.close();
 });
 
-test('B2: budget — en inkomst och ett sparande i samma kategori påverkar inte spentOre', async () => {
+test('B1: budget — ett tak på en dold kategori står kvar i budgetlistan, med sina utgifter', async () => {
+  // Beslut 3: att dölja en kategori tar inte bort ett befintligt tak (LARDOMAR.md 2026-11-25).
   const db = await freshDatabase();
-  await setBudget(ANNA, '2026-10', 'other', 500000, { db, now: NOW, makeId: () => 'b1' });
-  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' }, { db, now: NOW, makeId: () => 'm-utgift' });
-  await addMonthItem(ANNA, '2026-10', { kind: 'income', name: 'Såld cykel', amountOre: 2100000, category: 'other' }, { db, now: NOW, makeId: () => 'm-inkomst' });
-  await addMonthItem(ANNA, '2026-10', { kind: 'saving', name: 'Buffert', amountOre: 345000, category: 'other' }, { db, now: NOW, makeId: () => 'm-sparande' });
+  await prepare(db, "INSERT INTO category_settings (id, user_id, category_key, hidden, name, icon, color, created_at) VALUES ('cs-1', ?, 'housing', 1, NULL, NULL, NULL, ?)").run(ANNA, NOW);
+  await setBudget(ANNA, '2026-10', 'housing', 900000, { db, now: NOW, makeId: () => 'b1' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Hyra', amountOre: 850000, category: 'housing' }, { db, now: NOW, makeId: () => 'm-hyra' });
 
   assert.deepEqual(await budgetsIn(db, ANNA, '2026-10'), [
-    { category: 'other', amountOre: 500000, spentOre: 95000, leftOre: 405000 }
+    { category: 'housing', amountOre: 900000, spentOre: 850000, leftOre: 50000 }
+  ]);
+  db.close();
+});
+
+test('B2: budget — en inkomst och ett sparande i samma kategori påverkar inte spentOre', async () => {
+  const db = await freshDatabase();
+  await setBudget(ANNA, '2026-10', 'other_variable', 500000, { db, now: NOW, makeId: () => 'b1' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' }, { db, now: NOW, makeId: () => 'm-utgift' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'income', name: 'Såld cykel', amountOre: 2100000, category: 'other_income' }, { db, now: NOW, makeId: () => 'm-inkomst' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'saving', name: 'Buffert', amountOre: 345000, category: 'other_savings' }, { db, now: NOW, makeId: () => 'm-sparande' });
+
+  assert.deepEqual(await budgetsIn(db, ANNA, '2026-10'), [
+    { category: 'other_variable', amountOre: 500000, spentOre: 95000, leftOre: 405000 }
   ]);
   const totals = (await readMonth(ANNA, '2026-10', { db })).totals;
   assert.equal(totals.incomeOre, 2100000);
@@ -1032,12 +1049,12 @@ test('B2: budget — en inkomst och ett sparande i samma kategori påverkar inte
 
 test('B2: budget — en utgift i en annan kategori påverkar inte takets spentOre', async () => {
   const db = await freshDatabase();
-  await setBudget(ANNA, '2026-10', 'other', 500000, { db, now: NOW, makeId: () => 'b1' });
-  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' }, { db, now: NOW, makeId: () => 'm1' });
+  await setBudget(ANNA, '2026-10', 'other_variable', 500000, { db, now: NOW, makeId: () => 'b1' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' }, { db, now: NOW, makeId: () => 'm1' });
   await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Hyra', amountOre: 1250000, category: 'housing' }, { db, now: NOW, makeId: () => 'm2' });
 
   assert.deepEqual(await budgetsIn(db, ANNA, '2026-10'), [
-    { category: 'other', amountOre: 500000, spentOre: 95000, leftOre: 405000 }
+    { category: 'other_variable', amountOre: 500000, spentOre: 95000, leftOre: 405000 }
   ]);
   db.close();
 });
@@ -1063,13 +1080,13 @@ test('B2: budget — en mallpost räknas in i spentOre, med månadens avvikelseb
 
 test('B3: budget — ett överdrag ger ett negativt leftOre, inte noll', async () => {
   const db = await freshDatabase();
-  await setBudget(ANNA, '2026-10', 'other', 100000, { db, now: NOW, makeId: () => 'b1' });
-  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 130000, category: 'other' }, { db, now: NOW, makeId: () => 'm1' });
+  await setBudget(ANNA, '2026-10', 'other_variable', 100000, { db, now: NOW, makeId: () => 'b1' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 130000, category: 'other_variable' }, { db, now: NOW, makeId: () => 'm1' });
 
   assert.deepEqual(await budgetsIn(db, ANNA, '2026-10'), [
-    { category: 'other', amountOre: 100000, spentOre: 130000, leftOre: -30000 }
+    { category: 'other_variable', amountOre: 100000, spentOre: 130000, leftOre: -30000 }
   ]);
-  await setBudget(ANNA, '2026-10', 'other', 130000, { db, now: NOW, makeId: () => 'b2' });
+  await setBudget(ANNA, '2026-10', 'other_variable', 130000, { db, now: NOW, makeId: () => 'b2' });
   const exakt = (await budgetsIn(db, ANNA, '2026-10'))[0];
   assert.equal(exakt.leftOre, 0);
   assert.equal(Object.is(exakt.leftOre, -0), false);
@@ -1078,14 +1095,14 @@ test('B3: budget — ett överdrag ger ett negativt leftOre, inte noll', async (
 
 test('B4: budget — ett andra tak för samma kategori och månad ersätter det första', async () => {
   const db = await freshDatabase();
-  await setBudget(ANNA, '2026-10', 'other', 100000, { db, now: NOW, makeId: () => 'b1' });
-  await setBudget(ANNA, '2026-10', 'other', 250000, { db, now: NOW, makeId: () => 'b2' });
+  await setBudget(ANNA, '2026-10', 'other_variable', 100000, { db, now: NOW, makeId: () => 'b1' });
+  await setBudget(ANNA, '2026-10', 'other_variable', 250000, { db, now: NOW, makeId: () => 'b2' });
 
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM budgets').get()).antal, 1);
   assert.deepEqual(await budgetsIn(db, ANNA, '2026-10'), [
-    { category: 'other', amountOre: 250000, spentOre: 0, leftOre: 250000 }
+    { category: 'other_variable', amountOre: 250000, spentOre: 0, leftOre: 250000 }
   ]);
-  await setBudget(ANNA, '2026-11', 'other', 300000, { db, now: NOW, makeId: () => 'b3' });
+  await setBudget(ANNA, '2026-11', 'other_variable', 300000, { db, now: NOW, makeId: () => 'b3' });
   await setBudget(ANNA, '2026-10', 'housing', 900000, { db, now: NOW, makeId: () => 'b4' });
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM budgets').get()).antal, 3);
   db.close();
@@ -1096,35 +1113,35 @@ test('B5: budget — bara kategorier med ett tak kommer med i listan', async () 
   await setBudget(ANNA, '2026-10', 'transport', 200000, { db, now: NOW, makeId: () => 'b1' });
   await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Buss', amountOre: 95000, category: 'transport' }, { db, now: NOW, makeId: () => 'm1' });
   await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Hyra', amountOre: 1250000, category: 'housing' }, { db, now: NOW, makeId: () => 'm2' });
-  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 45000, category: 'other' }, { db, now: NOW, makeId: () => 'm3' });
+  await addMonthItem(ANNA, '2026-10', { kind: 'expense', name: 'Tandläkare', amountOre: 45000, category: 'other_variable' }, { db, now: NOW, makeId: () => 'm3' });
 
   assert.deepEqual((await budgetsIn(db, ANNA, '2026-10')).map((rad) => rad.category), ['transport']);
   assert.deepEqual(await budgetsIn(db, ANNA, '2026-09'), []);
-  await setBudget(ANNA, '2026-09', 'other', 100000, { db, now: NOW, makeId: () => 'b2' });
+  await setBudget(ANNA, '2026-09', 'other_variable', 100000, { db, now: NOW, makeId: () => 'b2' });
   await setBudget(ANNA, '2026-09', 'transport', 200000, { db, now: NOW, makeId: () => 'b3' });
   await setBudget(ANNA, '2026-09', 'housing', 900000, { db, now: NOW, makeId: () => 'b4' });
   const ordning = (await budgetsIn(db, ANNA, '2026-09')).map((rad) => rad.category);
-  assert.deepEqual(ordning, ['housing', 'transport', 'other']);
-  assert.deepEqual(ordning, CATEGORIES.filter((kategori) => ordning.includes(kategori)));
+  assert.deepEqual(ordning, ['housing', 'transport', 'other_variable']);
+  assert.deepEqual(ordning, KATEGORIER.map((kategori) => kategori.key).filter((kategori) => ordning.includes(kategori)));
   db.close();
 });
 
 test('B6: budget — en annan användares tak och utgifter syns inte', async () => {
   const db = await freshDatabase();
-  await setBudget(ANNA, '2026-10', 'other', 100000, { db, now: NOW, makeId: () => 'b-anna' });
-  await setBudget(BERIT, '2026-10', 'other', 900000, { db, now: NOW, makeId: () => 'b-berit' });
+  await setBudget(ANNA, '2026-10', 'other_variable', 100000, { db, now: NOW, makeId: () => 'b-anna' });
+  await setBudget(BERIT, '2026-10', 'other_variable', 900000, { db, now: NOW, makeId: () => 'b-berit' });
   await setBudget(BERIT, '2026-10', 'housing', 700000, { db, now: NOW, makeId: () => 'b-berit-2' });
-  await addMonthItem(BERIT, '2026-10', { kind: 'expense', name: 'Hennes tandläkare', amountOre: 55000, category: 'other' }, { db, now: NOW, makeId: () => 'm-berit' });
+  await addMonthItem(BERIT, '2026-10', { kind: 'expense', name: 'Hennes tandläkare', amountOre: 55000, category: 'other_variable' }, { db, now: NOW, makeId: () => 'm-berit' });
 
   assert.deepEqual(await budgetsIn(db, ANNA, '2026-10'), [
-    { category: 'other', amountOre: 100000, spentOre: 0, leftOre: 100000 }
+    { category: 'other_variable', amountOre: 100000, spentOre: 0, leftOre: 100000 }
   ]);
   assert.deepEqual(await budgetsIn(db, BERIT, '2026-10'), [
     { category: 'housing', amountOre: 700000, spentOre: 0, leftOre: 700000 },
-    { category: 'other', amountOre: 900000, spentOre: 55000, leftOre: 845000 }
+    { category: 'other_variable', amountOre: 900000, spentOre: 55000, leftOre: 845000 }
   ]);
   assert.equal(await removeBudget(ANNA, '2026-10', 'housing', { db }), false);
-  assert.deepEqual((await budgetsIn(db, BERIT, '2026-10')).map((rad) => rad.category), ['housing', 'other']);
+  assert.deepEqual((await budgetsIn(db, BERIT, '2026-10')).map((rad) => rad.category), ['housing', 'other_variable']);
   db.close();
 });
 
@@ -1133,7 +1150,7 @@ test('B7: budget — occurredOn och note sparas, läses och är null när de int
   const skapad = await addMonthItem(
     ANNA,
     '2026-10',
-    { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other', occurredOn: '2026-10-03', note: 'lagning, halva betalt' },
+    { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable', occurredOn: '2026-10-03', note: 'lagning, halva betalt' },
     { db, now: NOW, makeId: () => 'm-med' }
   );
   assert.equal(skapad.occurredOn, '2026-10-03');
@@ -1157,10 +1174,10 @@ test('B7: budget — occurredOn och note sparas, läses och är null när de int
   assert.equal(utanId.occurredOn, null);
   assert.equal(utanId.note, null);
 
-  const andrad = await updateMonthItem(ANNA, 'm-med', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other', occurredOn: '2026-10-05', note: 'resten betald' }, { db });
+  const andrad = await updateMonthItem(ANNA, 'm-med', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable', occurredOn: '2026-10-05', note: 'resten betald' }, { db });
   assert.equal(andrad.occurredOn, '2026-10-05');
   assert.equal(andrad.note, 'resten betald');
-  const tomd = await updateMonthItem(ANNA, 'm-med', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' }, { db });
+  const tomd = await updateMonthItem(ANNA, 'm-med', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' }, { db });
   assert.equal(tomd.occurredOn, null);
   assert.equal(tomd.note, null);
 
@@ -1175,12 +1192,12 @@ test('B7: budget — occurredOn och note sparas, läses och är null när de int
 test('B8: budget — en kommentar över 200 tecken avvisas med textens exakta lydelse', async () => {
   const texten = 'Kommentaren får vara högst 200 tecken.';
   for (const note of ['a'.repeat(201), '\u{1f600}'.repeat(201), 'a'.repeat(1000000)]) {
-    const resultat = validateMonthItemDraft({ kind: 'expense', name: 'Mat', amountSek: '100', category: 'other', note });
+    const resultat = validateMonthItemDraft({ kind: 'expense', name: 'Mat', amountSek: '100', category: 'other_variable', note }, KATEGORIER);
     assert.equal(resultat.ok, false, `${[...note].length} tecken`);
     assert.deepEqual(resultat.errors, [{ field: 'note', message: texten }], `${[...note].length} tecken`);
   }
   for (const note of ['a'.repeat(200), '\u{1f600}'.repeat(200)]) {
-    const resultat = validateMonthItemDraft({ kind: 'expense', name: 'Mat', amountSek: '100', category: 'other', note });
+    const resultat = validateMonthItemDraft({ kind: 'expense', name: 'Mat', amountSek: '100', category: 'other_variable', note }, KATEGORIER);
     assert.equal(resultat.ok, true, `${[...note].length} tecken`);
     assert.equal([...resultat.value.note].length, 200);
   }
@@ -1192,17 +1209,17 @@ test('B8: budget — en kommentar över 200 tecken avvisas med textens exakta ly
 test('B9: budget — en mall ignorerar occurredOn och note i stället för att avvisas', async () => {
   const utkast = { kind: 'expense', name: 'Hyra', amountSek: '12500', category: 'housing', interval: 'monthly' };
 
-  const med = validateTemplateDraft({ ...utkast, occurredOn: '2026-10-03', note: 'en kommentar' }, '2026-10');
+  const med = validateTemplateDraft({ ...utkast, occurredOn: '2026-10-03', note: 'en kommentar' }, '2026-10', KATEGORIER);
   assert.equal(med.ok, true);
   assert.deepEqual(Object.keys(med.value).sort(), ['amountOre', 'category', 'interval', 'kind', 'name', 'toMonth']);
-  assert.deepEqual(med.value, validateTemplateDraft(utkast, '2026-10').value);
+  assert.deepEqual(med.value, validateTemplateDraft(utkast, '2026-10', KATEGORIER).value);
 
   for (const trasigt of [{ occurredOn: 'i\u00e5r' }, { occurredOn: '2026-02-30' }, { note: 'a'.repeat(201) }, { occurredOn: 42, note: 42 }]) {
-    const resultat = validateTemplateDraft({ ...utkast, ...trasigt }, '2026-10');
+    const resultat = validateTemplateDraft({ ...utkast, ...trasigt }, '2026-10', KATEGORIER);
     assert.equal(resultat.ok, true, JSON.stringify(trasigt));
     assert.equal(Object.hasOwn(resultat.value, 'occurredOn'), false, JSON.stringify(trasigt));
     assert.equal(Object.hasOwn(resultat.value, 'note'), false, JSON.stringify(trasigt));
-    assert.equal(validateMonthItemDraft({ ...utkast, ...trasigt }).ok, false, JSON.stringify(trasigt));
+    assert.equal(validateMonthItemDraft({ ...utkast, ...trasigt }, KATEGORIER).ok, false, JSON.stringify(trasigt));
   }
 
   const db = await freshDatabase();
@@ -1217,12 +1234,12 @@ test('B1: budget — setBudget och removeBudget avvisar en månad som inte är e
   const db = await freshDatabase();
   for (const month of ['2026-13', '2026-00', '2026-1', '2026-10-01', '', null, undefined, 202610, 1n, Symbol('x')]) {
     await assert.rejects(
-      async () => await setBudget(ANNA, month, 'other', 100000, { db, now: NOW, makeId: () => 'b1' }),
+      async () => await setBudget(ANNA, month, 'other_variable', 100000, { db, now: NOW, makeId: () => 'b1' }),
       { name: 'RangeError', message: `setBudget kräver en månad på formen ÅÅÅÅ-MM, fick "${String(month)}".` },
       String(month)
     );
     await assert.rejects(
-      async () => await removeBudget(ANNA, month, 'other', { db }),
+      async () => await removeBudget(ANNA, month, 'other_variable', { db }),
       { name: 'RangeError', message: `removeBudget kräver en månad på formen ÅÅÅÅ-MM, fick "${String(month)}".` },
       String(month)
     );

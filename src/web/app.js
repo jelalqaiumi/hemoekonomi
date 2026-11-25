@@ -5,8 +5,9 @@ import {
   REMIND_DAYS_MIN,
   billDaysText
 } from '/core/bill.js';
+import { CATEGORY_TYPE_LABELS, GOALS_CATEGORY_KEY, KIND_BY_CATEGORY_TYPE, findCategory } from '/core/category.js';
 import { isValidIsoDate, monthLabel, monthName, monthOfIsoDate, shiftMonth, todayIso } from '/core/dates.js';
-import { CATEGORY_LABELS, INTERVAL_LABELS } from '/core/entry.js';
+import { INTERVAL_LABELS } from '/core/entry.js';
 import { ITEM_KINDS, ITEM_KIND_LABELS } from '/core/item.js';
 import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '/core/goal.js';
 import { divideRoundHalfUp, formatSek, oreToSek } from '/core/money.js';
@@ -41,6 +42,10 @@ const SAVE_LABEL = 'Spara';
 const SAVE_CHANGE_LABEL = 'Spara ändring';
 const EDIT_LABEL = 'Ändra';
 const REMOVE_LABEL = 'Ta bort';
+
+const UNKNOWN_CATEGORY = 'Okänd kategori';
+const DEPOSIT_TEXT = 'Insättning på sparmålet';
+const EXPENSE_CATEGORY_TYPES = Object.freeze(['fixed', 'variable']);
 
 const EDIT_QUESTION = 'Vad ska ändras?';
 const REMOVE_QUESTION = 'Vad ska tas bort?';
@@ -122,6 +127,7 @@ const MONTH_PREV = document.querySelector('#month-prev');
 const MONTH_NEXT = document.querySelector('#month-next');
 const MONTH_LABEL = document.querySelector('#month-label');
 const MONTH_ERROR = document.querySelector('#month-error');
+const CATEGORIES_ERROR = document.querySelector('#categories-error');
 const USER_EMAIL = document.querySelector('#user-email');
 const LOG_OUT = document.querySelector('#log-out');
 
@@ -176,6 +182,7 @@ const BUDGET_LIST = document.querySelector('#budget-list');
 const ADD_BUDGET = document.querySelector('#add-budget');
 const BUDGET_FORM = document.querySelector('#budget-form');
 const BUDGET_CATEGORY_FIELD = document.querySelector('#budget-category');
+const ITEM_CATEGORY_FIELD = document.querySelector('#item-category');
 const BUDGET_AMOUNT_FIELD = document.querySelector('#budget-amount');
 const BUDGET_FORM_ERROR = document.querySelector('#budget-form-error');
 const BUDGET_SUBMIT = document.querySelector('#budget-submit');
@@ -252,6 +259,7 @@ let depositGoalId = null;
 let monthOnlyLayout = false;
 let reportCount = REPORT_DEFAULT_PERIOD;
 let reportMonth = null;
+let categories = [];
 
 function fieldErrorElement(field) {
   return document.querySelector(`#error-${field}`);
@@ -421,15 +429,69 @@ function oreFromResponse(value) {
   return Number.isSafeInteger(value) ? value : 0;
 }
 
+// Kategorins namn ur kontots lista, eller texten för en kategori som inte finns
+// i den.
+function categoryName(key) {
+  const category = findCategory(categories, key);
+  return category === null ? UNKNOWN_CATEGORY : category.name;
+}
+
+function categoryOption(category) {
+  const option = document.createElement('option');
+  option.value = category.key;
+  option.textContent = category.name;
+  return option;
+}
+
+// De synliga kategorierna av typen, i listans ordning och utan Sparmål. En dold
+// kategori som en ändrad post redan har läggs till sist, så att den förblir vald.
+function categoryOptions(type, kept) {
+  const shown = categories.filter(
+    (category) => category.type === type && !category.hidden && category.key !== GOALS_CATEGORY_KEY
+  );
+  if (kept !== null && kept.hidden && kept.type === type) {
+    shown.push(kept);
+  }
+  return shown.map(categoryOption);
+}
+
+function expenseCategoryGroups(kept) {
+  return EXPENSE_CATEGORY_TYPES.map((type) => {
+    const group = document.createElement('optgroup');
+    group.label = CATEGORY_TYPE_LABELS[type];
+    group.append(...categoryOptions(type, kept));
+    return group;
+  });
+}
+
+function fillItemCategories(kind, item) {
+  const kept = item === null ? null : findCategory(categories, item.category);
+  if (kind === EXPENSE) {
+    ITEM_CATEGORY_FIELD.replaceChildren(...expenseCategoryGroups(kept));
+    return;
+  }
+  const type = Object.keys(KIND_BY_CATEGORY_TYPE).find((candidate) => KIND_BY_CATEGORY_TYPE[candidate] === kind);
+  ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(type, kept));
+}
+
+function fillBudgetCategories() {
+  BUDGET_CATEGORY_FIELD.replaceChildren(...expenseCategoryGroups(null));
+}
+
 function renderItem(item) {
   const row = document.createElement('li');
   row.className = 'item';
 
   row.append(
     cell('item-name', item.name),
-    cell('item-category', CATEGORY_LABELS[item.category]),
+    cell('item-category', categoryName(item.category)),
     cell('item-amount', formatSek(oreFromResponse(item.amountOre)))
   );
+
+  if (item.goalId !== null) {
+    row.append(cell('item-goal', DEPOSIT_TEXT));
+    return row;
+  }
 
   if (item.recurring === true) {
     const mark = cell('item-recurring', RECURRING_MARK);
@@ -578,7 +640,7 @@ function renderChart(chartElement, emptyElement, allBars) {
     const top = index * CHART_ROW_HEIGHT;
 
     const label = svgElement('text', { class: 'chart-label', x: 0, y: top + CHART_TEXT_BASELINE });
-    label.textContent = CATEGORY_LABELS[bar.category];
+    label.textContent = categoryName(bar.category);
 
     const amount = svgElement('text', {
       class: 'chart-amount',
@@ -608,7 +670,7 @@ function budgetRow(line) {
 
   const left = oreFromResponse(line.leftOre);
   row.append(
-    cell('budget-category', CATEGORY_LABELS[line.category]),
+    cell('budget-category', categoryName(line.category)),
     cell('budget-amount', formatSek(oreFromResponse(line.amountOre))),
     cell(left < 0 ? 'budget-left left-negative' : 'budget-left left-positive', budgetLeftText(left))
   );
@@ -782,7 +844,7 @@ function reportRow(row) {
 
   tr.append(
     cell('report-kind', ITEM_KIND_LABELS[row.kind], 'td'),
-    cell('report-category', CATEGORY_LABELS[row.category], 'td'),
+    cell('report-category', categoryName(row.category), 'td'),
     cell('report-average', formatSek(oreFromResponse(row.averageOre)), 'td'),
     cell('report-total', formatSek(oreFromResponse(row.totalOre)), 'td'),
     cell('report-budget', Number.isSafeInteger(lastBudget) ? formatSek(lastBudget) : '', 'td'),
@@ -997,6 +1059,29 @@ function renderMonth(body) {
   renderBudgets(Array.isArray(body.budgets) ? body.budgets : []);
 }
 
+async function loadCategories() {
+  let response;
+  try {
+    response = await fetch('/api/kategorier');
+  } catch {
+    // Listan är tom efter ett misslyckande, också om ett tidigare konto hade
+    // en lista (ARKITEKTUR.md del 13, "Gränssnittet, paket 5").
+    categories = [];
+    CATEGORIES_ERROR.textContent = GENERAL_ERROR;
+    return;
+  }
+
+  const body = await readJson(response);
+  if (response.status !== 200) {
+    categories = [];
+    CATEGORIES_ERROR.textContent = generalText(body);
+    return;
+  }
+
+  CATEGORIES_ERROR.textContent = '';
+  categories = body.categories;
+}
+
 async function loadMonth() {
   MONTH_LABEL.textContent = monthLabel(currentMonth);
 
@@ -1092,6 +1177,7 @@ function openForm(kind, item, mode) {
   formSeriesId = item === null ? null : item.seriesId;
 
   FORM.reset();
+  fillItemCategories(kind, item);
   if (item !== null) {
     FORM.elements.name.value = item.name;
     FORM.elements.amountSek.value = String(oreToSek(item.amountOre));
@@ -1587,6 +1673,8 @@ async function loadMe() {
     }
     renderUser((await readJson(response)).email);
     showMonthView();
+    await loadCategories();
+    fillBudgetCategories();
     await loadMonth();
     void loadBills();
     void loadGoals();
@@ -1600,9 +1688,7 @@ async function loadMe() {
   }
 }
 
-fillOptions('#item-category', CATEGORY_LABELS);
 fillOptions('#item-interval', INTERVAL_LABELS);
-fillOptions('#budget-category', CATEGORY_LABELS);
 fillOptions('#bill-interval', { '': BILL_ONE_TIME_LABEL, ...INTERVAL_LABELS });
 
 BILL_REMIND_DAYS_FIELD.setAttribute('min', String(REMIND_DAYS_MIN));

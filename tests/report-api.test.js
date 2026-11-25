@@ -5,11 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import { resolveCategories } from '../src/core/category.js';
 import { toCsv } from '../src/core/csv.js';
 import { reportRows } from '../src/core/report.js';
 import { reportCsvRows } from '../src/core/report-csv.js';
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
-import { insertUser, prepare } from './helpers/sql.js';
+import { insertAccount, prepare } from './helpers/sql.js';
 import { DATABASE_MESSAGES, MEMORY_PATH, closeDatabase, getDatabase, openDatabase, exec } from '../src/server/db.js';
 import {
   OVERVIEW_MAX_MONTHS,
@@ -145,8 +146,8 @@ const nyttId = () => {
 
 async function annasPoster(db, anna) {
   await addTemplate(anna, '2026-08', { kind: 'expense', name: 'Hyra', amountOre: 1250000, category: 'housing', interval: 'monthly', toMonth: null }, { db, now: NU, makeId: nyttId });
-  await addMonthItem(anna, '2026-09', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' }, { db, now: NU, makeId: nyttId });
-  await addMonthItem(anna, '2026-10', { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other' }, { db, now: NU, makeId: nyttId });
+  await addMonthItem(anna, '2026-09', { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' }, { db, now: NU, makeId: nyttId });
+  await addMonthItem(anna, '2026-10', { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other_income' }, { db, now: NU, makeId: nyttId });
   await setBudget(anna, '2026-09', 'housing', 1200000, { db, now: NU, makeId: nyttId });
   await setBudget(anna, '2026-10', 'housing', 1250000, { db, now: NU, makeId: nyttId });
 }
@@ -162,7 +163,7 @@ const ANNAS_RAPPORT = Object.freeze({
   rows: [
     {
       kind: 'income',
-      category: 'other',
+      category: 'other_income',
       perMonthOre: [0, 0, 3000000],
       totalOre: 3000000,
       averageOre: 1000000,
@@ -180,7 +181,7 @@ const ANNAS_RAPPORT = Object.freeze({
     },
     {
       kind: 'expense',
-      category: 'other',
+      category: 'other_variable',
       perMonthOre: [0, 95000, 0],
       totalOre: 95000,
       averageOre: 31667,
@@ -196,6 +197,9 @@ async function kastar(fn, message, etikett) {
 }
 
 const namn = (value) => (Array.isArray(value) ? `[${String(value)}]` : String(value));
+
+// Standardlistan, som ett nytt konto har (del 13, paket 5).
+const KATEGORIER = resolveCategories([], []);
 
 const OGILTIGA_ANTAL = [0, -0, -1, 37, 1000, 1.5, 12.5, NaN, Infinity, -Infinity, '12', '', null, undefined, true, {}, [], [1], new Date(), 1n, Symbol('x')];
 
@@ -253,6 +257,7 @@ test('rad 2: ett antal som inte är ett heltal mellan 1 och 36 ger rad 2:s text'
 
 test('rad 2 godtar båda gränserna, 1 och 36', async (t) => {
   const { db } = await apiDatabase(t);
+  await insertAccount(db, 'u-1', 'u1@example.se', NU);
   assert.deepEqual((await readReport('u-1', SLUT, 1, { db })).months, [SLUT]);
   const lång = (await readReport('u-1', SLUT, 36, { db })).months;
   assert.equal(lång.length, 36);
@@ -276,6 +281,7 @@ test('(RA17) readReport med ett antal utanför taket ger samma meddelandeform so
 
 test('(RA17) readReport och readOverview godtar samma antal, gräns för gräns', async (t) => {
   const { db } = await apiDatabase(t);
+  await insertAccount(db, 'u-1', 'u1@example.se', NU);
   for (const count of [OVERVIEW_MIN_MONTHS, 2, 12, OVERVIEW_MAX_MONTHS]) {
     assert.equal((await readOverview('u-1', SLUT, count, { db })).months.length, count);
     assert.equal((await readReport('u-1', SLUT, count, { db })).months.length, count);
@@ -299,7 +305,7 @@ test('readReport är reportRows över readMonth för varje månad, ingen egen r�
   const väntat = reportRows(await Promise.all(månader.map(async (month) => {
     const { items, budgets } = await readMonth(anna, month, { db });
     return { month, items, budgets };
-  })));
+  })), KATEGORIER);
   assert.deepEqual(await readReport(anna, SLUT, 6, { db }), väntat);
   assert.deepEqual(väntat.rows[1].perMonthOre, [0, 0, 0, 1250000, 1250000, 1250000]);
   assert.equal(väntat.rows[1].averageOre, 625000);
@@ -309,18 +315,20 @@ test('(RA37) readReport läser ur den databas den får, och aldrig ur getDatabas
   await apiDatabase(t);
   const minne = await openDatabase(MEMORY_PATH);
   t.after(() => minne.close());
-  await prepare(minne, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, '', '', ?)").run('u-anna', EPOST, NU);
+  await insertAccount(minne, 'u-anna', EPOST, NU);
   await annasPoster(minne, 'u-anna');
   assert.deepEqual(await readReport('u-anna', SLUT, 3, { db: minne }), ANNAS_RAPPORT);
 });
 
 test('readReport över ett årsskifte ger månaderna i stigande ordning', async (t) => {
   const { db } = await apiDatabase(t);
+  await insertAccount(db, 'u-1', 'u1@example.se', NU);
   assert.deepEqual((await readReport('u-1', '2027-02', 4, { db })).months, ['2026-11', '2026-12', '2027-01', '2027-02']);
 });
 
 test('readReport för en användare utan poster ger en tom rapport, inget kast', async (t) => {
   const { db } = await apiDatabase(t);
+  await insertAccount(db, 'ingen', 'ingen@example.se', NU);
   assert.deepEqual(await readReport('ingen', SLUT, 3, { db }), { months: ['2026-08', '2026-09', '2026-10'], rows: [], largest: null });
 });
 
@@ -347,7 +355,7 @@ test('(RA18) 200 på båda vägarna för Plus', async (t) => {
   assert.equal(csv.handled, true);
   assert.equal(csv.res.statusCode, 200, csv.res.text);
   assert.equal(csv.res.headers['Content-Type'], CSV_TYP);
-  assert.equal(csv.res.text, toCsv(reportCsvRows(ANNAS_RAPPORT)));
+  assert.equal(csv.res.text, toCsv(reportCsvRows(ANNAS_RAPPORT, KATEGORIER)));
 });
 
 test('(RA18) 400 med månadens text på båda vägarna för en månad som inte är ÅÅÅÅ-MM', async (t) => {
@@ -616,15 +624,15 @@ test('(RA23) båda API-vägarna visar bara den inloggades data', async (t) => {
   const [jsonväg, csvväg] = vägar();
   assert.deepEqual((await call('GET', jsonväg, { cookie: anna })).res.body, ANNAS_RAPPORT);
   const annasFil = (await call('GET', csvväg, { cookie: anna })).res.text;
-  assert.equal(annasFil, toCsv(reportCsvRows(ANNAS_RAPPORT)));
+  assert.equal(annasFil, toCsv(reportCsvRows(ANNAS_RAPPORT, KATEGORIER)));
   for (const främmande of ['Transport', 'Lån', 'Sparande', '3333,00', '777,00', '1,00']) {
     assert.equal(annasFil.includes(främmande), false, främmande);
   }
 
   const beritsJson = (await call('GET', jsonväg, { cookie: berit })).res.body;
-  assert.equal(beritsJson.rows.some((r) => r.category === 'other' || r.perMonthOre.includes(1250000)), false);
+  assert.equal(beritsJson.rows.some((r) => r.category === 'other_income' || r.category === 'other_variable' || r.perMonthOre.includes(1250000)), false);
   const beritsFil = (await call('GET', csvväg, { cookie: berit })).res.text;
-  for (const främmande of ['Inkomst', 'Övrigt', '12500,00', '950,00', '30000,00']) {
+  for (const främmande of ['Inkomst', 'Övrigt', 'Övrig inkomst', '12500,00', '950,00', '30000,00']) {
     assert.equal(beritsFil.includes(främmande), false, främmande);
   }
 });

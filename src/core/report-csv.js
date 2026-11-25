@@ -1,5 +1,6 @@
+import { checkCategoryList, findCategory } from './category.js';
 import { isValidIsoMonth } from './dates.js';
-import { CATEGORY_LABELS, isPlainObject } from './entry.js';
+import { isPlainObject } from './entry.js';
 import { ITEM_KIND_LABELS } from './item.js';
 
 const HEADER = Object.freeze(['Slag', 'Kategori', 'Månad', 'Belopp', 'Tak', 'Över tak']);
@@ -19,10 +20,11 @@ const MESSAGES = Object.freeze({
   badRow: (i) => `reportCsvRows kräver ett objekt per rad, index ${i}.`,
   badAmountCount: (i) => `reportCsvRows kräver ett belopp per månad, index ${i}.`,
   badBudgetCount: (i) => `reportCsvRows kräver ett tak per månad, index ${i}.`,
+  unknownCategory: (i, category) => `reportCsvRows kräver att rad ${i} har en kategori i listan, fick "${String(category)}".`,
   badFileMonth: 'reportFileName kräver en månad på formen ÅÅÅÅ-MM.'
 });
 
-function checkReport(report) {
+function checkReport(report, categories) {
   if (!isPlainObject(report)) {
     throw new RangeError(MESSAGES.notAnObject);
   }
@@ -49,10 +51,16 @@ function checkReport(report) {
       throw new RangeError(MESSAGES.badBudgetCount(i));
     }
   }
+  checkCategoryList('reportCsvRows', categories);
+  for (let i = 0; i < report.rows.length; i += 1) {
+    if (findCategory(categories, report.rows[i].category) === null) {
+      throw new RangeError(MESSAGES.unknownCategory(i, report.rows[i].category));
+    }
+  }
 }
 
-export function reportCsvRows(report) {
-  checkReport(report);
+export function reportCsvRows(report, categories) {
+  checkReport(report, categories);
 
   const rows = [HEADER.map((text) => ({ text }))];
 
@@ -64,7 +72,7 @@ export function reportCsvRows(report) {
 
       rows.push([
         { text: ITEM_KIND_LABELS[row.kind] },
-        { text: CATEGORY_LABELS[row.category] },
+        { text: findCategory(categories, row.category).name },
         { text: report.months[m] },
         { amountOre },
         budgetOre === null ? { text: EMPTY } : { amountOre: budgetOre },

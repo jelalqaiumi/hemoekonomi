@@ -1,5 +1,6 @@
+import { checkBudgetCategory, checkItemCategory } from './category.js';
 import { compareMonths, isValidIsoDate, isValidIsoMonth } from './dates.js';
-import { checkAmountSek, checkCategory, checkInterval, checkName, isPlainObject } from './entry.js';
+import { checkAmountSek, checkInterval, checkName, isPlainObject } from './entry.js';
 import { sekToOre } from './money.js';
 
 const NOTE_MAX_LENGTH = 200;
@@ -26,7 +27,7 @@ export function isItemKind(value) {
   return ITEM_KINDS.includes(value);
 }
 
-function checkSharedFields(source) {
+function checkSharedFields(source, categories) {
   const errors = [];
   const value = {};
 
@@ -50,7 +51,7 @@ function checkSharedFields(source) {
     value.amountOre = sekToOre(amount.value);
   }
 
-  const category = checkCategory(source.category);
+  const category = checkItemCategory(source.category, source.kind, categories);
   if (category.message) {
     errors.push({ field: 'category', message: category.message });
   } else {
@@ -60,9 +61,9 @@ function checkSharedFields(source) {
   return { errors, value };
 }
 
-export function validateMonthItemDraft(draft) {
+export function validateMonthItemDraft(draft, categories) {
   const source = isPlainObject(draft) ? draft : {};
-  const { errors, value } = checkSharedFields(source);
+  const { errors, value } = checkSharedFields(source, categories);
 
   const occurredOn = checkOccurredOn(source.occurredOn);
   if (occurredOn.message) {
@@ -121,12 +122,12 @@ function checkNote(raw) {
   return { value: trimmed };
 }
 
-export function validateTemplateDraft(draft, month) {
+export function validateTemplateDraft(draft, month, categories) {
   if (!isValidIsoMonth(month)) {
     throw new RangeError(`validateTemplateDraft kräver en månad på formen ÅÅÅÅ-MM, fick "${String(month)}".`);
   }
   const source = isPlainObject(draft) ? draft : {};
-  const { errors, value } = checkSharedFields(source);
+  const { errors, value } = checkSharedFields(source, categories);
 
   const interval = checkInterval(source.interval);
   if (interval.message) {
@@ -168,12 +169,12 @@ function checkToMonth(raw, month) {
   return { value: trimmed };
 }
 
-export function validateBudgetDraft(draft) {
+export function validateBudgetDraft(draft, categories) {
   const source = isPlainObject(draft) ? draft : {};
   const errors = [];
   const value = {};
 
-  const category = checkCategory(source.category);
+  const category = checkBudgetCategory(source.category, categories);
   if (category.message) {
     errors.push({ field: 'category', message: category.message });
   } else {

@@ -1,5 +1,6 @@
+import { checkCategoryList } from './category.js';
 import { isValidIsoMonth } from './dates.js';
-import { CATEGORIES, isPlainObject } from './entry.js';
+import { isPlainObject } from './entry.js';
 import { ITEM_KINDS } from './item.js';
 import { sumByKind } from './budget.js';
 import { divideRoundHalfUp, normalizeZero } from './money.js';
@@ -70,8 +71,9 @@ function itemsInCategory(items, category) {
   return items.filter((item) => !isPlainObject(item) || item.category === category);
 }
 
-export function reportRows(monthsData) {
+export function reportRows(monthsData, categories) {
   checkMonthsData(monthsData);
+  checkCategoryList('reportRows', categories);
 
   const months = monthsData.map((month) => month.month);
 
@@ -81,7 +83,7 @@ export function reportRows(monthsData) {
 
   const rows = [];
   for (const kind of ITEM_KINDS) {
-    for (const category of CATEGORIES) {
+    for (const { key: category } of categories) {
       const perMonthOre = monthsData.map((month) => sumByKind(itemsInCategory(month.items, category), kind));
 
       const totalOre = sumByKind(

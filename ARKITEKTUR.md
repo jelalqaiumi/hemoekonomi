@@ -24283,17 +24283,26 @@ inget annat icke-strängvärde.
   `checkCategory` tas bort.
 - **`src/core/report.js`.** `reportRows(monthsData, categories)`: slingan
   `for (const category of CATEGORIES)` går över `categories` (nycklarna i
-  listans ordning). Spärr: C1–C2 ovan med funktionsnamnet `reportRows`, prövade
-  efter de befintliga spärrarna. En nyckel i datan som inte finns i listan ger
+  listans ordning). Spärr: `checkCategoryList('reportRows', categories)` (se
+  nedan), anropad efter de befintliga spärrarna. En nyckel i datan som inte finns i listan ger
   ingen rad, som för en okänd nyckel före del 13.
 - **`src/core/report-csv.js`.** `reportCsvRows(report, categories)`: kolumnen
-  `Kategori` får `findCategory(categories, row.category).name`. Spärr: C1–C2 med
-  namnet `reportCsvRows`, och en ny rad efter de befintliga:
+  `Kategori` får `findCategory(categories, row.category).name`. Spärr:
+  `checkCategoryList('reportCsvRows', categories)`, och en ny rad efter de
+  befintliga:
   `findCategory(categories, row.category) === null` ger
   `` `reportCsvRows kräver att rad ${i} har en kategori i listan, fick "${String(row.category)}".` ``
   (en rad ur `reportRows` med samma lista har alltid en). Facitraden
   `| Kategori | CATEGORY_LABELS[category] | text |` under "CSV-filens innehåll
   (bindande)" i del 5 ersätts av den här regeln.
+- **Ny export i `src/core/category.js` (paket 5):
+  `export function checkCategoryList(functionName, categories)`.** Den kastar
+  C1–C2 med `functionName` i texten och ger annars `undefined`; den är samma
+  kontroll som `category.js` redan använder internt för C1–C2 (en ägare, ingen
+  kopia), och de interna anropen går genom den. Spärr före C1: `functionName`
+  inte en icke-tom sträng ger `RangeError` med
+  `checkCategoryList kräver ett funktionsnamn.`. Anropare i `src/`:
+  `src/core/report.js` och `src/core/report-csv.js`. Testpunkt (KD8) nedan.
 - **`src/core/entry.js`** ändras inte. `CATEGORIES`, `CATEGORY_LABELS` och
   `checkCategory` har efter paket 6 inga anropare i `src/` utanför `entry.js` och
   behålls, därför att den gamla filmodellen (`validateEntryDraft`, `isEntry`)
@@ -24302,16 +24311,22 @@ inget annat icke-strängvärde.
 **`src/core/notice.js`** (paket 5) äger notisernas texter:
 
 ```js
-export const NOTICE_KINDS; // Object.freeze(['other_budget_moved'])
 export function noticeText(kind, month) // -> string
 ```
 
+Modulen har en enda export. Texterna står i den modullokala, frysta tabellen
+`NOTICE_TEXTS` (`{ other_budget_moved: '<texten>' }`), och tabellens nycklar
+**är** listan över kända notiser; någon separat `NOTICE_KINDS` finns inte
+(avgjort 2026-11-24, byggarens punkt 8: exporten hade ingen anropare i `src/`
+utanför modulen, och en lista bredvid textens nycklar vore två konstanter för
+samma domän, lärdomarna 2026-09-16 och 2026-09-02).
 `noticeText('other_budget_moved', month)` ger texten under "Engångsnotisen om
 Övrigt" ordagrant och läser inte `month`. Spärrar, `RangeError`, första träff
-vinner: `kind` inte ett av `NOTICE_KINDS` ger
+vinner: `!Object.hasOwn(NOTICE_TEXTS, kind)` ger
 `` `noticeText känner inte notisen "${String(kind)}".` ``; `!isValidIsoMonth(month)` ger
 `` `noticeText kräver en månad på formen ÅÅÅÅ-MM, fick "${String(month)}".` ``.
-Räkningssteget lägger till `'bills_counted'` och dess text (spec 9).
+Räkningssteget lägger till `'bills_counted'` och dess text i `NOTICE_TEXTS`
+(spec 9).
 
 **`src/core/overlap.js`** (paket 6) äger regeln under "Varningen om samma pengar":
 
@@ -24399,7 +24414,7 @@ CREATE TABLE IF NOT EXISTS category_settings (
    `saving_overlap_dismissals` enligt "Varningen om samma pengar". `${MONTH_CHECK}`
    ur `sql-checks.js` fylls i där grundspecen skriver det.
 2. **Kolumnen** `ALTER TABLE month_items ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'receipt'))`.
-3. **Notisen om Övrigt:** `INSERT INTO account_notices (id, user_id, kind, month, shown_at, created_at) SELECT … FROM (SELECT DISTINCT user_id FROM budgets WHERE category = 'other') … ON CONFLICT (user_id, kind) DO NOTHING`, med `month` lika med månaden i `context.today`, `shown_at` `NULL` och `created_at` `context.now`. Satsen står före omskrivningen, eftersom den läser den gamla nyckeln.
+3. **Notisen om Övrigt:** `INSERT INTO account_notices (id, user_id, kind, month, shown_at, created_at) SELECT … FROM (SELECT DISTINCT user_id FROM budgets WHERE category = 'other') … ON CONFLICT (user_id, kind) DO NOTHING`, med `id` lika med `gen_random_uuid()::text` per rad (en inbyggd funktion i PostgreSQL och PGlite, inget beroende), `month` lika med månaden i `context.today`, `shown_at` `NULL` och `created_at` `context.now`. Satsen står före omskrivningen, eftersom den läser den gamla nyckeln. Raderna i `migration_log` (punkt 4) skrivs en i taget från JavaScript, och deras `id` är `crypto.randomUUID()` ur `node:crypto` i stegfilen. Skäl: en mängdsats behöver ett id per rad i SQL, en enskild rad kan få det ur samma källa som resten av datalagret.
 4. **Omskrivningen.** För `templates` och `month_items` läses
    `SELECT user_id, kind, category, COUNT(*) AS n … GROUP BY user_id, kind, category`,
    och för `budgets` `SELECT user_id, category, COUNT(*) AS n … GROUP BY user_id, category`.
@@ -24491,10 +24506,20 @@ sätter `shown_at = COALESCE(shown_at, ?)` och ger `true` när raden finns.
   `budgetLines(budgetRows, items, categories)` går över listan i stället för
   `CATEGORIES`. Importen av `CATEGORIES` tas bort.
 - Varje post i `items` får fältet `goalId`, `null` för mallar och engångsposter.
+  **Samma form överallt (avgjort 2026-11-24, byggarens punkt 9):** `toMonthItem`
+  i `months.js` sätter `goalId: null`, så att posten som `addMonthItem` och
+  `updateMonthItem` svarar med (och `POST /api/manad/<månad>` och
+  `PUT /api/poster/<id>` skickar vidare) har exakt samma fält som posten i
+  `readMonth`; `readMonth` sprider inte in fältet i efterhand. Ett postobjekt med
+  två former vore en andra kopia av samma begrepp (lärdomen 2026-09-02).
 - `readMonth` läser `SELECT from_month FROM goal_counting_start WHERE user_id = ?`.
   Saknas raden kastas `new Error(MONTH_MESSAGES.countingStartMissing)` med
   `MONTH_MESSAGES = Object.freeze({ countingStartMissing: 'Sparmålen kunde inte räknas in i månaden. Kontakta den som driftar appen.' })`.
   `api.js` svarar `500` med texten, som för varje annat fel ur `readMonth`.
+  `MONTH_MESSAGES` är modullokal och exporteras inte: ingen annan fil i `src/`
+  läser den (lärdomen 2026-09-16), och testerna jämför texten ordagrant mot
+  raden `saknad startmånad` under "Texter mot användaren (bindande ordagrant)"
+  (avgjort 2026-11-24, byggarens punkt 7).
 - Är `compareMonths(month, S) >= 0` läses
   `SELECT d.id, d.goal_id, d.amount_ore, d.made_on, g.name AS goal_name FROM goal_deposits d JOIN goals g ON g.id = d.goal_id WHERE d.user_id = ? AND substr(d.made_on, 1, 7) = ?`,
   och varje rad blir en post `{ id: d.id, kind: 'saving', name: goal_name,
@@ -24510,17 +24535,21 @@ sätter `shown_at = COALESCE(shown_at, ?)` och ger `true` när raden finns.
 anropar `reportRows(monthsData, categories)`. `api.js` läser listan med
 `readCategories` före `reportCsvRows(result, categories)` på CSV-vägen.
 
-**`src/server/auth.js` (paket 5).** `register` får alternativet
-`today = todayIso()` (förvalet räknas bara när alternativet saknas, som
-`today` i `openDatabase`; klockan läses alltså bara i `todayIso()`), och
-`api.js` skickar `today: todayIso()` uttryckligen. `register` skriver i samma
-transaktion som raden i `users` raden `INSERT INTO goal_counting_start (user_id,
-from_month, created_at) VALUES (?, ?, ?)` med `monthOfIsoDate(today)` och `now`.
-Spärr, före allt annat i `register`: är `today` satt och `!isValidIsoDate(today)`
-kastas `RangeError` med
+**`src/server/auth.js` (paket 5).** `register` kräver alternativet `today`
+och har **inget förval** (avgjort 2026-11-24, byggarens punkt 10; ersätter
+förvalet `today = todayIso()` som stod här tidigare). `api.js` skickar
+`today: todayIso()`, och det är det enda stället där registreringens klocka
+läses. `register` skriver i samma transaktion som raden i `users` raden
+`INSERT INTO goal_counting_start (user_id, from_month, created_at) VALUES (?, ?, ?)`
+med `monthOfIsoDate(today)` och `now`. Spärr, före allt annat i `register`:
+`!isValidIsoDate(options.today)` (alltså också när nyckeln saknas eller är
+`undefined`) kastar `RangeError` med
 `` `register kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".` ``.
-Anropen i `tests/auth.test.js` utan `today` fungerar därför oförändrade och
-skriver startmånaden ur dagens datum, vilket inget av dem läser.
+`auth.js` importerar inte längre `todayIso`. Skäl: med ett förval ger mutationen
+som tar bort `today: todayIso()` ur `api.js` samma värde och kan inte fällas av
+något test; utan förval ger den spärrens `RangeError` och `500` vid varje
+registrering genom API:t. Anropen i `tests/auth.test.js` får därför `today`
+(se "Befintliga tester som ändras i paket 5").
 
 **Exporten (paket 5).** Uppräkningen i `src/server/api.js` får `source` sist i
 raden för `month_items`, och raderna
@@ -24530,6 +24559,13 @@ raden för `month_items`, och raderna
 `['account_notices', 'kind, month, shown_at, created_at']`,
 `['goal_counting_start', 'from_month, created_at']` och
 `['saving_overlap_dismissals', 'post_key, goal_id, created_at']`.
+
+Varje rad i `EXPORT_TABLES` får ett tredje element, sorteringen, som läses i
+`` `SELECT ${columns} FROM ${table} WHERE user_id = ? ORDER BY ${orderBy}` ``:
+`'created_at, id'` för varje tabell som har kolumnen `id` (alla befintliga och
+alla nya utom en), och `'created_at'` för `goal_counting_start`, som saknar `id`
+och har en rad per konto. Sorteringen står som ett värde i den frysta tabellen,
+aldrig som användarens indata.
 
 #### HTTP-API (bindande)
 
@@ -24550,7 +24586,10 @@ tabellen ger `405` med `Metoden stöds inte.`. `<nyckel>` läses med
 Befintliga vägar: `POST /api/manad/<månad>`, `POST /api/mallar/<månad>`,
 `PUT /api/poster/<id>`, `PUT /api/mallar/<serie>/<månad>` och
 `PUT /api/budget/<månad>` läser kategorilistan med `readCategories` och skickar
-den till valideringen; deras nya `400`-texter är de i `checkItemCategory` och
+den till valideringen, i ordningen session, månad (där vägen har en), tolkning
+av kroppen, `readCategories` (ett fel ger `500` med `error.message`, som andra
+läsfel), validering och skrivning; `POST /api/kategorier`, `PUT` och `DELETE`
+följer samma ordning; deras nya `400`-texter är de i `checkItemCategory` och
 `checkBudgetCategory`. `GET /api/manad/<månad>` kan ge `500` med
 `countingStartMissing`. En nyckel som är en annan användares egna kategori finns
 inte i listan och ger `400` med `Välj en giltig kategori.`, så svaret röjer inte
@@ -24560,10 +24599,25 @@ att den finns.
 
 - `app.js` får `let categories = [];` och `async function loadCategories()`, som
   hämtar `GET /api/kategorier` och sparar listan. `loadMe` anropar
-  `await loadCategories()` före `await loadMonth()`. Svarar vägen inte `200`, eller
-  avvisas `fetch`, sätts `MONTH_ERROR.textContent` som för `loadMonth`
-  (`GENERAL_ERROR` respektive serverns text), listan förblir tom, och appen
-  fortsätter att ladda månaden.
+  `await loadCategories()` före `await loadMonth()`. Felet har ett eget element,
+  eftersom `loadMonth` tömmer `#month-error` vid `200` (lärdomen 2026-10-11 om
+  delade felelement): `index.html` får direkt efter `#month-error`
+  `<p class="form-error" id="categories-error" role="alert"></p>`. Svarar vägen
+  inte `200`, eller avvisas `fetch`, skrivs `GENERAL_ERROR` respektive serverns
+  text där, listan **sätts till** `[]`, och appen fortsätter att ladda månaden.
+  Listan skrivs alltså vid varje `loadCategories` (`200` ger den nya listan,
+  allt annat `[]`) och ingen annanstans, inte vid utloggning eller inloggning.
+  Skäl: `loadMe` anropar `loadCategories` före `loadMonth` vid varje inloggning,
+  så ett annat kontos lista kan aldrig nå en ny månadsvy; en andra nollställning
+  vid utloggning vore en gren som ingen indata skiljer från den första (avgjort
+  2026-11-25, byggarens punkt 2; testet prövar kontobytet med `500` och med
+  avvisad `fetch`). Elementet
+  töms bara av ett lyckat `loadCategories`; `loadMonth` rör det inte. Ett `401`
+  behandlas som varje annat svar som inte är `200`: serverns text skrivs i
+  `#categories-error`, och det är `loadMonth`s eget `401` som visar
+  inloggningsvyn. `loadCategories` har ingen egen gren för `401`, eftersom
+  `loadMonth` redan äger beslutet om vyn och en andra ägare kunde ge två besked
+  (avgjort 2026-11-24, byggarens punkt 6).
 - `function categoryName(key)` ger namnet ur `findCategory(categories, key)`,
   eller `Okänd kategori` när kategorin inte finns i listan. Varje
   `CATEGORY_LABELS[…]` i `app.js` (posternas rad, diagrammets etikett,
@@ -24582,8 +24636,9 @@ att den finns.
   nytt tak sätts aldrig på en dold kategori, och ett befintligt tak på en dold
   kategori står kvar i budgetlistan (beslut 3).
 - En post med `goalId !== null` (en insättning) visas i sparandets lista med namn,
-  kategori och belopp och cellen `<span class="item-goal">Insättning på sparmålet</span>`,
-  utan knapparna `Ändra` och `Ta bort`.
+  kategori och belopp och cellen `<span class="item-goal">Insättning på sparmålet</span>`
+  som sista barn i raden, efter `item-amount`, där knapparna `Ändra` och `Ta bort`
+  annars står; knapparna finns inte.
 
 #### Gränssnittet, paket 6: märket, notisen och varningen
 
@@ -24867,6 +24922,28 @@ körtid; raden står kvar för att 1 000 000 tecken inte ska bygga en lista
 | (KD6) | "Bindande test: historiken är orörd" och "Bindande test: ingen dubbelräkning" under "Sparmålen och kategorin Sparmål", och att `totals` per konto och månad är lika före och efter steget för ett konto utan insättningar | grundspecens mutationer; insättningarna läggs in för månader före `S` |
 | (KD7) | `month_items.source` är `manual` för varje befintlig rad efter steget | standardvärdet `receipt` |
 
+**Summorna före steget i (KD5) och (KD6)** (avgjort 2026-11-24, byggarens punkt
+3). `readMonth` går inte att köra mot en databas i version 2, eftersom den läser
+`categories`, `category_settings` och `goal_counting_start`, som steget skapar.
+Grundspecens "`totals` ur `readMonth` är lika före och efter" läses därför så
+här: **före** är `monthTotals` över månadens rader i `month_items` (`kind` och
+`amount_ore`), läst med `{ steps: [] }`; **efter** är `totals` ur `readMonth`.
+Jämförelsen är giltig bara för konton som saknar mallar, och testdatan i (KD5) och
+(KD6) har inga mallar; ett konto med mallar i de proven är ett fel i testet.
+Att `readMonth` räknar `totals` som `monthTotals` över sina poster prövas av
+(M10) i `tests/months.test.js`, och att mallarnas `amount_ore` är oförändrade
+prövas av (KD1). Det testerna inte kan pröva: att `readMonth` före paket 5 skulle
+ha gett samma tal för samma data; den jämförelsen kräver koden före paket 5 i
+samma process.
+
+**`tests/category.test.js`, paket 5-delen:** (KD8) `checkCategoryList`: C1 och
+C2 med `'reportRows'` som namn ger texterna med det namnet ordagrant; ett hål
+ger C2 med index `0`; `''`, `null` och `1n` som namn ger
+`checkCategoryList kräver ett funktionsnamn.`; en giltig lista ger `undefined`;
+`reportRows` och `reportCsvRows` med `[1]` som lista ger C2 med sitt eget namn.
+Mutationer: spärren för namnet borttagen; `reportRows` anropar inte
+`checkCategoryList`; `reportCsvRows` anropar den med namnet `reportRows`.
+
 **`tests/category-api.test.js`** (paket 5-delen):
 
 | Punkt | Prövar | Mutationer |
@@ -24876,7 +24953,7 @@ körtid; raden står kvar för att 1 000 000 tecken inte ska bygga en lista
 | (KA3) | konto B:s egna kategori är inte med i konto A:s `GET`, och en post för A med B:s nyckel ger `400` med `Välj en giltig kategori.` | listan läses utan `user_id` |
 | (KA4) | 20 omgångar av två samtidiga `POST` ger två kategorier var | — |
 | (KA5) | en post med `kind: 'income'` och `category: 'electricity'` ger `400` med `Kategorin passar inte för den här sortens post.`; `goals` ger goals-texten; ett tak på `salary` ger tak-texten; en post i en dold egen kategori (dold direkt i databasen) godtas | `checkItemCategory` byts mot en kontroll av bara nyckeln |
-| (KA6) | registrering skriver raden i `goal_counting_start` med månaden i det inskickade `today`; `register` med `today: '2026-02-30'` och med `today: undefined` kastar spärrens text ordagrant och skriver ingen rad i `users`; ett konto utan rad ger `500` med `countingStartMissing` på `GET /api/manad/<månad>` | raden skrivs inte vid registrering; spärren borttagen |
+| (KA6) | registrering skriver raden i `goal_counting_start` med månaden i det inskickade `today`; `register` med `today: '2026-02-30'`, med `today: undefined` och utan nyckeln `today` kastar spärrens text ordagrant och skriver ingen rad i `users`; `POST /api/auth/registrera` ger `201` och en rad i `goal_counting_start`; ett konto utan rad ger `500` med `countingStartMissing` på `GET /api/manad/<månad>` | raden skrivs inte vid registrering; spärren borttagen; spärren prövas bara när nyckeln finns (`Object.hasOwn(options, 'today') &&` före villkoret, fälls av fallet utan nyckel); `today: todayIso()` borttaget ur anropet i `api.js` (fälls av registreringen genom API:t) |
 | (KA7) | exporten har varje ny tabell och kolumnen `source` | en rad i uppräkningen borttagen |
 
 **`tests/notices-api.test.js`**: `GET /api/notiser` och `POST /api/notiser/<kind>/visad`
@@ -24884,28 +24961,40 @@ med varje statuskod i API-tabellen; en visad notis kommer inte tillbaka; ett
 andra `POST` ger `204`; konto B kan inte markera konto A:s notis (`404`). Mutation:
 `shown_at IS NULL` borttaget ur läsningen.
 
-**`tests/notice.test.js`**: `noticeText` ordagrant och dess två spärrar.
+**`tests/notice.test.js`**: `noticeText` ordagrant och dess två spärrar, med
+`'constructor'`, `'toString'`, `'bills_counted'`, `''`, `undefined`, `null`, `1n`
+och `Symbol('x')` som okänd notis. Testet `NOTICE_KINDS är exakt notisen om
+Övrigt och fryst` och importen av `NOTICE_KINDS` tas bort tillsammans med
+exporten. Mutationer: `!Object.hasOwn(NOTICE_TEXTS, kind)` byts mot
+`!NOTICE_TEXTS[kind]` (fälls av `'constructor'`); spärren för `kind` borttagen.
 
 **Konton som testerna skapar med SQL.** `readMonth` kastar när kontot saknar
 rad i `goal_counting_start`, så varje sådant konto får en rad. Sökningen
 `grep -rn "INSERT INTO users" tests` (Grep-verktyget, 2026-11-24) gav
 `tests/helpers/sql.js` (i `insertUser`), `tests/months.test.js`,
-`tests/report-api.test.js`, `tests/goals.test.js` och `tests/bills.test.js`, och
-`insertUser` anropas av `tests/bill-api.test.js`, `tests/goal-api.test.js`,
-`tests/month-api.test.js`, `tests/report-api.test.js`, `tests/db.test.js` och
-`tests/db-migrations.test.js`. Regeln:
+`tests/report-api.test.js`, `tests/goals.test.js` och `tests/bills.test.js`.
+Byggarens kartläggning av anropen (2026-11-24): `tests/bill-api.test.js` anropar
+`insertUser` två gånger; `tests/goal-api.test.js` och `tests/month-api.test.js`
+importerar `insertUser` utan att anropa den och skapar sina konton genom
+registrering; `tests/report-api.test.js` har ett handskrivet `INSERT INTO users`;
+`tests/db.test.js` och `tests/db-migrations.test.js` anropar `insertUser`. Regeln:
 
 - `tests/helpers/sql.js` får `export const TEST_COUNTING_START = '2099-12';` och
   `export async function insertAccount(db, id, email, createdAt, countingStart = TEST_COUNTING_START)`,
   som anropar `insertUser` och därefter skriver raden i `goal_counting_start`
   med `countingStart` och `createdAt`. `insertUser` ändras inte.
-- Varje anrop av `insertUser` i `bill-api`, `goal-api`, `month-api` och
-  `report-api` byts mot `insertAccount`, och varje handskrivet
-  `INSERT INTO users` i `months`, `report-api`, `goals` och `bills` byts mot
-  `insertAccount`. `tests/db.test.js` och `tests/db-migrations.test.js` behåller
+- De två anropen av `insertUser` i `bill-api` byts mot `insertAccount`, och
+  varje handskrivet `INSERT INTO users` i `months`, `report-api`, `goals` och
+  `bills` byts mot `insertAccount`. `goal-api` och `month-api` behöver inget
+  konto ur SQL, eftersom registreringen skriver raden; deras oanvända import av
+  `insertUser` tas bort (en import utan användning är en osann uppgift om vad
+  filen gör). `tests/db.test.js` och `tests/db-migrations.test.js` behåller
   `insertUser`: de prövar schemat och migreringen, inte månaden, och
   `db-migrations` skapar sina konton i en databas i version 2, där tabellen inte
-  finns.
+  finns. Av samma skäl skapar `tests/category-migration.test.js` (ny i paket 5)
+  sina konton med `insertUser`: de skapas i version 2, och raden i
+  `goal_counting_start` skrivs av kategoristeget självt, vilket (KD6) prövar
+  (avgjort 2026-11-25, byggarens punkt 1).
 - **Startmånaden `2099-12`** ligger efter varje månad testerna läser, så att
   ingen insättning räknas i deras månader och varje befintlig assertion om
   `totals`, översikten och rapporten gäller oförändrad. Ett test som prövar att
@@ -24918,19 +25007,67 @@ en nyckel som är giltig för postens slag (`other` med slaget `income` blir
 `items` ur `readMonth` med `deepEqual` får `goalId: null`; testerna för
 `reportRows` och `reportCsvRows` får `categories` som argument och de nya namnen
 (`Streaming & prenumerationer` i stället för `Prenumeration`, och så vidare);
-prov (d) i `tests/db-migrations.test.js` enligt "Databasen: kategoristeget"; prov
-(a) räknar de nya tabellerna. Ingen assertion tas bort; varje ändring redovisas
-med filnamn och testnamn.
+prov (d) i `tests/db-migrations.test.js` enligt "Databasen: kategoristeget";
+`TABELLER` i `tests/db.test.js` får de sex nya tabellerna (`account_notices`,
+`categories`, `category_settings`, `goal_counting_start`, `migration_log`,
+`saving_overlap_dismissals`), i den sorterade ordning testet kräver. Prov (a) i
+`tests/db-migrations.test.js` heter efter paket 5
+`(a) en databas i version 2 öppnas med en tom stegslista: datan finns kvar och versionen är 2`
+och öppnar med `{ steps: [] }`, eftersom förvalen nu kör kategoristeget och skriver
+om nycklarna; i övrigt är kravet detsamma. Förvalens effekt på samma data prövas
+av ett nytt prov,
+`(a2) en databas i version 2 öppnas med förvalda alternativ: versionen är 3 och varje rad finns kvar`,
+som kräver `schema_version` `3` och att varje rad i `DATATABELLER` finns kvar med
+samma `id` och samma värde i varje kolumn, utom `category` i `templates`,
+`month_items` och `budgets`, som är `migratedCategoryKey(gammal, kind, tabell)`.
+Ingen assertion tas bort; varje ändring redovisas med filnamn och testnamn.
+
+Därtill, avgjort 2026-11-24 efter byggarens redovisning av paket 5:
+
+- **`tests/db-migrations.test.js`:** varje prov som behöver en databas i version
+  2 skapar den med `{ steps: [] }` (konstanten `VERSION_2` i filen), också prov
+  (f), som skapar sin databas så, skriver `5` i `schema_version` och därefter
+  prövar med sina egna steg. Prov (a), (a2) och (d) enligt ovan.
+- **`tests/server.test.js`, `node src/server/server.js mot en upptagen port …`:**
+  en ny databas i minnet kör kategoristeget före `listen`, och stegets rad går
+  till stdout (`context.log`). Assertionen `stdout === ''` blir att stdout är
+  exakt raden `Migreringssteg 3: 0 rader fick ny kategori i 0 konton.` följd av
+  en radbrytning, och ingenting annat; stderr-kravet är oförändrat.
+- **`tests/report-api.test.js`:** de prov som läste en rapport för ett konto som
+  inte finns (`'u-1'`, `'ingen'`) skapar kontot med `insertAccount` först,
+  eftersom `readMonth` kastar `countingStartMissing` för ett konto utan
+  startmånad. Provens krav (tom rapport, inget kast) är oförändrade.
+- **`tests/month-api.test.js` och `tests/months.test.js`:** svaret från
+  `addMonthItem`, `updateMonthItem`, `POST /api/manad/<månad>` och
+  `PUT /api/poster/<id>` har `goalId: null` (se `months.js` ovan), så de fyra
+  jämförelserna `{ ...post, goalId: null }` i `month-api` skrivs tillbaka till
+  posten som den är, och varje förväntat objekt för de två funktionernas svar i
+  `months` får `goalId: null`.
+- **`tests/auth.test.js`:** varje anrop av `register` (ankare:
+  `grep -n "register(db, {" tests/auth.test.js`) får `today` ur en konstant i
+  filen med värdet `'2026-11-24'`, eftersom `register` saknar förval.
+
+**Fetch-attrappen i `tests/helpers/dom.js`** (avgjort 2026-11-24, byggarens
+punkt 1). `createFetch(plan, { kategorier })` besvarar `GET /api/kategorier`
+med `kategorier(anropet, index)`, med förvalet `200` och standardlistan
+(`KATEGORIER_200`), och sparar de anropen i en egen lista `kategorianrop`, inte i
+`anrop`. Skäl: testerna före paket 5 numrerar sina anrop i `anrop`, och en
+kategorihämtning före månaden skulle flytta varje index. Att listan hämtas en
+gång och före månaden prövas i (KA8) med en ordningslista som både `plan` och
+`kategorier` skriver till, och med `kategorianrop.length`. Det testerna i
+`anrop` därmed inte ser: ett extra `GET /api/kategorier` någon annanstans; varje
+test som rör kategorierna läser därför `kategorianrop`.
 
 **`tests/app.test.js`** (paket 5): (KA8) en post med en ny nyckel visar namnet ur
-listan; ett misslyckat `GET /api/kategorier` ger `Okänd kategori` och texten i
-`#month-error`; formuläret för `+ Ny inkomst` erbjuder bara inkomstkategorier,
+listan; ett misslyckat `GET /api/kategorier` följt av ett lyckat
+`GET /api/manad/<månad>` ger `Okänd kategori` på posterna och texten kvar i
+`#categories-error`, med hela öppnande taggen asserterad; formuläret för `+ Ny inkomst` erbjuder bara inkomstkategorier,
 `+ Ny utgift` två `<optgroup>` med etiketterna ordagrant, `+ Nytt sparande` inte
 `goals`; en post i en dold kategori som ändras har sin kategori vald; en
 insättning visas med `Insättning på sparmålet` och utan knappar; en dold
 kategori finns inte i `#budget-category`. Mutationer: `goals` erbjuds; den dolda
 kategorin läggs inte till; knapparna visas för en insättning; dolda kategorier
-fylls i `#budget-category`.
+fylls i `#budget-category`; `loadMonth` tömmer `#categories-error` vid `200`.
 
 ##### Paket 6
 
@@ -25086,8 +25223,9 @@ Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
 - **Rättat 2026-11-24 efter granskningen.** Bekräftelsen vid borttagning byggs
   av `removalConfirmationText`, räknas om när målet byts och räknar upp
   månaderna där taket flyttas och där det tas bort, ur `budgetMonths` i
-  `usage`; preciseringen står vid funktionen. `register` får `today =
-  todayIso()` med en spärr, och testkonton som skapas med SQL får startmånaden
+  `usage`; preciseringen står vid funktionen. `register` fick `today =
+  todayIso()` med en spärr (förvalet upphävt 2026-11-24 efter paket 5, se
+  posten "Avgjort 2026-11-24 efter byggarens redovisning av paket 5"), och testkonton som skapas med SQL får startmånaden
   `2099-12` genom `insertAccount`. `category.js` importerar inte från `item.js`.
   Kravlistan fick (KI12), (KI13), (KV11) och (KV12), och (KM10) gäller bara
   spärrarna i paket 4. "+ Lägg till annan" i Sparmål går till spec 13 och
@@ -25130,6 +25268,43 @@ Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
   `getBuiltinModule` och `node:` är förbjudna var som helst. (ja, 2026-10-14
   kommentarborttagning före en spärr är en del av spärren, och 2026-11-18 en
   spärr som bara känner igen sin egen stavning)
+- **Avgjort 2026-11-24 efter byggarens frågor före paket 5.** Ny export
+  `checkCategoryList(functionName, categories)` för C1–C2 i `reportRows` och
+  `reportCsvRows`; `EXPORT_TABLES` får en sortering per rad, `'created_at'` för
+  `goal_counting_start`; felet från `GET /api/kategorier` får eget element
+  `#categories-error`; prov (a) öppnar med `steps: []` och ett nytt prov (a2)
+  prövar förvalen, och `TABELLER` i `tests/db.test.js` får de nya tabellerna;
+  `id` i stegets `INSERT … SELECT` är `gen_random_uuid()::text`, i
+  `migration_log` `crypto.randomUUID()`; hanterarnas ordning och platsen för
+  `item-goal` är utskrivna; listan över testkonton följer byggarens
+  kartläggning, och oanvända importer av `insertUser` tas bort. Skäl: C1–C2
+  ska ha en ägare och inte en kopia; `loadMonth` tömmer `#month-error`, så ett
+  annat felmeddelande där försvinner. (ja, 2026-09-02 en andra kopia av ett
+  begrepp, och 2026-10-11 delade felelement)
+- **Avgjort 2026-11-24 efter byggarens redovisning av paket 5.** Godtas och
+  inskrivet: fetch-attrappens egen lista `kategorianrop`; stdout med
+  migreringsraden i testet mot en upptagen port; summorna före steget i (KD5)
+  och (KD6) som `monthTotals` över engångsposter, för konton utan mallar;
+  `{ steps: [] }` för varje v2-databas i `db-migrations`, också prov (f); konton
+  via `insertAccount` i `report-api`; `401` från `GET /api/kategorier` utan egen
+  gren; `MONTH_MESSAGES` modullokal. Förkastas: `NOTICE_KINDS` tas bort, och
+  `noticeText` prövar `Object.hasOwn(NOTICE_TEXTS, kind)`; svaret från
+  `addMonthItem` och `updateMonthItem` får `goalId: null` genom `toMonthItem`;
+  `register` förlorar förvalet `today = todayIso()` och kräver `today`, så att
+  mutationen i `api.js` fälls. Skäl: en export utan anropare och två konstanter
+  för samma domän; ett postobjekt i två former; ett förval som gör en mutation
+  ofällbar är en lucka i koden, inte något testerna inte kan pröva. (ja,
+  2026-09-16 en export utan anropare, 2026-09-02 två konstanter för samma domän
+  och en andra kopia av ett begrepp, 2026-11-19 byggarens avgöranden lämnas till
+  arkitekten)
+- **Avgjort 2026-11-25 efter byggarens rättelse av paket 5.** Godtas och
+  inskrivet: `tests/category-migration.test.js` skapar sina konton med
+  `insertUser`, som `db-migrations`; kategorilistan i `app.js` sätts till `[]`
+  vid varje misslyckad `loadCategories` och nollställs inte vid kontobyte.
+  "Listan förblir tom" är omskrivet till "sätts till `[]`". Skäl: version 2
+  saknar `goal_counting_start`; varje inloggning hämtar listan på nytt före
+  månaden. (ja, 2026-09-04 en gren som ingen indata når, och 2026-11-19
+  byggarens avgöranden lämnas till arkitekten)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

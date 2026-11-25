@@ -1,5 +1,6 @@
 import { isValidIsoMonth, shiftMonth } from '../core/dates.js';
 import { reportRows } from '../core/report.js';
+import { readCategories } from './categories.js';
 import { getDatabase } from './db.js';
 import { OVERVIEW_MAX_MONTHS, OVERVIEW_MIN_MONTHS, readMonth } from './months.js';
 
@@ -18,5 +19,6 @@ export async function readReport(userId, endMonth, count, { db = getDatabase() }
     monthsData.push({ month, items, budgets });
   }
 
-  return reportRows(monthsData);
+  const categories = await readCategories(userId, { db });
+  return reportRows(monthsData, categories);
 }

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { resolveCategories } from '../../src/core/category.js';
 import { setFrozenDay, snapshotFrozenDay } from './frozen-dates.js';
 
 const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url));
@@ -350,7 +351,8 @@ export function createDom() {
   monthView.append(
     skapa('div', 'chart', { className: 'chart' }),
     skapa('p', 'chart-empty', { className: 'empty-state' }),
-    skapa('p', 'month-error', { className: 'form-error' })
+    skapa('p', 'month-error', { className: 'form-error' }),
+    skapa('p', 'categories-error', { className: 'form-error' })
   );
 
   monthView.append(skapa('button', 'show-overview', { type: 'button', className: 'secondary', textContent: 'Översikt' }));
@@ -428,8 +430,18 @@ export async function idsFranIndexHtml() {
   return [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]).sort();
 }
 
-export function createFetch(plan) {
+// Vägen app.js hämtar kontots kategorier från (del 13, paket 5), och svaret ett
+// nytt konto får: standardlistan.
+export const KATEGORIVAG = '/api/kategorier';
+export const KATEGORIER_200 = Object.freeze({ status: 200, json: { categories: resolveCategories([], []) } });
+
+// Anropen till KATEGORIVAG besvaras av kategorier(anropet, index) och sparas i
+// kategorianrop, inte i anrop. Testerna före paket 5 räknar och numrerar sina
+// anrop i anrop, och kategorihämtningen före månaden skulle annars flytta varje
+// index; testerna för kategorierna läser kategorianrop.
+export function createFetch(plan, { kategorier = () => KATEGORIER_200 } = {}) {
   const anrop = [];
+  const kategorianrop = [];
 
   const svarsobjekt = (svar) => ({
     status: svar.status,
@@ -455,9 +467,11 @@ export function createFetch(plan) {
       svara: null,
       kasta: null
     };
-    anrop.push(post);
+    const kategori = post.method === 'GET' && url === KATEGORIVAG;
+    const lista = kategori ? kategorianrop : anrop;
+    lista.push(post);
 
-    const svar = plan(post, anrop.length - 1);
+    const svar = kategori ? kategorier(post, lista.length - 1) : plan(post, lista.length - 1);
     if (svar === null) {
       return new Promise((resolve, reject) => {
         post.svara = (senare) => resolve(svarsobjekt(senare));
@@ -470,7 +484,7 @@ export function createFetch(plan) {
     return Promise.resolve(svarsobjekt(svar));
   };
 
-  return { fetch: fetchAttrapp, anrop };
+  return { fetch: fetchAttrapp, anrop, kategorianrop };
 }
 
 export async function flush(varv = 50) {

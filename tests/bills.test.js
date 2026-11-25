@@ -6,7 +6,7 @@ import { REMIND_DAYS_DEFAULT, REMIND_DAYS_MAX, REMIND_DAYS_MIN } from '../src/co
 import { INTERVALS } from '../src/core/entry.js';
 import { MEMORY_PATH, openDatabase } from '../src/server/db.js';
 import { addBill, markBillPaid, readBills, removeBill, updateBill } from '../src/server/bills.js';
-import { prepare, tableSchema } from './helpers/sql.js';
+import { insertAccount, prepare, tableSchema } from './helpers/sql.js';
 
 const NU = '2026-09-25T18:03:00.000Z';
 const SENARE = '2026-09-26T09:15:00.000Z';
@@ -16,8 +16,8 @@ const ANNAN = 'u2';
 
 async function freshDatabase() {
   const db = await openDatabase(MEMORY_PATH);
-  await prepare(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, '', '', ?)").run(ANVANDARE, 'anna@example.se', NU);
-  await prepare(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, '', '', ?)").run(ANNAN, 'berit@example.se', NU);
+  await insertAccount(db, ANVANDARE, 'anna@example.se', NU);
+  await insertAccount(db, ANNAN, 'berit@example.se', NU);
   return db;
 }
 

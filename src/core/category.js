@@ -161,7 +161,13 @@ function isCategory(value) {
   return true;
 }
 
-function checkCategoryList(functionName, categories) {
+// Spärrarna C1 och C2 för en lista med kategorier, med anroparens namn i texten.
+// Ägaren av kontrollen: funktionerna här och report.js och report-csv.js går
+// alla genom den.
+export function checkCategoryList(functionName, categories) {
+  if (typeof functionName !== 'string' || functionName === '') {
+    throw new RangeError('checkCategoryList kräver ett funktionsnamn.');
+  }
   if (!Array.isArray(categories)) {
     throw new RangeError(`${functionName} kräver kategorierna som en lista.`);
   }

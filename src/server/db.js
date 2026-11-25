@@ -4,7 +4,9 @@ import path from 'node:path';
 
 import { isValidIsoDate, nowIso, todayIso } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
+import { CATEGORIES_STEP } from './migration-categories.js';
 import { getDatabaseFilePath } from './paths.js';
+import { DATE_CHECK, MONTH_CHECK } from './sql-checks.js';
 
 // Versionen för den frysta SCHEMA_SQL, och versionen för det första steget.
 const BASE_SCHEMA_VERSION = 2;
@@ -12,8 +14,8 @@ const FIRST_STEP_VERSION = 3;
 
 // Stegen efter SCHEMA_SQL, i stigande ordning. Varje steg är
 // Object.freeze({ version, up }), där up(query, context) kör en SQL-sats per
-// anrop av query. Listan är tom tills ett paket lägger till ett steg.
-export const MIGRATION_STEPS = Object.freeze([]);
+// anrop av query.
+export const MIGRATION_STEPS = Object.freeze([CATEGORIES_STEP]);
 
 export const SCHEMA_VERSION =
   MIGRATION_STEPS.length === 0 ? BASE_SCHEMA_VERSION : MIGRATION_STEPS.at(-1).version;
@@ -33,9 +35,6 @@ export const DATABASE_MESSAGES = Object.freeze({
   writeFailed: 'Det gick inte att spara. Försök igen.',
   constraintFailed: 'Uppgifterna kunde inte sparas: något värde är ogiltigt.'
 });
-
-const DATE_CHECK = "~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'";
-const MONTH_CHECK = "~ '^[0-9]{4}-[0-9]{2}$'";
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_version (

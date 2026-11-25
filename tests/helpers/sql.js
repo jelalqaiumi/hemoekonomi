@@ -38,6 +38,20 @@ export async function insertUser(db, id, email, createdAt) {
   );
 }
 
+// Startmånaden för sparmålen för konton som testerna skapar med SQL. Den ligger
+// efter varje månad testerna läser, så att ingen insättning räknas i deras
+// månader. Ett test som prövar att insättningar räknas anger sin egen.
+export const TEST_COUNTING_START = '2099-12';
+
+export async function insertAccount(db, id, email, createdAt, countingStart = TEST_COUNTING_START) {
+  await insertUser(db, id, email, createdAt);
+  await write(
+    db,
+    'INSERT INTO goal_counting_start (user_id, from_month, created_at) VALUES (?, ?, ?)',
+    [id, countingStart, createdAt]
+  );
+}
+
 export function tableSchema(name) {
   const start = INTERNAL.SCHEMA_SQL.indexOf(`CREATE TABLE IF NOT EXISTS ${name} (`);
   if (start === -1) {

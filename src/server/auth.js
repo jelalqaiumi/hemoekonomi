@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 
+import { isValidIsoDate, monthOfIsoDate } from '../core/dates.js';
 import { readRows, transaction, write } from './db.js';
 
 const scrypt = promisify(crypto.scrypt);
@@ -162,15 +163,22 @@ async function recordAttempt(db, { email, ip, now, succeeded, makeId }) {
   );
 }
 
-export async function register(db, {
-  email: rawEmail,
-  password,
-  ip = UNKNOWN_IP,
-  now,
-  makeId = () => crypto.randomUUID(),
-  makeToken = generateToken,
-  makeSalt = () => crypto.randomBytes(SALT_BYTES).toString('hex')
-}) {
+export async function register(db, options) {
+  // today krävs och har inget förval: api.js skickar todayIso(), det enda
+  // stället där registreringens klocka läses.
+  if (!isValidIsoDate(options.today)) {
+    throw new RangeError(`register kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(options.today)}".`);
+  }
+  const { today } = options;
+  const {
+    email: rawEmail,
+    password,
+    ip = UNKNOWN_IP,
+    now,
+    makeId = () => crypto.randomUUID(),
+    makeToken = generateToken,
+    makeSalt = () => crypto.randomBytes(SALT_BYTES).toString('hex')
+  } = options;
   const email = normalizeEmail(rawEmail);
   if (!isValidEmail(email)) {
     return { status: 400, message: AUTH_MESSAGES.invalidEmail, field: 'email' };
@@ -193,6 +201,11 @@ export async function register(db, {
         db,
         'INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?)',
         [userId, email, hash, salt, now]
+      );
+      await write(
+        db,
+        'INSERT INTO goal_counting_start (user_id, from_month, created_at) VALUES (?, ?, ?)',
+        [userId, monthOfIsoDate(today), now]
       );
       return createSession(db, userId, now, makeId, makeToken);
     });

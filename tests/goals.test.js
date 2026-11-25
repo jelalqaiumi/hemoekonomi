@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '../src/core/goal.js';
 import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, openDatabase } from '../src/server/db.js';
 import { addDeposit, addGoal, readGoals, removeGoal, updateGoal } from '../src/server/goals.js';
-import { prepare } from './helpers/sql.js';
+import { insertAccount, prepare } from './helpers/sql.js';
 
 const NU = '2026-10-08T18:03:00.000Z';
 const IDAG = '2026-10-08';
@@ -15,8 +15,8 @@ const ANNAN = 'u2';
 
 async function freshDatabase() {
   const db = await openDatabase(MEMORY_PATH);
-  await prepare(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, '', '', ?)").run(ANVANDARE, 'anna@example.se', NU);
-  await prepare(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, '', '', ?)").run(ANNAN, 'berit@example.se', NU);
+  await insertAccount(db, ANVANDARE, 'anna@example.se', NU);
+  await insertAccount(db, ANNAN, 'berit@example.se', NU);
   return db;
 }
 

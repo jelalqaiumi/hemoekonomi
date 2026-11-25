@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
-import { insertUser, prepare } from './helpers/sql.js';
+import { prepare } from './helpers/sql.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
 import { addMonthItem } from '../src/server/months.js';
 
@@ -22,7 +22,7 @@ const UTKAST = Object.freeze({
   kind: 'expense',
   name: 'Tandläkare',
   amountSek: '950,50',
-  category: 'other'
+  category: 'other_variable'
 });
 
 const FEL_MANAD = 'Månaden måste anges som ÅÅÅÅ-MM.';
@@ -129,7 +129,7 @@ async function userId(db, email) {
 test('GET /api/manad/<månad> ger 200 med poster och summor', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaIn(db, call);
-  await addMonthItem(await userId(db, EPOST), MANAD, { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other' }, { db, now: NU, makeId: () => 'm-lon' });
+  await addMonthItem(await userId(db, EPOST), MANAD, { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other_income' }, { db, now: NU, makeId: () => 'm-lon' });
   await addMonthItem(await userId(db, EPOST), MANAD, { kind: 'expense', name: 'Hyra', amountOre: 1250000, category: 'housing' }, { db, now: NU, makeId: () => 'm-hyra' });
 
   const { handled, res } = await call('GET', `/api/manad/${MANAD}`, { cookie });
@@ -218,7 +218,7 @@ test('en annan användares månad är onåbar: A:s cookie ger aldrig B:s poster'
 test('DELETE /api/poster/<id> ger 204 och posten är borta ur månaden', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaIn(db, call);
-  await addMonthItem(await userId(db, EPOST), MANAD, { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other' }, { db, now: NU, makeId: () => 'm-tand' });
+  await addMonthItem(await userId(db, EPOST), MANAD, { kind: 'expense', name: 'Tandläkare', amountOre: 95000, category: 'other_variable' }, { db, now: NU, makeId: () => 'm-tand' });
 
   const { handled, res } = await call('DELETE', '/api/poster/m-tand', { cookie });
   assert.equal(handled, true);
@@ -286,7 +286,7 @@ test('V6: POST /api/manad/<månad> ger 201 med posten, och den syns i GET', asyn
   assert.equal(item.name, 'Tandläkare');
   assert.equal(item.amountOre, 95050);
   assert.equal(item.kind, 'expense');
-  assert.equal(item.category, 'other');
+  assert.equal(item.category, 'other_variable');
   assert.equal(item.dueDate, null);
   assert.equal(item.recurring, false);
   assert.equal(item.seriesId, null);
@@ -376,7 +376,7 @@ test('V8: PUT /api/poster/<id> ger 200, och GET visar nytt belopp och nya summor
 
   const { handled, res } = await call('PUT', `/api/poster/${skapad.id}`, {
     cookie,
-    body: { kind: 'saving', name: 'Tandvård', amountSek: '1200', category: 'other' }
+    body: { kind: 'saving', name: 'Tandvård', amountSek: '1200', category: 'other_savings' }
   });
   assert.equal(handled, true);
   assert.equal(res.statusCode, 200);
@@ -385,7 +385,7 @@ test('V8: PUT /api/poster/<id> ger 200, och GET visar nytt belopp och nya summor
     kind: 'saving',
     name: 'Tandvård',
     amountOre: 120000,
-    category: 'other',
+    category: 'other_savings',
     occurredOn: null,
     note: null,
     dueDate: null,
@@ -393,7 +393,8 @@ test('V8: PUT /api/poster/<id> ger 200, och GET visar nytt belopp och nya summor
     seriesId: null,
     overridden: false,
     interval: null,
-    toMonth: null
+    toMonth: null,
+    goalId: null
   });
 
   const efter = await call('GET', `/api/manad/${MANAD}`, { cookie });
@@ -414,14 +415,14 @@ test('V7: PUT mot någon annans id ger 404 Posten finns inte., och rör inte rad
 
   const kapning = await call('PUT', `/api/poster/${bItem.id}`, {
     cookie: aCookie,
-    body: { kind: 'income', name: 'Kapad', amountSek: '1', category: 'other' }
+    body: { kind: 'income', name: 'Kapad', amountSek: '1', category: 'other_income' }
   });
   assert.equal(kapning.res.statusCode, 404);
   assert.deepEqual(kapning.res.body, { error: FINNS_INTE });
 
   const okant = await call('PUT', '/api/poster/finns-inte', {
     cookie: aCookie,
-    body: { kind: 'income', name: 'Kapad', amountSek: '1', category: 'other' }
+    body: { kind: 'income', name: 'Kapad', amountSek: '1', category: 'other_income' }
   });
   assert.equal(okant.res.statusCode, kapning.res.statusCode);
   assert.deepEqual(okant.res.body, kapning.res.body);
@@ -1017,7 +1018,7 @@ test('M32: GET /api/oversikt/<månad> ger 200 med tolv månader och savedThisYea
   const cookie = await loggaIn(db, call);
   const anna = await userId(db, EPOST);
   await addMonthItem(anna, '2026-09', { kind: 'saving', name: 'Buffert', amountOre: 200000, category: 'savings' }, { db, now: NU, makeId: () => 'm-spar-09' });
-  await addMonthItem(anna, MANAD, { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other' }, { db, now: NU, makeId: () => 'm-lon' });
+  await addMonthItem(anna, MANAD, { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other_income' }, { db, now: NU, makeId: () => 'm-lon' });
   await addMonthItem(anna, MANAD, { kind: 'saving', name: 'Buffert', amountOre: 100000, category: 'savings' }, { db, now: NU, makeId: () => 'm-spar-10' });
 
   const { handled, res } = await call('GET', `/api/oversikt/${MANAD}`, { cookie });
@@ -1087,7 +1088,7 @@ test('en annan användares översikt är onåbar: A:s cookie ger aldrig B:s summ
   const { db, call } = await apiDatabase(t);
   const aCookie = await loggaIn(db, call, { email: EPOST, kod: KOD });
   const bCookie = await loggaIn(db, call, { email: ANNAN_EPOST, kod: ANNAN_KOD });
-  await addMonthItem(await userId(db, EPOST), MANAD, { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other' }, { db, now: NU, makeId: () => 'm-a' });
+  await addMonthItem(await userId(db, EPOST), MANAD, { kind: 'income', name: 'Lön', amountOre: 3000000, category: 'other_income' }, { db, now: NU, makeId: () => 'm-a' });
 
   const a = await call('GET', `/api/oversikt/${MANAD}`, { cookie: aCookie });
   const b = await call('GET', `/api/oversikt/${MANAD}`, { cookie: bCookie });
@@ -1140,12 +1141,12 @@ test('PUT /api/budget/<månad> ersätter ett befintligt tak, en rad och inte tv�
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaIn(db, call);
 
-  const första = await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other', amountSek: '1000' } });
+  const första = await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other_variable', amountSek: '1000' } });
   assert.equal(första.res.statusCode, 200);
-  const andra2 = await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other', amountSek: '2500' } });
+  const andra2 = await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other_variable', amountSek: '2500' } });
   assert.equal(andra2.res.statusCode, 200);
   assert.deepEqual(andra2.res.body.budgets, [
-    { category: 'other', amountOre: 250000, spentOre: 0, leftOre: 250000 }
+    { category: 'other_variable', amountOre: 250000, spentOre: 0, leftOre: 250000 }
   ]);
   assert.equal(await budgetRader(db), 1);
 });
@@ -1176,7 +1177,7 @@ test('PUT /api/budget/<månad> ger 400 vid fel månadsformat, och når aldrig da
   const cookie = await loggaIn(db, call);
 
   for (const manad of ['2026-13', '2026-00', '2026-1', '2026', '2026-10-01', 'oktober']) {
-    const { res } = await call('PUT', `/api/budget/${manad}`, { cookie, body: { category: 'other', amountSek: '1000' } });
+    const { res } = await call('PUT', `/api/budget/${manad}`, { cookie, body: { category: 'other_variable', amountSek: '1000' } });
     assert.equal(res.statusCode, 400, manad);
     assert.deepEqual(res.body, { error: FEL_MANAD }, manad);
   }
@@ -1187,31 +1188,31 @@ test('budgetens vägar kräver session: 401 utan cookie, och ingen rad skrivs', 
   const { db, call } = await apiDatabase(t);
   await loggaIn(db, call);
 
-  const put = await call('PUT', `/api/budget/${MANAD}`, { body: { category: 'other', amountSek: '1000' } });
+  const put = await call('PUT', `/api/budget/${MANAD}`, { body: { category: 'other_variable', amountSek: '1000' } });
   assert.equal(put.res.statusCode, 401);
   assert.deepEqual(put.res.body, { error: NOT_LOGGED_IN_MESSAGE });
-  const del = await call('DELETE', `/api/budget/${MANAD}/other`);
+  const del = await call('DELETE', `/api/budget/${MANAD}/other_variable`);
   assert.equal(del.res.statusCode, 401);
   assert.deepEqual(del.res.body, { error: NOT_LOGGED_IN_MESSAGE });
   assert.equal(await budgetRader(db), 0);
 
-  const felManad = await call('PUT', '/api/budget/2026-13', { body: { category: 'other', amountSek: '1000' } });
+  const felManad = await call('PUT', '/api/budget/2026-13', { body: { category: 'other_variable', amountSek: '1000' } });
   assert.equal(felManad.res.statusCode, 401);
 });
 
 test('DELETE /api/budget/<månad>/<kategori> ger 204, och 404 när taket inte finns', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaIn(db, call);
-  await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other', amountSek: '1000' } });
+  await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other_variable', amountSek: '1000' } });
   await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'housing', amountSek: '9000' } });
 
-  const { handled, res } = await call('DELETE', `/api/budget/${MANAD}/other`, { cookie });
+  const { handled, res } = await call('DELETE', `/api/budget/${MANAD}/other_variable`, { cookie });
   assert.equal(handled, true);
   assert.equal(res.statusCode, 204);
   assert.equal(res.text, '');
   assert.equal(await budgetRader(db), 1);
 
-  const igen = await call('DELETE', `/api/budget/${MANAD}/other`, { cookie });
+  const igen = await call('DELETE', `/api/budget/${MANAD}/other_variable`, { cookie });
   assert.equal(igen.res.statusCode, 404);
   assert.deepEqual(igen.res.body, { error: FINNS_INTE });
 
@@ -1227,10 +1228,10 @@ test('DELETE /api/budget/<månad>/<kategori> ger 204, och 404 när taket inte fi
 test('DELETE /api/budget/<månad>/<kategori> ger 400 vid fel månadsformat', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaIn(db, call);
-  await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other', amountSek: '1000' } });
+  await call('PUT', `/api/budget/${MANAD}`, { cookie, body: { category: 'other_variable', amountSek: '1000' } });
 
   for (const manad of ['2026-13', '2026-1', '2026-10-01', 'oktober']) {
-    const { res } = await call('DELETE', `/api/budget/${manad}/other`, { cookie });
+    const { res } = await call('DELETE', `/api/budget/${manad}/other_variable`, { cookie });
     assert.equal(res.statusCode, 400, manad);
     assert.deepEqual(res.body, { error: FEL_MANAD }, manad);
   }
@@ -1242,21 +1243,21 @@ test('en annan användares tak går inte att se, ändra eller ta bort', async (t
   const annas = await loggaIn(db, call);
   const berits = await loggaIn(db, call, { email: ANNAN_EPOST, kod: ANNAN_KOD });
 
-  await call('PUT', `/api/budget/${MANAD}`, { cookie: annas, body: { category: 'other', amountSek: '1000' } });
+  await call('PUT', `/api/budget/${MANAD}`, { cookie: annas, body: { category: 'other_variable', amountSek: '1000' } });
 
   const beritsMånad = await call('GET', `/api/manad/${MANAD}`, { cookie: berits });
   assert.deepEqual(beritsMånad.res.body.budgets, []);
-  const beritsDelete = await call('DELETE', `/api/budget/${MANAD}/other`, { cookie: berits });
+  const beritsDelete = await call('DELETE', `/api/budget/${MANAD}/other_variable`, { cookie: berits });
   assert.equal(beritsDelete.res.statusCode, 404);
 
-  const beritsPut = await call('PUT', `/api/budget/${MANAD}`, { cookie: berits, body: { category: 'other', amountSek: '7000' } });
+  const beritsPut = await call('PUT', `/api/budget/${MANAD}`, { cookie: berits, body: { category: 'other_variable', amountSek: '7000' } });
   assert.equal(beritsPut.res.statusCode, 200);
   assert.deepEqual(beritsPut.res.body.budgets, [
-    { category: 'other', amountOre: 700000, spentOre: 0, leftOre: 700000 }
+    { category: 'other_variable', amountOre: 700000, spentOre: 0, leftOre: 700000 }
   ]);
   const annasMånad = await call('GET', `/api/manad/${MANAD}`, { cookie: annas });
   assert.deepEqual(annasMånad.res.body.budgets, [
-    { category: 'other', amountOre: 100000, spentOre: 0, leftOre: 100000 }
+    { category: 'other_variable', amountOre: 100000, spentOre: 0, leftOre: 100000 }
   ]);
   assert.equal(await budgetRader(db), 2);
 });
@@ -1269,8 +1270,8 @@ test('budgetens vägar svarar 405 på fel metod och 404 på en halv sökväg', a
     ['GET', `/api/budget/${MANAD}`],
     ['POST', `/api/budget/${MANAD}`],
     ['DELETE', `/api/budget/${MANAD}`],
-    ['PUT', `/api/budget/${MANAD}/other`],
-    ['GET', `/api/budget/${MANAD}/other`]
+    ['PUT', `/api/budget/${MANAD}/other_variable`],
+    ['GET', `/api/budget/${MANAD}/other_variable`]
   ]) {
     const { res } = await call(method, pathname, { cookie });
     assert.equal(res.statusCode, 405, `${method} ${pathname}`);
@@ -1278,7 +1279,7 @@ test('budgetens vägar svarar 405 på fel metod och 404 på en halv sökväg', a
   }
 
   for (const pathname of ['/api/budget/', `/api/budget/${MANAD}/`, `/api/budget//other`, `/api/budget/${MANAD}/other/mer`]) {
-    const { res } = await call('PUT', pathname, { cookie, body: { category: 'other', amountSek: '1000' } });
+    const { res } = await call('PUT', pathname, { cookie, body: { category: 'other_variable', amountSek: '1000' } });
     assert.equal(res.statusCode, 404, pathname);
     assert.deepEqual(res.body, { error: 'Okänd adress.' }, pathname);
   }

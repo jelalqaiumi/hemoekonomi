@@ -7,7 +7,7 @@ import { test } from 'node:test';
 
 import { REMIND_DAYS_DEFAULT, REMIND_DAYS_MAX } from '../src/core/bill.js';
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
-import { insertUser, prepare } from './helpers/sql.js';
+import { insertAccount, prepare } from './helpers/sql.js';
 import { addBill } from '../src/server/bills.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
 
@@ -245,7 +245,7 @@ test('(R10) DELETE /api/rakningar/<id> ger 204 och sedan 404', async (t) => {
 
 test('(R10) alla fem vägarna ger 401 utan session, och når aldrig datalagret', async (t) => {
   const { db, call } = await apiDatabase(t);
-  await insertUser(db, `u-${EPOST}`, EPOST, NU);
+  await insertAccount(db, `u-${EPOST}`, EPOST, NU);
   await addBill(await userId(db, EPOST), { name: 'El', amountOre: 85000, dueDate: '2026-10-15', interval: null, remindDays: 3 }, { db, now: NU, makeId: () => 'b-el' });
 
   const vagar = [
@@ -387,7 +387,7 @@ test('(R11) betald med ett today som inte är ett datum ger 400, och lämnar rad
 
 test('(R11) datumspärren står efter sessionsspärren: utan session blir det 401, inte 400', async (t) => {
   const { db, call } = await apiDatabase(t);
-  await insertUser(db, `u-${EPOST}`, EPOST, NU);
+  await insertAccount(db, `u-${EPOST}`, EPOST, NU);
 
   const { res } = await call('GET', '/api/rakningar/inte-ett-datum');
   assert.equal(res.statusCode, 401);

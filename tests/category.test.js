@@ -10,6 +10,7 @@ import {
   KIND_BY_CATEGORY_TYPE,
   STANDARD_CATEGORIES,
   checkBudgetCategory,
+  checkCategoryList,
   checkItemCategory,
   findCategory,
   migratedCategoryKey,
@@ -19,6 +20,8 @@ import {
   validateNewCategory
 } from '../src/core/category.js';
 import { ITEM_KINDS } from '../src/core/item.js';
+import { reportRows } from '../src/core/report.js';
+import { reportCsvRows } from '../src/core/report-csv.js';
 
 // Tabellen över standardkategorierna i ARKITEKTUR.md del 13, spec delsteg 1,
 // rad för rad: namn, typ, nyckel, reserv, ikon, färg.
@@ -505,4 +508,53 @@ test('(KM18) migratedCategoryKey följer mappningstabellen och ger varje svar si
     assert.equal(answer, expected, `${key} ${kind} ${table}`);
     assert.equal(migratedCategoryKey(answer, kind, table), answer, `idempotens ${key} ${kind} ${table}`);
   }
+});
+
+// Paket 5-delen.
+
+test('(KD8) checkCategoryList ger C1 och C2 med anroparens namn, och undefined för en giltig lista', () => {
+  const lista = resolveCategories([], []);
+  assert.equal(checkCategoryList('reportRows', lista), undefined);
+  assert.equal(checkCategoryList('reportRows', []), undefined);
+  for (const value of [undefined, null, 'abc', {}, 1n, Symbol('x')]) {
+    assert.throws(
+      () => checkCategoryList('reportRows', value),
+      { name: 'RangeError', message: 'reportRows kräver kategorierna som en lista.' },
+      String(value)
+    );
+  }
+  assert.throws(
+    () => checkCategoryList('reportRows', [lista[0], 1]),
+    { name: 'RangeError', message: 'reportRows kräver att post 1 är en kategori.' }
+  );
+  assert.throws(
+    () => checkCategoryList('reportRows', new Array(1)),
+    { name: 'RangeError', message: 'reportRows kräver att post 0 är en kategori.' }
+  );
+  assert.throws(
+    () => checkCategoryList('reportRows', [, lista[0]]),
+    { name: 'RangeError', message: 'reportRows kräver att post 0 är en kategori.' }
+  );
+});
+
+test('(KD8) checkCategoryList kräver ett funktionsnamn, före listans spärrar', () => {
+  for (const name of ['', null, 1n, undefined, 42, Symbol('x')]) {
+    assert.throws(
+      () => checkCategoryList(name, 'ingen lista'),
+      { name: 'RangeError', message: 'checkCategoryList kräver ett funktionsnamn.' },
+      String(name)
+    );
+  }
+});
+
+test('(KD8) reportRows och reportCsvRows fäller en trasig lista med sitt eget namn', () => {
+  const månad = { month: '2026-01', items: [], budgets: [] };
+  assert.throws(
+    () => reportRows([månad], [1]),
+    { name: 'RangeError', message: 'reportRows kräver att post 0 är en kategori.' }
+  );
+  assert.throws(
+    () => reportCsvRows({ months: ['2026-01'], rows: [], largest: null }, [1]),
+    { name: 'RangeError', message: 'reportCsvRows kräver att post 0 är en kategori.' }
+  );
 });
