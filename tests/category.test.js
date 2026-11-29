@@ -9,9 +9,11 @@ import {
   GOALS_CATEGORY_KEY,
   KIND_BY_CATEGORY_TYPE,
   STANDARD_CATEGORIES,
+  budgetRemovedText,
   checkBudgetCategory,
   checkCategoryList,
   checkItemCategory,
+  checkMoveTarget,
   findCategory,
   migratedCategoryKey,
   nextFreeColor,
@@ -557,4 +559,83 @@ test('(KD8) reportRows och reportCsvRows fäller en trasig lista med sitt eget n
     () => reportCsvRows({ months: ['2026-01'], rows: [], largest: null }, [1]),
     { name: 'RangeError', message: 'reportCsvRows kräver att post 0 är en kategori.' }
   );
+});
+
+// Paket 7: (KI12) och (KI13) i ARKITEKTUR.md del 13, spec delsteg 1.
+
+const GYM = Object.freeze({ id: 'egen-gym', type: 'variable', name: 'Gym', icon: 'ticket', color: 'teal', hidden: false });
+const SPAR = Object.freeze({ id: 'egen-spar', type: 'savings', name: 'Resekassa', icon: 'piggy-bank', color: 'blue', hidden: false });
+
+function moveList(settings = []) {
+  return resolveCategories(
+    [{ key: 'groceries', name: null, icon: null, color: null, hidden: true }, ...settings],
+    [GYM, SPAR]
+  );
+}
+
+function byKey(list, key) {
+  return list.find((entry) => entry.key === key);
+}
+
+test('(KI12) checkMoveTarget: rad 1 till 6 var för sig, och ett giltigt mål', () => {
+  const list = moveList();
+  const gym = byKey(list, 'egen-gym');
+  const spar = byKey(list, 'egen-spar');
+
+  for (const raw of [undefined, null, '']) {
+    assert.deepEqual(checkMoveTarget(raw, gym, list), { message: 'Välj vart posterna ska flyttas.' }, String(raw));
+  }
+  for (const raw of ['finns-inte', 42]) {
+    assert.deepEqual(checkMoveTarget(raw, gym, list), { message: 'Välj en kategori att flytta till.' }, String(raw));
+  }
+  assert.deepEqual(checkMoveTarget('egen-gym', gym, list), { message: 'Välj en annan kategori än den som tas bort.' });
+  assert.deepEqual(checkMoveTarget('electricity', gym, list), { message: 'Posterna kan bara flyttas till en kategori av samma typ.' });
+  assert.deepEqual(checkMoveTarget('goals', spar, list), { message: 'Poster kan inte flyttas till Sparmål.' });
+  assert.deepEqual(checkMoveTarget('groceries', gym, list), { message: 'Posterna kan inte flyttas till en dold kategori.' });
+  assert.deepEqual(checkMoveTarget('other_variable', gym, list), { value: 'other_variable' });
+  assert.deepEqual(checkMoveTarget('other_savings', spar, list), { value: 'other_savings' });
+
+  // Ett dolt Sparmål ger rad 5 och inte rad 6: rad 5 prövas först.
+  const hiddenGoals = moveList([{ key: 'goals', name: null, icon: null, color: null, hidden: true }]);
+  assert.deepEqual(
+    checkMoveTarget('goals', byKey(hiddenGoals, 'egen-spar'), hiddenGoals),
+    { message: 'Poster kan inte flyttas till Sparmål.' }
+  );
+});
+
+test('(KI12) checkMoveTarget: C1 och C2 före V1, med hål och ett namn som är undefined', () => {
+  const list = moveList();
+  const gym = byKey(list, 'egen-gym');
+
+  for (const categories of [null, {}]) {
+    throwsExactly(() => checkMoveTarget('other_variable', gym, categories), 'checkMoveTarget kräver kategorierna som en lista.');
+  }
+  throwsExactly(() => checkMoveTarget('other_variable', gym, new Array(1)), 'checkMoveTarget kräver att post 0 är en kategori.');
+  throwsExactly(() => checkMoveTarget('other_variable', gym, [list[0], , list[1]]), 'checkMoveTarget kräver att post 1 är en kategori.');
+  throwsExactly(() => checkMoveTarget('other_variable', gym, [, list[0]]), 'checkMoveTarget kräver att post 0 är en kategori.');
+  throwsExactly(() => checkMoveTarget('other_variable', gym, [{ ...gym, name: undefined }]), 'checkMoveTarget kräver att post 0 är en kategori.');
+
+  const withoutReserve = { ...gym };
+  delete withoutReserve.reserve;
+  for (const bad of [null, withoutReserve, { ...gym, name: undefined }]) {
+    throwsExactly(() => checkMoveTarget('other_variable', bad, list), 'checkMoveTarget kräver kategorin som en kategori.');
+  }
+
+  // Både listan och kategorin är ogiltiga: listans spärr vinner.
+  throwsExactly(() => checkMoveTarget('other_variable', null, 'x'), 'checkMoveTarget kräver kategorierna som en lista.');
+});
+
+test('(KI13) budgetRemovedText ger texten ordagrant med beloppet ur formatSek', () => {
+  assert.equal(
+    budgetRemovedText('Gym', 'Övrigt', 150000),
+    'Budgettaket för Gym togs bort. Övrigt behåller sitt tak på 1\u00a0500,00\u00a0kr.'
+  );
+});
+
+test('(KI13) B1 för vart och ett av namnen, och beloppets spärr ur formatSek', () => {
+  for (const bad of ['', null, undefined, 1n]) {
+    throwsExactly(() => budgetRemovedText(bad, 'Övrigt', 150000), 'budgetRemovedText kräver två namn.');
+    throwsExactly(() => budgetRemovedText('Gym', bad, 150000), 'budgetRemovedText kräver två namn.');
+  }
+  throwsExactly(() => budgetRemovedText('Gym', 'Övrigt', 1.5), 'oreToSek kräver ett säkert heltal öre.');
 });

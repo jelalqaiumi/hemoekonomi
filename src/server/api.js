@@ -20,7 +20,7 @@ import {
   sessionCookie
 } from './auth.js';
 import { addBill, markBillPaid, readBills, removeBill, updateBill } from './bills.js';
-import { addCategory, readCategories } from './categories.js';
+import { addCategory, changeCategory, readCategories, readCategoryUsage, removeCategory } from './categories.js';
 import { getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readGoals, removeGoal, updateGoal } from './goals.js';
 import {
@@ -55,6 +55,8 @@ const MESSAGES = Object.freeze({
   goalNotFound: 'Sparmålet finns inte.',
   noticeNotFound: 'Notisen finns inte.',
   savingOverlapNotFound: 'Sparposten eller sparmålet finns inte.',
+  categoryNotFound: 'Kategorin finns inte.',
+  standardCategoryRemoval: 'Standardkategorier kan inte tas bort, bara döljas.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
 });
@@ -85,6 +87,7 @@ const REPORT_CSV_SEGMENT = 'csv';
 const REPORT_COUNT_PATTERN = /^(0|[1-9][0-9]*)$/;
 
 const CATEGORIES_PATH = '/api/kategorier';
+const CATEGORY_PATH_PREFIX = '/api/kategorier/';
 
 const NOTICES_PATH = '/api/notiser';
 const NOTICE_PATH_PREFIX = '/api/notiser/';
@@ -321,6 +324,20 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
     }
     if (req.method === 'POST') {
       await handleCreateCategory(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const categoryKey = segmentAfter(pathname, CATEGORY_PATH_PREFIX);
+  if (categoryKey !== null) {
+    if (req.method === 'PUT') {
+      await handleChangeCategory(req, res, now, categoryKey);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleRemoveCategory(req, res, now, categoryKey);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -571,11 +588,16 @@ async function handleReadCategories(req, res, now) {
   if (userId === null) {
     return;
   }
-  const categories = await categoriesOrNull(res, userId);
-  if (categories === null) {
+  let categories;
+  let usage;
+  try {
+    categories = await readCategories(userId);
+    usage = await readCategoryUsage(userId);
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
     return;
   }
-  sendJson(res, 200, { categories });
+  sendJson(res, 200, { categories, usage });
 }
 
 async function handleCreateCategory(req, res, now) {
@@ -601,6 +623,72 @@ async function handleCreateCategory(req, res, now) {
     return;
   }
   sendJson(res, 201, { category });
+}
+
+// Svaren från changeCategory och removeCategory.
+function sendCategoryResult(res, result) {
+  if (result.status === 'notFound') {
+    sendJson(res, 404, { error: MESSAGES.categoryNotFound });
+    return;
+  }
+  if (result.status === 'standard') {
+    sendJson(res, 400, { error: MESSAGES.standardCategoryRemoval });
+    return;
+  }
+  if (result.status === 'invalid') {
+    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
+    return;
+  }
+  if (result.status === 'changed') {
+    sendJson(res, 200, { category: result.category });
+    return;
+  }
+  sendJson(res, 200, { budgetNotice: result.budgetNotice });
+}
+
+async function handleChangeCategory(req, res, now, key) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const change = parseBody(await readBody(req));
+  if (change === UNPARSABLE) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await changeCategory(userId, key, change, { now });
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  sendCategoryResult(res, result);
+}
+
+// Kroppen för DELETE är ett vanligt objekt med högst nyckeln target.
+function isRemovalBody(body) {
+  return isPlainObject(body) && Object.keys(body).every((key) => key === 'target');
+}
+
+async function handleRemoveCategory(req, res, now, key) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (!isRemovalBody(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await removeCategory(userId, key, body.target, todayIso());
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  sendCategoryResult(res, result);
 }
 
 function isOverlapDismissal(body) {

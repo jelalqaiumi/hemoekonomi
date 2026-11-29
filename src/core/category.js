@@ -1,4 +1,5 @@
 import { isPlainObject } from './entry.js';
+import { formatSek } from './money.js';
 
 // Äger kategoriernas namn, typ, ikon, färg, reservkategorierna,
 // sammanslagningen med kontots inställningar och valideringen av en kategori
@@ -90,7 +91,13 @@ const MESSAGES = Object.freeze({
   category: 'Välj en giltig kategori.',
   goals: 'Sparande till ett sparmål läggs in som en insättning på sparmålet.',
   kindMismatch: 'Kategorin passar inte för den här sortens post.',
-  budgetType: 'Budgettak kan bara sättas på en utgiftskategori.'
+  budgetType: 'Budgettak kan bara sättas på en utgiftskategori.',
+  moveTargetMissing: 'Välj vart posterna ska flyttas.',
+  moveTargetUnknown: 'Välj en kategori att flytta till.',
+  moveTargetSame: 'Välj en annan kategori än den som tas bort.',
+  moveTargetType: 'Posterna kan bara flyttas till en kategori av samma typ.',
+  moveTargetGoals: 'Poster kan inte flyttas till Sparmål.',
+  moveTargetHidden: 'Posterna kan inte flyttas till en dold kategori.'
 });
 
 function isStandardKey(key) {
@@ -484,4 +491,42 @@ export function migratedCategoryKey(oldKey, kind, table) {
     return 'other_income';
   }
   return 'other_savings';
+}
+
+// Målet när en egen kategori tas bort (paket 7). C1-C2 prövas före V1.
+export function checkMoveTarget(raw, category, categories) {
+  checkCategoryList('checkMoveTarget', categories);
+  if (!isCategory(category)) {
+    throw new RangeError('checkMoveTarget kräver kategorin som en kategori.');
+  }
+
+  if (raw === undefined || raw === null || raw === '') {
+    return { message: MESSAGES.moveTargetMissing };
+  }
+  const target = findCategory(categories, raw);
+  if (target === null) {
+    return { message: MESSAGES.moveTargetUnknown };
+  }
+  if (raw === category.key) {
+    return { message: MESSAGES.moveTargetSame };
+  }
+  if (target.type !== category.type) {
+    return { message: MESSAGES.moveTargetType };
+  }
+  if (raw === GOALS_CATEGORY_KEY) {
+    return { message: MESSAGES.moveTargetGoals };
+  }
+  if (target.hidden) {
+    return { message: MESSAGES.moveTargetHidden };
+  }
+  return { value: raw };
+}
+
+// Texten när målet redan hade ett tak i innevarande månad (paket 7). Beloppet
+// får sin spärr av formatSek.
+export function budgetRemovedText(categoryName, targetName, amountOre) {
+  if (typeof categoryName !== 'string' || categoryName === '' || typeof targetName !== 'string' || targetName === '') {
+    throw new RangeError('budgetRemovedText kräver två namn.');
+  }
+  return `Budgettaket för ${categoryName} togs bort. ${targetName} behåller sitt tak på ${formatSek(amountOre)}.`;
 }

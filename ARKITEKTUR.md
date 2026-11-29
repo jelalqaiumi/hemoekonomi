@@ -22594,7 +22594,8 @@ innevarande månads tak för målet; konflikt bara i en annan månad ger ingen t
 Mutationer som ska ge `EXIT=1`: texten byggs med taket ur den andra månaden;
 texten visas också för en konflikt utanför innevarande månad; innevarande månad
 tas ur månadsvyns månad i stället för ur dagens datum (testet låter de två skilja
-sig).
+sig). Borttagningsvägen har ingen månad från månadsvyn, så där körs den sista
+mutationen i den form som står i (KI8):s mutationskolumn (avgjort 2026-11-29).
 
 **Bekräftelsen.** Användaren bekräftar alltid innan en egen kategori tas bort,
 också när den saknar poster och tak. Bekräftelsen räknar upp vad som kommer att
@@ -24529,7 +24530,11 @@ export async function removeCategory(userId, key, target, today, { db = getDatab
 - `readCategoryUsage` ger ett element per kategori i `readCategories`: `posts` är
   antalet rader i `month_items` plus antalet olika `series_id` i `templates` med
   nyckeln, `budgetMonths` är månaderna för kategorins rader i `budgets`, i
-  stigande ordning. Med månaderna för den borttagna kategorin och för målet kan
+  stigande ordning. **Preciserat 2026-11-29:** nycklarna i svaret är exakt
+  nycklarna i `readCategories`, också för en kategori utan användning (den får
+  `{ posts: 0, budgetMonths: [] }`), och varje räkning har `WHERE user_id = ?`.
+  En rad med en nyckel som inte finns i listan räknas inte. Månaderna sorteras med
+  `ORDER BY month` i SQL-satsen och inte i JavaScript. Med månaderna för den borttagna kategorin och för målet kan
   gränssnittet räkna ut, för varje mål användaren väljer, i vilka månader taket
   flyttas och i vilka det tas bort, utan ett anrop till.
 - `changeCategory` gör allt i en transaktion: listan läses, `findCategory` ger
@@ -24539,6 +24544,27 @@ export async function removeCategory(userId, key, target, today, { db = getDatab
   standardvärdet sparas som `NULL`, så att en framtida ändring av standardvärdet
   når den som inte har ändrat det. För en egen kategori uppdateras raden i
   `categories`. Svaret är kategorin ur en ny `readCategories`.
+
+  **Preciserat 2026-11-29 (paket 7):**
+  - Bara de kolumner vars nyckel finns i värdet från `validateCategoryChange`
+    skrivs. En kolumn som inte står i värdet behåller sitt värde, både i
+    `DO UPDATE` och i `UPDATE categories`. Vid `INSERT` får de kolumner som inte
+    står i värdet `NULL` (`name`, `icon`, `color`) respektive `0` (`hidden`), och
+    raden får `id` ur `makeId()` och `created_at` ur `now`. `created_at` och `id`
+    ändras aldrig av `DO UPDATE`.
+  - "Lika med standardvärdet" betyder `===` mot fältet i raden i
+    `STANDARD_CATEGORIES` för nyckeln, efter att namnet trimmats av
+    `validateCategoryChange`. Regeln prövas för `name`, `icon` och `color` var för
+    sig. Den gäller inte egna kategorier, som saknar standardvärde.
+  - Ett namn som är lika med en annan kategoris namn godtas, som i
+    `addCategory` (paket 5). Ingen regel om unika namn finns.
+  - `hidden` skrivs som `1` eller `0`.
+- **Spärr i `removeCategory`, före transaktionen (paket 7):**
+  `!isValidIsoDate(today)` kastar `RangeError` med
+  `` `removeCategory kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".` ``.
+  `api.js` skickar `todayIso()`; det är det enda stället där klockan läses för
+  borttagningen, och `removeCategory` har inget förval (samma skäl som för
+  `register`).
 - `removeCategory` gör allt i en transaktion, i den här ordningen:
   1. raderna i `categories` för den borttagna och, om målet är en egen kategori,
      målet läses med `FOR UPDATE` i `id`-ordning;
@@ -24547,7 +24573,10 @@ export async function removeCategory(userId, key, target, today, { db = getDatab
   3. användningen läses; har kategorin poster eller minst en månad i
      `budgetMonths` prövas målet med
      `checkMoveTarget` (fel ger `invalid` med fältet `target`); annars läses inte
-     målet alls;
+     målet alls, och ett `target` i kroppen, också ett ogiltigt, påverkar
+     ingenting (villkoret är `usage.posts > 0 || usage.budgetMonths.length > 0`
+     för den borttagna kategorins nyckel, med de två leden prövade var för sig i
+     (KI5) och (KI7));
   4. `UPDATE month_items SET category = ? WHERE user_id = ? AND category = ?` och
      samma för `templates` (alla versioner);
   5. taken månad för månad enligt "Budgettaken när en egen kategori tas bort":
@@ -24664,9 +24693,45 @@ Befintliga vägar: `POST /api/manad/<månad>`, `POST /api/mallar/<månad>`,
 `PUT /api/budget/<månad>` läser kategorilistan med `readCategories` och skickar
 den till valideringen, i ordningen session, månad (där vägen har en), tolkning
 av kroppen, `readCategories` (ett fel ger `500` med `error.message`, som andra
-läsfel), validering och skrivning; `POST /api/kategorier`, `PUT` och `DELETE`
-följer samma ordning; deras nya `400`-texter är de i `checkItemCategory` och
-`checkBudgetCategory`. `GET /api/manad/<månad>` kan ge `500` med
+läsfel), validering och skrivning; deras nya `400`-texter är de i
+`checkItemCategory` och `checkBudgetCategory`. `POST /api/kategorier` följer
+samma ordning utan `readCategories`.
+
+**`PUT` och `DELETE /api/kategorier/<nyckel>` (preciserat 2026-11-29, paket 7).**
+Ordningen ersätter den ovan för de två vägarna, eftersom `changeCategory` och
+`removeCategory` läser listan och validerar i sin egen transaktion:
+
+1. Vägen matchar när `segmentAfter(pathname, '/api/kategorier/')` inte är
+   `null`. Ger den `null` (tomt segment eller ett segment med `/`) matchar vägen
+   inte, och anropet går vidare till resten av `handleApiRequest`, som för andra
+   vägar med `segmentAfter`. Andra metoder än `PUT` och `DELETE` på en matchad
+   väg ger `405` med `Metoden stöds inte.`.
+2. Session: utan session `401`.
+3. Kroppen tolkas med `parseBody(await readBody(req))`. För `PUT` ger
+   `UNPARSABLE` `400` med `UNPARSABLE_MESSAGE`, och varje annan tolkad kropp går
+   vidare till `changeCategory`, där rad 1 i `validateCategoryChange` avgör
+   formen. För `DELETE` ger en kropp som inte är ett vanligt objekt
+   (`isPlainObject`), eller som har en annan nyckel än `target`, `400` med
+   `UNPARSABLE_MESSAGE`. `UNPARSABLE` (tom kropp, trasig JSON) är en `Symbol` och
+   därmed inget vanligt objekt, så villkoret för `DELETE` har inget eget led för
+   den: villkoret är `!isRemovalBody(body)`, som i `handleDismissSavingOverlap`
+   (avgjort 2026-11-29, se beslutsloggen).
+4. `PUT`: `changeCategory(userId, nyckel, kropp, { now })`. `DELETE`:
+   `removeCategory(userId, nyckel, kropp.target, todayIso())`. Ett kast ur
+   anropet ger `500` med `error.message`, i en `try`/`catch` runt anropet som i
+   `handleCreateCategory`.
+5. Svaren: `notFound` ger `404 { error: MESSAGES.categoryNotFound }`;
+   `standard` ger `400 { error: MESSAGES.standardCategoryRemoval }`; `invalid`
+   ger `400 { error: errors[0].message, fieldErrors: errors }`, där
+   `removeCategory` ger `errors` som `[{ field: 'target', message }]`; `changed`
+   ger `200 { category }`; `removed` ger `200 { budgetNotice }`.
+
+`MESSAGES` i `src/server/api.js` får `categoryNotFound: 'Kategorin finns inte.'`
+och `standardCategoryRemoval: 'Standardkategorier kan inte tas bort, bara döljas.'`.
+
+**`GET /api/kategorier` från paket 7** läser `readCategories` och
+`readCategoryUsage` i en och samma `try`/`catch`. Ett kast ur någon av dem ger
+`500` med `error.message`. `GET /api/manad/<månad>` kan ge `500` med
 `countingStartMissing`. En nyckel som är en annan användares egna kategori finns
 inte i listan och ger `400` med `Välj en giltig kategori.`, så svaret röjer inte
 att den finns.
@@ -25593,27 +25658,71 @@ kräver de öppnande taggarna, och byggaren redovisar `grep -c` per namn i
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (KI1) | `PUT` byter namn, ikon och färg på en standardkategori och på en egen; nyckeln är oförändrad i svaret, i `category_settings` och i varje post | nyckeln skrivs om med namnet |
-| (KI2) | `PUT` med standardvärdet sparar `NULL` | värdet sparas som det kom |
-| (KI3) | `PUT { hidden: true }` på en standardkategori och en egen kategori med poster: summan per månad och `readMonth` för tre månader är oförändrade; `{ hidden: false }` visar dem igen | — |
+| (KI1) | `PUT` byter namn, ikon och färg på en standardkategori och på en egen; nyckeln är oförändrad i svaret, i `category_settings` och i varje post. Två konton: konto A och därefter konto B gör var sitt `PUT /api/kategorier/electricity` med `{ name: 'Elen' }`; båda svaren är `200`, och `category_settings` har därefter två rader med `category_key = 'electricity'`, en per `user_id`, med olika `id` och där inget `id` är `'electricity'` | nyckeln skrivs om med namnet; i `src/server/categories.js` `[makeId(), userId, key, inserted.hidden` → `[key, userId, key, inserted.hidden` (fälls av konto B:s anrop, som då ger `500`; raden efter kryssraden ska vara assertionens jämförelse av statuskoden, `500` mot `200`) |
+| (KI2) | `PUT` med standardvärdet sparar `NULL`, i tre fall var för sig: bara `name` (`'El'` på `electricity`, också med blanksteg runt som trimmas), bara `icon` och bara `color`; ett annat värde än standardvärdet sparas som det kom | värdet sparas som det kom; regeln prövas bara för `name`; regeln prövas bara för `icon`; regeln prövas bara för `color`; namnet jämförs före trimningen |
+| (KI14) | en ändring rör bara sina egna kolumner: `PUT { name: 'Elen' }` följt av `PUT { hidden: true }` på samma standardkategori ger raden `name = 'Elen'`, `hidden = 1`, `icon` och `color` `NULL`, samma `id` och samma `created_at` som efter det första anropet; samma två anrop på en egen kategori ger namnet `Elen` och `hidden = 1` med ikon och färg oförändrade | `DO UPDATE` skriver alla fyra kolumnerna (de som saknas som `NULL` eller `0`); `UPDATE categories` skriver alla fyra; `DO UPDATE` skriver `created_at` |
+| (KI3) | `PUT { hidden: true }` på en standardkategori och en egen kategori med poster och ett tak: summan per månad, `readMonth` (posterna och `budgets`), `readReport` och CSV-raderna för tre månader är oförändrade och tar med kategorierna; `{ hidden: false }` visar dem igen (lärdomen 2026-11-25 om dolda kategorier) | `readMonth` filtrerar bort poster i dolda kategorier; `budgetLines` går över `categories.filter((c) => !c.hidden)`; `reportRows` går över `categories.filter((c) => !c.hidden)` |
 | (KI4) | `PUT { hidden: true }` på en reservkategori och `DELETE` på en reservkategori och en annan standardkategori ger `400` med texterna ordagrant och rör ingen rad (räknat i varje tabell) | rad 6 i `validateCategoryChange` borttagen; kontrollen av `standard` i `removeCategory` borttagen |
-| (KI5) | `DELETE` av en egen kategori med poster utan `target` ger `400` med `Välj vart posterna ska flyttas.` och rör ingen rad; varje rad 2–6 i `checkMoveTarget` ger sin text, med konto B:s kategori som mål på rad 2 | varje rad borttagen, en i taget |
-| (KI6) | `DELETE` med mål: varje post och varje mallversion har målets nyckel, kategorin finns inte, antalet poster och `totals` per månad är lika före och efter | `templates` uppdateras inte; kategorin tas bort före posterna flyttas och transaktionen tas bort (fälls av ett tvingat fel mellan stegen) |
-| (KI7) | taken: målet saknar tak en månad, taket flyttas; målet har tak en annan månad, målets tak står kvar och den borttagnas tas bort; ett konto med tak men utan poster kräver mål (beslut 3 preciserat) | taket flyttas alltid; målets tak skrivs över |
-| (KI8) | texten om budgettaket: konflikt i innevarande månad och i en annan månad, med olika tak för målet, ger texten exakt en gång med innevarande månads tak, `Budgettaket för Gym togs bort. Övrigt behåller sitt tak på 1\u00a0500,00\u00a0kr.` (escapen står för U+00A0); konflikt bara i en annan månad ger `null`; innevarande månad tas ur `today`, och testet låter den skilja sig från de andra månaderna | grundspecens mutationer; beloppet skrivs med `String(amountOre / 100)` i stället för `formatSek` |
-| (KI9) | 20 omgångar av två samtidiga `DELETE` där A flyttar till B och B flyttar till A: efteråt har varje post och tak en nyckel som finns i kontots lista | `FOR UPDATE` borttaget (prövas mot PGlite; se nedan) |
-| (KI10) | `GET /api/kategorier` har `usage` för en kategori med två mallversioner i en serie, en engångspost och tak i `2026-12` och `2026-10` som `{ posts: 2, budgetMonths: ['2026-10', '2026-12'] }` | `templates` räknas per version; månaderna sorteras inte |
-| (KI11) | `PUT` och `DELETE` på konto B:s nyckel ger `404` med `Kategorin finns inte.` och rör ingen rad | listan läses utan `user_id` |
+| (KI5) | `DELETE` av en egen kategori med poster **och utan tak** utan `target` ger `400` med `{ error: 'Välj vart posterna ska flyttas.', fieldErrors: [{ field: 'target', message: 'Välj vart posterna ska flyttas.' }] }` och rör ingen rad; varje rad 2–6 i `checkMoveTarget` ger sin text på samma form, med konto B:s kategori som mål på rad 2; en kategori vars enda användning är en mall (ingen rad i `month_items`) kräver också mål | varje rad borttagen, en i taget; villkoret i steg 3 prövar bara `budgetMonths` (ledet `posts > 0` borttaget); `posts` räknar bara `month_items` |
+| (KI6) | `DELETE` med mål: varje post och varje mallversion har målets nyckel, kategorin finns inte, antalet poster och `totals` per månad är lika före och efter. Andra fallet, tvingat fel: testet kör `CREATE TABLE prov_spärr (id TEXT REFERENCES categories(id))` och `INSERT INTO prov_spärr VALUES (<den borttagnas id>)` före anropet, så att `DELETE FROM categories` i steg 6 fälls av främmande nyckeln efter att steg 4 och 5 har körts; svaret är `500 { error: DATABASE_MESSAGES.constraintFailed }`, och varje rad i `month_items`, `templates`, `budgets` och `categories` är lika före och efter | `templates` uppdateras inte; stegen 4–6 körs utan `transaction` (fälls av det andra fallet); `try`/`catch` runt `removeCategory` i `api.js` borttaget (fälls av det andra fallet: anropet avvisas med `DatabaseError` i stället för att ge `500`) |
+| (KI7) | taken: målet saknar tak en månad, taket flyttas; målet har tak en annan månad, målets tak står kvar och den borttagnas tas bort; ett konto med tak men **utan poster** kräver mål (beslut 3 preciserat), med texten och rör ingen rad; en kategori **utan poster och utan tak** tas bort med `200 { budgetNotice: null }` både utan `target` och med `target: 'finns-inte'`. Två konton: konto A har den egna rörliga kategorin Gym med ett tak i `2026-10` och inget tak på `other_variable` i `2026-10`; konto B har ett tak på `other_variable` i `2026-10`. A tar bort Gym med `target: 'other_variable'`: A:s tak flyttas till `other_variable` i `2026-10` med Gyms belopp, `budgetNotice` är `null`, och konto B:s tak är lika före och efter | i `src/server/categories.js` `(SELECT month FROM budgets WHERE user_id = ? AND category = ?)` → `(SELECT month FROM budgets WHERE (user_id = ? OR 1 = 1) AND category = ?)` (fälls av tvåkontofallet: A:s tak tas bort i stället för att flyttas); taket flyttas alltid; målets tak skrivs över; villkoret i steg 3 prövar bara `posts` (ledet med `budgetMonths` borttaget); `checkMoveTarget` anropas också utan användning (fälls av `target: 'finns-inte'`); den borttagnas tak tas bort bara i innevarande månad |
+| (KI8) | texten om budgettaket: konflikt i innevarande månad och i en annan månad, med olika tak för målet, ger texten exakt en gång med innevarande månads tak, `Budgettaket för Gym togs bort. Övrigt behåller sitt tak på 1\u00a0500,00\u00a0kr.` (escapen står för U+00A0); konflikt bara i en annan månad ger `null`; innevarande månad tas ur `today`, och testet låter den skilja sig från de andra månaderna. Punkten körs mot `removeCategory` direkt med ett fast `today` (till exempel `'2026-11-20'`), aldrig genom HTTP-vägen, som läser klockan; spärren för `today` prövas i (KI18) | grundspecens mutationer, där "innevarande månad tas ur månadsvyns månad" körs som `monthOfIsoDate(today)` → `usage.budgetMonths[usage.budgetMonths.length - 1]` i `src/server/categories.js` (den senaste takmånaden för den borttagna kategorin, i stället för månaden i `today`); beloppet skrivs med `String(amountOre / 100)` i stället för `formatSek` |
+| (KI9) | 20 omgångar av två samtidiga `DELETE` där A (egen, med en post) flyttar till B och B (egen, samma typ, med en post) flyttar till A: efteråt har varje post och tak en nyckel som finns i kontots lista, exakt ett av svaren är `200` och det andra `400` med `Välj en kategori att flytta till.` (målet togs bort av det första) | `FOR UPDATE` borttaget (prövas mot PGlite; se nedan) |
+| (KI10) | `GET /api/kategorier` har `usage` för en kategori med två mallversioner i en serie, en engångspost och tak i `2026-12` och `2026-10` som `{ posts: 2, budgetMonths: ['2026-10', '2026-12'] }`; `Object.keys(usage).sort()` är nycklarna i `categories` sorterade, och en kategori utan användning (också en dold) har `{ posts: 0, budgetMonths: [] }`; konto B:s poster och tak i samma standardnyckel räknas inte för konto A; ett kast ur `readCategoryUsage` (testet kör `DROP TABLE budgets`) ger `500 { error: DATABASE_MESSAGES.readFailed }` | `templates` räknas per version; månaderna sorteras inte; `usage` har bara kategorier med användning; räkningen saknar `user_id`; `readCategoryUsage` utanför `try`/`catch` |
+| (KI11) | `PUT` och `DELETE` på konto B:s nyckel ger `404` med `Kategorin finns inte.` och rör ingen rad; samma för nyckeln `finns-inte` | listan läses utan `user_id`; grenen för `notFound` borttagen i `changeCategory`; grenen för `notFound` borttagen i `removeCategory` |
+| (KI15) | `PUT` med ogiltig kropp: `{}`, kroppen `null` och `{ name: 'El', type: 'income' }` ger `400 { error: 'Ange vad som ska ändras: namn, ikon, färg eller om kategorin är dold.', fieldErrors: [{ field: 'change', message: <samma> }] }`; `{ name: '', color: 'rosa' }` ger `400` med `error` lika med namnets text och båda fältfelen i ordningen `name`, `color`; trasig JSON ger `400 { error: 'Kunde inte tolka anropet.' }`; `{}` på konto B:s nyckel ger `404` (listan prövas före formen); ingen rad i `category_settings` eller `categories` ändras i något fall | grenen för `invalid` borttagen i `changeCategory`; `validateCategoryChange` anropas före `findCategory`; grenen för `UNPARSABLE` borttagen i `PUT` |
+| (KI16) | `DELETE` av en egen kategori med en post, med kropparna `[]`, `null`, `"x"`, tom kropp, trasig JSON och `{ target: 'other_variable', extra: 1 }`, ger var och en `400 { error: 'Kunde inte tolka anropet.' }` och rör ingen rad; `{ target: 'other_variable' }` ger `200` | i `src/server/api.js`: `isPlainObject(body) && Object.keys(body).every((key) => key === 'target')` → `Object.keys(body).every((key) => key === 'target')` (fälls av `[]`, `null`, tom kropp och trasig JSON); samma uttryck → `isPlainObject(body)` (fälls av `extra`). Ingen mutation för `UNPARSABLE`: villkoret har inget sådant led (steg 3) |
+| (KI17) | vägen: `PUT` och `DELETE` utan session ger `401 { error: NOT_LOGGED_IN_MESSAGE }`; `GET`, `POST`, `PATCH` och `HEAD` på `/api/kategorier/other_variable` ger `405 { error: 'Metoden stöds inte.' }`; `PUT /api/kategorier/a/b` och `PUT /api/kategorier/` ger samma svar som `PUT /api/finnsinte` (vägen matchar inte) och rör ingen rad | grenen för `405` borttagen; sessionskontrollen borttagen i `PUT`; sessionskontrollen borttagen i `DELETE`; i `src/server/api.js` `const categoryKey = segmentAfter(pathname, CATEGORY_PATH_PREFIX);` → `const categoryKey = pathname.startsWith(CATEGORY_PATH_PREFIX) ? pathname.slice(CATEGORY_PATH_PREFIX.length) : null;` (fälls av `PUT /api/kategorier/a/b` och `PUT /api/kategorier/`, som då når `handleChangeCategory` och får dess svar, med en giltig kropp och session `404` med `Kategorin finns inte.`, i stället för samma svar som `PUT /api/finnsinte`) |
+| (KI18) | spärrar och fel: `removeCategory` med `today` lika med `'2026-02-30'`, `undefined`, `'2026-03'` och `null` kastar `RangeError` med hela texten ur "Servern (paket 5 och 7)" och rör ingen rad; `DELETE` genom HTTP-vägen av en kategori utan användning ger `200` (fäller ett `api.js` som inte skickar `todayIso()`); `PUT { name: 'Elen' }` på `electricity` efter att testet kört `ALTER TABLE category_settings ADD CONSTRAINT prov_spärr CHECK (name IS NULL)` ger `500 { error: DATABASE_MESSAGES.constraintFailed }`. Transaktionen i `changeCategory`: testet anropar `changeCategory` direkt med den omslutande `db` som beskrivs under tabellen, en gång med `electricity` och `{ name: 'Elen' }` och en gång med en egen kategori och `{ name: 'Elen' }`; varje anrop avvisas med `DatabaseError` med `message` lika med `DATABASE_MESSAGES.readFailed`, och varje rad i `category_settings` och `categories` är lika före och efter | spärren borttagen (fälls av `'2026-02-30'`, som annars når `monthOfIsoDate`); i `src/server/api.js` `removeCategory(userId, key, body.target, todayIso())` → `removeCategory(userId, key, body.target)`; `try`/`catch` runt `changeCategory` i `api.js` borttaget (anropet avvisas i stället för att ge `500`); i `src/server/categories.js`, i funktionen som börjar med `export async function changeCategory(`, byts raden `  return await transaction(db, async () => {` mot `  return await (async () => {` och funktionens avslutande `  });` mot `  })();` (fälls av transaktionsfallet: skrivningen står kvar efter avvisningen) |
+
+**Den omslutande `db` i (KI18)** (lärdomen 2026-09-14 om en ny
+testkonstruktion). Syfte: göra transaktionen i `changeCategory` prövbar, eftersom
+dess enda observerbara verkan är att en skrivning rullas tillbaka när något efter
+den kastar. Testet öppnar en databas som de övriga testfallen i filen och bygger
+ett objekt med två metoder:
+
+- `run(sql, params)`: har ett tidigare anrop haft en `sql` som efter `trim()`
+  börjar med `INSERT` eller `UPDATE`, kastar anropet
+  `new Error('prov: läsningen efter skrivningen')`; annars returnerar det den
+  riktiga databasens `run(sql, params)`.
+- `transaction(work)`: returnerar den riktiga databasens `transaction(work)`.
+
+Objektet skickas som `{ db }` till `changeCategory`. Med transaktionen sker
+skrivningen inuti den riktiga databasens transaktion (den riktiga `run` ser sin
+egen transaktion), och kastet i läsningen efter skrivningen rullar tillbaka den.
+Utan transaktionen har skrivningen redan sparats. Raderna före och efter läses
+genom den riktiga databasen, aldrig genom omslutningen. Återställning: objektet
+används bara i det här testfallet och ändrar inget globalt. Det kan inte
+upptäcka: ett fel som uppstår före skrivningen (då finns inget att rulla
+tillbaka), och hur transaktionen beter sig mot PostgreSQL, eftersom testet körs
+mot PGlite.
 
 **`tests/category.test.js`, paket 7-delen** (lärdomen 2026-11-23 om exporter
 utan egna testpunkter):
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (KI12) | `checkMoveTarget`: rad 1 med `undefined`, `null` och `''`; rad 2–6 var för sig med en indata där bara den raden slår till; ett giltigt mål ger `{ value }`; spärrarna C1–C2 och V1 för `checkMoveTarget` med hela meddelandet, i ordningen C1–C2 före V1 | varje rad 1–6 borttagen, en i taget; rad 5 och 6 i omvänd ordning (fälls av ett dolt `goals`) |
-| (KI13) | `budgetRemovedText('Gym', 'Övrigt', 150000)` ordagrant, med escapen för U+00A0 i testet; B1 med `''`, `null` och `1n` för vart och ett av namnen; ett belopp som `1.5` ger `RangeError` ur `formatSek` | B1 borttagen; `formatSek` byts mot `String(amountOre / 100)` |
+| (KI12) | `checkMoveTarget`: rad 1 med `undefined`, `null` och `''`; rad 2 med en sträng som inte finns och med `42`; rad 3–6 var för sig med en indata där bara den raden slår till; ett giltigt mål ger `{ value }`; spärrarna C1–C2 och V1 för `checkMoveTarget` med hela meddelandet: C1 med `null` och `{}`, C2 med `new Array(1)`, `[giltig, , giltig]` och en kategori med `name: undefined` (lärdomarna 2026-11-24), V1 med `null`, med en kategori utan fältet `reserve` och med `{ ...kategori, name: undefined }`; C1–C2 före V1, prövat med ett anrop där både listan och kategorin är ogiltiga | varje rad 1–6 borttagen, en i taget; ledet `raw === undefined` borttaget ur rad 1; ledet `raw === null` borttaget; ledet `raw === ''` borttaget (vart och ett fälls av sitt värde, som då ger rad 2:s text); rad 5 och 6 i omvänd ordning (fälls av ett dolt `goals`); V1 prövas före C1–C2; listan gås igenom med `forEach` (fälls av `new Array(1)`) |
+| (KI13) | `budgetRemovedText('Gym', 'Övrigt', 150000)` ordagrant, med escapen för U+00A0 i testet; B1 med `''`, `null`, `undefined` och `1n` för vart och ett av namnen, med det andra namnet giltigt, och hela meddelandet; ett belopp som `1.5` ger `RangeError` med `oreToSek kräver ett säkert heltal öre.` ur `formatSek` | B1 borttagen; B1 prövar bara `categoryName`; B1 prövar bara `targetName`; B1 prövar `typeof` men inte `''` (fälls av `''`); `formatSek` byts mot `String(amountOre / 100)` |
+
+**Befintliga tester som ändras i paket 7** (sökt 2026-11-29 med Grep efter
+`{ categories` i `tests/`):
+
+- `tests/category-api.test.js`, testet `(KA1) GET /api/kategorier ger
+  standardlistans 26 kategorier …`: `assert.deepEqual(res.body, { categories:
+  resolveCategories([], []) })` blir en jämförelse med `{ categories, usage }`,
+  där `usage` har en nyckel per standardkategori med `{ posts: 0,
+  budgetMonths: [] }`. Inget annat i testet ändras; `PUT` och `DELETE` på
+  `/api/kategorier` (utan nyckel) ger fortfarande `405`.
+- `KATEGORIER_200` i `tests/helpers/dom.js` och svaren i `tests/app.test.js` som
+  har `{ categories: … }` ändras inte i paket 7: `app.js` läser inte `usage` i
+  paket 7, och paket 8 lägger till fältet i attrappen.
 
 Det testerna inte kan pröva:
+- Att `api.js` skickar just `todayIso()` till `removeCategory` och inte ett
+  annat giltigt datum. (KI18) fäller ett anrop utan datum; att datumet är dagens
+  avgörs av läsning, på samma sätt som `today: todayIso()` i registreringen.
+  Byggaren redovisar `grep -n "removeCategory(" src/server/api.js` med en träff.
 - Att `FOR UPDATE` i `removeCategory` hindrar två processer från att flytta
   poster till en kategori som samtidigt tas bort. PGlite har en anslutning, så
   mutationen i (KI9) kan överleva; den står i redovisningen med sitt utfall, som
@@ -25666,11 +25775,30 @@ på koordinatorns uppdrag, eftersom koden i arbetsträdet redan följer delsteg 
 Kontrollen efter ändringen: varje ankare i kolumnen nedan gav med Grep en träff
 utanför tabellen, och varje sådan rad innehåller nu orden `del 13`.
 
+**Kontrollerat 2026-11-29, första steget i paket 7** (lärdomen 2026-11-26 om
+meningarna som gäller till och med paket 5). Grep-verktyget kördes med ett
+mönster per ankare mot `ARKITEKTUR.md`. Varje träff utanför tabellen och utanför
+spec delsteg 1 har orden `del 13, spec delsteg 1` på samma rad:
+`Ingen svensk etikett får skrivas hårdkodad` rad 386; `` `category` har inget `CHECK` ``
+rad 7846; `Varje stapel ha` rad 8857; `i kärnan, inte i schemat` rad 10295;
+`` `budgets`-listans ordning `` rad 10442; `en nyckel ur CATEGORIES` rad 11225;
+`CATEGORY_LABELS\[category\]`, `` ITEM_KIND_LABELS` och `CATEGORY_LABELS `` och
+`(RA28)` rad 11344 och 11456; `` `report-category` | `` rad 11698;
+`subscription: 'Prenumeration'` och `fillOptions('#item-category', CATEGORY_LABELS)`
+rad 19098, 19627 och 19632 (radnumren gäller filen 2026-11-29 före ändringarna
+i spec delsteg 1 samma dag; de ligger före spec delsteg 1 och flyttades inte av
+dem). Övriga träffar står i spec delsteg 1 själv och beskriver ändringen:
+underlagstabellen "Underlag, läst 2026-11-23 före paket 4", punkten om
+`reportCsvRows` under "Ändringar i befintliga moduler i `src/core/` (paket 5)"
+och punkten om `fillOptions` under "Gränssnittet, paket 5". Ankaret för stapelraden matchade
+inte längre efter omskrivningen till dåtid och skrevs om till "Varje stapel
+hade". Ingen träff saknade hänvisning.
+
 | Ankare i `ARKITEKTUR.md` | Gäller till och med | Åtgärd |
 |--------------------------|---------------------|--------|
 | Del 1, "Etiketter mot användaren": meningen som slutar med "Ingen svensk etikett får skrivas hårdkodad i `app.js`." | paket 5 | Etiketterna för kategorier kommer ur `resolveCategories`. |
 | Del 2, "Varför kolumnerna ser ut så": punkten som börjar "`category` har inget `CHECK`." | paket 5 | Kategoriernas ägare är `src/core/category.js`. |
-| Del 2, "Diagrammet": punkten "Varje stapel har kategorinamnet ur `CATEGORY_LABELS`" | paket 6 | Märket med ikon och namn ur listan. |
+| Del 2, "Diagrammet": punkten som börjar "Varje stapel hade" (före 2026-11-26 "Varje stapel har kategorinamnet ur `CATEGORY_LABELS`") | paket 6 | Märket med ikon och namn ur listan. |
 | Del 5, "Tabellen" under "Budget per kategori": meningen med "`CATEGORY_LABELS` i kärnan, inte i schemat" | paket 5 | Valideringen läser kontots lista. |
 | Del 5, "Rättelser till steg 2": stycket om `budgets`-listans ordning | paket 5 | Ordningen följer `resolveCategories`. |
 | Del 5, "API-vägar" under "Diagram och rapporter": kommentaren "en nyckel ur CATEGORIES" | paket 5 | En nyckel i kontots lista. |
@@ -25958,6 +26086,121 @@ Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
   avgörande som byggaren fattar ska stå i specen innan granskaren kör. (ja,
   2026-11-19 byggarens avgöranden lämnas till arkitekten, och 2026-11-26
   felmeddelandet under kryssraden)
+- **Avgjort 2026-11-29 före paket 7, efter genomläsningen av spec delsteg 1 mot
+  Klar när för paket 7 och lärdomarna.** Utan de här preciseringarna hade
+  byggaren fått avgöra själv:
+  (1) ordningen för `PUT` och `DELETE /api/kategorier/<nyckel>`, eftersom den
+  gamla meningen lät dem läsa `readCategories` i `api.js` medan `changeCategory`
+  och `removeCategory` läser listan i sin transaktion; nu står fem steg under
+  "HTTP-API", med `MESSAGES.categoryNotFound` och `MESSAGES.standardCategoryRemoval`;
+  (2) kroppen för `DELETE`: ett vanligt objekt med högst nyckeln `target`, annars
+  `400` med `Kunde inte tolka anropet.`, av samma skäl som en typvakt avvisar
+  okända fält; (3) att `changeCategory` bara skriver kolumnerna i värdet, och vad
+  `INSERT` får för de övriga; (4) att `usage` har en nyckel per kategori och
+  räknas per konto; (5) en spärr för `today` i `removeCategory`, eftersom ett
+  obligatoriskt argument ska ha en spärr och api:t läser klockan; (6) att ett
+  `target` ignoreras när kategorin saknar användning. Kravlistan fick (KI14)–(KI18)
+  för vägen, kroppen, de partiella ändringarna och spärrarna, och mutationer per
+  led i villkoret i steg 3 (ledet för `UNPARSABLE` i `DELETE` ströks 2026-11-29,
+  se nästa punkt), i rad 1 i `checkMoveTarget` och i B1, samt för varje
+  `catch` i de nya hanterarna. "Det tvingade felet" i (KI6) är nu en främmande
+  nyckel mot `categories`, som är ren SQL och fungerar i PGlite och PostgreSQL;
+  mutationen "kategorin tas bort före posterna flyttas" ensam ändrar inget utfall
+  i en transaktion och är struken. (KI8) körs mot `removeCategory` med fast
+  `today`, så att inget test läser klockan för att avgöra månaden. Ett namn som
+  är lika med en annan kategoris godtas, som `addCategory` redan gör. **Utfört
+  2026-11-29 av projektledaren:** Klar när för paket 7 i `PLAN.md` räknade upp
+  "(KI1)–(KI13)" och räknar sedan dess upp "(KI1)–(KI18)" (kontrollerat
+  2026-11-29 efter granskningen av paket 7: `PLAN.md` har "(KI1)–(KI18)"). Skäl: varje gren, varje led och
+  varje `catch` ska ha en punkt, och ett beslut som byggaren annars fattar ska stå
+  i specen. (ja, 2026-11-17 ett led per mutation, 2026-11-25 `catch` i en ny
+  hanterare, 2026-11-23 befintliga tester som ändras, 2026-11-24 glesa listor och
+  `undefined`, 2026-10-10 `PATCH` och `HEAD` i 405-testet, 2026-09-22 klockan i
+  test)
+- **Avgjort 2026-11-29 efter byggarens redovisning av paket 7.**
+  (1) Mutation S51 ("grenen för `UNPARSABLE` borttagen i `DELETE`") gav enligt
+  byggarens körning `EXIT=0` och `fail 0`: `UNPARSABLE` är en `Symbol`, som
+  kravet på `isPlainObject` i `isRemovalBody` redan avvisar med samma text, så
+  ingen indata skiljer leden åt. Ledet tas bort ur steg 3 för `DELETE` i stället
+  för att mutationen stryks, eftersom en gren som ingen indata når är en osann
+  uppgift om vad koden hanterar; `handleDismissSavingOverlap` i samma fil har
+  redan formen `!isOverlapDismissal(body)` utan eget led. `PUT` behåller sitt
+  `UNPARSABLE`-led, eftersom varje annan tolkad kropp där går vidare till
+  `changeCategory`. **Utfört 2026-11-29 av byggaren:** i `handleRemoveCategory` i
+  `src/server/api.js` byttes `if (body === UNPARSABLE || !isRemovalBody(body)) {`
+  mot `if (!isRemovalBody(body)) {` (rad 680 2026-11-29); sökningen efter det
+  gamla villkoret i `src/server/api.js` gav därefter `0`. (KI16):s testfall med
+  tom kropp och trasig JSON stod kvar oförändrade och passerade. Byggarens körning
+  av (KI16):s två mutationer:
+  `isPlainObject(body) && Object.keys(body).every((key) => key === 'target')` →
+  `Object.keys(body).every((key) => key === 'target')` gav `EXIT=1`, `fail 1`,
+  kryssraden `✖ (KI16) DELETE med en kropp som inte är ett objekt med bara target
+  ger 400 och rör ingen rad` och raden efter den
+  `AssertionError [ERR_ASSERTION]: "[]"`; samma uttryck → `isPlainObject(body)`
+  gav `EXIT=1`, `fail 1`, samma kryssrad och raden efter den
+  `AssertionError [ERR_ASSERTION]: "{\"target\":\"other_variable\",\"extra\":1}"`.
+  (2) Mutation S33 ("innevarande månad tas ur månadsvyns månad") går inte att köra
+  ordagrant för borttagningsvägen, som saknar månadsvyns månad. Byggarens
+  ersättning skrivs in i (KI8):s mutationskolumn: `monthOfIsoDate(today)` →
+  `usage.budgetMonths[usage.budgetMonths.length - 1]` i `src/server/categories.js`.
+  `budgetMonths` är sorterad på månad (`ORDER BY month` i `SQL_USAGE_BUDGETS`), så
+  uttrycket är den borttagna kategorins senaste takmånad, och (KI8):s konflikt i
+  en annan månad gör att den skiljer sig från månaden i `today`. Byggarens körning
+  gav `EXIT=1` och `fail 2`, med kryssraderna för (KI7) och (KI8). Grundspecens
+  mening om mutationen hänvisar nu till (KI8).
+  Antal träffar per ankare, räknat 2026-11-29 med projektets sökverktyg
+  (ripgrep, `count`, uttrycket med regextecknen escapade, motsvarar
+  `grep -c -F`):
+  `monthOfIsoDate(today)` i `src/server/categories.js`: `1`;
+  `isPlainObject(body) && Object.keys(body).every((key) => key === 'target')` i
+  `src/server/api.js`: `1`;
+  `body === UNPARSABLE || !isRemovalBody(body)` i `src/server/api.js`: `1` före
+  bytet; efter bytet gav samma sökning `0` (räknat 2026-11-29 efter granskningen
+  av paket 7).
+  (ja, 2026-09-04 grenar som ingen indata når tas bort, 2026-09-14 en mutation
+  ska citera ett uttryck som finns i filen, 2026-10-13 exakt en träff per ankare)
+- **Avgjort 2026-11-29 efter granskningen av paket 7.** Granskaren hittade tre
+  saker, och alla rättades här i `ARKITEKTUR.md`:
+  (1) Två meningar i posten ovan och i posten "Avgjort 2026-11-29 före paket 7"
+  stod som order i presens fast de var utförda ("Order till byggaren" och
+  "Lämnas till projektledaren"), och antalet `1` för det gamla villkoret i
+  `handleRemoveCategory` stod kvar. De skrevs om i dåtid, med byggarens utfall för
+  (KI16):s två mutationer och för S33 (`fail 2`, (KI7) och (KI8)).
+  (2) Två kontovillkor överlevde mutation med `fail 0`: kontot i underfrågan i
+  `SQL_DELETE_CONFLICTING_BUDGETS` (G1) och `makeId()` som id för en ny rad i
+  `category_settings` (G3). De fick testkrav i (KI7) respektive (KI1).
+  `transaction(...)` i `changeCategory` (G2) kunde också bytas mot en vanlig
+  funktion med `fail 0`. Den fick ett testkrav i (KI18) med en omslutande `db`
+  som kastar vid läsningen efter skrivningen, eftersom transaktionens enda
+  observerbara verkan är att skrivningen rullas tillbaka när något efter den
+  kastar; konstruktionen beskrivs under "Den omslutande `db` i (KI18)".
+  (3) Mutationerna i (KI17) och (KI18) hade ankare med flera träffar
+  (`segmentAfter` och `todayIso()`). De skrevs om med hela raden som ankare.
+  Inga nya punkter: G1–G3 står i befintliga punkter, så att Klar när för paket 7 i
+  `PLAN.md` ("(KI1)–(KI18)") fortfarande stämmer.
+  Antal träffar per ankare, räknat 2026-11-29 med projektets sökverktyg
+  (ripgrep, `count`, regextecknen escapade, motsvarar `grep -c -F`):
+  `(SELECT month FROM budgets WHERE user_id = ? AND category = ?)` i
+  `src/server/categories.js`: `1`;
+  `[makeId(), userId, key, inserted.hidden` i `src/server/categories.js`: `1`;
+  `export async function changeCategory(` i `src/server/categories.js`: `1`
+  (`return await transaction(db, async () => {` ensamt ger `2`, därför ankras
+  mutationen vid funktionens första rad);
+  `const categoryKey = segmentAfter(pathname, CATEGORY_PATH_PREFIX);` i
+  `src/server/api.js`: `1` (`segmentAfter` ensamt gav `9` rader);
+  `removeCategory(userId, key, body.target, todayIso())` i `src/server/api.js`:
+  `1` (`todayIso()` ensamt gav `2` rader).
+  Sökningen efter åldrade markörer, med mönstret
+  `inte kör(t|d|da)|arkitektens (läsning|räkning)|ingen körning|[Bb]yggaren (ska|kör)|förrän|körs efter|ska köras|är byggd|Kvar i|[Dd]agens|står inte (här|i den här)|Order till|Lämnas till|inte är byggd|byggd än`,
+  kördes före ändringen över filen. Inom det som skrevs för paket 7 gav den rad
+  25701 (ordet "dagens" om dagens datum, ingen markör) och "Order till byggaren"
+  i posten ovan; "Lämnas till projektledaren" i posten "Avgjort 2026-11-29 före
+  paket 7" var radbruten mellan "Lämnas" och "till" och träffades därför inte av
+  mönstret, men lästes och skrevs om. Träffen "Lämnas till projektledaren" under
+  "Avvikelser från `PLAN.md`, med skäl" hör till paket 3:s spec och rördes inte.
+  (ja, 2026-10-11 okörda ordrar som redan är utförda, 2026-11-17 ett led per
+  mutation, 2026-10-13 exakt en träff per ankare, 2026-11-24 och 2026-11-25
+  kontovillkor som överlever mutation)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 
