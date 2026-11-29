@@ -383,7 +383,7 @@ aldrig förändras efter att det satts. `isEntry` ställer därför inget krav p
 `other` → "Övrigt".
 
 Etiketterna bor i `src/core/entry.js` som `INTERVAL_LABELS` respektive
-`CATEGORY_LABELS`. Ingen svensk etikett får skrivas hårdkodad i `app.js`.
+`CATEGORY_LABELS`. Ingen svensk etikett får skrivas hårdkodad i `app.js`. (Kategoriernas del gällde till och med del 13 paket 5; sedan dess kommer kategoriernas namn ur `resolveCategories` i `src/core/category.js`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna".)
 
 ### Valideringsregler och exakta felmeddelanden
 
@@ -2753,7 +2753,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
     | Fil | Tillåtna träffar |
     |---|---|
     | `tests/app.test.js` | inga |
-    | `tests/helpers/dom.js` | inga |
+    | `tests/helpers/dom.js` | namnet `setImmediate` en gång, i kroppen till `ettMakrovarv`, och ingenting annat, också i kommentarer (raden "inga" upphävd av del 13, spec delsteg 1, "Ohanterade avvisningar i (KG7)", avgjort 2026-11-26): anropet väntar ett varv i händelseslingan utan fördröjning och läser ingen klocka |
     | `tests/helpers/frozen-dates.js` | namnet `todayIso` i exportens egen definition, och ingenting annat: filen har ingen klocka att läsa utan lämnar tillbaka den sträng laddaren satt |
 
     Raden "inga" gäller också kommentarer, och det är med flit: en kommentar som
@@ -7843,8 +7843,8 @@ samma sak är det den här filen förbjuder.
 - **`month_items` har ingen dag och inget intervall.** En engångspost gäller en
   månad, punkt. Vill användaren ha ett datum är posten en mall med
   `from_month = to_month`.
-- **`category` har inget `CHECK`.** Kategorilistan `CATEGORIES` ägs av
-  `src/core/entry.js` och kan komma att växa; en `CHECK` hade gjort varje tillägg
+- **`category` har inget `CHECK`.** Kategorilistan `CATEGORIES` ägdes av (till och med del 13 paket 5; sedan dess är ägaren `src/core/category.js`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna")
+  `src/core/entry.js` och kunde komma att växa; en `CHECK` hade gjort varje tillägg
   till en schemaändring. `kind` och `interval` har däremot `CHECK`, eftersom de
   två listorna är slutna och bär beräkningens mening - ett okänt `interval` är
   det fel `LARDOMAR.md` 2026-09-02 handlar om.
@@ -8854,7 +8854,7 @@ Ett stapeldiagram över utgifter per kategori för månaden, som **inline-SVG** 
 - Stapelns längd är kategorins andel av den största kategorin, så att den största
   alltid fyller bredden. Andel av totalen skulle göra alla staplar korta när en
   kategori dominerar.
-- Varje stapel har kategorinamnet ur `CATEGORY_LABELS` och beloppet ur
+- Varje stapel hade (till och med del 13 paket 6; sedan dess märket med ikon och namn ur kontots lista, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") kategorinamnet ur `CATEGORY_LABELS` och beloppet ur
   `formatSek`.
 - Inga utgifter i månaden: diagrammet döljs och ersätts av
   `Inga utgifter att visa i diagrammet ännu.`
@@ -10291,8 +10291,8 @@ CREATE TABLE IF NOT EXISTS budgets (
 );
 ```
 
-`UNIQUE` hindrar två tak för samma kategori och månad. `category` prövas mot
-`CATEGORY_LABELS` i kärnan, inte i schemat — kategorilistan ägs av `entry.js`
+`UNIQUE` hindrar två tak för samma kategori och månad. `category` prövades mot
+`CATEGORY_LABELS` i kärnan, inte i schemat (till och med del 13 paket 5; sedan dess läser valideringen kontots lista, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") — kategorilistan ägdes av `entry.js`
 och ett `CHECK` här hade blivit en andra kopia.
 
 **Ett tak gäller en månad.** Vill användaren ha samma tak varje månad sätts det
@@ -10439,7 +10439,7 @@ koden innehåller ska köras, inte antas — också när det är jag som skriver
 
 #### Två beslut byggaren fattade och som godkänns
 
-**`budgets`-listans ordning** följer `CATEGORIES`, av samma skäl som en månads
+**`budgets`-listans ordning** följde `CATEGORIES` (till och med del 13 paket 5; sedan dess följer den `resolveCategories`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna"), av samma skäl som en månads
 poster sorteras i `ITEM_KINDS` ordning: en lista som byter ordning mellan två
 hämtningar är svår att läsa.
 
@@ -11222,7 +11222,7 @@ formen och utan fler fält:
   months:  string[],                      // ÅÅÅÅ-MM, äldst först, längd N
   rows: [ {
     kind:              'income' | 'expense' | 'saving',   // en nyckel ur ITEM_KINDS
-    category:          string,            // en nyckel ur CATEGORIES
+    category:          string,            // en nyckel ur CATEGORIES (till och med del 13 paket 5; sedan dess en nyckel i kontots lista, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna")
     perMonthOre:       number[],          // säkra heltal, längd N
     totalOre:          number,            // säkert heltal
     averageOre:        number,            // säkert heltal, divideRoundHalfUp(totalOre, N)
@@ -11341,7 +11341,7 @@ detaljen och sammanfattningen tvingar läsaren att räkna ut vilken av dem en ra
 | Kolumn | Innehåll | Celltyp |
 |---|---|---|
 | `Slag` | `ITEM_KIND_LABELS[kind]` | text |
-| `Kategori` | `CATEGORY_LABELS[category]` | text |
+| `Kategori` | `CATEGORY_LABELS[category]` till och med del 13 paket 5; sedan dess `findCategory(categories, row.category).name` (del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") | text |
 | `Månad` | månaden som ÅÅÅÅ-MM | text |
 | `Belopp` | `perMonthOre[i]` | belopp |
 | `Tak` | `budgetPerMonthOre[i]`, eller **tom** när taket är `null` | belopp eller text |
@@ -11440,8 +11440,8 @@ som servern redan svarat `200` för. Raden finns därför att varje export i
 (`LARDOMAR.md` 2026-09-02, `formatSek` utan ingångsspärr), och den prövas genom
 ett direkt anrop i (RA36).
 
-`reportCsvRows` prövar **inte** `kind` och `category` mot sina listor. En nyckel
-utanför `ITEM_KIND_LABELS` eller `CATEGORY_LABELS` kan inte uppstå:
+`reportCsvRows` prövade **inte** `kind` och `category` mot sina listor (till och med del 13 paket 5; sedan dess avvisar en spärr en kategori som saknas i listan, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna"). En nyckel
+utanför `ITEM_KIND_LABELS` eller `CATEGORY_LABELS` kunde inte uppstå:
 `reportRows` bygger varje rad ur `ITEM_KINDS` och `CATEGORIES`, och en rapport
 som inte kommer därifrån avvisas redan av rad 1 till 4.
 
@@ -11453,7 +11453,7 @@ som inte kommer därifrån avvisas redan av rad 1 till 4.
 | (RA25) | en rad per `(kind, category, månad)` | tre månader och två rader ger sex datarader |
 | (RA26) | ett saknat tak ger en tom cell | aldrig `0` |
 | (RA27) | `Över tak` är `Ja`, `Nej` eller tom | tom när taket är `null`, gränsen prövad på båda sidor |
-| (RA28) | de svenska namnen kommer ur sina ägare | `ITEM_KIND_LABELS` och `CATEGORY_LABELS` |
+| (RA28) | de svenska namnen kommer ur sina ägare | `ITEM_KIND_LABELS` och `CATEGORY_LABELS` (kategorins del till och med del 13 paket 5; sedan dess `findCategory(categories, row.category).name`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | (RA29) | en tom rapport ger bara rubrikraden | en rad, inget kast |
 | (RA30) | rundgång genom `toCsv` | varje beloppscell i filen är läsbar tillbaka |
 | (RA34) | ett skadat tak fälls av `csvAmountSek` [del 3] | `budgetPerMonthOre: [undefined]` och `[NaN]` kastar `csvAmountSek kräver ett säkert heltal öre.`; mutationerna `budgetOre === null` → `budgetOre == null` i kolumnen Tak och i kolumnen Över tak ska var för sig ge `EXIT=1` med det här fallets kryssrad (`LARDOMAR.md` 2026-10-10) |
@@ -11695,7 +11695,7 @@ Ett `tr` med klassen `report-row` och sex `td`, byggda med `cell(className, text
 | Klass | Text |
 |---|---|
 | `report-kind` | `ITEM_KIND_LABELS[row.kind]` |
-| `report-category` | `CATEGORY_LABELS[row.category]` |
+| `report-category` | `CATEGORY_LABELS[row.category]` till och med del 13 paket 6; sedan dess märket (del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | `report-average` | `formatSek(oreFromResponse(row.averageOre))` |
 | `report-total` | `formatSek(oreFromResponse(row.totalOre))` |
 | `report-budget` | **F1:** slutmånadens tak, `formatSek(tak)` där `tak` är sista elementet i `budgetPerMonthOre`; den tomma strängen när det inte är ett säkert heltal |
@@ -19095,7 +19095,7 @@ filerna som de såg ut innan paket 2 byggdes.
 | Sätter servern någon annan kaka? | nej; varje `'Set-Cookie'` i `src/server/api.js` har `sessionCookie(` eller `clearedSessionCookie()` | Grep `Set-Cookie` i `src/server` |
 | Tas kakan bort vid utloggning? | ja | `res.writeHead(204, { 'Set-Cookie': clearedSessionCookie() });` i `handleLogout` |
 | Hämtar någon sida något från en tredje part? | nej; det enda `https://` i `src/web/*.html` är `"@context": "https://schema.org"` i JSON-LD | Grep `https?://` i `src/web` |
-| Finns kategorin prenumeration? | ja, `subscription: 'Prenumeration'`, och formulärets kategorilista fylls ur den | `CATEGORY_LABELS` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
+| Finns kategorin prenumeration? | ja, `subscription: 'Prenumeration'`, och formulärets kategorilista fylls ur den (beläggen gällde till och med del 13 paket 5; sedan dess heter kategorin `Streaming & prenumerationer`, belägg `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") | `CATEGORY_LABELS` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
 | Finns återkommande poster? | ja | `id="item-recurring"` och `<select id="item-interval"` i `src/web/index.html` |
 | Vilka brytpunkter har `landning.css`? | `600px`, `840px` och `960px` | `@media (min-width:` i `src/web/landning.css` |
 | Finns (P18) och (P20)? | nej; Grep efter `\(P18\)\|\(P20\)` i `tests/` gav inga träffar | sökningen |
@@ -19624,12 +19624,12 @@ påstående om appen står med "inget påstående".
 
 | Plats | Mening | Påstående | Belägg |
 |-------|--------|-----------|--------|
-| sidfot | `Koll på hemmets fasta utgifter och prenumerationer &#8211; på ett ställe.` | fasta utgifter och prenumerationer går att lägga in i appen | en prenumeration är en återkommande post med kategorin Prenumeration: `id="item-recurring"` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
+| sidfot | `Koll på hemmets fasta utgifter och prenumerationer &#8211; på ett ställe.` | fasta utgifter och prenumerationer går att lägga in i appen | en prenumeration är en återkommande post med kategorin Prenumeration: `id="item-recurring"` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` (de två sista beläggen gällde till och med del 13 paket 5; sedan dess `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`, kategorin `Streaming & prenumerationer`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | sidfot | `Skapa konto gratis` | registrering, gratis | `href="/app?registrera"` och `<span class="pris-tal">0 kr</span>` i `src/web/landning.html`; `id="tab-register"` i `src/web/index.html`; del 10 beslut 2 |
 | sidfot, Om kakor | `Hem och Ekonomi använder bara en kaka, hemochekonomi_session.` | en kaka, med det namnet | `SESSION_COOKIE_NAME = 'hemochekonomi_session'` i `src/server/auth.js`; varje `'Set-Cookie'` i `src/server/api.js` bär `sessionCookie(` eller `clearedSessionCookie()`; prövas av (FOT7) |
 | sidfot, Om kakor | `Den är nödvändig för inloggningen och används inte till något annat.` | kakan bär bara sessionen | `readSessionToken` i `src/server/auth.js` är den enda läsaren av `req.headers.cookie`; `Tjänsten använder en enda kaka, som håller dig inloggad.` i `src/web/integritet.html` |
 | sidfot, Om kakor | `Inga kakor för statistik eller reklam används.` | ingen annan kaka | som raden ovan; samma mening i `src/web/integritet.html` |
-| sidfot | `Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer.` | fasta utgifter, räkningar och prenumerationer i appen | `id="item-recurring"` och `<h3>Räkningar</h3>` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` |
+| sidfot | `Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer.` | fasta utgifter, räkningar och prenumerationer i appen | `id="item-recurring"` och `<h3>Räkningar</h3>` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` (de två sista beläggen gällde till och med del 13 paket 5; sedan dess `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`, kategorin `Streaming & prenumerationer`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | sidfot | `Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.` | frånvaro av råd och av förmedling | inget påstående om en funktion; ingen väg i `src/server/api.js` och ingen text i `src/web/` förmedlar lån eller krediter, och appen har ingen funktion som föreslår något (användarens beslut 6) |
 | sidfot | `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.` | gratis, ingen betalväg | användarens beslut 1; del 10 beslut 2 och "Vad som togs bort" |
 | sidfot | `&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.` | året är dagens | `renderPage` och `createRequestHandler`, prövas av (FOT1) och (FOT2) |
@@ -22622,8 +22622,8 @@ Regler för paket 2, som spec för mekanismen:
    `DATABASE_MESSAGES.openFailed`.
 5. Är det lagrade numret högre än det högsta steg koden känner, öppnas inte
    databasen: `openDatabase` kastar `DatabaseError` med
-   `DATABASE_MESSAGES.openFailed`. Dagens beteende, att skriva över numret, tas
-   bort.
+   `DATABASE_MESSAGES.openFailed`. Beteendet före paket 2, att skriva över
+   numret, togs bort i paket 2.
 6. `SCHEMA_VERSION` blir det högsta stegets nummer, eller 2 när listan är tom.
 7. Paket 2 levererar mekanismen med en tom lista i produktionen, så att ingen
    funktion ändras. Testerna prövar mekanismen med steg som skickas in genom ett
@@ -22724,8 +22724,8 @@ Under körningen gäller regel 4 och 5, med `DatabaseError` och
 - ett `up` kastar, eller en fråga i det misslyckas: `cause` är det ursprungliga
   felet, och stegets transaktion rullas tillbaka.
 Kontrollen av det lagrade numret görs efter `SCHEMA_SQL` och före det första
-steget. Ett nummer under 2 finns inte i någon databas, eftersom dagens kod alltid
-skriver 2, och har ingen egen gren.
+steget. Ett nummer under 2 finns inte i någon databas, eftersom koden före paket
+2 alltid skrev 2 och `SCHEMA_SQL` fortfarande gör det, och har ingen egen gren.
 
 **Ordningen per steg** (regel 3), som pseudokod:
 
@@ -23047,8 +23047,8 @@ kolumn.
 | `other` | Övrigt | `other_fixed` (Övrig fast kostnad) | `other_variable` (Övrigt) | `other_income` | `other_savings` | `other_variable` (beslut 33) |
 | varje annan nyckel (okänd) | ingen | `other_fixed` | `other_variable` | `other_income` | `other_savings` | `other_variable` (beslut 33) |
 
-**Följden av delningen för budgettaken.** Ett tak på `other` jämförs i dag med
-summan av alla utgifter i `other`, både mallar och engångsposter (`function
+**Följden av delningen för budgettaken.** Ett tak på `other` jämfördes före
+kategoristeget (paket 5) med summan av alla utgifter i `other`, både mallar och engångsposter (`function
 budgetLines` i `src/server/months.js`). Efter delningen finns de posterna i två
 kategorier, och ett tak kan bara stå på den ena. Hamnar taket på `other_variable`
 jämförs det bara med engångsposterna, så taklinjen för en passerad månad visar
@@ -23504,8 +23504,8 @@ att en andra körning inte ändrar något (beslut 43); fråga 3, ja, notisen vis
 - "Per användare/hushåll" i användarens beslut 19 läses som per konto. Skäl:
   användarens beslut 8 säger att inget hushåll byggs. (nej)
 - Migreringar som numrerade steg i egna transaktioner, och en nyare databas vägrar
-  öppnas. Skäl: transaktionell DDL i båda motorerna; dagens kod skriver över ett
-  högre nummer. (nej)
+  öppnas. Skäl: transaktionell DDL i båda motorerna; koden före paket 2 skrev
+  över ett högre nummer. (nej)
 - Mappningen avgörs av både gammal nyckel och slag. Skäl: de nya kategorierna har
   en typ, och de gamla användes för alla slag. (nej)
 - Målen i mappningstabellen lämnades som frågor 2026-11-20, eftersom uppdragets
@@ -23734,7 +23734,9 @@ användaren, felmeddelanden och tabellformer följs ordagrant.
 
 Påståendena om koden bygger på läsningar och sökningar med verktygen Read och
 Grep 2026-11-23, i trädet efter commit `37c8d9c`, och belägg anges som sökbara
-ankare. Ett tal som bara en körning kan ge står inte här (se "Kontrastraderna").
+ankare. Ett tal som bara en körning kan ge skrevs inte in 2026-11-23; kontrasttalen
+skrevs in 2026-11-25 efter körningen, med kommandoraden och utdatan, under
+"Kontrastraderna".
 
 #### Underlag, läst 2026-11-23 före paket 4
 
@@ -23780,10 +23782,11 @@ om Klar när där det behövs:
   paket 8 räknar inte upp det, men utan det går en egen kategori bara att skapa
   genom API:t, och döljning och borttagning av egna kategorier (beslut 19, 25)
   går då inte att använda.
-- **Kontrasttalen för de nya färgerna står inte i den här specen.** Klar när för
-  paket 3 kräver rader i `CONTRAST_ROWS` för varje färg. Raderna (par och krav)
-  står här, men det uppmätta talet kräver en körning, och arkitekten har ingen.
-  Se "Kontrastraderna".
+- **Kontrasttalen för de nya färgerna stod inte i specen 2026-11-23.** Klar när
+  för paket 3 krävde rader i `CONTRAST_ROWS` för varje färg. Raderna (par och
+  krav) skrevs in då, men det uppmätta talet krävde en körning. Körningen gjordes
+  2026-11-25 i början av paket 6, och talen står sedan dess under
+  "Kontrastraderna" med kommandoraden och hela utdatan.
 - **Vägen `POST /api/sparvarning` och fältet `overlaps` byggs i paket 6,** där
   varningen byggs, och fältet `usage` i paket 7, där döljning och borttagning
   byggs, så att ingen del av svaret saknar läsare i det paket det byggs.
@@ -23893,14 +23896,84 @@ har ingen egen rad. Id:na fortsätter från `FK83`:
 
 **Talen.** (FA1) kräver det uppmätta talet med två decimaler på varje rad, och ett
 sådant tal får bara skrivas efter en körning (lärdomarna 2026-08-23 och
-2026-10-14). Paket 6 inleds därför med en körning i en kopia av trädet: de nya
-tokenerna läggs in i kopians `tema.css`, och `contrast` ur
-`tests/helpers/tema.js` körs för varje rad ovan med samma uttryck som (FA1)
+2026-10-14). Paket 6 inleddes därför med en körning i en kopia av trädet: de nya
+tokenerna lades in i kopians `tema.css`, och `contrast` ur
+`tests/helpers/tema.js` kördes för varje rad ovan med samma uttryck som (FA1)
 (`Math.max(contrast(fg, bg), contrast(bg, fg))`, utskrivet både oavrundat och med
-`toFixed(2)`). Utdatan går till arkitekten, som skriver in talen i tabellen ovan
-med kommandot och utdatan; raderna i `CONTRAST_ROWS` skrivs därefter, ordagrant
-efter tabellen. Ger en rad under `3` byter arkitekten färgen i den här specen
-först.
+`toFixed(2)`). Raderna i `CONTRAST_ROWS` skrivs ordagrant efter tabellen nedan,
+med talet i kolumnen `toFixed(2)` som det uppmätta värdet.
+
+**Körningen 2026-11-25** (skriptet `p6-kontrast.mjs` i byggarens
+scratchpad-katalog, ingen projektfil; uttrycket ovan). Kommandoraden, ordagrant
+ur utdatans första rad:
+
+```
+$ timeout 60 node p6-kontrast.mjs C:/Users/qaium/AppData/Local/Temp/claude/90c2e8f476ff293d/032cef7a-2139-46ff-8c10-b35db91c358b/scratchpad/p6-kontrast
+```
+
+Utdatan, ordagrant (kolumner: id, läge, förgrund på bakgrund, oavrundat,
+`toFixed(2)` med decimalkomma, krav, utfall):
+
+```
+FK84	ljust	--kategori-blue #1f5fbf på --yta #ffffff	6.09143690	6,09	krav 3	klarar
+FK85	ljust	--kategori-blue #1f5fbf på --yta-mjuk #eef1f7	5.38385194	5,38	krav 3	klarar
+FK86	mörkt	--kategori-blue #7cb8ff på --yta #0a3c7e	5.18087422	5,18	krav 3	klarar
+FK87	mörkt	--kategori-blue #7cb8ff på --yta-upphojd #0d4588	4.56734571	4,57	krav 3	klarar
+FK88	mörkt	--kategori-blue #7cb8ff på --yta-mjuk #04356f	5.82428030	5,82	krav 3	klarar
+FK89	ljust	--kategori-green #2e7d32 på --yta #ffffff	5.12736303	5,13	krav 3	klarar
+FK90	ljust	--kategori-green #2e7d32 på --yta-mjuk #eef1f7	4.53176547	4,53	krav 3	klarar
+FK91	mörkt	--kategori-green #81c784 på --yta #0a3c7e	5.32306626	5,32	krav 3	klarar
+FK92	mörkt	--kategori-green #81c784 på --yta-upphojd #0d4588	4.69269912	4,69	krav 3	klarar
+FK93	mörkt	--kategori-green #81c784 på --yta-mjuk #04356f	5.98413099	5,98	krav 3	klarar
+FK94	ljust	--kategori-teal #00796b på --yta #ffffff	5.32015119	5,32	krav 3	klarar
+FK95	ljust	--kategori-teal #00796b på --yta-mjuk #eef1f7	4.70215924	4,70	krav 3	klarar
+FK96	mörkt	--kategori-teal #4dd0c0 på --yta #0a3c7e	5.66128085	5,66	krav 3	klarar
+FK97	mörkt	--kategori-teal #4dd0c0 på --yta-upphojd #0d4588	4.99086172	4,99	krav 3	klarar
+FK98	mörkt	--kategori-teal #4dd0c0 på --yta-mjuk #04356f	6.36434801	6,36	krav 3	klarar
+FK99	ljust	--kategori-amber #a35f00 på --yta #ffffff	5.00692670	5,01	krav 3	klarar
+FK100	ljust	--kategori-amber #a35f00 på --yta-mjuk #eef1f7	4.42531909	4,43	krav 3	klarar
+FK101	mörkt	--kategori-amber #ffc46b på --yta #0a3c7e	6.81465689	6,81	krav 3	klarar
+FK102	mörkt	--kategori-amber #ffc46b på --yta-upphojd #0d4588	6.00765289	6,01	krav 3	klarar
+FK103	mörkt	--kategori-amber #ffc46b på --yta-mjuk #04356f	7.66096033	7,66	krav 3	klarar
+FK104	ljust	--kategori-orange #c2410c på --yta #ffffff	5.17841571	5,18	krav 3	klarar
+FK105	ljust	--kategori-orange #c2410c på --yta-mjuk #eef1f7	4.57688783	4,58	krav 3	klarar
+FK106	mörkt	--kategori-orange #ff9e6b på --yta #0a3c7e	5.28178525	5,28	krav 3	klarar
+FK107	mörkt	--kategori-orange #ff9e6b på --yta-upphojd #0d4588	4.65630668	4,66	krav 3	klarar
+FK108	mörkt	--kategori-orange #ff9e6b på --yta-mjuk #04356f	5.93772335	5,94	krav 3	klarar
+FK109	ljust	--kategori-raspberry #ad1457 på --yta #ffffff	6.96625164	6,97	krav 3	klarar
+FK110	ljust	--kategori-raspberry #ad1457 på --yta-mjuk #eef1f7	6.15704768	6,16	krav 3	klarar
+FK111	mörkt	--kategori-raspberry #f48fb1 på --yta #0a3c7e	4.79998336	4,80	krav 3	klarar
+FK112	mörkt	--kategori-raspberry #f48fb1 på --yta-upphojd #0d4588	4.23156065	4,23	krav 3	klarar
+FK113	mörkt	--kategori-raspberry #f48fb1 på --yta-mjuk #04356f	5.39608710	5,40	krav 3	klarar
+FK114	ljust	--kategori-purple #6a1b9a på --yta #ffffff	9.39082086	9,39	krav 3	klarar
+FK115	ljust	--kategori-purple #6a1b9a på --yta-mjuk #eef1f7	8.29997748	8,30	krav 3	klarar
+FK116	mörkt	--kategori-purple #ce93d8 på --yta #0a3c7e	4.48320775	4,48	krav 3	klarar
+FK117	mörkt	--kategori-purple #ce93d8 på --yta-upphojd #0d4588	3.95229817	3,95	krav 3	klarar
+FK118	mörkt	--kategori-purple #ce93d8 på --yta-mjuk #04356f	5.03997153	5,04	krav 3	klarar
+FK119	ljust	--kategori-indigo #3949ab på --yta #ffffff	7.73468211	7,73	krav 3	klarar
+FK120	ljust	--kategori-indigo #3949ab på --yta-mjuk #eef1f7	6.83621680	6,84	krav 3	klarar
+FK121	mörkt	--kategori-indigo #9fa8ff på --yta #0a3c7e	4.85546342	4,86	krav 3	klarar
+FK122	mörkt	--kategori-indigo #9fa8ff på --yta-upphojd #0d4588	4.28047066	4,28	krav 3	klarar
+FK123	mörkt	--kategori-indigo #9fa8ff på --yta-mjuk #04356f	5.45845716	5,46	krav 3	klarar
+FK124	ljust	--kategori-brown #795548 på --yta #ffffff	6.55028922	6,55	krav 3	klarar
+FK125	ljust	--kategori-brown #795548 på --yta-mjuk #eef1f7	5.78940370	5,79	krav 3	klarar
+FK126	mörkt	--kategori-brown #d7a98c på --yta #0a3c7e	5.07175948	5,07	krav 3	klarar
+FK127	mörkt	--kategori-brown #d7a98c på --yta-upphojd #0d4588	4.47115254	4,47	krav 3	klarar
+FK128	mörkt	--kategori-brown #d7a98c på --yta-mjuk #04356f	5.70161474	5,70	krav 3	klarar
+FK129	ljust	--kategori-slate #546e7a på --yta #ffffff	5.40072917	5,40	krav 3	klarar
+FK130	ljust	--kategori-slate #546e7a på --yta-mjuk #eef1f7	4.77337723	4,77	krav 3	klarar
+FK131	mörkt	--kategori-slate #b0bec5 på --yta #0a3c7e	5.61975447	5,62	krav 3	klarar
+FK132	mörkt	--kategori-slate #b0bec5 på --yta-upphojd #0d4588	4.95425297	4,95	krav 3	klarar
+FK133	mörkt	--kategori-slate #b0bec5 på --yta-mjuk #04356f	6.31766452	6,32	krav 3	klarar
+rader: 50, under 3: 0
+EXIT=0
+```
+
+Utfallet 2026-11-25: varje rad ovan klarade kravet `3`, och ingen färg byttes.
+Lägst var FK117, `--kategori-purple` `#ce93d8` på `--yta-upphojd` `#0d4588` i
+mörkt läge, med `3.95229817` (`3,95`). Ingen rad har kravet `4,5`, eftersom
+färgen aldrig bär text. Ändras en hexkod i "Färgerna (bindande)" ska körningen
+göras om för färgens fem rader innan `CONTRAST_ROWS` ändras.
 
 #### Färgregeln efter del 13 (bindande) [användarens beslut 6]
 
@@ -23935,12 +24008,15 @@ utom `tema.css`, vars egenskap börjar med `--`: ta bort varje förekomst av
 det som är kvar (`/[a-z]+/g`) bara vara ett av orden `max`, `min`, `clamp`, `calc`,
 `px`, `rem`, `em`, `vw`, `vh`. `--vag-hojd: max(1.5rem, 5vw);` och
 `--category-color: var(--kategori-blue);` klarar kravet; `--x: red;` och
-`--x: seagreen;` gör det inte. Meddelandet:
+`--x: seagreen;` gör det inte. Egenskapens namn läses med `--[a-zA-Z0-9_-]+`,
+så att `--x1`, `--X` och `--x_y` också prövas (avgjort 2026-11-26, byggarens
+punkt 8: med `[a-z-]+` gick `--x1: red;` förbi). Meddelandet:
 `` `${name}: ${egenskap} har ordet ${ord}, som varken är en var(), ett mått eller en tillåten funktion` ``.
 
 Mutationer som ska ge `EXIT=1` med kryssraden för (FA4): raden `--x: red;` i en ny
 regel `.x { --x: red; }` sist i `src/web/style.css`; samma med `seagreen`; samma
-med `RED` (kontrollen läser värdet i gemener); en ny fil `src/web/x.css` med
+med `RED` (kontrollen läser värdet i gemener); samma med `--x1: red;` och med
+`--x_y: red;` (egenskapens namn); en ny fil `src/web/x.css` med
 `.x { --x: red; }` (urvalet är rekursivt). Mutationer som ska ge `EXIT=0`, alltså
 visa att det gröna inte längre fälls: `--kategori-green` med sitt värde i båda
 `:root`. Mutation som ska ge `EXIT=1` med kryssraden för (FA2): `--x: green;` i
@@ -24697,6 +24773,36 @@ och namnet står alltid bredvid.
 spärras under anropet och hämtar om månaden vid `204`; annat svar visar texten i
 `#month-error`. `Ta bort sparposten` anropar samma funktion som radens `Ta bort`.
 
+**Preciseringar efter byggarens avgöranden i paket 6** (avgjort 2026-11-26):
+
+- **Diagrammet.** För en kategori i listan står ikonen i
+  `<g class="chart-icon category-color-<färgnyckel>" transform="translate(0 <topp>)">`,
+  där `<topp>` är radens överkant, med `iconElement(category.icon)` som enda barn.
+  Etiketten står vid x `6` i diagrammets enheter, och `style.css` har
+  `.chart .category-icon` med bredden och höjden `5px`. För en nyckel som inte
+  finns i listan ritas ingen `chart-icon`, etiketten står ändå vid x `6`, och
+  stapeln har bara klassen `chart-bar`. Regeln är
+  `.chart-bar { --category-color: var(--ikon-bla); fill: var(--category-color); }`,
+  och de tio reglerna `.category-color-<nyckel>` står efter den i `style.css`,
+  så att en färgklass på samma element vinner med samma specificitet; utan
+  färgklass blir stapeln samma blå som före del 13.
+- **Förhandsvisningen.** `openForm` skriver `#item-category-preview` när
+  formuläret öppnas, och `change` på `#item-category` skriver om det. Har
+  `#item-category` inget valt värde (tom lista) är elementet tomt.
+- **`POST /api/sparvarning`.** Vägen anropar
+  `dismissSavingOverlap(userId, postKey, goalId, { db, now, makeId })` i
+  `src/server/goals.js`, som ger `false` (och vägen `404`) när sparmålet inte är
+  kontots eller sparposten inte finns. "Sparposten" läses som en post med slaget
+  `saving` i båda formerna: `series:<id>` kräver en rad i `templates` med
+  `series_id = <id>`, kontots `user_id` och `kind = 'saving'`; `item:<id>` kräver
+  en rad i `month_items` med kontots `user_id` och `kind = 'saving'`. Varningen
+  gäller bara sparposter, så en mall med ett annat slag är ingen sparpost.
+- **Efter `204` på `Det är olika pengar`** hämtas bara månaden om
+  (`loadMonth`), eftersom bara `overlaps` ändras.
+- **`loadNotices`** anropas som `void loadNotices();` direkt efter
+  `await loadMonth();` i `loadMe`, i samma form som `loadBills`, `loadGoals` och
+  `loadReport`; kortet är dolt tills svaret kommer (tabellens första rad).
+
 #### Gränssnittet, paket 8: Inställningar och Kategorier
 
 **Var vyn ligger.** Sidomenyn i `#month-view` får
@@ -25076,12 +25182,412 @@ fylls i `#budget-category`; `loadMonth` tömmer `#categories-error` vid `200`.
 | (KG1) | `tema.css` har `--kategori-<färgnyckel>` i båda `:root` för varje nyckel i `CATEGORY_COLORS` och inga andra `--kategori-`-namn; värdena är tabellens | en token borttagen ur det mörka `:root`; ett värde ändrat |
 | (KG2) | (FA1) med raderna FK84–FK133 och de uppmätta talen | ett värde i `tema.css` ändrat så att talet ändras |
 | (KG3) | (FA2) och (FA4) enligt "Färgregeln efter del 13", och att (FA6) inte finns | mutationerna under "Färgregeln efter del 13" |
-| (KG4) | `style.css` har exakt en regel `.category-color-<nyckel>` per färgnyckel med `--category-color: var(--kategori-<nyckel>)`; inga andra regler med `category-color-` | en regel borttagen; en regel med fel token |
+| (KG4) | (a) `style.css` har exakt en regel `.category-color-<nyckel>` per färgnyckel med `--category-color: var(--kategori-<nyckel>)`; inga andra regler med `category-color-` (befintligt testfall). (b) kaskaden, i ett nytt testfall i `tests/tema.test.js` med namnet `(KG4) kaskaden i style.css: .chart-bar står före färgklasserna, och --category-color läses av stapeln och ikonen`; kraven står under "Kaskadspärren för kategorifärgen (KG4)(b)" nedan | (a): en regel borttagen; en regel med fel token. (b): mutationerna B1–B45 under "Kaskadspärren för kategorifärgen (KG4)(b)", var och en med den kryssrad och det felmeddelande som står där |
 | (KG5) | `tests/ikoner.test.js`: nycklarna i `ICON_DRAWINGS` sorterade är `CATEGORY_ICONS` sorterade; `iconElement` för varje nyckel ger hela den öppnande taggen ordagrant; en okänd nyckel ger `RangeError` ordagrant; inga attribut `fill`, `stroke` eller `style` i någon ritning; `/ikoner.js` levereras med `JS_TYPE` | en nyckel borttagen ur `ICON_DRAWINGS`; `Object.hasOwn` byts mot ett uppslag (fälls med `constructor`) |
 | (KG6) | märket på varje plats (posternas rad, budgetraden, rapportens rad, diagrammets rad, förhandsvisningen i formuläret) med hela öppnande taggar, ikonen och klassen `category-color-<färgnyckel>`; testdatan har två kategorier med olika ikon, färg och namn, och en omdöpt standardkategori, så att varje fält skiljer sig (lärdomen 2026-09-16); varje plats renderas två gånger med olika data (lärdomen 2026-09-12) | märket byggs med standardnamnet i stället för visningsnamnet; klassen tas ur ikonnyckeln |
-| (KG7) | notiskortet: varje rad i tillståndstabellen; texten om Övrigt ordagrant en gång och inte vid nästa start (svaret har då inga notiser); ett konto utan notis ser inget kort; `POST … /visad` skickas en gång per notis | anropet till `/visad` tas bort; kortet visas också när listan är tom |
+| (KG7) | notiskortet: varje rad i tillståndstabellen; texten om Övrigt ordagrant en gång och inte vid nästa start (svaret har då inga notiser); ett konto utan notis ser inget kort; `POST … /visad` skickas en gång per notis. Utöver de befintliga testfallen: (i) loopen i `(KG7) ett konto utan notiser, ett fel och ett avvisat fetch …` får deltesten `403 med notiser i kroppen` (`{ status: 403, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }`) och `201 med notiser i kroppen` (samma kropp, status `201`), med samma assertioner som de övriga deltesten; (ii) ett nytt testfall `(KG7) efter ett kontobyte ser konto B aldrig konto A:s notis, varken medan svaret väntar eller efteråt`, se "Kontobytet i (KG7)" nedan | Kryssrad / raden direkt efter kryssraden: anropet till `/visad` tas bort → `✖ (KG7) en notis visas med texten ordagrant, och /visad skickas en gång per notis i ordning` / `AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:`; kortet visas också när listan är tom → `✖ inga notiser` / `AssertionError [ERR_ASSERTION]: inga notiser`; D-app-notis-catch: `try`/`catch` runt `fetch('/api/notiser')` i `loadNotices` borttaget → `✖ avvisat fetch` / `TypeError: Failed to fetch`; D-app-notis-array: `Array.isArray(body.notices) ? body.notices : []` byts mot `body.notices` → `✖ 200 utan listan` / `TypeError: Cannot read properties of undefined (reading 'length')`; `try`/`catch` runt anropet till `/visad` borttaget → `✖ avvisat fetch` i `(KG7) ett misslyckat /visad …` / `AssertionError [ERR_ASSERTION]: avvisat fetch: båda notiserna markeras trots felet`; D-app-notis-stäng: `closeNotices();` först i `loadNotices` borttaget → `✖ 200 utan notiser` i kontobytestestet / `AssertionError [ERR_ASSERTION]: 200 utan notiser, medan svaret väntar: konto A:s notis syns`; D-app-notis-5xx: `if (response.status !== 200)` byts mot `if (response.status >= 500)` → `✖ 403 med notiser i kroppen` / `AssertionError [ERR_ASSERTION]: 403 med notiser i kroppen`; D-app-notis-3xx: `if (response.status !== 200)` byts mot `if (response.status >= 300)` → `✖ 201 med notiser i kroppen` / `AssertionError [ERR_ASSERTION]: 201 med notiser i kroppen`. Varje mutation ska ge `EXIT=1`, och redovisningen klistrar in kryssraden och raden direkt efter den; en kryssrad för hela filen får stå med men räknas inte (se "Ohanterade avvisningar i (KG7)", "Vad som räknas"). Raden efter kryssraden för den första mutationen anger bara assertionens första rad, eftersom resten är en diff |
 | (KG8) | `tests/overlap.test.js`: ett testfall per villkor 1–4 där bara det villkoret avgör, och grundspecens övriga fall; spärrarna ordagrant | grundspecens mutationer för villkor 1–4 |
 | (KG9) | varningen i gränssnittet enligt grundspecens "Bindande tester", och vägen `POST /api/sparvarning` med varje statuskod, med konto B:s sparmål och konto B:s sparpost (`404`) | ägarkontrollen av sparposten borttagen; `ON CONFLICT DO NOTHING` borttaget (fälls av två klick) |
+
+**Var testerna står (avgjort 2026-11-26).** (KG5) står i `tests/ikoner.test.js`,
+och att `/ikoner.js` levereras med `JS_TYPE` prövas också i det befintliga testet
+för `STATIC_ROUTES` i `tests/server.test.js`. Vägen i (KG9) står i en ny fil,
+`tests/sparvarning-api.test.js`, och gränssnittsdelen i `tests/app.test.js`.
+(KG9) prövar dessutom att en mall och en rad i `month_items` med slaget
+`expense` ger `404`; mutation: `kind = 'saving'` borttaget ur någon av de två
+satserna i `dismissSavingOverlap`.
+
+**`savingOverlaps` och ett `Date`.** Spärren för element använder
+`isPlainObject` ur `entry.js`, begreppets ägare, och skärps inte: en egen,
+strängare kontroll vore en andra kopia (lärdomen 2026-09-02). Spärrtesterna i
+(KG8) använder `1`, `null`, `[]` och `[1]` som element. Ett testfall visar
+gränsen uttryckligen, på samma sätt som "rad 1 släpper igenom ett Date" för
+`report-csv.js`: `items: [new Date()]` ger `[]` utan kast, och `deposits:
+[new Date()]` ger spärrens text om insättningens sparmål. Alla argument kommer ur
+`readMonth` och databasen, aldrig ur användarens indata.
+
+**Befintliga tester som ändras i paket 6** (avgjort 2026-11-26; Klar när kräver
+att rapportens och CSV-filens tester passerar eller ändras först här):
+
+- `tests/helpers/dom.js`: `GET /api/notiser` och `POST /api/notiser/<kind>/visad`
+  besvaras av en egen plan och sparas i listan `notisanrop`, inte i `anrop`, av
+  samma skäl som `kategorianrop` (index i befintliga tester flyttas inte).
+  Förvalet (`NOTISER_TOMMA`) är `200 { notices: [] }` för varje anrop till
+  `/api/notiser` och vägarna under det; ett test som prövar `/visad` anger sin
+  egen plan. (KG7) läser `notisanrop`.
+- `celltext` läser elementets text som en webbläsare gör, alltså alla
+  ättlingars text i ordning; märkets `svg` har ingen text, så en cell med märket
+  ger namnet.
+- (91) och (92): rapportens cell `report-category` bär märket, och staplarna har
+  två klasser. (91) väljer staplarna på att deras första klass är `chart-bar`,
+  och (92) läser kategorins namn med `celltext`. Inga förväntade värden ändras.
+- `tests/month-api.test.js`: svaret för en tom månad har `overlaps: []`.
+
+**Ohanterade avvisningar i (KG7) (avgjort 2026-11-26, omskrivet samma dag efter
+granskningen av paket 6).** `loadNotices` anropas med `void`, så ett kast i den
+syns bara som en ohanterad avvisning i processen. Vyn ser likadan ut med och utan
+spärrarna (kortet är dolt i båda fallen), och utan konstruktionen nedan fälls
+D-app-notis-catch och D-app-notis-array bara av en kryssrad för hela
+`tests\app.test.js` eller av ett senare test, som inte pekar ut rätt punkt
+(lärdomen 2026-09-04 om namnet på det fallerande testet). Det utfallet godtas
+inte.
+
+- **Vad som bär (uppmätt av granskaren 2026-11-26).** `node:test` lägger själv
+  en ohanterad avvisning på det deltest som kör när Node rapporterar den, med
+  avvisningens eget fel som felmeddelande. Node rapporterar avvisningen först när
+  mikrotaskerna har tagit slut, och `flush()` tar aldrig slut på dem. Ett
+  deltest måste därför lämna ett varv i händelseslingan innan det slutar, annars
+  rapporteras avvisningen när deltestet redan är slut, och felet hamnar i ett
+  senare test eller på filnivå. Den tidigare konstruktionen hade dessutom en egen
+  lyssnare (`samlaOhanteradeAvvisningar`) och en assertion
+  `avvisningar.length === 0`. Granskarens körningar med mutationen
+  D-app-notis-catch (loggarna `K3_catch_notiser.log`, `E1_K3_utanAssert.log`,
+  `E3_K3_utanLyssnare.log`, `E4_K3_utanAllt.log` och `E2_K3_utanVarv.log` i
+  granskarens scratchpad-katalog `gr6\m`) gav:
+
+  | Kvar av konstruktionen | Kryssrad, och raden efter den |
+  |------------------------|-------------------------------|
+  | allt | `✖ avvisat fetch` / `TypeError: Failed to fetch` |
+  | utan assertionen | `✖ avvisat fetch` / `TypeError: Failed to fetch` |
+  | utan lyssnaren (`const avvisningar = [];`) | `✖ avvisat fetch` / `TypeError: Failed to fetch` |
+  | utan lyssnaren, assertionen och `listenerCount` | `✖ avvisat fetch` / `TypeError: Failed to fetch` |
+  | utan `ettMakrovarv()` i det första testet | `✖ 500` i `(KG7) ett misslyckat /visad …` / `AssertionError [ERR_ASSERTION]: 500: ohanterad avvisning: TypeError: Failed to fetch` |
+
+  Felmeddelandet under kryssraden var alltså aldrig assertionens eget, och
+  lyssnaren bar bara i det fall där den lade felet på fel test. Lyssnaren, dess
+  assertion och kontrollen av `process.listenerCount` stryks. `ettMakrovarv()`
+  står kvar.
+- **Var den står.** `tests/helpers/dom.js` exporterar `ettMakrovarv()`, som
+  returnerar `new Promise((resolve) => setImmediate(resolve))`. Exporten
+  `samlaOhanteradeAvvisningar` tas bort ur `tests/helpers/dom.js` och ur
+  importen i `tests/app.test.js`. Den har ingen anropare kvar (lärdomen
+  2026-09-16 om en export utan anropare).
+- **Den läser ingen klocka.** `setImmediate` har ingen fördröjning och ger inget
+  tidsvärde; utfallet beror på ordningen i händelseslingan, inte på tiden. Det är
+  den enda träffen i `tests/helpers/dom.js` för kontrollen under "Ingen server,
+  inga timers och ingen klocka", och den har sin rad i tabellen där.
+  `tests/app.test.js` anropar `ettMakrovarv()` och skriver aldrig namnet
+  `setImmediate`, så raden "inga" för den filen gäller oförändrad. Detta är ingen
+  lösning för servern: förkastandet av en `unhandledRejection`-lyssnare under "Ett
+  trasigt anrop får inte döda appen" gäller kod i `src/`, och i testerna finns
+  ingen egen lyssnare.
+- **Användningen.** Varje (KG7)-testfall och varje deltest i ett (KG7)-testfall
+  som anropar `starta` har `await ettMakrovarv();` som sista sats, efter de
+  befintliga assertionerna (i `(KG7) ett misslyckat /visad …` efter `Stäng` och
+  `flush()`). Ingen assertion följer efter anropet.
+- **Mutationen som visar att `ettMakrovarv()` bär.** Kör D-app-notis-catch, och
+  ta samtidigt bort `await ettMakrovarv();` ur deltesten i `(KG7) ett konto utan
+  notiser, ett fel och ett avvisat fetch …`. Kravet: med `ettMakrovarv()` kvar har
+  deltestet `avvisat fetch` i det testet (testet på `tests\app.test.js:4245:13`)
+  kryssraden `✖ avvisat fetch` med `TypeError: Failed to fetch` direkt efter, och
+  utan `ettMakrovarv()` saknar det testet den kryssraden. Det är skillnaden mellan
+  de två körningarna som visar att `ettMakrovarv()` bär. Kontobytestestets deltest
+  `avvisat fetch` (testet på `tests\app.test.js:4311:13`) har sin egen
+  `ettMakrovarv()` och faller i båda körningarna, eftersom D-app-notis-catch gör
+  att också dess `loadNotices` kastar. Båda körningarna redovisas med varje
+  kryssrad, raden efter den och testets plats.
+
+  Byggarens körning 2026-11-26 (`p6-r3-utfall.txt` i scratchpad-katalogen):
+  med `ettMakrovarv()` gav den `EXIT=1`, `fail 4` och två kryssrader
+  `✖ avvisat fetch` / `TypeError: Failed to fetch`, en i det första testet
+  (4245:13) och en i kontobytestestet (4311:13). Utan `ettMakrovarv()` i det första
+  testets deltest gav den `EXIT=1`, `fail 2` och en enda kryssrad,
+  `✖ avvisat fetch` / `TypeError: Failed to fetch`, från kontobytestestet
+  (4311:13). Det första testet fick ingen kryssrad. Inget annat test och inte
+  filen föll för den avvisning som det testet gav upphov till, så utan
+  `ettMakrovarv()` lades avvisningen inte på något test alls. En
+  tidigare version av den här punkten sade att "ett annat test eller filen kan då
+  falla", men det stämde inte med körningen.
+- **Vad som räknas.** En mutation räknas som fälld av en namngiven (KG7)-rad bara
+  när kryssraden är den radens deltest **och** raden direkt efter kryssraden är det
+  felmeddelande som tabellen i (KG7) anger för mutationen (lärdomen 2026-11-26 om
+  felmeddelandet under kryssraden). En kryssrad för hela filen får stå med i
+  utfallet, men den räknas inte som fällning.
+
+**Kontobytet i (KG7) (avgjort 2026-11-26 efter granskningen av paket 6).** Testfallet
+`(KG7) efter ett kontobyte ser konto B aldrig konto A:s notis, varken medan svaret
+väntar eller efteråt` har ett deltest per läge i tabellen nedan. Varje deltest:
+
+1. startar som `(KA8) efter ett kontobyte där kategorierna inte går att hämta …`
+   (samma plan för `/api/auth/logga-ut` och `/api/auth/logga-in`), med en
+   notisplan där konto A:s `GET /api/notiser` ger
+   `notissvar([{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }])`, varje
+   `POST … /visad` ger `{ status: 204 }`, och konto B:s `GET /api/notiser` ger
+   `null`, så att anropet väntar;
+2. kräver att kortet är synligt med `[OVRIGT_NOTIS]` för konto A;
+3. loggar ut med ett klick på `#log-out` **utan** att trycka `Stäng`, och loggar
+   in som konto B som i (KA8), följt av `flush()`;
+4. kräver, medan konto B:s anrop väntar,
+   `` assert.deepEqual([dom.falt('notice-card').hidden, dom.falt('notice-list').children.map((li) => li.textContent)], [true, []], `${namn}, medan svaret väntar: konto A:s notis syns`) ``;
+5. besvarar konto B:s anrop med `svara(<svar>)`, eller `kasta(new TypeError('Failed to fetch'))` för läget `avvisat fetch`, följt av `flush()`;
+6. kräver kortets läge efter svaret med samma form och meddelandet
+   `` `${namn}, efter svaret: fel läge på kortet` ``;
+7. avslutas med `await ettMakrovarv();`.
+
+| Deltest (`namn`) | Konto B:s svar | Kortet efter svaret |
+|------------------|----------------|---------------------|
+| `200 utan notiser` | `notissvar([])` | `[true, []]` |
+| `200 med en annan notis` | `notissvar([NOTIS_ANNAN])` | `[false, [NOTIS_ANNAN.text]]` |
+| `500` | `{ status: 500, json: { error: 'Uppgifterna kunde inte läsas.' } }` | `[true, []]` |
+| `403 med notiser i kroppen` | `{ status: 403, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }` | `[true, []]` |
+| `avvisat fetch` | `kasta(new TypeError('Failed to fetch'))` | `[true, []]` |
+
+Skäl: `closeNotices();` först i `loadNotices` är den enda raden som tömmer kortet
+när ett nytt konto loggar in, och den kan bara fällas när kortet är synligt och
+fyllt innan `loadNotices` anropas igen (lärdomen 2026-11-26 om `loadNotices`).
+Läget "medan svaret väntar" är det läge där bara den raden avgör. Efter svaret
+avgör också grenarna för `200`, så deltestet `200 med en annan notis` prövar att
+konto B ser sin egen notis och inte konto A:s.
+
+**Kaskadspärren för kategorifärgen (KG4)(b) (avgjort 2026-11-26 efter
+granskningen av paket 6).** Preciseringen om diagrammet säger att färgklasserna
+står efter `.chart-bar` "så att en färgklass på samma element vinner", och
+"Ikonerna (bindande)" föreskriver `.category-icon` och `.category-icon *`
+ordagrant. Båda är placeringar och bindningar som en textspärr kan pröva, inte
+CSS-värden (lärdomarna 2026-10-13 och 2026-10-14 om kaskadspärrar, och
+2026-11-26 om färgklasserna). Testfallet läser
+`const css = stripCssComments(await fs.readFile(STYLE_PATH, 'utf8'));`
+(`stripCssComments` ur `tests/helpers/tema.js` hoppar över strängar, så en
+kommentarmarkör i en sträng äter ingen regel). Texten delas upp i regler med en
+ny export i `tests/helpers/tema.js` (rättat 2026-11-29; den tidigare uppdelningen
+`[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]` plattade ut at-block och kapslade
+regler, se lärdomen 2026-11-29 om at-block):
+
+```js
+// Delar upp kommentarfri CSS i regler och vet i vilket block varje regel står.
+// Hoppar över strängar ("…" och '…') när den räknar klamrar och semikolon.
+// Kastar Error('style.css har obalanserade klamrar') om klamrarna inte går jämnt ut,
+// och Error('style.css har en sträng som inte stängs före radslut') för en sträng
+// som når ett radslut eller filens slut innan den stängs.
+export function readCssRules(css: string): Array<{
+  selector: string,   // blockets inledning, trimmad, blanktecken ihopslagna
+  body: string,       // texten mellan klamrarna, trimmad, blanktecken ihopslagna
+  context: string[],  // inledningarna för varje omslutande block, yttersta först
+  nested: boolean     // sant om kroppen själv innehåller ett block
+}>
+```
+
+Uppdelningen går igenom texten tecken för tecken med en stack av öppna block. Vid
+`{` blir texten sedan närmast föregående `{`, `}` eller `;` blockets inledning; en
+inledning som börjar med `@` är ett at-block, annars en regel. Vid `}` stängs det
+översta blocket; är det en regel läggs den i listan med `context` lika med
+inledningarna för de block som fortfarande är öppna. Öppnas ett block medan det
+översta öppna blocket är en regel får den regeln `nested: true`, och det inre
+blocket blir en egen regel med den yttre regelns selektor i `context`. Listan står
+i den ordning reglerna stängs; för regler utan kapsling är det filens ordning.
+
+**Strängar (rättat 2026-11-29 efter den tredje granskningen).** En tidigare
+version sade att en `{` eller `}` i en sträng "ger ett fel i spärren, aldrig en
+lucka". Det stämde inte: strängar vars klamrar gick jämnt ut sinsemellan men stod
+på var sin sida om de skyddade reglerna gav `fail 0` (B34, lärdomen 2026-11-29 om
+klamrar i strängar). Två skydd gäller nu, och vart och ett har en egen fällare:
+(i) `readCssRules` hoppar över strängar. Ett `"` eller `'` utanför en sträng
+öppnar en sträng, som stängs av nästa likadana citattecken; `\` gör nästa tecken
+till en del av strängen; når strängen ett radslut eller filens slut först kastar
+funktionen. Inget tecken i en sträng räknas som klammer, semikolon eller
+inledning. (ii) K1 förbjuder `{`, `}`, `;` och `@` inuti strängar i `style.css`,
+så att filen aldrig behöver förlita sig på (i). Skyddet (i) prövas direkt i
+testfallet `(KG4) readCssRules hoppar över strängar och kastar för en sträng som
+inte stängs` i `tests/tema.test.js`, med dessa indata och utfall:
+
+| Indata till `readCssRules` | Utfall |
+|----------------------------|--------|
+| `@media x { .a { content: "}"; } .b { c: d; } }` | två regler: `.a` med kroppen `content: "}";` och `context` `['@media x']`, och `.b` med `context` `['@media x']` |
+| samma med `'}'` i stället för `"}"` | samma två regler, med `'}'` i `.a`:s kropp |
+| `.a { content: "{;@"; } .b { c: d; }` | två regler, `.a` och `.b`, båda med `context` `[]` och `nested: false` |
+| `.a { content: "x\"}"; } .b { c: d; }` (i testets källa skrivet så att CSS-texten innehåller `\"`) | två regler, `.a` och `.b` |
+| `.a { content: "x` följt av ett radslut och `"; }` | kastar `style.css har en sträng som inte stängs före radslut` |
+| `.a { content: "x` utan radslut och utan avslutande citattecken | kastar samma text |
+
+Mutationer för (i), en i taget: `readCssRules` behandlar `"` och `'` som vanliga
+tecken; `readCssRules` hoppar bara över `"…"`, inte `'…'`; `\` i en sträng gör
+inte nästa tecken till en del av strängen; en sträng som når radslutet kastar
+inte. Var och en ska ge `EXIT=1` med kryssraden för det här testfallet och raden
+efter den. Skyddet
+(ii) fälls av B34 (se mutationstabellen).
+
+K2–K6 läser `selector` och `body` ur den här listan, för regler både i och utanför
+at-block. **Var `readCssRules` anropas (bekräftat 2026-11-29 efter byggarens
+avgörande):** testfallet anropar `readCssRules(css)` en gång, efter K1(7) och
+före K1(8), eftersom K1(8) är det första ledet som behöver reglerna. K1(1)–(7)
+läser bara texten. Om anropet låg före K1 skulle funktionens kast ta över de
+leden; B36 skulle då ge `Error: style.css har en sträng som inte stängs före
+radslut` i stället för K1(2). Med anropet på den platsen ger B36 K1(2), och B41
+och B42 ger `Error: style.css har obalanserade klamrar`, eftersom en lös klammer
+inte fälls av något av K1(1)–(7). Kraven prövas i ordningen K1, K7, K8, K2, K3, K4, K5, K6, och
+meddelandena står ordagrant:
+
+| Krav | Assertion | Meddelande |
+|------|-----------|------------|
+| K1 | i tur och ordning: (1) `css.includes('\\')` är `false`; (2) i `const strangfri = css.replace(/"[^"\n]*"|'[^'\n]*'/g, '""')` finns inget `"` utöver paren `""` och inget `'`, alltså `strangfri.replace(/""/g, '')` innehåller varken `"` eller `'`; (3) ingen träff på `/"[^"\n]*"|'[^'\n]*'/g` i `css` innehåller `{`, `}`, `;` eller `@`; (4) `css` innehåller varken `<!--` eller `-->`; (5) `/url\(\s*[^\s"')]/i` ger ingen träff i `css` (ingen `url()` utan citattecken); (6) varken `/\([^)]*[{};]/` eller `/\[[^\]]*[{};]/` ger en träff i `strangfri` (ingen klammer eller semikolon inuti en parentes eller en hakparentes); (7) `/@import\b/i` ger ingen träff; (8) antalet träffar på `/!\s*important/gi` i `css` och listan över selektorer för regler vars kropp matchar `/!\s*important/i` är `[1, ['[hidden]']]`; (9) `/\[\s*class\b/i` ger ingen träff | i samma ordning: `style.css har ett omvänt snedstreck`, `style.css har en sträng som inte stängs`, `style.css har en sträng med {, }, ; eller @`, `style.css har <!-- eller -->`, `style.css har url() utan citattecken`, `style.css har en klammer eller ett semikolon inuti en parentes`, `style.css har @import`, `style.css har !important utanför [hidden]`, `style.css har en attributselektor på class` |
+| K7 | (a) `[...css.matchAll(/@[^{};]*/g)].map((m) => m[0].trim().replace(/\s+/g, ' '))` är exakt (rättat 2026-11-29: mönstret läser varje `@`, också `@{`, `@ ` och `@` mitt i en selektor, eftersom tidigare `/@[a-z-]+/` inte såg `@{`; ett `@` i en sträng fälls redan av K1(3)) `['@media (min-width: 60rem)', '@media (min-width: 60rem)', '@media (min-width: 52rem)']`, jämfört skiftlägeskänsligt (listan togs ur `style.css` med Grep 2026-11-29: rad 57, 352 och 425); (b) ingen regel ur `readCssRules(css)` har `nested: true`; (c) `css.includes('&')` är `false`; (d) ingen regel ur `readCssRules(css)` har `selector` lika med `''` | (a) `style.css har andra at-regler än de tre @media-blocken`; (b) `` `style.css har en kapslad regel i ${selektor}` `` för den första regeln med `nested: true`; (c) `style.css har tecknet &`; (d) `style.css har en regel utan selektor`. Kastar `readCssRules` står dess eget meddelande på raden efter kryssraden, utan `AssertionError [ERR_ASSERTION]: ` |
+| K8 | varje regel ur `readCssRules(css)` som någon av K2:s, K4:s eller K5:s filter väljer har `context` lika med `[]` | `` `${selektor} står i ett at-block: ${context.join(' / ')}` `` för den första sådana regeln |
+| K2 | selektorerna, i filens ordning, för varje regel vars selektor matchar `/\.(chart|category)/i` är exakt `['.chart svg', '.chart text', '.chart-label', '.chart-amount', '.chart-bar', '.chart .category-icon', '.category', '.category-name', '.category-icon', '.category-icon *', '.category-preview', '.category-color-blue', '.category-color-green', '.category-color-teal', '.category-color-amber', '.category-color-orange', '.category-color-raspberry', '.category-color-purple', '.category-color-indigo', '.category-color-brown', '.category-color-slate']` | `reglerna för stapeln och märket är inte de bindande` |
+| K3 | kroppen är exakt: `.chart-bar` → `--category-color: var(--ikon-bla); fill: var(--category-color);`; `.chart .category-icon` → `width: 5px; height: 5px;`; `.category-icon` → `width: 1.25rem; height: 1.25rem; color: var(--category-color);`; `.category-icon *` → `fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;` | `` `${selektor} har inte den bindande kroppen` `` |
+| K4 | selektorerna, i filens ordning, för varje regel vars kropp matchar `/--category-color\s*:/i` är `['.chart-bar', '.category-color-blue', …, '.category-color-slate']` (de tio i `CATEGORY_COLORS` ordning) | `reglerna som sätter --category-color är inte .chart-bar följd av färgklasserna` |
+| K5 | selektorerna, i filens ordning, för varje regel vars kropp matchar `/var\(\s*--category-color\s*[,)]/i` är `['.chart-bar', '.category-icon']` (flaggan `i` eftersom en CSS-funktions namn är okänsligt för skiftläge; att den också träffar ett anpassat egenskapsnamn med versaler, som är ett annat namn, gör spärren strängare, inte svagare) | `reglerna som läser var(--category-color) är inte stapeln och ikonen` |
+| K6 | selektorerna, i filens ordning, för varje regel vars selektor, efter att varje namnrymdsprefix tagits bort med `selector.replace(/[a-z*]*\|/gi, '')`, matchar `/(^|[\s>+~(,])(svg|g|rect|path|circle|line|polyline|polygon|use|text)(?![a-z0-9_-])/i` är `['.chart svg', '.chart text']` | `style.css har en regel för ett svg-element utöver .chart svg och .chart text` |
+
+Att färgklasserna står efter `.chart-bar` bärs av K2, eftersom listan är i filens
+ordning, och att ordningen i texten också är ordningen i kaskaden bärs av K7 och
+K8: inga andra at-block än de tre `@media`-blocken, ingen kapsling, och ingen av
+de bindande reglerna i något at-block. Ett `@layer`, `@media`, `@supports`,
+`@scope` eller `@container` kring en bindande regel, i vilken stavning som helst,
+fälls av K7(a), eftersom listan jämförs ordagrant; en bindande regel i ett av de
+tillåtna blocken fälls av K8. K4 avgör att ingen annan regel sätter egenskapen, och K5 att den läses av
+stapeln och ikonen och av inget annat. `tema.css` kan inte ha en sådan regel,
+eftersom (FA2) kräver att den bara består av de två `:root`-blocken, och (FA7)
+låser vilka stilmallar `index.html` laddar.
+
+Mutationer, en i taget i en kopia av trädet, mot `tests/tema.test.js`. Varje rad
+ska ge `EXIT=1` med kryssraden `✖ (KG4) kaskaden i style.css: …` och raden direkt
+efter den med meddelandet i kolumnen (för K2–K8 föregånget av
+`AssertionError [ERR_ASSERTION]: `). Redovisningen klistrar in kryssraden och raden
+efter den för var och en:
+
+| Mutation | Ändring i `src/web/style.css` | Fälls av |
+|----------|-------------------------------|----------|
+| B1 | `--category-color: var(--ikon-bla);` flyttad ur `.chart-bar` till en ny regel `.chart-bar { --category-color: var(--ikon-bla); }` sist i filen (granskarens mutation) | K2 |
+| B2 | hela regeln `.chart-bar { … }` flyttad till efter `.category-color-slate` | K2 |
+| B3 | `--category-color: var(--ikon-bla);` i `.chart-bar` byts mot `--category-color: var(--kategori-blue);` | K3 (`.chart-bar`) |
+| B4 | `fill: var(--category-color);` i `.chart-bar` byts mot `fill: var(--ikon-bla);` | K3 (`.chart-bar`) |
+| B5 | `fill: var(--ikon-bla);` tillagd sist i `.chart-bar` | K3 (`.chart-bar`) |
+| B6 | `color: var(--category-color);` i `.category-icon` byts mot `color: var(--text);` (granskarens mutation) | K3 (`.category-icon`) |
+| B7 | `COLOR: var(--text);` tillagd sist i `.category-icon` | K3 (`.category-icon`) |
+| B8 | ny regel `.category-icon { color: var(--text); }` sist i filen | K2 |
+| B9 | `stroke: currentcolor;` i `.category-icon *` byts mot `stroke: var(--text);` | K3 (`.category-icon *`) |
+| B10 | `color: var(--text);` tillagd sist i `.chart .category-icon` | K3 (`.chart .category-icon`) |
+| B11 | ny regel `.card { --category-color: var(--ikon-bla); }` sist i filen | K4 |
+| B12 | ny regel `.item-name { color: var(--category-color); }` sist i filen | K5 |
+| B13 | ny regel `.c\68 art-bar { fill: var(--ikon-bla); }` sist i filen | K1 (snedstreck) |
+| B14 | `@IMPORT "/tema.css";` först i filen | K1 (`@import`) |
+| B15 | ny regel `#month-view .card rect { fill: var(--ikon-bla) ! important; }` sist i filen | K1 (`!important`); fälls också av `(FA4) ingen stilmall i src/web utom tema.css har en egen färg` med `style.css: fill har ordet !, som varken är en var(), ett mått eller ett tillåtet ord` |
+| B16 | ny regel `[class~="category-icon"] { color: var(--text); }` sist i filen | K1 (attributselektor) |
+| B17 | ny regel `#month-view rect { fill: var(--ikon-bla); }` sist i filen | K6 |
+| B18 | ny regel `#month-view svg { color: var(--text); }` sist i filen | K6 |
+| B19 | de tio reglerna `.category-color-<nyckel>` inslagna, oförändrade, i `@layer kategorier { … }` (granskarens L1) | K7(a) |
+| B20 | samma tio regler i `@media print { … }` (granskarens L2) | K7(a) |
+| B21 | samma tio regler i `@supports (inte-en-egenskap: 1) { … }` (granskarens L3) | K7(a) |
+| B22 | samma tio regler i `@scope (.finns-inte) { … }` (granskarens L4) | K7(a) |
+| B23 | ny regel `*|rect { fill: var(--ikon-bla); }` sist i filen (granskarens L5) | K6 |
+| B24 | ny regel `.item-name { color: VAR(--category-color); }` sist i filen (granskarens L6) | K5 |
+| B25 | samma tio regler i `@MEDIA (min-width: 60rem) { … }` (versaler) | K7(a) |
+| B26 | samma tio regler flyttade in i det befintliga blocket `@media (min-width: 52rem) {`, direkt efter blockets `{` (rättat 2026-11-29; byggarens körning gav `EXIT=1` och detta meddelande) | K8 (`.category-color-blue står i ett at-block: @media (min-width: 52rem)`) |
+| B27 | hela regeln `.chart-bar { … }` flyttad in i blocket `@media (min-width: 52rem) {`, direkt efter blockets `{` | K8 (`.chart-bar står i ett at-block: @media (min-width: 52rem)`) |
+| B28 | ny regel `.card { .category-icon { color: var(--text); } }` sist i filen (kapsling utan `&`) | K7(b) (`style.css har en kapslad regel i .card`) |
+| B29 | ny regel `.card { & .category-icon { color: var(--text); } }` sist i filen | K7(b) (`style.css har en kapslad regel i .card`) |
+| B30 | ny regel `& * { fill: var(--ikon-bla); }` sist i filen (`&` på översta nivån) | K7(c) |
+| B31 | ny regel `*|svg { color: var(--text); }` sist i filen | K6 |
+| B32 | samma tio regler i `@container (min-width: 1px) { … }` | K7(a) |
+| B33 | samma tio regler i ett nytt block `@media (min-width: 52rem) { … }` sist i filen, alltså ett tillåtet villkor men ett fjärde block (B26:s tidigare form; byggarens körning 2026-11-29 gav `EXIT=1` och detta meddelande) | K7(a) |
+| B34 | granskarens N7: det befintliga 52rem-blocket och de tio färgklasserna borttagna, och sist i filen ett nytt `@media (min-width: 52rem) {` med `.lists`-regeln, `.x::after { content: "}"; }`, de tio färgklasserna och `[title=";@{"] { }` (filen i `scratchpad\gr6c\m\N7_strang_klamrar\src\web\style.css`) | K1(3) |
+| B35 | ny regel `.x { background-image: url(bild.png); }` sist i filen | K1(5) |
+| B36 | ny rad `.x::after { content: "a; }` sist i filen, med radslut efter (strängen stängs aldrig) | K1(2) |
+| B37 | `<!-- ` tillagt direkt före `.category-color-blue {` | K1(4); fälls också av (KG4)(a), `(KG4) style.css har exakt en regel .category-color-<färgnyckel> per färgnyckel …`, eftersom regelns selektor då inte är `.category-color-blue` |
+| B38 | `-->` tillagt sist i filen | K1(4) |
+| B39 | `.category-color-blue {` byts mot `@ .category-color-blue {` (ett `@` utan namn i selektorn) | K7(a); fälls också av (KG4)(a), `(KG4) style.css har exakt en regel .category-color-<färgnyckel> per färgnyckel …`, eftersom regelns selektor då inte är `.category-color-blue` |
+| B40 | ny regel `{ --category-color: var(--ikon-bla); }` sist i filen (tom inledning) | K7(d) |
+| B41 | `}` tillagt på en egen rad direkt före `.category-color-blue {` | `readCssRules` kastar; raden efter kryssraden är `Error: style.css har obalanserade klamrar` |
+| B42 | `{` tillagt på en egen rad sist i filen | `readCssRules` kastar; raden efter kryssraden är `Error: style.css har obalanserade klamrar` |
+| B43 | tre nya rader sist i filen: `.x::after { content: "/*"; }`, `.card { --category-color: var(--ikon-bla); }` och `.y::after { content: "*/"; }` (kommentarmarkörer i strängar runt en regel) | K4 |
+| B44 | `.x:is(.y {}` tillagt på en egen rad direkt före `.category-color-blue {` (en parentes som aldrig stängs) | K1(6) |
+| B45 | `[title=x{] {}` tillagt på en egen rad direkt före `.category-color-blue {` (en klammer i en hakparentes) | K1(6) |
+
+Varje ankare i kolumnen "Ändring" som pekar på befintlig text (`.chart-bar {`,
+`color: var(--category-color);`, `stroke: currentcolor;`,
+`.chart .category-icon {`, `.category-color-slate`, `@media (min-width: 52rem) {`)
+ska ge exakt en träff med
+`grep -c -F` i `src/web/style.css` innan mutationen körs (lärdomen 2026-10-13 om
+ankare med fler än en träff); `--category-color: var(--ikon-bla);` och
+`fill: var(--category-color);` ger var sin träff.
+
+**Det spärren inte fångar [paket 6, kaskaden].** En regel som varken har
+`.chart` eller `.category` i selektorn, inget svg-element, inget `!important`,
+ingen attributselektor på `class` och inget snedstreck, men som ändå träffar
+stapeln eller ikonen med högre specificitet eller senare i filen, till exempel
+med `*` eller en annan attributselektor. Två mutationer visar gränsen:
+U1 `#month-view * { fill: var(--ikon-bla); }` sist i `style.css`, och
+U2 `[viewBox] { color: var(--text); }` sist i `style.css`. Byggaren körde båda
+2026-11-26, och båda gav `EXIT=0` och `fail 0`. En textspärr kan inte räkna ut
+kaskaden utan en CSS-motor, och ingen svit kör en webbläsare. Gränsen lades fram
+för användaren (lärdomen 2026-11-19 om att användaren godtar gränsen eller att
+spärren skärps). **Användarens beslut 2026-11-26:** "Godta gränsen". Spärren
+skärps alltså inte, och U1 och U2 ska fortsätta ge `EXIT=0`.
+
+**Tillägg 2026-11-29 (efter omgranskningen).** At-block, kapsling, namnrymd och
+skiftläge i at-regler och i `var()` är inga gränser: de fälls av K7, K8, K6 och K5
+(mutationerna B19–B33; strängar och liknande fall står i tillägget nedan). Gränsen ovan är oförändrad i sin roll. En fråga om
+gränsens omfång var däremot öppen 2026-11-29: en regel av samma slag som U1 eller U2 som står
+**inuti ett av de tre tillåtna `@media`-blocken**, till exempel
+U3, regeln `#month-view * { fill: var(--ikon-bla); }` inlagd i det befintliga
+blocket `@media (min-width: 52rem) {` (ett nytt block hade fällts av K7(a), se
+B33), fälls inte heller, eftersom K8 bara prövar
+regler som K2:s, K4:s och K5:s filter väljer. Arkitekten läser U3 som samma gräns
+som U1, eftersom selektorn har samma roll och blocket bara gör regeln smalare.
+Användaren hade då bara godtagit U1 och U2, så U3 lades fram för användaren
+innan paketet godkändes (lärdomen 2026-11-19), se beslutet nedan. Byggaren körde
+U3 2026-11-29 i den formen, inuti det befintliga 52rem-blocket, och fick
+`EXIT=0` och `fail 0`. U1 och U2 gav i samma omgång också `EXIT=0` och `fail 0`.
+**Användarens beslut 2026-11-29:** "Godta, samma gräns". En regel av samma slag
+som U1 och U2 räknas alltså som samma godtagna lucka också när den står inuti ett
+av de tillåtna `@media`-blocken, som U3. Spärren skärps inte, och U3 ska ge `EXIT=0`.
+
+**Tillägg 2026-11-29 (efter den tredje granskningen): där tolkaren och
+`readCssRules` kan läsa samma text olika.** Varje sådant fall är genomgånget och
+fälls. Inget av dem är en ny gräns:
+
+| Fall | Hur en webbläsare läser det | Vad som fäller det |
+|------|-----------------------------|--------------------|
+| klammer, semikolon eller `@` i en sträng | som ett tecken i strängen | `readCssRules` hoppar över strängen (testfallet för (i)), och K1(3) förbjuder det (B34) |
+| sträng som inte stängs före radslut | en trasig sträng som avslutar deklarationen | K1(2) (B36), och `readCssRules` kastar |
+| `url()` utan citattecken | en url-token där `{`, `}`, `;` och `/*` är vanliga tecken | K1(5) (B35) |
+| `<!--` och `-->` | tecken som hoppas över på översta nivån men inte inuti ett block | K1(4) (B37, B38) |
+| `@` i en selektor eller ett `@` utan namn | regeln blir ogiltig och tas bort | K7(a), som läser varje `@` (B39) |
+| tom inledning | regeln blir ogiltig och tas bort | K7(d) (B40) |
+| lös `}` eller `{` | en lös `}` blir en del av nästa regels selektor och tar bort den regeln | `readCssRules` kastar (B41, B42) |
+| kommentarmarkörer i strängar | som tecken i strängen | `stripCssComments` hoppar över strängar, och regeln mellan dem prövas av K2–K8 (B43) |
+| klammer eller semikolon inuti en parentes eller en hakparentes | del av parentesens block, så att en parentes som aldrig stängs sväljer resten av filen | K1(6) (B44, B45) |
+| escape med `\` | ett annat tecken än det som står | K1(1) (B13) |
+
+Kvar står bara gränsen U1–U3 ovan, som användaren har godtagit.
+
+**Det testerna inte kan pröva [paket 6].** CSS-värdena i `style.css` (storlekar,
+avstånd, `5px` i diagrammet utom kroppen som K3 kräver, utseendet på `.overlap`,
+`.notice-list` och märket) prövas inte, eftersom ingen svit kör en webbläsare; de
+kontrolleras för hand. Undantaget gäller värden och omfattar aldrig en placering
+eller en bindning mellan en token och den egenskap som läser den; de prövas av
+(KG4)(b). Klassnamnen prövas däremot (lärdomen 2026-09-22). Listan nedan togs ur
+`src/web/style.css` med Grep 2026-11-26. Byggaren kontrollerar den mot
+`git diff HEAD -- src/web/style.css` och klistrar in de tillagda selektorerna. Ett
+namn som diffen visar men som saknas här, eller tvärtom, lämnas till arkitekten.
+
+Selektorer som paket 6 lade till eller ändrade i `style.css`, med den fil i
+`src/web/` som sätter klassen:
+
+| Klass i selektorn | Fil som sätter klassen |
+|-------------------|------------------------|
+| `chart-bar` (regeln fanns före paket 6 och ändrades) | `src/web/app.js` |
+| `chart`, i `.chart .category-icon` | befintlig klass, inte ny i paket 6 |
+| `category` | `src/web/app.js` |
+| `category-name` | `src/web/app.js` |
+| `category-icon` | `src/web/ikoner.js` |
+| `category-preview` | `src/web/index.html` |
+| `notice-list` | `src/web/index.html` |
+| `overlap` | `src/web/app.js` |
+| `overlap-text` | `src/web/app.js` |
+| `category-color-<färgnyckel>` (tio regler) | `src/web/app.js` |
+
+Varje klass i tabellen ska förekomma i den fil som står på raden **och** i en
+assertion i `tests/app.test.js` (för `category-icon` genom `IKONTAGG`; för
+`category-color-<färgnyckel>` genom (KG6)). Byggaren redovisar `grep -c` per namn
+i båda filerna, och ett namn med `0` i någon av dem stoppar paketet.
+
+Klasser som paket 6 sätter i gränssnittet men som **inte** har någon regel i
+`style.css`: `category-unknown`, `chart-icon`, `notice-text`, `overlap-different`
+och `overlap-remove`. De har ingen selektor att skydda. Varje namn ska ändå
+förekomma i en assertion i `tests/app.test.js`, eftersom (KG6), (KG7) och (KG9)
+kräver de öppnande taggarna, och byggaren redovisar `grep -c` per namn i
+`tests/app.test.js`. Ett namn med `0` stoppar paketet.
 
 ##### Paket 7 (`tests/category-api.test.js`, paket 7-delen)
 
@@ -25146,11 +25652,19 @@ för paket 8).
 
 #### Meningar i tidigare delar som delsteg 1 gör osanna
 
-Meningarna nedan beskriver koden korrekt fram till det paket som står i kolumnen.
+Meningarna nedan beskrev koden korrekt fram till det paket som står i kolumnen.
 De skrivs om när det paketet har godkänts av granskaren, med en hänvisning hit på
 samma rad (lärdomen 2026-11-23 om upphävda meningar). Sökningen
 `grep -n "CATEGORIES\|CATEGORY_LABELS" ARKITEKTUR.md` kördes med Grep-verktyget
 2026-11-23 före den här ändringen.
+
+**Utfört 2026-11-26** (lärdomen 2026-11-26 om meningarna som gäller till och med
+paket 5): varje rad nedan, för paket 5 och för paket 6, har skrivits om i dåtid
+eller fått en parentes med "till och med del 13 paket N" och en hänvisning hit,
+på samma rad som ankaret. Raderna för paket 6 skrevs om innan paket 6 godkändes,
+på koordinatorns uppdrag, eftersom koden i arbetsträdet redan följer delsteg 1.
+Kontrollen efter ändringen: varje ankare i kolumnen nedan gav med Grep en träff
+utanför tabellen, och varje sådan rad innehåller nu orden `del 13`.
 
 | Ankare i `ARKITEKTUR.md` | Gäller till och med | Åtgärd |
 |--------------------------|---------------------|--------|
@@ -25178,8 +25692,10 @@ Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
 - Färgen sitter bara på ikonen och stapeln, aldrig på texten, och kravet är 3:1.
   Skäl: en färg som bär text kräver 4,5:1 och smalnar av paletten; namnet bär
   informationen. (ja, 2026-10-14 kontrast i båda lägena)
-- Kontrasttalen skrivs in efter en körning i paket 6, inte i den här specen.
-  Skäl: ett tal får bara skrivas efter en körning. (ja, 2026-08-23 och 2026-10-14)
+- Kontrasttalen skrevs inte in 2026-11-23, utan efter en körning i början av
+  paket 6; de står sedan 2026-11-25 under "Kontrastraderna" (se posten
+  "Inskrivet 2026-11-25 före paket 6:s `CONTRAST_ROWS`" nedan). Skäl: ett tal får
+  bara skrivas efter en körning. (ja, 2026-08-23 och 2026-10-14)
 - Del 9:s grön-regel upphävs, (FA6) tas bort, (FA4):s namnlista ersätts av ett
   krav på egna egenskaper, och hänvisningar läggs in under tre rubriker i del 9 i
   samma ändring som det här avsnittet. Skäl: grundspecens "Grönt igen" kräver
@@ -25305,6 +25821,143 @@ Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
   saknar `goal_counting_start`; varje inloggning hämtar listan på nytt före
   månaden. (ja, 2026-09-04 en gren som ingen indata når, och 2026-11-19
   byggarens avgöranden lämnas till arkitekten)
+- **Inskrivet 2026-11-25 före paket 6:s `CONTRAST_ROWS`.** Kontrasttalen för
+  FK84–FK133 står under "Kontrastraderna" med kommandoraden och hela utdatan,
+  oavrundade och med `toFixed(2)`; alla 50 klarade `3`, lägst FK117 med
+  `3.95229817`. Skäl: ett tal får bara skrivas efter en körning, och med sitt
+  kommando. (ja, 2026-08-23, 2026-10-14 och 2026-09-14 tal utan kommando)
+- **Avgjort 2026-11-26 efter byggarens redovisning av paket 6.** Godtas och
+  inskrivet under "Preciseringar efter byggarens avgöranden i paket 6" och i
+  kravlistan för paket 6: diagrammets ikongrupp, x `6` och `5px`; okänd kategori
+  utan ikon och med blå stapel; tom förhandsvisning vid tom lista;
+  `dismissSavingOverlap` i `goals.js` med `kind = 'saving'` för både mall och
+  rad; bara månaden hämtas om efter `Det är olika pengar`; `void loadNotices()`;
+  `notisanrop`, `celltext`, (91), (92) och `overlaps: []`; testfilernas platser;
+  `--[a-zA-Z0-9_-]+` i (FA4). På frågorna: (a) ja, de ändrade testerna står nu
+  under "Befintliga tester som ändras i paket 6"; (b) nej, spärren skärps inte,
+  men ett testfall visar att ett `Date` passerar; (c) ja, värdena står under
+  "Det testerna inte kan pröva [paket 6]", och selektorernas namn ska finnas i
+  testerna. Skäl: specen var tvetydig om slaget för en mall, och varje avgörande
+  byggaren fattar ska stå här innan granskaren kör. (ja, 2026-11-19 byggarens
+  avgöranden, 2026-09-02 en svagare eller andra kopia av ett begrepp, 2026-09-22
+  klassnamn som kontrakt mellan `style.css` och testerna, 2026-10-14 en spärr som
+  bara känner igen sin egen stavning)
+- **Avgjort 2026-11-26 efter byggarens fråga om (KG7)** (lyssnaren och dess
+  assertion ströks samma dag efter granskningen; se posten "Avgjort 2026-11-26
+  efter granskningen av paket 6" nedan). Utfallet på filnivå
+  godtogs inte. D-app-notis-catch och D-app-notis-array ska fällas av en kryssrad
+  för ett (KG7)-testfall, genom konstruktionen under "Ohanterade avvisningar i
+  (KG7)": `samlaOhanteradeAvvisningar(t)` och `ettMakrovarv()` i
+  `tests/helpers/dom.js`. Tabellraden för `tests/helpers/dom.js` under "Ingen
+  server, inga timers och ingen klocka" tillåter nu namnet `setImmediate` en gång,
+  och (KG7):s mutationskolumn fick D-app-notis-catch, D-app-notis-array, `catch`
+  runt `/visad` och borttagningen av lyssnaren. Att ändra `app.js` så att kastet blir synligt i vyn
+  förkastades, eftersom specen säger att ett fel inte ska visa någon text. Att
+  fånga allt med `.catch` på anropet förkastades också: då kan ingen indata skilja
+  de två spärrarna åt, och ett programmeringsfel i `loadNotices` skulle tigas
+  ihjäl. Skäl: en kryssrad för hela filen pekar inte ut vilken punkt som föll, och
+  en ny testkonstruktion ska stå i specen innan den byggs. (ja, 2026-09-04
+  namnet på det fallerande testet, 2026-09-07 en ny tidsberoende konstruktion
+  kräver sin rad, 2026-09-22 kontrollen för ingen klocka och `t.after` vid två
+  anrop, 2026-10-11 en återställning som inget test prövar)
+- **Avgjort 2026-11-26 efter granskningen av paket 6.** (1) I "Ohanterade
+  avvisningar i (KG7)" ströks lyssnaren `samlaOhanteradeAvvisningar`, dess
+  assertion och kontrollen av `process.listenerCount`. `await ettMakrovarv();`
+  står kvar som sista sats i varje (KG7)-test som startar appen, och en
+  kontrollkörning visar att den bär. "Vad som räknas" kräver nu att raden efter
+  kryssraden är mutationens felmeddelande, och (KG7):s mutationskolumn anger
+  båda raderna. Att i stället bygga ett fall där lyssnarens assertion ensam fäller
+  förkastades: `node:test` lägger själv avvisningen på det deltest som kör, så en
+  egen lyssnare tillför ingenting som en mutation kan visa. (2) (KG7) fick
+  testfallet "Kontobytet i (KG7)" och deltesten `403 med notiser i kroppen` och
+  `201 med notiser i kroppen`, med mutationerna D-app-notis-stäng, D-app-notis-5xx
+  och D-app-notis-3xx. (3) (KG4) fick del (b), "Kaskadspärren för kategorifärgen
+  (KG4)(b)", med kraven K1–K6, mutationerna B1–B18 och gränsen U1–U2 under "Det
+  spärren inte fångar [paket 6, kaskaden]", som lades fram för användaren (se
+  posten om användarens beslut nedan). (4) De
+  två meningarna om att kontrasttalen inte står i specen är omskrivna i dåtid, och
+  likaså beslutsloggens punkt om dem. (5) Raderna i "Meningar i tidigare delar som
+  delsteg 1 gör osanna" för paket 5 och 6 har fått sin hänvisning på samma rad.
+  (6) "Det testerna inte kan pröva [paket 6]" räknar nu bara upp selektorer som
+  `style.css` har, med den fil som sätter klassen, och klasserna utan regel står
+  för sig. Skäl: lärdomarna 2026-11-26 om (KG7), `loadNotices`, färgklasserna,
+  kontrasttalen, meningarna till och med paket 5 och selektorerna. (ja, 2026-11-26
+  (KG7):s lyssnare, `loadNotices`, färgklasserna efter `.chart-bar`, kontrasttalen,
+  meningarna till och med paket 5, och selektorerna som `style.css` inte har;
+  2026-10-13 och 2026-10-14 kaskadspärrar; 2026-11-19 gränsen för en textspärr)
+- **Användarens beslut 2026-11-26: kaskadspärrens gräns.** På frågan om gränsen
+  U1–U2 (`#month-view * { fill: … }` och `[viewBox] { color: … }`) svarade
+  användaren "Godta gränsen". Byggaren körde U1 och U2, och båda gav `EXIT=0` och
+  `fail 0`. Spärren (KG4)(b) skärps inte, och beslutet står under "Det spärren
+  inte fångar [paket 6, kaskaden]". (ja, 2026-11-19 att användaren godtar
+  gränsen eller att spärren skärps)
+- **Rättat 2026-11-26 efter byggarens kontrollkörning av `ettMakrovarv()`.**
+  Punkten "Mutationen som visar att `ettMakrovarv()` bär" sade att "ett annat test
+  eller filen kan då falla". Körningen utan `ettMakrovarv()` i det första
+  (KG7)-testets deltest gav en enda kryssrad, i kontobytestestet (4311:13), och
+  inget test och inte filen föll för det första testets avvisning. Punkten är
+  omskriven efter körningen. Kravet står kvar: det första testet (4245:13) har
+  kryssraden med `ettMakrovarv()` och saknar den utan, och det är den skillnaden
+  som visar att `ettMakrovarv()` bär. Skäl: ett förväntat utfall som skrevs ur
+  resonemang ska rättas efter körningen. (ja, 2026-08-18 ett påstående som skrevs
+  ned utan att köras, och 2026-11-26 felmeddelandet under kryssraden)
+- **Avgjort 2026-11-29 efter omgranskningen av paket 6.** (KG4)(b) delar inte
+  längre upp `style.css` med `([^{}]+)\{([^{}]*)\}` utan med den nya exporten
+  `readCssRules` i `tests/helpers/tema.js`, som ger varje regel dess omslutande
+  block och markerar kapsling. Nya krav: K7 (exakt de tre `@media`-blocken,
+  ordagrant och skiftlägeskänsligt, ingen kapslad regel, inget `&`) och K8 (ingen
+  regel som K2, K4 eller K5 väljer står i ett at-block). K4 och K5 fick flaggan
+  `i`, och K6 tar bort namnrymdsprefix innan mönstret prövas. Granskarens sex
+  stavningar är B19–B24, och B25–B32 prövar versaler, ett tillåtet villkor,
+  kapsling med och utan `&`, `&` på översta nivån, `*|svg` och `@container`. Att
+  tillåta bindande regler i ett at-block med villkoret ordagrant förkastades,
+  eftersom ingen sådan regel fanns 2026-11-29. Gränsen U3 (en regel av U1:s slag i ett
+  tillåtet `@media`-block) lades fram för användaren, se posten om användarens
+  beslut nedan. Skäl: uppdelningen är en del
+  av spärren och ska ha egna mutationer. (ja, 2026-11-29 at-block i kaskadspärren,
+  2026-10-14 kommentarborttagningen före spärren, 2026-11-19 gränsen för en
+  textspärr)
+- **Användarens beslut 2026-11-29: gränsen U3.** På frågan om U3,
+  `@media (min-width: 52rem) { #month-view * { fill: var(--ikon-bla); } }`,
+  svarade användaren "Godta, samma gräns". En regel av samma slag som U1 och U2
+  inuti ett av de tillåtna `@media`-blocken räknas som samma godtagna lucka, och
+  K8 skärps inte. Beslutet står under "Det spärren inte fångar [paket 6,
+  kaskaden]". (ja, 2026-11-19 att användaren godtar gränsen eller att spärren
+  skärps)
+- **Rättat 2026-11-29 efter byggarens körning av B1–B32.** B26 sade att ett nytt
+  block `@media (min-width: 52rem)` sist i filen fälls av K8. Körningen gav i
+  stället K7(a), eftersom blocket blir en fjärde at-regel. B26 är omskriven till
+  att flytta de tio färgklasserna in i det befintliga 52rem-blocket, och den
+  formen gav `EXIT=1` med `.category-color-blue står i ett at-block: @media
+  (min-width: 52rem)`. Den tidigare formen står kvar som B33, som fälls av K7(a).
+  U3 lästes på samma sätt, som en regel i det befintliga blocket, och gav
+  `EXIT=0` och `fail 0`. Skäl: ett förväntat utfall som skrevs ur resonemang
+  rättas efter körningen, och varje krav ska ha en mutation där bara det kravet
+  fäller. (ja, 2026-08-18 ett påstående som skrevs ned utan att köras, och
+  2026-11-26 felmeddelandet under kryssraden)
+- **Avgjort 2026-11-29 efter den tredje granskningen av paket 6.** Meningen att
+  en klammer i en sträng "ger ett fel i spärren, aldrig en lucka" var fel, och
+  den är struken. `readCssRules` hoppar nu över strängar och kastar för en sträng
+  som inte stängs, med ett eget testfall och fyra mutationer. K1 har nu nio led,
+  och de nya förbjuder följande: en sträng som inte stängs, `{`, `}`, `;` och `@`
+  i en sträng, `<!--` och `-->`, `url()` utan citattecken, och en klammer eller ett
+  semikolon i en parentes eller en hakparentes. K7(a) läser varje `@`, och K7(d)
+  förbjuder en regel utan selektor. Granskarens mutation är B34, och B35–B45 täcker
+  resten av fallen i tabellen "där tolkaren och `readCssRules` kan läsa samma text
+  olika". Båda skydden för strängar byggs, som koordinatorn bad om: (i) gör att
+  hjälpen läser som tolkaren, och (ii) gör att filen inte behöver förlita sig på
+  (i). Ingen ny gräns uppstod. Skäl: varje steg som gör om texten före en spärr är
+  en del av spärren, och ett påstående om att ett fall "aldrig" är en lucka får
+  bara skrivas efter en körning med ett indata som balanserar. (ja, 2026-11-29
+  klamrar i strängar, 2026-10-14 kommentarborttagningen före spärren, och
+  2026-08-23 ett allmängiltigt påstående utan körning av gränsfallet)
+- **Bekräftat 2026-11-29 efter byggarens redovisning av strängrättelsen.**
+  Byggaren anropar `readCssRules` efter K1(7) och före K1(8), och den placeringen
+  står nu i specen. Ingen mutation behöver köras om. Att B15 också fälls av
+  (FA4), och B37 och B39 också av (KG4)(a), står på mutationernas rader. Skäl: ett
+  avgörande som byggaren fattar ska stå i specen innan granskaren kör. (ja,
+  2026-11-19 byggarens avgöranden lämnas till arkitekten, och 2026-11-26
+  felmeddelandet under kryssraden)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

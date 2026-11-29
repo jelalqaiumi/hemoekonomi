@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 import {
   attributeMap,
   contrast,
-  hueSaturation,
-  isGreen,
   parseHex,
   readThemes,
+  readCssRules,
   resolveToken,
   stripCssComments
 } from './helpers/tema.js';
 import { APP_PAGE, readPublicPages } from './helpers/sidor.js';
+import { CATEGORY_COLORS } from '../src/core/category.js';
 
 const TEMA_PATH = fileURLToPath(new URL('../src/web/tema.css', import.meta.url));
 const WEB_DIR = fileURLToPath(new URL('../src/web/', import.meta.url));
@@ -115,7 +115,58 @@ const CONTRAST_ROWS = [
   ['FK80', 'mörkt', '--sidfot-knapp-text', '--sidfot-knapp-yta', 4.5, '13,51'],
   ['FK81', 'mörkt', '--sidfot-knapp-text', '--sidfot-knapp-yta-hover', 4.5, '9,98'],
   ['FK82', 'mörkt', '--sidfot-knapp-yta', '--sidfot-yta-topp', 3, '10,13'],
-  ['FK83', 'mörkt', '--sidfot-knapp-yta', '--sidfot-yta-botten', 3, '13,51']
+  ['FK83', 'mörkt', '--sidfot-knapp-yta', '--sidfot-yta-botten', 3, '13,51'],
+  // ARKITEKTUR.md del 13, spec delsteg 1, "Kontrastraderna": körningen 2026-11-25.
+  ['FK84', 'ljust', '--kategori-blue', '--yta', 3, '6,09'],
+  ['FK85', 'ljust', '--kategori-blue', '--yta-mjuk', 3, '5,38'],
+  ['FK86', 'mörkt', '--kategori-blue', '--yta', 3, '5,18'],
+  ['FK87', 'mörkt', '--kategori-blue', '--yta-upphojd', 3, '4,57'],
+  ['FK88', 'mörkt', '--kategori-blue', '--yta-mjuk', 3, '5,82'],
+  ['FK89', 'ljust', '--kategori-green', '--yta', 3, '5,13'],
+  ['FK90', 'ljust', '--kategori-green', '--yta-mjuk', 3, '4,53'],
+  ['FK91', 'mörkt', '--kategori-green', '--yta', 3, '5,32'],
+  ['FK92', 'mörkt', '--kategori-green', '--yta-upphojd', 3, '4,69'],
+  ['FK93', 'mörkt', '--kategori-green', '--yta-mjuk', 3, '5,98'],
+  ['FK94', 'ljust', '--kategori-teal', '--yta', 3, '5,32'],
+  ['FK95', 'ljust', '--kategori-teal', '--yta-mjuk', 3, '4,70'],
+  ['FK96', 'mörkt', '--kategori-teal', '--yta', 3, '5,66'],
+  ['FK97', 'mörkt', '--kategori-teal', '--yta-upphojd', 3, '4,99'],
+  ['FK98', 'mörkt', '--kategori-teal', '--yta-mjuk', 3, '6,36'],
+  ['FK99', 'ljust', '--kategori-amber', '--yta', 3, '5,01'],
+  ['FK100', 'ljust', '--kategori-amber', '--yta-mjuk', 3, '4,43'],
+  ['FK101', 'mörkt', '--kategori-amber', '--yta', 3, '6,81'],
+  ['FK102', 'mörkt', '--kategori-amber', '--yta-upphojd', 3, '6,01'],
+  ['FK103', 'mörkt', '--kategori-amber', '--yta-mjuk', 3, '7,66'],
+  ['FK104', 'ljust', '--kategori-orange', '--yta', 3, '5,18'],
+  ['FK105', 'ljust', '--kategori-orange', '--yta-mjuk', 3, '4,58'],
+  ['FK106', 'mörkt', '--kategori-orange', '--yta', 3, '5,28'],
+  ['FK107', 'mörkt', '--kategori-orange', '--yta-upphojd', 3, '4,66'],
+  ['FK108', 'mörkt', '--kategori-orange', '--yta-mjuk', 3, '5,94'],
+  ['FK109', 'ljust', '--kategori-raspberry', '--yta', 3, '6,97'],
+  ['FK110', 'ljust', '--kategori-raspberry', '--yta-mjuk', 3, '6,16'],
+  ['FK111', 'mörkt', '--kategori-raspberry', '--yta', 3, '4,80'],
+  ['FK112', 'mörkt', '--kategori-raspberry', '--yta-upphojd', 3, '4,23'],
+  ['FK113', 'mörkt', '--kategori-raspberry', '--yta-mjuk', 3, '5,40'],
+  ['FK114', 'ljust', '--kategori-purple', '--yta', 3, '9,39'],
+  ['FK115', 'ljust', '--kategori-purple', '--yta-mjuk', 3, '8,30'],
+  ['FK116', 'mörkt', '--kategori-purple', '--yta', 3, '4,48'],
+  ['FK117', 'mörkt', '--kategori-purple', '--yta-upphojd', 3, '3,95'],
+  ['FK118', 'mörkt', '--kategori-purple', '--yta-mjuk', 3, '5,04'],
+  ['FK119', 'ljust', '--kategori-indigo', '--yta', 3, '7,73'],
+  ['FK120', 'ljust', '--kategori-indigo', '--yta-mjuk', 3, '6,84'],
+  ['FK121', 'mörkt', '--kategori-indigo', '--yta', 3, '4,86'],
+  ['FK122', 'mörkt', '--kategori-indigo', '--yta-upphojd', 3, '4,28'],
+  ['FK123', 'mörkt', '--kategori-indigo', '--yta-mjuk', 3, '5,46'],
+  ['FK124', 'ljust', '--kategori-brown', '--yta', 3, '6,55'],
+  ['FK125', 'ljust', '--kategori-brown', '--yta-mjuk', 3, '5,79'],
+  ['FK126', 'mörkt', '--kategori-brown', '--yta', 3, '5,07'],
+  ['FK127', 'mörkt', '--kategori-brown', '--yta-upphojd', 3, '4,47'],
+  ['FK128', 'mörkt', '--kategori-brown', '--yta-mjuk', 3, '5,70'],
+  ['FK129', 'ljust', '--kategori-slate', '--yta', 3, '5,40'],
+  ['FK130', 'ljust', '--kategori-slate', '--yta-mjuk', 3, '4,77'],
+  ['FK131', 'mörkt', '--kategori-slate', '--yta', 3, '5,62'],
+  ['FK132', 'mörkt', '--kategori-slate', '--yta-upphojd', 3, '4,95'],
+  ['FK133', 'mörkt', '--kategori-slate', '--yta-mjuk', 3, '6,32']
 ];
 
 const CONTRAST_UNTESTED = ['2,22'];
@@ -147,19 +198,7 @@ const FONT_STACK =
   "'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const VALUE_WORD_PATTERN = /^(#[0-9a-f]{3}|#[0-9a-f]{4}|#[0-9a-f]{6}|#[0-9a-f]{8}|-?\d+(\.\d+)?(px|rem|em|%)?)$/i;
 
-const GREEN_CASES = [
-  ['#edf3ec', true],
-  ['#e3f0e0', true],
-  ['#9acd32', true],
-  ['#2E8B57', true],
-  ['#3a5', true],
-  ['#22aa5580', true],
-  ['#feed7e', false],
-  ['#808000', false],
-  ['#1aa3a3', false]
-];
-
-test('(FA2) ingen färg i tema.css är grön, i något av lägena, och varje värde har en tillåten form', async () => {
+test('(FA2) varje värde i tema.css har en tillåten form, i båda lägena', async () => {
   const text = stripCssComments(await fs.readFile(TEMA_PATH, 'utf8'));
 
   const theme = THEME_PATTERN.exec(text);
@@ -182,17 +221,8 @@ test('(FA2) ingen färg i tema.css är grön, i något av lägena, och varje vä
     }
   }
 
-  for (const [hex] of text.matchAll(HEX_PATTERN)) {
-    const { hue, s } = hueSaturation(hex);
-    assert.equal(isGreen(hex), false, `${hex} är grön: nyans ${hue}, mättnad ${s}`);
-  }
-
   const fn = COLOR_FUNCTION_PATTERN.exec(text);
   assert.equal(fn, null, `tema.css har färgfunktionen ${fn?.[0]}`);
-
-  for (const [hex, green] of GREEN_CASES) {
-    assert.equal(isGreen(hex), green, `isGreen(${hex}) ska vara ${green}`);
-  }
 });
 
 test('(FA3) varje var(--namn) i src/web är deklarerad i tema.css eller i samma fil', async () => {
@@ -214,8 +244,9 @@ test('(FA3) varje var(--namn) i src/web är deklarerad i tema.css eller i samma 
   }
 });
 
-const GREEN_NAME_PATTERN =
-  /\b[a-z-]*(green|lime|olive|teal|mint|honeydew|chartreuse|aquamarine|turquoise)[a-z-]*\b/i;
+// ARKITEKTUR.md del 13, "Färgregeln efter del 13": orden som en egen egenskap
+// utanför tema.css får ha, sedan varje var() tagits bort.
+const CUSTOM_PROPERTY_WORDS = ['max', 'min', 'clamp', 'calc', 'px', 'rem', 'em', 'vw', 'vh'];
 const COLOR_PROPERTY_PATTERN =
   /^(color|background|fill|stroke|border|border-(top|right|bottom|left)|outline|box-shadow|text-shadow|column-rule|text-decoration)$|-color$/;
 const MEASURE_PATTERN = /^-?\d+(\.\d+)?(px|rem|em|%)?$/;
@@ -243,15 +274,23 @@ test('(FA4) ingen stilmall i src/web utom tema.css har en egen färg', async () 
       assert.equal(hex, null, `${name} har hexkoden ${hex?.[0]} i en regel`);
       const fn = COLOR_FUNCTION_PATTERN.exec(body);
       assert.equal(fn, null, `${name} har färgfunktionen ${fn?.[0]} i en regel`);
-      const green = GREEN_NAME_PATTERN.exec(body);
-      assert.equal(green, null, `${name} har färgnamnet ${green?.[0]} i en regel`);
       for (const part of body.split(';')) {
-        const declaration = /^\s*([a-zA-Z-]+)\s*:\s*([\s\S]*)$/.exec(part);
+        const declaration = /^\s*([a-zA-Z0-9_-]+)\s*:\s*([\s\S]*)$/.exec(part);
         if (declaration === null) {
           continue;
         }
         const property = declaration[1].toLowerCase();
-        if (property.startsWith('--') || !COLOR_PROPERTY_PATTERN.test(property)) {
+        if (property.startsWith('--')) {
+          const rest = declaration[2].toLowerCase().replace(/var\(--[a-z0-9-]+\)/g, '');
+          for (const [word] of rest.matchAll(/[a-z]+/g)) {
+            assert.ok(
+              CUSTOM_PROPERTY_WORDS.includes(word),
+              `${name}: ${property} har ordet ${word}, som varken är en var(), ett mått eller en tillåten funktion`
+            );
+          }
+          continue;
+        }
+        if (!COLOR_PROPERTY_PATTERN.test(property)) {
           continue;
         }
         // ARKITEKTUR.md del 12, (FOT10): exakt en form av gradient, mellan två var(), godtas.
@@ -303,19 +342,6 @@ test('(FA5) varje sv-klass i landning.html har en egen regel med fill eller stro
   assert.deepEqual([...words].sort(), SV_CLASSES, 'landning.html använder inte exakt de väntade sv-klasserna');
 });
 
-const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
-
-test('(FA6) ingen fil i src nämner grönt', async () => {
-  const names = (await fs.readdir(SRC_DIR, { recursive: true })).filter((name) => /\.(html|css|js)$/.test(name));
-  assert.ok(names.some((name) => name.endsWith('.html')), 'ingen .html-fil lästes under src');
-  for (const name of names) {
-    const text = await fs.readFile(path.join(SRC_DIR, name), 'utf8');
-    text.split('\n').forEach((line, index) => {
-      assert.ok(!/gr[öo]n/i.test(line), `src/${name.split(path.sep).join('/')} rad ${index + 1}: ${line.trim()}`);
-    });
-  }
-});
-
 // ARKITEKTUR.md del 12, (FOT10): de publika sidorna väljs med readPublicPages,
 // som kräver att varje HTML-fil i src/web står i listan.
 async function pages() {
@@ -363,4 +389,184 @@ test('attributeMap: det första värdet vinner när ett attribut står två gån
     attributeMap('<link rel="stylesheet" REL="icon" href="/extra.css" />').get('rel'),
     'stylesheet'
   );
+});
+
+// ARKITEKTUR.md del 13, spec delsteg 1, "Färgerna (bindande)": färgnyckel,
+// ljust läge och mörkt läge, i tabellens ordning.
+const KATEGORIFARGER = [
+  ['blue', '#1f5fbf', '#7cb8ff'],
+  ['green', '#2e7d32', '#81c784'],
+  ['teal', '#00796b', '#4dd0c0'],
+  ['amber', '#a35f00', '#ffc46b'],
+  ['orange', '#c2410c', '#ff9e6b'],
+  ['raspberry', '#ad1457', '#f48fb1'],
+  ['purple', '#6a1b9a', '#ce93d8'],
+  ['indigo', '#3949ab', '#9fa8ff'],
+  ['brown', '#795548', '#d7a98c'],
+  ['slate', '#546e7a', '#b0bec5']
+];
+
+test('(KG1) tema.css har --kategori-<färgnyckel> i båda :root för varje färgnyckel och inga andra, med tabellens värden', async () => {
+  assert.deepEqual(KATEGORIFARGER.map(([key]) => key), [...CATEGORY_COLORS]);
+  const text = stripCssComments(await fs.readFile(TEMA_PATH, 'utf8'));
+  const theme = THEME_PATTERN.exec(text);
+  assert.ok(theme, 'tema.css består inte av exakt ett ljust och ett mörkt :root');
+  for (const [mode, body, column] of [['ljust läge', theme[1], 1], ['mörkt läge', theme[2], 2]]) {
+    const tokens = [...body.matchAll(DECLARATION_PATTERN)]
+      .filter(([, name]) => name.startsWith('--kategori-'))
+      .map(([, name, value]) => [name, value.trim()]);
+    assert.deepEqual(
+      tokens,
+      KATEGORIFARGER.map((row) => [`--kategori-${row[0]}`, row[column]]),
+      `${mode}: --kategori-tokenerna är inte tabellens`
+    );
+  }
+});
+
+const STYLE_PATH = path.join(WEB_DIR, 'style.css');
+
+test('(KG4) style.css har exakt en regel .category-color-<färgnyckel> per färgnyckel, och inga andra regler med category-color-', async () => {
+  const css = stripCssComments(await fs.readFile(STYLE_PATH, 'utf8'));
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map(([, selector, body]) => [selector.trim(), body.trim().replace(/\s+/g, ' ')])
+    .filter(([selector, body]) => selector.includes('category-color-') || body.includes('category-color-'));
+  assert.deepEqual(
+    rules,
+    CATEGORY_COLORS.map((key) => [`.category-color-${key}`, `--category-color: var(--kategori-${key});`])
+  );
+});
+
+// ARKITEKTUR.md del 13, spec delsteg 1, "Kaskadspärren för kategorifärgen (KG4)(b)".
+const KASKAD_SELEKTORER = [
+  '.chart svg',
+  '.chart text',
+  '.chart-label',
+  '.chart-amount',
+  '.chart-bar',
+  '.chart .category-icon',
+  '.category',
+  '.category-name',
+  '.category-icon',
+  '.category-icon *',
+  '.category-preview',
+  ...CATEGORY_COLORS.map((key) => `.category-color-${key}`)
+];
+
+const KASKAD_KROPPAR = [
+  ['.chart-bar', '--category-color: var(--ikon-bla); fill: var(--category-color);'],
+  ['.chart .category-icon', 'width: 5px; height: 5px;'],
+  ['.category-icon', 'width: 1.25rem; height: 1.25rem; color: var(--category-color);'],
+  ['.category-icon *', 'fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;']
+];
+
+const SVG_ELEMENT_SELECTOR = /(^|[\s>+~(,])(svg|g|rect|path|circle|line|polyline|polygon|use|text)(?![a-z0-9_-])/i;
+
+test('(KG4) kaskaden i style.css: .chart-bar står före färgklasserna, och --category-color läses av stapeln och ikonen', async () => {
+  const css = stripCssComments(await fs.readFile(STYLE_PATH, 'utf8'));
+
+  // K1, i specens ordning (1)–(9).
+  const STRANG = /"[^"\n]*"|'[^'\n]*'/g;
+  const strangfri = css.replace(STRANG, '""');
+  assert.equal(css.includes('\\'), false, 'style.css har ett omvänt snedstreck');
+  assert.equal(/["']/.test(strangfri.replace(/""/g, '')), false, 'style.css har en sträng som inte stängs');
+  assert.equal(
+    [...css.matchAll(STRANG)].some(([strang]) => /[{};@]/.test(strang)),
+    false,
+    'style.css har en sträng med {, }, ; eller @'
+  );
+  assert.equal(css.includes('<!--') || css.includes('-->'), false, 'style.css har <!-- eller -->');
+  assert.equal(/url\(\s*[^\s"')]/i.test(css), false, 'style.css har url() utan citattecken');
+  assert.equal(
+    /\([^)]*[{};]/.test(strangfri) || /\[[^\]]*[{};]/.test(strangfri),
+    false,
+    'style.css har en klammer eller ett semikolon inuti en parentes'
+  );
+  assert.equal(/@import\b/i.test(css), false, 'style.css har @import');
+  const rules = readCssRules(css);
+  const selectors = (predicate) => rules.filter(predicate).map(({ selector }) => selector);
+  assert.deepEqual(
+    [[...css.matchAll(/!\s*important/gi)].length, selectors(({ body }) => /!\s*important/i.test(body))],
+    [1, ['[hidden]']],
+    'style.css har !important utanför [hidden]'
+  );
+  assert.equal(/\[\s*class\b/i.test(css), false, 'style.css har en attributselektor på class');
+
+  // K7
+  assert.deepEqual(
+    [...css.matchAll(/@[^{};]*/g)].map((m) => m[0].trim().replace(/\s+/g, ' ')),
+    ['@media (min-width: 60rem)', '@media (min-width: 60rem)', '@media (min-width: 52rem)'],
+    'style.css har andra at-regler än de tre @media-blocken'
+  );
+  const kapslad = rules.find(({ nested }) => nested);
+  assert.equal(kapslad, undefined, `style.css har en kapslad regel i ${kapslad?.selector}`);
+  assert.equal(css.includes('&'), false, 'style.css har tecknet &');
+  assert.equal(rules.some(({ selector }) => selector === ''), false, 'style.css har en regel utan selektor');
+
+  // K8
+  const K2_FILTER = ({ selector }) => /\.(chart|category)/i.test(selector);
+  const K4_FILTER = ({ body }) => /--category-color\s*:/i.test(body);
+  const K5_FILTER = ({ body }) => /var\(\s*--category-color\s*[,)]/i.test(body);
+  const iBlock = rules.find((rule) => (K2_FILTER(rule) || K4_FILTER(rule) || K5_FILTER(rule)) && rule.context.length !== 0);
+  assert.equal(iBlock, undefined, `${iBlock?.selector} står i ett at-block: ${iBlock?.context.join(' / ')}`);
+
+  // K2
+  assert.deepEqual(selectors(K2_FILTER), KASKAD_SELEKTORER, 'reglerna för stapeln och märket är inte de bindande');
+
+  // K3
+  for (const [selektor, kropp] of KASKAD_KROPPAR) {
+    assert.deepEqual(
+      rules.filter(({ selector }) => selector === selektor).map(({ body }) => body),
+      [kropp],
+      `${selektor} har inte den bindande kroppen`
+    );
+  }
+
+  // K4
+  assert.deepEqual(
+    selectors(K4_FILTER),
+    ['.chart-bar', ...CATEGORY_COLORS.map((key) => `.category-color-${key}`)],
+    'reglerna som sätter --category-color är inte .chart-bar följd av färgklasserna'
+  );
+
+  // K5
+  assert.deepEqual(
+    selectors(K5_FILTER),
+    ['.chart-bar', '.category-icon'],
+    'reglerna som läser var(--category-color) är inte stapeln och ikonen'
+  );
+
+  // K6
+  assert.deepEqual(
+    selectors(({ selector }) => SVG_ELEMENT_SELECTOR.test(selector.replace(/[a-z*]*\|/gi, ''))),
+    ['.chart svg', '.chart text'],
+    'style.css har en regel för ett svg-element utöver .chart svg och .chart text'
+  );
+});
+
+test('(KG4) readCssRules hoppar över strängar och kastar för en sträng som inte stängs', () => {
+  // ARKITEKTUR.md del 13, spec delsteg 1, "Kaskadspärren för kategorifärgen (KG4)(b)", "Strängar".
+  assert.deepEqual(readCssRules('@media x { .a { content: "}"; } .b { c: d; } }'), [
+    { selector: '.a', body: 'content: "}";', context: ['@media x'], nested: false },
+    { selector: '.b', body: 'c: d;', context: ['@media x'], nested: false }
+  ]);
+  assert.deepEqual(readCssRules("@media x { .a { content: '}'; } .b { c: d; } }"), [
+    { selector: '.a', body: "content: '}';", context: ['@media x'], nested: false },
+    { selector: '.b', body: 'c: d;', context: ['@media x'], nested: false }
+  ]);
+  assert.deepEqual(readCssRules('.a { content: "{;@"; } .b { c: d; }'), [
+    { selector: '.a', body: 'content: "{;@";', context: [], nested: false },
+    { selector: '.b', body: 'c: d;', context: [], nested: false }
+  ]);
+  assert.deepEqual(
+    readCssRules('.a { content: "x\\"}"; } .b { c: d; }').map(({ selector }) => selector),
+    ['.a', '.b']
+  );
+  assert.throws(() => readCssRules('.a { content: "x\n"; }'), {
+    name: 'Error',
+    message: 'style.css har en sträng som inte stängs före radslut'
+  });
+  assert.throws(() => readCssRules('.a { content: "x'), {
+    name: 'Error',
+    message: 'style.css har en sträng som inte stängs före radslut'
+  });
 });

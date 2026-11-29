@@ -12,7 +12,17 @@ import { GOAL_STATUSES } from '../src/core/goal.js';
 import { ITEM_KIND_LABELS } from '../src/core/item.js';
 import { reportFileName } from '../src/core/report-csv.js';
 import { OVERVIEW_MAX_MONTHS, OVERVIEW_MIN_MONTHS } from '../src/server/months.js';
-import { KATEGORIER_200, createDom, createFetch, flush, idsFranIndexHtml, loadApp } from './helpers/dom.js';
+import { ICON_DRAWINGS } from '../src/web/ikoner.js';
+import {
+  KATEGORIER_200,
+  createDom,
+  createFetch,
+  ettMakrovarv,
+  flush,
+  idsFranIndexHtml,
+  loadApp,
+  oppningstagg
+} from './helpers/dom.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
@@ -84,7 +94,7 @@ function manadssvar(items, totals = NOLLOR, budgets = []) {
   return { status: 200, json: { items, totals, budgets } };
 }
 
-async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier } = {}) {
+async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier, notiser } = {}) {
   const dom = createDom();
   const forstaSvaretMasteKomma = (anropet, index) => {
     const svar = plan(anropet, index);
@@ -93,9 +103,16 @@ async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier 
     }
     return svar;
   };
-  const { fetch, anrop, kategorianrop } = createFetch(forstaSvaretMasteKomma, kategorier === undefined ? {} : { kategorier });
+  const valfria = {};
+  if (kategorier !== undefined) {
+    valfria.kategorier = kategorier;
+  }
+  if (notiser !== undefined) {
+    valfria.notiser = notiser;
+  }
+  const { fetch, anrop, kategorianrop, notisanrop } = createFetch(forstaSvaretMasteKomma, valfria);
   const { bytDag } = await loadApp(t, { document: dom.document, fetch, idag, createObjectURL });
-  return { dom, anrop, kategorianrop, bytDag };
+  return { dom, anrop, kategorianrop, notisanrop, bytDag };
 }
 
 function planInloggad(
@@ -130,10 +147,16 @@ function ikoordning(svar) {
   return () => svar[Math.min(nasta++, svar.length - 1)];
 }
 
+// Elementets text som i en webbläsare: ett element med barn har barnens text
+// (del 13, paket 6: kategorins cell innehåller märket, inte en text).
+function texten(element) {
+  return element.children.length === 0 ? element.textContent : element.children.map(texten).join('');
+}
+
 function celltext(rad, className) {
   const cell = rad.children.find((barn) => barn.className === className);
   assert.notEqual(cell, undefined, `raden saknar cellen ${className}`);
-  return cell.textContent;
+  return texten(cell);
 }
 
 function knapp(rad, className) {
@@ -3199,7 +3222,7 @@ test('(91) rapportens diagram ritas med renderChart: bara utgifter, totalOre, in
     planInloggad(() => manadssvar([]), () => null, () => RAKNINGAR_TOM, () => SPARMAL_TOM, () => rapportsvar(LANG_RAPPORT))
   );
   const svg = rapportsvgen(dom);
-  const staplar = svg.children.filter((barn) => barn.tagName === 'rect' && barn.getAttribute('class') === 'chart-bar');
+  const staplar = svg.children.filter((barn) => barn.tagName === 'rect' && barn.getAttribute('class').split(' ')[0] === 'chart-bar');
   assert.equal(staplar.length, 2);
   assert.equal(staplar[0].getAttribute('width'), '100');
   assert.equal(staplar[1].getAttribute('width'), String(Math.round((450000 * 100) / 3600000)));
@@ -3802,7 +3825,7 @@ test('(KA8) en insättning visas med Insättning på sparmålet och utan knappar
   const sparpost = post('66666666-6666-4666-8666-666666666666', 'saving', 'Buffert', 50000, 'buffer');
   const { dom } = await starta(t, planInloggad(() => manadssvar([sparpost, insattning])));
   const [buffert, resa] = dom.rader('saving-list');
-  assert.deepEqual(resa.children.map((barn) => [barn.tagName, barn.className, barn.textContent]), [
+  assert.deepEqual(resa.children.map((barn) => [barn.tagName, barn.className, texten(barn)]), [
     ['span', 'item-name', 'Resa'],
     ['span', 'item-category', 'Sparmål'],
     ['span', 'item-amount', formatSek(133000)],
@@ -3910,4 +3933,581 @@ test('(KA8) en post i en synlig kategori som ändras får inte sin kategori två
   knapp(dom.rader('income-list')[0], 'edit').utlos('click');
   assert.equal(select.value, 'salary');
   assert.deepEqual(alternativ(select).map(([, key]) => key), synligaNycklar(KATEGORIER, 'income'));
+});
+
+// ---------------------------------------------------------------------------
+// Del 13, paket 6: märket, notiskortet och varningen om samma pengar
+// (ARKITEKTUR.md del 13, spec delsteg 1, "Gränssnittet, paket 6", (KG6), (KG7)
+// och (KG9)).
+
+const IKONTAGG = '<svg class="category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">';
+
+// Två kategorier med olika ikon, färg och namn, och en omdöpt standardkategori,
+// så att varje fält i märket skiljer sig mellan dem (lärdomen 2026-09-16).
+const OMDOPT_BOENDE = Object.freeze({ key: 'housing', hidden: false, name: 'Hyresrätt', icon: null, color: null });
+const MARKESKATEGORIER = resolveCategories([OMDOPT_BOENDE], [EGEN_GYM]);
+const MARKEN = Object.freeze({
+  housing: { klass: 'category category-color-blue', ikon: 'house', namn: 'Hyresrätt', farg: 'blue' },
+  'egen-gym': { klass: 'category category-color-teal', ikon: 'ticket', namn: 'Gym', farg: 'teal' },
+  transport: { klass: 'category category-color-orange', ikon: 'car', namn: 'Bil/Transport', farg: 'orange' }
+});
+
+function markeskategorier() {
+  return { status: 200, json: { categories: MARKESKATEGORIER } };
+}
+
+function kravMarke(marke, key, etikett) {
+  if (!Object.hasOwn(MARKEN, key)) {
+    assert.equal(oppningstagg(marke), '<span class="category category-unknown">', etikett);
+    assert.deepEqual(marke.children.map((barn) => [oppningstagg(barn), barn.textContent]), [
+      ['<span class="category-name">', 'Okänd kategori']
+    ], etikett);
+    return;
+  }
+  const facit = MARKEN[key];
+  assert.equal(oppningstagg(marke), `<span class="${facit.klass}">`, etikett);
+  assert.equal(marke.children.length, 2, etikett);
+  const [ikon, namn] = marke.children;
+  kravIkon(ikon, facit.ikon, etikett);
+  assert.equal(oppningstagg(namn), '<span class="category-name">', etikett);
+  assert.equal(namn.textContent, facit.namn, etikett);
+}
+
+function kravIkon(ikon, nyckel, etikett) {
+  assert.equal(oppningstagg(ikon), IKONTAGG, etikett);
+  assert.deepEqual(
+    ikon.children.map((barn) => [barn.tagName, Object.fromEntries(barn.attributes)]),
+    ICON_DRAWINGS[nyckel].map(([namn, attribut]) => [
+      namn,
+      Object.fromEntries(Object.entries(attribut).map(([a, v]) => [a, String(v)]))
+    ]),
+    `${etikett}: ikonen är inte ${nyckel}`
+  );
+}
+
+function markeIcell(rad, className, key, etikett) {
+  const cell = rad.children.find((barn) => barn.className === className);
+  assert.notEqual(cell, undefined, `${etikett}: raden saknar cellen ${className}`);
+  assert.equal(cell.children.length, 1, `${etikett}: cellen ${className} har inte exakt ett märke`);
+  kravMarke(cell.children[0], key, `${etikett} ${className}`);
+}
+
+function kravDiagram(svg, nycklar, etikett) {
+  const radAv = nycklar.map((key) => {
+    const facit = MARKEN[key];
+    return facit === undefined ? null : facit;
+  });
+  const grupper = elementen(svg, 'g');
+  assert.deepEqual(
+    grupper.map((grupp) => oppningstagg(grupp)),
+    radAv
+      .map((facit, index) => (facit === null ? null : `<g class="chart-icon category-color-${facit.farg}" transform="translate(0 ${index * 14})">`))
+      .filter((tagg) => tagg !== null),
+    `${etikett}: ikonernas grupper`
+  );
+  const medIkon = radAv.filter((facit) => facit !== null);
+  grupper.forEach((grupp, index) => {
+    assert.equal(grupp.children.length, 1, etikett);
+    kravIkon(grupp.children[0], medIkon[index].ikon, `${etikett} grupp ${index}`);
+  });
+  assert.deepEqual(
+    elementen(svg, 'rect').map((stapel) => stapel.getAttribute('class')),
+    radAv.map((facit) => (facit === null ? 'chart-bar' : `chart-bar category-color-${facit.farg}`)),
+    `${etikett}: staplarnas klasser`
+  );
+  assert.deepEqual(
+    medKlass(svg, 'chart-label').map((text) => [text.getAttribute('x'), text.textContent]),
+    radAv.map((facit) => ['6', facit === null ? 'Okänd kategori' : facit.namn]),
+    `${etikett}: etiketterna`
+  );
+}
+
+test('(KG6) märket i posternas rad, budgetraden och diagrammet, med två olika månader', async (t) => {
+  const forsta = {
+    items: [
+      post('a1111111-1111-4111-8111-111111111111', 'expense', 'Hyra', 1200000, 'housing'),
+      post('a2222222-2222-4222-8222-222222222222', 'expense', 'Gymkort', 50000, 'egen-gym'),
+      post('a3333333-3333-4333-8333-333333333333', 'expense', 'Något', 30000, 'finns-inte')
+    ],
+    totals: NOLLOR,
+    budgets: [
+      { category: 'housing', amountOre: 1300000, spentOre: 1200000, leftOre: 100000 },
+      { category: 'egen-gym', amountOre: 60000, spentOre: 50000, leftOre: 10000 }
+    ]
+  };
+  const andra = {
+    items: [
+      post('b1111111-1111-4111-8111-111111111111', 'expense', 'Bensin', 90000, 'transport'),
+      post('b2222222-2222-4222-8222-222222222222', 'expense', 'Gymkort', 50000, 'egen-gym')
+    ],
+    totals: NOLLOR,
+    budgets: [{ category: 'transport', amountOre: 100000, spentOre: 90000, leftOre: 10000 }]
+  };
+  const { dom } = await starta(
+    t,
+    planInloggad((url) => ({ status: 200, json: url === MANADSVAG ? forsta : andra })),
+    FRYST_IDAG,
+    { kategorier: markeskategorier }
+  );
+
+  const kontroll = (svar, etikett) => {
+    const rader = dom.rader('expense-list');
+    assert.equal(rader.length, svar.items.length, etikett);
+    svar.items.forEach((item, index) => {
+      markeIcell(rader[index], 'item-category', item.category, `${etikett} post ${index}`);
+    });
+    const tak = budgetrader(dom);
+    assert.equal(tak.length, svar.budgets.length, etikett);
+    svar.budgets.forEach((line, index) => {
+      markeIcell(tak[index], 'budget-category', line.category, `${etikett} tak ${index}`);
+    });
+    const ordning = [...svar.items].sort((a, b) => b.amountOre - a.amountOre).map((item) => item.category);
+    kravDiagram(svgen(dom), ordning, `${etikett} diagrammet`);
+  };
+
+  kontroll(forsta, 'september');
+  assert.equal(dom.falt('month-next').utlos('click'), true);
+  await flush();
+  kontroll(andra, 'oktober');
+});
+
+test('(KG6) märket i rapportens rad och rapportens diagram, renderat två gånger med olika data', async (t) => {
+  const forsta = [
+    rapportrad('expense', 'housing', [1200000, 1200000, 1200000], [null, null, null], 0),
+    rapportrad('expense', 'egen-gym', [50000, 50000, 50000], [null, null, null], 0),
+    rapportrad('expense', 'finns-inte', [1000, 1000, 1000], [null, null, null], 0)
+  ];
+  const andra = [
+    rapportrad('expense', 'transport', [90000, 90000, 90000], [null, null, null], 0),
+    rapportrad('expense', 'housing', [10000, 10000, 10000], [null, null, null], 0)
+  ];
+  const { dom } = await starta(
+    t,
+    planInloggad(
+      () => manadssvar([]),
+      () => null,
+      () => RAKNINGAR_TOM,
+      () => SPARMAL_TOM,
+      (anropet) => rapportsvar(anropet.url.endsWith('/3') ? andra : forsta)
+    ),
+    FRYST_IDAG,
+    { kategorier: markeskategorier }
+  );
+
+  const kontroll = (rader, etikett) => {
+    const tabell = rapportrader(dom);
+    assert.equal(tabell.length, rader.length, etikett);
+    rader.forEach((rad, index) => {
+      markeIcell(tabell[index], 'report-category', rad.category, `${etikett} rad ${index}`);
+      assert.equal(tabell[index].children.find((barn) => barn.className === 'report-category').tagName, 'td', etikett);
+    });
+    kravDiagram(rapportsvgen(dom), rader.map((rad) => rad.category), `${etikett} diagrammet`);
+  };
+
+  kontroll(forsta, '12 månader');
+  assert.equal(dom.falt('report-period-3').utlos('click'), true);
+  await flush();
+  kontroll(andra, '3 månader');
+});
+
+test('(KG6) förhandsvisningen i formuläret visar märket för den valda kategorin och skrivs om vid varje change', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => manadssvar([])), FRYST_IDAG, { kategorier: markeskategorier });
+  const forhandsvisning = dom.falt('item-category-preview');
+  const select = dom.falt('item-category');
+
+  assert.equal(dom.falt('add-expense').utlos('click'), true);
+  assert.deepEqual(forhandsvisning.children, [], 'inget är valt i attrappens select');
+
+  for (const key of ['egen-gym', 'housing', 'finns-inte', 'transport']) {
+    select.value = key;
+    assert.equal(select.utlos('change'), true);
+    assert.equal(forhandsvisning.children.length, 1, key);
+    kravMarke(forhandsvisning.children[0], key, `förhandsvisningen ${key}`);
+  }
+
+  select.value = '';
+  select.utlos('change');
+  assert.deepEqual(forhandsvisning.children, [], 'ett tomt val tömmer förhandsvisningen');
+});
+
+test('(KG6) ett formulär för en befintlig post visar postens märke när det öppnas', async (t) => {
+  const gym = post('c1111111-1111-4111-8111-111111111111', 'expense', 'Gymkort', 50000, 'egen-gym');
+  const hyra = post('c2222222-2222-4222-8222-222222222222', 'expense', 'Hyra', 900000, 'housing');
+  const { dom } = await starta(t, planInloggad(() => manadssvar([hyra, gym])), FRYST_IDAG, { kategorier: markeskategorier });
+  const forhandsvisning = dom.falt('item-category-preview');
+  const [forsta, andra] = dom.rader('expense-list');
+
+  knapp(forsta, 'edit').utlos('click');
+  kravMarke(forhandsvisning.children[0], 'housing', 'Hyra öppnad');
+  knapp(andra, 'edit').utlos('click');
+  assert.equal(forhandsvisning.children.length, 1);
+  kravMarke(forhandsvisning.children[0], 'egen-gym', 'Gymkort öppnad');
+});
+
+test('(KG6) index.html har förhandsvisningen direkt efter #item-category', async () => {
+  const html = await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8');
+  assert.match(
+    html,
+    /<select id="item-category" name="category"><\/select>\s*<span class="category-preview" id="item-category-preview"><\/span>/
+  );
+});
+
+const OVRIGT_NOTIS = 'Övrigt har delats upp i Övrig fast kostnad och Övrigt. Ditt budgettak gäller nu Övrigt (rörliga utgifter).';
+const NOTIS_ANNAN = Object.freeze({ kind: 'bills_counted', text: 'En annan notis.' });
+
+function notissvar(notices) {
+  return { status: 200, json: { notices } };
+}
+
+function kravNotiskortDolt(dom, etikett) {
+  assert.equal(dom.falt('notice-card').hidden, true, etikett);
+  assert.deepEqual(dom.falt('notice-list').children, [], etikett);
+}
+
+test('(KG7) index.html har notiskortet ordagrant efter .month-picker', async () => {
+  const html = (await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  const kort = [
+    '<div class="card notice" id="notice-card" role="status" hidden>',
+    '            <ul class="notice-list" id="notice-list"></ul>',
+    '            <button type="button" class="secondary" id="notice-close">Stäng</button>',
+    '          </div>'
+  ].join('\n');
+  const valjare = html.indexOf('<div class="card month-picker">');
+  const kortet = html.indexOf(kort);
+  assert.notEqual(kortet, -1, 'notiskortet står inte ordagrant i index.html');
+  assert.equal(html.split(kort).length - 1, 1);
+  const slutPaValjaren = html.indexOf('</div>', valjare) + '</div>'.length;
+  assert.equal(html.slice(slutPaValjaren, kortet).trim(), '', 'notiskortet står inte direkt efter .month-picker');
+});
+
+test('(KG7) en notis visas med texten ordagrant, och /visad skickas en gång per notis i ordning', async (t) => {
+  const { dom, notisanrop, anrop } = await starta(t, planInloggad(() => manadssvar([])), FRYST_IDAG, {
+    notiser: (anropet) => (anropet.method === 'GET' ? notissvar([{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }, NOTIS_ANNAN]) : { status: 204 })
+  });
+  assert.equal(dom.falt('notice-card').hidden, false);
+  assert.deepEqual(dom.falt('notice-list').children.map((li) => [oppningstagg(li), li.textContent]), [
+    ['<li class="notice-text">', OVRIGT_NOTIS],
+    ['<li class="notice-text">', NOTIS_ANNAN.text]
+  ]);
+  assert.deepEqual(notisanrop.map((anropet) => [anropet.method, anropet.url]), [
+    ['GET', '/api/notiser'],
+    ['POST', '/api/notiser/other_budget_moved/visad'],
+    ['POST', '/api/notiser/bills_counted/visad']
+  ]);
+  assert.equal(anrop.some((anropet) => anropet.url.startsWith('/api/notiser')), false);
+  assert.equal(dom.falt('month-error').textContent, '');
+  await ettMakrovarv();
+});
+
+test('(KG7) notiserna hämtas efter månaden, och kortet är dolt och tomt medan hämtningen pågår', async (t) => {
+  let hangande = null;
+  const ordning = [];
+  const { dom, notisanrop } = await starta(
+    t,
+    (anropet, index) => {
+      ordning.push(anropet.url);
+      return planInloggad(() => manadssvar([]))(anropet, index);
+    },
+    FRYST_IDAG,
+    {
+      notiser: (anropet) => {
+        ordning.push(anropet.url);
+        if (anropet.method === 'GET') {
+          hangande = anropet;
+          return null;
+        }
+        return { status: 204 };
+      }
+    }
+  );
+  assert.ok(ordning.indexOf('/api/notiser') > ordning.indexOf(MANADSVAG), 'notiserna hämtas före månaden');
+  kravNotiskortDolt(dom, 'medan hämtningen pågår');
+  assert.equal(notisanrop.length, 1);
+  hangande.svara(notissvar([{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }]));
+  await flush();
+  assert.equal(dom.falt('notice-card').hidden, false);
+  assert.equal(notisanrop.length, 2);
+  await ettMakrovarv();
+});
+
+test('(KG7) ett konto utan notiser, ett fel och ett avvisat fetch ger inget kort, inga anrop och ingen feltext', async (t) => {
+  for (const [namn, svar] of [
+    ['inga notiser', notissvar([])],
+    ['500', { status: 500, json: { error: 'Uppgifterna kunde inte läsas.' } }],
+    // Bara statuskoden skiljer det här svaret från ett med notiser.
+    ['500 med notiser i kroppen', { status: 500, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }],
+    ['403 med notiser i kroppen', { status: 403, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }],
+    ['201 med notiser i kroppen', { status: 201, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }],
+    ['401', { status: 401, json: { error: 'Du är inte inloggad.' } }],
+    ['200 utan listan', { status: 200, json: {} }],
+    ['avvisat fetch', new TypeError('Failed to fetch')]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, notisanrop } = await starta(t2, planInloggad(() => manadssvar([])), FRYST_IDAG, { notiser: () => svar });
+      kravNotiskortDolt(dom, namn);
+      assert.deepEqual(notisanrop.map((anropet) => anropet.method), ['GET'], namn);
+      assert.equal(dom.falt('month-error').textContent, '', namn);
+      assert.equal(dom.falt('categories-error').textContent, '', namn);
+      assert.equal(dom.falt('month-view').hidden, false, namn);
+      await ettMakrovarv();
+    });
+  }
+  await ettMakrovarv();
+});
+
+test('(KG7) ett misslyckat /visad ändrar ingenting i vyn, och Stäng döljer kortet utan anrop', async (t) => {
+  for (const [namn, visad] of [['500', { status: 500, json: { error: 'fel' } }], ['avvisat fetch', new TypeError('Failed to fetch')]]) {
+    await t.test(namn, async (t2) => {
+      const { dom, notisanrop, anrop } = await starta(t2, planInloggad(() => manadssvar([])), FRYST_IDAG, {
+        notiser: (anropet) => (anropet.method === 'GET' ? notissvar([{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }, NOTIS_ANNAN]) : visad)
+      });
+      assert.equal(dom.falt('notice-card').hidden, false, namn);
+      assert.deepEqual(dom.falt('notice-list').children.map((li) => li.textContent), [OVRIGT_NOTIS, NOTIS_ANNAN.text], namn);
+      assert.equal(notisanrop.length, 3, `${namn}: båda notiserna markeras trots felet`);
+      assert.equal(dom.falt('month-error').textContent, '', namn);
+
+      const fore = [notisanrop.length, anrop.length];
+      assert.equal(dom.falt('notice-close').utlos('click'), true);
+      await flush();
+      kravNotiskortDolt(dom, `${namn}: efter Stäng`);
+      assert.deepEqual([notisanrop.length, anrop.length], fore, `${namn}: Stäng skickar inget anrop`);
+      await ettMakrovarv();
+    });
+  }
+  await ettMakrovarv();
+});
+
+test('(KG7) texten om Övrigt visas en gång och inte vid nästa start, när svaret då saknar notiser', async (t) => {
+  let visad = false;
+  const notiser = (anropet) => {
+    if (anropet.method === 'POST') {
+      visad = true;
+      return { status: 204 };
+    }
+    return notissvar(visad ? [] : [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }]);
+  };
+  await t.test('första starten', async (t2) => {
+    const { dom } = await starta(t2, planInloggad(() => manadssvar([])), FRYST_IDAG, { notiser });
+    assert.deepEqual(dom.falt('notice-list').children.map((li) => li.textContent), [OVRIGT_NOTIS]);
+    await ettMakrovarv();
+  });
+  await t.test('nästa start', async (t2) => {
+    const { dom, notisanrop } = await starta(t2, planInloggad(() => manadssvar([])), FRYST_IDAG, { notiser });
+    kravNotiskortDolt(dom, 'nästa start');
+    assert.equal(notisanrop.length, 1);
+    await ettMakrovarv();
+  });
+  await ettMakrovarv();
+});
+
+test('(KG7) efter ett kontobyte ser konto B aldrig konto A:s notis, varken medan svaret väntar eller efteråt', async (t) => {
+  // ARKITEKTUR.md del 13, spec delsteg 1, "Kontobytet i (KG7)".
+  for (const [namn, svaret, efter] of [
+    ['200 utan notiser', notissvar([]), [true, []]],
+    ['200 med en annan notis', notissvar([NOTIS_ANNAN]), [false, [NOTIS_ANNAN.text]]],
+    ['500', { status: 500, json: { error: 'Uppgifterna kunde inte läsas.' } }, [true, []]],
+    ['403 med notiser i kroppen', { status: 403, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }, [true, []]],
+    ['avvisat fetch', new TypeError('Failed to fetch'), [true, []]]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const plan = planInloggad(() => manadssvar([]), (anropet) => {
+        if (anropet.url === '/api/auth/logga-ut' || anropet.url === '/api/auth/logga-in') {
+          return { status: 204 };
+        }
+        return null;
+      });
+      let antalHamtningar = 0;
+      let kontoB = null;
+      const { dom } = await starta(t2, plan, FRYST_IDAG, {
+        notiser: (anropet) => {
+          if (anropet.method !== 'GET') {
+            return { status: 204 };
+          }
+          antalHamtningar += 1;
+          if (antalHamtningar === 1) {
+            return notissvar([{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }]);
+          }
+          kontoB = anropet;
+          return null;
+        }
+      });
+      const kortet = () => [dom.falt('notice-card').hidden, dom.falt('notice-list').children.map((li) => li.textContent)];
+      assert.deepEqual(kortet(), [false, [OVRIGT_NOTIS]], `${namn}: konto A ser sin notis`);
+
+      dom.falt('log-out').utlos('click');
+      await flush();
+      dom.falt('login-email').value = 'berit@example.se';
+      dom.falt('login-password').value = 'ett-langt-losenord';
+      dom.falt('login-form').utlos('submit', { preventDefault() {} });
+      await flush();
+
+      assert.deepEqual(kortet(), [true, []], `${namn}, medan svaret väntar: konto A:s notis syns`);
+      if (svaret instanceof Error) {
+        kontoB.kasta(svaret);
+      } else {
+        kontoB.svara(svaret);
+      }
+      await flush();
+      assert.deepEqual(kortet(), efter, `${namn}, efter svaret: fel läge på kortet`);
+      await ettMakrovarv();
+    });
+  }
+  await ettMakrovarv();
+});
+
+const SPARMALL_POST = post('d1111111-1111-4111-8111-111111111111', 'saving', 'Spara till resan', 50000, 'buffer', {
+  recurring: true,
+  seriesId: 's-resan',
+  interval: 'monthly'
+});
+const SPARRAD_POST = post('d2222222-2222-4222-8222-222222222222', 'saving', 'Extra', 30000, 'other_savings');
+const INSATTNING_POST = post('d-1', 'saving', 'Resa', 50000, 'goals', { goalId: 'g-resa', occurredOn: '2026-09-03' });
+
+function overlapsvar(overlaps, items = [SPARMALL_POST, SPARRAD_POST, INSATTNING_POST]) {
+  return { status: 200, json: { items, totals: NOLLOR, budgets: [], overlaps } };
+}
+
+const PAR_MALL = Object.freeze({ postKey: 'series:s-resan', itemId: SPARMALL_POST.id, goalId: 'g-resa', goalName: 'Resa' });
+const PAR_RAD = Object.freeze({ postKey: `item:${SPARRAD_POST.id}`, itemId: SPARRAD_POST.id, goalId: 'g-bil', goalName: 'Bil' });
+
+function varningen(rad) {
+  const sista = rad.children[rad.children.length - 1];
+  return sista.className === 'overlap' ? sista : null;
+}
+
+function kravVarning(rad, malnamn, etikett) {
+  const varning = varningen(rad);
+  assert.notEqual(varning, null, `${etikett}: raden har ingen varning som sista barn`);
+  assert.equal(oppningstagg(varning), '<div class="overlap" role="status">', etikett);
+  assert.deepEqual(varning.children.map((barn) => [oppningstagg(barn), barn.textContent]), [
+    ['<p class="overlap-text">', `Gäller det här samma pengar som insättningen på sparmålet ${malnamn}? Då räknas de två gånger.`],
+    ['<button type="button" class="secondary overlap-different">', 'Det är olika pengar'],
+    ['<button type="button" class="danger overlap-remove">', 'Ta bort sparposten']
+  ], etikett);
+  return varning;
+}
+
+test('(KG9) varningen visas vid sparpostens rad utan att någon knapp tryckts och utan något anrop', async (t) => {
+  const { dom, anrop } = await starta(t, planInloggad(() => overlapsvar([PAR_MALL, PAR_RAD])));
+  const [mall, rad, insattning] = dom.rader('saving-list');
+  kravVarning(mall, 'Resa', 'mallposten');
+  kravVarning(rad, 'Bil', 'engångsposten');
+  assert.equal(varningen(insattning), null, 'insättningen har ingen varning');
+  assert.equal(anrop.some((anropet) => anropet.method !== 'GET'), false, 'inget anrop utöver hämtningarna');
+  assert.equal(anrop.some((anropet) => anropet.url === '/api/sparvarning'), false);
+});
+
+test('(KG9) utan par i svaret har ingen rad en varning', async (t) => {
+  for (const [namn, json] of [
+    ['tom lista', overlapsvar([]).json],
+    ['fältet saknas', { items: [SPARMALL_POST, SPARRAD_POST], totals: NOLLOR, budgets: [] }]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planInloggad(() => ({ status: 200, json })));
+      for (const rad of dom.rader('saving-list')) {
+        assert.equal(varningen(rad), null, namn);
+      }
+    });
+  }
+});
+
+test('(KG9) Det är olika pengar skickar exakt ett anrop, spärras under det, tar inte bort något och hämtar om månaden', async (t) => {
+  let avfardat = false;
+  let hangande = null;
+  const { dom, anrop } = await starta(
+    t,
+    planInloggad(
+      () => overlapsvar(avfardat ? [PAR_RAD] : [PAR_MALL, PAR_RAD]),
+      (anropet) => {
+        hangande = anropet;
+        return null;
+      }
+    )
+  );
+  const knappen = knapp(varningen(dom.rader('saving-list')[0]), 'secondary overlap-different');
+  const antalFore = anrop.length;
+  assert.equal(knappen.utlos('click'), true);
+  assert.equal(knappen.disabled, true, 'knappen spärras under anropet');
+  assert.equal(knappen.utlos('click'), false, 'ett andra klick under anropet skickar inget');
+
+  const skickade = anrop.slice(antalFore);
+  assert.deepEqual(skickade.map((anropet) => [anropet.method, anropet.url, JSON.parse(anropet.body)]), [
+    ['POST', '/api/sparvarning', { postKey: 'series:s-resan', goalId: 'g-resa' }]
+  ]);
+
+  avfardat = true;
+  hangande.svara({ status: 204 });
+  await flush();
+  const efter = anrop.slice(antalFore);
+  assert.deepEqual(efter.map((anropet) => [anropet.method, anropet.url]), [
+    ['POST', '/api/sparvarning'],
+    ['GET', MANADSVAG]
+  ]);
+  assert.equal(efter.some((anropet) => anropet.method === 'DELETE' || anropet.method === 'PUT'), false);
+  const [mall, rad] = dom.rader('saving-list');
+  assert.equal(varningen(mall), null, 'det avfärdade paret visas inte efter omhämtningen');
+  kravVarning(rad, 'Bil', 'det andra paret står kvar');
+  assert.equal(knappen.disabled, false);
+});
+
+test('(KG9) ett annat svar än 204 på Det är olika pengar visar texten i #month-error och hämtar inte om', async (t) => {
+  for (const [namn, svar, text] of [
+    ['404', { status: 404, json: { error: 'Sparposten eller sparmålet finns inte.' } }, 'Sparposten eller sparmålet finns inte.'],
+    ['avvisat fetch', new TypeError('Failed to fetch'), GENERAL_ERROR]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planInloggad(() => overlapsvar([PAR_MALL]), () => svar));
+      const antalFore = anrop.length;
+      knapp(varningen(dom.rader('saving-list')[0]), 'secondary overlap-different').utlos('click');
+      await flush();
+      assert.equal(dom.falt('month-error').textContent, text, namn);
+      assert.deepEqual(anrop.slice(antalFore).map((anropet) => anropet.method), ['POST'], namn);
+    });
+  }
+});
+
+test('(KG9) Ta bort sparposten gör samma sak som radens Ta bort och rör aldrig insättningen', async (t) => {
+  await t.test('engångsposten', async (t2) => {
+    const sparat = [];
+    for (const knappnamn of ['remove', 'danger overlap-remove']) {
+      await t2.test(knappnamn, async (t3) => {
+        const { dom, anrop } = await starta(t3, planInloggad(() => overlapsvar([PAR_RAD]), () => ({ status: 204 })));
+        const rad = dom.rader('saving-list')[1];
+        const antalFore = anrop.length;
+        const element = knappnamn === 'remove' ? knapp(rad, 'remove') : knapp(varningen(rad), knappnamn);
+        element.utlos('click');
+        await flush();
+        const skickade = anrop.slice(antalFore).filter((anropet) => anropet.method !== 'GET');
+        sparat.push(skickade.map((anropet) => [anropet.method, anropet.url, anropet.body]));
+        assert.equal(anrop.some((anropet) => anropet.url.includes('insattning') || anropet.url.includes('d-1')), false);
+      });
+    }
+    assert.deepEqual(sparat[1], sparat[0]);
+    assert.deepEqual(sparat[0], [['DELETE', `/api/poster/${SPARRAD_POST.id}`, undefined]]);
+  });
+
+  await t.test('mallförekomsten', async (t2) => {
+    const sparat = [];
+    for (const knappnamn of ['remove', 'danger overlap-remove']) {
+      await t2.test(knappnamn, async (t3) => {
+        const { dom, anrop } = await starta(t3, planInloggad(() => overlapsvar([PAR_MALL]), () => ({ status: 200, json: overlapsvar([]).json })));
+        const rad = dom.rader('saving-list')[0];
+        const element = knappnamn === 'remove' ? knapp(rad, 'remove') : knapp(varningen(rad), knappnamn);
+        const antalFore = anrop.length;
+        element.utlos('click');
+        await flush();
+        assert.deepEqual(anrop.slice(antalFore), [], 'frågan ställs först, inget anrop');
+        const fragan = rad.children.find((barn) => barn.className === 'item-question');
+        assert.equal(fragan.hidden, false);
+        assert.equal(fragan.children[0].textContent, 'Vad ska tas bort?');
+        knapp(fragan, 'scope-month').utlos('click');
+        await flush();
+        const skickade = anrop.slice(antalFore).filter((anropet) => anropet.method !== 'GET');
+        sparat.push(skickade.map((anropet) => [anropet.method, anropet.url, anropet.body]));
+        assert.equal(anrop.some((anropet) => anropet.url.includes('insattning') || anropet.url.includes('d-1')), false);
+      });
+    }
+    assert.deepEqual(sparat[1], sparat[0]);
+    assert.deepEqual(sparat[0], [['PUT', `/api/poster/${SPARMALL_POST.id}/manad/${MANAD}`, JSON.stringify({ skipped: true })]]);
+  });
 });

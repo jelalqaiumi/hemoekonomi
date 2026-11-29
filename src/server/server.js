@@ -49,7 +49,8 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/landning.css': { file: 'landning.css', type: CSS_TYPE },
   '/tema.css': { file: 'tema.css', type: CSS_TYPE },
   '/style.css': { file: 'style.css', type: CSS_TYPE },
-  '/app.js': { file: 'app.js', type: JS_TYPE }
+  '/app.js': { file: 'app.js', type: JS_TYPE },
+  '/ikoner.js': { file: 'ikoner.js', type: JS_TYPE }
 }));
 
 const CORE_PREFIX = '/core/';

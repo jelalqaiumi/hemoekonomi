@@ -7,6 +7,8 @@ import { resolveCategories } from '../../src/core/category.js';
 import { setFrozenDay, snapshotFrozenDay } from './frozen-dates.js';
 
 const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url));
+const ICONS_SPECIFIER = "'/ikoner.js'";
+const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.url).href}'`;
 const INDEX_PATH = fileURLToPath(new URL('../../src/web/index.html', import.meta.url));
 const CORE_DIR = new URL('../../src/core/', import.meta.url).href;
 const CORE_SPECIFIER = "'/core/";
@@ -186,6 +188,14 @@ export function createDom() {
     skapa('span', 'total-left', { className: 'summary-amount' })
   );
 
+  const noticeCard = skapa('div', 'notice-card', { className: 'card notice', hidden: true });
+  noticeCard.setAttribute('role', 'status');
+  noticeCard.append(
+    skapa('ul', 'notice-list', { className: 'notice-list' }),
+    skapa('button', 'notice-close', { type: 'button', className: 'secondary', textContent: 'Stäng' })
+  );
+  monthView.append(noticeCard);
+
   const formCard = skapa('section', 'item-form-card', { hidden: true });
   const form = new FakeForm('item-form');
   registry.set('item-form', form);
@@ -196,7 +206,9 @@ export function createDom() {
     const fel = skapa('p', `error-${name}`, { className: 'field-error' });
     if (Object.hasOwn(faltblock, name)) {
       const block = skapa('div', faltblock[name], { className: 'field' });
-      block.append(falt, fel);
+      // Förhandsvisningen av kategorins märke står direkt efter #item-category (del 13, paket 6).
+      const forhandsvisning = name === 'category' ? [skapa('span', 'item-category-preview', { className: 'category-preview' })] : [];
+      block.append(falt, ...forhandsvisning, fel);
       form.append(block);
     } else {
       form.append(falt, fel);
@@ -439,9 +451,16 @@ export const KATEGORIER_200 = Object.freeze({ status: 200, json: { categories: r
 // kategorianrop, inte i anrop. Testerna före paket 5 räknar och numrerar sina
 // anrop i anrop, och kategorihämtningen före månaden skulle annars flytta varje
 // index; testerna för kategorierna läser kategorianrop.
-export function createFetch(plan, { kategorier = () => KATEGORIER_200 } = {}) {
+// Vägarna för engångsnotiserna (del 13, paket 6) och svaret ett konto utan
+// notiser får. Som för kategorierna sparas anropen i notisanrop och inte i
+// anrop, så att testerna före paket 6 behåller sina index.
+export const NOTISVAG = '/api/notiser';
+export const NOTISER_TOMMA = Object.freeze({ status: 200, json: { notices: [] } });
+
+export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser = () => NOTISER_TOMMA } = {}) {
   const anrop = [];
   const kategorianrop = [];
+  const notisanrop = [];
 
   const svarsobjekt = (svar) => ({
     status: svar.status,
@@ -468,10 +487,18 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200 } = {}) {
       kasta: null
     };
     const kategori = post.method === 'GET' && url === KATEGORIVAG;
-    const lista = kategori ? kategorianrop : anrop;
+    const notis = url === NOTISVAG || url.startsWith(`${NOTISVAG}/`);
+    const lista = kategori ? kategorianrop : notis ? notisanrop : anrop;
     lista.push(post);
 
-    const svar = kategori ? kategorier(post, lista.length - 1) : plan(post, lista.length - 1);
+    let svar;
+    if (kategori) {
+      svar = kategorier(post, lista.length - 1);
+    } else if (notis) {
+      svar = notiser(post, lista.length - 1);
+    } else {
+      svar = plan(post, lista.length - 1);
+    }
     if (svar === null) {
       return new Promise((resolve, reject) => {
         post.svara = (senare) => resolve(svarsobjekt(senare));
@@ -484,7 +511,34 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200 } = {}) {
     return Promise.resolve(svarsobjekt(svar));
   };
 
-  return { fetch: fetchAttrapp, anrop, kategorianrop };
+  return { fetch: fetchAttrapp, anrop, kategorianrop, notisanrop };
+}
+
+// Den öppnande taggen som HTML, för de element app.js och ikoner.js bygger: typ,
+// klass, övriga attribut i den ordning de sattes, och hidden (del 13, paket 6).
+export function oppningstagg(element) {
+  const delar = [element.tagName];
+  if (element.type !== '') {
+    delar.push(`type="${element.type}"`);
+  }
+  if (element.className !== '') {
+    delar.push(`class="${element.className}"`);
+  }
+  for (const [name, value] of element.attributes) {
+    delar.push(`${name}="${value}"`);
+  }
+  if (element.hidden) {
+    delar.push('hidden');
+  }
+  return `<${delar.join(' ')}>`;
+}
+
+// Ett varv i händelseslingan, utan fördröjning (ARKITEKTUR.md del 13, spec
+// delsteg 1, "Ohanterade avvisningar i (KG7)"): Node rapporterar en ohanterad
+// avvisning först när mikrotaskerna har tagit slut, och node:test lägger den då
+// på det deltest som fortfarande kör.
+export function ettMakrovarv() {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 export async function flush(varv = 50) {
@@ -516,7 +570,11 @@ export async function loadApp(t, { document, fetch, idag, createObjectURL = forv
     `src/web/app.js ska importera dagens datum från /core/dates.js på exakt ett ställe, hittade ${antalDagar}`
   );
 
-  const omskriven = `${medCore.replaceAll(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
+  const antalIkoner = medCore.split(ICONS_SPECIFIER).length - 1;
+  assert.equal(antalIkoner, 1, `src/web/app.js ska importera ${ICONS_SPECIFIER} på exakt ett ställe, hittade ${antalIkoner}`);
+  const medIkoner = medCore.replaceAll(ICONS_SPECIFIER, ICONS_FILE_SPECIFIER);
+
+  const omskriven = `${medIkoner.replaceAll(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
 
   const tidigareDocument = globalThis.document;
   const tidigareFetch = globalThis.fetch;

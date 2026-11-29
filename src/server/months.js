@@ -4,6 +4,7 @@ import { monthTotals, sumByKind } from '../core/budget.js';
 import { compareMonths, firstDayOfMonth, isValidIsoMonth, monthOfIsoDate, nowIso, parseIsoDate, shiftMonth } from '../core/dates.js';
 import { GOALS_CATEGORY_KEY } from '../core/category.js';
 import { ITEM_KINDS } from '../core/item.js';
+import { savingOverlaps } from '../core/overlap.js';
 import { nextDueDate } from '../core/schedule.js';
 import { readCategories } from './categories.js';
 import { getDatabase, readRows, transaction, write } from './db.js';
@@ -81,6 +82,24 @@ SELECT d.id, d.goal_id, d.amount_ore, d.made_on, g.name AS goal_name
   JOIN goals g ON g.id = d.goal_id
  WHERE d.user_id = ?
    AND substr(d.made_on, 1, 7) = ?`;
+
+// Varningen om samma pengar jämför med varje insättning i månaden, oavsett
+// startmånaden; villkoret om startmånaden prövas i savingOverlaps.
+const SQL_MONTH_DEPOSITS = `
+SELECT goal_id, amount_ore
+  FROM goal_deposits
+ WHERE user_id = ?
+   AND substr(made_on, 1, 7) = ?`;
+
+const SQL_GOALS_FOR_OVERLAPS = `
+SELECT id, name, created_at
+  FROM goals
+ WHERE user_id = ?`;
+
+const SQL_OVERLAP_DISMISSALS = `
+SELECT post_key, goal_id
+  FROM saving_overlap_dismissals
+ WHERE user_id = ?`;
 
 const MONTH_MESSAGES = Object.freeze({
   countingStartMissing: 'Sparmålen kunde inte räknas in i månaden. Kontakta den som driftar appen.'
@@ -160,7 +179,15 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
   }
 
   items.sort(compareItems);
-  return { items, totals: monthTotals(items), budgets: budgetLines(budgetRows, items, categories) };
+  const overlaps = savingOverlaps({
+    month,
+    startMonth: countingStart[0].from_month,
+    items: items.filter((item) => item.goalId === null),
+    deposits: (await readRows(db, SQL_MONTH_DEPOSITS, [userId, month])).map((row) => ({ goalId: row.goal_id, amountOre: row.amount_ore })),
+    goals: (await readRows(db, SQL_GOALS_FOR_OVERLAPS, [userId])).map((row) => ({ id: row.id, name: row.name, createdAt: row.created_at })),
+    dismissals: (await readRows(db, SQL_OVERLAP_DISMISSALS, [userId])).map((row) => ({ postKey: row.post_key, goalId: row.goal_id }))
+  });
+  return { items, totals: monthTotals(items), budgets: budgetLines(budgetRows, items, categories), overlaps };
 }
 
 function budgetLines(budgetRows, items, categories) {

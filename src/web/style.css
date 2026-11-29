@@ -684,8 +684,16 @@ button.goal-deposit:hover {
   fill: var(--text-svag);
 }
 
+/* En kategori som inte finns i listan har ingen färgklass; dess stapel behåller
+   den färg staplarna hade före del 13. Färgklasserna står sist i filen och vinner. */
 .chart-bar {
-  fill: var(--ikon-bla);
+  --category-color: var(--ikon-bla);
+  fill: var(--category-color);
+}
+
+.chart .category-icon {
+  width: 5px;
+  height: 5px;
 }
 
 .overview-head {
@@ -783,3 +791,67 @@ button.goal-deposit:hover {
   color: var(--text-svag);
   font-weight: 600;
 }
+
+/* Kategorins märke: ikon och namn. Namnet skrivs med --text; färgen sitter bara
+   på ikonen och på diagrammets stapel (ARKITEKTUR.md del 13, "Färgerna"). */
+.category {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.category-name {
+  color: var(--text);
+}
+
+.category-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--category-color);
+}
+
+.category-icon * {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.category-preview {
+  display: block;
+  margin-top: 0.35rem;
+}
+
+.notice-list {
+  margin: 0 0 0.75rem;
+  padding-left: 1.25rem;
+}
+
+.overlap {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-liten);
+  background: var(--yta-mjuk);
+}
+
+.overlap-text {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.category-color-blue { --category-color: var(--kategori-blue); }
+.category-color-green { --category-color: var(--kategori-green); }
+.category-color-teal { --category-color: var(--kategori-teal); }
+.category-color-amber { --category-color: var(--kategori-amber); }
+.category-color-orange { --category-color: var(--kategori-orange); }
+.category-color-raspberry { --category-color: var(--kategori-raspberry); }
+.category-color-purple { --category-color: var(--kategori-purple); }
+.category-color-indigo { --category-color: var(--kategori-indigo); }
+.category-color-brown { --category-color: var(--kategori-brown); }
+.category-color-slate { --category-color: var(--kategori-slate); }

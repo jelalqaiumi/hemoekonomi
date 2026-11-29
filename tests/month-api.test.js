@@ -157,7 +157,8 @@ test('GET /api/manad/<månad> ger 200 med tom lista och fyra nollor för en tom 
   assert.deepEqual(res.body, {
     items: [],
     totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 },
-    budgets: []
+    budgets: [],
+    overlaps: []
   });
 });
 

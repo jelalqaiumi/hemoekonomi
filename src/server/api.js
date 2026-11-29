@@ -2,6 +2,7 @@ import { validateBillDraft } from '../core/bill.js';
 import { validateNewCategory } from '../core/category.js';
 import { toCsv } from '../core/csv.js';
 import { isValidIsoDate, isValidIsoMonth, nowIso, todayIso } from '../core/dates.js';
+import { isPlainObject } from '../core/entry.js';
 import { validateDepositDraft, validateGoalDraft } from '../core/goal.js';
 import { validateBudgetDraft, validateMonthItemDraft, validateOverrideDraft, validateTemplateDraft } from '../core/item.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
@@ -21,7 +22,7 @@ import {
 import { addBill, markBillPaid, readBills, removeBill, updateBill } from './bills.js';
 import { addCategory, readCategories } from './categories.js';
 import { getDatabase, readRows } from './db.js';
-import { addDeposit, addGoal, readGoals, removeGoal, updateGoal } from './goals.js';
+import { addDeposit, addGoal, dismissSavingOverlap, readGoals, removeGoal, updateGoal } from './goals.js';
 import {
   OVERVIEW_MAX_MONTHS,
   OVERVIEW_MIN_MONTHS,
@@ -53,6 +54,7 @@ const MESSAGES = Object.freeze({
   billNotFound: 'Räkningen finns inte.',
   goalNotFound: 'Sparmålet finns inte.',
   noticeNotFound: 'Notisen finns inte.',
+  savingOverlapNotFound: 'Sparposten eller sparmålet finns inte.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
 });
@@ -87,6 +89,9 @@ const CATEGORIES_PATH = '/api/kategorier';
 const NOTICES_PATH = '/api/notiser';
 const NOTICE_PATH_PREFIX = '/api/notiser/';
 const NOTICE_SHOWN_SEGMENT = 'visad';
+
+const SAVING_OVERLAP_PATH = '/api/sparvarning';
+const SAVING_OVERLAP_POST_KEY = /^(series|item):[^\s]+$/;
 
 const AUTH_REGISTER_PATH = '/api/auth/registrera';
 const AUTH_FORGOT_PATH = '/api/auth/glomt-losenord';
@@ -325,6 +330,15 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
   if (pathname === NOTICES_PATH) {
     if (req.method === 'GET') {
       await handleReadNotices(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === SAVING_OVERLAP_PATH) {
+    if (req.method === 'POST') {
+      await handleDismissSavingOverlap(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -589,6 +603,40 @@ async function handleCreateCategory(req, res, now) {
   sendJson(res, 201, { category });
 }
 
+function isOverlapDismissal(body) {
+  return (
+    isPlainObject(body) &&
+    typeof body.postKey === 'string' &&
+    typeof body.goalId === 'string' &&
+    SAVING_OVERLAP_POST_KEY.test(body.postKey)
+  );
+}
+
+async function handleDismissSavingOverlap(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (!isOverlapDismissal(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let saved;
+  try {
+    saved = await dismissSavingOverlap(userId, body.postKey, body.goalId, { now });
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  if (!saved) {
+    sendJson(res, 404, { error: MESSAGES.savingOverlapNotFound });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
 async function handleReadNotices(req, res, now) {
   const userId = await sessionUserId(req, res, now);
   if (userId === null) {
@@ -640,7 +688,7 @@ async function handleReadMonth(req, res, now, month) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets });
+  sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets, overlaps: result.overlaps });
 }
 
 async function handleSetBudget(req, res, now, month) {

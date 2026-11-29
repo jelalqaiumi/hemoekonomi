@@ -77,42 +77,69 @@ export function contrast(light, dark) {
   return (luminance(light) + 0.05) / (luminance(dark) + 0.05);
 }
 
-export function hueSaturation(hex) {
-  let h = hex.slice(1);
-  if (h.length === 3 || h.length === 4) {
-    h = [...h].map((c) => c + c).join('');
-  }
-  const r = parseInt(h.slice(0, 2), 16) / 255;
-  const g = parseInt(h.slice(2, 4), 16) / 255;
-  const b = parseInt(h.slice(4, 6), 16) / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-  const l = (max + min) / 2;
-  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
-  let hue = 0;
-  if (d !== 0) {
-    if (max === r) {
-      hue = 60 * (((g - b) / d) % 6);
-    } else if (max === g) {
-      hue = 60 * ((b - r) / d + 2);
-    } else {
-      hue = 60 * ((r - g) / d + 4);
-    }
-  }
-  if (hue < 0) {
-    hue += 360;
-  }
-  return { hue, s };
-}
-
-export function isGreen(hex) {
-  const { hue, s } = hueSaturation(hex);
-  return hue >= 70 && hue <= 175 && s >= 0.1;
-}
-
 export function stripCssComments(css) {
   return css.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\/\*[\s\S]*?\*\//g, (m, s) => s ?? '');
+}
+
+// Delar upp kommentarfri CSS i regler och vet i vilket block varje regel står
+// (ARKITEKTUR.md del 13, spec delsteg 1, "Kaskadspärren för kategorifärgen
+// (KG4)(b)"). Hoppar över strängar ("…" och '…') när den räknar klamrar och
+// semikolon. Kastar Error('style.css har obalanserade klamrar') om klamrarna inte
+// går jämnt ut, och Error('style.css har en sträng som inte stängs före radslut')
+// för en sträng som når ett radslut eller filens slut innan den stängs.
+export function readCssRules(css) {
+  const collapse = (text) => text.trim().replace(/\s+/g, ' ');
+  const rules = [];
+  const stack = [];
+  let last = 0;
+  for (let i = 0; i < css.length; i += 1) {
+    const char = css[i];
+    if (char === '"' || char === "'") {
+      let j = i + 1;
+      while (j < css.length && css[j] !== char) {
+        if (css[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (css[j] === '\n' || css[j] === '\r') {
+          throw new Error('style.css har en sträng som inte stängs före radslut');
+        }
+        j += 1;
+      }
+      if (j >= css.length) {
+        throw new Error('style.css har en sträng som inte stängs före radslut');
+      }
+      i = j;
+    } else if (char === '{') {
+      const prelude = collapse(css.slice(last, i));
+      const top = stack[stack.length - 1];
+      if (top !== undefined && !top.isAt) {
+        top.nested = true;
+      }
+      stack.push({ prelude, isAt: prelude.startsWith('@'), bodyStart: i + 1, nested: false });
+      last = i + 1;
+    } else if (char === '}') {
+      const block = stack.pop();
+      if (block === undefined) {
+        throw new Error('style.css har obalanserade klamrar');
+      }
+      if (!block.isAt) {
+        rules.push({
+          selector: block.prelude,
+          body: collapse(css.slice(block.bodyStart, i)),
+          context: stack.map((open) => open.prelude),
+          nested: block.nested
+        });
+      }
+      last = i + 1;
+    } else if (char === ';') {
+      last = i + 1;
+    }
+  }
+  if (stack.length !== 0) {
+    throw new Error('style.css har obalanserade klamrar');
+  }
+  return rules;
 }
 
 export function attributeMap(tag) {

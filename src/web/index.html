@@ -71,6 +71,11 @@
             <button type="button" id="month-next">Nästa</button>
           </div>
 
+          <div class="card notice" id="notice-card" role="status" hidden>
+            <ul class="notice-list" id="notice-list"></ul>
+            <button type="button" class="secondary" id="notice-close">Stäng</button>
+          </div>
+
           <div class="card summary">
             <p class="summary-row">
               <span class="summary-label">Inkomster</span>
@@ -109,6 +114,7 @@
               <div class="field" id="category-field">
                 <label for="item-category">Kategori</label>
                 <select id="item-category" name="category"></select>
+                <span class="category-preview" id="item-category-preview"></span>
                 <p class="field-error" id="error-category" role="alert"></p>
               </div>
 

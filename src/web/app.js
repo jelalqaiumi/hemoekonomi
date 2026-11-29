@@ -12,6 +12,7 @@ import { ITEM_KINDS, ITEM_KIND_LABELS } from '/core/item.js';
 import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '/core/goal.js';
 import { divideRoundHalfUp, formatSek, oreToSek } from '/core/money.js';
 import { reportFileName } from '/core/report-csv.js';
+import { iconElement } from '/ikoner.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
@@ -46,6 +47,13 @@ const REMOVE_LABEL = 'Ta bort';
 const UNKNOWN_CATEGORY = 'Okänd kategori';
 const DEPOSIT_TEXT = 'Insättning på sparmålet';
 const EXPENSE_CATEGORY_TYPES = Object.freeze(['fixed', 'variable']);
+
+const OVERLAP_DIFFERENT_LABEL = 'Det är olika pengar';
+const OVERLAP_REMOVE_LABEL = 'Ta bort sparposten';
+
+function overlapText(goalName) {
+  return `Gäller det här samma pengar som insättningen på sparmålet ${goalName}? Då räknas de två gånger.`;
+}
 
 const EDIT_QUESTION = 'Vad ska ändras?';
 const REMOVE_QUESTION = 'Vad ska tas bort?';
@@ -92,6 +100,7 @@ const CHART_ROW_HEIGHT = 14;
 const CHART_BAR_HEIGHT = 5;
 const CHART_TEXT_BASELINE = 5;
 const CHART_BAR_TOP = 7;
+const CHART_LABEL_LEFT = 6;
 
 const OVERVIEW_CHART_WIDTH = 120;
 const OVERVIEW_CHART_HALF = 20;
@@ -128,6 +137,9 @@ const MONTH_NEXT = document.querySelector('#month-next');
 const MONTH_LABEL = document.querySelector('#month-label');
 const MONTH_ERROR = document.querySelector('#month-error');
 const CATEGORIES_ERROR = document.querySelector('#categories-error');
+const NOTICE_CARD = document.querySelector('#notice-card');
+const NOTICE_LIST = document.querySelector('#notice-list');
+const NOTICE_CLOSE = document.querySelector('#notice-close');
 const USER_EMAIL = document.querySelector('#user-email');
 const LOG_OUT = document.querySelector('#log-out');
 
@@ -183,6 +195,7 @@ const ADD_BUDGET = document.querySelector('#add-budget');
 const BUDGET_FORM = document.querySelector('#budget-form');
 const BUDGET_CATEGORY_FIELD = document.querySelector('#budget-category');
 const ITEM_CATEGORY_FIELD = document.querySelector('#item-category');
+const ITEM_CATEGORY_PREVIEW = document.querySelector('#item-category-preview');
 const BUDGET_AMOUNT_FIELD = document.querySelector('#budget-amount');
 const BUDGET_FORM_ERROR = document.querySelector('#budget-form-error');
 const BUDGET_SUBMIT = document.querySelector('#budget-submit');
@@ -436,6 +449,36 @@ function categoryName(key) {
   return category === null ? UNKNOWN_CATEGORY : category.name;
 }
 
+// Märket med ikon och namn (ARKITEKTUR.md del 13, "Gränssnittet, paket 6").
+// Färgen sitter bara på ikonen, och namnet står alltid bredvid.
+function categoryBadge(key) {
+  const category = findCategory(categories, key);
+  const badge = document.createElement('span');
+  if (category === null) {
+    badge.className = 'category category-unknown';
+    badge.append(cell('category-name', UNKNOWN_CATEGORY));
+    return badge;
+  }
+  badge.className = `category category-color-${category.color}`;
+  badge.append(iconElement(category.icon), cell('category-name', category.name));
+  return badge;
+}
+
+function badgeCell(className, key, tagName = 'span') {
+  const element = document.createElement(tagName);
+  element.className = className;
+  element.append(categoryBadge(key));
+  return element;
+}
+
+function updateCategoryPreview() {
+  if (ITEM_CATEGORY_FIELD.value === '') {
+    ITEM_CATEGORY_PREVIEW.replaceChildren();
+    return;
+  }
+  ITEM_CATEGORY_PREVIEW.replaceChildren(categoryBadge(ITEM_CATEGORY_FIELD.value));
+}
+
 function categoryOption(category) {
   const option = document.createElement('option');
   option.value = category.key;
@@ -478,13 +521,68 @@ function fillBudgetCategories() {
   BUDGET_CATEGORY_FIELD.replaceChildren(...expenseCategoryGroups(null));
 }
 
-function renderItem(item) {
+// Det radens Ta bort gör: för en engångspost anropet, för en mallförekomst
+// frågan om bara månaden eller från och med den. Varningen om samma pengar
+// anropar samma funktion (ARKITEKTUR.md del 13, "Varningen om samma pengar").
+function removeItem(item, question, button) {
+  if (item.recurring !== true) {
+    void sendChange(button, {
+      url: `/api/poster/${item.id}`,
+      method: 'DELETE',
+      body: null,
+      okStatus: 204
+    });
+    return;
+  }
+  showQuestion(question, REMOVE_QUESTION, [
+    ['scope-month', onlyMonthLabel(currentMonth), (choice) => {
+      void sendChange(choice, {
+        url: `/api/poster/${item.id}/manad/${currentMonth}`,
+        method: 'PUT',
+        body: { skipped: true },
+        okStatus: 200
+      });
+    }],
+    ['scope-forward', fromMonthLabel(currentMonth), (choice) => {
+      void sendChange(choice, {
+        url: `/api/mallar/${item.seriesId}/${currentMonth}`,
+        method: 'DELETE',
+        body: null,
+        okStatus: 204
+      });
+    }]
+  ]);
+}
+
+function overlapWarning(item, question, overlap) {
+  const warning = document.createElement('div');
+  warning.className = 'overlap';
+  warning.setAttribute('role', 'status');
+  warning.append(
+    cell('overlap-text', overlapText(overlap.goalName), 'p'),
+    actionButton('secondary overlap-different', OVERLAP_DIFFERENT_LABEL, (button) => {
+      void sendChange(button, {
+        url: '/api/sparvarning',
+        method: 'POST',
+        body: { postKey: overlap.postKey, goalId: overlap.goalId },
+        okStatus: 204,
+        reload: loadMonth
+      });
+    }),
+    actionButton('danger overlap-remove', OVERLAP_REMOVE_LABEL, (button) => {
+      removeItem(item, question, button);
+    })
+  );
+  return warning;
+}
+
+function renderItem(item, overlap) {
   const row = document.createElement('li');
   row.className = 'item';
 
   row.append(
     cell('item-name', item.name),
-    cell('item-category', categoryName(item.category)),
+    badgeCell('item-category', item.category),
     cell('item-amount', formatSek(oreFromResponse(item.amountOre)))
   );
 
@@ -499,61 +597,41 @@ function renderItem(item) {
     row.append(mark);
   }
 
+  let question = null;
   if (item.recurring !== true) {
     row.append(
       actionButton('edit', EDIT_LABEL, () => {
         openForm(item.kind, item, MODE_ITEM);
       }),
       actionButton('remove', REMOVE_LABEL, (button) => {
-        void sendChange(button, {
-          url: `/api/poster/${item.id}`,
-          method: 'DELETE',
-          body: null,
-          okStatus: 204
-        });
+        removeItem(item, question, button);
       })
     );
-    return row;
+  } else {
+    question = document.createElement('div');
+    question.className = 'item-question';
+    question.hidden = true;
+    row.append(
+      actionButton('edit', EDIT_LABEL, () => {
+        showQuestion(question, EDIT_QUESTION, [
+          ['scope-month', onlyMonthLabel(currentMonth), () => {
+            openForm(item.kind, item, MODE_MONTH);
+          }],
+          ['scope-forward', fromMonthLabel(currentMonth), () => {
+            openForm(item.kind, item, MODE_SERIES);
+          }]
+        ]);
+      }),
+      actionButton('remove', REMOVE_LABEL, (button) => {
+        removeItem(item, question, button);
+      }),
+      question
+    );
   }
 
-  const question = document.createElement('div');
-  question.className = 'item-question';
-  question.hidden = true;
-
-  row.append(
-    actionButton('edit', EDIT_LABEL, () => {
-      showQuestion(question, EDIT_QUESTION, [
-        ['scope-month', onlyMonthLabel(currentMonth), () => {
-          openForm(item.kind, item, MODE_MONTH);
-        }],
-        ['scope-forward', fromMonthLabel(currentMonth), () => {
-          openForm(item.kind, item, MODE_SERIES);
-        }]
-      ]);
-    }),
-    actionButton('remove', REMOVE_LABEL, () => {
-      showQuestion(question, REMOVE_QUESTION, [
-        ['scope-month', onlyMonthLabel(currentMonth), (button) => {
-          void sendChange(button, {
-            url: `/api/poster/${item.id}/manad/${currentMonth}`,
-            method: 'PUT',
-            body: { skipped: true },
-            okStatus: 200
-          });
-        }],
-        ['scope-forward', fromMonthLabel(currentMonth), (button) => {
-          void sendChange(button, {
-            url: `/api/mallar/${item.seriesId}/${currentMonth}`,
-            method: 'DELETE',
-            body: null,
-            okStatus: 204
-          });
-        }]
-      ]);
-    }),
-    question
-  );
-
+  if (overlap !== undefined) {
+    row.append(overlapWarning(item, question, overlap));
+  }
   return row;
 }
 
@@ -579,8 +657,9 @@ function renderTotals(totals) {
   TOTAL_LEFT.className = left < 0 ? 'summary-amount left-negative' : 'summary-amount left-positive';
 }
 
-function renderLists(items) {
+function renderLists(items, overlaps) {
   const name = monthName(currentMonth);
+  const overlapByItemId = new Map(overlaps.map((overlap) => [overlap.itemId, overlap]));
   for (const kind of ITEM_KINDS) {
     const config = LISTS[kind];
     const list = document.querySelector(config.list);
@@ -589,7 +668,7 @@ function renderLists(items) {
 
     list.replaceChildren();
     for (const item of rows) {
-      list.append(renderItem(item));
+      list.append(renderItem(item, overlapByItemId.get(item.id)));
     }
     empty.textContent = rows.length === 0 ? config.emptyText(name) : '';
   }
@@ -638,8 +717,9 @@ function renderChart(chartElement, emptyElement, allBars) {
 
   for (const [index, bar] of bars.entries()) {
     const top = index * CHART_ROW_HEIGHT;
+    const category = findCategory(categories, bar.category);
 
-    const label = svgElement('text', { class: 'chart-label', x: 0, y: top + CHART_TEXT_BASELINE });
+    const label = svgElement('text', { class: 'chart-label', x: CHART_LABEL_LEFT, y: top + CHART_TEXT_BASELINE });
     label.textContent = categoryName(bar.category);
 
     const amount = svgElement('text', {
@@ -651,13 +731,22 @@ function renderChart(chartElement, emptyElement, allBars) {
     amount.textContent = formatSek(bar.amountOre);
 
     const rect = svgElement('rect', {
-      class: 'chart-bar',
+      class: category === null ? 'chart-bar' : `chart-bar category-color-${category.color}`,
       x: 0,
       y: top + CHART_BAR_TOP,
       height: CHART_BAR_HEIGHT,
       width: Math.round((bar.amountOre * CHART_WIDTH) / largest)
     });
 
+    // Ikonen står till vänster om etiketten (ARKITEKTUR.md del 13, "Märket").
+    if (category !== null) {
+      const icon = svgElement('g', {
+        class: `chart-icon category-color-${category.color}`,
+        transform: `translate(0 ${top})`
+      });
+      icon.append(iconElement(category.icon));
+      svg.append(icon);
+    }
     svg.append(label, amount, rect);
   }
 
@@ -670,7 +759,7 @@ function budgetRow(line) {
 
   const left = oreFromResponse(line.leftOre);
   row.append(
-    cell('budget-category', categoryName(line.category)),
+    badgeCell('budget-category', line.category),
     cell('budget-amount', formatSek(oreFromResponse(line.amountOre))),
     cell(left < 0 ? 'budget-left left-negative' : 'budget-left left-positive', budgetLeftText(left))
   );
@@ -844,7 +933,7 @@ function reportRow(row) {
 
   tr.append(
     cell('report-kind', ITEM_KIND_LABELS[row.kind], 'td'),
-    cell('report-category', categoryName(row.category), 'td'),
+    badgeCell('report-category', row.category, 'td'),
     cell('report-average', formatSek(oreFromResponse(row.averageOre)), 'td'),
     cell('report-total', formatSek(oreFromResponse(row.totalOre)), 'td'),
     cell('report-budget', Number.isSafeInteger(lastBudget) ? formatSek(lastBudget) : '', 'td'),
@@ -1054,7 +1143,7 @@ async function submitDeposit(button) {
 function renderMonth(body) {
   const items = Array.isArray(body.items) ? body.items : [];
   renderTotals(body.totals ?? {});
-  renderLists(items);
+  renderLists(items, Array.isArray(body.overlaps) ? body.overlaps : []);
   renderChart(CHART, CHART_EMPTY, expensesByCategory(items));
   renderBudgets(Array.isArray(body.budgets) ? body.budgets : []);
 }
@@ -1080,6 +1169,42 @@ async function loadCategories() {
 
   CATEGORIES_ERROR.textContent = '';
   categories = body.categories;
+}
+
+function closeNotices() {
+  NOTICE_CARD.hidden = true;
+  NOTICE_LIST.replaceChildren();
+}
+
+// Engångsnotiserna (ARKITEKTUR.md del 13, "Notiskortet"). Ett fel visar ingen
+// text: notisen är inte markerad som visad och visas igen vid nästa start.
+async function loadNotices() {
+  closeNotices();
+
+  let response;
+  try {
+    response = await fetch('/api/notiser');
+  } catch {
+    return;
+  }
+  if (response.status !== 200) {
+    return;
+  }
+  const body = await readJson(response);
+  const notices = Array.isArray(body.notices) ? body.notices : [];
+  if (notices.length === 0) {
+    return;
+  }
+  NOTICE_LIST.replaceChildren(...notices.map((notice) => cell('notice-text', notice.text, 'li')));
+  NOTICE_CARD.hidden = false;
+
+  for (const notice of notices) {
+    try {
+      await fetch(`/api/notiser/${notice.kind}/visad`, { method: 'POST' });
+    } catch {
+      // Ett misslyckat anrop ändrar ingenting i vyn.
+    }
+  }
 }
 
 async function loadMonth() {
@@ -1188,6 +1313,7 @@ function openForm(kind, item, mode) {
     NOTE_FIELD.value = typeof item.note === 'string' ? item.note : '';
   }
 
+  updateCategoryPreview();
   setRecurring(mode === MODE_SERIES);
   setMonthOnlyLayout(mode === MODE_MONTH);
 
@@ -1676,6 +1802,7 @@ async function loadMe() {
     await loadCategories();
     fillBudgetCategories();
     await loadMonth();
+    void loadNotices();
     void loadBills();
     void loadGoals();
     void loadReport();
@@ -1693,6 +1820,14 @@ fillOptions('#bill-interval', { '': BILL_ONE_TIME_LABEL, ...INTERVAL_LABELS });
 
 BILL_REMIND_DAYS_FIELD.setAttribute('min', String(REMIND_DAYS_MIN));
 BILL_REMIND_DAYS_FIELD.setAttribute('max', String(REMIND_DAYS_MAX));
+
+ITEM_CATEGORY_FIELD.addEventListener('change', () => {
+  updateCategoryPreview();
+});
+
+NOTICE_CLOSE.addEventListener('click', () => {
+  closeNotices();
+});
 
 RECURRING_CHECKBOX.addEventListener('change', () => {
   setRecurring(RECURRING_CHECKBOX.checked);

@@ -63,6 +63,17 @@
 
   --logga-platta: #f7f5ef;
 
+  --kategori-blue: #1f5fbf;
+  --kategori-green: #2e7d32;
+  --kategori-teal: #00796b;
+  --kategori-amber: #a35f00;
+  --kategori-orange: #c2410c;
+  --kategori-raspberry: #ad1457;
+  --kategori-purple: #6a1b9a;
+  --kategori-indigo: #3949ab;
+  --kategori-brown: #795548;
+  --kategori-slate: #546e7a;
+
   --skugga-kort: 0 1px 2px #0218400f, 0 8px 24px #02184014;
   --skugga-upphojd: 0 2px 6px #02184017, 0 18px 42px #0218402e;
   --skugga-header: 0 1px 0 #0218401a;
@@ -101,6 +112,17 @@
     --ikon-bla: var(--ikon-bla-pa-mork);
     --ikon-guld: var(--guld-ljus);
     --guld-grafik: var(--guld);
+
+    --kategori-blue: #7cb8ff;
+    --kategori-green: #81c784;
+    --kategori-teal: #4dd0c0;
+    --kategori-amber: #ffc46b;
+    --kategori-orange: #ff9e6b;
+    --kategori-raspberry: #f48fb1;
+    --kategori-purple: #ce93d8;
+    --kategori-indigo: #9fa8ff;
+    --kategori-brown: #d7a98c;
+    --kategori-slate: #b0bec5;
 
     --skugga-kort: 0 1px 2px #00102c66, 0 8px 24px #00102c59;
     --skugga-upphojd: 0 2px 6px #00102c73, 0 18px 42px #00102c8c;

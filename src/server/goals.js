@@ -98,6 +98,48 @@ export async function addDeposit(userId, goalId, draft, { db = getDatabase(), no
   });
 }
 
+const SQL_SAVING_SERIES = `
+SELECT 1
+  FROM templates
+ WHERE user_id = ?
+   AND series_id = ?
+   AND kind = 'saving'
+ LIMIT 1`;
+
+const SQL_SAVING_MONTH_ITEM = `
+SELECT 1
+  FROM month_items
+ WHERE user_id = ?
+   AND id = ?
+   AND kind = 'saving'`;
+
+const SQL_INSERT_OVERLAP_DISMISSAL = `
+INSERT INTO saving_overlap_dismissals (id, user_id, post_key, goal_id, created_at)
+VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, post_key, goal_id) DO NOTHING`;
+
+const SERIES_KEY_PREFIX = 'series:';
+const ITEM_KEY_PREFIX = 'item:';
+
+// "Det är olika pengar" (ARKITEKTUR.md del 13, "Varningen om samma pengar"):
+// en rad per konto, sparpost och sparmål. Ger false när sparmålet inte är
+// kontots eller sparposten inte är en sparmall eller sparrad för kontot.
+export async function dismissSavingOverlap(userId, postKey, goalId, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
+  return await transaction(db, async () => {
+    if ((await readRows(db, SQL_GOAL_BY_ID, [userId, goalId])).length === 0) {
+      return false;
+    }
+    const post = postKey.startsWith(SERIES_KEY_PREFIX)
+      ? await readRows(db, SQL_SAVING_SERIES, [userId, postKey.slice(SERIES_KEY_PREFIX.length)])
+      : await readRows(db, SQL_SAVING_MONTH_ITEM, [userId, postKey.slice(ITEM_KEY_PREFIX.length)]);
+    if (post.length === 0) {
+      return false;
+    }
+    await write(db, SQL_INSERT_OVERLAP_DISMISSAL, [makeId(), userId, postKey, goalId, now]);
+    return true;
+  });
+}
+
 async function findGoal(db, userId, goalId) {
   const rows = await readRows(db, SQL_GOAL_BY_ID, [userId, goalId]);
   return rows.length === 0 ? null : toGoal(rows[0]);
