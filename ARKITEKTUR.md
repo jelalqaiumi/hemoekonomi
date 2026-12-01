@@ -10234,8 +10234,8 @@ knappen `Se planer`:
 `Sparmål ingår i Plus.`. Sidomenyn har ingen låsikon. Uppmärkningen står under
 "Sparmål" i steg 4 och "Gränssnittet" i steg 5.
 
-**Inställningar → Min plan** visar nuvarande plan och tre knappar. Byte sker
-direkt, och vyn ritas om så att låsta funktioner låses upp utan omladdning.
+**Inställningar → Min plan** visade nuvarande plan och tre knappar (historik: del 10 tog bort planerna, och sedan del 13 paket 8 är Inställningar en vy med kortet Kategorier; se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna"). Byte skedde
+direkt, och vyn ritades om så att låsta funktioner låstes upp utan omladdning.
 
 ### Kravlista [steg 1]
 
@@ -20669,7 +20669,7 @@ Filer som (FOT16) hoppar över eller inte kan läsa:
   ankare som inte finns kan inte köras. (ja, 2026-08-23 två facit; 2026-09-14 om
   mutationer vars uttryck inte längre finns i koden)
 
-## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22, 2026-11-23 och 2026-11-29]
+## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22, 2026-11-23, 2026-11-29 och 2026-12-01]
 
 Det här avsnittet är paket 1 i `PLAN.md` del 13: grundspecen. Den fattar de
 beslut som datamodellen, migreringen och leveransen av OCR-motorn vilar på. De
@@ -20878,7 +20878,7 @@ specen. Där de ändrar ett beslut ovan gäller de, och beslutet är omskrivet.
     stod; användarens beslut 28 (2026-11-23) avgör det. Se "Sparmålen och
     kategorin Sparmål".
 24. **Påminnelser visas bara i appen:** listan "Kommande räkningar", en
-    markering på översikten och en notis vid inloggning. Logiken byggs så att
+    markering på översikten (platsen avgjord i beslut 48: vyn Översikt) och en notis vid inloggning. Logiken byggs så att
     e-post via Resend kan läggas till senare utan att den skrivs om, men ingen
     e-post skickas och inget beroende läggs till. Se "Påminnelserna" nedan.
 25. **Egna kategorier kan döljas,** med samma regler som standardkategorier:
@@ -21067,6 +21067,57 @@ delsteg 1.
 46. **Sparmål kan inte döljas.** Svar: "Får inte döljas (Rekommenderas)".
     Koordinatorns sammanfattning: kategorin Sparmål (`goals`) kan inte döljas;
     knappen `Dölj` visas inte för den, och servern avvisar ett försök.
+
+### Användarens beslut 2026-12-01, åttonde omgången (bindande)
+
+Svar på de två frågorna under "Frågor till användaren (spec 9)" i spec 9, genom
+koordinatorn 2026-12-01. Svaren står här ordagrant. Reglerna står i spec 9.
+
+47. **Landningssidans mening om knappen (fråga 1 i spec 9).** Svar, ordagrant:
+    `Byt till "Markera som betald"`. Meningen under "Räkningar i tid" på
+    landningssidan säger `Markera som betald` i stället för `Betald`, och resten
+    av meningen står kvar. Den ordagranna texten står i spec 9 under
+    "Landningssidan och sidfoten: påståenden om räkningar".
+48. **Markeringen av kommande räkningar (fråga 2 i spec 9, användarens beslut
+    24).** Svar, ordagrant: `I vyn Översikt`. Markeringen står i vyn Översikt
+    (`#overview-view`) och inte i månadsvyns summering. Platsen, texten och
+    tillstånden står i spec 9 under "Markeringen i vyn Översikt".
+
+### Användarens beslut 2026-12-01, nionde omgången (bindande)
+
+Svar på två frågor som koordinatorn ställde 2026-12-01 efter granskningen av spec
+9. Frågorna och svaren står här ordagrant. Reglerna står i spec 9.
+
+49. **Betalda räkningar i listan Kommande räkningar.** Fråga: "Ska en räkning som
+    redan är betald (till exempel en engångsräkning du betalat) också visas i
+    listan Kommande räkningar?" Svar, ordagrant: `Visa inte betalda`. Beslutet
+    preciserar beslut 20 ("visar alla poster som är markerade som räkning"):
+    listan visar inte en betald förekomst, varken av en mall eller av en
+    engångspost. Regel 1 och 2 i `upcomingBills` i spec 9 bygger på det här
+    beslutet.
+50. **Exakt matchning trots att mallar har dagen 1.** Användaren fick veta att en
+    mall som skapas i appen har `start_date` den första dagen i månaden
+    (`firstDayOfMonth(month),` i `addTemplate` i `src/server/months.js`), så att
+    den exakta matchningen i praktiken bara kopplar en räkning som förfaller den
+    1:a, och att övriga räkningar blir nya poster i Övrig fast kostnad och kan
+    räknas dubbelt med den fasta kostnad som redan finns. Svar, ordagrant:
+    `Behåll exakt matchning`. Användaren har alltså känt till och godtagit den
+    följden; matchningens villkor i spec 9 står kvar, och dubbelräkningen tills
+    användaren tar bort den ena posten är ett godkänt utfall (som i "Följden för
+    summorna" under "Räkningsflytten").
+
+### Användarens beslut 2026-12-01, tionde omgången (bindande)
+
+Svar på frågan under "Frågor till användaren (spec 9, tionde omgången,
+besvarade 2026-12-01)" i spec 9, genom koordinatorn. Svaret står här ordagrant.
+Regeln står i spec 9, under tillståndstabellen (R11).
+
+51. **En återkommande räkning som redan är markerad som betald.** Svar,
+    ordagrant: `Räkna som betald`. Det är alternativ (a): förfallodagen som står
+    på räkningen räknas som betald, med det sparade betaldatumet, och räkningen
+    fortsätter som återkommande från den. Beslutet gäller en rad i `bills` med
+    `interval` och `paid_at` satta, som `SQL_UPDATE_BILL` i `src/server/bills.js`
+    kan ge.
 
 ### Underlag: läget före del 13, läst 2026-11-22
 
@@ -21365,7 +21416,7 @@ något nytt för att summan ska bli rätt.
   annars 0-30, med samma gränser och förval som `REMIND_DAYS_MIN`,
   `REMIND_DAYS_MAX` och `REMIND_DAYS_DEFAULT` i `src/core/bill.js`) och
   `bill_reference` (`TEXT`, valfri, OCR-nummer eller bankgiro som anteckning;
-  längdgränsen bestäms i specen för räkningarna). En `CHECK` kräver att
+  längdgränsen är 60 tecken, spec 9). En `CHECK` kräver att
   `is_bill = 1` medför `kind = 'expense'` och `remind_days IS NOT NULL`, och att
   `is_bill = 0` medför `remind_days IS NULL` och `bill_reference IS NULL`. Att
   kategorin har typen `fixed` eller att frekvensen är `once` prövas av servern,
@@ -21394,10 +21445,12 @@ något nytt för att summan ska bli rätt.
   `UNIQUE (month_item_id)`. En mall nycklas på `series_id`, inte på versionens
   `id`, så att en ändring "från och med den här månaden", som skapar en ny
   version, inte tappar månadens status. Eftersom `series_id` inte har någon
-  tabell att peka på tar varje borttagning av mallversioner från och med en månad
-  (`DELETE FROM templates` med `AND from_month >= ?` i `src/server/months.js`)
-  bort seriens rader i `bill_payments` från och med samma månad, i samma
-  transaktion.
+  tabell att peka på tar en borttagning av en serie från och med en månad
+  (`endTemplate`, `DELETE /api/mallar/<serie>/<månad>`) bort seriens rader i
+  `bill_payments` från och med samma månad, i samma transaktion. (Preciserat i
+  spec 9: `changeTemplateFrom` tar också bort versioner med `from_month >= ?`,
+  men för att ersätta dem, och tar därför inte bort några rader i
+  `bill_payments`.)
 - **Status per förekomst:** Betald om en rad i `bill_payments` finns för
   förekomstens serie och månad (eller engångspost), annars Obetald. En obetald
   förekomst vars förfallodag är före dagens datum är förfallen och visas i rött.
@@ -21421,12 +21474,11 @@ bygger räkningskolumnerna, med mutationen "`readMonth` lägger till förekomste
 gång till när `is_bill = 1`" körd med `EXIT=1`.
 
 **Listan "Kommande räkningar"** bygger på förekomsterna ovan, sorterade på
-förfallodag (därefter namn och `id`, som `compareBills` i `src/server/bills.js`),
-med kategorins visningsnamn, ikon och färg. Vilka månader listan söker i, hur
-"Markera som betald" anropas, vad som händer med vägarna `/api/rakningar`, och
-alla texter och tillstånd skrivs i specen för räkningarna innan något byggs
-(beslut 8). `PLAN.md` anger vilket paket som skriver den specen och vilket som
-bygger den.
+förfallodag (därefter namn och `id`, som dagens `compareBills` i
+`src/server/bills.js`), med kategorins visningsnamn, ikon och färg. Vilka månader
+listan söker i, hur "Markera som betald" anropas, vad som händer med vägarna
+`/api/rakningar`, och alla texter och tillstånd står i spec 9 (paket 9), som
+paket 10 till 12 bygger.
 
 **Dagens rader i `bills`: principerna (bindande).** Räkningssteget i migreringen
 för över raderna i `bills`. Det här är användarens principer, i hennes ord
@@ -21486,7 +21538,7 @@ en kopplad räkning får **ingen ny rad**. De är förekomster av den fasta
 kostnadens egen serie: räkningssteget markerar serien som räkning
 (`is_bill = 1`) från `m`, och varje förekomst av serien från `due_date` till och
 med den sista före `firstDayOfMonth(M)` blir då en obetald förekomst utan rad i
-`bill_payments`, med sitt eget dragningsdatum som förfallodag och sitt belopp i
+`bill_payments` (utom förekomsten på `due_date` i R11, som är betald, beslut 51), med sitt eget dragningsdatum som förfallodag och sitt belopp i
 sin egen månad. Förfallodagen är före dagens datum, så förekomsten är förfallen
 och visas som förfallen (se "Status per förekomst" under "Lagringen" ovan).
 Beloppet räknas bara i den egna månaden, där den fasta kostnaden redan räknades,
@@ -21533,8 +21585,8 @@ kostnadens namn (punkt 1), så användaren känner igen båda. En månad med än
 belopp) är inte hoppad: kostnaden räknades där med det ändrade beloppet, och
 datumet följer beslut 37 som de andra.
 
-Hur detta görs i detalj avgörs i spec 9, efter principerna ovan och reglerna
-under "Räkningsflytten: regler och underlag för spec 9" nedan.
+Hur detta görs i detalj står i spec 9 (skriven 2026-12-01), efter principerna
+ovan och reglerna under "Räkningsflytten: regler och underlag för spec 9" nedan.
 
 **Konflikten med beslut 17.** Beslut 17 säger att migreringen inte ändrar några
 belopp. Beslut 22 kom senare och är mer precist: inget befintligt belopp ändras
@@ -21555,7 +21607,13 @@ matchningen ska ta hänsyn till `overrides`) skriver spec 9 om regeln här.
 Testfallen och mutationerna i avsnittet är det minsta spec 9 gör till krav, och
 spec 9 får lägga till fler. Fram till användarens svar 2026-11-23, fjärde
 omgången, var avsnittet ett utkast utan bindande verkan, eftersom fråga 1–5 då
-var obesvarade.
+var obesvarade. **Spec 9 skrevs 2026-12-01** (avsnittet "Spec 9: räkning och fast
+kostnad som en post" sist i del 13). Den skrev om reglerna här där kraven under
+"Krav på spec 9" ändrade dem: matchningen (punkt 1, med villkoren numrerade V1
+till V10 i spec 9), kategorin för en förfallen förekomst (punkt 5), "Förfallen
+förekomst i migreringen" och villkoren i "Test: ingen räkning försvinner". Där
+reglerna här och spec 9 beskriver samma sak ger de samma svar; spec 9 har
+detaljerna (vägar, texter, tillstånd och kravlistan).
 
 Räkningssteget för över raderna i en och samma transaktion, en rad i taget i
 ordningen `created_at`, sedan `id`.
@@ -21566,8 +21624,9 @@ räkningens `due_date`. "Exakt" betyder (beslut 34 och 39): namnet jämförs med
 `sameBillName` nedan, beloppet med `===` på `amount_ore`, frekvensen med `===`
 på `interval` och förfallodagen med `===` på datumsträngen.
 
-**Namnjämförelsen (bindande).** Två rena funktioner med ägare i `src/core/`
-(modulen och ingångsspärrarna för icke-strängar bestäms i spec 9):
+**Namnjämförelsen (bindande).** Två rena funktioner med ägare i `src/core/bill.js`
+(modulen och ingångsspärrarna N1 och N2 avgjordes i spec 9, "Namnet: jämförelsen
+och lagringen"):
 
 ```js
 export function normalizeBillName(name) // (string) -> string
@@ -21703,8 +21762,9 @@ samma sätt; en post som skapas med `'  El  Avtal '` sparas som `'El  Avtal'`
 (versaler och de två blankstegen inuti står kvar); en ny post från räkningssteget
 för en räkning vars namn har ett kombinerande tecken sparas i NFC; ett namn på 60
 tecken där NFC ger fler än 60 tecken avvisas med `checkName`s text för för långt
-namn (spec 9 väljer ett sådant tecken och klistrar in körningen som visar att NFC
-gör det längre, innan testfallet skrivs). Mutationer som ska ge `EXIT=1`: det
+namn (spec 9 valde U+0958, och byggaren klistrar in körningen som visar att NFC
+gör det längre i början av paket 10, innan testfallet skrivs; se "Tecknet som NFC
+gör längre" i spec 9). Mutationer som ska ge `EXIT=1`: det
 andra `checkName`-anropet borttaget (det sparade namnet är inte i NFC);
 `normalize('NFC')` bytt mot `normalizeBillName` (versaler och blanksteg försvinner
 ur det sparade namnet); normaliseringen borttagen ur räkningssteget.
@@ -21736,7 +21796,8 @@ förekomst mellan `M` och `due_date` visas som betald, obetald eller inte alls v
 fråga 3 i fjärde omgången. Användaren valde att posten börjar i den senare
 månaden (beslut 36), så ingen förekomst mellan `M` och `due_date` finns som
 räkning, och ingen rad skrivs i `bill_payments` för en förekomst som koden inte
-visar är betald.
+visar är betald, utom R11 (beslut 51): en återkommande räkning med `paid_at` satt
+får en rad för förekomsten på `due_date` (spec 9, under tillståndstabellen).
 
 Reglerna för varje rad i `bills`:
 
@@ -21749,23 +21810,34 @@ Reglerna för varje rad i `bills`:
      obetalda datum som visas som förfallna utan att räknas igen (beslut 37,
      "Lagringen för beslut 37" ovan). Fram till fjärde omgången hängde `F` på
      fråga 3 och 4.
-   - En återkommande räkning (`interval IS NOT NULL`) kopplas när det finns
-     exakt en mallserie för samma konto med en version `V` som gäller i varje
-     månad från och med den tidigare av `m` och `M` till och med den senare av
-     dem, och `V` har slaget `expense`, en kategori av typen `fixed` (en fast
-     kostnad, se "Begreppsmodellen"), ett namn som ger `sameBillName` lika med
-     `true` mot räkningens, samma `amount_ore` och samma `interval` som räkningen,
-     och `V`:s dragningsdatum i `m`, räknat med `nextDueDate` ur `V`:s
-     `start_date` och `interval`, är lika med `due_date`. Alla jämförelser görs
-     mot `V`, och det är `V` som markeras: serien markeras som räkning från `F`,
-     med räkningens `remind_days`. Gäller `V` även före `F` delas den i en
-     oförändrad version före `F` och en ny från `F`; den nya versionen och alla
-     seriens versioner som börjar senare får `is_bill = 1`. Versioner före `F`
-     ändras inte. Mallens namn ändras inte av kopplingen. Hur delningen behandlar
-     seriens `overrides`, och hur matchningen tar hänsyn till dem, är krav på
-     spec 9 (se nedan). *Skäl:* kravet att `V` gäller från `m` till `M` gör, för
-     `m` före `M`, att varje obetalt förfallodatum från `due_date` fram till `M`
-     är en förekomst av `V` med räkningens belopp (beslut 37), och för `m` senare
+   - En återkommande räkning (`interval IS NOT NULL`) kopplas när villkoren V2
+     till V10 i spec 9 ("Matchningen, villkor för villkor") gäller (V1 ströks
+     2026-12-01, eftersom V6 täcker det): det finns
+     exakt en mallserie för samma konto, som inte redan har kopplats i steget,
+     med en version `V` som gäller i varje månad från och med den tidigare av `m`
+     och `M` till och med den senare av dem, och `V` har en kategori av typen
+     `fixed` (en fast kostnad, se "Begreppsmodellen"), ett namn som ger
+     `sameBillName` lika med `true` mot räkningens och samma `interval` som
+     räkningen. Dessutom jämförs mot det `readMonth` visar för `V` i `m`, alltså med
+     `overrides`: `V` har en förekomst i `m` som inte är hoppad, dess datum,
+     räknat med `nextDueDate` ur `V`:s `start_date` och `interval`, är lika med
+     `due_date`, och dess belopp (det ändrade beloppet i `overrides` om det finns,
+     annars `V.amount_ore`) är lika med räkningens `amount_ore`. Villkoret om
+     slaget `expense` ströks i spec 9: efter kategoristeget har en mall i en
+     kategori av typen `fixed` alltid slaget `expense`. Alla jämförelser görs mot
+     `V`, och det är `V` som markeras: serien markeras som räkning från `F`, med
+     räkningens `remind_days`. Gäller `V` även före `F` delas den i en oförändrad
+     version före `F` (som behåller `V`:s `id`) och en ny från `F`; varje rad i
+     `overrides` för `V` med `month >= F` flyttas till den nya versionen, så att
+     inget ändrat belopp och ingen hoppad månad tappas. Den nya versionen och
+     varje senare version av serien med slaget `expense` får `is_bill = 1`.
+     Versioner före `F` ändras inte. Mallens namn ändras inte av kopplingen. En
+     hoppad månad i `m` gör att räkningen inte kopplas (den blir en ny post enligt
+     punkt 2); en hoppad månad strikt mellan `m` och `M` hindrar inte kopplingen och
+     ger en förfallen förekomst enligt "Hoppad månad" ovan. *Skäl:* kravet att `V`
+     gäller från `m` till `M` gör, för `m` före `M`, att varje obetalt förfallodatum
+     från `due_date` fram till `M` är en förekomst av `V`, utom i en hoppad månad,
+     där datumet blir en förfallen förekomst (beslut 37 och 40), och för `m` senare
      än `M` att räkningen bara kopplas till en fast kostnad som är **befintlig**,
      alltså gäller i innevarande månad, med samma belopp fram till `m`. Med en
      tidigare lydelse (en version som gäller i `M`, men dragningsdatumet i `m`)
@@ -21790,11 +21862,11 @@ Reglerna för varje rad i `bills`:
      `is_bill = 1`, räkningens `remind_days` och `bill_reference = NULL`. Seriens
      första förekomst är `due_date`, eftersom `due_date` ligger på rutnätet från
      `anchor_date` och är det enda datumet på rutnätet i `M`. Ingen rad skrivs i
-     `bill_payments`.
+     `bill_payments`, utom R11 (beslut 51).
    - **Återkommande räkning, `m` senare än `M` (användarens beslut 36):** en ny
      mallserie som i fallet ovan, men med `from_month` lika med `m`. Den räknas
      inte i `M` eller någon annan månad före `m`, och ingen rad skrivs i
-     `bill_payments`. Seriens första förekomst är `due_date`, eftersom
+     `bill_payments`, utom R11 (beslut 51). Seriens första förekomst är `due_date`, eftersom
      `due_date` ligger på rutnätet från `anchor_date` och är det enda datumet på
      rutnätet i `m`. Underlaget står i "Vad koden visar om förfallodagen" ovan:
      en förekomst mellan `M` och `due_date` har antingen aldrig funnits
@@ -21806,13 +21878,13 @@ Reglerna för varje rad i `bills`:
      saker skapas:
      (a) en ny mallserie exakt som i fallet `m` lika med `M`, med `from_month`
      lika med `M`
-     och utan rader i `bill_payments`; (b) en **förfallen förekomst** per obetalt
+     och utan rader i `bill_payments`, utom R11 (beslut 51); (b) en **förfallen förekomst** per obetalt
      förfallodatum `d` före `M`: en ny rad i `month_items` med `month` lika med
      `M`, `occurred_on` lika med `firstDayOfMonth(M)`, `original_due_on` lika med
      `d`, slaget `expense`, namn och belopp från räkningen, kategorin
      `other_fixed`, `source = 'manual'`, `is_bill = 1`, räkningens `remind_days`,
      `bill_reference = NULL` och `created_at` lika med stegets `now`. De obetalda
-     förfallodatumen är `due_date` och därefter varje datum
+     förfallodatumen är `due_date` (utom R11, beslut 51) och därefter varje datum
      `addMonthsClamped(anchor_date, k * <månader per period>)`, för `k` från 0
      och uppåt, som är strikt senare än `due_date` och strikt tidigare än
      `firstDayOfMonth(M)`. *Skäl:* varje tryck på "Betald" flyttar `due_date`
@@ -21820,7 +21892,8 @@ Reglerna för varje rad i `bills`:
      `src/server/bills.js`; se "Vad koden visar om förfallodagen"), så när
      `due_date` ligger före `M` har inget förfallodatum från `due_date` fram till
      `M` markerats som betalt, och användarens krav "ingen får försvinna" betyder
-     att vart och ett blir en förekomst. Ingen rad skrivs i `bill_payments`. Datumen räknas på samma rutnät från `anchor_date` som
+     att vart och ett blir en förekomst. Ingen rad skrivs i `bill_payments`, utom
+     R11 (beslut 51), där `due_date` är betald och ingen förfallen förekomst blir. Datumen räknas på samma rutnät från `anchor_date` som
      den nya seriens `start_date`, så ett datum är antingen strikt före
      `firstDayOfMonth(M)` (en förfallen förekomst) eller i `M` eller senare (en
      förekomst av serien), aldrig båda. Har en månadsräkning varit obetald i tre
@@ -21851,10 +21924,13 @@ Reglerna för varje rad i `bills`:
    läser klockan bara genom `today` och `now` i sitt sammanhang (regel 9).
 5. **Kategorin för en ny post.** En ny mallserie får `other_fixed` och en ny
    engångspost från en engångsräkning `other_variable`, som användaren
-   beslutade (beslut 22). En förfallen förekomst av en återkommande räkning får
-   `other_fixed`, eftersom räkningen är återkommande (beslut 21 läser "fast" som
-   återkommande). Kategoristeget har alltid ett lägre nummer än räkningssteget
-   (beslut 27), så nycklarna finns när steget körs.
+   beslutade (beslut 22). En förfallen förekomst av en återkommande räkning som
+   inte kopplas får `other_fixed`, eftersom räkningen är återkommande (beslut 21
+   läser "fast" som återkommande), utom en förfallen förekomst för en hoppad månad
+   hos en kopplad räkning, som får `V`:s kategori (beslut 40 och 42). En förfallen
+   förekomst av en engångsräkning får `other_variable`. Kategoristeget har alltid
+   ett lägre nummer än räkningssteget (beslut 27), så nycklarna finns när steget
+   körs.
 6. Steget skapar engångsnotisen och skriver loggen; se "Engångsnotisen om
    räkningarna" och "Loggen över vad migreringen flyttade".
 
@@ -21902,7 +21978,10 @@ med `interval` lika med `'quarterly'`, `due_date` lika med `'2026-07-10'` och
 `today` lika med `'2026-11-20'`. Granskarens körning 2026-11-23 av
 `nextBillDueDate` med `{ interval: 'quarterly', dueDate: '2026-07-10',
 anchorDate: '2026-04-10' }` och dagen `2026-11-20` gav `2027-01-10`, alltså
-`M + 2`. Testet prövar det värdet på `due_date` innan steget körs. Fallet går inte
+`M + 2`. Testet prövar det värdet på `due_date` innan steget körs. (Spec 9:
+`markBillPaid` och `nextBillDueDate` tas bort i paket 11, samma paket som testet
+skrivs i, så testet skriver raden direkt med `due_date` `'2027-01-10'` och
+`anchor_date` `'2026-04-10'`, de värden körningen ovan gav; se (RS1).) Fallet går inte
 att skapa med en månadsräkning när betalningen sker i `M`: granskarens körning av
 `nextBillDueDate` för månadsräkningar med förfallodag i september till november,
 betalda någon dag 2026-11-01 till 2026-11-30, gav som senast `2026-12-15`, alltså
@@ -21950,22 +22029,46 @@ post från en räkning med `m` senare än `M` räknas först i `m` och inte i `M
 med `m` lika med `M` och den med `m` efter `M`) att
 seriens version före `F` (alltså före `m`) har `is_bill = 0` och versionen från
 `F` `is_bill = 1`; att `bill_payments` saknar rader för varje ny serie och för
-varje kopplad serie efter steget; och, för den kopplade räkningen med `m` lika
+varje kopplad serie efter steget (testets räkningar har `paid_at` lika med `NULL`;
+R11, beslut 51, prövas i (RS7)); och, för den kopplade räkningen med `m` lika
 med `M - 2`, att seriens förekomster i `M - 2` och `M - 1` är obetalda och
 förfallna med `today` lika med `2026-11-20`, och att ingen rad i `month_items`
 med räkningens namn skapades.
 
 **Test: ingen räkning försvinner.** För varje rad som fanns i `bills` före
-steget prövar testet, efter steget, att exakt ett av följande gäller, med
-räkningens namn i meddelandet:
+steget prövar testet, efter steget, villkoren nedan enligt "Kravet per rad"
+längre ned, med räkningens namn i meddelandet:
 (a) raden står kvar orörd i `bills` (bara den betalda engångsräkningen med `m`
-före `M`); (b) en mallversion med `is_bill = 1`, ett namn som ger `sameBillName`
-lika med `true` mot räkningens och räkningens `amount_ore`, har en förekomst med
-datumet `due_date`, räknad med `nextDueDate` i testet; (c) en rad i
-`month_items` med `is_bill = 1`, räkningens `name` och `amount_ore`, har
-`occurred_on` eller `original_due_on` lika med `due_date`. Villkor (b) tar inte
-hänsyn till versionens `from_month` eller till `overrides`; se "Krav på spec 9
-från granskningen 2026-11-23".
+före `M`); (b) `readMonth` för månaden `monthOfIsoDate(due_date)` har en post med
+`recurring === true`, `isBill === true`, `dueDate === due_date`, ett namn som ger
+`sameBillName` lika med `true` mot räkningens och `amountOre` lika med räkningens
+`amount_ore` (rättat i spec 9: förekomsten räknas med `readMonth`, så att
+versionens `from_month` och `overrides` gäller); (c) en rad i `month_items` med
+`is_bill = 1`, ett namn som ger `sameBillName` lika med `true` mot räkningens
+(rättat i spec 9: steget skriver namnet i NFC, beslut 39 och 43), räkningens
+`amount_ore`, och `occurred_on` eller `original_due_on` lika med `due_date`; (d)
+(tillagt 2026-12-01, R11 och beslut 51) en rad i `bill_payments` för räkningens
+serie, månaden `m` och räkningens `paid_at`. Med `readMonth` är (b) falskt för en
+ny serie från `M` när `due_date` ligger före `M`, så en räkning i R4 med `paid_at`
+lika med `NULL` uppfyller bara (c).
+
+**Kravet per rad, rättat 2026-12-01.** För en rad med `paid_at` lika med `NULL`
+eller `interval` lika med `NULL` (R1 till R10) gäller exakt ett av (a), (b) och
+(c), och (d) är falskt. För en rad med `interval` och `paid_at` satta (R11) gäller
+(d), (a) och (c) är falska, och (b) är sant om och endast om raden annars hade
+hamnat i R1, R2, R3, R5 eller R6; i R4 är (b) falskt. *Skäl:* i R11 är
+förekomsten på `due_date` betald (beslut 51). I R1 till R3, R5 och R6 har serien
+en förekomst i `m`, så både (b) och (d) är sanna, och "exakt ett av (a) till (d)"
+hade fällt en korrekt överförd rad; därför prövas R11 med ett eget krav i stället
+för med "exakt ett". I R4 börjar serien i `M`, `due_date` blir ingen förfallen
+förekomst, och en betald förekomst visas inte i listan Kommande räkningar
+(beslut 49). Räkningen finns då kvar som betalningen i `bill_payments`, och
+`bill_payments` ingår i exporten från paket 11 (raden i `EXPORT_TABLES` som spec 9
+föreskriver under "Exporten" och (RS16) prövar; i dagens kod, före paket 11,
+saknas tabellen och raden). Testdatan har fall (ii) ur (RS7): en månadsräkning
+med `due_date` och `anchor_date` `'2026-09-10'`, `paid_at`
+`'2026-12-01T11:00:00.000Z'`, utan matchande mall, med `M` lika med `2026-11`,
+och fall (i) ur (RS7) för R11 i kombination med R6.
 
 Mutationer som ska ge `EXIT=1` med testets kryssrad:
 - jämförelsen av `amount_ore` tas bort ur matchningen;
@@ -22058,20 +22161,23 @@ ge `EXIT=1`. En förfallen förekomst av en kopplad serie (beslut 37) som marker
 som betald får en rad i `bill_payments` med seriens `series_id`, förekomstens
 månad och `paid_at` lika med tidpunkten för anropet; testet prövar raden, och
 mutationen som skriver raden med månaden `M` i stället för förekomstens månad
-ska ge `EXIT=1`. Hur anropet ser ut skrivs i spec 9.
+ska ge `EXIT=1`. Anropet är `POST /api/rakningar/<nyckel>/betald` (spec 9,
+"Markera som betald" och API-tabellen).
 
-**Förfallen förekomst i migreringen.** En förfallen förekomst av en räkning som
-inte kopplas är en rad i `month_items` med `original_due_on` satt, och den skapas
-bara av räkningssteget (punkt 2 ovan). Den visas i listan "Kommande räkningar" och i
+**Förfallen förekomst i migreringen.** En förfallen förekomst är en rad i
+`month_items` med `original_due_on` satt, och den skapas bara av räkningssteget:
+för en räkning som inte kopplas enligt punkt 2 ovan, och för en kopplad räkning
+bara för en hoppad månad enligt "Hoppad månad (bindande, användarens beslut 40)".
+Den visas i listan "Kommande räkningar" och i
 månadsvyn för `M` som obetald och förfallen så länge den saknar rad i
 `bill_payments`, oavsett om `occurred_on` (den första dagen i `M`) är före, lika
 med eller efter dagens datum; det är `original_due_on` som gör den förfallen.
 Den räknas som utgift i `M`, i sin kategori, en gång, som varje annan post. För
-en kopplad räkning skapas ingen sådan rad: dess obetalda förfallodatum före `M`
-är förekomster av den fasta kostnadens serie i sina egna månader och räknas inte
-igen (beslut 37, "Lagringen för beslut 37"). Om en förfallen förekomst
-kan ändras eller tas bort, och om `original_due_on` då står kvar, avgör spec 9;
-ingen väg i API:t sätter eller ändrar `original_due_on`.
+en kopplad räkning skapas ingen sådan rad utom för en hoppad månad: dess övriga
+obetalda förfallodatum före `M` är förekomster av den fasta kostnadens serie i
+sina egna månader och räknas inte igen (beslut 37, "Lagringen för beslut 37").
+En förfallen förekomst kan tas bort och markeras som betald men inte ändras
+(avgjort i spec 9); ingen väg i API:t sätter eller ändrar `original_due_on`.
 
 ### Krav på spec 9 från granskningen 2026-11-23
 
@@ -22128,17 +22234,41 @@ spec 9 om regeln där.
 Fråga 1–5 i fjärde omgången och fråga 1–3 i femte och sjätte omgången
 besvarades 2026-11-23, och svaren står i beslut 34–44.
 
+**Löst i spec 9 (2026-12-01), punkt för punkt:**
+- `overrides` i matchningen och delningen: villkor V7 och V8 och steg 2 i
+  "Kopplingen" i spec 9; punkt 1 ovan är omskriven.
+- De tre testfallen med `overrides`: (RS1) (en override i `M` för en räkning med
+  `m` lika med `M - 1`, med ändrat belopp och med `skipped = 1`; flyttas
+  `overrides` från och med `F` inte fälls fallet) och (RS2) (V7 med ändrat belopp
+  i `m`, V8 med `skipped = 1` i `m`; jämförs `V` utan `overrides` fälls fallen).
+  Det förväntade utfallet står i tabellen "Matchningen, villkor för villkor": de
+  två senare kopplas inte och blir nya poster; det första kopplas. *Skäl till att
+  det första fallet har `m` lika med `M - 1`:* en override i `M` är "från och med
+  `F`" bara när `F` ligger före eller i `M`.
+- Listan Kommande räkningar med obetalda förekomster före innevarande månad:
+  `upcomingBills`, regel 1, och (RS11); de visas med `Förföll <dag> <månad>`
+  (spec 9, kortet Kommande räkningar).
+- Samma konto, exakt en kandidat och redan kopplad serie: V2, V10 och V9 med
+  testfall och mutation i (RS2).
+- Villkoret om slaget `expense`: struket, med skälet i spec 9.
+- Villkor (b) i "Test: ingen räkning försvinner": omskrivet med `readMonth`, och
+  (c) med `sameBillName`, under testet ovan.
+- Hoppad månad i `m` mot hoppad månad mellan `m` och `M`: skrivet i punkt 1 ovan
+  och i spec 9.
+
 ### Förfallen sedan tidigare månad [användarens beslut 30 och 31]
 
 En **förfallen förekomst** är en räkning som varit obetald sedan en tidigare
 månad och visas i innevarande månad (användarens beslut 30 och 31). Den bär sitt
 ursprungliga förfallodatum i `original_due_on` (se "Lagringen" ovan). Vilka
 förekomster som skapas och i vilken månad de räknas står under "Räkningsflytten:
-regler och underlag för spec 9" ovan; resten avgörs i spec 9. Punkterna nedan
+regler och underlag för spec 9" ovan; resten står i spec 9. Punkterna nedan
 gäller en sådan rad i `month_items`. En obetald förekomst av en kopplad serie i
 en passerad månad (beslut 37) är också förfallen men har ingen sådan rad och
-inget `original_due_on`; hur den visas avgör spec 9 (se kraven ovan). Undantaget
-är en hoppad månad (beslut 40): där är räkningens datum en sådan rad.
+inget `original_due_on`; den visas i listan Kommande räkningar med samma text,
+räknad ur förekomstens eget datum (spec 9, `upcomingBills` och kortet Kommande
+räkningar). Undantaget är en hoppad månad (beslut 40): där är räkningens datum en
+sådan rad.
 
 - Den visas som obetald och förfallen tills den markeras som betald.
 - Den bär texten nedan, bindande ordagrant, med platshållare:
@@ -22153,8 +22283,8 @@ inget `original_due_on`; hur den visas avgör spec 9 (se kraven ovan). Undantage
   och `dec`. Ligger `original_due_on` i ett annat år än dagens datum läggs ett
   mellanslag och året till: `Förföll 28 okt 2025`. Mellanslagen är U+0020.
   Funktionen som bygger texten får sin ägare i `src/core/dates.js` och tar
-  dagens datum som parameter; namnet och dess ingångsspärrar skrivs i specen
-  för räkningarna (paket 9). För `2026-10-28` med dagens datum `2026-11-23`
+  dagens datum som parameter; den heter `overdueSinceText`, och dess
+  ingångsspärrar och facittabell står i spec 9. För `2026-10-28` med dagens datum `2026-11-23`
   blir texten användarens exempel, `Förföll 28 okt`, och det är ett testfall.
 - Texten visas i rött (samma token som för förfallna räkningar, med rader i
   `CONTRAST_ROWS` i båda lägena, beslut 8). Markeringen bygger inte bara på
@@ -22164,7 +22294,8 @@ inget `original_due_on`; hur den visas avgör spec 9 (se kraven ovan). Undantage
 - I listan "Kommande räkningar" sorteras den på `original_due_on`, så att
   förfallna förekomster står först, äldst överst.
 - "Markera som betald" sparar betaldatumet (användarens beslut 30). Efter det
-  visas den som betald och inte i rött. Hur betaldatumet lagras avgörs i spec 9.
+  visas den som betald och inte i rött. Betaldatumet lagras som `paid_at` i
+  `bill_payments` (spec 9, "Markera som betald").
 - Ingen väg i API:t sätter eller ändrar `original_due_on`.
 
 ### Engångsnotisen om räkningarna [användarens beslut 22 och 38]
@@ -22227,11 +22358,14 @@ kopplad räkning som fick en förfallen förekomst för en hoppad månad (beslut
 utan någon sådan förekomst, alla står kvar orörda i `bills` (betalda
 engångsräkningar före `M`, beslut 31), eller som har en blandning av de två, får
 ingen notis, och inte heller ett konto utan rader i `bills`. **Villkoret,
-exakt:** kontot får notisen om och endast om räkningssteget skapade minst en ny
-rad i `month_items` eller `templates` för kontot (omskrivningen av namn till NFC,
-beslut 43, skapar inga rader och räknas inte), det vill säga minst en rad i
-`migration_log` för steget med `to_value` lika med `new_template`,
-`new_month_item` eller `overdue_month_item`. Utan tillägget vore det detsamma som
+exakt:** kontot får notisen om och endast om steget skrev minst en rad i
+`migration_log` för kontot med `to_value` lika med `new_template`,
+`new_month_item` eller `overdue_month_item`. (Rättat 2026-12-01: här stod först
+också "skapade minst en ny rad i `month_items` eller `templates`", men delningen
+av en mallversion vid en koppling skriver en ny rad i `templates` utan att något
+blev en ny post, så de två lydelserna gav olika svar för en kopplad räkning;
+bara lydelsen med `migration_log` gäller. Omskrivningen av namn till NFC, beslut
+43, skriver ingen rad i `migration_log`.) Utan tillägget vore det detsamma som
 att kontots bidrag till `<nya>` i serverloggens rad är minst 1 (se "Loggen över
 vad migreringen flyttade"). En kopplad räkning med en förfallen förekomst för
 en hoppad månad räknas ändå i `<kopplade>` i serverloggen, inte i `<nya>`; se
@@ -22239,7 +22373,9 @@ en hoppad månad räknas ändå i `<kopplade>` i serverloggen, inte i `<nya>`; s
 räknas i `M`, så notisens månad (beslut 41) är då `M`.
 
 Testfall, i det paket som bygger räkningssteget: konto A, vars enda räkning
-kopplas, får ingen notis; konto B, med en räkning som kopplas och en som blir en
+kopplas till en mall vars version börjar före `m`, så att kopplingen delar
+versionen och skriver en ny rad i `templates` (tillagt 2026-12-01), får ingen
+notis; konto B, med en räkning som kopplas och en som blir en
 ny mallserie, får notisen; konto C, vars enda räkning är en betald
 engångsräkning före `M`, får ingen; konto D, vars enda räkning är en obetald
 engångsräkning före `M` (en förfallen förekomst), får notisen; konto E, vars
@@ -22255,7 +22391,8 @@ C); notisen skrivs bara när minst en räkning blev en ny mallserie (fälls av k
 D och E); notisen skrivs inte när kontot också har en kopplad räkning (fälls av
 konto B); notisen skrivs bara när kontots `<nya>` är minst 1 (fälls av konto K,
 beslut 44); räkningen i konto K räknas i `<nya>` i stället för `<kopplade>` (fälls
-av serverloggens rad).
+av serverloggens rad); notisen avgörs av om steget skrev en rad i `templates`
+eller `month_items` för kontot (fälls av konto A, tillagt 2026-12-01).
 
 **Var "visad" sparas.** I tabellen `account_notices`. Den skapas av
 kategoristeget, eftersom det steget skapar den första notisen ("Engångsnotisen om
@@ -22291,7 +22428,7 @@ för räkningarnas notis (beslut 8):
 Gränssnittet anropar `POST … /visad` direkt när notisen har visats. Misslyckas
 anropet visas notisen igen vid nästa start. Var en notis står i vyn, hur den
 stängs och dess tillstånd skrivs i spec 3, eftersom den första notisen byggs
-där; specen för räkningarna lägger bara till sin text.
+där; spec 9 lägger bara till sin text (i `src/core/notice.js`, paket 11).
 
 ### Engångsnotisen om Övrigt [användarens beslut 33]
 
@@ -22533,7 +22670,8 @@ när paret är avfärdat.
 
 **Var de visas.** Bara i appen: listan "Kommande räkningar", en markering på
 översikten och en notis när användaren loggar in. Texterna, tillstånden och
-platserna skrivs i specen för räkningarna (beslut 8).
+platserna står i spec 9 (beslut 8). Markeringen på översikten står i vyn
+Översikt (beslut 48; spec 9, "Markeringen i vyn Översikt").
 
 **Vilka påminnelser som gäller.** Ägaren är `billStatus(bill, today)` i
 `src/core/bill.js`, som redan finns. En förekomst har en påminnelse när
@@ -22542,7 +22680,7 @@ tar funktionen emot en förekomst av en post som är räkning, med fälten
 `dueDate`, `remindDays` och `paidAt` (`paidAt` ur `bill_payments`, annars `null`).
 För en förfallen förekomst (användarens beslut 30 och 31) är `dueDate` dess
 `original_due_on`, så att den alltid har statusen `forfallen` tills den är betald.
-Om funktionen får en ny signatur avgör specen för räkningarna.
+Signaturen ändras inte (spec 9).
 
 **Sömmen för e-post.** Servern får en funktion, och bara en, som samlar
 förekomsterna med påminnelse för ett konto:
@@ -22556,9 +22694,10 @@ export async function collectReminders(userId, today, { db = getDatabase() } = {
 ```
 
 `key` identifierar förekomsten: `series:<series_id>:<month>` för en mall och
-`item:<month_item_id>` för en engångspost. Listan sorteras som `compareBills` i
-`src/server/bills.js`. Notisen vid inloggning och markeringen på översikten läser
-den här funktionen, genom den väg specen för räkningarna anger.
+`item:<month_item_id>` för en engångspost. Listan sorteras som `upcomingBills` i
+spec 9 (förfallodag, namn, nyckel). Notisen vid inloggning och markeringen på
+översikten läser den här funktionen genom `GET /api/rakningar/<dag>`, fältet
+`reminders` (spec 9).
 
 En e-posttjänst som läggs till senare anropar samma `collectReminders` och
 skriver ingen egen regel för vad som är en påminnelse. **Inget av följande byggs
@@ -22906,7 +23045,9 @@ skriver bara rader vars nyckel inte redan är en giltig ny nyckel, så en andra
 körning ändrar ingenting och skriver inga loggrader (beslut 17). Raderna i
 `goal_counting_start` skrivs med `ON CONFLICT DO NOTHING`, och notiserna har
 `UNIQUE (user_id, kind)`. Räkningssteget kan köras flera gånger utan att skapa
-dubbletter (beslut 17); hur det uppnås avgörs i spec 9.
+dubbletter (beslut 17); hur det uppnås står i spec 9 (varje överförd rad tas
+bort ur `bills`, DDL:en tål en andra körning, och raden `kept` i
+`migration_log` skrivs en gång).
 
 ### Loggen över vad migreringen flyttade [användarens beslut 21]
 
@@ -23009,11 +23150,11 @@ Fler steg i senare paket kräver en rad här först.
 | `login_attempts` | Oförändrad. |
 | `password_resets` | Oförändrad. |
 | `sessions` | Oförändrad. Ingen användare loggas ut av migreringen. |
-| `templates` | Kategoristeget: varje version av varje mall behåller allt utom `category`, som skrivs om enligt mappningstabellen efter radens `kind` och gamla nyckel. `kind`, belopp, frekvens, start och period är oförändrade, så varje månads summa är densamma före och efter. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga versioner, utom för de återkommande fasta kostnader som en räkning kopplas ihop med, som markeras som räkning från räkningens förfallomånad `m`, också när `m` har passerat (beslut 36 och 37; växeln ändrar ingen summa). Återkommande räkningar som inte kopplas blir nya poster från och med innevarande månad, eller från `m` när `m` ligger senare (beslut 36). Ingen passerad månads summa ändras (beslut 22). Räkningssteget skriver först om `name` till NFC på varje version där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny mallserie sparas i NFC (beslut 39). Detaljerna avgörs i spec 9; se "Dagens rader i `bills`: principerna". |
-| `month_items` | Kategoristeget: `category` skrivs om som i `templates`. Den nya kolumnen `source` får `manual` för varje befintlig rad. `name`, `occurred_on` och `note` är oförändrade. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga rader. Engångsräkningar som blir nya poster och de förfallna förekomster som beslut 30 och 31 kräver kan bli nya rader. Ingen passerad månad ändras (beslut 22). En engångsräkning kopplas aldrig mot en befintlig rad (beslut 35) och räknas i den månad den förfaller (beslut 20), eller, när den förföll före `M`, enligt beslut 31. För en kopplad räkning skapas inga rader (beslut 37), utom en förfallen förekomst med den fasta kostnadens kategori för varje obetalt datum i en månad där den fasta kostnaden hoppades över (beslut 40 och 42). Räkningssteget skriver först om `name` till NFC på varje rad där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny rad sparas i NFC (beslut 39). Detaljerna avgörs i spec 9. |
+| `templates` | Kategoristeget: varje version av varje mall behåller allt utom `category`, som skrivs om enligt mappningstabellen efter radens `kind` och gamla nyckel. `kind`, belopp, frekvens, start och period är oförändrade, så varje månads summa är densamma före och efter. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga versioner, utom för de återkommande fasta kostnader som en räkning kopplas ihop med, som markeras som räkning från räkningens förfallomånad `m`, också när `m` har passerat (beslut 36 och 37; växeln ändrar ingen summa). Återkommande räkningar som inte kopplas blir nya poster från och med innevarande månad, eller från `m` när `m` ligger senare (beslut 36). Ingen passerad månads summa ändras (beslut 22). Räkningssteget skriver först om `name` till NFC på varje version där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny mallserie sparas i NFC (beslut 39). Detaljerna står i spec 9 (tabellerna "Varje rad i `bills`, per tillstånd" och "Varje kolumn i `bills`"); se "Dagens rader i `bills`: principerna". |
+| `month_items` | Kategoristeget: `category` skrivs om som i `templates`. Den nya kolumnen `source` får `manual` för varje befintlig rad. `name`, `occurred_on` och `note` är oförändrade. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga rader. Engångsräkningar som blir nya poster och de förfallna förekomster som beslut 30 och 31 kräver kan bli nya rader. Ingen passerad månad ändras (beslut 22). En engångsräkning kopplas aldrig mot en befintlig rad (beslut 35) och räknas i den månad den förfaller (beslut 20), eller, när den förföll före `M`, enligt beslut 31. För en kopplad räkning skapas inga rader (beslut 37), utom en förfallen förekomst med den fasta kostnadens kategori för varje obetalt datum i en månad där den fasta kostnaden hoppades över (beslut 40 och 42). Räkningssteget skriver först om `name` till NFC på varje rad där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny rad sparas i NFC (beslut 39). Detaljerna står i spec 9 (tabellerna "Varje rad i `bills`, per tillstånd" och "Varje kolumn i `bills`"). |
 | `overrides` | Oförändrad; den pekar på en mall, inte på en kategori. |
 | `budgets` | `category` skrivs om enligt kolumnen för tak i mappningstabellen, med oförändrat `amount_ore`. Två tak för samma användare och månad kan inte hamna på samma nya nyckel; se regeln under "Mappningstabellen". Ett tak vars nya kategori inte har typen `fixed` eller `variable` kan inte uppstå, eftersom tak bara mappas till utgiftskategorier. Taken på `other` och okända nycklar hamnar på `other_variable` med oförändrat belopp (användarens beslut 33). |
-| `bills` | Räkningssteget: raderna förs över till poster, kopplade till en befintlig återkommande fast kostnad eller nya, och de överförda raderna tas bort ur `bills`. Ingen räkning försvinner, och inget belopp räknas två gånger. En betald engångsräkning med förfallodag i en tidigare månad står kvar orörd i `bills` och i exporten, och visas inte (beslut 31). Räkningssteget skriver först om `name` till NFC på varje rad (beslut 43). Principerna är användarens beslut 20, 22 och 30–44; detaljerna avgörs i spec 9. |
+| `bills` | Räkningssteget: raderna förs över till poster, kopplade till en befintlig återkommande fast kostnad eller nya, och de överförda raderna tas bort ur `bills`. Ingen räkning försvinner, och inget belopp räknas två gånger. En betald engångsräkning med förfallodag i en tidigare månad står kvar orörd i `bills` och i exporten, och visas inte (beslut 31). Räkningssteget skriver först om `name` till NFC på varje rad där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43). Principerna är användarens beslut 20, 22 och 30–44; detaljerna står i spec 9. |
 | `goals` | Oförändrad. |
 | `goal_deposits` | Oförändrad: varje insättning behåller `made_on` och `amount_ore` (beslut 23). Insättningar med `made_on` före kontots `S` räknas inte i någon månads sparande (beslut 28). |
 | `migration_log` (ny) | Får en rad per konto och flytt i kategoristeget och räkningssteget. |
@@ -23022,7 +23163,7 @@ Fler steg i senare paket kräver en rad här först.
 | `saving_overlap_dismissals` (ny) | Skapas tom för alla. |
 | `categories` (ny) | Skapas tom för alla. Standardkategorierna är inga rader. |
 | `category_settings` (ny) | Skapas tom för alla: ingen standardkategori är dold eller omdöpt efter migreringen. |
-| `bill_payments` (ny) | Status Betald per förekomst. Räkningssteget skriver en rad bara för en engångsräkning med `m` lika med eller senare än `M` som har `paid_at`, med samma `paid_at`. Ingen rad skrivs för en förekomst som koden inte visar är betald: inte för en kopplad räknings obetalda förfallodatum (beslut 37), och inte för en förekomst mellan `M` och `due_date`, eftersom en sådan post börjar i `m` (beslut 36). Detaljerna avgörs i spec 9. |
+| `bill_payments` (ny) | Status Betald per förekomst. Räkningssteget skriver en rad bara för en engångsräkning med `m` lika med eller senare än `M` som har `paid_at`, med samma `paid_at`, och för en återkommande räkning med `paid_at` satt, för serien och `m` (R11, beslut 51). Ingen rad skrivs för en förekomst som koden inte visar är betald: inte för en kopplad räknings obetalda förfallodatum (beslut 37), och inte för en förekomst mellan `M` och `due_date`, eftersom en sådan post börjar i `m` (beslut 36). Detaljerna står i spec 9 (tabellerna "Varje rad i `bills`, per tillstånd" och "Varje kolumn i `bills`"). |
 | `merchant_categories` (ny) | Skapas tom för alla. |
 
 Exporten (`/api/mig/export`) räknar upp sina kolumner per tabell
@@ -23665,7 +23806,8 @@ att en andra körning inte ändrar något (beslut 43); fråga 3, ja, notisen vis
 - **`F` är `m` för varje kopplad räkning.** Beslut 36 ger `F` lika med `m` när
   `m` är senare än `M`. För `m` före `M` ger samma val lagringen för beslut 37:
   de obetalda förfallodatumen blir förekomster av den fasta kostnadens serie i
-  sina egna månader, med `is_bill = 1` från `m` och utan rad i `bill_payments`.
+  sina egna månader, med `is_bill = 1` från `m` och utan rad i `bill_payments`
+  (utom förekomsten på `due_date` i R11, beslut 51, tillagt 2026-12-01).
   Valt bort: en rad i `month_items` som visas men inte räknas (kräver ett
   undantag i `readMonth`, `monthTotals`, översikten, rapporten och CSV:n, alltså
   en andra regel för vad som räknas), och en rad som räknas i `M` (räknar
@@ -26282,6 +26424,36 @@ meningarna som gäller till och med paket 5, för raderna till och med paket 7).
   inte ändrar. Radnummer anges inte, eftersom ändringarna för beslut 45 och 46
   samma dag flyttade raderna; ankarna ovan går att söka på.
 
+**Kontrollerat 2026-12-01, första steget i paket 9** (lärdomen 2026-11-26 om
+meningarna som gäller till och med paket 5, för raderna till och med paket 8).
+- **Gjorde paket 8 en mening i en tidigare del osann?** Paket 8 lade till knappen
+  `Inställningar` i sidomenyn, vyn med kortet Kategorier, `src/core/names.js`,
+  dubblettkontrollen och regeln att Sparmål inte kan döljas. Grep-verktyget kördes
+  mot `ARKITEKTUR.md` med mönstren `[Ss]idomeny`, `Inställningar` (också
+  skiftlägesokänsligt med `dölj`, `dubblett`, `names\.js`, `normalizeName`,
+  `removalConfirmation`, `ICON_LABELS` och `COLOR_LABELS` i samma alternering) och
+  `(samma namn|två kategorier|unik[at]? (namn|kategori)|egna kategorier)`
+  (skiftlägesokänsligt). Varje träff på `sidomeny` i del 3, del 5, del 8 och del 9
+  beskriver en knapp eller en färg som fanns när den skrevs och räknar inte upp
+  menyns knappar som en sluten lista. Varje träff på dubbletter, döljning och
+  namn låg i del 13. En träff i en tidigare del gav ett påstående som kunde läsas
+  som den nya vyn: i del 5, "Gränssnittet" under planerna, meningen som börjar
+  `**Inställningar → Min plan**`. Den var redan historik sedan del 10 (planerna
+  togs bort), men eftersom paket 8 skapade en vy med samma namn utan Min plan har
+  den skrivits om i dåtid med en hänvisning hit på samma rad, och tabellen nedan
+  har fått raden för den. Meningen "Sidan har två tillstånd och ingen router." i
+  del 2 var osann redan sedan etapp 5 (vyn Översikt) och gör inget påstående om
+  Inställningar; den ingår inte i delsteg 1:s ansvar och står kvar.
+- **Grep-kontrollen för raderna till och med paket 8,** ett mönster per ankare i
+  tabellen: samma mönster som 2026-11-29 och dessutom `Inställningar → Min plan`.
+  Utfallet med Grep-verktyget 2026-12-01, efter den här ändringen: träffar
+  utanför tabellen och spec delsteg 1 på rad 386, 7846, 8857, 10237, 10295, 10442,
+  11225, 11344, 11456, 11698, 19098, 19627 och 19632, och varje sådan rad har orden
+  `del 13` och en hänvisning hit. Övriga träffar står i spec delsteg 1
+  (underlagstabellen, punkten om `reportCsvRows` och punkten om `fillOptions`) och
+  i den här kontrollen. Ingen träff saknade hänvisning. Radnumren ligger före spec
+  delsteg 1 och flyttas inte av ändringar längre ned i filen.
+
 | Ankare i `ARKITEKTUR.md` | Gäller till och med | Åtgärd |
 |--------------------------|---------------------|--------|
 | Del 1, "Etiketter mot användaren": meningen som slutar med "Ingen svensk etikett får skrivas hårdkodad i `app.js`." | paket 5 | Etiketterna för kategorier kommer ur `resolveCategories`. |
@@ -26292,6 +26464,7 @@ meningarna som gäller till och med paket 5, för raderna till och med paket 7).
 | Del 5, "API-vägar" under "Diagram och rapporter": kommentaren "en nyckel ur CATEGORIES" | paket 5 | En nyckel i kontots lista. |
 | Del 5, "CSV-filens innehåll (bindande)": raden för kolumnen `Kategori`; "Ingångsspärrar i `src/core/report-csv.js`": stycket om `ITEM_KIND_LABELS` och `CATEGORY_LABELS`; punkt (RA28) | paket 5 | `findCategory(categories, row.category).name`. |
 | Del 5, "En tabellrad: `reportRow(row)`": raden för `report-category` | paket 6 | Märket. |
+| Del 5, "Gränssnittet" under planerna: meningen som börjar `**Inställningar → Min plan**` | paket 8 | Skriven i dåtid 2026-12-01; Inställningar är sedan paket 8 en vy med kortet Kategorier. |
 | Del 12, tabellerna "Underlag" och "Påståenden i sidfoten …": beläggen med `subscription: 'Prenumeration'` och `fillOptions('#item-category', CATEGORY_LABELS);` | paket 5 | Påståendet om prenumerationer står kvar (kategorin heter `Streaming & prenumerationer`); beläggen byts mot `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`. |
 
 #### Frågor till användaren (spec delsteg 1)
@@ -26842,6 +27015,1250 @@ avgjort med skäl under "Unika kategorinamn och Sparmål som inte kan döljas
   (ja, 2026-11-30 alla fem, 2026-11-25 konto-tillstånd, 2026-09-04 en gren som
   ingen indata når, 2026-11-17 en mutation per led, 2026-10-13 exakt en träff per
   ankare)
+
+### Spec 9: räkning och fast kostnad som en post [paket 9, gäller paket 10, 11 och 12]
+
+Det här avsnittet är `PLAN.md` paket 9. Det är den bindande specen för räkningen
+som en egenskap hos en post, för räkningssteget i migreringen och för listan
+Kommande räkningar. Det bygger på användarens beslut 20, 22, 24, 30 till 44, 47 och 48,
+ordagrant där de citeras ovan, och på grundspecens avsnitt "Räkningen som en
+egenskap hos posten", "Räkningsflytten: regler och underlag för spec 9",
+"Förfallen sedan tidigare månad", "Engångsnotisen om räkningarna",
+"Påminnelserna", "Migreringarna" och "Loggen över vad migreringen flyttade".
+Där det här avsnittet preciserar något i dem står ordet "preciserar" och
+avsnittets namn. Säger något här emot ett användarbeslut gäller beslutet, och
+avsnittet ska rättas.
+
+Avsnittet är skrivet efter läsningar och sökningar i `src/` och `tests/` med
+verktygen Read och Grep, 2026-12-01. Ingen körning ligger bakom något påstående
+här. Där ett tal eller en egenskap kräver en körning står det vem som kör den och
+vad som händer om utfallet skiljer sig. Belägg anges som sökbara ankare.
+
+Beteckningar som i grundspecen: `M` är migreringsmånaden, alltså månaden i
+`context.today`, och `m` är månaden i räkningens `due_date`. `F` är månaden från
+vilken en kopplad serie markeras som räkning, och `F` är `m` (punkt 1 under
+"Räkningsflytten").
+
+#### Underlag, läst 2026-12-01 före paket 10
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Räknas dagens räkningar i månadens summa? | Nej. `readMonth` läser inte `bills`. | `export async function readMonth` i `src/server/months.js` läser `templates`, `overrides`, `month_items`, `budgets`, `goal_counting_start` och `goal_deposits` |
+| Vilken dag har en mall som skapas i appen? | Den första dagen i månaden posten skapas i. | `firstDayOfMonth(month),` i `addTemplate` i `src/server/months.js` |
+| Ändras `start_date` när en mall ändras? | Nej. En ny version får `current.start_date`, och ändringen på plats rör inte kolumnen. | `current.start_date,` och `const SQL_UPDATE_TEMPLATE_IN_PLACE` i `src/server/months.js` |
+| Vad gör en borttagning av en mall från en månad? | Den sista versionen före månaden avslutas, och versioner från månaden tas bort. | `export async function endTemplate` i `src/server/months.js` |
+| Följer `overrides` med när en mallversion tas bort? | Ja, `ON DELETE CASCADE` på `template_id`. | `template_id  TEXT NOT NULL REFERENCES templates(id) ON DELETE CASCADE` i `src/server/db.js` |
+| Kan en återkommande räkning ha `paid_at` satt? | Ja. (Rättat 2026-12-01; här stod först "Nej".) Satserna som skriver `bills` i `src/server/bills.js`: `SQL_INSERT_BILL` skriver `paid_at` som `NULL`; `SQL_MARK_BILL_PAID` sätter `paid_at` och anropas bara när `row.interval === null`; `SQL_MOVE_BILL_FORWARD` sätter `paid_at = NULL`; `SQL_UPDATE_BILL` skriver `interval` (och `due_date` och `anchor_date`) utan att röra `paid_at`. En engångsräkning som markerats som betald och därefter ändrats till ett intervall med `PUT /api/rakningar/<id>` har alltså `interval` satt och `paid_at` satt. Granskarens körning 2026-12-01 (`addBill`, `markBillPaid` med `now` `2026-12-01T11:00:00.000Z`, `updateBill` med `interval: 'monthly'`) gav `[{"id":"b1","interval":"monthly","paid_at":"2026-12-01T11:00:00.000Z","due_date":"2026-12-10"}]`. | `const SQL_UPDATE_BILL` och `SET name = ?, amount_ore = ?, due_date = ?, anchor_date = ?, interval = ?, remind_days = ?` i `src/server/bills.js` |
+| Vad visar listan Räkningar i dag? | Varje räkning en gång, med nästa obetalda förfallodag; en betald engångsräkning visas inte. | `bills.filter((bill) => bill.paidAt === null)` i `src/web/app.js` |
+| Vilka fält läser dagens rad i listan? | `id`, `name`, `amountOre`, `dueDate`, `daysUntil` och `status`. | `function billRow(bill)` och `function payBill(billId, button)` i `src/web/app.js` |
+| Vilka vägar har räkningarna? | `POST /api/rakningar`, `POST /api/rakningar/<id>/betald` med kroppen `{ today }`, `GET`, `PUT` och `DELETE` på `/api/rakningar/<x>`. | `const BILLS_PATH = '/api/rakningar';` och `const billSegment = segmentAfter(pathname, BILL_PATH_PREFIX);` i `src/server/api.js` |
+| Hur skickar appen e-post? | Med `fetch` mot Resend, bara för glömt lösenord. | `const RESEND_ENDPOINT = 'https://api.resend.com/emails';` i `src/server/auth.js` |
+| Vilken röd färg har en förfallen räkning? | `--fel-text`, i `.bill-forfallen`. | `.bill-forfallen,` i `src/web/style.css`; `--fel-text: #a52020;` i `src/web/tema.css` |
+| Har `--fel-text` rader i `CONTRAST_ROWS`? | Ja, som text (krav 4,5) mot `--yta` och `--bakgrund` i båda lägena. | `['FK15', 'ljust', '--fel-text', '--yta', 4.5, '7,43']`, `FK16`, `FK50` och `FK51` i `tests/tema.test.js` |
+| Var står kort i månadsvyn? | På `--yta`. | `.card {` följt av `background: var(--yta);` i `src/web/style.css` |
+| Vilka exporter har `src/core/bill.js`? | `BILL_STATUSES`, `REMIND_DAYS_MIN`, `REMIND_DAYS_MAX`, `REMIND_DAYS_DEFAULT`, `billStatus`, `daysUntilDue`, `billDaysText`, `nextBillDueDate` och `validateBillDraft`. | `export` i `src/core/bill.js` |
+
+#### Svaren på frågorna om summorna i Klar när
+
+**Räknas dagens räkningar i månadens summa?** Nej, inte före migreringen (se
+underlaget). En räkning i `bills` är i dag en påminnelse utanför summorna.
+
+**Ändrar migreringen någon summa för en befintlig användare?** Ja, men bara från
+och med `M`, och bara för räkningar som blir nya poster eller förfallna
+förekomster. Ingen månad före `M` får en ändrad summa, och en kopplad räkning
+ändrar ingen summa i någon månad (beslut 22 och 37). Undantaget är beslut 40: en
+kopplad räkning med ett obetalt datum i en hoppad månad ger en förfallen förekomst
+som räknas i `M`. Tabellen "Varje rad i `bills`, per tillstånd" nedan anger
+summapåverkan för varje fall.
+
+#### Paketen och vad som byggs i vilket
+
+| Paket | Vad | Filer |
+|-------|-----|-------|
+| 10 | Kärnan: namnjämförelsen, NFC vid lagring, räkningsfälten i postvalideringen, texten `Förföll <dag> <månad>`, listan över förekomster som ren funktion och påminnelsetexten. Ingen ändring i `src/server/` eller `src/web/`. | `src/core/bill.js`, `src/core/item.js`, `src/core/dates.js`; testerna `tests/bill.test.js`, `tests/item.test.js`, `tests/dates.test.js`, `tests/budget.test.js` |
+| 11 | Räkningssteget (migreringssteg 4), kolumnerna och `bill_payments`, räkningsfälten i lagringen och `readMonth`, listan och påminnelserna på servern, vägarna, kompatibiliteten med dagens gränssnitt, notisens text och exporten. De funktioner för `bills` som tappar sin anropare tas bort. | `src/server/migration-bills.js` (ny), `src/server/db.js`, `src/server/months.js`, `src/server/bills.js`, `src/server/reminders.js` (ny), `src/server/api.js`, `src/core/notice.js`, `src/core/bill.js`; testerna `tests/bill-migration.test.js` (ny), `tests/bills.test.js`, `tests/bill-api.test.js`, `tests/months.test.js`, `tests/notice.test.js`, `tests/db-migrations.test.js`, `tests/api.test.js` |
+| 12 | Gränssnittet: växeln och fälten i formuläret, status och knapp på postens rad, kortet Kommande räkningar, påminnelsen vid inloggning, markeringen i vyn Översikt (beslut 48) och meningen om knappen på landningssidan (beslut 47). Kompatibilitetsvägen `POST /api/rakningar` tas bort. | `src/web/index.html`, `src/web/app.js`, `src/web/style.css`, `src/web/landning.html`, `src/server/api.js`; testerna `tests/app.test.js`, `tests/bill-api.test.js` och `tests/sidor.test.js` (se (RG11); inget test prövar meningen i dag, sökningen efter `klickar Betald` och `flyttas en` i `tests/` gav 2026-12-01 noll träffar) |
+
+Paket 11 var spärrat av frågan om R11 (en återkommande räkning med `paid_at`
+satt) tills användaren besvarade den 2026-12-01 (beslut 51); R11 har sin regel
+under tillståndstabellen, och ingen fråga spärrar paket 11.
+
+**Varför paket 11 har en kompatibilitetsväg.** Stående regel 1 kräver att appen
+fungerar efter varje paket och att räkningssteget levereras i samma paket som den
+kod som läser den nya formen. Paket 11 tömmer `bills`, men gränssnittet byggs om
+först i paket 12. Därför svarar vägarna i paket 11 så att dagens gränssnitt
+fungerar oförändrat:
+- `GET /api/rakningar/<dag>` ger varje förekomst med fälten `id`, `name`,
+  `amountOre`, `dueDate`, `daysUntil`, `status` och `paidAt`, som `billRow` och
+  `renderBills` läser.
+- `POST /api/rakningar/<id>/betald` tar förekomstens nyckel som `<id>` och läser
+  inte kroppen, så dagens `{ today }` gör ingen skillnad.
+- `POST /api/rakningar` (formuläret `+ Ny räkning`) skapar en post med växeln på,
+  enligt "Kompatibilitetsvägen" nedan. Den tas bort i paket 12.
+- `PUT` på `/api/mallar/…` och `/api/poster/…` behåller räkningsfälten när
+  kroppen saknar `isBill`, så att dagens formulär inte slår av växeln när en post
+  ändras (se "Räkningsfälten i en post").
+
+#### Namnet: jämförelsen och lagringen (paket 10)
+
+**`normalizeBillName` och `sameBillName`** får sin ägare i `src/core/bill.js`
+(preciserar "Namnjämförelsen" under "Räkningsflytten", som lämnade modulen till
+spec 9). `normalizeBillName(name)` anropar `normalizeName(name)` ur
+`src/core/names.js` och har ingen egen kopia av uttrycket. Ingångsspärrar,
+bindande, första träff vinner:
+
+| # | Funktion | Villkor | Meddelande (`RangeError`) |
+|---|----------|---------|---------------------------|
+| N1 | `normalizeBillName` | `typeof name !== 'string'` | `normalizeBillName kräver namnet som en sträng.` |
+| N2 | `sameBillName` | `typeof a !== 'string' \|\| typeof b !== 'string'` | `sameBillName kräver två namn som strängar.` |
+
+**Facittabell för `normalizeBillName`.** I testkoden skrivs varje tecken som inte
+syns och varje kombinerande tecken som escape; här står de som kodpunkter i ord.
+
+| Indata | Svar |
+|--------|------|
+| `El` | `el` |
+| blanksteg, `el`, blanksteg | `el` |
+| `EL` | `el` |
+| `E`, två blanksteg, `l` | `e l` |
+| `E`, ett blanksteg, `l` | `e l` |
+| `El`, tabbtecknet, `avtal` | `el avtal` |
+| `El`, U+00A0, `avtal` | `el avtal` |
+| `Å` (U+00C5) | `å` (U+00E5) |
+| `å` (U+00E5) | `å` (U+00E5) |
+| `Ä` (U+00C4) | `ä` (U+00E4) |
+| `ä` (U+00E4) | `ä` (U+00E4) |
+| `Ö` (U+00D6) | `ö` (U+00F6) |
+| `ö` (U+00F6) | `ö` (U+00F6) |
+| U+00C5, `rsavgift` | U+00E5, `rsavgift` |
+| `A`, U+030A, `rsavgift` | U+00E5, `rsavgift` |
+| `e l` | `e l` |
+| `Elen` | `elen` |
+
+**Facittabell för `sameBillName`:** `true` för varje par i grundspecens lista
+under "Namnjämförelsen" (`El`/blanksteg-`el`-blanksteg, `El`/`EL`, `El`/`el`,
+två blanksteg mot ett, `Åkeri`/`åKERI`, `ÄLG ÖST`/`älg öst`, tabbtecknet,
+U+00A0, U+00C5 mot `A` och U+030A, och `Hyra ` U+00C5 `rsvis` mot ` hyra a`
+U+030A `rsvis`), och `false` för `e l`/`el`, `El`/`Elen` och U+00C5 mot `A`.
+
+**Lagringen i NFC (beslut 39).** Ägaren är `checkSharedFields` i
+`src/core/item.js`, som både `validateMonthItemDraft` och `validateTemplateDraft`
+går genom. Raden `const name = checkName(source.name);` behålls, och när den
+godkänner anropas `checkName(name.value.normalize('NFC'))`; det andra anropets
+`message` eller `value` är det som gäller. `checkName` ändras inte, och
+`validateBillDraft` (räkningar) och sparmålens validering normaliserar inte.
+
+**Tecknet som NFC gör längre.** Spec 9 väljer U+0958 (DEVANAGARI LETTER QA). Det
+står i Unicodes lista över tecken som NFC inte sätter ihop, och NFC ska därför ge
+två kodpunkter, U+0915 och U+093C. **Byggaren kör i början av paket 10**
+`node -e "const s='\u0958'; const n=s.normalize('NFC'); console.log(n.length, [...n].length, [...n].map((c)=>c.codePointAt(0).toString(16)).join(' '))"`
+och klistrar in utdatan. Förväntad utdata är `2 2 915 93c`. Ger körningen något
+annat lämnas paketet tillbaka till arkitekten innan testfallen med tecknet skrivs.
+Testfallen bygger namnet som `'\u0958'.repeat(60)`.
+
+#### Räkningsfälten i en post (paket 10 i kärnan, paket 11 på servern)
+
+**Fälten i en kropp** till `POST /api/manad/<månad>`, `PUT /api/poster/<id>`,
+`POST /api/mallar/<månad>` och `PUT /api/mallar/<serie>/<månad>`:
+
+| Fält | Gäller | Värden |
+|------|--------|--------|
+| `isBill` | alla fyra | `true`, `false` eller saknas |
+| `remindDays` | alla fyra, bara läst när `isBill` är `true` | som `checkRemindDays` i `src/core/bill.js` i dag: heltal 0 till 30 som tal eller sträng; saknas, `null` eller tom sträng ger förvalet 3 |
+| `billReference` | alla fyra, bara läst när `isBill` är `true` | en sträng; trimmas; tom eller saknas ger `null`; högst 60 tecken |
+| `dueDate` | bara mallar, bara läst när `isBill` är `true` | ett giltigt datum `ÅÅÅÅ-MM-DD`, efter trimning; krävs |
+
+För en engångspost är förfallodagen `occurredOn` (grundspecen, "Förfallodagen är
+postens dragningsdatum").
+
+**Värdet från valideringen.** `validateMonthItemDraft` och `validateTemplateDraft`
+returnerar, utöver dagens fält, `isBill` (`true`, `false`, eller `null` när kroppen
+saknar nyckeln), `remindDays` (heltal när `isBill` är `true`, annars `null`) och
+`billReference` (sträng eller `null` när `isBill` är `true`, annars `null`);
+`validateTemplateDraft` dessutom `dueDate` (datum när `isBill` är `true`, annars
+`null`).
+
+**Felen i ordning,** efter dagens fält (för en engångspost efter `note`, för en
+mall efter `toMonth`). Varje rad har sitt fält och sin text, bindande ordagrant:
+
+| # | Villkor | `field` | Text |
+|---|---------|---------|------|
+| B1 | `isBill` finns och är varken `true` eller `false` | `isBill` | `Räkning måste vara på eller av.` |
+| B2 | `isBill === true` och `kind` är giltigt men inte `'expense'` | `isBill` | `Bara en utgift kan vara en räkning.` |
+| B3 | `isBill === true`, mall, kategorin är giltig och dess typ är inte `fixed` | `isBill` | `En återkommande räkning måste ha en kategori för fasta kostnader.` |
+| B4 | `isBill === true` och `remindDays` underkänns | `remindDays` | `Påminn mig mellan 0 och 30 dagar innan.` (oförändrad text ur `src/core/bill.js`) |
+| B5 | `isBill === true` och `billReference` finns, inte är `null` och inte är en sträng | `billReference` | `Anteckningen måste vara text.` |
+| B6 | `isBill === true` och `billReference` efter trimning har fler än 60 tecken | `billReference` | `Anteckningen får vara högst 60 tecken.` |
+| B7 | `isBill === true`, mall, och `dueDate` underkänns | `dueDate` | `Förfallodag måste vara ett giltigt datum på formen ÅÅÅÅ-MM-DD.` (oförändrad text ur `src/core/bill.js`) |
+| B8 | `isBill === true`, engångspost, och `occurredOn` blev `null` | `occurredOn` | `En räkning måste ha ett datum: dagen den förfaller.` |
+
+B2 och B3 prövas bara när fältet de läser är godkänt, så att ett fel i `kind` eller
+`category` inte ger två texter. B6 räknas som namnets längd: avvisa först om
+`trimmed.length > 120`, räkna därefter `[...trimmed].length` (lärdomarna
+2026-08-18 och 2026-08-23). Kategorins typ läses med `findCategory(categories,
+value.category).type`.
+
+**Ägarna i kärnan.** I `src/core/bill.js` exporteras `checkRemindDays` (dagens
+interna funktion, oförändrad), `checkBillDueDate` (dagens interna `checkDueDate`,
+omdöpt, oförändrad), `checkBillReference` och `BILL_REFERENCE_MAX_LENGTH = 60`.
+I `src/core/item.js` exporteras:
+
+```js
+export function checkBillRules({ isBill, kind, categoryType, recurring }) // -> { field, message } | null
+export function checkBillMonth(isBill, occurredOn, month)                // -> { field, message } | null
+```
+
+`checkBillRules` ger raden B2 eller B3 (i den ordningen) eller `null`, och
+anropas av valideringen och av servern (se nedan). `checkBillMonth` ger
+`{ field: 'occurredOn', message: 'Datumet för en räkning måste ligga i den månad posten gäller.' }`
+när `isBill === true` och `occurredOn` är ett datum vars månad inte är `month`,
+annars `null`.
+
+**Servern (paket 11).**
+- `POST /api/manad/<månad>`: efter valideringen, `checkBillMonth(value.isBill,
+  value.occurredOn, <månad>)`; ett fel ger `400` med `fieldErrors`. `isBill`
+  `null` sparas som av.
+- `POST /api/mallar/<månad>`: `isBill` `null` sparas som av. Är `isBill` `true`
+  blir `start_date` lika med `dueDate`; annars som i dag `firstDayOfMonth(<månad>)`.
+- `PUT /api/poster/<id>` och `PUT /api/mallar/<serie>/<månad>`: när `isBill` är
+  `null` behålls radens eller versionens `is_bill`, `remind_days` och
+  `bill_reference`, och för en mall `start_date`. Servern prövar då
+  `checkBillRules` med det behållna `is_bill`, den nya `kind` och den nya
+  kategorins typ, och för en engångspost `checkBillMonth` med radens `month`. När
+  `isBill` är `true` blir en malls `start_date` lika med `dueDate`; när den är
+  `false` behålls `start_date`, och `remind_days` och `bill_reference` blir `NULL`.
+- `PUT /api/poster/<id>` på en rad med `original_due_on` satt ger `400` med
+  `{ "error": "En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den." }`,
+  utan `fieldErrors`, och ändrar ingenting. Raden kan tas bort som vanligt.
+- Läsningen av raden, prövningen och skrivningen i de två `PUT`-vägarna görs i en
+  transaktion (lärdomen 2026-09-07 om läs-ändra-skriv).
+- `SQL_UPDATE_TEMPLATE_IN_PLACE` och insättningen av en ny version i
+  `changeTemplateFrom` skriver `start_date`, `is_bill`, `remind_days` och
+  `bill_reference`.
+
+**Status Betald följer med en ändring men inte en borttagning** (preciserar
+"Lagringen" under "Räkningen som en egenskap hos posten"). Grundspecen säger att
+varje borttagning av mallversioner från och med en månad tar bort seriens rader i
+`bill_payments` från samma månad. Det gäller `endTemplate` (`DELETE
+/api/mallar/<serie>/<månad>`), som tar bort raderna med `month >= <månad>` i samma
+transaktion. Det gäller inte `changeTemplateFrom`: där tar `DELETE` bort senare
+versioner för att ersätta dem, serien finns kvar, och raderna i `bill_payments`
+nycklas på `series_id` just för att en ändring inte ska tappa månadens status.
+
+#### `readMonth` (paket 11)
+
+Varje post i `items` får de nya fälten i tabellen nedan; dagens fält ändras inte,
+utom `dueDate` för en engångspost som är räkning:
+
+| Fält | Mall | Engångspost | Insättning |
+|------|------|-------------|------------|
+| `isBill` | `is_bill === 1` | `is_bill === 1` | `false` |
+| `remindDays` | `remind_days` | `remind_days` | `null` |
+| `billReference` | `bill_reference` | `bill_reference` | `null` |
+| `originalDueOn` | `null` | `original_due_on` | `null` |
+| `paidAt` | `paid_at` ur `bill_payments` för `(series_id, <månad>)`, annars `null` | `paid_at` för `month_item_id`, annars `null` | `null` |
+| `startDate` | `start_date` | `null` | `null` |
+| `dueDate` | oförändrat | `original_due_on ?? occurred_on` när `is_bill === 1`, annars `null` som i dag | `null` |
+
+`totals`, `budgets` och `overlaps` räknas som i dag. Bindande testfall
+(grundspecen, "Summorna"): en mall med kategorin `electricity` och `is_bill = 1`
+ger samma `totals` som samma mall med `is_bill = 0`.
+
+Svaret från `addMonthItem` och `updateMonthItem` (`toMonthItem`) har samma fält
+som en engångspost i tabellen ovan. `toTemplate` (svaret från `addTemplate` och
+`changeTemplateFrom`) får `isBill`, `remindDays` och `billReference` efter dagens
+fält.
+
+#### Listan över förekomster: `upcomingBills` (paket 10) och `readUpcomingBills` (paket 11)
+
+En ren funktion i `src/core/bill.js` avgör vilka förekomster listan Kommande
+räkningar visar; servern läser raderna och anropar den.
+
+```js
+export function upcomingBills({ versions, overrides, payments, items, today })
+// versions: Array<{ id, seriesId, name, amountOre, category, interval, startDate, fromMonth, toMonth, remindDays, billReference }>  (mallversioner med is_bill = 1)
+// overrides: Array<{ templateId, month, amountOre, skipped }>
+// payments: Array<{ seriesId, monthItemId, month, paidAt }>
+// items: Array<{ id, month, name, amountOre, category, occurredOn, originalDueOn, remindDays, billReference }>  (rader i month_items med is_bill = 1)
+// today: 'ÅÅÅÅ-MM-DD'
+// -> Array<{ id, seriesId, itemId, month, name, amountOre, category, dueDate, originalDueOn, remindDays, billReference, paidAt, daysUntil, status }>
+```
+
+**Reglerna, bindande.** `T` är `monthOfIsoDate(today)`.
+1. **En serie** är versionerna med samma `seriesId`. Seriens första månad är den
+   minsta `fromMonth`. För varje månad `mo` från den första månaden till och med
+   `shiftMonth(T, 12)`, i stigande ordning: versionen `v` som gäller i `mo`
+   (`fromMonth <= mo` och `toMonth` är `null` eller `>= mo`); finns ingen hoppas
+   `mo` över. `dueDate` är `nextDueDate({ interval: v.interval, startDate:
+   v.startDate }, firstDayOfMonth(mo))`; ligger den inte i `mo` hoppas `mo` över.
+   Har `(v.id, mo)` en rad i `overrides` med `skipped` hoppas `mo` över; annars är
+   beloppet raden `amountOre` eller, utan rad, `v.amountOre`. Har `(seriesId, mo)`
+   en rad i `payments` visas förekomsten inte. Annars:
+   - är `dueDate` före `today` tas förekomsten med (förfallen);
+   - annars tas den med om den är seriens första obetalda förekomst med `dueDate`
+     lika med eller efter `today`, och sökningen i serien slutar där.
+2. **En engångspost** tas med om den saknar rad i `payments`, med `dueDate` lika
+   med `originalDueOn ?? occurredOn`, oavsett hur långt fram eller bak datumet
+   ligger.
+3. **Fälten:** `id` är `series:<seriesId>:<mo>` för en mallförekomst och
+   `item:<id>` för en engångspost; `seriesId` och `itemId` är `null` för den andra
+   sorten; `month` är `mo` respektive postens `month`; `name`, `category`,
+   `remindDays` och `billReference` ur versionen respektive posten; `paidAt` är
+   `null`; `daysUntil` är `daysUntilDue(dueDate, today)`; `status` är
+   `billStatus({ dueDate, remindDays, paidAt: null }, today)`.
+4. **Ordningen:** `dueDate`, därefter namnet med `new Intl.Collator('sv')`,
+   därefter `id` med `<` och `>` (samma kedja som dagens `compareBills`).
+
+Följder, som testerna prövar: en serie visas med varje förfallen obetald
+förekomst från sin första version med `is_bill = 1` och med nästa obetalda
+förekomst; en kopplad räknings obetalda förfallodatum före `T` (beslut 37) visas
+därför i sina egna månader; en betald förekomst visas inte, varken av en mall
+eller av en engångspost (användarens beslut 49, som preciserar beslut 20); en förekomst längre fram än
+`shiftMonth(T, 12)` visas inte. *Skäl för 12:* den längsta perioden är tolv
+månader, så en serie som varken är slut eller hoppad har alltid en förekomst inom
+fönstret.
+
+Ingångsspärrar i `upcomingBills`, bindande, första träff vinner, alla
+`RangeError`:
+
+| # | Villkor | Meddelande |
+|---|---------|------------|
+| U1 | `!isPlainObject(input)` | `upcomingBills kräver ett objekt.` |
+| U2 | `!isValidIsoDate(today)` | `` `upcomingBills kräver ett dagens datum på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".` `` |
+| U3 | en av `versions`, `overrides`, `payments` och `items` är inte en lista | `` `upcomingBills kräver ${namn} som en lista.` `` |
+
+Listorna kommer från databasen, och fälten i dem prövas inte en och en; en
+version med ett okänt `interval` kastar `nextDueDate`s egen spärr.
+
+**`readUpcomingBills(userId, today, { db })`** i `src/server/bills.js` (paket 11)
+läser kontots versioner med `is_bill = 1`, deras `overrides`, kontots
+`bill_payments` och kontots rader i `month_items` med `is_bill = 1`, och ger
+`upcomingBills(...)`. `today` prövas som i dag med `requireToday`.
+
+**`collectReminders(userId, today, { db })`** i `src/server/reminders.js` (paket
+11), med grundspecens signatur under "Påminnelserna": anropar
+`readUpcomingBills` och ger varje förekomst med `status` lika med `'paminnelse'`
+eller `'forfallen'`, i samma ordning, som `{ key: <id>, name, amountOre, dueDate,
+status, category }`. Den är sömmen för e-post (grundspecen). `PLAN.md`:s
+"utbytbart gränssnitt" är den här funktionen; något gränssnitt för kanaler byggs
+inte (grundspecen, "Inget av följande byggs i del 13").
+
+#### `Förföll <dag> <månad>`: `overdueSinceText` (paket 10)
+
+Ägaren är `src/core/dates.js` (grundspecen, "Förfallen sedan tidigare månad"):
+
+```js
+export function overdueSinceText(dueDate, today) // -> string
+```
+
+Texten är `` `Förföll ${dag} ${MONTH_NAMES[månad - 1].slice(0, 3)}` ``, där `dag`
+är dagen utan inledande nolla, och med ett mellanslag och året sist när året i
+`dueDate` skiljer sig från året i `today`. Mellanslagen är U+0020. Ingångsspärrar,
+bindande, första träff vinner, `RangeError`:
+
+| # | Villkor | Meddelande |
+|---|---------|------------|
+| D1 | `!isValidIsoDate(dueDate)` | `` `overdueSinceText kräver ett förfallodatum på formen ÅÅÅÅ-MM-DD, fick "${String(dueDate)}".` `` |
+| D2 | `!isValidIsoDate(today)` | `` `overdueSinceText kräver ett dagens datum på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".` `` |
+| D3 | `compareIsoDates(dueDate, today) >= 0` | `` `overdueSinceText kräver ett förfallodatum före dagens datum, fick "${dueDate}" och "${today}".` `` |
+
+**Facittabell** (datumformatets facitrader):
+
+| `dueDate` | `today` | Svar |
+|-----------|---------|------|
+| `2026-10-28` | `2026-11-23` | `Förföll 28 okt` (användarens exempel) |
+| `2026-11-22` | `2026-11-23` | `Förföll 22 nov` |
+| `2026-01-05` | `2026-01-06` | `Förföll 5 jan` |
+| `2025-12-31` | `2026-01-01` | `Förföll 31 dec 2025` |
+| `2025-10-28` | `2026-11-23` | `Förföll 28 okt 2025` |
+| `2026-05-09` | `2026-06-01` | `Förföll 9 maj` |
+| `2026-06-30` | `2026-07-01` | `Förföll 30 jun` |
+| `2026-07-15` | `2026-08-01` | `Förföll 15 jul` |
+| `2026-11-23` | `2026-11-23` | D3 |
+| `2026-11-24` | `2026-11-23` | D3 |
+
+#### Vad "förfallen" betyder (paket 10)
+
+En obetald förekomst är **förfallen** när dess förfallodag är strikt före dagens
+datum: `billStatus` i `src/core/bill.js`, oförändrad, med `dueDate` lika med
+förekomstens förfallodag (`original_due_on` för en förfallen förekomst). På
+förfallodagen själv är den inte förfallen. Förfallodagen för en mall räknas med
+`nextDueDate`, som klampar från dagen i `start_date`: en räkning med dagen 29, 30
+eller 31 förfaller den sista dagen i en kortare månad, och i nästa månad med den
+ursprungliga dagen igen (det är regeln för förfallodagar som inte finns i en
+kortare månad).
+
+**Facittabell för "förfallen"** (`remindDays` 3, obetald):
+
+| `startDate` | Intervall | Förekomstens förfallodag | `today` | `status` |
+|-------------|-----------|--------------------------|---------|----------|
+| `2026-01-31` | månadsvis | `2026-02-28` | `2026-02-27` | `paminnelse` |
+| `2026-01-31` | månadsvis | `2026-02-28` | `2026-02-28` | `paminnelse` |
+| `2026-01-31` | månadsvis | `2026-02-28` | `2026-03-01` | `forfallen` |
+| `2026-01-31` | månadsvis | `2026-03-31` | `2026-03-31` | `paminnelse` |
+| `2026-01-30` | månadsvis | `2026-02-28` | `2026-03-01` | `forfallen` |
+| `2026-01-29` | månadsvis | `2026-02-28` | `2026-02-28` | `paminnelse` |
+| `2028-01-29` | månadsvis | `2028-02-29` | `2028-02-29` | `paminnelse` |
+| `2028-01-29` | månadsvis | `2028-02-29` | `2028-03-01` | `forfallen` |
+| `2026-03-31` | månadsvis | `2026-04-30` | `2026-05-01` | `forfallen` |
+| `2026-01-15` | månadsvis | `2026-01-15` | `2026-01-11` | `kommande` |
+| `2026-01-15` | månadsvis | `2026-01-15` | `2026-01-12` | `paminnelse` |
+
+Förfallodagen i tabellen räknas med `nextDueDate` i testet, så att raden prövar
+både klampningen och `billStatus`.
+
+#### Påminnelsen vid inloggning: `reminderNoticeText` (paket 10)
+
+I `src/core/bill.js`:
+
+```js
+export function reminderNoticeText(reminders) // (Array<{ status }>) -> string
+```
+
+`f` är antalet med `status` lika med `'forfallen'` och `p` antalet med
+`'paminnelse'`. Texten är de delar som gäller, i den här ordningen och åtskilda av
+ett mellanslag (U+0020), bindande ordagrant:
+
+| Villkor | Del |
+|---------|-----|
+| `f === 1` | `1 räkning har förfallit.` |
+| `f >= 2` | `<f> räkningar har förfallit.` |
+| `p === 1` | `1 räkning förfaller snart.` |
+| `p >= 2` | `<p> räkningar förfaller snart.` |
+
+Ingångsspärrar, bindande, första träff vinner, `RangeError`: R1
+`!Array.isArray(reminders)` ger `reminderNoticeText kräver en lista.`; R2 ett
+element som inte är ett objekt eller vars `status` varken är `'forfallen'` eller
+`'paminnelse'` ger `` `reminderNoticeText kräver påminnelser, fick "${String(element?.status)}" på plats ${i}.` ``
+(slingan med `for (let i = 0; i < reminders.length; i += 1)`, lärdomen
+2026-11-24 om glesa listor); R3 en tom lista ger
+`reminderNoticeText kräver minst en påminnelse.`
+
+#### Notisens text (paket 11)
+
+`src/core/notice.js` får nyckeln `bills_counted` med texten
+`` `Dina räkningar räknas nu in i månadens budget från och med ${monthName(month)}.` ``,
+som grundspecen anger under "Engångsnotisen om räkningarna". Tabellen
+`NOTICE_TEXTS` blir en tabell från nyckel till funktion av `month`, så att
+`other_budget_moved` ger sin fasta text och `bills_counted` sin text med
+månaden. `noticeText` behåller sina två spärrar.
+
+#### Databasen: räkningssteget, migreringssteg 4 (paket 11)
+
+Modulen `src/server/migration-bills.js` exporterar
+`export const BILLS_STEP = Object.freeze({ version: 4, up })`, och
+`MIGRATION_STEPS` i `src/server/db.js` blir `[CATEGORIES_STEP, BILLS_STEP]`.
+Varje `query` är exakt en SQL-sats (regel 4 i "Tillägg för paket 2"). Stegets
+DDL ska tåla att steget körs igen, som kategoristegets gör (testerna kör
+`up` en andra gång som version 5): `ADD COLUMN IF NOT EXISTS`,
+`CREATE TABLE IF NOT EXISTS`, och `DROP CONSTRAINT IF EXISTS` före varje
+`ADD CONSTRAINT`.
+
+**Ordningen i `up`, bindande:**
+1. **NFC i befintliga namn** (beslut 43), enligt "Befintliga namn skrivs om till
+   NFC" under "Räkningsflytten": `templates`, `month_items` och `bills`, bara rader
+   där värdet skiljer sig, och inte där `checkName(name.normalize('NFC')).message`
+   är satt.
+2. Kolumnerna: i `templates` och `month_items` `is_bill SMALLINT NOT NULL DEFAULT 0
+   CHECK (is_bill IN (0, 1))`, `remind_days INTEGER`, `bill_reference TEXT`; i
+   `month_items` dessutom `original_due_on TEXT COLLATE "C"`.
+3. Begränsningarna, med namn: `templates_bill_check CHECK ((is_bill = 1 AND kind =
+   'expense' AND remind_days IS NOT NULL AND remind_days >= 0 AND remind_days <= 30)
+   OR (is_bill = 0 AND remind_days IS NULL AND bill_reference IS NULL))`;
+   `month_items_bill_check` med samma villkor och dessutom `occurred_on IS NOT
+   NULL` i ledet för `is_bill = 1`; `month_items_original_due_check CHECK
+   (original_due_on IS NULL OR (original_due_on ${DATE_CHECK} AND is_bill = 1 AND
+   original_due_on < occurred_on))`.
+4. Tabellen `bill_payments`:
+   ```
+   CREATE TABLE IF NOT EXISTS bill_payments (
+     id             TEXT PRIMARY KEY,
+     user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     series_id      TEXT,
+     month_item_id  TEXT REFERENCES month_items(id) ON DELETE CASCADE,
+     month          TEXT COLLATE "C" NOT NULL CHECK (month ${MONTH_CHECK}),
+     paid_at        TEXT COLLATE "C" NOT NULL,
+     created_at     TEXT COLLATE "C" NOT NULL,
+     CONSTRAINT bill_payments_target_check CHECK ((series_id IS NULL) <> (month_item_id IS NULL)),
+     UNIQUE (user_id, series_id, month),
+     UNIQUE (month_item_id)
+   )
+   ```
+5. `account_notices_kind_check` byts mot en som tillåter `'other_budget_moved'` och
+   `'bills_counted'` (grundspecen).
+6. Överföringen av varje rad i `bills`, i ordningen `created_at`, sedan `id`,
+   enligt tabellerna nedan och reglerna under "Räkningsflytten".
+7. Notiserna (`INSERT … ON CONFLICT (user_id, kind) DO NOTHING`), raderna i
+   `migration_log` och raden i `context.log`.
+
+**Matchningen, villkor för villkor (bindande).** Grundspecens punkt 1 under
+"Räkningsflytten" skrivs här som en numrerad lista. En återkommande räkning
+kopplas till en mallserie när **varje** villkor V2 till V9 gäller för serien, och
+**V10** gäller för räkningen. V1 står kvar som rad men är struket som eget
+villkor (se raden). Kandidaterna läses bara ur `templates`. Namnet läses efter
+steg 1 ovan. Beslut 50: användaren har godtagit att matchningen i praktiken bara
+kopplar räkningar som förfaller samma dag som mallens `start_date` (den 1:a för
+mallar som skapats i appen), och att övriga blir nya poster som kan räknas
+dubbelt.
+
+| # | Villkor | Testfall som inte kopplas; i det första avgör bara villkoret | Mutation som ska ge `EXIT=1` |
+|---|---------|----------------------------------------|-------------------------------|
+| V1 | **Struket 2026-12-01 som eget villkor; täcks av V6.** Räkningen ska vara återkommande (beslut 35), men `templates.interval` är `TEXT NOT NULL`, så en engångsräkning (`interval` lika med `NULL`) fälls alltid av V6, och inget indata gör bara V1 falskt. Beslut 35 prövas i stället av testfallet i nästa kolumn, som gäller att kandidaterna bara läses ur `templates`. | en engångsräkning med samma namn, belopp och datum som en engångsutgift i `month_items` blir en ny post (R7 eller R10) | kandidaterna läses också ur `month_items`, så att engångsräkningen kopplas mot engångsutgiften |
+| V2 | serien hör till räkningens konto | en mall hos ett annat konto med räkningens namn, belopp, intervall och dragningsdatum | villkoret på `user_id` tas bort ur läsningen av kandidater |
+| V3 | serien har en version `V` som gäller i varje månad från den tidigare av `m` och `M` till och med den senare | en mall vars enda version har `to_month` lika med `M` mot en räkning med `m` lika med `M + 1`; och en mall vars version med räkningens belopp slutar i `M` och har en ny version från `M + 1` med beloppet plus `100` | `V` krävs bara gälla i `M` |
+| V4 | `V`:s kategori har typen `fixed`: för en standardnyckel typen i `STANDARD_CATEGORIES`, annars `type` i kontots rad i `categories` med samma `id`; finns ingen är serien ingen kandidat | en mall i en kategori av typen `variable` (standardgrenen); en mall i kontots egen kategori av typen `variable` (grenen för egna kategorier). Dessutom ett fall som **kopplas**: en mall i kontots egen kategori av typen `fixed`, som annars stämmer med räkningen | villkoret tas bort (fälls av mallen i `variable`); typen läses bara ur `STANDARD_CATEGORIES` (fälls av mallen i den egna kategorin av typen `fixed`, som då inte kopplas); en egen kategori räknas alltid som `fixed` (fälls av mallen i den egna kategorin av typen `variable`) |
+| V5 | `sameBillName(V.name, räkningens name)` | räkningen `Elavtal` mot mallen `Elavtalet`; räkningen `El avtal` mot mallen `Elavtal` | `sameBillName` byts mot `===` (fälls av mallarna med blanksteg och versaler, som då inte kopplas); `normalizeBillName` på bara den ena sidan |
+| V6 | `V.interval === ` räkningens `interval` | räkningen månadsvis, mallen kvartalsvis med `start_date` lika med räkningens `due_date` | villkoret tas bort |
+| V7 | beloppet som `readMonth` visar för `V` i `m`, alltså `amount_ore` i `(V.id, m)`-raden i `overrides` om den finns och inte är hoppad, annars `V.amount_ore`, är `===` räkningens `amount_ore` | mallen med räkningens belopp plus `1`; mallen med räkningens belopp men en rad i `overrides` i `m` med ett annat belopp | villkoret tas bort; beloppet jämförs mot `V.amount_ore` utan `overrides` (fälls av fallet med ändrat belopp i `m`) |
+| V8 | `V` har en förekomst på `due_date` i `m`: `(V.id, m)` är inte hoppad, och `nextDueDate({ interval: V.interval, startDate: V.start_date }, firstDayOfMonth(m)) === due_date` | mallen med `start_date` en dag efter räkningens `anchor_date`; mallen med `skipped = 1` i `m` | jämförelsen av datumet tas bort; hoppningen i `m` tas inte med (fälls av fallet med `skipped = 1` i `m`) |
+| V9 | serien har inte redan kopplats till en tidigare räkning i steget | två räkningar som båda stämmer med samma mall: bara den första (i ordningen `created_at`, `id`) kopplas, och den andra blir en ny post | villkoret tas bort |
+| V10 | exakt en serie uppfyller V2 till V9 | två mallar som båda stämmer med räkningen: ingen kopplas, och räkningen blir en ny post | räkningen kopplas till den första kandidaten |
+
+**Villkoret om slaget `expense` stryks** (kravet under "Krav på spec 9"). Efter
+kategoristeget har varje mall en kategori av sin egen typ, och sedan paket 5
+avvisar servern en post vars slag inte stämmer med kategorins typ (rad 3 i
+`checkItemCategory`). En mall i en kategori av typen `fixed` har därför alltid
+slaget `expense`, och V4 täcker villkoret. Ett test som bara skiljer i slaget går
+inte att skapa genom appen.
+
+**En hoppad månad i `m` och en hoppad månad mellan `m` och `M`** (kravet under
+"Krav på spec 9"). En hoppad månad i `m` gör att räkningens eget förfallodatum
+saknar förekomst; V8 är då falskt, och räkningen kopplas inte utan blir en ny post
+enligt punkt 2. En hoppad månad strikt mellan `m` och `M` hindrar inte kopplingen;
+där skrivs en förfallen förekomst enligt "Hoppad månad (bindande, användarens
+beslut 40)". En hoppad månad i `M` när `m` är före `M` hindrar inte heller
+kopplingen: `M` är inte en av de obetalda månaderna (de ligger strikt före
+`firstDayOfMonth(M)`).
+
+**Kopplingen, när V2 till V10 gäller.**
+1. De hoppade månaderna räknas **före** delningen, ur `V` och `V`:s rader i
+   `overrides`: varje månad `h` strikt mellan `m` och `M` där `V` har en förekomst
+   (räknad som i V8) och `(V.id, h)` har `skipped = 1`. För varje sådan månad
+   skrivs en förfallen förekomst enligt "Hoppad månad" med `original_due_on` lika
+   med förekomstens datum.
+2. Är `V.from_month` lika med `F` sätts `is_bill = 1` och `remind_days` på `V`.
+   Annars delas `V`: `V` behåller sitt `id` och får `to_month` lika med
+   `shiftMonth(F, -1)`; en ny version skrivs med ett nytt `id`, samma `series_id`,
+   `kind`, `name`, `amount_ore`, `category`, `interval` och `start_date` som `V`,
+   `from_month` lika med `F`, `V`:s tidigare `to_month`, `is_bill = 1`,
+   räkningens `remind_days`, `bill_reference = NULL` och `created_at` lika med
+   stegets `now`; och varje rad i `overrides` med `template_id` lika med `V.id` och
+   `month >= F` flyttas till den nya versionens `id`
+   (`UPDATE overrides SET template_id = ? WHERE user_id = ? AND template_id = ? AND month >= ?`).
+3. Varje version av serien med `from_month` större än `V`:s och slaget `expense`
+   får `is_bill = 1` och räkningens `remind_days`. En senare version med ett annat
+   slag behåller `is_bill = 0`, eftersom `templates_bill_check` annars stoppar
+   steget.
+4. Räkningen tas bort ur `bills`. Ingen rad skrivs i `bill_payments`, utom för en
+   räkning med `paid_at` satt (R11, beslut 51).
+
+#### Varje rad i `bills`, per tillstånd (bindande)
+
+Tillståndet avgörs av `interval`, `paid_at`, förhållandet mellan `m` och `M` och
+matchningen. R1 till R6 gäller en återkommande räkning med `paid_at` lika med
+`NULL`; en återkommande räkning med `paid_at` satt är R11, under tabellen. Varje
+rad hamnar i exakt ett tillstånd, och ingen rad försvinner:
+antingen står den kvar (R9), eller så finns räkningen efter steget som en
+förekomst med sitt `due_date`, eller, i R11, som en rad i `bill_payments` för
+räkningens serie, månaden `m` och räkningens `paid_at` (i R11 kombinerat med R4
+bara som den raden, eftersom en betald förekomst inte visas, beslut 49; raden
+finns i exporten). Kravet per tillstånd står under "Test: ingen räkning
+försvinner".
+
+| # | Tillstånd | Vad raden blir | Står kvar i `bills` | Ger notisen: rad i `migration_log` med `new_template`, `new_month_item` eller `overdue_month_item` (beslut 38 och 44; en delad mallversion räknas inte) | `migration_log` `to_value` | Serverloggen | Notisens månad | Summor |
+|---|-----------|----------------|--------------------|----------------------------------|---------------------------|--------------|----------------|--------|
+| R1 | återkommande, kopplad, `m` före `M`, ingen hoppad månad | serien markeras från `F = m`; förekomsterna från `due_date` till och med den sista före `firstDayOfMonth(M)` är obetalda och förfallna i sina egna månader (beslut 37) | nej | nej | `linked` | `<kopplade>` | ingen | oförändrade i varje månad |
+| R1h | som R1, med minst en hoppad månad mellan `m` och `M` | som R1, och en förfallen förekomst i `M` per hoppad månad, med `V`:s kategori (beslut 40 och 42) | nej | ja | `linked` och `overdue_month_item` | `<kopplade>` | `M` | `M` ökar med förekomsternas belopp; passerade månader oförändrade |
+| R2 | återkommande, kopplad, `m` lika med `M` | serien markeras från `M` | nej | nej | `linked` | `<kopplade>` | ingen | oförändrade |
+| R3 | återkommande, kopplad, `m` efter `M` | serien markeras från `m` (beslut 36); den fasta kostnadens belopp i `M` räknas som förut | nej | nej | `linked` | `<kopplade>` | ingen | oförändrade |
+| R4 | återkommande, inte kopplad, `m` före `M` | ny mallserie från `M` och en förfallen förekomst i `M` per obetalt förfallodatum före `M`, i `other_fixed` (beslut 30) | nej | ja | `new_template` och `overdue_month_item` | `<nya>` | `M` | `M` ökar med seriens förekomst i `M` och förekomsternas belopp |
+| R5 | återkommande, inte kopplad, `m` lika med `M` | ny mallserie från `M` | nej | ja | `new_template` | `<nya>` | `M` | `M` och senare ökar |
+| R6 | återkommande, inte kopplad, `m` efter `M` | ny mallserie från `m` (beslut 36) | nej | ja | `new_template` | `<nya>` | `m` | `m` och senare ökar; `M` oförändrad |
+| R7 | engångs, obetald, `m` lika med eller efter `M` | ny rad i `month_items` i `m`, i `other_variable` | nej | ja | `new_month_item` | `<nya>` | `m` | `m` ökar |
+| R8 | engångs, betald, `m` lika med eller efter `M` | som R7, och en rad i `bill_payments` med räkningens `paid_at` | nej | ja | `new_month_item` | `<nya>` | `m` | `m` ökar |
+| R9 | engångs, betald, `m` före `M` | står kvar orörd (beslut 31); i exporten, inte i appen | ja | nej | `kept` | `<kvar>` | ingen | oförändrade |
+| R10 | engångs, obetald, `m` före `M` | en förfallen förekomst i `M` i `other_variable`, med `original_due_on` lika med `due_date` (beslut 31) | nej | ja | `overdue_month_item` | `<nya>` | `M` | `M` ökar |
+
+**R11: återkommande räkning med `paid_at` satt.** Tillståndet finns (se
+underlaget, rättat 2026-12-01): en engångsräkning som markerats som betald och
+därefter fått ett intervall. Regeln följer användarens beslut 51 ("Räkna som
+betald"): förfallodagen `due_date` räknas som betald med räkningens `paid_at`,
+och räkningen fortsätter som återkommande från den. Bindande:
+- Räkningen går igenom matchningen och tillstånden R1 till R6 som om `paid_at`
+  vore `NULL`, med samma rader i `templates`, samma `migration_log`, samma
+  serverlogg och samma notis, utom det som står nedan.
+- Steget skriver en rad i `bill_payments` med seriens `series_id` (den kopplade
+  seriens i R1 till R3, den nya seriens i R4 till R6), `month` lika med `m`,
+  `paid_at` lika med räkningens `paid_at` och `created_at` lika med stegets
+  `now`. I R1 till R3, R5 och R6 har serien en förekomst på `due_date` i `m`, och
+  den förekomsten är därmed betald. I R4 börjar den nya serien i `M`, efter `m`,
+  så raden gäller ingen förekomst som visas; den står kvar som det sparade
+  betaldatumet och finns i exporten (beslut 30), och ingen passerad månad ändras
+  (beslut 22).
+- `due_date` blir ingen förfallen förekomst. I R4 skrivs förfallna förekomster
+  bara för de datum på rutnätet som är strikt senare än `due_date` och strikt
+  tidigare än `firstDayOfMonth(M)`. I R1 är förekomsterna efter `due_date` före
+  `M` obetalda som vanligt (beslut 37), och en hoppad månad ger en förfallen
+  förekomst som i R1h.
+- Användaren beslutade alternativet utan att det går att se vilken förfallodag
+  betalningen gällde: `SQL_UPDATE_BILL` kan ha bytt `due_date` efter betalningen,
+  och då räknas den nya `due_date` som betald.
+
+Testfallen står i (RS7).
+
+**`kept` skrivs en gång.** En rad i R9 står kvar och ses igen vid en andra
+körning. Raden i `migration_log` för `kept` skrivs därför bara om kontot inte
+redan har en rad med `version = 4`, `table_name = 'bills'` och `to_value =
+'kept'`. Övriga tillstånd tar bort sin rad ur `bills`, så en andra körning hittar
+inget att föra över. Serverloggens rad räknar vid varje körning det steget såg:
+en andra körning ger `<kopplade>` och `<nya>` lika med `0`, `<kvar>` lika med
+antalet rader i R9, och `<konton>` lika med antalet konton med minst en rad i
+`bills`.
+
+#### Varje kolumn i `bills` (bindande)
+
+| Kolumn | Kopplad (R1 till R3) | Ny mallserie (R4 till R6) | Ny engångspost (R7, R8) | Förfallen förekomst (R1h, R4, R10) | Står kvar (R9) |
+|--------|----------------------|---------------------------|-------------------------|------------------------------------|----------------|
+| `id` | används inte | används inte; serien får ett nytt `id`, och `series_id` är samma | används inte; ny rad, nytt `id` | används inte; nytt `id` | oförändrad |
+| `user_id` | väljer kandidater (V2) | `user_id` | `user_id` | `user_id` | oförändrad |
+| `name` | jämförs (V5); skrivs inte, mallens namn står kvar | `name` | `name` | `name` | oförändrad, utom NFC i steg 1 |
+| `amount_ore` | jämförs (V7) | `amount_ore` | `amount_ore` | `amount_ore` | oförändrad |
+| `due_date` | ger `m` och jämförs (V8) | ger `m`; `from_month` i R6 | `occurred_on`, och `month` är dess månad | `original_due_on` i R10; första obetalda datumet i R4 | oförändrad |
+| `anchor_date` | används inte | `start_date` | används inte | rutnätet för datumen i R4 | oförändrad |
+| `interval` | jämförs (V6) | `interval` | finns inte (`NULL`) | används för rutnätet i R4 | oförändrad |
+| `remind_days` | på `V` eller den nya versionen och senare versioner | `remind_days` | `remind_days` | `remind_days` | oförändrad |
+| `paid_at` | `NULL` i R1 till R3; satt (R11): `paid_at` i en rad i `bill_payments` för den kopplade serien och `m` | `NULL` i R4 till R6; satt (R11): `paid_at` i en rad i `bill_payments` för den nya serien och `m` | R8: `paid_at` i `bill_payments` | `NULL` i R10 | oförändrad |
+| `created_at` | används inte | blir den nya versionens `created_at` | `created_at` | R10: räkningens; R4 och R1h: stegets `now` | oförändrad |
+
+Namnet på varje ny rad är räkningens `name` efter steg 1, alltså i NFC utom där
+NFC hade gett fler än 60 tecken (beslut 39 och 43). Kategorin är `other_fixed` för
+en ny mallserie och för en förfallen förekomst i R4, `other_variable` för R7, R8
+och R10, och `V`:s kategori för R1h (beslut 42). Varje ny rad har `is_bill = 1`,
+räkningens `remind_days` och `bill_reference = NULL`.
+
+#### Markera som betald (paket 11)
+
+`markOccurrencePaid(userId, key, { db, now, makeId })` i `src/server/bills.js`,
+i en transaktion:
+- `key` matchar `/^series:([^\s:/]+):(\d{4}-\d{2})$/` med en giltig månad, eller
+  `/^item:([^\s:/]+)$/`; annars `false`.
+- **Serie:** finns en version av serien för kontot med `is_bill = 1` som gäller i
+  månaden, och har den en förekomst där som inte är hoppad (som i V8), skrivs
+  `INSERT INTO bill_payments … ON CONFLICT (user_id, series_id, month) DO NOTHING`
+  med `paid_at` lika med `now`; annars `false`.
+- **Engångspost:** finns en rad i `month_items` för kontot med `id` och
+  `is_bill = 1`, skrivs `INSERT … ON CONFLICT (month_item_id) DO NOTHING` med
+  radens `month` och `paid_at` lika med `now`; annars `false`.
+- Svaret är `true` också när förekomsten redan var betald. Ett betaldatum ändras
+  aldrig, och ingen väg tar bort en rad i `bill_payments` utom
+  `endTemplate`, en borttagen post (`ON DELETE CASCADE`) och ett borttaget konto.
+  *Skäl:* dagens app har ingen ångra-knapp, och användaren bad bara om
+  "Markera som betald".
+
+Betaldatumet (beslut 30) är `paid_at`, en tidpunkt från `nowIso()`; den
+ursprungliga förfallodagen i `original_due_on` och `occurred_on` ändras inte.
+
+#### HTTP-API (bindande)
+
+Varje svar med fel har kroppen `{ "error": "<text>" }`, och ett valideringsfel
+dessutom `fieldErrors`. `401` är dagens svar utan session.
+
+| Väg | Kropp | Svar |
+|-----|-------|------|
+| `GET /api/manad/<månad>` | ingen | som i dag; varje post har fälten under "`readMonth`" |
+| `POST /api/manad/<månad>` | dagens fält och räkningsfälten | `201 { item }`; `400` med B1 till B8 eller `checkBillMonth`; `400` för månaden och för en otolkbar kropp som i dag; `401`; `500` |
+| `PUT /api/poster/<id>` | som ovan | `200 { item }`; `400` som ovan; `400` med texten för en förfallen förekomst; `401`; `404` `Posten finns inte.`; `500` |
+| `POST /api/mallar/<månad>` | dagens fält och räkningsfälten med `dueDate` | `201 { template }`; `400`; `401`; `500` |
+| `PUT /api/mallar/<serie>/<månad>` | som ovan | `200 { template }`; `400`; `401`; `404`; `500` |
+| `DELETE /api/mallar/<serie>/<månad>` | ingen | som i dag; tar dessutom bort seriens rader i `bill_payments` med `month >= <månad>` |
+| `GET /api/rakningar/<ÅÅÅÅ-MM-DD>` | ingen | `200 { "bills": [<förekomst>], "reminders": [<påminnelse>] }`, där `bills` är `readUpcomingBills` och `reminders` är `collectReminders`; `400` `Dagens datum måste anges som ÅÅÅÅ-MM-DD.`; `401`; `500` |
+| `POST /api/rakningar/<nyckel>/betald` | läses inte | `204` utan kropp; `401`; `404` `Räkningen finns inte.` (okänd eller felformad nyckel, en annan användares, ingen förekomst, ingen räkning); `500` |
+| `GET`, `PUT` och `DELETE` på `/api/rakningar/<nyckel>/betald` | | `405` `Metoden stöds inte.` |
+| `PUT` och `DELETE` på `/api/rakningar/<x>` | | `405` `Metoden stöds inte.` |
+| `POST /api/rakningar` | paket 11: dagens räkningsformulär | paket 11: se "Kompatibilitetsvägen"; paket 12: `405` `Metoden stöds inte.` |
+| Varje annan metod på `/api/rakningar` | | `405` `Metoden stöds inte.` |
+| `GET /api/notiser` | ingen | som i dag; `bills_counted` får sin text |
+| `GET /api/mig/export` | ingen | som i dag, med kolumnerna nedan |
+
+**Kompatibilitetsvägen `POST /api/rakningar` (bara paket 11).** Kroppen är dagens
+`{ name, amountSek, dueDate, interval, remindDays }`. Är `interval` saknat, `null`
+eller en tom sträng efter trimning byggs utkastet
+`{ kind: 'expense', name, amountSek, category: 'other_variable', occurredOn: dueDate, note: null, isBill: true, remindDays }`,
+som valideras med `validateMonthItemDraft` och `checkBillMonth` mot
+`monthOfIsoDate(<occurredOn>)` och sparas i den månaden; svaret är `201 { item }`.
+Annars byggs `{ kind: 'expense', name, amountSek, category: 'other_fixed', interval, toMonth: null, isBill: true, remindDays, billReference: null, dueDate }`,
+som valideras med `validateTemplateDraft` för månaden `monthOfIsoDate(todayIso())`
+och sparas i den; svaret är `201 { template }`. Ett valideringsfel ger `400` med
+`fieldErrors`, och den första texten i `error`, som dagens formulär visar. Ett
+ogiltigt `occurredOn` stoppas av valideringen innan månaden räknas. Vägen tas bort
+i paket 12 och ersätts av `405`.
+
+**Exporten:** `templates` får kolumnerna `is_bill, remind_days, bill_reference`,
+`month_items` `is_bill, remind_days, bill_reference, original_due_on`, och en ny
+rad `['bill_payments', 'id, series_id, month_item_id, month, paid_at, created_at', 'created_at, id']`.
+Raden för `bills` står kvar (beslut 31).
+
+#### Funktioner som tappar sin anropare (paket 11 och 12)
+
+Paket 11 tar bort `readBills`, `addBill`, `updateBill`, `markBillPaid` och
+`removeBill` ur `src/server/bills.js` och `validateBillDraft` och
+`nextBillDueDate` ur `src/core/bill.js`, med sina tester. Byggaren klistrar in
+`grep -rn "<namn>" src` före och efter för varje namn; efter ska varje träff vara
+borta. `billStatus`, `daysUntilDue`, `billDaysText`, `BILL_STATUSES` och
+`REMIND_DAYS_*` står kvar (anropas av `upcomingBills` och `app.js`). Paket 12
+tar bort kompatibilitetsvägen och dess test, och `BILL_ONE_TIME_LABEL` och
+formuläret `#bill-form` ur `app.js` och `index.html`, med samma redovisning.
+
+#### Gränssnittet (paket 12)
+
+Allt nedan är bindande. Frågorna 1 och 2 besvarades 2026-12-01 (beslut 47 och
+48).
+
+**Formuläret `#item-form`.** Efter `#recurring-fields` och före
+`#item-form-error`:
+
+```
+<div class="field field-checkbox" id="bill-field" hidden>
+  <label for="item-is-bill">
+    <input id="item-is-bill" name="isBill" type="checkbox" />
+    Räkning
+  </label>
+  <p class="field-error" id="error-isBill" role="alert"></p>
+</div>
+
+<div id="bill-fields" hidden>
+  <div class="field" id="due-date-field" hidden>
+    <label for="item-due-date">Första förfallodag</label>
+    <input id="item-due-date" name="dueDate" type="text" inputmode="numeric" autocomplete="off" />
+    <p class="field-error" id="error-dueDate" role="alert"></p>
+  </div>
+  <div class="field">
+    <label for="item-remind-days">Påminn mig</label>
+    <input id="item-remind-days" name="remindDays" type="number" step="1" autocomplete="off" />
+    <span class="field-unit">dagar innan</span>
+    <p class="field-error" id="error-remindDays" role="alert"></p>
+  </div>
+  <div class="field">
+    <label for="item-bill-reference">OCR-nummer eller bankgiro (valfritt)</label>
+    <input id="item-bill-reference" name="billReference" type="text" autocomplete="off" />
+    <p class="field-error" id="error-billReference" role="alert"></p>
+  </div>
+</div>
+```
+
+Regler för vad som syns, bindande:
+- `#bill-field` syns när formuläret gäller slaget `expense` och läget inte är
+  `MODE_MONTH`.
+- `#bill-fields` syns när `#bill-field` syns och `#item-is-bill` är ikryssad.
+- `#due-date-field` syns när `#bill-fields` syns och `Återkommande` är ikryssad.
+- När `#bill-fields` syns och `Återkommande` inte är ikryssad heter etiketten för
+  `#item-occurred-on` `Förfallodag`; annars `Datum`, som i dag.
+- `FORM_FIELDS` får `isBill`, `remindDays`, `billReference` och `dueDate`.
+
+Utkasten: `itemDraft` och `templateDraft` får `isBill` (kryssrutans värde när
+`#bill-field` syns, annars `false`), `remindDays` och `billReference` (fältens
+värden), och `templateDraft` dessutom `dueDate`. En ny engångspost med växeln på
+och ett giltigt datum i `#item-occurred-on` skickas till
+`` `/api/manad/${monthOfIsoDate(<datumet>)}` `` i stället för till månaden i vyn,
+så att en räkning hamnar i den månad den förfaller (beslut 20). Vid ändring fylls
+fälten i ur posten: kryssrutan ur `isBill`, `#item-remind-days` ur `remindDays`
+(eller `REMIND_DAYS_DEFAULT` när den är `null`), `#item-bill-reference` ur
+`billReference`, och `#item-due-date` ur `startDate` när `isBill` är `true` och
+annars ur `dueDate`. *Skäl för `startDate`:* förekomstens datum i en kortare
+månad är klampat, och ett `start_date` med dagen 28 i stället för 31 skulle flytta
+räkningen.
+
+**Postens rad i månadsvyn** (`renderItem`). För en post med `isBill === true`,
+efter `item-amount`: en cell `bill-status` och, när posten inte är betald, en
+knapp `bill-mark-paid` med texten `Markera som betald`. Statusen räknas med
+`billStatus({ dueDate: item.dueDate, remindDays: item.remindDays, paidAt:
+item.paidAt }, TODAY)`:
+
+| Status | Cellens klass | Cellens text |
+|--------|---------------|--------------|
+| `betald` | `bill-status bill-status-betald` | `Betald` |
+| `forfallen` | `bill-status bill-status-forfallen` | `overdueSinceText(item.dueDate, TODAY)` |
+| `paminnelse` eller `kommande` | `bill-status bill-status-obetald` | `Obetald` |
+
+Knappen skickar `POST /api/rakningar/<nyckel>/betald`, där nyckeln är
+`` `series:${item.seriesId}:${currentMonth}` `` för en mallförekomst och
+`` `item:${item.id}` `` för en engångspost, och hämtar efter `204` om månaden och
+listan. En post med `originalDueOn` satt får ingen knapp `Ändra`, bara `Ta bort`
+och `Markera som betald`.
+
+**Kortet Kommande räkningar** ersätter dagens kort `#bill-card`:
+
+```
+<section class="card" id="bill-card">
+  <h3>Kommande räkningar</h3>
+  <button type="button" class="add" id="add-bill">+ Ny räkning</button>
+  <ul id="bill-list" class="item-list"></ul>
+  <p class="empty-state" id="bill-empty"></p>
+</section>
+```
+
+`+ Ny räkning` öppnar `#item-form` för slaget `expense` i läget `MODE_NEW` med
+`#item-is-bill` ikryssad. En rad per förekomst i `bills`, i svarets ordning:
+`<li class="item bill bill-<status>">` med cellerna `bill-category` (märket ur
+`badgeCell`), `bill-name`, `bill-amount` (`formatSek`), `bill-due-date`
+(`dueDate`, ordagrant), `bill-days` och, när `billReference` inte är `null`,
+`bill-reference` (texten ordagrant), och sist knappen `bill-paid` med texten
+`Markera som betald`. `bill-days` är `overdueSinceText(dueDate, TODAY)` när
+`status` är `forfallen` och annars `billDaysText(daysUntil)`. Markeringen som inte
+bara är färg är texten `Förföll <dag> <månad>` (beslut 30).
+
+| Tillstånd | `#bill-list` | `#bill-empty` | `#month-error` |
+|-----------|--------------|---------------|----------------|
+| hämtningen pågår | oförändrad | oförändrad | oförändrad |
+| `200` med minst en förekomst | en rad per förekomst | tom | oförändrad |
+| `200` utan förekomster | tom | `Inga obetalda räkningar.` | oförändrad |
+| `fetch` avvisas | tom | tom | `Det gick inte att nå appens server. Försök igen.` |
+| annan status än `200` och `401` | tom | tom | serverns text, som i dag |
+| `401` | inloggningsvyn visas, som i dag | | |
+
+Vid kontobyte (`showLoginView`) töms `#bill-list` och `#bill-empty`, och
+`#reminder-card` döljs (lärdomen 2026-11-25 om tillstånd per konto).
+
+**Påminnelsen vid inloggning.** Efter `#notice-card`:
+
+```
+<div class="card reminder" id="reminder-card" role="status" hidden>
+  <p class="reminder-text" id="reminder-text"></p>
+  <button type="button" class="secondary" id="reminder-close">Stäng</button>
+</div>
+```
+
+Varje lyckad hämtning av listan sätter `#reminder-text` till
+`reminderNoticeText(reminders)` och visar kortet när `reminders` inte är tom, och
+döljer det annars, tills användaren trycker `Stäng`. Efter `Stäng` visas kortet
+inte igen förrän sidan laddas om eller användaren loggar in igen. Inget anrop
+skickas av `Stäng`.
+
+**Markeringen i vyn Översikt** (användarens beslut 24 och 48). I
+`#overview-view`, direkt efter kortet `overview-head` (det med `#overview-label`
+och `Tillbaka till månaden`) och före kortet `summary`, bindande ordagrant:
+
+```
+<div class="card overview-bills" id="overview-bills" role="status" hidden>
+  <p class="overview-bills-text" id="overview-bills-text"></p>
+</div>
+```
+
+Texten är `reminderNoticeText(reminders)`, samma ägare och samma ord som
+påminnelsen vid inloggning, så att de två aldrig kan säga olika saker. Markeringen
+hämtar ingenting själv: `app.js` håller listan `latestReminders`, som sätts till
+`reminders` vid varje lyckad hämtning av `GET /api/rakningar/<dag>`, sätts till
+`[]` när en sådan hämtning inte ger `200` och vid kontobyte (`showLoginView`), och
+läses varje gång vyn Översikt visas (`showOverviewView`) och efter varje hämtning
+av listan medan vyn visas. `Stäng` på påminnelsen i månadsvyn påverkar inte
+markeringen. Texten står i `--text` på `--yta`, som summeringen, och har ingen
+egen färg; ingen ny kontrastrad behövs.
+
+| Tillstånd | `#overview-bills` | `#overview-bills-text` |
+|-----------|-------------------|------------------------|
+| listan har inte hämtats ännu | `hidden` | tom |
+| senaste hämtningen gav `200` med minst en påminnelse | syns | `reminderNoticeText(latestReminders)` |
+| senaste hämtningen gav `200` utan påminnelser | `hidden` | tom |
+| senaste hämtningen avvisades eller gav en annan status än `200` | `hidden` | tom |
+| efter kontobyte | `hidden` | tom |
+
+*Skäl till att markeringen inte hämtar själv:* vyn Översikt visar tolv månader
+bakåt, och dagens räkningar är desamma som i månadsvyn, så en egen hämtning hade
+gett en andra kopia av samma svar. Valt bort: en knapp i markeringen som går till
+månadsvyn (användaren bad om en markering, inte en väg).
+
+**Engångsnotisen om räkningarna** visas av dagens notiskort, utan ändring i
+`app.js`: texten kommer ur `GET /api/notiser`.
+
+**Färgen.** Det röda är `--fel-text`, som i dag. Det står bara som text, i
+`.bill-forfallen`, `.bill-status-forfallen` och `bill-days`, på `--yta`. Raderna
+`FK15` och `FK50` (`--fel-text` på `--yta`, krav 4,5, `7,43` respektive `5,35`) och
+`FK16` och `FK51` (på `--bakgrund`) finns redan i `CONTRAST_ROWS`, så ingen ny rad
+behövs. Det röda bär ingen grafik; vill paket 12 ha en röd ikon eller ram, eller
+står det röda på en annan bakgrund, ska raderna (krav 3 för grafik, 4,5 för text)
+skrivas här först och talen tas fram med en körning som under "Kontrastraderna".
+Byggaren redovisar `git diff HEAD -- src/web/style.css` och att ingen av de nya
+reglerna har en deklaration av `background`.
+
+#### Texter mot användaren (bindande ordagrant)
+
+| Var | Text |
+|-----|------|
+| B1 | `Räkning måste vara på eller av.` |
+| B2 | `Bara en utgift kan vara en räkning.` |
+| B3 | `En återkommande räkning måste ha en kategori för fasta kostnader.` |
+| B5 | `Anteckningen måste vara text.` |
+| B6 | `Anteckningen får vara högst 60 tecken.` |
+| B8 | `En räkning måste ha ett datum: dagen den förfaller.` |
+| `checkBillMonth` | `Datumet för en räkning måste ligga i den månad posten gäller.` |
+| `PUT /api/poster/<id>` på en förfallen förekomst | `En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den.` |
+| förfallen | `Förföll <dag> <månad>` och `Förföll <dag> <månad> <år>` (`overdueSinceText`) |
+| påminnelse | delarna i `reminderNoticeText` |
+| notis | `Dina räkningar räknas nu in i månadens budget från och med <månad>.` |
+| kryssruta | `Räkning` |
+| fält | `Första förfallodag`, `Förfallodag`, `Påminn mig`, `dagar innan`, `OCR-nummer eller bankgiro (valfritt)` |
+| knapp | `Markera som betald`, `+ Ny räkning`, `Stäng` |
+| status | `Betald`, `Obetald` |
+| kort | `Kommande räkningar` |
+| tom lista | `Inga obetalda räkningar.` |
+
+Ingen text har ett tecken som inte syns.
+
+#### Landningssidan och sidfoten: påståenden om räkningar
+
+| Mening | Stämmer efter spec 9? | Belägg |
+|--------|-----------------------|--------|
+| `Samla inkomster, utgifter, räkningar och sparmål på ett ställe och se vad som är kvar att leva på varje månad.` (`meta description`, `og:description` och JSON-LD i `landning.html`) | ja | räkningar är poster i månadsvyn |
+| `… och när nästa räkning förfaller, utan att öppna ett enda kalkylblad.` (`hero-under`, T15) | ja | `bill-due-date` i kortet Kommande räkningar |
+| `Ange förfallodag och hur ofta räkningen kommer.` (T23) | ja | `#item-due-date`, `#item-occurred-on` och `Återkommande` |
+| `Appen visar hur många dagar som är kvar,` (T23) | ja | `billDaysText` i `bill-days` |
+| `och när du klickar Markera som betald flyttas en återkommande räkning fram till nästa förfallodag.` (T23, ny lydelse enligt beslut 47; före paket 12 `klickar Betald`) | ja, efter paket 12: knappen heter `Markera som betald` (beslut 20), och listan visar därefter nästa obetalda förekomst | `BILL_PAID_LABEL = 'Markera som betald'` i `src/web/app.js`; `upcomingBills`, regel 1 |
+| `Räkningar som markeras före förfallodagen` (priskortet) | ja | `paminnelse` i `billStatus`; `.bill-paminnelse` |
+| `Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer.` (sidfoten) | ja | samma |
+| `Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar och sparmål.` (`integritet.html`) | ja | räkningsfälten på posterna och `bill_payments`; exporten |
+| `og:image:alt` med `en elräkning som förfaller om fyra dagar` | ja, beskriver bilden | bilden i `og:image`, som spec 9 inte ändrar |
+
+**Stycket på landningssidan, bindande ordagrant efter paket 12** (beslut 47; det
+gäller raden för T23 i tabellen ovan). I `src/web/landning.html`, under
+`<h3>Räkningar i tid</h3>`, ersätts dagens stycke med:
+
+```
+              <p>
+                Ange förfallodag och hur ofta räkningen kommer. Appen visar hur
+                många dagar som är kvar, och när du klickar Markera som betald
+                flyttas en återkommande räkning fram till nästa förfallodag.
+              </p>
+```
+
+Bara ordet `Betald` byts mot `Markera som betald`; radbrytningarna inuti stycket
+följer av längden och är blanktecken i HTML. Del 4:s rad T23 skrivs om efter
+granskarens godkännande av paket 12 (tabellen nedan).
+
+#### Meningar i tidigare delar som spec 9 gör osanna
+
+Skrivs om när paketet i kolumnen har godkänts av granskaren, med en hänvisning
+hit på samma rad (lärdomen 2026-11-23 om upphävda meningar).
+
+| Ankare i `ARKITEKTUR.md` | Gäller till och med | Åtgärd |
+|--------------------------|---------------------|--------|
+| Del 5, "Räkningar och påminnelser": `Därför en egen tabell, inte ett fält till på` | paket 11 | Räkningen är en egenskap hos posten. |
+| Del 5, "Betald, och vad som händer sedan": `**En återkommande räkning som betalas flyttas fram.**` | paket 11 | Status per månad i `bill_payments`. |
+| Del 5, "Vad `readBills` svarar": `readBills(userId, today) ->` | paket 11 | `readUpcomingBills` och `upcomingBills`. |
+| Del 5, "API-vägar" och "API-tabellen räknar upp varje statuskod" under räkningarna | paket 11 | API-tabellen i spec 9. |
+| Del 5, "Gränssnittet" under räkningarna: `**Ett kort `Räkningar` i månadsvyn**` och `En knapp `+ Ny räkning` öppnar ett formulär` | paket 12 | Kortet Kommande räkningar. |
+| Del 4, tabellen "Landningssidans synliga text": raden T23 | paket 12 | Ny lydelse med `Markera som betald` (beslut 47), och belägget `BILL_PAID_LABEL = 'Markera som betald'`. |
+| Del 11, tabellen "Påståenden i sökresultat och delningskort": raden för `Räkningar som markeras före förfallodagen` | paket 12 | beläggen byts mot `billStatus` och `.bill-paminnelse` i det nya kortet. |
+
+#### Kravlista
+
+Testnamnen börjar med punktens nummer. Varje mutation körs en i taget i en kopia
+av trädet (aldrig i `src/`), mot hela sviten med `timeout 900 npm test`, och ska
+ge `EXIT=1` med punktens egen kryssrad och raden efter den i utfallet. För en rad
+som paketet skapar beskrivs mutationen efter sin roll, och byggaren redovisar den
+ändrade raden och att `grep -c -F "<raden>" <filen>` ger `1`. Listan är ett
+minimum: varje `if`, varje led i ett `||` eller `&&` och varje `catch` i de
+ändrade raderna prövas.
+
+##### Paket 10: kärnan
+
+| Punkt | Fil | Prövar | Mutationer |
+|-------|-----|--------|------------|
+| (RK1) | `tests/bill.test.js` | facittabellen för `normalizeBillName`, en rad per indata, med escape i testkoden; N1 med `undefined`, `null`, `42`, `1n` och `Symbol('x')`, hela meddelandet | `trim()` borttaget ur `normalizeName`; `replace(/\s+/g, ' ')` borttaget; `/\s+/g` bytt mot `/ +/g`; `' '` bytt mot `''`; `toLowerCase()` borttaget; `.normalize('NFC')` borttaget; `.normalize('NFC')` bytt mot `.normalize('NFD')` och borttagning av kombinerande tecken; N1 borttagen |
+| (RK2) | `tests/bill.test.js` | facittabellen för `sameBillName`; N2 för vardera argumentet | `sameBillName` jämför `normalizeBillName(a) === b`; N2:s ena led borttaget (två mutationer, en per led) |
+| (RK3) | `tests/bill.test.js` | `src/core/bill.js` har ingen egen kopia av uttrycket: källtexten innehåller varken `normalize(` eller `toLowerCase(` | en kopia av uttrycket i `normalizeBillName` |
+| (RK4) | `tests/item.test.js` | lagringen i NFC: `'A\u030arsavgift'` ger `'\u00e5rsavgift'` i både `validateMonthItemDraft` och `validateTemplateDraft`; `'  El  Avtal '` ger `'El  Avtal'`; `'\u0958'.repeat(60)` ger namnets text för för långt namn; ett namn på 60 tecken utan sådana tecken godtas; `validateGoalDraft` och `validateBillDraft` lämnar `'A\u030a'` orört | det andra `checkName`-anropet borttaget; `normalize('NFC')` bytt mot `normalizeBillName` |
+| (RK5) | `tests/item.test.js` | B1 till B8 och `checkBillMonth`, en rad per villkor med en indata där bara den raden slår till, hela texten och fältet; B1 med `'true'`, `1` och `null`; `isBill: false` med `remindDays: 'x'` och `billReference: 42` godtas och ger `null` i båda; `remindDays` som `'5'` och `5` ger samma värde, och `'31'` och `31` samma text; B6 med 60 och 61 tecken, 60 och 61 emoji, och 1 000 000 tecken; B2 och B3 ges inte när `kind` respektive `category` redan är fel; värdet har `isBill: null` när nyckeln saknas | varje rad borttagen, en i taget; B2 och B3 i omvänd ordning; `[...trimmed].length` bytt mot `trimmed.length`; `remindDays` läst också när `isBill` är `false` |
+| (RK6) | `tests/item.test.js` | `checkBillRules` och `checkBillMonth` direkt, med `isBill` `true`, `false` och `null`, `recurring` `true` och `false`, och kategorityperna `fixed` och `variable`; `checkBillMonth` med datum den första och den sista dagen i månaden och dagen före och efter | `recurring` läses inte (en engångspost i `variable` avvisas); jämförelsen av månaden med `<` i stället för `!==` |
+| (RK7) | `tests/dates.test.js` | facittabellen för `overdueSinceText`; D1 och D2 med `'2026-02-30'`, `undefined`, `42`; D3 | `slice(0, 3)` borttaget; årtalet läggs alltid till; årtalet läggs aldrig till; D3 med `>` i stället för `>=` (fälls av samma dag) |
+| (RK8) | `tests/bill.test.js` | facittabellen för "förfallen", med förfallodagen räknad med `nextDueDate` | villkoret `compareIsoDates(bill.dueDate, today) < 0` bytt mot `<= 0` |
+| (RK9) | `tests/bill.test.js` | `upcomingBills`, regel 1 till 4: en månadsserie med tre obetalda förekomster före `today` och en efter ger fyra rader i datumordning; en betald förekomst syns inte; en hoppad månad syns inte; ett ändrat belopp i `overrides` syns med det beloppet; en serie vars version med `is_bill = 1` börjar i `T - 2` syns från `T - 2`; nästa obetalda efter `today` är bara en rad också när fler finns inom fönstret; en förekomst i `shiftMonth(T, 12)` syns och en i `shiftMonth(T, 13)` inte; en engångspost med `originalDueOn` får det som `dueDate` och sorteras på det; `id`, `month` och `seriesId`/`itemId` för båda sorterna; två rader med samma datum ordnas på namn med `sv` och därefter `id`, och testet kräver `new Intl.Collator('en').compare('Ångbåt', 'Zebra') < 0` (lärdomen 2026-09-12); U1 till U3 med hela meddelandet | fönstret `12` bytt mot `11`; sökningen slutar inte efter den första obetalda; en betald förekomst tas med; `overrides` läses inte; `originalDueOn ?? occurredOn` bytt mot `occurredOn`; förekomstens `month` sätts till `T`; `'sv'` bytt mot `'en'`; `id`-jämförelsen borttagen |
+| (RK10) | `tests/bill.test.js` | `reminderNoticeText`: `f` och `p` lika med 0, 1 och 2 i varje kombination utom 0 och 0; R1, R2 (också en gles lista `[, påminnelse]`) och R3 | ental och plural byter plats; delarna i omvänd ordning; slingan skriven med `forEach` (fälls av den glesa listan) |
+| (RK11) | `tests/budget.test.js` | en fast kostnad som också är räkning räknas bara en gång: `monthTotals` med en post `{ kind: 'expense', isBill: true, amountOre: 50000 }` ger utgifterna `50000`; en förfallen förekomst (`originalDueOn` satt) i månaden räknas en gång och tappas inte | `sumByKind` räknar en post med `isBill === true` två gånger; `sumByKind` hoppar över en post med `originalDueOn` |
+| (RK12) | `tests/bill.test.js` | exporterna i "Ägarna i kärnan", direkt: `checkRemindDays` med `0`, `30`, `'5'`, `5`, `''`, `null` och `undefined` (de tre sista ger `REMIND_DAYS_DEFAULT`) och med `-1`, `31`, `'31'`, `'5.5'`, `'abc'` och `1n` (alla ger `{ message: 'Påminn mig mellan 0 och 30 dagar innan.' }`); `checkBillDueDate` med `' 2026-12-10 '` (trimmas), `'2026-02-30'`, `''`, `null` och `42`; `checkBillReference` med `''`, `null` och `undefined` (ger `{ value: null }`), med `' OCR 123 '` (trimmas), 60 och 61 tecken, 60 och 61 emoji, 1 000 000 tecken och `42`; och `BILL_REFERENCE_MAX_LENGTH === 60` | gränsen `REMIND_DAYS_MAX` bytt mot `31`; `trim()` borttaget ur `checkBillDueDate`; `[...trimmed].length` bytt mot `trimmed.length` i `checkBillReference` (fälls av emoji); den snabba gränsen `trimmed.length > 120` bytt mot `trimmed.length > 60` (fälls av 60 emoji); `BILL_REFERENCE_MAX_LENGTH` satt till `59`; tom sträng i `checkBillReference` ger `{ value: '' }` |
+
+##### Paket 11: servern och migreringen
+
+| Punkt | Fil | Prövar | Mutationer |
+|-------|-----|--------|------------|
+| (RS1) | `tests/bill-migration.test.js` | "Test: historiken är oförändrad" under "Räkningsflytten", med fallen där och dessutom: R1h (en kopplad månadsräkning med `m` lika med `M - 3` och `skipped = 1` i `M - 2`, enligt "Test: hoppad månad"); **overrides i `M`**: en räkning med `m` lika med `M - 1` kopplas mot en mall vars version gäller från före `m` och har en rad i `overrides` i `M`, en gång med ett ändrat belopp och en gång med `skipped = 1`; efter steget visar `readMonth` för `M` samma `totals` som före. Den sent betalda kvartalsräkningen skrivs med `due_date` `'2027-01-10'` och `anchor_date` `'2026-04-10'` direkt i `bills`, värdena som granskarens körning av `nextBillDueDate` gav 2026-11-23 | "en kopplad räkning med `m` före `M` får förfallna förekomster i `month_items` i stället för förekomster av serien" och "en kopplad räkning får också en ny post" ur listan efter "Test: ingen räkning försvinner" (svar 4a; fälls av utgifterna i `M`); delningen flyttar inte `overrides` med `month >= F` (fälls av fallen med `overrides` i `M`) |
+| (RS2) | `tests/bill-migration.test.js` | varje testfall i tabellen "Matchningen, villkor för villkor"; för varje fall var räkningen finns efter steget | mutationskolumnen i tabellen, en i taget |
+| (RS3) | `tests/bill-migration.test.js` | en senare version av en kopplad serie med slaget `income` behåller `is_bill = 0`, och steget lyckas | villkoret om slaget i steg 3 av kopplingen borttaget (steget stoppas av `templates_bill_check`) |
+| (RS4) | `tests/bill-migration.test.js` | "Test: ingen räkning försvinner", med villkoren omskrivna enligt "Räkningsflytten" (villkor (b) med `readMonth`, villkor (c) med `sameBillName`); testdatan har en engångsräkning med `'A\u030a'` i namnet som blir R7, och fall (i) och (ii) ur (RS7) (R11 kombinerat med R6 respektive R4), prövade med villkor (d) och kravet per rad för R11 | R11 förs över utan rad i `bill_payments` (fälls av fall (ii), där inget av (a) till (d) då är sant); R11 skriver ingen ny mallserie (fälls av fall (i), där (b) då är falskt); övriga mutationer i listan efter testet (de två som står under (RS1) prövas där) |
+| (RS5) | `tests/bill-migration.test.js` | "Test: ingen förfallen förekomst räknas två gånger och ingen försvinner" och "Test: hoppad månad för en kopplad räkning" | mutationerna under testen |
+| (RS6) | `tests/bill-migration.test.js` | NFC i befintliga namn, testfallet och mutationerna under "Befintliga namn skrivs om till NFC", med `'\u0958'.repeat(60)` som namnet som NFC gör längre | mutationerna där |
+| (RS7) | `tests/bill-migration.test.js` | R11 (beslut 51), steget kört med `today` `'2026-11-20'`: (i) en rad skriven med SQL med `interval` `'monthly'`, `paid_at` `'2026-12-01T11:00:00.000Z'` och `due_date` och `anchor_date` `'2026-12-10'` (granskarens körning 2026-12-01), utan matchande mall, blir R6: en ny serie från `'2026-12'`, en rad i `bill_payments` med seriens `series_id`, `month` `'2026-12'` och `paid_at` `'2026-12-01T11:00:00.000Z'`, och `readUpcomingBills` för `'2026-11-20'` ger seriens nästa förekomst `'2027-01-10'` och inte `'2026-12-10'`; (ii) en rad med `due_date` och `anchor_date` `'2026-09-10'`, `interval` `'monthly'` och samma `paid_at`, utan matchande mall, blir R4 med exakt en förfallen förekomst, `original_due_on` `'2026-10-10'`, och en rad i `bill_payments` med `month` `'2026-09'`; (iii) en kopplad rad (R2, `m` lika med `M`, mot en mall med `start_date` lika med `due_date`) med `paid_at` satt ger en rad i `bill_payments` för den kopplade serien och `m`, och förekomsten visas inte i `readUpcomingBills`; tabellen "Varje rad i `bills`, per tillstånd": för R1 till R10 raderna i `migration_log`, serverloggens rad med `assert.deepEqual` (grundspecen, "Förbudet mot belopp"), och en andra körning (steget som version 5) som inte ger nya rader i `migration_log`, `templates`, `month_items`, `bill_payments` eller `account_notices`, och som ger raden med `<kopplade>` och `<nya>` lika med `0` | R11 förs över utan rad i `bill_payments` (fälls av (i), (ii) och (iii)); `due_date` blir en förfallen förekomst i R4 (fälls av (ii)); raden i `bill_payments` får stegets `now` som `paid_at` (fälls av (i)); raden får månaden `M` i stället för `m` (fälls av (i) och (ii)); `kept` skrivs vid varje körning; R1h räknas i `<nya>`; de fem stavningarna av ett belopp i loggraden (grundspecen) |
+| (RS8) | `tests/bill-migration.test.js` | notisen: kontona A till K under "Engångsnotisen om räkningarna", och testet med `today` `2026-11-03` och `2027-01-15` | mutationerna där |
+| (RS9) | `tests/months.test.js` | fälten under "`readMonth`", för en mall, en engångspost, en förfallen förekomst och en insättning; `paidAt` ur `bill_payments` för rätt månad och inte för en annan; bindande testet "Summorna" | `readMonth` lägger till förekomsten en gång till när `is_bill = 1`; `paidAt` läses utan villkoret på månaden; `dueDate` för en engångsräkning tar `occurred_on` före `original_due_on` |
+| (RS10) | `tests/months.test.js` | räkningsfälten i lagringen: `start_date` lika med `dueDate` när växeln är på, både vid `addTemplate`, vid en ny version och vid ändring på plats; `isBill` `null` vid `PUT` behåller fälten och `start_date`; `isBill: false` sätter `NULL`; `endTemplate` tar bort raderna i `bill_payments` från månaden men inte före; `changeTemplateFrom` tar inte bort någon rad i `bill_payments` | `start_date` skrivs inte vid ändring på plats; `null` läses som `false`; `endTemplate` tar inte bort raderna; `changeTemplateFrom` tar bort raderna |
+| (RS11) | `tests/bills.test.js` | `readUpcomingBills` med data i databasen: listan för den kopplade räkningen med `m` lika med `M - 2` visar förekomsterna i `M - 2` och `M - 1` som `forfallen` (kravet under "Krav på spec 9"); en annan användares rader syns inte; `collectReminders` ger bara `paminnelse` och `forfallen`, med fälten i grundspecen | `user_id` borttaget ur någon av de fyra läsningarna (en mutation per läsning); `collectReminders` tar med `kommande` |
+| (RS12) | `tests/bills.test.js` | `markOccurrencePaid`: en serieförekomst och en engångspost får var sin rad med `paid_at` lika med `now`; `original_due_on` och `occurred_on` är oförändrade; en hoppad månad, en månad utan förekomst, en version med `is_bill = 0`, en felformad nyckel och en annan användares nyckel ger `false`; två samtidiga anrop i 20 omgångar ger en rad och `true` för båda | `paid_at` sätts till `original_due_on`; `ON CONFLICT DO NOTHING` borttaget (fälls av omgångarna); villkoret `is_bill = 1` borttaget; villkoret om hoppad månad borttaget |
+| (RS13) | `tests/bill-api.test.js` | varje rad i API-tabellen med varje statuskod, också `405` för varje metod som tabellen anger; varje väg med en annan användares nyckel eller id ger `404`; kompatibilitetsvägen med en engångsräkning och en återkommande, och dagens fältfel; `GET /api/rakningar/<dag>` medan e-posten byts mot en attrapp (`globalThis.fetch` omsluten så att anrop mot `https://api.resend.com` räknas) ger `0` anrop, också när listan har påminnelser | `reminders` borttaget ur svaret; `405` byts mot `404` för `PUT`; kompatibilitetsvägen sparar en mall i `other_variable` |
+| (RS14) | `tests/bill-api.test.js` | `PUT /api/poster/<id>` på en förfallen förekomst ger `400` med texten och ändrar ingen kolumn; `DELETE` på den lyckas; `PUT` utan `isBill` på en räkning som byter till en kategori av typen `variable` ger B3 | kontrollen av `original_due_on` borttagen; prövningen med det behållna `is_bill` borttagen |
+| (RS15) | `tests/notice.test.js` | `noticeText('bills_counted', '2026-12')` och `'2027-01'` ordagrant | månaden ersatt av `'november'` |
+| (RS16) | `tests/api.test.js` | exportens nya kolumner och tabellen `bill_payments` | en kolumn utelämnad |
+
+##### Paket 12: gränssnittet
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (RG1) | uppmärkningen i `index.html` ordagrant, med hela öppnande taggar, för `#bill-field`, `#bill-fields`, `#due-date-field`, `#bill-card` och `#reminder-card` | `role="status"` borttaget; en etikett ändrad |
+| (RG2) | reglerna för vad som syns i formuläret, en rad per regel, för de fyra lägena och de tre slagen; etiketten `Förfallodag` och `Datum` | `#bill-field` syns för `income`; etiketten byts inte tillbaka |
+| (RG3) | utkasten och adresserna: en ny engångsräkning med ett datum i nästa månad skickas till den månaden; en mall skickar `dueDate`; ifyllningen vid ändring, med `startDate` för en räkning med dagen 31 i februari | `startDate` byts mot `dueDate` i ifyllningen; adressen tas ur månaden i vyn |
+| (RG4) | postens rad: varje rad i statustabellen med hela taggen och texten; knappens anrop och nyckel för båda sorterna; ingen knapp `Ändra` för en förfallen förekomst; omhämtningen efter `204` | klassen för `forfallen` byts; nyckeln tas ur `TODAY` i stället för `currentMonth` |
+| (RG5) | kortet: en rad per förekomst med cellerna i ordning och hela taggar; `bill-days` för `forfallen` och för `kommande`; varje rad i tillståndstabellen; rendering två gånger med olika data; testdatan har olika förfallodagar, en förfallen obetald, en förfallen förekomst för en hoppad månad med `electricity` och ett `original_due_on` som skiljer sig från månadens förfallodag, och en framtida | `bill-days` visar `billDaysText` också för `forfallen`; listan töms inte före ny rendering; listan töms inte när `fetch` avvisas |
+| (RG6) | `+ Ny räkning` öppnar formuläret med växeln på. (Rättat 2026-12-01: här stod också att månadens totalsumma i vyn är densamma med växeln på och av. Vyn räknar ingen summa utan visar `totals` ur `GET /api/manad/<månad>` med `renderTotals`, och ett vytest med en attrapp för `fetch` kan inte fällas av någon rad i `app.js`; kravet prövas på servern i (RS9), testet "Summorna".) | kryssrutan sätts inte |
+| (RG7) | påminnelsen: text, att kortet döljs när listan saknar påminnelser, `Stäng`, kontobyte | kortet döljs inte vid kontobyte |
+| (RG8) | engångsnotisen om räkningarna visas med sin text för ett konto med notisen och inte annars | ingen; punkten har ingen ny kod att mutera och prövar att notiskortet visar texten |
+| (RG9) | markeringen i vyn Översikt (beslut 48): uppmärkningen ordagrant med hela öppnande taggen; en rad per rad i tillståndstabellen; att texten är `reminderNoticeText` för samma påminnelser som påminnelsen i månadsvyn; att `Stäng` i månadsvyn inte döljer markeringen; att visningen av vyn Översikt inte skickar något anrop till `/api/rakningar/`; att markeringen saknas i månadsvyns summering (`#total-left` och dess syskon får inget nytt element) | `latestReminders` töms inte vid en misslyckad hämtning; töms inte vid kontobyte; `Stäng` döljer också markeringen; markeringen läggs i `#month-view` i stället för `#overview-view`; `role="status"` borttaget |
+| (RG10) | knappens text: `BILL_PAID_LABEL` och `bill-mark-paid` har texten `Markera som betald`, och ingen knapp i `#bill-card` eller i postens rad har texten `Betald` | `BILL_PAID_LABEL` står kvar som `'Betald'` |
+| (RG11) | `tests/sidor.test.js`: den synliga texten i `landning.html` (med `synligText` ur `tests/helpers/sidor.js`, och därefter varje följd av blanktecken ihopslagen till ett mellanslag) innehåller meningen `Ange förfallodag och hur ofta räkningen kommer. Appen visar hur många dagar som är kvar, och när du klickar Markera som betald flyttas en återkommande räkning fram till nästa förfallodag.` exakt en gång, och innehåller inte `klickar Betald` | `Markera som betald` byts tillbaka till `Betald` i `landning.html`; meningen står två gånger |
+
+Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dates.js`), och inget test blir rött vid midnatt.
+
+#### Befintliga tester som ändras
+
+- **Paket 10:** testerna som räknar upp fälten i valideringens värde får de nya
+  fälten och inget annat: `validateTemplateDraft ger de sex fälten med beloppet i
+  ören och toMonth null` i `tests/item.test.js` (värdet får `isBill: null`,
+  `remindDays: null`, `billReference: null` och `dueDate: null`, och testnamnet
+  byts till `validateTemplateDraft ger fälten med beloppet i ören, toMonth null och
+  räkningsfälten null`), och `B9: budget — en mall ignorerar occurredOn och note i
+  stället för att avvisas` i `tests/months.test.js` (nyckellistan får
+  `billReference`, `dueDate`, `isBill` och `remindDays`). Byggaren söker
+  `deepEqual(resultat.value`, `deepEqual(med.value` och `Object.keys(` i `tests/`
+  och redovisar varje träff som ändrades. Övriga testfall är nya.
+- **Paket 11:** `tests/bills.test.js` (R1 till R9) skrivs om: R3, R4 och R5 tas
+  bort, eftersom flytten och `markBillPaid` tas bort; R1, R2 och R7 står redan i
+  `tests/bill.test.js` genom `billStatus` och tas bort ur filen; R6 och R8 ersätts
+  av (RS11); R9 (`CHECK`-listan för `bills.interval`) står kvar. Testerna för
+  `nextBillDueDate` och `validateBillDraft` i `tests/bill.test.js` tas bort, och
+  delen av (RK4) med `validateBillDraft` tas bort. `tests/bill-api.test.js` (R10
+  till R12) ersätts av (RS13). `tests/db-migrations.test.js` (d) kräver
+  `SCHEMA_VERSION` `4` och `MIGRATION_STEPS` lika med `[CATEGORIES_STEP,
+  BILLS_STEP]`, och den andra halvan av (d), som öppnar med `steps:
+  MIGRATION_STEPS`, kräver versionen `4`. **(a2)** i
+  `tests/db-migrations.test.js` (`(a2) en databas i version 2 öppnas med förvalda
+  alternativ: versionen är 3 och varje rad finns kvar`) prövar kategoristeget och
+  får därför `steps: [CATEGORIES_STEP]` och `today: '2026-11-20'` i sina
+  alternativ, och testnamnet byts till `(a2) en databas i version 2 öppnas med
+  kategoristeget: versionen är 3 och varje rad finns kvar`; assertionerna står
+  kvar oförändrade. Ett nytt testfall **(a3)** `en databas i version 2 öppnas med
+  förvalda steg: versionen är 4` öppnar samma data med förvalda steg och `today:
+  '2026-11-20'` (`M` lika med `2026-11`) och kräver versionen `4`; att `bills` är
+  tom efteråt, eftersom räkningen `bi` (`El`, `monthly`, `due_date` och
+  `anchor_date` `'2026-12-01'`, `paid_at` `NULL`) inte matchar mallen `Hyra` och
+  blir R6, en ny mallserie med `from_month` `'2026-12'`, `start_date`
+  `'2026-12-01'`, kategorin `other_fixed` och `is_bill = 1`; och att varje annan
+  rad är oförändrad utom kategorin och de nya kolumnerna med värdena för en post
+  som inte är räkning. `tests/db.test.js`: listan `TABELLER` i testet `schemat
+  skapar exakt de tabeller appen använder, och versionen står i schema_version`
+  får `bill_payments`. `tests/category-migration.test.js`: varje anrop
+  `medDatabas(target, TYST, …)` får `steps: [CATEGORIES_STEP]`, så att proven av
+  kategoristeget (också den andra körningen som version 4) fortsätter att pröva
+  kategoristeget och inte räkningssteget. Sökningen som hittade dem, med
+  Grep-verktyget 2026-12-01, mönstret `medDatabas\(target, TYST|openDatabase\([^,)]*\)|steps: MIGRATION_STEPS|version: 3`
+  över `tests/`: träffar i `tests/db-migrations.test.js` (a2), (d) och (e), där
+  (e) öppnar med inskickade steg och inte påverkas; i
+  `tests/category-migration.test.js` anropen `medDatabas(target, TYST` på rad 209,
+  235, 253, 418, 460, 582 och 593;
+  och `openDatabase(MEMORY_PATH)` i `tests/auth.test.js`, `tests/bills.test.js`,
+  `tests/db.test.js`, `tests/goals.test.js`, `tests/months.test.js`,
+  `tests/overlap.test.js` och `tests/report-api.test.js`, som öppnar en tom
+  databas där räkningssteget inte har något att föra över; av dem jämför bara
+  `tests/db.test.js` tabellistan. Övriga träffar var `version: 3` i testdata för
+  spärrarna och i `migration_log`-rader för kategoristeget, som inte ändras.
+  `tests/api.test.js` får exportens kolumner. Varje
+  `assert.deepEqual` som jämför en hel post eller mall får de nya fälten med
+  värdena för en post som inte är räkning (`isBill: false`, `null` i övriga) och
+  inget annat: i `tests/months.test.js` posten `Tandläkare` ur `addMonthItem`, mallen
+  `Hyra` ur `addTemplate` och testet med `recurring: true`, och i
+  `tests/month-api.test.js` posten `Tandvård`. Byggaren söker dessutom
+  `goalId: null` och `fromMonth: '` i `tests/` och redovisar varje träff som
+  ändrades. Varje ändring redovisas med filnamn och testnamn, och ingen annan
+  assertion tas bort.
+- **Paket 12:** testfallen (81), (82) och (83) i `tests/app.test.js` ersätts av
+  (RG4) och (RG5); testet för kompatibilitetsvägen i `tests/bill-api.test.js`
+  ersätts av ett testfall som kräver `405`.
+
+#### Det testerna inte kan pröva
+
+- Att två processer kör räkningssteget samtidigt: samma gräns som under
+  "Det testerna inte kan pröva" i "Tillägg för paket 2".
+- Att ett namn med tecken som NFC gör kortare (de flesta) blir kortare; det prövas
+  bara att det sparade värdet är NFC.
+
+#### Frågor till användaren (spec 9, besvarade 2026-12-01)
+
+Frågorna nedan ställdes 2026-12-01 utan förval och spärrade paket 12. Användaren
+besvarade båda samma dag, genom koordinatorn; svaren står i beslut 47 och 48, och
+frågorna står kvar här som historik, i den lydelse de ställdes. Svaren i korthet:
+fråga 1, alternativ (b), `Byt till "Markera som betald"` (beslut 47); fråga 2,
+alternativ (a), `I vyn Översikt` (beslut 48). Koordinatorns två frågor samma dag
+besvarades också (beslut 49 och 50).
+
+1. **Landningssidans mening om knappen Betald.** Under "Räkningar i tid" står i
+   dag "Ange förfallodag och hur ofta räkningen kommer. Appen visar hur många
+   dagar som är kvar, och när du klickar Betald flyttas en återkommande räkning
+   fram till nästa förfallodag." Efter paket 12 heter knappen
+   `Markera som betald` (ditt beslut 20). Listan visar därefter nästa obetalda
+   förfallodag. Texten på landningssidan är godkänd av dig ordagrant. Vilket ska
+   gälla?
+   (a) Meningen står kvar som den är.
+   (b) `Betald` byts mot `Markera som betald`, och resten står kvar.
+   (c) Något annat, och i så fall vilken text.
+2. **"En markering på översikten" (ditt svar 2026-11-22, punkt 24).** I appen
+   heter vyn med tolv månader `Översikt`, och månadsvyn har en summering överst.
+   Var ska markeringen av kommande räkningar stå?
+   (a) I vyn Översikt.
+   (b) I summeringen överst i månadsvyn.
+   (c) På båda ställena.
+
+#### Frågor till användaren (spec 9, tionde omgången, besvarade 2026-12-01)
+
+Frågan nedan ställdes 2026-12-01 utan förval och spärrade då paket 11. Användaren
+besvarade den samma dag, genom koordinatorn, med `Räkna som betald`, alltså
+alternativ (a); svaret står i beslut 51, och regeln för R11 står under
+tillståndstabellen. Frågan står kvar här som historik, i den lydelse den
+ställdes. Inga frågor i spec 9 står öppna.
+
+1. **En återkommande räkning som redan är markerad som betald.** Appen tillåter
+   i dag att en engångsräkning som du har markerat som betald ändras till en
+   räkning som återkommer, till exempel varje månad. Då står räkningen kvar med
+   sitt betaldatum, och appen sparar inte vilken förfallodag betalningen gällde;
+   om förfallodagen ändrades samtidigt kan den gälla en annan dag än den som står
+   nu. När räkningarna flyttas in i budgeten, vad ska gälla för en sådan räkning?
+   (a) Förfallodagen som står på räkningen räknas som betald, med det sparade
+   betaldatumet, och räkningen fortsätter som återkommande från den.
+   (b) Räkningen flyttas in som obetald, och betaldatumet sparas inte.
+   (c) Räkningen står kvar orörd som en betald räkning, finns med i exporten men
+   visas inte, som en betald engångsräkning från en tidigare månad.
+   (d) Något annat, och i så fall vad.
+
+#### Beslutslogg [spec 9]
+
+- Första steget i paket 9 utfördes; se "Kontrollerat 2026-12-01, första steget i
+  paket 9" under "Meningar i tidigare delar som delsteg 1 gör osanna". (ja,
+  2026-11-26)
+- Paket 11 har en kompatibilitetsväg och fält som dagens gränssnitt läser. Skäl:
+  stående regel 1 (appen fungerar efter varje paket) och att räkningssteget
+  levereras i samma paket som koden som läser den nya formen. Valt bort: att
+  bygga in räkningssteget först i paket 12 (då tappar `bills`-funktionerna sin
+  anropare först där, vilket säger emot Klar när för paket 11), och att ta bort
+  `+ Ny räkning` i paket 11 (en funktion som fanns slutar fungera). (ja,
+  2026-09-07 en export utan anropare)
+- `PUT` utan `isBill` behåller räkningsfälten. Skäl: dagens formulär skickar inte
+  fältet, och en ändring av beloppet får inte slå av växeln tyst. (ja, 2026-11-25
+  tillstånd per konto, eftersom ett tyst bortfall är samma sorts fel)
+- En förfallen förekomst kan inte ändras, bara markeras som betald eller tas bort.
+  Skäl: `original_due_on` får aldrig ändras (grundspecen), och en ändring av datum
+  eller växel skulle bryta `month_items_original_due_check`. Grundspecen lämnade
+  frågan till spec 9. (nej)
+- Ingen ångra-knapp för Betald. Skäl: dagens app har ingen, och användaren bad om
+  "Markera som betald". (nej)
+- Listan visar varje serie med dess förfallna obetalda förekomster och dess nästa
+  obetalda förekomst, och varje obetald engångsräkning; en betald förekomst visas
+  inte. Skäl, rättat 2026-12-01: att betalda inte visas är användarens beslut
+  49 ("Visa inte betalda"), som preciserar beslut 20; beslut 37 kräver de
+  förfallna förekomsterna. Här stod först "det är dagens beteende" som skäl, och
+  granskaren visade att det smalnade av beslut 20 utan att användaren hade
+  tillfrågats. (ja, 2026-12-01 om att spec 9 smalnade av beslut 20)
+- Fönstret för nästa förekomst är tolv månader efter innevarande. Skäl: den
+  längsta perioden. (nej)
+- Anteckningen får vara högst 60 tecken. Skäl: samma gräns som ett namn, och ett
+  OCR-nummer har högst 25 siffror. (ja, 2026-08-18 och 2026-08-23 om längder)
+- Villkoret om slaget `expense` ströks ur matchningen. Skäl: kravet under "Krav
+  på spec 9"; V4 täcker det. (ja, 2026-11-23 om matchningens villkor)
+- Status Betald tas bort av `endTemplate` men inte av `changeTemplateFrom`
+  (preciserar "Lagringen"). Skäl: grundspecens eget skäl för `series_id`. (nej)
+- Den röda färgen är `--fel-text`, och inga nya kontrastrader behövs. Skäl:
+  raderna `FK15`, `FK16`, `FK50` och `FK51` finns, och det röda bär bara text på
+  `--yta`. (ja, 2026-10-14 kontrast)
+- `PLAN.md` paket 10, Klar när: meningen om testet för svar 4a (de kopplade
+  förekomsterna bidrar med 0 kr i innevarande månad) säger att testet står i
+  paket 11. Skäl: summan räknas i `readMonth` på servern, och kärnan har ingen väg
+  som kan räkna dem igen; testet är (RS1) med mutationen "en kopplad räkning med
+  `m` före `M` får förfallna förekomster i `month_items`". Ändrat i `PLAN.md`
+  2026-12-01 av arkitekten, för att Klar när ska följa avgörandet.
+- Två frågor om gränssnittet (paket 12) ställdes 2026-12-01 utan förval och
+  bands inte i specen medan de var öppna. (ja, 2026-11-23 om att inte binda ett
+  svar på en öppen fråga)
+- **Besvarat 2026-12-01 (beslut 47 och 48).** Meningen på landningssidan säger
+  `Markera som betald`, med det ordagranna stycket och (RG11); markeringen står i
+  vyn Översikt, med uppmärkning, tillståndstabell och (RG9). Markeringen läser
+  samma `reminders` som påminnelsen i månadsvyn och använder samma text, så att de
+  två inte kan säga olika saker. Sökningen i del 13 efter `Betald` och
+  `markering på översikten` gjordes med Grep-verktyget efter ändringen; varje
+  träff som svaren påverkade skrevs om (beslut 24 fick en hänvisning till beslut
+  48, "Påminnelserna", paketraden för paket 12, raden T23 i tabellerna "lovar
+  inget" och "Meningar som spec 9 gör osanna", och frågeavsnittet). Övriga träffar
+  på `Betald` beskriver statusen Betald i `bill_payments`, dagens knapp i dåtid
+  eller användarens egna ord, och står kvar. (ja, 2026-11-18 om att söka efter
+  varje mening ett beslut gör osann)
+- **Rättat 2026-12-01 efter granskningen av spec 9** (posterna "2026-12-01 — …" i
+  `LARDOMAR.md`, och användarens beslut 49 och 50):
+  (1) Underlagsraden om `paid_at` för en återkommande räkning sade "Nej"; den
+  sade nu "Ja" med de satser som skriver `bills` och granskarens körning.
+  Tillståndet fick namnet R11. Användarens svar avgjorde inte vilken förekomst
+  `paid_at` gällde, så frågan ställdes utan förval (tionde omgången); R11 var
+  utan regel och paket 11 spärrat tills användaren svarade samma dag (beslut 51,
+  se posten nedan).
+  (2) (RK12) lades till och prövade `checkRemindDays`, `checkBillDueDate`,
+  `checkBillReference` och `BILL_REFERENCE_MAX_LENGTH` direkt.
+  (3) "Befintliga tester som ändras", paket 11, fick (a2) med `steps:
+  [CATEGORIES_STEP]` och ett nytt (a3) för förvalda steg, tabellistan i
+  `tests/db.test.js` och anropen i `tests/category-migration.test.js`, med
+  sökningen och dess utfall.
+  (4) V1 ströks som eget villkor (V6 täcker det), och raden fick en mutation som
+  prövar att kandidaterna bara läses ur `templates`; V4 fick fall för grenen med
+  egna kategorier, varav ett som kopplas.
+  (5) Regel 1 och 2 i `upcomingBills` vilade sedan på beslut 49 och inte på
+  dagens beteende.
+  (6) Notisens villkor skrevs bara med `migration_log`, konto A fick en mall vars
+  version delades, och kolumnen om notisen i tillståndstabellen skrevs om efter
+  det.
+  (7) Andra halvan av (RG6) ströks; kravet prövades på servern i (RS9).
+  (8) Stycket om beslut 47 flyttades efter tabellen "Landningssidan och
+  sidfoten", och varje rad i tabellen stod sedan i ett sammanhängande block.
+  Beslut 50 fördes in i matchningens inledning. Del 13 söktes med Grep-verktyget
+  efter `V1 till V`, `skrivs aldrig av koden`, `dagens beteende`, `Villkoret,` och
+  `totalsumma i vyn`, och varje träff som ändringarna gjorde osann skrevs om.
+  Ändringar i `PLAN.md` som Klar när för paket 12 behövde lämnades till
+  projektledaren som ersättningssträngar. (ja, alla åtta posterna 2026-12-01)
+- **Besvarat 2026-12-01 (beslut 51).** R11 fick sin regel: räkningen gick igenom
+  R1 till R6 som om `paid_at` vore `NULL`, fick en rad i `bill_payments` för
+  serien och `m` med räkningens `paid_at`, och `due_date` blev ingen förfallen
+  förekomst. Kolumntabellen, steg 4 i "Kopplingen" och (RS7) med tre fall och
+  fyra mutationer skrevs om efter det. Frågeavsnittet för tionde omgången skrevs
+  om i dåtid och flyttades efter åttonde omgångens frågor. Del 13 söktes med
+  Grep-verktyget efter `tionde omgången`, `Paket 11 startar inte`, `R11 ingen
+  regel`, `spärrar paket 11` och `svaret på fråga 1 i tionde`, och varje träff
+  skrevs om. *Skäl till raden i `bill_payments` också i R4, där serien börjar i
+  `M`:* beslut 51 och 30 kräver att betaldatumet sparas, och beslut 22 förbjuder
+  en ändrad summa i en passerad månad, så raden sparar datumet utan att någon
+  månad ändras. (ja, 2026-11-23 om att inte binda ett svar på en öppen fråga)
+- **Rättat 2026-12-01, andra granskningsrundan.** Ställena som utan undantag sade
+  att ingen rad skrevs i `bill_payments` fick "utom R11 (beslut 51)": punkt 2
+  under "Räkningsflytten" (fallen `m` lika med `M`, `m` senare än `M` och `m` före
+  `M`, och listan över obetalda förfallodatum), meningen om förekomster som koden
+  inte visar är betalda, "Lagringen för beslut 37", historiktestets krav på
+  `bill_payments`, raden `bill_payments` i "Vad som händer med dagens data" och
+  beslutsloggens post om att `F` är `m`. Del 13 söktes med Grep-verktyget efter
+  `bill_payments` och efter `ingen rad`, `skrivs aldrig`, `bara för`, `utan rad`
+  och `utan rader` nära `bill_payments`; varje träff som R11 gjorde osann skrevs
+  om. R11:s fyra mutationer i (RS7) flyttades från kolumnen "Prövar" till
+  kolumnen "Mutationer". (ja, 2026-11-23 om undantag i allmänna regler)
+- **Rättat 2026-12-01, tredje granskningsrundan.** R11 kombinerat med R4 uppfyllde
+  inget av (a), (b) och (c) i "Test: ingen räkning försvinner". Testet fick villkor
+  (d), en rad i `bill_payments` för räkningens serie, `m` och `paid_at`. R11
+  kombinerat med R1 till R3, R5 eller R6 gav både (b) och (d), så "exakt ett"
+  skrevs om till ett eget krav för R11: (d) sant, (a) och (c) falska, och (b) sant
+  utom i R4. Meningen under tillståndstabellen skrevs om på samma sätt, och
+  (RS4) fick fall (i) och (ii) ur (RS7) med två mutationer. Skälet att en betald
+  förekomst inte visas är beslut 49; betalningen finns i `bill_payments` och i
+  exporten från paket 11 (dagens `EXPORT_TABLES` saknar `bill_payments`, och
+  spec 9 lägger till raden). Del 13 söktes med Grep-verktyget efter `ingen
+  räkning försvinner` och `exakt ett`; övriga träffar gällde andra frågor eller
+  historiska krav från 2026-11-23 och stod kvar. (ja, 2026-12-01 om R11 och R4)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 
