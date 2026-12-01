@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { monthLabel } from '../src/core/dates.js';
-import { CATEGORY_TYPE_LABELS, findCategory, resolveCategories } from '../src/core/category.js';
+import { CATEGORY_COLORS, CATEGORY_ICONS, CATEGORY_TYPES, CATEGORY_TYPE_LABELS, findCategory, resolveCategories } from '../src/core/category.js';
 import { INTERVAL_LABELS } from '../src/core/entry.js';
 import { REMIND_DAYS_DEFAULT, REMIND_DAYS_MAX, REMIND_DAYS_MIN } from '../src/core/bill.js';
 import { divideRoundHalfUp, formatSek } from '../src/core/money.js';
@@ -4510,4 +4510,1036 @@ test('(KG9) Ta bort sparposten gör samma sak som radens Ta bort och rör aldrig
     assert.deepEqual(sparat[1], sparat[0]);
     assert.deepEqual(sparat[0], [['PUT', `/api/poster/${SPARMALL_POST.id}/manad/${MANAD}`, JSON.stringify({ skipped: true })]]);
   });
+});
+
+// Paket 8: vyn Inställningar med kortet Kategorier, (KV1)-(KV10) och
+// (KV19)-(KV21) i ARKITEKTUR.md del 13, spec delsteg 1.
+
+const STATUSTEXT = 'Budgettaket för Gym togs bort. Övrigt behåller sitt tak.';
+const INSTALLNINGSFEL = 'Det gick inte att läsa dina uppgifter. Försök igen.';
+const FINNS_INTE = 'Kategorin finns inte.';
+const SPAR_KATEGORI = Object.freeze({ id: 'egen-spar', type: 'savings', name: 'Resekassa', icon: 'piggy-bank', color: 'blue', hidden: false });
+
+function anvandning(lista, undantag = {}) {
+  return Object.fromEntries(lista.map((kategori) => [kategori.key, undantag[kategori.key] ?? { posts: 0, budgetMonths: [] }]));
+}
+
+function listsvar(settings = [], custom = [], undantag = {}) {
+  const categories = resolveCategories(settings, custom);
+  return { status: 200, json: { categories, usage: anvandning(categories, undantag) } };
+}
+
+async function oppnaInstallningar(t, { listor, ovrigt = () => null, hamtaManad = () => manadssvar([]) } = {}) {
+  const startad = await starta(t, planInloggad(hamtaManad, ovrigt), FRYST_IDAG, { kategorier: listor });
+  assert.equal(startad.dom.falt('show-settings').utlos('click'), true);
+  await flush();
+  return startad;
+}
+
+function grupperna(dom) {
+  return dom.falt('category-groups').children;
+}
+
+function listan(grupp) {
+  return grupp.children.find((barn) => barn.tagName === 'ul');
+}
+
+function namnetPa(rad) {
+  const marke = rad.children[0];
+  const namn = marke.children.find((barn) => barn.className === 'category-name');
+  return namn === undefined ? null : namn.textContent;
+}
+
+function radenFor(dom, namn) {
+  for (const grupp of grupperna(dom)) {
+    const rad = listan(grupp).children.find((kandidat) => namnetPa(kandidat) === namn);
+    if (rad !== undefined) {
+      return rad;
+    }
+  }
+  assert.fail(`ingen rad för ${namn}`);
+}
+
+function knappIRaden(rad, className) {
+  return rad.children.find((barn) => barn.className === className) ?? null;
+}
+
+function formularen(dom) {
+  return dom.falt('category-groups').attlingar().filter((element) => element.tagName === 'form' && element.className === 'category-form');
+}
+
+function faltet(form, field) {
+  const block = form.children.find(
+    (barn) => barn.className === 'field' && barn.children[1].getAttribute('data-field') === field
+  );
+  assert.notEqual(block, undefined, `formuläret saknar fältet ${field}`);
+  return { control: block.children[0].children[0], fel: block.children[1], etikett: block.children[0].textContent };
+}
+
+function skicka(form) {
+  let forhindrad = false;
+  form.utlos('submit', {
+    preventDefault() {
+      forhindrad = true;
+    }
+  });
+  assert.equal(forhindrad, true, 'formulärets submit förhindrar inte standardbeteendet');
+}
+
+function fritt(dom) {
+  return {
+    status: dom.falt('category-settings-status').textContent,
+    fel: dom.falt('category-settings-error').textContent,
+    dialog: dom.falt('category-dialog').hidden
+  };
+}
+
+test('(KV1) index.html har #show-settings efter #show-account och vyn ordagrant', async () => {
+  const html = await fs.readFile(INDEX_PATH, 'utf8');
+  assert.match(
+    html,
+    /<button type="button" class="secondary" id="show-account">Mitt konto<\/button>\r?\n\s*<button type="button" class="secondary" id="show-settings">Inställningar<\/button>/
+  );
+  for (const tagg of [
+    '<section id="settings-view" hidden>',
+    '<h2>Inställningar</h2>',
+    '<button type="button" id="back-from-settings">Tillbaka till månaden</button>',
+    '<section class="card" id="category-settings">',
+    '<h3>Kategorier</h3>',
+    '<p class="lead" id="category-settings-status" role="status"></p>',
+    '<p class="form-error" id="category-settings-error" role="alert"></p>',
+    '<div class="card" id="category-dialog" hidden>',
+    '<p id="category-dialog-text"></p>',
+    '<div class="field" id="category-dialog-target-field" hidden>',
+    '<label for="category-dialog-target">Flytta till</label>',
+    '<select id="category-dialog-target"></select>',
+    '<p class="field-error" id="error-target" role="alert"></p>',
+    '<button type="button" class="danger" id="category-dialog-confirm"></button>',
+    '<button type="button" class="secondary" id="category-dialog-cancel">Avbryt</button>',
+    '<div id="category-groups"></div>'
+  ]) {
+    assert.equal(html.split(tagg).length - 1, 1, tagg);
+  }
+  const vyn = html.slice(html.indexOf('<section id="settings-view" hidden>'));
+  assert.equal(vyn.indexOf('id="category-dialog"') < vyn.indexOf('id="category-groups"'), true);
+  assert.equal(html.indexOf('id="account-view"') < html.indexOf('id="settings-view"'), true);
+});
+
+test('(KV2) vyn öppnas: medan hämtningen pågår är grupperna tomma, status och fel tomma och dialogen dold', async (t) => {
+  // Vyn öppnas en första gång, så att grupperna är ritade, och därefter igen
+  // med en hämtning som väntar.
+  const { dom, kategorianrop } = await oppnaInstallningar(t, {
+    listor: (anropet, index) => (index === 2 ? null : KATEGORIER_200)
+  });
+  assert.equal(grupperna(dom).length, 4);
+  dom.falt('back-from-settings').utlos('click');
+  await flush();
+  dom.falt('category-settings-status').textContent = 'gammal status';
+  dom.falt('category-settings-error').textContent = 'gammalt fel';
+  dom.falt('error-target').textContent = 'gammalt målfel';
+  dom.falt('category-dialog').hidden = false;
+  assert.equal(dom.falt('show-settings').utlos('click'), true);
+  await flush();
+  const vantande = kategorianrop[2];
+  assert.equal(kategorianrop.length, 3);
+  assert.deepEqual(grupperna(dom), []);
+  assert.deepEqual(fritt(dom), { status: '', fel: '', dialog: true });
+  assert.equal(dom.falt('error-target').textContent, '');
+  assert.equal(dom.falt('settings-view').hidden, false);
+  vantande.svara(KATEGORIER_200);
+  await flush();
+  assert.equal(grupperna(dom).length, 4);
+});
+
+test('(KV2) (KV20) 200: fyra grupper, felet töms och statusen står kvar', async (t) => {
+  const { dom, kategorianrop } = await starta(t, planInloggad(() => manadssvar([])), FRYST_IDAG, {
+    kategorier: (anropet, index) => (index === 0 ? KATEGORIER_200 : null)
+  });
+  dom.falt('show-settings').utlos('click');
+  await flush();
+  dom.falt('category-settings-error').textContent = 'gammalt fel';
+  dom.falt('category-settings-status').textContent = 'kvarstående status';
+  dom.falt('category-dialog').hidden = false;
+  kategorianrop[1].svara(KATEGORIER_200);
+  await flush();
+  assert.equal(grupperna(dom).length, 4);
+  assert.deepEqual(fritt(dom), { status: 'kvarstående status', fel: '', dialog: true });
+});
+
+test('(KV2) ett avvisat fetch och ett 500 ger tomma grupper och texten i #category-settings-error', async (t) => {
+  for (const [svar, text] of [[new Error('nätet är nere'), GENERAL_ERROR], [{ status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]]) {
+    await t.test(`(KV2) ${text}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, { listor: (anropet, index) => (index === 0 ? KATEGORIER_200 : svar) });
+      assert.deepEqual(grupperna(dom), []);
+      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+      assert.equal(dom.falt('categories-error').textContent, text);
+    });
+  }
+});
+
+test('(KV2) (KV21) ett 401 på hämtningen i vyn visar inloggningsvyn', async (t) => {
+  const { dom } = await oppnaInstallningar(t, {
+    listor: (anropet, index) => (index === 0 ? KATEGORIER_200 : { status: 401, json: { error: 'Du är inte inloggad.' } })
+  });
+  assert.equal(dom.falt('login-view').hidden, false);
+  assert.equal(dom.falt('settings-view').hidden, true);
+  assert.equal(dom.falt('category-settings-error').textContent, '');
+});
+
+test('(KV2) en öppen dialog tömmer felet och lämnar statusen, och Avbryt döljer den utan anrop', async (t) => {
+  const { dom, anrop, kategorianrop } = await oppnaInstallningar(t, { listor: () => listsvar([], [EGEN_GYM]) });
+  dom.falt('category-settings-error').textContent = 'gammalt fel';
+  dom.falt('category-settings-status').textContent = 'en status';
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.deepEqual(fritt(dom), { status: 'en status', fel: '', dialog: false });
+  const antal = [anrop.length, kategorianrop.length];
+  dom.falt('category-settings-error').textContent = 'fel under dialogen';
+  dom.falt('category-dialog-cancel').utlos('click');
+  await flush();
+  assert.deepEqual(fritt(dom), { status: 'en status', fel: 'fel under dialogen', dialog: true });
+  assert.deepEqual([anrop.length, kategorianrop.length], antal);
+});
+
+test('(KV3) grupperna: rubrik per typ, en rad per kategori, Dold, och knapparna efter slag', async (t) => {
+  const lista = resolveCategories([DOLD_EL], [EGEN_GYM, DOLD_GYM]);
+  const { dom } = await oppnaInstallningar(t, { listor: () => listsvar([DOLD_EL], [EGEN_GYM, DOLD_GYM]) });
+  const sektioner = grupperna(dom);
+  assert.deepEqual(sektioner.map((grupp) => oppningstagg(grupp)), CATEGORY_TYPES.map((typ) => `<section class="category-group" data-type="${typ}">`));
+  sektioner.forEach((grupp, index) => {
+    const typ = CATEGORY_TYPES[index];
+    assert.deepEqual(grupp.children.map((barn) => barn.tagName), ['h4', 'ul', 'button'], typ);
+    assert.equal(grupp.children[0].textContent, CATEGORY_TYPE_LABELS[typ]);
+    assert.equal(oppningstagg(listan(grupp)), '<ul class="category-list">');
+    const knapp = grupp.children[2];
+    assert.deepEqual([oppningstagg(knapp), knapp.textContent], ['<button type="button" class="add category-add">', '+ Ny kategori']);
+    const rader = listan(grupp).children;
+    assert.deepEqual(rader.map(namnetPa), lista.filter((kategori) => kategori.type === typ).map((kategori) => kategori.name), typ);
+    for (const rad of rader) {
+      assert.equal(oppningstagg(rad), '<li class="category-row">');
+    }
+  });
+  const knappar = (namn) => radenFor(dom, namn).children.slice(1).map((barn) => [barn.className, barn.textContent]);
+  assert.deepEqual(knappar('El'), [['category-hidden', 'Dold'], ['edit', 'Ändra'], ['category-toggle', 'Visa']]);
+  assert.deepEqual(knappar('Mobil'), [['edit', 'Ändra'], ['category-toggle', 'Dölj']]);
+  assert.deepEqual(knappar('Övrigt'), [['edit', 'Ändra']]);
+  assert.deepEqual(knappar('Gym'), [['edit', 'Ändra'], ['category-toggle', 'Dölj'], ['remove', 'Ta bort']]);
+  assert.deepEqual(knappar('Bastu'), [['category-hidden', 'Dold'], ['edit', 'Ändra'], ['category-toggle', 'Visa'], ['remove', 'Ta bort']]);
+  kravMarke(radenFor(dom, 'Gym').children[0], 'egen-gym', 'märket i raden');
+});
+
+test('(KV4) Dölj för en kategori med poster visar varningen, Avbryt skickar inget och Dölj i dialogen skickar PUT', async (t) => {
+  const { dom, anrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [EGEN_GYM], { mobile: { posts: 2, budgetMonths: [] } }),
+    ovrigt: () => ({ status: 200, json: {} })
+  });
+  const fore = anrop.length;
+  knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+  await flush();
+  assert.equal(dom.falt('category-dialog').hidden, false);
+  assert.equal(
+    dom.falt('category-dialog-text').textContent,
+    'Kategorin Mobil har poster. De finns kvar och räknas i summor, diagram och historik, men kategorin visas inte när du lägger till en ny post. Du kan visa den igen här.'
+  );
+  assert.equal(dom.falt('category-dialog-confirm').textContent, 'Dölj');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, true);
+  assert.equal(anrop.length, fore);
+  dom.falt('category-dialog-cancel').utlos('click');
+  await flush();
+  assert.equal(anrop.length, fore);
+  assert.equal(dom.falt('category-dialog').hidden, true);
+
+  knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url, a.body]), [['PUT', '/api/kategorier/mobile', '{"hidden":true}']]);
+});
+
+test('(KV4) Dölj utan poster skickar PUT direkt, och en egen kategori kan döljas och visas igen', async (t) => {
+  const listor = ikoordning([listsvar([], [EGEN_GYM]), listsvar([], [EGEN_GYM]), listsvar([], [{ ...EGEN_GYM, hidden: true }])]);
+  const { dom, anrop } = await oppnaInstallningar(t, { listor, ovrigt: () => ({ status: 200, json: {} }) });
+  const fore = anrop.length;
+  knappIRaden(radenFor(dom, 'Gym'), 'category-toggle').utlos('click');
+  await flush();
+  assert.equal(dom.falt('category-dialog').hidden, true);
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url, a.body]), [['PUT', '/api/kategorier/egen-gym', '{"hidden":true}']]);
+  const visa = knappIRaden(radenFor(dom, 'Gym'), 'category-toggle');
+  assert.equal(visa.textContent, 'Visa');
+  visa.utlos('click');
+  await flush();
+  assert.deepEqual(anrop.slice(fore + 1).map((a) => [a.method, a.url, a.body]), [['PUT', '/api/kategorier/egen-gym', '{"hidden":false}']]);
+});
+
+const BORTTAGNINGSANVANDNING = Object.freeze({
+  'egen-gym': { posts: 3, budgetMonths: ['2026-09', '2026-10', '2026-11'] },
+  other_variable: { posts: 0, budgetMonths: ['2026-10'] },
+  groceries: { posts: 0, budgetMonths: ['2026-09', '2026-11'] },
+  'egen-spar': { posts: 1, budgetMonths: [] }
+});
+
+test('(KV5) frågan vid borttagning utan poster och tak, och Ta bort skickar DELETE med {}', async (t) => {
+  const { dom, anrop } = await oppnaInstallningar(t, { listor: () => listsvar([], [EGEN_GYM]), ovrigt: () => ({ status: 200, json: { budgetNotice: null } }) });
+  const fore = anrop.length;
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-text').textContent, 'Vill du ta bort kategorin Gym? Den används inte av någon post eller något budgettak.');
+  assert.equal(dom.falt('category-dialog-confirm').textContent, 'Ta bort');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, true);
+  assert.equal(anrop.length, fore);
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url, a.body]), [['DELETE', '/api/kategorier/egen-gym', '{}']]);
+});
+
+test('(KV5) frågan med poster och tak räknar upp månaderna för det valda målet och skrivs om vid change', async (t) => {
+  const lista = resolveCategories([], [EGEN_GYM, DOLD_GYM, SPAR_KATEGORI]);
+  const { dom, anrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [EGEN_GYM, DOLD_GYM, SPAR_KATEGORI], BORTTAGNINGSANVANDNING),
+    ovrigt: () => ({ status: 200, json: { budgetNotice: null } })
+  });
+  const fore = anrop.length;
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, false);
+  const mal = dom.falt('category-dialog-target');
+  const rorliga = lista.filter((k) => k.type === 'variable' && !k.reserve && !k.hidden && k.key !== 'egen-gym').map((k) => k.key);
+  assert.deepEqual(mal.children.map((option) => option.value), ['other_variable', ...rorliga]);
+  assert.equal(mal.children.some((option) => option.value === 'egen-dold'), false);
+  assert.equal(mal.value, 'other_variable');
+  assert.equal(
+    dom.falt('category-dialog-text').textContent,
+    'Vill du ta bort kategorin Gym? 3 poster flyttas till Övrigt. Budgettaket flyttas till Övrigt för september 2026 och november 2026. Budgettaket för Gym tas bort för oktober 2026, eftersom Övrigt redan har ett tak de månaderna.'
+  );
+  mal.value = 'groceries';
+  mal.utlos('change');
+  assert.equal(
+    dom.falt('category-dialog-text').textContent,
+    'Vill du ta bort kategorin Gym? 3 poster flyttas till Mat & dagligvaror. Budgettaket flyttas till Mat & dagligvaror för oktober 2026. Budgettaket för Gym tas bort för september 2026 och november 2026, eftersom Mat & dagligvaror redan har ett tak de månaderna.'
+  );
+  assert.equal(anrop.length, fore);
+  dom.falt('category-dialog-cancel').utlos('click');
+  await flush();
+  assert.equal(anrop.length, fore);
+
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  mal.value = 'groceries';
+  mal.utlos('change');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url, a.body]), [['DELETE', '/api/kategorier/egen-gym', '{"target":"groceries"}']]);
+
+  knappIRaden(radenFor(dom, 'Resekassa'), 'remove').utlos('click');
+  assert.deepEqual(mal.children.map((option) => option.value), ['other_savings', 'buffer', 'investments']);
+});
+
+// (KV22) Målfältet i dialogen: varje väg in i dialogen anger fältet
+// uttryckligen, och change skriver bara om texten vid en borttagning med mål.
+const EGEN_TOM = Object.freeze({ id: 'egen-tom', type: 'variable', name: 'Tom', icon: 'ticket', color: 'teal', hidden: false });
+const MALFALTSANVANDNING = Object.freeze({
+  'egen-gym': { posts: 3, budgetMonths: ['2026-10'] },
+  mobile: { posts: 2, budgetMonths: [] }
+});
+const MOBIL_VARNING =
+  'Kategorin Mobil har poster. De finns kvar och räknas i summor, diagram och historik, men kategorin visas inte när du lägger till en ny post. Du kan visa den igen här.';
+
+test('(KV22) fall 1: Dölj efter en avbruten borttagning döljer målfältet, och change skriver inte om varningen', async (t) => {
+  const { dom, anrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [EGEN_GYM, EGEN_TOM], MALFALTSANVANDNING),
+    ovrigt: () => ({ status: 200, json: {} })
+  });
+  const fore = anrop.length;
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, false, 'borttagningen av Gym');
+  dom.falt('category-dialog-cancel').utlos('click');
+  await flush();
+  knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+  await flush();
+  assert.equal(dom.falt('category-dialog').hidden, false);
+  assert.equal(dom.falt('category-dialog-confirm').textContent, 'Dölj');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, true, 'Dölj på Mobil');
+  assert.equal(dom.falt('category-dialog-text').textContent, MOBIL_VARNING);
+  const mal = dom.falt('category-dialog-target');
+  mal.value = 'groceries';
+  mal.utlos('change');
+  assert.equal(dom.falt('category-dialog-text').textContent, MOBIL_VARNING, 'efter change');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  const skickade = anrop.slice(fore).filter((a) => a.method !== 'GET');
+  assert.deepEqual(skickade.map((a) => [a.method, a.url, a.body]), [['PUT', '/api/kategorier/mobile', '{"hidden":true}']]);
+});
+
+test('(KV22) fall 2: en borttagning utan poster och tak efter en avbruten borttagning döljer målfältet', async (t) => {
+  const { dom } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [EGEN_GYM, EGEN_TOM], MALFALTSANVANDNING),
+    ovrigt: () => ({ status: 200, json: {} })
+  });
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, false, 'borttagningen av Gym');
+  dom.falt('category-dialog-cancel').utlos('click');
+  await flush();
+  knappIRaden(radenFor(dom, 'Tom'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, true, 'borttagningen av Tom');
+  assert.equal(dom.falt('category-dialog-text').textContent, 'Vill du ta bort kategorin Tom? Den används inte av någon post eller något budgettak.');
+});
+
+test('(KV22) fall 3: Dölj efter en lyckad borttagning med mål döljer målfältet', async (t) => {
+  const { dom } = await oppnaInstallningar(t, {
+    listor: (anropet, index) =>
+      index < 2 ? listsvar([], [EGEN_GYM, EGEN_TOM], MALFALTSANVANDNING) : listsvar([], [EGEN_TOM], { mobile: { posts: 2, budgetMonths: [] } }),
+    ovrigt: () => ({ status: 200, json: { budgetNotice: null } })
+  });
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, false, 'borttagningen av Gym');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.equal(dom.falt('category-dialog').hidden, true, 'dialogen efter borttagningen');
+  assert.equal(grupperna(dom).some((grupp) => listan(grupp).children.some((rad) => namnetPa(rad) === 'Gym')), false, 'Gym efter omhämtningen');
+  knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+  await flush();
+  assert.equal(dom.falt('category-dialog').hidden, false);
+  assert.equal(dom.falt('category-dialog-target-field').hidden, true, 'Dölj på Mobil');
+});
+
+test('(KV6) efter en borttagning står budgetNotice eller Kategorin <kategori> togs bort. i statusen', async (t) => {
+  for (const [notis, text] of [[STATUSTEXT, STATUSTEXT], [null, 'Kategorin Gym togs bort.']]) {
+    await t.test(`(KV6) ${text}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, {
+        listor: () => listsvar([], [EGEN_GYM]),
+        ovrigt: () => ({ status: 200, json: { budgetNotice: notis } })
+      });
+      knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+      dom.falt('category-dialog-confirm').utlos('click');
+      await flush();
+      assert.equal(dom.falt('category-settings-status').textContent, text);
+    });
+  }
+});
+
+test('(KV6) taket som flyttades syns på målkategorin i månaden efter Tillbaka till månaden', async (t) => {
+  const tak = { category: 'other_variable', amountOre: 60000, spentOre: 0, leftOre: 60000 };
+  let flyttat = false;
+  const { dom } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], flyttat ? [] : [EGEN_GYM], flyttat ? {} : { 'egen-gym': { posts: 0, budgetMonths: ['2026-09'] } }),
+    ovrigt: () => {
+      flyttat = true;
+      return { status: 200, json: { budgetNotice: null } };
+    },
+    hamtaManad: () => manadssvar([], NOLLOR, flyttat ? [tak] : [{ ...tak, category: 'egen-gym' }])
+  });
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  dom.falt('back-from-settings').utlos('click');
+  await flush();
+  const rader = budgetrader(dom);
+  assert.equal(rader.length, 1);
+  assert.equal(celltext(rader[0], 'budget-category'), 'Övrigt');
+});
+
+test('(KV7) 404 på DELETE hämtar om listan och visar texten', async (t) => {
+  const { dom, kategorianrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [EGEN_GYM]),
+    ovrigt: () => ({ status: 404, json: { error: FINNS_INTE } })
+  });
+  const fore = kategorianrop.length;
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.equal(kategorianrop.length, fore + 1);
+  assert.deepEqual(fritt(dom), { status: '', fel: FINNS_INTE, dialog: true });
+});
+
+test('(KV8) + Ny kategori öppnar ett formulär med typens reservikon och nextFreeColor, och Spara skickar POST', async (t) => {
+  const { dom, anrop } = await oppnaInstallningar(t, { listor: () => listsvar(), ovrigt: () => ({ status: 201, json: {} }) });
+  const fast = grupperna(dom)[1];
+  fast.children[2].utlos('click');
+  const grupp = grupperna(dom)[1];
+  assert.deepEqual(grupp.children.map((barn) => barn.tagName), ['h4', 'ul', 'form', 'button']);
+  const form = grupp.children[2];
+  assert.equal(oppningstagg(form), '<form class="category-form" novalidate="">');
+  const namn = faltet(form, 'name');
+  const ikon = faltet(form, 'icon');
+  const farg = faltet(form, 'color');
+  assert.deepEqual([namn.etikett, ikon.etikett, farg.etikett], ['Namn', 'Ikon', 'Färg']);
+  assert.deepEqual([namn.control.tagName, namn.control.name, namn.control.value], ['input', 'name', '']);
+  assert.deepEqual([ikon.control.tagName, ikon.control.name, ikon.control.value], ['select', 'icon', 'receipt']);
+  assert.deepEqual([farg.control.tagName, farg.control.name, farg.control.value], ['select', 'color', 'green']);
+  assert.deepEqual(ikon.control.children.map((o) => [o.value, o.textContent]), CATEGORY_ICONS.map((k) => [k, IKONETIKETTER_I_APPEN[k]]));
+  assert.deepEqual(farg.control.children.map((o) => [o.value, o.textContent]), CATEGORY_COLORS.map((k) => [k, FARGETIKETTER_I_APPEN[k]]));
+  for (const field of ['name', 'icon', 'color']) {
+    assert.equal(oppningstagg(faltet(form, field).fel), `<p class="field-error" data-field="${field}">`);
+  }
+  assert.deepEqual(form.children.slice(3).map((barn) => [barn.type, barn.textContent]), [['submit', 'Spara'], ['button', 'Avbryt']]);
+  namn.control.value = 'Parkering';
+  ikon.control.value = 'car';
+  const fore = anrop.length;
+  skicka(form);
+  await flush();
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url, kropp(a)]), [
+    ['POST', '/api/kategorier', { name: 'Parkering', icon: 'car', color: 'green', type: 'fixed' }]
+  ]);
+});
+
+test('(KV8) Ändra öppnar formuläret med kategorins värden, Spara skickar PUT, och fältfelen står i sina felrader', async (t) => {
+  const { dom, anrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar(),
+    ovrigt: () => ({
+      status: 400,
+      json: {
+        error: 'Kategorin måste ha ett namn.',
+        fieldErrors: [
+          { field: 'name', message: 'Kategorin måste ha ett namn.' },
+          { field: 'icon', message: 'Välj en ikon i listan.' },
+          { field: 'color', message: 'Välj en färg i listan.' }
+        ]
+      }
+    })
+  });
+  knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+  const [form] = formularen(dom);
+  assert.deepEqual(
+    ['name', 'icon', 'color'].map((field) => faltet(form, field).control.value),
+    ['Mobil', 'phone', 'purple']
+  );
+  faltet(form, 'name').control.value = 'Telefon';
+  faltet(form, 'icon').control.value = 'wifi';
+  faltet(form, 'color').control.value = 'teal';
+  const fore = anrop.length;
+  skicka(form);
+  await flush();
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url, kropp(a)]), [
+    ['PUT', '/api/kategorier/mobile', { name: 'Telefon', icon: 'wifi', color: 'teal' }]
+  ]);
+  assert.deepEqual(
+    ['name', 'icon', 'color'].map((field) => faltet(form, field).fel.textContent),
+    ['Kategorin måste ha ett namn.', 'Välj en ikon i listan.', 'Välj en färg i listan.']
+  );
+  assert.equal(dom.falt('category-settings-error').textContent, '');
+});
+
+const IKONETIKETTER_I_APPEN = Object.freeze({
+  briefcase: 'Portfölj', basket: 'Korg', stroller: 'Barnvagn', cup: 'Kopp', handshake: 'Handslag', shirt: 'Tröja',
+  'house-coin': 'Hus med mynt', pill: 'Tablett', coins: 'Mynt', ticket: 'Biljett', house: 'Hus', sofa: 'Soffa',
+  bolt: 'Blixt', teddy: 'Nalle', phone: 'Telefon', tag: 'Etikett', wifi: 'Wifi', umbrella: 'Paraply',
+  car: 'Bil', target: 'Måltavla', shield: 'Sköld', 'chart-up': 'Stigande diagram', play: 'Spela',
+  'piggy-bank': 'Spargris', bank: 'Bank', receipt: 'Kvitto'
+});
+
+const FARGETIKETTER_I_APPEN = Object.freeze({
+  blue: 'Blå', green: 'Grön', teal: 'Blågrön', amber: 'Bärnsten', orange: 'Orange',
+  raspberry: 'Hallon', purple: 'Lila', indigo: 'Indigo', brown: 'Brun', slate: 'Skiffer'
+});
+
+test('(KV9) visningsnamn, ikon och färg ur inställningarna syns i månaden efter en ändring och Tillbaka', async (t) => {
+  const manaden = {
+    items: [
+      post('a1111111-1111-4111-8111-111111111111', 'expense', 'Hyra', 1200000, 'housing'),
+      post('a2222222-2222-4222-8222-222222222222', 'expense', 'Gymkort', 50000, 'egen-gym')
+    ],
+    totals: NOLLOR,
+    budgets: [{ category: 'housing', amountOre: 1300000, spentOre: 1200000, leftOre: 100000 }]
+  };
+  let andrat = false;
+  const { dom } = await oppnaInstallningar(t, {
+    listor: () => (andrat ? listsvar([OMDOPT_BOENDE], [EGEN_GYM]) : listsvar([], [EGEN_GYM])),
+    ovrigt: () => {
+      andrat = true;
+      return { status: 200, json: {} };
+    },
+    hamtaManad: () => ({ status: 200, json: manaden })
+  });
+  assert.equal(celltext(dom.rader('expense-list')[0], 'item-category'), 'Boende');
+  knappIRaden(radenFor(dom, 'Boende'), 'edit').utlos('click');
+  const [form] = formularen(dom);
+  faltet(form, 'name').control.value = 'Hyresrätt';
+  skicka(form);
+  await flush();
+  dom.falt('back-from-settings').utlos('click');
+  await flush();
+  const rader = dom.rader('expense-list');
+  markeIcell(rader[0], 'item-category', 'housing', 'posten');
+  markeIcell(rader[1], 'item-category', 'egen-gym', 'posten');
+  markeIcell(budgetrader(dom)[0], 'budget-category', 'housing', 'taket');
+  kravDiagram(svgen(dom), ['housing', 'egen-gym'], 'diagrammet');
+});
+
+test('(KV10) vyn renderas två gånger med olika listor, och den andra har inga rader kvar från den första', async (t) => {
+  const listor = ikoordning([listsvar([], [EGEN_GYM, DOLD_GYM]), listsvar([], [EGEN_GYM, DOLD_GYM]), listsvar()]);
+  const { dom } = await oppnaInstallningar(t, { listor, ovrigt: () => ({ status: 200, json: {} }) });
+  assert.equal(listan(grupperna(dom)[2]).children.length, resolveCategories([], [EGEN_GYM, DOLD_GYM]).filter((k) => k.type === 'variable').length);
+  knappIRaden(radenFor(dom, 'Gym'), 'category-toggle').utlos('click');
+  await flush();
+  assert.equal(grupperna(dom).length, 4);
+  assert.deepEqual(listan(grupperna(dom)[2]).children.map(namnetPa), KATEGORIER.filter((k) => k.type === 'variable').map((k) => k.name));
+});
+
+test('(KV19) raden för Sparmål har varken Dölj eller Visa, också omdöpt, men en vanlig standardkategori har Dölj', async (t) => {
+  const { dom } = await oppnaInstallningar(t, {
+    listor: () => listsvar([{ key: 'goals', hidden: false, name: 'Mål', icon: null, color: null }])
+  });
+  assert.equal(knappIRaden(radenFor(dom, 'Mål'), 'category-toggle'), null);
+  assert.equal(knappIRaden(radenFor(dom, 'Buffert'), 'category-toggle').textContent, 'Dölj');
+});
+
+test('(KV19) ett upptaget namn står i formulärets felrad, formuläret står kvar och listan hämtas inte om', async (t) => {
+  const UPPTAGET = 'Det finns redan en kategori som heter El.';
+  const { dom, kategorianrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar(),
+    ovrigt: () => ({ status: 400, json: { error: UPPTAGET, fieldErrors: [{ field: 'name', message: UPPTAGET }] } })
+  });
+  grupperna(dom)[1].children[2].utlos('click');
+  const [form] = formularen(dom);
+  faltet(form, 'name').control.value = 'el';
+  const fore = kategorianrop.length;
+  skicka(form);
+  await flush();
+  assert.equal(faltet(form, 'name').fel.textContent, UPPTAGET);
+  assert.deepEqual(formularen(dom), [form]);
+  assert.equal(faltet(form, 'name').control.value, 'el');
+  assert.equal(dom.falt('category-settings-error').textContent, '');
+  assert.equal(kategorianrop.length, fore);
+});
+
+test('(KV19) ett 400 med fieldErrors för hidden på Dölj skrivs i #category-settings-error', async (t) => {
+  const TEXT = 'Den här kategorin visar dina sparmål och insättningar och kan inte döljas.';
+  const { dom, kategorianrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar(),
+    ovrigt: () => ({ status: 400, json: { error: TEXT, fieldErrors: [{ field: 'hidden', message: TEXT }] } })
+  });
+  const fore = kategorianrop.length;
+  knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+  await flush();
+  assert.equal(dom.falt('category-settings-error').textContent, TEXT);
+  assert.equal(kategorianrop.length, fore);
+});
+
+test('(KV20) POST med 201 och PUT med 200 från formuläret stänger formuläret och hämtar om, och inget annat', async (t) => {
+  for (const [rad, status] of [['ny', 201], ['ändra', 200]]) {
+    await t.test(`(KV20) ${rad}`, async (t2) => {
+      const { dom, anrop, kategorianrop } = await oppnaInstallningar(t2, {
+        listor: (anropet, index) => (index === 2 ? null : listsvar()),
+        ovrigt: () => ({ status, json: {} })
+      });
+      if (rad === 'ny') {
+        grupperna(dom)[1].children[2].utlos('click');
+      } else {
+        knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+      }
+      const [form] = formularen(dom);
+      faltet(form, 'name').control.value = 'Parkering';
+      const fore = [anrop.length, kategorianrop.length];
+      skicka(form);
+      await flush();
+      assert.deepEqual(formularen(dom), [], 'formuläret stängs före omhämtningen');
+      assert.deepEqual([anrop.length, kategorianrop.length], [fore[0] + 1, fore[1] + 1]);
+      kategorianrop[2].svara(listsvar());
+      await flush();
+      assert.equal(grupperna(dom).length, 4);
+      assert.deepEqual([anrop.length, kategorianrop.length], [fore[0] + 1, fore[1] + 1]);
+    });
+  }
+});
+
+test('(KV20) 404 på PUT: dialogen döljs och formuläret stängs, och texten följer omhämtningen', async (t) => {
+  for (const [vag, omhamtning, text] of [
+    ['formuläret', listsvar(), FINNS_INTE],
+    ['formuläret, omhämtningen ger 500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL],
+    ['Visa', listsvar(), FINNS_INTE],
+    ['Visa, omhämtningen ger 500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]
+  ]) {
+    await t.test(`(KV20) ${vag}`, async (t2) => {
+      const { dom, kategorianrop } = await oppnaInstallningar(t2, {
+        listor: (anropet, index) => (index === 2 ? omhamtning : listsvar([DOLD_EL])),
+        ovrigt: () => ({ status: 404, json: { error: FINNS_INTE } })
+      });
+      if (vag.startsWith('formuläret')) {
+        knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+        skicka(formularen(dom)[0]);
+      } else {
+        knappIRaden(radenFor(dom, 'El'), 'category-toggle').utlos('click');
+      }
+      await flush();
+      assert.equal(kategorianrop.length, 3);
+      assert.deepEqual(formularen(dom), []);
+      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+    });
+  }
+});
+
+test('(KV20) 404 på PUT efter Dölj i dialogen döljer dialogen', async (t) => {
+  const { dom } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [], { mobile: { posts: 1, budgetMonths: [] } }),
+    ovrigt: () => ({ status: 404, json: { error: FINNS_INTE } })
+  });
+  knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.deepEqual(fritt(dom), { status: '', fel: FINNS_INTE, dialog: true });
+});
+
+test('(KV20) 200 på Visa eller Dölj döljer dialogen och hämtar om; varje annat svar och ett avvisat fetch visar texten utan omhämtning', async (t) => {
+  for (const [namn, svar, text] of [
+    ['200', { status: 200, json: {} }, ''],
+    ['500', { status: 500, json: { error: 'Det gick inte att spara. Försök igen.' } }, 'Det gick inte att spara. Försök igen.'],
+    ['avvisat', new Error('nätet är nere'), GENERAL_ERROR]
+  ]) {
+    await t.test(`(KV20) ${namn}`, async (t2) => {
+      const { dom, anrop, kategorianrop } = await oppnaInstallningar(t2, {
+        listor: () => listsvar([], [], { mobile: { posts: 1, budgetMonths: [] } }),
+        ovrigt: () => svar
+      });
+      knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+      const fore = [anrop.length, kategorianrop.length];
+      dom.falt('category-dialog-confirm').utlos('click');
+      await flush();
+      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+      assert.deepEqual([anrop.length, kategorianrop.length], [fore[0] + 1, fore[1] + (namn === '200' ? 1 : 0)]);
+    });
+  }
+});
+
+test('(KV20) 400 utan fieldErrors, 500 och ett avvisat fetch på formuläret lämnar formuläret öppet utan omhämtning', async (t) => {
+  for (const [namn, svar, text] of [
+    ['400', { status: 400, json: { error: 'Kunde inte tolka anropet.' } }, 'Kunde inte tolka anropet.'],
+    ['500', { status: 500, json: { error: 'Det gick inte att spara. Försök igen.' } }, 'Det gick inte att spara. Försök igen.'],
+    ['avvisat', new Error('nätet är nere'), GENERAL_ERROR]
+  ]) {
+    await t.test(`(KV20) ${namn}`, async (t2) => {
+      const { dom, kategorianrop } = await oppnaInstallningar(t2, { listor: () => listsvar(), ovrigt: () => svar });
+      knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+      const [form] = formularen(dom);
+      const fore = kategorianrop.length;
+      skicka(form);
+      await flush();
+      assert.deepEqual(formularen(dom), [form]);
+      assert.equal(dom.falt('category-settings-error').textContent, text);
+      assert.equal(kategorianrop.length, fore);
+    });
+  }
+});
+
+test('(KV20) DELETE: 200 hämtar om före statusen, också när omhämtningen ger 500', async (t) => {
+  const { dom, kategorianrop } = await oppnaInstallningar(t, {
+    listor: (anropet, index) => (index === 2 ? null : listsvar([], [EGEN_GYM])),
+    ovrigt: () => ({ status: 200, json: { budgetNotice: STATUSTEXT } })
+  });
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.deepEqual(fritt(dom), { status: '', fel: '', dialog: true }, 'medan omhämtningen pågår');
+  kategorianrop[2].svara({ status: 500, json: { error: INSTALLNINGSFEL } });
+  await flush();
+  assert.deepEqual(fritt(dom), { status: STATUSTEXT, fel: INSTALLNINGSFEL, dialog: true });
+});
+
+test('(KV20) DELETE: 400 för target lämnar dialogen öppen med texten i #error-target, 500 och avvisat fetch döljer den', async (t) => {
+  const MALFEL = 'Välj vart posterna ska flyttas.';
+  for (const [namn, svar] of [
+    ['400', { status: 400, json: { error: MALFEL, fieldErrors: [{ field: 'target', message: MALFEL }] } }],
+    ['500', { status: 500, json: { error: INSTALLNINGSFEL } }],
+    ['avvisat', new Error('nätet är nere')]
+  ]) {
+    await t.test(`(KV20) ${namn}`, async (t2) => {
+      const { dom, kategorianrop } = await oppnaInstallningar(t2, {
+        listor: () => listsvar([], [EGEN_GYM], { 'egen-gym': { posts: 1, budgetMonths: [] } }),
+        ovrigt: () => svar
+      });
+      knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+      const fore = kategorianrop.length;
+      dom.falt('category-dialog-confirm').utlos('click');
+      await flush();
+      assert.equal(kategorianrop.length, fore);
+      if (namn === '400') {
+        assert.equal(dom.falt('error-target').textContent, MALFEL);
+        assert.deepEqual(fritt(dom), { status: '', fel: '', dialog: false });
+      } else {
+        assert.equal(dom.falt('error-target').textContent, '');
+        assert.deepEqual(fritt(dom), { status: '', fel: namn === '500' ? INSTALLNINGSFEL : GENERAL_ERROR, dialog: true });
+      }
+    });
+  }
+});
+
+test('(KV20) DELETE: 404 hämtar om och visar serverns text efter en lyckad omhämtning', async (t) => {
+  for (const [namn, omhamtning, text] of [['lyckad', listsvar([], [EGEN_GYM]), FINNS_INTE], ['500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]]) {
+    await t.test(`(KV20) ${namn}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, {
+        listor: (anropet, index) => (index === 2 ? omhamtning : listsvar([], [EGEN_GYM])),
+        ovrigt: () => ({ status: 404, json: { error: FINNS_INTE } })
+      });
+      knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+      dom.falt('category-dialog-confirm').utlos('click');
+      await flush();
+      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+    });
+  }
+});
+
+test('(KV20) Ändra lägger formuläret som enda barn i raden, och ett andra formulär ersätter det första', async (t) => {
+  const { dom } = await oppnaInstallningar(t, { listor: () => listsvar() });
+  knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+  const forsta = formularen(dom);
+  assert.equal(forsta.length, 1);
+  const rad = listan(grupperna(dom)[1]).children.find((kandidat) => kandidat.children[0] === forsta[0]);
+  assert.notEqual(rad, undefined);
+  assert.equal(rad.children.length, 1);
+  assert.equal(listan(grupperna(dom)[1]).children.every((barn) => barn.tagName === 'li'), true);
+  knappIRaden(radenFor(dom, 'Internet'), 'edit').utlos('click');
+  assert.equal(formularen(dom).length, 1);
+  assert.equal(faltet(formularen(dom)[0], 'name').control.value, 'Internet');
+  grupperna(dom)[0].children[2].utlos('click');
+  assert.equal(formularen(dom).length, 1);
+  assert.equal(faltet(formularen(dom)[0], 'name').control.value, '');
+  formularen(dom)[0].children[4].utlos('click');
+  assert.equal(formularen(dom).length, 0);
+});
+
+test('(KV21) #show-settings tömmer #month-error, ger ett GET och skriver den globala listan', async (t) => {
+  const { dom, anrop, kategorianrop } = await starta(t, planInloggad(() => manadssvar([])), FRYST_IDAG, {
+    kategorier: (anropet, index) => (index === 0 ? KATEGORIER_200 : listsvar([OMDOPT_BOENDE]))
+  });
+  dom.falt('month-error').textContent = 'ett gammalt fel';
+  assert.equal(dom.falt('show-settings').utlos('click'), true);
+  await flush();
+  assert.equal(dom.falt('month-error').textContent, '');
+  assert.equal(kategorianrop.length, 2);
+  assert.equal(dom.falt('settings-view').hidden, false);
+  assert.equal(dom.falt('month-view').hidden, true);
+
+  const fore = anrop.length;
+  dom.falt('back-from-settings').utlos('click');
+  await flush();
+  assert.equal(kategorianrop.length, 2);
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url]), [
+    ['GET', MANADSVAG],
+    ['GET', `${RAPPORTVAG_PREFIX}${MANAD}/12`]
+  ]);
+  assert.equal(dom.falt('settings-view').hidden, true);
+  assert.equal(dom.falt('month-view').hidden, false);
+  const namn = dom.falt('budget-category').children.flatMap((grupp) => grupp.children.map((option) => option.textContent));
+  assert.equal(namn.includes('Hyresrätt'), true);
+  assert.equal(namn.includes('Boende'), false);
+});
+
+test('(KV21) varje annan vy döljer #settings-view', async (t) => {
+  for (const knapp of ['show-overview', 'show-account', 'back-from-settings', 'log-out']) {
+    await t.test(`(KV21) ${knapp}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, {
+        listor: () => listsvar(),
+        ovrigt: () => ({ status: 200, json: {} })
+      });
+      assert.equal(dom.falt('settings-view').hidden, false);
+      dom.falt(knapp).utlos('click');
+      await flush();
+      assert.equal(dom.falt('settings-view').hidden, true);
+    });
+  }
+});
+
+test('(KV2) en omhämtning som misslyckas efter ett lyckat svar tömmer grupperna och döljer en öppen dialog', async (t) => {
+  for (const [namn, svar, text] of [
+    ['avvisat', new Error('nätet är nere'), GENERAL_ERROR],
+    ['500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]
+  ]) {
+    await t.test(`(KV2) ${namn}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, {
+        listor: (anropet, index) => (index === 2 ? svar : listsvar([], [EGEN_GYM])),
+        ovrigt: () => ({ status: 200, json: {} })
+      });
+      knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+      assert.equal(dom.falt('category-dialog').hidden, false);
+      knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+      assert.equal(dom.falt('category-dialog').hidden, false);
+      skicka(formularen(dom)[0]);
+      await flush();
+      assert.deepEqual(grupperna(dom), []);
+      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+    });
+  }
+});
+
+test('(KV5) målfältet döljs för en kategori utan poster och tak, och ett tak utan poster kräver ett mål', async (t) => {
+  const BARA_TAK = Object.freeze({ ...EGEN_GYM, id: 'egen-tak', name: 'Takkassa' });
+  const { dom, anrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [EGEN_GYM, BARA_TAK], { 'egen-tak': { posts: 0, budgetMonths: ['2026-09'] } }),
+    ovrigt: () => ({ status: 200, json: { budgetNotice: null } })
+  });
+  knappIRaden(radenFor(dom, 'Takkassa'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, false);
+  assert.equal(
+    dom.falt('category-dialog-text').textContent,
+    'Vill du ta bort kategorin Takkassa? Budgettaket flyttas till Övrigt för september 2026.'
+  );
+  dom.falt('category-dialog-cancel').utlos('click');
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target-field').hidden, true);
+  dom.falt('category-dialog-cancel').utlos('click');
+  knappIRaden(radenFor(dom, 'Takkassa'), 'remove').utlos('click');
+  const fore = anrop.length;
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.deepEqual(anrop.slice(fore).map((a) => [a.method, a.url, a.body]), [['DELETE', '/api/kategorier/egen-tak', '{"target":"other_variable"}']]);
+});
+
+test('(KV20) en omhämtning rör aldrig #category-settings-status, varken vid 200 eller vid 500', async (t) => {
+  for (const [namn, svar] of [['200', listsvar()], ['500', { status: 500, json: { error: INSTALLNINGSFEL } }]]) {
+    await t.test(`(KV20) ${namn}`, async (t2) => {
+      const { dom, kategorianrop } = await oppnaInstallningar(t2, {
+        listor: (anropet, index) => (index === 2 ? null : listsvar()),
+        ovrigt: () => ({ status: 200, json: {} })
+      });
+      knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+      await flush();
+      dom.falt('category-settings-status').textContent = 'en status';
+      kategorianrop[2].svara(svar);
+      await flush();
+      assert.equal(dom.falt('category-settings-status').textContent, 'en status');
+    });
+  }
+});
+
+test('(KV20) medan omhämtningen pågår är formuläret stängt och dialogen dold, efter 404 i formuläret och 200 på Dölj', async (t) => {
+  for (const vag of ['formuläret 404', 'Dölj 200']) {
+    await t.test(`(KV20) ${vag}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, {
+        listor: (anropet, index) => (index === 2 ? null : listsvar([], [EGEN_GYM], { mobile: { posts: 1, budgetMonths: [] } })),
+        ovrigt: () => (vag === 'formuläret 404' ? { status: 404, json: { error: FINNS_INTE } } : { status: 200, json: {} })
+      });
+      if (vag === 'formuläret 404') {
+        knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+        knappIRaden(radenFor(dom, 'Internet'), 'edit').utlos('click');
+        assert.equal(dom.falt('category-dialog').hidden, false);
+        skicka(formularen(dom)[0]);
+      } else {
+        knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+        dom.falt('category-dialog-confirm').utlos('click');
+      }
+      await flush();
+      assert.deepEqual(formularen(dom), []);
+      assert.equal(dom.falt('category-dialog').hidden, true);
+      assert.equal(grupperna(dom).length, 4);
+    });
+  }
+});
+
+test('(KV20) DELETE: 400 utan fieldErrors och 500 med fieldErrors ger texten i #category-settings-error', async (t) => {
+  for (const [namn, svar, text] of [
+    ['400 utan fieldErrors', { status: 400, json: { error: 'Kunde inte tolka anropet.' } }, 'Kunde inte tolka anropet.'],
+    ['500 med fieldErrors', { status: 500, json: { error: INSTALLNINGSFEL, fieldErrors: [{ field: 'target', message: 'fel' }] } }, INSTALLNINGSFEL]
+  ]) {
+    await t.test(`(KV20) ${namn}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, {
+        listor: () => listsvar([], [EGEN_GYM], { 'egen-gym': { posts: 1, budgetMonths: [] } }),
+        ovrigt: () => svar
+      });
+      knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+      dom.falt('category-dialog-confirm').utlos('click');
+      await flush();
+      assert.equal(dom.falt('error-target').textContent, '');
+      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+    });
+  }
+});
+
+test('(KV20) formuläret: 500 med fieldErrors ger texten i #category-settings-error och inte i felraderna', async (t) => {
+  const { dom } = await oppnaInstallningar(t, {
+    listor: () => listsvar(),
+    ovrigt: () => ({ status: 500, json: { error: INSTALLNINGSFEL, fieldErrors: [{ field: 'name', message: 'fel' }] } })
+  });
+  knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+  const [form] = formularen(dom);
+  skicka(form);
+  await flush();
+  assert.equal(dom.falt('category-settings-error').textContent, INSTALLNINGSFEL);
+  assert.equal(faltet(form, 'name').fel.textContent, '');
+});
+
+test('(KV20) varje anrop tömmer felet, #error-target, statusen och formulärets felrader när det skickas', async (t) => {
+  const NAMNFEL = 'Kategorin måste ha ett namn.';
+  const MALFEL = 'Välj vart posterna ska flyttas.';
+  let svar = { status: 400, json: { error: NAMNFEL, fieldErrors: [{ field: 'name', message: NAMNFEL }] } };
+  const { dom, anrop } = await oppnaInstallningar(t, {
+    listor: () => listsvar([], [EGEN_GYM], { 'egen-gym': { posts: 1, budgetMonths: [] } }),
+    ovrigt: () => svar
+  });
+  knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+  const [form] = formularen(dom);
+  skicka(form);
+  await flush();
+  assert.equal(faltet(form, 'name').fel.textContent, NAMNFEL);
+  dom.falt('category-settings-error').textContent = 'gammalt fel';
+  dom.falt('category-settings-status').textContent = 'gammal status';
+  dom.falt('error-target').textContent = 'gammalt målfel';
+  svar = null;
+  skicka(form);
+  await flush();
+  assert.equal(faltet(form, 'name').fel.textContent, '');
+  assert.deepEqual(fritt(dom), { status: '', fel: '', dialog: true });
+  assert.equal(dom.falt('error-target').textContent, '');
+  anrop.at(-1).svara({ status: 400, json: { error: MALFEL } });
+  await flush();
+
+  svar = { status: 400, json: { error: MALFEL, fieldErrors: [{ field: 'target', message: MALFEL }] } };
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  dom.falt('category-dialog-confirm').utlos('click');
+  await flush();
+  assert.equal(dom.falt('error-target').textContent, MALFEL);
+  dom.falt('category-dialog-cancel').utlos('click');
+  knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+  assert.equal(dom.falt('error-target').textContent, '', 'dialogen tömmer #error-target när den öppnas');
+});
+
+test('(KV20) knappen som skickade anropet är spärrad tills svaret och omhämtningen har kommit', async (t) => {
+  for (const vag of ['formuläret', 'Dölj', 'Ta bort']) {
+    await t.test(`(KV20) ${vag}`, async (t2) => {
+      const { dom, anrop, kategorianrop } = await oppnaInstallningar(t2, {
+        listor: (anropet, index) => (index === 2 ? null : listsvar([], [EGEN_GYM])),
+        ovrigt: () => null
+      });
+      let knapp;
+      if (vag === 'formuläret') {
+        knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+        const [form] = formularen(dom);
+        knapp = form.children[3];
+        skicka(form);
+      } else if (vag === 'Dölj') {
+        knapp = knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle');
+        knapp.utlos('click');
+      } else {
+        knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+        knapp = dom.falt('category-dialog-confirm');
+        knapp.utlos('click');
+      }
+      await flush();
+      assert.equal(knapp.disabled, true, 'medan anropet pågår');
+      anrop.at(-1).svara({ status: 200, json: { budgetNotice: null } });
+      await flush();
+      assert.equal(kategorianrop.length, 3);
+      assert.equal(knapp.disabled, true, 'medan omhämtningen pågår');
+      kategorianrop[2].svara(listsvar([], [EGEN_GYM]));
+      await flush();
+      assert.equal(knapp.disabled, false);
+    });
+  }
+});
+
+test('(KV20) ett 401 på formuläret, Dölj och Ta bort visar inloggningsvyn', async (t) => {
+  for (const vag of ['formuläret', 'Dölj', 'Ta bort']) {
+    await t.test(`(KV20) ${vag}`, async (t2) => {
+      const { dom } = await oppnaInstallningar(t2, {
+        listor: () => listsvar([], [EGEN_GYM]),
+        ovrigt: () => ({ status: 401, json: { error: 'Du är inte inloggad.' } })
+      });
+      if (vag === 'formuläret') {
+        knappIRaden(radenFor(dom, 'Mobil'), 'edit').utlos('click');
+        skicka(formularen(dom)[0]);
+      } else if (vag === 'Dölj') {
+        knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
+      } else {
+        knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+        dom.falt('category-dialog-confirm').utlos('click');
+      }
+      await flush();
+      assert.equal(dom.falt('login-view').hidden, false);
+      assert.equal(dom.falt('settings-view').hidden, true);
+      assert.equal(dom.falt('category-settings-error').textContent, '');
+    });
+  }
 });

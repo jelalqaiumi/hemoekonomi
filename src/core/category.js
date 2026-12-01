@@ -1,5 +1,7 @@
+import { isValidIsoMonth, monthName } from './dates.js';
 import { isPlainObject } from './entry.js';
 import { formatSek } from './money.js';
+import { normalizeName } from './names.js';
 
 // Äger kategoriernas namn, typ, ikon, färg, reservkategorierna,
 // sammanslagningen med kontots inställningar och valideringen av en kategori
@@ -88,6 +90,7 @@ const MESSAGES = Object.freeze({
   change: 'Ange vad som ska ändras: namn, ikon, färg eller om kategorin är dold.',
   hidden: 'Ange dold som sant eller falskt.',
   hiddenReserve: 'Den här kategorin används när ingen annan passar och kan inte döljas.',
+  hiddenGoals: 'Den här kategorin visar dina sparmål och insättningar och kan inte döljas.',
   category: 'Välj en giltig kategori.',
   goals: 'Sparande till ett sparmål läggs in som en insättning på sparmålet.',
   kindMismatch: 'Kategorin passar inte för den här sortens post.',
@@ -163,6 +166,10 @@ function isCategory(value) {
     return false;
   }
   if (value.reserve && value.hidden) {
+    return false;
+  }
+  // Sparmål kan inte vara dold (beslut 46).
+  if (value.key === GOALS_CATEGORY_KEY && value.hidden) {
     return false;
   }
   return true;
@@ -292,7 +299,9 @@ export function resolveCategories(settings, custom) {
           color: setting && setting.color !== null ? setting.color : row.color,
           standard: true,
           reserve: row.reserve,
-          hidden: setting ? setting.hidden : false
+          // Sparmål läses som synlig, också om en äldre inställning säger dold
+          // (beslut 46); raden i databasen skrivs inte om.
+          hidden: setting && row.key !== GOALS_CATEGORY_KEY ? setting.hidden : false
         };
       });
     const customRows = custom
@@ -403,6 +412,8 @@ export function validateCategoryChange(draft, category) {
       errors.push({ field: 'hidden', message: MESSAGES.hidden });
     } else if (draft.hidden === true && category.reserve === true) {
       errors.push({ field: 'hidden', message: MESSAGES.hiddenReserve });
+    } else if (draft.hidden === true && category.key === GOALS_CATEGORY_KEY) {
+      errors.push({ field: 'hidden', message: MESSAGES.hiddenGoals });
     } else {
       value.hidden = draft.hidden;
     }
@@ -529,4 +540,147 @@ export function budgetRemovedText(categoryName, targetName, amountOre) {
     throw new RangeError('budgetRemovedText kräver två namn.');
   }
   return `Budgettaket för ${categoryName} togs bort. ${targetName} behåller sitt tak på ${formatSek(amountOre)}.`;
+}
+
+// Paket 8: frågan vid borttagning när kategorin har poster eller tak. Månaderna
+// står i stigande ordning, var och en som "<månadsnamn> <år>".
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value !== '';
+}
+
+function monthsText(months) {
+  const names = months.map((month) => `${monthName(month)} ${month.slice(0, 4)}`);
+  if (names.length === 1) {
+    return names[0];
+  }
+  return `${names.slice(0, -1).join(', ')} och ${names[names.length - 1]}`;
+}
+
+// Ett index i taget, så att ett hål läses som undefined och fälls.
+function isMonthList(months) {
+  if (!Array.isArray(months)) {
+    return false;
+  }
+  for (let i = 0; i < months.length; i += 1) {
+    if (!isValidIsoMonth(months[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isStrictlyAscending(months) {
+  for (let i = 1; i < months.length; i += 1) {
+    if (!(months[i - 1] < months[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function removalConfirmationText(details) {
+  if (!isPlainObject(details)) {
+    throw new RangeError('removalConfirmationText kräver ett objekt.');
+  }
+  const { name, targetName, posts, movedMonths, removedMonths } = details;
+  if (!isNonEmptyString(name) || !isNonEmptyString(targetName)) {
+    throw new RangeError('removalConfirmationText kräver två namn.');
+  }
+  if (!Number.isSafeInteger(posts) || posts < 0) {
+    throw new RangeError(`removalConfirmationText kräver antalet poster som ett heltal, fick "${String(posts)}".`);
+  }
+  if (!isMonthList(movedMonths) || !isMonthList(removedMonths)) {
+    throw new RangeError('removalConfirmationText kräver månaderna som listor med ÅÅÅÅ-MM.');
+  }
+  if (
+    !isStrictlyAscending(movedMonths) ||
+    !isStrictlyAscending(removedMonths) ||
+    movedMonths.some((month) => removedMonths.includes(month))
+  ) {
+    throw new RangeError('removalConfirmationText kräver månaderna i stigande ordning och i en lista var.');
+  }
+  if (posts === 0 && movedMonths.length === 0 && removedMonths.length === 0) {
+    throw new RangeError('removalConfirmationText kräver poster eller tak att räkna upp.');
+  }
+
+  const parts = [`Vill du ta bort kategorin ${name}?`];
+  if (posts > 0) {
+    parts.push(`${posts === 1 ? '1 post' : `${posts} poster`} flyttas till ${targetName}.`);
+  }
+  if (movedMonths.length > 0) {
+    parts.push(`Budgettaket flyttas till ${targetName} för ${monthsText(movedMonths)}.`);
+  }
+  if (removedMonths.length > 0) {
+    parts.push(`Budgettaket för ${name} tas bort för ${monthsText(removedMonths)}, eftersom ${targetName} redan har ett tak de månaderna.`);
+  }
+  return parts.join(' ');
+}
+
+// Etiketterna för ikonerna och färgerna i formuläret (paket 8).
+export const CATEGORY_ICON_LABELS = Object.freeze({
+  briefcase: 'Portfölj',
+  stroller: 'Barnvagn',
+  handshake: 'Handslag',
+  'house-coin': 'Hus med mynt',
+  coins: 'Mynt',
+  house: 'Hus',
+  bolt: 'Blixt',
+  phone: 'Telefon',
+  wifi: 'Wifi',
+  car: 'Bil',
+  shield: 'Sköld',
+  play: 'Spela',
+  bank: 'Bank',
+  receipt: 'Kvitto',
+  basket: 'Korg',
+  cup: 'Kopp',
+  shirt: 'Tröja',
+  pill: 'Tablett',
+  ticket: 'Biljett',
+  sofa: 'Soffa',
+  teddy: 'Nalle',
+  tag: 'Etikett',
+  umbrella: 'Paraply',
+  target: 'Måltavla',
+  'chart-up': 'Stigande diagram',
+  'piggy-bank': 'Spargris'
+});
+
+export const CATEGORY_COLOR_LABELS = Object.freeze({
+  blue: 'Blå',
+  green: 'Grön',
+  teal: 'Blågrön',
+  amber: 'Bärnsten',
+  orange: 'Orange',
+  raspberry: 'Hallon',
+  purple: 'Lila',
+  indigo: 'Indigo',
+  brown: 'Brun',
+  slate: 'Skiffer'
+});
+
+// Beslut 45: ett namn som en annan kategori på kontot redan har, jämfört med
+// normalizeName. Kategorins eget namn räknas inte som en dubblett.
+export function checkCategoryNameFree(name, categories, ownKey) {
+  checkCategoryList('checkCategoryNameFree', categories);
+  if (!isValidTrimmedName(name)) {
+    throw new RangeError('checkCategoryNameFree kräver ett giltigt, trimmat namn.');
+  }
+  if (ownKey !== null && !categories.some((category) => category.key === ownKey)) {
+    throw new RangeError(`checkCategoryNameFree kräver ownKey som null eller en nyckel i listan, fick "${String(ownKey)}".`);
+  }
+
+  const wanted = normalizeName(name);
+  if (ownKey !== null) {
+    const own = categories.find((category) => category.key === ownKey);
+    if (normalizeName(own.name) === wanted) {
+      return { value: name };
+    }
+  }
+  for (let i = 0; i < categories.length; i += 1) { // steg 2 i checkCategoryNameFree
+    if (normalizeName(categories[i].name) === wanted) {
+      return { message: `Det finns redan en kategori som heter ${categories[i].name}.` };
+    }
+  }
+  return { value: name };
 }

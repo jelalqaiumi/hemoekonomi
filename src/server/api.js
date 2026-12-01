@@ -57,6 +57,7 @@ const MESSAGES = Object.freeze({
   savingOverlapNotFound: 'Sparposten eller sparmålet finns inte.',
   categoryNotFound: 'Kategorin finns inte.',
   standardCategoryRemoval: 'Standardkategorier kan inte tas bort, bara döljas.',
+  permanentCategoryRemoval: 'Den här kategorin kan varken tas bort eller döljas.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
 });
@@ -615,14 +616,18 @@ async function handleCreateCategory(req, res, now) {
     sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
     return;
   }
-  let category;
+  let created;
   try {
-    category = await addCategory(userId, result.value, { now });
+    created = await addCategory(userId, result.value, { now });
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  sendJson(res, 201, { category });
+  if (created.status === 'invalid') {
+    sendJson(res, 400, { error: created.errors[0].message, fieldErrors: created.errors });
+    return;
+  }
+  sendJson(res, 201, { category: created.category });
 }
 
 // Svaren från changeCategory och removeCategory.
@@ -686,6 +691,10 @@ async function handleRemoveCategory(req, res, now, key) {
     result = await removeCategory(userId, key, body.target, todayIso());
   } catch (error) {
     sendJson(res, 500, { error: error.message });
+    return;
+  }
+  if (result.status === 'permanent') {
+    sendJson(res, 400, { error: MESSAGES.permanentCategoryRemoval });
     return;
   }
   sendCategoryResult(res, result);

@@ -371,6 +371,8 @@ export function createDom() {
 
   monthView.append(skapa('button', 'show-account', { type: 'button', className: 'secondary', textContent: 'Mitt konto' }));
 
+  monthView.append(skapa('button', 'show-settings', { type: 'button', className: 'secondary', textContent: 'Inställningar' }));
+
   const overviewView = skapa('section', 'overview-view', { hidden: true });
   overviewView.append(
     skapa('h2', 'overview-label'),
@@ -395,6 +397,31 @@ export function createDom() {
     skapa('span', 'account-email', { className: 'summary-amount' }),
     skapa('a', 'account-export', { href: '/api/mig/export' }),
     deleteForm
+  );
+
+  // Vyn Inställningar med kortet Kategorier (del 13, paket 8).
+  const settingsView = skapa('section', 'settings-view', { hidden: true });
+  const dialog = skapa('div', 'category-dialog', { className: 'card', hidden: true });
+  const targetField = skapa('div', 'category-dialog-target-field', { className: 'field', hidden: true });
+  targetField.append(skapa('select', 'category-dialog-target'));
+  const fel = skapa('p', 'error-target', { className: 'field-error' });
+  fel.setAttribute('role', 'alert');
+  dialog.append(
+    skapa('p', 'category-dialog-text'),
+    targetField,
+    fel,
+    skapa('button', 'category-dialog-confirm', { type: 'button', className: 'danger' }),
+    skapa('button', 'category-dialog-cancel', { type: 'button', className: 'secondary', textContent: 'Avbryt' })
+  );
+  const kort = skapa('section', 'category-settings', { className: 'card' });
+  const status = skapa('p', 'category-settings-status', { className: 'lead' });
+  status.setAttribute('role', 'status');
+  const installningsfel = skapa('p', 'category-settings-error', { className: 'form-error' });
+  installningsfel.setAttribute('role', 'alert');
+  kort.append(status, installningsfel, dialog, skapa('div', 'category-groups'));
+  settingsView.append(
+    skapa('button', 'back-from-settings', { type: 'button', textContent: 'Tillbaka till månaden' }),
+    kort
   );
 
   const klick = [];
@@ -429,6 +456,7 @@ export function createDom() {
     loginView,
     monthView,
     overviewView,
+    settingsView,
     ids: [...registry.keys()].sort(),
     falt: (id) => registry.get(id),
     faltfel: (field) => registry.get(`error-${field}`).textContent,
@@ -445,7 +473,14 @@ export async function idsFranIndexHtml() {
 // Vägen app.js hämtar kontots kategorier från (del 13, paket 5), och svaret ett
 // nytt konto får: standardlistan.
 export const KATEGORIVAG = '/api/kategorier';
-export const KATEGORIER_200 = Object.freeze({ status: 200, json: { categories: resolveCategories([], []) } });
+// Svaret har från paket 8 också usage, en nyckel per kategori utan poster och tak.
+export const KATEGORIER_200 = Object.freeze({
+  status: 200,
+  json: {
+    categories: resolveCategories([], []),
+    usage: Object.fromEntries(resolveCategories([], []).map((category) => [category.key, { posts: 0, budgetMonths: [] }]))
+  }
+});
 
 // Anropen till KATEGORIVAG besvaras av kategorier(anropet, index) och sparas i
 // kategorianrop, inte i anrop. Testerna före paket 5 räknar och numrerar sina

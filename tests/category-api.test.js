@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { resolveCategories } from '../src/core/category.js';
 import { NOT_LOGGED_IN_MESSAGE, register } from '../src/server/auth.js';
 import { DATABASE_MESSAGES, DatabaseError, closeDatabase, exec, getDatabase } from '../src/server/db.js';
-import { changeCategory, removeCategory } from '../src/server/categories.js';
+import { addCategory, changeCategory, removeCategory } from '../src/server/categories.js';
 import { prepare } from './helpers/sql.js';
 
 // tests/category-api.test.js, paket 5-delen: (KA1)-(KA7) i ARKITEKTUR.md del 13,
@@ -420,14 +420,26 @@ test('(KA3) konto B:s inställningar påverkar inte konto A:s lista', async (t) 
 
 test('POST /api/kategorier ger 500 med lagringens text när skrivningen misslyckas', async (t) => {
   // Fäller borttagningen av try/catch runt addCategory i handleCreateCategory
-  // (LARDOMAR.md 2026-11-25). Vägen läser inte listan före skrivningen, så det
-  // är INSERT som misslyckas.
-  const { db, call } = await apiDatabase(t);
-  const cookie = await loggaIn(call);
-  await exec(db, 'DROP TABLE categories');
-  const { res } = await call('POST', '/api/kategorier', { cookie, body: NY_KATEGORI });
-  assert.equal(res.statusCode, 500);
-  assert.deepEqual(res.body, { error: DATABASE_MESSAGES.writeFailed });
+  // (LARDOMAR.md 2026-11-25). Vägen läser listan i transaktionen före
+  // skrivningen, så fall 1 fäller INSERT med en spärr och fall 2 läsningen.
+  // Varje fall är ett eget deltest med en egen databas.
+  await t.test('POST /api/kategorier ger 500: skrivningen misslyckas', async (t2) => {
+    const { db, call } = await apiDatabase(t2);
+    const cookie = await loggaIn(call);
+    await exec(db, 'ALTER TABLE categories ADD CONSTRAINT prov_spärr CHECK (name IS NULL)');
+    const { res } = await call('POST', '/api/kategorier', { cookie, body: NY_KATEGORI });
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(res.body, { error: DATABASE_MESSAGES.constraintFailed });
+    assert.equal(await antal(db, 'categories'), 0);
+  });
+  await t.test('POST /api/kategorier ger 500: läsningen i transaktionen misslyckas', async (t2) => {
+    const { db, call } = await apiDatabase(t2);
+    const cookie = await loggaIn(call);
+    await exec(db, 'DROP TABLE category_settings');
+    const { res } = await call('POST', '/api/kategorier', { cookie, body: NY_KATEGORI });
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(res.body, { error: DATABASE_MESSAGES.readFailed });
+  });
 });
 
 test('vägarna som validerar en kategori ger 500 när kategorilistan inte går att läsa, och skriver inget', async (t) => {
@@ -477,6 +489,7 @@ const ÄNDRA_FORM = 'Ange vad som ska ändras: namn, ikon, färg eller om katego
 const VÄLJ_MÅL = 'Välj vart posterna ska flyttas.';
 const FINNS_INTE = 'Kategorin finns inte.';
 const STANDARD_BORT = 'Standardkategorier kan inte tas bort, bara döljas.';
+const VARKEN_BORT_ELLER_DOLD = 'Den här kategorin kan varken tas bort eller döljas.';
 
 async function egen(call, cookie, fields = {}) {
   const { res } = await call('POST', '/api/kategorier', { cookie, body: { ...GYM, ...fields } });
@@ -600,10 +613,10 @@ test('(KI14) en ändring rör bara sina egna kolumner, och id och created_at st�
     id: första.id, category_key: 'electricity', hidden: 1, name: 'Elen', icon: null, color: null, created_at: NU
   });
 
-  assert.equal((await call('PUT', `/api/kategorier/${gym}`, { cookie, body: { name: 'Elen' } })).res.statusCode, 200);
+  assert.equal((await call('PUT', `/api/kategorier/${gym}`, { cookie, body: { name: 'Träning' } })).res.statusCode, 200);
   assert.equal((await putSenare(`/api/kategorier/${gym}`, { hidden: true })).statusCode, 200);
   assert.deepEqual(await prepare(db, 'SELECT id, type, name, icon, color, hidden, created_at FROM categories').all(), [
-    { id: gym, type: 'variable', name: 'Elen', icon: 'ticket', color: 'teal', hidden: 1, created_at: NU }
+    { id: gym, type: 'variable', name: 'Träning', icon: 'ticket', color: 'teal', hidden: 1, created_at: NU }
   ]);
 });
 
@@ -669,12 +682,13 @@ test('(KI4) en reservkategori kan inte döljas, och en standardkategori kan inte
   assert.deepEqual(dölj.res.body, { error: RESERV, fieldErrors: [{ field: 'hidden', message: RESERV }] });
 
   for (const key of ['other_variable', 'electricity']) {
+    const väntat = key === 'other_variable' ? VARKEN_BORT_ELLER_DOLD : STANDARD_BORT;
     const { res } = await call('DELETE', `/api/kategorier/${key}`, { cookie, body: { target: 'other_fixed' } });
     assert.equal(res.statusCode, 400, key);
-    assert.deepEqual(res.body, { error: STANDARD_BORT }, key);
+    assert.deepEqual(res.body, { error: väntat }, key);
     const utan = await call('DELETE', `/api/kategorier/${key}`, { cookie, body: {} });
     assert.equal(utan.res.statusCode, 400, key);
-    assert.deepEqual(utan.res.body, { error: STANDARD_BORT }, key);
+    assert.deepEqual(utan.res.body, { error: väntat }, key);
   }
   assert.deepEqual(await allaRader(db), före);
 });
@@ -1124,4 +1138,172 @@ test('(KI18) changeCategory skriver i en transaktion: ett fel efter skrivningen 
     );
     assert.deepEqual(await kategoriRader(db), fore, key);
   }
+});
+
+// tests/category-api.test.js, paket 8-delen: (KV14), (KV17) och (KV18) i
+// ARKITEKTUR.md del 13, spec delsteg 1 (beslut 45 och 46).
+
+const SPARMAL_DOLD = 'Den här kategorin visar dina sparmål och insättningar och kan inte döljas.';
+const UPPTAGET = (namn) => `Det finns redan en kategori som heter ${namn}.`;
+
+test('(KV14) Sparmål kan inte döljas genom API:t, och ett sparat hidden = 1 läses som synlig', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(call);
+  const fore = await allaRader(db);
+  const { res } = await call('PUT', '/api/kategorier/goals', { cookie, body: { hidden: true } });
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.body, { error: SPARMAL_DOLD, fieldErrors: [{ field: 'hidden', message: SPARMAL_DOLD }] });
+  assert.deepEqual(await allaRader(db), fore);
+  assert.equal((await call('PUT', '/api/kategorier/goals', { cookie, body: { hidden: false } })).res.statusCode, 200);
+
+  const andra = await loggaIn(call, ANNAN_EPOST);
+  await prepare(
+    db,
+    "INSERT INTO category_settings (id, user_id, category_key, hidden, name, icon, color, created_at) VALUES ('cs-mal', ?, 'goals', 1, NULL, NULL, NULL, ?)"
+  ).run(await userId(db, ANNAN_EPOST), NU);
+  const lista = (await call('GET', '/api/kategorier', { cookie: andra })).res;
+  assert.equal(lista.statusCode, 200);
+  assert.equal(lista.body.categories.find((kategori) => kategori.key === 'goals').hidden, false);
+  assert.equal((await call('GET', `/api/manad/${MANAD}`, { cookie: andra })).res.statusCode, 200);
+});
+
+test('(KV24) en reservkategori och Sparmål kan varken tas bort eller döljas, och en annan standardkategori bara döljas', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(call);
+  await enPost(call, cookie, MANAD, 'electricity');
+  await enPost(call, cookie, MANAD, 'other_variable');
+  const före = await allaRader(db);
+
+  const fall = [
+    ['other_income', VARKEN_BORT_ELLER_DOLD],
+    ['other_fixed', VARKEN_BORT_ELLER_DOLD],
+    ['other_variable', VARKEN_BORT_ELLER_DOLD],
+    ['other_savings', VARKEN_BORT_ELLER_DOLD],
+    ['goals', VARKEN_BORT_ELLER_DOLD],
+    ['electricity', STANDARD_BORT],
+    ['groceries', STANDARD_BORT]
+  ];
+  for (const [key, väntat] of fall) {
+    for (const body of [{}, { target: 'other_fixed' }]) {
+      const { res } = await call('DELETE', `/api/kategorier/${key}`, { cookie, body });
+      assert.equal(res.statusCode, 400, `${key} ${JSON.stringify(body)}`);
+      assert.deepEqual(res.body, { error: väntat }, `${key} ${JSON.stringify(body)}`);
+    }
+  }
+  assert.deepEqual(await allaRader(db), före);
+});
+
+test('(KV17) POST med ett namn som en annan kategori har ger 400 med fältet name och skriver ingen rad', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(call);
+
+  const el = await call('POST', '/api/kategorier', { cookie, body: { ...GYM, name: ' el ', type: 'fixed' } });
+  assert.equal(el.res.statusCode, 400);
+  assert.deepEqual(el.res.body, { error: UPPTAGET('El'), fieldErrors: [{ field: 'name', message: UPPTAGET('El') }] });
+  assert.equal(await antal(db, 'categories'), 0);
+
+  const ovrigt = await call('POST', '/api/kategorier', { cookie, body: { ...GYM, name: 'övrigt', type: 'income' } });
+  assert.equal(ovrigt.res.statusCode, 400);
+  assert.equal(ovrigt.res.body.error, UPPTAGET('Övrigt'));
+
+  const bastu = await egen(call, cookie, { name: 'Bastu' });
+  assert.equal((await call('PUT', `/api/kategorier/${bastu}`, { cookie, body: { hidden: true } })).res.statusCode, 200);
+  const dold = await call('POST', '/api/kategorier', { cookie, body: { ...GYM, name: 'bastu' } });
+  assert.equal(dold.res.statusCode, 400);
+  assert.equal(dold.res.body.error, UPPTAGET('Bastu'));
+  assert.equal(await antal(db, 'categories'), 1);
+
+  const typfel = await call('POST', '/api/kategorier', { cookie, body: { ...GYM, name: 'el', type: 'x' } });
+  assert.equal(typfel.res.statusCode, 400);
+  assert.deepEqual(typfel.res.body.fieldErrors.map((fel) => fel.field), ['type']);
+
+  const berit = await loggaIn(call, ANNAN_EPOST);
+  await egen(call, berit);
+  assert.equal((await call('POST', '/api/kategorier', { cookie, body: GYM })).res.statusCode, 201);
+});
+
+test('(KV17) två samtidiga POST med samma namn ger ett 201 och ett 400, 20 omgångar', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(call);
+  for (let omgang = 0; omgang < 20; omgang += 1) {
+    const svar = await Promise.all([
+      call('POST', '/api/kategorier', { cookie, body: { ...GYM, name: `Dubblett ${omgang}` } }),
+      call('POST', '/api/kategorier', { cookie, body: { ...GYM, name: ` dubblett ${omgang} ` } })
+    ]);
+    const statusar = svar.map(({ res }) => res.statusCode).sort();
+    assert.deepEqual(statusar, [201, 400], `omgång ${omgang}`);
+    const skapad = svar.find(({ res }) => res.statusCode === 201).res.body.category;
+    const avvisad = svar.find(({ res }) => res.statusCode === 400).res.body;
+    assert.equal(avvisad.error, UPPTAGET(skapad.name), `omgång ${omgang}`);
+    assert.equal(await antal(db, 'categories'), omgang + 1, `omgång ${omgang}`);
+  }
+});
+
+test('(KV18) PUT med ett namn som en annan kategori har ger 400, och kategorins eget namn godtas', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(call);
+  const anna = await userId(db, EPOST);
+  const gym = await egen(call, cookie);
+
+  const fore = await allaRader(db);
+  for (const [namn, upptaget] of [['gym', 'Gym'], ['internet', 'Internet']]) {
+    const { res } = await call('PUT', '/api/kategorier/mobile', { cookie, body: { name: namn } });
+    assert.equal(res.statusCode, 400, namn);
+    assert.deepEqual(res.body, { error: UPPTAGET(upptaget), fieldErrors: [{ field: 'name', message: UPPTAGET(upptaget) }] }, namn);
+  }
+  assert.deepEqual(await allaRader(db), fore);
+
+  const versaler = await call('PUT', `/api/kategorier/${gym}`, { cookie, body: { name: 'GYM' } });
+  assert.equal(versaler.res.statusCode, 200);
+  assert.equal(versaler.res.body.category.name, 'GYM');
+  assert.equal((await call('PUT', `/api/kategorier/${gym}`, { cookie, body: { name: 'Gym', icon: 'car', color: 'blue' } })).res.statusCode, 200);
+
+  for (const id of ['egen-dubbel-1', 'egen-dubbel-2']) {
+    await prepare(
+      db,
+      "INSERT INTO categories (id, user_id, type, name, icon, color, hidden, created_at) VALUES (?, ?, 'fixed', 'Dubbel', 'house', 'blue', 0, ?)"
+    ).run(id, anna, NU);
+  }
+  assert.equal((await call('PUT', '/api/kategorier/egen-dubbel-1', { cookie, body: { name: 'Dubbel', icon: 'car', color: 'blue' } })).res.statusCode, 200);
+  assert.equal((await call('PUT', '/api/kategorier/egen-dubbel-2', { cookie, body: { hidden: true } })).res.statusCode, 200);
+
+  const fargfel = await call('PUT', '/api/kategorier/mobile', { cookie, body: { name: 'el', color: 'rosa' } });
+  assert.equal(fargfel.res.statusCode, 400);
+  assert.deepEqual(fargfel.res.body.fieldErrors.map((fel) => fel.field), ['color']);
+
+  const berit = await loggaIn(call, ANNAN_EPOST);
+  const beritsGym = await egen(call, berit, { name: 'Simning' });
+  assert.equal((await call('PUT', `/api/kategorier/${beritsGym}`, { cookie, body: { name: 'El' } })).res.statusCode, 404);
+});
+
+test('(KV18) två samtidiga PUT som döper om till samma namn ger ett 200 och ett 400, 20 omgångar', async (t) => {
+  const { call } = await apiDatabase(t);
+  const cookie = await loggaIn(call);
+  for (let omgang = 0; omgang < 20; omgang += 1) {
+    const forsta = await egen(call, cookie, { name: `X ${omgang}` });
+    const andra = await egen(call, cookie, { name: `Y ${omgang}` });
+    const svar = await Promise.all([
+      call('PUT', `/api/kategorier/${forsta}`, { cookie, body: { name: `Namn ${omgang}` } }),
+      call('PUT', `/api/kategorier/${andra}`, { cookie, body: { name: `namn ${omgang}` } })
+    ]);
+    assert.deepEqual(svar.map(({ res }) => res.statusCode).sort(), [200, 400], `omgång ${omgang}`);
+    const bytt = svar.find(({ res }) => res.statusCode === 200).res.body.category;
+    assert.equal(svar.find(({ res }) => res.statusCode === 400).res.body.error, UPPTAGET(bytt.name), `omgång ${omgang}`);
+  }
+});
+
+test('(KV17) addCategory skriver i en transaktion: ett fel efter skrivningen lämnar inga rader', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  await loggaIn(call);
+  const anna = await userId(db, EPOST);
+  const riktig = await db;
+  await assert.rejects(
+    () => addCategory(anna, { name: 'Gym', type: 'variable', icon: 'ticket', color: 'teal' }, { db: kastarEfterSkrivning(riktig), now: NU }),
+    (error) => {
+      assert.equal(error instanceof DatabaseError, true, String(error));
+      assert.equal(error.message, DATABASE_MESSAGES.readFailed);
+      return true;
+    }
+  );
+  assert.equal(await antal(db, 'categories'), 0);
 });

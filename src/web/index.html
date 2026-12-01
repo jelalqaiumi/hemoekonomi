@@ -61,6 +61,7 @@
           <span id="user-email"></span>
           <button type="button" class="secondary" id="show-overview">Översikt</button>
           <button type="button" class="secondary" id="show-account">Mitt konto</button>
+          <button type="button" class="secondary" id="show-settings">Inställningar</button>
           <button type="button" class="secondary" id="log-out">Logga ut</button>
         </aside>
 
@@ -399,6 +400,29 @@
             <button type="submit" class="danger" id="delete-submit">Ta bort kontot</button>
           </form>
         </div>
+      </section>
+
+      <section id="settings-view" hidden>
+        <div class="card overview-head">
+          <h2>Inställningar</h2>
+          <button type="button" id="back-from-settings">Tillbaka till månaden</button>
+        </div>
+        <section class="card" id="category-settings">
+          <h3>Kategorier</h3>
+          <p class="lead" id="category-settings-status" role="status"></p>
+          <p class="form-error" id="category-settings-error" role="alert"></p>
+          <div class="card" id="category-dialog" hidden>
+            <p id="category-dialog-text"></p>
+            <div class="field" id="category-dialog-target-field" hidden>
+              <label for="category-dialog-target">Flytta till</label>
+              <select id="category-dialog-target"></select>
+            </div>
+            <p class="field-error" id="error-target" role="alert"></p>
+            <button type="button" class="danger" id="category-dialog-confirm"></button>
+            <button type="button" class="secondary" id="category-dialog-cancel">Avbryt</button>
+          </div>
+          <div id="category-groups"></div>
+        </section>
       </section>
     </main>
 

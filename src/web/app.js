@@ -5,7 +5,19 @@ import {
   REMIND_DAYS_MIN,
   billDaysText
 } from '/core/bill.js';
-import { CATEGORY_TYPE_LABELS, GOALS_CATEGORY_KEY, KIND_BY_CATEGORY_TYPE, findCategory } from '/core/category.js';
+import {
+  CATEGORY_COLORS,
+  CATEGORY_COLOR_LABELS,
+  CATEGORY_ICONS,
+  CATEGORY_ICON_LABELS,
+  CATEGORY_TYPES,
+  CATEGORY_TYPE_LABELS,
+  GOALS_CATEGORY_KEY,
+  KIND_BY_CATEGORY_TYPE,
+  findCategory,
+  nextFreeColor,
+  removalConfirmationText
+} from '/core/category.js';
 import { isValidIsoDate, monthLabel, monthName, monthOfIsoDate, shiftMonth, todayIso } from '/core/dates.js';
 import { INTERVAL_LABELS } from '/core/entry.js';
 import { ITEM_KINDS, ITEM_KIND_LABELS } from '/core/item.js';
@@ -47,6 +59,26 @@ const REMOVE_LABEL = 'Ta bort';
 const UNKNOWN_CATEGORY = 'Okänd kategori';
 const DEPOSIT_TEXT = 'Insättning på sparmålet';
 const EXPENSE_CATEGORY_TYPES = Object.freeze(['fixed', 'variable']);
+
+// Inställningar och Kategorier (ARKITEKTUR.md del 13, "Gränssnittet, paket 8").
+const HIDDEN_LABEL = 'Dold';
+const HIDE_LABEL = 'Dölj';
+const SHOW_LABEL = 'Visa';
+const NEW_CATEGORY_LABEL = '+ Ny kategori';
+const CANCEL_LABEL = 'Avbryt';
+const CATEGORY_FIELD_LABELS = Object.freeze({ name: 'Namn', icon: 'Ikon', color: 'Färg' });
+
+function hideWarningText(name) {
+  return `Kategorin ${name} har poster. De finns kvar och räknas i summor, diagram och historik, men kategorin visas inte när du lägger till en ny post. Du kan visa den igen här.`;
+}
+
+function unusedRemovalText(name) {
+  return `Vill du ta bort kategorin ${name}? Den används inte av någon post eller något budgettak.`;
+}
+
+function removedText(name) {
+  return `Kategorin ${name} togs bort.`;
+}
 
 const OVERLAP_DIFFERENT_LABEL = 'Det är olika pengar';
 const OVERLAP_REMOVE_LABEL = 'Ta bort sparposten';
@@ -170,6 +202,20 @@ const DELETE_PASSWORD = document.querySelector('#delete-password');
 const DELETE_ERROR = document.querySelector('#delete-error');
 const DELETE_SUBMIT = document.querySelector('#delete-submit');
 
+const SETTINGS_VIEW = document.querySelector('#settings-view');
+const SHOW_SETTINGS = document.querySelector('#show-settings');
+const BACK_FROM_SETTINGS = document.querySelector('#back-from-settings');
+const SETTINGS_STATUS = document.querySelector('#category-settings-status');
+const SETTINGS_ERROR = document.querySelector('#category-settings-error');
+const CATEGORY_DIALOG = document.querySelector('#category-dialog');
+const CATEGORY_DIALOG_TEXT = document.querySelector('#category-dialog-text');
+const CATEGORY_DIALOG_TARGET_FIELD = document.querySelector('#category-dialog-target-field');
+const CATEGORY_DIALOG_TARGET = document.querySelector('#category-dialog-target');
+const ERROR_TARGET = document.querySelector('#error-target');
+const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm');
+const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
+const CATEGORY_GROUPS = document.querySelector('#category-groups');
+
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
 const FORM_ERROR = document.querySelector('#item-form-error');
@@ -273,6 +319,12 @@ let monthOnlyLayout = false;
 let reportCount = REPORT_DEFAULT_PERIOD;
 let reportMonth = null;
 let categories = [];
+let categoryUsage = {};
+// Det Dölj eller Ta bort i dialogen gör, och kategorin som tas bort.
+let dialogAction = null;
+let removalCategory = null;
+// Felraderna i det formulär som är öppet i vyn, per fält.
+let categoryFormErrors = {};
 
 function fieldErrorElement(field) {
   return document.querySelector(`#error-${field}`);
@@ -331,6 +383,7 @@ function showLoginView() {
   MONTH_VIEW.hidden = true;
   OVERVIEW_VIEW.hidden = true;
   ACCOUNT_VIEW.hidden = true;
+  SETTINGS_VIEW.hidden = true;
   if (resetToken !== null) {
     setLoginMode('reset');
   } else if (startInRegister) {
@@ -388,6 +441,7 @@ function showMonthView() {
   MONTH_VIEW.hidden = false;
   OVERVIEW_VIEW.hidden = true;
   ACCOUNT_VIEW.hidden = true;
+  SETTINGS_VIEW.hidden = true;
 }
 
 function showOverviewView() {
@@ -395,6 +449,15 @@ function showOverviewView() {
   MONTH_VIEW.hidden = true;
   OVERVIEW_VIEW.hidden = false;
   ACCOUNT_VIEW.hidden = true;
+  SETTINGS_VIEW.hidden = true;
+}
+
+function showSettingsView() {
+  LOGIN_VIEW.hidden = true;
+  MONTH_VIEW.hidden = true;
+  OVERVIEW_VIEW.hidden = true;
+  ACCOUNT_VIEW.hidden = true;
+  SETTINGS_VIEW.hidden = false;
 }
 
 function showAccountView() {
@@ -402,6 +465,7 @@ function showAccountView() {
   MONTH_VIEW.hidden = true;
   OVERVIEW_VIEW.hidden = true;
   ACCOUNT_VIEW.hidden = false;
+  SETTINGS_VIEW.hidden = true;
   DELETE_PASSWORD.value = '';
   DELETE_ERROR.textContent = '';
 }
@@ -1148,6 +1212,9 @@ function renderMonth(body) {
   renderBudgets(Array.isArray(body.budgets) ? body.budgets : []);
 }
 
+// Den enda som hämtar och skriver kontots lista och användningen, också för
+// vyn Inställningar (ARKITEKTUR.md del 13, "Att öppna och lämna vyn"). Svaret
+// är null när fetch avvisas och annars { response, body }.
 async function loadCategories() {
   let response;
   try {
@@ -1156,19 +1223,378 @@ async function loadCategories() {
     // Listan är tom efter ett misslyckande, också om ett tidigare konto hade
     // en lista (ARKITEKTUR.md del 13, "Gränssnittet, paket 5").
     categories = [];
+    categoryUsage = {};
     CATEGORIES_ERROR.textContent = GENERAL_ERROR;
-    return;
+    return null;
   }
 
   const body = await readJson(response);
   if (response.status !== 200) {
     categories = [];
+    categoryUsage = {};
     CATEGORIES_ERROR.textContent = generalText(body);
-    return;
+    return { response, body };
   }
 
   CATEGORIES_ERROR.textContent = '';
   categories = body.categories;
+  categoryUsage = body.usage;
+  return { response, body };
+}
+
+function hideCategoryDialog() {
+  CATEGORY_DIALOG.hidden = true;
+}
+
+function showCategoryDialog(text, confirmLabel, action, targetCategory) {
+  removalCategory = targetCategory;
+  CATEGORY_DIALOG_TARGET_FIELD.hidden = targetCategory === null;
+  CATEGORY_DIALOG_TEXT.textContent = text;
+  CATEGORY_DIALOG_CONFIRM.textContent = confirmLabel;
+  dialogAction = action;
+  SETTINGS_ERROR.textContent = '';
+  ERROR_TARGET.textContent = '';
+  CATEGORY_DIALOG.hidden = false;
+}
+
+// Felraderna och statusen töms när ett nytt anrop skickas ("Svaren").
+function clearSettingsMessages() {
+  SETTINGS_ERROR.textContent = '';
+  ERROR_TARGET.textContent = '';
+  SETTINGS_STATUS.textContent = '';
+  for (const element of Object.values(categoryFormErrors)) {
+    element.textContent = '';
+  }
+}
+
+function categoryRow(category) {
+  const row = document.createElement('li');
+  row.className = 'category-row';
+  row.append(categoryBadge(category.key));
+  if (category.hidden) {
+    row.append(cell('category-hidden', HIDDEN_LABEL));
+  }
+  row.append(actionButton('edit', EDIT_LABEL, () => {
+    openCategoryForm(category.type, category);
+  }));
+  if (!category.reserve && category.key !== GOALS_CATEGORY_KEY) {
+    row.append(actionButton('category-toggle', category.hidden ? SHOW_LABEL : HIDE_LABEL, (button) => {
+      toggleCategory(category, button);
+    }));
+  }
+  if (!category.standard) {
+    row.append(actionButton('remove', REMOVE_LABEL, () => {
+      openRemoval(category);
+    }));
+  }
+  return row;
+}
+
+// Grupperna ur categories, utan anrop. Svaret ger varje grupps delar och
+// raderna per nyckel, så att ett formulär kan sättas in i dem.
+function renderCategoryGroups() {
+  const groups = new Map();
+  const rows = new Map();
+  const sections = CATEGORY_TYPES.map((type) => {
+    const section = document.createElement('section');
+    section.className = 'category-group';
+    section.setAttribute('data-type', type);
+    const heading = cell('', CATEGORY_TYPE_LABELS[type], 'h4');
+    const list = document.createElement('ul');
+    list.className = 'category-list';
+    for (const category of categories.filter((candidate) => candidate.type === type)) {
+      const row = categoryRow(category);
+      rows.set(category.key, row);
+      list.append(row);
+    }
+    const add = actionButton('add category-add', NEW_CATEGORY_LABEL, () => {
+      openCategoryForm(type, null);
+    });
+    section.append(heading, list, add);
+    groups.set(type, { section, heading, list, add });
+    return section;
+  });
+  CATEGORY_GROUPS.replaceChildren(...sections);
+  return { groups, rows };
+}
+
+function selectFor(name, keys, labels, selected) {
+  const select = document.createElement('select');
+  select.name = name;
+  select.append(...keys.map((key) => {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = labels[key];
+    return option;
+  }));
+  select.value = selected;
+  return select;
+}
+
+function formField(field, control) {
+  const block = document.createElement('div');
+  block.className = 'field';
+  const label = document.createElement('label');
+  label.textContent = CATEGORY_FIELD_LABELS[field];
+  label.append(control);
+  const error = cell('field-error', '', 'p');
+  error.setAttribute('data-field', field);
+  categoryFormErrors[field] = error;
+  block.append(label, error);
+  return block;
+}
+
+// Formuläret för att skapa (category === null) och ändra. Att öppna ritar
+// först om grupperna, så att högst ett formulär är öppet.
+function openCategoryForm(type, category) {
+  const { groups, rows } = renderCategoryGroups();
+
+  const name = document.createElement('input');
+  name.name = 'name';
+  name.value = category === null ? '' : category.name;
+  const reserve = categories.find((candidate) => candidate.type === type && candidate.reserve);
+  const icon = selectFor('icon', CATEGORY_ICONS, CATEGORY_ICON_LABELS, category === null ? reserve.icon : category.icon);
+  const color = selectFor(
+    'color',
+    CATEGORY_COLORS,
+    CATEGORY_COLOR_LABELS,
+    category === null ? nextFreeColor(type, categories) : category.color
+  );
+
+  const form = document.createElement('form');
+  form.className = 'category-form';
+  form.setAttribute('novalidate', '');
+  const submit = cell('', SAVE_LABEL, 'button');
+  submit.type = 'submit';
+  const cancel = actionButton('secondary', CANCEL_LABEL, () => {
+    renderCategoryGroups();
+  });
+  form.append(formField('name', name), formField('icon', icon), formField('color', color), submit, cancel);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = { name: name.value, icon: icon.value, color: color.value };
+    const request = category === null
+      ? { url: '/api/kategorier', method: 'POST', body: { ...fields, type }, okStatus: 201 }
+      : { url: `/api/kategorier/${category.key}`, method: 'PUT', body: fields, okStatus: 200 };
+    void submitCategoryForm(submit, request);
+  });
+
+  if (category === null) {
+    const { section, heading, list, add } = groups.get(type);
+    section.replaceChildren(heading, list, form, add);
+  } else {
+    rows.get(category.key).replaceChildren(form);
+  }
+}
+
+async function sendCategoryRequest(url, method, body) {
+  clearSettingsMessages();
+  try {
+    return await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch {
+    return null;
+  }
+}
+
+async function submitCategoryForm(button, { url, method, body, okStatus }) {
+  button.disabled = true;
+  try {
+    const response = await sendCategoryRequest(url, method, body);
+    if (response === null) {
+      SETTINGS_ERROR.textContent = GENERAL_ERROR;
+      return;
+    }
+    if (response.status === okStatus) {
+      renderCategoryGroups();
+      await refreshSettings();
+      return;
+    }
+    if (sessionExpired(response)) {
+      return;
+    }
+    const answer = await readJson(response);
+    if (response.status === 404) {
+      hideCategoryDialog();
+      renderCategoryGroups();
+      if (await refreshSettings()) {
+        SETTINGS_ERROR.textContent = generalText(answer);
+      }
+      return;
+    }
+    if (response.status === 400 && Array.isArray(answer.fieldErrors)) {
+      for (const fieldError of answer.fieldErrors) {
+        categoryFormErrors[fieldError.field].textContent = fieldError.message;
+      }
+      return;
+    }
+    SETTINGS_ERROR.textContent = generalText(answer);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function sendHidden(category, hidden, button) {
+  button.disabled = true;
+  try {
+    const response = await sendCategoryRequest(`/api/kategorier/${category.key}`, 'PUT', { hidden });
+    if (response === null) {
+      hideCategoryDialog();
+      SETTINGS_ERROR.textContent = GENERAL_ERROR;
+      return;
+    }
+    if (response.status === 200) {
+      hideCategoryDialog();
+      await refreshSettings();
+      return;
+    }
+    if (sessionExpired(response)) {
+      return;
+    }
+    const answer = await readJson(response);
+    hideCategoryDialog();
+    if (response.status === 404) {
+      if (await refreshSettings()) {
+        SETTINGS_ERROR.textContent = generalText(answer);
+      }
+      return;
+    }
+    SETTINGS_ERROR.textContent = generalText(answer);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Dölj för en kategori med poster visar varningen först; Visa och Dölj utan
+// poster skickar direkt.
+function toggleCategory(category, button) {
+  if (category.hidden) {
+    void sendHidden(category, false, button);
+    return;
+  }
+  if (categoryUsage[category.key].posts > 0) {
+    showCategoryDialog(hideWarningText(category.name), HIDE_LABEL, (confirm) => sendHidden(category, true, confirm), null);
+    return;
+  }
+  void sendHidden(category, true, button);
+}
+
+// Målen vid borttagning: typens reservkategori först, sedan varje annan synlig
+// kategori av samma typ utom kategorin själv och Sparmål.
+function removalTargets(category) {
+  const reserve = categories.find((candidate) => candidate.type === category.type && candidate.reserve);
+  const others = categories.filter(
+    (candidate) =>
+      candidate.type === category.type &&
+      !candidate.reserve &&
+      !candidate.hidden &&
+      candidate.key !== category.key &&
+      candidate.key !== GOALS_CATEGORY_KEY
+  );
+  return [reserve, ...others];
+}
+
+// Bekräftelsen för det mål som är valt: taket flyttas där målet saknar tak och
+// tas bort där målet har ett.
+function removalText(category, targetKey) {
+  const usage = categoryUsage[category.key];
+  const targetMonths = categoryUsage[targetKey].budgetMonths;
+  return removalConfirmationText({
+    name: category.name,
+    targetName: findCategory(categories, targetKey).name,
+    posts: usage.posts,
+    movedMonths: usage.budgetMonths.filter((month) => !targetMonths.includes(month)),
+    removedMonths: usage.budgetMonths.filter((month) => targetMonths.includes(month))
+  });
+}
+
+function openRemoval(category) {
+  const usage = categoryUsage[category.key];
+  if (usage.posts > 0 || usage.budgetMonths.length > 0) {
+    const targets = removalTargets(category);
+    CATEGORY_DIALOG_TARGET.replaceChildren(...targets.map(categoryOption));
+    CATEGORY_DIALOG_TARGET.value = targets[0].key;
+    showCategoryDialog(removalText(category, targets[0].key), REMOVE_LABEL, (confirm) => (
+      sendRemoval(category, { target: CATEGORY_DIALOG_TARGET.value }, confirm)
+    ), category);
+    return;
+  }
+  showCategoryDialog(unusedRemovalText(category.name), REMOVE_LABEL, (confirm) => sendRemoval(category, {}, confirm), null);
+}
+
+async function sendRemoval(category, body, button) {
+  button.disabled = true;
+  try {
+    const response = await sendCategoryRequest(`/api/kategorier/${category.key}`, 'DELETE', body);
+    if (response === null) {
+      hideCategoryDialog();
+      SETTINGS_ERROR.textContent = GENERAL_ERROR;
+      return;
+    }
+    if (sessionExpired(response)) {
+      return;
+    }
+    const answer = await readJson(response);
+    if (response.status === 200) {
+      hideCategoryDialog();
+      await refreshSettings();
+      SETTINGS_STATUS.textContent = answer.budgetNotice !== null ? answer.budgetNotice : removedText(category.name);
+      return;
+    }
+    if (response.status === 400 && Array.isArray(answer.fieldErrors)) {
+      ERROR_TARGET.textContent = answer.fieldErrors[0].message;
+      return;
+    }
+    hideCategoryDialog();
+    if (response.status === 404) {
+      if (await refreshSettings()) {
+        SETTINGS_ERROR.textContent = generalText(answer);
+      }
+      return;
+    }
+    SETTINGS_ERROR.textContent = generalText(answer);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Hämtningen i vyn. Grupperna står kvar tills svaret har kommit, och statusen
+// rörs aldrig. Svaret är true exakt vid 200.
+async function refreshSettings() {
+  const result = await loadCategories();
+  if (result === null) {
+    CATEGORY_GROUPS.replaceChildren();
+    hideCategoryDialog();
+    SETTINGS_ERROR.textContent = GENERAL_ERROR;
+    return false;
+  }
+  if (sessionExpired(result.response)) {
+    return false;
+  }
+  if (result.response.status !== 200) {
+    CATEGORY_GROUPS.replaceChildren();
+    hideCategoryDialog();
+    SETTINGS_ERROR.textContent = generalText(result.body);
+    return false;
+  }
+  SETTINGS_ERROR.textContent = '';
+  hideCategoryDialog();
+  renderCategoryGroups();
+  return true;
+}
+
+async function openSettings() {
+  CATEGORY_GROUPS.replaceChildren();
+  SETTINGS_STATUS.textContent = '';
+  SETTINGS_ERROR.textContent = '';
+  ERROR_TARGET.textContent = '';
+  hideCategoryDialog();
+  await refreshSettings();
+}
+
+async function backFromSettings() {
+  showMonthView();
+  fillBudgetCategories();
+  await loadMonthAndReport();
 }
 
 function closeNotices() {
@@ -1894,6 +2320,31 @@ SHOW_ACCOUNT.addEventListener('click', () => {
 
 BACK_FROM_ACCOUNT.addEventListener('click', () => {
   showMonthView();
+});
+
+SHOW_SETTINGS.addEventListener('click', () => {
+  MONTH_ERROR.textContent = '';
+  showSettingsView();
+  void openSettings();
+});
+
+BACK_FROM_SETTINGS.addEventListener('click', () => {
+  void backFromSettings();
+});
+
+CATEGORY_DIALOG_CONFIRM.addEventListener('click', () => {
+  void dialogAction(CATEGORY_DIALOG_CONFIRM);
+});
+
+CATEGORY_DIALOG_CANCEL.addEventListener('click', () => {
+  hideCategoryDialog();
+});
+
+CATEGORY_DIALOG_TARGET.addEventListener('change', () => {
+  if (removalCategory === null) {
+    return;
+  }
+  CATEGORY_DIALOG_TEXT.textContent = removalText(removalCategory, CATEGORY_DIALOG_TARGET.value);
 });
 
 BACK_TO_MONTH.addEventListener('click', () => {

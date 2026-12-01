@@ -9,14 +9,18 @@ import {
   GOALS_CATEGORY_KEY,
   KIND_BY_CATEGORY_TYPE,
   STANDARD_CATEGORIES,
+  CATEGORY_COLOR_LABELS,
+  CATEGORY_ICON_LABELS,
   budgetRemovedText,
   checkBudgetCategory,
   checkCategoryList,
+  checkCategoryNameFree,
   checkItemCategory,
   checkMoveTarget,
   findCategory,
   migratedCategoryKey,
   nextFreeColor,
+  removalConfirmationText,
   resolveCategories,
   validateCategoryChange,
   validateNewCategory
@@ -595,8 +599,10 @@ test('(KI12) checkMoveTarget: rad 1 till 6 var för sig, och ett giltigt mål', 
   assert.deepEqual(checkMoveTarget('other_variable', gym, list), { value: 'other_variable' });
   assert.deepEqual(checkMoveTarget('other_savings', spar, list), { value: 'other_savings' });
 
-  // Ett dolt Sparmål ger rad 5 och inte rad 6: rad 5 prövas först.
+  // En inställning som säger att Sparmål är dold gör inte Sparmål dold
+  // (beslut 46): målet ger rad 5.
   const hiddenGoals = moveList([{ key: 'goals', name: null, icon: null, color: null, hidden: true }]);
+  assert.equal(byKey(hiddenGoals, 'goals').hidden, false);
   assert.deepEqual(
     checkMoveTarget('goals', byKey(hiddenGoals, 'egen-spar'), hiddenGoals),
     { message: 'Poster kan inte flyttas till Sparmål.' }
@@ -638,4 +644,198 @@ test('(KI13) B1 för vart och ett av namnen, och beloppets spärr ur formatSek',
     throwsExactly(() => budgetRemovedText('Gym', bad, 150000), 'budgetRemovedText kräver två namn.');
   }
   throwsExactly(() => budgetRemovedText('Gym', 'Övrigt', 1.5), 'oreToSek kräver ett säkert heltal öre.');
+});
+
+// Paket 8: (KV11)-(KV13) och (KV16) i ARKITEKTUR.md del 13, spec delsteg 1.
+
+function rasar(fn, message, etikett) {
+  assert.throws(fn, (error) => error instanceof RangeError && error.message === message, etikett);
+}
+
+const BORTTAGNING = Object.freeze({ name: 'Gym', targetName: 'Övrigt', posts: 3, movedMonths: [], removedMonths: [] });
+
+test('(KV11) removalConfirmationText ger exemplet i specen ordagrant', () => {
+  assert.equal(
+    removalConfirmationText({ name: 'Gym', targetName: 'Övrigt', posts: 3, movedMonths: ['2026-10'], removedMonths: ['2026-11', '2026-12'] }),
+    'Vill du ta bort kategorin Gym? 3 poster flyttas till Övrigt. Budgettaket flyttas till Övrigt för oktober 2026. Budgettaket för Gym tas bort för november 2026 och december 2026, eftersom Övrigt redan har ett tak de månaderna.'
+  );
+});
+
+test('(KV11) removalConfirmationText: varje led för sig, och listor med en, två och tre månader', () => {
+  assert.equal(
+    removalConfirmationText({ ...BORTTAGNING, posts: 1 }),
+    'Vill du ta bort kategorin Gym? 1 post flyttas till Övrigt.'
+  );
+  assert.equal(
+    removalConfirmationText({ ...BORTTAGNING, posts: 2 }),
+    'Vill du ta bort kategorin Gym? 2 poster flyttas till Övrigt.'
+  );
+  assert.equal(
+    removalConfirmationText({ ...BORTTAGNING, posts: 0, movedMonths: ['2026-10'] }),
+    'Vill du ta bort kategorin Gym? Budgettaket flyttas till Övrigt för oktober 2026.'
+  );
+  assert.equal(
+    removalConfirmationText({ ...BORTTAGNING, posts: 0, removedMonths: ['2026-10', '2027-01'] }),
+    'Vill du ta bort kategorin Gym? Budgettaket för Gym tas bort för oktober 2026 och januari 2027, eftersom Övrigt redan har ett tak de månaderna.'
+  );
+  assert.equal(
+    removalConfirmationText({ ...BORTTAGNING, posts: 0, movedMonths: ['2026-10', '2026-11', '2026-12'] }),
+    'Vill du ta bort kategorin Gym? Budgettaket flyttas till Övrigt för oktober 2026, november 2026 och december 2026.'
+  );
+});
+
+test('(KV11) removalConfirmationText: spärrarna T1 till T6 var för sig', () => {
+  for (const value of [null, undefined, [], 'Gym', 42]) {
+    rasar(() => removalConfirmationText(value), 'removalConfirmationText kräver ett objekt.', String(value));
+  }
+  for (const fel of [{ name: '' }, { name: null }, { name: 42 }, { targetName: '' }, { targetName: undefined }, { targetName: 1n }]) {
+    rasar(() => removalConfirmationText({ ...BORTTAGNING, ...fel }), 'removalConfirmationText kräver två namn.', Object.keys(fel).join());
+  }
+  for (const posts of [-1, 1.5, '3', null, Number.MAX_SAFE_INTEGER + 1]) {
+    rasar(
+      () => removalConfirmationText({ ...BORTTAGNING, posts }),
+      `removalConfirmationText kräver antalet poster som ett heltal, fick "${String(posts)}".`,
+      String(posts)
+    );
+  }
+  const glesLista = ['2026-10', '2026-11', '2026-12'];
+  delete glesLista[1];
+  for (const fel of [
+    { movedMonths: '2026-10' },
+    { removedMonths: null },
+    { movedMonths: ['2026-13'] },
+    { removedMonths: ['2026-10-01'] },
+    { movedMonths: new Array(1) },
+    { removedMonths: glesLista }
+  ]) {
+    rasar(() => removalConfirmationText({ ...BORTTAGNING, ...fel }), 'removalConfirmationText kräver månaderna som listor med ÅÅÅÅ-MM.', Object.keys(fel).join());
+  }
+  for (const fel of [
+    { movedMonths: ['2026-11', '2026-10'] },
+    { removedMonths: ['2026-10', '2026-10'] },
+    { movedMonths: ['2026-10'], removedMonths: ['2026-10'] }
+  ]) {
+    rasar(
+      () => removalConfirmationText({ ...BORTTAGNING, ...fel }),
+      'removalConfirmationText kräver månaderna i stigande ordning och i en lista var.',
+      JSON.stringify(fel)
+    );
+  }
+  rasar(() => removalConfirmationText({ ...BORTTAGNING, posts: 0 }), 'removalConfirmationText kräver poster eller tak att räkna upp.', 'T6');
+});
+
+const IKONETIKETTER = Object.freeze({
+  briefcase: 'Portfölj', basket: 'Korg',
+  stroller: 'Barnvagn', cup: 'Kopp',
+  handshake: 'Handslag', shirt: 'Tröja',
+  'house-coin': 'Hus med mynt', pill: 'Tablett',
+  coins: 'Mynt', ticket: 'Biljett',
+  house: 'Hus', sofa: 'Soffa',
+  bolt: 'Blixt', teddy: 'Nalle',
+  phone: 'Telefon', tag: 'Etikett',
+  wifi: 'Wifi', umbrella: 'Paraply',
+  car: 'Bil', target: 'Måltavla',
+  shield: 'Sköld', 'chart-up': 'Stigande diagram',
+  play: 'Spela', 'piggy-bank': 'Spargris',
+  bank: 'Bank', receipt: 'Kvitto'
+});
+
+const FARGETIKETTER = Object.freeze({
+  blue: 'Blå',
+  green: 'Grön',
+  teal: 'Blågrön',
+  amber: 'Bärnsten',
+  orange: 'Orange',
+  raspberry: 'Hallon',
+  purple: 'Lila',
+  indigo: 'Indigo',
+  brown: 'Brun',
+  slate: 'Skiffer'
+});
+
+test('(KV12) etiketterna för ikoner och färger har en nyckel per ikon och färg, ordagrant, och är frusna', () => {
+  assert.deepEqual(Object.keys(CATEGORY_ICON_LABELS).sort(), [...CATEGORY_ICONS].sort());
+  assert.deepEqual(Object.keys(CATEGORY_COLOR_LABELS).sort(), [...CATEGORY_COLORS].sort());
+  assert.deepEqual(CATEGORY_ICON_LABELS, IKONETIKETTER);
+  assert.deepEqual(CATEGORY_COLOR_LABELS, FARGETIKETTER);
+  assert.equal(Object.isFrozen(CATEGORY_ICON_LABELS), true);
+  assert.equal(Object.isFrozen(CATEGORY_COLOR_LABELS), true);
+});
+
+const DOLD_TEXT = 'Den här kategorin visar dina sparmål och insättningar och kan inte döljas.';
+
+test('(KV13) Sparmål kan inte döljas i validateCategoryChange, och regeln gäller bara goals', () => {
+  const lista = resolveCategories([], [GYM]);
+  const sparmal = byKey(lista, 'goals');
+  assert.deepEqual(validateCategoryChange({ hidden: true }, sparmal), { ok: false, errors: [{ field: 'hidden', message: DOLD_TEXT }] });
+  assert.deepEqual(validateCategoryChange({ hidden: false }, sparmal), { ok: true, value: { hidden: false } });
+  assert.deepEqual(validateCategoryChange({ name: 'Mål', hidden: true }, sparmal), { ok: false, errors: [{ field: 'hidden', message: DOLD_TEXT }] });
+  for (const key of ['groceries', 'egen-gym']) {
+    assert.deepEqual(validateCategoryChange({ hidden: true }, byKey(lista, key)), { ok: true, value: { hidden: true } }, key);
+  }
+});
+
+test('(KV13) resolveCategories läser Sparmål som synlig, och isCategory avvisar ett dolt Sparmål', () => {
+  const lista = resolveCategories([{ key: 'goals', hidden: true, name: 'Mål', icon: null, color: null }], []);
+  assert.equal(byKey(lista, 'goals').hidden, false);
+  assert.equal(byKey(lista, 'goals').name, 'Mål');
+  const mat = resolveCategories([{ key: 'groceries', hidden: true, name: 'Mål', icon: null, color: null }], []);
+  assert.equal(byKey(mat, 'groceries').hidden, true);
+  const sparmal = byKey(resolveCategories([], []), 'goals');
+  rasar(() => findCategory([{ ...sparmal, hidden: true }], 'goals'), 'findCategory kräver att post 0 är en kategori.', 'dolt Sparmål');
+});
+
+const UPPTAGET = (namn) => ({ message: `Det finns redan en kategori som heter ${namn}.` });
+const BASTU = Object.freeze({ id: 'egen-bastu', type: 'fixed', name: 'Bastu', icon: 'house', color: 'blue', hidden: true });
+
+test('(KV16) checkCategoryNameFree jämför mot alla kategorier på kontot med normalizeName', () => {
+  const lista = resolveCategories([], [GYM, BASTU]);
+  for (const namn of ['el', 'EL', 'El']) {
+    assert.deepEqual(checkCategoryNameFree(namn, lista, null), UPPTAGET('El'), namn);
+  }
+  assert.deepEqual(checkCategoryNameFree('bastu', lista, null), UPPTAGET('Bastu'));
+  assert.deepEqual(checkCategoryNameFree('övrigt sparande', lista, null), UPPTAGET('Övrigt sparande'));
+  assert.deepEqual(checkCategoryNameFree('sparmål', lista, null), UPPTAGET('Sparmål'));
+  assert.deepEqual(checkCategoryNameFree('Gymmet', lista, null), { value: 'Gymmet' });
+
+  const alder = resolveCategories([], [{ ...GYM, id: 'egen-alder', name: '\u00c5lder' }]);
+  assert.deepEqual(checkCategoryNameFree('A\u030alder', alder, null), UPPTAGET('\u00c5lder'));
+
+  const strom = resolveCategories([{ key: 'electricity', hidden: false, name: 'Ström', icon: null, color: null }], []);
+  assert.deepEqual(checkCategoryNameFree('El', strom, null), { value: 'El' });
+  assert.deepEqual(checkCategoryNameFree('ström', strom, null), UPPTAGET('Ström'));
+});
+
+test('(KV16) checkCategoryNameFree: steg 2 når listans första och sista kategori', () => {
+  const lista = resolveCategories([], [GYM, BASTU]);
+  assert.equal(lista[0].key, 'salary', 'listans första kategori');
+  assert.equal(lista.at(-1).key, 'other_savings', 'listans sista kategori');
+  assert.deepEqual(checkCategoryNameFree('lön', lista, null), { message: 'Det finns redan en kategori som heter Lön.' });
+  assert.deepEqual(checkCategoryNameFree('övrigt sparande', lista, null), UPPTAGET('Övrigt sparande'));
+});
+
+test('(KV16) checkCategoryNameFree: kategorins eget namn är ingen dubblett, och två befintliga Gym', () => {
+  const lista = resolveCategories([], [GYM, BASTU]);
+  for (const namn of ['GYM', 'Gym']) {
+    assert.deepEqual(checkCategoryNameFree(namn, lista, 'egen-gym'), { value: namn }, namn);
+  }
+  const dubbla = resolveCategories([], [GYM, { ...GYM, id: 'egen-gym2' }]);
+  assert.deepEqual(checkCategoryNameFree('Gym', dubbla, 'egen-gym2'), { value: 'Gym' });
+  assert.deepEqual(checkCategoryNameFree('Gym', dubbla, null), UPPTAGET('Gym'));
+});
+
+test('(KV16) checkCategoryNameFree: spärrarna C1, C2, F1 och F2', () => {
+  const lista = resolveCategories([], [GYM]);
+  rasar(() => checkCategoryNameFree('Gym', null, null), 'checkCategoryNameFree kräver kategorierna som en lista.', 'C1');
+  rasar(() => checkCategoryNameFree('Gym', new Array(1), null), 'checkCategoryNameFree kräver att post 0 är en kategori.', 'C2');
+  for (const namn of [' Gym', '', undefined, 'a'.repeat(41)]) {
+    rasar(() => checkCategoryNameFree(namn, lista, null), 'checkCategoryNameFree kräver ett giltigt, trimmat namn.', String(namn));
+  }
+  for (const ownKey of ['finns-inte', 42]) {
+    rasar(
+      () => checkCategoryNameFree('Gym', lista, ownKey),
+      `checkCategoryNameFree kräver ownKey som null eller en nyckel i listan, fick "${String(ownKey)}".`,
+      String(ownKey)
+    );
+  }
 });

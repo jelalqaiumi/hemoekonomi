@@ -11442,7 +11442,7 @@ ett direkt anrop i (RA36).
 
 `reportCsvRows` prövade **inte** `kind` och `category` mot sina listor (till och med del 13 paket 5; sedan dess avvisar en spärr en kategori som saknas i listan, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna"). En nyckel
 utanför `ITEM_KIND_LABELS` eller `CATEGORY_LABELS` kunde inte uppstå:
-`reportRows` bygger varje rad ur `ITEM_KINDS` och `CATEGORIES`, och en rapport
+`reportRows` byggde varje rad ur `ITEM_KINDS` och `CATEGORIES` (till och med del 13 paket 5; sedan dess ur kontots lista, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna"), och en rapport
 som inte kommer därifrån avvisas redan av rad 1 till 4.
 
 #### Kravlista för `tests/report-csv.test.js` [steg 5]
@@ -20669,7 +20669,7 @@ Filer som (FOT16) hoppar över eller inte kan läsa:
   ankare som inte finns kan inte köras. (ja, 2026-08-23 två facit; 2026-09-14 om
   mutationer vars uttryck inte längre finns i koden)
 
-## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22 och 2026-11-23]
+## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22, 2026-11-23 och 2026-11-29]
 
 Det här avsnittet är paket 1 i `PLAN.md` del 13: grundspecen. Den fattar de
 beslut som datamodellen, migreringen och leveransen av OCR-motorn vilar på. De
@@ -20807,6 +20807,8 @@ Svar på frågorna under "Frågorna till användaren 2026-11-20" nedan. Där sva
     bort frågas användaren om posterna ska flyttas till en annan kategori eller
     till reservkategorin. Ingen data får försvinna utan att användaren har
     bekräftat. Svaret säger att inställningarna sparas "per användare/hushåll".
+    (Preciseras av beslut 45 och 46, 2026-11-29: ett namn som en annan kategori
+    redan har avvisas, och Sparmål kan inte döljas.)
     Eftersom inget hushåll byggs (beslut 8) gäller **per konto**. **Ändrat
     2026-11-22 (användarens beslut 25 och 26):** egna kategorier kan också döljas,
     och ett budgettak flyttas till målkategorin när en egen kategori tas bort, om
@@ -21048,6 +21050,24 @@ som kan rensas; det som gäller står här. Användaren svarade "Som förslaget:
     vilket svaret i femte omgången också gav som skäl ("Visa den bara när flytten
     faktiskt ändrade något"). Se "Engångsnotisen om räkningarna".
 
+### Användarens beslut 2026-11-29, sjunde omgången (bindande)
+
+Svar på två frågor som koordinatorn ställde inför paket 8. Svaren står här
+ordagrant, med koordinatorns sammanfattning av vad svaret innebär. Reglerna står
+under "Unika kategorinamn och Sparmål som inte kan döljas (paket 8)" i spec
+delsteg 1.
+
+45. **Dubbletter av kategorinamn.** Svar: "Förbjud dubbletter (Rekommenderas)".
+    Koordinatorns sammanfattning: appen avvisar ett kategorinamn som redan finns,
+    med ett svenskt felmeddelande. Stora och små bokstäver och blanksteg räknas
+    som samma, på samma sätt som för räkningar (NFC, blanksteg först och sist tas
+    bort, blanksteg i rad räknas som ett, gemener på ett sätt som klarar Å, Ä och
+    Ö). Regeln gäller både när en egen kategori skapas och när en kategori döps
+    om.
+46. **Sparmål kan inte döljas.** Svar: "Får inte döljas (Rekommenderas)".
+    Koordinatorns sammanfattning: kategorin Sparmål (`goals`) kan inte döljas;
+    knappen `Dölj` visas inte för den, och servern avvisar ett försök.
+
 ### Underlag: läget före del 13, läst 2026-11-22
 
 Svaren beskriver koden som den var när paket 1 skrevs. De skrivs om i dåtid när
@@ -21120,7 +21140,7 @@ och egen färg per konto. Det lagras i en ny tabell `category_settings` med en r
 per konto och standardnyckel, och bara de fält användaren har ändrat är satta;
 ett fält som är `NULL` betyder standardvärdet ur `src/core/`. Nyckeln i kolumnen
 `category` ändras aldrig, varken i `category_settings` eller i posterna.
-Standardkategorier kan inte tas bort. Reservkategorierna kan inte döljas, men
+Standardkategorier kan inte tas bort. Reservkategorierna kan inte döljas (och från del 13 paket 8 inte heller Sparmål, beslut 46), men
 deras namn, ikon och färg kan ändras som för andra standardkategorier (beslut 18
 förbjuder att dölja och ta bort, beslut 19 tillåter namn, ikon och färg för varje
 standardkategori). En dold kategori erbjuds inte när en ny post skapas, men
@@ -21301,7 +21321,7 @@ Regler:
   igen under Inställningar, Kategorier. En standardkategori döljs med
   `category_settings`, en egen med kolumnen `hidden` i `categories`. Fram till
   2026-11-22 kunde egna kategorier inte döljas; användarens beslut 25 ändrade
-  det. Reservkategorierna kan fortfarande inte döljas (beslut 18).
+  det. Reservkategorierna kan fortfarande inte döljas (beslut 18), och från paket 8 inte heller Sparmål (beslut 46).
 - **Visningsnamn, ikon och färg** för en kategori läses som: inställningen i
   `category_settings` om den är satt, annars standardvärdet. Varje plats som visar
   en kategori går genom samma funktion i `src/core/`, som tar inställningarna som
@@ -21558,7 +21578,10 @@ export function sameBillName(a, b)      // (string, string) -> boolean
 `name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()`, och
 `sameBillName(a, b)` ger
 `normalizeBillName(a) === normalizeBillName(b)`. Matchningen anropar
-`sameBillName` och har ingen egen kopia av uttrycket.
+`sameBillName` och har ingen egen kopia av uttrycket. (Från del 13 paket 8 har
+uttrycket sin ägare i `normalizeName` i `src/core/names.js`, och
+`normalizeBillName` anropar den; se spec delsteg 1, "Unika kategorinamn och
+Sparmål som inte kan döljas (paket 8)".)
 
 - `trim()` tar bort blanksteg först och sist, och `replace(/\s+/g, ' ')` gör
   varje följd av blanksteg mitt i namnet till ett enda blanksteg (användarens
@@ -23763,7 +23786,7 @@ skrevs in 2026-11-25 efter körningen, med kommandoraden och utdatan, under
 | 5 | `src/server/sql-checks.js`, `src/server/migration-categories.js` (kategoristeget, version 3), `src/server/categories.js` (läsa och skapa), `src/server/notices.js`, `src/core/notice.js`; ändringar i `db.js`, `months.js`, `reports.js`, `auth.js`, `api.js`, `item.js`, `report.js`, `report-csv.js`; vägarna `GET` och `POST /api/kategorier`, `GET /api/notiser` och `POST /api/notiser/<kind>/visad`; i `app.js` den textversion av kategorierna som behövs för att appen ska fungera med de nya nycklarna (se "Gränssnittet, paket 5"). |
 | 6 | Färgtokens i `tema.css`, klasser i `style.css`, `src/web/ikoner.js` med raden i `STATIC_ROUTES`, märket med ikon, namn och färg på varje plats, notiskortet, varningen om samma pengar med `src/core/overlap.js` och vägen `POST /api/sparvarning`, och omskrivningen av (FA2), (FA4) och (FA6). |
 | 7 | `PUT` och `DELETE /api/kategorier/<nyckel>`, fältet `usage` i `GET /api/kategorier`, och i `src/core/category.js` exporterna `checkMoveTarget` och `budgetRemovedText`. |
-| 8 | Vyn Inställningar med kortet Kategorier, och i `src/core/category.js` exporterna `removalConfirmationText`, `CATEGORY_ICON_LABELS` och `CATEGORY_COLOR_LABELS`. |
+| 8 | Vyn Inställningar med kortet Kategorier, och i `src/core/category.js` exporterna `removalConfirmationText`, `CATEGORY_ICON_LABELS` och `CATEGORY_COLOR_LABELS`. Därtill användarens beslut 45 och 46 (2026-11-29) enligt "Unika kategorinamn och Sparmål som inte kan döljas (paket 8)": den nya modulen `src/core/names.js` med `normalizeName`, exporten `checkCategoryNameFree` och regeln för Sparmål i `src/core/category.js`, och ändringarna i `addCategory`, `changeCategory` och `handleCreateCategory` i `src/server/`. |
 
 **Avvikelser från `PLAN.md`, med skäl.** Lämnas till projektledaren, som skriver
 om Klar när där det behövs:
@@ -24073,7 +24096,7 @@ och `.category-icon * { fill: none; stroke: currentcolor; stroke-width: 2; strok
 
 Modulen importerar bara från `src/core/` (`isPlainObject` från `./entry.js`,
 `formatSek` från `./money.js`, `monthName` och `isValidIsoMonth` från
-`./dates.js`) och inga `node:`-moduler. **Den importerar aldrig från
+`./dates.js`, och från paket 8 `normalizeName` från `./names.js`) och inga `node:`-moduler. **Den importerar aldrig från
 `./item.js`**, eftersom `item.js` importerar från `category.js` från paket 5 och
 ett varv mellan två moduler i kärnan ger `ReferenceError` så snart en av dem läser
 den andras bindning på toppnivå. Slagen läses i stället som värdena i
@@ -24107,6 +24130,7 @@ export function budgetRemovedText(categoryName, targetName, amountOre) // -> str
 export function removalConfirmationText({ name, targetName, posts, movedMonths, removedMonths }) // -> string
 export const CATEGORY_ICON_LABELS;    // frusen, { <ikonnyckel>: '<svensk text>' }, se "Texter mot användaren"
 export const CATEGORY_COLOR_LABELS;   // frusen, { <färgnyckel>: '<svensk text>' }
+export function checkCategoryNameFree(name, categories, ownKey)  // -> { value } | { message }  (beslut 45)
 ```
 
 **Första anropare i `src/`**, som kontrollen `grep -rn "<export>" src/` ska visa
@@ -24120,7 +24144,9 @@ och `CATEGORY_COLORS` i `src/web/app.js` (paket 8); `STANDARD_CATEGORIES` i
 `validateNewCategory` i `src/server/api.js` (paket 5); `validateCategoryChange`,
 `checkMoveTarget` och `budgetRemovedText` i `src/server/api.js` eller
 `src/server/categories.js` (paket 7); `nextFreeColor`, `removalConfirmationText`,
-`CATEGORY_ICON_LABELS` och `CATEGORY_COLOR_LABELS` i `src/web/app.js` (paket 8); `checkItemCategory` och
+`CATEGORY_ICON_LABELS` och `CATEGORY_COLOR_LABELS` i `src/web/app.js` (paket 8);
+`checkCategoryNameFree` i `src/server/categories.js` (paket 8); `normalizeName`
+ur `src/core/names.js` i `src/core/category.js` (paket 8); `checkItemCategory` och
 `checkBudgetCategory` i `src/core/item.js` (paket 5); `migratedCategoryKey` i
 `src/server/migration-categories.js` (paket 5). Mellan paket 4 och paketet som
 anropar en export har den ingen anropare; det är den enda tillåtna luckan, och
@@ -24138,7 +24164,7 @@ den står här.
 | `color` | sträng | En av `CATEGORY_COLORS`. |
 | `standard` | boolean | `true` exakt när `key` är en nyckel i `STANDARD_CATEGORIES`. |
 | `reserve` | boolean | `true` exakt när `key` är en av de fyra reservnycklarna (raden har `reserve: true` i `STANDARD_CATEGORIES`). |
-| `hidden` | boolean | Alltid `false` när `reserve` är `true`. |
+| `hidden` | boolean | Alltid `false` när `reserve` är `true`, och från paket 8 alltid `false` när `key` är `GOALS_CATEGORY_KEY` (beslut 46). |
 
 Typvakten `isCategory(value)` är modulintern (ingen export) och kräver allt i
 tabellen: ett vanligt objekt (`isPlainObject`), `Object.keys(value).sort()` lika
@@ -24241,6 +24267,7 @@ formen, därefter samlas fältfelen i ordningen `name`, `icon`, `color`, `hidden
 | 4 | `color` finns och är inte ett av `CATEGORY_COLORS` | `color` | `Välj en färg i listan.` |
 | 5 | `hidden` finns och är inte `true` eller `false` | `hidden` | `Ange dold som sant eller falskt.` |
 | 6 | `hidden === true` och `category.reserve === true` | `hidden` | `Den här kategorin används när ingen annan passar och kan inte döljas.` |
+| 7 | `hidden === true` och `category.key === GOALS_CATEGORY_KEY` (från paket 8, beslut 46) | `hidden` | `Den här kategorin visar dina sparmål och insättningar och kan inte döljas.` |
 
 Värdet har bara de nycklar som fanns i `draft`, med namnet trimmat. Det har
 aldrig `key` eller `type`: en ändring kan inte byta nyckel eller typ.
@@ -24330,7 +24357,9 @@ prövas element för element, och för varje element raderna i tur och ordning.
 `RangeError` för allt som inte är ett heltal. I `nextFreeColor` prövas N1 före
 C1–C2; i `validateCategoryChange` och `checkMoveTarget` prövas C1–C2 (där
 `categories` finns) före V1; i `checkItemCategory` och `checkBudgetCategory`
-prövas bara C1–C2. Raderna T1–T6 prövas i tur och ordning.
+prövas bara C1–C2. Raderna T1–T6 prövas i tur och ordning. Spärrarna för
+`checkCategoryNameFree` (paket 8: C1–C2, F1, F2) står under "Unika kategorinamn och
+Sparmål som inte kan döljas (paket 8)".
 
 **Varje index prövas, också ett hål** (avgjort 2026-11-24 efter granskningen av
 paket 4). Listorna i R1–R20, C1–C2 och T4 gås igenom med
@@ -24516,17 +24545,26 @@ En andra körning av `up` (se (KD2)) ger inga nya rader i någon tabell och rade
 
 ```js
 export async function readCategories(userId, { db = getDatabase() } = {})              // -> Category[]  (paket 5)
-export async function addCategory(userId, value, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) // -> Category (paket 5)
+export async function addCategory(userId, value, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) // -> Category (paket 5 till 7); från paket 8 -> { status: 'created', category } | { status: 'invalid', errors }
 export async function readCategoryUsage(userId, { db = getDatabase() } = {})           // -> { [key]: { posts, budgetMonths } } (paket 7)
 export async function changeCategory(userId, key, change, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) // -> { status: 'changed', category } | { status: 'notFound' } | { status: 'invalid', errors } (paket 7)
-export async function removeCategory(userId, key, target, today, { db = getDatabase() } = {}) // -> { status: 'removed', budgetNotice } | { status: 'notFound' } | { status: 'standard' } | { status: 'invalid', errors } (paket 7)
+export async function removeCategory(userId, key, target, today, { db = getDatabase() } = {}) // -> { status: 'removed', budgetNotice } | { status: 'notFound' } | { status: 'standard' } | { status: 'invalid', errors } (paket 7); från paket 8 också { status: 'permanent' }
 ```
+
+**`removeCategory` och kategorier som inte kan döljas (paket 8, avgjort
+2026-11-30).** Direkt efter `notFound` och före kontrollen av `standard` står
+raden `    if (category.reserve || category.key === GOALS_CATEGORY_KEY) {`
+ordagrant, med `      return { status: 'permanent' };`. `GOALS_CATEGORY_KEY`
+importeras ur `../core/category.js`. Ordningen gör att en reservkategori och
+Sparmål, som båda är standardkategorier, får `permanent` och inte `standard`.
 
 - `readCategories` läser kontots rader i `category_settings` (som inställningar,
   `hidden` som boolean) och i `categories` (som egna kategorier) och ger
   `resolveCategories(inställningar, egna)`.
 - `addCategory` skriver en rad i `categories` med `hidden = 0` och ger den
-  sammanslagna kategorin ur en ny `readCategories`.
+  sammanslagna kategorin ur en ny `readCategories`. Från paket 8 gör den det i en
+  transaktion och prövar först namnet mot kontots lista (se "Unika kategorinamn
+  och Sparmål som inte kan döljas (paket 8)").
 - `readCategoryUsage` ger ett element per kategori i `readCategories`: `posts` är
   antalet rader i `month_items` plus antalet olika `series_id` i `templates` med
   nyckeln, `budgetMonths` är månaderna för kategorins rader i `budgets`, i
@@ -24556,8 +24594,10 @@ export async function removeCategory(userId, key, target, today, { db = getDatab
     `STANDARD_CATEGORIES` för nyckeln, efter att namnet trimmats av
     `validateCategoryChange`. Regeln prövas för `name`, `icon` och `color` var för
     sig. Den gäller inte egna kategorier, som saknar standardvärde.
-  - Ett namn som är lika med en annan kategoris namn godtas, som i
-    `addCategory` (paket 5). Ingen regel om unika namn finns.
+  - Ett namn som var lika med en annan kategoris namn godtogs till och med
+    paket 7, som i `addCategory` (paket 5). Från paket 8 gäller
+    "Unika kategorinamn och Sparmål som inte kan döljas (paket 8)" nedan
+    (beslut 45).
   - `hidden` skrivs som `1` eller `0`.
 - **Spärr i `removeCategory`, före transaktionen (paket 7):**
   `!isValidIsoDate(today)` kastar `RangeError` med
@@ -24681,9 +24721,9 @@ tabellen ger `405` med `Metoden stöds inte.`. `<nyckel>` läses med
 | Väg | Kropp | Svar | Paket |
 |-----|-------|------|-------|
 | `GET /api/kategorier` | — | `200 { "categories": Category[] }`, från paket 7 `200 { "categories": Category[], "usage": { "<nyckel>": { "posts": n, "budgetMonths": ["ÅÅÅÅ-MM"] } } }` med en nyckel per kategori och månaderna i stigande ordning · `401` · `500 { error }` vid databasfel | 5, 7 |
-| `POST /api/kategorier` | `{ name, type, icon, color }` | `201 { "category": Category }` · `400 { error, fieldErrors }` från `validateNewCategory` · `400 { error: "Kunde inte tolka anropet." }` · `401` · `500` | 5 |
-| `PUT /api/kategorier/<nyckel>` | `{ name?, icon?, color?, hidden? }` | `200 { "category": Category }` · `400 { error, fieldErrors }` från `validateCategoryChange` · `400` vid trasig JSON · `404 { error: "Kategorin finns inte." }` för en nyckel som inte finns i kontots lista · `401` · `500` | 7 |
-| `DELETE /api/kategorier/<nyckel>` | `{ target? }`, alltid ett JSON-objekt | `200 { "budgetNotice": string \| null }` · `400 { error: "Standardkategorier kan inte tas bort, bara döljas." }` · `400 { error, fieldErrors: [{ field: "target", message }] }` från `checkMoveTarget` · `400` vid trasig eller tom kropp · `404 { error: "Kategorin finns inte." }` · `401` · `500` | 7 |
+| `POST /api/kategorier` | `{ name, type, icon, color }` | `201 { "category": Category }` · `400 { error, fieldErrors }` från `validateNewCategory` · från paket 8 `400 { error, fieldErrors: [{ field: "name", message }] }` från `checkCategoryNameFree` · `400 { error: "Kunde inte tolka anropet." }` · `401` · `500` | 5, 8 |
+| `PUT /api/kategorier/<nyckel>` | `{ name?, icon?, color?, hidden? }` | `200 { "category": Category }` · `400 { error, fieldErrors }` från `validateCategoryChange` (från paket 8 också rad 7, Sparmål) · från paket 8 `400 { error, fieldErrors: [{ field: "name", message }] }` från `checkCategoryNameFree` · `400` vid trasig JSON · `404 { error: "Kategorin finns inte." }` för en nyckel som inte finns i kontots lista · `401` · `500` | 7, 8 |
+| `DELETE /api/kategorier/<nyckel>` | `{ target? }`, alltid ett JSON-objekt | `200 { "budgetNotice": string \| null }` · `400 { error: "Standardkategorier kan inte tas bort, bara döljas." }` · från paket 8, för en reservkategori och `goals`: `400 { error: "Den här kategorin kan varken tas bort eller döljas." }` · `400 { error, fieldErrors: [{ field: "target", message }] }` från `checkMoveTarget` · `400` vid trasig eller tom kropp · `404 { error: "Kategorin finns inte." }` · `401` · `500` | 7 |
 | `GET /api/notiser` | — | som under "Engångsnotisen om räkningarna" | 5 |
 | `POST /api/notiser/<kind>/visad` | ingen | som under "Engångsnotisen om räkningarna"; `404 { error: "Notisen finns inte." }` | 5 |
 | `POST /api/sparvarning` | `{ postKey, goalId }` | `204` också när raden redan fanns · `400 { error: "Kunde inte tolka anropet." }` när kroppen inte är ett objekt med två strängar där `postKey` matchar `^(series\|item):[^\s]+$` · `404 { error: "Sparposten eller sparmålet finns inte." }` när sparmålet inte är kontots, eller sparposten inte är en mall (`series_id`) eller rad i `month_items` med slaget `saving` för kontot · `401` · `500` | 6 |
@@ -24721,13 +24761,24 @@ Ordningen ersätter den ovan för de två vägarna, eftersom `changeCategory` oc
    anropet ger `500` med `error.message`, i en `try`/`catch` runt anropet som i
    `handleCreateCategory`.
 5. Svaren: `notFound` ger `404 { error: MESSAGES.categoryNotFound }`;
-   `standard` ger `400 { error: MESSAGES.standardCategoryRemoval }`; `invalid`
+   `standard` ger `400 { error: MESSAGES.standardCategoryRemoval }`; från paket 8
+   ger `permanent` `400 { error: MESSAGES.permanentCategoryRemoval }`, med raden
+   `  if (result.status === 'permanent') {` ordagrant i `handleRemoveCategory`
+   före raden för `standard`; `invalid`
    ger `400 { error: errors[0].message, fieldErrors: errors }`, där
    `removeCategory` ger `errors` som `[{ field: 'target', message }]`; `changed`
    ger `200 { category }`; `removed` ger `200 { budgetNotice }`.
 
 `MESSAGES` i `src/server/api.js` får `categoryNotFound: 'Kategorin finns inte.'`
 och `standardCategoryRemoval: 'Standardkategorier kan inte tas bort, bara döljas.'`.
+Från paket 8 får `MESSAGES` också
+`permanentCategoryRemoval: 'Den här kategorin kan varken tas bort eller döljas.'`,
+för de fyra reservkategorierna och Sparmål. *Skäl (avgjort 2026-11-30):*
+standardtexten lovar att kategorin kan döljas, och för de fem nycklarna avvisar
+servern döljning (rad 6 och rad 7 i `validateCategoryChange`). Texten nämner inte
+kategorins namn, av samma skäl som texten för Sparmål vid döljning: användaren kan
+ha döpt om den. Gränssnittet visar ingen `Ta bort` för en standardkategori, så
+texten når användaren bara genom API:t.
 
 **`GET /api/kategorier` från paket 7** läser `readCategories` och
 `readCategoryUsage` i en och samma `try`/`catch`. Ett kast ur någon av dem ger
@@ -24748,6 +24799,9 @@ att den finns.
   text där, listan **sätts till** `[]`, och appen fortsätter att ladda månaden.
   Listan skrivs alltså vid varje `loadCategories` (`200` ger den nya listan,
   allt annat `[]`) och ingen annanstans, inte vid utloggning eller inloggning.
+  (Från paket 8 skriver `loadCategories` i samma grenar också `categoryUsage`
+  och returnerar svaret till vyn Inställningar, som hämtar sin lista genom den;
+  se "Att öppna och lämna vyn" under "Gränssnittet, paket 8".)
   Skäl: `loadMe` anropar `loadCategories` före `loadMonth` vid varje inloggning,
   så ett annat kontos lista kan aldrig nå en ny månadsvy; en andra nollställning
   vid utloggning vore en gren som ingen indata skiljer från den första (avgjort
@@ -24868,6 +24922,233 @@ spärras under anropet och hämtar om månaden vid `204`; annat svar visar texte
   `await loadMonth();` i `loadMe`, i samma form som `loadBills`, `loadGoals` och
   `loadReport`; kortet är dolt tills svaret kommer (tabellens första rad).
 
+#### Unika kategorinamn och Sparmål som inte kan döljas (paket 8) [användarens beslut 45 och 46]
+
+Bindande för paket 8. Påståendena om koden före paket 8 bygger på läsningar med Read och
+Grep 2026-11-29 i trädet efter commit `176d466`.
+
+**Underlag, läst 2026-11-29 före paket 8.**
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Prövade någon väg om ett kategorinamn redan fanns? | Nej, och specen sade uttryckligen att det godtogs | `export async function addCategory(` och `const result = validateCategoryChange(change, category);` i `src/server/categories.js`; punkten "Ett namn som var lika med en annan kategoris namn godtogs" under "Servern (paket 5 och 7)" |
+| Gick `addCategory` i en transaktion? | Nej, en `INSERT` följd av `readCategories` | `const SQL_INSERT_CATEGORY = ` i `src/server/categories.js` |
+| Kunde Sparmål döljas? | Ja: `validateCategoryChange` avvisade bara reservkategorierna, och `resolveCategories` läste `hidden` ur inställningen för varje standardkategori | `} else if (draft.hidden === true && category.reserve === true) {` och `hidden: setting ? setting.hidden : false` i `src/core/category.js` |
+| Fanns namnjämförelsen för räkningar i koden? | Nej, `normalizeBillName` och `sameBillName` var specificerade under "Räkningsflytten" och byggs i paket 10 | sökningen efter `normalizeBillName` i `src` och `tests` gav inga träffar |
+| Gav någon befintlig test två kategorier samma namn på samma konto? | Ja, ett: `(KI14)` döper först om `electricity` till `Elen` och därefter den egna kategorin till `Elen` på samma konto. I övrigt nej: `(KA4)` skapar `A <omgång>` och `B <omgång>`, i `(KI7)` skapas `Tom` igen först efter att den förra har tagits bort, i `(KI8)` skapas den andra `Gym` efter att den första har tagits bort, och i `(KI1)` och `(KI18)` har `Elen` på två ställen olika konton respektive en skrivning som rullas tillbaka | `test('(KI14) en ändring rör bara sina egna kolumner, och id och created_at står kvar'`, `test('(KA4) två samtidiga POST ger två kategorier, 20 omgångar'` och `const tom = await egen(call, cookie, { name: 'Tom' });` i `tests/category-api.test.js`; Grep efter `name: '` i filen, varje träff läst |
+
+##### Namnjämförelsen har en ägare: `src/core/names.js`
+
+```js
+export function normalizeName(name) // (string) -> string
+```
+
+`normalizeName(name)` ger värdet av uttrycket
+`name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()`, alltså exakt
+uttrycket i `normalizeBillName` under "Räkningsflytten: regler och underlag för
+spec 9". Spärr, före uttrycket: `typeof name !== 'string'` kastar `RangeError` med
+`normalizeName kräver namnet som en sträng.`. Modulen importerar ingenting;
+kravet prövas av (KV23), och dess källtext innehåller inte ordet `import` (inte
+heller i en kommentar).
+
+**Preciserar "Namnjämförelsen (bindande)" under "Räkningsflytten".** Uttrycket
+har från paket 8 en ägare, `normalizeName`. Spec 9 bestämmer fortfarande var
+`normalizeBillName` och `sameBillName` står, men `normalizeBillName` ska anropa
+`normalizeName` och har ingen egen kopia av uttrycket (lärdomen 2026-09-02 om en
+andra kopia av samma begrepp). Skäl till en egen modul och inte en export i
+`category.js`: räkningarna är inget kategoribegrepp, och `item.js`, som får
+räkningarnas namnregel i paket 10, kan importera `names.js` utan att något
+importvarv uppstår (`names.js` importerar ingenting).
+
+Varje namn som jämförs har redan prövats mot sin längdgräns (40 tecken för en
+kategori, 60 för en post eller räkning), så `normalize` körs aldrig på en
+obegränsat lång sträng (lärdomen 2026-08-23).
+
+##### `checkCategoryNameFree(name, categories, ownKey)` i `src/core/category.js`
+
+`name` är ett namn som redan har gått igenom `validateNewCategory` eller
+`validateCategoryChange` (trimmat, 1–40 tecken). `ownKey` är `null` när en
+kategori skapas och den ändrade kategorins nyckel när en kategori döps om.
+
+Spärrar, första träff vinner, alla `RangeError`:
+
+| # | Villkor | Meddelande |
+|---|---------|------------|
+| C1–C2 | som i "Ingångsspärrar i `src/core/category.js`", med funktionsnamnet `checkCategoryNameFree` | som där |
+| F1 | `!isValidTrimmedName(name)` (den modulinterna regeln "ett giltigt, redan trimmat namn") | `checkCategoryNameFree kräver ett giltigt, trimmat namn.` |
+| F2 | `ownKey !== null` och ingen kategori i listan har `key === ownKey` | `` `checkCategoryNameFree kräver ownKey som null eller en nyckel i listan, fick "${String(ownKey)}".` `` |
+
+Regeln, i den här ordningen:
+
+1. Är `ownKey` inte `null` och `normalizeName(<den egna kategorins name>) === normalizeName(name)`
+   blir svaret `{ value: name }`. Namnet är då den egna kategorins namn, eller samma
+   namn med andra versaler eller blanksteg, och skapar ingen ny dubblett.
+2. Annars, för varje index `i` i listan i tur och ordning, med slingans rad
+   ordagrant `  for (let i = 0; i < categories.length; i += 1) { // steg 2 i checkCategoryNameFree`
+   (kommentaren gör raden till ett unikt ankare: samma slinghuvud står också i
+   `checkCategoryList`, avgjort 2026-11-30):
+   är `normalizeName(categories[i].name) === normalizeName(name)` blir svaret
+   `` { message: `Det finns redan en kategori som heter ${categories[i].name}.` } ``.
+3. Annars `{ value: name }`.
+
+**Vad som jämförs (avgjort av arkitekten, inom beslut 45).**
+- **Alla kategorier på kontot:** standardkategorier och egna, synliga och dolda,
+  reservkategorierna och Sparmål, och alla fyra typer. *Skäl:* namnet visas
+  ensamt, utan typ, i formulärens listor, i diagrammen, i budgetlistan och i
+  rapportens och CSV-filens kolumn `Kategori`; en dold kategori kan visas igen i
+  Inställningar, och då skulle två kategorier med samma namn stå i samma listor.
+  Standardnamnen är redan olika inbördes, också mellan typerna (`Övrigt`,
+  `Övrig fast kostnad`, `Övrig inkomst`, `Övrigt sparande`), så regeln stämmer med
+  standardlistan.
+- **Visningsnamnet som det är nu,** alltså `name` i listan ur `readCategories`.
+  Har användaren döpt om `El` till `Ström` är `El` ledigt och `Ström` upptaget.
+- **Kategorins eget nuvarande namn räknas inte som en dubblett** (steg 1). Det är
+  ingen fråga till användaren: en dubblett är två kategorier med samma namn, och
+  ett namnbyte på en kategori till dess eget namn, eller till samma namn med andra
+  versaler, ger fortfarande en enda kategori med det namnet. Att avvisa det skulle
+  dessutom hindra `Ändra`, som skickar namn, ikon och färg tillsammans (se
+  "Formuläret för att skapa och ändra"), från att byta bara ikonen.
+- **Befintliga dubbletter** (som paket 5–7 tillät) tas inte bort och ändras inte.
+  Steg 1 gör att en sådan kategori kan få ny ikon eller färg utan att byta namn.
+  Ett annat namn på en av dem prövas som vanligt.
+- Inget annat konto räknas: listan är `readCategories(userId)`.
+
+`checkCategoryNameFree` anropas bara av servern. `app.js` prövar inte namnet
+själv; svaret från servern är det enda beskedet, så att regeln har en ägare.
+
+##### Servern
+
+```js
+const SQL_LOCK_USER = 'SELECT id FROM users WHERE id = ? FOR UPDATE';
+```
+
+Konstanten står ordagrant så i `src/server/categories.js`.
+
+- **`addCategory`** gör allt i `transaction(db, …)`: `SQL_LOCK_USER`;
+  `readCategories`; `checkCategoryNameFree(value.name, categories, null)`; ger
+  den `message` blir svaret `{ status: 'invalid', errors: [{ field: 'name', message }] }`
+  och ingen rad skrivs; annars `INSERT` och `{ status: 'created', category }` med
+  kategorin ur en ny `readCategories`.
+- **`changeCategory`**, i sin befintliga transaktion: `SQL_LOCK_USER` först;
+  därefter som i paket 7 (`readCategories`, `notFound`, `validateCategoryChange`
+  med `invalid`); har värdet nyckeln `name` anropas
+  `checkCategoryNameFree(value.name, categories, key)`, och ett `message` ger
+  `{ status: 'invalid', errors: [{ field: 'name', message }] }` utan skrivning.
+  Har värdet inte nyckeln `name` anropas funktionen inte.
+- **Låset.** Två samtidiga anrop som skapar eller döper om till samma namn läser
+  annars samma lista och skriver båda (samma form som lärdomen 2026-09-07 om
+  läs-ändra-skriv). Raden i `users` låses i stället för raderna i `categories`,
+  eftersom en ny kategori inte har någon rad att låsa. `removeCategory` tar inte
+  låset; det låser bara rader i `categories`, och ingen väg tar låsen i omvänd
+  ordning, så två transaktioner kan inte vänta på varandra.
+- **`handleCreateCategory` i `src/server/api.js`:** `invalid` ger
+  `400 { error: errors[0].message, fieldErrors: errors }`, `created` ger
+  `201 { category }`. `handleChangeCategory` ändras inte; `sendCategoryResult` ger
+  redan `invalid` den formen.
+
+**Spärrordningen, med det som är nytt i paket 8 i fetstil.**
+`POST /api/kategorier`: session (`401`); tolkning (`400` med
+`Kunde inte tolka anropet.`); `validateNewCategory` (`400`, alla fältfel samlade);
+**låset, listan och `checkCategoryNameFree` (`400` med fältet `name`)**; skrivning
+(`201`). `PUT /api/kategorier/<nyckel>`: vägen och metoden (`405`); session;
+tolkning; **låset**; listan och `findCategory` (`404`); `validateCategoryChange`
+(`400`, **med rad 7**); **`checkCategoryNameFree` när namnet ändras (`400` med
+fältet `name`)**; skrivning (`200`). Dubblettkontrollen kommer alltså efter
+fältens egna fel: `{ name: 'el', color: 'rosa' }` på `mobile` ger bara färgens fel.
+Ett kast i transaktionen ger `500` med `error.message`, som för vägarnas övriga
+fel ur `addCategory` och `changeCategory`.
+
+##### Sparmål kan inte döljas (beslut 46)
+
+- **`validateCategoryChange`, rad 7** i tabellen ovan, med texten
+  `Den här kategorin visar dina sparmål och insättningar och kan inte döljas.`
+  (kort `hiddenGoals` i modulens `MESSAGES`). `{ hidden: false }` på Sparmål
+  godtas. Texten nämner inte namnet `Sparmål`, eftersom användaren kan ha döpt om
+  kategorin.
+- **Redan sparade inställningar.** Paket 7 tillät `{ hidden: true }` på `goals`,
+  så ett konto kan ha `hidden = 1` i sin rad i `category_settings`. Ingen ny
+  spärr i `resolveCategories` avvisar den raden, eftersom kontot då inte längre
+  skulle kunna läsa sin månad. I stället ger `resolveCategories` Sparmål
+  `hidden: false` oavsett inställningen, med raden
+  `hidden: setting && row.key !== GOALS_CATEGORY_KEY ? setting.hidden : false`
+  ordagrant i stället för `hidden: setting ? setting.hidden : false`. Inställningens namn, ikon och
+  färg gäller som förut. Raden i databasen skrivs inte om: den läses aldrig som
+  dold, exporten visar den som den står, och nästa `PUT` med `hidden` på Sparmål
+  kan bara skriva `0`. *Skäl att inte skriva ett migreringssteg:* utöver exporten,
+  som skriver ut raden som den står, läses kolumnen bara av `readCategories`
+  (Grep efter `hidden` i `src/server/` 2026-11-29), och ett steg skulle ändra
+  användardata för att uppnå det som en rad i läsningen redan ger.
+- **`isCategory`** får regeln `if (value.key === GOALS_CATEGORY_KEY && value.hidden) {`
+  med `return false;`, direkt efter regeln för reservkategorin, så att fältregeln
+  för `hidden` i tabellen över `Category` gäller.
+- **Följd för (KI12).** Ett Sparmål kan inte längre vara dolt i en giltig lista,
+  så rad 5 och rad 6 i `checkMoveTarget` kan inte båda slå till. Mutationen "rad 5
+  och 6 i omvänd ordning (fälls av ett dolt `goals`)" i (KI12) kan därför inte
+  fällas och stryks från paket 8. Ordningen mellan raderna står kvar oförändrad i
+  koden.
+- **Gränssnittet:** raden för Sparmål har ingen knapp med klassen
+  `category-toggle` (se "Grupperna" nedan).
+
+**Befintliga tester som ändras i paket 8** (sökt 2026-11-29 med Grep efter
+`'goals'`, `hidden: true` och `category.js` i `tests/`):
+
+- `tests/category.test.js`, testet `(KI12) checkMoveTarget: rad 1 till 6 var för
+  sig, och ett giltigt mål`: blocket efter kommentaren `// Ett dolt Sparmål ger
+  rad 5 och inte rad 6: rad 5 prövas först.` behålls, men kommentaren skrivs om
+  till att en inställning som säger att Sparmål är dold inte gör Sparmål dold
+  (beslut 46), och testet får `assert.equal(byKey(hiddenGoals, 'goals').hidden, false);`
+  före anropet av `checkMoveTarget`.
+- `tests/category-imports.test.js`, (KM19): mängden laddade adresser får
+  `src/core/names.js`, eftersom `category.js` importerar den, och testnamnet
+  `(KM19) category.js laddar exakt category.js, dates.js, entry.js och money.js i src/core/`
+  blir `(KM19) category.js laddar exakt category.js, dates.js, entry.js, money.js och names.js i src/core/`
+  (avgjort 2026-11-29 efter byggarens återlämning: det gamla namnet blir falskt).
+  Inget annat i testet ändras; textkontrollen godtar raden, som är en statisk
+  importrad på formen `import { normalizeName } from './names.js';`.
+- `tests/category-api.test.js`, testet `POST /api/kategorier ger 500 med
+  lagringens text när skrivningen misslyckas` (avgjort 2026-11-29 efter
+  byggarens återlämning). Testet gjorde `DROP TABLE categories` och väntade sig
+  `DATABASE_MESSAGES.writeFailed`. Från paket 8 läser `addCategory` listan i
+  transaktionen före `INSERT`, så samma provokation fäller läsningen och ger
+  `readFailed`, och skrivningen prövas inte längre. Testet behåller sitt namn och
+  sitt syfte (det fäller borttagningen av `try`/`catch` runt `addCategory` i
+  `handleCreateCategory`, lärdomen 2026-11-25), men får två fall, vart och ett med
+  en egen `apiDatabase(t)`:
+  1. **Skrivningen misslyckas:** testet kör
+     `ALTER TABLE categories ADD CONSTRAINT prov_spärr CHECK (name IS NULL)` före
+     anropet, samma konstruktion som (KI18) använder för `category_settings`.
+     Låset och läsningen lyckas, `INSERT` fälls av spärren, och svaret är
+     `500 { error: DATABASE_MESSAGES.constraintFailed }`; antalet rader i
+     `categories` är `0` efteråt.
+  2. **Läsningen i transaktionen misslyckas:** testet kör
+     `DROP TABLE category_settings` före anropet; svaret är
+     `500 { error: DATABASE_MESSAGES.readFailed }`.
+  Kommentaren i testet skrivs om efter det: vägen läser listan i transaktionen
+  före skrivningen, så fall 1 fäller `INSERT` med en spärr och fall 2 läsningen.
+  Mutation som ska ge `EXIT=1` med testets kryssrad, i `src/server/api.js`: raderna
+  från `  let created;` till och med catch-grenens avslutande `}` byts mot
+  `  const created = await addCategory(userId, result.value, { now });` (anropet
+  avvisas då i stället för att ge `500`). Ankarna `let created;` och
+  `created = await addCategory(userId, result.value, { now });` gav `1` var i
+  `src/server/api.js` vid räkningen 2026-11-29.
+- `tests/category-api.test.js`, testet `(KI14) en ändring rör bara sina egna
+  kolumner, och id och created_at står kvar`: testet döpte 2026-11-29 om den egna
+  kategorin till `Elen` efter att `electricity` hade fått namnet `Elen`, vilket
+  beslut 45 avvisar. I den raden och i den förväntade raden ur `categories` byts den egna
+  kategorins namn `'Elen'` mot `'Träning'`; inget annat i testet ändras, och
+  testet prövar fortfarande att en ändring bara rör sina egna kolumner. Inget
+  annat testfall i filen ger två kategorier samma namn på samma konto (se
+  underlaget), och inget döljer Sparmål.
+- `tests/category-api.test.js`, testet `(KI4) en reservkategori kan inte döljas,
+  och en standardkategori kan inte tas bort` (avgjort 2026-11-30): i slingan över
+  `['other_variable', 'electricity']` väntar testet sig
+  `Den här kategorin kan varken tas bort eller döljas.` för `other_variable` och
+  `STANDARD_BORT` för `electricity`. Testnamnet och resten av testet ändras inte;
+  de övriga reservkategorierna och Sparmål prövas i (KV24).
+- `tests/category-imports.test.js`, (KM19):s textkontroll läser varje fil i
+  `src/core/` i stället för bara `category.js` och får ett nytt namn (avgjort
+  2026-11-30, se (KV23)). Kroktestet för `category.js` ändras inte.
+
 #### Gränssnittet, paket 8: Inställningar och Kategorier
 
 **Var vyn ligger.** Sidomenyn i `#month-view` får
@@ -24903,6 +25184,58 @@ Skäl: användaren skrev "Inställningar → Kategorier" (beslut 19), och appen 
 ingen plats som hette Inställningar; en egen vy med samma form som `#account-view`
 ger den platsen utan att blanda in kontouppgifterna.
 
+**Att öppna och lämna vyn (avgjort 2026-11-29 efter byggarens återlämning).**
+Underlag, läst i `src/web/app.js` i trädet efter commit `176d466`:
+`async function loadCategories()` sätter `categories` till `body.categories` vid
+`200` och till `[]` annars och skriver `#categories-error`; den returnerar
+ingenting och har ingen gren för `401`. `SHOW_ACCOUNT.addEventListener('click', () => {`
+tömmer `MONTH_ERROR` och visar kontovyn; `function showMonthView()`,
+`function showOverviewView()` och `function showAccountView()` sätter `hidden` på
+varje vy.
+
+- **En ägare för listan, också i vyn.** Vyn hämtar sin lista genom
+  `loadCategories`, och ingen annan funktion anropar `fetch('/api/kategorier')`.
+  `loadCategories` utökas på två sätt och är fortfarande den enda som skriver
+  listan (regeln under "Gränssnittet, paket 5" gäller oförändrad):
+  1. Den skriver också `let categoryUsage = {};` i samma grenar: `body.usage` vid
+     `200`, `{}` i varje annan gren. Vyn läser `usage` därifrån. Att `{}`
+     skrivs i felgrenarna har ingen mutation; skälet står under "Det testerna
+     inte kan pröva [paket 8], nollställningen av `categoryUsage`".
+  2. Den returnerar `null` när `fetch` avvisas, och annars
+     `{ response, body }`, så att vyn kan avgöra `401` med `sessionExpired(response)`
+     och skriva `generalText(body)`. `loadMe` bryr sig inte om svaret, som förut.
+  Vyn uppdaterar alltså den globala `categories` varje gång den hämtar. Det är
+  avsiktligt: listan i vyn och listan som månaden ritas med är samma lista.
+- **`#show-settings`** tömmer `#month-error` (samma skäl som `#show-account`: ett
+  fel i månadsvyn gäller inte den nya vyn), visar `#settings-view` med en ny
+  `function showSettingsView()` och anropar `openSettings()`. Varje `show…View`
+  sätter `SETTINGS_VIEW.hidden` (sant utom i `showSettingsView`), och
+  `showLoginView` gör det också, så att högst en vy syns.
+- **`openSettings()`** ger raden "vyn öppnas, hämtningen pågår" i tabellen nedan
+  (grupperna töms, status och fel blir `''`, dialogen döljs, `#error-target` töms)
+  och anropar därefter `refreshSettings()`.
+- **`refreshSettings()`** anropar `loadCategories` och ger en av raderna `200`,
+  "`fetch` avvisas", "status ≠ `200` och ≠ `401`" eller `401`. Den rör aldrig
+  `#category-settings-status`, och grupperna står kvar som de var tills svaret har
+  kommit. Den returnerar `true` exakt vid `200`.
+- **`Tillbaka till månaden`** (`#back-from-settings`) visar månadsvyn och kör
+  `fillBudgetCategories()` och därefter `await loadMonthAndReport()`, alltid,
+  också när inget ändrades i vyn. *Skäl:* månadsvyn, budgetlistan och rapporten
+  ritades med listan som den var när de hämtades; namn, ikon och färg ur
+  inställningarna, och tak som flyttades vid en borttagning, syns först när de
+  ritas om. Att rita om vid varje lyckat svar i vyn ger fler hämtningar mot en vy
+  användaren inte ser, och en flagga för "något ändrades" vore ett tillstånd till
+  att pröva för samma utfall.
+- **Hämtningar som testerna räknar** (i attrappens anropslista):
+  att öppna vyn ger exakt ett `GET /api/kategorier`; varje svar `200` eller `201`
+  på `PUT`, `POST` eller `DELETE` i vyn, och varje `404`, ger exakt ett
+  `GET /api/kategorier` till och inget annat anrop; `Avbryt` i formuläret och i
+  dialogen ger inget anrop; `Tillbaka till månaden` ger exakt ett
+  `GET /api/manad/<månad>` och därefter ett `GET /api/rapport/<månad>/<antal>`,
+  och inget `GET /api/kategorier`.
+- **(KV6) och (KV9)** läses efter det: målkategorins tak, och visningsnamn, ikon
+  och färg ur inställningarna, prövas i månadsvyn efter `Tillbaka till månaden`.
+
 **Grupperna.** `#category-groups` får en
 `<section class="category-group" data-type="<typ>">` per typ i
 `CATEGORY_TYPES` ordning, med `<h4>` lika med `CATEGORY_TYPE_LABELS[typ]`, en
@@ -24910,8 +25243,8 @@ ger den platsen utan att blanda in kontouppgifterna.
 listans ordning, och sist `<button type="button" class="add category-add">+ Ny kategori</button>`.
 En rad har märket, för en dold kategori `<span class="category-hidden">Dold</span>`,
 och knapparna `Ändra` (klass `edit`), `Dölj` eller `Visa` (klass
-`category-toggle`, saknas för en reservkategori) och `Ta bort` (klass `remove`,
-bara för en egen kategori).
+`category-toggle`, saknas för en reservkategori och för Sparmål, `goals`, beslut
+46) och `Ta bort` (klass `remove`, bara för en egen kategori).
 
 **Formuläret för att skapa och ändra.** `Ändra` och `+ Ny kategori` öppnar en
 `<form class="category-form" novalidate>` i stället för raden respektive före
@@ -24923,6 +25256,18 @@ och knapparna `Spara` och `Avbryt`. Ett nytt formulär är förifyllt med typens
 reservikon och `nextFreeColor(typ, categories)`. `Spara` skickar `POST
 /api/kategorier` med `type` från gruppen, eller `PUT /api/kategorier/<nyckel>`
 med de tre fälten.
+
+**Preciserat 2026-11-29:** "i stället för raden" betyder att formuläret blir det
+enda barnet i radens `<li class="category-row">` (`li.replaceChildren(form)`), så
+att `<ul>` bara har `<li>` som barn; formuläret för en ny kategori står i gruppens
+`<section>` direkt före `+ Ny kategori`. Högst ett formulär är öppet: att öppna
+ett formulär, och `Avbryt`, ritar först om grupperna ur `categories` (utan
+anrop), så att ett tidigare formulär försvinner. Formuläret har felrader för
+`name`, `icon` och `color`, och för sitt eget anrop kan servern inte ge något
+annat fält: `type` kommer ur gruppens `data-type`, som alltid är en av
+`CATEGORY_TYPES`, och kroppen har alltid de fält som `change` kräver. Ingen gren
+byggs därför för ett fältfel utan felrad (lärdomen 2026-09-07 om en gren som
+inget serversvar når).
 
 **Dölj, visa och ta bort.**
 - `Visa` skickar `PUT` med `{ hidden: false }` direkt.
@@ -24939,32 +25284,98 @@ med de tre fälten.
   kategorins `budgetMonths` som målet saknar och `removedMonths` lika med dem
   målet också har, och skrivs om vid varje `change` på
   `#category-dialog-target`, så att bekräftelsen alltid räknar upp taken för det
-  mål som är valt när användaren trycker `Ta bort`.
+  mål som är valt när användaren trycker `Ta bort`. Fältets `hidden` och
+  omskrivningen vid `change` styrs av `showCategoryDialog`s fjärde argument (se
+  "Målfältet och dess `change`" under tillståndstabellen nedan): `Dölj` och en
+  borttagning utan poster och tak döljer fältet, också efter en tidigare
+  borttagning med mål.
 - `Avbryt` döljer dialogen och skickar inget anrop.
 
-**Svaren.** Efter `200` på `PUT`, `POST` eller `DELETE` hämtas listan om. Efter
-`DELETE` skrivs `budgetNotice` i `#category-settings-status` när det inte är
-`null`, annars `Kategorin <kategori> togs bort.`. `400` med `fieldErrors` skriver
-texterna i formulärets eller dialogens felrader; `400` utan `fieldErrors` och
-varje annan status skriver `generalText(body)` i `#category-settings-error`. `404`
-skriver texten och hämtar om listan (lärdomen 2026-09-22). Knappen som skickade
-anropet spärras tills svaret har kommit. Ett avvisat `fetch` skriver
-`GENERAL_ERROR`.
+**Svaren (omskrivet 2026-11-29 efter byggarens återlämning; ersätter stycket som
+började "Efter `200` på `PUT`, `POST` eller `DELETE`", som glömde att `POST` ger
+`201`).** Knappen som skickade anropet spärras tills svaret och en eventuell
+omhämtning har kommit. Varje anrop börjar med att `#category-settings-error`,
+formulärets felrader och `#error-target` töms; `#category-settings-status` töms
+när ett nytt anrop till `PUT`, `POST` eller `DELETE` skickas. Ett `401` går till
+`sessionExpired` som i övriga vyer. I övrigt, per anrop och svar:
+
+| Anrop | Svar | Vad som händer, i den här ordningen |
+|-------|------|--------------------------------------|
+| `POST` eller `PUT` från formuläret | `201` respektive `200` | formuläret stängs; `await refreshSettings()` |
+| `POST` eller `PUT` från formuläret | `400` med `fieldErrors` | varje text i formulärets felrad för sitt fält (för beslut 45 felraden för `name`); formuläret står kvar öppet med det användaren skrev; ingen omhämtning |
+| `PUT` från `Visa` eller `Dölj` (med eller utan dialogen) | `200` | dialogen döljs; `await refreshSettings()` |
+| `PUT` från formuläret, `Visa` eller `Dölj` | `404` | dialogen döljs och formuläret stängs; `const ok = await refreshSettings()`; är `ok` sant skrivs `Kategorin finns inte.` (serverns `error`) i `#category-settings-error` |
+| `PUT` från `Visa` eller `Dölj` | varje annat svar, också `400` med `fieldErrors` (ingen felrad finns för `hidden`) | dialogen döljs; `generalText(body)` i `#category-settings-error`; ingen omhämtning |
+| `POST` eller `PUT` från formuläret | `400` utan `fieldErrors`, och `500` | `generalText(body)` i `#category-settings-error`; formuläret står kvar öppet; ingen omhämtning |
+| `DELETE` | `200` | dialogen döljs; `await refreshSettings()`; därefter `budgetNotice` i `#category-settings-status` när det inte är `null`, annars `Kategorin <kategori> togs bort.` (också när omhämtningen misslyckades, eftersom borttagningen är gjord) |
+| `DELETE` | `400` med `fieldErrors` för `target` | texten i `#error-target`; dialogen står kvar öppen, så att användaren kan välja ett annat mål |
+| `DELETE` | `404` | dialogen döljs; `const ok = await refreshSettings()`; är `ok` sant skrivs serverns `error` i `#category-settings-error` |
+| `DELETE` | varje annat svar (`400` utan `fieldErrors`, `500`) | dialogen döljs; `generalText(body)` i `#category-settings-error`; ingen omhämtning |
+| vilket anrop som helst | `fetch` avvisas | som "varje annat svar" för samma anrop, med `GENERAL_ERROR` |
+
+*Ordningen vid `404` och efter `DELETE`:* omhämtningen kommer först, eftersom
+raden `200` i tabellen nedan sätter `#category-settings-error` till `''`. Texten
+om `404` skrivs därför efter en lyckad omhämtning; misslyckas omhämtningen står
+dess eget fel kvar, det nyare beskedet (samma ordning som lärdomen 2026-09-22 och
+"Vyn efter en borttagning"). `refreshSettings` rör aldrig
+`#category-settings-status`, så texten efter en borttagning kan skrivas efter
+omhämtningen utan att tömmas. Omhämtningen går inte genom raden "vyn öppnas":
+grupperna töms inte medan den pågår, och status och fel töms inte av den.
 
 **Tillstånden för vyn:**
 
-| Läge | `#category-groups` | `#category-settings-status` | `#category-settings-error` | `#category-dialog` |
-|------|--------------------|-----------------------------|----------------------------|--------------------|
-| vyn öppnas, hämtningen pågår | tom | `''` | `''` | dold |
-| `200` | fyra grupper | oförändrad | `''` | dold |
-| `fetch` avvisas | tom | `''` | `GENERAL_ERROR` | dold |
-| status ≠ `200` och ≠ `401` | tom | `''` | serverns `error` | dold |
-| `401` | som `sessionExpired` i övriga vyer | | | |
-| dialog öppen | oförändrad | oförändrad | `''` | synlig |
-| efter `Avbryt` | oförändrad | oförändrad | oförändrad | dold |
+| Läge | `#category-groups` | `#category-settings-status` | `#category-settings-error` | `#category-dialog` | `#category-dialog-target-field` | `change` på `#category-dialog-target` |
+|------|--------------------|-----------------------------|----------------------------|--------------------|----------------------------------|----------------------------------------|
+| vyn öppnas, hämtningen pågår (`openSettings`) | tom | `''` | `''` | dold | oförändrad (syns inte, dialogen är dold) | — |
+| en omhämtning pågår (`refreshSettings` efter ett svar) | oförändrad | oförändrad | oförändrad | som raden i "Svaren" säger | oförändrad | — |
+| `200` på hämtningen | fyra grupper | oförändrad | `''` | dold | oförändrad (syns inte) | — |
+| `fetch` avvisas på hämtningen | tom | oförändrad (`''` när vyn öppnas) | `GENERAL_ERROR` | dold | oförändrad (syns inte) | — |
+| status ≠ `200` och ≠ `401` på hämtningen | tom | oförändrad (`''` när vyn öppnas) | serverns `error` | dold | oförändrad (syns inte) | — |
+| `401` | som `sessionExpired` i övriga vyer | | | | | |
+| dialog öppen för döljning (`Dölj` på en kategori med poster) | oförändrad | oförändrad | `''` | synlig | dold (`hidden` sant) | `#category-dialog-text` rörs inte; varningen står kvar |
+| dialog öppen för borttagning utan poster och tak | oförändrad | oförändrad | `''` | synlig | dold (`hidden` sant) | `#category-dialog-text` rörs inte |
+| dialog öppen för borttagning med poster eller tak | oförändrad | oförändrad | `''` | synlig | synlig, med målen | `#category-dialog-text` skrivs om med `removalText` för det valda målet |
+| efter `Avbryt` | oförändrad | oförändrad | oförändrad | dold | oförändrad (syns inte) | — |
 
 Listan är aldrig tom, eftersom standardkategorierna alltid finns; läget "tomt"
 finns därför inte, och läget "utan inkomster" gäller inte vyn.
+
+**Målfältet och dess `change` (avgjort 2026-11-30 efter granskningen av paket 8,
+lärdomen 2026-11-30 om Dölj-dialogen).** Dialogen delas av döljning och
+borttagning, så varje väg in i den anger målfältet uttryckligen, och bara en
+borttagning med poster eller tak gör fältet synligt. Ägaren är
+`showCategoryDialog`, som får ett fjärde argument:
+
+```js
+function showCategoryDialog(text, confirmLabel, action, targetCategory) // targetCategory: Category | null
+```
+
+`targetCategory` är den kategori vars borttagning med mål dialogen visar, och
+`null` i varje annat läge. `showCategoryDialog` har raderna
+`  removalCategory = targetCategory;` och
+`  CATEGORY_DIALOG_TARGET_FIELD.hidden = targetCategory === null;` ordagrant, och
+ingen annan rad i `src/web/app.js` skriver `CATEGORY_DIALOG_TARGET_FIELD.hidden`
+eller `removalCategory` (utom deklarationen `let removalCategory = null;`). Varje
+anrop anger argumentet, också när det är `null`:
+
+- `toggleCategory`:
+  `    showCategoryDialog(hideWarningText(category.name), HIDE_LABEL, (confirm) => sendHidden(category, true, confirm), null);`
+  ordagrant.
+- `openRemoval`, med poster eller tak: anropet avslutas med raden
+  `    ), category);` ordagrant (fjärde argumentet `category`).
+- `openRemoval`, utan poster och tak:
+  `  showCategoryDialog(unusedRemovalText(category.name), REMOVE_LABEL, (confirm) => sendRemoval(category, {}, confirm), null);`
+  ordagrant.
+
+Raderna `CATEGORY_DIALOG_TARGET_FIELD.hidden = false;`,
+`CATEGORY_DIALOG_TARGET_FIELD.hidden = true;` och `removalCategory = category;` i
+`openRemoval` finns därmed inte. Lyssnaren på `change` på
+`#category-dialog-target` börjar med `  if (removalCategory === null) {` ordagrant
+och `return;`, och skriver annars om texten som förut. *Skäl till spärren i
+lyssnaren:* en användare kan inte ändra ett dolt fält, men lyssnaren är den enda
+som läser `removalCategory`, och `removalText(null, …)` kastar; spärren knyter
+lyssnaren till läget "borttagning med poster eller tak" i tabellen ovan, och
+(KV22) når den genom att utlösa `change` på det dolda fältet.
 
 #### Texter mot användaren (bindande ordagrant)
 
@@ -24990,7 +25401,8 @@ mellan alla utom de två sista och ` och ` mellan de två sista.
 | fråga vid borttagning, med poster eller tak (facit: `removalConfirmationText`) | `Vill du ta bort kategorin <kategori>?`, följt av, för varje led som gäller och i den här ordningen, ett mellanslag och ledet: när posterna är fler än 0 `<antal poster> flyttas till <mål>.`; när `movedMonths` inte är tom `Budgettaket flyttas till <mål> för <månader>.`; när `removedMonths` inte är tom `Budgettaket för <kategori> tas bort för <månader>, eftersom <mål> redan har ett tak de månaderna.` |
 | efter borttagning utan text om taket | `Kategorin <kategori> togs bort.` |
 | 404 på kategori | `Kategorin finns inte.` |
-| borttagning av standardkategori | `Standardkategorier kan inte tas bort, bara döljas.` |
+| borttagning av standardkategori som kan döljas | `Standardkategorier kan inte tas bort, bara döljas.` |
+| borttagning av en reservkategori eller Sparmål (från paket 8) | `Den här kategorin kan varken tas bort eller döljas.` |
 | 404 på notis | `Notisen finns inte.` |
 | 404 på sparvarning | `Sparposten eller sparmålet finns inte.` |
 | saknad startmånad | `Sparmålen kunde inte räknas in i månaden. Kontakta den som driftar appen.` |
@@ -25063,7 +25475,7 @@ led i ett `||` eller `&&` och varje `catch` i de ändrade raderna prövas
 | (KM16) | `checkBudgetCategory`: okänd nyckel; `salary`, `buffer` och `goals` ger rad 2; `housing` och `groceries` godtas | `savings` godtas |
 | (KM17) | `nextFreeColor` för varje typ med standardlistan ger svaren i "nextFreeColor" ovan; med en egen kategori i `green` av typen `fixed` blir svaret för `fixed` den första färgen med minst användning; en dold kategori räknas | dolda kategorier räknas inte; alla typer räknas |
 | (KM18) | `migratedCategoryKey` för varje cell i "Mappningstabellen för de gamla kategorierna", med `gym` som okänd nyckel; `goals` med `saving` ger `other_savings`; varje svar ger sig självt tillbaka (`migratedCategoryKey(svar, kind, table) === svar`) | `expense` i `templates` ger `other_variable`; tak på `other` ger `other_fixed`; regel 2 borttagen (fälls av idempotensen) |
-| (KM19) | **Vilka moduler `category.js` laddar**, prövat i en egen testfil `tests/category-imports.test.js` som inte importerar något ur `src/` statiskt. Filen anropar först `registerHooks` ur `node:module` med en `resolve`-krok som anropar `nextResolve` och sparar varje upplöst `url`, och gör därefter `await import('../src/core/category.js')`. Testet kräver att mängden sparade adresser, sorterad, är exakt adresserna för `src/core/category.js`, `src/core/dates.js`, `src/core/entry.js` och `src/core/money.js` (byggda med `new URL('../src/core/<fil>', import.meta.url).href`), alltså ingen `item.js`, ingen annan fil och ingen `node:`-modul. Prövningen gäller vad som laddas, inte hur importen är stavad. **Dessutom, i samma fil, en textkontroll av det som bara laddas när en funktion körs:** den råa källtexten i `category.js` läses, utan något borttagningssteg, och prövas med två krav, förankrade i rollen "ordet `import` står bara i en statisk importrad" i stället för i stavningar av en dynamisk import: (a) antalet träffar på `/\bimport\b/g` är lika med antalet rader som matchar `/^import \{[^}]*\} from '\.\/[a-z-]+\.js';\r?$/gm`, så att varje förekomst av ordet, vad som än står mellan det och en parentes, står i en sådan rad; (b) texten matchar varken `/\brequire\b/`, `/\bprocess\b/`, `/getBuiltinModule/` eller `/node:/`, var som helst. Kraven gäller kod, strängar, reguljära uttryck och kommentarer; en kommentar i `category.js` får alltså inte innehålla ordet `import` eller något av orden i (b). Vilka filer importraderna laddar prövar kroken ovan. Skäl: ett borttagningssteg för kommentarer läser `//` i ett reguljärt uttryck som en kommentar och tar bort resten av raden, och utan steget finns inget sådant hål. | var och en sist i `category.js`, en i taget: `import './item.js';`; `import { ITEM_KINDS as K } from './item.js';`; `export { ITEM_KINDS } from './item.js';`; `import { ITEM_KINDS } from './ite\u005cu006d.js';` (escapen `\u005cu006d` står för `m`); `await import('./item.js');` på toppnivå; `import crypto from 'node:crypto';`; `export async function zz() { return import('./item.js'); }`; samma med `import('node:fs')`; samma med `import ('./item.js')` och med en radbrytning före parentesen; `export function zz() { return require('./item.js'); }`; `export function zz() { return process.getBuiltinModule('fs'); }`; raden `// import('./item.js')` sist i filen (kommentarer prövas också); raden `const r = /\//; export async function z() { return import("node:fs"); }` sist i filen; `export async function z() { return import/**/("./item.js"); }`; samma med `import /* x */` följt av en radbrytning och `("./item.js")`. |
+| (KM19) | **Vilka moduler `category.js` laddar**, prövat i en egen testfil `tests/category-imports.test.js` som inte importerar något ur `src/` statiskt. Filen anropar först `registerHooks` ur `node:module` med en `resolve`-krok som anropar `nextResolve` och sparar varje upplöst `url`, och gör därefter `await import('../src/core/category.js')`. Testet kräver att mängden sparade adresser, sorterad, är exakt adresserna för `src/core/category.js`, `src/core/dates.js`, `src/core/entry.js` och `src/core/money.js` (byggda med `new URL('../src/core/<fil>', import.meta.url).href`), alltså ingen `item.js`, ingen annan fil och ingen `node:`-modul. Prövningen gäller vad som laddas, inte hur importen är stavad. **Dessutom, i samma fil, en textkontroll av det som bara laddas när en funktion körs:** den råa källtexten i `category.js` (från paket 8 i varje `.js`-fil i `src/core/`, se (KV23)) läses, utan något borttagningssteg, och prövas med två krav, förankrade i rollen "ordet `import` står bara i en statisk importrad" i stället för i stavningar av en dynamisk import: (a) antalet träffar på `/\bimport\b/g` är lika med antalet rader som matchar `/^import \{[^}]*\} from '\.\/[a-z-]+\.js';\r?$/gm`, så att varje förekomst av ordet, vad som än står mellan det och en parentes, står i en sådan rad; (b) texten matchar varken `/\brequire\b/`, `/\bprocess\b/`, `/getBuiltinModule/` eller `/node:/`, var som helst. Kraven gäller kod, strängar, reguljära uttryck och kommentarer; en kommentar i `category.js` får alltså inte innehålla ordet `import` eller något av orden i (b). Vilka filer importraderna laddar prövar kroken ovan. Skäl: ett borttagningssteg för kommentarer läser `//` i ett reguljärt uttryck som en kommentar och tar bort resten av raden, och utan steget finns inget sådant hål. | var och en sist i `category.js`, en i taget: `import './item.js';`; `import { ITEM_KINDS as K } from './item.js';`; `export { ITEM_KINDS } from './item.js';`; `import { ITEM_KINDS } from './ite\u005cu006d.js';` (escapen `\u005cu006d` står för `m`); `await import('./item.js');` på toppnivå; `import crypto from 'node:crypto';`; `export async function zz() { return import('./item.js'); }`; samma med `import('node:fs')`; samma med `import ('./item.js')` och med en radbrytning före parentesen; `export function zz() { return require('./item.js'); }`; `export function zz() { return process.getBuiltinModule('fs'); }`; raden `// import('./item.js')` sist i filen (kommentarer prövas också); raden `const r = /\//; export async function z() { return import("node:fs"); }` sist i filen; `export async function z() { return import/**/("./item.js"); }`; samma med `import /* x */` följt av en radbrytning och `("./item.js")`. |
 
 Det testerna inte kan pröva: ett nyckelord skrivet med en Unicode-escape
 (till exempel `imp` följt av en escape för `o` och `rt`) är ett syntaxfel i
@@ -25702,7 +26114,7 @@ utan egna testpunkter):
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (KI12) | `checkMoveTarget`: rad 1 med `undefined`, `null` och `''`; rad 2 med en sträng som inte finns och med `42`; rad 3–6 var för sig med en indata där bara den raden slår till; ett giltigt mål ger `{ value }`; spärrarna C1–C2 och V1 för `checkMoveTarget` med hela meddelandet: C1 med `null` och `{}`, C2 med `new Array(1)`, `[giltig, , giltig]` och en kategori med `name: undefined` (lärdomarna 2026-11-24), V1 med `null`, med en kategori utan fältet `reserve` och med `{ ...kategori, name: undefined }`; C1–C2 före V1, prövat med ett anrop där både listan och kategorin är ogiltiga | varje rad 1–6 borttagen, en i taget; ledet `raw === undefined` borttaget ur rad 1; ledet `raw === null` borttaget; ledet `raw === ''` borttaget (vart och ett fälls av sitt värde, som då ger rad 2:s text); rad 5 och 6 i omvänd ordning (fälls av ett dolt `goals`); V1 prövas före C1–C2; listan gås igenom med `forEach` (fälls av `new Array(1)`) |
+| (KI12) | `checkMoveTarget`: rad 1 med `undefined`, `null` och `''`; rad 2 med en sträng som inte finns och med `42`; rad 3–6 var för sig med en indata där bara den raden slår till; ett giltigt mål ger `{ value }`; spärrarna C1–C2 och V1 för `checkMoveTarget` med hela meddelandet: C1 med `null` och `{}`, C2 med `new Array(1)`, `[giltig, , giltig]` och en kategori med `name: undefined` (lärdomarna 2026-11-24), V1 med `null`, med en kategori utan fältet `reserve` och med `{ ...kategori, name: undefined }`; C1–C2 före V1, prövat med ett anrop där både listan och kategorin är ogiltiga | varje rad 1–6 borttagen, en i taget; ledet `raw === undefined` borttaget ur rad 1; ledet `raw === null` borttaget; ledet `raw === ''` borttaget (vart och ett fälls av sitt värde, som då ger rad 2:s text); rad 5 och 6 i omvänd ordning (fälls av ett dolt `goals`; gällde till och med paket 7 och är struken från paket 8, eftersom Sparmål inte kan vara dolt, se "Sparmål kan inte döljas (beslut 46)"); V1 prövas före C1–C2; listan gås igenom med `forEach` (fälls av `new Array(1)`) |
 | (KI13) | `budgetRemovedText('Gym', 'Övrigt', 150000)` ordagrant, med escapen för U+00A0 i testet; B1 med `''`, `null`, `undefined` och `1n` för vart och ett av namnen, med det andra namnet giltigt, och hela meddelandet; ett belopp som `1.5` ger `RangeError` med `oreToSek kräver ett säkert heltal öre.` ur `formatSek` | B1 borttagen; B1 prövar bara `categoryName`; B1 prövar bara `targetName`; B1 prövar `typeof` men inte `''` (fälls av `''`); `formatSek` byts mot `String(amountOre / 100)` |
 
 **Befintliga tester som ändras i paket 7** (sökt 2026-11-29 med Grep efter
@@ -25747,13 +26159,60 @@ Det testerna inte kan pröva:
 | (KV3) | grupperna: rubrikerna ur `CATEGORY_TYPE_LABELS`, en rad per kategori, `Dold` för en dold; en reservkategori saknar `Dölj` och `Ta bort`; en standardkategori saknar `Ta bort`; en egen har båda | `Dölj` visas för reservkategorin |
 | (KV4) | varningen före döljning ordagrant för en kategori med poster; `Avbryt` skickar inget anrop; `Dölj` i dialogen skickar `PUT` med `{ hidden: true }`; utan poster skickas `PUT` direkt; en egen kategori kan döljas och visas igen | varningen visas inte; `Avbryt` skickar anropet |
 | (KV5) | frågan vid borttagning utan poster och tak, och med poster och tak i tre månader, där reserven har tak i en av dem och den andra kategorin av samma typ i två: texten för det förvalda målet ordagrant, och efter `change` till det andra målet texten för det målet ordagrant (månaderna byter led); målens ordning (reserven först, inte `goals`, inte dolda, inte kategorin själv); `Avbryt` skickar inget; ingen `DELETE` skickas utan `Ta bort` i dialogen, och `target` i anropet är målet som var valt | `goals` erbjuds; reserven står inte först; texten skrivs inte om vid `change` |
-| (KV6) | efter en borttagning där målet hade tak står texten ur `budgetNotice` ordagrant i `#category-settings-status`; där målet saknade tak syns taket på målkategorin efter omhämtningen av månaden | texten skrivs inte |
+| (KV6) | efter en borttagning där målet hade tak står texten ur `budgetNotice` ordagrant i `#category-settings-status`; där målet saknade tak syns taket på målkategorin efter omhämtningen av månaden, som sker vid `Tillbaka till månaden` (preciserat 2026-11-29) | texten skrivs inte |
 | (KV7) | `404` på `DELETE` hämtar om listan och visar texten | omhämtningen tas bort |
 | (KV8) | formuläret: skapa med förifylld ikon och `nextFreeColor`; ändra namn, ikon och färg; fältfel i rätt felrad; ikonernas och färgernas etiketter ordagrant | förvalet tas ur första färgen i stället för `nextFreeColor` |
-| (KV9) | visningsnamn, ikon och färg ur inställningarna syns på varje plats i (KG6) efter en ändring | — |
+| (KV9) | visningsnamn, ikon och färg ur inställningarna syns på varje plats i (KG6) efter en ändring och `Tillbaka till månaden` (preciserat 2026-11-29) | — |
 | (KV10) | vyn renderas två gånger med olika listor, och den andra renderingen har inga rader kvar från den första | `replaceChildren` borttaget |
 | (KV11) | `tests/category.test.js`: `removalConfirmationText` med exemplet ovan ordagrant; varje led för sig (bara poster, `1 post` och `2 poster`; bara `movedMonths`; bara `removedMonths`); månadslistor med en, två och tre månader (`a`, `a och b`, `a, b och c`); spärrarna T1–T6 var för sig med hela meddelandet | `1 post` blir `1 poster`; ` och ` mellan alla månader; T5 borttagen; T6 borttagen |
 | (KV12) | `tests/category.test.js`: nycklarna i `CATEGORY_ICON_LABELS` sorterade är `CATEGORY_ICONS` sorterade och nycklarna i `CATEGORY_COLOR_LABELS` sorterade är `CATEGORY_COLORS` sorterade; varje etikett ordagrant enligt tabellerna i "Texter mot användaren"; båda tabellerna är frusna | en etikett borttagen; en etikett ändrad |
+
+**Punkterna för användarens beslut 45 och 46** (se "Unika kategorinamn och
+Sparmål som inte kan döljas (paket 8)"). Varje rad före en pil i
+mutationskolumnen nedan som inte fanns i koden 2026-11-29 skrivs ordagrant så som
+den står där, så att varje mutation har exakt ett ankare efter bygget; byggaren
+redovisar `grep -c -F "<raden>" <filen>` med `1` för var och en.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KV13) | `tests/category.test.js`, beslut 46 i kärnan: `validateCategoryChange({ hidden: true }, sparmål)` ger `{ ok: false, errors: [{ field: 'hidden', message: 'Den här kategorin visar dina sparmål och insättningar och kan inte döljas.' }] }`; `{ hidden: false }` ger `{ ok: true, value: { hidden: false } }`; `{ name: 'Mål', hidden: true }` ger bara felet för `hidden`; samma anrop med en vanlig standardkategori (`groceries`) och en egen kategori ger `ok: true` (regeln gäller bara `goals`); `resolveCategories([{ key: 'goals', hidden: true, name: 'Mål', icon: null, color: null }], [])` ger Sparmål med `hidden: false` och `name: 'Mål'`, och samma inställning för `groceries` ger `hidden: true`; `findCategory([{ ...sparmål, hidden: true }], 'goals')` kastar `findCategory kräver att post 0 är en kategori.` | i `src/core/category.js` `} else if (draft.hidden === true && category.key === GOALS_CATEGORY_KEY) {` → `} else if (false) {`; `hidden: setting && row.key !== GOALS_CATEGORY_KEY ? setting.hidden : false` → `hidden: setting ? setting.hidden : false`; `if (value.key === GOALS_CATEGORY_KEY && value.hidden) {` → `if (false) {`; `} else if (draft.hidden === true && category.key === GOALS_CATEGORY_KEY) {` → `} else if (draft.hidden === true && category.standard === true) {` (fälls av `groceries`) |
+| (KV14) | `tests/category-api.test.js`, beslut 46 genom API:t: `PUT /api/kategorier/goals` med `{ hidden: true }` ger `400 { error: <texten>, fieldErrors: [{ field: 'hidden', message: <texten> }] }` och rör ingen rad (`allaRader` lika före och efter); `{ hidden: false }` ger `200`; ett konto där testet med SQL har skrivit `category_settings` med `category_key = 'goals'` och `hidden = 1` får Sparmål med `hidden: false` i `GET /api/kategorier`, och `GET /api/manad/<månad>` ger `200` | de två första mutationerna i (KV13), var för sig, mot hela sviten (rad 7 fälls av `PUT`, raden i `resolveCategories` av kontot med `hidden = 1`); mutationen av `isCategory` når inte API:t, eftersom `resolveCategories` aldrig ger ett dolt Sparmål, och fälls bara i (KV13) |
+| (KV15) | `tests/names.test.js` (ny fil): `normalizeName` med varje par i testfallen för `sameBillName` under "Räkningsflytten" som lika (`true`-paren) respektive olika (`false`-paren) normaliserade namn, med varje osynligt och kombinerande tecken skrivet som escape; `normalizeName('  Mat   Ute ')` ger `'mat ute'`; spärren med `undefined`, `null`, `42`, `1n` och `Symbol('x')` och hela meddelandet | `trim()` borttaget; `replace(/\s+/g, ' ')` borttaget; `/\s+/g` → `/ +/g` (fälls av tabbtecknet och U+00A0); ersättningen `' '` → `''`; `toLowerCase()` borttaget; `.normalize('NFC')` borttaget; spärren borttagen (fälls av `1n`, som då ger `TypeError`) |
+| (KV16) | `tests/category.test.js`, `checkCategoryNameFree` med standardlistan och två egna kategorier, `Gym` (synlig) och `Bastu` (dold): `'el'`, `'EL'` och `'El'` ger `Det finns redan en kategori som heter El.`; `'bastu'` ger texten med `Bastu` (dold räknas); `'övrigt sparande'` ger texten med `Övrigt sparande` (en reservkategori räknas); `'sparmål'` ger texten med `Sparmål`; `'Gymmet'` ger `{ value: 'Gymmet' }`; NFC: med en egen kategori `Ålder` (U+00C5) ger `'A'` + U+030A + `'lder'` texten med `Ålder`; ett omdöpt `El` (inställningens namn `Ström`) gör `'El'` ledigt och `'ström'` upptaget; `ownKey` `'egen-gym'` med `'GYM'` och med `'Gym'` ger `{ value }`; en lista med två egna kategorier som båda heter `Gym` ger `{ value: 'Gym' }` för den ena som `ownKey` och texten för `ownKey` `null`; spärrarna C1–C2 (med `new Array(1)`), F1 (med `' Gym'`, `''`, `undefined` och 41 tecken) och F2 (med `'finns-inte'` och `42`), med hela meddelandet. **Slingans gränser (tillagt 2026-11-30, lärdomen 2026-11-30 om steg 2):** testet kräver först att listans första element har nyckeln `salary` och det sista nyckeln `other_savings` (`lista[0].key` och `lista.at(-1).key`), och därefter att `'lön'` med `ownKey` `null` ger `{ message: 'Det finns redan en kategori som heter Lön.' }` (träffen är det första elementet) och att `'övrigt sparande'` ger texten med `Övrigt sparande` (träffen är det sista elementet) | `normalizeName` byts mot en identitet (fälls av `'el'`); steg 1 borttaget (fälls av `'GYM'` med `ownKey`); steg 1 jämför utan `normalizeName` (fälls av `'GYM'`); steg 2 hoppar över dolda kategorier (fälls av `'bastu'`); steg 2 hoppar över standardkategorier (fälls av `'el'`); steg 2 läser standardnamnet ur `STANDARD_CATEGORIES` i stället för `name` i listan (fälls av `'ström'`); steg 2 hoppar över reservkategorierna (fälls av `'övrigt sparande'`); F1 borttagen; F2 borttagen; i `src/core/category.js` `  for (let i = 0; i < categories.length; i += 1) { // steg 2 i checkCategoryNameFree` → `  for (let i = 1; i < categories.length; i += 1) { // steg 2 i checkCategoryNameFree` (ska fällas av `'lön'`); samma rad → `  for (let i = 0; i < categories.length - 1; i += 1) { // steg 2 i checkCategoryNameFree` (ska fällas av `'övrigt sparande'`). Byggaren redovisar för båda kryssraden och raden efter den |
+| (KV17) | `tests/category-api.test.js`, beslut 45 vid `POST /api/kategorier`: `{ name: ' el ', type: 'fixed', … }` ger `400 { error: 'Det finns redan en kategori som heter El.', fieldErrors: [{ field: 'name', message: <samma> }] }` och ingen ny rad i `categories`; `{ name: 'övrigt', type: 'income', … }` ger texten med `Övrigt`; en dold egen kategori räknas; konto B:s `Gym` hindrar inte konto A:s `Gym` (`201`); `{ name: 'el', type: 'x', … }` ger bara typens fel (dubblettkontrollen kommer efter `validateNewCategory`); 20 omgångar av två samtidiga `POST` med `Dubblett <omgång>` och ` dubblett <omgång> `: exakt ett svar är `201` och det andra `400` med texten, och antalet rader i `categories` växer med ett per omgång | `checkCategoryNameFree` anropas inte i `addCategory`; listan filtreras på `value.type` före anropet (fälls av `övrigt`); grenen för `invalid` i `handleCreateCategory` borttagen (svaret blir då inte `400`); i `src/server/categories.js` `const SQL_LOCK_USER = 'SELECT id FROM users WHERE id = ? FOR UPDATE';` → `const SQL_LOCK_USER = 'SELECT id FROM users WHERE id = ?';` (prövas mot PGlite och kan överleva; se nedan); dubblettkontrollen görs med en läsning före transaktionen (utfallet redovisas, som för låset) |
+| (KV18) | `tests/category-api.test.js`, beslut 45 vid `PUT /api/kategorier/<nyckel>`: med den egna kategorin `Gym` ger `PUT /api/kategorier/mobile` med `{ name: 'gym' }` och `{ name: 'internet' }` var sin text (med `Gym` respektive `Internet`) och rör ingen rad; `PUT` på `Gym` med `{ name: 'GYM' }` ger `200` och namnet `GYM`; `{ name: 'Gym', icon: 'car', color: 'blue' }` på `Gym` ger `200`; två egna kategorier som testet med SQL har gett namnet `Gym` får var sin `PUT` med `{ name: 'Gym', icon: 'car', color: 'blue' }` och `{ hidden: true }`, båda `200`; `{ name: 'el', color: 'rosa' }` på `mobile` ger bara färgens fel; konto B:s nyckel ger `404` före dubblettkontrollen; 20 omgångar av två samtidiga `PUT` som döper om två egna kategorier till `Namn <omgång>` och `namn <omgång>`: exakt ett `200` och ett `400` med texten | `checkCategoryNameFree` anropas inte i `changeCategory`; den anropas också när värdet saknar `name` (fälls av `{ hidden: true }`, som då ger `500` med F1:s text); `ownKey` skickas som `null` (fälls av `'GYM'`); kontrollen görs före `validateCategoryChange` med `change.name` (fälls av `{ name: 'el', color: 'rosa' }`); `SQL_LOCK_USER` anropas inte i `changeCategory` (utfallet redovisas, se nedan) |
+| (KV19) | `tests/app.test.js`, gränssnittet: raden för Sparmål har varken `Dölj` eller `Visa` (ingen `.category-toggle`), också när attrappens Sparmål har ett eget namn; en vanlig standardkategori har `Dölj`; ett `400` med `fieldErrors: [{ field: 'name', … }]` på `Spara` i formuläret skriver texten i `p.field-error[data-field="name"]`, lämnar formuläret öppet med namnet kvar i fältet och gör ingen ny `GET /api/kategorier`; ett `400` med `fieldErrors: [{ field: 'hidden', … }]` på `PUT` från `Dölj` skriver texten i `#category-settings-error` | `.category-toggle` visas för `goals`; texten om ett upptaget namn skrivs i `#category-settings-error`; listan hämtas om efter `400`; `400` från `Dölj` skrivs ingenstans |
+| (KV20) | `tests/app.test.js`, svaren i vyn (avgjort 2026-11-29): ett testfall per rad i tabellen under "Svaren", med attrappens anropslista räknad enligt "Hämtningar som testerna räknar"; `POST` med `201` stänger formuläret och hämtar om; `404` följt av en lyckad omhämtning visar `Kategorin finns inte.`, och `404` följt av en omhämtning som ger `500` visar omhämtningens text; `DELETE` med `200` följt av en omhämtning som ger `500` visar både statusens text och omhämtningens fel; `DELETE` med `400` för `target` lämnar dialogen synlig med texten i `#error-target`; `DELETE` med `500` döljer dialogen; formuläret för `Ändra` är det enda barnet i sin `<li class="category-row">`, och att öppna ett andra formulär lämnar exakt ett `form.category-form` i vyn | grenen för `201` behandlar svaret som ett fel (fälls av `POST`); omhämtningen före `404`-texten flyttas efter texten (fälls av den lyckade omhämtningen, som då tömmer texten); statusens text skrivs före omhämtningen och omhämtningen tömmer den (det får den inte): i `refreshSettings` i `src/web/app.js` läggs raden `SETTINGS_STATUS.textContent = '';` in direkt efter ankaret `SETTINGS_ERROR.textContent = generalText(result.body);`, alltså i grenen för status ≠ `200` efter svaret (fälls av `DELETE` med `200` följt av en omhämtning som ger `500`); dialogen döljs vid `400` för `target`; formuläret läggs efter raden i stället för i den |
+| (KV21) | `tests/app.test.js`, att öppna och lämna vyn: `#show-settings` tömmer `#month-error` (som har en text före klicket) och ger exakt ett `GET /api/kategorier`; vid `200` har den globala listan ändrats, vilket syns i att `#budget-category` efter `Tillbaka till månaden` har ett nytt namn; `Tillbaka till månaden` ger exakt ett `GET /api/manad/<månad>` och ett `GET /api/rapport/<månad>/<antal>` och inget `GET /api/kategorier`; `401` på hämtningen i vyn visar inloggningsvyn; efter varje `show…View` och `showLoginView` är `#settings-view` dold utom i `showSettingsView` | `#month-error` töms inte; `fillBudgetCategories()` borttaget ur `Tillbaka till månaden`; `loadMonthAndReport()` borttaget ur `Tillbaka till månaden`; `sessionExpired` anropas inte i `refreshSettings`; `showMonthView` döljer inte `#settings-view` |
+
+**Punkterna efter granskningen av paket 8 (2026-11-30).** Raderna före en pil
+som inte fanns i koden 2026-11-30 står ordagrant i avsnitten de hänvisar till;
+byggaren redovisar `grep -c -F "<raden>" <filen>` med `1` för var och en efter
+bygget, och för varje mutation kryssraden och raden efter den.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KV22) | `tests/app.test.js`, målfältet i dialogen (se "Målfältet och dess `change`"). Attrappens lista har den egna kategorin Gym (3 poster, tak i `2026-10`), en egen kategori Tom utan poster och tak, och `mobile` med 2 poster. **Fall 1:** `Ta bort` på Gym ger `#category-dialog-target-field` med `hidden` falskt; `Avbryt`; `Dölj` på Mobil ger dialogen synlig, `#category-dialog-confirm` med texten `Dölj`, `#category-dialog-target-field` med `hidden` sant och varningen för Mobil ordagrant i `#category-dialog-text`; därefter sätts `#category-dialog-target` till `groceries` och `change` utlöses, och varningen står kvar ordagrant; `Dölj` i dialogen ger exakt ett anrop, `PUT /api/kategorier/mobile` med `{ hidden: true }`, och inget `DELETE`. **Fall 2:** `Ta bort` på Gym, `Avbryt`, `Ta bort` på Tom ger `hidden` sant på fältet och texten för en borttagning utan poster och tak. **Fall 3:** `Ta bort` på Gym, `Ta bort` i dialogen, svaret `200 { budgetNotice: null }` och en omhämtning med `200` utan Gym; därefter `Dölj` på Mobil ger `hidden` sant på fältet | i `src/web/app.js`: `  CATEGORY_DIALOG_TARGET_FIELD.hidden = targetCategory === null;` borttagen (ska fällas av fall 1); `  if (removalCategory === null) {` → `  if (false) {` (ska fällas av fall 1: `change` kastar då `TypeError` ur `removalText`); `    showCategoryDialog(hideWarningText(category.name), HIDE_LABEL, (confirm) => sendHidden(category, true, confirm), null);` → samma rad med `category` i stället för `null` (ska fällas av fall 1 och fall 3: fältet syns); `  showCategoryDialog(unusedRemovalText(category.name), REMOVE_LABEL, (confirm) => sendRemoval(category, {}, confirm), null);` → samma rad med `category` i stället för `null` (ska fällas av fall 2); `    ), category);` → `    ), null);` (ska fällas av fall 1: fältet är dolt vid borttagningen av Gym); `  removalCategory = targetCategory;` borttagen (ska fällas av (KV5): texten skrivs inte om vid `change`) |
+| (KV23) | **`src/core/names.js` importerar ingenting** (lärdomen 2026-11-30 om `names.js`). En ny testfil `tests/names-imports.test.js`, byggd som `tests/category-imports.test.js` och utan statisk import ur `src/`: (a) en `resolve`-krok med `registerHooks`, därefter `await import('../src/core/names.js')`, och kravet att mängden upplösta adresser, sorterad, är exakt `[new URL('../src/core/names.js', import.meta.url).href]`; testnamnet `(KV23) names.js laddar ingen annan modul`; (b) den råa källtexten i `names.js`, utan borttagningssteg, ger noll träffar på `/\bimport\b/g` och matchar ingen av `/\brequire\b/`, `/\bprocess\b/`, `/getBuiltinModule/` och `/node:/`; testnamnet `(KV23) names.js har inte ordet import, och inte require, process, getBuiltinModule eller node:`. **Dessutom (KM19):s textkontroll över hela katalogen:** testet `(KM19) ordet import står bara i statiska importrader, och require, process och node: står ingenstans` i `tests/category-imports.test.js` läser i stället varje fil i `src/core/` vars namn slutar på `.js`, vald med `readdirSync(new URL('../src/core/', import.meta.url))`, prövar varje fil med samma två krav (a) och (b) som i (KM19) och samma mönster, med filnamnet i varje meddelande, och kräver att de lästa filnamnen innehåller `category.js` och `names.js`; testet får namnet `(KM19) i varje fil i src/core/ står ordet import bara i statiska importrader, och require, process, getBuiltinModule och node: står ingenstans`. Underlag: en sökning 2026-11-30 med Grep efter `\bimport\b\|\brequire\b\|\bprocess\b\|getBuiltinModule\|node:` i `src/core/` gav bara statiska importrader på formen i (KM19), varje träff läst, så kravet håller för filerna som de var då | (N1) raden `import { monthName } from './dates.js';` först i `src/core/names.js` (ska fällas av båda testen i (KV23)); (N2) raden `export async function zz() { return import('node:fs'); }` sist i `src/core/names.js` (ska fällas av (KV23)(b) och av den utvidgade (KM19)); (N3) raden `export { monthName } from './dates.js';` sist i `src/core/names.js` (ska fällas av (KV23)(a)); (N4) raden `export async function zz() { return import('node:fs'); }` sist i `src/core/money.js` (ska fällas av den utvidgade (KM19), som före utvidgningen bara läste `category.js`) |
+| (KV24) | **Borttagning av en kategori som inte kan döljas** (lärdomen 2026-11-30 om texten "bara döljas"), `tests/category-api.test.js`: `DELETE /api/kategorier/<nyckel>` med `{}` och med `{ target: 'other_fixed' }` för var och en av `other_income`, `other_fixed`, `other_variable`, `other_savings` och `goals` ger `400 { error: 'Den här kategorin kan varken tas bort eller döljas.' }`, och för `electricity` och `groceries` `400 { error: 'Standardkategorier kan inte tas bort, bara döljas.' }`; inget av anropen rör någon rad (`allaRader` lika före och efter) | i `src/server/categories.js` `    if (category.reserve \|\| category.key === GOALS_CATEGORY_KEY) {` → `    if (false) {` (ska fällas av reservkategorierna och `goals`, som då får standardtexten); samma rad → `    if (category.reserve) {` (ska fällas av `goals`); samma rad → `    if (category.key === GOALS_CATEGORY_KEY) {` (ska fällas av reservkategorierna); i `src/server/api.js` `  if (result.status === 'permanent') {` → `  if (false) {` (ska fällas av samma fall); texten i `permanentCategoryRemoval` ändrad (ska fällas av samma fall) |
+
+Det testerna inte kan pröva [paket 8], nollställningen av `categoryUsage`
+(avgjort 2026-11-30, lärdomen 2026-11-30 om `loadCategories`): raderna
+`    categoryUsage = {};` i `catch`-grenen och i grenen för status ≠ `200` i
+`loadCategories` står kvar, utan mutation. Skäl: i samma gren sätts
+`categories` till `[]`, och `categoryUsage` läses bara av `toggleCategory`,
+`removalText` och `openRemoval`, alltså för en rad som har ritats ur
+`categories`. Ingen indata kan därför visa om raden saknas. Raderna tas inte bort,
+fast lärdomen 2026-09-04 säger att en gren som ingen indata når ska bort: båda
+grenarna nås och prövas (catch-grenen och status ≠ `200` i (KV2)), det är bara
+radens verkan som inte syns, och regeln i lärdomen 2026-11-25 kräver att
+tillstånd som hör till ett konto lämnas i läget specen anger när en hämtning
+misslyckas, så att ett tidigare kontos användning inte står kvar i minnet.
+
+Det testerna inte kan pröva, beslut 45: att `SQL_LOCK_USER` med `FOR UPDATE`
+hindrar två samtidiga anrop mot PostgreSQL från att skapa samma namn. PGlite har
+en anslutning, så mutationerna av låset i (KV17) och (KV18) kan överleva; de står
+i redovisningen med sitt utfall, som `FOR UPDATE` i (KI9).
 
 Ingen agent kan öppna en webbläsare. Paketet är färdigt när användaren har sett
 vyn, eller när redovisningen uttryckligen säger att ingen har gjort det (Klar när
@@ -25794,6 +26253,35 @@ och punkten om `fillOptions` under "Gränssnittet, paket 5". Ankaret för stapel
 inte längre efter omskrivningen till dåtid och skrevs om till "Varje stapel
 hade". Ingen träff saknade hänvisning.
 
+**Kontrollerat 2026-11-29, första steget i paket 8** (lärdomen 2026-11-26 om
+meningarna som gäller till och med paket 5, för raderna till och med paket 7).
+- **Gjorde paket 7 en mening i en tidigare del osann?** Nej. Paket 7 lade till
+  vägarna för att ändra och ta bort en kategori och fältet `usage`. Grep-verktyget
+  kördes mot `ARKITEKTUR.md` med mönstren
+  `(kategori|Kategori|CATEGOR)[^\n]{0,80}(frusen|fast lista|kan inte ändras|går inte att ändra|aldrig ändras|ingen väg|egna kategorier)`,
+  `(category|kategori)[^\n]{0,100}(ändras bara|ändras aldrig|skrivs bara|bara av)`
+  (skiftlägesokänsligt) och
+  `(enda (sättet|vägen|stället)|bara (genom|via|med)) [^\n]{0,60}(budget|tak|kategori|month_items|templates)`.
+  Varje träff låg i del 13 och beskriver del 13 (grundspecens underlag, läst
+  2026-11-22, begreppsmodellen, beslut 3 och 19 och spec delsteg 1), och ingen
+  stod i en tidigare del. Tabellen nedan får därför ingen rad för paket 7.
+- **Grep-kontrollen för raderna till och med paket 7,** ett mönster per ankare i
+  tabellen: `Ingen svensk etikett får skrivas hårdkodad`,
+  `` `category` har inget `CHECK` ``, `Varje stapel ha`,
+  `i kärnan, inte i schemat`, `` `budgets`-listans ordning ``,
+  `en nyckel ur CATEGORIES`, `CATEGORY_LABELS\[category\]`, `ITEM_KIND_LABELS`,
+  `(RA28)`, `` `report-category` | ``, `subscription: 'Prenumeration'` och
+  `fillOptions\('#item-category', CATEGORY_LABELS\)`. Varje träff utanför tabellen
+  och utanför spec delsteg 1 har orden `del 13` och en hänvisning hit på samma
+  rad, med ett undantag som rättades i den här ändringen: under
+  "Ingångsspärrar i `src/core/report-csv.js`" stod meningen
+  "`reportRows` bygger varje rad ur `ITEM_KINDS` och `CATEGORIES`" i presens, på
+  raden efter den rad som bar hänvisningen. Den är nu skriven i dåtid med
+  "till och med del 13 paket 5" och en hänvisning hit på samma rad. Övriga träffar
+  på `ITEM_KIND_LABELS` utanför tabellen gäller slagens etiketter, som delsteg 1
+  inte ändrar. Radnummer anges inte, eftersom ändringarna för beslut 45 och 46
+  samma dag flyttade raderna; ankarna ovan går att söka på.
+
 | Ankare i `ARKITEKTUR.md` | Gäller till och med | Åtgärd |
 |--------------------------|---------------------|--------|
 | Del 1, "Etiketter mot användaren": meningen som slutar med "Ingen svensk etikett får skrivas hårdkodad i `app.js`." | paket 5 | Etiketterna för kategorier kommer ur `resolveCategories`. |
@@ -25810,7 +26298,12 @@ hade". Ingen träff saknade hänvisning.
 
 Inga. Det svaren inte avgjorde är tekniska val eller utseende som användaren kan
 ändra per konto (ikoner och färger), och de står i beslutsloggen nedan. Var vyn
-Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
+Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8". De två
+frågorna inför paket 8, om dubbletter av kategorinamn och om Sparmål kan döljas,
+besvarades 2026-11-29 (beslut 45 och 46). Det svaren inte avgjorde, vilka
+kategorier namnet jämförs mot och hur en kategoris eget namn behandlas, är
+avgjort med skäl under "Unika kategorinamn och Sparmål som inte kan döljas
+(paket 8)".
 
 #### Beslutslogg [spec delsteg 1]
 
@@ -26201,6 +26694,154 @@ Inställningar, Kategorier ligger är avgjort under "Gränssnittet, paket 8".
   (ja, 2026-10-11 okörda ordrar som redan är utförda, 2026-11-17 ett led per
   mutation, 2026-10-13 exakt en träff per ankare, 2026-11-24 och 2026-11-25
   kontovillkor som överlever mutation)
+- **Avgjort 2026-11-29 före paket 8: användarens beslut 45 och 46.** Svaren står
+  under "Användarens beslut 2026-11-29, sjunde omgången", reglerna under "Unika
+  kategorinamn och Sparmål som inte kan döljas (paket 8)" och punkterna
+  (KV13)–(KV19) i kravlistan. Det arkitekten avgjorde inom svaren, med skäl i
+  avsnittet:
+  (1) Namnet jämförs mot alla kategorier på kontot, alla typer, synliga och
+  dolda, med visningsnamnet som det är nu. (2) Kategorins eget namn räknas inte
+  som en dubblett, också med andra versaler eller blanksteg, och befintliga
+  dubbletter står kvar. Det ställdes inte som en fråga: en dubblett är två
+  kategorier med samma namn, och ett namnbyte på en kategori till dess eget namn
+  ger fortfarande en; att avvisa det skulle dessutom hindra `Ändra` från att byta
+  bara ikonen. (3) Texten `Det finns redan en kategori som heter <namn>.` med den
+  befintliga kategorins visningsnamn, status `400` med fältet `name`, efter
+  fältens egna fel i spärrordningen. (4) Uttrycket för namnjämförelsen får sin
+  ägare i `normalizeName` i den nya modulen `src/core/names.js` redan nu, så att
+  `normalizeBillName` i paket 10 anropar den i stället för att bli en andra kopia.
+  (5) `addCategory` och `changeCategory` låser kontots rad i `users`, eftersom en
+  ny kategori inte har någon rad att låsa. (6) Ett redan sparat `hidden = 1` för
+  Sparmål avvisas inte och skrivs inte om; `resolveCategories` läser det som
+  synligt. (7) Mutationen "rad 5 och 6 i omvänd ordning" i (KI12) stryks, eftersom
+  den inte längre kan fällas.
+  Kontroll av ankarna i det som skrevs, räknat 2026-11-29 med projektets
+  sökverktyg (ripgrep, `count`, motsvarar `grep -c -F`) i trädet efter
+  `176d466`: `hidden: setting ? setting.hidden : false`,
+  `} else if (draft.hidden === true && category.reserve === true) {` och
+  `if (value.reserve && value.hidden) {` i `src/core/category.js` gav `1` var
+  (räknade i ett anrop med tre alternativ, som gav `3`, och var och en lästes på
+  sin rad); `export async function addCategory(`,
+  `const result = validateCategoryChange(change, category);` och
+  `const SQL_INSERT_CATEGORY = ` i `src/server/categories.js` gav `1` var. De
+  rader i mutationskolumnen för (KV13), (KV14) och (KV17) som inte fanns i koden
+  2026-11-29 skrivs ordagrant av byggaren, och byggaren redovisar `1` för var och en efter
+  bygget. Sökningen efter dubbla namn i befintliga tester (Grep efter `name: '` i
+  `tests/category-api.test.js`, varje träff läst) gav ett fall, (KI14), som står
+  under "Befintliga tester som ändras i paket 8".
+  (ja, 2026-09-02 en andra kopia av samma begrepp, 2026-09-07 läs-ändra-skriv i
+  ett steg, 2026-10-13 exakt en träff per ankare, 2026-11-23 en tolkning av ett
+  användarsvar ska ställas som fråga när den vidgar ett villkor)
+- **Avgjort 2026-11-29 efter byggarens återlämning av paket 8** (kärnan och
+  servern byggda, gränssnittet inte påbörjat). Koden lästes före beslutet:
+  `export async function addCategory(` och `let created;` i `src/server/`, och
+  `async function loadCategories()`, `SHOW_ACCOUNT.addEventListener('click', () => {`
+  och `async function loadReport(` i `src/web/app.js`.
+  (A) Testet `POST /api/kategorier ger 500 med lagringens text när skrivningen
+  misslyckas` får `INSERT` att misslyckas med en `CHECK`-spärr i stället för
+  `DROP TABLE categories`, som nu fäller läsningen, och får ett andra fall för
+  läsningen; catch-grenens mutation står vid testet under "Befintliga tester som
+  ändras i paket 8". Skäl: catch-grenen runt `addCategory` ska ha ett fall där
+  just skrivningen fälls (lärdomen 2026-11-25), och `readFailed` i stället för
+  `writeFailed` hade gjort testnamnet osant.
+  (B) Vyn hämtar sin lista genom `loadCategories`, som också skriver
+  `categoryUsage` och returnerar svaret, så att listan har en ägare; månaden,
+  budgetlistan och rapporten ritas om vid `Tillbaka till månaden`, alltid; "Svaren"
+  är en tabell per anrop och svar, med `201` för `POST`, omhämtningen före texten
+  om `404` och före statusens text efter `DELETE`; formuläret står i raden;
+  formulärets anrop kan inte ge ett fältfel utan felrad, så ingen sådan gren
+  byggs; dialogen står kvar bara vid `400` för `target`; `#show-settings` tömmer
+  `#month-error`. Nya punkter (KV20) och (KV21).
+  (C) Testnamnet i (KM19) får `names.js`.
+  Inget av det kräver användaren: det är tekniska val inom beslut 19, 25, 26, 45
+  och 46. Ankarna `let created;` och
+  `created = await addCategory(userId, result.value, { now });` i
+  `src/server/api.js` gav `1` var; de fem ankarna i `src/web/app.js` ovan
+  (`loadCategories`, `SHOW_ACCOUNT`, `showMonthView`, `showOverviewView`,
+  `showAccountView`) gav tillsammans `5` och lästes var för sig på sin rad.
+  (ja, 2026-11-25 en catch-gren per skrivning, 2026-09-22 omhämtning vid `404`,
+  2026-09-07 en gren som inget svar når, 2026-11-23 befintliga tester som
+  ändras räknas upp)
+- **Rättat 2026-11-30 efter byggarens återlämning av (KV20) i paket 8.**
+  Mutationen "`refreshSettings` sätter status till `''`" hade inget ankare.
+  Byggarens körning i en kopia visade att den överlevde (`EXIT=0`, `fail 0`) när
+  raden lades först i `refreshSettings`, eftersom statusen redan var `''` där
+  (`openSettings` och `clearSettingsMessages` tömde den före anropet). När raden
+  stod efter svaret fälldes den: i grenen för `200` föll `✖ (KV2) (KV20) 200 …`
+  och `✖ (KV20) 200`, och i grenen för status ≠ `200` föll `✖ (KV20) 500`.
+  Mutationen skrevs om till att lägga in `SETTINGS_STATUS.textContent = '';`
+  direkt efter `SETTINGS_ERROR.textContent = generalText(result.body);`, den
+  gren som `DELETE` med `200` följt av en omhämtning som ger `500` går igenom.
+  Ankaret gav `1` träff i `src/web/app.js` (Grep i räkneläge, motsvarande
+  `grep -c -F`). Koden och testerna ändrades inte.
+  (ja, 2026-10-13 exakt en träff per ankare, 2026-11-29 ankare med fler än en
+  träff)
+- **Avgjort 2026-11-30 efter granskningen av paket 8.** Granskaren skickade
+  tillbaka paketet med fem fynd (posterna i `LARDOMAR.md` vars rubriker börjar
+  `2026-11-30 — gränssnitt: Dölj-dialogen visar målfältet`,
+  `2026-11-30 — test: steg 2 i checkCategoryNameFree`,
+  `2026-11-30 — test: att src/core/names.js inte importerar något`,
+  `2026-11-30 — gränssnitt: att loadCategories nollställer categoryUsage` och
+  `2026-11-30 — dokumentation: texten för DELETE på en standardkategori`).
+  Koden lästes före beslutet: `function showCategoryDialog(`,
+  `function toggleCategory(`, `function openRemoval(`, `async function loadCategories()`
+  och lyssnaren på `change` i `src/web/app.js`; `export function checkCategoryNameFree(`
+  och `export function checkCategoryList(` i `src/core/category.js`;
+  `src/core/names.js` i sin helhet; `export async function removeCategory(` i
+  `src/server/categories.js` och `if (result.status === 'standard') {` i
+  `src/server/api.js`.
+  (1) Målfältet fick en kolumn i vyns tillståndstabell, och `change` en egen
+  kolumn. `showCategoryDialog` fick ett fjärde argument och blev ensam ägare av
+  fältets `hidden` och av `removalCategory`; varje anrop anger argumentet, och
+  lyssnaren på `change` gör ingenting när `removalCategory` är `null`. Ny punkt
+  (KV22). Alternativet att sätta fältet i `hideCategoryDialog` valdes bort: `Dölj`
+  kan tryckas medan en borttagningsdialog står öppen, utan `Avbryt` emellan, och
+  då passerar ingen väg `hideCategoryDialog`.
+  (2) Meningen i (KV16) om att ingen mutation av slingans form kunde fällas
+  ströks. Granskarens körning hade visat att `i = 1` överlevde. (KV16) fick fallen
+  `'lön'` (första elementet) och `'övrigt sparande'` (sista), med krav på listans
+  första och sista nyckel, och mutationerna `i = 0` → `i = 1` och
+  `i < categories.length` → `i < categories.length - 1`. Slinghuvudet står också i
+  `checkCategoryList`, så raden i `checkCategoryNameFree` fick kommentaren
+  `// steg 2 i checkCategoryNameFree` som ankare.
+  (3) Ny punkt (KV23): en egen testfil för `names.js` med krok och textkontroll,
+  och (KM19):s textkontroll utvidgad till varje fil i `src/core/` (regeln i
+  lärdomen 2026-11-30 om katalogläsning). Mutationerna N1 och N2 från
+  granskningen och N3 (`export … from`) och N4 (en annan fil i katalogen) fördes in.
+  (4) Raderna `categoryUsage = {};` står kvar utan mutation och står under "Det
+  testerna inte kan pröva [paket 8], nollställningen av `categoryUsage`". Skälet
+  att de inte stryks: grenarna nås och prövas, bara radens verkan syns inte, och
+  regeln i lärdomen 2026-11-25 kräver att ett kontos tillstånd lämnas i det läge
+  specen anger när en hämtning misslyckas. Lärdomen 2026-09-04 gäller en gren som
+  ingen indata når, och det är inte fallet här.
+  (5) `removeCategory` fick statusen `permanent` för reservkategorierna och
+  Sparmål, och `MESSAGES` texten
+  `Den här kategorin kan varken tas bort eller döljas.`. Standardtexten står kvar
+  för de standardkategorier som kan döljas. API-tabellen, texttabellen och
+  (KI4) under "Befintliga tester som ändras i paket 8" ändrades, och (KV24) är ny.
+  Alternativet att skriva om standardtexten till `Standardkategorier kan inte tas
+  bort.` för alla valdes bort, eftersom den då slutar berätta för de övriga
+  standardkategorierna att de kan döljas.
+  Ankarna räknades 2026-11-30 med projektets sökverktyg (ripgrep i
+  innehållsläge, varje träff läst på sin rad; verktyget saknar `-F`, så tecken som
+  `(`, `)`, `{`, `|` och `.` escapades). I trädet då, före bygget:
+  `showCategoryDialog(hideWarningText(category.name), HIDE_LABEL, (confirm) => sendHidden(category, true, confirm));`,
+  `showCategoryDialog(unusedRemovalText(category.name), REMOVE_LABEL, (confirm) => sendRemoval(category, {}, confirm));`
+  och `CATEGORY_DIALOG_TEXT.textContent = removalText(removalCategory, CATEGORY_DIALOG_TARGET.value);`
+  i `src/web/app.js` gav `1` var; `CATEGORY_DIALOG_TARGET_FIELD.hidden` gav `2`
+  (rad 1514 och 1521, som båda försvinner i bygget);
+  `for (let i = 0; i < categories.length; i += 1) {` i `src/core/category.js` gav
+  `2` (rad 189 i `checkCategoryList` och rad 680 i `checkCategoryNameFree`), därav
+  kommentaren som ankare; `steg 2` i `src/core/category.js` gav `0`;
+  `if (result.status === 'standard') {` i `src/server/api.js` gav `1`. De nya
+  raderna, `targetCategory === null`, `removalCategory === null`, `), category);`,
+  `), null);`, `permanent` och `varken tas bort` gav `0` i `src/web/app.js`
+  respektive i `src/` och `tests/`, så varje ny rad som står ordagrant i
+  avsnitten ovan får exakt en träff när den byggs. Koden, testerna och `PLAN.md`
+  ändrades inte i den här ändringen.
+  (ja, 2026-11-30 alla fem, 2026-11-25 konto-tillstånd, 2026-09-04 en gren som
+  ingen indata når, 2026-11-17 en mutation per led, 2026-10-13 exakt en träff per
+  ankare)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

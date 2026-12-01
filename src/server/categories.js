@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 
 import {
+  GOALS_CATEGORY_KEY,
   STANDARD_CATEGORIES,
   budgetRemovedText,
+  checkCategoryNameFree,
   checkMoveTarget,
   findCategory,
   resolveCategories,
@@ -25,6 +27,11 @@ SELECT id, type, name, icon, color, hidden
   FROM categories
  WHERE user_id = ?
  ORDER BY id`;
+
+// Kontots rad i users låses av addCategory och changeCategory, så att två
+// samtidiga anrop som ger samma namn inte båda läser listan före den andras
+// skrivning (beslut 45). En ny kategori har ingen egen rad att låsa.
+const SQL_LOCK_USER = 'SELECT id FROM users WHERE id = ? FOR UPDATE';
 
 const SQL_INSERT_CATEGORY = `
 INSERT INTO categories (id, user_id, type, name, icon, color, hidden, created_at)
@@ -53,10 +60,18 @@ export async function readCategories(userId, { db = getDatabase() } = {}) {
 }
 
 export async function addCategory(userId, value, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
-  const id = makeId();
-  await write(db, SQL_INSERT_CATEGORY, [id, userId, value.type, value.name, value.icon, value.color, now]);
-  const categories = await readCategories(userId, { db });
-  return categories.find((category) => category.key === id);
+  return await transaction(db, async () => {
+    await readRows(db, SQL_LOCK_USER, [userId]);
+    const categories = await readCategories(userId, { db });
+    const free = checkCategoryNameFree(value.name, categories, null);
+    if (free.message !== undefined) {
+      return { status: 'invalid', errors: [{ field: 'name', message: free.message }] };
+    }
+    const id = makeId();
+    await write(db, SQL_INSERT_CATEGORY, [id, userId, value.type, value.name, value.icon, value.color, now]);
+    const category = (await readCategories(userId, { db })).find((candidate) => candidate.key === id);
+    return { status: 'created', category };
+  });
 }
 
 // Användningen per kategori (paket 7): posts är raderna i month_items plus
@@ -127,6 +142,7 @@ function storedValues(value, standardRow) {
 
 export async function changeCategory(userId, key, change, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
   return await transaction(db, async () => {
+    await readRows(db, SQL_LOCK_USER, [userId]);
     const categories = await readCategories(userId, { db });
     const category = findCategory(categories, key);
     if (category === null) {
@@ -135,6 +151,12 @@ export async function changeCategory(userId, key, change, { db = getDatabase(), 
     const result = validateCategoryChange(change, category);
     if (!result.ok) {
       return { status: 'invalid', errors: result.errors };
+    }
+    if (Object.hasOwn(result.value, 'name')) {
+      const free = checkCategoryNameFree(result.value.name, categories, key);
+      if (free.message !== undefined) {
+        return { status: 'invalid', errors: [{ field: 'name', message: free.message }] };
+      }
     }
 
     const standardRow = STANDARD_CATEGORIES.find((row) => row.key === key);
@@ -208,6 +230,9 @@ export async function removeCategory(userId, key, target, today, { db = getDatab
     const category = findCategory(categories, key);
     if (category === null) {
       return { status: 'notFound' };
+    }
+    if (category.reserve || category.key === GOALS_CATEGORY_KEY) {
+      return { status: 'permanent' };
     }
     if (category.standard) {
       return { status: 'standard' };
