@@ -72,7 +72,10 @@ test('V1: ett giltigt utkast ger ok och amountOre i heltal ören', () => {
       amountOre: 95050,
       category: 'other_variable',
       occurredOn: null,
-      note: null
+      note: null,
+      isBill: null,
+      remindDays: null,
+      billReference: null
     }
   });
   assert.equal(Object.hasOwn(resultat.value, 'amountSek'), false);
@@ -153,7 +156,7 @@ function mallUtkast(extra = {}) {
   };
 }
 
-test('validateTemplateDraft ger de sex fälten med beloppet i ören och toMonth null', () => {
+test('validateTemplateDraft ger fälten med beloppet i ören, toMonth null och räkningsfälten null', () => {
   const resultat = validateTemplateDraft(mallUtkast(), MALL_MANAD, KATEGORIER);
   assert.equal(resultat.ok, true);
   assert.deepEqual(resultat.value, {
@@ -162,7 +165,11 @@ test('validateTemplateDraft ger de sex fälten med beloppet i ören och toMonth 
     amountOre: 1250000,
     category: 'housing',
     interval: 'monthly',
-    toMonth: null
+    toMonth: null,
+    isBill: null,
+    remindDays: null,
+    billReference: null,
+    dueDate: null
   });
 });
 
@@ -402,4 +409,269 @@ test('fältordningen i errors är kind, name, amountSek, category, occurredOn, n
     'kind', 'name', 'amountSek', 'category', 'occurredOn', 'note'
   ]);
   assert.equal(resultat.errors.length, 6);
+});
+// --- Del 13, paket 10 (spec 9): kravlistan (RK4) till (RK6). ---
+
+import { validateBillDraft } from '../src/core/bill.js';
+import { validateGoalDraft } from '../src/core/goal.js';
+import { checkBillMonth, checkBillRules } from '../src/core/item.js';
+
+const NAMN_FÖR_LÅNGT = 'Namnet får vara högst 60 tecken.';
+const NAMN_NFD = 'A\u030arsavgift';
+const NAMN_NFC = '\u00c5rsavgift';
+
+function räkning(ändringar = {}) {
+  return {
+    kind: 'expense',
+    name: 'El',
+    amountSek: '500',
+    category: 'electricity',
+    occurredOn: '2026-12-10',
+    isBill: true,
+    ...ändringar
+  };
+}
+
+function räkningsmall(ändringar = {}) {
+  return {
+    kind: 'expense',
+    name: 'El',
+    amountSek: '500',
+    category: 'electricity',
+    interval: 'monthly',
+    dueDate: '2026-12-10',
+    isBill: true,
+    ...ändringar
+  };
+}
+
+function månadspost(ändringar) {
+  return validateMonthItemDraft(räkning(ändringar), KATEGORIER);
+}
+
+function mall(ändringar) {
+  return validateTemplateDraft(räkningsmall(ändringar), MALL_MANAD, KATEGORIER);
+}
+
+test('(RK4) namnet sparas i NFC från både validateMonthItemDraft och validateTemplateDraft', () => {
+  assert.equal(validateMonthItemDraft(draft({ name: NAMN_NFD }), KATEGORIER).value.name, NAMN_NFC);
+  assert.equal(validateTemplateDraft(mallUtkast({ name: NAMN_NFD }), MALL_MANAD, KATEGORIER).value.name, NAMN_NFC);
+});
+
+test('(RK4) versaler och blanksteg inuti namnet lämnas orörda, bara början och slutet trimmas', () => {
+  assert.equal(validateMonthItemDraft(draft({ name: '  El  Avtal ' }), KATEGORIER).value.name, 'El  Avtal');
+  assert.equal(validateTemplateDraft(mallUtkast({ name: '  El  Avtal ' }), MALL_MANAD, KATEGORIER).value.name, 'El  Avtal');
+});
+
+test('(RK4) längden prövas både före och efter NFC', () => {
+  const blirLängre = '\u0958'.repeat(60);
+  assert.equal([...blirLängre].length, 60);
+  assert.equal([...blirLängre.normalize('NFC')].length, 120);
+  for (const resultat of [
+    validateMonthItemDraft(draft({ name: blirLängre }), KATEGORIER),
+    validateTemplateDraft(mallUtkast({ name: blirLängre }), MALL_MANAD, KATEGORIER)
+  ]) {
+    assert.equal(resultat.ok, false);
+    assert.deepEqual(resultat.errors, [{ field: 'name', message: NAMN_FÖR_LÅNGT }]);
+  }
+  assert.equal(validateMonthItemDraft(draft({ name: 'a'.repeat(60) }), KATEGORIER).value.name, 'a'.repeat(60));
+  assert.equal(validateTemplateDraft(mallUtkast({ name: 'a'.repeat(60) }), MALL_MANAD, KATEGORIER).value.name, 'a'.repeat(60));
+  assert.deepEqual(validateMonthItemDraft(draft({ name: 'a'.repeat(61) }), KATEGORIER).errors, [{ field: 'name', message: NAMN_FÖR_LÅNGT }]);
+});
+
+test('(RK4) checkName ändras inte: sparmål och räkningar lämnar namnet orört', () => {
+  assert.equal(validateGoalDraft({ name: NAMN_NFD, targetSek: '1000' }).value.name, NAMN_NFD);
+  assert.equal(validateBillDraft({ name: NAMN_NFD, amountSek: '100', dueDate: '2026-12-10' }).value.name, NAMN_NFD);
+});
+
+test('(RK5) en räkning ger räkningsfälten i värdet', () => {
+  assert.deepEqual(månadspost({ remindDays: '5', billReference: ' OCR 123 ' }).value, {
+    kind: 'expense',
+    name: 'El',
+    amountOre: 50000,
+    category: 'electricity',
+    occurredOn: '2026-12-10',
+    note: null,
+    isBill: true,
+    remindDays: 5,
+    billReference: 'OCR 123'
+  });
+  assert.deepEqual(mall({}).value, {
+    kind: 'expense',
+    name: 'El',
+    amountOre: 50000,
+    category: 'electricity',
+    interval: 'monthly',
+    toMonth: null,
+    isBill: true,
+    remindDays: 3,
+    billReference: null,
+    dueDate: '2026-12-10'
+  });
+});
+
+test('(RK5) värdet har isBill: null när nyckeln saknas, och false när den är false', () => {
+  const utan = { ...räkning() };
+  delete utan.isBill;
+  assert.equal(validateMonthItemDraft(utan, KATEGORIER).value.isBill, null);
+  const mallUtan = { ...räkningsmall() };
+  delete mallUtan.isBill;
+  assert.equal(validateTemplateDraft(mallUtan, MALL_MANAD, KATEGORIER).value.isBill, null);
+  assert.equal(månadspost({ isBill: false }).value.isBill, false);
+  assert.equal(mall({ isBill: false }).value.isBill, false);
+});
+
+test('(RK5) B1: isBill som varken är true eller false ger B1', () => {
+  for (const isBill of ['true', 1, null, 'false', 0]) {
+    for (const resultat of [månadspost({ isBill }), mall({ isBill })]) {
+      assert.equal(resultat.ok, false, String(isBill));
+      assert.deepEqual(resultat.errors, [{ field: 'isBill', message: 'Räkning måste vara på eller av.' }], String(isBill));
+    }
+  }
+});
+
+test('(RK5) B2: en räkning som inte är en utgift ger B2, också för en mall', () => {
+  for (const [kind, category] of [['income', 'other_income'], ['saving', 'other_savings']]) {
+    for (const resultat of [månadspost({ kind, category }), mall({ kind, category })]) {
+      assert.deepEqual(resultat.errors, [{ field: 'isBill', message: 'Bara en utgift kan vara en räkning.' }], kind);
+    }
+  }
+});
+
+test('(RK5) B3: en återkommande räkning utanför fasta kostnader ger B3, en engångsräkning godtas', () => {
+  assert.deepEqual(mall({ category: 'other_variable' }).errors, [
+    { field: 'isBill', message: 'En återkommande räkning måste ha en kategori för fasta kostnader.' }
+  ]);
+  assert.equal(månadspost({ category: 'other_variable' }).ok, true);
+  assert.equal(mall({ category: 'other_variable', isBill: false }).ok, true);
+});
+
+test('(RK5) B2 och B3 ges inte när kind respektive category redan är fel', () => {
+  for (const resultat of [månadspost({ kind: 'gift' }), mall({ kind: 'gift' })]) {
+    assert.equal(resultat.errors.some((fel) => fel.field === 'isBill'), false);
+    assert.equal(resultat.errors[0].field, 'kind');
+  }
+  for (const resultat of [månadspost({ category: 'x' }), mall({ category: 'x' })]) {
+    assert.deepEqual(resultat.errors.map((fel) => fel.field), ['category']);
+  }
+});
+
+test('(RK5) B4: remindDays som sträng och som tal ger samma värde och samma text', () => {
+  assert.equal(månadspost({ remindDays: '5' }).value.remindDays, 5);
+  assert.equal(månadspost({ remindDays: 5 }).value.remindDays, 5);
+  assert.equal(mall({ remindDays: '5' }).value.remindDays, 5);
+  for (const remindDays of ['31', 31, 'x', -1]) {
+    for (const resultat of [månadspost({ remindDays }), mall({ remindDays })]) {
+      assert.deepEqual(resultat.errors, [{ field: 'remindDays', message: 'Påminn mig mellan 0 och 30 dagar innan.' }], String(remindDays));
+    }
+  }
+});
+
+test('(RK5) B5: en anteckning som inte är text ger B5', () => {
+  for (const billReference of [42, true, {}]) {
+    for (const resultat of [månadspost({ billReference }), mall({ billReference })]) {
+      assert.deepEqual(resultat.errors, [{ field: 'billReference', message: 'Anteckningen måste vara text.' }], String(billReference));
+    }
+  }
+});
+
+test('(RK5) B6: anteckningens längd räknas i tecken, med 60 och 61 tecken, emoji och 1 000 000 tecken', () => {
+  const B6 = [{ field: 'billReference', message: 'Anteckningen får vara högst 60 tecken.' }];
+  assert.equal(månadspost({ billReference: 'a'.repeat(60) }).value.billReference, 'a'.repeat(60));
+  assert.equal(månadspost({ billReference: '\u{1F600}'.repeat(60) }).value.billReference, '\u{1F600}'.repeat(60));
+  assert.equal(mall({ billReference: '\u{1F600}'.repeat(60) }).value.billReference, '\u{1F600}'.repeat(60));
+  for (const billReference of ['a'.repeat(61), '\u{1F600}'.repeat(61), 'a'.repeat(1000000)]) {
+    assert.deepEqual(månadspost({ billReference }).errors, B6, String(billReference.length));
+    assert.deepEqual(mall({ billReference }).errors, B6, String(billReference.length));
+  }
+});
+
+test('(RK5) B7: en räkningsmall utan giltig förfallodag ger B7', () => {
+  for (const dueDate of [undefined, '', '2026-02-30', 42]) {
+    assert.deepEqual(mall({ dueDate }).errors, [
+      { field: 'dueDate', message: 'Förfallodag måste vara ett giltigt datum på formen ÅÅÅÅ-MM-DD.' }
+    ], String(dueDate));
+  }
+  assert.equal(mall({ dueDate: ' 2026-12-10 ' }).value.dueDate, '2026-12-10');
+});
+
+test('(RK5) B8: en engångsräkning utan datum ger B8', () => {
+  for (const occurredOn of [undefined, null, '', '   ']) {
+    assert.deepEqual(månadspost({ occurredOn }).errors, [
+      { field: 'occurredOn', message: 'En räkning måste ha ett datum: dagen den förfaller.' }
+    ], String(occurredOn));
+  }
+  assert.deepEqual(månadspost({ occurredOn: '2026-02-30' }).errors, [
+    { field: 'occurredOn', message: 'Datum måste vara ett giltigt datum på formen ÅÅÅÅ-MM-DD, eller lämnas tomt.' }
+  ]);
+});
+
+test('(RK5) isBill: false läser inte räkningsfälten och ger null i dem', () => {
+  for (const resultat of [
+    månadspost({ isBill: false, remindDays: 'x', billReference: 42, occurredOn: null }),
+    mall({ isBill: false, remindDays: 'x', billReference: 42, dueDate: 'x' })
+  ]) {
+    assert.equal(resultat.ok, true);
+    assert.equal(resultat.value.remindDays, null);
+    assert.equal(resultat.value.billReference, null);
+  }
+  assert.equal(mall({ isBill: false, dueDate: '2026-12-10' }).value.dueDate, null);
+});
+
+test('(RK5) räkningsfelen står efter dagens fält, i ordningen B1 till B8', () => {
+  assert.deepEqual(månadspost({ note: 42, remindDays: 'x', billReference: 42, occurredOn: null }).errors.map((fel) => fel.field), [
+    'note', 'remindDays', 'billReference', 'occurredOn'
+  ]);
+  assert.deepEqual(mall({ toMonth: 'x', category: 'other_variable', remindDays: 'x', billReference: 42, dueDate: 'x' }).errors.map((fel) => fel.field), [
+    'toMonth', 'isBill', 'remindDays', 'billReference', 'dueDate'
+  ]);
+});
+
+test('(RK5) checkBillMonth ger sin text när datumet ligger i en annan månad', () => {
+  assert.deepEqual(checkBillMonth(true, '2026-11-30', '2026-12'), {
+    field: 'occurredOn',
+    message: 'Datumet för en räkning måste ligga i den månad posten gäller.'
+  });
+});
+
+test('(RK6) checkBillRules för varje kombination av isBill, recurring och kategorityp', () => {
+  const B2 = { field: 'isBill', message: 'Bara en utgift kan vara en räkning.' };
+  const B3 = { field: 'isBill', message: 'En återkommande räkning måste ha en kategori för fasta kostnader.' };
+  for (const isBill of [false, null, undefined, 'true']) {
+    for (const recurring of [true, false]) {
+      for (const categoryType of ['fixed', 'variable']) {
+        assert.equal(checkBillRules({ isBill, kind: 'income', categoryType, recurring }), null, `${String(isBill)} ${recurring} ${categoryType}`);
+      }
+    }
+  }
+  assert.equal(checkBillRules({ isBill: true, kind: 'expense', categoryType: 'fixed', recurring: true }), null);
+  assert.equal(checkBillRules({ isBill: true, kind: 'expense', categoryType: 'fixed', recurring: false }), null);
+  assert.equal(checkBillRules({ isBill: true, kind: 'expense', categoryType: 'variable', recurring: false }), null);
+  assert.deepEqual(checkBillRules({ isBill: true, kind: 'expense', categoryType: 'variable', recurring: true }), B3);
+  assert.deepEqual(checkBillRules({ isBill: true, kind: 'income', categoryType: 'variable', recurring: true }), B2);
+  assert.deepEqual(checkBillRules({ isBill: true, kind: 'saving', categoryType: 'fixed', recurring: false }), B2);
+  assert.equal(checkBillRules({ isBill: true, kind: 'gift', categoryType: null, recurring: true }), null);
+  assert.equal(checkBillRules({ isBill: true, kind: 'expense', categoryType: null, recurring: true }), null);
+  assert.equal(checkBillRules({ isBill: true, kind: 'expense', categoryType: 'okänd', recurring: true }), null);
+  assert.equal(checkBillRules({ isBill: true, kind: 'okänd', categoryType: 'fixed', recurring: true }), null);
+  assert.equal(checkBillRules({ isBill: true, kind: 'okänd', categoryType: 'fixed', recurring: false }), null);
+});
+
+test('(RK6) checkBillMonth med första och sista dagen i månaden och dagen före och efter', () => {
+  const FEL = { field: 'occurredOn', message: 'Datumet för en räkning måste ligga i den månad posten gäller.' };
+  assert.equal(checkBillMonth(true, '2026-12-01', '2026-12'), null);
+  assert.equal(checkBillMonth(true, '2026-12-31', '2026-12'), null);
+  assert.deepEqual(checkBillMonth(true, '2026-11-30', '2026-12'), FEL);
+  assert.deepEqual(checkBillMonth(true, '2027-01-01', '2026-12'), FEL);
+  for (const isBill of ['true', 1]) {
+    assert.equal(checkBillMonth(isBill, '2026-11-30', '2026-12'), null, String(isBill));
+    assert.equal(checkBillMonth(isBill, '2027-01-01', '2026-12'), null, String(isBill));
+  }
+  for (const isBill of [false, null]) {
+    assert.equal(checkBillMonth(isBill, '2026-11-30', '2026-12'), null, String(isBill));
+    assert.equal(checkBillMonth(isBill, '2027-01-01', '2026-12'), null, String(isBill));
+  }
+  for (const occurredOn of [null, undefined, '2026-02-30']) {
+    assert.equal(checkBillMonth(true, occurredOn, '2026-12'), null, String(occurredOn));
+  }
 });

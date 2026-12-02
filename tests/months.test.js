@@ -1211,7 +1211,7 @@ test('B9: budget — en mall ignorerar occurredOn och note i stället för att a
 
   const med = validateTemplateDraft({ ...utkast, occurredOn: '2026-10-03', note: 'en kommentar' }, '2026-10', KATEGORIER);
   assert.equal(med.ok, true);
-  assert.deepEqual(Object.keys(med.value).sort(), ['amountOre', 'category', 'interval', 'kind', 'name', 'toMonth']);
+  assert.deepEqual(Object.keys(med.value).sort(), ['amountOre', 'billReference', 'category', 'dueDate', 'interval', 'isBill', 'kind', 'name', 'remindDays', 'toMonth']);
   assert.deepEqual(med.value, validateTemplateDraft(utkast, '2026-10', KATEGORIER).value);
 
   for (const trasigt of [{ occurredOn: 'i\u00e5r' }, { occurredOn: '2026-02-30' }, { note: 'a'.repeat(201) }, { occurredOn: 42, note: 42 }]) {

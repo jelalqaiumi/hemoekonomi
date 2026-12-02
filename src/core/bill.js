@@ -1,6 +1,16 @@
-import { addMonthsClamped, compareIsoDates, daysBetween, isValidIsoDate } from './dates.js';
+import {
+  addMonthsClamped,
+  compareIsoDates,
+  compareMonths,
+  daysBetween,
+  firstDayOfMonth,
+  isValidIsoDate,
+  monthOfIsoDate,
+  shiftMonth
+} from './dates.js';
 import { checkAmountSek, checkInterval, checkName, isPlainObject } from './entry.js';
 import { sekToOre } from './money.js';
+import { normalizeName } from './names.js';
 import { MONTHS_PER_PERIOD, nextDueDate } from './schedule.js';
 
 export const BILL_STATUSES = Object.freeze(['betald', 'forfallen', 'paminnelse', 'kommande']);
@@ -11,10 +21,18 @@ export const REMIND_DAYS_MIN = 0;
 export const REMIND_DAYS_MAX = 30;
 export const REMIND_DAYS_DEFAULT = 3;
 
+export const BILL_REFERENCE_MAX_LENGTH = 60;
+
+const UPCOMING_WINDOW_MONTHS = 12;
+
+const NAME_COLLATOR = new Intl.Collator('sv');
+
 const MESSAGES = Object.freeze({
   dueDate: 'Förfallodag måste vara ett giltigt datum på formen ÅÅÅÅ-MM-DD.',
   interval: 'Välj Engångs, månadsvis, kvartalsvis, halvårsvis eller årsvis.',
-  remindDays: `Påminn mig mellan ${REMIND_DAYS_MIN} och ${REMIND_DAYS_MAX} dagar innan.`
+  remindDays: `Påminn mig mellan ${REMIND_DAYS_MIN} och ${REMIND_DAYS_MAX} dagar innan.`,
+  billReferenceNotText: 'Anteckningen måste vara text.',
+  billReferenceTooLong: `Anteckningen får vara högst ${BILL_REFERENCE_MAX_LENGTH} tecken.`
 });
 
 export function billStatus(bill, today) {
@@ -95,7 +113,7 @@ export function validateBillDraft(draft) {
     value.amountOre = sekToOre(amount.value);
   }
 
-  const dueDate = checkDueDate(source.dueDate);
+  const dueDate = checkBillDueDate(source.dueDate);
   if (dueDate.message) {
     errors.push({ field: 'dueDate', message: dueDate.message });
   } else {
@@ -122,7 +140,7 @@ export function validateBillDraft(draft) {
   return { ok: true, value };
 }
 
-function checkDueDate(raw) {
+export function checkBillDueDate(raw) {
   if (typeof raw !== 'string') {
     return { message: MESSAGES.dueDate };
   }
@@ -151,7 +169,7 @@ function checkBillInterval(raw) {
   return { value: result.value };
 }
 
-function checkRemindDays(raw) {
+export function checkRemindDays(raw) {
   if (raw === undefined || raw === null) {
     return { value: REMIND_DAYS_DEFAULT };
   }
@@ -170,6 +188,186 @@ function checkRemindDays(raw) {
     return { message: MESSAGES.remindDays };
   }
   return { value: days };
+}
+
+export function checkBillReference(raw) {
+  if (raw === undefined || raw === null) {
+    return { value: null };
+  }
+  if (typeof raw !== 'string') {
+    return { message: MESSAGES.billReferenceNotText };
+  }
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return { value: null };
+  }
+  if (trimmed.length > 2 * BILL_REFERENCE_MAX_LENGTH) {
+    return { message: MESSAGES.billReferenceTooLong };
+  }
+  if ([...trimmed].length > BILL_REFERENCE_MAX_LENGTH) {
+    return { message: MESSAGES.billReferenceTooLong };
+  }
+  return { value: trimmed };
+}
+
+export function normalizeBillName(name) {
+  if (typeof name !== 'string') {
+    throw new RangeError('normalizeBillName kräver namnet som en sträng.');
+  }
+  return normalizeName(name);
+}
+
+export function sameBillName(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') {
+    throw new RangeError('sameBillName kräver två namn som strängar.');
+  }
+  return normalizeBillName(a) === normalizeBillName(b);
+}
+
+const UPCOMING_LISTS = Object.freeze(['versions', 'overrides', 'payments', 'items']);
+
+export function upcomingBills(input) {
+  if (!isPlainObject(input)) {
+    throw new RangeError('upcomingBills kräver ett objekt.');
+  }
+  const { today } = input;
+  if (!isValidIsoDate(today)) {
+    throw new RangeError(`upcomingBills kräver ett dagens datum på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".`);
+  }
+  for (const name of UPCOMING_LISTS) {
+    if (!Array.isArray(input[name])) {
+      throw new RangeError(`upcomingBills kräver ${name} som en lista.`);
+    }
+  }
+  const { versions, overrides, payments, items } = input;
+  const lastMonth = shiftMonth(monthOfIsoDate(today), UPCOMING_WINDOW_MONTHS);
+  const result = [];
+
+  const seriesIds = [...new Set(versions.map((version) => version.seriesId))];
+  for (const seriesId of seriesIds) {
+    const series = versions.filter((version) => version.seriesId === seriesId);
+    const firstMonth = series.map((version) => version.fromMonth).sort(compareMonths)[0];
+    for (let mo = firstMonth; compareMonths(mo, lastMonth) <= 0; mo = shiftMonth(mo, 1)) {
+      const version = series.find(
+        (candidate) => compareMonths(candidate.fromMonth, mo) <= 0
+          && (candidate.toMonth === null || compareMonths(candidate.toMonth, mo) >= 0)
+      );
+      if (version === undefined) {
+        continue;
+      }
+      const dueDate = nextDueDate({ interval: version.interval, startDate: version.startDate }, firstDayOfMonth(mo));
+      if (monthOfIsoDate(dueDate) !== mo) {
+        continue;
+      }
+      const override = overrides.find((row) => row.templateId === version.id && row.month === mo);
+      if (override !== undefined && override.skipped) {
+        continue;
+      }
+      if (payments.some((row) => row.seriesId === seriesId && row.month === mo)) {
+        continue;
+      }
+      result.push(occurrence({
+        id: `series:${seriesId}:${mo}`,
+        seriesId,
+        itemId: null,
+        month: mo,
+        name: version.name,
+        amountOre: override === undefined ? version.amountOre : override.amountOre,
+        category: version.category,
+        dueDate,
+        originalDueOn: null,
+        remindDays: version.remindDays,
+        billReference: version.billReference
+      }, today));
+      if (compareIsoDates(dueDate, today) >= 0) {
+        break;
+      }
+    }
+  }
+
+  for (const item of items) {
+    if (payments.some((row) => row.monthItemId === item.id)) {
+      continue;
+    }
+    result.push(occurrence({
+      id: `item:${item.id}`,
+      seriesId: null,
+      itemId: item.id,
+      month: item.month,
+      name: item.name,
+      amountOre: item.amountOre,
+      category: item.category,
+      dueDate: item.originalDueOn ?? item.occurredOn,
+      originalDueOn: item.originalDueOn,
+      remindDays: item.remindDays,
+      billReference: item.billReference
+    }, today));
+  }
+
+  return result.sort(compareBillOccurrences);
+}
+
+function occurrence(fields, today) {
+  return {
+    ...fields,
+    paidAt: null,
+    daysUntil: daysUntilDue(fields.dueDate, today),
+    status: billStatus({ dueDate: fields.dueDate, remindDays: fields.remindDays, paidAt: null }, today)
+  };
+}
+
+export function compareBillOccurrences(a, b) {
+  const byDate = compareIsoDates(a.dueDate, b.dueDate);
+  if (byDate !== 0) {
+    return byDate;
+  }
+  const byName = NAME_COLLATOR.compare(a.name, b.name);
+  if (byName !== 0) {
+    return byName;
+  }
+  if (a.id < b.id) {
+    return -1;
+  }
+  if (a.id > b.id) {
+    return 1;
+  }
+  return 0;
+}
+
+export function reminderNoticeText(reminders) {
+  if (!Array.isArray(reminders)) {
+    throw new RangeError('reminderNoticeText kräver en lista.');
+  }
+  let overdue = 0;
+  let soon = 0;
+  for (let i = 0; i < reminders.length; i += 1) {
+    const element = reminders[i];
+    if (!isPlainObject(element) || (element.status !== OVERDUE && element.status !== REMINDER)) {
+      throw new RangeError(`reminderNoticeText kräver påminnelser, fick "${String(element?.status)}" på plats ${i}.`);
+    }
+    if (element.status === OVERDUE) {
+      overdue += 1;
+    } else {
+      soon += 1;
+    }
+  }
+  if (reminders.length === 0) {
+    throw new RangeError('reminderNoticeText kräver minst en påminnelse.');
+  }
+  const parts = [];
+  if (overdue === 1) {
+    parts.push('1 räkning har förfallit.');
+  }
+  if (overdue >= 2) {
+    parts.push(`${overdue} räkningar har förfallit.`);
+  }
+  if (soon === 1) {
+    parts.push('1 räkning förfaller snart.');
+  }
+  if (soon >= 2) {
+    parts.push(`${soon} räkningar förfaller snart.`);
+  }
+  return parts.join(' ');
 }
 
 function isValidRemindDays(value) {

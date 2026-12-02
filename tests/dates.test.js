@@ -527,3 +527,45 @@ test('monthLabel ärver spärren från monthName och skriver dess namn', () => {
     message: 'monthName kräver en månad på formen ÅÅÅÅ-MM, fick "2026-13".'
   });
 });
+
+// --- Del 13, paket 10 (spec 9): (RK7) overdueSinceText. ---
+
+import { overdueSinceText } from '../src/core/dates.js';
+
+test('(RK7) overdueSinceText ger facittabellens text', () => {
+  const facit = [
+    ['2026-10-28', '2026-11-23', 'Förföll 28 okt'],
+    ['2026-11-22', '2026-11-23', 'Förföll 22 nov'],
+    ['2026-01-05', '2026-01-06', 'Förföll 5 jan'],
+    ['2025-12-31', '2026-01-01', 'Förföll 31 dec 2025'],
+    ['2025-10-28', '2026-11-23', 'Förföll 28 okt 2025'],
+    ['2026-05-09', '2026-06-01', 'Förföll 9 maj'],
+    ['2026-06-30', '2026-07-01', 'Förföll 30 jun'],
+    ['2026-07-15', '2026-08-01', 'Förföll 15 jul']
+  ];
+  for (const [dueDate, today, text] of facit) {
+    assert.equal(overdueSinceText(dueDate, today), text, `${dueDate} ${today}`);
+  }
+});
+
+test('(RK7) overdueSinceText kastar D1, D2 och D3 med hela meddelandet', () => {
+  for (const fel of ['2026-02-30', undefined, 42]) {
+    assert.throws(
+      () => overdueSinceText(fel, '2026-11-23'),
+      { name: 'RangeError', message: `overdueSinceText kräver ett förfallodatum på formen ÅÅÅÅ-MM-DD, fick "${String(fel)}".` },
+      `D1 ${String(fel)}`
+    );
+    assert.throws(
+      () => overdueSinceText('2026-10-28', fel),
+      { name: 'RangeError', message: `overdueSinceText kräver ett dagens datum på formen ÅÅÅÅ-MM-DD, fick "${String(fel)}".` },
+      `D2 ${String(fel)}`
+    );
+  }
+  for (const dueDate of ['2026-11-23', '2026-11-24']) {
+    assert.throws(
+      () => overdueSinceText(dueDate, '2026-11-23'),
+      { name: 'RangeError', message: `overdueSinceText kräver ett förfallodatum före dagens datum, fick "${dueDate}" och "2026-11-23".` },
+      dueDate
+    );
+  }
+});

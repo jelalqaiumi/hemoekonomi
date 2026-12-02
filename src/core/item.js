@@ -1,5 +1,6 @@
-import { checkBudgetCategory, checkItemCategory } from './category.js';
-import { compareMonths, isValidIsoDate, isValidIsoMonth } from './dates.js';
+import { checkBillDueDate, checkBillReference, checkRemindDays } from './bill.js';
+import { CATEGORY_TYPES, checkBudgetCategory, checkItemCategory, findCategory } from './category.js';
+import { compareMonths, isValidIsoDate, isValidIsoMonth, monthOfIsoDate } from './dates.js';
 import { checkAmountSek, checkInterval, checkName, isPlainObject } from './entry.js';
 import { sekToOre } from './money.js';
 
@@ -12,7 +13,12 @@ const MESSAGES = Object.freeze({
   overrideShape: 'Ange ett belopp för månaden, eller att posten ska hoppas över.',
   occurredOn: 'Datum måste vara ett giltigt datum på formen ÅÅÅÅ-MM-DD, eller lämnas tomt.',
   noteNotText: 'Kommentaren måste vara text.',
-  noteTooLong: `Kommentaren får vara högst ${NOTE_MAX_LENGTH} tecken.`
+  noteTooLong: `Kommentaren får vara högst ${NOTE_MAX_LENGTH} tecken.`,
+  isBill: 'Räkning måste vara på eller av.',
+  billNotExpense: 'Bara en utgift kan vara en räkning.',
+  billNotFixed: 'En återkommande räkning måste ha en kategori för fasta kostnader.',
+  billWithoutDate: 'En räkning måste ha ett datum: dagen den förfaller.',
+  billOutsideMonth: 'Datumet för en räkning måste ligga i den månad posten gäller.'
 });
 
 export const ITEM_KINDS = Object.freeze(['income', 'expense', 'saving']);
@@ -41,7 +47,12 @@ function checkSharedFields(source, categories) {
   if (name.message) {
     errors.push({ field: 'name', message: name.message });
   } else {
-    value.name = name.value;
+    const stored = checkName(name.value.normalize('NFC'));
+    if (stored.message) {
+      errors.push({ field: 'name', message: stored.message });
+    } else {
+      value.name = stored.value;
+    }
   }
 
   const amount = checkAmountSek(source.amountSek);
@@ -61,6 +72,73 @@ function checkSharedFields(source, categories) {
   return { errors, value };
 }
 
+export function checkBillRules({ isBill, kind, categoryType, recurring }) {
+  if (isBill !== true) {
+    return null;
+  }
+  if (isItemKind(kind) && kind !== 'expense') {
+    return { field: 'isBill', message: MESSAGES.billNotExpense };
+  }
+  if (recurring === true && CATEGORY_TYPES.includes(categoryType) && categoryType !== 'fixed') {
+    return { field: 'isBill', message: MESSAGES.billNotFixed };
+  }
+  return null;
+}
+
+export function checkBillMonth(isBill, occurredOn, month) {
+  if (isBill !== true || !isValidIsoDate(occurredOn)) {
+    return null;
+  }
+  if (monthOfIsoDate(occurredOn) !== month) {
+    return { field: 'occurredOn', message: MESSAGES.billOutsideMonth };
+  }
+  return null;
+}
+
+function checkBillFields(source, value, errors, recurring, categories) {
+  if (source.isBill !== undefined && source.isBill !== true && source.isBill !== false) {
+    errors.push({ field: 'isBill', message: MESSAGES.isBill });
+  } else {
+    value.isBill = source.isBill === undefined ? null : source.isBill;
+  }
+  const isBill = source.isBill === true;
+
+  const rule = checkBillRules({
+    isBill: source.isBill,
+    kind: source.kind,
+    categoryType: value.category === undefined ? null : findCategory(categories, value.category).type,
+    recurring
+  });
+  if (rule !== null) {
+    errors.push(rule);
+  }
+
+  const remindDays = isBill ? checkRemindDays(source.remindDays) : { value: null };
+  if (remindDays.message) {
+    errors.push({ field: 'remindDays', message: remindDays.message });
+  } else {
+    value.remindDays = remindDays.value;
+  }
+
+  const reference = isBill ? checkBillReference(source.billReference) : { value: null };
+  if (reference.message) {
+    errors.push({ field: 'billReference', message: reference.message });
+  } else {
+    value.billReference = reference.value;
+  }
+
+  if (recurring) {
+    const dueDate = isBill ? checkBillDueDate(source.dueDate) : { value: null };
+    if (dueDate.message) {
+      errors.push({ field: 'dueDate', message: dueDate.message });
+    } else {
+      value.dueDate = dueDate.value;
+    }
+  } else if (isBill && value.occurredOn === null) {
+    errors.push({ field: 'occurredOn', message: MESSAGES.billWithoutDate });
+  }
+}
+
 export function validateMonthItemDraft(draft, categories) {
   const source = isPlainObject(draft) ? draft : {};
   const { errors, value } = checkSharedFields(source, categories);
@@ -78,6 +156,8 @@ export function validateMonthItemDraft(draft, categories) {
   } else {
     value.note = note.value;
   }
+
+  checkBillFields(source, value, errors, false, categories);
 
   if (errors.length > 0) {
     return { ok: false, errors };
@@ -142,6 +222,8 @@ export function validateTemplateDraft(draft, month, categories) {
   } else {
     value.toMonth = toMonth.value;
   }
+
+  checkBillFields(source, value, errors, true, categories);
 
   if (errors.length > 0) {
     return { ok: false, errors };

@@ -165,6 +165,22 @@ export function monthLabel(month) {
   return `${name.slice(0, 1).toUpperCase()}${name.slice(1)} ${month.slice(0, 4)}`;
 }
 
+export function overdueSinceText(dueDate, today) {
+  const due = parseIsoDate(dueDate);
+  if (due === null) {
+    throw new RangeError(`overdueSinceText kräver ett förfallodatum på formen ÅÅÅÅ-MM-DD, fick "${String(dueDate)}".`);
+  }
+  const now = parseIsoDate(today);
+  if (now === null) {
+    throw new RangeError(`overdueSinceText kräver ett dagens datum på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".`);
+  }
+  if (compareIsoDates(dueDate, today) >= 0) {
+    throw new RangeError(`overdueSinceText kräver ett förfallodatum före dagens datum, fick "${dueDate}" och "${today}".`);
+  }
+  const text = `Förföll ${due.day} ${MONTH_NAMES[due.month - 1].slice(0, 3)}`;
+  return due.year === now.year ? text : `${text} ${due.year}`;
+}
+
 export function todayIso(now = new Date()) {
   if (!(now instanceof Date)) {
     throw new RangeError(`todayIso kräver ett Date, fick "${String(now)}".`);

@@ -27209,7 +27209,12 @@ export function checkBillMonth(isBill, occurredOn, month)                // -> {
 ```
 
 `checkBillRules` ger raden B2 eller B3 (i den ordningen) eller `null`, och
-anropas av valideringen och av servern (se nedan). `checkBillMonth` ger
+anropas av valideringen och av servern (se nedan). B3 gäller bara när
+`CATEGORY_TYPES.includes(categoryType)`; en `categoryType` som inte är en giltig
+typ, också `null`, ger aldrig B3. Valideringen skickar `null` när kategorin redan
+har underkänts, så att ett fel i `category` inte ger två texter (avgjort
+2026-12-01, byggarens konstruktion godkänd); B2 gäller på samma sätt bara när
+`kind` är ett giltigt slag. `checkBillMonth` ger
 `{ field: 'occurredOn', message: 'Datumet för en räkning måste ligga i den månad posten gäller.' }`
 när `isBill === true` och `occurredOn` är ett datum vars månad inte är `month`,
 annars `null`.
@@ -27303,11 +27308,19 @@ export function upcomingBills({ versions, overrides, payments, items, today })
 3. **Fälten:** `id` är `series:<seriesId>:<mo>` för en mallförekomst och
    `item:<id>` för en engångspost; `seriesId` och `itemId` är `null` för den andra
    sorten; `month` är `mo` respektive postens `month`; `name`, `category`,
-   `remindDays` och `billReference` ur versionen respektive posten; `paidAt` är
-   `null`; `daysUntil` är `daysUntilDue(dueDate, today)`; `status` är
+   `remindDays` och `billReference` ur versionen respektive posten;
+   `originalDueOn` är `null` för en mallförekomst och postens `originalDueOn` för
+   en engångspost (avgjort 2026-12-01 efter byggarens fråga; regeln räknade först
+   inte upp fältet); `paidAt` är `null`; `daysUntil` är
+   `daysUntilDue(dueDate, today)`; `status` är
    `billStatus({ dueDate, remindDays, paidAt: null }, today)`.
 4. **Ordningen:** `dueDate`, därefter namnet med `new Intl.Collator('sv')`,
    därefter `id` med `<` och `>` (samma kedja som dagens `compareBills`).
+   Jämföraren exporteras från `src/core/bill.js` som
+   `export function compareBillOccurrences(a, b) // -> -1 | 0 | 1` och anropas av
+   `upcomingBills` (avgjort 2026-12-01, så att den kan prövas på sin egen utdata,
+   lärdomen 2026-09-22 om jämförarens sista rad). Den har inga egna spärrar; den
+   får bara förekomster som `upcomingBills` har byggt.
 
 Följder, som testerna prövar: en serie visas med varje förfallen obetald
 förekomst från sin första version med `is_bill = 1` och med nästa obetalda
@@ -27959,6 +27972,30 @@ som paketet skapar beskrivs mutationen efter sin roll, och byggaren redovisar de
 minimum: varje `if`, varje led i ett `||` eller `&&` och varje `catch` i de
 ändrade raderna prövas.
 
+**Testurvalet för mutationer (avgjort 2026-12-01, ersätter "mot hela sviten"
+ovan för paket 10 till 12).** En mutation körs mot urvalet nedan i stället för mot
+hela sviten. Urvalet räknas om för varje ändrad fil i `src/` och står i
+redovisningen med kommandona och deras utdata:
+1. `S` är först den ändrade filen. För varje fil i `S` läggs varje fil i `src/`
+   till som importerar den, tills inget nytt tillkommer. Sökningen per fil `x.js`
+   är `grep -rlE "from '(\.\./core/|\./|/core/)x\.js'" src` (det sista ledet fångar
+   `src/web/app.js`, som importerar `/core/…`).
+2. Urvalet är varje fil i `tests/` (också `tests/helpers/`) som nämner en fil i
+   `S` med sin sökväg, alltså `grep -rlE "src/(core|server|web)/(<namnen i S>)\.js" tests`,
+   och varje testfil som importerar en hjälpfil i det urvalet
+   (`grep -rlE "from '\./helpers/<namn>\.js'" tests`). Kommandot är
+   `timeout 900 node --test <urvalet>`.
+3. En mutation som överlever urvalet körs om mot hela sviten med
+   `timeout 900 npm test` innan den redovisas som överlevd, och kryssraden eller
+   `fail 0` och `EXIT=` från den körningen klistras in.
+4. Paketets sista körningar, utan mutationer, är som förut tre gröna
+   `timeout 900 npm test`.
+*Skäl:* hela sviten tar ungefär tre minuter per mutation, och de flesta
+mutationerna fälls av några få filer. Regeln gör urvalet till en följd av
+importerna i stället för ett val, och steg 3 gör att en mutation som bara en
+annan testfil kan fälla aldrig räknas som överlevd utan en körning av hela
+sviten (lärdomen 2026-12-01 om byggarens urval).
+
 ##### Paket 10: kärnan
 
 | Punkt | Fil | Prövar | Mutationer |
@@ -27966,12 +28003,13 @@ minimum: varje `if`, varje led i ett `||` eller `&&` och varje `catch` i de
 | (RK1) | `tests/bill.test.js` | facittabellen för `normalizeBillName`, en rad per indata, med escape i testkoden; N1 med `undefined`, `null`, `42`, `1n` och `Symbol('x')`, hela meddelandet | `trim()` borttaget ur `normalizeName`; `replace(/\s+/g, ' ')` borttaget; `/\s+/g` bytt mot `/ +/g`; `' '` bytt mot `''`; `toLowerCase()` borttaget; `.normalize('NFC')` borttaget; `.normalize('NFC')` bytt mot `.normalize('NFD')` och borttagning av kombinerande tecken; N1 borttagen |
 | (RK2) | `tests/bill.test.js` | facittabellen för `sameBillName`; N2 för vardera argumentet | `sameBillName` jämför `normalizeBillName(a) === b`; N2:s ena led borttaget (två mutationer, en per led) |
 | (RK3) | `tests/bill.test.js` | `src/core/bill.js` har ingen egen kopia av uttrycket: källtexten innehåller varken `normalize(` eller `toLowerCase(` | en kopia av uttrycket i `normalizeBillName` |
-| (RK4) | `tests/item.test.js` | lagringen i NFC: `'A\u030arsavgift'` ger `'\u00e5rsavgift'` i både `validateMonthItemDraft` och `validateTemplateDraft`; `'  El  Avtal '` ger `'El  Avtal'`; `'\u0958'.repeat(60)` ger namnets text för för långt namn; ett namn på 60 tecken utan sådana tecken godtas; `validateGoalDraft` och `validateBillDraft` lämnar `'A\u030a'` orört | det andra `checkName`-anropet borttaget; `normalize('NFC')` bytt mot `normalizeBillName` |
+| (RK4) | `tests/item.test.js` | lagringen i NFC: `'A\u030arsavgift'` ger `'\u00c5rsavgift'` (versalt Å; rättat 2026-12-01, här stod först gement å, men NFC ändrar inte versaler, beslut 39) i både `validateMonthItemDraft` och `validateTemplateDraft`; `'  El  Avtal '` ger `'El  Avtal'`; `'\u0958'.repeat(60)` ger namnets text för för långt namn; ett namn på 60 tecken utan sådana tecken godtas; `validateGoalDraft` och `validateBillDraft` lämnar `'A\u030a'` orört | det andra `checkName`-anropet borttaget; `normalize('NFC')` bytt mot `normalizeBillName` |
 | (RK5) | `tests/item.test.js` | B1 till B8 och `checkBillMonth`, en rad per villkor med en indata där bara den raden slår till, hela texten och fältet; B1 med `'true'`, `1` och `null`; `isBill: false` med `remindDays: 'x'` och `billReference: 42` godtas och ger `null` i båda; `remindDays` som `'5'` och `5` ger samma värde, och `'31'` och `31` samma text; B6 med 60 och 61 tecken, 60 och 61 emoji, och 1 000 000 tecken; B2 och B3 ges inte när `kind` respektive `category` redan är fel; värdet har `isBill: null` när nyckeln saknas | varje rad borttagen, en i taget; B2 och B3 i omvänd ordning; `[...trimmed].length` bytt mot `trimmed.length`; `remindDays` läst också när `isBill` är `false` |
-| (RK6) | `tests/item.test.js` | `checkBillRules` och `checkBillMonth` direkt, med `isBill` `true`, `false` och `null`, `recurring` `true` och `false`, och kategorityperna `fixed` och `variable`; `checkBillMonth` med datum den första och den sista dagen i månaden och dagen före och efter | `recurring` läses inte (en engångspost i `variable` avvisas); jämförelsen av månaden med `<` i stället för `!==` |
+| (RK6) | `tests/item.test.js` | `checkBillRules` och `checkBillMonth` direkt, med `isBill` `true`, `false` och `null`, `recurring` `true` och `false`, och kategorityperna `fixed` och `variable`, och dessutom `categoryType` `null` och `'okänd'` med `recurring: true`, som inte ger B3, och `kind` `'okänd'`, som inte ger B2; `checkBillMonth` med datum den första och den sista dagen i månaden och dagen före och efter; `checkBillMonth('true', <datum i en annan månad>, <månad>)` och `checkBillMonth(1, <datum i en annan månad>, <månad>)` ger `null` (tillagt 2026-12-01) | `recurring` läses inte (en engångspost i `variable` avvisas); jämförelsen av månaden med `<` i stället för `!==`; kravet `CATEGORY_TYPES.includes(categoryType)` borttaget (fälls av `null`); (M9) `if (isBill !== true \|\| !isValidIsoDate(occurredOn)) {` bytt mot `if (!isBill \|\| !isValidIsoDate(occurredOn)) {` (fälls av `'true'` och `1`) |
+| (RK13) | `tests/bill.test.js` | `compareBillOccurrences` på sin egen utdata: olika `dueDate` ger `-1` och `1`; samma `dueDate` och olika namn ger `-1` och `1` med `sv`-ordning; samma `dueDate` och namn ger `-1` för `a.id < b.id`, `1` för `a.id > b.id` och `0` för samma `id` | `if (a.id > b.id) return 1` borttagen (fälls av `1`); `return 0` bytt mot `return 1` (fälls av samma `id`) |
 | (RK7) | `tests/dates.test.js` | facittabellen för `overdueSinceText`; D1 och D2 med `'2026-02-30'`, `undefined`, `42`; D3 | `slice(0, 3)` borttaget; årtalet läggs alltid till; årtalet läggs aldrig till; D3 med `>` i stället för `>=` (fälls av samma dag) |
 | (RK8) | `tests/bill.test.js` | facittabellen för "förfallen", med förfallodagen räknad med `nextDueDate` | villkoret `compareIsoDates(bill.dueDate, today) < 0` bytt mot `<= 0` |
-| (RK9) | `tests/bill.test.js` | `upcomingBills`, regel 1 till 4: en månadsserie med tre obetalda förekomster före `today` och en efter ger fyra rader i datumordning; en betald förekomst syns inte; en hoppad månad syns inte; ett ändrat belopp i `overrides` syns med det beloppet; en serie vars version med `is_bill = 1` börjar i `T - 2` syns från `T - 2`; nästa obetalda efter `today` är bara en rad också när fler finns inom fönstret; en förekomst i `shiftMonth(T, 12)` syns och en i `shiftMonth(T, 13)` inte; en engångspost med `originalDueOn` får det som `dueDate` och sorteras på det; `id`, `month` och `seriesId`/`itemId` för båda sorterna; två rader med samma datum ordnas på namn med `sv` och därefter `id`, och testet kräver `new Intl.Collator('en').compare('Ångbåt', 'Zebra') < 0` (lärdomen 2026-09-12); U1 till U3 med hela meddelandet | fönstret `12` bytt mot `11`; sökningen slutar inte efter den första obetalda; en betald förekomst tas med; `overrides` läses inte; `originalDueOn ?? occurredOn` bytt mot `occurredOn`; förekomstens `month` sätts till `T`; `'sv'` bytt mot `'en'`; `id`-jämförelsen borttagen |
+| (RK9) | `tests/bill.test.js` | `upcomingBills`, regel 1 till 4: en månadsserie med tre obetalda förekomster före `today` och en efter ger fyra rader i datumordning; en betald förekomst syns inte; en hoppad månad syns inte; ett ändrat belopp i `overrides` syns med det beloppet; en serie vars version med `is_bill = 1` börjar i `T - 2` syns från `T - 2`; nästa obetalda efter `today` är bara en rad också när fler finns inom fönstret; en förekomst i `shiftMonth(T, 12)` syns och en i `shiftMonth(T, 13)` inte; en engångspost med `originalDueOn` får det som `dueDate` och sorteras på det; `id`, `month` och `seriesId`/`itemId` för båda sorterna; två rader med samma datum ordnas på namn med `sv` och därefter `id`, och testet kräver `new Intl.Collator('en').compare('Ångbåt', 'Zebra') < 0` (lärdomen 2026-09-12); U1 till U3 med hela meddelandet. **Testdatan, tillagt 2026-12-01:** minst ett fall har två serier med olika `seriesId`, namn och datum, och båda seriernas rader krävs; i minst ett fall ges en series versioner i omvänd `fromMonth`-ordning (till exempel `[v2 från T - 1, v1 från T - 3]`), och de förfallna förekomsterna från den tidigaste versionen krävs; minst en version och en engångspost har `remindDays` 10 och ett datum fem dagar efter `today`, och raden krävs ha `status` `paminnelse` och `remindDays` 10; minst en version och en engångspost har `billReference` satt (till exempel `'OCR 9'`), och raden krävs ha det värdet; och ett fall har en serie med en förekomst på `today`, och den förekomsten krävs vara seriens enda rad från och med `today`. Varje fält i en rad har i testdatan ett värde som skiljer sig från varje förval och varje annat fält | fönstret `12` bytt mot `11`; (M1) `if (compareIsoDates(dueDate, today) >= 0) {` bytt mot `> 0`; (M2) `const series = versions.filter((version) => version.seriesId === seriesId);` bytt mot `const series = versions;`; (M3) `.map((version) => version.fromMonth).sort(compareMonths)[0];` bytt mot `[0].fromMonth;`; (M5) `remindDays: version.remindDays,` bytt mot `remindDays: REMIND_DAYS_DEFAULT,`; (M6) `billReference: version.billReference` bytt mot `billReference: null`; (M7) `remindDays: fields.remindDays, paidAt: null` bytt mot `remindDays: REMIND_DAYS_DEFAULT, paidAt: null`; (M8) `remindDays: item.remindDays,` bytt mot `remindDays: REMIND_DAYS_DEFAULT,`; sökningen slutar inte efter den första obetalda; en betald förekomst tas med; `overrides` läses inte; `originalDueOn ?? occurredOn` bytt mot `occurredOn`; förekomstens `month` sätts till `T`; `'sv'` bytt mot `'en'`; `id`-jämförelsen borttagen |
 | (RK10) | `tests/bill.test.js` | `reminderNoticeText`: `f` och `p` lika med 0, 1 och 2 i varje kombination utom 0 och 0; R1, R2 (också en gles lista `[, påminnelse]`) och R3 | ental och plural byter plats; delarna i omvänd ordning; slingan skriven med `forEach` (fälls av den glesa listan) |
 | (RK11) | `tests/budget.test.js` | en fast kostnad som också är räkning räknas bara en gång: `monthTotals` med en post `{ kind: 'expense', isBill: true, amountOre: 50000 }` ger utgifterna `50000`; en förfallen förekomst (`originalDueOn` satt) i månaden räknas en gång och tappas inte | `sumByKind` räknar en post med `isBill === true` två gånger; `sumByKind` hoppar över en post med `originalDueOn` |
 | (RK12) | `tests/bill.test.js` | exporterna i "Ägarna i kärnan", direkt: `checkRemindDays` med `0`, `30`, `'5'`, `5`, `''`, `null` och `undefined` (de tre sista ger `REMIND_DAYS_DEFAULT`) och med `-1`, `31`, `'31'`, `'5.5'`, `'abc'` och `1n` (alla ger `{ message: 'Påminn mig mellan 0 och 30 dagar innan.' }`); `checkBillDueDate` med `' 2026-12-10 '` (trimmas), `'2026-02-30'`, `''`, `null` och `42`; `checkBillReference` med `''`, `null` och `undefined` (ger `{ value: null }`), med `' OCR 123 '` (trimmas), 60 och 61 tecken, 60 och 61 emoji, 1 000 000 tecken och `42`; och `BILL_REFERENCE_MAX_LENGTH === 60` | gränsen `REMIND_DAYS_MAX` bytt mot `31`; `trim()` borttaget ur `checkBillDueDate`; `[...trimmed].length` bytt mot `trimmed.length` i `checkBillReference` (fälls av emoji); den snabba gränsen `trimmed.length > 120` bytt mot `trimmed.length > 60` (fälls av 60 emoji); `BILL_REFERENCE_MAX_LENGTH` satt till `59`; tom sträng i `checkBillReference` ger `{ value: '' }` |
@@ -28024,9 +28062,15 @@ Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dat
   byts till `validateTemplateDraft ger fälten med beloppet i ören, toMonth null och
   räkningsfälten null`), och `B9: budget — en mall ignorerar occurredOn och note i
   stället för att avvisas` i `tests/months.test.js` (nyckellistan får
-  `billReference`, `dueDate`, `isBill` och `remindDays`). Byggaren söker
-  `deepEqual(resultat.value`, `deepEqual(med.value` och `Object.keys(` i `tests/`
-  och redovisar varje träff som ändrades. Övriga testfall är nya.
+  `billReference`, `dueDate`, `isBill` och `remindDays`), och (tillagt
+  2026-12-01, efter byggarens redovisning) `V1: ett giltigt utkast ger ok och
+  amountOre i heltal ören` i `tests/item.test.js`, där värdet för en engångspost
+  får `isBill: null`, `remindDays: null` och `billReference: null`. Sökmönstret
+  `deepEqual(resultat.value`, `deepEqual(med.value` och `Object.keys(` missade
+  formen `deepEqual(resultat, {`; det rättade mönstret är
+  `deepEqual\((resultat|med|utfall|result)(\.value)?, ` och `Object.keys\(` över
+  `tests/`, och byggaren redovisar varje träff som ändrades. Övriga testfall är
+  nya.
 - **Paket 11:** `tests/bills.test.js` (R1 till R9) skrivs om: R3, R4 och R5 tas
   bort, eftersom flytten och `markBillPaid` tas bort; R1, R2 och R7 står redan i
   `tests/bill.test.js` genom `billStatus` och tas bort ur filen; R6 och R8 ersätts
@@ -28086,6 +28130,13 @@ Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dat
   "Det testerna inte kan pröva" i "Tillägg för paket 2".
 - Att ett namn med tecken som NFC gör kortare (de flesta) blir kortare; det prövas
   bara att det sparade värdet är NFC.
+- Att den snabba spärren `if (trimmed.length > 2 * BILL_REFERENCE_MAX_LENGTH)` i
+  `checkBillReference` sparar tid (tillagt 2026-12-01 efter byggarens
+  redovisning). Tas raden bort ger räkningen med `[...trimmed].length` samma svar,
+  och inget test asserterar på körtid; raden står kvar för att 1 000 000 tecken
+  inte ska bygga en lista (lärdomen 2026-08-23), som `trimmed.length > 80` i
+  `src/core/category.js`. Mutationen i (RK12) som byter gränsen mot `60` fälls
+  däremot av 60 emoji och står kvar.
 
 #### Frågor till användaren (spec 9, besvarade 2026-12-01)
 
@@ -28259,6 +28310,28 @@ ställdes. Inga frågor i spec 9 står öppna.
   spec 9 lägger till raden). Del 13 söktes med Grep-verktyget efter `ingen
   räkning försvinner` och `exakt ett`; övriga träffar gällde andra frågor eller
   historiska krav från 2026-11-23 och stod kvar. (ja, 2026-12-01 om R11 och R4)
+- **Avgjort 2026-12-01 efter byggarens redovisning av paket 10.** (1) Facitvärdet
+  i (RK4) rättades till versalt Å, eftersom NFC inte ändrar versaler (beslut 39).
+  (2) Regel 3 i `upcomingBills` fick `originalDueOn`: `null` för en
+  mallförekomst, postens värde för en engångspost, som byggaren hade byggt.
+  (3) B3 gäller bara för en giltig kategorityp och B2 bara för ett giltigt slag,
+  som byggaren hade byggt; (RK6) fick fallen och en mutation. (4) Testet `V1: ett
+  giltigt utkast ger ok och amountOre i heltal ören` fördes in under "Befintliga
+  tester som ändras", paket 10, och sökmönstret rättades. (5a) Den snabba spärren
+  i `checkBillReference` skrevs under "Det testerna inte kan pröva". (5b)
+  Jämföraren exporterades som `compareBillOccurrences` och fick (RK13), som prövar
+  dess egen utdata, i stället för att stå under "Det testerna inte kan pröva".
+  (ja, 2026-09-22 om jämförarens sista rad, 2026-08-23 om stora indata)
+- **Avgjort 2026-12-01 efter granskningen av paket 10.** Mutationerna M1 till M3
+  och M5 till M8 fördes in i (RK9) och M9 i (RK6), med ankare som gav en träff
+  var i `src/core/bill.js` respektive `src/core/item.js` (sökt med
+  Grep-verktyget). Testdatan i (RK9) fick två serier, versioner i omvänd ordning,
+  `remindDays` 10 med `paminnelse`, `billReference` satt och en förekomst på
+  `today`, och (RK6) fick `checkBillMonth('true', …)` och `checkBillMonth(1, …)`.
+  Testurvalet för mutationer skrevs in under kravlistan: importerna avgör
+  urvalet, och en mutation som överlever urvalet körs om mot hela sviten innan
+  den räknas som överlevd. (ja, 2026-12-01 om sju delvillkor och om byggarens
+  urval)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

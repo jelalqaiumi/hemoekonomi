@@ -194,3 +194,21 @@ test('rad 5 gäller leftOre: andra ledet minus savingOre', () => {
 test('monthTotals ger ett fält per slag i ITEM_KINDS, plus leftOre', () => {
   assert.deepEqual(Object.keys(monthTotals([])), [...ITEM_KINDS.map((kind) => `${kind}Ore`), 'leftOre']);
 });
+
+// --- Del 13, paket 10 (spec 9): (RK11). ---
+
+test('(RK11) en fast kostnad som också är räkning räknas bara en gång i månadens totalsumma', () => {
+  const totals = monthTotals([{ kind: 'expense', isBill: true, amountOre: 50000 }]);
+  assert.equal(totals.expenseOre, 50000);
+  assert.equal(totals.leftOre, -50000);
+});
+
+test('(RK11) en förfallen förekomst i månaden räknas exakt en gång och tappas inte', () => {
+  const items = [
+    { kind: 'income', amountOre: 100000 },
+    { kind: 'expense', isBill: true, amountOre: 50000 },
+    { kind: 'expense', isBill: true, originalDueOn: '2026-10-28', amountOre: 30000 }
+  ];
+  assert.equal(sumByKind(items, 'expense'), 80000);
+  assert.deepEqual(monthTotals(items), { incomeOre: 100000, expenseOre: 80000, savingOre: 0, leftOre: 20000 });
+});
