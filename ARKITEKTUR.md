@@ -10468,7 +10468,7 @@ De skiljer sig i vad de svarar på:
 | Tillstånd | inget | betald eller obetald |
 | Hör till | en månad | ett datum |
 
-Därför en egen tabell, inte ett fält till på `month_items`.
+Därför en egen tabell, inte ett fält till på `month_items`. (Gällde till och med del 13 paket 11; upphävd av spec 9: räkningen är en egenskap hos posten.)
 
 ```sql
 CREATE TABLE IF NOT EXISTS bills (
@@ -10494,7 +10494,7 @@ innan förfallodagen påminnelsen visas; `0` betyder på dagen.
 
 `paid_at` är tidpunkten räkningen markerades betald, `NULL` när den är obetald.
 
-**En återkommande räkning som betalas flyttas fram.** `due_date` sätts till nästa
+**En återkommande räkning som betalas flyttas fram.** (Gällde till och med del 13 paket 11; upphävd av spec 9: status per månad i `bill_payments`.) `due_date` sätts till nästa
 dragning genom `nextDueDate`, och `paid_at` nollställs. Raden är alltså alltid
 den **nästa** obetalda, och historiken över betalda räkningar lagras inte — det
 är `PLAN.md` beslut 4, som står kvar: appen håller reda på vad som ska dras, inte
@@ -10506,7 +10506,7 @@ vad som har dragits.
 #### Vad `readBills` svarar
 
 ```
-readBills(userId, today) -> [ { id, name, amountOre, dueDate, interval, remindDays, paidAt, daysUntil, status } ]
+readBills(userId, today) -> [ { id, name, amountOre, dueDate, interval, remindDays, paidAt, daysUntil, status } ]   (gällde till och med del 13 paket 11; upphävd av spec 9: readUpcomingBills och upcomingBills)
 ```
 
 `daysUntil` räknas med `daysBetween` i `dates.js` — ingen egen räkning.
@@ -10525,7 +10525,7 @@ samma kedja som `upcoming` i `schedule.js` redan använder.
 
 `today` är ett argument. **Ingen funktion i datalagret läser klockan.**
 
-#### API-vägar
+#### API-vägar (gällde till och med del 13 paket 11; upphävd av spec 9, se API-tabellen där)
 
 | Metod och väg | Kropp | Svar |
 |---|---|---|
@@ -10660,7 +10660,7 @@ anropare.
 `<N>` är absolutbeloppet. Varje rad ska ha ett eget testfall, och gränserna
 `-2`, `-1`, `0`, `1` och `2` prövas var för sig — det är där formen byter.
 
-#### API-tabellen räknar upp varje statuskod
+#### API-tabellen räknar upp varje statuskod (gällde till och med del 13 paket 11; upphävd av spec 9, se API-tabellen där)
 
 Byggaren påpekade att tabellen saknade koder som koden ger. Den rättas:
 
@@ -27113,7 +27113,46 @@ summapåverkan för varje fall.
 |-------|-----|-------|
 | 10 | Kärnan: namnjämförelsen, NFC vid lagring, räkningsfälten i postvalideringen, texten `Förföll <dag> <månad>`, listan över förekomster som ren funktion och påminnelsetexten. Ingen ändring i `src/server/` eller `src/web/`. | `src/core/bill.js`, `src/core/item.js`, `src/core/dates.js`; testerna `tests/bill.test.js`, `tests/item.test.js`, `tests/dates.test.js`, `tests/budget.test.js` |
 | 11 | Räkningssteget (migreringssteg 4), kolumnerna och `bill_payments`, räkningsfälten i lagringen och `readMonth`, listan och påminnelserna på servern, vägarna, kompatibiliteten med dagens gränssnitt (också `okStatus` i `payBill`), notisens text och exporten. De funktioner för `bills` som tappar sin anropare tas bort. | `src/server/migration-bills.js` (ny), `src/server/db.js`, `src/server/months.js`, `src/server/bills.js`, `src/server/reminders.js` (ny), `src/server/api.js`, `src/core/notice.js`, `src/core/bill.js`, `src/web/app.js` (bara `payBill`); testerna `tests/bill-migration.test.js` (ny), `tests/bills.test.js`, `tests/bill-api.test.js`, `tests/months.test.js`, `tests/notice.test.js`, `tests/db-migrations.test.js`, `tests/db.test.js`, `tests/category-migration.test.js`, `tests/month-api.test.js`, `tests/api.test.js` och `tests/app.test.js` (bara de tre testfallen under "Paket 11 i `src/web/app.js`") |
-| 12 | Gränssnittet: växeln och fälten i formuläret, status och knapp på postens rad, kortet Kommande räkningar, påminnelsen vid inloggning, markeringen i vyn Översikt (beslut 48) och meningen om knappen på landningssidan (beslut 47). Kompatibilitetsvägen `POST /api/rakningar` tas bort. | `src/web/index.html`, `src/web/app.js`, `src/web/style.css`, `src/web/landning.html`, `src/server/api.js`; testerna `tests/app.test.js`, `tests/bill-api.test.js` och `tests/sidor.test.js` (se (RG11); inget test prövar meningen i dag, sökningen efter `klickar Betald` och `flyttas en` i `tests/` gav 2026-12-01 noll träffar) |
+| 12 | Gränssnittet: växeln och fälten i formuläret, status och knapp på postens rad, kortet Kommande räkningar, påminnelsen vid inloggning, markeringen i vyn Översikt (beslut 48) och meningen om knappen på landningssidan (beslut 47). Kompatibilitetsvägen `POST /api/rakningar` tas bort. | `src/web/index.html`, `src/web/app.js`, `src/web/style.css`, `src/web/landning.html`, `src/server/api.js`; testerna `tests/app.test.js`, `tests/helpers/dom.js` (se "DOM-attrappen i paket 12" nedan), `tests/bill-api.test.js` och `tests/sidor.test.js` (se (RG11); inget test prövar meningen i dag, sökningen efter `klickar Betald` och `flyttas en` i `tests/` gav 2026-12-01 noll träffar) |
+
+**DOM-attrappen i paket 12 (`tests/helpers/dom.js`, avgjort 2026-12-03 efter
+byggarens tillbakalämning).** Attrappen registrerar bara element som
+`document.querySelector('#…')` når, och `app.js` läser sina element en gång vid
+start (ett saknat id ger `null`), så varje id nedan ska finnas i attrappen innan `app.js` ändras. Elementen
+byggs med `skapa` i samma form som grannarna, med klass, `type`, `hidden` och
+`role` som i uppmärkningen under "Gränssnittet (paket 12)".
+- **Tas bort:** `FakeForm('bill-form')` med registreringen `bill-form`, fälten
+  `bill-name`, `bill-amount`, `bill-due-date`, `bill-interval` (`select`) och
+  `bill-remind-days`, och `bill-form-error`, `bill-submit` och `bill-cancel`;
+  `billForm` försvinner ur `billCard.append(…)`.
+- **Läggs till i `#item-form`, efter `recurring-fields` och före
+  `item-form-error`:** `div#bill-field` (`className: 'field field-checkbox'`,
+  `hidden: true`) med `input#item-is-bill` (`type: 'checkbox'`) och
+  `p#error-isBill` (`field-error`); `div#bill-fields` (`hidden: true`) med
+  `div#due-date-field` (`className: 'field'`, `hidden: true`, innehåller
+  `input#item-due-date` och `p#error-dueDate`), `input#item-remind-days`
+  (`type: 'number'`) med `p#error-remindDays`, och `input#item-bill-reference`
+  med `p#error-billReference`. Formuläret registrerar fälten under namnen
+  `isBill`, `dueDate`, `remindDays` och `billReference`.
+- **Läggs till i `single-fields`, före `item-occurred-on`:**
+  `label#item-occurred-on-label` med `textContent: 'Datum'` (se etiketten under
+  "Gränssnittet (paket 12)").
+- **Läggs till i `#bill-card`:** `p#bill-empty` (`empty-state`) efter
+  `bill-list`; `add-bill` får `textContent: '+ Ny räkning'`.
+- **Läggs till i `#month-view`, direkt efter `notice-card`:** `div#reminder-card`
+  (`className: 'card reminder'`, `role="status"`, `hidden: true`) med
+  `p#reminder-text` (`reminder-text`) och `button#reminder-close`
+  (`type: 'button'`, `secondary`, `Stäng`).
+- **Läggs till i `#overview-view`, direkt efter `overview-label` och före
+  `overview-saved`:** `div#overview-bills` (`className: 'card overview-bills'`,
+  `role="status"`, `hidden: true`) med `p#overview-bills-text`
+  (`overview-bills-text`).
+Kontrollen efter ändringen är att varje `document.querySelector('#…')` i
+`src/web/app.js` har ett id i attrappen: byggaren klistrar in
+`grep -o "querySelector('#[a-z-]*')" src/web/app.js | sort -u` och, för varje id,
+`grep -c "'<id>'" tests/helpers/dom.js` med minst `1`, och
+`grep -c "bill-form\|bill-name'\|bill-amount'\|bill-due-date'\|bill-interval\|bill-remind-days\|bill-submit\|bill-cancel" tests/helpers/dom.js`
+med `0`.
 
 Paket 11 var spärrat av frågan om R11 (en återkommande räkning med `paid_at`
 satt) tills användaren besvarade den 2026-12-01 (beslut 51); R11 har sin regel
@@ -27847,6 +27886,17 @@ Regler för vad som syns, bindande:
 - När `#bill-fields` syns och `Återkommande` inte är ikryssad heter etiketten för
   `#item-occurred-on` `Förfallodag`; annars `Datum`, som i dag.
 - `FORM_FIELDS` får `isBill`, `remindDays`, `billReference` och `dueDate`.
+- Etiketten byts genom ett id (avgjort 2026-12-03; DOM-attrappen stöder bara
+  `#id`): raden `<label for="item-occurred-on">Datum</label>` i `index.html` blir
+  `<label for="item-occurred-on" id="item-occurred-on-label">Datum</label>`, och
+  `app.js` sätter dess `textContent`.
+- `#item-remind-days` får `min` och `max` ur `REMIND_DAYS_MIN` och
+  `REMIND_DAYS_MAX` vid start, som `#bill-remind-days` fick före paket 12, och
+  värdet `String(REMIND_DAYS_DEFAULT)` varje gång formuläret öppnas i läget
+  `MODE_NEW`. Regeln `.field input#bill-remind-days` i `src/web/style.css` byter
+  selektor till `.field input#item-remind-days` med samma deklarationer; den
+  var `style.css`:s enda regel för `#bill-form` (sökt 2026-12-03 med Grep efter
+  `bill` i filen; övriga träffar är radklasserna i kortet, som står kvar).
 
 Utkasten: `itemDraft` och `templateDraft` får `isBill` (kryssrutans värde när
 `#bill-field` syns, annars `false`), `remindDays` och `billReference` (fältens
@@ -27900,6 +27950,14 @@ och `Markera som betald`.
 `status` är `forfallen` och annars `billDaysText(daysUntil)`. Markeringen som inte
 bara är färg är texten `Förföll <dag> <månad>` (beslut 30).
 
+Kortets `bill-paid` (avgjort 2026-12-03) skickar `POST` till
+`` `/api/rakningar/${occurrence.id}/betald` ``, där `id` är förekomstens nyckel ur
+svaret (`series:…` eller `item:…`), genom `sendChange` med `okStatus: 204`, som
+`payBill` i dag: knappen är `disabled` tills svaret kommit, och efter `204`
+hämtas månaden och listan om. `renderBills` filtrerar inte på `paidAt`: listan
+har en rad per förekomst i svaret (servern skickar aldrig en betald förekomst,
+`upcomingBills` regel 1–3).
+
 | Tillstånd | `#bill-list` | `#bill-empty` | `#month-error` |
 |-----------|--------------|---------------|----------------|
 | hämtningen pågår | oförändrad | oförändrad | oförändrad |
@@ -27911,6 +27969,96 @@ bara är färg är texten `Förföll <dag> <månad>` (beslut 30).
 
 Vid kontobyte (`showLoginView`) töms `#bill-list` och `#bill-empty`, och
 `#reminder-card` döljs (lärdomen 2026-11-25 om tillstånd per konto).
+
+**Omhämtningen efter en ändring av en post (rättelse 2026-12-03 efter
+granskningen av paket 12).** Efter paket 12 kan varje post vara en räkning, så
+varje lyckad ändring av en post hämtar om listan över räkningar. `app.js` får
+funktionen, bindande ordagrant:
+
+```
+async function reloadAfterItemChange() {
+  await loadMonthAndReport();
+  await loadBills();
+}
+```
+
+Den anropas i `submitForm` efter `closeForm();` i stället för
+`await loadMonthAndReport();` (raden blir `await reloadAfterItemChange();`), och
+förvalet i `sendChange` blir `reload = reloadAfterItemChange`, så att
+`removeItem` och varje annan ändring genom `sendChange` utan eget `reload` hämtar
+om listan. `payBill` behåller `reloadMonthAndBills`. `changeMonth`,
+`backFromSettings` och `submitBudget` behåller `loadMonthAndReport`: ett
+månadsbyte eller ett budgettak ändrar ingen räkning, och testet "räkningarna
+hämtas en gång och inte vid ett månadsbyte" står kvar. *Valt bort:* att låta
+`loadMonthAndReport` hämta listan, eftersom den också anropas vid månadsbyte.
+
+**Svar för ett tidigare konto skrivs inte (rättelse 2026-12-03, gäller hela
+`app.js`).** En modullokal räknare `let accountEpoch = 0;` ökas först i
+`showLoginView` med raden `accountEpoch += 1;`. Varje funktion som hämtar
+uppgifter eller skickar en ändring och därefter skriver i vyn läser räknaren i
+sin första rad till en egen konstant och skriver ingenting, anropar inte
+`sessionExpired`, hämtar inte om och klickar inte, om räknaren har ändrats.
+
+**Vilka funktioner (omskrivet 2026-12-03 efter granskarens andra runda; den
+tidigare tabellen med åtta namngivna funktioner är ersatt).** Regeln gäller en
+roll, inte en lista. Mängden tas fram ur filen med två sökningar, och byggaren
+klistrar in utdatan:
+1. funktioner som själva väntar på `fetch`:
+   `awk '/^(async )?function /{f=$0} /await fetch\(/{print f}' src/web/app.js | sort -u`;
+2. funktioner som väntar på en funktion som ger ett svar från servern utan att
+   själv skriva i vyn efter sin `await` (i dag `sendCategoryRequest` och
+   `loadCategories`):
+   `awk '/^(async )?function /{f=$0} /await (sendCategoryRequest|loadCategories)\(/{print f}' src/web/app.js | sort -u`.
+   Får en ny funktion den rollen läggs dess namn till i mönstret.
+Undantagna, med skäl:
+- `sendCategoryRequest` skriver ingenting efter sin `await` (den ger svaret
+  vidare); kontrollen står i anroparna, som sökning 2 hittar.
+- `logOut` är själva kontobytet: det den skriver efter `await` är
+  `showLoginView`, som ökar räknaren.
+- `submitLogin` körs bara i inloggningsvyn, där ingen session finns att skriva in
+  i, och `loginSubmitInProgress` hindrar två samtidiga inloggningar.
+- `loadMe` för sitt första `await` (`/api/mig`): månadsvyn och `Logga ut` visas
+  först efter det svaret, så inget kontobyte kan ske medan det väntar. För de
+  senare `await` i `loadMe` gäller regeln.
+Alla övriga träffar omfattas, i dag också `downloadReport`, `submitGoal`,
+`submitDeposit`, `submitCategoryForm`, `sendHidden`, `sendRemoval`,
+`submitForm`, `submitBudget`, `sendChange` och `deleteAccountRequest`.
+
+**Formen.** Konstanten heter `<namn>Epoch`, där `<namn>` är unikt i filen; de
+som redan finns behåller sina namn (`categoriesEpoch`, `monthEpoch`,
+`billsEpoch`, `noticesEpoch`, `goalsEpoch`, `reportEpoch`, `overviewEpoch`,
+`settingsEpoch`), och varje ny tar funktionens namn (till exempel
+`downloadReportEpoch`). Efter varje `await` som följs av en skrivning, en
+omhämtning, ett klick eller `sessionExpired` står en kontroll följd av
+`return;` (eller `return false;` där funktionen ger ett sanningsvärde). Ett
+avvisat `fetch` noteras och kontrolleras som ett svar; `readJson` och
+`response.blob()` väntas in före kontrollen, så att en funktion som bara väntar
+på `fetch` och svarets kropp har en enda kontroll. Väntar funktionen på något
+mer innan den skriver igen (till exempel `sendRemoval`, som skriver
+`#category-settings-status` efter `await refreshSettings()`), står en kontroll
+till. Kontrollerna i en funktion stavas, i ordning,
+`if (<namn>Epoch !== accountEpoch) {`, `if (accountEpoch !== <namn>Epoch) {` och
+`if (<namn>Epoch < accountEpoch) {`, så att varje kontroll är ett eget ankare.
+*Undantag (avgjort 2026-12-03):* en `await` på en funktion som själv omfattas
+av regeln och ger `false` vid kontobyte, där skrivningen efteråt bara sker när
+resultatet är sant (i dag `if (await refreshSettings()) {` i 404-grenen i
+`submitCategoryForm`, `sendHidden` och `sendRemoval`), får ingen egen kontroll:
+en sådan kontroll kan ingen indata nå och ingen mutation fälla, och
+`refreshSettings` egen kontroll prövas i (RG14);
+behöver en funktion fler än tre lämnas den till arkitekten. `loadNotices` har
+sina två kontroller som förut, den andra först i slingan över
+`POST /api/notiser/<slag>/visad`. Det som skrivs före första `await`
+(`closeNotices()`, `MONTH_LABEL`, `button.disabled = true;`) står kvar.
+Byggaren redovisar per funktion konstantens rad och varje kontrollrad, med
+`grep -c -F` lika med `1` för varje. *Skäl till
+en räknare och inte en jämförelse av e-postadressen:* samma konto kan logga ut
+och in igen medan ett svar väntar, och då är svaret ändå från en tidigare
+session vars tillstånd `showLoginView` har tömt. *Skäl till att regeln är en
+roll och inte en lista:* den första listan med sju namn missade
+`refreshSettings`, och den andra missade `downloadReport` och varje funktion som
+skickar en ändring; en utloggning kan ske medan vilken som helst av dem väntar
+(lärdomen 2026-12-03 om sent svar för konto A, och den sista posten 2026-12-03
+om de funktioner listan missade).
 
 **Påminnelsen vid inloggning.** Efter `#notice-card`:
 
@@ -27925,7 +28073,11 @@ Varje lyckad hämtning av listan sätter `#reminder-text` till
 `reminderNoticeText(reminders)` och visar kortet när `reminders` inte är tom, och
 döljer det annars, tills användaren trycker `Stäng`. Efter `Stäng` visas kortet
 inte igen förrän sidan laddas om eller användaren loggar in igen. Inget anrop
-skickas av `Stäng`.
+skickas av `Stäng`. En hämtning av listan som inte ger `200` (också ett avvisat
+`fetch`) döljer `#reminder-card` och tömmer `#reminder-text`, som markeringen i
+vyn Översikt och `#bill-list` (avgjort 2026-12-03): en påminnelse får inte stå
+kvar bredvid en tom lista och ett felmeddelande. `401` visar inloggningsvyn, där
+kontobytet redan döljer kortet.
 
 **Markeringen i vyn Översikt** (användarens beslut 24 och 48). I
 `#overview-view`, direkt efter kortet `overview-head` (det med `#overview-label`
@@ -28034,10 +28186,10 @@ hit på samma rad (lärdomen 2026-11-23 om upphävda meningar).
 
 | Ankare i `ARKITEKTUR.md` | Gäller till och med | Åtgärd |
 |--------------------------|---------------------|--------|
-| Del 5, "Räkningar och påminnelser": `Därför en egen tabell, inte ett fält till på` | paket 11 | Räkningen är en egenskap hos posten. |
-| Del 5, "Betald, och vad som händer sedan": `**En återkommande räkning som betalas flyttas fram.**` | paket 11 | Status per månad i `bill_payments`. |
-| Del 5, "Vad `readBills` svarar": `readBills(userId, today) ->` | paket 11 | `readUpcomingBills` och `upcomingBills`. |
-| Del 5, "API-vägar" och "API-tabellen räknar upp varje statuskod" under räkningarna | paket 11 | API-tabellen i spec 9. |
+| Del 5, "Räkningar och påminnelser": `Därför en egen tabell, inte ett fält till på` | paket 11 | Räkningen är en egenskap hos posten. Utfört 2026-12-03: hänvisningen står på ankarets rad. |
+| Del 5, "Betald, och vad som händer sedan": `**En återkommande räkning som betalas flyttas fram.**` | paket 11 | Status per månad i `bill_payments`. Utfört 2026-12-03: hänvisningen står på ankarets rad. |
+| Del 5, "Vad `readBills` svarar": `readBills(userId, today) ->` | paket 11 | `readUpcomingBills` och `upcomingBills`. Utfört 2026-12-03: hänvisningen står på ankarets rad. |
+| Del 5, "API-vägar" och "API-tabellen räknar upp varje statuskod" under räkningarna | paket 11 | API-tabellen i spec 9. Utfört 2026-12-03: hänvisningen står i båda rubrikerna. |
 | Del 5, "Gränssnittet" under räkningarna: `**Ett kort `Räkningar` i månadsvyn**` och `En knapp `+ Ny räkning` öppnar ett formulär` | paket 12 | Kortet Kommande räkningar. |
 | Del 4, tabellen "Landningssidans synliga text": raden T23 | paket 12 | Ny lydelse med `Markera som betald` (beslut 47), och belägget `BILL_PAID_LABEL = 'Markera som betald'`. |
 | Del 11, tabellen "Påståenden i sökresultat och delningskort": raden för `Räkningar som markeras före förfallodagen` | paket 12 | beläggen byts mot `billStatus` och `.bill-paminnelse` i det nya kortet. |
@@ -28119,17 +28271,20 @@ sviten (lärdomen 2026-12-01 om byggarens urval).
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (RG1) | uppmärkningen i `index.html` ordagrant, med hela öppnande taggar, för `#bill-field`, `#bill-fields`, `#due-date-field`, `#bill-card` och `#reminder-card` | `role="status"` borttaget; en etikett ändrad |
+| (RG1) | uppmärkningen i `index.html` ordagrant, med hela öppnande taggar, för `#bill-field`, `#bill-fields`, `#due-date-field`, `#bill-card`, `#reminder-card` och `#item-occurred-on-label`; `index.html` och `app.js` har ingen förekomst av `bill-form` | `role="status"` borttaget; en etikett ändrad |
 | (RG2) | reglerna för vad som syns i formuläret, en rad per regel, för de fyra lägena och de tre slagen; etiketten `Förfallodag` och `Datum` | `#bill-field` syns för `income`; etiketten byts inte tillbaka |
 | (RG3) | utkasten och adresserna: en ny engångsräkning med ett datum i nästa månad skickas till den månaden; en mall skickar `dueDate`; ifyllningen vid ändring, med `startDate` för en räkning med dagen 31 i februari | `startDate` byts mot `dueDate` i ifyllningen; adressen tas ur månaden i vyn |
 | (RG4) | postens rad: varje rad i statustabellen med hela taggen och texten; knappens anrop och nyckel för båda sorterna; ingen knapp `Ändra` för en förfallen förekomst; omhämtningen efter `204` | klassen för `forfallen` byts; nyckeln tas ur `TODAY` i stället för `currentMonth` |
 | (RG5) | kortet: en rad per förekomst med cellerna i ordning och hela taggar; `bill-days` för `forfallen` och för `kommande`; varje rad i tillståndstabellen; rendering två gånger med olika data; testdatan har olika förfallodagar, en förfallen obetald, en förfallen förekomst för en hoppad månad med `electricity` och ett `original_due_on` som skiljer sig från månadens förfallodag, och en framtida | `bill-days` visar `billDaysText` också för `forfallen`; listan töms inte före ny rendering; listan töms inte när `fetch` avvisas |
 | (RG6) | `+ Ny räkning` öppnar formuläret med växeln på. (Rättat 2026-12-01: här stod också att månadens totalsumma i vyn är densamma med växeln på och av. Vyn räknar ingen summa utan visar `totals` ur `GET /api/manad/<månad>` med `renderTotals`, och ett vytest med en attrapp för `fetch` kan inte fällas av någon rad i `app.js`; kravet prövas på servern i (RS9), testet "Summorna".) | kryssrutan sätts inte |
-| (RG7) | påminnelsen: text, att kortet döljs när listan saknar påminnelser, `Stäng`, kontobyte | kortet döljs inte vid kontobyte |
+| (RG7) | påminnelsen: text, att kortet döljs när listan saknar påminnelser, `Stäng`, kontobyte; och (tillagt 2026-12-03) att en lyckad hämtning med påminnelser följd av en omhämtning som ger `500`, respektive avvisas, döljer kortet och tömmer `#reminder-text` | kortet döljs inte vid kontobyte; kortet döljs inte när omhämtningen ger `500`; texten töms inte när `fetch` avvisas |
 | (RG8) | engångsnotisen om räkningarna visas med sin text för ett konto med notisen och inte annars | ingen; punkten har ingen ny kod att mutera och prövar att notiskortet visar texten |
-| (RG9) | markeringen i vyn Översikt (beslut 48): uppmärkningen ordagrant med hela öppnande taggen; en rad per rad i tillståndstabellen; att texten är `reminderNoticeText` för samma påminnelser som påminnelsen i månadsvyn; att `Stäng` i månadsvyn inte döljer markeringen; att visningen av vyn Översikt inte skickar något anrop till `/api/rakningar/`; att markeringen saknas i månadsvyns summering (`#total-left` och dess syskon får inget nytt element) | `latestReminders` töms inte vid en misslyckad hämtning; töms inte vid kontobyte; `Stäng` döljer också markeringen; markeringen läggs i `#month-view` i stället för `#overview-view`; `role="status"` borttaget |
+| (RG9) | markeringen i vyn Översikt (beslut 48): uppmärkningen ordagrant med hela öppnande taggen; en rad per rad i tillståndstabellen; att texten är `reminderNoticeText` för samma påminnelser som påminnelsen i månadsvyn; att `Stäng` i månadsvyn inte döljer markeringen; att visningen av vyn Översikt inte skickar något anrop till `/api/rakningar/`; att markeringen saknas i månadsvyns summering (`#total-left` och dess syskon får inget nytt element) | `latestReminders` töms inte vid en misslyckad hämtning; töms inte vid kontobyte; (RG9-c2) `Stäng` tömmer också `latestReminders`: efter ankaret `reminderClosed = true;` (ger `1` med `grep -c -F` i `src/web/app.js`, sökt 2026-12-03) läggs raden `latestReminders = [];` till; markeringen läggs i `#month-view` i stället för `#overview-view`; `role="status"` borttaget |
 | (RG10) | knappens text: `BILL_PAID_LABEL` och `bill-mark-paid` har texten `Markera som betald`, och ingen knapp i `#bill-card` eller i postens rad har texten `Betald` | `BILL_PAID_LABEL` står kvar som `'Betald'` |
 | (RG11) | `tests/sidor.test.js`: den synliga texten i `landning.html` (med `synligText` ur `tests/helpers/sidor.js`, och därefter varje följd av blanktecken ihopslagen till ett mellanslag) innehåller meningen `Ange förfallodag och hur ofta räkningen kommer. Appen visar hur många dagar som är kvar, och när du klickar Markera som betald flyttas en återkommande räkning fram till nästa förfallodag.` exakt en gång, och innehåller inte `klickar Betald` | `Markera som betald` byts tillbaka till `Betald` i `landning.html`; meningen står två gånger |
+| (RG12) | kortets knapp (tillagt 2026-12-03): `bill-paid` skickar `POST` till `/api/rakningar/<förekomstens id>/betald` för en mallförekomst (`series:…`) och en engångspost (`item:…`); knappen är `disabled` och ett andra klick skickar inget anrop tills svaret kommit; efter `204` hämtas `GET /api/manad/<månad>` och listan om, och en förekomst som saknas i det nya svaret har ingen rad; en lista där svaret har `paidAt` satt på en förekomst visar ändå raden (inget filter) | nyckeln tas ur `seriesId` i stället för `id`; knappen sätts inte `disabled`; bara listan hämtas om, inte månaden; filtret `paidAt === null` står kvar i `renderBills` |
+| (RG13) | omhämtningen efter en ändring (tillagt 2026-12-03): (a) `+ Ny räkning`, ifyllt, `201`: anropen efter `POST` slutar med `GET /api/manad/<månad>`, `GET /api/rapport/<månad>/12` och `GET /api/rakningar/<dag>` i den ordningen, och kortet visar den nya raden ur det svaret; (b) Ändra på en post, `200`: samma tre anrop; (c) Ta bort på en post som är räkning, `204`: samma tre anrop, och kortet saknar raden; (d) ett månadsbyte ger inget `GET /api/rakningar/<dag>` | i `reloadAfterItemChange` tas raden `await loadBills();` bort (ankaret är funktionens första rad `async function reloadAfterItemChange() {`, fälls av a–c); `await reloadAfterItemChange();` i `submitForm` blir `await loadMonthAndReport();` (fälls av a och b); `reload = reloadAfterItemChange` i `sendChange` blir `reload = loadMonthAndReport` (fälls av c) |
+| (RG14) | svar för ett tidigare konto (tillagt 2026-12-03; utvidgat samma dag efter granskarens andra runda till ett fall per kontroll i varje funktion som sökningarna under "Vilka funktioner" ger, utom de undantagna). Utöver fallen nedan: `downloadReport` med A:s CSV-svar hållet: (i) `200` med en `Blob` ger inget anrop av `URL.createObjectURL` och inget klick, (ii) `500` lämnar `#report-error` tom; `submitForm` med A:s `POST` hållet: (iii) `400` med `fieldErrors` lämnar `#item-form-error` och varje `#error-<fält>` tomma och B:s formulär orört, (iv) `201` stänger inte B:s formulär och ger inget nytt anrop; och för varje annan funktion och kontroll ett fall där just den `await` hålls, A:s svar kommer efter kontobytet, och inget av det funktionen annars skriver eller anropar syns i B:s session. Dessutom (tillagt 2026-12-03 efter granskarens tredje runda): för varje funktion som har en gren för avvisat `fetch` ett fall där A:s hållna anrop avslutas med `kasta(new TypeError('Failed to fetch'))` efter kontobytet, och inget av det grenen skriver (`GENERAL_ERROR` i `#month-error`, `#report-error`, `#item-form-error` eller funktionens felrad, tömda listor) syns i B:s session. Undantag: `loadNotices`, vars gren för avvisat `fetch` (`if (response === null || response.status !== 200) { return; }`) inte skriver något, så kontrollens plats gör ingen skillnad; den får inget `kasta`-fall och ingen flyttmutation. De ursprungliga fallen: konto A:s svar på funktionens väg hålls kvar, A loggar ut, konto B loggar in och får tomma svar, därefter kommer A:s svar med data (för `loadBills` fyra räkningar och två påminnelser, för `loadNotices` en notis, för `loadGoals` ett sparmål, för `loadReport` en rad, för `loadMonth` en post, för `loadCategories` en egen kategori, för `showOverview` en månad), och B:s vy är oförändrad: inga av A:s namn, `#reminder-card` dold, `#notice-card` dold, `#month-error` och `#report-error` tomma, månadsvyn och inte inloggningsvyn visad; för `loadNotices` dessutom inget `POST /api/notiser/…/visad` efter A:s svar; och ett fall där A:s hållna svar är `401` och B förblir inloggad; och (tillagt 2026-12-03) för `refreshSettings`: A öppnar Inställningar, A:s `GET /api/kategorier` hålls kvar, kontobyte, B öppnar Inställningar och får sin lista, därefter A:s svar, och `#category-settings-error` är tom, `#category-groups` har B:s rader och dialogen är orörd | per funktion: `if (<namn>Epoch !== accountEpoch) {` blir `if (false) {` (en mutation per funktion, ankarna `if (categoriesEpoch !== accountEpoch) {`, `if (monthEpoch !== accountEpoch) {`, `if (billsEpoch !== accountEpoch) {`, `if (noticesEpoch !== accountEpoch) {`, `if (goalsEpoch !== accountEpoch) {`, `if (reportEpoch !== accountEpoch) {` och `if (overviewEpoch !== accountEpoch) {`); `if (settingsEpoch !== accountEpoch) {` blir `if (false) {`; `if (accountEpoch !== noticesEpoch) {` blir `if (false) {`; raden `accountEpoch += 1;` tas bort ur `showLoginView`; och (tillagt 2026-12-03 efter granskarens andra runda) en mutation per kontroll i varje funktion som omfattas: kontrollens rad (ankaret, en av de tre stavningarna under "Formen", `grep -c -F` lika med `1`) blir `if (false) {`, och den ska ge `EXIT=1` med (RG14):s kryssrad. En kontroll som ingen mutation kan fällas för lämnas till arkitekten med körningen; den får inte stå kvar utan test. Och (tillagt 2026-12-03 efter granskarens tredje runda), per funktion med en gren för avvisat `fetch`: kontrollen flyttad så att den står efter grenen för avvisat `fetch` (ankaret är funktionens första kontrollrad, `grep -c -F` lika med `1`; grenen skriver då före kontrollen), och den ska ge `EXIT=1` med kryssraden för fallet med `kasta(…)` |
 
 Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dates.js`), och inget test blir rött vid midnatt.
 
@@ -28255,12 +28410,125 @@ Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dat
   `steps: \[CATEGORIES_STEP\]` gav de sju anropen i
   `tests/category-migration.test.js` och (a2), där bara de två ovan läser
   `readMonth` eller öppnar efter `medApi`.
-- **Paket 12:** testfallen (81), (82) och (83) i `tests/app.test.js` ersätts av
-  (RG4) och (RG5); testet för kompatibilitetsvägen i `tests/bill-api.test.js`
-  ersätts av ett testfall som kräver `405`.
+- **Paket 12** (skrivet om 2026-12-03 efter byggarens tillbakalämning; sökt med
+  Grep efter `bill-`, `Betald`, `BILL_` och `räkning` i `tests/app.test.js`, och
+  efter `bill-remind-days`, `bill-form`, `bill-interval` och `BILL_ONE_TIME` i
+  `tests/`, som gav träffar bara i `tests/app.test.js` och
+  `tests/helpers/dom.js`). Testfallen i `tests/app.test.js`, per testnamn:
+  1. Konstanterna överst: `BILL_PAID_LABEL` blir `'Markera som betald'` (RG10);
+     `BILL_ONE_TIME_LABEL` stryks. `RAKNINGAR_TOM` blir
+     `{ status: 200, json: { bills: [], reminders: [] } }`, och `rakningssvar(bills)`
+     får `reminders: []`. `rakning(…)` bygger en förekomst i svarets nya form
+     (`id` lika med `series:<seriesId>:<månad>` eller `item:<id>`, och fälten
+     ur `upcomingBills` regel 3). `skickaRakningsformularet` och
+     `fyllRakningsformularet` stryks.
+  2. `(81) räkningskortet visar de tre utseendena: …`: ersätts av (RG5).
+  3. `(82) Betald flyttar fram en återkommande räkning, …`: ersätts av (RG12)
+     (en mallförekomst, och nästa förekomst i omhämtningen).
+  4. `(83) en betald engångsräkning försvinner ur listan`: ersätts av (RG12)
+     (en engångspost som saknas i omhämtningen).
+  5. `en betald räkning har ingen rad redan vid den första hämtningen`: stryks.
+     Det prövade filtret tas bort; servern skickar aldrig en betald förekomst,
+     och (RG12) kräver att raden visas även med `paidAt` satt.
+  6. `knappen Betald är låst tills svaret kommit, …`: ändras. Namnet blir
+     `knappen Markera som betald är låst tills svaret kommit, så att två snabba
+     klick inte ger två betalningar`, förekomsten får ett `id` som `series:…`,
+     och assertionerna står kvar. Fallet räknas som en del av (RG12).
+  7. `+ Ny räkning sparar räkningen med POST och ritar om kortet ur en hämtning`:
+     stryks; ersätts av (RG6) (formuläret öppnas med växeln på) och (RG3)
+     (adressen och utkastet). Appen skickar inget `POST /api/rakningar` efter
+     paket 12.
+  8. `ett 400 från räkningsvägen visar serverns text och lämnar formuläret
+     öppet`: stryks. `#item-form` visar redan serverns text vid `400` i
+     befintliga testfall, och räkningsfälten har sina fältfel genom (RG2):s
+     felrader och B1–B8 på servern.
+  9. `ett avvisat fetch vid en sparning av en räkning visar den allmänna texten`:
+     stryks, av samma skäl; `#item-form` har sitt eget fall.
+  10. `Avbryt i räkningsformuläret stänger det utan att skicka något anrop`:
+     stryks; `item-cancel` prövas redan i befintliga testfall.
+  11. `räkningsformulärets intervallfält har Engångs först och därefter de fyra
+     intervallen`: stryks; fältet och `BILL_ONE_TIME_LABEL` tas bort, och en
+     engångsräkning är en post utan `Återkommande` (RG2).
+  12. `Påminn mig får sitt förval och sina gränser ur src/core/bill.js`: ändras
+     till `#item-remind-days`: `min` och `max` ur `REMIND_DAYS_MIN` och
+     `REMIND_DAYS_MAX`, värdet tomt före öppningen och
+     `String(REMIND_DAYS_DEFAULT)` efter ett klick på `add-bill`. Namnet står kvar.
+  13. `räkningarna hämtas en gång och inte vid ett månadsbyte`: står kvar.
+  14. `ett 500 på räkningarnas väg visar serverns text i månadsvyn och lämnar
+     kortet tomt`: står kvar, med assertionen att `#bill-empty` är tom
+     (tillståndstabellen).
+  15. `ett avvisat fetch vid hämtningen av räkningarna visar den allmänna texten`:
+     står kvar, med assertionerna att `#bill-list` och `#bill-empty` är tomma.
+  16. `ett 401 på räkningarnas väg visar inloggningsvyn`: står kvar.
+  17. `ett 200 utan läsbar lista ger ett tomt kort, och en okänd status ingen
+     statusklass`: ändras bara i den första raden: för `forfallen` är
+     `bill-days` nu `overdueSinceText('2026-09-13', FRYST_IDAG)` (anropad i
+     testet, ingen literal), inte `Förfaller idag`. Övriga assertioner står kvar.
+  18. `laddningen hämtar sparmålen med dagens datum i sökvägen, efter
+     räkningarna`: står kvar.
+  `tests/helpers/dom.js` ändras enligt "DOM-attrappen i paket 12". I
+  `src/web/style.css` byter `.field input#bill-remind-days` selektor till
+  `.field input#item-remind-days` (se "Gränssnittet (paket 12)"); radklasserna
+  `.bill-name`, `.bill-amount`, `.bill-due-date`, `.bill-days`,
+  `.bill-forfallen`, `.bill-paminnelse` och `button.bill-paid` står kvar.
+  Testet för kompatibilitetsvägen i `tests/bill-api.test.js` ersätts av ett
+  testfall som kräver `405`.
+  **Tillagt 2026-12-03 under bygget (kropparna).** Utkasten följer regeln under
+  "Gränssnittet (paket 12)": `itemDraft` och `templateDraft` får `isBill`
+  (`false` när `#bill-field` är dold eller kryssrutan inte är ikryssad),
+  `remindDays` och `billReference` som fältens råa strängar, och
+  `templateDraft` dessutom `dueDate` som fältets råa sträng. `remindDays` är
+  `'3'` därför att fältet får `String(REMIND_DAYS_DEFAULT)` i `MODE_NEW` och
+  vid ändring av en post med `remindDays` `null`; `billReference` är `''`
+  därför att fältet är tomt; `dueDate` är `''` för en ny mall och postens
+  `dueDate` vid ändring av en mall som inte är räkning (ifyllningen tar
+  `startDate` bara när `isBill` är `true`). Servern läser inte fälten när
+  `isBill` är `false` ((RK5)). I de förväntade kropparna läggs därför till,
+  och inget annat ändras:
+  - `(49) en ny utgift skickas som POST och hämtar om månaden`,
+    `(52) Ändra fyller formuläret och sparar posten med PUT`,
+    `(66) en engångsposts Ändra öppnar formuläret direkt och raden har ingen fråga`
+    och `Datum och Kommentar fylls i av Ändra och skickas med posten`:
+    `isBill: false`, `remindDays: '3'`, `billReference: ''`.
+  - `(64) en ny post med kryssrutan kryssad skapas som en mall med sina sex fält`,
+    `(67) Ändra: Bara månaden går till postens månadsväg, Från och med månaden till mallvägen`
+    (bara den andra kroppen, mot `/api/mallar/…`; `{ amountSek: '13000' }` står
+    kvar), `(71) en beloppsändring från och med månaden behåller intervallet`
+    och `en mall skickas utan Datum och Kommentar, också när fälten har värden`:
+    samma tre fält och `dueDate`, med `''` för en ny mall och mallpostens
+    `dueDate` (i testdatan `'2026-09-01'`) vid ändring.
+  Byggaren redovisar per testfall den tillagda raden. Visar en kropp ett annat
+  värde än ovan lämnas paketet tillbaka.
+  **Tillagt 2026-12-03 efter granskningen (omhämtningen och kontoräknaren).**
+  (RG13) lägger ett `GET /api/rakningar/<dag>` sist efter varje lyckad sparning,
+  ändring och borttagning genom `submitForm` och `sendChange`. Varje befintligt
+  testfall i `tests/app.test.js` som asserterar antalet anrop eller deras ordning
+  efter en sådan ändring får det anropet tillagt sist och sitt tal ökat med ett,
+  och inget annat ändras. Sökningen är Grep-verktyget med mönstret
+  `assert\.equal\(anrop\.length, \d+\)|anrop\.map\(|anrop\.at\(|anrop\[\d+\]` över
+  `tests/app.test.js` (det första ledet gav 39 träffar 2026-12-03, före
+  rättelsen; de två sista leden lades till samma dag, eftersom ett index efter
+  ändringen också flyttas, och byggarens ändringar i `en ny inkomst och ett nytt
+  sparande skickar sitt eget slag`, `(67) Ändra: …` och `(67) Ta bort: …` är
+  godkända på den grunden); byggaren läser
+  varje träff, redovisar de ändrade testfallen med namn och gammalt och nytt tal,
+  och skriver för de övriga att de inte följer på en ändring av en post. Ett
+  testfall vars attrapp för räkningsvägen svarar i en fast följd
+  (`ikoordning([...])`) får ett svar till i följden, lika med det sista. Regeln
+  med `accountEpoch` ändrar inget utfall inom ett konto, så inget befintligt
+  testfall ändras för den; faller ett lämnas paketet tillbaka.
+  Byggaren redovisar varje testfall ovan med namn och utfall, och ingen annan
+  assertion tas bort.
 
 #### Det testerna inte kan pröva
 
+- Att `readJson` och `response.blob()` väntas in före kontrollen för ett tidigare
+  konto (tillagt 2026-12-03 efter granskarens tredje runda). DOM-attrappens svar
+  ger kroppen direkt, så ett kontobyte kan inte ske medan kroppen läses, och
+  mutationen som flyttar kontrollen före `readJson` eller `blob()` ger samma
+  utfall. Kravet står kvar därför att en webbläsare kan läsa en stor kropp i
+  flera steg; att bygga en attrapp som håller kroppen valdes bort, eftersom
+  kontrollen efter `fetch` redan fäller ett svar som kommer efter kontobytet.
 - Att två processer kör räkningssteget samtidigt: samma gräns som under
   "Det testerna inte kan pröva" i "Tillägg för paket 2".
 - Att ett namn med tecken som NFC gör kortare (de flesta) blir kortare; det prövas
@@ -28518,7 +28786,9 @@ ställdes. Inga frågor i spec 9 står öppna.
   steget nyss skapat för den andra; användarens ord "en befintlig fast kostnad"
   utesluter det, så villkoret V11 (serien fanns innan steget började) lades till
   utan fråga, med ankaret `if (!existingSeries.has(version.series_id)) {`, som
-  byggaren skriver och som då ska ge `1` med `grep -c -F` (i dag `0`). Ankarna räknades mot
+  byggaren skriver och som då ska ge `1` med `grep -c -F` (gav `0` före bygget;
+  efter paket 11 gav Grep-verktyget 2026-12-03 räkningen `1` i
+  `src/server/migration-bills.js`). Ankarna räknades mot
   `src/server/migration-bills.js` 2026-12-03 med fast sträng: `AND template_id =
   ? AND month >= ?`, ` ORDER BY created_at, id`, `'other_variable',
   bill.created_at);`, `'other_fixed', context.now);` och `V.category,
@@ -28528,6 +28798,111 @@ ställdes. Inga frågor i spec 9 står öppna.
   `null,`, `'other_variable',`, `bill.due_date,`; den delade versionens
   `context.now,` och `V.to_month,` gav `1` var. (ja, 2026-12-03, de tre posterna
   om override i `F`, `created_at` lika med `now` och ordningen `created_at, id`)
+- **Avgjort 2026-12-03 efter byggarens tillbakalämning före paket 12.** (1) Första
+  steget för paket 12: de fyra raderna för paket 11 i "Meningar i tidigare delar
+  som spec 9 gör osanna" fick sin hänvisning på ankarets rad, och tabellens
+  åtgärdskolumn säger "Utfört 2026-12-03". Sökningen efteråt, Grep-verktyget med
+  mönstret `Därför en egen tabell, inte ett fält till på|En återkommande räkning som betalas flyttas fram\.|readBills\(userId, today\) ->|API-tabellen räknar upp varje statuskod|^#### API-vägar`
+  över `ARKITEKTUR.md`, gav utanför tabellen:
+  `Därför en egen tabell, inte ett fält till på `month_items`. (Gällde till och med del 13 paket 11; upphävd av spec 9: …)`;
+  `**En återkommande räkning som betalas flyttas fram.** (Gällde till och med del 13 paket 11; upphävd av spec 9: …)`;
+  `readBills(userId, today) -> [ … ]   (gällde till och med del 13 paket 11; upphävd av spec 9: …)`;
+  `#### API-vägar (gällde till och med del 13 paket 11; upphävd av spec 9, se API-tabellen där)`
+  (bara rubriken under räkningarna; de sex andra `#### API-vägar` gäller andra
+  delar); `#### API-tabellen räknar upp varje statuskod (gällde till och med del 13 paket 11; …)`.
+  Ingen träff utan hänvisning. Raderna för paket 12 skrivs om efter granskarens
+  godkännande av paket 12. (2) "Befintliga tester som ändras", paket 12, räknade
+  bara upp (81)–(83); den räknar nu upp vart och ett av de 18 testfallen och
+  hjälpfunktionerna i `tests/app.test.js` med stryks, ersätts eller ändras, och
+  regeln `.field input#bill-remind-days` i `style.css`. (3) `tests/helpers/dom.js`
+  står i paketraden för paket 12 och har ett eget stycke, "DOM-attrappen i paket
+  12", med varje element som tas bort och läggs till. Tre luckor i specen som
+  testerna avslöjade avgjordes utan fråga, eftersom de inte rör ett
+  användarbeslut: etiketten för `#item-occurred-on` får id
+  `item-occurred-on-label` (attrappen och `app.js` når bara `#id`); kortets
+  `bill-paid` beter sig som dagens `payBill` mot förekomstens `id`, och
+  `renderBills` filtrerar inte längre på `paidAt` (ny punkt (RG12)); och
+  `#item-remind-days` får `min`, `max` och förvalet som `#bill-remind-days` hade.
+  (RG1) fick etiketten och kravet att `bill-form` inte står i `index.html` och
+  `app.js`. Samtidigt skrevs "(i dag `0`)" i posten ovan om till dåtid med
+  räkningen efter paket 11. (ja, lärdomarna 2026-11-23 om testkonton och om
+  åldrade "i dag"-meningar, 2026-11-26 om omskrivningen efter ett godkännande,
+  och 2026-11-25 om tillstånd per konto)
+- **Avgjort 2026-12-03 under bygget av paket 12.** (1) De åtta testfall som
+  jämför hela kroppen får räkningsfälten med värdena under "Befintliga tester
+  som ändras", paket 12, "Tillagt 2026-12-03 under bygget": byggarens förslag
+  (`isBill: false`, `remindDays: '3'`, `billReference: ''`, och för mallarna
+  `dueDate` `''` eller `'2026-09-01'`) stämmer med reglerna för utkasten och
+  ifyllningen och godkändes. (2a) `tests/helpers/frozen-dates.js` exporterar
+  `overdueSinceText` vidare från `dates.js`: godkänt, eftersom `app.js` importerar
+  den och laddaren byter ut `dates.js`. (2b) `style.css`: `button.bill-mark-paid`
+  i samma selektorlista som `button.bill-paid` (också `:hover`),
+  `.bill-status-forfallen` i listan för `--fel-text` och `#bill-remind-days` →
+  `#item-remind-days`: godkänt; det följer "Färgen" och ingen regel får
+  `background`. (2c) Påminnelsekortet döljs och töms när hämtningen av listan
+  misslyckas, i stället för att lämnas orört (byggarens val avslogs), så att
+  kortet följer samma regel som markeringen i Översikt; (RG7) fick fallet och
+  två mutationer. (nej)
+- **Avgjort 2026-12-03 efter byggarens redovisning av paket 12.** Mutationen
+  "`Stäng` döljer också markeringen" i (RG9) skrevs om till (RG9-c2), "`Stäng`
+  tömmer också `latestReminders`" med ankaret `reminderClosed = true;`: den gamla
+  formen (`OVERVIEW_BILLS.hidden = true;` i lyssnaren på `#reminder-close`) gav
+  `fail 0` mot hela sviten, eftersom markeringen enligt specen ritas om ur
+  `latestReminders` varje gång Översikt visas, medan (RG9-c2) gav `EXIT=1` med
+  (RG9):s kryssrad. (ja, lärdomen 2026-11-26 om mutationer som bara visar
+  konstruktionen mot sig själv)
+- **Avgjort 2026-12-03 efter granskningen av paket 12.** Två fel rättas i spec 9
+  ("Gränssnittet (paket 12)"). (1) En ändring av en post hämtade inte om listan
+  över räkningar: `reloadAfterItemChange` (månaden, rapporten och listan) blir
+  omhämtningen i `submitForm` och förvalet i `sendChange`, medan månadsbyte och
+  budgettak behåller `loadMonthAndReport`; (RG13) prövar sparning, ändring och
+  borttagning. Det strukna testet `+ Ny räkning sparar räkningen med POST och
+  ritar om kortet ur en hämtning` hade assertionen att kortet ritas om ur en
+  hämtning, och den prövas nu av (RG13)(a). (2) Ett sent svar för ett tidigare
+  konto skrevs i det nya kontots vy: räknaren `accountEpoch`, som ökas i
+  `showLoginView`, gäller alla sju funktioner som hämtar per konto, inte bara de
+  fyra som startas med `void`, eftersom en utloggning kan ske medan vilken som
+  helst väntar; (RG14) har ett fall per funktion. Varje ankare i (RG13) och
+  (RG14) finns inte före bygget; byggaren klistrar in `grep -c -F "<ankaret>"
+  src/web/app.js` med `1` för vart och ett efter bygget, och ett annat tal lämnar
+  paketet tillbaka. (ja, de två posterna 2026-12-03 om omhämtningen och om sent
+  svar för konto A)
+- **Avgjort 2026-12-03 efter byggarens redovisning av (RG13) och (RG14).**
+  `refreshSettings` blir den åttonde funktionen i tabellen med en egen kontroll
+  (`settingsEpoch`), ett fall i (RG14) och mutationen `if (false) {`: annars
+  skriver den `GENERAL_ERROR` i B:s session när `loadCategories` ger `null` för
+  A:s svar (byggarens mätning i kopia). Sökmönstret för befintliga tester fick
+  `anrop\.at\(|anrop\[\d+\]`, och byggarens tre ändringar med index godkändes.
+  (ja, lärdomen 2026-12-03 om sent svar för konto A)
+- **Avgjort 2026-12-03 efter granskarens andra runda av paket 12.** Tabellen med
+  funktioner för `accountEpoch` ersattes av en regel om rollen och två
+  `awk`-sökningar ur `src/web/app.js` (funktioner som väntar på `fetch`, och
+  funktioner som väntar på `sendCategoryRequest` eller `loadCategories`), med
+  fyra undantag och skäl (`sendCategoryRequest`, `logOut`, `submitLogin` och
+  `loadMe`:s första `await`). En kontroll efter varje `await` som följs av en
+  skrivning, med tre stavningar så att varje kontroll är ett unikt ankare.
+  (RG14) fick fallen för `downloadReport` (`200` med `Blob`, `500`) och
+  `submitForm` (`400`, `201`), ett fall per övrig kontroll och en mutation per
+  kontroll. (ja, lärdomen 2026-12-03 om de funktioner listan missade, och
+  2026-09-22 om en kontroll förankrad i en sluten lista i stället för i rollen)
+- **Avgjort 2026-12-03 efter byggarens redovisning av regeln (23 kontroller).**
+  En `await` på en funktion som omfattas av regeln och ger `false` vid
+  kontobyte, följd av en skrivning bara när resultatet är sant
+  (`if (await refreshSettings()) {` i 404-grenarna), är undantagen från kravet på
+  egen kontroll, eftersom en sådan kontroll inte kan fällas av någon mutation.
+  (ja, lärdomen 2026-09-04 om grenar som ingen indata når)
+- **Avgjort 2026-12-03 efter granskarens tredje runda av paket 12.** (RG14) fick
+  ett fall med `kasta(new TypeError('Failed to fetch'))` per funktion med en gren
+  för avvisat `fetch`, och mutationen "kontrollen flyttad efter grenen för
+  avvisat `fetch`" per sådan funktion; kravet att `readJson` och `blob()` väntas
+  in före kontrollen står under "Det testerna inte kan pröva", eftersom
+  attrappen inte kan hålla kroppen. (ja, den sista posten 2026-12-03 om
+  kontrollens placering)
+- **Avgjort 2026-12-03 efter byggarens körning av flyttmutationerna (16 av 17
+  fälls).** `loadNotices` undantas från `kasta`-fallet och flyttmutationen i
+  (RG14): dess gren för avvisat `fetch` skriver ingenting, så ingen mutation av
+  kontrollens plats kan fällas. (ja, lärdomen 2026-09-04 om grenar som ingen
+  indata når)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

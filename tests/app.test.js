@@ -3,10 +3,10 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { monthLabel } from '../src/core/dates.js';
+import { monthLabel, overdueSinceText } from '../src/core/dates.js';
 import { CATEGORY_COLORS, CATEGORY_ICONS, CATEGORY_TYPES, CATEGORY_TYPE_LABELS, findCategory, resolveCategories } from '../src/core/category.js';
 import { INTERVAL_LABELS } from '../src/core/entry.js';
-import { REMIND_DAYS_DEFAULT, REMIND_DAYS_MAX, REMIND_DAYS_MIN } from '../src/core/bill.js';
+import { REMIND_DAYS_DEFAULT, REMIND_DAYS_MAX, REMIND_DAYS_MIN, reminderNoticeText } from '../src/core/bill.js';
 import { divideRoundHalfUp, formatSek } from '../src/core/money.js';
 import { GOAL_STATUSES } from '../src/core/goal.js';
 import { ITEM_KIND_LABELS } from '../src/core/item.js';
@@ -29,8 +29,7 @@ const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
 const CHART_TITLE = 'Utgifter per kategori';
 const RECURRING_MARK = '\u21bb';
 const RECURRING_TITLE = 'Återkommande varje månad';
-const BILL_PAID_LABEL = 'Betald';
-const BILL_ONE_TIME_LABEL = 'Engångs';
+const BILL_PAID_LABEL = 'Markera som betald';
 const TOM_INKOMSTLISTA = 'Inga inkomster i september ännu - lägg till din första.';
 const TOM_UTGIFTSLISTA = 'Inga utgifter i september ännu - lägg till din första.';
 const TOMT_SPARANDE = 'Inget sparande i september ännu - lägg till ditt första.';
@@ -63,7 +62,7 @@ const NOLLOR = Object.freeze({ incomeOre: 0, expenseOre: 0, savingOre: 0, leftOr
 
 const RAKNINGSVAG_PREFIX = '/api/rakningar/';
 const RAKNINGSVAG = `${RAKNINGSVAG_PREFIX}${FRYST_IDAG}`;
-const RAKNINGAR_TOM = Object.freeze({ status: 200, json: { bills: [] } });
+const RAKNINGAR_TOM = Object.freeze({ status: 200, json: { bills: [], reminders: [] } });
 
 const SPARMALSVAG_PREFIX = '/api/sparmal/';
 const SPARMALSVAG = `${SPARMALSVAG_PREFIX}${FRYST_IDAG}`;
@@ -464,7 +463,7 @@ test('(49) en ny utgift skickas som POST och hämtar om månaden', async (t) => 
   assert.equal(skickaFormularet(dom), true, 'app.js kallade inte preventDefault');
   await flush();
 
-  assert.equal(anrop.length, 8);
+  assert.equal(anrop.length, 9);
   assert.equal(anrop[5].method, 'POST');
   assert.equal(anrop[5].url, MANADSVAG);
   assert.deepEqual(kropp(anrop[5]), {
@@ -473,7 +472,10 @@ test('(49) en ny utgift skickas som POST och hämtar om månaden', async (t) => 
     amountSek: '1234,50',
     category: 'housing',
     occurredOn: '',
-    note: ''
+    note: '',
+    isBill: false,
+    remindDays: '3',
+    billReference: ''
   });
 
   assert.equal(anrop[6].method, 'GET');
@@ -497,7 +499,7 @@ test('en ny inkomst och ett nytt sparande skickar sitt eget slag', async (t) => 
     fyllFormularet(dom, { name: 'Post', amountSek: '100', category: slag === 'income' ? 'other_income' : 'other_savings' });
     skickaFormularet(dom);
     await flush();
-    assert.equal(kropp(anrop.at(-3)).kind, slag, knappId);
+    assert.equal(kropp(anrop.at(-4)).kind, slag, knappId);
   }
 });
 
@@ -520,7 +522,7 @@ test('(50) knappen är låst medan anropet pågår och ett andra försök ger in
   anrop[5].svara({ status: 201, json: { item: null } });
   await flush();
   assert.equal(dom.falt('item-submit').disabled, false);
-  assert.equal(anrop.length, 8);
+  assert.equal(anrop.length, 9);
   assert.equal(anrop[6].method, 'GET');
 });
 
@@ -598,7 +600,10 @@ test('(52) Ändra fyller formuläret och sparar posten med PUT', async (t) => {
     amountSek: '199.5',
     category: 'subscription',
     occurredOn: '',
-    note: ''
+    note: '',
+    isBill: false,
+    remindDays: '3',
+    billReference: ''
   });
   assert.equal(anrop[6].method, 'GET');
   assert.equal(anrop[6].url, MANADSVAG);
@@ -1057,7 +1062,11 @@ test('(64) en ny post med kryssrutan kryssad skapas som en mall med sina sex fä
     amountSek: '1234,50',
     category: 'housing',
     interval: 'quarterly',
-    toMonth: ''
+    toMonth: '',
+    isBill: false,
+    remindDays: '3',
+    billReference: '',
+    dueDate: ''
   });
   assert.equal(anrop[6].url, MANADSVAG);
   assert.equal(dom.falt('item-form-card').hidden, true);
@@ -1171,7 +1180,10 @@ test('(66) en engångsposts Ändra öppnar formuläret direkt och raden har inge
     amountSek: '199.5',
     category: 'subscription',
     occurredOn: '',
-    note: ''
+    note: '',
+    isBill: false,
+    remindDays: '3',
+    billReference: ''
   });
 });
 
@@ -1211,17 +1223,21 @@ test('(67) Ändra: Bara månaden går till postens månadsväg, Från och med m�
   skickaFormularet(dom);
   await flush();
 
-  assert.equal(anrop[8].method, 'PUT');
-  assert.equal(anrop[8].url, `/api/mallar/${SERIE_ID}/${MANAD}`);
-  assert.deepEqual(kropp(anrop[8]), {
+  assert.equal(anrop[9].method, 'PUT');
+  assert.equal(anrop[9].url, `/api/mallar/${SERIE_ID}/${MANAD}`);
+  assert.deepEqual(kropp(anrop[9]), {
     kind: 'expense',
     name: 'Hyra',
     amountSek: '12000',
     category: 'housing',
     interval: 'quarterly',
-    toMonth: '2027-03'
+    toMonth: '2027-03',
+    isBill: false,
+    remindDays: '3',
+    billReference: '',
+    dueDate: '2026-09-01'
   });
-  assert.equal(anrop[9].url, MANADSVAG);
+  assert.equal(anrop[10].url, MANADSVAG);
 });
 
 test('(67) Ta bort: Bara månaden hoppar över månaden, Från och med månaden avslutar serien', async (t) => {
@@ -1248,11 +1264,11 @@ test('(67) Ta bort: Bara månaden hoppar över månaden, Från och med månaden 
   assert.equal(valen(dom.rader('expense-list')[0])[1].utlos('click'), true);
   await flush();
 
-  assert.equal(anrop[8].method, 'DELETE');
-  assert.equal(anrop[8].url, `/api/mallar/${SERIE_ID}/${MANAD}`);
-  assert.equal(anrop[8].body, undefined);
-  assert.equal(anrop[9].method, 'GET');
-  assert.equal(anrop[9].url, MANADSVAG);
+  assert.equal(anrop[9].method, 'DELETE');
+  assert.equal(anrop[9].url, `/api/mallar/${SERIE_ID}/${MANAD}`);
+  assert.equal(anrop[9].body, undefined);
+  assert.equal(anrop[10].method, 'GET');
+  assert.equal(anrop[10].url, MANADSVAG);
 });
 
 test('(70) Från och med förifyller Intervall och Till och med ur posten', async (t) => {
@@ -1297,7 +1313,11 @@ test('(71) en beloppsändring från och med månaden behåller intervallet', asy
     amountSek: '13000',
     category: 'housing',
     interval: 'quarterly',
-    toMonth: '2027-06'
+    toMonth: '2027-06',
+    isBill: false,
+    remindDays: '3',
+    billReference: '',
+    dueDate: '2026-09-01'
   });
 });
 
@@ -1369,7 +1389,7 @@ test('valet som utlöser ett anrop är låst tills svaret kommit', async (t) => 
 
   anrop[5].svara({ status: 200, json: { items: [], totals: NOLLOR } });
   await flush();
-  assert.equal(anrop.length, 8);
+  assert.equal(anrop.length, 9);
   assert.equal(anrop[6].url, MANADSVAG);
 });
 
@@ -2084,7 +2104,10 @@ test('Datum och Kommentar fylls i av Ändra och skickas med posten', async (t) =
     amountSek: '199.5',
     category: 'subscription',
     occurredOn: '2026-09-04',
-    note: 'Kvittot är bortkastat'
+    note: 'Kvittot är bortkastat',
+    isBill: false,
+    remindDays: '3',
+    billReference: ''
   });
 });
 
@@ -2153,18 +2176,31 @@ test('en mall skickas utan Datum och Kommentar, också när fälten har värden'
     amountSek: '1234,50',
     category: 'housing',
     interval: 'monthly',
-    toMonth: ''
+    toMonth: '',
+    isBill: false,
+    remindDays: '3',
+    billReference: '',
+    dueDate: ''
   });
 });
 
+// En förekomst i svaret från GET /api/rakningar/<dag>, i formen ur upcomingBills
+// regel 3 (ARKITEKTUR.md del 13, spec 9). id är förekomstens nyckel:
+// series:<seriesId>:<månad> eller item:<id>.
 function rakning(id, name, amountOre, dueDate, daysUntil, status, extra = {}) {
+  const [sort, nyckel, manad] = id.split(':');
   return {
     id,
+    seriesId: sort === 'series' ? nyckel : null,
+    itemId: sort === 'item' ? nyckel : null,
+    month: manad ?? dueDate.slice(0, 7),
     name,
     amountOre,
+    category: 'other_fixed',
     dueDate,
-    interval: null,
+    originalDueOn: null,
     remindDays: 3,
+    billReference: null,
     paidAt: null,
     daysUntil,
     status,
@@ -2172,8 +2208,8 @@ function rakning(id, name, amountOre, dueDate, daysUntil, status, extra = {}) {
   };
 }
 
-function rakningssvar(bills) {
-  return { status: 200, json: { bills } };
+function rakningssvar(bills, reminders = []) {
+  return { status: 200, json: { bills, reminders } };
 }
 
 function rakningsrader(dom) {
@@ -2186,144 +2222,1565 @@ function statusklass(rad) {
   return klasser[2];
 }
 
-function skickaRakningsformularet(dom) {
-  let forhindrad = false;
-  dom.falt('bill-form').utlos('submit', {
-    preventDefault() {
-      forhindrad = true;
-    }
-  });
-  return forhindrad;
-}
-
-function fyllRakningsformularet(dom) {
-  dom.falt('bill-name').value = 'Hemförsäkring';
-  dom.falt('bill-amount').value = '249,00';
-  dom.falt('bill-due-date').value = '2026-10-01';
-  dom.falt('bill-interval').value = 'yearly';
-  dom.falt('bill-remind-days').value = '7';
-}
-
-const EL_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const HYRA_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const EL_SERIE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const HYRA_SERIE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const TAND_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const FORFALLEN_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const HYRA_NYCKEL = `series:${HYRA_SERIE}:${MANAD}`;
+const TAND_NYCKEL = `item:${TAND_ID}`;
+const INGA_OBETALDA = 'Inga obetalda räkningar.';
+const RAKNINGSKORTETS_CELLER = Object.freeze(['bill-category', 'bill-name', 'bill-amount', 'bill-due-date', 'bill-days']);
 
-test('(81) räkningskortet visar de tre utseendena: förfallen, påminnelse och kommande', async (t) => {
-  const bills = [
-    rakning(EL_ID, 'Elräkning', 85000, '2026-09-13', -3, 'forfallen'),
-    rakning(HYRA_ID, 'Hyra', 1250000, '2026-09-18', 2, 'paminnelse', { interval: 'monthly' }),
-    rakning(TAND_ID, 'Tandläkare', 180000, '2026-09-30', 14, 'kommande')
-  ];
-  const { dom, anrop } = await starta(
-    t,
-    planInloggad(() => manadssvar([]), () => null, () => rakningssvar(bills))
+// En plan för testerna av räkningarna: vägarna för in- och utloggning svarar 204,
+// översikten svarar med OVERSIKTSSVAR, och listan och månaden besvaras av sina
+// egna funktioner.
+function planRakningar({ manad = () => manadssvar([]), rakningar = () => RAKNINGAR_TOM, ovrigt = () => null } = {}) {
+  return (anropet, index) => {
+    if (anropet.url === '/api/mig') {
+      return MIG_200;
+    }
+    if (anropet.url === '/api/auth/logga-ut' || anropet.url === '/api/auth/logga-in') {
+      return { status: 204 };
+    }
+    if (anropet.method === 'GET' && anropet.url.startsWith(RAKNINGSVAG_PREFIX)) {
+      return rakningar(anropet, index);
+    }
+    if (anropet.method === 'GET' && anropet.url.startsWith(SPARMALSVAG_PREFIX)) {
+      return SPARMAL_TOM;
+    }
+    if (anropet.method === 'GET' && anropet.url.startsWith(RAPPORTVAG_PREFIX)) {
+      return RAPPORT_TOM;
+    }
+    if (anropet.method === 'GET' && anropet.url.startsWith('/api/oversikt/')) {
+      return OVERSIKTSSVAR;
+    }
+    if (anropet.method === 'GET') {
+      return manad(anropet, index);
+    }
+    return ovrigt(anropet, index);
+  };
+}
+
+async function loggaUtOchIn(dom) {
+  dom.falt('log-out').utlos('click');
+  await flush();
+  dom.falt('login-email').value = 'berit@example.se';
+  dom.falt('login-password').value = 'ett-langt-losenord';
+  dom.falt('login-form').utlos('submit', { preventDefault() {} });
+  await flush();
+}
+
+function rakningsanrop(anrop) {
+  return anrop.filter((anropet) => anropet.method === 'GET' && anropet.url.startsWith(RAKNINGSVAG_PREFIX));
+}
+
+const INDEX_KALLA_PATH = fileURLToPath(new URL('../src/web/index.html', import.meta.url));
+
+async function indexrader() {
+  const html = await fs.readFile(INDEX_KALLA_PATH, 'utf8');
+  return html.split(/\r?\n/).map((rad) => rad.trim());
+}
+
+// Kräver att blockets rader står i följd i index.html och ger raden där det börjar.
+function blocketStar(rader, blocket) {
+  const forsta = blocket[0];
+  for (let i = 0; i < rader.length; i += 1) {
+    if (rader[i] === forsta && blocket.every((rad, j) => rader[i + j] === rad)) {
+      return i;
+    }
+  }
+  assert.fail(`index.html saknar blocket som börjar med ${forsta}`);
+}
+
+const RAKNINGSFALTEN_HTML = Object.freeze([
+  '<div class="field field-checkbox" id="bill-field" hidden>',
+  '<label for="item-is-bill">',
+  '<input id="item-is-bill" name="isBill" type="checkbox" />',
+  'Räkning',
+  '</label>',
+  '<p class="field-error" id="error-isBill" role="alert"></p>',
+  '</div>',
+  '',
+  '<div id="bill-fields" hidden>',
+  '<div class="field" id="due-date-field" hidden>',
+  '<label for="item-due-date">Första förfallodag</label>',
+  '<input id="item-due-date" name="dueDate" type="text" inputmode="numeric" autocomplete="off" />',
+  '<p class="field-error" id="error-dueDate" role="alert"></p>',
+  '</div>',
+  '<div class="field">',
+  '<label for="item-remind-days">Påminn mig</label>',
+  '<input id="item-remind-days" name="remindDays" type="number" step="1" autocomplete="off" />',
+  '<span class="field-unit">dagar innan</span>',
+  '<p class="field-error" id="error-remindDays" role="alert"></p>',
+  '</div>',
+  '<div class="field">',
+  '<label for="item-bill-reference">OCR-nummer eller bankgiro (valfritt)</label>',
+  '<input id="item-bill-reference" name="billReference" type="text" autocomplete="off" />',
+  '<p class="field-error" id="error-billReference" role="alert"></p>',
+  '</div>',
+  '</div>'
+]);
+
+const RAKNINGSKORTET_HTML = Object.freeze([
+  '<section class="card" id="bill-card">',
+  '<h3>Kommande räkningar</h3>',
+  '<button type="button" class="add" id="add-bill">+ Ny räkning</button>',
+  '<ul id="bill-list" class="item-list"></ul>',
+  '<p class="empty-state" id="bill-empty"></p>',
+  '</section>'
+]);
+
+const PAMINNELSEN_HTML = Object.freeze([
+  '<div class="card reminder" id="reminder-card" role="status" hidden>',
+  '<p class="reminder-text" id="reminder-text"></p>',
+  '<button type="button" class="secondary" id="reminder-close">Stäng</button>',
+  '</div>'
+]);
+
+const MARKERINGEN_HTML = Object.freeze([
+  '<div class="card overview-bills" id="overview-bills" role="status" hidden>',
+  '<p class="overview-bills-text" id="overview-bills-text"></p>',
+  '</div>'
+]);
+
+test('(RG1) uppmärkningen för räkningsfälten, kortet, påminnelsen och etiketten står ordagrant i index.html', async () => {
+  const rader = await indexrader();
+  const falten = blocketStar(rader, RAKNINGSFALTEN_HTML);
+  const aterkommande = rader.indexOf('<div id="recurring-fields" hidden>');
+  const formularfel = rader.indexOf('<p class="form-error" id="item-form-error" role="alert"></p>');
+  assert.equal(aterkommande !== -1 && aterkommande < falten, true, 'räkningsfälten står inte efter #recurring-fields');
+  assert.equal(falten < formularfel, true, 'räkningsfälten står inte före #item-form-error');
+  blocketStar(rader, RAKNINGSKORTET_HTML);
+  const notiskortet = rader.indexOf('<div class="card notice" id="notice-card" role="status" hidden>');
+  const paminnelsen = blocketStar(rader, PAMINNELSEN_HTML);
+  assert.equal(rader[notiskortet + 4], '', 'notiskortet slutar inte där testet väntar');
+  assert.equal(paminnelsen, notiskortet + 5, 'påminnelsen står inte direkt efter #notice-card');
+  assert.equal(
+    rader.includes('<label for="item-occurred-on" id="item-occurred-on-label">Datum</label>'),
+    true
   );
 
-  assert.equal(anrop.length, 5);
-  assert.equal(anrop[2].method, 'GET');
-  assert.equal(anrop[2].url, RAKNINGSVAG);
-
-  const rader = rakningsrader(dom);
-  assert.equal(rader.length, 3);
-
-  assert.equal(statusklass(rader[0]), 'bill-forfallen');
-  assert.equal(celltext(rader[0], 'bill-name'), 'Elräkning');
-  assert.equal(celltext(rader[0], 'bill-amount'), formatSek(85000));
-  assert.equal(celltext(rader[0], 'bill-due-date'), '2026-09-13');
-  assert.equal(celltext(rader[0], 'bill-days'), 'Förföll för 3 dagar sedan');
-
-  assert.equal(statusklass(rader[1]), 'bill-paminnelse');
-  assert.equal(celltext(rader[1], 'bill-name'), 'Hyra');
-  assert.equal(celltext(rader[1], 'bill-amount'), formatSek(1250000));
-  assert.equal(celltext(rader[1], 'bill-due-date'), '2026-09-18');
-  assert.equal(celltext(rader[1], 'bill-days'), 'Förfaller om 2 dagar');
-
-  assert.equal(statusklass(rader[2]), 'bill-kommande');
-  assert.equal(celltext(rader[2], 'bill-name'), 'Tandläkare');
-  assert.equal(celltext(rader[2], 'bill-amount'), formatSek(180000));
-  assert.equal(celltext(rader[2], 'bill-due-date'), '2026-09-30');
-  assert.equal(celltext(rader[2], 'bill-days'), 'Förfaller om 14 dagar');
-
-  for (const rad of rader) {
-    assert.equal(knapp(rad, 'bill-paid').textContent, BILL_PAID_LABEL);
-  }
-  assert.equal(anrop.length, 5);
+  const html = await fs.readFile(INDEX_KALLA_PATH, 'utf8');
+  const kalla = await fs.readFile(APP_KALLA_PATH, 'utf8');
+  assert.equal(html.includes('bill-form'), false);
+  assert.equal(kalla.includes('bill-form'), false);
 });
 
-test('(82) Betald flyttar fram en återkommande räkning, och den nya förfallodagen syns', async (t) => {
-  const fore = rakning(HYRA_ID, 'Hyra', 1250000, '2026-09-16', 0, 'paminnelse', { interval: 'monthly' });
-  const efter = rakning(HYRA_ID, 'Hyra', 1250000, '2026-10-16', 30, 'kommande', { interval: 'monthly' });
-  const { dom, anrop } = await starta(
-    t,
-    planInloggad(
-      () => manadssvar([]),
-      () => ({ status: 204 }),
-      ikoordning([rakningssvar([fore]), rakningssvar([efter])])
-    )
-  );
+test('(RG2) räkningsfälten syns bara för en utgift utanför Bara månaden, och etiketten följer växeln', async (t) => {
+  const engangsutgift = post(TAND_ID, 'expense', 'Tandläkare', 95000, 'health', { occurredOn: '2026-09-20', note: null });
+  const engangsinkomst = post(FORFALLEN_ID, 'income', 'Lön', 3000000, 'salary', { occurredOn: '2026-09-25', note: null });
+  const mall = mallpost({ isBill: true, remindDays: 5, billReference: null, startDate: '2026-09-01', paidAt: null, originalDueOn: null });
+  const { dom } = await starta(t, planRakningar({ manad: () => manadssvar([engangsinkomst, engangsutgift, mall]) }));
 
-  assert.equal(celltext(rakningsrader(dom)[0], 'bill-due-date'), '2026-09-16');
-  assert.equal(celltext(rakningsrader(dom)[0], 'bill-days'), 'Förfaller idag');
+  const synligt = () => [
+    dom.falt('bill-field').hidden,
+    dom.falt('bill-fields').hidden,
+    dom.falt('due-date-field').hidden,
+    dom.falt('item-occurred-on-label').textContent
+  ];
 
-  assert.equal(knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click'), true);
+  for (const slag of ['income', 'saving']) {
+    dom.falt(`add-${slag}`).utlos('click');
+    assert.deepEqual(synligt(), [true, true, true, 'Datum'], `ny ${slag}`);
+  }
+
+  dom.falt('add-expense').utlos('click');
+  assert.deepEqual(synligt(), [false, true, true, 'Datum'], 'ny utgift');
+  dom.falt('item-is-bill').checked = true;
+  assert.equal(dom.falt('item-is-bill').utlos('change'), true);
+  assert.deepEqual(synligt(), [false, false, true, 'Förfallodag'], 'växeln på');
+  kryssaAterkommande(dom, true);
+  assert.deepEqual(synligt(), [false, false, false, 'Datum'], 'växeln på och Återkommande');
+  kryssaAterkommande(dom, false);
+  assert.deepEqual(synligt(), [false, false, true, 'Förfallodag'], 'Återkommande av igen');
+  dom.falt('item-is-bill').checked = false;
+  dom.falt('item-is-bill').utlos('change');
+  assert.deepEqual(synligt(), [false, true, true, 'Datum'], 'växeln av igen');
+  kryssaAterkommande(dom, true);
+  assert.deepEqual(synligt(), [false, true, true, 'Datum'], 'Återkommande utan växeln');
+  kryssaAterkommande(dom, false);
+
+  knapp(dom.rader('income-list')[0], 'edit').utlos('click');
+  assert.deepEqual(synligt(), [true, true, true, 'Datum'], 'Ändra på en inkomst');
+  knapp(dom.rader('expense-list')[0], 'edit').utlos('click');
+  assert.deepEqual(synligt(), [false, true, true, 'Datum'], 'Ändra på en engångsutgift');
+
+  const mallrad = dom.rader('expense-list')[1];
+  knapp(mallrad, 'edit').utlos('click');
+  valen(mallrad)[0].utlos('click');
+  assert.deepEqual(synligt(), [true, true, true, 'Datum'], 'Bara månaden');
+  knapp(mallrad, 'edit').utlos('click');
+  valen(mallrad)[1].utlos('click');
+  assert.deepEqual(synligt(), [false, false, false, 'Datum'], 'Från och med månaden på en mall som är räkning');
+});
+
+test('(RG3) en ny engångsräkning sparas i den månad den förfaller, och bara med växeln på och ett giltigt datum', async (t) => {
+  const { dom, anrop } = await starta(t, planRakningar({ ovrigt: () => null }));
+
+  const skicka = (isBill, occurredOn) => {
+    const fore = anrop.length;
+    dom.falt('add-expense').utlos('click');
+    fyllFormularet(dom, { name: 'Tandläkare', amountSek: '950', category: 'health' });
+    dom.falt('item-occurred-on').value = occurredOn;
+    dom.falt('item-is-bill').checked = isBill;
+    dom.falt('item-is-bill').utlos('change');
+    dom.falt('item-remind-days').value = '7';
+    dom.falt('item-bill-reference').value = 'OCR 9';
+    skickaFormularet(dom);
+    assert.equal(anrop.length, fore + 1, 'formuläret skickade inget anrop');
+    const anropet = anrop.at(-1);
+    anropet.svara({ status: 400, json: { error: 'x' } });
+    return anropet;
+  };
+
+  const rakningen = skicka(true, '2026-10-05');
+  assert.equal(rakningen.method, 'POST');
+  assert.equal(rakningen.url, '/api/manad/2026-10');
+  assert.deepEqual(kropp(rakningen), {
+    kind: 'expense',
+    name: 'Tandläkare',
+    amountSek: '950',
+    category: 'health',
+    occurredOn: '2026-10-05',
+    note: '',
+    isBill: true,
+    remindDays: '7',
+    billReference: 'OCR 9'
+  });
+  await flush();
+  assert.equal(skicka(false, '2026-10-05').url, MANADSVAG, 'utan växeln sparas posten i månaden i vyn');
+  await flush();
+  assert.equal(skicka(true, '2026-10-32').url, MANADSVAG, 'ett ogiltigt datum ger månaden i vyn');
+  await flush();
+});
+
+test('(RG3) en ny mall med växeln på skickar dueDate', async (t) => {
+  const { dom, anrop } = await starta(t, planRakningar());
+
+  dom.falt('add-expense').utlos('click');
+  fyllFormularet(dom, { name: 'Bredband', amountSek: '399', category: 'internet' });
+  dom.falt('item-is-bill').checked = true;
+  dom.falt('item-is-bill').utlos('change');
+  kryssaAterkommande(dom, true);
+  dom.falt('item-interval').value = 'monthly';
+  dom.falt('item-due-date').value = '2026-10-31';
+  skickaFormularet(dom);
   await flush();
 
   assert.equal(anrop[5].method, 'POST');
-  assert.equal(anrop[5].url, `/api/rakningar/${HYRA_ID}/betald`);
-  assert.deepEqual(kropp(anrop[5]), { today: FRYST_IDAG });
-
-  assert.equal(anrop.length, 7);
-  assert.equal(anrop[6].method, 'GET');
-  assert.equal(anrop[6].url, RAKNINGSVAG);
-  assert.equal(anrop.filter((anropet) => anropet.url === MANADSVAG).length, 1);
-
-  const rader = rakningsrader(dom);
-  assert.equal(rader.length, 1);
-  assert.equal(celltext(rader[0], 'bill-name'), 'Hyra');
-  assert.equal(celltext(rader[0], 'bill-due-date'), '2026-10-16');
-  assert.equal(celltext(rader[0], 'bill-days'), 'Förfaller om 30 dagar');
-  assert.equal(statusklass(rader[0]), 'bill-kommande');
+  assert.equal(anrop[5].url, `/api/mallar/${MANAD}`);
+  assert.deepEqual(kropp(anrop[5]), {
+    kind: 'expense',
+    name: 'Bredband',
+    amountSek: '399',
+    category: 'internet',
+    interval: 'monthly',
+    toMonth: '',
+    isBill: true,
+    remindDays: '3',
+    billReference: '',
+    dueDate: '2026-10-31'
+  });
 });
 
-test('(83) en betald engångsräkning försvinner ur listan', async (t) => {
-  const obetald = rakning(TAND_ID, 'Tandläkare', 180000, '2026-09-20', 4, 'kommande');
-  const betald = { ...obetald, paidAt: '2026-09-16T10:12:00.000Z', status: 'betald' };
+test('(RG3) Ändra på en räkning fyller fälten ur posten, med startDate för en räkning med dagen 31 i februari', async (t) => {
+  const februari = '2027-02';
+  const mall = mallpost({
+    dueDate: '2027-02-28',
+    startDate: '2027-01-31',
+    isBill: true,
+    remindDays: 10,
+    billReference: 'OCR 9',
+    paidAt: null,
+    originalDueOn: null
+  });
+  const { dom, anrop } = await starta(t, planRakningar({ manad: () => manadssvar([mall]) }), '2027-02-10');
+
+  const rad = dom.rader('expense-list')[0];
+  knapp(rad, 'edit').utlos('click');
+  valen(rad)[1].utlos('click');
+
+  assert.equal(dom.falt('item-is-bill').checked, true);
+  assert.equal(dom.falt('bill-fields').hidden, false);
+  assert.equal(dom.falt('due-date-field').hidden, false);
+  assert.equal(dom.falt('item-due-date').value, '2027-01-31');
+  assert.equal(dom.falt('item-remind-days').value, '10');
+  assert.equal(dom.falt('item-bill-reference').value, 'OCR 9');
+
+  skickaFormularet(dom);
+  await flush();
+  assert.equal(anrop[5].url, `/api/mallar/${SERIE_ID}/${februari}`);
+  assert.deepEqual(
+    [kropp(anrop[5]).isBill, kropp(anrop[5]).remindDays, kropp(anrop[5]).billReference, kropp(anrop[5]).dueDate],
+    [true, '10', 'OCR 9', '2027-01-31']
+  );
+});
+
+// Postens rad i månadsvyn för en räkning (spec 9, "Postens rad i månadsvyn").
+function rakningspost(id, name, dueDate, extra = {}) {
+  return post(id, 'expense', name, 50000, 'electricity', {
+    dueDate,
+    occurredOn: dueDate,
+    note: null,
+    isBill: true,
+    remindDays: 3,
+    billReference: null,
+    paidAt: null,
+    originalDueOn: null,
+    startDate: null,
+    ...extra
+  });
+}
+
+const RADENS_RAKNINGAR = Object.freeze([
+  rakningspost('11111111-0000-4000-8000-000000000001', 'Betald mall', '2026-09-05', {
+    recurring: true,
+    seriesId: EL_SERIE,
+    interval: 'monthly',
+    startDate: '2026-01-05',
+    paidAt: '2026-09-04T10:00:00.000Z'
+  }),
+  rakningspost('11111111-0000-4000-8000-000000000002', 'Förfallen post', '2026-09-10'),
+  rakningspost('11111111-0000-4000-8000-000000000003', 'Påminnelse', '2026-09-18'),
+  rakningspost('11111111-0000-4000-8000-000000000004', 'Kommande mall', '2026-09-28', {
+    recurring: true,
+    seriesId: HYRA_SERIE,
+    interval: 'monthly',
+    startDate: '2026-01-28'
+  }),
+  rakningspost(FORFALLEN_ID, 'Hoppad månad', '2026-08-12', { originalDueOn: '2026-08-12', occurredOn: '2026-09-01' })
+]);
+
+test('(RG4) postens rad har statusen med hela taggen och knappen bara när posten inte är betald', async (t) => {
+  const { dom } = await starta(t, planRakningar({ manad: () => manadssvar(RADENS_RAKNINGAR) }));
+
+  const rader = dom.rader('expense-list');
+  const status = (rad) => rad.children.find((barn) => barn.className.startsWith('bill-status'));
+  const forvantat = [
+    ['<span class="bill-status bill-status-betald">', 'Betald', false],
+    ['<span class="bill-status bill-status-forfallen">', overdueSinceText('2026-09-10', FRYST_IDAG), true],
+    ['<span class="bill-status bill-status-obetald">', 'Obetald', true],
+    ['<span class="bill-status bill-status-obetald">', 'Obetald', true],
+    ['<span class="bill-status bill-status-forfallen">', overdueSinceText('2026-08-12', FRYST_IDAG), true]
+  ];
+  assert.equal(rader.length, forvantat.length);
+  for (const [index, [tagg, text, harKnapp]] of forvantat.entries()) {
+    const rad = rader[index];
+    assert.equal(oppningstagg(status(rad)), tagg, `rad ${index}`);
+    assert.equal(status(rad).textContent, text, `rad ${index}`);
+    const klasser = rad.children.map((barn) => barn.className);
+    const belopp = klasser.indexOf('item-amount');
+    assert.equal(klasser[belopp + 1], status(rad).className, `statusen står direkt efter beloppet, rad ${index}`);
+    const betala = rad.children.find((barn) => barn.className === 'bill-mark-paid');
+    assert.equal(betala !== undefined, harKnapp, `rad ${index}`);
+    if (harKnapp) {
+      assert.equal(klasser[belopp + 2], 'bill-mark-paid');
+      assert.equal(oppningstagg(betala), '<button type="button" class="bill-mark-paid">');
+      assert.equal(betala.textContent, BILL_PAID_LABEL);
+    }
+  }
+  assert.equal(overdueSinceText('2026-08-12', FRYST_IDAG), 'Förföll 12 aug');
+
+  const forfallen = rader[4].children.map((barn) => barn.className);
+  assert.equal(forfallen.includes('edit'), false, 'en förfallen förekomst har ingen knapp Ändra');
+  assert.equal(forfallen.includes('remove'), true);
+  assert.equal(rader[1].children.some((barn) => barn.className === 'edit'), true, 'en vanlig engångspost har Ändra');
+});
+
+test('(RG4) Markera som betald på postens rad skickar förekomstens nyckel och hämtar om månaden och listan', async (t) => {
+  const oktober = '2026-10';
   const { dom, anrop } = await starta(
     t,
-    planInloggad(
-      () => manadssvar([]),
-      () => ({ status: 204 }),
-      ikoordning([rakningssvar([obetald]), rakningssvar([betald])])
-    )
+    planRakningar({ manad: () => manadssvar(RADENS_RAKNINGAR), ovrigt: () => ({ status: 204 }) })
   );
 
-  assert.equal(rakningsrader(dom).length, 1);
-
-  assert.equal(knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click'), true);
+  dom.falt('month-next').utlos('click');
   await flush();
+  const forst = anrop.length;
+  knapp(dom.rader('expense-list')[3], 'bill-mark-paid').utlos('click');
+  await flush();
+  assert.equal(anrop[forst].method, 'POST');
+  assert.equal(anrop[forst].url, `/api/rakningar/series:${HYRA_SERIE}:${oktober}/betald`);
+  assert.equal(anrop[forst + 1].method, 'GET');
+  assert.equal(anrop[forst + 1].url, `/api/manad/${oktober}`);
+  assert.equal(anrop[forst + 2].url, RAKNINGSVAG);
 
-  assert.equal(anrop[5].url, `/api/rakningar/${TAND_ID}/betald`);
-  assert.equal(rakningsrader(dom).length, 0);
+  knapp(dom.rader('expense-list')[1], 'bill-mark-paid').utlos('click');
+  await flush();
+  assert.equal(anrop[forst + 3].url, '/api/rakningar/item:11111111-0000-4000-8000-000000000002/betald');
+  assert.equal(anrop[forst + 4].url, `/api/manad/${oktober}`);
+  assert.equal(anrop[forst + 5].url, RAKNINGSVAG);
 });
 
-test('en betald räkning har ingen rad redan vid den första hämtningen', async (t) => {
-  const bills = [
-    { ...rakning(EL_ID, 'Elräkning', 85000, '2026-09-13', -3, 'betald'), paidAt: '2026-09-13T08:00:00.000Z' },
-    rakning(TAND_ID, 'Tandläkare', 180000, '2026-09-30', 14, 'kommande')
+// Kortets testdata: olika förfallodagar, en förfallen obetald, en förfallen
+// förekomst för en hoppad månad med electricity och ett original_due_on som
+// skiljer sig från månadens förfallodag (2026-09-28), och en framtida.
+const KORTETS_RAKNINGAR = Object.freeze([
+  rakning(`item:${FORFALLEN_ID}`, 'El', 52000, '2026-07-14', -64, 'forfallen', {
+    month: MANAD,
+    category: 'electricity',
+    originalDueOn: '2026-07-14'
+  }),
+  rakning(HYRA_NYCKEL, 'Hyra', 1250000, '2026-09-01', -15, 'forfallen', { category: 'housing', billReference: 'OCR 123' }),
+  rakning(TAND_NYCKEL, 'Tandläkare', 95000, '2026-09-18', 2, 'paminnelse', { category: 'health', remindDays: 5 }),
+  rakning(`series:${EL_SERIE}:2026-10`, 'Bredband', 39900, '2026-10-28', 42, 'kommande', { category: 'internet' })
+]);
+
+test('(RG5) kortet har en rad per förekomst med cellerna i ordning och hela taggar', async (t) => {
+  const { dom } = await starta(t, planRakningar({ rakningar: () => rakningssvar(KORTETS_RAKNINGAR) }));
+
+  const rader = rakningsrader(dom);
+  assert.equal(rader.length, 4);
+  const forvantat = [
+    ['forfallen', 'El', '2026-07-14', overdueSinceText('2026-07-14', FRYST_IDAG), null],
+    ['forfallen', 'Hyra', '2026-09-01', overdueSinceText('2026-09-01', FRYST_IDAG), 'OCR 123'],
+    ['paminnelse', 'Tandläkare', '2026-09-18', 'Förfaller om 2 dagar', null],
+    ['kommande', 'Bredband', '2026-10-28', 'Förfaller om 42 dagar', null]
   ];
+  for (const [index, [status, name, dueDate, dagar, referens]] of forvantat.entries()) {
+    const rad = rader[index];
+    const bill = KORTETS_RAKNINGAR[index];
+    assert.equal(oppningstagg(rad), `<li class="item bill bill-${status}">`);
+    const klasser = rad.children.map((barn) => barn.className);
+    const celler = referens === null ? [...RAKNINGSKORTETS_CELLER, 'bill-paid'] : [...RAKNINGSKORTETS_CELLER, 'bill-reference', 'bill-paid'];
+    assert.deepEqual(klasser, celler, `rad ${index}`);
+    assert.equal(oppningstagg(rad.children[0]), '<span class="bill-category">');
+    assert.equal(celltext(rad, 'bill-category'), kategorinamn(bill.category));
+    assert.equal(celltext(rad, 'bill-name'), name);
+    assert.equal(oppningstagg(rad.children[1]), '<span class="bill-name">');
+    assert.equal(celltext(rad, 'bill-amount'), formatSek(bill.amountOre));
+    assert.equal(celltext(rad, 'bill-due-date'), dueDate);
+    assert.equal(celltext(rad, 'bill-days'), dagar);
+    assert.equal(oppningstagg(rad.children[4]), '<span class="bill-days">');
+    if (referens !== null) {
+      assert.equal(celltext(rad, 'bill-reference'), referens);
+      assert.equal(oppningstagg(rad.children[5]), '<span class="bill-reference">');
+    }
+    const betala = knapp(rad, 'bill-paid');
+    assert.equal(oppningstagg(betala), '<button type="button" class="bill-paid">');
+    assert.equal(betala.textContent, BILL_PAID_LABEL);
+  }
+  assert.equal(overdueSinceText('2026-07-14', FRYST_IDAG), 'Förföll 14 jul');
+  assert.equal(dom.falt('bill-empty').textContent, '');
+});
+
+
+test('(RG5) kortets tillstånd: en lista, en tom lista, en pågående hämtning, ett avvisat fetch och ett 500', async (t) => {
+  const SERVERTEXT = 'Det gick inte att läsa dina uppgifter. Försök igen.';
+  const [el, hyra, tand, bredband] = KORTETS_RAKNINGAR;
+  const svar = [
+    rakningssvar(KORTETS_RAKNINGAR),
+    rakningssvar([bredband]),
+    rakningssvar([]),
+    rakningssvar([hyra, tand]),
+    null,
+    new Error('nätverket svarar inte'),
+    rakningssvar([]),
+    new Error('nätverket svarar inte'),
+    rakningssvar([hyra]),
+    { status: 500, json: { error: SERVERTEXT } },
+    rakningssvar([]),
+    { status: 500, json: { error: SERVERTEXT } }
+  ];
+  let nasta = 0;
+  const radpost = rakningspost(TAND_ID, 'Påminnelse', '2026-09-18');
+  const { dom, anrop } = await starta(
+    t,
+    planRakningar({
+      manad: () => manadssvar([radpost]),
+      rakningar: () => svar[nasta++],
+      ovrigt: () => ({ status: 204 })
+    })
+  );
+  const namn = () => rakningsrader(dom).map((rad) => celltext(rad, 'bill-name'));
+  const tom = () => dom.falt('bill-empty').textContent;
+  const omhamta = async () => {
+    knapp(dom.rader('expense-list')[0], 'bill-mark-paid').utlos('click');
+    await flush();
+  };
+
+  assert.deepEqual([namn(), tom()], [[el.name, hyra.name, tand.name, bredband.name], '']);
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[bredband.name], ''], 'en kortare lista ersätter den längre');
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[], INGA_OBETALDA], '200 utan förekomster');
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[hyra.name, tand.name], ''], 'en lista efter en tom lista tömmer tomtexten');
+
+  dom.falt('month-error').textContent = 'TIDIGARE';
+  await omhamta();
+  const pagaende = rakningsanrop(anrop).at(-1);
+  assert.deepEqual([namn(), tom()], [[hyra.name, tand.name], ''], 'hämtningen pågår');
+  pagaende.svara(rakningssvar([tand]));
+  await flush();
+  assert.deepEqual([namn(), tom()], [[tand.name], '']);
+
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[], ''], 'fetch avvisas efter en lista');
+  assert.equal(dom.falt('month-error').textContent, GENERAL_ERROR);
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[], INGA_OBETALDA]);
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[], ''], 'fetch avvisas efter en tom lista');
+
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[hyra.name], '']);
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[], ''], '500 efter en lista');
+  assert.equal(dom.falt('month-error').textContent, SERVERTEXT);
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[], INGA_OBETALDA]);
+  await omhamta();
+  assert.deepEqual([namn(), tom()], [[], ''], '500 efter en tom lista');
+  assert.equal(nasta, svar.length);
+});
+
+test('(RG5) ett 401 när listan hämtas om visar inloggningsvyn', async (t) => {
+  const svar = [rakningssvar(KORTETS_RAKNINGAR), MIG_401];
+  let nasta = 0;
   const { dom } = await starta(
     t,
-    planInloggad(() => manadssvar([]), () => null, () => rakningssvar(bills))
+    planRakningar({ rakningar: () => svar[nasta++], ovrigt: () => ({ status: 204 }) })
+  );
+  knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click');
+  await flush();
+  assert.equal(dom.falt('login-view').hidden, false);
+  assert.equal(dom.falt('month-view').hidden, true);
+});
+
+test('(RG5) kontobytet tömmer kortets lista och tomtext', async (t) => {
+  for (const [namn, svaret, rader, tomtext] of [
+    ['en lista', rakningssvar(KORTETS_RAKNINGAR), 4, ''],
+    ['en tom lista', rakningssvar([]), 0, INGA_OBETALDA]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planRakningar({ rakningar: (_anropet, index) => (index === 2 ? svaret : null) }));
+      assert.deepEqual([rakningsrader(dom).length, dom.falt('bill-empty').textContent], [rader, tomtext]);
+      dom.falt('log-out').utlos('click');
+      await flush();
+      assert.equal(dom.falt('login-view').hidden, false);
+      assert.deepEqual([rakningsrader(dom).length, dom.falt('bill-empty').textContent], [0, '']);
+    });
+  }
+});
+
+test('(RG3) växeln skickas som false när #bill-field är dold, också om posten säger isBill', async (t) => {
+  const inkomst = post(FORFALLEN_ID, 'income', 'Lön', 3000000, 'salary', {
+    occurredOn: '2026-09-25',
+    note: null,
+    dueDate: '2026-09-25',
+    isBill: true,
+    remindDays: 4,
+    billReference: null,
+    paidAt: null
+  });
+  const { dom, anrop } = await starta(t, planRakningar({ manad: () => manadssvar([inkomst]) }));
+  knapp(dom.rader('income-list')[0], 'edit').utlos('click');
+  assert.equal(dom.falt('bill-field').hidden, true);
+  assert.equal(dom.falt('item-is-bill').checked, true);
+  skickaFormularet(dom);
+  await flush();
+  assert.equal(anrop[5].method, 'PUT');
+  assert.equal(kropp(anrop[5]).isBill, false);
+  assert.equal(kropp(anrop[5]).remindDays, '4');
+});
+
+test('(RG6) + Ny räkning öppnar formuläret för en utgift med växeln på', async (t) => {
+  const { dom, anrop } = await starta(t, planRakningar());
+
+  assert.equal(dom.falt('add-bill').textContent, '+ Ny räkning');
+  assert.equal(dom.falt('add-bill').utlos('click'), true);
+  assert.equal(dom.falt('item-form-card').hidden, false);
+  assert.equal(dom.falt('item-is-bill').checked, true);
+  assert.equal(dom.falt('bill-field').hidden, false);
+  assert.equal(dom.falt('bill-fields').hidden, false);
+  assert.equal(dom.falt('item-occurred-on-label').textContent, 'Förfallodag');
+
+  fyllFormularet(dom, { name: 'Tandläkare', amountSek: '950', category: 'health' });
+  dom.falt('item-occurred-on').value = '2026-09-30';
+  skickaFormularet(dom);
+  await flush();
+  assert.equal(anrop[5].url, MANADSVAG);
+  assert.equal(kropp(anrop[5]).kind, 'expense');
+  assert.equal(kropp(anrop[5]).isBill, true);
+});
+
+const PAMINNELSER = Object.freeze([KORTETS_RAKNINGAR[1], KORTETS_RAKNINGAR[2]]);
+const PAMINNELSETEXT = '1 räkning har förfallit. 1 räkning förfaller snart.';
+
+test('(RG7) påminnelsen visar texten, Stäng döljer den tills nästa inloggning, och kontobytet döljer den', async (t) => {
+  const svar = [
+    rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER),
+    rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER),
+    rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER)
+  ];
+  let nasta = 0;
+  const { dom, anrop } = await starta(
+    t,
+    planRakningar({
+      manad: () => manadssvar([rakningspost(TAND_ID, 'Påminnelse', '2026-09-18')]),
+      rakningar: () => svar[nasta++],
+      ovrigt: () => ({ status: 204 })
+    })
   );
 
+  assert.equal(reminderNoticeText(PAMINNELSER), PAMINNELSETEXT);
+  assert.equal(dom.falt('reminder-card').hidden, false);
+  assert.equal(dom.falt('reminder-text').textContent, PAMINNELSETEXT);
+
+  const fore = anrop.length;
+  assert.equal(dom.falt('reminder-close').utlos('click'), true);
+  assert.equal(dom.falt('reminder-card').hidden, true);
+  assert.equal(anrop.length, fore, 'Stäng skickar inget anrop');
+
+  knapp(dom.rader('expense-list')[0], 'bill-mark-paid').utlos('click');
+  await flush();
+  assert.equal(nasta, 2);
+  assert.equal(dom.falt('reminder-card').hidden, true, 'kortet visas inte igen efter Stäng');
+
+  await loggaUtOchIn(dom);
+  assert.equal(nasta, 3);
+  assert.equal(dom.falt('reminder-card').hidden, false, 'en ny inloggning visar kortet igen');
+
+  dom.falt('log-out').utlos('click');
+  await flush();
+  assert.equal(dom.falt('login-view').hidden, false);
+  assert.equal(dom.falt('reminder-card').hidden, true, 'kontobytet döljer kortet');
+});
+
+test('(RG7) en hämtning utan påminnelser döljer kortet', async (t) => {
+  const svar = [rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER), rakningssvar(KORTETS_RAKNINGAR, [])];
+  let nasta = 0;
+  const { dom } = await starta(
+    t,
+    planRakningar({ rakningar: () => svar[nasta++], ovrigt: () => ({ status: 204 }) })
+  );
+  assert.equal(dom.falt('reminder-card').hidden, false);
+  knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click');
+  await flush();
+  assert.equal(nasta, 2);
+  assert.equal(dom.falt('reminder-card').hidden, true);
+});
+
+test('(RG7) en omhämtning som ger 500 eller avvisas döljer kortet och tömmer texten', async (t) => {
+  for (const [namn, misslyckat] of [
+    ['500', { status: 500, json: { error: 'Det gick inte att läsa dina uppgifter. Försök igen.' } }],
+    ['avvisat fetch', new Error('nätverket svarar inte')]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const svar = [rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER), misslyckat];
+      let nasta = 0;
+      const { dom } = await starta(
+        t2,
+        planRakningar({ rakningar: () => svar[nasta++], ovrigt: () => ({ status: 204 }) })
+      );
+      assert.equal(dom.falt('reminder-card').hidden, false);
+      assert.equal(dom.falt('reminder-text').textContent, PAMINNELSETEXT);
+      knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click');
+      await flush();
+      assert.equal(nasta, 2);
+      assert.equal(dom.falt('reminder-card').hidden, true);
+      assert.equal(dom.falt('reminder-text').textContent, '');
+    });
+  }
+});
+
+test('(RG8) engångsnotisen om räkningarna visas med sin text för ett konto med notisen och inte annars', async (t) => {
+  const NOTISTEXT = 'Dina räkningar räknas nu in i månadens budget från och med december.';
+  for (const [namn, notiser, synlig] of [
+    ['med notisen', [{ kind: 'bills_counted', text: NOTISTEXT }], true],
+    ['utan notis', [], false]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planRakningar(), FRYST_IDAG, {
+        notiser: (anropet) => (anropet.method === 'GET' ? { status: 200, json: { notices: notiser } } : { status: 204 })
+      });
+      await flush();
+      assert.equal(dom.falt('notice-card').hidden, !synlig);
+      assert.deepEqual(
+        dom.rader('notice-list').map((rad) => rad.textContent),
+        synlig ? [NOTISTEXT] : []
+      );
+    });
+  }
+});
+
+test('(RG9) markeringen står ordagrant i vyn Översikt, efter rubrikens kort och före summeringen', async () => {
+  const rader = await indexrader();
+  const markeringen = blocketStar(rader, MARKERINGEN_HTML);
+  const oversikten = rader.indexOf('<section id="overview-view" hidden>');
+  const rubriken = rader.indexOf('<button type="button" id="back-to-month">Tillbaka till månaden</button>');
+  assert.equal(oversikten !== -1 && oversikten < rubriken, true);
+  assert.deepEqual(rader.slice(rubriken + 1, markeringen), ['</div>', ''], 'markeringen står inte direkt efter rubrikens kort');
+  assert.deepEqual(rader.slice(markeringen + MARKERINGEN_HTML.length, markeringen + MARKERINGEN_HTML.length + 2), [
+    '',
+    '<div class="card summary">'
+  ]);
+
+  const manadsvyn = rader.indexOf('<section id="month-view" hidden>');
+  assert.equal(manadsvyn !== -1 && manadsvyn < oversikten, true);
+  const iManadsvyn = rader.slice(manadsvyn, oversikten);
+  assert.equal(iManadsvyn.some((rad) => rad.includes('overview-bills')), false, 'markeringen står i månadsvyn');
+  const summering = iManadsvyn.indexOf('<div class="card summary">');
   assert.deepEqual(
-    rakningsrader(dom).map((rad) => celltext(rad, 'bill-name')),
-    ['Tandläkare']
+    iManadsvyn.slice(summering, summering + 18).filter((rad) => rad.startsWith('<p ') || rad.startsWith('<div ')),
+    [
+      '<div class="card summary">',
+      '<p class="summary-row">',
+      '<p class="summary-row">',
+      '<p class="summary-row">',
+      '<p class="summary-row summary-left">'
+    ],
+    'månadsvyns summering har fått ett nytt element'
   );
 });
 
-test('knappen Betald är låst tills svaret kommit, så att två snabba klick inte ger två betalningar', async (t) => {
-  const bill = rakning(HYRA_ID, 'Hyra', 1250000, '2026-09-18', 2, 'paminnelse', { interval: 'monthly' });
+test('(RG9) markeringen följer den senaste hämtningen och visningen av Översikt hämtar ingenting', async (t) => {
+  const { dom, anrop } = await starta(t, planRakningar({ rakningar: () => null }));
+  const markering = () => [dom.falt('overview-bills').hidden, dom.falt('overview-bills-text').textContent];
+
+  await oppnaOversikten(dom);
+  assert.equal(dom.falt('overview-view').hidden, false);
+  assert.deepEqual(markering(), [true, ''], 'listan har inte hämtats ännu');
+  assert.equal(rakningsanrop(anrop).length, 1, 'visningen av Översikt hämtar inte listan');
+
+  rakningsanrop(anrop)[0].svara(rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER));
+  await flush();
+  assert.deepEqual(markering(), [false, PAMINNELSETEXT], 'hämtningen medan vyn visas');
+  assert.equal(oppningstagg(dom.falt('overview-bills')), '<div class="card overview-bills" role="status">');
+
+  dom.falt('back-to-month').utlos('click');
+  await oppnaOversikten(dom);
+  assert.equal(rakningsanrop(anrop).length, 1);
+  assert.deepEqual(markering(), [false, PAMINNELSETEXT]);
+});
+
+test('(RG9) markeringen döljs vid 200 utan påminnelser, vid en misslyckad hämtning och vid kontobyte, men inte av Stäng', async (t) => {
+  for (const [namn, efter, forvantat] of [
+    ['200 utan påminnelser', rakningssvar(KORTETS_RAKNINGAR, []), [true, '']],
+    ['500', { status: 500, json: { error: 'Det gick inte att läsa dina uppgifter. Försök igen.' } }, [true, '']],
+    ['avvisat fetch', new Error('nätverket svarar inte'), [true, '']],
+    ['Stäng i månadsvyn', 'stäng', [false, PAMINNELSETEXT]],
+    ['kontobyte', 'kontobyte', [true, '']]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const svar = [rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER)];
+      if (typeof efter !== 'string') {
+        svar.push(efter);
+      }
+      let nasta = 0;
+      const { dom } = await starta(
+        t2,
+        planRakningar({
+          rakningar: () => (nasta < svar.length ? svar[nasta++] : null),
+          ovrigt: () => ({ status: 204 })
+        })
+      );
+      if (efter === 'stäng') {
+        dom.falt('reminder-close').utlos('click');
+        assert.equal(dom.falt('reminder-card').hidden, true);
+      } else if (efter === 'kontobyte') {
+        await loggaUtOchIn(dom);
+      } else {
+        knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click');
+        await flush();
+        assert.equal(nasta, 2);
+      }
+      await oppnaOversikten(dom);
+      assert.equal(dom.falt('overview-view').hidden, false);
+      assert.deepEqual([dom.falt('overview-bills').hidden, dom.falt('overview-bills-text').textContent], forvantat);
+    });
+  }
+});
+
+test('(RG10) knappen heter Markera som betald i kortet och på postens rad, och ingen knapp heter Betald', async (t) => {
+  const { dom } = await starta(
+    t,
+    planRakningar({ manad: () => manadssvar(RADENS_RAKNINGAR), rakningar: () => rakningssvar(KORTETS_RAKNINGAR) })
+  );
+  const knappar = (rader) => rader.flatMap((rad) => rad.children.filter((barn) => barn.tagName === 'button'));
+  const kortets = knappar(rakningsrader(dom));
+  const radernas = knappar(dom.rader('expense-list'));
+  assert.deepEqual(
+    kortets.map((element) => element.textContent),
+    KORTETS_RAKNINGAR.map(() => BILL_PAID_LABEL)
+  );
+  assert.deepEqual(
+    radernas.filter((element) => element.className === 'bill-mark-paid').map((element) => element.textContent),
+    [BILL_PAID_LABEL, BILL_PAID_LABEL, BILL_PAID_LABEL, BILL_PAID_LABEL]
+  );
+  assert.equal([...kortets, ...radernas].some((element) => element.textContent === 'Betald'), false);
+  const kalla = await fs.readFile(APP_KALLA_PATH, 'utf8');
+  assert.equal(kalla.includes("const BILL_PAID_LABEL = 'Markera som betald';"), true);
+});
+
+test('(RG12) kortets knapp skickar förekomstens nyckel, är låst under anropet och hämtar om månaden och listan', async (t) => {
+  const [, hyra, tand] = KORTETS_RAKNINGAR;
+  const svar = [rakningssvar([hyra, tand]), rakningssvar([tand]), rakningssvar([])];
+  let nasta = 0;
+  const { dom, anrop } = await starta(
+    t,
+    planRakningar({ rakningar: () => svar[nasta++], ovrigt: () => null })
+  );
+
+  const betala = knapp(rakningsrader(dom)[0], 'bill-paid');
+  assert.equal(betala.utlos('click'), true);
+  await flush();
+  assert.equal(anrop.length, 6);
+  assert.equal(anrop[5].method, 'POST');
+  assert.equal(anrop[5].url, `/api/rakningar/${HYRA_NYCKEL}/betald`);
+  assert.equal(betala.disabled, true);
+  assert.equal(betala.utlos('click'), false);
+  assert.equal(anrop.length, 6, 'ett andra klick skickar inget anrop');
+
+  anrop[5].svara({ status: 204 });
+  await flush();
+  assert.equal(anrop[6].method, 'GET');
+  assert.equal(anrop[6].url, MANADSVAG);
+  assert.equal(anrop[7].url, RAKNINGSVAG);
+  assert.deepEqual(rakningsrader(dom).map((rad) => celltext(rad, 'bill-name')), [tand.name], 'den betalda saknas i svaret och har ingen rad');
+
+  knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click');
+  await flush();
+  assert.equal(anrop[8].url, `/api/rakningar/${TAND_NYCKEL}/betald`);
+});
+
+test('(RG12) en förekomst med paidAt satt i svaret har ändå en rad', async (t) => {
+  const betald = { ...KORTETS_RAKNINGAR[2], paidAt: '2026-09-15T08:00:00.000Z' };
+  const { dom } = await starta(t, planRakningar({ rakningar: () => rakningssvar([betald, KORTETS_RAKNINGAR[3]]) }));
+  assert.deepEqual(rakningsrader(dom).map((rad) => celltext(rad, 'bill-name')), ['Tandläkare', 'Bredband']);
+});
+
+// (RG13): varje lyckad ändring av en post hämtar om månaden, rapporten och listan
+// över räkningar, i den ordningen (spec 9, "Omhämtningen efter en ändring av en post").
+function sistaTre(anrop, fore) {
+  return anrop.slice(fore).slice(-3).map((anropet) => `${anropet.method} ${anropet.url}`);
+}
+const OMHAMTNINGEN = Object.freeze([`GET ${MANADSVAG}`, `GET /api/rapport/${MANAD}/12`, `GET ${RAKNINGSVAG}`]);
+
+test('(RG13) en ny räkning genom + Ny räkning hämtar om månaden, rapporten och listan, och kortet visar raden', async (t) => {
+  const ny = rakning(`item:${TAND_ID}`, 'Tandläkare', 95000, '2026-09-20', 4, 'kommande', { category: 'health' });
+  const svar = [RAKNINGAR_TOM, rakningssvar([ny])];
+  let nasta = 0;
+  const { dom, anrop } = await starta(
+    t,
+    planRakningar({ rakningar: () => svar[nasta++], ovrigt: () => ({ status: 201, json: { item: null } }) })
+  );
+  assert.deepEqual(rakningsrader(dom), []);
+  dom.falt('add-bill').utlos('click');
+  fyllFormularet(dom, { name: 'Tandläkare', amountSek: '950', category: 'health' });
+  dom.falt('item-occurred-on').value = '2026-09-20';
+  const fore = anrop.length;
+  skickaFormularet(dom);
+  await flush();
+  assert.equal(anrop[fore].method, 'POST');
+  assert.equal(anrop.length, fore + 4);
+  assert.deepEqual(sistaTre(anrop, fore), OMHAMTNINGEN);
+  assert.deepEqual(rakningsrader(dom).map((rad) => celltext(rad, 'bill-name')), ['Tandläkare']);
+});
+
+test('(RG13) Ändra på en post hämtar om månaden, rapporten och listan', async (t) => {
+  const engang = post(TAND_ID, 'expense', 'Tandläkare', 95000, 'health', { occurredOn: '2026-09-20', note: null });
+  const { dom, anrop } = await starta(
+    t,
+    planRakningar({ manad: () => manadssvar([engang]), ovrigt: () => ({ status: 200, json: { item: null } }) })
+  );
+  knapp(dom.rader('expense-list')[0], 'edit').utlos('click');
+  const fore = anrop.length;
+  skickaFormularet(dom);
+  await flush();
+  assert.equal(anrop[fore].method, 'PUT');
+  assert.equal(anrop.length, fore + 4);
+  assert.deepEqual(sistaTre(anrop, fore), OMHAMTNINGEN);
+});
+
+test('(RG13) Ta bort på en post som är räkning hämtar om månaden, rapporten och listan, och kortet saknar raden', async (t) => {
+  const rakningsposten = rakningspost(TAND_ID, 'Tandläkare', '2026-09-20');
+  const iKortet = rakning(`item:${TAND_ID}`, 'Tandläkare', 50000, '2026-09-20', 4, 'kommande', { category: 'electricity' });
+  const svar = [rakningssvar([iKortet]), RAKNINGAR_TOM];
+  let nasta = 0;
+  const { dom, anrop } = await starta(
+    t,
+    planRakningar({
+      manad: () => manadssvar([rakningsposten]),
+      rakningar: () => svar[nasta++],
+      ovrigt: () => ({ status: 204 })
+    })
+  );
+  assert.deepEqual(rakningsrader(dom).map((rad) => celltext(rad, 'bill-name')), ['Tandläkare']);
+  const fore = anrop.length;
+  knapp(dom.rader('expense-list')[0], 'remove').utlos('click');
+  await flush();
+  assert.equal(anrop[fore].method, 'DELETE');
+  assert.equal(anrop.length, fore + 4);
+  assert.deepEqual(sistaTre(anrop, fore), OMHAMTNINGEN);
+  assert.deepEqual(rakningsrader(dom), []);
+});
+
+test('(RG13) ett månadsbyte hämtar inte listan över räkningar', async (t) => {
+  const { dom, anrop } = await starta(t, planRakningar());
+  const fore = rakningsanrop(anrop).length;
+  dom.falt('month-next').utlos('click');
+  await flush();
+  dom.falt('month-prev').utlos('click');
+  await flush();
+  assert.equal(rakningsanrop(anrop).length, fore);
+});
+
+// (RG14): ett svar för ett tidigare konto skrivs inte (spec 9, "Svar för ett
+// tidigare konto skrivs inte"). Konto A:s första anrop på vägen hålls kvar,
+// A loggar ut, konto B loggar in och får tomma svar, och därefter kommer A:s svar.
+const NOTISER_TOMMA_SVAR = Object.freeze({ status: 200, json: { notices: [] } });
+
+function planTvaKonton(vag, nummer = 1, { manad = () => manadssvar([]), sparmal = () => SPARMAL_TOM } = {}) {
+  let traffar = 0;
+  return (anropet) => {
+    if (anropet.url === '/api/mig' && anropet.method === 'GET') {
+      return MIG_200;
+    }
+    if (anropet.url === '/api/auth/logga-ut' || anropet.url === '/api/auth/logga-in') {
+      return { status: 204 };
+    }
+    if (anropet.method !== 'GET') {
+      return null;
+    }
+    if (vag !== null && anropet.url.startsWith(vag)) {
+      traffar += 1;
+      if (traffar === nummer) {
+        return null;
+      }
+    }
+    if (anropet.url.startsWith(RAKNINGSVAG_PREFIX)) {
+      return RAKNINGAR_TOM;
+    }
+    if (anropet.url.startsWith(SPARMALSVAG_PREFIX)) {
+      return sparmal();
+    }
+    if (anropet.url.startsWith(RAPPORTVAG_PREFIX)) {
+      return RAPPORT_TOM;
+    }
+    if (anropet.url.startsWith('/api/oversikt/')) {
+      return OVERSIKTSSVAR;
+    }
+    return manad();
+  };
+}
+
+function kravOrordVy(dom) {
+  assert.equal(dom.falt('month-view').hidden, false, 'månadsvyn visas inte');
+  assert.equal(dom.falt('login-view').hidden, true, 'inloggningsvyn visas');
+  assert.equal(dom.falt('overview-view').hidden, true, 'vyn Översikt visas');
+  assert.equal(dom.falt('month-error').textContent, '');
+  assert.equal(dom.falt('report-error').textContent, '');
+  assert.equal(dom.falt('reminder-card').hidden, true);
+  assert.equal(dom.falt('notice-card').hidden, true);
+  assert.deepEqual(rakningsrader(dom), []);
+  assert.deepEqual(dom.rader('expense-list'), []);
+  assert.deepEqual(dom.rader('goal-list'), []);
+  assert.deepEqual(rapportrader(dom), []);
+}
+
+const KONTO_A_POST = post('99999999-9999-4999-8999-999999999999', 'expense', 'Konto A:s hyra', 1200000, 'housing');
+
+test('(RG14) ett sent svar för konto A skrivs inte i konto B:s session, en väg i taget', async (t) => {
+  for (const [namn, vag, svaret] of [
+    ['loadBills', RAKNINGSVAG_PREFIX, rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER)],
+    ['loadGoals', SPARMALSVAG_PREFIX, sparmalssvar([BUFFERT])],
+    ['loadReport', RAPPORTVAG_PREFIX, rapportsvar(KORT_RAPPORT)],
+    ['loadMonth', '/api/manad/', manadssvar([KONTO_A_POST])],
+    ['showOverview', '/api/oversikt/', OVERSIKTSSVAR]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planTvaKonton(vag, namn === 'loadMonth' ? 2 : 1));
+      if (namn === 'showOverview') {
+        dom.falt('show-overview').utlos('click');
+        await flush();
+      }
+      if (namn === 'loadMonth') {
+        dom.falt('month-next').utlos('click');
+        await flush();
+      }
+      const hallet = anrop.find((anropet) => anropet.url.startsWith(vag) && anropet.svara !== null);
+      assert.notEqual(hallet, undefined, 'konto A:s anrop hölls inte kvar');
+      await loggaUtOchIn(dom);
+      hallet.svara(svaret);
+      await flush();
+      kravOrordVy(dom);
+    });
+  }
+});
+
+test('(RG14) ett sent svar på kategorierna för konto A skrivs inte i konto B:s session', async (t) => {
+  const { dom, kategorianrop } = await starta(t, planTvaKonton(null), FRYST_IDAG, {
+    kategorier: (_anropet, index) => (index === 1 ? null : KATEGORIER_200)
+  });
+  dom.falt('show-settings').utlos('click');
+  await flush();
+  dom.falt('back-from-settings').utlos('click');
+  await flush();
+  assert.equal(kategorianrop.length, 2);
+  await loggaUtOchIn(dom);
+  kategorianrop[1].svara(kategorisvar([], [EGEN_GYM]));
+  await flush();
+  kravOrordVy(dom);
+  const takval = dom.falt('budget-category').children.flatMap((grupp) => grupp.children.map((option) => option.value));
+  assert.equal(takval.includes('egen-gym'), false, 'konto A:s kategori erbjuds i konto B:s formulär');
+  assert.equal(takval.includes('housing'), true);
+  dom.falt('add-expense').utlos('click');
+  const postval = dom.falt('item-category').children.flatMap((grupp) => grupp.children.map((option) => option.value));
+  assert.equal(postval.includes('egen-gym'), false, 'konto A:s kategori erbjuds för en ny post i konto B:s session');
+  assert.equal(postval.includes('housing'), true);
+});
+
+test('(RG14) ett sent svar på kategorierna i vyn Inställningar skrivs inte i konto B:s vy Inställningar', async (t) => {
+  const { dom, kategorianrop } = await starta(t, planTvaKonton(null), FRYST_IDAG, {
+    kategorier: (_anropet, index) => (index === 1 ? null : KATEGORIER_200)
+  });
+  dom.falt('show-settings').utlos('click');
+  await flush();
+  dom.falt('back-from-settings').utlos('click');
+  await flush();
+  assert.equal(kategorianrop.length, 2);
+  await loggaUtOchIn(dom);
+  dom.falt('show-settings').utlos('click');
+  await flush();
+  const bGrupper = dom.rader('category-groups');
+  assert.notEqual(bGrupper.length, 0, 'konto B:s rader ritades inte');
+  const dialogen = dom.falt('category-dialog').hidden;
+  kategorianrop[1].svara(kategorisvar([], [EGEN_GYM]));
+  await flush();
+  assert.equal(dom.falt('category-settings-error').textContent, '');
+  assert.equal(dom.rader('category-groups'), bGrupper, 'konto B:s rader ersattes');
+  assert.equal(dom.falt('category-dialog').hidden, dialogen);
+  assert.equal(dom.falt('settings-view').hidden, false);
+});
+
+test('(RG14) ett sent svar på notiserna för konto A visas inte och markeras inte som visat', async (t) => {
+  const NOTIS = { kind: 'bills_counted', text: 'Dina räkningar räknas nu in i månadens budget från och med december.' };
+  const { dom, notisanrop } = await starta(t, planTvaKonton(null), FRYST_IDAG, {
+    notiser: (anropet, index) => (index === 0 ? null : anropet.method === 'GET' ? NOTISER_TOMMA_SVAR : { status: 204 })
+  });
+  await loggaUtOchIn(dom);
+  notisanrop[0].svara({ status: 200, json: { notices: [NOTIS] } });
+  await flush();
+  kravOrordVy(dom);
+  assert.deepEqual(notisanrop.filter((anropet) => anropet.method === 'POST'), [], 'konto A:s notis markerades som visad');
+});
+
+test('(RG14) en notis som markeras som visad när kontot byts stoppar slingan', async (t) => {
+  const notiser = [
+    { kind: 'bills_counted', text: 'Dina räkningar räknas nu in i månadens budget från och med december.' },
+    { kind: 'categories_split', text: 'Övrigt har delats upp.' }
+  ];
+  const { dom, notisanrop } = await starta(t, planTvaKonton(null), FRYST_IDAG, {
+    notiser: (anropet, index) => {
+      if (index === 0) {
+        return { status: 200, json: { notices: notiser } };
+      }
+      if (index === 1) {
+        return null;
+      }
+      return anropet.method === 'GET' ? NOTISER_TOMMA_SVAR : { status: 204 };
+    }
+  });
+  await flush();
+  assert.equal(notisanrop[1].method, 'POST');
+  await loggaUtOchIn(dom);
+  notisanrop[1].svara({ status: 204 });
+  await flush();
+  assert.deepEqual(
+    notisanrop.filter((anropet) => anropet.method === 'POST').map((anropet) => anropet.url),
+    [`/api/notiser/${notiser[0].kind}/visad`],
+    'slingan fortsatte efter kontobytet'
+  );
+  assert.equal(dom.falt('notice-card').hidden, true);
+});
+
+test('(RG14) ett sent 401 för konto A loggar inte ut konto B', async (t) => {
+  for (const [namn, vag] of [
+    ['loadBills', RAKNINGSVAG_PREFIX],
+    ['loadGoals', SPARMALSVAG_PREFIX],
+    ['loadReport', RAPPORTVAG_PREFIX],
+    ['loadMonth', '/api/manad/'],
+    ['showOverview', '/api/oversikt/']
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planTvaKonton(vag, namn === 'loadMonth' ? 2 : 1));
+      if (namn === 'showOverview') {
+        dom.falt('show-overview').utlos('click');
+        await flush();
+      }
+      if (namn === 'loadMonth') {
+        dom.falt('month-next').utlos('click');
+        await flush();
+      }
+      const hallet = anrop.find((anropet) => anropet.url.startsWith(vag) && anropet.svara !== null);
+      await loggaUtOchIn(dom);
+      hallet.svara(MIG_401);
+      await flush();
+      kravOrordVy(dom);
+    });
+  }
+});
+
+// (RG14), omgång 2: funktionerna som skickar en ändring eller laddar ned en fil.
+// Konto A:s anrop hålls kvar (planTvaKonton håller varje anrop som inte är GET),
+// A loggar ut, B loggar in, och därefter kommer A:s svar.
+function halletAnrop(anrop, metod, url) {
+  const hittat = anrop.find((anropet) => anropet.method === metod && anropet.url.startsWith(url) && anropet.svara !== null);
+  assert.notEqual(hittat, undefined, `konto A:s ${metod} ${url} skickades inte`);
+  return hittat;
+}
+
+test('(RG14) en sen nedladdning för konto A laddas inte ned i konto B:s session, och ett sent 500 skrivs inte', async (t) => {
+  for (const [namn, svaret] of [
+    ['200 med en fil', { status: 200, blob: new Blob(['konto A:s rapport'], { type: 'text/csv' }) }],
+    ['500', { status: 500, json: { error: 'Konto A:s fel.' } }]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { fatt, createObjectURL } = objektUrl();
+      const { dom, anrop } = await starta(t2, planTvaKonton(RAPPORTVAG_PREFIX, 2), FRYST_IDAG, { createObjectURL });
+      dom.falt('report-download').utlos('click');
+      await flush();
+      const csv = halletAnrop(anrop, 'GET', `${RAPPORTVAG_PREFIX}${MANAD}/12/csv`);
+      await loggaUtOchIn(dom);
+      csv.svara(svaret);
+      await flush();
+      assert.equal(fatt.length, 0, 'konto A:s fil gav en adress i konto B:s session');
+      assert.deepEqual(dom.klick, [], 'konto A:s fil laddades ned');
+      assert.equal(dom.falt('report-error').textContent, '');
+      assert.equal(dom.falt('month-view').hidden, false);
+    });
+  }
+});
+
+test('(RG14) ett sent svar på formuläret för konto A skriver inga fel och stänger inte formuläret', async (t) => {
+  for (const [namn, svaret] of [
+    ['400', { status: 400, json: { error: 'Namnet saknas.', fieldErrors: [{ field: 'name', message: 'Namnet saknas.' }] } }],
+    ['201', { status: 201, json: { item: null } }]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planTvaKonton(null));
+      dom.falt('add-expense').utlos('click');
+      fyllFormularet(dom);
+      skickaFormularet(dom);
+      await flush();
+      const posten = halletAnrop(anrop, 'POST', MANADSVAG);
+      await loggaUtOchIn(dom);
+      const fore = anrop.length;
+      posten.svara(svaret);
+      await flush();
+      assert.equal(dom.faltfel('name'), '');
+      assert.equal(dom.falt('item-form-error').textContent, '');
+      assert.equal(dom.falt('item-form-card').hidden, false, 'konto B:s formulär stängdes');
+      assert.equal(anrop.length, fore, 'konto A:s svar hämtade om i konto B:s session');
+    });
+  }
+});
+
+test('(RG14) ett sent svar på budgettaket, sparmålet och insättningen för konto A skrivs inte', async (t) => {
+  const FELTEXT = { status: 400, json: { error: 'Konto A:s fel.' } };
+  await t.test('submitBudget', async (t2) => {
+    const { dom, anrop } = await starta(t2, planTvaKonton(null));
+    dom.falt('add-budget').utlos('click');
+    dom.falt('budget-category').value = 'housing';
+    dom.falt('budget-amount').value = '9000';
+    skickaBudgetformularet(dom);
+    await flush();
+    const taket = halletAnrop(anrop, 'PUT', `/api/budget/${MANAD}`);
+    await loggaUtOchIn(dom);
+    taket.svara(FELTEXT);
+    await flush();
+    assert.equal(dom.falt('budget-form-error').textContent, '');
+  });
+  await t.test('submitGoal', async (t2) => {
+    const { dom, anrop } = await starta(t2, planTvaKonton(null));
+    dom.falt('add-goal').utlos('click');
+    dom.falt('goal-name').value = 'Pension';
+    dom.falt('goal-target').value = '100000';
+    dom.falt('goal-form').utlos('submit', { preventDefault: () => undefined });
+    await flush();
+    const malet = halletAnrop(anrop, 'POST', '/api/sparmal');
+    await loggaUtOchIn(dom);
+    malet.svara(FELTEXT);
+    await flush();
+    assert.equal(dom.falt('goal-form-error').textContent, '');
+  });
+  await t.test('submitDeposit', async (t2) => {
+    let forsta = true;
+    const { dom, anrop } = await starta(
+      t2,
+      planTvaKonton(null, 1, {
+        sparmal: () => {
+          const svar = forsta ? sparmalssvar([BUFFERT]) : SPARMAL_TOM;
+          forsta = false;
+          return svar;
+        }
+      })
+    );
+    knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+    dom.falt('deposit-amount').value = '2500';
+    dom.falt('deposit-date').value = FRYST_IDAG;
+    dom.falt('deposit-form').utlos('submit', { preventDefault: () => undefined });
+    await flush();
+    const insattningen = halletAnrop(anrop, 'POST', '/api/sparmal/');
+    await loggaUtOchIn(dom);
+    insattningen.svara(FELTEXT);
+    await flush();
+    assert.equal(dom.falt('deposit-form-error').textContent, '');
+  });
+});
+
+test('(RG14) ett sent svar på Ta bort för konto A skrivs inte i #month-error', async (t) => {
+  const engang = post(TAND_ID, 'expense', 'Tandläkare', 95000, 'health', { occurredOn: '2026-09-20', note: null });
+  let forsta = true;
+  const { dom, anrop } = await starta(
+    t,
+    planTvaKonton(null, 1, {
+      manad: () => {
+        const svar = forsta ? manadssvar([engang]) : manadssvar([]);
+        forsta = false;
+        return svar;
+      }
+    })
+  );
+  knapp(dom.rader('expense-list')[0], 'remove').utlos('click');
+  await flush();
+  const borttagningen = halletAnrop(anrop, 'DELETE', `/api/poster/${TAND_ID}`);
+  await loggaUtOchIn(dom);
+  const fore = anrop.length;
+  borttagningen.svara({ status: 404, json: { error: 'Posten finns inte.' } });
+  await flush();
+  assert.equal(dom.falt('month-error').textContent, '');
+  assert.equal(anrop.length, fore);
+});
+
+test('(RG14) ett sent 204 på Ta bort kontot för konto A loggar inte ut konto B', async (t) => {
+  const { dom, anrop } = await starta(t, planTvaKonton(null));
+  dom.falt('show-account').utlos('click');
+  dom.falt('delete-password').value = 'ett-langt-losenord';
+  dom.falt('delete-form').utlos('submit', { preventDefault: () => undefined });
+  await flush();
+  const borttagningen = halletAnrop(anrop, 'DELETE', '/api/mig');
+  await loggaUtOchIn(dom);
+  borttagningen.svara({ status: 204 });
+  await flush();
+  assert.equal(dom.falt('month-view').hidden, false);
+  assert.equal(dom.falt('login-view').hidden, true);
+  assert.equal(dom.falt('login-note').textContent, '');
+});
+
+test('(RG14) ett sent svar i vyn Inställningar för konto A skrivs inte', async (t) => {
+  const FEL500 = { status: 500, json: { error: 'Konto A:s fel.' } };
+  const listor = () => listsvar([], [EGEN_GYM]);
+  await t.test('submitCategoryForm', async (t2) => {
+    const { dom, anrop } = await starta(t2, planTvaKonton(null), FRYST_IDAG, { kategorier: listor });
+    dom.falt('show-settings').utlos('click');
+    await flush();
+    grupperna(dom)[1].children[2].utlos('click');
+    const form = grupperna(dom)[1].children[2];
+    faltet(form, 'name').control.value = 'Parkering';
+    skicka(form);
+    await flush();
+    const svaret = halletAnrop(anrop, 'POST', '/api/kategorier');
+    await loggaUtOchIn(dom);
+    svaret.svara(FEL500);
+    await flush();
+    assert.equal(dom.falt('category-settings-error').textContent, '');
+  });
+  await t.test('sendHidden', async (t2) => {
+    const { dom, anrop } = await starta(t2, planTvaKonton(null), FRYST_IDAG, { kategorier: listor });
+    dom.falt('show-settings').utlos('click');
+    await flush();
+    knappIRaden(radenFor(dom, 'Gym'), 'category-toggle').utlos('click');
+    await flush();
+    const svaret = halletAnrop(anrop, 'PUT', '/api/kategorier/egen-gym');
+    await loggaUtOchIn(dom);
+    svaret.svara(FEL500);
+    await flush();
+    assert.equal(dom.falt('category-settings-error').textContent, '');
+  });
+  await t.test('sendRemoval', async (t2) => {
+    const { dom, anrop } = await starta(t2, planTvaKonton(null), FRYST_IDAG, { kategorier: listor });
+    dom.falt('show-settings').utlos('click');
+    await flush();
+    knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+    dom.falt('category-dialog-confirm').utlos('click');
+    await flush();
+    const svaret = halletAnrop(anrop, 'DELETE', '/api/kategorier/egen-gym');
+    await loggaUtOchIn(dom);
+    svaret.svara(FEL500);
+    await flush();
+    assert.equal(dom.falt('category-settings-error').textContent, '');
+  });
+  await t.test('sendRemoval efter omhämtningen', async (t2) => {
+    const { dom, anrop, kategorianrop } = await starta(t2, planTvaKonton(null), FRYST_IDAG, {
+      kategorier: (_anropet, index) => (index === 2 ? null : listsvar([], [EGEN_GYM]))
+    });
+    dom.falt('show-settings').utlos('click');
+    await flush();
+    knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+    dom.falt('category-dialog-confirm').utlos('click');
+    await flush();
+    halletAnrop(anrop, 'DELETE', '/api/kategorier/egen-gym').svara({ status: 200, json: { budgetNotice: null } });
+    await flush();
+    assert.equal(kategorianrop.length, 3, 'omhämtningen efter borttagningen skickades inte');
+    await loggaUtOchIn(dom);
+    kategorianrop[2].svara(listsvar());
+    await flush();
+    assert.equal(dom.falt('category-settings-status').textContent, '');
+  });
+});
+
+// loadMe väntar på kategorierna och månaden innan importen av app.js är klar, så
+// testet startar laddningen utan att vänta på den och loggar ut medan den väntar.
+async function startaUtanAttVanta(t, plan, kategorier) {
+  const dom = createDom();
+  const { fetch, anrop, kategorianrop } = createFetch(plan, { kategorier });
+  const laddningen = loadApp(t, { document: dom.document, fetch, idag: FRYST_IDAG });
+  return { dom, anrop, kategorianrop, laddningen };
+}
+
+async function tills(villkor) {
+  for (let varv = 0; varv < 200 && !villkor(); varv += 1) {
+    await ettMakrovarv();
+  }
+  assert.equal(villkor(), true, 'villkoret uppfylldes aldrig');
+}
+
+test('(RG14) loadMe för konto A fortsätter inte efter kategorierna eller månaden i konto B:s session', async (t) => {
+  await t.test('efter kategorierna', async (t2) => {
+    const { dom, anrop, kategorianrop, laddningen } = await startaUtanAttVanta(
+      t2,
+      planTvaKonton(null),
+      (_anropet, index) => (index === 0 ? null : KATEGORIER_200)
+    );
+    await tills(() => kategorianrop.length === 1);
+    await loggaUtOchIn(dom);
+    await flush();
+    const fore = anrop.length;
+    kategorianrop[0].svara(kategorisvar([], [EGEN_GYM]));
+    await laddningen;
+    await flush();
+    assert.equal(anrop.length, fore, 'konto A:s laddning hämtade vidare i konto B:s session');
+  });
+  await t.test('efter månaden', async (t2) => {
+    const { dom, anrop, laddningen } = await startaUtanAttVanta(t2, planTvaKonton('/api/manad/', 1), () => KATEGORIER_200);
+    await tills(() => anrop.some((anropet) => anropet.url.startsWith('/api/manad/')));
+    await loggaUtOchIn(dom);
+    await flush();
+    const fore = anrop.length;
+    halletAnrop(anrop, 'GET', '/api/manad/').svara(manadssvar([KONTO_A_POST]));
+    await laddningen;
+    await flush();
+    assert.equal(anrop.length, fore, 'konto A:s laddning hämtade vidare i konto B:s session');
+    assert.deepEqual(dom.rader('expense-list'), []);
+  });
+});
+
+// (RG14), omgång 3: ett avvisat fetch för konto A som kommer efter kontobytet.
+// Kontrollen av kontot står före grenen för avvisat fetch, så inget av det grenen
+// skriver syns i konto B:s session (spec 9, (RG14)).
+const AVVISAT = () => new TypeError('Failed to fetch');
+
+test('(RG14) ett sent avvisat fetch för konto A skriver inget i konto B:s session', async (t) => {
+  const MED_MAL = { sparmal: () => sparmalssvar([BUFFERT]) };
+  const ENGANGSPOST = post(TAND_ID, 'expense', 'Tandläkare', 95000, 'health', { occurredOn: '2026-09-20', note: null });
+  const fall = [
+    {
+      namn: 'loadBills',
+      plan: () => {
+        let nasta = 0;
+        return planRakningar({
+          rakningar: () => (nasta++ === 0 ? null : rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER)),
+          ovrigt: () => ({ status: 204 })
+        });
+      },
+      halla: (anrop) => halletAnrop(anrop, 'GET', RAKNINGSVAG_PREFIX),
+      krav: (dom) => {
+        assert.equal(rakningsrader(dom).length, 4, 'konto B:s rader tömdes');
+        assert.equal(dom.falt('reminder-card').hidden, false, 'konto B:s påminnelse doldes');
+        assert.equal(dom.falt('month-error').textContent, '');
+      }
+    },
+    {
+      namn: 'loadGoals',
+      plan: () => planTvaKonton(SPARMALSVAG_PREFIX, 1, MED_MAL),
+      halla: (anrop) => halletAnrop(anrop, 'GET', SPARMALSVAG_PREFIX),
+      krav: (dom) => assert.equal(dom.falt('month-error').textContent, '')
+    },
+    {
+      namn: 'loadReport',
+      plan: () => planTvaKonton(RAPPORTVAG_PREFIX, 1),
+      halla: (anrop) => halletAnrop(anrop, 'GET', RAPPORTVAG_PREFIX),
+      krav: (dom) => assert.equal(dom.falt('report-error').textContent, '')
+    },
+    {
+      namn: 'loadMonth',
+      plan: () => planTvaKonton('/api/manad/', 2),
+      atgard: (dom) => dom.falt('month-next').utlos('click'),
+      halla: (anrop) => halletAnrop(anrop, 'GET', '/api/manad/2026-10'),
+      krav: (dom) => assert.equal(dom.falt('month-error').textContent, '')
+    },
+    {
+      namn: 'showOverview',
+      plan: () => planTvaKonton('/api/oversikt/', 1),
+      atgard: (dom) => dom.falt('show-overview').utlos('click'),
+      halla: (anrop) => halletAnrop(anrop, 'GET', '/api/oversikt/'),
+      krav: (dom) => assert.equal(dom.falt('month-error').textContent, '')
+    },
+    {
+      namn: 'loadCategories',
+      plan: () => planTvaKonton(null),
+      kategorier: (_anropet, index) => (index === 1 ? null : KATEGORIER_200),
+      atgard: async (dom) => {
+        dom.falt('show-settings').utlos('click');
+        await flush();
+        dom.falt('back-from-settings').utlos('click');
+      },
+      halla: (_anrop, kategorianrop) => kategorianrop[1],
+      krav: (dom) => {
+        assert.equal(dom.falt('categories-error').textContent, '');
+        dom.falt('add-expense').utlos('click');
+        const val = dom.falt('item-category').children.flatMap((grupp) => grupp.children.map((option) => option.value));
+        assert.equal(val.includes('housing'), true, 'konto B:s kategorier tömdes');
+      }
+    },
+    {
+      namn: 'downloadReport',
+      plan: () => planTvaKonton(RAPPORTVAG_PREFIX, 2),
+      atgard: (dom) => dom.falt('report-download').utlos('click'),
+      halla: (anrop) => halletAnrop(anrop, 'GET', `${RAPPORTVAG_PREFIX}${MANAD}/12/csv`),
+      krav: (dom) => assert.equal(dom.falt('report-error').textContent, '')
+    },
+    {
+      namn: 'submitForm',
+      plan: () => planTvaKonton(null),
+      atgard: (dom) => {
+        dom.falt('add-expense').utlos('click');
+        fyllFormularet(dom);
+        skickaFormularet(dom);
+      },
+      halla: (anrop) => halletAnrop(anrop, 'POST', MANADSVAG),
+      krav: (dom) => assert.equal(dom.falt('item-form-error').textContent, '')
+    },
+    {
+      namn: 'submitBudget',
+      plan: () => planTvaKonton(null),
+      atgard: (dom) => {
+        dom.falt('add-budget').utlos('click');
+        dom.falt('budget-category').value = 'housing';
+        dom.falt('budget-amount').value = '9000';
+        skickaBudgetformularet(dom);
+      },
+      halla: (anrop) => halletAnrop(anrop, 'PUT', `/api/budget/${MANAD}`),
+      krav: (dom) => assert.equal(dom.falt('budget-form-error').textContent, '')
+    },
+    {
+      namn: 'submitGoal',
+      plan: () => planTvaKonton(null),
+      atgard: (dom) => {
+        dom.falt('add-goal').utlos('click');
+        dom.falt('goal-name').value = 'Pension';
+        dom.falt('goal-target').value = '100000';
+        dom.falt('goal-form').utlos('submit', { preventDefault: () => undefined });
+      },
+      halla: (anrop) => halletAnrop(anrop, 'POST', '/api/sparmal'),
+      krav: (dom) => assert.equal(dom.falt('goal-form-error').textContent, '')
+    },
+    {
+      namn: 'submitDeposit',
+      plan: () => planTvaKonton(null, 1, MED_MAL),
+      atgard: (dom) => {
+        knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+        dom.falt('deposit-amount').value = '2500';
+        dom.falt('deposit-date').value = FRYST_IDAG;
+        dom.falt('deposit-form').utlos('submit', { preventDefault: () => undefined });
+      },
+      halla: (anrop) => halletAnrop(anrop, 'POST', '/api/sparmal/'),
+      krav: (dom) => assert.equal(dom.falt('deposit-form-error').textContent, '')
+    },
+    {
+      namn: 'sendChange',
+      plan: () => planTvaKonton(null, 1, { manad: () => manadssvar([ENGANGSPOST]) }),
+      atgard: (dom) => knapp(dom.rader('expense-list')[0], 'remove').utlos('click'),
+      halla: (anrop) => halletAnrop(anrop, 'DELETE', `/api/poster/${TAND_ID}`),
+      krav: (dom) => assert.equal(dom.falt('month-error').textContent, '')
+    },
+    {
+      namn: 'deleteAccountRequest',
+      plan: () => planTvaKonton(null),
+      atgard: (dom) => {
+        dom.falt('show-account').utlos('click');
+        dom.falt('delete-password').value = 'ett-langt-losenord';
+        dom.falt('delete-form').utlos('submit', { preventDefault: () => undefined });
+      },
+      halla: (anrop) => halletAnrop(anrop, 'DELETE', '/api/mig'),
+      krav: (dom) => assert.equal(dom.falt('delete-error').textContent, '')
+    },
+    {
+      namn: 'submitCategoryForm',
+      plan: () => planTvaKonton(null),
+      kategorier: () => listsvar([], [EGEN_GYM]),
+      atgard: async (dom) => {
+        dom.falt('show-settings').utlos('click');
+        await flush();
+        grupperna(dom)[1].children[2].utlos('click');
+        const form = grupperna(dom)[1].children[2];
+        faltet(form, 'name').control.value = 'Parkering';
+        skicka(form);
+      },
+      halla: (anrop) => halletAnrop(anrop, 'POST', '/api/kategorier'),
+      krav: (dom) => assert.equal(dom.falt('category-settings-error').textContent, '')
+    },
+    {
+      namn: 'sendHidden',
+      plan: () => planTvaKonton(null),
+      kategorier: () => listsvar([], [EGEN_GYM]),
+      atgard: async (dom) => {
+        dom.falt('show-settings').utlos('click');
+        await flush();
+        knappIRaden(radenFor(dom, 'Gym'), 'category-toggle').utlos('click');
+      },
+      halla: (anrop) => halletAnrop(anrop, 'PUT', '/api/kategorier/egen-gym'),
+      krav: (dom) => assert.equal(dom.falt('category-settings-error').textContent, '')
+    },
+    {
+      namn: 'sendRemoval',
+      plan: () => planTvaKonton(null),
+      kategorier: () => listsvar([], [EGEN_GYM]),
+      atgard: async (dom) => {
+        dom.falt('show-settings').utlos('click');
+        await flush();
+        knappIRaden(radenFor(dom, 'Gym'), 'remove').utlos('click');
+        dom.falt('category-dialog-confirm').utlos('click');
+      },
+      halla: (anrop) => halletAnrop(anrop, 'DELETE', '/api/kategorier/egen-gym'),
+      krav: (dom) => assert.equal(dom.falt('category-settings-error').textContent, '')
+    }
+  ];
+
+  for (const { namn, plan, kategorier, atgard, halla, krav } of fall) {
+    await t.test(namn, async (t2) => {
+      const valfria = kategorier === undefined ? {} : { kategorier };
+      const { dom, anrop, kategorianrop } = await starta(t2, plan(), FRYST_IDAG, valfria);
+      if (atgard !== undefined) {
+        await atgard(dom);
+      }
+      await flush();
+      const hallet = halla(anrop, kategorianrop);
+      assert.notEqual(hallet, undefined, 'konto A:s anrop hölls inte kvar');
+      await loggaUtOchIn(dom);
+      assert.equal(dom.falt('month-view').hidden, false, 'konto B är inte inloggat');
+      hallet.kasta(AVVISAT());
+      await flush();
+      krav(dom);
+    });
+  }
+});
+
+test('knappen Markera som betald är låst tills svaret kommit, så att två snabba klick inte ger två betalningar', async (t) => {
+  const bill = rakning(HYRA_NYCKEL, 'Hyra', 1250000, '2026-09-18', 2, 'paminnelse', { interval: 'monthly' });
   const { dom, anrop } = await starta(
     t,
     planInloggad(() => manadssvar([]), () => null, () => rakningssvar([bill]))
@@ -2343,108 +3800,10 @@ test('knappen Betald är låst tills svaret kommit, så att två snabba klick in
   assert.equal(betald.disabled, false);
 });
 
-test('+ Ny räkning sparar räkningen med POST och ritar om kortet ur en hämtning', async (t) => {
-  const sparad = rakning(EL_ID, 'Hemförsäkring', 24900, '2026-10-01', 15, 'kommande', { interval: 'yearly', remindDays: 7 });
-  const { dom, anrop } = await starta(
-    t,
-    planInloggad(
-      () => manadssvar([]),
-      () => ({ status: 201, json: { bill: sparad } }),
-      ikoordning([rakningssvar([]), rakningssvar([sparad])])
-    )
-  );
-
-  assert.equal(rakningsrader(dom).length, 0);
-  assert.equal(dom.falt('bill-form').hidden, true);
-
-  assert.equal(dom.falt('add-bill').utlos('click'), true);
-  assert.equal(dom.falt('bill-form').hidden, false);
-  fyllRakningsformularet(dom);
-  assert.equal(skickaRakningsformularet(dom), true);
-  await flush();
-
-  assert.equal(anrop[5].method, 'POST');
-  assert.equal(anrop[5].url, '/api/rakningar');
-  assert.deepEqual(kropp(anrop[5]), {
-    name: 'Hemförsäkring',
-    amountSek: '249,00',
-    dueDate: '2026-10-01',
-    interval: 'yearly',
-    remindDays: '7'
-  });
-
-  assert.equal(dom.falt('bill-form').hidden, true);
-  assert.equal(dom.falt('bill-name').value, '');
-  assert.equal(anrop[6].url, RAKNINGSVAG);
-  assert.deepEqual(
-    rakningsrader(dom).map((rad) => celltext(rad, 'bill-name')),
-    ['Hemförsäkring']
-  );
-});
-
-test('ett 400 från räkningsvägen visar serverns text och lämnar formuläret öppet', async (t) => {
-  const serverns = 'Förfallodag måste vara ett giltigt datum på formen ÅÅÅÅ-MM-DD.';
-  const { dom, anrop } = await starta(
-    t,
-    planInloggad(() => manadssvar([]), () => ({
-      status: 400,
-      json: { error: serverns, fieldErrors: [{ field: 'dueDate', message: serverns }] }
-    }))
-  );
-
-  dom.falt('add-bill').utlos('click');
-  fyllRakningsformularet(dom);
-  skickaRakningsformularet(dom);
-  await flush();
-
-  assert.equal(dom.falt('bill-form-error').textContent, serverns);
-  assert.equal(dom.falt('bill-form').hidden, false);
-  assert.equal(dom.falt('bill-name').value, 'Hemförsäkring');
-  assert.equal(anrop.length, 6);
-});
-
-test('ett avvisat fetch vid en sparning av en räkning visar den allmänna texten', async (t) => {
-  const { dom } = await starta(
-    t,
-    planInloggad(() => manadssvar([]), () => new Error('nätverket svarar inte'))
-  );
-
-  dom.falt('add-bill').utlos('click');
-  fyllRakningsformularet(dom);
-  skickaRakningsformularet(dom);
-  await flush();
-
-  assert.equal(dom.falt('bill-form-error').textContent, GENERAL_ERROR);
-  assert.equal(dom.falt('bill-form').hidden, false);
-});
-
-test('Avbryt i räkningsformuläret stänger det utan att skicka något anrop', async (t) => {
-  const { dom, anrop } = await starta(t, planInloggad(() => manadssvar([])));
-
-  dom.falt('add-bill').utlos('click');
-  fyllRakningsformularet(dom);
-  assert.equal(dom.falt('bill-cancel').utlos('click'), true);
-
-  assert.equal(dom.falt('bill-form').hidden, true);
-  assert.equal(dom.falt('bill-name').value, '');
-  assert.equal(anrop.length, 5);
-});
-
-test('räkningsformulärets intervallfält har Engångs först och därefter de fyra intervallen', async (t) => {
-  const { dom } = await starta(t, planInloggad(() => manadssvar([])));
-
-  const val = dom.falt('bill-interval').children;
-  assert.deepEqual(val.map((option) => option.value), ['', ...Object.keys(INTERVAL_LABELS)]);
-  assert.deepEqual(
-    val.map((option) => option.textContent),
-    [BILL_ONE_TIME_LABEL, ...Object.values(INTERVAL_LABELS)]
-  );
-});
-
 test('Påminn mig får sitt förval och sina gränser ur src/core/bill.js', async (t) => {
   const { dom } = await starta(t, planInloggad(() => manadssvar([])));
 
-  const falt = dom.falt('bill-remind-days');
+  const falt = dom.falt('item-remind-days');
   assert.equal(falt.getAttribute('min'), String(REMIND_DAYS_MIN));
   assert.equal(falt.getAttribute('max'), String(REMIND_DAYS_MAX));
   assert.equal(falt.value, '');
@@ -2475,6 +3834,7 @@ test('ett 500 på räkningarnas väg visar serverns text i månadsvyn och lämna
 
   assert.equal(dom.falt('month-error').textContent, serverns);
   assert.equal(rakningsrader(dom).length, 0);
+  assert.equal(dom.falt('bill-empty').textContent, '');
   assert.equal(dom.falt('month-view').hidden, false);
 });
 
@@ -2485,6 +3845,8 @@ test('ett avvisat fetch vid hämtningen av räkningarna visar den allmänna text
   );
 
   assert.equal(dom.falt('month-error').textContent, GENERAL_ERROR);
+  assert.equal(rakningsrader(dom).length, 0);
+  assert.equal(dom.falt('bill-empty').textContent, '');
   assert.equal(dom.falt('month-view').hidden, false);
 });
 
@@ -2500,9 +3862,9 @@ test('ett 401 på räkningarnas väg visar inloggningsvyn', async (t) => {
 
 test('ett 200 utan läsbar lista ger ett tomt kort, och en okänd status ingen statusklass', async (t) => {
   const bills = [
-    { ...rakning(EL_ID, 'Utan dagar', 85000, '2026-09-13', -3, 'forfallen'), daysUntil: undefined },
-    rakning(HYRA_ID, 'Okänd status', 1250000, '2026-09-18', 2, 'ingenting'),
-    { ...rakning(TAND_ID, 'Utan belopp', 180000, '2026-09-30', 14, 'kommande'), amountOre: null }
+    { ...rakning(`series:${EL_SERIE}:${MANAD}`, 'Utan dagar', 85000, '2026-09-13', -3, 'forfallen'), daysUntil: undefined },
+    rakning(HYRA_NYCKEL, 'Okänd status', 1250000, '2026-09-18', 2, 'ingenting'),
+    { ...rakning(TAND_NYCKEL, 'Utan belopp', 180000, '2026-09-30', 14, 'kommande'), amountOre: null }
   ];
   const { dom } = await starta(
     t,
@@ -2511,7 +3873,7 @@ test('ett 200 utan läsbar lista ger ett tomt kort, och en okänd status ingen s
 
   const rader = rakningsrader(dom);
   assert.equal(rader.length, 3);
-  assert.equal(celltext(rader[0], 'bill-days'), 'Förfaller idag');
+  assert.equal(celltext(rader[0], 'bill-days'), overdueSinceText('2026-09-13', FRYST_IDAG));
   assert.deepEqual(rader[1].className.split(' '), ['item', 'bill']);
   assert.equal(celltext(rader[2], 'bill-amount'), formatSek(0));
 });
@@ -3418,27 +4780,27 @@ test('(95) rapporten följer månaden vid månadsbyte och efter en lyckad ändri
   fyllFormularet(dom);
   skickaFormularet(dom);
   await flush();
-  assert.equal(anrop.length, 11, 'sparningen hämtade inte rapporten');
+  assert.equal(anrop.length, 12, 'sparningen hämtade inte rapporten');
   assert.equal(anrop[8].method, 'POST');
   assert.equal(anrop[9].url, `/api/manad/${FOREGAENDE_MANAD}`);
   assert.equal(anrop[10].url, rapportvag(FOREGAENDE_MANAD, 3));
 
   knapp(dom.rader('saving-list')[0], 'remove').utlos('click');
   await flush();
-  assert.equal(anrop.length, 14, 'borttagningen hämtade inte rapporten');
-  assert.equal(anrop[11].method, 'DELETE');
-  assert.equal(anrop[12].url, `/api/manad/${FOREGAENDE_MANAD}`);
-  assert.equal(anrop[13].url, rapportvag(FOREGAENDE_MANAD, 3));
+  assert.equal(anrop.length, 16, 'borttagningen hämtade inte rapporten');
+  assert.equal(anrop[12].method, 'DELETE');
+  assert.equal(anrop[13].url, `/api/manad/${FOREGAENDE_MANAD}`);
+  assert.equal(anrop[14].url, rapportvag(FOREGAENDE_MANAD, 3));
 
   dom.falt('add-budget').utlos('click');
   dom.falt('budget-category').value = 'housing';
   dom.falt('budget-amount').value = '9000';
   skickaBudgetformularet(dom);
   await flush();
-  assert.equal(anrop.length, 17, 'taket hämtade inte rapporten');
-  assert.equal(anrop[14].method, 'PUT');
-  assert.equal(anrop[15].url, '/api/manad/' + FOREGAENDE_MANAD);
-  assert.equal(anrop[16].url, rapportvag(FOREGAENDE_MANAD, 3));
+  assert.equal(anrop.length, 19, 'taket hämtade inte rapporten');
+  assert.equal(anrop[16].method, 'PUT');
+  assert.equal(anrop[17].url, '/api/manad/' + FOREGAENDE_MANAD);
+  assert.equal(anrop[18].url, rapportvag(FOREGAENDE_MANAD, 3));
 });
 
 test('(96) hämtningens felvägar vid sidladdning: avvisat fetch, 500 och 401', async (t) => {

@@ -3,7 +3,9 @@ import {
   REMIND_DAYS_DEFAULT,
   REMIND_DAYS_MAX,
   REMIND_DAYS_MIN,
-  billDaysText
+  billDaysText,
+  billStatus,
+  reminderNoticeText
 } from '/core/bill.js';
 import {
   CATEGORY_COLORS,
@@ -18,7 +20,15 @@ import {
   nextFreeColor,
   removalConfirmationText
 } from '/core/category.js';
-import { isValidIsoDate, monthLabel, monthName, monthOfIsoDate, shiftMonth, todayIso } from '/core/dates.js';
+import {
+  isValidIsoDate,
+  monthLabel,
+  monthName,
+  monthOfIsoDate,
+  overdueSinceText,
+  shiftMonth,
+  todayIso
+} from '/core/dates.js';
 import { INTERVAL_LABELS } from '/core/entry.js';
 import { ITEM_KINDS, ITEM_KIND_LABELS } from '/core/item.js';
 import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '/core/goal.js';
@@ -48,8 +58,13 @@ function budgetLeftText(leftOre) {
   return `${BUDGET_LEFT_PREFIX}${formatSek(leftOre)}`;
 }
 
-const BILL_PAID_LABEL = 'Betald';
-const BILL_ONE_TIME_LABEL = 'Engångs';
+const BILL_PAID_LABEL = 'Markera som betald';
+const BILL_STATUS_PAID_TEXT = 'Betald';
+const BILL_STATUS_UNPAID_TEXT = 'Obetald';
+const BILL_EMPTY_TEXT = 'Inga obetalda räkningar.';
+const DUE_DATE_LABEL = 'Förfallodag';
+const DATE_LABEL = 'Datum';
+const [BILL_PAID, BILL_OVERDUE] = BILL_STATUSES;
 
 const SAVE_LABEL = 'Spara';
 const SAVE_CHANGE_LABEL = 'Spara ändring';
@@ -172,6 +187,9 @@ const CATEGORIES_ERROR = document.querySelector('#categories-error');
 const NOTICE_CARD = document.querySelector('#notice-card');
 const NOTICE_LIST = document.querySelector('#notice-list');
 const NOTICE_CLOSE = document.querySelector('#notice-close');
+const REMINDER_CARD = document.querySelector('#reminder-card');
+const REMINDER_TEXT = document.querySelector('#reminder-text');
+const REMINDER_CLOSE = document.querySelector('#reminder-close');
 const USER_EMAIL = document.querySelector('#user-email');
 const LOG_OUT = document.querySelector('#log-out');
 
@@ -187,6 +205,8 @@ const OVERVIEW_VIEW = document.querySelector('#overview-view');
 const SHOW_OVERVIEW = document.querySelector('#show-overview');
 const BACK_TO_MONTH = document.querySelector('#back-to-month');
 const OVERVIEW_LABEL = document.querySelector('#overview-label');
+const OVERVIEW_BILLS = document.querySelector('#overview-bills');
+const OVERVIEW_BILLS_TEXT = document.querySelector('#overview-bills-text');
 const OVERVIEW_SAVED = document.querySelector('#overview-saved');
 const OVERVIEW_AVERAGE = document.querySelector('#overview-average');
 const OVERVIEW_BEST = document.querySelector('#overview-best');
@@ -227,6 +247,14 @@ const RECURRING_FIELDS = document.querySelector('#recurring-fields');
 const INTERVAL_FIELD = document.querySelector('#item-interval');
 const TO_MONTH_FIELD = document.querySelector('#item-to-month');
 
+const BILL_FIELD_BLOCK = document.querySelector('#bill-field');
+const IS_BILL_CHECKBOX = document.querySelector('#item-is-bill');
+const BILL_FIELDS = document.querySelector('#bill-fields');
+const DUE_DATE_FIELD_BLOCK = document.querySelector('#due-date-field');
+const DUE_DATE_FIELD = document.querySelector('#item-due-date');
+const REMIND_DAYS_FIELD = document.querySelector('#item-remind-days');
+const BILL_REFERENCE_FIELD = document.querySelector('#item-bill-reference');
+
 const NAME_FIELD_BLOCK = document.querySelector('#name-field');
 const CATEGORY_FIELD_BLOCK = document.querySelector('#category-field');
 const RECURRING_FIELD_BLOCK = document.querySelector('#recurring-field');
@@ -234,6 +262,7 @@ const MONTH_ONLY_NOTE = document.querySelector('#month-only-note');
 
 const SINGLE_FIELDS = document.querySelector('#single-fields');
 const OCCURRED_ON_FIELD = document.querySelector('#item-occurred-on');
+const OCCURRED_ON_LABEL = document.querySelector('#item-occurred-on-label');
 const NOTE_FIELD = document.querySelector('#item-note');
 
 const BUDGET_LIST = document.querySelector('#budget-list');
@@ -249,15 +278,7 @@ const BUDGET_CANCEL = document.querySelector('#budget-cancel');
 
 const BILL_LIST = document.querySelector('#bill-list');
 const ADD_BILL = document.querySelector('#add-bill');
-const BILL_FORM = document.querySelector('#bill-form');
-const BILL_NAME_FIELD = document.querySelector('#bill-name');
-const BILL_AMOUNT_FIELD = document.querySelector('#bill-amount');
-const BILL_DUE_DATE_FIELD = document.querySelector('#bill-due-date');
-const BILL_INTERVAL_FIELD = document.querySelector('#bill-interval');
-const BILL_REMIND_DAYS_FIELD = document.querySelector('#bill-remind-days');
-const BILL_FORM_ERROR = document.querySelector('#bill-form-error');
-const BILL_SUBMIT = document.querySelector('#bill-submit');
-const BILL_CANCEL = document.querySelector('#bill-cancel');
+const BILL_EMPTY = document.querySelector('#bill-empty');
 
 const GOAL_CARD = document.querySelector('#goal-card');
 const GOAL_LIST = document.querySelector('#goal-list');
@@ -291,7 +312,19 @@ const DEPOSIT_FORM_ERROR = document.querySelector('#deposit-form-error');
 const DEPOSIT_SUBMIT = document.querySelector('#deposit-submit');
 const DEPOSIT_CANCEL = document.querySelector('#deposit-cancel');
 
-const FORM_FIELDS = ['name', 'amountSek', 'category', 'occurredOn', 'note', 'interval', 'toMonth'];
+const FORM_FIELDS = [
+  'name',
+  'amountSek',
+  'category',
+  'occurredOn',
+  'note',
+  'interval',
+  'toMonth',
+  'isBill',
+  'remindDays',
+  'billReference',
+  'dueDate'
+];
 
 const MODE_NEW = 'new';
 const MODE_ITEM = 'item';
@@ -310,7 +343,14 @@ let formSeriesId = null;
 let openQuestion = null;
 let submitInProgress = false;
 let budgetSubmitInProgress = false;
-let billSubmitInProgress = false;
+// Påminnelserna ur den senaste hämtningen av räkningarna, som markeringen i vyn
+// Översikt läser (spec 9, "Markeringen i vyn Översikt"), och om användaren har
+// stängt påminnelsen i månadsvyn sedan inloggningen.
+let latestReminders = [];
+let reminderClosed = false;
+// Ökas vid varje kontobyte; ett svar som kommer efter en ökning hör till ett
+// tidigare konto och skrivs inte (spec 9, "Svar för ett tidigare konto skrivs inte").
+let accountEpoch = 0;
 
 let goalSubmitInProgress = false;
 let depositSubmitInProgress = false;
@@ -379,11 +419,16 @@ function fillOptions(selectId, labels) {
 }
 
 function showLoginView() {
+  accountEpoch += 1;
   LOGIN_VIEW.hidden = false;
   MONTH_VIEW.hidden = true;
   OVERVIEW_VIEW.hidden = true;
   ACCOUNT_VIEW.hidden = true;
   SETTINGS_VIEW.hidden = true;
+  clearBills();
+  REMINDER_CARD.hidden = true;
+  reminderClosed = false;
+  latestReminders = [];
   if (resetToken !== null) {
     setLoginMode('reset');
   } else if (startInRegister) {
@@ -450,6 +495,7 @@ function showOverviewView() {
   OVERVIEW_VIEW.hidden = false;
   ACCOUNT_VIEW.hidden = true;
   SETTINGS_VIEW.hidden = true;
+  renderOverviewBills();
 }
 
 function showSettingsView() {
@@ -640,6 +686,22 @@ function overlapWarning(item, question, overlap) {
   return warning;
 }
 
+// Statuscellen på en räknings rad i månadsvyn.
+function billStatusCell(status, dueDate) {
+  if (status === BILL_PAID) {
+    return cell('bill-status bill-status-betald', BILL_STATUS_PAID_TEXT);
+  }
+  if (status === BILL_OVERDUE) {
+    return cell('bill-status bill-status-forfallen', overdueSinceText(dueDate, TODAY));
+  }
+  return cell('bill-status bill-status-obetald', BILL_STATUS_UNPAID_TEXT);
+}
+
+// Förekomstens nyckel för betalvägen: månaden i vyn för en mallförekomst.
+function occurrenceKey(item) {
+  return item.recurring === true ? `series:${item.seriesId}:${currentMonth}` : `item:${item.id}`;
+}
+
 function renderItem(item, overlap) {
   const row = document.createElement('li');
   row.className = 'item';
@@ -649,6 +711,16 @@ function renderItem(item, overlap) {
     badgeCell('item-category', item.category),
     cell('item-amount', formatSek(oreFromResponse(item.amountOre)))
   );
+
+  if (item.isBill === true) {
+    const status = billStatus({ dueDate: item.dueDate, remindDays: item.remindDays, paidAt: item.paidAt }, TODAY);
+    row.append(billStatusCell(status, item.dueDate));
+    if (status !== BILL_PAID) {
+      row.append(actionButton('bill-mark-paid', BILL_PAID_LABEL, (button) => {
+        void payBill(occurrenceKey(item), button);
+      }));
+    }
+  }
 
   if (item.goalId !== null) {
     row.append(cell('item-goal', DEPOSIT_TEXT));
@@ -662,7 +734,14 @@ function renderItem(item, overlap) {
   }
 
   let question = null;
-  if (item.recurring !== true) {
+  if (typeof item.originalDueOn === 'string') {
+    // En förfallen förekomst kan inte ändras, bara tas bort eller betalas.
+    row.append(
+      actionButton('remove', REMOVE_LABEL, (button) => {
+        removeItem(item, question, button);
+      })
+    );
+  } else if (item.recurring !== true) {
     row.append(
       actionButton('edit', EDIT_LABEL, () => {
         openForm(item.kind, item, MODE_ITEM);
@@ -847,10 +926,19 @@ function billRow(bill) {
   row.className = billClassName(bill.status);
 
   row.append(
+    badgeCell('bill-category', bill.category),
     cell('bill-name', bill.name),
     cell('bill-amount', formatSek(oreFromResponse(bill.amountOre))),
     cell('bill-due-date', bill.dueDate),
-    cell('bill-days', billDaysText(daysFromResponse(bill.daysUntil))),
+    cell(
+      'bill-days',
+      bill.status === BILL_OVERDUE ? overdueSinceText(bill.dueDate, TODAY) : billDaysText(daysFromResponse(bill.daysUntil))
+    )
+  );
+  if (bill.billReference !== null) {
+    row.append(cell('bill-reference', bill.billReference));
+  }
+  row.append(
     actionButton('bill-paid', BILL_PAID_LABEL, (button) => {
       void payBill(bill.id, button);
     })
@@ -859,7 +947,38 @@ function billRow(bill) {
 }
 
 function renderBills(bills) {
-  BILL_LIST.replaceChildren(...bills.filter((bill) => bill.paidAt === null).map(billRow));
+  BILL_LIST.replaceChildren(...bills.map(billRow));
+  BILL_EMPTY.textContent = bills.length === 0 ? BILL_EMPTY_TEXT : '';
+}
+
+function clearBills() {
+  BILL_LIST.replaceChildren();
+  BILL_EMPTY.textContent = '';
+}
+
+// Påminnelsen vid inloggning (spec 9, "Påminnelsen vid inloggning").
+function renderReminder(reminders) {
+  if (reminderClosed) {
+    return;
+  }
+  if (reminders.length === 0) {
+    REMINDER_CARD.hidden = true;
+    return;
+  }
+  REMINDER_TEXT.textContent = reminderNoticeText(reminders);
+  REMINDER_CARD.hidden = false;
+}
+
+// Markeringen i vyn Översikt (spec 9, beslut 48): samma text som påminnelsen,
+// ur den senaste hämtningen. Den hämtar ingenting själv.
+function renderOverviewBills() {
+  if (latestReminders.length === 0) {
+    OVERVIEW_BILLS.hidden = true;
+    OVERVIEW_BILLS_TEXT.textContent = '';
+    return;
+  }
+  OVERVIEW_BILLS_TEXT.textContent = reminderNoticeText(latestReminders);
+  OVERVIEW_BILLS.hidden = false;
 }
 
 const GOAL_BAR_WIDTH = 200;
@@ -964,10 +1083,20 @@ function showCard(card) {
 }
 
 async function loadGoals() {
-  let response;
+  const goalsEpoch = accountEpoch;
+  let response = null;
   try {
     response = await fetch(`/api/sparmal/${TODAY}`);
   } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? null : await readJson(response);
+
+  if (goalsEpoch !== accountEpoch) {
+    return;
+  }
+
+  if (response === null) {
     MONTH_ERROR.textContent = GENERAL_ERROR;
     return;
   }
@@ -975,8 +1104,6 @@ async function loadGoals() {
   if (sessionExpired(response)) {
     return;
   }
-
-  const body = await readJson(response);
 
   if (response.status !== 200) {
     MONTH_ERROR.textContent = generalText(body);
@@ -1025,10 +1152,20 @@ function renderReport(body, count) {
 }
 
 async function loadReport(count = reportCount) {
-  let response;
+  const reportEpoch = accountEpoch;
+  let response = null;
   try {
     response = await fetch(`/api/rapport/${currentMonth}/${count}`);
   } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? null : await readJson(response);
+
+  if (reportEpoch !== accountEpoch) {
+    return;
+  }
+
+  if (response === null) {
     REPORT_ERROR.textContent = GENERAL_ERROR;
     return;
   }
@@ -1036,8 +1173,6 @@ async function loadReport(count = reportCount) {
   if (sessionExpired(response)) {
     return;
   }
-
-  const body = await readJson(response);
 
   if (response.status !== 200) {
     REPORT_ERROR.textContent = generalText(body);
@@ -1064,12 +1199,32 @@ async function changeReportPeriod(count, button) {
 }
 
 async function downloadReport(button) {
+  const downloadReportEpoch = accountEpoch;
   button.disabled = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch(`/api/rapport/${reportMonth}/${reportCount}/csv`);
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    let body = null;
+    let blob = null;
+    if (response !== null && response.status !== 200) {
+      body = await readJson(response);
+    } else if (response !== null) {
+      try {
+        blob = await response.blob();
+      } catch {
+        // Noteras; ett svar utan fil ger den allmänna texten nedan.
+      }
+    }
+
+    if (downloadReportEpoch !== accountEpoch) {
+      return;
+    }
+
+    if (response === null) {
       REPORT_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -1079,15 +1234,11 @@ async function downloadReport(button) {
     }
 
     if (response.status !== 200) {
-      const body = await readJson(response);
       REPORT_ERROR.textContent = generalText(body);
       return;
     }
 
-    let blob;
-    try {
-      blob = await response.blob();
-    } catch {
+    if (blob === null) {
       REPORT_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -1115,12 +1266,13 @@ function closeGoalForm() {
 }
 
 async function submitGoal(button) {
+  const submitGoalEpoch = accountEpoch;
   GOAL_FORM_ERROR.textContent = '';
 
   button.disabled = true;
   goalSubmitInProgress = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch('/api/sparmal', {
         method: 'POST',
@@ -1132,6 +1284,15 @@ async function submitGoal(button) {
         })
       });
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const answer = response === null ? null : await readJson(response);
+
+    if (submitGoalEpoch !== accountEpoch) {
+      return;
+    }
+
+    if (response === null) {
       GOAL_FORM_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -1146,7 +1307,7 @@ async function submitGoal(button) {
       return;
     }
 
-    GOAL_FORM_ERROR.textContent = generalText(await readJson(response));
+    GOAL_FORM_ERROR.textContent = generalText(answer);
   } finally {
     button.disabled = false;
     goalSubmitInProgress = false;
@@ -1167,12 +1328,13 @@ function closeDepositForm() {
 }
 
 async function submitDeposit(button) {
+  const submitDepositEpoch = accountEpoch;
   DEPOSIT_FORM_ERROR.textContent = '';
 
   button.disabled = true;
   depositSubmitInProgress = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch(`/api/sparmal/${depositGoalId}/insattning`, {
         method: 'POST',
@@ -1183,6 +1345,15 @@ async function submitDeposit(button) {
         })
       });
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const answer = response === null ? null : await readJson(response);
+
+    if (submitDepositEpoch !== accountEpoch) {
+      return;
+    }
+
+    if (response === null) {
       DEPOSIT_FORM_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -1197,7 +1368,7 @@ async function submitDeposit(button) {
       return;
     }
 
-    DEPOSIT_FORM_ERROR.textContent = generalText(await readJson(response));
+    DEPOSIT_FORM_ERROR.textContent = generalText(answer);
   } finally {
     button.disabled = false;
     depositSubmitInProgress = false;
@@ -1216,10 +1387,20 @@ function renderMonth(body) {
 // vyn Inställningar (ARKITEKTUR.md del 13, "Att öppna och lämna vyn"). Svaret
 // är null när fetch avvisas och annars { response, body }.
 async function loadCategories() {
-  let response;
+  const categoriesEpoch = accountEpoch;
+  let response = null;
   try {
     response = await fetch('/api/kategorier');
   } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? null : await readJson(response);
+
+  if (categoriesEpoch !== accountEpoch) {
+    return null;
+  }
+
+  if (response === null) {
     // Listan är tom efter ett misslyckande, också om ett tidigare konto hade
     // en lista (ARKITEKTUR.md del 13, "Gränssnittet, paket 5").
     categories = [];
@@ -1228,7 +1409,6 @@ async function loadCategories() {
     return null;
   }
 
-  const body = await readJson(response);
   if (response.status !== 200) {
     categories = [];
     categoryUsage = {};
@@ -1397,9 +1577,14 @@ async function sendCategoryRequest(url, method, body) {
 }
 
 async function submitCategoryForm(button, { url, method, body, okStatus }) {
+  const submitCategoryFormEpoch = accountEpoch;
   button.disabled = true;
   try {
     const response = await sendCategoryRequest(url, method, body);
+    const answer = response === null ? null : await readJson(response);
+    if (submitCategoryFormEpoch !== accountEpoch) {
+      return;
+    }
     if (response === null) {
       SETTINGS_ERROR.textContent = GENERAL_ERROR;
       return;
@@ -1412,7 +1597,6 @@ async function submitCategoryForm(button, { url, method, body, okStatus }) {
     if (sessionExpired(response)) {
       return;
     }
-    const answer = await readJson(response);
     if (response.status === 404) {
       hideCategoryDialog();
       renderCategoryGroups();
@@ -1434,9 +1618,14 @@ async function submitCategoryForm(button, { url, method, body, okStatus }) {
 }
 
 async function sendHidden(category, hidden, button) {
+  const sendHiddenEpoch = accountEpoch;
   button.disabled = true;
   try {
     const response = await sendCategoryRequest(`/api/kategorier/${category.key}`, 'PUT', { hidden });
+    const answer = response === null ? null : await readJson(response);
+    if (sendHiddenEpoch !== accountEpoch) {
+      return;
+    }
     if (response === null) {
       hideCategoryDialog();
       SETTINGS_ERROR.textContent = GENERAL_ERROR;
@@ -1450,7 +1639,6 @@ async function sendHidden(category, hidden, button) {
     if (sessionExpired(response)) {
       return;
     }
-    const answer = await readJson(response);
     hideCategoryDialog();
     if (response.status === 404) {
       if (await refreshSettings()) {
@@ -1522,9 +1710,14 @@ function openRemoval(category) {
 }
 
 async function sendRemoval(category, body, button) {
+  const sendRemovalEpoch = accountEpoch;
   button.disabled = true;
   try {
     const response = await sendCategoryRequest(`/api/kategorier/${category.key}`, 'DELETE', body);
+    const answer = response === null ? null : await readJson(response);
+    if (sendRemovalEpoch !== accountEpoch) {
+      return;
+    }
     if (response === null) {
       hideCategoryDialog();
       SETTINGS_ERROR.textContent = GENERAL_ERROR;
@@ -1533,10 +1726,12 @@ async function sendRemoval(category, body, button) {
     if (sessionExpired(response)) {
       return;
     }
-    const answer = await readJson(response);
     if (response.status === 200) {
       hideCategoryDialog();
       await refreshSettings();
+      if (accountEpoch !== sendRemovalEpoch) {
+        return;
+      }
       SETTINGS_STATUS.textContent = answer.budgetNotice !== null ? answer.budgetNotice : removedText(category.name);
       return;
     }
@@ -1560,7 +1755,11 @@ async function sendRemoval(category, body, button) {
 // Hämtningen i vyn. Grupperna står kvar tills svaret har kommit, och statusen
 // rörs aldrig. Svaret är true exakt vid 200.
 async function refreshSettings() {
+  const settingsEpoch = accountEpoch;
   const result = await loadCategories();
+  if (settingsEpoch !== accountEpoch) {
+    return false;
+  }
   if (result === null) {
     CATEGORY_GROUPS.replaceChildren();
     hideCategoryDialog();
@@ -1605,18 +1804,24 @@ function closeNotices() {
 // Engångsnotiserna (ARKITEKTUR.md del 13, "Notiskortet"). Ett fel visar ingen
 // text: notisen är inte markerad som visad och visas igen vid nästa start.
 async function loadNotices() {
+  const noticesEpoch = accountEpoch;
   closeNotices();
 
-  let response;
+  let response = null;
   try {
     response = await fetch('/api/notiser');
   } catch {
+    // Noteras; ett fel visar ingen text.
+  }
+  const body = response === null ? null : await readJson(response);
+
+  if (noticesEpoch !== accountEpoch) {
     return;
   }
-  if (response.status !== 200) {
+
+  if (response === null || response.status !== 200) {
     return;
   }
-  const body = await readJson(response);
   const notices = Array.isArray(body.notices) ? body.notices : [];
   if (notices.length === 0) {
     return;
@@ -1625,6 +1830,9 @@ async function loadNotices() {
   NOTICE_CARD.hidden = false;
 
   for (const notice of notices) {
+    if (accountEpoch !== noticesEpoch) {
+      return;
+    }
     try {
       await fetch(`/api/notiser/${notice.kind}/visad`, { method: 'POST' });
     } catch {
@@ -1634,12 +1842,22 @@ async function loadNotices() {
 }
 
 async function loadMonth() {
+  const monthEpoch = accountEpoch;
   MONTH_LABEL.textContent = monthLabel(currentMonth);
 
-  let response;
+  let response = null;
   try {
     response = await fetch(`/api/manad/${currentMonth}`);
   } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? null : await readJson(response);
+
+  if (monthEpoch !== accountEpoch) {
+    return;
+  }
+
+  if (response === null) {
     MONTH_ERROR.textContent = GENERAL_ERROR;
     return;
   }
@@ -1648,7 +1866,6 @@ async function loadMonth() {
     return;
   }
 
-  const body = await readJson(response);
   if (response.status !== 200) {
     MONTH_ERROR.textContent = generalText(body);
     return;
@@ -1659,10 +1876,24 @@ async function loadMonth() {
 }
 
 async function loadBills() {
-  let response;
+  const billsEpoch = accountEpoch;
+  let response = null;
   try {
     response = await fetch(`/api/rakningar/${TODAY}`);
   } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? null : await readJson(response);
+
+  if (billsEpoch !== accountEpoch) {
+    return;
+  }
+
+  if (response === null) {
+    clearBills();
+    REMINDER_CARD.hidden = true;
+    REMINDER_TEXT.textContent = '';
+    latestReminders = [];
     MONTH_ERROR.textContent = GENERAL_ERROR;
     return;
   }
@@ -1671,22 +1902,40 @@ async function loadBills() {
     return;
   }
 
-  const body = await readJson(response);
   if (response.status !== 200) {
+    clearBills();
+    REMINDER_CARD.hidden = true;
+    REMINDER_TEXT.textContent = '';
+    latestReminders = [];
     MONTH_ERROR.textContent = generalText(body);
     return;
   }
 
   renderBills(Array.isArray(body.bills) ? body.bills : []);
+  latestReminders = Array.isArray(body.reminders) ? body.reminders : [];
+  renderReminder(latestReminders);
+  renderOverviewBills();
 }
 
-function payBill(billId, button) {
+async function reloadAfterItemChange() {
+  await loadMonthAndReport();
+  await loadBills();
+}
+
+async function reloadMonthAndBills() {
+  await loadMonth();
+  await loadBills();
+}
+
+// Markera som betald, i kortet och på postens rad (spec 9, "Markera som betald"):
+// efter 204 hämtas månaden och listan om.
+function payBill(occurrenceId, button) {
   return sendChange(button, {
-    url: `/api/rakningar/${billId}/betald`,
+    url: `/api/rakningar/${occurrenceId}/betald`,
     method: 'POST',
     body: { today: TODAY },
     okStatus: 204,
-    reload: loadBills
+    reload: reloadMonthAndBills
   });
 }
 
@@ -1704,6 +1953,16 @@ function setRecurring(checked) {
   RECURRING_CHECKBOX.checked = checked;
   RECURRING_FIELDS.hidden = !checked;
   updateSingleFields();
+  updateBillFields();
+}
+
+function updateBillFields() {
+  const billShown = formKind === EXPENSE && formMode !== MODE_MONTH;
+  BILL_FIELD_BLOCK.hidden = !billShown;
+  const fieldsShown = billShown && IS_BILL_CHECKBOX.checked;
+  BILL_FIELDS.hidden = !fieldsShown;
+  DUE_DATE_FIELD_BLOCK.hidden = !(fieldsShown && RECURRING_CHECKBOX.checked);
+  OCCURRED_ON_LABEL.textContent = fieldsShown && !RECURRING_CHECKBOX.checked ? DUE_DATE_LABEL : DATE_LABEL;
 }
 
 function updateSingleFields() {
@@ -1737,7 +1996,11 @@ function openForm(kind, item, mode) {
     TO_MONTH_FIELD.value = item.toMonth === null ? '' : item.toMonth;
     OCCURRED_ON_FIELD.value = typeof item.occurredOn === 'string' ? item.occurredOn : '';
     NOTE_FIELD.value = typeof item.note === 'string' ? item.note : '';
+    BILL_REFERENCE_FIELD.value = item.billReference ?? '';
+    DUE_DATE_FIELD.value = (item.isBill === true ? item.startDate : item.dueDate) ?? '';
   }
+  IS_BILL_CHECKBOX.checked = item !== null && item.isBill === true;
+  REMIND_DAYS_FIELD.value = String((item === null ? null : item.remindDays) ?? REMIND_DAYS_DEFAULT);
 
   updateCategoryPreview();
   setRecurring(mode === MODE_SERIES);
@@ -1764,12 +2027,31 @@ function sharedDraft() {
   };
 }
 
+function billDraft() {
+  return {
+    isBill: BILL_FIELD_BLOCK.hidden ? false : IS_BILL_CHECKBOX.checked,
+    remindDays: REMIND_DAYS_FIELD.value,
+    billReference: BILL_REFERENCE_FIELD.value
+  };
+}
+
 function itemDraft() {
-  return { ...sharedDraft(), occurredOn: OCCURRED_ON_FIELD.value, note: NOTE_FIELD.value };
+  return { ...sharedDraft(), occurredOn: OCCURRED_ON_FIELD.value, note: NOTE_FIELD.value, ...billDraft() };
 }
 
 function templateDraft() {
-  return { ...sharedDraft(), interval: INTERVAL_FIELD.value, toMonth: TO_MONTH_FIELD.value };
+  return {
+    ...sharedDraft(),
+    interval: INTERVAL_FIELD.value,
+    toMonth: TO_MONTH_FIELD.value,
+    ...billDraft(),
+    dueDate: DUE_DATE_FIELD.value
+  };
+}
+
+// En ny engångsräkning sparas i den månad den förfaller (beslut 20).
+function newItemMonth(draft) {
+  return draft.isBill === true && isValidIsoDate(draft.occurredOn) ? monthOfIsoDate(draft.occurredOn) : currentMonth;
 }
 
 function formRequest() {
@@ -1792,12 +2074,15 @@ function formRequest() {
   if (formMode === MODE_ITEM) {
     return { url: `/api/poster/${editingId}`, method: 'PUT', body: itemDraft(), okStatus: 200 };
   }
-  return RECURRING_CHECKBOX.checked
-    ? { url: `/api/mallar/${currentMonth}`, method: 'POST', body: templateDraft(), okStatus: 201 }
-    : { url: `/api/manad/${currentMonth}`, method: 'POST', body: itemDraft(), okStatus: 201 };
+  if (RECURRING_CHECKBOX.checked) {
+    return { url: `/api/mallar/${currentMonth}`, method: 'POST', body: templateDraft(), okStatus: 201 };
+  }
+  const draft = itemDraft();
+  return { url: `/api/manad/${newItemMonth(draft)}`, method: 'POST', body: draft, okStatus: 201 };
 }
 
 async function submitForm(button) {
+  const submitFormEpoch = accountEpoch;
   clearFormErrors();
 
   const { url, method, body, okStatus } = formRequest();
@@ -1805,7 +2090,7 @@ async function submitForm(button) {
   button.disabled = true;
   submitInProgress = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch(url, {
         method,
@@ -1813,13 +2098,22 @@ async function submitForm(button) {
         body: JSON.stringify(body)
       });
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const answer = response === null ? null : await readJson(response);
+
+    if (submitFormEpoch !== accountEpoch) {
+      return;
+    }
+
+    if (response === null) {
       FORM_ERROR.textContent = GENERAL_ERROR;
       return;
     }
 
     if (response.status === okStatus) {
       closeForm();
-      await loadMonthAndReport();
+      await reloadAfterItemChange();
       return;
     }
 
@@ -1827,7 +2121,7 @@ async function submitForm(button) {
       return;
     }
 
-    showFormErrors(await readJson(response));
+    showFormErrors(answer);
   } finally {
     button.disabled = false;
     submitInProgress = false;
@@ -1847,12 +2141,13 @@ function closeBudgetForm() {
 }
 
 async function submitBudget(button) {
+  const submitBudgetEpoch = accountEpoch;
   BUDGET_FORM_ERROR.textContent = '';
 
   button.disabled = true;
   budgetSubmitInProgress = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch(`/api/budget/${currentMonth}`, {
         method: 'PUT',
@@ -1863,6 +2158,15 @@ async function submitBudget(button) {
         })
       });
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const answer = response === null ? null : await readJson(response);
+
+    if (submitBudgetEpoch !== accountEpoch) {
+      return;
+    }
+
+    if (response === null) {
       BUDGET_FORM_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -1877,71 +2181,18 @@ async function submitBudget(button) {
       return;
     }
 
-    BUDGET_FORM_ERROR.textContent = generalText(await readJson(response));
+    BUDGET_FORM_ERROR.textContent = generalText(answer);
   } finally {
     button.disabled = false;
     budgetSubmitInProgress = false;
   }
 }
 
-function openBillForm() {
-  BILL_FORM.reset();
-  BILL_REMIND_DAYS_FIELD.value = String(REMIND_DAYS_DEFAULT);
-  BILL_FORM_ERROR.textContent = '';
-  BILL_FORM.hidden = false;
-}
-
-function closeBillForm() {
-  BILL_FORM.hidden = true;
-  BILL_FORM.reset();
-  BILL_FORM_ERROR.textContent = '';
-}
-
-async function submitBill(button) {
-  BILL_FORM_ERROR.textContent = '';
-
-  button.disabled = true;
-  billSubmitInProgress = true;
-  try {
-    let response;
-    try {
-      response = await fetch('/api/rakningar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: BILL_NAME_FIELD.value,
-          amountSek: BILL_AMOUNT_FIELD.value,
-          dueDate: BILL_DUE_DATE_FIELD.value,
-          interval: BILL_INTERVAL_FIELD.value,
-          remindDays: BILL_REMIND_DAYS_FIELD.value
-        })
-      });
-    } catch {
-      BILL_FORM_ERROR.textContent = GENERAL_ERROR;
-      return;
-    }
-
-    if (response.status === 201) {
-      closeBillForm();
-      await loadBills();
-      return;
-    }
-
-    if (sessionExpired(response)) {
-      return;
-    }
-
-    BILL_FORM_ERROR.textContent = generalText(await readJson(response));
-  } finally {
-    button.disabled = false;
-    billSubmitInProgress = false;
-  }
-}
-
-async function sendChange(button, { url, method, body, okStatus, reload = loadMonthAndReport }) {
+async function sendChange(button, { url, method, body, okStatus, reload = reloadAfterItemChange }) {
+  const sendChangeEpoch = accountEpoch;
   button.disabled = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch(
         url,
@@ -1950,6 +2201,15 @@ async function sendChange(button, { url, method, body, okStatus, reload = loadMo
           : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
       );
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const answer = response === null ? null : await readJson(response);
+
+    if (sendChangeEpoch !== accountEpoch) {
+      return;
+    }
+
+    if (response === null) {
       MONTH_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -1963,7 +2223,7 @@ async function sendChange(button, { url, method, body, okStatus, reload = loadMo
       return;
     }
 
-    MONTH_ERROR.textContent = generalText(await readJson(response));
+    MONTH_ERROR.textContent = generalText(answer);
   } finally {
     button.disabled = false;
   }
@@ -2032,10 +2292,11 @@ async function submitLogin(button) {
 }
 
 async function deleteAccountRequest(button) {
+  const deleteAccountRequestEpoch = accountEpoch;
   DELETE_ERROR.textContent = '';
   button.disabled = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch('/api/mig', {
         method: 'DELETE',
@@ -2043,6 +2304,13 @@ async function deleteAccountRequest(button) {
         body: JSON.stringify({ password: DELETE_PASSWORD.value })
       });
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const answer = response === null ? null : await readJson(response);
+    if (deleteAccountRequestEpoch !== accountEpoch) {
+      return;
+    }
+    if (response === null) {
       DELETE_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -2055,7 +2323,7 @@ async function deleteAccountRequest(button) {
       LOGIN_NOTE.textContent = 'Kontot är borttaget.';
       return;
     }
-    DELETE_ERROR.textContent = generalText(await readJson(response));
+    DELETE_ERROR.textContent = generalText(answer);
   } finally {
     button.disabled = false;
   }
@@ -2180,12 +2448,22 @@ function renderOverview(body) {
 }
 
 async function showOverview(button) {
+  const overviewEpoch = accountEpoch;
   button.disabled = true;
   try {
-    let response;
+    let response = null;
     try {
       response = await fetch(`/api/oversikt/${currentMonth}`);
     } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const body = response === null ? null : await readJson(response);
+
+    if (overviewEpoch !== accountEpoch) {
+      return;
+    }
+
+    if (response === null) {
       MONTH_ERROR.textContent = GENERAL_ERROR;
       return;
     }
@@ -2194,7 +2472,6 @@ async function showOverview(button) {
       return;
     }
 
-    const body = await readJson(response);
     if (response.status !== 200) {
       MONTH_ERROR.textContent = generalText(body);
       return;
@@ -2209,6 +2486,7 @@ async function showOverview(button) {
 }
 
 async function loadMe() {
+  const loadMeEpoch = accountEpoch;
   let response;
   try {
     response = await fetch('/api/mig');
@@ -2226,8 +2504,14 @@ async function loadMe() {
     renderUser((await readJson(response)).email);
     showMonthView();
     await loadCategories();
+    if (loadMeEpoch !== accountEpoch) {
+      return;
+    }
     fillBudgetCategories();
     await loadMonth();
+    if (accountEpoch !== loadMeEpoch) {
+      return;
+    }
     void loadNotices();
     void loadBills();
     void loadGoals();
@@ -2242,10 +2526,9 @@ async function loadMe() {
 }
 
 fillOptions('#item-interval', INTERVAL_LABELS);
-fillOptions('#bill-interval', { '': BILL_ONE_TIME_LABEL, ...INTERVAL_LABELS });
 
-BILL_REMIND_DAYS_FIELD.setAttribute('min', String(REMIND_DAYS_MIN));
-BILL_REMIND_DAYS_FIELD.setAttribute('max', String(REMIND_DAYS_MAX));
+REMIND_DAYS_FIELD.setAttribute('min', String(REMIND_DAYS_MIN));
+REMIND_DAYS_FIELD.setAttribute('max', String(REMIND_DAYS_MAX));
 
 ITEM_CATEGORY_FIELD.addEventListener('change', () => {
   updateCategoryPreview();
@@ -2253,6 +2536,15 @@ ITEM_CATEGORY_FIELD.addEventListener('change', () => {
 
 NOTICE_CLOSE.addEventListener('click', () => {
   closeNotices();
+});
+
+REMINDER_CLOSE.addEventListener('click', () => {
+  REMINDER_CARD.hidden = true;
+  reminderClosed = true;
+});
+
+IS_BILL_CHECKBOX.addEventListener('change', () => {
+  updateBillFields();
 });
 
 RECURRING_CHECKBOX.addEventListener('change', () => {
@@ -2375,11 +2667,9 @@ BUDGET_CANCEL.addEventListener('click', () => {
 });
 
 ADD_BILL.addEventListener('click', () => {
-  openBillForm();
-});
-
-BILL_CANCEL.addEventListener('click', () => {
-  closeBillForm();
+  openForm(EXPENSE, null, MODE_NEW);
+  IS_BILL_CHECKBOX.checked = true;
+  updateBillFields();
 });
 
 ADD_GOAL.addEventListener('click', () => {
@@ -2418,14 +2708,6 @@ DEPOSIT_FORM.addEventListener('submit', (event) => {
     return;
   }
   void submitDeposit(DEPOSIT_SUBMIT);
-});
-
-BILL_FORM.addEventListener('submit', (event) => {
-  event.preventDefault();
-  if (billSubmitInProgress) {
-    return;
-  }
-  void submitBill(BILL_SUBMIT);
 });
 
 BUDGET_FORM.addEventListener('submit', (event) => {

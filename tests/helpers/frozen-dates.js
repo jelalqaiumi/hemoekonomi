@@ -5,6 +5,7 @@ export {
   monthLabel,
   monthName,
   monthOfIsoDate,
+  overdueSinceText,
   shiftMonth
 } from '../../src/core/dates.js';
 

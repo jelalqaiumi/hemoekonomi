@@ -382,11 +382,9 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
     return true;
   }
 
+  // POST /api/rakningar (kompatibilitetsvägen i paket 11) togs bort i paket 12;
+  // varje metod ger 405 (spec 9, HTTP-API).
   if (pathname === BILLS_PATH) {
-    if (req.method === 'POST') {
-      await handleCreateBillCompat(req, res, now);
-      return true;
-    }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
     return true;
   }
@@ -1193,83 +1191,6 @@ async function handleReadBills(req, res, now, today) {
     return;
   }
   sendJson(res, 200, { bills, reminders });
-}
-
-// Kompatibilitetsvägen för dagens formulär + Ny räkning (bara paket 11; spec 9,
-// "Kompatibilitetsvägen POST /api/rakningar").
-async function handleCreateBillCompat(req, res, now) {
-  const userId = await sessionUserId(req, res, now);
-  if (userId === null) {
-    return;
-  }
-  const body = parseBody(await readBody(req));
-  if (body === UNPARSABLE) {
-    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
-    return;
-  }
-  const source = isPlainObject(body) ? body : {};
-  const categories = await categoriesOrNull(res, userId);
-  if (categories === null) {
-    return;
-  }
-  const interval = source.interval;
-  const oneOff = interval === undefined || interval === null || (typeof interval === 'string' && interval.trim() === '');
-  if (oneOff) {
-    const result = validateMonthItemDraft({
-      kind: 'expense',
-      name: source.name,
-      amountSek: source.amountSek,
-      category: 'other_variable',
-      occurredOn: source.dueDate,
-      note: null,
-      isBill: true,
-      remindDays: source.remindDays
-    }, categories);
-    if (!result.ok) {
-      sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
-      return;
-    }
-    const month = monthOfIsoDate(result.value.occurredOn);
-    const monthError = checkBillMonth(result.value.isBill, result.value.occurredOn, month);
-    if (monthError !== null) {
-      sendJson(res, 400, { error: monthError.message, fieldErrors: [monthError] });
-      return;
-    }
-    let item;
-    try {
-      item = await addMonthItem(userId, month, result.value, { now });
-    } catch (error) {
-      sendJson(res, 500, { error: error.message });
-      return;
-    }
-    sendJson(res, 201, { item });
-    return;
-  }
-  const month = monthOfIsoDate(todayIso());
-  const result = validateTemplateDraft({
-    kind: 'expense',
-    name: source.name,
-    amountSek: source.amountSek,
-    category: 'other_fixed',
-    interval,
-    toMonth: null,
-    isBill: true,
-    remindDays: source.remindDays,
-    billReference: null,
-    dueDate: source.dueDate
-  }, month, categories);
-  if (!result.ok) {
-    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
-    return;
-  }
-  let template;
-  try {
-    template = await addTemplate(userId, month, result.value, { now });
-  } catch (error) {
-    sendJson(res, 500, { error: error.message });
-    return;
-  }
-  sendJson(res, 201, { template });
 }
 
 async function handleMarkOccurrencePaid(req, res, now, key) {

@@ -47,6 +47,18 @@ test('landningssidan säger att appen är gratis och länkar till integritetspol
   assert.equal(html.includes('/priser.js'), false);
 });
 
+// ARKITEKTUR.md del 13, spec 9, (RG11): stycket under Räkningar i tid säger
+// Markera som betald (beslut 47), exakt en gång, och inte längre klickar Betald.
+const RAKNINGSMENINGEN =
+  'Ange förfallodag och hur ofta räkningen kommer. Appen visar hur många dagar som är kvar, och när du klickar Markera som betald flyttas en återkommande räkning fram till nästa förfallodag.';
+
+test('(RG11) landningssidan har meningen om Markera som betald exakt en gång och inte klickar Betald', async () => {
+  const html = await fs.readFile(`${WEB}landning.html`, 'utf8');
+  const text = synligText(html).replace(/\s+/g, ' ');
+  assert.equal(text.split(RAKNINGSMENINGEN).length - 1, 1, 'meningen står inte exakt en gång');
+  assert.equal(text.includes('klickar Betald'), false);
+});
+
 test('appens sida laddar inget demoskript och har inloggningens fyra lägen i ett formulär', async () => {
   const html = await fs.readFile(`${WEB}index.html`, 'utf8');
   assert.equal(html.includes('/demo/'), false);

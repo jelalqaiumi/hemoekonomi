@@ -515,7 +515,8 @@ button:disabled:hover {
 }
 
 .bill-forfallen,
-.bill-forfallen .bill-days {
+.bill-forfallen .bill-days,
+.bill-status-forfallen {
   color: var(--fel-text);
 }
 
@@ -525,7 +526,8 @@ button:disabled:hover {
   padding: 0.65rem 0.6rem;
 }
 
-button.bill-paid {
+button.bill-paid,
+button.bill-mark-paid {
   padding: 0.35rem 0.8rem;
   border: 1px solid var(--kant);
   border-radius: var(--radie-knapp);
@@ -534,7 +536,8 @@ button.bill-paid {
   color: var(--text);
 }
 
-button.bill-paid:hover {
+button.bill-paid:hover,
+button.bill-mark-paid:hover {
   border-color: var(--lank);
 }
 
@@ -626,7 +629,7 @@ button.goal-deposit:hover {
   font-size: 0.875rem;
 }
 
-.field input#bill-remind-days {
+.field input#item-remind-days {
   width: auto;
   max-width: 6rem;
   display: inline-block;

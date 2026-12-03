@@ -77,6 +77,11 @@
             <button type="button" class="secondary" id="notice-close">Stäng</button>
           </div>
 
+          <div class="card reminder" id="reminder-card" role="status" hidden>
+            <p class="reminder-text" id="reminder-text"></p>
+            <button type="button" class="secondary" id="reminder-close">Stäng</button>
+          </div>
+
           <div class="card summary">
             <p class="summary-row">
               <span class="summary-label">Inkomster</span>
@@ -121,7 +126,7 @@
 
               <div id="single-fields">
                 <div class="field">
-                  <label for="item-occurred-on">Datum</label>
+                  <label for="item-occurred-on" id="item-occurred-on-label">Datum</label>
                   <input id="item-occurred-on" name="occurredOn" type="text" inputmode="numeric" autocomplete="off" />
                   <p class="field-error" id="error-occurredOn" role="alert"></p>
                 </div>
@@ -151,6 +156,33 @@
                   <label for="item-to-month">Till och med</label>
                   <input id="item-to-month" name="toMonth" type="text" inputmode="numeric" autocomplete="off" />
                   <p class="field-error" id="error-toMonth" role="alert"></p>
+                </div>
+              </div>
+
+              <div class="field field-checkbox" id="bill-field" hidden>
+                <label for="item-is-bill">
+                  <input id="item-is-bill" name="isBill" type="checkbox" />
+                  Räkning
+                </label>
+                <p class="field-error" id="error-isBill" role="alert"></p>
+              </div>
+
+              <div id="bill-fields" hidden>
+                <div class="field" id="due-date-field" hidden>
+                  <label for="item-due-date">Första förfallodag</label>
+                  <input id="item-due-date" name="dueDate" type="text" inputmode="numeric" autocomplete="off" />
+                  <p class="field-error" id="error-dueDate" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="item-remind-days">Påminn mig</label>
+                  <input id="item-remind-days" name="remindDays" type="number" step="1" autocomplete="off" />
+                  <span class="field-unit">dagar innan</span>
+                  <p class="field-error" id="error-remindDays" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="item-bill-reference">OCR-nummer eller bankgiro (valfritt)</label>
+                  <input id="item-bill-reference" name="billReference" type="text" autocomplete="off" />
+                  <p class="field-error" id="error-billReference" role="alert"></p>
                 </div>
               </div>
 
@@ -185,43 +217,10 @@
           </div>
 
           <section class="card" id="bill-card">
-            <h3>Räkningar</h3>
+            <h3>Kommande räkningar</h3>
             <button type="button" class="add" id="add-bill">+ Ny räkning</button>
-
-            <form id="bill-form" novalidate hidden>
-              <div class="field">
-                <label for="bill-name">Namn</label>
-                <input id="bill-name" name="name" type="text" autocomplete="off" />
-              </div>
-
-              <div class="field">
-                <label for="bill-amount">Belopp (kr)</label>
-                <input id="bill-amount" name="amountSek" type="text" inputmode="decimal" autocomplete="off" />
-              </div>
-
-              <div class="field">
-                <label for="bill-due-date">Förfallodag</label>
-                <input id="bill-due-date" name="dueDate" type="date" autocomplete="off" />
-              </div>
-
-              <div class="field">
-                <label for="bill-interval">Intervall</label>
-                <select id="bill-interval" name="interval"></select>
-              </div>
-
-              <div class="field">
-                <label for="bill-remind-days">Påminn mig</label>
-                <input id="bill-remind-days" name="remindDays" type="number" step="1" autocomplete="off" />
-                <span class="field-unit">dagar innan</span>
-              </div>
-
-              <p class="form-error" id="bill-form-error" role="alert"></p>
-
-              <button type="submit" class="primary" id="bill-submit">Spara</button>
-              <button type="button" class="secondary" id="bill-cancel">Avbryt</button>
-            </form>
-
             <ul id="bill-list" class="item-list"></ul>
+            <p class="empty-state" id="bill-empty"></p>
           </section>
 
           <section class="card" id="budget-card">
@@ -330,6 +329,10 @@
         <div class="card overview-head">
           <h2 id="overview-label"></h2>
           <button type="button" id="back-to-month">Tillbaka till månaden</button>
+        </div>
+
+        <div class="card overview-bills" id="overview-bills" role="status" hidden>
+          <p class="overview-bills-text" id="overview-bills-text"></p>
         </div>
 
         <div class="card summary">

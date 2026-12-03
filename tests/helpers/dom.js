@@ -196,6 +196,14 @@ export function createDom() {
   );
   monthView.append(noticeCard);
 
+  const reminderCard = skapa('div', 'reminder-card', { className: 'card reminder', hidden: true });
+  reminderCard.setAttribute('role', 'status');
+  reminderCard.append(
+    skapa('p', 'reminder-text', { className: 'reminder-text' }),
+    skapa('button', 'reminder-close', { type: 'button', className: 'secondary', textContent: 'Stäng' })
+  );
+  monthView.append(reminderCard);
+
   const formCard = skapa('section', 'item-form-card', { hidden: true });
   const form = new FakeForm('item-form');
   registry.set('item-form', form);
@@ -216,6 +224,7 @@ export function createDom() {
     form.registrera(name, falt);
   }
   const singleFields = skapa('div', 'single-fields');
+  singleFields.append(skapa('label', 'item-occurred-on-label', { textContent: 'Datum' }));
   for (const { name, id, tagName } of ENGANGSFALT) {
     const falt = skapa(tagName, id);
     const fel = skapa('p', `error-${name}`, { className: 'field-error' });
@@ -234,6 +243,27 @@ export function createDom() {
     form.registrera(name, falt);
   }
   form.append(recurringFields);
+  const billField = skapa('div', 'bill-field', { className: 'field field-checkbox', hidden: true });
+  const isBill = skapa('input', 'item-is-bill', { type: 'checkbox' });
+  billField.append(isBill, skapa('p', 'error-isBill', { className: 'field-error' }));
+  form.registrera('isBill', isBill);
+  const billFields = skapa('div', 'bill-fields', { hidden: true });
+  const dueDateField = skapa('div', 'due-date-field', { className: 'field', hidden: true });
+  const dueDate = skapa('input', 'item-due-date');
+  dueDateField.append(dueDate, skapa('p', 'error-dueDate', { className: 'field-error' }));
+  form.registrera('dueDate', dueDate);
+  const remindDays = skapa('input', 'item-remind-days', { type: 'number' });
+  form.registrera('remindDays', remindDays);
+  const billReference = skapa('input', 'item-bill-reference');
+  form.registrera('billReference', billReference);
+  billFields.append(
+    dueDateField,
+    remindDays,
+    skapa('p', 'error-remindDays', { className: 'field-error' }),
+    billReference,
+    skapa('p', 'error-billReference', { className: 'field-error' })
+  );
+  form.append(billField, billFields);
   form.append(
     skapa('p', 'item-form-error', { className: 'form-error' }),
     skapa('button', 'item-submit', { type: 'submit', textContent: 'Spara' }),
@@ -251,30 +281,10 @@ export function createDom() {
   }
 
   const billCard = skapa('section', 'bill-card', { className: 'card' });
-  const billForm = new FakeForm('bill-form');
-  billForm.hidden = true;
-  registry.set('bill-form', billForm);
-  const billFalt = Object.freeze([
-    { name: 'name', id: 'bill-name', tagName: 'input' },
-    { name: 'amountSek', id: 'bill-amount', tagName: 'input' },
-    { name: 'dueDate', id: 'bill-due-date', tagName: 'input' },
-    { name: 'interval', id: 'bill-interval', tagName: 'select' },
-    { name: 'remindDays', id: 'bill-remind-days', tagName: 'input' }
-  ]);
-  for (const { name, id, tagName } of billFalt) {
-    const falt = skapa(tagName, id);
-    billForm.append(falt);
-    billForm.registrera(name, falt);
-  }
-  billForm.append(
-    skapa('p', 'bill-form-error', { className: 'form-error' }),
-    skapa('button', 'bill-submit', { type: 'submit', textContent: 'Spara' }),
-    skapa('button', 'bill-cancel', { type: 'button', textContent: 'Avbryt' })
-  );
   billCard.append(
-    skapa('button', 'add-bill', { type: 'button', className: 'add' }),
-    billForm,
-    skapa('ul', 'bill-list', { className: 'item-list' })
+    skapa('button', 'add-bill', { type: 'button', className: 'add', textContent: '+ Ny räkning' }),
+    skapa('ul', 'bill-list', { className: 'item-list' }),
+    skapa('p', 'bill-empty', { className: 'empty-state' })
   );
   monthView.append(billCard);
 
@@ -374,9 +384,13 @@ export function createDom() {
   monthView.append(skapa('button', 'show-settings', { type: 'button', className: 'secondary', textContent: 'Inställningar' }));
 
   const overviewView = skapa('section', 'overview-view', { hidden: true });
+  const overviewBills = skapa('div', 'overview-bills', { className: 'card overview-bills', hidden: true });
+  overviewBills.setAttribute('role', 'status');
+  overviewBills.append(skapa('p', 'overview-bills-text', { className: 'overview-bills-text' }));
   overviewView.append(
     skapa('h2', 'overview-label'),
     skapa('button', 'back-to-month', { type: 'button', textContent: 'Tillbaka till månaden' }),
+    overviewBills,
     skapa('span', 'overview-saved', { className: 'summary-amount' }),
     skapa('span', 'overview-average', { className: 'summary-amount' }),
     skapa('span', 'overview-best', { className: 'summary-amount' }),

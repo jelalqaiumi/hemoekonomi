@@ -2,14 +2,12 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 
-import { monthOfIsoDate, todayIso } from '../src/core/dates.js';
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
 import { insertAccount, prepare } from './helpers/sql.js';
 
 // tests/bill-api.test.js: (RS13) och (RS14) i ARKITEKTUR.md del 13, spec 9:
-// API-tabellen för räkningarna, kompatibilitetsvägen och PUT på en förfallen
-// förekomst.
+// API-tabellen för räkningarna och PUT på en förfallen förekomst.
 
 const NU = '2026-11-20T10:00:00.000Z';
 const IP = '198.51.100.7';
@@ -22,7 +20,6 @@ const FEL_DATUM = 'Dagens datum måste anges som ÅÅÅÅ-MM-DD.';
 const FINNS_INTE = 'Räkningen finns inte.';
 const POSTEN_FINNS_INTE = 'Posten finns inte.';
 const METOD = 'Metoden stöds inte.';
-const OTOLKBART = 'Kunde inte tolka anropet.';
 const FORFALLEN_LAST = 'En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den.';
 const B3 = 'En återkommande räkning måste ha en kategori för fasta kostnader.';
 const B8 = 'En räkning måste ha ett datum: dagen den förfaller.';
@@ -299,64 +296,25 @@ test('(RS13) varje metod som tabellen anger ger 405 Metoden stöds inte.', async
   }
 });
 
-test('(RS13) kompatibilitetsvägen: en engångsräkning blir en post i sin månad med växeln på', async (t) => {
-  const { call, cookie } = await tvåKonton(t);
-  const { res } = await call('POST', '/api/rakningar', {
-    cookie,
-    body: { name: 'Tandläkare', amountSek: '950', dueDate: '2027-02-03', interval: '', remindDays: '5' }
-  });
-  assert.equal(res.statusCode, 201, res.text);
-  const { item } = res.body;
-  assert.equal(item.isBill, true);
-  assert.equal(item.category, 'other_variable');
-  assert.equal(item.occurredOn, '2027-02-03');
-  assert.equal(item.dueDate, '2027-02-03');
-  assert.equal(item.remindDays, 5);
-  assert.equal(item.amountOre, 95000);
-  const vy = await call('GET', '/api/manad/2027-02', { cookie });
-  assert.deepEqual(vy.res.body.items.map((rad) => [rad.name, rad.isBill]), [['Tandläkare', true]]);
-  const lista = await call('GET', `/api/rakningar/${IDAG}`, { cookie });
-  assert.deepEqual(lista.res.body.bills.map((rad) => [rad.id, rad.dueDate]), [[`item:${item.id}`, '2027-02-03']]);
-});
-
-test('(RS13) kompatibilitetsvägen: en återkommande räkning blir en mall i Övrig fast kostnad från innevarande månad', async (t) => {
-  const { call, cookie } = await tvåKonton(t);
-  const före = monthOfIsoDate(todayIso());
-  const { res } = await call('POST', '/api/rakningar', {
-    cookie,
-    body: { name: 'Bredband', amountSek: '399', dueDate: '2030-06-12', interval: 'monthly', remindDays: '' }
-  });
-  const efter = monthOfIsoDate(todayIso());
-  assert.equal(res.statusCode, 201, res.text);
-  const { template } = res.body;
-  assert.equal(template.category, 'other_fixed');
-  assert.equal(template.isBill, true);
-  assert.equal(template.remindDays, 3);
-  assert.equal(template.billReference, null);
-  assert.equal(template.startDate, '2030-06-12');
-  assert.equal(template.interval, 'monthly');
-  assert.equal([före, efter].includes(template.fromMonth), true, template.fromMonth);
-});
-
-test('(RS13) kompatibilitetsvägen ger dagens fältfel med den första texten i error', async (t) => {
+// Kompatibilitetsvägen från paket 11 togs bort i paket 12 (spec 9, HTTP-API och
+// "Befintliga tester som ändras", paket 12): POST /api/rakningar ger 405, med och
+// utan session, och sparar ingenting.
+test('(RS13) POST /api/rakningar ger 405 Metoden stöds inte. efter paket 12 och sparar ingen post', async (t) => {
   const { db, call, cookie } = await tvåKonton(t);
   for (const body of [
-    { name: '', amountSek: 'abc', dueDate: 'nej', interval: '', remindDays: '3' },
-    { name: '', amountSek: 'abc', dueDate: 'nej', interval: 'monthly', remindDays: '99' },
-    { name: 'El', amountSek: '100', dueDate: '', interval: null, remindDays: '3' },
-    { name: 'El', amountSek: '100', dueDate: '2026-12-01', interval: 'weekly', remindDays: '3' }
+    { name: 'Tandläkare', amountSek: '950', dueDate: '2027-02-03', interval: '', remindDays: '5' },
+    { name: 'Bredband', amountSek: '399', dueDate: '2030-06-12', interval: 'monthly', remindDays: '' }
   ]) {
-    const { res } = await call('POST', '/api/rakningar', { cookie, body });
-    assert.equal(res.statusCode, 400, JSON.stringify(body));
-    assert.equal(Array.isArray(res.body.fieldErrors) && res.body.fieldErrors.length > 0, true, JSON.stringify(body));
-    assert.equal(res.body.error, res.body.fieldErrors[0].message, JSON.stringify(body));
+    const { handled, res } = await call('POST', '/api/rakningar', { cookie, body });
+    assert.equal(handled, true, JSON.stringify(body));
+    assert.equal(res.statusCode, 405, res.text);
+    assert.deepEqual(res.body, { error: METOD });
   }
-  const oklart = await call('POST', '/api/rakningar', { cookie, raw: '{' });
-  assert.equal(oklart.res.statusCode, 400);
-  assert.deepEqual(oklart.res.body, { error: OTOLKBART });
+  const utanSession = await call('POST', '/api/rakningar', { body: {} });
+  assert.equal(utanSession.res.statusCode, 405);
+  assert.deepEqual(utanSession.res.body, { error: METOD });
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS n FROM templates').get()).n, 0);
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS n FROM month_items').get()).n, 0);
-  assert.equal((await call('POST', '/api/rakningar', { body: {} })).res.statusCode, 401);
 });
 
 test('(RS13) POST /api/manad/<månad> sparar räkningsfälten och ger checkBillMonth och B-felen', async (t) => {
