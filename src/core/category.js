@@ -28,6 +28,9 @@ export const KIND_BY_CATEGORY_TYPE = Object.freeze({
 
 export const GOALS_CATEGORY_KEY = 'goals';
 
+// Sektionen för en post vars kategori saknas eller har ett annat slag.
+const FALLBACK_TYPE_BY_KIND = Object.freeze({ income: 'income', expense: 'variable', saving: 'savings' });
+
 export const CATEGORY_COLORS = Object.freeze([
   'blue', 'green', 'teal', 'amber', 'orange', 'raspberry', 'purple', 'indigo', 'brown', 'slate'
 ]);
@@ -683,4 +686,53 @@ export function checkCategoryNameFree(name, categories, ownKey) {
     }
   }
   return { value: name };
+}
+
+// Indelningen av en månads poster i sektioner (en per typ) och kort (ett per
+// kategorinyckel), ARKITEKTUR.md del 13, spec delsteg 2.
+export function itemSections(items, categories) {
+  checkCategoryList('itemSections', categories);
+  if (!Array.isArray(items)) {
+    throw new RangeError('itemSections kräver en lista med poster.');
+  }
+  // Ett index i taget, så att ett hål läses som undefined och fälls av S2.
+  for (let i = 0; i < items.length; i += 1) {
+    if (!isPlainObject(items[i])) {
+      throw new RangeError('itemSections kräver poster som objekt.');
+    }
+    if (!Object.values(KIND_BY_CATEGORY_TYPE).includes(items[i].kind)) {
+      throw new RangeError(`itemSections kräver ett känt slag, fick "${String(items[i].kind)}".`);
+    }
+    if (typeof items[i].category !== 'string') {
+      throw new RangeError('itemSections kräver en kategori som sträng.');
+    }
+  }
+
+  const cardsByType = new Map(CATEGORY_TYPES.map((type) => [type, new Map()]));
+  for (const item of items) {
+    const found = findCategory(categories, item.category);
+    const type = found !== null && KIND_BY_CATEGORY_TYPE[found.type] === item.kind
+      ? found.type
+      : FALLBACK_TYPE_BY_KIND[item.kind];
+    const cards = cardsByType.get(type);
+    if (!cards.has(item.category)) {
+      cards.set(item.category, []);
+    }
+    cards.get(item.category).push(item);
+  }
+
+  // Nyckelns index i categories, som findCategory läser den. En nyckel som inte
+  // finns där får categories.length och behåller, eftersom sort är stabil,
+  // ordningen den först förekom i.
+  const rankOf = (key) => {
+    const index = categories.findIndex((category) => category.key === key);
+    return index === -1 ? categories.length : index;
+  };
+
+  return CATEGORY_TYPES.map((type) => ({
+    type,
+    cards: [...cardsByType.get(type)]
+      .map(([key, cardItems]) => ({ key, items: cardItems }))
+      .sort((a, b) => rankOf(a.key) - rankOf(b.key))
+  }));
 }

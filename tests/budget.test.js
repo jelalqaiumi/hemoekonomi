@@ -212,3 +212,8 @@ test('(RK11) en förfallen förekomst i månaden räknas exakt en gång och tapp
   assert.equal(sumByKind(items, 'expense'), 80000);
   assert.deepEqual(monthTotals(items), { incomeOre: 100000, expenseOre: 80000, savingOre: 0, leftOre: 20000 });
 });
+
+test('(RL4) det ungefärliga månadsbeloppet ändrar inte summan: en kvartalsutgift räknas med sitt belopp', () => {
+  const totals = monthTotals([{ kind: 'expense', amountOre: 40000, interval: 'quarterly' }]);
+  assert.equal(totals.expenseOre, 40000);
+});

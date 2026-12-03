@@ -1,4 +1,4 @@
-import { divideRoundHalfUp, sekToOre } from './money.js';
+import { divideRoundHalfUp, formatSek, sekToOre } from './money.js';
 import { isPlainObject } from './entry.js';
 
 export const PAYMENTS_PER_YEAR = Object.freeze({
@@ -48,4 +48,28 @@ export function totalYearlyOre(entries) {
 
 export function totalMonthlyOre(entries) {
   return divideRoundHalfUp(totalYearlyOre(entries), MONTHS_PER_YEAR);
+}
+
+// Det ungefärliga månadsbeloppet för en post med en frekvens (ARKITEKTUR.md
+// del 13, spec delsteg 2). Bara text på kortet: ingen summa läser det.
+export function approxMonthlyOre(amountOre, interval) {
+  if (!Number.isSafeInteger(amountOre) || amountOre <= 0) {
+    throw new RangeError('approxMonthlyOre kräver ett belopp i öre som är ett säkert heltal större än 0.');
+  }
+  if (!Object.hasOwn(PAYMENTS_PER_YEAR, interval)) {
+    throw new RangeError(`approxMonthlyOre kräver ett känt interval, fick "${String(interval)}".`);
+  }
+  if (!Number.isSafeInteger(2 * amountOre * PAYMENTS_PER_YEAR[interval] + MONTHS_PER_YEAR)) {
+    throw new RangeError('approxMonthlyOre kräver att årsbeloppet är ett säkert heltal.');
+  }
+  return divideRoundHalfUp(amountOre * PAYMENTS_PER_YEAR[interval], MONTHS_PER_YEAR);
+}
+
+// Anropar approxMonthlyOre först, så att spärrarna gäller också för monthly.
+export function approxMonthlyText(amountOre, interval) {
+  const approxOre = approxMonthlyOre(amountOre, interval);
+  if (interval === 'monthly') {
+    return null;
+  }
+  return '\u2248 ' + formatSek(approxOre) + '/mån';
 }

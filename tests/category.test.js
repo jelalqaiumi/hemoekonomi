@@ -18,6 +18,7 @@ import {
   checkItemCategory,
   checkMoveTarget,
   findCategory,
+  itemSections,
   migratedCategoryKey,
   nextFreeColor,
   removalConfirmationText,
@@ -838,4 +839,113 @@ test('(KV16) checkCategoryNameFree: spärrarna C1, C2, F1 och F2', () => {
       String(ownKey)
     );
   }
+});
+
+// Spec delsteg 2 i ARKITEKTUR.md: indelningen i sektioner och kort (paket 14).
+
+function post(id, kind, categoryKey) {
+  return { id, kind, category: categoryKey, amountOre: 100 };
+}
+
+function sectionsAsKeys(sections) {
+  return sections.map((section) => ({
+    type: section.type,
+    cards: section.cards.map((card) => ({ key: card.key, ids: card.items.map((item) => item.id) }))
+  }));
+}
+
+test('(RL5) itemSections ger facittabellen, med samma postobjekt som i indata', () => {
+  const items = [
+    post('h', 'expense', 'electricity'),
+    post('a', 'expense', 'groceries'),
+    post('b', 'expense', 'housing'),
+    post('c', 'expense', 'groceries'),
+    post('d', 'income', 'salary'),
+    post('e', 'saving', 'goals'),
+    post('f', 'expense', 'okand'),
+    post('g', 'income', 'housing')
+  ];
+  const sections = itemSections(items, STANDARD());
+  assert.deepEqual(sectionsAsKeys(sections), [
+    { type: 'income', cards: [{ key: 'salary', ids: ['d'] }, { key: 'housing', ids: ['g'] }] },
+    { type: 'fixed', cards: [{ key: 'housing', ids: ['b'] }, { key: 'electricity', ids: ['h'] }] },
+    { type: 'variable', cards: [{ key: 'groceries', ids: ['a', 'c'] }, { key: 'okand', ids: ['f'] }] },
+    { type: 'savings', cards: [{ key: 'goals', ids: ['e'] }] }
+  ]);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  for (const section of sections) {
+    for (const card of section.cards) {
+      for (const item of card.items) {
+        assert.equal(item, byId.get(item.id), `post ${item.id} är inte samma objekt`);
+      }
+    }
+  }
+});
+
+test('(RL5) itemSections: en sektion utan poster har cards [], och en tom lista ger fyra tomma sektioner', () => {
+  assert.deepEqual(itemSections([], STANDARD()), CATEGORY_TYPES.map((type) => ({ type, cards: [] })));
+  assert.deepEqual(sectionsAsKeys(itemSections([post('d', 'income', 'salary')], STANDARD())), [
+    { type: 'income', cards: [{ key: 'salary', ids: ['d'] }] },
+    { type: 'fixed', cards: [] },
+    { type: 'variable', cards: [] },
+    { type: 'savings', cards: [] }
+  ]);
+});
+
+test('(RL5) itemSections: en dold kategori med poster får sitt kort i sin egen sektion', () => {
+  const lista = resolveCategories([setting({ key: 'electricity', hidden: true })], []);
+  assert.equal(findCategory(lista, 'electricity').hidden, true);
+  assert.deepEqual(sectionsAsKeys(itemSections([post('h', 'expense', 'electricity')], lista)), [
+    { type: 'income', cards: [] },
+    { type: 'fixed', cards: [{ key: 'electricity', ids: ['h'] }] },
+    { type: 'variable', cards: [] },
+    { type: 'savings', cards: [] }
+  ]);
+});
+
+test('(RL5) itemSections: nycklar som saknas i categories står sist, i den ordning de först förekom, i slagets sektion', () => {
+  const items = [
+    post('x', 'expense', 'okand-2'),
+    post('y', 'expense', 'okand-1'),
+    post('z', 'expense', 'other_variable'),
+    post('w', 'expense', 'okand-2'),
+    post('s', 'saving', 'okand-3'),
+    post('i', 'income', 'okand-4')
+  ];
+  assert.deepEqual(sectionsAsKeys(itemSections(items, STANDARD())), [
+    { type: 'income', cards: [{ key: 'okand-4', ids: ['i'] }] },
+    { type: 'fixed', cards: [] },
+    {
+      type: 'variable',
+      cards: [
+        { key: 'other_variable', ids: ['z'] },
+        { key: 'okand-2', ids: ['x', 'w'] },
+        { key: 'okand-1', ids: ['y'] }
+      ]
+    },
+    { type: 'savings', cards: [{ key: 'okand-3', ids: ['s'] }] }
+  ]);
+});
+
+test('(RL6) itemSections har spärrarna C1, C2 och S1-S4 med hela texten, i ordning', () => {
+  const ok = post('a', 'expense', 'groceries');
+  throwsExactly(() => itemSections([], null), 'itemSections kräver kategorierna som en lista.');
+  throwsExactly(() => itemSections(null, null), 'itemSections kräver kategorierna som en lista.');
+  throwsExactly(() => itemSections([], [null]), 'itemSections kräver att post 0 är en kategori.');
+  throwsExactly(() => itemSections([], [...STANDARD(), null]), 'itemSections kräver att post 26 är en kategori.');
+  for (const items of [null, {}]) {
+    throwsExactly(() => itemSections(items, STANDARD()), 'itemSections kräver en lista med poster.');
+  }
+  for (const items of [[null], [[]], new Array(1), [ok, null], [ok, , ok]]) {
+    throwsExactly(() => itemSections(items, STANDARD()), 'itemSections kräver poster som objekt.');
+  }
+  for (const [kind, text] of [['fixed', 'fixed'], [undefined, 'undefined'], ['constructor', 'constructor']]) {
+    throwsExactly(() => itemSections([{ ...ok, kind }], STANDARD()), `itemSections kräver ett känt slag, fick "${text}".`);
+    throwsExactly(() => itemSections([ok, { ...ok, kind }], STANDARD()), `itemSections kräver ett känt slag, fick "${text}".`);
+  }
+  for (const categoryKey of [null, 1, undefined]) {
+    throwsExactly(() => itemSections([{ ...ok, category: categoryKey }], STANDARD()), 'itemSections kräver en kategori som sträng.');
+  }
+  // Första träff vinner: S3 före S4 i samma post.
+  throwsExactly(() => itemSections([{ kind: 'fixed', category: null }], STANDARD()), 'itemSections kräver ett känt slag, fick "fixed".');
 });

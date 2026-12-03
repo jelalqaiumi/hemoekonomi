@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {
   MONTHS_PER_YEAR,
   PAYMENTS_PER_YEAR,
+  approxMonthlyOre,
+  approxMonthlyText,
   monthlyOre,
   totalMonthlyOre,
   totalYearlyOre,
@@ -416,4 +418,80 @@ test('ingen exporterad funktion returnerar NaN för trasig indata — de kastar'
       assert.equal(threw, true, `${label} gav ${String(result)} i stället för att kasta`);
     }
   }
+});
+
+// Spec delsteg 2 i ARKITEKTUR.md: det ungefärliga månadsbeloppet (paket 14).
+
+function throwsRange(fn, message) {
+  assert.throws(fn, (error) => {
+    assert.equal(error instanceof RangeError, true, `fel typ: ${error}`);
+    assert.equal(error.message, message);
+    return true;
+  });
+}
+
+const APPROX_A1 = 'approxMonthlyOre kräver ett belopp i öre som är ett säkert heltal större än 0.';
+const approxA2 = (value) => `approxMonthlyOre kräver ett känt interval, fick "${value}".`;
+const APPROX_A3 = 'approxMonthlyOre kräver att årsbeloppet är ett säkert heltal.';
+
+test('(RL1) approxMonthlyOre ger facittabellen rad för rad', () => {
+  const rows = [
+    ['monthly', 1, 1],
+    ['monthly', 999999999, 999999999],
+    ['quarterly', 1, 0],
+    ['quarterly', 2, 1],
+    ['quarterly', 3, 1],
+    ['quarterly', 40000, 13333],
+    ['quarterly', 999999999, 333333333],
+    ['semiannual', 2, 0],
+    ['semiannual', 3, 1],
+    ['semiannual', 8, 1],
+    ['semiannual', 9, 2],
+    ['yearly', 5, 0],
+    ['yearly', 6, 1],
+    ['yearly', 7, 1],
+    ['yearly', 17, 1],
+    ['yearly', 18, 2],
+    ['yearly', 120000, 10000],
+    ['yearly', 999999999, 83333333]
+  ];
+  for (const [interval, amountOre, expected] of rows) {
+    assert.equal(approxMonthlyOre(amountOre, interval), expected, `${interval} ${amountOre}`);
+  }
+});
+
+test('(RL2) approxMonthlyOre har spärrarna A1-A3 med hela texten, i ordning', () => {
+  for (const amountOre of [0, -0, -1, 1.5, '100', null, NaN, 1n, Symbol('x')]) {
+    throwsRange(() => approxMonthlyOre(amountOre, 'quarterly'), APPROX_A1);
+  }
+  // A1 vinner över A2.
+  throwsRange(() => approxMonthlyOre(0, 'weekly'), APPROX_A1);
+  for (const [interval, text] of [['weekly', 'weekly'], ['once', 'once'], ['constructor', 'constructor'], [undefined, 'undefined'], [12, '12']]) {
+    throwsRange(() => approxMonthlyOre(1, interval), approxA2(text));
+  }
+  throwsRange(() => approxMonthlyOre(Number.MAX_SAFE_INTEGER, 'quarterly'), APPROX_A3);
+  throwsRange(() => approxMonthlyOre(4503599627370495, 'yearly'), APPROX_A3);
+  throwsRange(() => approxMonthlyOre(2251799813685247, 'semiannual'), APPROX_A3);
+  // A3:s gräns på båda sidor: 2 * 4503599627370489 + 12 är 2^53 - 2, och
+  // 2 * 4503599627370490 + 12 är 2^53, alltså inte ett säkert heltal.
+  const largest = 4503599627370489;
+  const expected = Number((2n * BigInt(largest) + 12n) / 24n);
+  assert.equal(approxMonthlyOre(largest, 'yearly'), expected);
+  throwsRange(() => approxMonthlyOre(largest + 1, 'yearly'), APPROX_A3);
+});
+
+test('(RL3) approxMonthlyText ger facittabellen, och spärrarna gäller också monthly', () => {
+  const rows = [
+    [40000, 'quarterly', '\u2248 133,33\u00a0kr/mån'],
+    [120000, 'yearly', '\u2248 100,00\u00a0kr/mån'],
+    [1, 'quarterly', '\u2248 0,00\u00a0kr/mån'],
+    [999999999, 'quarterly', '\u2248 3\u00a0333\u00a0333,33\u00a0kr/mån'],
+    [50000, 'monthly', null]
+  ];
+  for (const [amountOre, interval, expected] of rows) {
+    assert.equal(approxMonthlyText(amountOre, interval) === expected, true,
+      `${amountOre} ${interval} gav ${JSON.stringify(approxMonthlyText(amountOre, interval))}`);
+  }
+  throwsRange(() => approxMonthlyText(0, 'monthly'), APPROX_A1);
+  throwsRange(() => approxMonthlyText(1, 'weekly'), approxA2('weekly'));
 });
