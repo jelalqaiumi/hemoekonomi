@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { REMIND_DAYS_DEFAULT, REMIND_DAYS_MAX, REMIND_DAYS_MIN } from '../src/core/bill.js';
 import { INTERVALS } from '../src/core/entry.js';
-import { MEMORY_PATH, openDatabase } from '../src/server/db.js';
-import { addBill, markBillPaid, readBills, removeBill, updateBill } from '../src/server/bills.js';
+import { MEMORY_PATH, openDatabase, transaction } from '../src/server/db.js';
+import { markOccurrencePaid, readUpcomingBills } from '../src/server/bills.js';
+import { BILLS_STEP } from '../src/server/migration-bills.js';
+import { collectReminders } from '../src/server/reminders.js';
 import { insertAccount, prepare, tableSchema } from './helpers/sql.js';
 
-const NU = '2026-09-25T18:03:00.000Z';
-const SENARE = '2026-09-26T09:15:00.000Z';
-const IDAG = '2026-09-25';
+// tests/bills.test.js: R9 (CHECK-listan för bills) och (RS11) och (RS12) i
+// ARKITEKTUR.md del 13, spec 9.
+
+const NU = '2026-11-20T09:30:00.000Z';
+const SENARE = '2026-11-21T08:15:00.000Z';
+const IDAG = '2026-11-20';
 const ANVANDARE = 'u1';
 const ANNAN = 'u2';
 
@@ -21,248 +25,75 @@ async function freshDatabase() {
   return db;
 }
 
-function utkast(ändringar = {}) {
-  return {
+// En rad i bills skriven med SQL, i dagens form.
+async function räkning(db, id, ändringar = {}) {
+  const rad = {
+    id,
+    user_id: ANVANDARE,
     name: 'Elräkning',
-    amountOre: 85000,
-    dueDate: '2026-10-15',
+    amount_ore: 85000,
+    due_date: '2026-10-15',
     interval: null,
-    remindDays: REMIND_DAYS_DEFAULT,
+    remind_days: REMIND_DAYS_DEFAULT,
+    paid_at: null,
+    created_at: NU,
     ...ändringar
   };
+  rad.anchor_date = ändringar.anchor_date ?? rad.due_date;
+  await prepare(db, `INSERT INTO bills
+      (id, user_id, name, amount_ore, due_date, anchor_date, interval, remind_days, paid_at, created_at)
+      VALUES (:id, :user_id, :name, :amount_ore, :due_date, :anchor_date, :interval, :remind_days, :paid_at, :created_at)`).run(rad);
 }
 
-async function skapa(db, id, ändringar = {}, { userId = ANVANDARE, now = NU } = {}) {
-  return await addBill(userId, utkast(ändringar), { db, now, makeId: () => id });
-}
-
-test('(R1) de fyra statusvärdena, en rad i tabellen var', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-
-  await skapa(db, 'b-betald', { dueDate: '2026-10-15' });
-  assert.notEqual(await markBillPaid(ANVANDARE, 'b-betald', IDAG, { db, now: NU }), null);
-
-  await skapa(db, 'b-forfallen', { dueDate: '2026-09-20' });
-
-  await skapa(db, 'b-paminnelse', { dueDate: '2026-09-28', remindDays: 3 });
-
-  await skapa(db, 'b-kommande', { dueDate: '2026-09-29', remindDays: 3 });
-
-  const perId = new Map((await readBills(ANVANDARE, IDAG, { db })).map((bill) => [bill.id, bill]));
-  assert.equal(perId.get('b-betald').status, 'betald');
-  assert.equal(perId.get('b-forfallen').status, 'forfallen');
-  assert.equal(perId.get('b-paminnelse').status, 'paminnelse');
-  assert.equal(perId.get('b-kommande').status, 'kommande');
-
-  assert.equal(perId.get('b-forfallen').daysUntil, -5);
-  assert.equal(perId.get('b-paminnelse').daysUntil, 3);
-  assert.equal(perId.get('b-kommande').daysUntil, 4);
-});
-
-test('(R1) en räkning som förfaller idag är paminnelse och inte forfallen', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-idag', { dueDate: IDAG, remindDays: REMIND_DAYS_MIN });
-  const [bill] = await readBills(ANVANDARE, IDAG, { db });
-  assert.equal(bill.status, 'paminnelse');
-  assert.equal(bill.daysUntil, 0);
-});
-
-test('(R2) en betald räkning som har förfallit är betald, inte forfallen', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-sen', { dueDate: '2026-09-20' });
-  await markBillPaid(ANVANDARE, 'b-sen', '2026-09-22', { db, now: NU });
-
-  const [bill] = await readBills(ANVANDARE, IDAG, { db });
-  assert.equal(bill.status, 'betald', 'rad 1 vinner över rad 2');
-  assert.equal(bill.paidAt, NU);
-  assert.equal(bill.dueDate, '2026-09-20', 'en engångsräkning flyttas inte');
-  await skapa(db, 'b-sen-obetald', { dueDate: '2026-09-20' });
-  const obetald = (await readBills(ANVANDARE, IDAG, { db })).find((rad) => rad.id === 'b-sen-obetald');
-  assert.equal(obetald.status, 'forfallen');
-});
-
-test('(R3) en återkommande räkning som betalas får nästa förfallodag och paid_at nollställd', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-el', { dueDate: '2026-10-15', interval: 'monthly' });
-
-  const efter = await markBillPaid(ANVANDARE, 'b-el', '2026-10-15', { db, now: NU });
-  assert.equal(efter.dueDate, '2026-11-15');
-  assert.equal(efter.paidAt, null);
-
-  const rader = await readBills(ANVANDARE, '2026-10-16', { db });
-  assert.equal(rader.length, 1);
-  assert.equal(rader[0].id, 'b-el');
-  assert.equal(rader[0].dueDate, '2026-11-15');
-  assert.equal(rader[0].status, 'kommande');
-});
-
-test('(R3) framflyttningen går en period åt gången för de fyra intervallen', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  const förväntat = {
-    monthly: '2026-11-15',
-    quarterly: '2027-01-15',
-    semiannual: '2027-04-15',
-    yearly: '2027-10-15'
+async function mall(db, ändringar = {}) {
+  const rad = {
+    id: 't1',
+    user_id: ANVANDARE,
+    kind: 'expense',
+    name: 'Hyra',
+    amount_ore: 1200000,
+    category: 'housing',
+    interval: 'monthly',
+    start_date: '2026-01-15',
+    from_month: '2026-01',
+    to_month: null,
+    is_bill: 0,
+    remind_days: null,
+    ...ändringar
   };
-  for (const interval of INTERVALS) {
-    await skapa(db, `b-${interval}`, { dueDate: '2026-10-15', interval });
-    const efter = await markBillPaid(ANVANDARE, `b-${interval}`, '2026-10-15', { db, now: NU });
-    assert.equal(efter.dueDate, förväntat[interval], interval);
-    assert.equal(efter.paidAt, null, interval);
-  }
-  assert.deepEqual(Object.keys(förväntat).sort(), [...INTERVALS].sort());
-});
+  rad.series_id = ändringar.series_id ?? rad.id;
+  await prepare(db, `INSERT INTO templates
+      (id, user_id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month,
+       created_at, is_bill, remind_days)
+      VALUES (:id, :user_id, :series_id, :kind, :name, :amount_ore, :category, :interval, :start_date,
+              :from_month, :to_month, :created_at, :is_bill, :remind_days)`).run({ ...rad, created_at: NU });
+}
 
-test('(R3) en betalning långt i efterhand hoppar till den första dragningen framåt', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-sen', { dueDate: '2026-01-15', interval: 'quarterly' });
-  const efter = await markBillPaid(ANVANDARE, 'b-sen', '2026-07-20', { db, now: NU });
-  assert.equal(efter.dueDate, '2026-10-15');
-  assert.equal(efter.paidAt, null);
-});
+async function engångspost(db, ändringar = {}) {
+  const rad = {
+    id: 'm1',
+    user_id: ANVANDARE,
+    month: '2026-11',
+    name: 'Tandläkare',
+    amount_ore: 95000,
+    category: 'other_variable',
+    occurred_on: '2026-11-25',
+    is_bill: 1,
+    remind_days: 3,
+    original_due_on: null,
+    ...ändringar
+  };
+  await prepare(db, `INSERT INTO month_items
+      (id, user_id, month, kind, name, amount_ore, category, created_at, occurred_on, is_bill, remind_days,
+       original_due_on)
+      VALUES (:id, :user_id, :month, 'expense', :name, :amount_ore, :category, :created_at, :occurred_on,
+              :is_bill, :remind_days, :original_due_on)`).run({ ...rad, created_at: NU });
+}
 
-test('(R4) en månadsräkning den 31 januari flyttas till den sista februari', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-2026', { dueDate: '2026-01-31', interval: 'monthly' });
-  assert.equal((await markBillPaid(ANVANDARE, 'b-2026', '2026-01-31', { db, now: NU })).dueDate, '2026-02-28');
-
-  await skapa(db, 'b-2028', { dueDate: '2028-01-31', interval: 'monthly' });
-  assert.equal((await markBillPaid(ANVANDARE, 'b-2028', '2028-01-31', { db, now: NU })).dueDate, '2028-02-29');
-});
-
-test('(R4) klampningen smittar inte vidare: anchor_date bär den ursprungliga dagen', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-31', { dueDate: '2026-01-31', interval: 'monthly' });
-  assert.equal((await markBillPaid(ANVANDARE, 'b-31', '2026-01-31', { db, now: NU })).dueDate, '2026-02-28');
-  assert.equal((await markBillPaid(ANVANDARE, 'b-31', '2026-02-28', { db, now: NU })).dueDate, '2026-03-31');
-  assert.equal((await markBillPaid(ANVANDARE, 'b-31', '2026-03-31', { db, now: NU })).dueDate, '2026-04-30');
-  assert.equal((await markBillPaid(ANVANDARE, 'b-31', '2026-04-30', { db, now: NU })).dueDate, '2026-05-31');
-});
-
-test('(R5) en engångsräkning som betalas behåller paid_at och faller ur de kommande', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-tand', { dueDate: '2026-10-15', interval: null });
-  await skapa(db, 'b-kvar', { dueDate: '2026-10-20', interval: null });
-
-  const efter = await markBillPaid(ANVANDARE, 'b-tand', IDAG, { db, now: NU });
-  assert.equal(efter.paidAt, NU);
-  assert.equal(efter.dueDate, '2026-10-15', 'en engångsräkning flyttas inte fram');
-  assert.equal(efter.interval, null);
-
-  const rader = await readBills(ANVANDARE, IDAG, { db });
-  assert.deepEqual(rader.map((rad) => [rad.id, rad.status]), [
-    ['b-tand', 'betald'],
-    ['b-kvar', 'kommande']
-  ]);
-  assert.deepEqual(
-    rader.filter((rad) => rad.status !== 'betald').map((rad) => rad.id),
-    ['b-kvar']
-  );
-});
-
-test('(R6) sorteringen är due_date, därefter namn i svensk ordning, därefter id', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-9', { dueDate: '2026-10-05', name: 'Zebra' });
-  await skapa(db, 'b-4', { dueDate: '2026-10-05', name: 'Ångbåt' });
-  await skapa(db, 'b-2', { dueDate: '2026-10-05', name: 'Ångbåt' });
-  await skapa(db, 'b-1', { dueDate: '2026-11-01', name: 'Zebra' });
-
-  assert.deepEqual(
-    (await readBills(ANVANDARE, IDAG, { db })).map((rad) => [rad.dueDate, rad.name, rad.id]),
-    [
-      ['2026-10-05', 'Zebra', 'b-9'],
-      ['2026-10-05', 'Ångbåt', 'b-2'],
-      ['2026-10-05', 'Ångbåt', 'b-4'],
-      ['2026-11-01', 'Zebra', 'b-1']
-    ]
-  );
-  assert.equal(new Intl.Collator('sv').compare('Ångbåt', 'Zebra') > 0, true);
-  assert.equal(new Intl.Collator('en').compare('Ångbåt', 'Zebra') < 0, true);
-});
-
-test('(R6) kollatorn i bills.js skrivs med språket utsatt i källkoden', async () => {
-  const källa = await readFile(new URL('../src/server/bills.js', import.meta.url), 'utf8');
-  assert.equal(
-    källa.includes("new Intl.Collator('sv')"),
-    true,
-    'språket ska stå utsatt: i webbläsaren är standardspråket användarens'
-  );
-  assert.equal(
-    /new Intl\.Collator\(\s*\)/.test(källa),
-    false,
-    'ingen kollator utan språkargument'
-  );
-  assert.equal(typeof new Intl.Collator().resolvedOptions().locale, 'string');
-});
-
-test('(R7) gränsen för paminnelse ligger på remind_days, prövad på båda sidor', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-7', { dueDate: '2026-10-02', remindDays: 7 });
-  await skapa(db, 'b-6', { dueDate: '2026-10-02', remindDays: 6 });
-  const perId = new Map((await readBills(ANVANDARE, IDAG, { db })).map((rad) => [rad.id, rad]));
-  assert.equal(perId.get('b-7').daysUntil, 7);
-  assert.equal(perId.get('b-7').status, 'paminnelse');
-  assert.equal(perId.get('b-6').daysUntil, 7);
-  assert.equal(perId.get('b-6').status, 'kommande');
-});
-
-test('(R7) remind_days 0 ger paminnelse på dagen och inte dagen innan', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-noll-idag', { dueDate: IDAG, remindDays: REMIND_DAYS_MIN });
-  await skapa(db, 'b-noll-imorgon', { dueDate: '2026-09-26', remindDays: REMIND_DAYS_MIN });
-  const perId = new Map((await readBills(ANVANDARE, IDAG, { db })).map((rad) => [rad.id, rad]));
-  assert.equal(perId.get('b-noll-idag').status, 'paminnelse');
-  assert.equal(perId.get('b-noll-imorgon').status, 'kommande');
-});
-
-test('(R7) remind_days 30 är det högsta schemat tar emot', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-30', { dueDate: '2026-10-25', remindDays: REMIND_DAYS_MAX });
-  assert.equal((await readBills(ANVANDARE, IDAG, { db }))[0].status, 'paminnelse');
-  await assert.rejects(
-    async () => await skapa(db, 'b-31', { dueDate: '2026-10-25', remindDays: REMIND_DAYS_MAX + 1 }),
-    /Uppgifterna kunde inte sparas/
-  );
-  await assert.rejects(
-    async () => await skapa(db, 'b-minus', { dueDate: '2026-10-25', remindDays: REMIND_DAYS_MIN - 1 }),
-    /Uppgifterna kunde inte sparas/
-  );
-});
-
-test('(R8) en annan användares räkningar syns inte och går inte att röra', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-min', { name: 'Min' });
-  await skapa(db, 'b-hennes', { name: 'Hennes' }, { userId: ANNAN });
-
-  assert.deepEqual((await readBills(ANVANDARE, IDAG, { db })).map((rad) => rad.id), ['b-min']);
-  assert.deepEqual((await readBills(ANNAN, IDAG, { db })).map((rad) => rad.id), ['b-hennes']);
-
-  assert.equal(await updateBill(ANVANDARE, 'b-hennes', utkast({ name: 'Kapad' }), { db }), null);
-  assert.equal(await updateBill(ANVANDARE, 'b-finns-inte', utkast(), { db }), null);
-  assert.equal(await markBillPaid(ANVANDARE, 'b-hennes', IDAG, { db, now: SENARE }), null);
-  assert.equal(await markBillPaid(ANVANDARE, 'b-finns-inte', IDAG, { db, now: SENARE }), null);
-  assert.equal(await removeBill(ANVANDARE, 'b-hennes', { db }), false);
-  assert.equal(await removeBill(ANVANDARE, 'b-finns-inte', { db }), false);
-
-  const [hennes] = await readBills(ANNAN, IDAG, { db });
-  assert.equal(hennes.name, 'Hennes');
-  assert.equal(hennes.paidAt, null);
-  assert.equal(hennes.dueDate, '2026-10-15');
-});
+// Räkningssteget kört på en öppen databas, som migrate kör det.
+async function räkningssteget(db, today = IDAG) {
+  await transaction(db, () => BILLS_STEP.up((sql, params = []) => db.run(sql, params), Object.freeze({ today, now: NU, log: () => {} })));
+}
 
 test('(R9) värdelistan i bills interval-CHECK är INTERVALS', async (t) => {
   const db = await freshDatabase();
@@ -286,13 +117,13 @@ test('(R9) de fyra intervallen och NULL går igenom, allt annat avvisas', async 
   const db = await freshDatabase();
   t.after(() => db.close());
   for (const [index, interval] of [null, ...INTERVALS].entries()) {
-    await skapa(db, `b-${index}`, { interval });
+    await räkning(db, `b-${index}`, { interval });
   }
   assert.equal(
     (await prepare(db, 'SELECT COUNT(*) AS antal FROM bills').get()).antal,
     INTERVALS.length + 1
   );
-  await assert.rejects(async () => await skapa(db, 'b-fel', { interval: 'weekly' }), /Uppgifterna kunde inte sparas/);
+  await assert.rejects(async () => await räkning(db, 'b-fel', { interval: 'weekly' }), /Uppgifterna kunde inte sparas/);
 });
 
 test('(R9) due_date i fel format och ett belopp som inte är positivt avvisas', async (t) => {
@@ -300,14 +131,14 @@ test('(R9) due_date i fel format och ett belopp som inte är positivt avvisas', 
   t.after(() => db.close());
   for (const dueDate of ['2026-2-1', '20261015', '2026-10', '', 'imorgon']) {
     await assert.rejects(
-      async () => await skapa(db, `b-${dueDate}`, { dueDate }),
+      async () => await räkning(db, `b-${dueDate}`, { due_date: dueDate, anchor_date: '2026-10-15' }),
       /Uppgifterna kunde inte sparas/,
       `due_date ${JSON.stringify(dueDate)} skulle ha avvisats`
     );
   }
   for (const amountOre of [0, -1]) {
     await assert.rejects(
-      async () => await skapa(db, `b-${amountOre}`, { amountOre }),
+      async () => await räkning(db, `b-${amountOre}`, { amount_ore: amountOre }),
       /Uppgifterna kunde inte sparas/,
       `amount_ore ${amountOre} skulle ha avvisats`
     );
@@ -317,8 +148,8 @@ test('(R9) due_date i fel format och ett belopp som inte är positivt avvisas', 
 test('(R9) ett konto som tas bort tar sina räkningar med sig', async (t) => {
   const db = await freshDatabase();
   t.after(() => db.close());
-  await skapa(db, 'b-min');
-  await skapa(db, 'b-hennes', {}, { userId: ANNAN });
+  await räkning(db, 'b-min');
+  await räkning(db, 'b-hennes', { user_id: ANNAN });
   await prepare(db, 'DELETE FROM users WHERE id = ?').run(ANVANDARE);
   assert.deepEqual(
     (await prepare(db, 'SELECT id FROM bills ORDER BY id').all()).map((rad) => rad.id),
@@ -326,83 +157,149 @@ test('(R9) ett konto som tas bort tar sina räkningar med sig', async (t) => {
   );
 });
 
-test('addBill skriver de fem fälten och en obetald rad, och svarar med raden på disk', async (t) => {
+// Kontot ANVANDARE med räkningen Hyra (m lika med M - 2) kopplad till mallen
+// Hyra, och kontot ANNAN med rader som har samma serie, samma nycklar och samma
+// mallversion att peka på, så att varje villkor på user_id i läsningarna avgör.
+async function kopplad(db) {
+  await mall(db);
+  await räkning(db, 'b-hyra', { name: 'Hyra', amount_ore: 1200000, due_date: '2026-09-15', anchor_date: '2026-01-15', interval: 'monthly' });
+  await räkningssteget(db);
+  const ny = await prepare(db, "SELECT id FROM templates WHERE series_id = 't1' AND from_month = '2026-09'").get();
+  // Annans rader: en version med samma series_id, en betalning för samma serie i
+  // oktober, en hoppning av den egna nya versionen i september och en engångspost.
+  await mall(db, { id: 't-annan', series_id: 't1', user_id: ANNAN, name: 'Bertils el', amount_ore: 50000, start_date: '2026-11-25', from_month: '2026-11', is_bill: 1, remind_days: 3 });
+  await prepare(db, `INSERT INTO bill_payments (id, user_id, series_id, month_item_id, month, paid_at, created_at)
+      VALUES ('p-annan', ?, 't1', NULL, '2026-10', ?, ?)`).run(ANNAN, NU, NU);
+  await prepare(db, `INSERT INTO overrides (id, user_id, template_id, month, amount_ore, skipped, created_at)
+      VALUES ('o-annan', ?, ?, '2026-09', NULL, 1, ?)`).run(ANNAN, ny.id, NU);
+  await engångspost(db, { id: 'm-annan', user_id: ANNAN, name: 'Hennes räkning' });
+  return ny.id;
+}
+
+test('(RS11) readUpcomingBills visar den kopplade räkningens förekomster i M - 2 och M - 1 som förfallna, och inget av en annan användares', async (t) => {
   const db = await freshDatabase();
   t.after(() => db.close());
-  const skapad = await skapa(db, 'b-ny', { name: 'Bredband', amountOre: 39900, dueDate: '2026-10-28', interval: 'monthly', remindDays: 5 });
-  assert.deepEqual(skapad, {
-    id: 'b-ny',
-    name: 'Bredband',
-    amountOre: 39900,
-    dueDate: '2026-10-28',
-    interval: 'monthly',
-    remindDays: 5,
-    paidAt: null
-  });
-  assert.equal((await prepare(db, 'SELECT created_at FROM bills WHERE id = ?').get('b-ny')).created_at, NU);
+  await kopplad(db);
+
+  const lista = await readUpcomingBills(ANVANDARE, IDAG, { db });
+  assert.deepEqual(
+    lista.map((rad) => [rad.id, rad.name, rad.dueDate, rad.amountOre, rad.status]),
+    [
+      ['series:t1:2026-09', 'Hyra', '2026-09-15', 1200000, 'forfallen'],
+      ['series:t1:2026-10', 'Hyra', '2026-10-15', 1200000, 'forfallen'],
+      ['series:t1:2026-11', 'Hyra', '2026-11-15', 1200000, 'forfallen'],
+      ['series:t1:2026-12', 'Hyra', '2026-12-15', 1200000, 'kommande']
+    ]
+  );
+  assert.deepEqual(
+    (await readUpcomingBills(ANNAN, IDAG, { db })).map((rad) => [rad.id, rad.name]),
+    [
+      ['series:t1:2026-11', 'Bertils el'],
+      ['item:m-annan', 'Hennes räkning']
+    ]
+  );
 });
 
-test('updateBill ändrar de fem fälten och rör aldrig paid_at', async (t) => {
+test('(RS11) readUpcomingBills kräver ett dagens datum', async (t) => {
   const db = await freshDatabase();
   t.after(() => db.close());
-  await skapa(db, 'b-el', { dueDate: '2026-10-15', interval: null });
-  await markBillPaid(ANVANDARE, 'b-el', IDAG, { db, now: NU });
-
-  const ändrad = await updateBill(ANVANDARE, 'b-el', utkast({ name: 'El', amountOre: 99900, dueDate: '2026-11-01', interval: 'quarterly', remindDays: 10 }), { db });
-  assert.deepEqual(ändrad, {
-    id: 'b-el',
-    name: 'El',
-    amountOre: 99900,
-    dueDate: '2026-11-01',
-    interval: 'quarterly',
-    remindDays: 10,
-    paidAt: NU
-  });
-});
-
-test('en betald engångsräkning som görs återkommande får paid_at nollställd när den betalas', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-el', { dueDate: '2026-10-15', interval: null });
-  assert.equal((await markBillPaid(ANVANDARE, 'b-el', IDAG, { db, now: NU })).paidAt, NU);
-  assert.equal((await updateBill(ANVANDARE, 'b-el', utkast({ dueDate: '2026-10-15', interval: 'monthly' }), { db })).paidAt, NU);
-
-  const efter = await markBillPaid(ANVANDARE, 'b-el', '2026-10-15', { db, now: SENARE });
-  assert.equal(efter.dueDate, '2026-11-15');
-  assert.equal(efter.paidAt, null, 'paid_at ska nollställas när raden flyttas fram');
-  assert.equal((await readBills(ANVANDARE, '2026-10-16', { db }))[0].status, 'kommande');
-});
-
-test('removeBill tar bort raden och svarar true bara första gången', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-bort');
-  assert.equal(await removeBill(ANVANDARE, 'b-bort', { db }), true);
-  assert.equal(await removeBill(ANVANDARE, 'b-bort', { db }), false);
-  assert.deepEqual(await readBills(ANVANDARE, IDAG, { db }), []);
-});
-
-test('readBills och markBillPaid kräver ett dagens datum på formen ÅÅÅÅ-MM-DD', async (t) => {
-  const db = await freshDatabase();
-  t.after(() => db.close());
-  await skapa(db, 'b-el');
-  for (const today of [undefined, null, '', '2026-13-01', '2026-02-30', '2026-9-25', 42, 1n, Symbol('x'), -0, NaN, {}, [], new Date()]) {
-    await assert.rejects(
-      async () => await readBills(ANVANDARE, today, { db }),
-      /readBills kräver ett dagens datum på formen ÅÅÅÅ-MM-DD/,
-      `today ${String(today)} skulle ha avvisats av readBills`
-    );
-    await assert.rejects(
-      async () => await markBillPaid(ANVANDARE, 'b-el', today, { db, now: NU }),
-      /markBillPaid kräver ett dagens datum på formen ÅÅÅÅ-MM-DD/,
-      `today ${String(today)} skulle ha avvisats av markBillPaid`
-    );
+  for (const today of ['2026-02-30', '', undefined, 42]) {
+    await assert.rejects(() => readUpcomingBills(ANVANDARE, today, { db }), {
+      name: 'RangeError',
+      message: `readUpcomingBills kräver ett dagens datum på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".`
+    });
   }
-  assert.equal((await readBills(ANVANDARE, IDAG, { db }))[0].paidAt, null);
 });
 
-test('readBills ger en tom lista för en användare utan räkningar', async (t) => {
+test('(RS11) collectReminders ger bara paminnelse och forfallen, med fälten i grundspecen', async (t) => {
   const db = await freshDatabase();
   t.after(() => db.close());
-  assert.deepEqual(await readBills(ANVANDARE, IDAG, { db }), []);
+  await kopplad(db);
+  // En engångsräkning om två dagar (paminnelse) och en om tio (kommande).
+  await engångspost(db, { id: 'm-snart', name: 'Försäkring', amount_ore: 230000, category: 'insurance', occurred_on: '2026-11-22' });
+  await engångspost(db, { id: 'm-sen', name: 'Tandläkare', occurred_on: '2026-11-30' });
+
+  assert.deepEqual(await collectReminders(ANVANDARE, IDAG, { db }), [
+    { key: 'series:t1:2026-09', name: 'Hyra', amountOre: 1200000, dueDate: '2026-09-15', status: 'forfallen', category: 'housing' },
+    { key: 'series:t1:2026-10', name: 'Hyra', amountOre: 1200000, dueDate: '2026-10-15', status: 'forfallen', category: 'housing' },
+    { key: 'series:t1:2026-11', name: 'Hyra', amountOre: 1200000, dueDate: '2026-11-15', status: 'forfallen', category: 'housing' },
+    { key: 'item:m-snart', name: 'Försäkring', amountOre: 230000, dueDate: '2026-11-22', status: 'paminnelse', category: 'insurance' }
+  ]);
+});
+
+test('(RS12) markOccurrencePaid skriver en rad med now för en serieförekomst och en engångspost', async (t) => {
+  const db = await freshDatabase();
+  t.after(() => db.close());
+  await mall(db, { is_bill: 1, remind_days: 3 });
+  await engångspost(db, { id: 'm-fall', month: '2026-11', occurred_on: '2026-11-01', original_due_on: '2026-09-20' });
+
+  assert.equal(await markOccurrencePaid(ANVANDARE, 'series:t1:2026-10', { db, now: SENARE, makeId: () => 'p-serie' }), true);
+  assert.equal(await markOccurrencePaid(ANVANDARE, 'item:m-fall', { db, now: SENARE, makeId: () => 'p-post' }), true);
+  assert.deepEqual(await prepare(db, 'SELECT id, user_id, series_id, month_item_id, month, paid_at, created_at FROM bill_payments ORDER BY id').all(), [
+    { id: 'p-post', user_id: ANVANDARE, series_id: null, month_item_id: 'm-fall', month: '2026-11', paid_at: SENARE, created_at: SENARE },
+    { id: 'p-serie', user_id: ANVANDARE, series_id: 't1', month_item_id: null, month: '2026-10', paid_at: SENARE, created_at: SENARE }
+  ]);
+  assert.deepEqual(
+    await prepare(db, "SELECT occurred_on, original_due_on FROM month_items WHERE id = 'm-fall'").get(),
+    { occurred_on: '2026-11-01', original_due_on: '2026-09-20' }
+  );
+  assert.equal(
+    (await readUpcomingBills(ANVANDARE, IDAG, { db })).some((rad) => rad.id === 'series:t1:2026-10' || rad.id === 'item:m-fall'),
+    false
+  );
+  // En andra markering ger true och ändrar inte betaldatumet.
+  assert.equal(await markOccurrencePaid(ANVANDARE, 'item:m-fall', { db, now: '2026-12-01T10:00:00.000Z' }), true);
+  assert.equal((await prepare(db, "SELECT paid_at FROM bill_payments WHERE month_item_id = 'm-fall'").get()).paid_at, SENARE);
+});
+
+test('(RS12) markOccurrencePaid ger false för en hoppad månad, en månad utan förekomst, en version utan räkning, en felformad nyckel och en annan användares nyckel', async (t) => {
+  const db = await freshDatabase();
+  t.after(() => db.close());
+  await mall(db, { is_bill: 1, remind_days: 3 });
+  await mall(db, { id: 't-kvartal', interval: 'quarterly', name: 'Försäkring', start_date: '2026-01-10', is_bill: 1, remind_days: 3 });
+  await mall(db, { id: 't-vanlig', name: 'Gym' });
+  await prepare(db, `INSERT INTO overrides (id, user_id, template_id, month, amount_ore, skipped, created_at)
+      VALUES ('o1', ?, 't1', '2026-11', NULL, 1, ?)`).run(ANVANDARE, NU);
+  await engångspost(db, { id: 'm-vanlig', is_bill: 0, remind_days: null });
+  await engångspost(db, { id: 'm-hennes', user_id: ANNAN });
+
+  for (const nyckel of [
+    'series:t1:2026-11',
+    'series:t-kvartal:2026-02',
+    'series:t-vanlig:2026-11',
+    'series:t1:2025-12',
+    'series:t1:2026-13',
+    'series:t1:2026-11-01',
+    'series::2026-11',
+    'serie:t1:2026-11',
+    'item:',
+    'item:m-vanlig',
+    'item:m-hennes',
+    'item:finns-inte',
+    't1',
+    ''
+  ]) {
+    assert.equal(await markOccurrencePaid(ANVANDARE, nyckel, { db, now: SENARE }), false, nyckel);
+  }
+  assert.equal(await markOccurrencePaid(ANNAN, 'series:t1:2026-10', { db, now: SENARE }), false);
+  assert.deepEqual(await prepare(db, 'SELECT id FROM bill_payments').all(), []);
+});
+
+test('(RS12) två samtidiga markeringar i 20 omgångar ger en rad och true för båda', async (t) => {
+  const db = await freshDatabase();
+  t.after(() => db.close());
+  await mall(db, { is_bill: 1, remind_days: 3 });
+  for (let omgång = 0; omgång < 20; omgång += 1) {
+    const month = `2027-${String((omgång % 12) + 1).padStart(2, '0')}`;
+    const nyckel = omgång < 12 ? `series:t1:${month}` : `item:m-${omgång}`;
+    if (omgång >= 12) {
+      await engångspost(db, { id: `m-${omgång}`, month: '2026-11', occurred_on: '2026-11-25' });
+    }
+    const svar = await Promise.all([
+      markOccurrencePaid(ANVANDARE, nyckel, { db, now: SENARE }),
+      markOccurrencePaid(ANVANDARE, nyckel, { db, now: SENARE })
+    ]);
+    assert.deepEqual(svar, [true, true], `omgång ${omgång}`);
+  }
+  assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM bill_payments').get()).antal, 20);
 });

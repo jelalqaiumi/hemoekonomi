@@ -517,7 +517,7 @@ test('(RA18) 404 Okänd adress för ett N som inte är siffror och för en väg 
 test('(RA18) 500 med datalagrets svenska text på båda vägarna när databasen inte går att läsa', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaInSomPlus(db, call);
-  await exec(db, 'DROP TABLE month_items');
+  await exec(db, 'DROP TABLE month_items CASCADE');
   for (const väg of vägar()) {
     const { res } = await call('GET', väg, { cookie });
     assert.equal(res.statusCode, 500, `${väg}: ${res.text}`);
@@ -567,7 +567,7 @@ test('(RA21) varje annat fel på CSV-vägen svarar också JSON, utan bilagehuvud
     await call('GET', '/api/rapport/2026-10/abc/csv', { cookie }),
     await call('POST', vägar()[1], { cookie, body: {} })
   ];
-  await exec(db, 'DROP TABLE month_items');
+  await exec(db, 'DROP TABLE month_items CASCADE');
   fel.push(await call('GET', vägar()[1], { cookie }));
   assert.deepEqual(fel.map(({ res }) => res.statusCode), [401, 400, 400, 404, 405, 500]);
   for (const { res } of fel) {

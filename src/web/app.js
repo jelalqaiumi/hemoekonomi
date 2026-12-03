@@ -1685,7 +1685,7 @@ function payBill(billId, button) {
     url: `/api/rakningar/${billId}/betald`,
     method: 'POST',
     body: { today: TODAY },
-    okStatus: 200,
+    okStatus: 204,
     reload: loadBills
   });
 }

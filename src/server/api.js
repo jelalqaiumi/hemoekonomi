@@ -1,10 +1,16 @@
-import { validateBillDraft } from '../core/bill.js';
-import { validateNewCategory } from '../core/category.js';
+import { findCategory, validateNewCategory } from '../core/category.js';
 import { toCsv } from '../core/csv.js';
-import { isValidIsoDate, isValidIsoMonth, nowIso, todayIso } from '../core/dates.js';
+import { isValidIsoDate, isValidIsoMonth, monthOfIsoDate, nowIso, todayIso } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
 import { validateDepositDraft, validateGoalDraft } from '../core/goal.js';
-import { validateBudgetDraft, validateMonthItemDraft, validateOverrideDraft, validateTemplateDraft } from '../core/item.js';
+import {
+  checkBillMonth,
+  checkBillRules,
+  validateBudgetDraft,
+  validateMonthItemDraft,
+  validateOverrideDraft,
+  validateTemplateDraft
+} from '../core/item.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
 import {
   clearedSessionCookie,
@@ -19,13 +25,14 @@ import {
   resetPassword,
   sessionCookie
 } from './auth.js';
-import { addBill, markBillPaid, readBills, removeBill, updateBill } from './bills.js';
+import { markOccurrencePaid, readUpcomingBills } from './bills.js';
 import { addCategory, changeCategory, readCategories, readCategoryUsage, removeCategory } from './categories.js';
 import { getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readGoals, removeGoal, updateGoal } from './goals.js';
 import {
   OVERVIEW_MAX_MONTHS,
   OVERVIEW_MIN_MONTHS,
+  PostChangeRejected,
   addMonthItem,
   addTemplate,
   changeTemplateFrom,
@@ -41,6 +48,7 @@ import {
 } from './months.js';
 import { markNoticeShown, readNotices } from './notices.js';
 import { publicBaseUrl } from './public-url.js';
+import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
 
 export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
@@ -52,6 +60,7 @@ const MESSAGES = Object.freeze({
   invalidMonth: 'Månaden måste anges som ÅÅÅÅ-MM.',
   invalidToday: 'Dagens datum måste anges som ÅÅÅÅ-MM-DD.',
   billNotFound: 'Räkningen finns inte.',
+  overdueItemLocked: 'En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den.',
   goalNotFound: 'Sparmålet finns inte.',
   noticeNotFound: 'Notisen finns inte.',
   savingOverlapNotFound: 'Sparposten eller sparmålet finns inte.',
@@ -375,17 +384,17 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
 
   if (pathname === BILLS_PATH) {
     if (req.method === 'POST') {
-      await handleCreateBill(req, res, now);
+      await handleCreateBillCompat(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
     return true;
   }
 
-  const paidBillId = billPaidFromPath(pathname);
-  if (paidBillId !== null) {
+  const paidBillKey = billPaidFromPath(pathname);
+  if (paidBillKey !== null) {
     if (req.method === 'POST') {
-      await handleMarkBillPaid(req, res, now, paidBillId);
+      await handleMarkOccurrencePaid(req, res, now, paidBillKey);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -396,14 +405,6 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
   if (billSegment !== null) {
     if (req.method === 'GET') {
       await handleReadBills(req, res, now, billSegment);
-      return true;
-    }
-    if (req.method === 'PUT') {
-      await handleUpdateBill(req, res, now, billSegment);
-      return true;
-    }
-    if (req.method === 'DELETE') {
-      await handleDeleteBill(req, res, now, billSegment);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -939,6 +940,11 @@ async function handleCreateMonthItem(req, res, now, month) {
     sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
     return;
   }
+  const monthError = checkBillMonth(result.value.isBill, result.value.occurredOn, month);
+  if (monthError !== null) {
+    sendJson(res, 400, { error: monthError.message, fieldErrors: [monthError] });
+    return;
+  }
   let item;
   try {
     item = await addMonthItem(userId, month, result.value, { now });
@@ -970,8 +976,11 @@ async function handleUpdateMonthItem(req, res, now, itemId) {
   }
   let item;
   try {
-    item = await updateMonthItem(userId, itemId, result.value);
+    item = await updateMonthItem(userId, itemId, result.value, { keptBillErrors: keptItemBillErrors(draft, result.value, categories) });
   } catch (error) {
+    if (sendRejection(res, error)) {
+      return;
+    }
     sendJson(res, 500, { error: error.message });
     return;
   }
@@ -1040,8 +1049,14 @@ async function handleChangeTemplate(req, res, now, seriesId, month) {
   }
   let template;
   try {
-    template = await changeTemplateFrom(userId, seriesId, month, result.value, { now });
+    template = await changeTemplateFrom(userId, seriesId, month, result.value, {
+      now,
+      keptBillError: keptTemplateBillError(result.value, categories)
+    });
   } catch (error) {
+    if (sendRejection(res, error)) {
+      return;
+    }
     sendJson(res, 500, { error: error.message });
     return;
   }
@@ -1118,17 +1133,50 @@ async function handleSetMonthOverride(req, res, now, templateId, month) {
   sendJson(res, 200, { items: result2.items, totals: result2.totals, budgets: result2.budgets });
 }
 
-async function billSessionOrNull(req, res, now) {
-  const session = await sessionOrNull(req, res, now);
-  if (session === null) {
+// Felen som gäller för en engångspost när kroppen saknar isBill och radens
+// is_bill behålls som på: checkBillRules och B8, i den ordningen, ur samma
+// kropp med växeln på (spec 9, "Servern (paket 11)"). checkBillMonth prövas mot
+// radens månad i updateMonthItem.
+function keptItemBillErrors(draft, value, categories) {
+  if (value.isBill !== null) {
+    return [];
+  }
+  const withBill = validateMonthItemDraft({ ...draft, isBill: true }, categories);
+  if (withBill.ok) {
+    return [];
+  }
+  return withBill.errors.filter((error) => error.field === 'isBill' || error.field === 'occurredOn');
+}
+
+// Felet ur checkBillRules när kroppen saknar isBill och versionens is_bill
+// behålls som på.
+function keptTemplateBillError(value, categories) {
+  if (value.isBill !== null) {
     return null;
   }
-  return session;
+  return checkBillRules({
+    isBill: true,
+    kind: value.kind,
+    categoryType: findCategory(categories, value.category).type,
+    recurring: true
+  });
+}
+
+function sendRejection(res, error) {
+  if (!(error instanceof PostChangeRejected)) {
+    return false;
+  }
+  if (error.fieldError === null) {
+    sendJson(res, 400, { error: MESSAGES.overdueItemLocked });
+  } else {
+    sendJson(res, 400, { error: error.fieldError.message, fieldErrors: [error.fieldError] });
+  }
+  return true;
 }
 
 async function handleReadBills(req, res, now, today) {
-  const session = await billSessionOrNull(req, res, now);
-  if (session === null) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
     return;
   }
   if (!isValidIsoDate(today)) {
@@ -1136,72 +1184,22 @@ async function handleReadBills(req, res, now, today) {
     return;
   }
   let bills;
+  let reminders;
   try {
-    bills = await readBills(session.userId, today);
+    bills = await readUpcomingBills(userId, today);
+    reminders = await collectReminders(userId, today);
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  sendJson(res, 200, { bills });
+  sendJson(res, 200, { bills, reminders });
 }
 
-async function handleCreateBill(req, res, now) {
-  const session = await billSessionOrNull(req, res, now);
-  if (session === null) {
-    return;
-  }
-  const draft = parseBody(await readBody(req));
-  if (draft === UNPARSABLE) {
-    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
-    return;
-  }
-  const result = validateBillDraft(draft);
-  if (!result.ok) {
-    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
-    return;
-  }
-  let bill;
-  try {
-    bill = await addBill(session.userId, result.value, { now });
-  } catch (error) {
-    sendJson(res, 500, { error: error.message });
-    return;
-  }
-  sendJson(res, 201, { bill });
-}
-
-async function handleUpdateBill(req, res, now, billId) {
-  const session = await billSessionOrNull(req, res, now);
-  if (session === null) {
-    return;
-  }
-  const draft = parseBody(await readBody(req));
-  if (draft === UNPARSABLE) {
-    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
-    return;
-  }
-  const result = validateBillDraft(draft);
-  if (!result.ok) {
-    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
-    return;
-  }
-  let bill;
-  try {
-    bill = await updateBill(session.userId, billId, result.value);
-  } catch (error) {
-    sendJson(res, 500, { error: error.message });
-    return;
-  }
-  if (bill === null) {
-    sendJson(res, 404, { error: MESSAGES.billNotFound });
-    return;
-  }
-  sendJson(res, 200, { bill });
-}
-
-async function handleMarkBillPaid(req, res, now, billId) {
-  const session = await billSessionOrNull(req, res, now);
-  if (session === null) {
+// Kompatibilitetsvägen för dagens formulär + Ny räkning (bara paket 11; spec 9,
+// "Kompatibilitetsvägen POST /api/rakningar").
+async function handleCreateBillCompat(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
     return;
   }
   const body = parseBody(await readBody(req));
@@ -1209,38 +1207,84 @@ async function handleMarkBillPaid(req, res, now, billId) {
     sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
     return;
   }
-  const today = body?.today;
-  if (!isValidIsoDate(today)) {
-    sendJson(res, 400, { error: MESSAGES.invalidToday });
+  const source = isPlainObject(body) ? body : {};
+  const categories = await categoriesOrNull(res, userId);
+  if (categories === null) {
     return;
   }
-  let bill;
+  const interval = source.interval;
+  const oneOff = interval === undefined || interval === null || (typeof interval === 'string' && interval.trim() === '');
+  if (oneOff) {
+    const result = validateMonthItemDraft({
+      kind: 'expense',
+      name: source.name,
+      amountSek: source.amountSek,
+      category: 'other_variable',
+      occurredOn: source.dueDate,
+      note: null,
+      isBill: true,
+      remindDays: source.remindDays
+    }, categories);
+    if (!result.ok) {
+      sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
+      return;
+    }
+    const month = monthOfIsoDate(result.value.occurredOn);
+    const monthError = checkBillMonth(result.value.isBill, result.value.occurredOn, month);
+    if (monthError !== null) {
+      sendJson(res, 400, { error: monthError.message, fieldErrors: [monthError] });
+      return;
+    }
+    let item;
+    try {
+      item = await addMonthItem(userId, month, result.value, { now });
+    } catch (error) {
+      sendJson(res, 500, { error: error.message });
+      return;
+    }
+    sendJson(res, 201, { item });
+    return;
+  }
+  const month = monthOfIsoDate(todayIso());
+  const result = validateTemplateDraft({
+    kind: 'expense',
+    name: source.name,
+    amountSek: source.amountSek,
+    category: 'other_fixed',
+    interval,
+    toMonth: null,
+    isBill: true,
+    remindDays: source.remindDays,
+    billReference: null,
+    dueDate: source.dueDate
+  }, month, categories);
+  if (!result.ok) {
+    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
+    return;
+  }
+  let template;
   try {
-    bill = await markBillPaid(session.userId, billId, today, { now });
+    template = await addTemplate(userId, month, result.value, { now });
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  if (bill === null) {
-    sendJson(res, 404, { error: MESSAGES.billNotFound });
-    return;
-  }
-  sendJson(res, 200, { bill });
+  sendJson(res, 201, { template });
 }
 
-async function handleDeleteBill(req, res, now, billId) {
-  const session = await billSessionOrNull(req, res, now);
-  if (session === null) {
+async function handleMarkOccurrencePaid(req, res, now, key) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
     return;
   }
-  let removed;
+  let marked;
   try {
-    removed = await removeBill(session.userId, billId);
+    marked = await markOccurrencePaid(userId, key, { now });
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  if (!removed) {
+  if (!marked) {
     sendJson(res, 404, { error: MESSAGES.billNotFound });
     return;
   }
@@ -1538,11 +1582,12 @@ async function handleDeleteAccount(req, res, now) {
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och
 // en rad per konto.
 const EXPORT_TABLES = Object.freeze([
-  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at', 'created_at, id'],
-  ['month_items', 'id, month, kind, name, amount_ore, category, occurred_on, note, created_at, source', 'created_at, id'],
+  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference', 'created_at, id'],
+  ['month_items', 'id, month, kind, name, amount_ore, category, occurred_on, note, created_at, source, is_bill, remind_days, bill_reference, original_due_on', 'created_at, id'],
   ['overrides', 'id, template_id, month, amount_ore, skipped, created_at', 'created_at, id'],
   ['budgets', 'id, month, category, amount_ore, created_at', 'created_at, id'],
   ['bills', 'id, name, amount_ore, due_date, anchor_date, interval, remind_days, paid_at, created_at', 'created_at, id'],
+  ['bill_payments', 'id, series_id, month_item_id, month, paid_at, created_at', 'created_at, id'],
   ['goals', 'id, name, target_ore, target_date, created_at', 'created_at, id'],
   ['goal_deposits', 'id, goal_id, amount_ore, made_on, created_at', 'created_at, id'],
   ['categories', 'id, type, name, icon, color, hidden, created_at', 'created_at, id'],

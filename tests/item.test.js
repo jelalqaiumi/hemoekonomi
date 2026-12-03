@@ -412,7 +412,6 @@ test('fältordningen i errors är kind, name, amountSek, category, occurredOn, n
 });
 // --- Del 13, paket 10 (spec 9): kravlistan (RK4) till (RK6). ---
 
-import { validateBillDraft } from '../src/core/bill.js';
 import { validateGoalDraft } from '../src/core/goal.js';
 import { checkBillMonth, checkBillRules } from '../src/core/item.js';
 
@@ -479,9 +478,8 @@ test('(RK4) längden prövas både före och efter NFC', () => {
   assert.deepEqual(validateMonthItemDraft(draft({ name: 'a'.repeat(61) }), KATEGORIER).errors, [{ field: 'name', message: NAMN_FÖR_LÅNGT }]);
 });
 
-test('(RK4) checkName ändras inte: sparmål och räkningar lämnar namnet orört', () => {
+test('(RK4) checkName ändras inte: sparmål lämnar namnet orört', () => {
   assert.equal(validateGoalDraft({ name: NAMN_NFD, targetSek: '1000' }).value.name, NAMN_NFD);
-  assert.equal(validateBillDraft({ name: NAMN_NFD, amountSek: '100', dueDate: '2026-12-10' }).value.name, NAMN_NFD);
 });
 
 test('(RK5) en räkning ger räkningsfälten i värdet', () => {

@@ -812,12 +812,12 @@ test('node src/server/server.js mot en upptagen port skriver svensk text till st
     `barnprocessen avslutades aldrig (${utfall.sort}): stdout=${JSON.stringify(stdout)}, stderr=${stderr}`
   );
   assert.equal(utfall.code, 1, `stderr=${stderr}`);
-  // Databasen öppnas före listen, och en ny minnesdatabas kör kategoristeget,
-  // vars rad går till serverloggen (ARKITEKTUR.md del 13, "Loggen över vad
+  // Databasen öppnas före listen, och en ny minnesdatabas kör kategoristeget
+  // och räkningssteget, vars rader går till serverloggen (ARKITEKTUR.md del 13, "Loggen över vad
   // migreringen flyttade"). Ingen annan rad får stå där.
   assert.equal(
     stdout,
-    'Migreringssteg 3: 0 rader fick ny kategori i 0 konton.\n',
+    'Migreringssteg 3: 0 rader fick ny kategori i 0 konton.\nMigreringssteg 4: 0 räkningar kopplades till en befintlig fast kostnad, 0 blev nya poster och 0 står kvar i bills, i 0 konton.\n',
     'ett misslyckat listen får inte skriva någon rad till stdout utöver migreringens'
   );
   assert.equal(

@@ -395,7 +395,13 @@ test('V8: PUT /api/poster/<id> ger 200, och GET visar nytt belopp och nya summor
     overridden: false,
     interval: null,
     toMonth: null,
-    goalId: null
+    goalId: null,
+    isBill: false,
+    remindDays: null,
+    billReference: null,
+    originalDueOn: null,
+    paidAt: null,
+    startDate: null
   });
 
   const efter = await call('GET', `/api/manad/${MANAD}`, { cookie });

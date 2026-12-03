@@ -310,7 +310,13 @@ test('addMonthItem skapar posten och svarar med den', async () => {
     overridden: false,
     interval: null,
     toMonth: null,
-    goalId: null
+    goalId: null,
+    isBill: false,
+    remindDays: null,
+    billReference: null,
+    originalDueOn: null,
+    paidAt: null,
+    startDate: null
   });
   assert.deepEqual(await namesIn(db, ANNA, '2026-10'), ['Tandläkare']);
   assert.deepEqual(await namesIn(db, ANNA, '2026-11'), []);
@@ -477,7 +483,10 @@ test('M11: en mall skapad i oktober syns i oktober, november och december', asyn
     interval: 'monthly',
     startDate: '2026-10-01',
     fromMonth: '2026-10',
-    toMonth: null
+    toMonth: null,
+    isBill: false,
+    remindDays: null,
+    billReference: null
   });
   for (const month of ['2026-10', '2026-11', '2026-12']) {
     assert.deepEqual(await namesIn(db, ANNA, month), ['Hyra'], month);
@@ -1245,5 +1254,168 @@ test('B1: budget — setBudget och removeBudget avvisar en månad som inte är e
     );
   }
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM budgets').get()).antal, 0);
+  db.close();
+});
+// --- Del 13, paket 11 (spec 9): (RS9) och (RS10). ---
+
+async function billTemplate(db, row) {
+  const values = {
+    id: 't-el',
+    user_id: ANNA,
+    kind: 'expense',
+    name: 'El',
+    amount_ore: 85000,
+    category: 'electricity',
+    interval: 'monthly',
+    start_date: '2026-09-28',
+    from_month: '2026-09',
+    to_month: null,
+    is_bill: 1,
+    remind_days: 6,
+    bill_reference: 'OCR 55',
+    ...row
+  };
+  values.series_id = values.series_id ?? values.id;
+  await prepare(db, `INSERT INTO templates
+      (id, user_id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month,
+       created_at, is_bill, remind_days, bill_reference)
+      VALUES (:id, :user_id, :series_id, :kind, :name, :amount_ore, :category, :interval, :start_date,
+              :from_month, :to_month, :created_at, :is_bill, :remind_days, :bill_reference)`).run({ ...values, created_at: NOW });
+}
+
+async function billItem(db, row) {
+  const values = {
+    id: 'm-tand',
+    user_id: ANNA,
+    month: '2026-10',
+    name: 'Tandläkare',
+    amount_ore: 95000,
+    category: 'other_variable',
+    occurred_on: '2026-10-21',
+    is_bill: 1,
+    remind_days: 4,
+    bill_reference: 'OCR 77',
+    original_due_on: null,
+    ...row
+  };
+  await prepare(db, `INSERT INTO month_items
+      (id, user_id, month, kind, name, amount_ore, category, created_at, occurred_on, is_bill, remind_days,
+       bill_reference, original_due_on)
+      VALUES (:id, :user_id, :month, 'expense', :name, :amount_ore, :category, :created_at, :occurred_on,
+              :is_bill, :remind_days, :bill_reference, :original_due_on)`).run({ ...values, created_at: NOW });
+}
+
+async function payment(db, row) {
+  await prepare(db, `INSERT INTO bill_payments (id, user_id, series_id, month_item_id, month, paid_at, created_at)
+      VALUES (:id, :user_id, :series_id, :month_item_id, :month, :paid_at, :created_at)`).run({
+    user_id: ANNA,
+    series_id: null,
+    month_item_id: null,
+    created_at: NOW,
+    ...row
+  });
+}
+
+function billFields(item) {
+  const { isBill, remindDays, billReference, originalDueOn, paidAt, startDate, dueDate } = item;
+  return { isBill, remindDays, billReference, originalDueOn, paidAt, startDate, dueDate };
+}
+
+test('(RS9) readMonth ger räkningsfälten för en mall, en engångspost, en förfallen förekomst och en insättning', async () => {
+  const db = await openDatabase(MEMORY_PATH);
+  await insertAccount(db, ANNA, 'anna@example.se', NOW, '2026-01');
+  await billTemplate(db, {});
+  await billItem(db, {});
+  await billItem(db, { id: 'm-fall', name: 'Gammal räkning', occurred_on: '2026-10-01', original_due_on: '2026-08-14', remind_days: 2, bill_reference: null });
+  await prepare(db, "INSERT INTO goals (id, user_id, name, target_ore, created_at) VALUES ('g1', ?, 'Resa', 1000000, ?)").run(ANNA, NOW);
+  await prepare(db, "INSERT INTO goal_deposits (id, user_id, goal_id, amount_ore, made_on, created_at) VALUES ('d1', ?, 'g1', 50000, '2026-10-05', ?)").run(ANNA, NOW);
+  await payment(db, { id: 'p-okt', series_id: 't-el', month: '2026-10', paid_at: '2026-10-27T07:00:00.000Z' });
+  await payment(db, { id: 'p-tand', month_item_id: 'm-tand', month: '2026-10', paid_at: '2026-10-20T07:00:00.000Z' });
+
+  const items = (await readMonth(ANNA, '2026-10', { db })).items;
+  const byName = new Map(items.map((item) => [item.name, item]));
+  assert.deepEqual(billFields(byName.get('El')), {
+    isBill: true, remindDays: 6, billReference: 'OCR 55', originalDueOn: null, paidAt: '2026-10-27T07:00:00.000Z', startDate: '2026-09-28', dueDate: '2026-10-28'
+  });
+  assert.deepEqual(billFields(byName.get('Tandläkare')), {
+    isBill: true, remindDays: 4, billReference: 'OCR 77', originalDueOn: null, paidAt: '2026-10-20T07:00:00.000Z', startDate: null, dueDate: '2026-10-21'
+  });
+  assert.deepEqual(billFields(byName.get('Gammal räkning')), {
+    isBill: true, remindDays: 2, billReference: null, originalDueOn: '2026-08-14', paidAt: null, startDate: null, dueDate: '2026-08-14'
+  });
+  assert.deepEqual(billFields(byName.get('Resa')), {
+    isBill: false, remindDays: null, billReference: null, originalDueOn: null, paidAt: null, startDate: null, dueDate: null
+  });
+  assert.equal(items.filter((item) => item.name === 'El').length, 1);
+
+  // Betalningen i oktober gäller inte september eller november.
+  for (const month of ['2026-09', '2026-11']) {
+    const el = (await readMonth(ANNA, month, { db })).items.find((item) => item.name === 'El');
+    assert.equal(el.paidAt, null, month);
+  }
+  db.close();
+});
+
+test('(RS9) Summorna: en mall i electricity med is_bill = 1 ger samma totals som med is_bill = 0, och utgifterna är beloppet', async () => {
+  const db = await freshDatabase();
+  await billTemplate(db, { id: 't-ja', user_id: ANNA });
+  await billTemplate(db, { id: 't-nej', user_id: BERIT, is_bill: 0, remind_days: null, bill_reference: null });
+  const ja = (await readMonth(ANNA, '2026-10', { db })).totals;
+  const nej = (await readMonth(BERIT, '2026-10', { db })).totals;
+  assert.deepEqual(ja, nej);
+  assert.equal(ja.expenseOre, 85000);
+  db.close();
+});
+
+test('(RS10) start_date blir dueDate när växeln är på, vid addTemplate, vid en ny version och vid en ändring på plats', async () => {
+  const db = await freshDatabase();
+  const med = { ...MALLUTKAST, category: 'electricity', isBill: true, remindDays: 5, billReference: null, dueDate: '2026-10-28' };
+  const skapad = await addTemplate(ANNA, '2026-10', med, { db, now: NOW, makeId: () => 't-1' });
+  assert.deepEqual([skapad.startDate, skapad.isBill, skapad.remindDays], ['2026-10-28', true, 5]);
+
+  const iSammaVersion = await changeTemplateFrom(ANNA, 't-1', '2026-10', { ...med, dueDate: '2026-10-25' }, { db, now: NOW });
+  assert.deepEqual([iSammaVersion.id, iSammaVersion.startDate], ['t-1', '2026-10-25']);
+
+  const version = await changeTemplateFrom(ANNA, 't-1', '2026-12', { ...med, dueDate: '2026-12-03', remindDays: 9, billReference: 'OCR 1' }, { db, now: NOW, makeId: () => 't-2' });
+  assert.deepEqual([version.id, version.startDate, version.remindDays, version.billReference], ['t-2', '2026-12-03', 9, 'OCR 1']);
+  db.close();
+});
+
+test('(RS10) isBill null vid PUT behåller räkningsfälten och start_date, och isBill false sätter NULL', async () => {
+  const db = await freshDatabase();
+  await billTemplate(db, {});
+  const utan = { ...MALLUTKAST, name: 'El', amountOre: 90000, category: 'electricity', isBill: null, remindDays: null, billReference: null, dueDate: null };
+  const iSammaVersion = await changeTemplateFrom(ANNA, 't-el', '2026-09', utan, { db, now: NOW });
+  assert.deepEqual(
+    [iSammaVersion.amountOre, iSammaVersion.isBill, iSammaVersion.remindDays, iSammaVersion.billReference, iSammaVersion.startDate],
+    [90000, true, 6, 'OCR 55', '2026-09-28']
+  );
+  const ny = await changeTemplateFrom(ANNA, 't-el', '2026-11', utan, { db, now: NOW, makeId: () => 't-el-2' });
+  assert.deepEqual([ny.isBill, ny.remindDays, ny.billReference, ny.startDate], [true, 6, 'OCR 55', '2026-09-28']);
+  const av = await changeTemplateFrom(ANNA, 't-el', '2026-11', { ...utan, isBill: false }, { db, now: NOW });
+  assert.deepEqual([av.isBill, av.remindDays, av.billReference, av.startDate], [false, null, null, '2026-09-28']);
+
+  await billItem(db, {});
+  const post = await updateMonthItem(ANNA, 'm-tand', { kind: 'expense', name: 'Tand', amountOre: 1000, category: 'other_variable', occurredOn: '2026-10-22', note: null, isBill: null, remindDays: null, billReference: null }, { db });
+  assert.deepEqual([post.isBill, post.remindDays, post.billReference, post.occurredOn], [true, 4, 'OCR 77', '2026-10-22']);
+  const postAv = await updateMonthItem(ANNA, 'm-tand', { kind: 'expense', name: 'Tand', amountOre: 1000, category: 'other_variable', occurredOn: null, note: null, isBill: false, remindDays: null, billReference: null }, { db });
+  assert.deepEqual([postAv.isBill, postAv.remindDays, postAv.billReference], [false, null, null]);
+  db.close();
+});
+
+test('(RS10) endTemplate tar bort raderna i bill_payments från månaden men inte före, och changeTemplateFrom tar inte bort någon', async () => {
+  const db = await freshDatabase();
+  await billTemplate(db, {});
+  for (const month of ['2026-09', '2026-10', '2026-11', '2026-12']) {
+    await payment(db, { id: `p-${month}`, series_id: 't-el', month, paid_at: NOW });
+  }
+  const utkast = { ...MALLUTKAST, name: 'El', amountOre: 90000, category: 'electricity', isBill: null, remindDays: null, billReference: null, dueDate: null };
+  await changeTemplateFrom(ANNA, 't-el', '2026-10', utkast, { db, now: NOW, makeId: () => 't-el-2' });
+  assert.equal((await prepare(db, 'SELECT COUNT(*) AS n FROM bill_payments').get()).n, 4);
+  assert.equal(await endTemplate(ANNA, 't-el', '2026-11', { db }), true);
+  assert.deepEqual(
+    (await prepare(db, 'SELECT month FROM bill_payments ORDER BY month').all()).map((rad) => rad.month),
+    ['2026-09', '2026-10']
+  );
   db.close();
 });

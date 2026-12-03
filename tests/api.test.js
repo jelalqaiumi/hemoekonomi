@@ -261,6 +261,38 @@ test('GET /api/mig/export ger alla användarens uppgifter som en fil, utan löse
   void annans;
 });
 
+test('(RS16) exporten har räkningskolumnerna i templates och month_items och tabellen bill_payments', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera(call);
+  const anna = (await prepare(db, 'SELECT id FROM users WHERE email = ?').get(EPOST)).id;
+  await prepare(db, `INSERT INTO templates
+      (id, user_id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, created_at,
+       is_bill, remind_days, bill_reference)
+      VALUES ('t-el', ?, 's-el', 'expense', 'El', 85000, 'electricity', 'monthly', '2026-10-15', '2026-10', ?, 1, 5, 'OCR 1')`).run(anna, NU);
+  await prepare(db, `INSERT INTO month_items
+      (id, user_id, month, kind, name, amount_ore, category, created_at, occurred_on, is_bill, remind_days,
+       bill_reference, original_due_on)
+      VALUES ('m-tand', ?, '2026-10', 'expense', 'Tand', 95000, 'other_variable', ?, '2026-10-01', 1, 4, 'OCR 2', '2026-09-20')`).run(anna, NU);
+  await prepare(db, `INSERT INTO bill_payments (id, user_id, series_id, month_item_id, month, paid_at, created_at)
+      VALUES ('p-1', ?, 's-el', NULL, '2026-10', '2026-10-16T08:00:00.000Z', ?)`).run(anna, NU);
+
+  const data = (await call('GET', '/api/mig/export', { cookie })).res.body;
+  assert.deepEqual(data.templates, [{
+    id: 't-el', series_id: 's-el', kind: 'expense', name: 'El', amount_ore: 85000, category: 'electricity',
+    interval: 'monthly', start_date: '2026-10-15', from_month: '2026-10', to_month: null, created_at: NU,
+    is_bill: 1, remind_days: 5, bill_reference: 'OCR 1'
+  }]);
+  assert.deepEqual(data.month_items, [{
+    id: 'm-tand', month: '2026-10', kind: 'expense', name: 'Tand', amount_ore: 95000, category: 'other_variable',
+    occurred_on: '2026-10-01', note: null, created_at: NU, source: 'manual',
+    is_bill: 1, remind_days: 4, bill_reference: 'OCR 2', original_due_on: '2026-09-20'
+  }]);
+  assert.deepEqual(data.bill_payments, [{
+    id: 'p-1', series_id: 's-el', month_item_id: null, month: '2026-10', paid_at: '2026-10-16T08:00:00.000Z', created_at: NU
+  }]);
+  assert.deepEqual(data.bills, []);
+});
+
 test('DELETE /api/mig kräver lösenordet och tar sedan bort kontot', async (t) => {
   const { db, call } = await riggning(t);
   const cookie = await registrera(call);

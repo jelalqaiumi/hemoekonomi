@@ -1,5 +1,4 @@
 import {
-  addMonthsClamped,
   compareIsoDates,
   compareMonths,
   daysBetween,
@@ -8,10 +7,9 @@ import {
   monthOfIsoDate,
   shiftMonth
 } from './dates.js';
-import { checkAmountSek, checkInterval, checkName, isPlainObject } from './entry.js';
-import { sekToOre } from './money.js';
+import { isPlainObject } from './entry.js';
 import { normalizeName } from './names.js';
-import { MONTHS_PER_PERIOD, nextDueDate } from './schedule.js';
+import { nextDueDate } from './schedule.js';
 
 export const BILL_STATUSES = Object.freeze(['betald', 'forfallen', 'paminnelse', 'kommande']);
 
@@ -29,7 +27,6 @@ const NAME_COLLATOR = new Intl.Collator('sv');
 
 const MESSAGES = Object.freeze({
   dueDate: 'Förfallodag måste vara ett giltigt datum på formen ÅÅÅÅ-MM-DD.',
-  interval: 'Välj Engångs, månadsvis, kvartalsvis, halvårsvis eller årsvis.',
   remindDays: `Påminn mig mellan ${REMIND_DAYS_MIN} och ${REMIND_DAYS_MAX} dagar innan.`,
   billReferenceNotText: 'Anteckningen måste vara text.',
   billReferenceTooLong: `Anteckningen får vara högst ${BILL_REFERENCE_MAX_LENGTH} tecken.`
@@ -81,65 +78,6 @@ export function billDaysText(daysUntil) {
   return `Förfaller om ${antal} dagar`;
 }
 
-export function nextBillDueDate(bill, today) {
-  if (!isPlainObject(bill)) {
-    throw new RangeError('nextBillDueDate kräver en räkning som objekt.');
-  }
-  if (!Object.hasOwn(MONTHS_PER_PERIOD, bill.interval)) {
-    throw new RangeError(`nextBillDueDate kräver ett känt interval, fick "${String(bill.interval)}".`);
-  }
-  const series = { interval: bill.interval, startDate: bill.anchorDate };
-  const afterPaid = addMonthsClamped(bill.dueDate, MONTHS_PER_PERIOD[bill.interval]);
-  const from = compareIsoDates(today, afterPaid) > 0 ? today : afterPaid;
-  return nextDueDate(series, from);
-}
-
-export function validateBillDraft(draft) {
-  const source = isPlainObject(draft) ? draft : {};
-  const errors = [];
-  const value = {};
-
-  const name = checkName(source.name);
-  if (name.message) {
-    errors.push({ field: 'name', message: name.message });
-  } else {
-    value.name = name.value;
-  }
-
-  const amount = checkAmountSek(source.amountSek);
-  if (amount.message) {
-    errors.push({ field: 'amountSek', message: amount.message });
-  } else {
-    value.amountOre = sekToOre(amount.value);
-  }
-
-  const dueDate = checkBillDueDate(source.dueDate);
-  if (dueDate.message) {
-    errors.push({ field: 'dueDate', message: dueDate.message });
-  } else {
-    value.dueDate = dueDate.value;
-  }
-
-  const interval = checkBillInterval(source.interval);
-  if (interval.message) {
-    errors.push({ field: 'interval', message: interval.message });
-  } else {
-    value.interval = interval.value;
-  }
-
-  const remindDays = checkRemindDays(source.remindDays);
-  if (remindDays.message) {
-    errors.push({ field: 'remindDays', message: remindDays.message });
-  } else {
-    value.remindDays = remindDays.value;
-  }
-
-  if (errors.length > 0) {
-    return { ok: false, errors };
-  }
-  return { ok: true, value };
-}
-
 export function checkBillDueDate(raw) {
   if (typeof raw !== 'string') {
     return { message: MESSAGES.dueDate };
@@ -149,24 +87,6 @@ export function checkBillDueDate(raw) {
     return { message: MESSAGES.dueDate };
   }
   return { value: trimmed };
-}
-
-function checkBillInterval(raw) {
-  if (raw === undefined || raw === null) {
-    return { value: null };
-  }
-  if (typeof raw !== 'string') {
-    return { message: MESSAGES.interval };
-  }
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return { value: null };
-  }
-  const result = checkInterval(trimmed);
-  if (result.message) {
-    return { message: MESSAGES.interval };
-  }
-  return { value: result.value };
 }
 
 export function checkRemindDays(raw) {

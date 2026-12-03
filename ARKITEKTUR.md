@@ -21119,6 +21119,34 @@ Regeln står i spec 9, under tillståndstabellen (R11).
     `interval` och `paid_at` satta, som `SQL_UPDATE_BILL` i `src/server/bills.js`
     kan ge.
 
+### Användarens beslut 2026-12-03, elfte omgången (bindande)
+
+52. **Kvittoskanningen skjuts upp.** Fråga: "Får jag avvika från arbetsgången
+    för att vinna tid?" Alternativets text: "Skjut upp delsteg 3 (paket 17–22, OCR
+    med Tesseract.js) till senare." Svar, ordagrant: `Skippa kvittoskanning`.
+    Delsteg 3, paket 17 till 22 i `PLAN.md`, ingår inte i del 13 nu och byggs inte
+    förrän användaren beställer det. Beslut 1 (Tesseract.js), 2 (OCR-filerna från
+    egen server) och 13 (vad ett kvitto sparar) står kvar och gäller när delsteg 3
+    beställs. Vad varje beroende blir står under "Delsteg 3 uppskjutet: vad som
+    gäller nu".
+
+### Delsteg 3 uppskjutet: vad som gäller nu [användarens beslut 52]
+
+| Beroende | Var det står | Vad som gäller nu |
+|----------|--------------|-------------------|
+| Tesseract.js som beroende | beslut 1; raden i "Teknikval (tillägg)"; "Beroenden efter paket 21: 3"; meningarna om `CLAUDE.md` | **Uppskjutet.** Inget installeras. Projektet har fortsatt två runtime-beroenden, och `CLAUDE.md` ändras inte. Teknikvalsraden står kvar som godkänt val för när delsteg 3 beställs. |
+| OCR-filernas leverans, `/ocr/` och språkdatan | beslut 6; "Leveransen av OCR-motorn" | **Uppskjutet** med delsteg 3. |
+| `Content-Security-Policy` | beslut 6; teknikvalsraden; "Content-Security-Policy"; `PLAN.md` paket 37 | **Uppskjutet.** CSP:n skulle införas i paket 21 tillsammans med OCR-vägarna, för att appen då börjar köra wasm och en worker. Utan dem behövs ingen ny CSP i del 13, och paket 37 prövar den inte. |
+| Butiksminnen i `removeCategory` och tabellen `merchant_categories` | beslut 3; begreppsmodellens tabell; "Migreringarna" (steg 5); "Vad som händer med dagens data"; spec delsteg 1 | **Uppskjutet.** `removeCategory` har inget steg för butiksminnen, eftersom tabellen inte finns. Migreringssteg 5 byggs inte nu; nästa steg som behövs får nästa lediga nummer. |
+| Källan på en rörlig utgift (`source`) | begreppsmodellen; kategoristeget | **Står kvar som byggt.** Kolumnen `source` finns sedan paket 5, med `'manual'` på varje rad och `'receipt'` tillåtet av `CHECK`. Inget skriver `'receipt'` förrän delsteg 3. Ingen ändring behövs. |
+| Manuell rörlig utgift med datum, belopp, butik och kategori (paket 20) | `PLAN.md` paket 20 | **Uppskjutet med delsteg 3.** En rörlig utgift med datum, kategori och kommentar kan redan läggas in med dagens formulär (`month_items`), och "+ Lägg till annan" (paket 13 till 16) återanvänder det. |
+| `+ Lägg till annan` i sektionen Sparande och Sparmål | "Sparmålen och kategorin Sparmål"; `PLAN.md` paket 13 | **Inget beroende.** Det hör till delsteg 2 och påverkas inte. |
+| Procent, diagram, räknare, färg och delsteg 8 (paket 23 till 36) | `PLAN.md` | **Inget beroende** på delsteg 3. Delsteg 8 prövar varje väg som finns, alltså inga kvittovägar. |
+| Slutgranskningen (paket 37) | `PLAN.md` | Prövar inte CSP, kvittovägar eller OCR-filer. |
+| README (paket 38) | `PLAN.md` | Ingen instruktion för kvittoskanning. |
+
+Inget beroende i del 13 kräver delsteg 3 för att kunna byggas.
+
 ### Underlag: läget före del 13, läst 2026-11-22
 
 Svaren beskriver koden som den var när paket 1 skrevs. De skrivs om i dåtid när
@@ -21201,7 +21229,7 @@ kategori av samma typ eller reservkategorin för typen. Har kategorin inga poste
 behövs inget mål. I en och samma transaktion flyttas varje post och varje
 mallversion som använder den till målet, butiksminnen som pekar på den pekas om
 till målet (steget skrivs i spec 17 och byggs i paket 19, där tabellen
-`merchant_categories` skapas), och budgettaken behandlas enligt "Budgettaken när en egen kategori
+`merchant_categories` skapas; uppskjutet med delsteg 3, beslut 52), och budgettaken behandlas enligt "Budgettaken när en egen kategori
 tas bort" (**ändrat 2026-11-22, användarens beslut 26**: ett tak flyttas till
 målet för varje månad där målet saknar tak, och tas bort där målet redan har ett;
 den tidigare lydelsen, att alla tak tas bort, är upphävd). Användaren bekräftar
@@ -21259,7 +21287,7 @@ importera från `src/core/` (`CLAUDE.md`), och uppmärkning där skulle göra
 kärnans tester till tester av ritningar. (FA4) tillåter färgvärden bara i
 `tema.css`, så kärnan får bära nyckeln men aldrig hexkoden.
 
-**Beslut 6. OCR-motorn och CSP.** Se "Leveransen av OCR-motorn" och
+**Beslut 6. OCR-motorn och CSP.** (Uppskjutet med delsteg 3, användarens beslut 52; se "Delsteg 3 uppskjutet: vad som gäller nu".) Se "Leveransen av OCR-motorn" och
 "Content-Security-Policy" nedan. Kort: Tesseract.js installeras som npm-beroende
 och dess filer i webbläsaren serveras av appens server under prefixet `/ocr/`
 från en fryst tabell med exakta filnamn, inte från ett mönster. Den svenska
@@ -21306,13 +21334,14 @@ respektive delstegs spec.
 
 | Val | Varför | Vad vi valde bort |
 |-----|--------|-------------------|
-| **Tesseract.js**, npm-beroende i `dependencies`. Versionen är den senaste stabila som `npm view tesseract.js version` ger när paket 21 börjar; numret, `integrity` ur `package-lock.json` och storleken på varje levererad fil skrivs in i den här raden innan `npm install` körs, med kommandot och utdatan inklistrade. Godkänt av användaren 2026-11-20. | OCR i webbläsaren går inte att bygga själv inom projektet. Biblioteket kör motorn i en worker med WebAssembly, så bilden lämnar aldrig telefonen. **Leverans:** bibliotekets ESM-fil, worker-filen och motorns wasm-filer (paketet `tesseract.js-core`, som följer med som Tesseract.js eget beroende) läses av servern ur `node_modules` och serveras under `/ocr/` från en fryst tabell med exakta namn och `Content-Type`. Den svenska språkdatan (`swe.traineddata.gz`) är en incheckad fil i `src/web/ocr/`, hämtad en gång vid bygget ur Tesseracts officiella språkdata; källan, licensen (Apache-2.0) och `sha256` skrivs i spec 17. **Gräns:** de filer en skanning hämtar får tillsammans vara högst 15 MB okomprimerat; överskrids gränsen lämnas paket 21 tillbaka till arkitekten. | Hämtning från en CDN (användarens beslut 2); molntjänster för OCR (bilden skulle lämna enheten); `@tesseract.js-data/swe` som npm-paket (ett andra beroende som användaren inte godkänt vid namn); att bygga en egen OCR. |
+| **Tesseract.js**, npm-beroende i `dependencies`. **Uppskjutet med delsteg 3 (beslut 52); installeras inte i del 13.** Versionen är den senaste stabila som `npm view tesseract.js version` ger när paket 21 börjar; numret, `integrity` ur `package-lock.json` och storleken på varje levererad fil skrivs in i den här raden innan `npm install` körs, med kommandot och utdatan inklistrade. Godkänt av användaren 2026-11-20. | OCR i webbläsaren går inte att bygga själv inom projektet. Biblioteket kör motorn i en worker med WebAssembly, så bilden lämnar aldrig telefonen. **Leverans:** bibliotekets ESM-fil, worker-filen och motorns wasm-filer (paketet `tesseract.js-core`, som följer med som Tesseract.js eget beroende) läses av servern ur `node_modules` och serveras under `/ocr/` från en fryst tabell med exakta namn och `Content-Type`. Den svenska språkdatan (`swe.traineddata.gz`) är en incheckad fil i `src/web/ocr/`, hämtad en gång vid bygget ur Tesseracts officiella språkdata; källan, licensen (Apache-2.0) och `sha256` skrivs i spec 17. **Gräns:** de filer en skanning hämtar får tillsammans vara högst 15 MB okomprimerat; överskrids gränsen lämnas paket 21 tillbaka till arkitekten. | Hämtning från en CDN (användarens beslut 2); molntjänster för OCR (bilden skulle lämna enheten); `@tesseract.js-data/swe` som npm-paket (ett andra beroende som användaren inte godkänt vid namn); att bygga en egen OCR. |
 | **En egen lista med migrationssteg i `src/server/db.js`** | Ett fåtal steg, SQL som redan skrivs för hand, och transaktionerna finns redan i `Database.transaction`. | `node-pg-migrate`, Knex, Umzug (beroenden för något som är några rader). |
 | **`Content-Security-Policy` som ett svarshuvud från `setSecurityHeaders`** | Standard i varje webbläsare, inget beroende. Behövs när appen börjar köra wasm och en worker. | En `<meta http-equiv>` per sida (måste upprepas i varje fil och gäller inte workern). |
 | **Diagram i egen SVG** (ringdiagram och stapeldiagram) | Appen har redan `svgElement`, `renderChart` och `renderOverviewChart`. | **Chart.js, valt bort** (användarens beslut 1): ett beroende för något appen redan ritar själv, ritar på `<canvas>`, som inte går att läsa för en skärmläsare eller pröva med DOM-attrappen i `tests/helpers/dom.js`, och kräver en extra statisk väg. |
 | **Ikoner som inline-SVG** i `src/web/ikoner.js` | Inga externa förfrågningar och inga beroenden, som i del 4 (`**Ikonerna ritas som inline-SVG**` här). | **Lucide, valt bort** (användarens beslut 1): ett beroende med hundratals ikoner där appen behöver några tiotal, och en ikon ur ett bibliotek får sin färg och form från biblioteket i stället för från `tema.css`. |
 
-**Beroenden efter paket 21: 3 (`pg`, `@electric-sql/pglite` och
+**Uppskjutet med delsteg 3 (beslut 52): del 13 har två runtime-beroenden, och
+stycket nedan gäller först när delsteg 3 beställs.** **Beroenden efter paket 21: 3 (`pg`, `@electric-sql/pglite` och
 `tesseract.js`).** Meningen "Runtime-beroenden: 2" under "Teknikval" här skrivs
 om i paket 21, i samma ändring som installationen. Fram till paket 21 gäller
 den.
@@ -21394,7 +21423,7 @@ Förhållandet till tabellerna:
 | `budgets` | Tak per månad och utgiftskategori, nycklat på samma nyckel som posterna. |
 | `categories` (ny) | Användarens egna kategorier, med kolumnen `hidden` (`SMALLINT NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))`) för döljning (användarens beslut 25). |
 | `category_settings` (ny) | Döljning, visningsnamn, ikon och färg för en standardkategori, per konto. |
-| `merchant_categories` (ny, paket 19) | Användarens val butik till kategori, så att nästa kvitto från samma butik får samma kategori. |
+| `merchant_categories` (ny, paket 19; uppskjutet med delsteg 3, beslut 52) | Användarens val butik till kategori, så att nästa kvitto från samma butik får samma kategori. |
 | `migration_log` (ny, kategoristeget) | Per konto: hur många rader ett migreringssteg flyttade, från vad och till vad. Inga belopp och inga namn. Se "Loggen över vad migreringen flyttade". |
 | `account_notices` (ny, kategoristeget) | Engångsnotiser per konto och om de har visats. Se "Engångsnotisen om Övrigt" och "Engångsnotisen om räkningarna". |
 | `goals`, `goal_deposits` | Sparmålen och insättningarna, som i dag. En insättning räknas som sparande i Sparmål i sin månad, från och med kontots startmånad `S` (användarens beslut 28); se "Sparmålen och kategorin Sparmål". |
@@ -23031,7 +23060,7 @@ bytte plats 2026-11-23, när räkningspaketen visade sig byggas före kvittopake
 |------|-------|----------|
 | 3 | 5 | tabellerna `categories` (med `hidden`), `category_settings`, `migration_log`, `account_notices` (med `kind` begränsad till `'other_budget_moved'`), `goal_counting_start` och `saving_overlap_dismissals`; kolumnen `source` i `month_items`; omskrivning av `category` i `templates`, `month_items` och `budgets` enligt den godkända mappningstabellen, med en rad i `migration_log` per konto och flytt; en rad i `goal_counting_start` per konto; engångsnotisen om Övrigt |
 | 4 | 11 | först omskrivningen av `name` till NFC i `templates`, `month_items` och `bills` (beslut 43); kolumnerna `is_bill`, `remind_days` och `bill_reference` i `templates` och `month_items` och `original_due_on` i `month_items`; tabellen `bill_payments`; begränsningen `account_notices_kind_check` utökad med `'bills_counted'`; överföringen av raderna i `bills` enligt principerna under "Dagens rader i `bills`: principerna" och spec 9, med notis och logg |
-| 5 | 19 | tabellen `merchant_categories` |
+| 5 | 19 | tabellen `merchant_categories` (uppskjutet med delsteg 3, beslut 52; numret är inte reserverat) |
 
 **Ordningen mellan stegen** följer `PLAN.md`: kategoripaketen (3-8) före
 räkningspaketen (9-12) och dem före kvittopaketen (17-22) (användarens beslut 27,
@@ -23164,7 +23193,7 @@ Fler steg i senare paket kräver en rad här först.
 | `categories` (ny) | Skapas tom för alla. Standardkategorierna är inga rader. |
 | `category_settings` (ny) | Skapas tom för alla: ingen standardkategori är dold eller omdöpt efter migreringen. |
 | `bill_payments` (ny) | Status Betald per förekomst. Räkningssteget skriver en rad bara för en engångsräkning med `m` lika med eller senare än `M` som har `paid_at`, med samma `paid_at`, och för en återkommande räkning med `paid_at` satt, för serien och `m` (R11, beslut 51). Ingen rad skrivs för en förekomst som koden inte visar är betald: inte för en kopplad räknings obetalda förfallodatum (beslut 37), och inte för en förekomst mellan `M` och `due_date`, eftersom en sådan post börjar i `m` (beslut 36). Detaljerna står i spec 9 (tabellerna "Varje rad i `bills`, per tillstånd" och "Varje kolumn i `bills`"). |
-| `merchant_categories` (ny) | Skapas tom för alla. |
+| `merchant_categories` (ny) | Skapas inte i del 13 (uppskjutet med delsteg 3, beslut 52); skapas tom för alla när delsteg 3 byggs. |
 
 Exporten (`/api/mig/export`) räknar upp sina kolumner per tabell
 (`['month_items', 'id, month, kind, name, amount_ore, category, occurred_on,
@@ -23253,6 +23282,9 @@ Regler:
 
 ### Leveransen av OCR-motorn
 
+**Uppskjutet med delsteg 3 (användarens beslut 52).** Avsnittet gäller när
+delsteg 3 beställs.
+
 Bindande principer för spec 17 och paket 21. Exakta filnamn, typer och
 storlekar skrivs i spec 17 efter att paketet har installerats i en kopia och
 katalogen listats; namnen nedan är roller, inte filnamn.
@@ -23277,6 +23309,9 @@ katalogen listats; namnen nedan är roller, inte filnamn.
   rad i "lovar inget".
 
 ### Content-Security-Policy
+
+**Uppskjutet med delsteg 3 (användarens beslut 52).** Ingen CSP införs i del 13;
+avsnittet gäller när delsteg 3 beställs.
 
 Utgångsläget för spec 17, som skriver strängen ordagrant och paket 21 som bygger
 den. Huvudet sätts i `setSecurityHeaders` för varje svar, också för filerna
@@ -24767,7 +24802,8 @@ Sparmål, som båda är standardkategorier, får `permanent` och inte `standard`
      målet har tak, och därefter `UPDATE budgets SET category = ?` för resten;
   6. `DELETE FROM categories WHERE user_id = ? AND id = ?`; butiksminnena
      (`merchant_categories`) finns inte i delsteg 1, och steget som pekar om dem
-     till målet läggs till här av spec 17 och byggs i paket 19;
+     till målet läggs till här av spec 17 och byggs i paket 19 (uppskjutet med
+     delsteg 3, beslut 52);
   7. `budgetNotice` är `budgetRemovedText(namn, målets namn, målets tak)` när
      konflikten fanns i innevarande månad, annars `null`.
 
@@ -27076,7 +27112,7 @@ summapåverkan för varje fall.
 | Paket | Vad | Filer |
 |-------|-----|-------|
 | 10 | Kärnan: namnjämförelsen, NFC vid lagring, räkningsfälten i postvalideringen, texten `Förföll <dag> <månad>`, listan över förekomster som ren funktion och påminnelsetexten. Ingen ändring i `src/server/` eller `src/web/`. | `src/core/bill.js`, `src/core/item.js`, `src/core/dates.js`; testerna `tests/bill.test.js`, `tests/item.test.js`, `tests/dates.test.js`, `tests/budget.test.js` |
-| 11 | Räkningssteget (migreringssteg 4), kolumnerna och `bill_payments`, räkningsfälten i lagringen och `readMonth`, listan och påminnelserna på servern, vägarna, kompatibiliteten med dagens gränssnitt, notisens text och exporten. De funktioner för `bills` som tappar sin anropare tas bort. | `src/server/migration-bills.js` (ny), `src/server/db.js`, `src/server/months.js`, `src/server/bills.js`, `src/server/reminders.js` (ny), `src/server/api.js`, `src/core/notice.js`, `src/core/bill.js`; testerna `tests/bill-migration.test.js` (ny), `tests/bills.test.js`, `tests/bill-api.test.js`, `tests/months.test.js`, `tests/notice.test.js`, `tests/db-migrations.test.js`, `tests/api.test.js` |
+| 11 | Räkningssteget (migreringssteg 4), kolumnerna och `bill_payments`, räkningsfälten i lagringen och `readMonth`, listan och påminnelserna på servern, vägarna, kompatibiliteten med dagens gränssnitt (också `okStatus` i `payBill`), notisens text och exporten. De funktioner för `bills` som tappar sin anropare tas bort. | `src/server/migration-bills.js` (ny), `src/server/db.js`, `src/server/months.js`, `src/server/bills.js`, `src/server/reminders.js` (ny), `src/server/api.js`, `src/core/notice.js`, `src/core/bill.js`, `src/web/app.js` (bara `payBill`); testerna `tests/bill-migration.test.js` (ny), `tests/bills.test.js`, `tests/bill-api.test.js`, `tests/months.test.js`, `tests/notice.test.js`, `tests/db-migrations.test.js`, `tests/db.test.js`, `tests/category-migration.test.js`, `tests/month-api.test.js`, `tests/api.test.js` och `tests/app.test.js` (bara de tre testfallen under "Paket 11 i `src/web/app.js`") |
 | 12 | Gränssnittet: växeln och fälten i formuläret, status och knapp på postens rad, kortet Kommande räkningar, påminnelsen vid inloggning, markeringen i vyn Översikt (beslut 48) och meningen om knappen på landningssidan (beslut 47). Kompatibilitetsvägen `POST /api/rakningar` tas bort. | `src/web/index.html`, `src/web/app.js`, `src/web/style.css`, `src/web/landning.html`, `src/server/api.js`; testerna `tests/app.test.js`, `tests/bill-api.test.js` och `tests/sidor.test.js` (se (RG11); inget test prövar meningen i dag, sökningen efter `klickar Betald` och `flyttas en` i `tests/` gav 2026-12-01 noll träffar) |
 
 Paket 11 var spärrat av frågan om R11 (en återkommande räkning med `paid_at`
@@ -27087,17 +27123,35 @@ under tillståndstabellen, och ingen fråga spärrar paket 11.
 fungerar efter varje paket och att räkningssteget levereras i samma paket som den
 kod som läser den nya formen. Paket 11 tömmer `bills`, men gränssnittet byggs om
 först i paket 12. Därför svarar vägarna i paket 11 så att dagens gränssnitt
-fungerar oförändrat:
+fungerar, med en enda ändring i `src/web/app.js` (statusen för Betald, nedan):
 - `GET /api/rakningar/<dag>` ger varje förekomst med fälten `id`, `name`,
   `amountOre`, `dueDate`, `daysUntil`, `status` och `paidAt`, som `billRow` och
   `renderBills` läser.
 - `POST /api/rakningar/<id>/betald` tar förekomstens nyckel som `<id>` och läser
-  inte kroppen, så dagens `{ today }` gör ingen skillnad.
+  inte kroppen, så dagens `{ today }` gör ingen skillnad. Vägen svarar `204`
+  redan i paket 11, och dagens `payBill` i `src/web/app.js` väntar sig `200`;
+  därför ändras `okStatus` i `payBill` till `204` i paket 11 (avgjort 2026-12-01
+  efter byggarens fråga, alternativ (b)). Det är den enda ändringen i `app.js` i
+  paket 11; se "Paket 11 i `src/web/app.js`" nedan.
 - `POST /api/rakningar` (formuläret `+ Ny räkning`) skapar en post med växeln på,
   enligt "Kompatibilitetsvägen" nedan. Den tas bort i paket 12.
 - `PUT` på `/api/mallar/…` och `/api/poster/…` behåller räkningsfälten när
   kroppen saknar `isBill`, så att dagens formulär inte slår av växeln när en post
   ändras (se "Räkningsfälten i en post").
+
+**Paket 11 i `src/web/app.js`** (avgjort 2026-12-01). I `payBill`, raden
+`okStatus: 200,` direkt efter `` url: `/api/rakningar/${billId}/betald`, `` (det
+ankaret ger `grep -c -F` lika med `1` i `src/web/app.js`), blir `okStatus: 204,`.
+Inget annat i `src/web/` ändras i paket 11. I `tests/app.test.js` byts svaret på
+betalanropet från `{ status: 200, json: { bill: … } }` mot ett svar med status
+`204` utan kropp, i den form `tests/helpers/dom.js` använder för ett tomt svar, i
+tre testfall: `(82) Betald flyttar fram en återkommande räkning, och den nya
+förfallodagen syns`, `(83) en betald engångsräkning försvinner ur listan` och
+`knappen Betald är låst tills svaret kommit, så att två snabba klick inte ger två
+betalningar`. Assertionerna i dem står kvar. Mutationen `okStatus: 204,` tillbaka
+till `okStatus: 200,` i `payBill` ska ge `EXIT=1` med kryssraden för (83).
+*Skäl till (b) och inte (a):* med (a) hade vägen bytt svar två gånger, i paket 11
+och 12, och paket 12 hade fått en ändring av API:t utöver gränssnittet.
 
 #### Namnet: jämförelsen och lagringen (paket 10)
 
@@ -27229,7 +27283,13 @@ annars `null`.
   `null` behålls radens eller versionens `is_bill`, `remind_days` och
   `bill_reference`, och för en mall `start_date`. Servern prövar då
   `checkBillRules` med det behållna `is_bill`, den nya `kind` och den nya
-  kategorins typ, och för en engångspost `checkBillMonth` med radens `month`. När
+  kategorins typ, och för en engångspost B8 och `checkBillMonth` med det behållna
+  `is_bill` och radens `month`: är `is_bill` `1` och `occurredOn` `null` ges
+  `400` med B8:s text och fält, samma svar som när kroppen har `isBill: true`
+  (avgjort 2026-12-01 efter byggarens fråga; utan prövningen nådde ändringen
+  databasen och gav `500` från `month_items_bill_check`). Prövningarna görs i
+  ordningen `checkBillRules`, B8, `checkBillMonth`, och den första som slår till
+  ger svaret. När
   `isBill` är `true` blir en malls `start_date` lika med `dueDate`; när den är
   `false` behålls `start_date`, och `remind_days` och `bill_reference` blir `NULL`.
 - `PUT /api/poster/<id>` på en rad med `original_due_on` satt ger `400` med
@@ -27506,8 +27566,8 @@ DDL ska tåla att steget körs igen, som kategoristegets gör (testerna kör
 
 **Matchningen, villkor för villkor (bindande).** Grundspecens punkt 1 under
 "Räkningsflytten" skrivs här som en numrerad lista. En återkommande räkning
-kopplas till en mallserie när **varje** villkor V2 till V9 gäller för serien, och
-**V10** gäller för räkningen. V1 står kvar som rad men är struket som eget
+kopplas till en mallserie när **varje** villkor V2 till V9 och V11 gäller för
+serien, och **V10** gäller för räkningen. V1 står kvar som rad men är struket som eget
 villkor (se raden). Kandidaterna läses bara ur `templates`. Namnet läses efter
 steg 1 ovan. Beslut 50: användaren har godtagit att matchningen i praktiken bara
 kopplar räkningar som förfaller samma dag som mallens `start_date` (den 1:a för
@@ -27525,7 +27585,8 @@ dubbelt.
 | V7 | beloppet som `readMonth` visar för `V` i `m`, alltså `amount_ore` i `(V.id, m)`-raden i `overrides` om den finns och inte är hoppad, annars `V.amount_ore`, är `===` räkningens `amount_ore` | mallen med räkningens belopp plus `1`; mallen med räkningens belopp men en rad i `overrides` i `m` med ett annat belopp | villkoret tas bort; beloppet jämförs mot `V.amount_ore` utan `overrides` (fälls av fallet med ändrat belopp i `m`) |
 | V8 | `V` har en förekomst på `due_date` i `m`: `(V.id, m)` är inte hoppad, och `nextDueDate({ interval: V.interval, startDate: V.start_date }, firstDayOfMonth(m)) === due_date` | mallen med `start_date` en dag efter räkningens `anchor_date`; mallen med `skipped = 1` i `m` | jämförelsen av datumet tas bort; hoppningen i `m` tas inte med (fälls av fallet med `skipped = 1` i `m`) |
 | V9 | serien har inte redan kopplats till en tidigare räkning i steget | två räkningar som båda stämmer med samma mall: bara den första (i ordningen `created_at`, `id`) kopplas, och den andra blir en ny post | villkoret tas bort |
-| V10 | exakt en serie uppfyller V2 till V9 | två mallar som båda stämmer med räkningen: ingen kopplas, och räkningen blir en ny post | räkningen kopplas till den första kandidaten |
+| V10 | exakt en serie uppfyller V2 till V9 och V11 | två mallar som båda stämmer med räkningen: ingen kopplas, och räkningen blir en ny post | räkningen kopplas till den första kandidaten |
+| V11 | serien fanns i `templates` innan steget började (tillagt 2026-12-03; användarens ord "en befintlig fast kostnad"): en mallserie som steget själv skapat för en tidigare räkning är ingen kandidat. Byggs så: före slingan över `SQL_BILLS` läses mängden `existingSeries` ur `SELECT DISTINCT series_id FROM templates`, och i `findMatch`, bredvid villkoret för V9, står `if (!existingSeries.has(version.series_id)) {` följt av `continue;` | V9-fallet i (RS2) med tre räkningar som stämmer med samma mall: den tredje i ordningen (`v9-c`) har, efter att `v9-a` blivit en ny mallserie, den serien som enda kandidat där bara V11 är falskt, och blir en ny mallserie | `if (!existingSeries.has(version.series_id)) {` → `if (false) {` (fälls av V9-fallet: `v9-c` kopplas då till `v9-a`:s nya serie, och antalet kopplade blir `2`) |
 
 **Villkoret om slaget `expense` stryks** (kravet under "Krav på spec 9"). Efter
 kategoristeget har varje mall en kategori av sin egen typ, och sedan paket 5
@@ -27543,7 +27604,7 @@ beslut 40)". En hoppad månad i `M` när `m` är före `M` hindrar inte heller
 kopplingen: `M` är inte en av de obetalda månaderna (de ligger strikt före
 `firstDayOfMonth(M)`).
 
-**Kopplingen, när V2 till V10 gäller.**
+**Kopplingen, när V2 till V11 gäller.**
 1. De hoppade månaderna räknas **före** delningen, ur `V` och `V`:s rader i
    `overrides`: varje månad `h` strikt mellan `m` och `M` där `V` har en förekomst
    (räknad som i V8) och `(V.id, h)` har `skipped = 1`. För varje sådan månad
@@ -27618,6 +27679,25 @@ och räkningen fortsätter som återkommande från den. Bindande:
   och då räknas den nya `due_date` som betald.
 
 Testfallen står i (RS7).
+
+**Raderna i `migration_log` för räkningssteget (bindande, avgjort 2026-12-01
+efter byggarens fråga).** Steget skriver högst en rad per konto och värde i
+`to_value`, och bara när antalet är minst `1`:
+
+| `to_value` | `table_name` | `kind` | `from_value` | `row_count` |
+|------------|--------------|--------|--------------|-------------|
+| `linked` | `'bills'` | `NULL` | `'bills'` | antalet räkningar i R1, R1h, R2 och R3, också R11 som annars hade hamnat där |
+| `new_template` | `'bills'` | `NULL` | `'bills'` | antalet räkningar i R4, R5 och R6, också R11 som annars hade hamnat där |
+| `new_month_item` | `'bills'` | `NULL` | `'bills'` | antalet räkningar i R7 och R8 |
+| `overdue_month_item` | `'bills'` | `NULL` | `'bills'` | antalet förfallna förekomster (inte räkningar) i R1h, R4 och R10 |
+| `kept` | `'bills'` | `NULL` | `'bills'` | antalet räkningar i R9 |
+
+`version` är `4` och `created_at` stegets `now`. Det är byggarens förslag, och det
+stämmer med grundspecen ("Loggen över vad migreringen flyttade": `kind` är `NULL`
+för `bills`, `from_value` är `bills` för räkningssteget, och `overdue_month_item`
+räknar förekomsterna). (RS7) kräver exakt dessa rader för R1 till R11, med
+mutationen "`overdue_month_item` räknar räkningar i stället för förekomster"
+(fälls av räkningen i R4 med tre förfallna förekomster).
 
 **`kept` skrivs en gång.** En rad i R9 står kvar och ses igen vid en andra
 körning. Raden i `migration_log` för `kept` skrivs därför bara om kontot inte
@@ -28018,20 +28098,20 @@ sviten (lärdomen 2026-12-01 om byggarens urval).
 
 | Punkt | Fil | Prövar | Mutationer |
 |-------|-----|--------|------------|
-| (RS1) | `tests/bill-migration.test.js` | "Test: historiken är oförändrad" under "Räkningsflytten", med fallen där och dessutom: R1h (en kopplad månadsräkning med `m` lika med `M - 3` och `skipped = 1` i `M - 2`, enligt "Test: hoppad månad"); **overrides i `M`**: en räkning med `m` lika med `M - 1` kopplas mot en mall vars version gäller från före `m` och har en rad i `overrides` i `M`, en gång med ett ändrat belopp och en gång med `skipped = 1`; efter steget visar `readMonth` för `M` samma `totals` som före. Den sent betalda kvartalsräkningen skrivs med `due_date` `'2027-01-10'` och `anchor_date` `'2026-04-10'` direkt i `bills`, värdena som granskarens körning av `nextBillDueDate` gav 2026-11-23 | "en kopplad räkning med `m` före `M` får förfallna förekomster i `month_items` i stället för förekomster av serien" och "en kopplad räkning får också en ny post" ur listan efter "Test: ingen räkning försvinner" (svar 4a; fälls av utgifterna i `M`); delningen flyttar inte `overrides` med `month >= F` (fälls av fallen med `overrides` i `M`) |
-| (RS2) | `tests/bill-migration.test.js` | varje testfall i tabellen "Matchningen, villkor för villkor"; för varje fall var räkningen finns efter steget | mutationskolumnen i tabellen, en i taget |
+| (RS1) | `tests/bill-migration.test.js` | "Test: historiken är oförändrad" under "Räkningsflytten", med fallen där och dessutom: R1h (en kopplad månadsräkning med `m` lika med `M - 3` och `skipped = 1` i `M - 2`, enligt "Test: hoppad månad"); **overrides i `M`**: en räkning med `m` lika med `M - 1` kopplas mot en mall vars version gäller från före `m` och har en rad i `overrides` i `M`, en gång med ett ändrat belopp och en gång med `skipped = 1`; efter steget visar `readMonth` för `M` samma `totals` som före; **override exakt i `F`** (tillagt 2026-12-03): mallen El (`electricity`, 500 kr, `start_date` `'2026-01-15'`, `from_month` `'2026-01'`), en rad i `overrides` i `'2026-10'` med beloppet 600 kr, och räkningen El på 600 kr, månadsvis, `due_date` `'2026-10-15'`, steget kört med `today` `'2026-11-20'`; räkningen kopplas genom V7 (beloppet i `m` läses ur overriden), versionen delas vid `F` lika med `'2026-10'`, och `readMonth` för `'2026-09'`, `'2026-10'` och `'2026-11'` ger samma `totals` som före steget. Den sent betalda kvartalsräkningen skrivs med `due_date` `'2027-01-10'` och `anchor_date` `'2026-04-10'` direkt i `bills`, värdena som granskarens körning av `nextBillDueDate` gav 2026-11-23 | "en kopplad räkning med `m` före `M` får förfallna förekomster i `month_items` i stället för förekomster av serien" och "en kopplad räkning får också en ny post" ur listan efter "Test: ingen räkning försvinner" (svar 4a; fälls av utgifterna i `M`); delningen flyttar inte `overrides` med `month >= F` (fälls av fallen med `overrides` i `M`); i `SQL_MOVE_OVERRIDES` i `src/server/migration-bills.js` `AND template_id = ? AND month >= ?` → `AND template_id = ? AND month > ?` (fälls av fallet med override exakt i `F`, på `readMonth` för `'2026-10'`) |
+| (RS2) | `tests/bill-migration.test.js` | varje testfall i tabellen "Matchningen, villkor för villkor"; för varje fall var räkningen finns efter steget. V9-fallet (tillagt 2026-12-03, omskrivet samma dag): tre räkningar som alla stämmer med samma mall, där ordningen efter `created_at` varken är ordningen efter `id` eller dess omvändning: `id` `'v9-a'` med `created_at` `'2026-08-02T08:00:00.000Z'` och `remind_days` `5`; `id` `'v9-b'` med `created_at` `'2026-08-01T08:00:00.000Z'` och `remind_days` `10`; `id` `'v9-c'` med `created_at` `'2026-08-03T08:00:00.000Z'` och `remind_days` `15`. Ordningen `created_at, id` ger `v9-b`, `v9-a`, `v9-c`; `id` ger `v9-a` först och `id DESC` ger `v9-c` först. Testet kräver att `v9-b` kopplades (den kopplade versionens `remind_days` är `10`) och att `v9-a` och `v9-c` finns som var sin ny mallserie med `remind_days` `5` respektive `15` (`v9-c` blir ny genom V11), alltså exakt en kopplad räkning | mutationskolumnen i tabellen, en i taget; i `SQL_BILLS` i `src/server/migration-bills.js` ` ORDER BY created_at, id` → ` ORDER BY id` (kopplar `v9-a`), och ` ORDER BY created_at, id` → ` ORDER BY id DESC` (kopplar `v9-c`); V11:s mutation `if (!existingSeries.has(version.series_id)) {` → `if (false) {`; alla tre fälls av V9-fallet |
 | (RS3) | `tests/bill-migration.test.js` | en senare version av en kopplad serie med slaget `income` behåller `is_bill = 0`, och steget lyckas | villkoret om slaget i steg 3 av kopplingen borttaget (steget stoppas av `templates_bill_check`) |
 | (RS4) | `tests/bill-migration.test.js` | "Test: ingen räkning försvinner", med villkoren omskrivna enligt "Räkningsflytten" (villkor (b) med `readMonth`, villkor (c) med `sameBillName`); testdatan har en engångsräkning med `'A\u030a'` i namnet som blir R7, och fall (i) och (ii) ur (RS7) (R11 kombinerat med R6 respektive R4), prövade med villkor (d) och kravet per rad för R11 | R11 förs över utan rad i `bill_payments` (fälls av fall (ii), där inget av (a) till (d) då är sant); R11 skriver ingen ny mallserie (fälls av fall (i), där (b) då är falskt); övriga mutationer i listan efter testet (de två som står under (RS1) prövas där) |
 | (RS5) | `tests/bill-migration.test.js` | "Test: ingen förfallen förekomst räknas två gånger och ingen försvinner" och "Test: hoppad månad för en kopplad räkning" | mutationerna under testen |
 | (RS6) | `tests/bill-migration.test.js` | NFC i befintliga namn, testfallet och mutationerna under "Befintliga namn skrivs om till NFC", med `'\u0958'.repeat(60)` som namnet som NFC gör längre | mutationerna där |
-| (RS7) | `tests/bill-migration.test.js` | R11 (beslut 51), steget kört med `today` `'2026-11-20'`: (i) en rad skriven med SQL med `interval` `'monthly'`, `paid_at` `'2026-12-01T11:00:00.000Z'` och `due_date` och `anchor_date` `'2026-12-10'` (granskarens körning 2026-12-01), utan matchande mall, blir R6: en ny serie från `'2026-12'`, en rad i `bill_payments` med seriens `series_id`, `month` `'2026-12'` och `paid_at` `'2026-12-01T11:00:00.000Z'`, och `readUpcomingBills` för `'2026-11-20'` ger seriens nästa förekomst `'2027-01-10'` och inte `'2026-12-10'`; (ii) en rad med `due_date` och `anchor_date` `'2026-09-10'`, `interval` `'monthly'` och samma `paid_at`, utan matchande mall, blir R4 med exakt en förfallen förekomst, `original_due_on` `'2026-10-10'`, och en rad i `bill_payments` med `month` `'2026-09'`; (iii) en kopplad rad (R2, `m` lika med `M`, mot en mall med `start_date` lika med `due_date`) med `paid_at` satt ger en rad i `bill_payments` för den kopplade serien och `m`, och förekomsten visas inte i `readUpcomingBills`; tabellen "Varje rad i `bills`, per tillstånd": för R1 till R10 raderna i `migration_log`, serverloggens rad med `assert.deepEqual` (grundspecen, "Förbudet mot belopp"), och en andra körning (steget som version 5) som inte ger nya rader i `migration_log`, `templates`, `month_items`, `bill_payments` eller `account_notices`, och som ger raden med `<kopplade>` och `<nya>` lika med `0` | R11 förs över utan rad i `bill_payments` (fälls av (i), (ii) och (iii)); `due_date` blir en förfallen förekomst i R4 (fälls av (ii)); raden i `bill_payments` får stegets `now` som `paid_at` (fälls av (i)); raden får månaden `M` i stället för `m` (fälls av (i) och (ii)); `kept` skrivs vid varje körning; R1h räknas i `<nya>`; de fem stavningarna av ett belopp i loggraden (grundspecen) |
+| (RS7) | `tests/bill-migration.test.js` | R11 (beslut 51), steget kört med `today` `'2026-11-20'`: (i) en rad skriven med SQL med `interval` `'monthly'`, `paid_at` `'2026-12-01T11:00:00.000Z'` och `due_date` och `anchor_date` `'2026-12-10'` (granskarens körning 2026-12-01), utan matchande mall, blir R6: en ny serie från `'2026-12'`, en rad i `bill_payments` med seriens `series_id`, `month` `'2026-12'` och `paid_at` `'2026-12-01T11:00:00.000Z'`, och `readUpcomingBills` för `'2026-11-20'` ger seriens nästa förekomst `'2027-01-10'` och inte `'2026-12-10'`; (ii) en rad med `due_date` och `anchor_date` `'2026-09-10'`, `interval` `'monthly'` och samma `paid_at`, utan matchande mall, blir R4 med exakt en förfallen förekomst, `original_due_on` `'2026-10-10'`, och en rad i `bill_payments` med `month` `'2026-09'`; (iii) en kopplad rad (R2, `m` lika med `M`, mot en mall med `start_date` lika med `due_date`) med `paid_at` satt ger en rad i `bill_payments` för den kopplade serien och `m`, och förekomsten visas inte i `readUpcomingBills`; tabellen "Varje rad i `bills`, per tillstånd": för R1 till R10 raderna i `migration_log`, serverloggens rad med `assert.deepEqual` (grundspecen, "Förbudet mot belopp"), och en andra körning (steget som version 5) som inte ger nya rader i `migration_log`, `templates`, `month_items`, `bill_payments` eller `account_notices`, och som ger raden med `<kopplade>` och `<nya>` lika med `0`; **`created_at`** (tillagt 2026-12-03): hjälpfunktionen `räkning` har ett förval för `created_at` som skiljer sig från stegets `now` (till exempel `'2026-08-01T08:00:00.000Z'` mot `NU`), och för varje tillstånd kräver testet den källa som raden `created_at` i "Varje kolumn i `bills` (bindande)" anger: ny mallserie (R4 till R6) och ny engångspost (R7, R8) räkningens `created_at`; förfallen förekomst i R10 räkningens, i R4 och R1h stegets `now`; en delad version (steg 2 i kopplingen) stegets `now` | R11 förs över utan rad i `bill_payments` (fälls av (i), (ii) och (iii)); `due_date` blir en förfallen förekomst i R4 (fälls av (ii)); raden i `bill_payments` får stegets `now` som `paid_at` (fälls av (i)); raden får månaden `M` i stället för `m` (fälls av (i) och (ii)); `kept` skrivs vid varje körning; `overdue_month_item` räknar räkningar i stället för förekomster (fälls av räkningen i R4 med tre förfallna förekomster); R1h räknas i `<nya>`; de fem stavningarna av ett belopp i loggraden (grundspecen); **`created_at`** (tillagt 2026-12-03), var och en en i taget i `src/server/migration-bills.js`: R10 `'other_variable', bill.created_at);` → `'other_variable', context.now);`; R4 `'other_fixed', context.now);` → `'other_fixed', bill.created_at);`; R1h `V.category, context.now);` → `V.category, bill.created_at);`; R7/R8, i `oneOffBill` raden `bill.created_at,` direkt efter raden `'other_variable',` och före raden `bill.due_date,` → `context.now,`; ny mallserie, i `newSeries` raden `bill.created_at,` direkt efter raden `fromMonth,` och raden `null,` → `context.now,`; delad version, raden `context.now,` direkt efter raden `V.to_month,` → `bill.created_at,` (alla sex fälls av kravet på `created_at` per tillstånd) |
 | (RS8) | `tests/bill-migration.test.js` | notisen: kontona A till K under "Engångsnotisen om räkningarna", och testet med `today` `2026-11-03` och `2027-01-15` | mutationerna där |
 | (RS9) | `tests/months.test.js` | fälten under "`readMonth`", för en mall, en engångspost, en förfallen förekomst och en insättning; `paidAt` ur `bill_payments` för rätt månad och inte för en annan; bindande testet "Summorna" | `readMonth` lägger till förekomsten en gång till när `is_bill = 1`; `paidAt` läses utan villkoret på månaden; `dueDate` för en engångsräkning tar `occurred_on` före `original_due_on` |
 | (RS10) | `tests/months.test.js` | räkningsfälten i lagringen: `start_date` lika med `dueDate` när växeln är på, både vid `addTemplate`, vid en ny version och vid ändring på plats; `isBill` `null` vid `PUT` behåller fälten och `start_date`; `isBill: false` sätter `NULL`; `endTemplate` tar bort raderna i `bill_payments` från månaden men inte före; `changeTemplateFrom` tar inte bort någon rad i `bill_payments` | `start_date` skrivs inte vid ändring på plats; `null` läses som `false`; `endTemplate` tar inte bort raderna; `changeTemplateFrom` tar bort raderna |
 | (RS11) | `tests/bills.test.js` | `readUpcomingBills` med data i databasen: listan för den kopplade räkningen med `m` lika med `M - 2` visar förekomsterna i `M - 2` och `M - 1` som `forfallen` (kravet under "Krav på spec 9"); en annan användares rader syns inte; `collectReminders` ger bara `paminnelse` och `forfallen`, med fälten i grundspecen | `user_id` borttaget ur någon av de fyra läsningarna (en mutation per läsning); `collectReminders` tar med `kommande` |
 | (RS12) | `tests/bills.test.js` | `markOccurrencePaid`: en serieförekomst och en engångspost får var sin rad med `paid_at` lika med `now`; `original_due_on` och `occurred_on` är oförändrade; en hoppad månad, en månad utan förekomst, en version med `is_bill = 0`, en felformad nyckel och en annan användares nyckel ger `false`; två samtidiga anrop i 20 omgångar ger en rad och `true` för båda | `paid_at` sätts till `original_due_on`; `ON CONFLICT DO NOTHING` borttaget (fälls av omgångarna); villkoret `is_bill = 1` borttaget; villkoret om hoppad månad borttaget |
-| (RS13) | `tests/bill-api.test.js` | varje rad i API-tabellen med varje statuskod, också `405` för varje metod som tabellen anger; varje väg med en annan användares nyckel eller id ger `404`; kompatibilitetsvägen med en engångsräkning och en återkommande, och dagens fältfel; `GET /api/rakningar/<dag>` medan e-posten byts mot en attrapp (`globalThis.fetch` omsluten så att anrop mot `https://api.resend.com` räknas) ger `0` anrop, också när listan har påminnelser | `reminders` borttaget ur svaret; `405` byts mot `404` för `PUT`; kompatibilitetsvägen sparar en mall i `other_variable` |
-| (RS14) | `tests/bill-api.test.js` | `PUT /api/poster/<id>` på en förfallen förekomst ger `400` med texten och ändrar ingen kolumn; `DELETE` på den lyckas; `PUT` utan `isBill` på en räkning som byter till en kategori av typen `variable` ger B3 | kontrollen av `original_due_on` borttagen; prövningen med det behållna `is_bill` borttagen |
+| (RS13) | `tests/bill-api.test.js` | varje rad i API-tabellen med varje statuskod, också `405` för varje metod som tabellen anger; varje väg med en annan användares nyckel eller id ger `404`; kompatibilitetsvägen med en engångsräkning och en återkommande, och dagens fältfel; `GET /api/rakningar/<dag>` medan e-posten byts mot en attrapp (`globalThis.fetch` omsluten så att anrop mot `https://api.resend.com` räknas) ger `0` anrop, också när listan har påminnelser; `POST /api/rakningar/<nyckel>/betald` ger `204` utan kropp, också med dagens kropp `{ today }` (tillagt 2026-12-01) | `reminders` borttaget ur svaret; `405` byts mot `404` för `PUT`; kompatibilitetsvägen sparar en mall i `other_variable`; betalvägen svarar `200` med en kropp i stället för `204` |
+| (RS14) | `tests/bill-api.test.js` | `PUT /api/poster/<id>` på en förfallen förekomst ger `400` med texten och ändrar ingen kolumn; `DELETE` på den lyckas; `PUT` utan `isBill` på en räkning som byter till en kategori av typen `variable` ger B3; `PUT /api/poster/<id>` utan `isBill`, på en engångspost med `is_bill = 1` och med `occurredOn` tomt, ger `400` med B8:s text (`En räkning måste ha ett datum: dagen den förfaller.`) och `fieldErrors` för `occurredOn`, samma svar som med `isBill: true`, och raden är oförändrad (tillagt 2026-12-01) | kontrollen av `original_due_on` borttagen; prövningen med det behållna `is_bill` borttagen; B8 prövas bara när kroppens `isBill` är `true` (fälls av fallet med tomt datum, som då ger `500` från `month_items_bill_check`) |
 | (RS15) | `tests/notice.test.js` | `noticeText('bills_counted', '2026-12')` och `'2027-01'` ordagrant | månaden ersatt av `'november'` |
 | (RS16) | `tests/api.test.js` | exportens nya kolumner och tabellen `bill_payments` | en kolumn utelämnad |
 
@@ -28098,7 +28178,8 @@ Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dat
   skapar exakt de tabeller appen använder, och versionen står i schema_version`
   får `bill_payments`. `tests/category-migration.test.js`: varje anrop
   `medDatabas(target, TYST, …)` får `steps: [CATEGORIES_STEP]`, så att proven av
-  kategoristeget (också den andra körningen som version 4) fortsätter att pröva
+  kategoristeget (också den andra körningen som version 4, utom i (KD5), där den
+  är version 5; se "Tillagt 2026-12-03" nedan) fortsätter att pröva
   kategoristeget och inte räkningssteget. Sökningen som hittade dem, med
   Grep-verktyget 2026-12-01, mönstret `medDatabas\(target, TYST|openDatabase\([^,)]*\)|steps: MIGRATION_STEPS|version: 3`
   över `tests/`: träffar i `tests/db-migrations.test.js` (a2), (d) och (e), där
@@ -28120,6 +28201,60 @@ Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dat
   `goalId: null` och `fromMonth: '` i `tests/` och redovisar varje träff som
   ändrades. Varje ändring redovisas med filnamn och testnamn, och ingen annan
   assertion tas bort.
+  **Tillagt 2026-12-03 efter byggarens redovisning** (sex fel i `npm test` i
+  befintliga tester som listan ovan missade). Ändringarna, bokstavligt:
+  1. `tests/category-migration.test.js`: importen
+     `import { BILLS_STEP } from '../src/server/migration-bills.js';` läggs till
+     efter importen av `CATEGORIES_STEP`. I testet
+     `(KD5) notisen om Övrigt: ett konto med tak på other får en, …` har `medApi`
+     öppnat databasen med förvalda steg, så den står i version 4 efteråt. Där
+     gäller: (a) anropet `medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP] }, …)`
+     som skriver taket `b-5` får `steps: [CATEGORIES_STEP, BILLS_STEP]`; (b) raden
+     `await migrera(target, { andra: true, today: ANDRA_IDAG });` i samma test
+     byts mot
+     `await medDatabas(target, { steps: [CATEGORIES_STEP, BILLS_STEP, Object.freeze({ version: 5, up: CATEGORIES_STEP.up })], today: ANDRA_IDAG, now: NU, log: () => {} }, async () => {});`
+     så att kategoristeget körs en andra gång som version 5; (c) det följande
+     `medDatabas` i samma test får samma `steps`-lista som (b) och `...TYST`.
+     Assertionerna står kvar. `migrera` och (KD2) ändras inte: där står databasen
+     i version 3 när den andra körningen görs, och den falska version 4 körs.
+  2. Samma fil, testet `(KD6) summorna är lika före och efter steget för ett
+     konto utan insättningar`: `medDatabas` efter `migrera` får
+     `{ ...TYST, steps: [CATEGORIES_STEP, BILLS_STEP], today: IDAG, now: NU }`,
+     eftersom `readMonth` läser kolumnerna från version 4. Testdatan har inga
+     rader i `bills`, så räkningssteget ändrar inga belopp, och testets avsikt
+     (kategoristeget ändrar inga summor) står kvar. Övriga `medDatabas` med
+     `steps: [CATEGORIES_STEP]` i filen läser inte `readMonth` och ändras inte.
+  3. `tests/category-api.test.js`, `(KA7) exporten har varje ny tabell och
+     kolumnen source`: listan i `Object.keys(data.month_items[0])` blir
+     `['id', 'month', 'kind', 'name', 'amount_ore', 'category', 'occurred_on', 'note', 'created_at', 'source', 'is_bill', 'remind_days', 'bill_reference', 'original_due_on']`,
+     i exportens ordning i `src/server/api.js`.
+  4. `tests/report-api.test.js`, `(RA18) 500 med datalagrets svenska text …` och
+     `(RA21) varje annat fel på CSV-vägen svarar också JSON …`: båda
+     `exec(db, 'DROP TABLE month_items')` blir
+     `exec(db, 'DROP TABLE month_items CASCADE')`. `CASCADE` tar bara bort
+     främmande nyckeln `bill_payments_month_item_id_fkey`, inte `bill_payments`,
+     så det enda som går sönder är fortfarande `month_items`, vilket är testets
+     avsikt; att ta bort `bill_payments` först skulle bryta en tabell till.
+  5. `tests/server.test.js`, testet mot en upptagen port: den förväntade
+     `stdout` blir
+     `'Migreringssteg 3: 0 rader fick ny kategori i 0 konton.\nMigreringssteg 4: 0 räkningar kopplades till en befintlig fast kostnad, 0 blev nya poster och 0 står kvar i bills, i 0 konton.\n'`
+     (raden i "Loggen över vad migreringen flyttade"), och kommentaren ovanför
+     säger "kör kategoristeget och räkningssteget, vars rader".
+  6. `tests/notice.test.js`: `'bills_counted'` tas bort ur listan över okända
+     notisslag, eftersom nyckeln finns i `src/core/notice.js` sedan paket 11.
+     `tests/notices-api.test.js` behåller `'bills_counted'` i sin lista: där ger
+     det `404` därför att kontot saknar en sådan notis, vilket fortfarande gäller.
+  7. `tests/db-migrations.test.js` (d) får namnet
+     `(d) SCHEMA_VERSION är 4, MIGRATION_STEPS är fryst med kategoristeget och räkningssteget och klarar spärrarna`.
+  Sökningen efter fler av samma form, med Grep-verktyget 2026-12-03 över
+  `tests/`: `DROP TABLE` gav utöver de två ovan bara tabeller utan nya främmande
+  nycklar (`category_settings`, `budgets`, `account_notices`,
+  `saving_overlap_dismissals`); `Object.keys\(data\.` gav bara (KA7);
+  `Migreringssteg` i en `stdout`-jämförelse gav bara `tests/server.test.js`
+  (raderna i `tests/category-migration.test.js` kör bara kategoristeget);
+  `steps: \[CATEGORIES_STEP\]` gav de sju anropen i
+  `tests/category-migration.test.js` och (a2), där bara de två ovan läser
+  `readMonth` eller öppnar efter `medApi`.
 - **Paket 12:** testfallen (81), (82) och (83) i `tests/app.test.js` ersätts av
   (RG4) och (RG5); testet för kompatibilitetsvägen i `tests/bill-api.test.js`
   ersätts av ett testfall som kräver `405`.
@@ -28332,6 +28467,67 @@ ställdes. Inga frågor i spec 9 står öppna.
   urvalet, och en mutation som överlever urvalet körs om mot hela sviten innan
   den räknas som överlevd. (ja, 2026-12-01 om sju delvillkor och om byggarens
   urval)
+- **Avgjort 2026-12-01 efter byggarens genomläsning inför paket 11.** (1)
+  Betalvägen svarade `204` men dagens `payBill` väntade sig `200`; alternativ
+  (b) valdes: `okStatus` i `payBill` blir `204` i paket 11, de tre testfallen i
+  `tests/app.test.js` får ett `204`-svar, och paketraden, API-tabellens
+  sammanhang, (RS13) och stycket "Paket 11 i `src/web/app.js`" skrevs in. (2) B8
+  prövas också med det behållna `is_bill` vid `PUT` utan `isBill`, så att ett
+  tomt datum ger `400` och inte `500`; (RS14) fick fallet och mutationen. (3)
+  Raderna i `migration_log` för räkningssteget skrevs ut i en tabell efter
+  byggarens förslag, och (RS7) fick en mutation för `overdue_month_item`. Del 13
+  söktes efter "fungerar oförändrat" och "ingen ändring i `src/web/`"; den enda
+  träffen, inledningen till kompatibiliteten, skrevs om. (ja, 2026-10-10 om att
+  byggaren inte låser val som specen inte gjort)
+- **Delsteg 3 sköts upp 2026-12-03 (användarens beslut 52).** Beslutet fördes in
+  under elfte omgången, och tabellen "Delsteg 3 uppskjutet: vad som gäller nu"
+  skrevs med ett besked per beroende. Teknikvalsraden för Tesseract.js, beslut 6,
+  stycket om antalet beroenden, "Leveransen av OCR-motorn",
+  "Content-Security-Policy", migreringssteg 5 och raderna för
+  `merchant_categories` och butiksminnena fick en markering på samma rad. Del 13
+  söktes med Grep-verktyget efter `Tesseract`, `merchant_categories`,
+  `Content-Security`, `kvitto`, `receipt`, `spec 17` och `paket 17` till
+  `paket 22`. Inget beroende i paket 23 till 38 krävde delsteg 3. Ersättningar för
+  `PLAN.md` lämnades till koordinatorn. (ja, 2026-11-23 om att söka efter varje
+  mening ett beslut gör osann)
+- **Avgjort 2026-12-03 efter byggarens redovisning av paket 11.** Sex befintliga
+  tester föll (`tests 1392, fail 6, EXIT=1`) utan att stå under "Befintliga
+  tester som ändras", paket 11: (KD5) och (KD6) i
+  `tests/category-migration.test.js`, (KA7), (RA18), (RA21) och testet mot en
+  upptagen port. Avgörandet, punkt 1–7 under "Tillagt 2026-12-03", väljer den
+  minsta ändring som behåller varje tests avsikt: kategoristeget körs en andra
+  gång som version 5 efter `medApi`, `readMonth` läser en databas i version 4,
+  `DROP TABLE month_items CASCADE`, och exportens och loggens nya rader skrivs in.
+  Byggarens två egna ändringar (`notice.test.js`, namnet på (d)) godkändes.
+  Listan i paket 11 byggde på en sökning efter hur databasen öppnas, inte efter
+  vad testerna läser efteråt (`readMonth`, exportens kolumner, `DROP TABLE` med
+  en ny främmande nyckel, serverns stdout). `PLAN.md` paket 11 hänvisar till
+  listan och behövde ingen ändring. (ja, 2026-12-01 om att "Befintliga tester som
+  ändras" utelämnade (a2))
+- **Avgjort 2026-12-03 efter granskningen av paket 11.** Tre fynd fördes in i
+  kravlistan: (RS1) fick fallet med en override exakt i `F` och mutationen
+  `month >= ?` → `month > ?` i `SQL_MOVE_OVERRIDES`; (RS7) fick kravet att
+  testdatans `created_at` skiljer sig från stegets `now`, med källan per tillstånd
+  ur kolumntabellen, och sex mutationer av `created_at`; (RS2) fick V9-fallet med
+  `created_at` i omvänd ordning mot `id` och olika `remind_days`, och mutationerna
+  ` ORDER BY id` och ` ORDER BY id DESC` i `SQL_BILLS`. Med två räkningar ger
+  `created_at` i omvänd ordning mot `id` samma ordning som `id DESC` (byggarens
+  körning gav `EXIT=0`, `fail 0`), så fallet skrevs om till tre räkningar vars
+  `created_at`-ordning varken är `id`-ordningen eller dess omvändning. Byggarens
+  körning med tre räkningar visade att den tredje kopplades till den mallserie
+  steget nyss skapat för den andra; användarens ord "en befintlig fast kostnad"
+  utesluter det, så villkoret V11 (serien fanns innan steget började) lades till
+  utan fråga, med ankaret `if (!existingSeries.has(version.series_id)) {`, som
+  byggaren skriver och som då ska ge `1` med `grep -c -F` (i dag `0`). Ankarna räknades mot
+  `src/server/migration-bills.js` 2026-12-03 med fast sträng: `AND template_id =
+  ? AND month >= ?`, ` ORDER BY created_at, id`, `'other_variable',
+  bill.created_at);`, `'other_fixed', context.now);` och `V.category,
+  context.now);` gav `1` var. `bill.created_at,` gav `2` (rad i `newSeries` och
+  i `oneOffBill`), så de två mutationerna av den raden ankras med grannraderna,
+  som räknade som hela rader (indrag borträknat) gav `1` var: `fromMonth,`,
+  `null,`, `'other_variable',`, `bill.due_date,`; den delade versionens
+  `context.now,` och `V.to_month,` gav `1` var. (ja, 2026-12-03, de tre posterna
+  om override i `F`, `created_at` lika med `now` och ordningen `created_at, id`)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

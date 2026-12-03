@@ -14,6 +14,7 @@ import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { closeDatabase, getDatabase, openDatabase, readRows, write } from '../src/server/db.js';
 import { readGoals } from '../src/server/goals.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
+import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { readMonth } from '../src/server/months.js';
 import { insertUser } from './helpers/sql.js';
 
@@ -206,7 +207,7 @@ test('(KD1) varje rad får den nyckel migratedCategoryKey ger, och antal rader o
   };
   const före = await medDatabas(target, { ...TYST, steps: [] }, läs);
   await migrera(target);
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP] }, async (db) => {
     const efter = await läs(db);
     for (const tabell of [...POSTTABELLER, 'budgets']) {
       assert.equal(efter[tabell].length, före[tabell].length, `antal rader i ${tabell}`);
@@ -232,7 +233,7 @@ test('(KD2) steget en andra gång ändrar ingen tabell och skriver inga nya rade
   const target = await nyKatalog(t);
   await version2(target, fyllMappning);
   await migrera(target);
-  const första = await medDatabas(target, TYST, ögonblicksbild);
+  const första = await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP] }, ögonblicksbild);
   assert.notEqual(första.migration_log.length, 0);
   assert.notEqual(första.goal_counting_start.length, 0);
   const rader = await migrera(target, { andra: true });
@@ -250,7 +251,7 @@ test('(KD3) migration_log har exakt en rad per konto och flytt, med antalet rade
   const target = await nyKatalog(t);
   await version2(target, fyllMappning);
   await migrera(target);
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP] }, async (db) => {
     assert.deepEqual(await läsLogg(db), sorteradLogg(förväntadLogg()));
     const id = await readRows(db, 'SELECT id FROM migration_log');
     assert.equal(new Set(id.map((rad) => rad.id)).size, id.length, 'varje loggrad har ett eget id');
@@ -415,11 +416,11 @@ test('(KD5) notisen om Övrigt: ett konto med tak på other får en, ett med tak
 
   // Ett tak på den gamla nyckeln som skrivs utanför API:t efter den första
   // körningen: den andra körningen flyttar det, men ger ingen andra notis.
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP, BILLS_STEP] }, async (db) => {
     await tak(db, { id: 'b-5', userId: MED_OVRIGT, month: '2026-12', category: 'other', amountOre: 720000 });
   });
-  await migrera(target, { andra: true, today: ANDRA_IDAG });
-  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP, Object.freeze({ version: 4, up: CATEGORIES_STEP.up })] }, async (db) => {
+  await medDatabas(target, { steps: [CATEGORIES_STEP, BILLS_STEP, Object.freeze({ version: 5, up: CATEGORIES_STEP.up })], today: ANDRA_IDAG, now: NU, log: () => {} }, async () => {});
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP, BILLS_STEP, Object.freeze({ version: 5, up: CATEGORIES_STEP.up })] }, async (db) => {
     assert.deepEqual(
       await readRows(db, 'SELECT user_id, kind, month FROM account_notices ORDER BY user_id'),
       [{ user_id: MED_OVRIGT, kind: 'other_budget_moved', month: M }],
@@ -457,7 +458,7 @@ test('(KD5) (KD6) notisens månad och startmånaden är månaden i today, också
     await tak(db, { id: 'b-midnatt', userId: KONTO_MED_TAK, month: '2026-11', category: 'other', amountOre: 500000 });
   });
   await migrera(target, { now: '2026-11-30T23:30:00.000Z', today: '2026-12-01' });
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP] }, async (db) => {
     assert.deepEqual(await readRows(db, 'SELECT month, created_at FROM account_notices'), [{ month: '2026-12', created_at: '2026-11-30T23:30:00.000Z' }]);
     assert.deepEqual(await readRows(db, 'SELECT from_month, created_at FROM goal_counting_start'), [{ from_month: '2026-12', created_at: '2026-11-30T23:30:00.000Z' }]);
   });
@@ -579,7 +580,7 @@ test('(KD6) summorna är lika före och efter steget för ett konto utan insätt
     return summor;
   });
   await migrera(target);
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP, BILLS_STEP], today: IDAG, now: NU }, async (db) => {
     for (const month of månader) {
       assert.deepEqual((await readMonth(KONTO, month, { db })).totals, före[month], month);
     }
@@ -590,7 +591,7 @@ test('(KD7) month_items.source är manual för varje befintlig rad efter steget'
   const target = await nyKatalog(t);
   await version2(target, fyllMappning);
   await migrera(target);
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP] }, async (db) => {
     const rader = await readRows(db, 'SELECT source, COUNT(*) AS n FROM month_items GROUP BY source');
     assert.deepEqual(rader, [{ source: 'manual', n: (SLAG.length * GAMLA_NYCKLAR.length + 1) * BELOPP.length }]);
   });

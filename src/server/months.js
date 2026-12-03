@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { monthTotals, sumByKind } from '../core/budget.js';
 import { compareMonths, firstDayOfMonth, isValidIsoMonth, monthOfIsoDate, nowIso, parseIsoDate, shiftMonth } from '../core/dates.js';
 import { GOALS_CATEGORY_KEY } from '../core/category.js';
-import { ITEM_KINDS } from '../core/item.js';
+import { ITEM_KINDS, checkBillMonth } from '../core/item.js';
 import { savingOverlaps } from '../core/overlap.js';
 import { nextDueDate } from '../core/schedule.js';
 import { readCategories } from './categories.js';
@@ -13,11 +13,18 @@ const NAME_COLLATOR = new Intl.Collator('sv');
 
 const SQL_TEMPLATES = `
 SELECT id, series_id, kind, name, amount_ore, category, interval, start_date,
-       from_month, to_month
+       from_month, to_month, is_bill, remind_days, bill_reference
   FROM templates
  WHERE user_id = ?
    AND from_month <= ?
    AND (to_month IS NULL OR to_month >= ?)`;
+
+const SQL_SERIES_PAYMENTS = `
+SELECT series_id, paid_at
+  FROM bill_payments
+ WHERE user_id = ?
+   AND month = ?
+   AND series_id IS NOT NULL`;
 
 const SQL_OVERRIDES = `
 SELECT template_id, amount_ore, skipped
@@ -25,26 +32,30 @@ SELECT template_id, amount_ore, skipped
  WHERE user_id = ?
    AND month = ?`;
 
-const SQL_MONTH_ITEMS = `
-SELECT id, kind, name, amount_ore, category, occurred_on, note
-  FROM month_items
- WHERE user_id = ?
-   AND month = ?`;
+const MONTH_ITEM_COLUMNS = `
+SELECT i.id, i.month, i.kind, i.name, i.amount_ore, i.category, i.occurred_on, i.note,
+       i.is_bill, i.remind_days, i.bill_reference, i.original_due_on, p.paid_at
+  FROM month_items i
+  LEFT JOIN bill_payments p ON p.month_item_id = i.id`;
 
-const SQL_MONTH_ITEM_BY_ID = `
-SELECT id, kind, name, amount_ore, category, occurred_on, note
-  FROM month_items
- WHERE user_id = ?
-   AND id = ?`;
+const SQL_MONTH_ITEMS = `${MONTH_ITEM_COLUMNS}
+ WHERE i.user_id = ?
+   AND i.month = ?`;
+
+const SQL_MONTH_ITEM_BY_ID = `${MONTH_ITEM_COLUMNS}
+ WHERE i.user_id = ?
+   AND i.id = ?`;
 
 const SQL_INSERT_MONTH_ITEM = `
 INSERT INTO month_items
-  (id, user_id, month, kind, name, amount_ore, category, created_at, occurred_on, note)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  (id, user_id, month, kind, name, amount_ore, category, created_at, occurred_on, note,
+   is_bill, remind_days, bill_reference)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 const SQL_UPDATE_MONTH_ITEM = `
 UPDATE month_items
-   SET kind = ?, name = ?, amount_ore = ?, category = ?, occurred_on = ?, note = ?
+   SET kind = ?, name = ?, amount_ore = ?, category = ?, occurred_on = ?, note = ?,
+       is_bill = ?, remind_days = ?, bill_reference = ?
  WHERE user_id = ?
    AND id = ?`;
 
@@ -105,6 +116,26 @@ const MONTH_MESSAGES = Object.freeze({
   countingStartMissing: 'Sparmålen kunde inte räknas in i månaden. Kontakta den som driftar appen.'
 });
 
+// En ändring som servern avvisar efter att ha läst raden i samma transaktion
+// (spec 9, "Servern (paket 11)"). fieldError är null för en förfallen förekomst.
+export class PostChangeRejected extends Error {
+  constructor(fieldError) {
+    super(fieldError === null ? 'förfallen förekomst' : fieldError.message);
+    this.name = 'PostChangeRejected';
+    this.fieldError = fieldError;
+  }
+}
+
+// Fälten som inte är räkning, för en insättning.
+const NO_BILL_FIELDS = Object.freeze({
+  isBill: false,
+  remindDays: null,
+  billReference: null,
+  originalDueOn: null,
+  paidAt: null,
+  startDate: null
+});
+
 export const OVERVIEW_MIN_MONTHS = 1;
 export const OVERVIEW_MAX_MONTHS = 36;
 
@@ -114,6 +145,7 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
   const templates = await readRows(db, SQL_TEMPLATES, [userId, month, month]);
   const overrides = await readRows(db, SQL_OVERRIDES, [userId, month]);
   const oneOffItems = await readRows(db, SQL_MONTH_ITEMS, [userId, month]);
+  const seriesPayments = await readRows(db, SQL_SERIES_PAYMENTS, [userId, month]);
   const budgetRows = await readRows(db, SQL_BUDGETS, [userId, month]);
   const categories = await readCategories(userId, { db });
   const countingStart = await readRows(db, SQL_COUNTING_START, [userId]);
@@ -122,6 +154,7 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
   }
 
   const overrideByTemplateId = new Map(overrides.map((row) => [row.template_id, row]));
+  const paidAtBySeriesId = new Map(seriesPayments.map((row) => [row.series_id, row.paid_at]));
 
   const items = [];
   for (const template of templates) {
@@ -148,7 +181,13 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
       overridden,
       interval: template.interval,
       toMonth: template.to_month,
-      goalId: null
+      goalId: null,
+      isBill: template.is_bill === 1,
+      remindDays: template.remind_days,
+      billReference: template.bill_reference,
+      originalDueOn: null,
+      paidAt: paidAtBySeriesId.get(template.series_id) ?? null,
+      startDate: template.start_date
     });
   }
 
@@ -173,7 +212,8 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
         overridden: false,
         interval: null,
         toMonth: null,
-        goalId: deposit.goal_id
+        goalId: deposit.goal_id,
+        ...NO_BILL_FIELDS
       });
     }
   }
@@ -230,9 +270,17 @@ export async function readOverview(userId, endMonth, count, { db = getDatabase()
   return { months, savedThisYear };
 }
 
+// Räkningsfälten som sparas för ett utkast: isBill null sparas som av.
+function billColumns(draft) {
+  return draft?.isBill === true
+    ? { isBill: 1, remindDays: draft.remindDays, billReference: draft.billReference ?? null }
+    : { isBill: 0, remindDays: null, billReference: null };
+}
+
 export async function addMonthItem(userId, month, draft, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
   requireMonth('addMonthItem', month);
   const id = makeId();
+  const bill = billColumns(draft);
   await write(db, SQL_INSERT_MONTH_ITEM, [
     id,
     userId,
@@ -243,25 +291,55 @@ export async function addMonthItem(userId, month, draft, { db = getDatabase(), n
     draft?.category,
     now,
     draft?.occurredOn ?? null,
-    draft?.note ?? null
+    draft?.note ?? null,
+    bill.isBill,
+    bill.remindDays,
+    bill.billReference
   ]);
   const row = await findMonthItem(db, userId, id);
   return row === null ? null : toMonthItem(row);
 }
 
-export async function updateMonthItem(userId, itemId, draft, { db = getDatabase() } = {}) {
-  await write(db, SQL_UPDATE_MONTH_ITEM, [
-    draft?.kind,
-    draft?.name,
-    draft?.amountOre,
-    draft?.category,
-    draft?.occurredOn ?? null,
-    draft?.note ?? null,
-    userId,
-    itemId
-  ]);
-  const row = await findMonthItem(db, userId, itemId);
-  return row === null ? null : toMonthItem(row);
+// keptBillErrors: felen ur checkBillRules och B8, i den ordningen, som gäller när
+// radens is_bill behålls som på; anroparen räknar dem ur samma kropp med växeln på.
+export async function updateMonthItem(userId, itemId, draft, { db = getDatabase(), keptBillErrors = [] } = {}) {
+  return await transaction(db, async () => {
+    const current = await findMonthItem(db, userId, itemId);
+    if (current === null) {
+      return null;
+    }
+    if (current.original_due_on !== null) {
+      throw new PostChangeRejected(null);
+    }
+    let bill;
+    if (draft?.isBill === null || draft?.isBill === undefined) {
+      bill = { isBill: current.is_bill, remindDays: current.remind_days, billReference: current.bill_reference };
+      if (bill.isBill === 1 && keptBillErrors.length > 0) {
+        throw new PostChangeRejected(keptBillErrors[0]);
+      }
+    } else {
+      bill = billColumns(draft);
+    }
+    const monthError = checkBillMonth(bill.isBill === 1, draft?.occurredOn ?? null, current.month);
+    if (monthError !== null) {
+      throw new PostChangeRejected(monthError);
+    }
+    await write(db, SQL_UPDATE_MONTH_ITEM, [
+      draft?.kind,
+      draft?.name,
+      draft?.amountOre,
+      draft?.category,
+      draft?.occurredOn ?? null,
+      draft?.note ?? null,
+      bill.isBill,
+      bill.remindDays,
+      bill.billReference,
+      userId,
+      itemId
+    ]);
+    const row = await findMonthItem(db, userId, itemId);
+    return row === null ? null : toMonthItem(row);
+  });
 }
 
 export async function removeMonthItem(userId, itemId, { db = getDatabase() } = {}) {
@@ -283,13 +361,19 @@ function toMonthItem(row) {
     category: row.category,
     occurredOn: row.occurred_on,
     note: row.note,
-    dueDate: null,
+    dueDate: row.is_bill === 1 ? (row.original_due_on ?? row.occurred_on) : null,
     recurring: false,
     seriesId: null,
     overridden: false,
     interval: null,
     toMonth: null,
-    goalId: null
+    goalId: null,
+    isBill: row.is_bill === 1,
+    remindDays: row.remind_days,
+    billReference: row.bill_reference,
+    originalDueOn: row.original_due_on,
+    paidAt: row.paid_at ?? null,
+    startDate: null
   };
 }
 
@@ -320,19 +404,19 @@ function requireMonth(functionName, month) {
 const SQL_INSERT_TEMPLATE = `
 INSERT INTO templates
   (id, user_id, series_id, kind, name, amount_ore, category, interval,
-   start_date, from_month, to_month, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+   start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 const SQL_TEMPLATE_BY_ID = `
 SELECT id, series_id, kind, name, amount_ore, category, interval, start_date,
-       from_month, to_month
+       from_month, to_month, is_bill, remind_days, bill_reference
   FROM templates
  WHERE user_id = ?
    AND id = ?`;
 
 const SQL_TEMPLATE_VERSION_FOR_MONTH = `
 SELECT id, series_id, kind, name, amount_ore, category, interval, start_date,
-       from_month, to_month
+       from_month, to_month, is_bill, remind_days, bill_reference
   FROM templates
  WHERE user_id = ?
    AND series_id = ?
@@ -362,9 +446,16 @@ DELETE FROM templates
 
 const SQL_UPDATE_TEMPLATE_IN_PLACE = `
 UPDATE templates
-   SET kind = ?, name = ?, amount_ore = ?, category = ?, interval = ?, to_month = ?
+   SET kind = ?, name = ?, amount_ore = ?, category = ?, interval = ?, to_month = ?,
+       start_date = ?, is_bill = ?, remind_days = ?, bill_reference = ?
  WHERE user_id = ?
    AND id = ?`;
+
+const SQL_DELETE_SERIES_PAYMENTS_FROM = `
+DELETE FROM bill_payments
+ WHERE user_id = ?
+   AND series_id = ?
+   AND month >= ?`;
 
 const SQL_UPSERT_OVERRIDE = `
 INSERT INTO overrides (id, user_id, template_id, month, amount_ore, skipped, created_at)
@@ -384,6 +475,7 @@ DELETE FROM overrides
 export async function addTemplate(userId, month, draft, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
   requireMonth('addTemplate', month);
   const id = makeId();
+  const bill = billColumns(draft);
   await write(db, SQL_INSERT_TEMPLATE, [
     id,
     userId,
@@ -393,10 +485,13 @@ export async function addTemplate(userId, month, draft, { db = getDatabase(), no
     draft?.amountOre,
     draft?.category,
     draft?.interval,
-    firstDayOfMonth(month),
+    bill.isBill === 1 ? draft.dueDate : firstDayOfMonth(month),
     month,
     draft?.toMonth ?? null,
-    now
+    now,
+    bill.isBill,
+    bill.remindDays,
+    bill.billReference
   ]);
   const row = await findTemplate(db, userId, id);
   return row === null ? null : toTemplate(row);
@@ -408,21 +503,37 @@ export async function endTemplate(userId, seriesId, month, { db = getDatabase() 
   return await transaction(db, async () => {
     const ended = await write(db, SQL_END_TEMPLATE_VERSION, [previous, userId, seriesId, month, month]);
     const removed = await write(db, SQL_DELETE_TEMPLATES_FROM, [userId, seriesId, month]);
+    await write(db, SQL_DELETE_SERIES_PAYMENTS_FROM, [userId, seriesId, month]);
     return ended.changes + removed.changes > 0;
   });
 }
 
-export async function changeTemplateFrom(userId, seriesId, month, draft, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
+// keptBillError: felet ur checkBillRules som gäller när versionens is_bill
+// behålls som på; anroparen räknar det med den nya kind och kategorins typ.
+export async function changeTemplateFrom(userId, seriesId, month, draft, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID(), keptBillError = null } = {}) {
   requireMonth('changeTemplateFrom', month);
-  const rows = await readRows(db, SQL_TEMPLATE_VERSION_FOR_MONTH, [userId, seriesId, month, month]);
-  if (rows.length === 0) {
-    return null;
-  }
-  const current = rows[0];
   const previous = shiftMonth(month, -1);
+  const changedId = await transaction(db, async () => {
+    const rows = await readRows(db, SQL_TEMPLATE_VERSION_FOR_MONTH, [userId, seriesId, month, month]);
+    if (rows.length === 0) {
+      return null;
+    }
+    const current = rows[0];
 
-  if (compareMonths(previous, current.from_month) < 0) {
-    await transaction(db, async () => {
+    let bill;
+    let startDate;
+    if (draft?.isBill === null || draft?.isBill === undefined) {
+      bill = { isBill: current.is_bill, remindDays: current.remind_days, billReference: current.bill_reference };
+      startDate = current.start_date;
+      if (bill.isBill === 1 && keptBillError !== null) {
+        throw new PostChangeRejected(keptBillError);
+      }
+    } else {
+      bill = billColumns(draft);
+      startDate = bill.isBill === 1 ? draft.dueDate : current.start_date;
+    }
+
+    if (compareMonths(previous, current.from_month) < 0) {
       await write(db, SQL_DELETE_TEMPLATES_FROM_EXCEPT, [userId, seriesId, month, current.id]);
       await write(db, SQL_UPDATE_TEMPLATE_IN_PLACE, [
         draft?.kind,
@@ -431,16 +542,17 @@ export async function changeTemplateFrom(userId, seriesId, month, draft, { db = 
         draft?.category,
         draft?.interval,
         draft?.toMonth ?? null,
+        startDate,
+        bill.isBill,
+        bill.remindDays,
+        bill.billReference,
         userId,
         current.id
       ]);
-    });
-    const row = await findTemplate(db, userId, current.id);
-    return row === null ? null : toTemplate(row);
-  }
+      return current.id;
+    }
 
-  const id = makeId();
-  await transaction(db, async () => {
+    const id = makeId();
     await write(db, SQL_DELETE_TEMPLATES_FROM_EXCEPT, [userId, seriesId, month, current.id]);
     await write(db, SQL_END_TEMPLATE_VERSION, [previous, userId, seriesId, month, month]);
     await write(db, SQL_INSERT_TEMPLATE, [
@@ -452,13 +564,20 @@ export async function changeTemplateFrom(userId, seriesId, month, draft, { db = 
       draft?.amountOre,
       draft?.category,
       draft?.interval,
-      current.start_date,
+      startDate,
       month,
       draft?.toMonth ?? null,
-      now
+      now,
+      bill.isBill,
+      bill.remindDays,
+      bill.billReference
     ]);
+    return id;
   });
-  const row = await findTemplate(db, userId, id);
+  if (changedId === null) {
+    return null;
+  }
+  const row = await findTemplate(db, userId, changedId);
   return row === null ? null : toTemplate(row);
 }
 
@@ -507,6 +626,9 @@ function toTemplate(row) {
     interval: row.interval,
     startDate: row.start_date,
     fromMonth: row.from_month,
-    toMonth: row.to_month
+    toMonth: row.to_month,
+    isBill: row.is_bill === 1,
+    remindDays: row.remind_days,
+    billReference: row.bill_reference
   };
 }

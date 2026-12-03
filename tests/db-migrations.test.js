@@ -16,6 +16,7 @@ import {
   readRows,
   write
 } from '../src/server/db.js';
+import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
 import { insertUser } from './helpers/sql.js';
 
@@ -138,9 +139,9 @@ test('(a) en databas i version 2 öppnas med en tom stegslista: datan finns kvar
 // Tabellerna vars nyckel kategoristeget skriver om.
 const KATEGORITABELLER = Object.freeze(['templates', 'month_items', 'budgets']);
 
-test('(a2) en databas i version 2 öppnas med förvalda alternativ: versionen är 3 och varje rad finns kvar', async (t) => {
+test('(a2) en databas i version 2 öppnas med kategoristeget: versionen är 3 och varje rad finns kvar', async (t) => {
   const { target, före } = await version2MedData(t);
-  await medDatabas(target, TYST, async (db) => {
+  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP], today: '2026-11-20' }, async (db) => {
     assert.deepEqual(await version(db), [{ version: 3 }]);
     const efter = await allData(db);
     for (const tabell of DATATABELLER) {
@@ -160,6 +161,51 @@ test('(a2) en databas i version 2 öppnas med förvalda alternativ: versionen ä
         assert.equal(source, 'manual', 'month_items.source');
         return utan;
       });
+      assert.deepEqual(lästa, förväntat, tabell);
+    }
+  });
+});
+
+// Värdena i de nya kolumnerna för en post som inte är räkning.
+const INGEN_RAKNING = Object.freeze({ is_bill: 0, remind_days: null, bill_reference: null });
+
+test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 4', async (t) => {
+  const { target, före } = await version2MedData(t);
+  await medDatabas(target, { ...TYST, today: '2026-11-20' }, async (db) => {
+    assert.deepEqual(await version(db), [{ version: 4 }]);
+    const efter = await allData(db);
+    // Räkningen bi (El, monthly, 2026-12-01) matchar inte mallen Hyra och blir R6.
+    assert.deepEqual(efter.bills, [], 'bills är tom');
+    const nya = efter.templates.filter((rad) => rad.id !== 'te');
+    assert.equal(nya.length, 1, 'en ny mallserie');
+    const ny = nya[0];
+    assert.equal(ny.series_id, ny.id);
+    assert.equal(ny.name, 'El');
+    assert.equal(ny.amount_ore, 90000);
+    assert.equal(ny.interval, 'monthly');
+    assert.equal(ny.from_month, '2026-12');
+    assert.equal(ny.to_month, null);
+    assert.equal(ny.start_date, '2026-12-01');
+    assert.equal(ny.category, 'other_fixed');
+    assert.equal(ny.is_bill, 1);
+    assert.equal(ny.remind_days, 3);
+    assert.equal(ny.bill_reference, null);
+    for (const tabell of DATATABELLER.filter((namn) => namn !== 'bills')) {
+      const förväntat = före[tabell].map((rad) => {
+        let väntad = rad;
+        if (KATEGORITABELLER.includes(tabell)) {
+          const kind = tabell === 'budgets' ? null : rad.kind;
+          väntad = { ...rad, category: migratedCategoryKey(rad.category, kind, tabell) };
+        }
+        if (tabell === 'templates') {
+          väntad = { ...väntad, ...INGEN_RAKNING };
+        }
+        if (tabell === 'month_items') {
+          väntad = { ...väntad, ...INGEN_RAKNING, source: 'manual', original_due_on: null };
+        }
+        return väntad;
+      });
+      const lästa = efter[tabell].filter((rad) => tabell !== 'templates' || rad.id === 'te');
       assert.deepEqual(lästa, förväntat, tabell);
     }
   });
@@ -188,16 +234,17 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
-test('(d) SCHEMA_VERSION är 3, MIGRATION_STEPS är fryst med exakt kategoristeget och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 3);
-  assert.equal(MIGRATION_STEPS.length, 1);
+test('(d) SCHEMA_VERSION är 4, MIGRATION_STEPS är fryst med kategoristeget och räkningssteget och klarar spärrarna', async () => {
+  assert.equal(SCHEMA_VERSION, 4);
+  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP]);
   assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
+  assert.equal(MIGRATION_STEPS[1], BILLS_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 3 }]);
+    assert.deepEqual(await version(db), [{ version: 4 }]);
   });
   await medDatabas(MEMORY_PATH, { steps: MIGRATION_STEPS }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 3 }]);
+    assert.deepEqual(await version(db), [{ version: 4 }]);
   });
 });
 

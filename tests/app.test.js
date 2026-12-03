@@ -2257,7 +2257,7 @@ test('(82) Betald flyttar fram en återkommande räkning, och den nya förfallod
     t,
     planInloggad(
       () => manadssvar([]),
-      () => ({ status: 200, json: { bill: efter } }),
+      () => ({ status: 204 }),
       ikoordning([rakningssvar([fore]), rakningssvar([efter])])
     )
   );
@@ -2292,7 +2292,7 @@ test('(83) en betald engångsräkning försvinner ur listan', async (t) => {
     t,
     planInloggad(
       () => manadssvar([]),
-      () => ({ status: 200, json: { bill: betald } }),
+      () => ({ status: 204 }),
       ikoordning([rakningssvar([obetald]), rakningssvar([betald])])
     )
   );
@@ -2338,7 +2338,7 @@ test('knappen Betald är låst tills svaret kommit, så att två snabba klick in
   assert.equal(betald.utlos('click'), false);
   assert.equal(anrop.length, 6);
 
-  anrop[5].svara({ status: 200, json: { bill } });
+  anrop[5].svara({ status: 204 });
   await flush();
   assert.equal(betald.disabled, false);
 });

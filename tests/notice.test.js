@@ -12,8 +12,13 @@ test('noticeText ger texten om Övrigt ordagrant och läser inte månaden', () =
   assert.equal(noticeText('other_budget_moved', '2027-01'), OVRIGT);
 });
 
+test('(RS15) noticeText ger texten om räkningarna ordagrant med månaden', () => {
+  assert.equal(noticeText('bills_counted', '2026-12'), 'Dina räkningar räknas nu in i månadens budget från och med december.');
+  assert.equal(noticeText('bills_counted', '2027-01'), 'Dina räkningar räknas nu in i månadens budget från och med januari.');
+});
+
 test('noticeText kastar för en notis den inte känner, före månadens spärr', () => {
-  for (const kind of ['bills_counted', 'constructor', 'toString', '', undefined, null, 1n, Symbol('x'), 'OTHER_BUDGET_MOVED']) {
+  for (const kind of ['constructor', 'toString', '', undefined, null, 1n, Symbol('x'), 'OTHER_BUDGET_MOVED']) {
     assert.throws(
       () => noticeText(kind, 'inte en månad'),
       { name: 'RangeError', message: `noticeText känner inte notisen "${String(kind)}".` },

@@ -397,7 +397,7 @@ test('(KA7) exporten har varje ny tabell och kolumnen source', async (t) => {
   const { res } = await call('GET', '/api/mig/export', { cookie });
   assert.equal(res.statusCode, 200, res.text);
   const data = res.body;
-  assert.deepEqual(Object.keys(data.month_items[0]), ['id', 'month', 'kind', 'name', 'amount_ore', 'category', 'occurred_on', 'note', 'created_at', 'source']);
+  assert.deepEqual(Object.keys(data.month_items[0]), ['id', 'month', 'kind', 'name', 'amount_ore', 'category', 'occurred_on', 'note', 'created_at', 'source', 'is_bill', 'remind_days', 'bill_reference', 'original_due_on']);
   assert.equal(data.month_items[0].source, 'manual');
   assert.deepEqual(data.categories.map((rad) => Object.keys(rad)), [['id', 'type', 'name', 'icon', 'color', 'hidden', 'created_at']]);
   assert.deepEqual(data.category_settings, [{ category_key: 'housing', hidden: 1, name: 'Hyra', icon: null, color: null, created_at: NU }]);
