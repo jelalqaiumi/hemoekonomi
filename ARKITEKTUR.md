@@ -21130,6 +21130,25 @@ Regeln står i spec 9, under tillståndstabellen (R11).
     beställs. Vad varje beroende blir står under "Delsteg 3 uppskjutet: vad som
     gäller nu".
 
+### Användarens beslut 2026-12-03, tolfte omgången (bindande)
+
+Svar på "Frågorna till användaren, spec 13" i spec 13, genom koordinatorn. De
+valda alternativen står ordagrant. Reglerna står i spec 13.
+
+53. **Vad "+ Lägg till annan" skapar** (F1). Valt: (a) `Ny post`, "en ny post
+    i en befintlig kategori av sektionens typ, i dagens formulär; ikon och färg
+    är kategorins". Rutan har inget ikonval och ingen palett.
+54. **Vad ett kort är** (F2). Valt: (a) `Ett per kategori`, "ett kort per
+    kategori, med kategorins poster i kortet".
+55. **Dagens knappar och listor** (F3). Valt: (a) `Ersätts`, "`+ Ny inkomst`,
+    `+ Ny utgift`, `+ Nytt sparande` och de tre listorna ersätts av sektionerna
+    Inkomst, Fast kostnad, Rörlig utgift och Sparande, med kort och
+    "+ Lägg till annan"".
+56. **Kort för en kategori utan poster.** Fråga från granskningen av spec 13:
+    ska en kategori utan poster i månaden ha ett tomt kort? Svar, ordagrant:
+    `Bara med poster`, "kort visas bara för kategorier som har poster i
+    månaden".
+
 ### Delsteg 3 uppskjutet: vad som gäller nu [användarens beslut 52]
 
 | Beroende | Var det står | Vad som gäller nu |
@@ -21140,7 +21159,7 @@ Regeln står i spec 9, under tillståndstabellen (R11).
 | Butiksminnen i `removeCategory` och tabellen `merchant_categories` | beslut 3; begreppsmodellens tabell; "Migreringarna" (steg 5); "Vad som händer med dagens data"; spec delsteg 1 | **Uppskjutet.** `removeCategory` har inget steg för butiksminnen, eftersom tabellen inte finns. Migreringssteg 5 byggs inte nu; nästa steg som behövs får nästa lediga nummer. |
 | Källan på en rörlig utgift (`source`) | begreppsmodellen; kategoristeget | **Står kvar som byggt.** Kolumnen `source` finns sedan paket 5, med `'manual'` på varje rad och `'receipt'` tillåtet av `CHECK`. Inget skriver `'receipt'` förrän delsteg 3. Ingen ändring behövs. |
 | Manuell rörlig utgift med datum, belopp, butik och kategori (paket 20) | `PLAN.md` paket 20 | **Uppskjutet med delsteg 3.** En rörlig utgift med datum, kategori och kommentar kan redan läggas in med dagens formulär (`month_items`), och "+ Lägg till annan" (paket 13 till 16) återanvänder det. |
-| `+ Lägg till annan` i sektionen Sparande och Sparmål | "Sparmålen och kategorin Sparmål"; `PLAN.md` paket 13 | **Inget beroende.** Det hör till delsteg 2 och påverkas inte. |
+| `+ Lägg till annan` i sektionen Sparande | "Sparmålen och kategorin Sparmål"; `PLAN.md` paket 13 | **Inget beroende.** Det hör till delsteg 2 och påverkas inte; knappen gör aldrig en insättning (spec 13, "Sparmål"). |
 | Procent, diagram, räknare, färg och delsteg 8 (paket 23 till 36) | `PLAN.md` | **Inget beroende** på delsteg 3. Delsteg 8 prövar varje väg som finns, alltså inga kvittovägar. |
 | Slutgranskningen (paket 37) | `PLAN.md` | Prövar inte CSP, kvittovägar eller OCR-filer. |
 | README (paket 38) | `PLAN.md` | Ingen instruktion för kvittoskanning. |
@@ -22605,11 +22624,12 @@ från `S`.
 - Kategorin `goals` får inga poster i `templates` eller `month_items`. Servern
   avvisar en post med kategorin `goals`; texten skrivs i spec 3. Sparande i
   Sparmål kommer bara från insättningar, och därför kan en ny insättning inte
-  räknas både som insättning och som post (beslut 23: ingen dubbelräkning). "+
-  Lägg till annan" i sektionen Sparmål (beslut 14) gör därför en insättning på
-  ett sparmål, inte en ny post. Hur det ser ut skrivs i spec 13 (paket 13,
-  kortvyn); spec delsteg 1 avgör bara att inget formulär erbjuder `goals` som
-  kategori för en post.
+  räknas både som insättning och som post (beslut 23: ingen dubbelräkning). Här
+  stod fram till 2026-12-03 att "+ Lägg till annan" i "sektionen Sparmål" gör en
+  insättning. Sparmål är en kategori och ingen sektion; spec 13 avgjorde inom
+  beslut 14 att knappen i sektionen Sparande aldrig gör en insättning (se "Spec
+  delsteg 2", "Sparmål"). Spec delsteg 1 avgör att inget formulär erbjuder
+  `goals` som kategori för en post.
 - Ett befintligt sparande som användaren redan har lagt in som en vanlig post
   för samma pengar som ett sparmål, till exempel en mall "Spara till resan",
   går inte att känna igen säkert. Användaren valde en mjuk varning (beslut 29);
@@ -28903,6 +28923,476 @@ ställdes. Inga frågor i spec 9 står öppna.
   (RG14): dess gren för avvisat `fetch` skriver ingenting, så ingen mutation av
   kontrollens plats kan fällas. (ja, lärdomen 2026-09-04 om grenar som ingen
   indata når)
+
+### Spec delsteg 2: "+ Lägg till annan" [paket 13, gäller paket 14, 15 och 16]
+
+Bygger på användarens beslut 14, 53, 54, 55 och 56. Paket 14 bygger kärnan, paket
+15 utgår (se "API"), och paket 16 bygger gränssnittet.
+
+#### Underlag, läst 2026-12-03 före paket 14
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Knapparna i månadsvyn | En knapp per slag, ingen per typ | `id="add-income">+ Ny inkomst`, `id="add-expense">+ Ny utgift` och `id="add-saving">+ Nytt sparande` i `src/web/index.html` |
+| Listorna | En lista per slag | `id="income-list"`, `id="expense-list"` och `id="saving-list"` i `src/web/index.html` |
+| Ikon- och färgval i `#item-form` | Finns inte; ikon och färg väljs bara för en egen kategori under Inställningar, Kategorier | `id="item-form"` i `src/web/index.html`; `id="category-settings"` i samma fil |
+| 0 kr | Avvisas redan | `amountNotPositive: 'Beloppet måste vara större än 0 kr.'` i `src/core/entry.js` |
+| Kvartal, år och en gång | `once` lagras i `month_items`, övriga frekvenser i `templates`; en mall räknas i den månad den dras | raden "Frekvens" i "Begreppsmodellen" |
+| Månadsbeloppets byggstenar | Finns | `export const PAYMENTS_PER_YEAR`, `export const MONTHS_PER_YEAR` i `src/core/cost.js`; `export function divideRoundHalfUp` och `export function formatSek` i `src/core/money.js` |
+
+#### Det som gäller
+
+- **Rutan är dagens formulär** `#item-form` med `openForm` (beslut 14 och 53),
+  också räkningsväxeln från spec 9. Den har inga nya fält, inget ikonval och
+  ingen palett; ikon och färg visas som i dag genom kategorins märke
+  (`#item-category-preview`). Rutans fält och felmeddelanden är alltså dagens,
+  ordagrant som i "Månadspostens validering" och spec 9, och paket 14 lägger
+  ingen ny valideringsregel.
+- **Rutan erbjuder bara sektionens typ.** "+ Lägg till annan" i sektionen för
+  typen `T` öppnar formuläret för slaget `KIND_BY_CATEGORY_TYPE[T]`, och
+  kategorilistan har bara de synliga kategorierna av typen `T`, utan Sparmål.
+  Ändra på en befintlig post öppnar formuläret som i dag.
+- **Summorna ändras inte** (användarens beslut 10). Det ungefärliga
+  månadsbeloppet är bara text på kortet. `monthTotals`, `readMonth`, rapporten
+  och översikten läser det aldrig.
+- **0 kr avvisas** med `Beloppet måste vara större än 0 kr.`, som i dag
+  (användarens beslut 9).
+- **Kvartal, år och en gång lagras som i dag** (raden "Frekvens" i
+  "Begreppsmodellen").
+- **Dolda kategorier erbjuds inte**, som i dagens formulär (spec delsteg 1).
+- **Ändra och ta bort en återkommande post** gör samma sak som i dag, med valet
+  `Bara <månad>` eller `Från och med <månad>`, eftersom rutan återanvänder
+  `#item-form` och `openForm` (användarens beslut 14).
+- **Sparmål.** Sparmål är en kategori av typen `savings` och ingen sektion.
+  "+ Lägg till annan" i sektionen Sparande gör aldrig en insättning och erbjuder
+  aldrig `goals`. Insättningar görs som i dag i kortet `#goal-card`. Skäl:
+  användarens beslut 14 säger att knappen återanvänder `#item-form`, och en
+  insättning görs inte i det formuläret; beslut 23 förbjuder en post med
+  kategorin `goals`.
+
+#### Det ungefärliga månadsbeloppet (paket 14) [användarens beslut 10, beslut 4]
+
+Två nya exporter i `src/core/cost.js`. De importerar inget nytt utöver
+`formatSek` från `./money.js`.
+
+```js
+export function approxMonthlyOre(amountOre, interval)  // heltal öre
+export function approxMonthlyText(amountOre, interval) // sträng eller null
+```
+
+`approxMonthlyOre` returnerar
+`divideRoundHalfUp(amountOre * PAYMENTS_PER_YEAR[interval], MONTHS_PER_YEAR)`
+efter spärrarna nedan, prövade i ordning, där första träff vinner. Alla kastar
+`RangeError` med texten ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| A1 | `!Number.isSafeInteger(amountOre) \|\| amountOre <= 0` | `approxMonthlyOre kräver ett belopp i öre som är ett säkert heltal större än 0.` |
+| A2 | `!Object.hasOwn(PAYMENTS_PER_YEAR, interval)` | `` `approxMonthlyOre kräver ett känt interval, fick "${String(interval)}".` `` |
+| A3 | `!Number.isSafeInteger(2 * amountOre * PAYMENTS_PER_YEAR[interval] + MONTHS_PER_YEAR)` | `approxMonthlyOre kräver att årsbeloppet är ett säkert heltal.` |
+
+A3 täcker spärren `!Number.isSafeInteger(2 * numerator + denominator)` i
+`divideRoundHalfUp`; dess två andra spärrar (heltal som täljare och nämnare, och
+nämnaren större än 0) kan inte nås efter A1 och A2, så ingen text från
+`divideRoundHalfUp` släpps igenom. Granskarens körning 2026-12-03 visade att den
+tidigare A3 (`amountOre * PAYMENTS_PER_YEAR[interval]` ensamt) släppte igenom
+`4503599627370495` med `'yearly'` och `2251799813685247` med `'semiannual'`.
+
+`approxMonthlyText` anropar först `approxMonthlyOre` (så att spärrarna gäller
+också för `monthly`) och returnerar därefter `null` om `interval` är
+`'monthly'`, annars `'\u2248 ' + formatSek(<beloppet>) + '/mån'`. Användarens
+text är "`\u2248` X kr/mån" (svar på fråga 10, 2026-11-20). Mellanrummet efter
+U+2248 är U+0020 som i svaret; mellanrummet före `kr` och i tusentalen är U+00A0,
+eftersom `formatSek` ger det och appen ska vara enhetlig (användarens svar 4,
+2026-11-23). En post med frekvensen `once` har inget `interval`, och kortet
+visar då ingen text.
+
+**Facittabell.** Räknad för hand 2026-12-03 med
+`Math.floor((2 * n + 12) / 24)` där `n = amountOre * PAYMENTS_PER_YEAR[interval]`,
+inte körd. Paket 14 börjar med en körning av varje rad i en kopia av trädet, och
+utdatan klistras in. Ger någon rad ett annat värde lämnas paketet tillbaka till
+arkitekten innan testerna skrivs.
+
+| `interval` | `amountOre` | `approxMonthlyOre` | Gräns |
+|------------|-------------|--------------------|-------|
+| `monthly` | `1` | `1` | |
+| `monthly` | `999999999` | `999999999` | största belopp |
+| `quarterly` | `1` | `0` | under halva |
+| `quarterly` | `2` | `1` | över halva |
+| `quarterly` | `3` | `1` | exakt |
+| `quarterly` | `40000` | `13333` | |
+| `quarterly` | `999999999` | `333333333` | största belopp |
+| `semiannual` | `2` | `0` | under halva |
+| `semiannual` | `3` | `1` | exakt halva, uppåt |
+| `semiannual` | `8` | `1` | under halva |
+| `semiannual` | `9` | `2` | exakt halva, uppåt |
+| `yearly` | `5` | `0` | under halva |
+| `yearly` | `6` | `1` | exakt halva, uppåt |
+| `yearly` | `7` | `1` | över halva |
+| `yearly` | `17` | `1` | under halva |
+| `yearly` | `18` | `2` | exakt halva, uppåt |
+| `yearly` | `120000` | `10000` | |
+| `yearly` | `999999999` | `83333333` | största belopp |
+
+| Anrop | `approxMonthlyText` |
+|-------|---------------------|
+| `(40000, 'quarterly')` | `'\u2248 133,33\u00a0kr/mån'` |
+| `(120000, 'yearly')` | `'\u2248 100,00\u00a0kr/mån'` |
+| `(1, 'quarterly')` | `'\u2248 0,00\u00a0kr/mån'` |
+| `(999999999, 'quarterly')` | `'\u2248 3\u00a0333\u00a0333,33\u00a0kr/mån'` |
+| `(50000, 'monthly')` | `null` |
+
+#### Indelningen i sektioner och kort (paket 14) [användarens beslut 54, 55 och 56]
+
+En ny export i `src/core/category.js` (ingen ny import):
+
+```js
+export function itemSections(items, categories)
+// -> [{ type, cards: [{ key, items }] }], en rad per typ i CATEGORY_TYPES-ordning
+```
+
+- Först `checkCategoryList('itemSections', categories)`, med dess texter
+  (`itemSections kräver kategorierna som en lista.` och
+  `itemSections kräver att post <i> är en kategori.`). Därefter, ett index i
+  taget med `for`, första träff vinner, `RangeError` ordagrant:
+  S1 `!Array.isArray(items)` → `itemSections kräver en lista med poster.`;
+  S2 `!isPlainObject(items[i])` → `itemSections kräver poster som objekt.`;
+  S3 `!Object.values(KIND_BY_CATEGORY_TYPE).includes(items[i].kind)` →
+  `` `itemSections kräver ett känt slag, fick "${String(items[i].kind)}".` ``;
+  S4 `typeof items[i].category !== 'string'` →
+  `itemSections kräver en kategori som sträng.`
+- **Sektionen** för en post: `found.type` när
+  `found !== null && KIND_BY_CATEGORY_TYPE[found.type] === item.kind`, med
+  `found = findCategory(categories, item.category)`; annars
+  `FALLBACK_TYPE_BY_KIND[item.kind]`, en modulintern fryst tabell
+  `{ income: 'income', expense: 'variable', saving: 'savings' }`.
+- **Ett kort per kategorinyckel** i sektionen, med postobjekten (samma
+  referenser) i inmatningsordning. Korten ordnas efter nyckelns index i
+  `categories`; nycklar som inte finns där kommer sist, i den ordning de först
+  förekommer. En kategori utan poster i månaden får inget kort (beslut 56), och
+  en sektion utan poster har `cards: []`. En dold kategori med poster får kort
+  (beslut 25: posterna syns).
+
+Facit, med `categories = resolveCategories([], [])` och posterna i denna
+ordning: `h` (`expense`, `electricity`), `a` (`expense`, `groceries`), `b`
+(`expense`, `housing`), `c` (`expense`, `groceries`), `d` (`income`,
+`salary`), `e` (`saving`, `goals`), `f` (`expense`, `okand`), `g` (`income`,
+`housing`):
+
+| Typ | Kort (nyckel: poster) |
+|-----|-----------------------|
+| `income` | `salary`: `d`; `housing`: `g` |
+| `fixed` | `housing`: `b`; `electricity`: `h` |
+| `variable` | `groceries`: `a`, `c`; `okand`: `f` |
+| `savings` | `goals`: `e` |
+
+#### Kravlista för paket 14
+
+Varje mutation körs en i taget i en kopia av trädet, mot hela sviten med
+`timeout 900 npm test`, och ska ge `EXIT=1` med punktens kryssrad och raden efter
+den inklistrade. Ankarna finns inte förrän paketet är byggt; byggaren redovisar
+att `grep -c -F "<ankaret>" <filen>` ger `1` för varje.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|------------|
+| (RL1) | `tests/cost.test.js` | varje rad i facittabellen för `approxMonthlyOre` | `divideRoundHalfUp(amountOre * PAYMENTS_PER_YEAR[interval], MONTHS_PER_YEAR)` byts mot `Math.floor(amountOre * PAYMENTS_PER_YEAR[interval] / MONTHS_PER_YEAR)` (fälls av `yearly` `6`); samma uttryck byts mot `Math.ceil(amountOre * PAYMENTS_PER_YEAR[interval] / MONTHS_PER_YEAR)` (fälls av `quarterly` `1`) |
+| (RL2) | `tests/cost.test.js` | A1–A3 med hela texten: A1 för `0`, `-0`, `-1`, `1.5`, `'100'`, `null`, `NaN`, `1n` och `Symbol('x')`; A2 för `'weekly'`, `'once'`, `'constructor'`, `undefined` och `12`; A3 för `Number.MAX_SAFE_INTEGER` med `'quarterly'`, `4503599627370495` med `'yearly'` och `2251799813685247` med `'semiannual'` | `amountOre <= 0` byts mot `amountOre < 0`; `!Number.isSafeInteger(2 * amountOre * PAYMENTS_PER_YEAR[interval] + MONTHS_PER_YEAR)` byts mot `!Number.isSafeInteger(amountOre * PAYMENTS_PER_YEAR[interval])` (fälls av `4503599627370495`); ledet `!Number.isSafeInteger(amountOre) \|\|` tas bort (fälls av `1.5`); `!Object.hasOwn(PAYMENTS_PER_YEAR, interval)` byts mot `!PAYMENTS_PER_YEAR[interval]` (fälls av `'constructor'`); A3 tas bort (fälls av meddelandet) |
+| (RL3) | `tests/cost.test.js` | varje rad i facittabellen för `approxMonthlyText`, jämförd med `===`, och att `approxMonthlyText(0, 'monthly')` ger A1 | `interval === 'monthly'` byts mot `false`; kontrollen av `'monthly'` flyttas före anropet av `approxMonthlyOre` (fälls av `(0, 'monthly')`); `'/mån'` byts mot `' kr/mån'` |
+| (RL4) | `tests/budget.test.js` | `monthTotals([{ kind: 'expense', amountOre: 40000, interval: 'quarterly' }])` ger `expenseOre` `40000` | i `sumByKind` i `src/core/budget.js` byts `sum += item.amountOre;` mot `sum += approxMonthlyOre(item.amountOre, item.interval ?? 'monthly');`, med importen tillagd |
+| (RL5) | `tests/category.test.js` | facittabellen för `itemSections` med `assert.deepEqual`, och att varje post i svaret är samma objekt som i indata (`assert.equal`) | ledet `&& KIND_BY_CATEGORY_TYPE[found.type] === item.kind` tas bort (fälls av `g`); `expense: 'variable'` i `FALLBACK_TYPE_BY_KIND` byts mot `expense: 'fixed'` (fälls av `f`); korten ordnas i första förekomstens ordning i stället för efter `categories` (fälls av `h` och `b`); nycklar som inte finns i `categories` läggs först (fälls av `f`) |
+| (RL6) | `tests/category.test.js` | C1 och C2 med `itemSections`-texterna; S1 för `null` och `{}`; S2 för `[null]`, `[[]]` och `new Array(1)`; S3 för `'fixed'`, `undefined` och `'constructor'`; S4 för `null`, `1` och `undefined`, alla med hela texten | `checkCategoryList('itemSections', categories)` tas bort (fälls av `null` som kategorier, med meddelandet); slingan `for (let i = 0; i < items.length; i += 1)` skrivs om med `items.forEach`, som hoppar över hål (fälls av `new Array(1)`); S3 byts mot `KIND_BY_CATEGORY_TYPE[items[i].kind] === undefined` (fälls av `'fixed'`) |
+
+Rutan får ingen ny valideringsregel (se "Det som gäller"), så paket 14 har
+ingen kravpunkt för validering; dagens valideringstester gäller oförändrade.
+
+#### Befintliga tester som ändras, paket 14
+
+Inga. Sökningen `grep -rn "cost.js" tests` gav `tests/cost.test.js` (namngiven
+import), `tests/money.test.js` (`import * as costModule` och slingan över varje
+funktion i `CORE_MODULES`) och ett testnamn i `tests/schedule.test.js`. Slingan i
+`tests/money.test.js` anropar de nya exporterna med sina argument och ska passera
+utan ändring: varje sådant anrop kastar A1 eller A2, eller ger ett tal som inte är
+`-0`. Sökningen `grep -rn "import \* as .* category.js" tests` gav inga träffar,
+så ingen test räknar upp exporterna i `src/core/category.js`.
+
+#### API (paket 15 utgår)
+
+Ingen ny väg och ingen ny lagring. Rutan sparar genom dagens
+`POST /api/manad/<månad>` och `POST /api/mallar/<månad>`, och `readMonth` ger
+redan `kind`, `category` och `interval` (`null` för en engångspost och en
+insättning) för varje post (raden `interval: template.interval,` direkt efter
+`overridden,` i `readMonth` i `src/server/months.js`; samma uttryck står också i
+anropet av `nextDueDate` tidigare i samma slinga). Ägarkontroll och servervalidering är dagens. Paket 15
+utgår; `git diff HEAD -- src/server` efter paket 16 ska vara tom.
+
+#### Gränssnittet (paket 16) [användarens beslut 53, 54, 55 och 56]
+
+**`index.html`.** Innehållet i `<div class="lists">` ersätts av en sektion
+per typ, i `CATEGORY_TYPES`-ordning, ordagrant (här för `income`; övriga med
+`fixed`, `variable` och `savings` och rubrikerna `Fast kostnad`, `Rörlig
+utgift` och `Sparande`, alltså `CATEGORY_TYPE_LABELS`):
+
+```html
+<section class="card type-section" id="section-income">
+  <h3>Inkomst</h3>
+  <button type="button" class="add" id="add-income">+ Lägg till annan</button>
+  <div class="section-cards" id="cards-income"></div>
+  <p class="empty-state" id="empty-income"></p>
+</section>
+```
+
+`id="add-expense"`, `id="add-saving"`, `id="income-list"`, `id="expense-list"`,
+`id="saving-list"`, `id="income-empty"`, `id="expense-empty"`,
+`id="saving-empty"` och texterna `+ Ny inkomst`, `+ Ny utgift` och
+`+ Nytt sparande` finns inte längre i `src/web/`.
+
+**Kortet** (byggs i `app.js`), en per kort ur `itemSections`, i ordning:
+
+```html
+<article class="section-card">
+  <h4 class="section-card-title"><!-- categoryBadge(key) --></h4>
+  <ul class="item-list"><!-- renderItem per post --></ul>
+</article>
+```
+
+Klassnamnen börjar inte med `category` eller `chart`, så filtret
+`/\.(chart|category)/i` i K2 i `tests/tema.test.js` träffar dem inte och
+`KASKAD_SELEKTORER` ändras inte (läst, inte kört; se "Befintliga tester som
+ändras, paket 16").
+
+Koden skrivs med dessa rader ordagrant, eftersom kravlistans mutationer har dem
+som ankare:
+
+```js
+// i en ny funktion sectionCard(card, overlapByItemId)
+article.className = 'section-card';
+const title = badgeCell('section-card-title', card.key, 'h4');
+// i renderItem, direkt efter raden som lägger till cellen item-amount
+const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), item.interval);
+if (approx !== null) { row.append(cell('item-approx', approx)); }
+// i renderLists, per sektion
+cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));
+emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';
+```
+
+`SECTION_EMPTY_TEXTS` ersätter `LISTS` och har en funktion per typ. Beloppet i
+`item-approx` är förekomstens belopp i månaden.
+
+**Rendering.** `renderLists(items, overlaps)` anropar
+`itemSections(items, categories)` och skriver varje sektion med de två sista
+raderna ovan. Tomtexterna, ordagrant (med `<månad>` = `monthName(currentMonth)`,
+som i dag):
+
+| Typ | Text |
+|-----|------|
+| `income` | `Inga inkomster i <månad> ännu - lägg till din första.` |
+| `fixed` | `Inga fasta kostnader i <månad> ännu - lägg till din första.` |
+| `variable` | `Inga rörliga utgifter i <månad> ännu - lägg till din första.` |
+| `savings` | `Inget sparande i <månad> ännu - lägg till ditt första.` |
+
+**Knapparna.** `#add-<typ>` anropar
+`openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, type)`. `openForm` får
+den fjärde parametern `type` (förval `null`) och skickar den till
+`fillItemCategories(kind, item, type)`, som börjar med
+`if (type !== null) { ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(type, kept)); return; }`.
+Varje annat anrop av `openForm` är oförändrat.
+
+**`style.css`**, nya regler sist i filen, utanför varje at-block, utan
+`background` och utan nya färgpar (`--text-svag` på `--yta` finns redan genom
+`.empty-state`):
+
+```css
+.section-cards {
+  display: grid;
+  gap: 1rem;
+}
+
+.section-card {
+  border-top: 1px solid var(--kant);
+  padding-top: 0.75rem;
+}
+
+.section-card-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.item-approx {
+  color: var(--text-svag);
+}
+```
+
+**Tillstånd per sektion:** medan månaden laddas och när hämtningen
+misslyckas står sektionerna som dagens listor gör (bara `renderMonth` anropar
+`renderLists`, och det beteendet ändras inte); lyckat med poster ger kort och
+tom tomtext; lyckat utan poster i sektionen ger inga kort och tomtexten.
+
+#### Kravlista för paket 16
+
+Samma körregler som för paket 14. Testerna står i `tests/app.test.js`.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (RV1) | `index.html` läses: sektionernas öppnande taggar, rubriker, knappar, `div` och `p` ordagrant och i ordning; inget av de borttagna id:na och ingen av de tre gamla knapptexterna finns | sektionerna `section-fixed` och `section-variable` byter plats; `+ Lägg till annan` byts mot `+ Lägg till` i `#add-savings` |
+| (RV2) | för varje `#add-<typ>`: klick ger exakt de synliga kategorierna av typen utan Sparmål som `option`-värden, i `categories`-ordning (testdatan har en dold kategori av varje typ); ett sparat utkast skickar `kind` lika med `KIND_BY_CATEGORY_TYPE[typ]` | `openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, type)` byts mot `openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, null)` (fälls av `fixed`); i raden `if (type !== null) { ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(type, kept)); return; }` byts `type !== null` mot `false` |
+| (RV3) | ett lyckat svar med postlistan ur facittabellen för `itemSections`: varje sektions kort som `article.section-card` i facitordning, titeln som `h4.section-card-title` med kategorins namn, och raderna i kortets `ul.item-list` med postnamnen | `article.className = 'section-card';` byts mot `article.className = 'card';`; `const title = badgeCell('section-card-title', card.key, 'h4');` byts mot `const title = badgeCell('section-card-title', card.key, 'span');`; `itemSections(items, categories)` byts mot `itemSections(items, [])` (fälls av korten som byter sektion) |
+| (RV4) | rendering två gånger: först en månad med poster i varje sektion, därefter en månad där `fixed` saknar poster och `variable` har ett kort färre; kort, rader och tomtexter efter det andra svaret | `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));` byts mot `cardsElement.append(...section.cards.map((card) => sectionCard(card, overlapByItemId)));`; `emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';` byts mot `if (section.cards.length === 0) { emptyElement.textContent = SECTION_EMPTY_TEXTS[section.type](name); }` |
+| (RV5) | tomtexterna ordagrant för varje typ efter ett svar utan poster | texterna för `fixed` och `variable` byter plats |
+| (RV6) | en kvartalsmall på `40000` öre har cellen `item-approx` med `'\u2248 133,33\u00a0kr/mån'` direkt efter `item-amount`; en månadsmall och en engångspost har ingen `item-approx` | `if (approx !== null) { row.append(cell('item-approx', approx)); }` byts mot `if (true) { row.append(cell('item-approx', approx)); }`; `const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), item.interval);` byts mot `const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), 'yearly');` |
+| (RV7) | varje klass i de nya reglerna i `style.css` (`section-cards`, `section-card`, `section-card-title`, `item-approx`) finns som regel i `style.css` och förekommer i `src/web/app.js` eller `src/web/index.html` och i `tests/app.test.js` (lärdomen 2026-09-22 om klassnamn) | `.item-approx` byts mot `.item-ungefar` i `style.css` |
+
+Ändra, ta bort och fältfel prövas av dagens tester, omskrivna enligt nästa
+avsnitt; den sista raden i ett kort som tas bort lämnar sektionens tomtext, vilket
+(RV4) prövar.
+
+#### Befintliga tester som ändras, paket 16
+
+Tre sökningar, gjorda 2026-12-03 med verktyget Grep (lärdomen 2026-12-03 om
+de tre sökningarna):
+
+1. Strängarna som försvinner:
+   `grep -rn "add-income\|add-expense\|add-saving\|income-list\|expense-list\|saving-list\|income-empty\|expense-empty\|saving-empty\|Ny inkomst\|Ny utgift\|Nytt sparande\|Inga utgifter i" tests src README.md`
+   gav träffar i `tests/app.test.js`, `src/web/app.js`, `src/web/index.html` och
+   `README.md`. Mallarna:
+   `grep -rnE '\$\{[^}]+\}-(list|empty)|add-\$\{' tests` gav
+   `tests/app.test.js:2383` (`` dom.falt(`add-${slag}`) `` i testet `(RG2)
+   räkningsfälten syns bara för en utgift utanför Bara månaden, och etiketten följer
+   växeln`) och `tests/helpers/dom.js:277–279` (`LISTOR`).
+2. Testfiler som läser en fil som paketet ändrar:
+   `grep -ln "style.css\|index.html" tests` gav `tests/app.test.js`,
+   `tests/tema.test.js`, `tests/sidor.test.js`, `tests/server.test.js`,
+   `tests/seo-sidor.test.js`, `tests/seo.test.js`, `tests/logga.test.js`,
+   `tests/helpers/dom.js`, `tests/helpers/tema.js` och `tests/helpers/sidor.js`.
+   Bara `tests/app.test.js` och `tests/helpers/dom.js` har träffar i sökning 1.
+   `tests/tema.test.js` läser `style.css`: K2 i (KG4) väljer selektorer med
+   `/\.(chart|category)/i`, som de nya klasserna inte matchar; (FA3) kräver att
+   `--kant` och `--text-svag` är definierade, vilket de är i `tema.css`; (FA4)
+   träffas inte, eftersom reglerna bara har `var()`. Detta är läst, inte kört.
+   **Byggaren kör `timeout 300 node --test tests/tema.test.js` med spec-blocket
+   inlagt i en kopia innan något annat byggs; ger den inte `fail 0` lämnas paketet
+   tillbaka till arkitekten.**
+3. Tester som läser formulärets kategorilista efter ett klick, eftersom den med
+   en typ blir en lista med `option` utan `optgroup`:
+   `grep -n "item-category').children\|grupper(select)" tests/app.test.js` gav
+   rad 217, 3230, 3645, 5140, 5144–5146, 5172, 5179 och 5290. Rad 217 läser
+   listan före varje klick och är oförändrad. Rad 5172, 5179 och 5290 följer
+   Ändra på en befintlig post, som behåller grupperna, och är oförändrade.
+
+Ändringarna får bara följa dessa regler, och byggaren redovisar varje ändrat
+testfall med namn:
+
+- `tests/helpers/dom.js`: `LISTOR` och dess slinga ersätts av en slinga över
+  `['income', 'fixed', 'variable', 'savings']` som registrerar `section-<typ>`,
+  `add-<typ>` (`textContent: '+ Lägg till annan'`), `cards-<typ>`
+  (`className: 'section-cards'`) och `empty-<typ>` (`className: 'empty-state'`).
+  Den returnerade hjälpen får `poster(slag)`: raderna i varje kort i varje
+  sektion vars typ har slaget, i `CATEGORY_TYPES`-ordning.
+- `tests/app.test.js`: `dom.rader('<slag>-list')` blir `dom.poster('<slag>')`;
+  `add-saving` blir `add-savings`; `add-expense` blir `add-fixed` när testets
+  kategori har typen `fixed`, annars `add-variable`; `income-empty` blir
+  `empty-income`, `saving-empty` blir `empty-savings`, och `expense-empty` blir
+  `empty-fixed` och `empty-variable`, båda asserterade med texterna ovan
+  (konstanten `TOM_UTGIFTSLISTA` ersätts av en per typ). Ett index i
+  `dom.poster('expense')` som flyttas för att fasta kostnader nu står före
+  rörliga utgifter skrivs om. Ingen assertion tas bort.
+- `(RG2) räkningsfälten syns bara …`: slingan `for (const slag of ['income',
+  'saving'])` blir `for (const typ of ['income', 'savings'])` med
+  `` dom.falt(`add-${typ}`) ``.
+- `(RG14) ett sent svar på kategorierna för konto A skrivs inte i konto B:s
+  session` (rad 3229–3232) och testet med rad 3644–3646 i `(RG14) ett sent avvisat
+  fetch för konto A skriver inget i konto B:s session`: klicket på `add-expense`
+  blir ett klick på `add-fixed`, och listan läses som
+  `dom.falt('item-category').children.map((option) => option.value)`. Kravet att
+  `housing` finns står kvar. I det första testet läggs dessutom ett klick på
+  `add-variable` till, och kravet att `egen-gym` inte finns prövas mot den listan,
+  eftersom Gym har typen `variable`.
+- `(KA8) formulären erbjuder kategorierna för sitt slag, utan dolda och utan
+  Sparmål` (rad 5139–5148): klicket på `add-expense` blir två klick. Efter
+  `add-fixed` krävs `alternativ(select)` med nycklarna `synligaNycklar(lista,
+  'fixed')` och utan `electricity`; efter `add-variable` nycklarna
+  `synligaNycklar(lista, 'variable')`, med `egen-gym` och utan `egen-dold`.
+  `add-saving` blir `add-savings`. Varje krav på en grupps nycklar blir alltså ett
+  krav på samma nycklar i sektionens lista, och inget krav försvinner.
+- `README.md` (raderna med `+ Ny inkomst` och `Inga utgifter i`) skrivs om av
+  dokumentatorn i paket 38; byggaren räknar upp raderna i redovisningen.
+
+#### Frågorna till användaren, spec 13 (besvarade 2026-12-03, beslut 53–55)
+
+Användaren valde (a) i varje fråga. Frågorna står kvar som de ställdes.
+
+**F1. Vad skapar "+ Lägg till annan"?**
+(a) En ny post i en befintlig kategori av sektionens typ, i dagens formulär.
+Ikon och färg är kategorins; rutan har inget ikonval och ingen palett.
+(b) En ny egen kategori av sektionens typ, med namn, ikon ur ett rutnät och färg
+ur paletten (nästa lediga färg förvald), och samtidigt en post i den, i samma ruta.
+(c) Något annat; beskriv.
+
+**F2. Vad är ett kort i månadsvyn?**
+(a) Ett kort per kategori, med kategorins poster i kortet.
+(b) Ett kort per post, med kategorins ikon och färg.
+(c) Något annat; beskriv.
+
+**F3. Vad händer med dagens knappar `+ Ny inkomst`, `+ Ny utgift`, `+ Nytt
+sparande` och de tre listorna?**
+(a) De ersätts av sektionerna Inkomst, Fast kostnad, Rörlig utgift och Sparande
+med kort och "+ Lägg till annan".
+(b) De står kvar, och sektionerna med kort läggs till bredvid.
+(c) Något annat; beskriv.
+
+#### Beslutslogg [spec 13]
+
+- Sparmål: knappen i sektionen Sparande gör aldrig en insättning, och
+  grundspecens mening om "sektionen Sparmål" är omskriven. Skäl: Sparmål är en
+  kategori, beslut 14 säger att knappen återanvänder `#item-form`, och beslut 23
+  förbjuder poster i `goals`. (ja, lärdomen 2026-11-24 om "sektionen Sparmål")
+- Vad rutan skapar, vad ett kort är och vad som händer med dagens listor är
+  ställda som frågor F1–F3. Skäl: `PLAN.md` paket 13 och 16 nämner ikonrutnät,
+  palett och nästa lediga färg i rutan, medan beslut 14 säger att rutan
+  återanvänder `#item-form`, som saknar dem, och beslut 3 och 5 lägger ikon och
+  färg på kategorin. Svaret om kortvyn säger inte om ett kort är en kategori
+  eller en post. (ja, lärdomarna 2026-11-23 och 2026-12-01 om tolkade
+  användarsvar)
+- Det ungefärliga månadsbeloppet bands innan F1–F3 var besvarade, eftersom
+  beslut 4 och användarens beslut 10 avgör det. Facittabellen är räknad för hand
+  och körs först i paket 14. Skäl: arkitekten har ingen körning; samma form som körningen
+  av U+0958 i paket 10. (ja, lärdomarna 2026-08-23 och 2026-09-02 om påståenden
+  som inte körts)
+- Text med U+2248 och U+00A0 skrevs först rått, fast den här punkten då sade
+  motsatsen; strängarna är omskrivna med escape. Verktyget Grep med mönstret
+  `[\x{00A0}\x{2248}]` över hela `ARKITEKTUR.md` gav efter rättningen
+  `No matches found`. (ja, lärdomen 2026-12-03 om rått U+00A0 i spec delsteg 2)
+- Indelningen i sektioner och kort är en ren funktion i `src/core/category.js`
+  (`itemSections`), inte kod i `app.js`. Skäl: den kan prövas direkt med facit, och
+  `category.js` äger redan typen och `findCategory`. (ja, lärdomen 2026-09-02 om
+  en ägare per begrepp)
+- Ett kort visas bara för en kategori med minst en post i månaden, också en dold
+  (användarens beslut 56 och 25). Specen bestämde det först själv; granskningen
+  skickade tillbaka det, och användaren svarade. (ja, lärdomen 2026-12-03 om att
+  beslut 54 smalnades av utan fråga)
+- En post vars kategori saknas eller har fel slag hamnar i slagets sektion
+  (utgift i Rörlig utgift). Skäl: utan regeln försvinner posten ur vyn. (ja,
+  lärdomen 2026-09-10 om tillstånd specen inte nämner)
+- Klasserna heter `section-cards`, `section-card` och `section-card-title`, inte
+  `category-…`, så att K2 i (KG4) inte ändras. (ja, lärdomen 2026-12-03 om
+  reglerna som fäller (KG4))
+- A3 prövar `2 * n + MONTHS_PER_YEAR`, samma storhet som `divideRoundHalfUp`
+  prövar, så att ingen text från den anropade funktionen släpps igenom. (ja,
+  lärdomen 2026-12-03 om spärrtabellen A1–A3)
+- Mutationsankarna i (RV2)–(RV6) är hela kodrader som specen föreskriver
+  ordagrant; `grep -c -F` mot dagens `src/web/app.js` gav `0` för varje sådan
+  rad (`article.className`, `cardsElement`, `SECTION_EMPTY_TEXTS`,
+  `const approx =`, `if (type !== null)`, `openForm(KIND_BY_CATEGORY_TYPE` och
+  `itemSections(items, categories)`, sökta med Grep). (ja, lärdomen 2026-12-03 om
+  fyra mutationsankare)
+- Rutan erbjuder bara sektionens typ, och ändra öppnar formuläret som i dag.
+  Skäl: beslut 53, "en befintlig kategori av sektionens typ". (nej)
+- Paket 15 utgår: ingen väg och ingen lagring behövs, eftersom rutan är dagens
+  formulär och `readMonth` redan ger `interval`. (ja, lärdomen 2026-09-07 om
+  att inte bygga en export utan användare)
+- Inget kortbelopp: summan per kort bad ingen om, och den skulle vara en
+  summering i `app.js` (lärdomen 2026-09-10 om summor i `app.js`). (ja)
+- Raderna i kortet behåller kategorimärket i `renderItem`. Skäl: färre ändrade
+  tester; märket är också kortets titel. (nej)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 
