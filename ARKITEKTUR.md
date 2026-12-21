@@ -20669,7 +20669,7 @@ Filer som (FOT16) hoppar över eller inte kan läsa:
   ankare som inte finns kan inte köras. (ja, 2026-08-23 två facit; 2026-09-14 om
   mutationer vars uttryck inte längre finns i koden)
 
-## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22, 2026-11-23, 2026-11-29 och 2026-12-01]
+## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22, 2026-11-23, 2026-11-29, 2026-12-01, 2026-12-03 och 2026-12-21]
 
 Det här avsnittet är paket 1 i `PLAN.md` del 13: grundspecen. Den fattar de
 beslut som datamodellen, migreringen och leveransen av OCR-motorn vilar på. De
@@ -21149,6 +21149,110 @@ valda alternativen står ordagrant. Reglerna står i spec 13.
     `Bara med poster`, "kort visas bara för kategorier som har poster i
     månaden".
 
+### Användarens beslut 2026-12-21, trettonde omgången (bindande)
+
+Svar på "Frågor till användaren (spec delsteg 4)", genom koordinatorn, som
+ställde frågorna i den form som står här. Beslut 59 och 60 är svar på två
+följdfrågor som koordinatorn ställde samma dag om val som spec delsteg 4 redan
+hade gjort. Frågorna och svaren står här ordagrant. Reglerna står i "Spec
+delsteg 4: procent".
+
+57. **Spenderat och Sparat summerar till 100,0 %** (PF1). Fråga: "Procenten
+    (paket 23): när Spenderat och Sparat avrundas var för sig till en decimal
+    blir summan ibland 100,1 % i stället för 100,0 %. Exempel: inkomst 1 000 kr
+    och utgifter 274,50 kr ger Spenderat 27,5 % och Sparat 72,6 %. Körningen
+    hittade 9 200 sådana par bland drygt 9 miljoner. Hur ska det visas?" Svar,
+    ordagrant (minustecknet i svaret är U+2212 och står här som escapen):
+    `Sparat = 100 \u2212 Spenderat`. Det är alternativ (b) i PF1: Spenderat
+    avrundas, och Sparat visas som 100,0 % minus det visade Spenderat, så att
+    summan alltid blir exakt 100,0 %. Beslutet preciserar beslut 16: Sparat är
+    fortfarande (inkomster - utgifter) / inkomster, men det visade talet räknas
+    som 100 minus det visade Spenderat och avrundas inte för sig.
+58. **Vad procent per kategori är en andel av** (PF2). Fråga: "Procent per
+    kategori i månadsvyn: vad ska procenten för en kategori vara en andel av?"
+    Svar, ordagrant: `Av inkomsterna`. Procenten för en kategori är kategorins
+    andel av månadens inkomster, samma bas som Spenderat och Sparat.
+59. **Vilka sektioner som visar procent per kategori.** Fråga: "Procent per
+    kategori, som andel av inkomsterna: vilka sektioner ska visa procenten på
+    sina kategorikort?" Svar, ordagrant: `Alla fyra (även Inkomst)`. Varje
+    kategorikort i sektionerna Inkomst, Fast kostnad, Rörlig utgift och Sparande
+    får procentraden. Användaren bekräftade därmed det val som specen gjorde
+    under "Procent per kategori" i spec delsteg 4 innan frågan ställdes.
+60. **Kortet när månaden saknar inkomster.** Fråga: "Vad ska kategorikortet
+    visa när månaden saknar inkomster, så att någon procent inte kan räknas
+    fram?" Svar, ordagrant: `Ingen procentrad`. Kortet visas utan procentrad.
+    Användaren bekräftade därmed det val som specen gjorde i spec delsteg 4
+    innan frågan ställdes.
+
+### Användarens beslut 2026-12-21, fjortonde omgången (bindande)
+
+Svar på frågorna om räknaren, ställda utan förval genom koordinatorn. I utkastet
+till spec delsteg 6 hette de F1 till F6; här får de löpnummer. Beslut 67 och 68
+är svar på två följdfrågor som koordinatorn ställde samma dag efter granskningen
+av spec delsteg 6. Frågorna och svaren står här ordagrant. Reglerna står i "Spec
+delsteg 6: räknaren".
+
+61. **Räknarens avgifter** (F1). Fråga: "Lånekalkylatorn: vilka avgifter ska
+    räknaren ha?" Svar, ordagrant: `Uppläggning + aviavgift`. Räknaren har en
+    uppläggningsavgift, som betalas med den första betalningen, och en avgift
+    per månad (aviavgift). Båda är valfria.
+62. **Jämförelsen sida vid sida** (F2). Fråga: "Lånekalkylatorn: vad ska
+    jämförelsen sida vid sida jämföra?" Svar, ordagrant: `Två lån, A och B`.
+    Formuläret finns två gånger, Lån A och Lån B, och resultaten står i två
+    kolumner.
+63. **Den kvarvarande skulden** (F3). Fråga: "Lånekalkylatorn: hur ska den
+    kvarvarande skulden visas?" Svar, ordagrant: `Kolumn i planen`. Skulden
+    visas bara som kolumnen `Skuld kvar` i betalningsplanen.
+64. **Beloppet i budgeten** (F4). Fråga: ""Lägg till i budgeten" skapar lånet
+    som en fast kostnad. Vad ska hända när den första eller sista betalningen
+    skiljer sig från de andra?" Svar, ordagrant:
+    `Vanlig betalning alla månader`. Budgetposten har den vanliga
+    månadsbetalningen i alla månader; skillnaden i första och sista månaden
+    kommer inte med i budgeten.
+65. **Meningen på `/tillganglighet`** (F5). Fråga: "Sidan Tillgänglighet säger i
+    dag: "Startsidan och sidorna om tjänsten fungerar utan JavaScript." Den nya
+    räknaren behöver JavaScript. Hur ska meningen lyda?" Svar, ordagrant:
+    `Lägg till "utom räknaren"`. Meningen blir `Startsidan och sidorna om
+    tjänsten, utom räknaren, fungerar utan JavaScript.`, och raden
+    `Senast uppdaterad:` på sidan får datumet för ändringen.
+66. **Räknarsidans texter** (F6). Fråga (de två tankstrecken i frågan är U+2013
+    och står här som escapen): "Godkänner du räknarsidans texter? Rubrik:
+    "Räknare för lån och avbetalning". Ingress: "Skriv in priset, räntan och
+    löptiden. Räknaren visar vad lånet eller avbetalningen kostar per månad och
+    totalt, och vilken effektiv ränta det blir." Fält: Pris eller lånebelopp
+    (kr), Kontantinsats (kr), Ränta per år (%), Löptid (månader),
+    Uppläggningsavgift (kr), Avgift per månad (kr). Ansvarstext: "Räknaren
+    visar ett räkneexempel utifrån det du skriver in. Långivarens egna villkor
+    och beräkningar gäller, och deras belopp och effektiva ränta kan skilja sig
+    från exemplet. Hem och Ekonomi ger ingen finansiell rådgivning och
+    förmedlar inga lån eller krediter." Felmeddelandena är av samma slag som
+    "Ange priset eller lånebeloppet." och "Räntan får vara högst 50 procent."
+    Gränserna är ränta 0\u201350 % och löptid 1\u2013360 månader." Svar,
+    ordagrant: `Ja, som de står`. De texter som stod i frågan godkänns som de
+    står, med gränserna ränta 0 till 50 procent och löptid 1 till 360 månader.
+    Beslutet gäller bara texterna i frågan; vilka det är står uppräknat under
+    "Beslut 66 och 68: vems texten är" i spec delsteg 6.
+67. **Budgetposten för ett lån på en månad.** Fråga (mellanrummen i talen står
+    här som vanliga mellanslag): "Räknaren, ett lån på en enda månad: då kommer
+    uppläggningsavgiften med i den "vanliga" betalningen. Exempel: 1 000 kr lån,
+    uppläggning 50 kr, avi 10 kr. Budgetposten blir då 1 060 kr i stället för
+    1 010 kr. Vad ska budgetposten få för belopp?" Svar, ordagrant:
+    `Utan uppläggningsavgift`. Budgetposten för ett lån får alltid amorteringen
+    plus räntan plus aviavgiften, aldrig uppläggningsavgiften, också för ett lån
+    på en månad.
+68. **Räknarsidans övriga texter.** Fråga: "Räknarsidan har fler texter än dem
+    du godkände. Det gäller sidbeskrivningen för sökmotorer ("Räkna ut
+    kostnaden per månad, den totala kostnaden och den effektiva räntan för ett
+    lån eller en avbetalning. Gratis och utan konto."), texten "Fyll i pris,
+    ränta och löptid, så visas resultatet här.", korttitlarna,
+    betalningsplanens kolumnrubriker, rubrikerna Lån A och Lån B, delen "I din
+    budget" med knappen "Lägg till i budgeten" och felmeddelandet när du är
+    utloggad. Hur ska de hanteras?" Svar, ordagrant: `Arkitekten skriver dem`.
+    De texter som räknades upp i frågan skrivs av arkitekten i samma stil som de
+    godkända och märks i specen som arkitektens. Beslutet gäller bara dem; andra
+    texter som inte var med i någon fråga står i en egen grupp under "Beslut 66
+    och 68: vems texten är" i spec delsteg 6, utan hänvisning till beslutet.
+
 ### Delsteg 3 uppskjutet: vad som gäller nu [användarens beslut 52]
 
 | Beroende | Var det står | Vad som gäller nu |
@@ -21197,7 +21301,7 @@ paket 37 avslutar del 13.
 | Inline-skript och inline-stil | Inga: det enda `<script>` utan `src` är JSON-LD, och inget `style=` finns | sökningen efter `style=`, `<script`, `<style` och `.style.` i `src/web` gav `type="module" src="/app.js"` i `index.html` och `type="application/ld+json"` i `landning.html`, inget annat |
 | Diagram | Egen SVG | `function svgElement`, `function renderChart` och `function renderOverviewChart` i `src/web/app.js` |
 | Grönt | Förbjudet | "Regeln för grönt (bindande) [del 9]" här; `test('(FA2) ingen färg i tema.css är grön` och `test('(FA6) ingen fil i src nämner grönt'` i `tests/tema.test.js` |
-| Räknare i sidfoten | Utesluten | `Länken "Räknare" utelämnas.` i del 12 här |
+| Räknare i sidfoten | Var utesluten 2026-11-22. Upphävt av användarens beslut 12; sidfoten får länken `Räknare` efter `Priser` enligt spec delsteg 6 (skrivet i dåtid 2026-12-21, när spec delsteg 6 fördes in) | `Länken "Räknare" utelämnas.` i del 12 här, med hänvisningen till beslut 12 |
 
 ### Besluten
 
@@ -22528,8 +22632,9 @@ Formlerna, i heltal öre fram till den sista kvoten, med summorna ur
 
 Före avrundning summerar Spenderat och Sparat till 100 % när inkomsterna är
 större än 0, eftersom utgifter / inkomster + (inkomster - utgifter) / inkomster
-är 1. Om de avrundade, visade talen alltid summerar till 100 % är inte avgjort
-här; det avgörs med en körning i spec 23 (`PLAN.md` paket 23). "Kvar att
+är 1. De avrundade, visade talen summerar också till 100 %: bara Spenderat
+avrundas, och Sparat visas som 100 % minus det visade Spenderat (användarens
+beslut 57; körningen K1 och regeln står under "Spec delsteg 4: procent"). "Kvar att
 leva på" står kvar oförändrad (inkomster minus utgifter minus sparande), och är
 alltså Sparat-beloppet minus det planerade sparandet. En räkning räknas med i
 utgifterna en gång, som varje annan post. Avrundningen, texterna när inkomsterna
@@ -29263,7 +29368,7 @@ Samma körregler som för paket 14. Testerna står i `tests/app.test.js`.
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (RV1) | `index.html` läses: sektionernas öppnande taggar, rubriker, knappar, `div` och `p` ordagrant och i ordning; inget av de borttagna id:na och ingen av de tre gamla knapptexterna finns | sektionerna `section-fixed` och `section-variable` byter plats; `+ Lägg till annan` byts mot `+ Lägg till` i `#add-savings` |
+| (RV1) | `index.html` läses: sektionernas öppnande taggar, rubriker, knappar, `div` och `p` ordagrant och i ordning; inget av de borttagna id:na och ingen av de tre gamla knapptexterna finns | sektionerna `section-fixed` och `section-variable` byter plats; `id="add-savings">+ Lägg till annan` byts mot `id="add-savings">+ Lägg till` (ankaret gav en träff i `src/web/index.html` med Grep 2026-12-21) |
 | (RV2) | för varje `#add-<typ>`: klick ger exakt de synliga kategorierna av typen utan Sparmål som `option`-värden, i `categories`-ordning (testdatan har en dold kategori av varje typ); ett sparat utkast skickar `kind` lika med `KIND_BY_CATEGORY_TYPE[typ]` | `openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, type)` byts mot `openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, null)` (fälls av `fixed`); i raden `if (type !== null) { ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(type, kept)); return; }` byts `type !== null` mot `false` |
 | (RV3) | ett lyckat svar med postlistan ur facittabellen för `itemSections`: varje sektions kort som `article.section-card` i facitordning, titeln som `h4.section-card-title` med kategorins namn, och raderna i kortets `ul.item-list` med postnamnen | `article.className = 'section-card';` byts mot `article.className = 'card';`; `const title = badgeCell('section-card-title', card.key, 'h4');` byts mot `const title = badgeCell('section-card-title', card.key, 'span');`; `itemSections(items, categories)` byts mot `itemSections(items, [])` (fälls av korten som byter sektion) |
 | (RV4) | rendering två gånger: först en månad med poster i varje sektion, därefter en månad där `fixed` saknar poster och `variable` har ett kort färre; kort, rader och tomtexter efter det andra svaret | `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));` byts mot `cardsElement.append(...section.cards.map((card) => sectionCard(card, overlapByItemId)));`; `emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';` byts mot `if (section.cards.length === 0) { emptyElement.textContent = SECTION_EMPTY_TEXTS[section.type](name); }` |
@@ -29345,6 +29450,37 @@ testfall med namn:
   krav på samma nycklar i sektionens lista, och inget krav försvinner.
 - `README.md` (raderna med `+ Ny inkomst` och `Inga utgifter i`) skrivs om av
   dokumentatorn i paket 38; byggaren räknar upp raderna i redovisningen.
+
+#### Det testerna inte kan pröva [spec 13]
+
+**Avgörande 2026-12-21: ett kast ur `approxMonthlyText` eller `itemSections`
+under `renderMonth` får ingen egen felhantering i `app.js`.** Följden om det
+ändå sker: `renderLists` avbryts, så sektionerna står kvar som de var före
+svaret, `renderChart` och `renderBudgets` körs inte, och avvisningen går ut ur
+`loadMonth`, så att de hämtningar som anroparen startar efter `loadMonth` (till
+exempel `loadReport` i `loadMonthAndReport`) inte startas. Skälet är att servern
+inte kan skicka data som ger ett sådant kast i dag:
+
+- `approxMonthlyText` kastar A1 bara för ett belopp som inte är ett säkert
+  heltal större än 0, och A2 bara för ett okänt `interval`. Varje mall och varje
+  ändrat belopp har `CHECK (amount_ore > 0)` (ankarna
+  `amount_ore  INTEGER NOT NULL CHECK (amount_ore > 0),` och
+  `amount_ore   INTEGER CHECK (amount_ore IS NULL OR amount_ore > 0),` i
+  `src/server/db.js`), och mallens `interval` är `NOT NULL` med en `CHECK` på de
+  fyra frekvenserna (ankaret `interval    TEXT NOT NULL CHECK (interval IN` i
+  samma fil) och valideras innan den skrivs. `readMonth` ger `interval: null` för
+  en engångspost och en insättning (`src/server/months.js`), och `renderItem`
+  anropar då inte `approxMonthlyText`. En insättning, som kan vara negativ
+  (`CHECK (amount_ore <> 0)`), når alltså aldrig A1.
+- `itemSections` kastar för en kategorilista som inte är en lista med
+  kategorier, för en post som inte är ett objekt, för ett okänt slag och för en
+  kategori som inte är en sträng. `categories` sätts bara ur ett lyckat
+  `GET /api/kategorier` och är annars `[]`, varje post i `readMonth` byggs som
+  ett objekt, slaget har en `CHECK` i databasen och `category` är `NOT NULL`.
+
+En egen felhantering vore en gren som ingen indata från servern når (lärdomarna
+2026-09-04 och 2026-11-30 om onåbara grenar). Ändras servern så att något av
+villkoren ovan kan brytas ska avgörandet tas upp igen.
 
 #### Frågorna till användaren, spec 13 (besvarade 2026-12-03, beslut 53–55)
 
@@ -29437,6 +29573,2807 @@ med kort och "+ Lägg till annan".
   summering i `app.js` (lärdomen 2026-09-10 om summor i `app.js`). (ja)
 - Raderna i kortet behåller kategorimärket i `renderItem`. Skäl: färre ändrade
   tester; märket är också kortets titel. (nej)
+- 2026-12-21: ankaret för (RV1):s mutation i `#add-savings` skrevs om till
+  `id="add-savings">+ Lägg till annan`, eftersom texten `+ Lägg till annan` står
+  i varje sektion; Grep med fast text gav en träff i `src/web/index.html`. Samma
+  dag skrevs avgörandet under "Det testerna inte kan pröva [spec 13]" in: ett
+  kast ur `approxMonthlyText` eller `itemSections` under `renderMonth` får ingen
+  egen felhantering. (ja, lärdomarna 2026-10-13 om ankare med fler än en träff och
+  2026-09-04 om onåbara grenar)
+
+### Spec delsteg 4: procent [paket 23, gäller paket 24 och 25]
+
+Bygger på användarens beslut 11 och 16 (svaret på fråga 11, 2026-11-20, och
+svar 1, 2026-11-22), 57 och 58 (svaren på PF1 och PF2, 2026-12-21) och på
+grundspecens avsnitt "Procenten". Paket 24 bygger kärnan och en rad i servern,
+paket 25 bygger gränssnittet. Inget i det här avsnittet säger emot grundspecen
+utom där det står "preciserar".
+
+#### Underlag, läst 2026-12-21 före paket 24
+
+Läsningar och sökningar med verktygen Read och Grep, ingen körning.
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Var räknas månadens summor? | `monthTotals(items)` ger `incomeOre`, `expenseOre`, `savingOre` och `leftOre` i heltal öre | `export function monthTotals(items)` i `src/core/budget.js` |
+| Var får servern summorna? | `readMonth` räknar `totals` ur samma poster som den skickar, en förekomst per post, insättningar från startmånaden med slaget `saving` | `return { items, totals: monthTotals(items),` i `src/server/months.js` |
+| Vad svarar `GET /api/manad/<månad>`? | `items`, `totals`, `budgets` och `overlaps` | `sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets, overlaps: result.overlaps });` i `src/server/api.js` |
+| Hur läser vyn summorna? | `renderTotals` läser `totals` med `oreFromResponse`, som ger `0` för ett värde som inte är ett säkert heltal | `function renderTotals(totals)` och `function oreFromResponse(value)` i `src/web/app.js` |
+| Vad händer med summeringen när `loadMonth` misslyckas? | Ingenting; summeringen står kvar som efter förra lyckade svaret | grenarna efter `if (response === null) {` och `if (response.status !== 200) {` i `async function loadMonth()` i `src/web/app.js` |
+| Avrundning | `divideRoundHalfUp` avrundar en exakt halva uppåt, mot plus oändligheten, också för negativa täljare | `return Math.floor((2 * numerator + denominator) / (2 * denominator));` i `src/core/money.js` |
+| Finns en procenttext i appen? | Sparmålets förlopp, heltal med U+0020 före procenttecknet | `` return `${percent} %`; `` i `function goalPercentText(percent)` i `src/web/app.js` |
+| Kan inkomster eller utgifter vara negativa i svaret? | Nej: varje post har `CHECK (amount_ore > 0)`, och bara en insättning (slaget `saving`) kan vara negativ | `amount_ore  INTEGER NOT NULL CHECK (amount_ore > 0),` och `amount_ore  INTEGER NOT NULL CHECK (amount_ore <> 0),` i `src/server/db.js` |
+| Tidigaste månad servern godtar | `'0000-01'`; `shiftMonth('0000-01', -1)` kastar, eftersom `toIsoDate` kräver ett år från 0 till 9999 | `export function isValidIsoMonth(value)` och `year < 0 \|\| year > 9999` i `src/core/dates.js` |
+
+#### Det som gäller
+
+- **Formlerna** är grundspecens, i heltal öre fram till den sista kvoten:
+  Spenderat är utgifterna (slaget `expense`, alltså fasta kostnader och rörliga
+  utgifter) delat med inkomsterna; Sparat är inkomsterna minus utgifterna, delat
+  med inkomsterna; "varav planerat sparande" är summan av slaget `saving` (också
+  räknade insättningar och uttag), som belopp och som andel av inkomsterna.
+- **Sparat visas som 100,0 procent minus det visade Spenderat** (beslut 57,
+  preciserar beslut 16). Bara Spenderat avrundas; Sparat i tiondels procent är
+  `1000 - spentTenths`, så att de två visade talen alltid summerar till exakt
+  100,0 procent. Sparat-beloppet i kronor är fortfarande inkomsterna minus
+  utgifterna.
+- **Procent per kategori är kategorins andel av inkomsterna** (beslut 58), med
+  samma bas och samma avrundning som Spenderat: summan av kortets poster delat
+  med `totals.incomeOre`. Den visas på varje kort i alla fyra sektionerna (se
+  "Procent per kategori" under "Gränssnittet").
+- **Summorna kommer ur `totals`.** Spenderat, Sparat och det planerade
+  sparandet räknas ur samma tre belopp som summeringen visar (`totals` i svaret),
+  aldrig ur en egen summering av posterna. Procent per kategori behöver kortets
+  summa, och den räknas av `categoryPercentTenths` i `src/core/percent.js`, aldrig
+  i `app.js` (lärdomen 2026-09-10 om summor i `app.js`); basen är
+  `totals.incomeOre`. En räkning räknas därför en gång i procenten på samma sätt som i
+  summan: `readMonth` lägger in en förekomst per post (spec 9, testet "Summorna"
+  i (RS9)).
+- **"Kvar att leva på" står kvar** oförändrad i summeringen (användarens svar på
+  fråga 11). Spec delsteg 4 ändrar varken `renderTotals`, `monthTotals` eller
+  `#total-left`.
+- **Ingen ny hämtning.** Förra månadens summor kommer i samma svar som månadens
+  (`previousTotals`, se "Servern"). `loadMonth` har redan kontrollen av kontot
+  (`if (monthEpoch !== accountEpoch) {`), så inget nytt ställe i `app.js` väntar
+  på `fetch`.
+
+#### Avrundningen och formatet (bindande)
+
+- **Enheten är tiondels procent**, ett heltal: `275` är 27,5 procent, och
+  `PERCENT_TENTHS_WHOLE = 1000` är 100 procent.
+- **Avrundningen** är `divideRoundHalfUp(del * 1000, helhet)`, projektets enda
+  avrundningsregel: en exakt halv tiondel avrundas uppåt, mot plus oändligheten,
+  också när talet är negativt (-12,55 procent blir -12,5 procent). Det är den
+  enda divisionen i procenträkningen.
+- **Formatet** är en decimal, alltid: tecknet U+2212 före ett negativt tal,
+  heltalsdelen med U+00A0 mellan tusentalen, kommatecken, tiondelen, U+00A0 och
+  procenttecknet. Exempel: `'27,5\u00a0%'`, `'0,0\u00a0%'`, `'\u221212,5\u00a0%'`
+  och `'1\u00a0234,5\u00a0%'`. Strängen byggs av siffrorna i `String` av
+  absolutbeloppet, utan division och utan `Intl`.
+- **Mellanrummet före procenttecknet är U+00A0**, som före `kr` i `formatSek`,
+  så att talet och tecknet aldrig bryts isär. Sparmålets förlopp skriver
+  `${percent} %` med U+0020 och ändras inte av spec delsteg 4.
+
+#### `src/core/percent.js` (paket 24)
+
+En ny modul. Den importerar bara från `src/core/`:
+
+```js
+import { isValidIsoMonth, monthName } from './dates.js';
+import { isPlainObject } from './entry.js';
+import { divideRoundHalfUp, normalizeZero } from './money.js';
+
+export const PERCENT_TENTHS_WHOLE = 1000;
+export const PERCENT_STATES = Object.freeze(['no-income', 'over', 'planned-over', 'normal']);
+
+export function percentTenths(partOre, wholeOre)     // heltal tiondels procent, eller null när wholeOre är 0
+export function totalsPercent(totals)                // objektet nedan
+export function categoryPercentTenths(amountsOre, incomeOre) // heltal tiondels procent, eller null när incomeOre är 0
+export function formatPercent(tenths)                // sträng
+export function percentChangeText(currentTenths, previousTenths, previousMonth) // sträng
+```
+
+Ingen modul i `src/core/` importerar `percent.js`, så inget importvarv uppstår.
+
+**`percentTenths(partOre, wholeOre)`.** Spärrarna prövas i ordning, första träff
+vinner, och varje spärr kastar `RangeError` med texten ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| P1 | `!Number.isSafeInteger(partOre)` | `percentTenths kräver delen i öre som ett säkert heltal.` |
+| P2 | `!Number.isSafeInteger(wholeOre) \|\| wholeOre < 0` | `percentTenths kräver helheten i öre som ett säkert heltal som inte är negativt.` |
+| P3 | `!Number.isSafeInteger(2 * partOre * PERCENT_TENTHS_WHOLE + wholeOre)` | `percentTenths kräver att 2 * delen * 1000 + helheten är ett säkert heltal.` |
+
+Mellan P2 och P3 returneras `null` om `wholeOre === 0` (en månad utan
+inkomster). Efter P3 returneras
+`divideRoundHalfUp(partOre * PERCENT_TENTHS_WHOLE, wholeOre)`. P3 prövar samma
+storhet som spärren `!Number.isSafeInteger(2 * numerator + denominator)` i
+`divideRoundHalfUp`; dess två spärrar för heltal och dess spärr för nämnaren
+större än 0 kan inte nås efter P1, P2 och kontrollen av `0`, så ingen text från
+`divideRoundHalfUp` släpps igenom (lärdomen 2026-12-03 om spärrtabellen A1-A3).
+
+**`totalsPercent(totals)`.** Spärrarna, i ordning, `RangeError` ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| T1 | `!isPlainObject(totals)` | `totalsPercent kräver summorna som objekt.` |
+| T2 | `!Number.isSafeInteger(totals.incomeOre) \|\| totals.incomeOre < 0` | `totalsPercent kräver inkomsterna i öre som ett säkert heltal som inte är negativt.` |
+| T3 | `!Number.isSafeInteger(totals.expenseOre) \|\| totals.expenseOre < 0` | `totalsPercent kräver utgifterna i öre som ett säkert heltal som inte är negativt.` |
+| T4 | `!Number.isSafeInteger(totals.savingOre)` | `totalsPercent kräver sparandet i öre som ett säkert heltal.` |
+
+Efter spärrarna är `savedOre = incomeOre - expenseOre` alltid ett säkert heltal
+(båda är säkra och inte negativa), så den har ingen egen spärr. P3:s text släpps
+igenom från `totalsPercent` för belopp där `2 * belopp * 1000 + inkomsterna` inte
+är ett säkert heltal; det står som en rad i (PC4). P1 och P2 kan inte nås från
+`totalsPercent` efter T2 till T4.
+
+Svaret, med fälten i den här ordningen:
+
+```js
+{
+  expenseOre,     // normalizeZero(totals.expenseOre)
+  savedOre,       // normalizeZero(totals.incomeOre - totals.expenseOre)
+  plannedOre,     // normalizeZero(totals.savingOre)
+  spentTenths,    // percentTenths(expenseOre, incomeOre)
+  savedTenths,    // spentTenths === null ? null : PERCENT_TENTHS_WHOLE - spentTenths
+  plannedTenths,  // percentTenths(plannedOre, incomeOre)
+  state           // ett av PERCENT_STATES
+}
+```
+
+`incomeOre` är `totals.incomeOre`, utan normalisering (den ingår inte i svaret,
+och `-0` ger samma `null` som `0`). Uttrycken i kommentarerna ovan, villkoren i
+spärrtabellerna och i tabellen för `state` nedan, `if (wholeOre === 0)` och
+`divideRoundHalfUp(partOre * PERCENT_TENTHS_WHOLE, wholeOre)` skrivs ordagrant i
+koden, eftersom kravlistans mutationer har dem som ankare.
+
+`savedTenths` är `null` när inkomsterna är `0` och annars
+`PERCENT_TENTHS_WHOLE - spentTenths` (beslut 57). Koden skriver raden ordagrant,
+eftersom kravlistans mutationer har den som ankare:
+
+```js
+const savedTenths = spentTenths === null ? null : PERCENT_TENTHS_WHOLE - spentTenths;
+```
+
+Sparat räknas alltså aldrig med en egen division och avrundas aldrig själv;
+`percentTenths(savedOre, incomeOre)` förekommer inte i `src/core/percent.js`.
+Raden ger aldrig `-0` (`1000 - 1000` är `0`) och alltid ett säkert heltal, eftersom
+`spentTenths` efter P3 ligger mellan `-4503599627370000` och `4503599627370000`
+(facittabellen för `percentTenths`). `spentTenths + savedTenths` är `1000` för
+varje månad med inkomster; körningen K1 visar vad avrundning var för sig hade gett.
+
+`state` väljs i den här ordningen, första träff vinner:
+
+| Ordning | Villkor | `state` |
+|---------|---------|---------|
+| 1 | `incomeOre === 0` | `'no-income'` |
+| 2 | `expenseOre > incomeOre` | `'over'` |
+| 3 | `plannedOre > savedOre` | `'planned-over'` |
+| 4 | annars | `'normal'` |
+
+Ordning 3 kan bara nås när `savedOre` är `0` eller större. Exakt 100 procent
+(utgifterna lika med inkomsterna) ger `'normal'`, eller `'planned-over'` om det
+planerade sparandet är större än `0`.
+
+**`formatPercent(tenths)`.** F1: `!Number.isSafeInteger(tenths)` ger
+`RangeError` med `formatPercent kräver ett säkert heltal tiondels procent.`
+Därefter byggs strängen enligt "Formatet" ovan: tecknet `'\u2212'` om
+`tenths < 0`; siffrorna är `String(Math.abs(tenths)).padStart(2, '0')`; alla
+siffror utom den sista är heltalsdelen, med `'\u00a0'` mellan varje grupp om tre
+räknat från höger; därefter `','`, den sista siffran och `'\u00a0%'`. Den del av
+strängen som saknar procenttecknet bygger en modulintern funktion
+`formatTenths(tenths)`, som `percentChangeText` också använder.
+
+**`percentChangeText(currentTenths, previousTenths, previousMonth)`.** Spärrarna,
+i ordning, `RangeError` ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| C1 | `!Number.isSafeInteger(currentTenths)` | `percentChangeText kräver denna månads andel som ett säkert heltal tiondels procent.` |
+| C2 | `previousTenths !== null && !Number.isSafeInteger(previousTenths)` | `percentChangeText kräver förra månadens andel som ett säkert heltal tiondels procent eller null.` |
+| C3 | `!isValidIsoMonth(previousMonth)` | `` `percentChangeText kräver förra månaden på formen ÅÅÅÅ-MM, fick "${String(previousMonth)}".` `` |
+| C4 | `previousTenths !== null && !Number.isSafeInteger(currentTenths - previousTenths)` | `percentChangeText kräver att skillnaden är ett säkert heltal.` |
+
+Därefter, med `<månad>` = `monthName(previousMonth)` och
+`<skillnad>` = `formatTenths(Math.abs(currentTenths - previousTenths))`:
+
+| Fall | Text, ordagrant |
+|------|-----------------|
+| `previousTenths === null` | `Ingen jämförelse med <månad>, som saknar inkomster.` |
+| skillnaden större än 0 | `\u2191 <skillnad> procentenheter mer spenderat än i <månad>` |
+| skillnaden mindre än 0 | `\u2193 <skillnad> procentenheter mindre spenderat än i <månad>` |
+| skillnaden är 0 | `Lika stor andel spenderat som i <månad>` |
+
+U+2191 och U+2193 är pilarna uppåt och nedåt; de skrivs med escape i kod och
+test, som `RECURRING_MARK = '\u21bb'` i `src/web/app.js`. Pilen bär ingen
+information som inte också står i ordet `mer` eller `mindre`.
+
+**`categoryPercentTenths(amountsOre, incomeOre)`** (beslut 58). Ger summan av
+beloppen som andel av inkomsterna, i tiondels procent, eller `null` när
+inkomsterna är `0`. Beloppen summeras först och avrundas en gång; ingen procent
+räknas per post. Spärrarna prövas i ordning, första träff vinner, och varje spärr
+kastar `RangeError` med texten ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| Q1 | `!Number.isSafeInteger(incomeOre) \|\| incomeOre < 0` | `categoryPercentTenths kräver inkomsterna i öre som ett säkert heltal som inte är negativt.` |
+| Q2 | `!Array.isArray(amountsOre)` | `categoryPercentTenths kräver beloppen som en lista.` |
+| Q3 | `!Number.isSafeInteger(amountsOre[i])`, för varje index | `categoryPercentTenths kräver varje belopp i öre som ett säkert heltal.` |
+| Q4 | `!Number.isSafeInteger(sum)`, efter varje addition | `categoryPercentTenths kräver att summan är ett säkert heltal.` |
+
+Q3 och Q4 prövas varvat i en slinga, så tabellens numrering gäller inte mellan
+dem (lärdomen 2026-09-02 om en "första träff vinner"-tabell för en slinga).
+Slingan, i pseudokod:
+
+```
+sum = 0
+för i = 0, 1, …, amountsOre.length - 1:
+  pröva Q3 för amountsOre[i]
+  sum += amountsOre[i]
+  pröva Q4
+returnera percentTenths(sum, incomeOre)
+```
+
+Exempel där två villkor är sanna: `([Number.MAX_SAFE_INTEGER, 1, 'x'], 100)`. Q4
+blir sant efter index 1 och Q3 för index 2; Q4 vinner, eftersom den prövas
+innan index 2 läses. Med Q4 efter slingan hade Q3 vunnit, och testfallet för
+placeringen kräver Q4:s text.
+
+Beloppen kan vara negativa (ett uttag ur ett sparmål), och då kan andelen bli
+negativ. Efter Q1 till Q4 kan P1 och P2 i `percentTenths` inte nås; P3:s text
+släpps igenom för en summa där `2 * summa * 1000 + inkomsterna` inte är ett
+säkert heltal, och det står som en rad i facittabellen. Inget `-0`: `sum` börjar
+på `0`, och `0 + -0` är `0`; `percentTenths` ger inte `-0` (facittabellen för
+`percentTenths`, raden `(-0, 100)`).
+
+**Rader i `src/core/percent.js` som skrivs ordagrant**, eftersom kravlistans
+mutationer har dem som ankare (utöver villkoren i spärrtabellerna och
+tabellen för `state`):
+
+```js
+// i formatPercent och formatTenths
+const sign = tenths < 0 ? '\u2212' : '';
+const digits = String(Math.abs(tenths)).padStart(2, '0');
+const grouped = digits.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+return `${formatTenths(tenths)}\u00a0%`;
+// i percentChangeText
+if (previousTenths === null) {
+const difference = currentTenths - previousTenths;
+if (difference > 0) {
+if (difference < 0) {
+// i categoryPercentTenths
+let sum = 0;
+for (let i = 0; i < amountsOre.length; i += 1) {
+sum += amountsOre[i];
+return percentTenths(sum, incomeOre);
+```
+
+#### Facittabeller (räknade för hand 2026-12-21)
+
+Tabellerna räknades för hand. Körningen K1 (nedan) räknade `divideRoundHalfUp`
+för sju par av inkomster och utgifter, och för raderna B, I, C2, D1, D2, D3 och K
+i facittabellen för `totalsPercent` gav den samma Spenderat som tabellen; Sparat
+i tabellen är `1000` minus det talet (beslut 57). Övriga rader och tabeller är
+inte körda. Byggaren kör varje tabell mot den byggda funktionen innan testerna skrivs, och
+klistrar in utfallet i beslutsloggen. En rad som avviker lämnas tillbaka till
+arkitekten.
+
+**`percentTenths`:**
+
+| Anrop | Svar | Gräns |
+|-------|------|-------|
+| `(1, 2000)` | `1` | exakt halva, uppåt |
+| `(1, 3)` | `333` | under halva |
+| `(2, 3)` | `667` | över halva |
+| `(-1, 2000)` | `0` | negativ exakt halva, uppåt; `0` och inte `-0` |
+| `(-3, 2000)` | `-1` | negativ exakt halva, uppåt |
+| `(-1, 3000)` | `0` | |
+| `(5, 1)` | `5000` | |
+| `(-0, 100)` | `0` | inte `-0` |
+| `(0, 0)` | `null` | |
+| `(5, 0)` | `null` | |
+| `(-5, 0)` | `null` | |
+| `(5, -0)` | `null` | `-0` som helhet |
+| `(4503599627370, 1)` | `4503599627370000` | största delen för helheten `1` |
+| `(4503599627371, 1)` | P3 | |
+| `(-4503599627370, 1)` | `-4503599627370000` | minsta delen för helheten `1` |
+| `(-4503599627371, 1)` | P3 | |
+
+**`totalsPercent`**, med `savingOre` som `S`, inkomster `I` och utgifter `E`.
+Kolumnen `savedTenths` är `1000 - spentTenths` (beslut 57). Kolumnen "Sparat
+avrundat för sig" visar vad `percentTenths(savedOre, incomeOre)` hade gett, och
+står bara med för att peka ut raderna där mutationen "Sparat räknas och avrundas
+själv" fälls; den är inget svar från `totalsPercent`.
+
+| Rad | `I` | `E` | `S` | `state` | `spentTenths` | `savedTenths` | Sparat avrundat för sig | `plannedTenths` | `savedOre` | `plannedOre` | Prövar |
+|-----|-----|-----|-----|---------|---------------|---------------|-------------------------|-----------------|------------|--------------|--------|
+| A | `0` | `50000` | `0` | `'no-income'` | `null` | `null` | `null` | `null` | `-50000` | `0` | 0 inkomster |
+| A0 | `0` | `0` | `-0` | `'no-income'` | `null` | `null` | `null` | `null` | `0` | `0` | 0 inkomster, `-0` normaliserat |
+| B | `1280000` | `1280000` | `0` | `'normal'` | `1000` | `0` | `0` | `0` | `0` | `0` | exakt 100 procent |
+| B2 | `1280000` | `1280000` | `1` | `'planned-over'` | `1000` | `0` | `0` | `0` | `0` | `1` | exakt 100 procent med sparande |
+| I | `100000` | `100001` | `0` | `'over'` | `1000` | `0` | `0` | `0` | `-1` | `0` | över 100 procent som visas som 100,0 |
+| C | `100000` | `112500` | `0` | `'over'` | `1125` | `-125` | `-125` | `0` | `-12500` | `0` | över 100 procent |
+| C2 | `100000` | `112550` | `0` | `'over'` | `1126` | `-126` | `-125` | `0` | `-12550` | `0` | negativ exakt halva; summan är 100,0 och inte 100,1 |
+| D1 | `100000` | `27449` | `0` | `'normal'` | `274` | `726` | `726` | `0` | `72551` | `0` | under ,x5 |
+| D2 | `100000` | `27450` | `0` | `'normal'` | `275` | `725` | `726` | `0` | `72550` | `0` | exakt ,x5; summan är 100,0 och inte 100,1 |
+| D3 | `100000` | `27451` | `0` | `'normal'` | `275` | `725` | `725` | `0` | `72549` | `0` | över ,x5 |
+| K | `2000` | `1` | `0` | `'normal'` | `1` | `999` | `1000` | `0` | `1999` | `0` | K1:s första rad; summan är 100,0 och inte 100,1 |
+| E | `100000` | `27449` | `10001` | `'normal'` | `274` | `726` | `726` | `100` | `72551` | `10001` | sparande som inte ändrar Spenderat eller Sparat (jämför D1) |
+| F | `100000` | `80000` | `30000` | `'planned-over'` | `800` | `200` | `200` | `300` | `20000` | `30000` | planerat större än sparat |
+| H | `100000` | `80000` | `20000` | `'normal'` | `800` | `200` | `200` | `200` | `20000` | `20000` | planerat lika med sparat |
+| G | `100000` | `50000` | `-5000` | `'normal'` | `500` | `500` | `500` | `-50` | `50000` | `-5000` | uttag, negativt planerat |
+
+Formeln bakom varje tal: `Math.floor((2 * p * 1000 + w) / (2 * w))` med `p` som
+delen och `w` som inkomsterna; med `w = 100000` är det `Math.floor(p / 100 + 0.5)`.
+
+**`formatPercent`:**
+
+| `tenths` | Sträng |
+|----------|--------|
+| `0` | `'0,0\u00a0%'` |
+| `-0` | `'0,0\u00a0%'` |
+| `5` | `'0,5\u00a0%'` |
+| `-5` | `'\u22120,5\u00a0%'` |
+| `275` | `'27,5\u00a0%'` |
+| `1000` | `'100,0\u00a0%'` |
+| `9999` | `'999,9\u00a0%'` |
+| `10000` | `'1\u00a0000,0\u00a0%'` |
+| `-125` | `'\u221212,5\u00a0%'` |
+| `1234567` | `'123\u00a0456,7\u00a0%'` |
+| `12345678` | `'1\u00a0234\u00a0567,8\u00a0%'` |
+
+**`percentChangeText`:**
+
+| Anrop | Text |
+|-------|------|
+| `(275, 250, '2026-10')` | `'\u2191 2,5 procentenheter mer spenderat än i oktober'` |
+| `(250, 275, '2026-10')` | `'\u2193 2,5 procentenheter mindre spenderat än i oktober'` |
+| `(0, 1, '2026-01')` | `'\u2193 0,1 procentenheter mindre spenderat än i januari'` |
+| `(1126, 800, '2026-12')` | `'\u2191 32,6 procentenheter mer spenderat än i december'` |
+| `(12345, 0, '2026-10')` | `'\u2191 1\u00a0234,5 procentenheter mer spenderat än i oktober'` |
+| `(275, 275, '2026-10')` | `'Lika stor andel spenderat som i oktober'` |
+| `(-0, 0, '2026-10')` | `'Lika stor andel spenderat som i oktober'` |
+| `(275, null, '2026-10')` | `'Ingen jämförelse med oktober, som saknar inkomster.'` |
+
+Mellanrummen efter pilen och mellan orden är U+0020; bara tusentalen i
+`<skillnad>` har U+00A0.
+
+**`categoryPercentTenths`:**
+
+| Anrop | Svar | Prövar |
+|-------|------|--------|
+| `([], 100000)` | `0` | tom lista |
+| `([150000], 200000)` | `750` | ett belopp; det första och sista indexet är samma |
+| `([10050, 50], 200000)` | `51` | summan avrundas en gång: `10100` ger 50,5 som blir `51`; per belopp hade det gett `50` plus `0` |
+| `([50, 10050], 200000)` | `51` | samma, med den stora posten sist |
+| `([-500], 200000)` | `-2` | negativ exakt halva, uppåt |
+| `([500, -500], 100000)` | `0` | summan noll, inte `-0` |
+| `([-0], 100)` | `0` | inte `-0` |
+| `([1], 0)` | `null` | inga inkomster |
+| `([], 0)` | `null` | inga inkomster, tom lista |
+| `([1], -0)` | `null` | `-0` som inkomster |
+| `([4503599627370], 1)` | `4503599627370000` | största summan för inkomsterna `1` |
+| `([4503599627371], 1)` | P3:s text | P3 släpps igenom |
+| `([Number.MAX_SAFE_INTEGER, 1], 100)` | Q4 | summan lämnar det säkra området |
+| `([Number.MAX_SAFE_INTEGER, 1, 'x'], 100)` | Q4 | Q4 prövas i slingan, före nästa index (se ovan) |
+
+Varje rad med svaret `0` prövas också med `Object.is(svar, -0)` lika med `false`.
+
+**Kortets procenttext** (`app.js`, se "Procent per kategori") med testdatan i
+(PV12), `totals.incomeOre` lika med `200000`:
+
+| Kort | Belopp | Text |
+|------|--------|------|
+| `salary` | `150000` | `'75,0\u00a0% av inkomsterna'` |
+| `housing` | `27449` | `'13,7\u00a0% av inkomsterna'` |
+| `groceries` | `10050` och `50` | `'5,1\u00a0% av inkomsterna'` |
+| `goals` | `-500` | `'\u22120,2\u00a0% av inkomsterna'` |
+
+Med summan av inkomstkorten (`150000`) som bas hade `salary` fått
+`'100,0\u00a0% av inkomsterna'`, och med utgifterna (`37549`) som bas hade
+`housing` fått `'73,1\u00a0% av inkomsterna'`; med procent per post hade
+`groceries` fått `'5,0\u00a0% av inkomsterna'`.
+
+#### Körningen K1: summerar Spenderat och Sparat till 100,0 procent?
+
+Körningen avgjorde om två tal som avrundas var för sig alltid summerar till
+100,0 procent. Koordinatorn körde den 2026-12-21, från projektroten och före
+paket 24, med verktyget Bash och med det här kommandot:
+
+```sh
+timeout 300 node --input-type=module -e "
+import { divideRoundHalfUp } from './src/core/money.js';
+const rad = (i, e) => [divideRoundHalfUp(e * 1000, i), divideRoundHalfUp((i - e) * 1000, i)];
+for (const [i, e] of [[2000, 1], [100000, 27449], [100000, 27450], [100000, 27451], [100000, 112550], [1280000, 1280000], [100000, 100001]]) {
+  const [s, v] = rad(i, e);
+  console.log('I', i, 'E', e, 'spent', s, 'saved', v, 'summa', s + v);
+}
+let avvikande = 0;
+let forsta = null;
+for (let i = 1; i <= 3000; i += 1) {
+  for (let e = 0; e <= 2 * i; e += 1) {
+    const [s, v] = rad(i, e);
+    if (s + v !== 1000) { avvikande += 1; if (forsta === null) { forsta = [i, e, s, v]; } }
+  }
+}
+console.log('avvikande par', avvikande, 'första', JSON.stringify(forsta));
+"
+echo "EXIT=$?"
+```
+
+Utdatan, ordagrant:
+
+```
+I 2000 E 1 spent 1 saved 1000 summa 1001
+I 100000 E 27449 spent 274 saved 726 summa 1000
+I 100000 E 27450 spent 275 saved 726 summa 1001
+I 100000 E 27451 spent 275 saved 725 summa 1000
+I 100000 E 112550 spent 1126 saved -125 summa 1001
+I 1280000 E 1280000 spent 1000 saved 0 summa 1000
+I 100000 E 100001 spent 1000 saved 0 summa 1000
+avvikande par 9200 första [16,1,63,938]
+EXIT=0
+```
+
+Två tal som avrundas var för sig summerade alltså inte alltid till 100,0 procent:
+bland paren med inkomster från 1 till 3000 öre och utgifter från 0 till dubbla
+inkomsten gav 9200 par en summa skild från `1000` tiondelar, det första vid
+inkomsten 16 öre och utgiften 1 öre (`63` plus `938`, alltså `1001`). Koordinatorn ställde PF1 med
+exemplet inkomst 1 000 kr och utgifter 274,50 kr (raden `I 100000 E 27450`), och
+användaren valde att Sparat visas som 100 minus Spenderat (beslut 57). Med den
+regeln summerar talen alltid till `1000` tiondelar; (PC9) prövar det över samma
+slags par som K1.
+
+#### Servern (paket 24)
+
+`handleReadMonth` i `src/server/api.js` läser också förra månaden och skickar
+dess summor. Koden skrivs med dessa rader ordagrant, eftersom kravlistans
+mutationer har dem som ankare:
+
+```js
+const FIRST_MONTH = '0000-01';
+// i handleReadMonth, i samma try som läsningen av månaden
+previous = month === FIRST_MONTH ? null : await readMonth(userId, shiftMonth(month, -1));
+sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets, overlaps: result.overlaps, previousTotals: previous === null ? null : previous.totals });
+```
+
+`shiftMonth` läggs till i importen från `../core/dates.js`. Ett fel i läsningen
+av förra månaden ger samma `500` med `error.message` som ett fel i läsningen av
+månaden. Övriga vägar som anropar `readMonth` ändras inte.
+
+| Väg | Svar |
+|-----|------|
+| `GET /api/manad/<månad>` | `200 { items, totals, budgets, overlaps, previousTotals }`, där `previousTotals` är `totals` för månaden före, med samma fyra fält, eller `null` för `0000-01`. `400`, `401` och `500` som förut. |
+
+#### Gränssnittet (paket 25)
+
+**`index.html`.** Ett nytt kort direkt efter summeringskortet (det
+`<div class="card summary">` som innehåller `id="total-left"`) och före
+`<section class="card" id="item-form-card" hidden>`, ordagrant:
+
+```html
+<section class="card" id="percent-card" hidden>
+  <h3>Spenderat och sparat</h3>
+  <div class="percent-figures">
+    <p class="percent-figure">
+      <span class="category-color-raspberry" id="percent-spent-icon"></span>
+      <span class="percent-label">Spenderat</span>
+      <span class="percent-value" id="percent-spent"></span>
+      <span class="percent-amount" id="percent-spent-amount"></span>
+    </p>
+    <p class="percent-figure">
+      <span class="category-color-teal" id="percent-saved-icon"></span>
+      <span class="percent-label">Sparat</span>
+      <span class="percent-value" id="percent-saved"></span>
+      <span class="percent-amount" id="percent-saved-amount"></span>
+    </p>
+  </div>
+  <p class="percent-planned" id="percent-planned"></p>
+  <div id="percent-bar"></div>
+  <p class="percent-change" id="percent-change"></p>
+  <p id="percent-note"></p>
+</section>
+```
+
+Ikonerna har färgen ur kategorifärgerna `raspberry` och `teal`, som redan har
+kontrastrader för ikoner i båda lägena (FK84 till FK133 under "Kontrastraderna"
+i spec delsteg 1); orden `Spenderat` och `Sparat` står alltid bredvid, så färgen
+bär ingen egen information.
+
+**`app.js`.** Nya importer: `PERCENT_STATES`, `PERCENT_TENTHS_WHOLE`,
+`categoryPercentTenths`, `formatPercent`, `percentChangeText` och
+`totalsPercent` ur `/core/percent.js`.
+Koden skrivs med dessa rader ordagrant (ankare för mutationerna):
+
+```js
+const PERCENT_UNKNOWN = '\u2013';
+const PERCENT_BAR_HEIGHT = 10;
+const [PERCENT_NO_INCOME, PERCENT_OVER, PERCENT_PLANNED_OVER] = PERCENT_STATES;
+// vid modulens laddning, en gång
+PERCENT_SPENT_ICON.replaceChildren(iconElement('receipt'));
+PERCENT_SAVED_ICON.replaceChildren(iconElement('piggy-bank'));
+// i en ny funktion percentTotals(totals)
+incomeOre: oreFromResponse(totals.incomeOre),
+expenseOre: oreFromResponse(totals.expenseOre),
+savingOre: oreFromResponse(totals.savingOre)
+// i en ny funktion percentBar(spentTenths), som returnerar svg-elementet
+const spentWidth = Math.min(spentTenths, PERCENT_TENTHS_WHOLE);
+const svg = svgElement('svg', { class: 'percent-bar-graphic', viewBox: `0 0 ${PERCENT_TENTHS_WHOLE} ${PERCENT_BAR_HEIGHT}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
+svgElement('rect', { class: 'percent-bar-spent', x: 0, y: 0, width: spentWidth, height: PERCENT_BAR_HEIGHT })
+svgElement('rect', { class: 'percent-bar-saved', x: spentWidth, y: 0, width: PERCENT_TENTHS_WHOLE - spentWidth, height: PERCENT_BAR_HEIGHT })
+// i en ny funktion renderPercent(totals, previousTotals)
+const current = totalsPercent(percentTotals(totals ?? {}));
+const previous = previousTotals === null || previousTotals === undefined ? null : totalsPercent(percentTotals(previousTotals));
+const known = current.state !== PERCENT_NO_INCOME;
+PERCENT_SPENT.textContent = known ? formatPercent(current.spentTenths) : PERCENT_UNKNOWN;
+PERCENT_SPENT_AMOUNT.textContent = known ? formatSek(current.expenseOre) : '';
+PERCENT_SAVED.textContent = known ? formatPercent(current.savedTenths) : PERCENT_UNKNOWN;
+PERCENT_SAVED_AMOUNT.textContent = known ? formatSek(current.savedOre) : '';
+PERCENT_PLANNED.textContent = known ? plannedText(current.plannedOre, current.plannedTenths) : '';
+PERCENT_BAR.replaceChildren(...(known ? [percentBar(current.spentTenths)] : []));
+PERCENT_CHANGE.textContent = known && previous !== null ? percentChangeText(current.spentTenths, previous.spentTenths, shiftMonth(currentMonth, -1)) : '';
+PERCENT_NOTE.textContent = percentNoteText(current.state, currentMonth);
+PERCENT_CARD.hidden = false;
+// i en ny funktion clearPercent()
+PERCENT_CARD.hidden = true;
+for (const element of PERCENT_TEXT_ELEMENTS) { element.textContent = ''; }
+PERCENT_BAR.replaceChildren();
+// sist i renderMonth
+renderPercent(body.totals, body.previousTotals);
+// i showLoginView, i stället för raden clearBills();
+clearPercent(); clearBills();
+// i loadMonth, i grenen if (response === null) {
+clearPercent(); MONTH_ERROR.textContent = GENERAL_ERROR;
+// i loadMonth, i grenen if (response.status !== 200) {
+clearPercent(); MONTH_ERROR.textContent = generalText(body);
+```
+
+`PERCENT_TEXT_ELEMENTS` är en fryst lista med `PERCENT_SPENT`,
+`PERCENT_SPENT_AMOUNT`, `PERCENT_SAVED`, `PERCENT_SAVED_AMOUNT`,
+`PERCENT_PLANNED`, `PERCENT_CHANGE` och `PERCENT_NOTE`, i den ordningen. Varje
+element hämtas med `document.querySelector('#<id>')` som de befintliga.
+`percentTotals` läser fälten med `oreFromResponse` precis som `renderTotals`, så
+att procenten räknas ur samma tal som summeringen visar. `renderPercent` står
+sist i `renderMonth`, så att summeringen, sektionerna, diagrammet och budgeten
+redan är skrivna om den skulle kasta.
+
+**Texter mot användaren** (bindande ordagrant; `<månad>` är
+`monthName(currentMonth)`):
+
+| Ägare | Text |
+|-------|------|
+| `index.html` | `Spenderat och sparat`, `Spenderat`, `Sparat` |
+| `PERCENT_UNKNOWN` | `'\u2013'` (U+2013) |
+| `plannedText(plannedOre, plannedTenths)` i `app.js` | `` `varav planerat sparande ${formatSek(plannedOre)} (${formatPercent(plannedTenths)})` `` |
+| `percentNoteText(state, month)` i `app.js`, `'no-income'` | `` `Inga inkomster i ${monthName(month)} ännu, så andelen spenderat och sparat kan inte räknas ut.` `` |
+| samma, `'over'` | `Utgifterna är större än inkomsterna.` |
+| samma, `'planned-over'` | `Det planerade sparandet är större än det som blir över efter utgifterna.` |
+| samma, `'normal'` | den tomma strängen |
+| `percentChangeText` i `src/core/percent.js` | se tabellen ovan |
+| `CATEGORY_PERCENT_SUFFIX` i `app.js` | `' av inkomsterna'` (inleds med U+0020), efter `formatPercent(tenths)` på varje kort; se "Procent per kategori" |
+
+**Medan en hämtning pågår** (preciserar tabellen nedan). `loadMonth` skriver
+månadens namn (`MONTH_LABEL`) innan den väntar på `fetch`, medan summeringen,
+sektionerna, korten, diagrammet och budgeten står kvar som efter förra lyckade
+svaret tills svaret kommer. Kortet Spenderat och sparat följer resten av vyn när
+hämtningen gäller samma månad som kortet redan visar (en omhämtning efter en
+sparad, ändrad eller borttagen post), och töms och döljs med `clearPercent()`
+när hämtningen gäller en annan månad (månadsväljaren). Kortet minns vilken månad
+det visar i en modullokal variabel, ordagrant:
+
+```js
+let percentMonth = null;
+// i renderPercent, direkt efter PERCENT_CARD.hidden = false;
+percentMonth = currentMonth;
+// i loadMonth, direkt efter MONTH_LABEL.textContent = monthLabel(currentMonth);
+if (percentMonth !== currentMonth) { clearPercent(); }
+```
+
+`percentMonth` nollställs inte i `clearPercent` eller vid kontobyte: när den
+pekar på en månad som inte längre visas är kortet redan tömt och dolt, och ett
+nytt `clearPercent()` på ett tomt kort ändrar ingenting. En nollställning hade
+inte gått att fälla med något utfall och skrivs därför inte (lärdomen 2026-11-30
+om nollställningen i `loadCategories`).
+
+**Tillstånd per element.** Kolumnen "Före första svaret" gäller före den första
+hämtningen, då elementen står som i `index.html`.
+
+| Element | Före första svaret | Hämtning pågår, samma månad som kortet visar | Hämtning pågår, annan månad | Lyckat, `state` inte `'no-income'` | Lyckat, `'no-income'` | `fetch` avvisas eller status inte `200` | Efter kontobyte (`showLoginView`, också vid `401`) |
+|---------|--------------------|-----------------------------------------------|-----------------------------|-------------------------------------|------------------------|------------------------------------------|----------------------------------------------------|
+| `#percent-card` `hidden` | `true` | som efter förra svaret | `true` | `false` | `false` | `true` | `true` |
+| `#percent-spent` | `''` | som efter förra svaret | `''` | `formatPercent(spentTenths)` | `'\u2013'` | `''` | `''` |
+| `#percent-spent-amount` | `''` | som efter förra svaret | `''` | `formatSek(expenseOre)` | `''` | `''` | `''` |
+| `#percent-saved` | `''` | som efter förra svaret | `''` | `formatPercent(savedTenths)` | `'\u2013'` | `''` | `''` |
+| `#percent-saved-amount` | `''` | som efter förra svaret | `''` | `formatSek(savedOre)` | `''` | `''` | `''` |
+| `#percent-planned` | `''` | som efter förra svaret | `''` | `plannedText(...)`, också när beloppet är `0` | `''` | `''` | `''` |
+| `#percent-bar` | inga barn | som efter förra svaret | inga barn | ett `svg` enligt ovan | inga barn | inga barn | inga barn |
+| `#percent-change` | `''` | som efter förra svaret | `''` | `percentChangeText(...)` om `previousTotals` är satt, annars `''` | `''` | `''` | `''` |
+| `#percent-note` | `''` | som efter förra svaret | `''` | `percentNoteText(state, ...)` | texten för `'no-income'` | `''` | `''` |
+
+Stapeln: `spentWidth` är `Math.min(spentTenths, 1000)`, och den sparade delen
+har bredden `1000 - spentWidth`, så att stapeln alltid fyller hela bredden. Över
+100 procent har den sparade delen bredden `0`. Stapeln är `aria-hidden`; talen
+står som text bredvid.
+
+Summeringen (`#total-income` till `#total-left`) står kvar som efter förra
+lyckade svaret medan hämtningen pågår och när den misslyckas; det beteendet
+ändras inte här. Kortet töms och döljs när hämtningen misslyckas och, redan när
+den börjar, när den gäller en annan månad än kortet visar: kortets texter
+namnger månader (`percentNoteText` namnger kortets månad och `percentChangeText`
+månaden före den), så ett kvarstående kort bredvid en ny månads namn vore ett
+påstående om fel månad, oavsett om svaret dröjer eller uteblir. En omhämtning av
+samma månad lämnar kortet orört tills svaret kommer, som resten av vyn, så att
+kortet inte döljs och visas igen efter varje sparad post.
+
+**`style.css`**, nya regler sist i filen, utanför varje at-block, utan nya
+färgpar (`--text-svag`, `--negativ` och `--positiv` på `--yta` har redan rader i
+`CONTRAST_ROWS`: `.empty-state`, FK11, FK13, FK46 och FK48):
+
+```css
+.percent-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.percent-figure {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.percent-label {
+  font-weight: 600;
+}
+
+.percent-value {
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.percent-amount,
+.percent-planned,
+.percent-change {
+  color: var(--text-svag);
+}
+
+.percent-bar-graphic {
+  display: block;
+  width: 100%;
+  height: 0.75rem;
+}
+
+.percent-bar-spent {
+  fill: var(--negativ);
+}
+
+.percent-bar-saved {
+  fill: var(--positiv);
+}
+
+.section-card-percent {
+  margin: 0 0 0.5rem;
+  color: var(--text-svag);
+}
+```
+
+Inget klassnamn börjar med `chart` eller `category`, så K2 i (KG4) väljer inga
+nya selektorer, och reglerna har bara `var()`. Detta är läst, inte kört.
+**Byggaren kör `timeout 300 node --test tests/tema.test.js` med blocket inlagt i
+en kopia innan något annat byggs i paket 25; ger den inte `fail 0` lämnas
+paketet tillbaka till arkitekten.**
+
+**Procent per kategori** (beslut 58). Varje kort i sektionerna Inkomst, Fast
+kostnad, Rörlig utgift och Sparande (spec 13, ett kort per kategori med poster)
+får en rad med kortets andel av månadens inkomster, direkt under titeln och före
+listan med poster:
+
+```html
+<article class="section-card">
+  <h4 class="section-card-title"><!-- categoryBadge(key) --></h4>
+  <p class="section-card-percent"><!-- formatPercent(tenths) + CATEGORY_PERCENT_SUFFIX --></p>
+  <ul class="item-list"><!-- renderItem per post --></ul>
+</article>
+```
+
+Texten är till exempel `'27,5\u00a0% av inkomsterna'`: U+00A0 före `%` (ur
+`formatPercent`), U+0020 före `av`. Raden finns i alla fyra sektionerna
+(beslut 59): beslut 58 säger "procent per
+kategori", utan avgränsning till några sektioner, och användaren bekräftade det
+i beslut 59. På ett inkomstkort är talet
+kategorins del av inkomsterna, och inkomstkorten summerar då till ungefär
+100 procent.
+
+- **Basen** är `totals.incomeOre` ur svaret, läst med `oreFromResponse` som i
+  `renderTotals`, alltså samma inkomster som summeringen och Spenderat bygger på.
+- **Delen** är summan av kortets poster: `item.amountOre` för varje post i
+  `card.items`, läst med `oreFromResponse` som beloppet i `renderItem`. Summan och
+  divisionen räknas av `categoryPercentTenths` i kärnan; `app.js` summerar
+  ingenting. Ett uttag ur ett sparmål sänker summan, och ett kort kan få en
+  negativ andel (`'\u22120,2\u00a0% av inkomsterna'`).
+- **Avrundningen** är `percentTenths` (en exakt halv tiondel uppåt), en gång på
+  kortets summa, och formatet är `formatPercent`.
+- **Utan inkomster** (`categoryPercentTenths` ger `null`, alltså när
+  `totals.incomeOre` är `0` eller saknas eller inte är ett säkert heltal) har
+  kortet ingen sådan rad; varken text eller ett tomt element. Förklaringen står i
+  kortet Spenderat och sparat (`percentNoteText` för `'no-income'`).
+
+Koden skrivs med dessa rader ordagrant, eftersom kravlistans mutationer har dem
+som ankare:
+
+```js
+const CATEGORY_PERCENT_SUFFIX = ' av inkomsterna';
+// i renderMonth, i stället för anropet renderLists(items, Array.isArray(body.overlaps) ? body.overlaps : []); från spec 13
+renderLists(items, Array.isArray(body.overlaps) ? body.overlaps : [], oreFromResponse((body.totals ?? {}).incomeOre));
+// renderLists får parametern incomeOre och skickar den vidare
+cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));
+// i sectionCard, som får parametern incomeOre
+const tenths = categoryPercentTenths(card.items.map((item) => oreFromResponse(item.amountOre)), incomeOre);
+article.append(title, ...(tenths === null ? [] : [cell('section-card-percent', `${formatPercent(tenths)}${CATEGORY_PERCENT_SUFFIX}`, 'p')]), list);
+```
+
+Den tredje raden ersätter raden
+`cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));`
+från spec 13, och (RV4):s mutation på den raden skrivs om med samma tillägg
+(se "Befintliga tester som ändras"). Den sista raden ersätter
+`article.append(title, list);` i `sectionCard`.
+
+**Tillstånd för raden på ett kort.** Raden följer kortet, och korten skrivs bara
+av `renderLists` efter ett lyckat svar (spec 13, "Tillstånd per sektion"):
+
+| Läge | Raden `p.section-card-percent` |
+|------|--------------------------------|
+| Lyckat svar, `totals.incomeOre` större än `0` | finns på varje kort, med kortets text |
+| Lyckat svar, `totals.incomeOre` är `0`, saknas eller är inget säkert heltal | finns på inget kort |
+| Hämtningen pågår, `fetch` avvisas eller status inte `200` | korten står kvar som efter förra lyckade svaret, med sina rader; spec delsteg 4 ändrar inte det |
+| Kontobyte | som korten; spec delsteg 4 ändrar inte det |
+
+Att kortet Spenderat och sparat töms vid ett misslyckande och vid ett pågående
+månadsbyte medan korten står kvar är avsiktligt: korten visar förra svarets
+poster, och raden är ett påstående om just de posterna, medan kortet Spenderat
+och sparat står ensamt bredvid månadens namn och självt namnger månader.
+
+#### Kravlista för paket 24
+
+Varje mutation körs en i taget i en kopia av trädet (aldrig i `src/`), mot hela
+sviten med `timeout 900 npm test`, och ska ge `EXIT=1` med punktens kryssrad och
+raden efter den inklistrade. Varje ankare (citatet före ordet "byts", "tas
+bort" eller "läggs till") söks av byggaren efter bygget med `grep -c -F` i den fil
+raden gäller, och utdatan klistras in; ett ankare som inte ger `1` lämnas tillbaka
+till arkitekten.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|------------|
+| (PC1) | `tests/percent.test.js` | varje rad i facittabellen för `percentTenths` med `assert.equal`, och `Object.is(svar, -0)` är `false` för varje rad med svaret `0` | `divideRoundHalfUp(partOre * PERCENT_TENTHS_WHOLE, wholeOre)` byts mot `Math.floor(partOre * PERCENT_TENTHS_WHOLE / wholeOre)` (fälls av `(1, 2000)`); `if (wholeOre === 0)` byts mot `if (false)` (fälls av `(5, 0)`) |
+| (PC2) | `tests/percent.test.js` | P1 för `1.5`, `NaN`, `'1'`, `null`, `undefined`, `1n`, `Symbol('x')`, `Infinity` och `2 ** 53`; P2 för `-1`, `1.5`, `'100'`, `null`, `1n` och `Symbol('x')`; P3 för raderna i facittabellen; alla med hela texten | ledet `\|\| wholeOre < 0` tas bort (fälls av `-1`, som då ger `divideRoundHalfUp`:s text); `!Number.isSafeInteger(2 * partOre * PERCENT_TENTHS_WHOLE + wholeOre)` byts mot `!Number.isSafeInteger(partOre * PERCENT_TENTHS_WHOLE)` (fälls av `(4503599627371, 1)`); P3 tas bort (fälls av meddelandet); P1 tas bort (fälls av `'1'`) |
+| (PC3) | `tests/percent.test.js` | varje rad i facittabellen för `totalsPercent` med `assert.deepEqual` på hela svaret (kolumnen "Sparat avrundat för sig" ingår inte i svaret) | Sparat räknas och avrundas själv: `const savedTenths = spentTenths === null ? null : PERCENT_TENTHS_WHOLE - spentTenths;` byts mot `const savedTenths = percentTenths(normalizeZero(totals.incomeOre - totals.expenseOre), totals.incomeOre);` (fälls av D2, C2 och K); i samma rad tas `spentTenths === null ? null : ` bort (fälls av A, som då får `savedTenths` `1000`); i samma rad byts `PERCENT_TENTHS_WHOLE - spentTenths` mot `PERCENT_TENTHS_WHOLE - spentTenths - 1` (fälls av D1); Spenderat räknar sparkategorierna: `percentTenths(expenseOre, incomeOre)` byts mot `percentTenths(expenseOre + totals.savingOre, incomeOre)` (fälls av E); Sparat drar det planerade sparandet: `totals.incomeOre - totals.expenseOre` byts mot `totals.incomeOre - totals.expenseOre - totals.savingOre` (fälls av E och F); `expenseOre > incomeOre` byts mot `expenseOre >= incomeOre` (fälls av B); `plannedOre > savedOre` byts mot `plannedOre >= savedOre` (fälls av H); villkor 2 och 3 i valet av `state` byter plats (fälls av C); villkor 1 tas bort (fälls av A0) |
+| (PC4) | `tests/percent.test.js` | T1 för `null`, `[]` och `'x'`; T2 för `new Date()` som hela `totals` (`isPlainObject` i `src/core/entry.js` är `typeof value === 'object' && value !== null && !Array.isArray(value)` och släpper igenom ett `Date`, vars `incomeOre` är `undefined`; samma hållning som `yearlyOre(new Date())` i `tests/cost.test.js` och `monthTotals([new Date()])` i `tests/budget.test.js`, och T1 ändras inte); T2 för `incomeOre` lika med `-1`, `1.5`, `'100'`, `undefined` och `1n`; T3 och T4 på samma sätt (T4 godtar `-1`); P3:s text för `{ incomeOre: 1, expenseOre: 4503599627371, savingOre: 0 }`; alla med hela texten | ledet `\|\| totals.incomeOre < 0` tas bort; ledet `\|\| totals.expenseOre < 0` tas bort; T1 byts mot `totals === null` (fälls av `'x'`) |
+| (PC5) | `tests/percent.test.js` | varje rad i facittabellen för `formatPercent` med `===`; F1 för `1.5`, `NaN`, `'275'`, `null`, `1n`, `Symbol('x')` och `Infinity` med hela texten | `const sign = tenths < 0 ? '\u2212' : '';` byts mot `const sign = tenths < 0 ? '-' : '';` (fälls av `-5`); samma rad med `tenths <= 0` (fälls av `0`); `` return `${formatTenths(tenths)}\u00a0%`; `` byts mot `` return `${formatTenths(tenths)} %`; ``; `.padStart(2, '0')` tas bort (fälls av `5`); `.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')` tas bort (fälls av `10000`) |
+| (PC6) | `tests/percent.test.js` | varje rad i facittabellen för `percentChangeText` med `===`; C1 för `1.5`, `null` och `'275'`; C2 för `1.5`, `undefined` och `'250'`; C3 för `'2026-13'`, `'2026-1'`, `null` och `202610`; C4 för `(Number.MAX_SAFE_INTEGER, -1, '2026-10')`; alla med hela texten | `\u2191` och `\u2193` byter plats i texterna (fälls av `(275, 250, '2026-10')`); `const difference = currentTenths - previousTenths;` byts mot `const difference = previousTenths - currentTenths;`; `if (difference > 0) {` byts mot `if (difference >= 0) {` (fälls av `(275, 275, '2026-10')`); `if (difference < 0) {` byts mot `if (difference <= 0) {` (fälls av `(275, 275, '2026-10')`); `if (previousTenths === null) {` byts mot `if (false) {` (fälls av `(275, null, '2026-10')`); C4 tas bort (fälls av meddelandet) |
+| (PC7) | `tests/percent.test.js` och `tests/money.test.js` | `totalsPercent` med `-0` i varje fält ger inget `-0` i svaret (`assert.equal(Object.is(värde, -0), false)` per fält); i `tests/money.test.js` läggs `['percent', percentModule]` till i `CORE_MODULES` | `normalizeZero` tas bort runt `totals.savingOre` (fälls av A0); runt `totals.incomeOre - totals.expenseOre` (fälls av inkomster `-0` och utgifter `0`); runt `totals.expenseOre` (fälls av utgifter `-0`) |
+| (PC8) | `tests/percent.test.js` | `percentTenths` mot en referens i `BigInt` (`a = 2n * p * 1000n + w`, `b = 2n * w`, kvoten avrundad nedåt också för negativa `a`) för helheterna `1`, `3`, `7`, `100000` och `999999999` och för varje helhet delarna `pmax`, `pmax - 1`, `pmin` och `pmin + 1`, där `pmax = Math.floor((Number.MAX_SAFE_INTEGER - w) / 2000)` och `pmin = -Math.floor((Number.MAX_SAFE_INTEGER + w) / 2000)`; dessutom att `pmax + 1` och `pmin - 1` ger P3 | ingen mutation: punkten är en mätning; den avgör om `divideRoundHalfUp` ger exakt svar i hela området P3 släpper igenom; avviker en rad lämnas paketet tillbaka till arkitekten, som då snävar in P3 (lärdomen 2026-09-02 om exakthet utan körning) |
+| (PC9) | `tests/percent.test.js` | beslut 57 över samma slags par som K1, i mindre omfång: för varje inkomst `i` från `1` till `300` öre och varje utgift `e` från `0` till `2 * i` ger `totalsPercent({ incomeOre: i, expenseOre: e, savingOre: 0 })` `spentTenths + savedTenths === 1000`. Testet räknar avvikande par i en räknare och asserterar `assert.equal(avvikande, 0, …)` med det första avvikande paret i meddelandet, aldrig med `deepEqual` över en lista (lärdomen 2026-09-07 om dyra diffar); det asserterar också att slingan prövade paret `i = 16`, `e = 1`, det första avvikande paret i K1 | samma mutation "Sparat räknas och avrundas själv" som i (PC3) (fälls; K1 visade att paret `16`, `1` avviker med avrundning var för sig) |
+| (PC10) | `tests/percent.test.js` | varje rad i facittabellen för `categoryPercentTenths` med `assert.equal`, och `Object.is(svar, -0)` är `false` för varje rad med svaret `0` | `return percentTenths(sum, incomeOre);` byts mot `return amountsOre.reduce((total, amount) => total + percentTenths(amount, incomeOre), 0);` (procent per post, fälls av `([10050, 50], 200000)`); `for (let i = 0; i < amountsOre.length; i += 1) {` byts mot `for (let i = 1; i < amountsOre.length; i += 1) {` (fälls av `([150000], 200000)`); samma rad byts mot `for (let i = 0; i < amountsOre.length - 1; i += 1) {` (fälls av `([50, 10050], 200000)`); `sum += amountsOre[i];` byts mot `sum = amountsOre[i];` (fälls av `([10050, 50], 200000)`) |
+| (PC11) | `tests/percent.test.js` | Q1 för `-1`, `1.5`, `'100'`, `null`, `undefined`, `1n`, `Symbol('x')` och `Infinity` (med beloppen `[1]`); Q2 för `null`, `{}`, `'1'` och `new Set([1])`; Q3 för `[1.5]`, `['1']`, `[null]`, `[1n]`, `[NaN]`, `new Array(1)` och `[1, , 2]`; Q4 för de två raderna i facittabellen; alla med hela texten | ledet `\|\| incomeOre < 0` tas bort (fälls av `-1`, som då ger P2:s text); Q2 tas bort (fälls av `{}`, som då ger `0`); Q3 tas bort (fälls av `['1']`, som då ger Q4:s text); Q4 flyttas till efter slingan (fälls av `([Number.MAX_SAFE_INTEGER, 1, 'x'], 100)`, som då ger Q3:s text); slingan skrivs om med `amountsOre.forEach`, som hoppar över hål (fälls av `new Array(1)`, som då ger `0`) |
+| (PS1) | `tests/month-api.test.js` | ett konto med en inkomst `200000` och en utgift `50000` i `2026-09` och andra belopp i `2026-10`: `GET /api/manad/2026-10` ger `previousTotals` lika med `{ incomeOre: 200000, expenseOre: 50000, savingOre: 0, leftOre: 150000 }`; `GET /api/manad/0000-01` ger `200` med `previousTotals: null` | `shiftMonth(month, -1)` byts mot `shiftMonth(month, 1)`; `month === FIRST_MONTH ? null :` tas bort (fälls av `0000-01`, som då ger `500`); `previousTotals: previous === null ? null : previous.totals` byts mot `previousTotals: result.totals` |
+| (PS2) | `tests/months.test.js` | med uppställningen i (RS9) "Summorna" och en inkomst `100000` för samma konto i `2026-10`: `totalsPercent(readMonth(...).totals)` ger `spentTenths` `850` (räkningen räknas en gång) | `readMonth` lägger till förekomsten en gång till när `is_bill = 1` (samma mutation som i (RS9); den nya kryssraden ska finnas bland de fallerande) |
+
+#### Kravlista för paket 25
+
+Samma körregler som för paket 24. Testerna står i `tests/app.test.js`. Testdatan
+för det lyckade läget är `totals` `{ incomeOre: 100000, expenseOre: 27449,
+savingOre: 10001, leftOre: 62550 }` (rad E), där Spenderat, Sparat, det planerade
+sparandet och de tre beloppen skiljer sig från varandra, och `previousTotals`
+`{ incomeOre: 100000, expenseOre: 25000, savingOre: 0, leftOre: 75000 }`. De
+förväntade strängarna skrivs som literaler i testet, med escape för U+00A0,
+U+2212, U+2013, U+2191 och U+2193.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (PV1) | `index.html` läses: kortets öppnande taggar, rubrik och texter ordagrant och i ordning, placerat mellan `id="total-left"` och `id="item-form-card"` | `id="percent-spent-icon"` och `id="percent-saved-icon"` byter plats; `<span class="percent-label">Sparat</span>` byts mot `<span class="percent-label">Sparande</span>` |
+| (PV2) | lyckat svar med testdatan: varje element i tabellen "Tillstånd per element" med hela värdet; stapelns `svg` och båda `rect` med `oppningstagg`; `#total-left` visar `formatSek(62550)` | `renderPercent(body.totals, body.previousTotals);` tas bort; `PERCENT_CARD.hidden = false;` tas bort; `PERCENT_SAVED_AMOUNT.textContent = known ? formatSek(current.savedOre) : '';` byts mot `PERCENT_SAVED_AMOUNT.textContent = known ? formatSek(current.plannedOre) : '';` |
+| (PV3) | lyckat svar med `incomeOre` `0` och `previousTotals` satt: kortet synligt, `'\u2013'` i båda talen, tomma belopp, inget barn i `#percent-bar`, tom `#percent-change`, texten för `'no-income'` | `const known = current.state !== PERCENT_NO_INCOME;` byts mot `const known = true;`; i raden för `#percent-change` tas `known && ` bort |
+| (PV4) | lyckat svar med rad C: `'112,5\u00a0%'`, Sparat negativt, stapeln med bredderna `1000` och `0`, texten för `'over'` | `const spentWidth = Math.min(spentTenths, PERCENT_TENTHS_WHOLE);` byts mot `const spentWidth = spentTenths;`; `width: PERCENT_TENTHS_WHOLE - spentWidth` byts mot `width: PERCENT_TENTHS_WHOLE - spentTenths`; texterna för `'over'` och `'planned-over'` byter plats |
+| (PV5) | lyckat svar med rad F: texten för `'planned-over'` och `#total-left` negativt | samma byte av texter som i (PV4) |
+| (PV6) | jämförelsen: `previousTotals` med lägre, högre och samma Spenderat, med `incomeOre` `0`, med `null` och utan nyckeln | i raden som börjar `const previous = previousTotals` tas ledet `previousTotals === null \|\| ` bort (fälls av `null`); ledet ` \|\| previousTotals === undefined` tas bort (fälls av svaret utan nyckeln); `percentChangeText(current.spentTenths, previous.spentTenths, shiftMonth(currentMonth, -1))` byts mot `percentChangeText(current.spentTenths, previous.spentTenths, currentMonth)` (`shiftMonth(currentMonth, -1)` ensamt står redan i lyssnaren på `MONTH_PREV` och är inget ankare) |
+| (PV7) | rendering två gånger i följd: först rad C med `previousTotals`, sedan testdatan; därefter testdatan och sedan `incomeOre` `0`; varje element efter det andra svaret | `PERCENT_BAR.replaceChildren(...(known ? [percentBar(current.spentTenths)] : []));` byts mot `PERCENT_BAR.append(...(known ? [percentBar(current.spentTenths)] : []));`; raden för `#percent-note` skrivs bara när `current.state !== 'normal'` |
+| (PV8) | ett lyckat svar med rad C och `previousTotals` (alla textelement icke-tomma), därefter ett månadsbyte vars svar är `500`, och ett där `fetch` avvisas: kortet dolt, varje textelement tomt, `#percent-bar` utan barn | `clearPercent(); MONTH_ERROR.textContent = GENERAL_ERROR;` byts mot `MONTH_ERROR.textContent = GENERAL_ERROR;`; `clearPercent(); MONTH_ERROR.textContent = generalText(body);` byts mot `MONTH_ERROR.textContent = generalText(body);`; `PERCENT_NOTE` tas bort ur `PERCENT_TEXT_ELEMENTS`; `PERCENT_CARD.hidden = true;` tas bort; `PERCENT_BAR.replaceChildren();` tas bort |
+| (PV9) | konto A får ett lyckat svar, loggar ut, konto B loggar in och B:s månad hänger: B:s kort är dolt och tomt; därefter kommer ett sent svar för A, och B:s kort är fortfarande dolt och tomt | `clearPercent(); clearBills();` byts mot `clearBills();` |
+| (PV10) | ikonerna: `#percent-spent-icon` har ett barn med `oppningstagg` `<svg class="category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">` och lika många barn som `ICON_DRAWINGS.receipt`; `#percent-saved-icon` på samma sätt med `'piggy-bank'` | `iconElement('receipt')` byts mot `iconElement('piggy-bank')` |
+| (PV11) | varje klass i de nya reglerna i `style.css` (`percent-figures`, `percent-figure`, `percent-label`, `percent-value`, `percent-amount`, `percent-planned`, `percent-change`, `percent-bar-graphic`, `percent-bar-spent`, `percent-bar-saved`, `section-card-percent`) finns som regel i `style.css`, förekommer i `src/web/app.js` eller `src/web/index.html` och i `tests/app.test.js` | `.percent-bar-saved` byts mot `.percent-bar-sparat` i `style.css`; `.section-card-percent` byts mot `.section-card-procent` i `style.css` |
+| (PV12) | procent per kategori, lyckat svar med testdatan nedan: på varje kort är barnens klasser i ordning `section-card-title`, `section-card-percent`, `item-list`; raden har `oppningstagg` `<p class="section-card-percent">` och texten ur tabellen "Kortets procenttext" ordagrant | `oreFromResponse((body.totals ?? {}).incomeOre)` byts mot `oreFromResponse((body.totals ?? {}).expenseOre)` (fälls av `housing`); `card.items.map((item) => oreFromResponse(item.amountOre))` byts mot `card.items.slice(0, 1).map((item) => oreFromResponse(item.amountOre))` (fälls av `groceries`); `const CATEGORY_PERCENT_SUFFIX = ' av inkomsterna';` byts mot `const CATEGORY_PERCENT_SUFFIX = '';`; i raden som börjar `article.append(title, ...(tenths === null` flyttas `list` till före spridningen, alltså `` article.append(title, list, ...(tenths === null ? [] : [cell('section-card-percent', `${formatPercent(tenths)}${CATEGORY_PERCENT_SUFFIX}`, 'p')])); `` (fälls av ordningen); i samma rad byts `` CATEGORY_PERCENT_SUFFIX}`, 'p') `` mot `` CATEGORY_PERCENT_SUFFIX}`, 'span') `` (fälls av `oppningstagg`) |
+| (PV13) | samma poster utan inkomster, i tre svar: `totals` lika med `NOLLOR`, `totals` utan nyckeln `incomeOre`, och `incomeOre` lika med `'200000'`: varje kort finns med titel och lista, och inget kort har ett barn med klassen `section-card-percent`; därefter, i samma test, först testdatan i (PV12) och sedan `NOLLOR`: efter det andra svaret har inget kort raden | i raden som börjar `article.append(title, ...(tenths === null` byts `tenths === null ? [] :` mot `false ? [] :`. Mutationen gör att `formatPercent(null)` kastar F1 och att korten inte ritas; den räknas som fälld när kryssraden är (PV13):s och raden efter den är antingen (PV13):s egen assertionstext om korten eller `formatPercent kräver ett säkert heltal tiondels procent.` (lärdomen 2026-11-26 om meddelandet under kryssraden) |
+| (PV14) | kortet medan en hämtning pågår ("Medan en hämtning pågår"), i två fall som båda börjar med ett lyckat svar för månaden med rad C och `previousTotals`, så att varje textelement är icke-tomt och kortet synligt. (a) Ett klick på `#month-next` vars `GET /api/manad/<nästa månad>` hålls kvar: innan svaret kommer är kortet dolt, varje textelement tomt och `#percent-bar` utan barn, medan `#total-left` fortfarande visar förra svarets belopp; därefter kommer svaret med testdatan, och kortet visar testdatans värden. (b) En sparad post i `#item-form` (`201`) vars omhämtning av samma månad hålls kvar: innan svaret kommer är kortet synligt och varje element har samma värde som efter det första svaret | raden `if (percentMonth !== currentMonth) { clearPercent(); }` tas bort (fälls av (a)); samma rad byts mot `clearPercent();` (fälls av (b)); `percentMonth = currentMonth;` tas bort (fälls av (b), eftersom `percentMonth` då är `null` vid varje hämtning) |
+
+Testdatan för (PV12) och (PV13): fem poster, i den här ordningen,
+`post(<id>, 'income', 'Lön', 150000, 'salary')`,
+`post(<id>, 'expense', 'Hyra', 27449, 'housing')`,
+`post(<id>, 'expense', 'Mat 1', 10050, 'groceries')`,
+`post(<id>, 'expense', 'Mat 2', 50, 'groceries')` och
+`post(<id>, 'saving', 'Uttag', -500, 'goals')`, med hjälpen `post` som
+`SEKTIONSPOSTER` använder. `totals` i (PV12) är `{ incomeOre: 200000,
+expenseOre: 37549, savingOre: -500, leftOre: 162951 }`. Inkomsterna i `totals`
+är medvetet inte summan av inkomstposterna (`150000`), så att testet skiljer
+basen `totals.incomeOre` från en summa av inkomstkorten.
+
+#### Befintliga tester som ändras
+
+Tre sökningar, gjorda 2026-12-21 med verktyget Grep (lärdomen 2026-12-03 om de
+tre sökningarna):
+
+1. Strängar som försvinner: inga. Inget id, ingen klass och ingen text tas bort.
+   Svaret från `GET /api/manad/<månad>` får en ny nyckel, så sökningen efter
+   tester som jämför hela svaret, `deepEqual\((body|svar\.body|await svar)\b` och
+   `overlaps: \[` över `tests`, gav en träff som gäller vägen:
+   `tests/month-api.test.js`, testet `GET /api/manad/<månad> ger 200 med tom
+   lista och fyra nollor för en tom månad`, som jämför `res.body` med
+   `assert.deepEqual`. Där läggs
+   `previousTotals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }`
+   till. Ingen assertion tas bort.
+2. Testfiler som läser en fil som paketet ändrar: samma lista som i spec 13
+   (`grep -ln "style.css\|index.html" tests`). Testet i `tests/app.test.js` som
+   kräver `assert.deepEqual(createDom().ids, await idsFranIndexHtml())` fäller
+   kortets nya id:n tills `tests/helpers/dom.js` registrerar dem: `percent-card`
+   (`hidden: true`), `percent-spent-icon`, `percent-spent`,
+   `percent-spent-amount`, `percent-saved-icon`, `percent-saved`,
+   `percent-saved-amount`, `percent-planned`, `percent-bar`, `percent-change` och
+   `percent-note`, med klasserna ur `index.html`. `tests/tema.test.js`: se
+   körningen under `style.css` ovan.
+3. Tester som läser utdata från en funktion vars beteende ändras: `renderMonth`
+   skriver nu kortet, och `percentTotals` läser `totals` med `oreFromResponse`,
+   så ett svar utan `totals` eller med fält som inte är tal ger läget
+   `'no-income'` och inget kast. Sökningen efter negativa inkomster eller
+   utgifter i testdatan, `(incomeOre|expenseOre): -` över `tests`, gav inga
+   träffar, så T2 och T3 kan inte kasta i ett befintligt test. Byggaren kör hela
+   sviten efter att attrappen har fått id:na och redovisar varje test som då
+   faller med namn; ett sådant test lämnas till arkitekten innan det ändras.
+4. `tests/money.test.js`: `percentModule` läggs till i `CORE_MODULES` (PC7).
+   Slingan där anropar också `categoryPercentTenths` med sina argument; varje
+   sådant anrop kastar Q1 till Q4 eller ger ett heltal eller `null`, aldrig
+   `-0` (facittabellen, raderna `([-0], 100)` och `([500, -500], 100000)`).
+5. Procent per kategori lägger ett nytt barn i varje kort mellan titeln och
+   listan. Sökningen `kort\.children|cards-[a-z$]+.*children\[` över `tests`,
+   gjord 2026-12-21 med verktyget Grep, gav två träffar:
+   `tests/helpers/dom.js:290`, där `poster` väljer listan med
+   `barn.className === 'item-list'` och därför är oförändrad, och
+   `tests/app.test.js:6937`, `const [titel, lista] = kort.children;` i hjälpen
+   `kortenI`. Den raden skrivs om till två uppslag på klass,
+   `kort.children.find((barn) => barn.className === 'section-card-title')` och
+   `kort.children.find((barn) => barn.className === 'item-list')`, så att
+   `kortenI` ger samma svar med och utan raden. Varje anrop av `kortenI` (sökt
+   2026-12-21: (RV3) och (RV4)) använder `manadssvar` med förvalet `NOLLOR` och
+   får därför ingen rad. Ingen assertion tas
+   bort.
+6. (RV4) i spec 13: mutationen på raden
+   `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));`
+   gäller efter paket 25 raden
+   `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));`,
+   med `replaceChildren` bytt mot `append` som förut. Byggaren kör den
+   mutationen mot den nya raden i paket 25 och klistrar in kryssraden.
+
+#### Det testerna inte kan pröva [spec delsteg 4]
+
+- Storlekar, färger och hur kortet ser ut på en telefon; användaren tittar efter
+  paket 25 (`PLAN.md`, risken "Ingen agent kan se designen").
+- **Avgörande: ett kast ur `totalsPercent` i `renderPercent` får ingen egen
+  felhantering.** T2 och T3 kan bara nås med negativa inkomster eller utgifter,
+  och servern kan inte skicka dem (`CHECK (amount_ore > 0)` på varje post, och
+  insättningarna har slaget `saving`); T1 och T4 kan inte nås efter
+  `percentTotals`, som alltid bygger ett objekt med tal. Om det ändå sker är
+  allt utom kortet redan skrivet, eftersom `renderPercent` står sist i
+  `renderMonth`, och avvisningen går ut ur `loadMonth` som i "Det testerna inte
+  kan pröva [spec 13]".
+- **Avgörande: ett kast ur `categoryPercentTenths` i `sectionCard` får ingen egen
+  felhantering.** Q1 till Q3 kan inte nås, eftersom både inkomsterna och varje
+  belopp läses med `oreFromResponse`, som ger ett säkert heltal, och inkomsterna
+  är inte negativa (`oreFromResponse` släpper igenom ett negativt tal, men
+  inkomster har `CHECK (amount_ore > 0)`). Q4 och P3:s text kräver en kortsumma
+  över `(Number.MAX_SAFE_INTEGER - inkomsterna) / 2000` öre, alltså över cirka 45
+  miljarder kronor i ett kort. Avgörandet bygger på att ingen månad når det; det
+  är en läsning, inte en körning.
+  Följden om det ändå sker är densamma som för `itemSections` i "Det testerna
+  inte kan pröva [spec 13]": `renderLists` avbryts.
+
+#### Meningar i tidigare delar som spec delsteg 4 gör osanna
+
+| Ankare | Vad som blir osant | När den skrivs om |
+|--------|--------------------|-------------------|
+| `` \| `GET /api/manad/<månad>` \| ingen \| som i dag; varje post har fälten under `` i spec 9:s API-tabell | svaret har också `previousTotals` | första steget i paket 25, efter granskarens godkännande av paket 24 |
+| `<h4 class="section-card-title"><!-- categoryBadge(key) --></h4>` i blocket "Kortet" i spec 13 (Gränssnittet, paket 16) | kortet har också `<p class="section-card-percent">` mellan titeln och listan när månaden har inkomster | efter granskarens godkännande av paket 25 |
+| `// i en ny funktion sectionCard(card, overlapByItemId)` och `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));` i spec 13:s kodblock, och samma rad i (RV4):s mutationskolumn | `sectionCard` och anropet har parametern `incomeOre` | efter granskarens godkännande av paket 25 |
+
+Meningen i grundspecens "Procenten" om var frågan om 100 procent avgörs
+skrevs om 2026-12-21, i samma ändring som beslut 57 fördes in, och hänvisar hit.
+
+#### Frågor till användaren (spec delsteg 4, besvarade 2026-12-21, beslut 57 till 60)
+
+Frågorna står kvar som arkitekten skrev dem. Koordinatorn ställde dem till
+användaren 2026-12-21 i en kortare form, som står ordagrant vid beslut 57 och 58
+under "Användarens beslut 2026-12-21, trettonde omgången". Svaret på PF1 är
+alternativ (b). Svaret på PF2 avgör basen, inkomsterna. Vilka sektioner som får
+procenten (alla fyra) och vad som visas utan inkomster (ingen procentrad)
+avgjordes av användaren i beslut 59 och 60; reglerna står under "Procent per
+kategori".
+
+**PF1. När Spenderat och Sparat avrundas till en decimal var för sig.**
+Ställdes med utdatan från körningen K1 som grund. Spenderat är utgifterna delat med
+inkomsterna och Sparat inkomsterna minus utgifterna delat med inkomsterna (ditt
+svar 1, 2026-11-22). Varje tal visas med en decimal, till exempel `27,5 %`. K1
+visar för vilka belopp de två visade talen tillsammans inte blir 100,0 %.
+(a) Båda avrundas var för sig. Varje tal är då sin egen formel avrundad, och
+summan av de två visade talen kan avvika från 100,0 %, så som K1 visar.
+(b) Sparat visas som 100,0 % minus det visade Spenderat. Summan blir då alltid
+100,0 %, och Sparat kan bli ett annat tal än Sparat avrundat för sig; K1 skriver
+ut de paren.
+(c) Något annat; beskriv.
+
+**PF2. Vad ska "procent per kategori" visa i månadsvyn?**
+(a) Kategorins andel av månadens inkomster, på varje kort i Fast kostnad, Rörlig
+utgift och Sparande; när månaden saknar inkomster visas ingen procent på korten.
+(b) Kategorins andel av sin sektions summa (till exempel El av alla fasta
+kostnader), på varje kort i alla fyra sektionerna.
+(c) Kategorins andel av månadens utgifter, på korten i Fast kostnad och Rörlig
+utgift, och ingen procent i Inkomst och Sparande.
+(d) Ingen procent per kategori i det här steget; ringdiagrammets förklaring i
+nästa steg (paket 27) visar procent per kategori.
+(e) Något annat; beskriv.
+
+#### Beslutslogg [spec delsteg 4]
+
+- Om de avrundade talen summerar till 100,0 procent stod först som körningen K1
+  och frågan PF1, inte som ett påstående. Skäl: arkitekten hade ingen körning, och
+  facitraderna var räknade för hand. (ja, lärdomarna 2026-08-23 och 2026-09-02
+  om påståenden som inte körts)
+- Procent per kategori stod först som frågan PF2. Skäl: varken svaret på fråga 11
+  eller svar 1 säger vad en kategoris procent är en andel av, och ringdiagrammet i
+  paket 27 har också procent per kategori. (ja, lärdomarna 2026-11-23 och
+  2026-12-01 om tolkade användarsvar)
+- 2026-12-21: K1 kördes av koordinatorn och utdatan står under "Körningen K1"
+  (`avvikande par 9200`, `EXIT=0`). Användaren svarade på PF1 och PF2 (beslut 57
+  och 58), och specen skrevs klar efter svaren: Sparat i tiondels procent är
+  `PERCENT_TENTHS_WHOLE - spentTenths`, facittabellen för `totalsPercent` har
+  bara den kolumnen kvar (kolumnen för avrundning var för sig står som ett
+  hjälpvärde för mutationen), raden K (K1:s första par) lades till, och
+  `categoryPercentTenths`, raden på korten och punkterna (PC9) till (PC11),
+  (PV12) och (PV13) skrevs in. Spärren för byggstarten ströks. (ja, lärdomarna
+  2026-08-23 om påståenden som inte körts och 2026-11-23 om att binda först efter
+  svaret)
+- Mutationen "Sparat räknas och avrundas själv" fälls av tre facitrader (D2, C2
+  och K) och av (PC9), som prövar regeln över drygt 90 000 par i stället för ett
+  fåtal handräknade. Skäl: K1 visade att avvikelserna är spridda (första paret vid
+  16 öre), så en mätning över många par skyddar regeln bättre än enstaka rader.
+  (ja, lärdomen 2026-09-16 om testdata där två uttryck ger samma värde)
+- Procent per kategori står på varje kort i alla fyra sektionerna. Skäl: beslut
+  58 säger "procent per kategori" utan avgränsning, och arkitektens förslag i PF2
+  (a) att utesluta Inkomst ställdes inte till användaren i den formen; att
+  utesluta en sektion vore en avsmalning av svaret. Valet var först arkitektens;
+  användaren bekräftade det 2026-12-21 i beslut 59 (`Alla fyra (även Inkomst)`).
+  (ja, lärdomarna 2026-12-01 och 2026-12-03 om avsmalnade användarsvar)
+- Basen är `totals.incomeOre`, inte en summa av inkomstkorten, och kortets summa
+  räknas i kärnan (`categoryPercentTenths`) och avrundas en gång. Skäl: samma bas
+  som Spenderat och Sparat ("samma bas" i beslut 58), ingen summering i `app.js`,
+  och testdatan i (PV12) har inkomster i `totals` som skiljer sig från
+  inkomstposternas summa så att basen kan prövas. (ja, lärdomarna 2026-09-10 om
+  summor i `app.js` och 2026-09-16 om testdata där två fält är lika)
+- Utan inkomster har kortet ingen procentrad, i stället för `'\u2013'`. Skäl: ett
+  streck på varje kort upprepar det som kortet Spenderat och sparat redan säger
+  med text, och en rad som saknas kan inte läsas som ett tal. Valet var först
+  arkitektens; användaren bekräftade det 2026-12-21 i beslut 60
+  (`Ingen procentrad`). (nej)
+- Procentraden följer kortet när hämtningen misslyckas, medan kortet Spenderat
+  och sparat töms. Skäl: korten och deras poster står kvar som efter förra svaret
+  (spec 13), och raden är ett påstående om just de posterna. (ja, lärdomen
+  2026-09-10 om tillstånd på felvägen)
+- Procenten räknas ur `totals` och inte ur posterna. Skäl: samma tal som
+  summeringen visar, och "en räkning räknas en gång" ägs redan av `readMonth`
+  och prövas i (RS9); mutationen som räknar en räkning två gånger står därför i
+  `readMonth` och fälls av (PS2). (ja, lärdomen 2026-12-01 om krav som ingen rad
+  i paketets kod kan bryta mot)
+- Förra månadens summor kommer som `previousTotals` i svaret på
+  `GET /api/manad/<månad>`, inte genom en ny hämtning. Skäl: ingen ny väntan på
+  `fetch` som behöver kontrollen av kontot, inget svar för fel månad, och
+  attrappen för `fetch` behöver ingen ny väg. Kostnaden är en extra `readMonth`
+  per hämtning. (ja, lärdomarna 2026-12-03 om `accountEpoch`)
+- Jämförelsen gäller Spenderat, i procentenheter mellan de visade talen.
+  Skäl: Sparat rör sig åt andra hållet, och en skillnad mellan de visade talen
+  stämmer med det användaren ser. (nej)
+- Formatet har alltid en decimal, U+00A0 före procenttecknet och U+2212 som
+  minustecken, som `formatSek`. Skäl: uppdragets exempel `27,5 %` har en decimal,
+  och appen ska vara enhetlig. Strängen byggs ur siffrorna, utan division och
+  utan `Intl`, så att inga flyttal finns utom i den sista kvoten. (ja, lärdomarna
+  2026-09-02 om `formatSek` och 2026-09-11 om osynliga tecken)
+- Avrundningen är `divideRoundHalfUp`, också för negativa tal, där en exakt halva
+  går mot plus oändligheten. Skäl: projektet har en avrundningsregel, och en
+  andra hade varit ett andra facit. (ja, lärdomen 2026-08-23 om två facit)
+- Kortet töms och döljs när hämtningen misslyckas och vid kontobyte, medan
+  summeringen står kvar som förut. Skäl: ett procenttal bredvid en ny månads namn
+  vore fel, och summeringens beteende ändras inte av det här steget. (ja,
+  lärdomarna 2026-09-10 och 2026-11-25 om tillstånd på felvägen och vid
+  kontobyte)
+- 2026-12-21, efter granskningen av spec delsteg 4: kortet Spenderat och sparat
+  töms och döljs redan när `loadMonth` börjar, om hämtningen gäller en annan månad
+  än kortet visar (`percentMonth`), och står kvar orört medan samma månad hämtas
+  om. Skäl: `loadMonth` skriver det nya månadsnamnet innan den väntar, så det
+  gamla kortet stod bredvid fel månads namn medan svaret dröjde, och ett anrop som
+  hänger tar inte slut; skälet för att tömma vid ett misslyckande gäller alltså
+  lika mycket medan svaret dröjer. Resten av vyn (summeringen, sektionerna och
+  korten med sina procentrader) står kvar som efter förra svaret, som i dag, och
+  ändras inte av spec delsteg 4. Att tömma vid varje hämtning valdes bort, eftersom
+  kortet då döljs och visas igen efter varje sparad post. En nollställning av
+  `percentMonth` skrivs inte, eftersom den inte går att fälla. (PV14) prövar båda
+  fallen. (ja, lärdomarna 2026-09-10 om tillstånd som specen inte nämner och
+  2026-11-30 om nollställningar som inget utfall kan fälla)
+- (PC4) kräver T2:s text för `new Date()` som hela `totals`, inte T1:s.
+  Skäl: `isPlainObject` släpper igenom ett `Date`, och T1 ändras inte, samma
+  hållning som `tests/cost.test.js` och `tests/budget.test.js` har för samma
+  värde. (ja, lärdomen 2026-09-02 om att `isPlainObject` äger begreppet objekt)
+- `normalizeZero` står bara där `-0` kan uppstå (`totalsPercent`), inte i
+  `percentTenths`, eftersom `divideRoundHalfUp` med en nämnare större än `0` inte
+  ger `-0`; (PC1) och (PC7) prövar det. (ja, lärdomen 2026-09-04 om onåbara
+  grenar)
+- P3 prövar samma storhet som `divideRoundHalfUp`, och (PC8) prövar exaktheten
+  mot `BigInt` vid gränserna. (ja, lärdomarna 2026-12-03 om spärrtabellen A1-A3
+  och 2026-09-02 om exakthet)
+
+### Spec delsteg 6: räknaren [paket 29, gäller paket 30, 31 och 32]
+
+Bygger på användarens beslut 12 (svaret på fråga 12, 2026-11-20), grundspecens
+beslut 7 ("Räknarens plats"), användarens beslut 61 till 68 (2026-12-21, se
+"Användarens beslut 2026-12-21, fjortonde omgången") och `PLAN.md` paket 29 till
+32. Paket 30 bygger kalkylen i `src/core/loan.js`, paket 31 den publika sidan
+`/raknare`, och paket 32 de delar som bara visas för en inloggad användare. Inget
+i avsnittet säger emot grundspecen utom där det står "preciserar".
+
+**Uppdragets ordagranna text om räknaren finns inte i projektet.** En sökning
+efter `kontantinsats`, `löptid`, `lånebelopp` och `avbetalning` i `src/`,
+`tests/`, `ARKITEKTUR.md` och `PLAN.md` gav bara `PLAN.md` paket 30 och 31 och
+uppdragets sammanfattning `(6) en publik sida Räknare för avbetalning och lån`
+(`PLAN.md`, avsnittet "Del 13"). Det som står här bygger därför på `PLAN.md`
+paket 29 till 32, grundspecens beslut 7 och användarens beslut 61 till 68 nedan.
+
+#### Användarens beslut 61 till 68 (2026-12-21, bindande)
+
+Svaren på frågorna om räknaren, ställda utan förval. Frågorna och svaren står
+ordagrant under "Användarens beslut 2026-12-21, fjortonde omgången" i
+grundspecen; här står vad de betyder för räknaren.
+
+- **Beslut 61.** Räknaren har en uppläggningsavgift, som betalas med den första
+  betalningen, och en avgift per månad (aviavgift). Båda är valfria.
+- **Beslut 62.** Jämförelsen gäller två lån: formuläret finns två gånger, Lån A
+  och Lån B, och resultaten står i två kolumner.
+- **Beslut 63.** Den kvarvarande skulden visas bara som kolumnen `Skuld kvar` i
+  betalningsplanen.
+- **Beslut 64.** Budgetposten har den vanliga månadsbetalningen i alla månader.
+  Skillnaden i första och sista månaden kommer inte med i budgeten.
+- **Beslut 65.** Meningen på `/tillganglighet` blir `Startsidan och sidorna om
+  tjänsten, utom räknaren, fungerar utan JavaScript.`, och raden
+  `Senast uppdaterad:` på sidan får datumet för ändringen.
+- **Beslut 66.** De texter som stod i frågan godkänns som de står, med
+  gränserna ränta 0 till 50 procent och löptid 1 till 360 månader. Beslutet
+  gäller bara de texterna; se "Beslut 66 och 68: vems texten är".
+- **Beslut 67.** Budgetposten för ett lån får alltid amorteringen plus räntan
+  plus avgiften per månad (aviavgiften), aldrig uppläggningsavgiften, också för
+  ett lån på en månad. Beloppet är `plan.budgetPaymentOre`, alltså
+  `annuityOre + monthlyFeeOre` (se "Svaret från `loanPlan`").
+- **Beslut 68.** De texter som räknades upp i följdfrågan skrivs av arkitekten
+  i samma stil som de godkända och är märkta som arkitektens nedan. Beslutet
+  gäller bara dem.
+
+**Beslut 66 och 68: vems texten är.** Varje text som besökaren kan se på
+`/raknare` står i en av listorna. En text som inte står i någon av dem får inte
+läggas till utan en ny rad här och i "Påståenden på `/raknare`".
+
+Godkända av användaren ordagrant (beslut 66, texterna i frågan):
+
+- rubriken `Räknare för lån och avbetalning` (i `<h1>`, och i `<title>` och
+  `og:title` följd av ` | Hem och Ekonomi`, som på de andra publika sidorna);
+- ingressen `Skriv in priset, räntan och löptiden. Räknaren visar vad lånet eller avbetalningen kostar per månad och totalt, och vilken effektiv ränta det blir.`;
+- fältens etiketter `Pris eller lånebelopp (kr)`, `Kontantinsats (kr)`,
+  `Ränta per år (%)`, `Löptid (månader)`, `Uppläggningsavgift (kr)` och
+  `Avgift per månad (kr)`;
+- ansvarstexten `Räknaren visar ett räkneexempel utifrån det du skriver in. Långivarens egna villkor och beräkningar gäller, och deras belopp och effektiva ränta kan skilja sig från exemplet. Hem och Ekonomi ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.`;
+- felmeddelandena `Ange priset eller lånebeloppet.` (P1) och
+  `Räntan får vara högst 50 procent.` (R4), som var exemplen i frågan.
+
+Godkända till sitt slag, med arkitektens lydelse (beslut 66: "Felmeddelandena
+är av samma slag som" de två exemplen): varje annan text i tabellerna under
+"Fälten" (P2 till P7, K2 till K6, R1 till R3 och R5, M1 till M4 och V-X1).
+
+Arkitektens texter, inte godkända av användaren (beslut 68; varje punkt
+motsvarar en sak i följdfrågans uppräkning, i dess ordning):
+
+- sidbeskrivningen, `meta description` och `og:description`: `Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning. Gratis och utan konto.`;
+- tomtexten `Fyll i pris, ränta och löptid, så visas resultatet här.`;
+- korttitlarna `Kostnad per månad`, `Totalt att betala`, `Ränta och avgifter`
+  och `Effektiv ränta`;
+- planens kolumnrubriker `Månad`, `Betalning`, `Ränta`, `Amortering`, `Avgift`
+  och `Skuld kvar` (beslut 63 bestämmer en kolumn i planen, inte dess rubrik);
+- kolumnernas rubriker `Lån A` och `Lån B` (beslut 62 bestämmer två lån, inte
+  rubrikernas lydelse);
+- delen "I din budget" med knappen: rubriken `I din budget`, etiketterna
+  `Namn i budgeten` och `Första månaden (ÅÅÅÅ-MM)`, knappen
+  `Lägg till i budgeten` (namnet kommer ur `PLAN.md` paket 32), formulärfelen
+  BS1 till BS3 och texterna från `incomeShareText` och `budgetAddedText` (se
+  "Texterna"), som alla står i den delen;
+- felmeddelandet när besökaren är utloggad: `Du är inte inloggad längre. Logga in igen och försök på nytt.`
+
+Arkitektens texter, inte tagna upp med användaren (inget användarbeslut gäller
+dem; de var inte med i någon fråga):
+
+- `<noscript>`: `Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.`;
+- resultatets rubrik `Resultat`;
+- `formatRateHundredths(null)`: `Mer än 9\u00a0999,99\u00a0%`;
+- `Visa betalningsplanen`;
+- förklaringens texter `Lånebelopp <belopp>` och `Ränta och avgifter <belopp>`;
+- texterna från `firstLastText` (se "Texterna").
+
+En ny text som inte stod i någon fråga till användaren läggs i listan "inte
+tagna upp med användaren", aldrig under beslut 68.
+
+Befintliga texter som räknaren återanvänder och som ingen av listorna gäller:
+`Det gick inte att nå appens server. Försök igen.` (lika med `GENERAL_ERROR` i
+`src/web/app.js`, (LP8)), header och sidfot (del 12), länken `Räknare` i
+sidfoten (beslut 12) och meningen på `/tillganglighet` (beslut 65). Texterna i
+spärrarnas `RangeError` (S, E, F-R1, B och BA1) är texter mot kod och visas inte
+för besökaren.
+
+**Spärr för byggstarten.**
+
+- Inga tester i paket 30 skrivs förrän körningen K1 (se "Det kända
+  räkneexemplet") är gjord och inklistrad i beslutsloggen. K1 kräver `loanPlan`,
+  så kalkylen byggs först i paket 30, och testerna efter K1.
+- Paket 32 byggs inte förrän spec delsteg 4 (paket 24) är byggd, eftersom
+  andelen av inkomsten räknas med `percentTenths` och `formatPercent` i
+  `src/core/percent.js`.
+
+#### Underlag, läst 2026-12-21 före paket 30
+
+Läsningar och sökningar med verktygen Read och Grep, ingen körning.
+
+| Fråga | Svar | Belägg (sökbart ankare) |
+|-------|------|-------------------------|
+| Hur serveras en publik sida? | En rad i `STATIC_ROUTES`; sökvägar i `INDEXED_PATHS` går genom `renderPage` med basadress och år | `const STATIC_ROUTES = Object.freeze(` och `if (INDEXED_PATHS.includes(pathname)) {` i `src/server/server.js` |
+| Vilka sökvägar indexeras? | `/`, `/integritet`, `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt`, `/vanliga-fragor` | `export const INDEXED_PATHS = Object.freeze([` i `src/server/seo.js` |
+| Var byggs `sitemap.xml`? | Ur `INDEXED_PATHS`, i den ordningen | `...INDEXED_PATHS.map((path) =>` i `src/server/seo.js` |
+| Vilka sidor prövar spärrarna för publika sidor? | De i `PUBLIC_PAGES`; `readPublicPages` kräver att varje `.html` i `src/web` utom `index.html` står där | `export const PUBLIC_PAGES = Object.freeze([` och `export async function readPublicPages()` i `tests/helpers/sidor.js` |
+| Får en publik sida ha ett skript? | Nej: varje `<script` ska vara JSON-LD utan `src` | `` `${file}: ${tag} är inget JSON-LD` `` i `tests/sidfot.test.js` |
+| Vilka stilmallar får en publik sida ladda? | Exakt `/tema.css` och `/landning.css` | `['/tema.css', '/landning.css']` i `async function pages()` i `tests/tema.test.js` |
+| Finns en mening om JavaScript på de publika sidorna? | Ja, på `/tillganglighet`: `Startsidan och sidorna om tjänsten fungerar utan JavaScript.` | `src/web/tillganglighet.html`; `MAIN_TILLGANGLIGHET` i `tests/sidfot.test.js` |
+| Sidfotens kolumn "Hem och Ekonomi" | `Funktioner` och `Priser` | `<li><a href="/#priser">Priser</a></li>`, en gång i varje publik HTML-fil och i `SIDFOT` i `tests/sidfot.test.js` |
+| Säger sidfoten något om lån? | `Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.` | sidfoten i varje publik fil |
+| Ord som ingen publik sida får visa | bland annat `lokalt`, `Bas`, `Plus` och ett tal följt av `kr/mån` | `const FORBJUDET = [` i `tests/sidor.test.js` |
+| Kan en mall ha en sista månad? | Ja, `toMonth`, valfri, inte före postens månad | `function checkToMonth(raw, month)` i `src/core/item.js`; `to_month    TEXT COLLATE "C"` i `src/server/db.js` |
+| Hur skapas en mall? | `POST /api/mallar/<månad>` med en postkropp; svaret är `201 { template }`, `400` med `error` och `fieldErrors`, `401` utan session | `async function handleCreateTemplate(req, res, now, month)` i `src/server/api.js` |
+| Vilken dag får en mall? | Första dagen i månaden i adressen | `firstDayOfMonth(month),` i `addTemplate` i `src/server/months.js` (användarens beslut 50) |
+| Var finns månadens inkomster? | `totals.incomeOre` i svaret på `GET /api/manad/<månad>`, som ger `401` utan session | `sendJson(res, 200, { items: result.items, totals: result.totals,` i `src/server/api.js` |
+| Största belopp på en post | 9 999 999,99 kr | `export const AMOUNT_MAX_SEK = 9999999.99;` i `src/core/entry.js` |
+| Formatet för ett belopp från formuläret | `AMOUNT_PATTERN` och tipset `AMOUNT_HINT_PATTERN` | `export const AMOUNT_PATTERN` och `export const AMOUNT_HINT_PATTERN` i `src/core/entry.js` |
+| Avrundningsregel | `divideRoundHalfUp`, halva uppåt mot plus oändligheten | `export function divideRoundHalfUp(numerator, denominator)` i `src/core/money.js` |
+| Vilka datumfunktioner ger laddaren i testerna? | `isValidIsoDate`, `monthLabel`, `monthName`, `monthOfIsoDate`, `overdueSinceText`, `shiftMonth` och en fryst `todayIso` | `export {` och `export function todayIso()` i `tests/helpers/frozen-dates.js` |
+| Kontrastpar som redan prövas på `--yta` och `--bakgrund` | `--text`, `--text-svag`, `--fel-text`, `--ikon-bla` (grafik) och `--guld-grafik` (grafik), i båda lägena | raderna FK01, FK02, FK04, FK05, FK15, FK16, FK24, FK27, FK34, FK35, FK38, FK41, FK50, FK51, FK60 och FK64 i `CONTRAST_ROWS` i `tests/tema.test.js` |
+
+#### Det som gäller
+
+- **Adressen är `/raknare`**, filen `src/web/raknare.html`, och skriptet
+  `/raknare.js`, filen `src/web/raknare.js` (grundspecens beslut 7).
+- **Sidan indexeras och står i `sitemap.xml`.** `/raknare` läggs sist i
+  `INDEXED_PATHS` och `PUBLIC_PAGES`. Sidan har samma SEO-block, header och
+  sidfot som `/kontakt`, och inget JSON-LD.
+- **Sidfoten får länken `Räknare`** i kolumnen "Hem och Ekonomi", efter
+  `Priser`, på varje publik sida (grundspecens beslut 7). Se "Sidfoten och
+  spärrarna".
+- **Allt räknas i webbläsaren.** Kalkylen bor i `src/core/loan.js` och körs av
+  `raknare.js`. Ingen ny API-väg byggs i delsteg 6. Den enda vägen sidan anropar
+  för en anonym besökare är `GET /api/manad/<månad>`, som svarar `401`.
+- **Sidan importerar aldrig `app.js`** (grundspecens beslut 7).
+- **Belopp i heltal öre** genom hela kalkylen. Flyttal används bara i
+  annuitetsbetalningen och i den effektiva räntan, och avrundas till heltal på
+  ett utskrivet ställe. Ingen mening här kallar dem exakta.
+- **"Lägg till i budgeten" skapar en fast kostnad**: en mall med slaget
+  `expense`, kategorin `loan` (Lån & krediter, typen `fixed`), frekvensen
+  `monthly`, och `toMonth` lika med lånets sista månad. Den slutar räknas efter
+  sista månaden eftersom `readMonth` bara läser versioner med
+  `to_month IS NULL OR to_month >= ?`. Beloppet är `budgetPaymentOre`,
+  amorteringen plus räntan plus avgiften per månad utan uppläggningsavgiften, i
+  varje månad, också den första och den sista (beslut 64), och också för ett
+  lån på en månad (beslut 67).
+- **Två lån sida vid sida** (beslut 62): Lån A och Lån B har var sitt formulär,
+  var sitt resultat, var sin plan och var sin del för den inloggade. De räknas
+  oberoende av varandra; ett ogiltigt lån påverkar aldrig det andra.
+
+#### Fälten (bindande)
+
+Fälten valideras i `validateLoanDraft` i `src/core/loan.js` och prövas både som
+sträng från formuläret och som tal från kod, med samma felmeddelande (lärdomen
+2026-08-18 om validering i två vägar). Varje fält normaliseras först till ett
+tal, och därefter körs en enda kedja av regler, gemensam för båda ingångarna
+(lärdomen 2026-08-18 om felordningen).
+
+| Fält i utkastet | id i Lån A | id i Lån B | Etikett | Krävs | Tomt betyder | Lagras som |
+|-----------------|------------|------------|---------|-------|--------------|------------|
+| `priceSek` | `calc-price` | `calc-b-price` | `Pris eller lånebelopp (kr)` | ja | fel | `priceOre`, heltal |
+| `downPaymentSek` | `calc-down-payment` | `calc-b-down-payment` | `Kontantinsats (kr)` | nej | 0 | `downPaymentOre`, heltal |
+| `ratePercent` | `calc-rate` | `calc-b-rate` | `Ränta per år (%)` | ja | fel | `rateHundredths`, heltal hundradels procent (`350` är 3,50 procent) |
+| `months` | `calc-months` | `calc-b-months` | `Löptid (månader)` | ja | fel | `months`, heltal |
+| `setupFeeSek` | `calc-setup-fee` | `calc-b-setup-fee` | `Uppläggningsavgift (kr)` | nej | 0 | `setupFeeOre`, heltal |
+| `monthlyFeeSek` | `calc-monthly-fee` | `calc-b-monthly-fee` | `Avgift per månad (kr)` | nej | 0 | `monthlyFeeOre`, heltal |
+
+"Tomt" är `undefined`, `null` och en sträng som är tom efter `trim()`.
+Gränserna för ränta och löptid är `PLAN.md` paket 30:s "gränserna 0, 50, 1 och
+360": räntan 0 till 50 procent och löptiden 1 till 360 månader (beslut 66). Båda
+avgiftsfälten finns i båda lånen och är valfria (beslut 61).
+
+**Regeln för id:n i Lån B.** Varje id i Lån B är id:t i Lån A med `calc-`
+ersatt av `calc-b-`, för varje element i kolumnen: fälten, felraderna, korten,
+planen, ringen, förklaringen och delen för den inloggade. Lån A behåller id:n
+utan bokstav. `raknare.js` bygger id:t ur prefixet (`'calc-'` eller
+`'calc-b-'`) och fältets suffix, och samma kod ritar båda kolumnerna.
+
+**Normaliseringen** av ett beloppsfält (`priceSek`, `downPaymentSek`,
+`setupFeeSek`, `monthlyFeeSek`) och av `ratePercent` är densamma som
+`normalizeAmountSek` i `src/core/entry.js`: ett tal godtas om
+`Number.isFinite`; en sträng trimmas och godtas om den matchar `AMOUNT_PATTERN`,
+och blir `Number(trimmed.replace(',', '.'))`; allt annat ger "inget tal". Mönstret
+importeras från `src/core/entry.js` och skrivs inte av (lärdomen 2026-09-02 om en
+andra kopia). `months` normaliseras för sig: ett tal godtas om `Number.isFinite`;
+en sträng trimmas och godtas om den matchar `/^-?\d{1,15}$/` och blir
+`Number(trimmed)`. Minustecknet ingår i mönstret så att strängen `'-1'` och
+talet `-1` båda når M3 och får samma text (lärdomen 2026-12-21 om löptiden
+`'-1'`); `'-0'` blir `-0`, som också når M3.
+
+**Ingångsspärrarna i `validateLoanDraft`.** Funktionen kastar aldrig. Ett utkast
+som inte är ett vanligt objekt (`isPlainObject` från `src/core/entry.js`) läses
+som `{}`. Varje fält prövas i tabellens ordning, och för varje fält vinner första
+regeln som slår till. Felen samlas i en lista `{ field, message }` i fältens
+ordning ovan; regeln V-X1 läggs sist.
+
+Pris (`priceSek`):
+
+| # | Villkor | Text, ordagrant |
+|---|---------|-----------------|
+| P1 | tomt | `Ange priset eller lånebeloppet.` |
+| P2 | inget tal, och strängen (efter trim, högst `AMOUNT_HINT_MAX_LENGTH` tecken) matchar `AMOUNT_HINT_PATTERN` | `Skriv priset med siffror, utan mellanslag och utan kr. Till exempel 25000 eller 1999,50.` |
+| P3 | inget tal | `Priset måste vara ett tal.` |
+| P4 | `v <= 0` | `Priset måste vara större än 0 kr.` |
+| P5 | `v > AMOUNT_MAX_SEK` | `Priset får vara högst 9\u00a0999\u00a0999,99 kr.` |
+| P6 | `Math.abs(v * ORE_PER_SEK - Math.round(v * ORE_PER_SEK)) >= 1e-6` | `Priset får ha högst två decimaler.` |
+| P7 | `Math.round(v * ORE_PER_SEK) < 1` | samma text som P4 |
+
+Kontantinsats (`downPaymentSek`), uppläggningsavgift (`setupFeeSek`) och avgift
+per månad (`monthlyFeeSek`) har samma kedja utom att tomt ger `0`, att `0` är
+giltigt och att regeln för "större än 0" är "inte negativ":
+
+| # | Villkor | Kontantinsats | Uppläggningsavgift | Avgift per månad |
+|---|---------|---------------|--------------------|------------------|
+| K1 | tomt | värdet `0` | värdet `0` | värdet `0` |
+| K2 | som P2 | `Skriv kontantinsatsen med siffror, utan mellanslag och utan kr. Till exempel 5000.` | `Skriv uppläggningsavgiften med siffror, utan mellanslag och utan kr. Till exempel 495.` | `Skriv avgiften med siffror, utan mellanslag och utan kr. Till exempel 29.` |
+| K3 | inget tal | `Kontantinsatsen måste vara ett tal.` | `Uppläggningsavgiften måste vara ett tal.` | `Avgiften per månad måste vara ett tal.` |
+| K4 | `v < 0` | `Kontantinsatsen kan inte vara negativ.` | `Uppläggningsavgiften kan inte vara negativ.` | `Avgiften per månad kan inte vara negativ.` |
+| K5 | `v > AMOUNT_MAX_SEK` | `Kontantinsatsen får vara högst 9\u00a0999\u00a0999,99 kr.` | `Uppläggningsavgiften får vara högst 9\u00a0999\u00a0999,99 kr.` | `Avgiften per månad får vara högst 9\u00a0999\u00a0999,99 kr.` |
+| K6 | som P6 | `Kontantinsatsen får ha högst två decimaler.` | `Uppläggningsavgiften får ha högst två decimaler.` | `Avgiften per månad får ha högst två decimaler.` |
+
+Värdet är `normalizeZero(Math.round(v * ORE_PER_SEK))` öre, så `-0` och ett
+belopp under ett halvt öre blir `0` och aldrig `-0` (lärdomen 2026-09-02 om
+`-0`).
+
+Ränta (`ratePercent`):
+
+| # | Villkor | Text, ordagrant |
+|---|---------|-----------------|
+| R1 | tomt | `Ange räntan i procent, till exempel 4,5.` |
+| R2 | inget tal | `Räntan måste vara ett tal, till exempel 4,5.` |
+| R3 | `v < 0` | `Räntan kan inte vara negativ.` |
+| R4 | `v > 50` | `Räntan får vara högst 50 procent.` |
+| R5 | `Math.abs(v * 100 - Math.round(v * 100)) >= 1e-6` | `Räntan får ha högst två decimaler.` |
+
+Värdet är `normalizeZero(Math.round(v * 100))` hundradels procent.
+`LOAN_MAX_RATE_HUNDREDTHS = 5000`. R3 och R4 prövas på talet före avrundningen,
+och **värdet efter avrundningen prövas inte en gång till.** Skäl (läsning, ingen
+körning): efter R3 och R4 ligger `v` i `[0, 50]`; `50 * 100` är exakt `5000`, och
+multiplikation med `100` och `Math.round` är monotona, så `Math.round(v * 100)`
+ligger i `[0, 5000]` för varje `v` som passerar R3 och R4, också `v = -0` (som
+`normalizeZero` gör till `0`). En andra prövning kunde alltså inte nås av någon
+indata (lärdomen 2026-12-21 om räntans andra prövning). Till skillnad från P7 för
+priset, där `1e-9` når prövningen, ligger både räntans gränser och avrundningen
+på hela hundradelar.
+
+Löptid (`months`):
+
+| # | Villkor | Text, ordagrant |
+|---|---------|-----------------|
+| M1 | tomt | `Ange löptiden i hela månader.` |
+| M2 | inget tal, eller `!Number.isInteger(v)` | `Löptiden måste vara ett helt antal månader.` |
+| M3 | `v < 1` | `Löptiden måste vara minst 1 månad.` |
+| M4 | `v > 360` | `Löptiden får vara högst 360 månader.` |
+
+`LOAN_MIN_MONTHS = 1` och `LOAN_MAX_MONTHS = 360`.
+
+Regeln mellan fälten:
+
+| # | Villkor | Fält | Text, ordagrant |
+|---|---------|------|-----------------|
+| V-X1 | pris och kontantinsats är giltiga och `downPaymentOre >= priceOre` | `downPaymentSek` | `Kontantinsatsen måste vara mindre än priset.` |
+
+Med `ok: true` är värdet, med fälten i den här ordningen:
+
+```js
+{ priceOre, downPaymentOre, loanOre, rateHundredths, months, setupFeeOre, monthlyFeeOre }
+```
+
+där `loanOre = priceOre - downPaymentOre` (minst `1`, efter V-X1).
+Uppläggningsavgiften ingår inte i `loanOre`; den betalas med den första
+betalningen (beslut 61).
+
+Ett strängfält på 1 000 000 tecken avvisas av `AMOUNT_PATTERN` respektive
+`/^-?\d{1,15}$/` innan något annat görs, och tipset prövas bara för strängar på
+högst `AMOUNT_HINT_MAX_LENGTH` tecken (lärdomen 2026-08-23 om stora indata).
+
+#### Formlerna, avrundningen och betalningsplanen (bindande)
+
+`r` är månadsräntan som flyttal: `rateHundredths / 120000` (hundradels procent
+delat med 100 för procent, med 100 för andel och med 12 för månad).
+
+**Annuitetsbetalningen** utan avgifter, `annuityOre`:
+
+```js
+rateHundredths === 0
+  ? divideRoundHalfUp(loanOre, months)
+  : Math.round(loanOre * r / (1 - (1 + r) ** -months))
+```
+
+Med räntan 0 är den heltalsaritmetik med projektets avrundning. Annars är
+uttrycket inom `Math.round` ett flyttal, och `Math.round` avrundar en halva uppåt
+för ett positivt tal. Inget påstående görs om att flyttalet är exakt; det kända
+exemplet prövar en rad.
+
+**Räntan i en månad** är heltalsaritmetik, inget flyttal:
+
+```js
+divideRoundHalfUp(balanceOre * rateHundredths, 120000)
+```
+
+`balanceOre` är högst `999999999` och `rateHundredths` högst `5000`, så
+produkten är högst `4999999995000`, och `2 * produkten + 120000` är ett säkert
+heltal.
+
+**Betalningsplanen**, `loanPlan(loan)`. `balanceOre` börjar på `loanOre`. För
+`k = 1` till `months`, i den ordningen:
+
+1. `interestOre = divideRoundHalfUp(balanceOre * rateHundredths, 120000)`
+2. `amortizationOre = k === months ? balanceOre : Math.min(balanceOre, annuityOre - interestOre)`
+3. `feeOre = normalizeZero(monthlyFeeOre + (k === 1 ? setupFeeOre : 0))` (beslut 61; se "`-0` i indata")
+4. `paymentOre = amortizationOre + interestOre + feeOre`
+5. `balanceOre = balanceOre - amortizationOre`
+6. raden `{ month: k, paymentOre, interestOre, amortizationOre, feeOre, balanceOre }`
+
+Den sista betalningen tar alltså hela den skuld som är kvar, och därmed är
+summan av amorteringarna `loanOre` för varje indata. `Math.min` gör att skulden
+aldrig blir negativ; ett litet lån med lång löptid kan därför ha månader med
+amorteringen `0` före den sista (se facitraden L=100, n=200).
+
+**Svaret från `loanPlan`**, med fälten i den här ordningen:
+
+```js
+{
+  annuityOre,          // som ovan
+  regularPaymentOre,   // months === 1 ? rows[0].paymentOre : annuityOre + monthlyFeeOre
+  budgetPaymentOre,    // annuityOre + monthlyFeeOre, för varje months (beslut 64 och 67)
+  rows,                // raderna ovan, en per månad
+  totalInterestOre,    // summan av interestOre
+  totalFeesOre,        // normalizeZero(setupFeeOre + months * monthlyFeeOre)
+  totalOre,            // loanOre + totalInterestOre + totalFeesOre
+  effectiveRateHundredths // effectiveRateHundredths(receivedOre, rows.map((row) => row.paymentOre))
+}
+```
+
+`totalOre` räknas ur sina tre delar och inte ur raderna, så att testet "summan
+av betalningsplanen är lika med totalbeloppet" (`PLAN.md` paket 30) jämför två
+skilda uträkningar: summan av `paymentOre` i `rows` ska vara lika med
+`totalOre`, och summan av `amortizationOre` lika med `loanOre`. `receivedOre` är
+det belopp låntagaren får, alltså `loanOre`. `regularPaymentOre` är talet i
+kortet `Kostnad per månad`: med `months` större än `1` innehåller den avgiften
+per månad men aldrig uppläggningsavgiften, och med `months === 1` är den den
+enda betalningen, med uppläggningsavgiften. `budgetPaymentOre` är beloppet i
+budgeten och innehåller aldrig uppläggningsavgiften, inte heller med
+`months === 1` (beslut 67). Med `months` större än `1` är de två fälten lika;
+med `months === 1` och en uppläggningsavgift större än `0` skiljer de sig med
+den avgiften (exempel ur beslut 67, med räntan `0`: `loanOre` `100000`,
+`setupFeeOre` `5000`, `monthlyFeeOre` `1000` ger `regularPaymentOre` `106000`
+och `budgetPaymentOre` `101000`).
+
+**`-0` i indata.** S3, S5 och S6 godtar `-0`, som är ett säkert heltal. Fälten
+som bara är en summa av avgifterna skrivs med `normalizeZero`, ordagrant:
+steg 3 i planen är `feeOre = normalizeZero(monthlyFeeOre + (k === 1 ? setupFeeOre : 0))`
+och svaret har `totalFeesOre: normalizeZero(setupFeeOre + months * monthlyFeeOre),`
+(lärdomen 2026-12-21 om `-0` i `loanPlan`). Skäl till att normaliseringen står
+på summorna och inte på indata: i JavaScript är `-0 + 0` och `0 + -0` lika med
+`0`, så en summa blir `-0` bara när båda avgifterna är `-0`. Normaliseras båda
+avgifterna i indata blir därför var och en av de två normaliseringarna
+överflödig, och ingen av dem kan fällas för sig. En normalisering av bara den ena
+avgiften i indata hade räckt och gått att fälla, men den knyter skyddet till ett
+val av avgift som inget i specen motiverar. Med normaliseringen på summorna har
+varje fält som kan bli `-0` sin egen `normalizeZero`, och var och en fälls av
+fallet i (LK6), där båda avgifterna är `-0`. Granskarens körning 2026-12-21
+gav `-0` i svaret utan `normalizeZero` på `feeOre` och utan den på
+`totalFeesOre`, var för sig, och inget `-0` med bara en av avgifterna
+normaliserad i indata (lärdomen 2026-12-21 om skälet för `normalizeZero`).
+Byggaren kör (LK6):s mutationer och klistrar in utfallen. `paymentOre`,
+`regularPaymentOre` och `budgetPaymentOre` får sin avgift ur `feeOre` respektive
+`annuityOre + monthlyFeeOre`, där `-0` bara kan läggas till ett tal som inte är
+`-0`. `rateHundredths` normaliseras inte:
+`rateHundredths === 0` är sant för `-0`, och räntan i en månad blir
+`divideRoundHalfUp(balanceOre * -0, 120000)`, som enligt `src/core/money.js` är
+`Math.floor((2 * -0 + 120000) / 240000)`, alltså `0` och inte `-0` (läsning,
+inte körd; fallet i (LK6) har `rateHundredths: -0`, så om läsningen är fel
+faller (LK6) i stället för att ett `-0` når svaret).
+
+**Spärrarna i `loanPlan`**, i ordning, första träff vinner, `RangeError` med
+texten ordagrant. `LOAN_MAX_ORE = 999999999`.
+
+| # | Villkor | Text |
+|---|---------|------|
+| S1 | `!isPlainObject(loan)` | `loanPlan kräver lånet som objekt.` |
+| S2 | `!Number.isSafeInteger(loan.loanOre) \|\| loan.loanOre < 1 \|\| loan.loanOre > LOAN_MAX_ORE` | `loanPlan kräver lånebeloppet i öre som ett heltal från 1 till 999999999.` |
+| S3 | `!Number.isSafeInteger(loan.rateHundredths) \|\| loan.rateHundredths < 0 \|\| loan.rateHundredths > LOAN_MAX_RATE_HUNDREDTHS` | `loanPlan kräver räntan i hundradels procent som ett heltal från 0 till 5000.` |
+| S4 | `!Number.isSafeInteger(loan.months) \|\| loan.months < LOAN_MIN_MONTHS \|\| loan.months > LOAN_MAX_MONTHS` | `loanPlan kräver löptiden som ett heltal månader från 1 till 360.` |
+| S5 | `!Number.isSafeInteger(loan.setupFeeOre) \|\| loan.setupFeeOre < 0 \|\| loan.setupFeeOre > LOAN_MAX_ORE` | `loanPlan kräver uppläggningsavgiften i öre som ett heltal från 0 till 999999999.` |
+| S6 | `!Number.isSafeInteger(loan.monthlyFeeOre) \|\| loan.monthlyFeeOre < 0 \|\| loan.monthlyFeeOre > LOAN_MAX_ORE` | `loanPlan kräver avgiften per månad i öre som ett heltal från 0 till 999999999.` |
+
+Varje led i `||` har ett eget testfall där bara det ledet är falskt (lärdomen
+2026-11-17 om led i `||`), och varje spärr prövas med `undefined`, `null`, `NaN`,
+`-0` (som är ett säkert heltal och ska passera S3, S5 och S6 men inte S2),
+`1n`, `Symbol('x')` och en sträng (lärdomen 2026-08-24 om `BigInt` och
+`Symbol`). Inget fält i svaret, och inget fält i någon rad, är `-0` (se "`-0` i
+indata" ovan); (LK6) prövar det.
+
+Med gränserna ovan är `totalOre` högst `loanOre + setupFeeOre + 360 * monthlyFeeOre`
+plus räntan, alltså högst `999999999 + 999999999 + 360 * 999999999` plus
+räntan. Räntan i en månad är högst
+`divideRoundHalfUp(999999999 * 5000, 120000)` =
+`Math.floor((2 * 999999999 * 5000 + 120000) / 240000)` = `Math.floor(41666667.125)`,
+alltså **högst `41666667`**, och över 360 månader **högst `360 * 41666667` =
+`15000000120`**. Granskarens körning 2026-12-21 gav båda talen, och dess
+rutnät med `40361` planer gav den största räntan i en månad `41666667`
+(lärdomen 2026-12-21 om S7-stycket). `totalOre` är därmed högst
+`999999999 + 999999999 + 359999999640 + 15000000120` = `376999999758`, under
+`2^53`; byggaren kör uttrycken i stycket i `node -e` och klistrar in svaren.
+Byggaren skriver ändå `Number.isSafeInteger` på
+`totalOre` som en sista spärr S7 med texten
+`loanPlan kräver att totalbeloppet är ett säkert heltal.`, och ett testfall som
+kan nå den kan inte skapas med S2 till S6; den står därför under "Det testerna
+inte kan pröva" och har ingen mutation (lärdomen 2026-09-04 om grenar som ingen
+indata når). **Byggaren tar bort S7 om den här kontrollen visar att ingen
+indata når den**, och redovisar det; arkitekten skriver då om stycket.
+
+#### Den effektiva räntan (bindande)
+
+**Metod.** Den effektiva räntan är den årsränta `X` som gör nuvärdet av
+betalningarna lika med det utbetalda beloppet, med en betalning i slutet av
+varje månad: `receivedOre = sum_k paymentOre_k / (1 + i) ** k`, och
+`X = (1 + i) ** 12 - 1`. Det är formen i konsumentkreditlagens regel om effektiv
+ränta, med månatliga betalningar.
+
+**`effectiveRateHundredths(receivedOre, paymentsOre)`**, i den här ordningen:
+
+```js
+// f(i) = summan av paymentsOre[k - 1] / (1 + i) ** k, minus receivedOre
+if (sum === receivedOre) {
+  return 0;
+}
+if (f(1) > 0) {
+  return null;
+}
+let lo = 0;
+let hi = 1;
+for (let step = 0; step < 200; step += 1) {
+  const mid = (lo + hi) / 2;
+  if (f(mid) > 0) {
+    lo = mid;
+  } else {
+    hi = mid;
+  }
+}
+const yearly = (1 + (lo + hi) / 2) ** 12 - 1;
+const hundredths = Math.round(yearly * 10000);
+return hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS ? null : hundredths;
+```
+
+`sum` är summan av `paymentsOre`, räknad i heltal. `LOAN_MAX_EFFECTIVE_HUNDREDTHS =
+999999` (9 999,99 procent).
+
+**Konvergens.** `f` är strikt avtagande i `i` när någon betalning är större än
+`0`, och `f(0) = sum - receivedOre`, som är större än `0` efter den första
+`return`. Är `f(1) > 0` ligger roten över 100 procent i månaden, alltså en
+årsränta över 409 500 procent, och svaret är `null`. Annars ligger roten i
+`[0, 1]`, och halveringen krymper intervallet med hälften i varje steg. Antalet
+steg är fast, 200, så funktionen slutar alltid och ger samma svar för samma
+indata. Efter ungefär 53 steg ändrar flyttalen sig inte längre, och de övriga
+stegen ändrar ingenting. Detta är ett resonemang, inte en körning: byggaren
+kör K1 och raderna i facittabellen och klistrar in `lo`, `hi`, `yearly`
+oavrundat och `hundredths` för var och en.
+
+**Spärrarna i `effectiveRateHundredths`**, i ordning, `RangeError` ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| E1 | `!Number.isSafeInteger(receivedOre) \|\| receivedOre < 1` | `effectiveRateHundredths kräver det utbetalda beloppet i öre som ett säkert heltal större än 0.` |
+| E2 | `!Array.isArray(paymentsOre) \|\| paymentsOre.length < 1 \|\| paymentsOre.length > LOAN_MAX_MONTHS` | `effectiveRateHundredths kräver betalningarna som en lista med 1 till 360 belopp.` |
+| E3 | för något `i` från `0` till `paymentsOre.length - 1`: `!Number.isSafeInteger(paymentsOre[i]) \|\| paymentsOre[i] < 0` | `effectiveRateHundredths kräver varje betalning i öre som ett säkert heltal som inte är negativt.` |
+| E4 | `!Number.isSafeInteger(sum)` efter någon addition | `effectiveRateHundredths kräver att summan av betalningarna är ett säkert heltal.` |
+| E5 | `sum < receivedOre` | `effectiveRateHundredths kräver att betalningarna tillsammans är minst det utbetalda beloppet.` |
+
+E3 går igenom listan med `for (let i = 0; i < paymentsOre.length; i += 1)`, så
+en gles lista (`new Array(1)`, `[100, , 100]`) ger E3 (lärdomen 2026-11-24 om
+glesa listor). E3 och E4 prövas i samma slinga, för varje element E3 före E4;
+en lista där både ett tidigt element ger en osäker delsumma och ett senare
+element är negativt ger alltså E4:s text (lärdomen 2026-09-02 om spärrar i en
+slinga). Testfallet för det står i (LK7).
+
+**Formatet**, `formatRateHundredths(hundredths)`:
+
+| Indata | Text |
+|--------|------|
+| `null` | `Mer än 9\u00a0999,99\u00a0%` |
+| ett heltal från `0` till `999999` | heltalsdelen `Math.floor(h / 100)` med `'\u00a0'` mellan varje grupp om tre siffror räknat från höger, `','`, `String(h % 100).padStart(2, '0')` och `'\u00a0%'` |
+
+Exempel: `0` ger `'0,00\u00a0%'`, `512` ger `'5,12\u00a0%'`, `100000` ger
+`'1\u00a0000,00\u00a0%'`, `999999` ger `'9\u00a0999,99\u00a0%'`. Spärren F-R1:
+`hundredths !== null && (!Number.isSafeInteger(hundredths) || hundredths < 0 || hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS)`
+ger `RangeError` med `formatRateHundredths kräver hundradels procent som ett heltal från 0 till 999999, eller null.`
+
+#### Det kända räkneexemplet (bindande, körs i början av paket 30)
+
+**Källa:** Microsofts dokumentation för kalkylbladsfunktionen PMT (på svenska
+BETALNING), exemplet med årsräntan 8 procent, 10 månadsbetalningar och lånet
+10 000, där formeln `=PMT(8%/12; 10; 10000)` enligt dokumentationen ger
+månadsbetalningen `-1 037,03` (negativ för att den är en utbetalning).
+
+**Körningen K1** görs av byggaren först i paket 30, med `loanPlan` byggd, i en
+kopia av trädet, och utdatan klistras in i beslutsloggen ordagrant:
+
+```
+loanPlan({ loanOre: 1000000, rateHundredths: 800, months: 10, setupFeeOre: 0, monthlyFeeOre: 0 })
+```
+
+Byggaren klistrar in `annuityOre`, varje rad, `totalInterestOre`, `totalOre`,
+summan av `paymentOre`, summan av `amortizationOre`, det oavrundade `yearly` och
+`effectiveRateHundredths`. **Villkoret:** `annuityOre` ska vara `103703`, som
+källans 1 037,03 kr. Ger körningen något annat lämnas paketet tillbaka till
+arkitekten innan något test skrivs. Övriga tal i körningen är inte påstådda här;
+de blir testfallets facit först när de är körda och inklistrade.
+
+#### Facittabeller (härledda för hand 2026-12-21, inte körda)
+
+Byggaren kör varje rad mot den byggda funktionen innan testerna skrivs, och
+klistrar in utfallet. En rad som avviker lämnas tillbaka till arkitekten.
+
+`loanPlan` med `setupFeeOre` och `monthlyFeeOre` lika med `0` där inget annat
+står:
+
+| loanOre | rateHundredths | months | Avgifter | annuityOre | paymentOre per rad | totalOre |
+|---------|----------------|--------|----------|------------|--------------------|----------|
+| 100000 | 0 | 4 | inga | 25000 | 25000, 25000, 25000, 25000 | 100000 |
+| 100000 | 0 | 3 | inga | 33333 | 33333, 33333, 33334 | 100000 |
+| 100 | 0 | 200 | inga | 1 | `1` i rad 1 till 100, `0` i rad 101 till 200 | 100 |
+| 100000 | 0 | 3 | `setupFeeOre: 5000`, `monthlyFeeOre: 1000` | 33333 | 39333, 34333, 34334 | 108000 |
+| 100000 | 0 | 3 | `setupFeeOre: 5000`, `monthlyFeeOre: 0` | 33333 | 38333, 33333, 33334 | 105000 |
+| 100000 | 0 | 3 | `setupFeeOre: 0`, `monthlyFeeOre: 1000` | 33333 | 34333, 34333, 34334 | 103000 |
+| 120000 | 1200 | 2 | inga | 60901 | 60901, 60902 | 121803 |
+| 120000 | 1200 | 1 | inga | 121200 | 121200 | 121200 |
+| 100000 | 0 | 1 | `setupFeeOre: 5000`, `monthlyFeeOre: 1000` | 100000 | 106000 | 106000 |
+
+`budgetPaymentOre` är `annuityOre + monthlyFeeOre` på varje rad; på den sista
+raden är den `101000`, medan `regularPaymentOre` är `106000` (beslut 67). På
+varje annan rad med `months` större än `1` är de två fälten lika.
+
+Härledningen av raderna med räntan `1200`: `r = 1200 / 120000 = 0,01`. För två
+månader är `120000 * 0,01 / (1 - 1,01 ** -2)` ungefär `60901,49`, som avrundas
+till `60901`; rad 1 har räntan `divideRoundHalfUp(120000 * 1200, 120000) = 1200`
+och amorteringen `59701`, skulden blir `60299`; rad 2 har räntan
+`divideRoundHalfUp(60299 * 1200, 120000) = 603` (602,99 avrundat) och
+amorteringen `60299`. Raden med `months: 1` har räntan `1200` och amorteringen
+`120000`; dess `annuityOre` är `Math.round(120000 * 0.01 / (1 - 1.01 ** -1))`,
+där flyttalet inom `Math.round` enligt granskarens körning 2026-12-21 är
+`121199.9999999999`, så att `Math.round` ger `121200` och `Math.floor` ger
+`121199`. Byggaren kör uttrycket i `node -e` och klistrar in värdet; raden bär
+mutationen `Math.round` → `Math.floor` i (LK3).
+
+`effectiveRateHundredths`:
+
+| receivedOre | paymentsOre | Svar | Varför |
+|-------------|-------------|------|--------|
+| 100000 | `[25000, 25000, 25000, 25000]` | `0` | summan är `receivedOre` |
+| 120000 | `[121200]` | `1268` | `i = 0,01`; `1,01 ** 12 - 1` är ungefär `0,126825`, och `0,126825 * 10000` avrundas till `1268` |
+| 100 | `[201]` | `null` | `f(1) = 201 / 2 - 100 = 0,5 > 0` |
+| 100 | `[200]` | `null` | `f(1) = 0`, så roten är `i = 1`, och `2 ** 12 - 1 = 4095` ger `40950000`, över `999999` |
+
+Raden med `1268` ligger 0,25 hundradel från avrundningsgränsen och är härledd
+ur `1,01 ** 12`; byggaren klistrar in det oavrundade `yearly` och
+`yearly * 10000` ur körningen.
+
+`formatRateHundredths` har raderna under "Formatet" ovan, och dessutom `99`
+(`'0,99\u00a0%'`), `100` (`'1,00\u00a0%'`) och `1000` (`'10,00\u00a0%'`).
+
+#### `src/core/loan.js` (paket 30 och 32)
+
+En ny modul. Den importerar bara från `src/core/`, och importerna skrivs per
+paket med exakt de namn som används i det paketet (lärdomen 2026-12-21 om
+importraderna). Efter paket 30:
+
+```js
+import { AMOUNT_HINT_MAX_LENGTH, AMOUNT_HINT_PATTERN, AMOUNT_MAX_SEK, AMOUNT_PATTERN, isPlainObject } from './entry.js';
+import { ORE_PER_SEK, divideRoundHalfUp, formatSek, normalizeZero } from './money.js';
+```
+
+Efter paket 32:
+
+```js
+import { isValidIsoMonth, monthName, shiftMonth } from './dates.js';
+import { AMOUNT_HINT_MAX_LENGTH, AMOUNT_HINT_PATTERN, AMOUNT_MAX_SEK, AMOUNT_PATTERN, MAX_YEAR, MIN_YEAR, isPlainObject } from './entry.js';
+import { ORE_PER_SEK, divideRoundHalfUp, formatSek, normalizeZero, oreToSek } from './money.js';
+import { formatPercent, percentTenths } from './percent.js';
+```
+
+Exporterna:
+
+```js
+export const LOAN_MIN_MONTHS = 1;
+export const LOAN_MAX_MONTHS = 360;
+export const LOAN_MAX_RATE_HUNDREDTHS = 5000;
+export const LOAN_MAX_ORE = 999999999;
+export const LOAN_MAX_EFFECTIVE_HUNDREDTHS = 999999;
+export const LOAN_BUDGET_CATEGORY = 'loan';
+
+export function validateLoanDraft(draft)                          // { ok, value } eller { ok: false, errors }
+export function loanPlan(loan)                                    // svaret ovan
+export function effectiveRateHundredths(receivedOre, paymentsOre) // heltal eller null
+export function formatRateHundredths(hundredths)                  // sträng
+export function firstLastText(plan)                               // sträng, se "Texterna"
+export function ringShares(plan)                                  // { capitalShare, costShare }, se "Ringdiagrammet"
+// paket 32:
+export function loanBudgetDraft(input)                            // se "Lägg till i budgeten"
+export function incomeShareText(regularPaymentOre, incomeOre, month) // sträng
+export function budgetAddedText(name, startMonth, endMonth)       // sträng
+```
+
+`compareMonths` importeras inte i något paket, eftersom inget i specen använder
+den. Visar det sig att ett namn i blocket för ett paket inte används i det
+paketet, eller att ett namn saknas, lämnas paketet tillbaka till arkitekten i
+stället för att byggaren ändrar blocket. Exporterna i
+`src/core/percent.js` är `percentTenths` och `formatPercent` (läst 2026-12-21);
+heter de något annat när paket 32 börjar,
+lämnas paket 32 tillbaka till arkitekten. Ingen modul i `src/core/` importerar
+`loan.js`, så inget importvarv uppstår. Kommentarerna på exportraderna är en
+del av specen, inte av koden.
+
+`AMOUNT_MAX_SEK` är `9999999.99`, och `LOAN_MAX_ORE` är samma gräns i öre; ett
+test kräver `LOAN_MAX_ORE === Math.round(AMOUNT_MAX_SEK * ORE_PER_SEK)`, så att de
+två inte kan glida isär (lärdomen 2026-09-02 om två konstanter för samma domän).
+
+#### Sidan `/raknare` (paket 31)
+
+**Huvudet** i `src/web/raknare.html` är samma som i `src/web/kontakt.html` med
+dessa skillnader: `<title>`, `meta description`, raden för skriptet efter
+länken till `/landning.css`, canonical, `og:title`, `og:description` och
+`og:url`. Uppräkningen bygger på en jämförelse rad för rad av blocket nedan med
+`src/web/kontakt.html` rad 1 till 26, läst 2026-12-21 (ingen körning av
+`diff`; byggaren kör `diff` mellan de två huvudena i paket 31 och klistrar in
+utdatan, och en rad som inte står i uppräkningen lämnas tillbaka till
+arkitekten). Ordagrant:
+
+```html
+<!DOCTYPE html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Räknare för lån och avbetalning | Hem och Ekonomi</title>
+    <meta name="description" content="Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning. Gratis och utan konto." />
+    <link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/tema.css" />
+    <link rel="stylesheet" href="/landning.css" />
+    <script type="module" src="/raknare.js"></script>
+    <!-- seo:start -->
+    <link rel="canonical" href="{{BASE_URL}}/raknare" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hem och Ekonomi" />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content="Räknare för lån och avbetalning | Hem och Ekonomi" />
+    <meta property="og:description" content="Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning. Gratis och utan konto." />
+    <meta property="og:url" content="{{BASE_URL}}/raknare" />
+    <meta property="og:image" content="{{BASE_URL}}/bilder/hero.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- seo:end -->
+  </head>
+```
+
+Därefter `<body>`, headern ordagrant som i `integritet.html` (prövas av
+(FOT13)), `<main id="innehall">` nedan, sidfoten ordagrant enligt "Sidfoten och
+spärrarna", `</body>` och `</html>`.
+
+**`<main>`, ordagrant.** Kolumnen för Lån A står först och kolumnen för Lån B
+efter den. Lån B är samma uppmärkning med `calc-` ersatt av `calc-b-` i varje
+`id` och `for`, och med rubriken `Lån B` (regeln för id:n under "Fälten"). Båda
+står utskrivna, eftersom (FOT13) jämför blocket ordagrant:
+
+```html
+    <main id="innehall">
+      <section class="raknare">
+        <div class="block">
+          <h1>Räknare för lån och avbetalning</h1>
+          <p class="raknare-ingress">Skriv in priset, räntan och löptiden. Räknaren visar vad lånet eller avbetalningen kostar per månad och totalt, och vilken effektiv ränta det blir.</p>
+          <noscript><p class="raknare-utan-skript">Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>
+
+          <div class="raknare-jamforelse">
+          <section class="raknare-lan" id="calc-loan" aria-labelledby="calc-heading">
+          <h2 id="calc-heading">Lån A</h2>
+          <form class="raknare-form" id="calc-form" novalidate>
+            <div class="raknare-falt">
+              <label for="calc-price">Pris eller lånebelopp (kr)</label>
+              <input id="calc-price" name="priceSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-priceSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-down-payment">Kontantinsats (kr)</label>
+              <input id="calc-down-payment" name="downPaymentSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-downPaymentSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-rate">Ränta per år (%)</label>
+              <input id="calc-rate" name="ratePercent" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-ratePercent" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-months">Löptid (månader)</label>
+              <input id="calc-months" name="months" type="text" inputmode="numeric" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-months" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-setup-fee">Uppläggningsavgift (kr)</label>
+              <input id="calc-setup-fee" name="setupFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-setupFeeSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-monthly-fee">Avgift per månad (kr)</label>
+              <input id="calc-monthly-fee" name="monthlyFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-monthlyFeeSek" role="alert"></p>
+            </div>
+          </form>
+
+          <div class="raknare-resultat" id="calc-result" aria-live="polite">
+            <h3>Resultat</h3>
+            <p class="raknare-tom" id="calc-empty">Fyll i pris, ränta och löptid, så visas resultatet här.</p>
+            <div class="raknare-kortlista" id="calc-cards" hidden>
+              <div class="raknare-kort">
+                <h4>Kostnad per månad</h4>
+                <p class="raknare-tal" id="calc-monthly"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Totalt att betala</h4>
+                <p class="raknare-tal" id="calc-total"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Ränta och avgifter</h4>
+                <p class="raknare-tal" id="calc-cost"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Effektiv ränta</h4>
+                <p class="raknare-tal" id="calc-effective"></p>
+              </div>
+            </div>
+            <p class="raknare-not" id="calc-first-last"></p>
+            <div class="raknare-ring" id="calc-ring"></div>
+            <ul class="raknare-forklaring" id="calc-legend"></ul>
+            <details class="raknare-plan" id="calc-plan">
+              <summary>Visa betalningsplanen</summary>
+              <table class="raknare-tabell">
+                <thead>
+                  <tr><th scope="col">Månad</th><th scope="col">Betalning</th><th scope="col">Ränta</th><th scope="col">Amortering</th><th scope="col">Avgift</th><th scope="col">Skuld kvar</th></tr>
+                </thead>
+                <tbody id="calc-plan-body"></tbody>
+              </table>
+            </details>
+          </div>
+
+          <div class="raknare-medlem" id="calc-member" hidden>
+            <h3>I din budget</h3>
+            <p class="raknare-andel" id="calc-income-share"></p>
+            <form class="raknare-form" id="calc-budget-form" novalidate>
+              <div class="raknare-falt">
+                <label for="calc-budget-name">Namn i budgeten</label>
+                <input id="calc-budget-name" name="name" type="text" autocomplete="off" />
+                <p class="raknare-fel" id="calc-error-name" role="alert"></p>
+              </div>
+              <div class="raknare-falt">
+                <label for="calc-budget-start">Första månaden (ÅÅÅÅ-MM)</label>
+                <input id="calc-budget-start" name="startMonth" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="raknare-fel" id="calc-error-startMonth" role="alert"></p>
+              </div>
+              <button class="knapp knapp-fylld" id="calc-budget-submit" type="submit">Lägg till i budgeten</button>
+              <p class="raknare-fel" id="calc-budget-error" role="alert"></p>
+              <p class="raknare-klar" id="calc-budget-done" role="status"></p>
+            </form>
+          </div>
+          </section>
+
+          <section class="raknare-lan" id="calc-b-loan" aria-labelledby="calc-b-heading">
+          <h2 id="calc-b-heading">Lån B</h2>
+          <form class="raknare-form" id="calc-b-form" novalidate>
+            <div class="raknare-falt">
+              <label for="calc-b-price">Pris eller lånebelopp (kr)</label>
+              <input id="calc-b-price" name="priceSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-priceSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-down-payment">Kontantinsats (kr)</label>
+              <input id="calc-b-down-payment" name="downPaymentSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-downPaymentSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-rate">Ränta per år (%)</label>
+              <input id="calc-b-rate" name="ratePercent" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-ratePercent" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-months">Löptid (månader)</label>
+              <input id="calc-b-months" name="months" type="text" inputmode="numeric" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-months" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-setup-fee">Uppläggningsavgift (kr)</label>
+              <input id="calc-b-setup-fee" name="setupFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-setupFeeSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-monthly-fee">Avgift per månad (kr)</label>
+              <input id="calc-b-monthly-fee" name="monthlyFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-monthlyFeeSek" role="alert"></p>
+            </div>
+          </form>
+
+          <div class="raknare-resultat" id="calc-b-result" aria-live="polite">
+            <h3>Resultat</h3>
+            <p class="raknare-tom" id="calc-b-empty">Fyll i pris, ränta och löptid, så visas resultatet här.</p>
+            <div class="raknare-kortlista" id="calc-b-cards" hidden>
+              <div class="raknare-kort">
+                <h4>Kostnad per månad</h4>
+                <p class="raknare-tal" id="calc-b-monthly"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Totalt att betala</h4>
+                <p class="raknare-tal" id="calc-b-total"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Ränta och avgifter</h4>
+                <p class="raknare-tal" id="calc-b-cost"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Effektiv ränta</h4>
+                <p class="raknare-tal" id="calc-b-effective"></p>
+              </div>
+            </div>
+            <p class="raknare-not" id="calc-b-first-last"></p>
+            <div class="raknare-ring" id="calc-b-ring"></div>
+            <ul class="raknare-forklaring" id="calc-b-legend"></ul>
+            <details class="raknare-plan" id="calc-b-plan">
+              <summary>Visa betalningsplanen</summary>
+              <table class="raknare-tabell">
+                <thead>
+                  <tr><th scope="col">Månad</th><th scope="col">Betalning</th><th scope="col">Ränta</th><th scope="col">Amortering</th><th scope="col">Avgift</th><th scope="col">Skuld kvar</th></tr>
+                </thead>
+                <tbody id="calc-b-plan-body"></tbody>
+              </table>
+            </details>
+          </div>
+
+          <div class="raknare-medlem" id="calc-b-member" hidden>
+            <h3>I din budget</h3>
+            <p class="raknare-andel" id="calc-b-income-share"></p>
+            <form class="raknare-form" id="calc-b-budget-form" novalidate>
+              <div class="raknare-falt">
+                <label for="calc-b-budget-name">Namn i budgeten</label>
+                <input id="calc-b-budget-name" name="name" type="text" autocomplete="off" />
+                <p class="raknare-fel" id="calc-b-error-name" role="alert"></p>
+              </div>
+              <div class="raknare-falt">
+                <label for="calc-b-budget-start">Första månaden (ÅÅÅÅ-MM)</label>
+                <input id="calc-b-budget-start" name="startMonth" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="raknare-fel" id="calc-b-error-startMonth" role="alert"></p>
+              </div>
+              <button class="knapp knapp-fylld" id="calc-b-budget-submit" type="submit">Lägg till i budgeten</button>
+              <p class="raknare-fel" id="calc-b-budget-error" role="alert"></p>
+              <p class="raknare-klar" id="calc-b-budget-done" role="status"></p>
+            </form>
+          </div>
+          </section>
+          </div>
+
+          <p class="raknare-ansvar">Räknaren visar ett räkneexempel utifrån det du skriver in. Långivarens egna villkor och beräkningar gäller, och deras belopp och effektiva ränta kan skilja sig från exemplet. Hem och Ekonomi ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.</p>
+        </div>
+      </section>
+    </main>
+```
+
+Den kvarvarande skulden visas bara i kolumnen `Skuld kvar` i varje plan
+(beslut 63); inget annat element visar skulden. Blocket innehåller inga
+HTML-kommentarer ((FOT14)). Varje id förekommer exakt en gång på sidan, och ett
+test kräver det (LP9).
+
+**Inget i `<main>` är dynamiskt i HTML.** Alla tal och texter i resultaten
+skrivs av `raknare.js` med `textContent`, så den statiska sidan har inget tal
+följt av `kr/mån` och inget av orden i `FORBJUDET` i `tests/sidor.test.js`
+(ordet `lokalt` finns där och får inte användas i någon text på sidan).
+
+#### `src/web/raknare.js` (paket 31 och 32)
+
+Importerna, ordagrant och var och en på en egen rad, per paket med exakt de
+namn som används i det paketet (lärdomen 2026-12-21 om importraderna). Efter
+paket 31:
+
+```js
+import { formatSek } from '/core/money.js';
+import { firstLastText, formatRateHundredths, loanPlan, ringShares, validateLoanDraft } from '/core/loan.js';
+```
+
+Efter paket 32:
+
+```js
+import { formatSek } from '/core/money.js';
+import { monthOfIsoDate, todayIso } from '/core/dates.js';
+import { budgetAddedText, firstLastText, formatRateHundredths, incomeShareText, loanBudgetDraft, loanPlan, ringShares, validateLoanDraft } from '/core/loan.js';
+```
+
+`effectiveRateHundredths` importeras inte: den anropas bara genom `loanPlan`.
+`oreToSek` importeras inte: den används bara i `loanBudgetDraft` i `loan.js`.
+Raden `import { formatSek } from '/core/money.js';` står kvar oförändrad i båda
+paketen och är därför ankaret i (LP2). Visar det sig att ett namn i ett block
+inte används i sitt paket lämnas paketet tillbaka till arkitekten; byggaren
+ändrar inte blocket.
+
+I paket 31 importerar `raknare.js` inte `/core/dates.js` alls, eftersom inget i
+paket 31 läser dagen. Från paket 32 importeras `/core/dates.js` på exakt ett
+ställe och bara med namn som `tests/helpers/frozen-dates.js` exporterar
+(`monthOfIsoDate` och `todayIso` står där enligt underlaget), så att laddaren i
+testerna kan peka om dagen. Klockan läses bara i `todayIso()`.
+
+**De två kolumnerna.** `raknare.js` har listan
+`const LOAN_PREFIXES = ['calc-', 'calc-b-'];` och kör samma kod för varje
+prefix. Varje kolumn har ett eget tillstånd i en modullokal `Map` från prefix
+till `{ plan, months, pending }`: den senast giltiga planen (eller `null`),
+löptiden och om ett budgetanrop pågår. En händelse i en kolumn läser och
+skriver bara element med kolumnens prefix. Tabellerna nedan skriver id:n för
+Lån A; för Lån B gäller samma rader med `calc-b-`.
+
+**Räkningen när ett fält ändras.** En lyssnare på `input` på kolumnens
+formulär (`#calc-form` respektive `#calc-b-form`) läser fälten (`name` på varje
+`<input>` är nyckeln i utkastet), anropar `validateLoanDraft`, och:
+
+| Utfall | `#calc-empty` | `#calc-cards` | Tal i korten | `#calc-first-last` | `#calc-ring` och `#calc-legend` | `#calc-plan-body` | Felrader |
+|--------|---------------|---------------|--------------|--------------------|-------------------------------|-------------------|----------|
+| sidan har laddats, inget fält ändrat | synlig, tomtexten | dold | tomma | tom | tomma | tom | tomma |
+| `ok: false` | synlig, tomtexten | dold | tomma | tom | tomma (`replaceChildren()`) | tom (`replaceChildren()`) | se nedan |
+| `ok: true` | dold | synlig | se nedan | `firstLastText(plan)` | ritade | en rad per månad | alla tomma |
+
+Felraderna vid `ok: false`: för varje fält vars `<input>` efter `trim()` inte är
+tomt står fältets första fel i `#calc-error-<fält>`; för ett tomt fält är raden
+tom. Ett krav som "Ange priset eller lånebeloppet." visas alltså aldrig medan
+fältet är tomt, men resultatet visar tomtexten. V-X1 står i
+`#calc-error-downPaymentSek`, som då aldrig är tom eftersom kontantinsatsen inte
+är tom när V-X1 slår till.
+
+**Tillstånden för jämförelsen.** Kolumnerna är oberoende, så sidan har ett läge
+per rad i tabellen nedan, och varje läge är en kombination av raderna ovan:
+
+| Lån A | Lån B | Det användaren ser |
+|-------|-------|--------------------|
+| tomt eller ogiltigt | tomt eller ogiltigt | tomtexten i båda kolumnerna |
+| giltigt | tomt eller ogiltigt | resultatet för Lån A; tomtexten (och eventuella fel) i Lån B |
+| tomt eller ogiltigt | giltigt | tomtexten (och eventuella fel) i Lån A; resultatet för Lån B |
+| giltigt | giltigt | båda resultaten, i var sin kolumn |
+
+Inget element jämför de två lånen med en egen text eller ett eget tal; att
+resultaten står bredvid varandra är jämförelsen (beslut 62). En ändring i en
+kolumn ändrar aldrig ett element i den andra.
+
+Talen vid `ok: true`:
+
+| Element | Text |
+|---------|------|
+| `#calc-monthly` | `formatSek(plan.regularPaymentOre)` |
+| `#calc-total` | `formatSek(plan.totalOre)` |
+| `#calc-cost` | `formatSek(plan.totalInterestOre + plan.totalFeesOre)` |
+| `#calc-effective` | `formatRateHundredths(plan.effectiveRateHundredths)` |
+
+Varje cell i en rad i planen är ett `<td>` med `textContent`, i kolumnernas
+ordning: `String(row.month)`, `formatSek(row.paymentOre)`,
+`formatSek(row.interestOre)`, `formatSek(row.amortizationOre)`,
+`formatSek(row.feeOre)` och `formatSek(row.balanceOre)`. Raden är ett `<tr>` med
+klassen `raknare-rad`. Kolumnen `Skuld kvar` är det enda stället skulden visas
+(beslut 63).
+
+**Ringdiagrammet.** `ringShares(plan)` ger `capitalShare =
+divideRoundHalfUp(1000 * loanOre, loanOre + totalInterestOre + totalFeesOre)`
+och `costShare = 1000 - capitalShare`, i tusendelar av ringen. `raknare.js`
+ritar i `#calc-ring` ett `svg` med `viewBox="0 0 42 42"`, `aria-hidden="true"`
+och `focusable="false"`, och i det ett `circle` per rad i tabellen nedan, var och en
+med `cx="21"`, `cy="21"`, `r="15.9"` och `pathLength="1000"`:
+
+| Cirkel | `class` | `stroke-dasharray` | `stroke-dashoffset` |
+|--------|---------|--------------------|---------------------|
+| kapital | `raknare-ring-kapital` | `` `${capitalShare} 1000` `` | `0` |
+| kostnad | `raknare-ring-kostnad` | `` `${costShare} 1000` `` | `` `${-capitalShare}` `` |
+
+Elementen byggs med `document.createElementNS('http://www.w3.org/2000/svg', …)`
+och `setAttribute`, som `svgElement` i `app.js`, men i `raknare.js` och inte
+importerat från `app.js`. Ringen bär ingen information som inte står i
+förklaringen: `#calc-legend` får ett `<li class="raknare-forklaring-rad">` per
+rad i tabellen nedan, var och en med ett `<span>` först och därefter texten:
+
+| Rad | `span`-klass | Text efter rutan |
+|-----|--------------|------------------|
+| 1 | `raknare-ruta raknare-ruta-kapital` | `` `Lånebelopp ${formatSek(loanOre)}` `` |
+| 2 | `raknare-ruta raknare-ruta-kostnad` | `` `Ränta och avgifter ${formatSek(totalInterestOre + totalFeesOre)}` `` |
+
+Ett mellanslag står mellan ordet och beloppet (U+0020), och `formatSek` ger
+U+00A0 före `kr`; i test skrivs förklaringens text till exempel
+`'Lånebelopp 10\u00a0000,00\u00a0kr'`.
+
+**Inloggningen (paket 32).** När sidan har laddats gör `raknare.js` exakt ett
+anrop, `GET /api/manad/<monthOfIsoDate(todayIso())>`, för båda kolumnerna
+tillsammans. `#calc-member` och `#calc-b-member` visas och döljs alltid
+samtidigt:
+
+| Svar | `#calc-member` och `#calc-b-member` | `#calc-income-share` och `#calc-b-income-share` |
+|------|----------------|----------------------|
+| hämtningen pågår | dold | tom |
+| `200` och `totals.incomeOre` är ett säkert heltal som inte är negativt | synlig | `incomeShareText(...)` när resultatet är giltigt, annars tom |
+| `200` med något annat i `totals.incomeOre` | dold | tom |
+| `401` | dold | tom |
+| varje annan status | dold | tom |
+| `fetch` avvisas | dold | tom |
+
+Inget av utfallen visar ett fel: räknaren fungerar ändå. I paket 31 görs inget
+anrop alls. Inkomsten sparas i en modullokal variabel och används när en
+kolumns resultat räknas om; kolumnens andel skrivs om vid varje `input` i den
+kolumnen och räknas med kolumnens egen `regularPaymentOre`. Kommer svaret
+`200` efter att fälten har fyllts i skrivs andelen i varje kolumn med giltigt
+resultat direkt.
+
+`#calc-budget-start` och `#calc-b-budget-start` får värdet
+`monthOfIsoDate(todayIso())` när delarna visas, och namnfälten är tomma.
+Kolumnens knapp (`#calc-budget-submit` respektive `#calc-b-budget-submit`) är
+`disabled` när kolumnens resultat inte är giltigt, när
+`plan.budgetPaymentOre < 1`, och medan kolumnens eget budgetanrop pågår; ett
+anrop i den ena kolumnen påverkar inte den andra kolumnens knapp. Lyssnaren på
+`submit` prövar samma villkor innan den gör något, och gör ingenting när
+något av dem gäller: den anropar varken `loanBudgetDraft` eller `fetch` och
+skriver inget element. Villkoret med `budgetPaymentOre` finns därför att ett
+giltigt lån kan ha betalningen `0` öre i budgeten, till exempel pris `0,01` kr,
+räntan `0` och löptiden `3` (`divideRoundHalfUp(1, 3)` är `0`); granskarens
+körning 2026-12-21 gav `0` också för pris `0,01` kr med räntan `1` och löptiden
+`12`, och för pris `0,99` kr med räntan `0` och löptiden `200`. Utan villkoret
+når klicket B3 och kastar (lärdomen 2026-12-21 om knappen och B3). Ingen egen
+text visas: kortet `Kostnad per månad` visar då `0,00\u00a0kr` (med
+`months === 1` är betalningen alltid minst `1` öre, eftersom `loanOre` är minst
+`1`), och det förklarar varför knappen är avslagen.
+
+#### Lägg till i budgeten (paket 32)
+
+**Varje kolumn har sin egen knapp.** Ett klick på `Lägg till i budgeten` i en
+kolumn lägger till just det lånet, med kolumnens plan och löptid och med
+namnet och första månaden ur kolumnens egna fält. Tabellerna nedan skriver
+id:n för Lån A; för Lån B gäller samma rader med `calc-b-`.
+
+**`loanBudgetDraft({ name, startMonth, plan, months })`.** `name` och
+`startMonth` kommer från formuläret, `plan` och `months` från kod.
+
+Spärrar mot kod, i ordning, `RangeError` ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| B1 | `!isPlainObject(input)` | `loanBudgetDraft kräver indata som objekt.` |
+| B2 | `!Number.isSafeInteger(input.months) \|\| input.months < LOAN_MIN_MONTHS \|\| input.months > LOAN_MAX_MONTHS` | `loanBudgetDraft kräver löptiden som ett heltal månader från 1 till 360.` |
+| B3 | `!isPlainObject(input.plan) \|\| !Number.isSafeInteger(input.plan.budgetPaymentOre) \|\| input.plan.budgetPaymentOre < 1` | `loanBudgetDraft kräver planen med en betalning i öre större än 0.` |
+
+B3 är en spärr mot kod. Ett giltigt formulär når den inte, eftersom knappen är
+`disabled` och lyssnaren på `submit` inte anropar `loanBudgetDraft` när
+`plan.budgetPaymentOre < 1` (se "Inloggningen"); (LB12) prövar det.
+
+Regler för startmånaden, som formulärfel:
+
+| # | Villkor | Fält | Text, ordagrant |
+|---|---------|------|-----------------|
+| BS1 | `typeof startMonth !== 'string'` eller tom efter `trim()` | `startMonth` | `Ange första månaden som ÅÅÅÅ-MM.` |
+| BS2 | `!isValidIsoMonth(startMonth.trim())` | `startMonth` | `Ange första månaden som ÅÅÅÅ-MM.` |
+| BS3 | året är mindre än `MIN_YEAR` eller större än `MAX_YEAR` | `startMonth` | `Första månaden måste ligga mellan 1970-01 och 2099-12.` |
+
+Med `ok: true` är värdet:
+
+```js
+{
+  month,  // startMonth.trim()
+  endMonth, // shiftMonth(month, months - 1)
+  body: {
+    kind: 'expense',
+    name,                                  // som det står i formuläret; servern trimmar och prövar
+    amountSek: oreToSek(plan.budgetPaymentOre),
+    category: LOAN_BUDGET_CATEGORY,
+    interval: 'monthly',
+    toMonth: endMonth
+  }
+}
+```
+
+`oreToSek` importeras från `./money.js` till `loan.js` i paket 32. BS3 gör att
+`shiftMonth(month, 359)` aldrig lämnar året 9999. Namnet prövas inte i kärnan:
+servern prövar det med `checkName` och svarar med sitt fältfel, och en andra
+kopia av namnregeln skrivs inte (lärdomen 2026-09-02).
+
+**Beloppet** är `budgetPaymentOre` (`annuityOre + monthlyFeeOre`) i varje
+månad, och kroppen ovan är hela anropet (beslut 64). Uppläggningsavgiften kommer
+aldrig med, inte heller för ett lån på en månad, där `regularPaymentOre`
+innehåller den (beslut 67). Inga ändrade belopp skickas för första eller sista
+månaden, och `raknare.js` anropar aldrig `PUT /api/poster/…`.
+
+**Anropet.** `POST /api/mallar/<month>` med kroppen som JSON. Svaren:
+
+| Svar | `#calc-budget-error` | `#calc-budget-done` | Fältfel |
+|------|----------------------|---------------------|---------|
+| `201` | tom | `budgetAddedText(body.name.trim(), month, endMonth)` | tomma |
+| `400` med `fieldErrors` | se nedan | tom | se nedan |
+| `400` utan `fieldErrors`, eller annan status med en sträng i `error` | `error` ur svaret | tom | tomma |
+| `401` | `Du är inte inloggad längre. Logga in igen och försök på nytt.` | tom | tomma |
+| annan status utan en sträng i `error` | `Det gick inte att nå appens server. Försök igen.` | tom | tomma |
+| `fetch` avvisas | `Det gick inte att nå appens server. Försök igen.` | tom | tomma |
+
+Vid `400` med `fieldErrors`: ett fel med `field` lika med `name` står i
+`#calc-error-name`, ett med `toMonth` i `#calc-error-startMonth`, och det första
+felet med något annat `field` (till exempel `amountSek` när betalningen är över
+9\u00a0999\u00a0999,99 kr) står i `#calc-budget-error`. Texten
+`Det gick inte att nå appens server. Försök igen.` är densamma som
+`GENERAL_ERROR` i `src/web/app.js`; `raknare.js` äger sin egen konstant, och ett
+test läser båda filerna och kräver att strängarna är lika.
+
+BS1 till BS3 ger fältfel i `#calc-error-startMonth` och inget anrop.
+
+**Texterna**, ordagrant:
+
+- `budgetAddedText(name, startMonth, endMonth)`:
+  `` `${name} lades till i budgeten som en fast kostnad från ${monthName(startMonth)} ${startMonth.slice(0, 4)} till och med ${monthName(endMonth)} ${endMonth.slice(0, 4)}.` ``
+  Spärr BA1: `typeof name !== 'string' || name === ''` ger
+  `budgetAddedText kräver ett namn.`; `monthName` kastar för en ogiltig månad.
+- `incomeShareText(regularPaymentOre, incomeOre, month)`, med
+  `<månad>` = `monthName(month)`:
+
+  | Fall | Text |
+  |------|------|
+  | `incomeOre === 0` | `Du har inga inkomster i <månad>, så andelen kan inte räknas fram.` |
+  | annars | `` `Kostnaden per månad är ${formatPercent(percentTenths(regularPaymentOre, incomeOre))} av dina inkomster i <månad>.` `` |
+
+  Spärrarna är `percentTenths`:s och `monthName`:s; ingen egen spärr, eftersom
+  `percentTenths` redan prövar båda talen (lärdomen 2026-09-02 om en andra
+  kopia). Månaden är innevarande månad (`monthOfIsoDate(todayIso())`), som
+  anropet ovan.
+
+- `firstLastText(plan)`, med `<a>` = `formatSek(plan.rows[0].paymentOre)` och
+  `<b>` = `formatSek(plan.rows[plan.rows.length - 1].paymentOre)`:
+
+  | Fall, första träff vinner | Text |
+  |---------------------------|------|
+  | `plan.rows.length === 1` | den tomma strängen |
+  | första och sista skiljer sig båda från `regularPaymentOre` | `Första betalningen är <a> och den sista <b>.` |
+  | bara första skiljer sig | `Första betalningen är <a>.` |
+  | bara sista skiljer sig | `Sista betalningen är <b>.` |
+  | annars | den tomma strängen |
+
+  `formatSek` ger U+00A0 före `kr`; i test skrivs det `\u00a0`.
+
+#### Stilen i `landning.css` (paket 31)
+
+Reglerna läggs sist i `src/web/landning.css`. Ingen selektor innehåller
+`hero`, `svg`, `path`, `sidfot` eller `footer` (kaskadspärren led 1 och 2,
+`svgSelectors` i (H12), och (FOT8)), och ingen regel har en annan färg än en
+`var()` ur listan nedan ((FA3) och (FA4)). Ingen kommentar med ett kontrasttal
+läggs till ((FA8)). Reglerna som bär färg, ordagrant:
+
+```css
+.raknare-form,
+.raknare-resultat,
+.raknare-medlem {
+  background: var(--yta);
+  color: var(--text);
+}
+
+.raknare-falt input {
+  background: var(--yta);
+  color: var(--text);
+  border: 1px solid var(--text-svag);
+}
+
+.raknare-fel {
+  color: var(--fel-text);
+}
+
+.raknare-ring-kapital {
+  fill: none;
+  stroke: var(--ikon-bla);
+}
+
+.raknare-ring-kostnad {
+  fill: none;
+  stroke: var(--guld-grafik);
+}
+
+.raknare-ruta-kapital {
+  background: var(--ikon-bla);
+}
+
+.raknare-ruta-kostnad {
+  background: var(--guld-grafik);
+}
+
+.raknare-ansvar {
+  color: var(--text-svag);
+}
+```
+
+Varje par av färg och yta finns redan i `CONTRAST_ROWS`, i båda lägena:
+
+| Färg | Yta | Krav | Rader |
+|------|-----|------|-------|
+| `--text` | `--yta` | 4,5 | FK02, FK35 |
+| `--text-svag` (inmatningsfältens kant, grafik) | `--yta` | 3 | FK04, FK38 (prövade med kravet 4,5) |
+| `--fel-text` | `--yta` | 4,5 | FK15, FK50 |
+| `--ikon-bla` (grafik) | `--yta` | 3 | FK24, FK60 |
+| `--guld-grafik` (grafik) | `--yta` | 3 | FK27, FK64 |
+| `--text` (rubrik och ingress) | `--bakgrund` | 4,5 | FK01, FK34 |
+| `--text-svag` (ansvarstexten) | `--bakgrund` | 4,5 | FK05, FK41 |
+
+**Regeln för `hidden`, sist i filen.** `raknare.js` visar och döljer
+`#calc-cards`, `#calc-b-cards`, `#calc-member` och `#calc-b-member` med
+attributet `hidden`, och regeln `[hidden] { display: none !important; }` finns
+bara i `src/web/style.css`, som de publika sidorna inte laddar (sökningen
+`grep -n "hidden" src/web/tema.css src/web/landning.css` gav 2026-12-21 bara
+`overflow`, enligt granskningen). Därför läggs regeln
+
+```css
+[hidden] {
+  display: none;
+}
+```
+
+**sist** i `src/web/landning.css`, efter räknarens regler (lärdomen 2026-12-21
+om `[hidden]`). `!important` får inte stå i `landning.css` (led 3 krav 2), så
+regeln vinner över en regel som ger ett av elementen `display` bara genom att
+stå sist med samma specificitet: `[hidden]` och en selektor med en enda klass
+har båda specificiteten (0,1,0). Byggarens regler som ger `.raknare-kortlista`
+eller `.raknare-medlem` en `display` skrivs därför med exakt den klassen som
+selektor och ingenting mer. Spärrar som läser `landning.css` och som regeln
+inte berör, lästa 2026-12-21 i `tests/hero.test.js`, `tests/tema.test.js` och
+`tests/sidfot.test.js`: regeln har inget `hero`, `svg`, `path`, `sidfot` eller
+`footer` i selektorn (kaskadspärren led 1 och 2, `svgSelectors` i (H12),
+(FOT8)), inget `!important` och inget `@import` (led 3 krav 2), ingen färg
+((FA3), (FA4)), ingen `url(` ((H9)) och ingen `\` (led 3 krav 4). (LP12) kräver
+regeln.
+
+Knappen använder den befintliga regeln `.knapp-fylld` oförändrad. Därför
+tillkommer inga rader i `CONTRAST_ROWS`. Övriga regler (mått, rutnät,
+brytpunkter, tabellens linjer utan färg) är byggarens och prövas inte; se "Det
+testerna inte kan pröva". Bland dem finns `.raknare-jamforelse`, som ställer de
+två `.raknare-lan` i två kolumner på en bred skärm och under varandra, Lån A
+först, på en smal. Reglerna för den layouten har ingen färgegenskap och står
+före regeln för `hidden`.
+
+#### Server, indexering och sitemap (paket 31)
+
+- `STATIC_ROUTES` i `src/server/server.js` får, efter raden för
+  `/vanliga-fragor`:
+  `  '/raknare': { file: 'raknare.html', type: HTML_TYPE },`
+  och efter raden för `/ikoner.js`:
+  `  '/raknare.js': { file: 'raknare.js', type: JS_TYPE }` (med kommatecken
+  efter raden för `/ikoner.js`).
+- `INDEXED_PATHS` i `src/server/seo.js` blir
+  `Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor', '/raknare'])`.
+  `NOINDEX_PATHS` och `ROBOTS_RULES` ändras inte.
+- `sitemapXml(B)` får raden `  <url><loc>https://exempel.test/raknare</loc></url>`
+  sist före `</urlset>`, härlett ur funktionen.
+- **Indexeringstabellen** i del 11 beslut 3 får raden
+  `| /raknare, också med frågesträng | 200, raknare.html genom renderPage | ja | canonical B/raknare; står i sitemap |`,
+  och raden för statiska filer får `/raknare.js` efter `/app.js`.
+- Ingen API-väg ändras, och API-tabellerna i del 13 får ingen rad.
+
+#### Sidfoten och spärrarna (paket 31)
+
+**Sidfoten.** Raden `                <li><a href="/raknare">Räknare</a></li>`
+(sexton mellanslag) läggs direkt efter
+`                <li><a href="/#priser">Priser</a></li>` i varje publik
+HTML-fil och i konstanten `SIDFOT` i `tests/sidfot.test.js`. Sökningen
+`grep -n '<li><a href="/#priser">Priser</a></li>' src/web/*.html tests/*.js`
+gav 2026-12-21 en träff var i `cookies.html`, `integritet.html`,
+`kontakt.html`, `landning.html`, `tillganglighet.html`, `vanliga-fragor.html`,
+`villkor.html` och `tests/sidfot.test.js`; `raknare.html` får sidfoten med den
+nya raden från början. Efter paket 31 ska samma sökning med den nya raden ge en
+träff i varje fil i `PUBLIC_PAGES` och i `tests/sidfot.test.js`, och
+`grep -c` på den nya raden i varje sådan fil ska ge `1`.
+
+Besked per spärr:
+
+| Spärr | Ändras? | Hur |
+|-------|---------|-----|
+| Del 12, "Sidfoten, ordagrant" | ja, texten i `ARKITEKTUR.md` | blocket får raden ovan efter `Priser`, med hänvisning till del 13, spec delsteg 6 |
+| Del 12, användarens beslut 7 ("Kolumnerna, exakt") | ja, texten | får tillägget "(del 13, beslut 12: `Räknare` (`/raknare`) efter `Priser`)" på samma rad |
+| (FOT4) | nej | prövar `[...INDEXED_PATHS]` mot `PUBLIC_PAGES`; båda får `/raknare` sist |
+| (FOT5) | ja, konstanten | `SIDFOT` får raden; testet i övrigt oförändrat |
+| (FOT6) | ja | se nedan |
+| (FOT7), (FOT8), (FOT9) | nej | rutan Om kakor och stilen för sidfoten ändras inte; de nya reglerna har inte `sidfot` eller `footer` |
+| (FOT13) | ja, listan | `NYA_SIDOR` får `['raknare.html', 'Räknare för lån och avbetalning \| Hem och Ekonomi', <beskrivningen>, MAIN_RAKNARE]`, med `MAIN_RAKNARE` lika med `<main>` ovan |
+| (FOT14) | nej | går igenom varje `href` på varje sida ur `readPublicPages`; `/raknare` ska ge `200` |
+| (FOT16), (FOT19), (FOT20) | nej | |
+| (SEO5) | ja | listan och sitemap-strängen får `/raknare` sist |
+| (SEO8), (SEO9) | nej | går igenom `PUBLIC_PAGES` |
+| (SEO12) | ja, listan | `NEW_PAGES` i `tests/seo-sidor.test.js` får `['/raknare', <titeln>, <beskrivningen>]` |
+| (SEO13) | nej | `raknare.html` har inget JSON-LD |
+| (SEO17) | nej | `raknare.html` har inga osynliga tecken; texterna har inget U+00A0, U+2013 eller U+2212 |
+| (FA3), (FA4), (FA8) | nej | se "Stilen i `landning.css`" |
+| (FA7) | nej | sidan laddar `/tema.css` och `/landning.css` och har inga attribut `fill`, `stroke`, `color` eller `style` |
+| Kaskadspärren led 1, 2 och 3 | nej | se "Stilen"; led 3 krav 1 och 5 läser sidan ur `readPublicPages` |
+| (L2) | nej | headerns och sidfotens bilder som på andra sidor |
+| `tests/sidor.test.js`, "lovar inget som inte finns" | nej | läser sidan ur `readPublicPages`; texterna har inget av mönstren |
+| `tests/server.test.js`, "varje rad i STATIC_ROUTES" | ja | får `assertFileServed(port, '/raknare.js', path.join(getWebDir(), 'raknare.js'), JS_TYPE)`; sidan prövas redan genom `PUBLIC_PAGES` |
+
+**(FOT6) skrivs om** (paket 31). Kravet "varje `<script` på en publik sida är
+JSON-LD utan `src`" blir: på varje publik sida utom `raknare.html` gäller
+kravet som förut. `raknare.html` har exakt ett `<script\b[^>]*>`, och dess
+attribut, lästa med `attributeMap` och med namnen i gemener, är exakt
+`type` = `module` och `src` = `/raknare.js`, och elementet är tomt
+(`<script type="module" src="/raknare.js"></script>`). Testnamnet blir
+`(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarens eget`.
+Mutationer, var och en med `EXIT=1` och (FOT6):s kryssrad:
+
+| Mutation | Fil |
+|----------|-----|
+| raden `    <link rel="stylesheet" href="/landning.css" />` → samma rad följd av `    <script type="module" src="/raknare.js"></script>` | `kontakt.html` |
+| `<script type="module" src="/raknare.js"></script>` → `<script type="module" src="/app.js"></script>` | `raknare.html` |
+| `<script type="module" src="/raknare.js"></script>` → `<script type="module" src="/raknare.js?v=1"></script>` | `raknare.html` |
+| `<script type="module" src="/raknare.js"></script>` → samma rad två gånger | `raknare.html` |
+| `<script type="module" src="/raknare.js"></script>` → `<script src="/raknare.js"></script>` | `raknare.html` |
+| `<script type="module" src="/raknare.js"></script>` → `<SCRIPT TYPE="module" SRC="/raknare.js" defer></SCRIPT>` | `raknare.html` |
+
+**Sidan `/tillganglighet` (paket 31, beslut 65).** Raderna i tabellen nedan ändras, i
+`src/web/tillganglighet.html` och i `MAIN_TILLGANGLIGHET` i
+`tests/sidfot.test.js`, ordagrant och i samma ändring:
+
+| Före | Efter |
+|------|-------|
+| `            <li>Startsidan och sidorna om tjänsten fungerar utan JavaScript. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>` | `            <li>Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>` |
+| `          <p>Senast uppdaterad: 19 november 2026.</p>` | `          <p>Senast uppdaterad: <dag> <månad> <år>.</p>` |
+
+`<dag> <månad> <år>` är dagen då byggaren gör ändringen, skriven som de andra
+datumraderna (dagen utan inledande nolla och månaden med gemener, till exempel
+`22 december 2026`). Byggaren skriver samma datum i `ARKITEKTUR.md` del 12:s
+block för `/tillganglighet` och i raden för `/tillganglighet` med
+`Senast uppdaterad:` i del 12:s tabell "Påståenden i sidfoten och på de nya
+sidorna", i samma omgång, och redovisar det; (FOT13) fäller en kopia av blocket
+som inte följer med, och tabellraden har inget test. Sökningen
+`grep -n "Senast uppdaterad: 19 november 2026." src/web/tillganglighet.html tests/sidfot.test.js`
+gav 2026-12-21 rad 51 respektive rad 301 (rad 247 i testfilen gäller en annan
+sida och ändras inte). Meningen avgränsas med ordalydelsen "utom räknaren" och
+inte med en lista över sidor, så den blir inte falsk av nästa sida som inte
+behöver JavaScript.
+
+Raden i del 12:s tabell "Påståenden i sidfoten och på de nya sidorna" för
+meningen får den nya lydelsen och belägget "varje `<script` på en publik sida
+utom `raknare.html` är JSON-LD; (FOT6)".
+
+#### Påståenden på `/raknare` (lovar inget)
+
+En rad per mening, också texterna som `raknare.js` skriver. Kontrollen för
+ett belägg är `grep -n -F "<ankaret>" <filen>`, som ska ge minst en träff efter
+paketet som bygger det.
+
+| Plats | Mening | Påstående | Belägg |
+|-------|--------|-----------|--------|
+| `<title>`, `og:title`, `<h1>` | `Räknare för lån och avbetalning` | sidan räknar lån och avbetalningar | `export function loanPlan(loan)` i `src/core/loan.js` |
+| `meta description`, `og:description` | `Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning.` | talen i meningen räknas | `regularPaymentOre`, `totalOre` och `effectiveRateHundredths` i svaret från `loanPlan`; (LP3) |
+| samma | `Gratis och utan konto.` | sidan fungerar utan inloggning och utan betalning | (LP1): `200` utan cookie; (LP3): i paket 31 räknas resultaten utan något anrop, och från paket 32 fylls korten medan `GET /api/manad/<månad>` väntar och står kvar när det svarar `401` (se raden för (LP3) i "Befintliga tester som ändras"); del 10 beslut 2 |
+| ingressen | `Skriv in priset, räntan och löptiden.` | fälten finns | `id="calc-price"`, `id="calc-rate"` och `id="calc-months"` i `src/web/raknare.html` (och `calc-b-` för Lån B) |
+| kolumnernas rubriker | `Lån A` och `Lån B` | två lån kan räknas bredvid varandra | `<h2 id="calc-heading">Lån A</h2>` och `<h2 id="calc-b-heading">Lån B</h2>`; (LP9) och (LP10) |
+| resultatets rubrik | `Resultat` | resultatet visas i kolumnen | `id="calc-result"` och `id="calc-b-result"`; (LP3) |
+| ingressen | `Räknaren visar vad lånet eller avbetalningen kostar per månad och totalt, och vilken effektiv ränta det blir.` | korten finns | `id="calc-monthly"`, `id="calc-total"` och `id="calc-effective"`; (LP3) |
+| `<noscript>` | `Räknaren behöver JavaScript.` | räknaren körs i ett skript | `<script type="module" src="/raknare.js"></script>` i `src/web/raknare.html` |
+| `<noscript>` | `Slå på JavaScript i webbläsaren för att använda den.` | en uppmaning | inget påstående om appen |
+| `#calc-empty` | `Fyll i pris, ränta och löptid, så visas resultatet här.` | resultatet visas när fälten är giltiga | tillståndstabellen under "`src/web/raknare.js`"; (LP3) |
+| etiketter och korttitlar | `Pris eller lånebelopp (kr)` och de andra | fälten och talen | tabellen "Fälten"; (FOT13) prövar texten |
+| `<summary>` | `Visa betalningsplanen` | planen finns och fälls ut | `<details class="raknare-plan" id="calc-plan">`; (LP6) |
+| planens kolumnrubriker | `Månad`, `Betalning`, `Ränta`, `Amortering`, `Avgift` och `Skuld kvar` | varje kolumn har sitt värde, och `Skuld kvar` är skulden efter månadens betalning | cellordningen under "`src/web/raknare.js`"; (LP6) |
+| `#calc-first-last` | `Första betalningen är <a> och den sista <b>.` med varianterna | första och sista betalningen ur planen | `export function firstLastText(plan)`; (LK10) |
+| förklaringen | `Lånebelopp <belopp>` och `Ränta och avgifter <belopp>` | beloppen i ringen | `export function ringShares(plan)`; (LP5) |
+| `#calc-effective` | `Mer än 9\u00a0999,99\u00a0%` | räntan är högre än det som visas | `LOAN_MAX_EFFECTIVE_HUNDREDTHS` och `return null` i `effectiveRateHundredths`; (LK7) |
+| ansvarstexten | `Räknaren visar ett räkneexempel utifrån det du skriver in.` | inget annat underlag används | `raknare.js` räknar resultaten bara ur fälten. I paket 31 görs inget anrop; från paket 32 görs ett enda, `GET /api/manad/<månad>`, och dess svar används bara för andelen av inkomsten och delen för den inloggade, aldrig för korten, planen eller ringen; (LP3) i paket 31 och i sin form från paket 32 |
+| ansvarstexten | `Långivarens egna villkor och beräkningar gäller, och deras belopp och effektiva ränta kan skilja sig från exemplet.` | inget löfte om att talen stämmer med en långivares | inget påstående om en funktion |
+| ansvarstexten | `Hem och Ekonomi ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.` | frånvaro av råd och förmedling | samma mening som i sidfoten (del 12, användarens beslut 6); ingen väg i `src/server/api.js` förmedlar lån |
+| `#calc-member`, `#calc-b-member` | `I din budget` | delen gäller den inloggade användarens budget | tabellen "Inloggningen"; (LB1) |
+| fälten för budgeten | `Namn i budgeten` och `Första månaden (ÅÅÅÅ-MM)` | namnet och den första månaden går att välja | `name` och `startMonth` i `loanBudgetDraft`; (LB3) och (LB7) |
+| fel för första månaden | `Ange första månaden som ÅÅÅÅ-MM.` och `Första månaden måste ligga mellan 1970-01 och 2099-12.` | regeln finns | BS1 till BS3; (LB7) |
+| `#calc-income-share` | `Kostnaden per månad är <procent> av dina inkomster i <månad>.` | andelen räknas ur månadens inkomster | `totals.incomeOre` i `GET /api/manad/<månad>`; (LB2) |
+| `#calc-income-share` | `Du har inga inkomster i <månad>, så andelen kan inte räknas fram.` | inkomsten är 0 | (LB2) |
+| knappen | `Lägg till i budgeten` | en post skapas | `POST /api/mallar/<månad>`; (LB3) och (LB8) |
+| `#calc-budget-done` | `<namn> lades till i budgeten som en fast kostnad från <månad> <år> till och med <månad> <år>.` | en fast kostnad med slutmånad, med den vanliga månadsbetalningen utan uppläggningsavgift i varje månad | kategorin `loan`, `toMonth` och `amountSek: oreToSek(plan.budgetPaymentOre)` i `loanBudgetDraft`; (LB3) och (LB8) |
+| `/tillganglighet` | `Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript.` | varje publik sida utom räknaren saknar körbart skript | (FOT6) i omskriven form; (LP7) |
+| `#calc-budget-error` | `Du är inte inloggad längre. Logga in igen och försök på nytt.` | sessionen har gått ut | `401` från `handleCreateTemplate`; (LB5) |
+| `#calc-budget-error` | `Det gick inte att nå appens server. Försök igen.` | anropet nådde inte fram | (LB6) |
+| fälten | varje text i tabellerna under "Fälten" | regeln finns | (LK1) |
+
+Sidan har ingen mening om vilket av de två lånen som är bäst eller billigast,
+och ingen sådan text får läggas till utan en ny rad här: jämförelsen är att
+talen står bredvid varandra (beslut 62).
+
+#### Kravlista
+
+Reglerna under "Gäller för varje punkt" i del 11 gäller också här: varje
+mutation körs ensam i en kopia av trädet i scratchpad, mot hela sviten med
+`timeout 900 npm test`, och ska ge `EXIT=1` med punktens egen kryssrad och
+raden efter den inklistrade (lärdomen 2026-11-26 om felmeddelandet under
+kryssraden). Varje ankare före pilen ska ge exakt `1` med
+`grep -c -F "<ankaret>" <filen>`, räknat när paketet är byggt och före
+mutationen; ger det något annat skrivs ankaret ut med omgivande text i
+redovisningen (lärdomen 2026-10-13 om E-10). Listan nedan är ett minimum:
+mutationslistan i redovisningen genereras dessutom ur `git diff HEAD -- <fil>`,
+med varje `if`, varje led i `||` och `&&`, varje `catch`, varje
+`replaceChildren`, varje `textContent`-tilldelning och varje `hidden` och
+`disabled` i de ändrade raderna (lärdomen 2026-09-12). Varje paket redovisar
+tre gröna `timeout 900 npm test` i rad med `ℹ fail` och `EXIT=` inklistrade.
+
+##### Paket 30: `tests/loan.test.js`
+
+| Punkt | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|--------|--------------------------------|
+| (LK1) | Varje rad i tabellerna under "Fälten", för varje fält, en gång som sträng och en gång som tal där fältet tar tal, med samma text (lärdomen 2026-08-18). Gränser på båda sidor: pris `'0'`, `'0,01'`, `'9999999,99'`, `'10000000'`; ränta `'0'`, `'50'`, `'50,01'`, `'-0,01'`, `'3,555'`, `'3,55'`; löptid `'0'`, `'1'`, `'360'`, `'361'`, `'12,5'`, `12.5`, och `'-1'` och `-1`, som båda ska ge M3:s text `Löptiden måste vara minst 1 månad.` (samma text för sträng och tal); avgifter `''`, `'0'`, `'-1'`. Tipset med `'25 000'` (U+0020), `'25\u00a0000'` och `'1\u00a0234,50\u00a0kr'` (rundgång med `formatSek`, lärdomen 2026-09-22). En sträng på 1 000 000 tecken per fält ger `Priset måste vara ett tal.` respektive fältets K3, R2 eller M2. `undefined` och `null` i varje fält. Ett utkast som är `null`, `[]`, `'abc'` och `new Date()` ger felen för de tre krävda fälten. | P4 `v <= 0` → `v < 0`; P5 `v > AMOUNT_MAX_SEK` → `v >= AMOUNT_MAX_SEK`; P6 `>= 1e-6` → `> 1`; K4 `v < 0` → `v <= 0`; R4 `v > 50` → `v >= 50`; R5 borttagen; M2 `!Number.isInteger(v)` borttaget; M3 `v < 1` → `v < 0`; M4 `v > 360` → `v > 361`; `/^-?\d{1,15}$/` → `/^\d{1,15}$/` (fälls av `'-1'`, som då ger M2); tipset prövat före P3 borttaget; P1 och tomhetsregeln för K1 bytta mot varandra |
+| (LK2) | V-X1: pris `1000` och kontantinsats `999,99` ger `ok: true` med `loanOre` `1`; `1000` och `1000` ger V-X1; V-X1 prövas inte när priset är ogiltigt (pris `'abc'`, kontantinsats `'5'` ger bara P3); felordningen: V-X1 står sist i listan | `downPaymentOre >= priceOre` → `downPaymentOre > priceOre`; V-X1 flyttad före priset |
+| (LK3) | Facittabellen för `loanPlan`, varje rad, med varje fält i varje rad och `annuityOre`, `regularPaymentOre`, `budgetPaymentOre`, `totalInterestOre`, `totalFeesOre`, `totalOre`. Raden `100000 \| 0 \| 1` med avgifter kräver `regularPaymentOre` `106000` och `budgetPaymentOre` `101000` (beslut 67), så att de två fälten skiljs åt (lärdomen 2026-09-16). Raden `120000 \| 1200 \| 1` har det oavrundade `annuityOre` `121199.9999999999` (granskarens körning 2026-12-21; byggaren klistrar in sin egen körning av uttrycket under facittabellen), där `Math.round` och `Math.floor` ger olika heltal. Raderna med avgifter har uppläggningsavgift och avgift per månad som skiljer sig från varandra och från noll var för sig, så att varje avgift syns för sig (lärdomen 2026-09-16) | `rateHundredths === 0` → `false`; `120000` → `12000` i räntan; `k === months ? balanceOre :` → `false ? balanceOre :`; `Math.min(balanceOre, annuityOre - interestOre)` → `annuityOre - interestOre`; `k === 1 ? setupFeeOre : 0` → `setupFeeOre`; `k === 1 ? setupFeeOre : 0` → `k === months ? setupFeeOre : 0`; `feeOre = normalizeZero(monthlyFeeOre + (` → `feeOre = normalizeZero((`; `setupFeeOre + months * monthlyFeeOre` → `months * monthlyFeeOre`; `months === 1 ? rows[0].paymentOre :` → `false ? rows[0].paymentOre :`; `rows[0].paymentOre : annuityOre + monthlyFeeOre` → `rows[0].paymentOre : annuityOre`; `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: months === 1 ? rows[0].paymentOre : annuityOre + monthlyFeeOre,` (fälls av raden `100000 \| 0 \| 1` med avgifter); `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: annuityOre,`; `Math.round(loanOre * r /` → `Math.floor(loanOre * r /` (fälls av raden `120000 \| 1200 \| 1`, oavrundat `121199.9999999999`; flyttad hit från (LK5), där K1:s oavrundade `103703.20893591625` ger samma heltal med båda avrundningarna) |
+| (LK4) | Invarianterna för ett rutnät: `loanOre` i `[1, 99, 100, 12345, 1000000, 999999999]`, `rateHundredths` i `[0, 1, 799, 800, 4999, 5000]`, `months` i `[1, 2, 12, 359, 360]`, avgifterna `0` och `[495 öre, 2900 öre]`. För varje kombination: `rows.length === months`; summan av `amortizationOre` är `loanOre`; summan av `paymentOre` är `totalOre`; varje `amortizationOre >= 0`; `balanceOre` avtar aldrig och är `0` i sista raden; inget fält är `-0`. Assertionen jämför längden först och skriver ut första avvikande index (lärdomen 2026-09-07 om dyra diffar). | `totalOre: loanOre + totalInterestOre + totalFeesOre` → `totalOre: loanOre + totalInterestOre`; `balanceOre = balanceOre - amortizationOre` → `balanceOre = balanceOre - amortizationOre - 1` |
+| (LK5) | Det kända exemplet K1, med de tal körningen K1 gav, inklistrade i beslutsloggen före testet. K1:s oavrundade annuitet är enligt granskarens körning 2026-12-21 `103703.20893591625`, så en mutation av avrundningen ändrar inget tal i K1 och står i stället i (LK3) (lärdomen 2026-12-21 om (LK5)) | `rateHundredths / 120000` → `rateHundredths / 12000` (månadsräntan tio gånger för stor; `annuityOre` blir ett annat tal än `103703`) |
+| (LK6) | Spärrarna S1 till S6 i `loanPlan`, varje led för sig, med `undefined`, `null`, `NaN`, `-0`, `1n`, `Symbol('x')`, en sträng och gränserna på båda sidor (`0` och `1`, `999999999` och `1000000000`, `-1`, `5000` och `5001`, `0` och `361`), och hela texten i varje `assert.throws`. Dessutom `-0` som passerar: `loanPlan({ loanOre: 100000, rateHundredths: -0, months: 3, setupFeeOre: -0, monthlyFeeOre: -0 })` ger ett svar där varje tal, i svaret och i varje rad, har `Object.is(v, -0) === false`, asserterat med `assert.equal(Object.is(v, -0), false)` och inte med `assert.equal(v, 0)` (lärdomen 2026-12-21 om `-0` i `loanPlan`) | ett led i taget borttaget ur S2 till S6; `loan.loanOre < 1` → `loan.loanOre < 0`; `feeOre = normalizeZero(monthlyFeeOre + (k === 1 ? setupFeeOre : 0))` → `feeOre = monthlyFeeOre + (k === 1 ? setupFeeOre : 0)`; `totalFeesOre: normalizeZero(setupFeeOre + months * monthlyFeeOre),` → `totalFeesOre: setupFeeOre + months * monthlyFeeOre,` |
+| (LK7) | `effectiveRateHundredths`: facittabellen; E1 till E5 med hela texten; en gles lista `new Array(1)` och `[100, , 100]` ger E3; listan `[Number.MAX_SAFE_INTEGER, 1, -1]` med `receivedOre` `1` ger E4:s text; 361 betalningar ger E2 | `if (sum === receivedOre) {` → `if (false) {`; `if (f(1) > 0) {` → `if (false) {`; `step < 200` → `step < 5`; `** 12` → `** 1`; `hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS` → `hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS + 1`; E4 flyttad ut ur slingan |
+| (LK8) | `formatRateHundredths`: raderna under "Formatet" och facitraderna, med `\u00a0` i varje förväntad sträng; F-R1 med `-1`, `1000000`, `1.5`, `-0` (godtas, ger `'0,00\u00a0%'`) och `'5'` | `padStart(2, '0')` → `padStart(1, '0')`; `'\u00a0%'` → `' %'` |
+| (LK9) | `LOAN_MAX_ORE === Math.round(AMOUNT_MAX_SEK * ORE_PER_SEK)`; exporternas namn och värden | `export const LOAN_MAX_ORE = 999999999;` → `export const LOAN_MAX_ORE = 999999998;` |
+| (LK10) | `firstLastText`: varje rad i tabellen, med en plan per rad (en månad; avgift första månaden och avrundning sista; bara avgift första månaden; bara avrundning sista; varken eller) | `plan.rows.length === 1` → `false`; den andra raden borttagen |
+| (LK11) | `ringShares`: `capitalShare` och `costShare` för en plan utan kostnad (`1000` och `0`), för facitraden med avgifter, och summan är alltid `1000` | `1000 - capitalShare` → `1000 - capitalShare - 1` |
+
+Ingen klocka läses i `tests/loan.test.js`. (KM19):s textkontroll i
+`tests/category-imports.test.js`, som läser varje fil i `src/core/`, prövar att
+`loan.js` inte importerar `node:` eller använder `import(`; den ändras inte.
+
+##### Paket 31: `tests/raknare.test.js`, `tests/helpers/dom.js` och de befintliga spärrarna
+
+`tests/helpers/dom.js` får `createRaknareDom()`, som bygger varje element med
+`id` i `<main>` på `/raknare` med samma tagg, klass, typ och attribut som i
+HTML, och `loadRaknare(t, { document, fetch, idag })`, byggd som `loadApp`: den
+pekar om `'/core/` till `src/core/` och `'/core/dates.js'` till
+`tests/helpers/frozen-dates.js`, kräver i paket 31 att `raknare.js` inte
+importerar `/core/dates.js` alls och från paket 32 att den importerar
+`/core/dates.js` på exakt ett ställe (paket 32 ändrar kravet i `loadRaknare`;
+se "Befintliga tester som ändras"), återställer `globalThis.document` och
+`globalThis.fetch` i en `t.after`, och vägrar ett andra anrop med en svensk text
+medan en instans av `raknare.js` eller `app.js` lever (lärdomen 2026-09-22 om två
+instanser). `loadApp` vägrar på samma sätt medan en instans av `raknare.js`
+lever, med en egen text; dess befintliga text ändras inte.
+
+| Punkt | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|--------|--------------------------------|
+| (LP1) | En riktig server från `createServer()` i läge B: `GET /raknare` utan cookie ger `200`, `Content-Type` `text/html; charset=utf-8`, kroppen är filen genom `renderPage`; `GET /raknare.js` ger `200` med `JS_TYPE` och filens byte; `GET /raknare/` och `GET /Raknare` ger `404` | `'/raknare': { file: 'raknare.html', type: HTML_TYPE },` → (tom); `'/raknare.js': { file: 'raknare.js', type: JS_TYPE }` → (tom); `'/vanliga-fragor', '/raknare'` → `'/vanliga-fragor'` |
+| (LP2) | `raknare.html` och `raknare.js` innehåller inte `app.js`; `raknare.js` har exakt importraderna i blocket "Efter paket 31" under "`src/web/raknare.js`" (från paket 32 blocket "Efter paket 32") | raden `import { formatSek } from '/core/money.js';` → samma rad följd av `import '/app.js';` |
+| (LP3) | Med `loadRaknare` och dagen `2026-12-21`: efter laddning är `#calc-empty` synlig med tomtexten och `#calc-cards` dold. Fälten fylls med pris `10000`, ränta `8`, löptid `10`, och ett `input` skickas: korten får `formatSek` av K1:s tal, `#calc-empty` är dold. Därefter ändras räntan till `12` och ett nytt `input` skickas: varje kort har ett annat värde än förut (rendering två gånger, lärdomen 2026-09-12). Inget `fetch` anropas i paket 31; kravet ändras i paket 32 (se raden för (LP3) i "Befintliga tester som ändras"). | `form.addEventListener('input'` → `form.addEventListener('change'`; raden som döljer `#calc-empty` borttagen; raden som visar `#calc-cards` borttagen; `formatSek(plan.totalOre)` → `formatSek(plan.totalInterestOre)` |
+| (LP4) | Felraderna: pris `'abc'` ger P3 i `#calc-error-priceSek`; ett tomt pris ger en tom felrad och tomtexten; ett giltigt pris efter ett ogiltigt tömmer felraden; kontantinsats lika med priset ger V-X1 i `#calc-error-downPaymentSek`; från ett giltigt resultat ger ett ogiltigt fält tomtexten, döljer korten och tömmer planen och ringen | villkoret för ett tomt fält borttaget (felet visas också för tomma fält); raden som tömmer felraderna vid `ok: true` borttagen; `replaceChildren()` för `#calc-plan-body` borttagen vid `ok: false` |
+| (LP5) | Ringen: `svg` med `aria-hidden="true"`, `focusable="false"`, ett `circle` per rad i ringens tabell med klasserna och attributen där; en rad i förklaringen per rad i förklaringens tabell, med hela taggen och texten; testdatan har en kostnad som skiljer sig från lånebeloppet | `raknare-ring-kostnad` → `raknare-ring-kapital`; `` `${-capitalShare}` `` → `` `${capitalShare}` `` |
+| (LP6) | Planen: med löptid 10 har `#calc-plan-body` tio `<tr class="raknare-rad">` med cellerna i ordning; med löptid 3 därefter har den tre (kortare lista efter längre, lärdomen 2026-09-12) | `replaceChildren()` på `#calc-plan-body` före de nya raderna borttagen; cellen för `row.interestOre` bytt mot `row.amortizationOre` |
+| (LP7) | `tests/sidfot.test.js`: (FOT5) med den nya `SIDFOT`, (FOT6) omskriven, (FOT13) med `MAIN_RAKNARE` och med den nya `MAIN_TILLGANGLIGHET`; `tests/seo.test.js` (SEO5); `tests/seo-sidor.test.js` (SEO12) | mutationerna under "(FOT6) skrivs om"; `<li><a href="/raknare">Räknare</a></li>` i `villkor.html` → (tom); `Räknaren behöver JavaScript.` i `raknare.html` → `Räknaren behöver skript.`; `tjänsten, utom räknaren, fungerar` i `tillganglighet.html` → `tjänsten fungerar`; `<h2 id="calc-b-heading">Lån B</h2>` i `raknare.html` → `<h2 id="calc-b-heading">Lån 2</h2>` |
+| (LP9) | Uppmärkningen i `raknare.html`: varje id i Lån A har en motsvarighet i Lån B som är id:t med `calc-` ersatt av `calc-b-`, och tvärtom; varje `for` pekar på ett id i samma kolumn; varje id förekommer exakt en gång på sidan (räknat med `/\sid="([^"]+)"/g`); Lån A står före Lån B. Testet läser listan över id:n ur filen, inte ur en lista i testet. | `id="calc-b-rate"` → `id="calc-rate"`; `<label for="calc-b-months">` → `<label for="calc-months">`; `id="calc-b-plan-body"` → `id="calc-b-planbody"` |
+| (LP10) | Kolumnerna är oberoende, med `loadRaknare` och dagen `2026-12-21`. Lån A får pris `10000`, ränta `8`, löptid `10`; Lån B får pris `20000`, ränta `5`, löptid `24`, uppläggningsavgift `495` och avgift `29`. Efter `input` i båda visar varje kort i varje kolumn sitt eget lån (`formatSek` av respektive plan), och de två kolumnernas `#…-monthly`, `#…-total`, `#…-cost` och `#…-effective` skiljer sig. Därefter blir Lån B:s pris `'abc'`: Lån B visar tomtexten och P3 i `#calc-b-error-priceSek`, och varje element i Lån A är oförändrat. Därefter töms Lån A:s pris: Lån A visar tomtexten, och Lån B är oförändrat. Planen i Lån A har tio rader och i Lån B, när den är giltig igen, 24. Testdatan har olika värden i varje fält i de två lånen, så att ett id som läses från fel kolumn ger fel tal. | prefixet `'calc-b-'` → `'calc-'` i `LOAN_PREFIXES`; lyssnaren på `#calc-b-form` borttagen; uppslaget av ett element med det fasta prefixet `'calc-'` i stället för kolumnens (en av byggarens mutationer per element, minst för `-empty`, `-cards`, `-monthly` och `-plan-body`) |
+| (LP11) | Lägena i tabellen "Tillstånden för jämförelsen", ett testfall per rad, med varje element i båda kolumnerna asserterat, och med varje läge nått från det föregående (inte bara från en orörd sida) | raden som visar tomtexten vid `ok: false` borttagen; en `input` i en kolumn ritar båda kolumnerna (anropet med kolumnens prefix bytt mot en slinga över `LOAN_PREFIXES`) |
+| (LP12) | `src/web/landning.css` utan kommentarer (`stripCssComments` ur `tests/helpers/tema.js`) och med blanktecken ihopslagna: regeln `[hidden] { display: none; }` står exakt en gång och är den sista regeln i filen (texten slutar med den, efter `trim()`) | regeln borttagen; regeln flyttad till början av filen; `display: none;` → `display: block;` |
+
+Mutationen "regeln borttagen och `.raknare-kortlista { display: grid; }` sist i
+filen" fälls av (LP12) genom att regeln saknas, inte genom att korten syns:
+attrappen läser ingen CSS. Att korten verkligen döljs i en webbläsare står under
+"Det testerna inte kan pröva".
+
+(LP8) stod tidigare i tabellen ovan med märkningen "(paket 32)" och står nu
+nedan, eftersom konstanten i `raknare.js` byggs i paket 32.
+
+##### Paket 32: `tests/loan.test.js`, `tests/raknare.test.js` och `tests/loan-budget.test.js`
+
+| Punkt | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|--------|--------------------------------|
+| (LP8) | Texten `Det gick inte att nå appens server. Försök igen.` i `raknare.js` är lika med `GENERAL_ERROR` i `app.js`; testet läser båda filerna | konstanten i `raknare.js` → `Det gick inte att nå servern. Försök igen.` |
+| (LB1) | `GET /api/manad/2026-12` svarar `200` med `totals.incomeOre` `3000000`: `#calc-member` synlig, `#calc-budget-start` är `2026-12`. Svaren `401`, `500`, `200` med `incomeOre` `'3000000'`, `200` med `-1` och ett avvisat `fetch` ger var för sig `#calc-member` dold. Exakt ett `fetch`, till `/api/manad/2026-12`. | villkoret `=== 200` → `>= 200`; kontrollen av `Number.isSafeInteger` borttagen; `< 0` borttaget ur villkoret för inkomsten |
+| (LB2) | Andelen: med inkomsten `3000000` och K1:s betalning är texten `incomeShareText(103703, 3000000, '2026-12')` och den står i `#calc-income-share`; med `0` är den texten för inga inkomster; när resultatet blir ogiltigt är raden tom; `incomeShareText` direkt för varje rad i tabellen | `incomeOre === 0` → `false` |
+| (LB3) | Med ett giltigt resultat, namnet `Soffa`, startmånaden `2026-12` och löptiden 10: ett klick på `Lägg till i budgeten` gör exakt ett `POST /api/mallar/2026-12` med kroppen `{ kind: 'expense', name: 'Soffa', amountSek: 1037.03, category: 'loan', interval: 'monthly', toMonth: '2027-09' }` och inga fler anrop (beslut 64); `201` ger `budgetAddedText('Soffa', '2026-12', '2027-09')` i `#calc-budget-done`; knappen är `disabled` tills svaret kommer, och ett andra klick under tiden skickar inget. Ett lån på en månad (beslut 67, exemplet ur frågan): pris `1000`, ränta `0`, löptid `1`, uppläggningsavgift `50`, avgift per månad `10`, namnet `Soffa` och startmånaden `2026-12` ger kortet `Kostnad per månad` med `formatSek(106000)` och ett `POST /api/mallar/2026-12` med `amountSek: 1010` och `toMonth: '2026-12'`, alltså utan uppläggningsavgiften | `shiftMonth(month, months - 1)` → `shiftMonth(month, months)`; `category: LOAN_BUDGET_CATEGORY` → `category: 'other_fixed'`; raden som sätter `disabled = true` före anropet borttagen; `amountSek: oreToSek(plan.budgetPaymentOre),` → `amountSek: oreToSek(plan.regularPaymentOre),` (fälls av lånet på en månad) |
+| (LB4) | `400` med `fieldErrors` för `name`, för `toMonth` och för `amountSek`: varje fel i sitt element enligt tabellen; `400` utan `fieldErrors` ger `error` i `#calc-budget-error` | `field === 'name'` → `field === 'namn'` |
+| (LB5) | `401` vid anropet ger texten för en utgången session | grenen för `401` borttagen |
+| (LB6) | Ett avvisat `fetch` och en status utan sträng i `error` ger nätverkstexten | `catch`-grenen borttagen |
+| (LB7) | `loanBudgetDraft`: B1 till B3 med hela texten och varje led för sig, där B3 prövas med `budgetPaymentOre` `0` och `1` och med en plan som har `regularPaymentOre` `106000` men `budgetPaymentOre` `0` (B3 ska slå till, eftersom den läser `budgetPaymentOre`); BS1 till BS3 med `''`, `'  '`, `'2026-13'`, `'2026-1'`, `'1969-12'`, `'1970-01'`, `'2099-12'`, `'2100-01'`, `42`; `endMonth` för `2099-12` och 360 månader är `2129-11`; BS-fel ger inget anrop (DOM) | `year < MIN_YEAR` → `year < MIN_YEAR - 1`; `months - 1` → `months`; `input.plan.budgetPaymentOre < 1` → `input.plan.budgetPaymentOre < 0` |
+| (LB8) | `tests/loan-budget.test.js`, mot en riktig server och databas i minnet: ett konto loggar in, gör `POST /api/mallar/2026-12` med kroppen från `loanBudgetDraft` för K1 och startmånaden `2026-12`, och `GET /api/manad/<månad>` för `2026-11` (före), `2026-12`, `2027-04`, `2027-09` (sista) och `2027-10` (efter): posten finns med beloppet `103703` och kategorin `loan` i varje månad från `2026-12` till och med `2027-09`, och inte i `2026-11` eller `2027-10` | `toMonth: endMonth` → `toMonth: null`; `toMonth: endMonth` → `toMonth: month` |
+| (LB9) | Ägartest i `tests/loan-budget.test.js`: konto B ser inte konto A:s post i någon månad; `POST /api/mallar/2026-12` utan cookie ger `401` och skapar ingen rad | inget i `src/` ändras av paket 32 på servern; punkten prövar att paketet inte gör det, och mutationen är `sessionUserId(req, res, now)` i `handleCreateTemplate` → en fast användare i en kopia (redovisas med utfallet) |
+| (LB10) | `budgetAddedText` direkt: en rad med samma år och en över årsskiftet; BA1 med `''` och `42` | `startMonth.slice(0, 4)` → `endMonth.slice(0, 4)` |
+| (LB11) | Delen för den inloggade i två kolumner, med `200` och inkomsten `3000000`: `#calc-member` och `#calc-b-member` är båda synliga; Lån A (K1) och Lån B (pris `20000`, ränta `5`, löptid `24`, avgifter `495` och `29`) har var sin andel räknad med sin egen `regularPaymentOre`, och de två texterna skiljer sig. Ett klick på `#calc-b-budget-submit` med namnet `Bil` gör exakt ett `POST /api/mallar/2026-12` med Lån B:s betalning och `toMonth: '2028-11'`; medan svaret väntar är `#calc-b-budget-submit` `disabled` och `#calc-budget-submit` inte; `201` skriver bara i `#calc-b-budget-done`, och `#calc-budget-done` är tom. Ett `400` med `fieldErrors` för `name` i Lån B skriver i `#calc-b-error-name` och inte i `#calc-error-name`. Med svaret `401` på `GET /api/manad/<månad>` är båda delarna dolda. | `#calc-b-member` visas inte (raden som visar den borttagen); knappen i Lån B skickar Lån A:s plan; `disabled` sätts på båda knapparna; svaret skrivs i Lån A:s element |
+| (LB12) | Ett giltigt lån med betalningen `0` öre i budgeten, med `200` och inkomsten `3000000`: pris `0,01`, ränta `0` och löptid `3` ger `#calc-budget-submit` `disabled`, och ett `submit` på `#calc-budget-form` (med ett namn i fältet) kastar inget, gör inget `fetch` och lämnar `#calc-budget-error`, `#calc-budget-done` och fältfelen tomma. Därefter ändras priset till `1000`: knappen är inte längre `disabled` (från avslagen till påslagen, lärdomen 2026-09-12). Samma fall i Lån B ändrar inte Lån A:s knapp (lärdomen 2026-12-21 om knappen och B3) | villkoret `plan.budgetPaymentOre < 1` borttaget ur det som sätter `disabled`; samma villkor borttaget ur lyssnaren på `submit` |
+
+`tests/loan-budget.test.js` sätter `HEMOCHEKONOMI_DB_FILE` till `:memory:` och tar
+bort `DATABASE_URL`, `APP_URL` och `NODE_ENV` en gång per test, och återställer
+dem (lärdomarna 2026-11-17 och 2026-11-18). Kontot skapas genom
+registreringsvägen med `today` satt, eller med `insertAccount`, så att det har en
+rad i `goal_counting_start`.
+
+#### Befintliga tester som ändras
+
+Sökningarna som gav listan, körda med verktyget Grep 2026-12-21:
+
+- `/vanliga-fragor'|vanliga-fragor\.html'` över `src/**/*.js` och
+  `tests/**/*.js`: `src/server/seo.js:8`, `src/server/server.js:48`,
+  `tests/helpers/sidor.js:18`, `tests/seo-sidor.test.js:33`,
+  `tests/seo.test.js:65`, `tests/sidfot.test.js:487` (och `tests/sidfot.test.js`
+  på tre ställen för (FOT19), som inte ändras).
+- `<li><a href="/#priser">Priser</a></li>` över `src/web/*.html`, `tests/*.js`
+  och `README.md`: varje publik HTML-fil som fanns 2026-12-21 (uppräknade under
+  "Sidfoten och spärrarna") och `tests/sidfot.test.js:43`.
+- `<script|utan JavaScript|ld\+json` över `tests/`: (FOT6) i
+  `tests/sidfot.test.js` rad 407 till 410, `MAIN_TILLGANGLIGHET` rad 307, och
+  JSON-LD-läsarna i `tests/seo-sidor.test.js` och `tests/sidor.test.js`, som
+  läser bara JSON-LD och inte ändras.
+- `'/app.js'|ikoner\.js|STATIC_ROUTES` över `tests/`:
+  `tests/server.test.js:205` till `218` och `tests/seo.test.js:232`
+  (`OVRIGA_SOKVAGAR`, som inte ändras).
+
+| Paket | Fil | Testfall | Ändring |
+|-------|-----|----------|---------|
+| 31 | `tests/helpers/sidor.js` | `PUBLIC_PAGES` | `['raknare.html', '/raknare']` sist |
+| 31 | `tests/sidfot.test.js` | `SIDFOT`, (FOT5) | raden för `Räknare` efter `Priser` |
+| 31 | `tests/sidfot.test.js` | (FOT6) | omskriven enligt "(FOT6) skrivs om", nytt testnamn |
+| 31 | `tests/sidfot.test.js` | (FOT13), `NYA_SIDOR` | raden för `raknare.html` med `MAIN_RAKNARE` |
+| 31 | `tests/sidfot.test.js` | `MAIN_TILLGANGLIGHET`, (FOT13) | meningen med "utom räknaren" och den nya datumraden, ordagrant som i `tillganglighet.html` (se "Sidan `/tillganglighet`") |
+| 31 | `tests/seo.test.js` | (SEO5) | `/raknare` sist i listan och raden i sitemap-strängen |
+| 31 | `tests/seo-sidor.test.js` | (SEO12), `NEW_PAGES` | raden för `/raknare` |
+| 31 | `tests/server.test.js` | `varje rad i STATIC_ROUTES ger 200 …` | `assertFileServed` för `/raknare.js` |
+| 31 | `tests/helpers/dom.js` | `loadApp` | spärren mot en levande instans av `raknare.js`, med egen text; den befintliga texten oförändrad |
+| 32 | `tests/helpers/dom.js` | `loadRaknare` | kravet "importerar inte `/core/dates.js`" byts mot "importerar `/core/dates.js` på exakt ett ställe" |
+| 32 | `tests/raknare.test.js` | (LP3) | kravet "inget `fetch`" byts mot: exakt ett `fetch` under hela testfallet, `GET /api/manad/2026-12` (dagen `2026-12-21`), gjort när sidan har laddats och inte vid något `input`. Attrappen håller svaret kvar medan fälten fylls och de båda `input` skickas, och korten har K1:s tal och därefter talen för räntan `12` medan svaret väntar; därefter svarar anropet `401`, och korten, planen och ringen är oförändrade och `#calc-member` dold. Mutationer som ska ge `EXIT=1` med (LP3):s kryssrad: resultaten ritas först efter att svaret kommit (anropet väntas in före lyssnaren på `input`); anropet görs vid varje `input` i stället för en gång vid laddning |
+| 32 | `tests/raknare.test.js` | varje övrigt testfall från paket 31 som anropar `loadRaknare` | attrappen för `fetch` svarar `401` på `GET /api/manad/<månad>`, eftersom sidan från paket 32 gör det anropet vid laddning; inga assertioner ändras |
+| 32 | `tests/raknare.test.js` | (LP2) | importraderna som krävs blir blocket "Efter paket 32" under "`src/web/raknare.js`"; ankaret `import { formatSek } from '/core/money.js';` är oförändrat |
+
+Ingen assertion tas bort. Paket 30 ändrar inga befintliga tester. Paket 32
+ändrar bara det som raderna för paket 32 ovan anger. Varje ändring redovisas med
+filnamn och testnamn.
+
+#### Meningar i tidigare delar som spec delsteg 6 gör osanna
+
+Skrivs om av arkitekten när paket 31 är granskat, var och en med en hänvisning
+till spec delsteg 6 på samma rad (lärdomen 2026-11-26), utom de rader som säger
+att byggaren skriver om dem i paket 31.
+
+**Tabellens egna träffar räknas bort.** Tabellen citerar varje ankare, så
+`grep -n -F "<ankaret>" ARKITEKTUR.md` ger alltid en träff i den här tabellen
+utöver träffen i den del raden gäller; den träffen räknas bort uttryckligen. För
+`Senast uppdaterad: 19 november 2026.` gav sökningen 2026-12-21, före den här
+rättelsen, dessa träffar som beskriver `/tillganglighet` utanför delsteg 6:
+blocket under "`tillganglighet.html`:" i del 12 och raden i del 12:s tabell
+"Påståenden i sidfoten och på de nya sidorna". Övriga träffar gäller `/cookies`
+eller `/villkor`, eller står i delsteg 6 själv. Varje träff för
+`/tillganglighet` har en rad nedan.
+
+| Del | Ankare (`grep -n -F`) | Vad som blir osant |
+|-----|-----------------------|--------------------|
+| 12 | `Länken "Räknare" utelämnas.` | står redan med "Upphävd av del 13, användarens beslut 12"; får "skrivs om i spec delsteg 6" |
+| 12 | `7. Kolumnerna, exakt: Hem och Ekonomi: Funktioner (`/#funktioner`), Priser` | kolumnen får `Räknare` |
+| 12 | `### Sidfoten, ordagrant [godkänd av användaren 2026-11-19]` | blocket får raden för `Räknare` |
+| 12 | `export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']); // efter paket 7` | listan får `/raknare` |
+| 12 | `<url><loc>https://exempel.test/vanliga-fragor</loc></url>` (sitemap-strängen under "Gränssnitt") | strängen får raden för `/raknare` |
+| 12 | `Varje `<script\b[^>]*>` på sidan har dessutom `type` lika med` | gäller inte `raknare.html` |
+| 12 | `| `/tillganglighet` | `Startsidan och sidorna om tjänsten fungerar utan JavaScript.`` | får lydelsen `Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript.` och belägget i "Sidan `/tillganglighet`" |
+| 12 | blocket för `/tillganglighet` med `Senast uppdaterad: 19 november 2026.` | får meningen ovan och datumet för ändringen (skrivs om av byggaren i paket 31, i samma omgång som filen) |
+| 12 | raden för `/tillganglighet` med `Senast uppdaterad: 19 november 2026.` och `inget påstående om appen` i tabellen "Påståenden i sidfoten och på de nya sidorna" | får datumet för ändringen, samma som i blocket (skrivs om av byggaren i paket 31, i samma omgång som filen; lärdomen 2026-12-21 om datumraden) |
+| 11 | `| `/landning.css`, `/tema.css`, `/style.css`, `/app.js`, `/core/*.js` |` | raden får `/raknare.js` |
+| 13 | `| Räknare i sidfoten | Var utesluten 2026-11-22.` | utfört 2026-12-21, när spec delsteg 6 fördes in: raden i "Underlag: läget före del 13" skrevs i dåtid med hänvisning till beslut 12 och spec delsteg 6 |
+
+#### Det testerna inte kan pröva [spec delsteg 6]
+
+- **Flyttalen.** Annuitetsbetalningen och den effektiva räntan är flyttal. K1
+  och facittabellerna prövar de rader som körs. Att `amortizationOre` aldrig är
+  negativ och att `effectiveRateHundredths` avrundas åt rätt håll är prövat för
+  rutnätet i (LK4) och raderna i (LK7), inte för varje indata.
+- **S7** i `loanPlan` kan inte nås med indata som passerar S2 till S6 (se
+  "Spärrarna i `loanPlan`").
+- **Layouten och ringen.** Hur sidan ser ut på en telefon, att ringen är en
+  ring och att tabellen går att läsa går inte att se i attrappen. Användaren
+  tittar efter paket 31, eller så står det uttryckligen att ingen har gjort det.
+- **Kontrasten mellan ringens två delar.** Ingen rad prövar `--ikon-bla` mot
+  `--guld-grafik`; förklaringen bär beloppen i text, så ringen bär ingen
+  information som bara syns genom färgen.
+- **Skärmläsare.** `aria-live="polite"` på resultatet läser upp varje ändring;
+  hur det låter prövas inte.
+- **Juridiken.** Ansvarstexten är inte granskad av en jurist. Den lovar ingenting
+  om att talen stämmer med en långivares, och användaren godkände den i beslut 66.
+- **Kolumnernas placering.** Att Lån A och Lån B står bredvid varandra på en
+  bred skärm och under varandra på en smal är layout i `.raknare-jamforelse`,
+  som attrappen inte ser. (LP9) prövar bara ordningen i uppmärkningen.
+- **Headern för en inloggad användare** visar `Logga in`, som på de andra
+  publika sidorna (headern är ordagrant samma, (FOT13)).
+- **Att ett dolt element verkligen döljs.** (LP12) prövar att regeln
+  `[hidden] { display: none; }` står sist i `landning.css`, inte att korten och
+  delen för den inloggade är osynliga i en webbläsare; attrappen läser ingen CSS.
+  En regel med högre specificitet än en klass som ger `.raknare-kortlista` eller
+  `.raknare-medlem` en `display` (till exempel `.raknare-resultat .raknare-kortlista`)
+  skulle vinna över `[hidden]` utan att något test faller; därför står kravet på
+  en enda klass i sådana selektorer under "Regeln för `hidden`, sist i filen".
+  Mutationen som tar bort regeln och lägger till
+  `.raknare-kortlista { display: grid; }` fälls bara av att regeln saknas.
+
+#### Frågor till användaren (spec delsteg 6)
+
+Inga öppna. Frågorna om räknaren ställdes utan förval och besvarades
+2026-12-21; svaren står som beslut 61 till 68 under "Användarens beslut
+2026-12-21, fjortonde omgången" och sammanfattade överst i avsnittet. De
+bortvalda alternativen (uppläggningsavgift i lånebeloppet, ingen avgift,
+jämförelse av löptider, stapeldiagram och tal för skulden, ändrade belopp för
+första och sista månaden, oförändrad mening på `/tillganglighet`) har ingen
+regel, ingen text och inget test i specen.
+
+#### Beslutslogg [spec delsteg 6]
+
+- Kalkylen bor i `src/core/loan.js` och körs i webbläsaren; ingen ny API-väg.
+  Skäl: räknaren ska fungera utan konto (beslut 12), och `src/core/` körs i både
+  webbläsaren och testerna. (nej)
+- Belopp i heltal öre; räntan per månad i heltalsaritmetik med
+  `divideRoundHalfUp(balanceOre * rateHundredths, 120000)`; bara annuiteten och
+  den effektiva räntan är flyttal. Skäl: projektets avrundningsregel, och så få
+  flyttal som möjligt. (ja, 2026-09-02 om exakthet: inget kallas exakt, och K1
+  körs innan något test skrivs)
+- Den sista betalningen tar hela den återstående skulden, och `totalOre` räknas
+  ur sina delar. Skäl: summan av planen blir totalbeloppet för varje indata, och
+  testet jämför två skilda uträkningar i stället för samma tal två gånger. (ja,
+  2026-09-16 om testdata som inte skiljer fälten åt)
+- Den effektiva räntan med halvering på `[0, 1]` i ett fast antal steg, och
+  `null` över 9 999,99 procent. Skäl: halveringen slutar alltid, kräver ingen
+  derivata och ger samma svar varje gång; en rot över 100 procent i månaden kan
+  inte visas meningsfullt. (ja, 2026-08-23 om gränsvärdespåståenden: konvergensen
+  står som resonemang och körs i K1)
+- Gränserna 0 till 50 procent och 1 till 360 månader är `PLAN.md` paket 30:s.
+  Prisets övre gräns är `AMOUNT_MAX_SEK`, samma som en post i budgeten. Skäl: en
+  betalning som läggs i budgeten får inte vara större än en post, och samma tak
+  överallt. Ett lån över 9 999 999,99 kr kan därför inte räknas. (nej)
+- "Lägg till i budgeten" skapar en mall med kategorin `loan`, frekvensen
+  `monthly` och `toMonth`. Skäl: `PLAN.md` paket 32 ("en fast kostnad med
+  slutmånad"); Lån & krediter är standardkategorin av typen `fixed` för lån, och
+  mallen slutar räknas efter `toMonth` utan ny kod. (nej)
+- Andelen av inkomsten räknas mot innevarande månads inkomster. Skäl: det är
+  den månad användaren ser när sidan öppnas, och `GET /api/manad/<månad>` är
+  samma anrop som visar om användaren är inloggad. Precisering inom `PLAN.md`
+  paket 32 ("andelen av månadsinkomsten"), inte en ändring av ett användarsvar.
+  (ja, 2026-11-23 om tolkningar: valet lägger inget villkor till ett svar)
+- Inloggningen avgörs av `GET /api/manad/<månad>`, inte av `GET /api/mig`.
+  Skäl: ett anrop i stället för två, och svaret bär inkomsten. (nej)
+- Felmeddelandet för ett tomt krävt fält visas inte medan fältet är tomt.
+  Skäl: sidan räknar vid varje `input`, och ett fel för ett fält användaren ännu
+  inte har fyllt i hjälper ingen. Tomtexten säger vad som saknas. (nej)
+- (FOT6) får ett undantag för exakt ett skript på `raknare.html`, och
+  mutationerna prövar stavningar med versaler, med ett extra attribut, med en
+  frågesträng och på en annan sida. (ja, 2026-10-14 och 2026-11-18 om spärrar som
+  bara prövats med sin egen stavning)
+- Ingen ny färg och inga nya rader i `CONTRAST_ROWS`. Skäl: varje par finns
+  redan i tabellen. (ja, 2026-10-14 om kontrast i båda lägena)
+- Uppdragets ordagranna text om räknaren hittades inte. Det som inte stod i
+  `PLAN.md` eller grundspecen ställdes som frågor till användaren, utan förval,
+  och användaren svarade 2026-12-21 (beslut 61 till 66). (ja, 2026-11-23 och
+  2026-12-01 om tolkningar av användarsvar)
+- Svaren fördes in 2026-12-21. I utkastet hette frågorna F1 till F6; när
+  avsnittet fördes in fick de löpnumren 61 till 66 och varje hänvisning skrevs om.
+  Varje "avgörs av" en fråga och varje regel för ett bortvalt alternativ var
+  struken före införandet: sökningen
+  `grep -n "avgörs av F\|svar (b)\|svar (c)\|svar (d)\|JAMFORELSEN\|SKULDEN"`
+  mot utkastet gav 2026-12-21 bara de två raderna i den här punkten (och
+  sökmönstret självt), alltså inga träffar i regler eller texter.
+  (ja, 2026-11-23 om meningar som svarar på eller utesluter en fråga)
+- Jämförelsen (beslut 62) byggs som två likadana kolumner med prefixen `calc-`
+  och `calc-b-`, och samma kod ritar båda. Lån A behåller id:n utan bokstav.
+  Skäl: ett prefix i stället för två gör att paket 31 inte behöver döpa om
+  något, och en regel för id:n i stället för en lista gör (LP9) mekanisk. (nej)
+- Varje kolumn har sin egen del för den inloggade, med egen andel och egen knapp
+  `Lägg till i budgeten`. Skäl: beslut 62 gör varje lån till ett eget
+  räkneexempel, och knappens text, som är arkitektens (beslut 68) och inte
+  godkänd av användaren, säger inte vilket lån den gäller; en knapp per kolumn
+  gör det entydigt utan ny text. Ett enda
+  `GET /api/manad/<månad>` gäller båda kolumnerna. Båda valen var arkitektens;
+  användaren har informerats om dem och har inte invänt. (ja, 2026-11-23 om att
+  inte lägga ett villkor till ett svar: valet ändrar ingen godkänd text; ordet
+  "godkända" om knappen ströks 2026-12-21 efter granskningen)
+- Kolumnerna är oberoende: ett ogiltigt lån ändrar aldrig det andra, och sidan har
+  ingen text som jämför lånen. Skäl: beslut 62 säger "resultaten står i två
+  kolumner", inget om en sammanfattning; en mening om vilket lån som är billigast
+  vore ett nytt påstående. (ja, 2026-12-01 om att inte vidga ett svar)
+- Rubrikerna i en kolumn är `<h2>` för lånet, `<h3>` för `Resultat` och
+  `I din budget` och `<h4>` för korten, en nivå lägre än före beslut 62, så att
+  varje kolumn är en egen del under sidans `<h1>`. Texterna är oförändrade. (nej)
+- Datumet på `/tillganglighet` sätts av byggaren till dagen ändringen görs, och
+  skrivs i `ARKITEKTUR.md` del 12 i samma omgång. Skäl: beslut 65 säger "datumet
+  för ändringen", och arkitekten vet inte vilken dag paket 31 byggs. (ja,
+  2026-11-20 om datumraden)
+- Paket 29:s Klar när kräver "Ett känt räkneexempel är kört och inklistrat".
+  Arkitekten kör inte kod; körningen K1 görs först i paket 30, som
+  kontrasttalen i paket 6, och klistras in i beslutsloggen innan något test
+  skrivs. (ja, 2026-08-18 om kommandon som skrevs ned utan att köras: inget tal i
+  K1 utom källans 1 037,03 påstås här)
+- **Rättelse 2026-12-21 efter granskningen av spec delsteg 6.** Ändrat i
+  avsnittet, en punkt per fynd i `LARDOMAR.md` 2026-12-21:
+  - Mutationen `Math.round` → `Math.floor` flyttades från (LK5) till (LK3),
+    till raden `120000 | 1200 | 1` med det oavrundade `121199.9999999999`, och
+    (LK5) fick mutationen `rateHundredths / 120000` → `rateHundredths / 12000`.
+    Skäl: K1:s oavrundade `103703.20893591625` ger samma heltal med båda
+    avrundningarna. (ja, 2026-12-21 om (LK5))
+  - `feeOre` och `totalFeesOre` skrivs med `normalizeZero`, och (LK6) har
+    fallet med `-0` i båda avgifterna och i räntan. Normaliseringen står på
+    summorna och inte på indata. Skäl, rättat efter omgranskningen 2026-12-21:
+    normaliseras båda avgifterna i indata blir var och en överflödig och kan
+    inte fällas för sig; en normalisering av bara den ena avgiften går att
+    fälla men knyter skyddet till ett godtyckligt val av avgift. Det tidigare
+    skälet, att en normalisering av en enskild avgift inte kunde fällas, var
+    fel enligt granskarens körning. (ja, 2026-12-21 om `-0` i `loanPlan` och om
+    skälet för `normalizeZero`, och 2026-09-04 om grenar som ingen indata når)
+  - Räntans andra prövning efter avrundningen ströks, med skälet utskrivet
+    under räntans tabell. (ja, 2026-12-21 om räntans andra prövning)
+  - Löptidens mönster blev `/^-?\d{1,15}$/`, och (LK1) prövar `'-1'` och `-1`
+    med samma text. (ja, 2026-12-21 om löptiden `'-1'`)
+  - S7-stycket säger "högst `41666667`" och "högst `15000000120`" med
+    uträkningen. (ja, 2026-12-21 om S7-stycket)
+  - Antal före uppräkningar ströks: huvudets skillnader mot `kontakt.html`,
+    ringens cirklar, förklaringens rader, jämförelsens lägen, (LP5), (LP11),
+    raderna med avgifter i (LK3) och sökningen efter sidfotslänken. (ja,
+    2026-12-21 om huvudet på `/raknare`)
+  - Beslut 66 räknar upp de godkända texterna, och beslut 67 och 68 fördes in
+    ordagrant. Varje synlig text på sidan står i en av listorna under "Beslut 66
+    och 68: vems texten är". (ja, 2026-12-21 om att beslut 66 vidgades)
+  - Rättat efter omgranskningen 2026-12-21: listan under beslut 68 hade sex
+    texter som inte stod i följdfrågan, och sammanfattningen av beslut 68
+    gällde alla texter som inte var godkända. Listan under beslut 68 har nu
+    bara följdfrågans uppräkning, punkt för punkt i dess ordning; de övriga
+    står i en egen lista, "Arkitektens texter, inte tagna upp med användaren",
+    utan hänvisning till något beslut. Sammanfattningarna i grundspecen och i
+    delsteg 6 säger att beslutet gäller texterna i frågan. (ja, 2026-12-21 om
+    att beslut 68 tillskrevs texter utanför frågan)
+  - Rättat efter omgranskningen 2026-12-21: (LP3) kräver från paket 32 exakt
+    ett `fetch`, `GET /api/manad/<månad>` vid laddning, och att korten ritas
+    utan att vänta på svaret; raden står i "Befintliga tester som ändras", och
+    beläggen för `Gratis och utan konto.` och ansvarstexten gäller nu både
+    paket 31 och paket 32. (ja, 2026-12-21 om (LP3) och anropet i paket 32)
+  - `loanPlan` fick fältet `budgetPaymentOre` (`annuityOre + monthlyFeeOre`),
+    som `loanBudgetDraft` skickar och B3 prövar; `regularPaymentOre` är kvar
+    för kortet `Kostnad per månad`. (LK3) och (LB3) prövar ett lån på en månad.
+    (ja, 2026-12-21 om lånet på en månad, och 2026-09-16 om två fält som är lika
+    i all testdata)
+  - Importblocken för `loan.js` och `raknare.js` skrivs per paket, kravet i
+    `loadRaknare` på `/core/dates.js` gäller från paket 32, och (LP2):s ankare
+    är `import { formatSek } from '/core/money.js';`, som står kvar i båda
+    paketen. `compareMonths` ströks ur `loan.js`:s import, eftersom inget
+    använder den. (ja, 2026-12-21 om importraderna)
+  - Knappen är `disabled` och lyssnaren på `submit` gör ingenting när
+    `plan.budgetPaymentOre < 1`; (LB12) prövar det. Ingen egen text: kortet
+    visar `0,00\u00a0kr`. (ja, 2026-12-21 om knappen och B3)
+  - Regeln `[hidden] { display: none; }` står sist i `landning.css`, och
+    (LP12) kräver den. Spärrarna som läser `landning.css` lästes och berörs
+    inte (se "Regeln för `hidden`, sist i filen"). (ja, 2026-12-21 om `[hidden]`)
+  - Spärren för byggstarten gäller testerna i paket 30, inte paketet. (ja,
+    2026-12-21 om spärren för byggstarten)
+  - Tabellen "Meningar i tidigare delar som spec delsteg 6 gör osanna" fick
+    raden för datumraden i del 12:s påståendetabell och en mening om att
+    tabellens egen träff räknas bort. (ja, 2026-12-21 om datumraden)
+  - (LP8) flyttades till tabellen för paket 32, där den byggs, och beläggen
+    som hänvisade till (LP8) för att inget anrop görs i paket 31 hänvisar nu
+    till (LP3), som prövar det.
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 
