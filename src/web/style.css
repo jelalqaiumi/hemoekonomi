@@ -858,3 +858,22 @@ button.goal-deposit:hover {
 .category-color-indigo { --category-color: var(--kategori-indigo); }
 .category-color-brown { --category-color: var(--kategori-brown); }
 .category-color-slate { --category-color: var(--kategori-slate); }
+
+.section-cards {
+  display: grid;
+  gap: 1rem;
+}
+
+.section-card {
+  border-top: 1px solid var(--kant);
+  padding-top: 0.75rem;
+}
+
+.section-card-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.item-approx {
+  color: var(--text-svag);
+}

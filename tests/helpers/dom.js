@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { resolveCategories } from '../../src/core/category.js';
+import { CATEGORY_TYPES, KIND_BY_CATEGORY_TYPE, resolveCategories } from '../../src/core/category.js';
 import { setFrozenDay, snapshotFrozenDay } from './frozen-dates.js';
 
 const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url));
@@ -131,7 +131,8 @@ const ENGANGSFALT = Object.freeze([
   { name: 'note', id: 'item-note', tagName: 'input' }
 ]);
 
-const LISTOR = Object.freeze(['income', 'expense', 'saving']);
+// En sektion per typ i månadsvyn (ARKITEKTUR.md del 13, spec 13, paket 16).
+const SEKTIONER = Object.freeze(['income', 'fixed', 'variable', 'savings']);
 
 export function createDom() {
   const registry = new Map();
@@ -272,13 +273,22 @@ export function createDom() {
   formCard.append(form);
   monthView.append(formCard);
 
-  for (const slag of LISTOR) {
-    monthView.append(
-      skapa('button', `add-${slag}`, { type: 'button', className: 'add' }),
-      skapa('ul', `${slag}-list`, { className: 'item-list' }),
-      skapa('p', `${slag}-empty`, { className: 'empty-state' })
+  for (const typ of SEKTIONER) {
+    const sektion = skapa('section', `section-${typ}`, { className: 'card type-section' });
+    sektion.append(
+      skapa('button', `add-${typ}`, { type: 'button', className: 'add', textContent: '+ Lägg till annan' }),
+      skapa('div', `cards-${typ}`, { className: 'section-cards' }),
+      skapa('p', `empty-${typ}`, { className: 'empty-state' })
     );
+    monthView.append(sektion);
   }
+
+  // Raderna i varje kort i varje sektion vars typ har slaget, i CATEGORY_TYPES-ordning.
+  const poster = (slag) => CATEGORY_TYPES
+    .filter((typ) => KIND_BY_CATEGORY_TYPE[typ] === slag)
+    .flatMap((typ) => registry.get(`cards-${typ}`).children)
+    .flatMap((kort) => kort.children.filter((barn) => barn.className === 'item-list'))
+    .flatMap((lista) => lista.children);
 
   const billCard = skapa('section', 'bill-card', { className: 'card' });
   billCard.append(
@@ -475,6 +485,7 @@ export function createDom() {
     falt: (id) => registry.get(id),
     faltfel: (field) => registry.get(`error-${field}`).textContent,
     rader: (id) => registry.get(id).children,
+    poster,
     text: (element) => element.textContent
   };
 }

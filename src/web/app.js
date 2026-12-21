@@ -17,6 +17,7 @@ import {
   GOALS_CATEGORY_KEY,
   KIND_BY_CATEGORY_TYPE,
   findCategory,
+  itemSections,
   nextFreeColor,
   removalConfirmationText
 } from '/core/category.js';
@@ -29,8 +30,9 @@ import {
   shiftMonth,
   todayIso
 } from '/core/dates.js';
+import { approxMonthlyText } from '/core/cost.js';
 import { INTERVAL_LABELS } from '/core/entry.js';
-import { ITEM_KINDS, ITEM_KIND_LABELS } from '/core/item.js';
+import { ITEM_KIND_LABELS } from '/core/item.js';
 import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '/core/goal.js';
 import { divideRoundHalfUp, formatSek, oreToSek } from '/core/money.js';
 import { reportFileName } from '/core/report-csv.js';
@@ -116,29 +118,14 @@ function monthOnlyNoteText(month) {
   return `Ändrar bara beloppet för ${monthLabel(month)}.`;
 }
 
-const INCOME = 'income';
 const EXPENSE = 'expense';
-const SAVING = 'saving';
 
-const LISTS = Object.freeze({
-  [INCOME]: Object.freeze({
-    list: '#income-list',
-    empty: '#income-empty',
-    add: '#add-income',
-    emptyText: (month) => `Inga inkomster i ${month} ännu - lägg till din första.`
-  }),
-  [EXPENSE]: Object.freeze({
-    list: '#expense-list',
-    empty: '#expense-empty',
-    add: '#add-expense',
-    emptyText: (month) => `Inga utgifter i ${month} ännu - lägg till din första.`
-  }),
-  [SAVING]: Object.freeze({
-    list: '#saving-list',
-    empty: '#saving-empty',
-    add: '#add-saving',
-    emptyText: (month) => `Inget sparande i ${month} ännu - lägg till ditt första.`
-  })
+// Tomtexten per sektion (ARKITEKTUR.md del 13, spec 13, "Gränssnittet (paket 16)").
+const SECTION_EMPTY_TEXTS = Object.freeze({
+  income: (month) => `Inga inkomster i ${month} ännu - lägg till din första.`,
+  fixed: (month) => `Inga fasta kostnader i ${month} ännu - lägg till din första.`,
+  variable: (month) => `Inga rörliga utgifter i ${month} ännu - lägg till din första.`,
+  savings: (month) => `Inget sparande i ${month} ännu - lägg till ditt första.`
 });
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -617,14 +604,15 @@ function expenseCategoryGroups(kept) {
   });
 }
 
-function fillItemCategories(kind, item) {
+function fillItemCategories(kind, item, type = null) {
   const kept = item === null ? null : findCategory(categories, item.category);
+  if (type !== null) { ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(type, kept)); return; }
   if (kind === EXPENSE) {
     ITEM_CATEGORY_FIELD.replaceChildren(...expenseCategoryGroups(kept));
     return;
   }
-  const type = Object.keys(KIND_BY_CATEGORY_TYPE).find((candidate) => KIND_BY_CATEGORY_TYPE[candidate] === kind);
-  ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(type, kept));
+  const kindType = Object.keys(KIND_BY_CATEGORY_TYPE).find((candidate) => KIND_BY_CATEGORY_TYPE[candidate] === kind);
+  ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(kindType, kept));
 }
 
 function fillBudgetCategories() {
@@ -711,6 +699,8 @@ function renderItem(item, overlap) {
     badgeCell('item-category', item.category),
     cell('item-amount', formatSek(oreFromResponse(item.amountOre)))
   );
+  const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), item.interval);
+  if (approx !== null) { row.append(cell('item-approx', approx)); }
 
   if (item.isBill === true) {
     const status = billStatus({ dueDate: item.dueDate, remindDays: item.remindDays, paidAt: item.paidAt }, TODAY);
@@ -800,20 +790,27 @@ function renderTotals(totals) {
   TOTAL_LEFT.className = left < 0 ? 'summary-amount left-negative' : 'summary-amount left-positive';
 }
 
+// Ett kort per kategori i sektionen, med kategorins märke som titel och dess
+// poster i listan (ARKITEKTUR.md del 13, spec 13, användarens beslut 54).
+function sectionCard(card, overlapByItemId) {
+  const article = document.createElement('article');
+  article.className = 'section-card';
+  const title = badgeCell('section-card-title', card.key, 'h4');
+  const list = document.createElement('ul');
+  list.className = 'item-list';
+  list.append(...card.items.map((item) => renderItem(item, overlapByItemId.get(item.id))));
+  article.append(title, list);
+  return article;
+}
+
 function renderLists(items, overlaps) {
   const name = monthName(currentMonth);
   const overlapByItemId = new Map(overlaps.map((overlap) => [overlap.itemId, overlap]));
-  for (const kind of ITEM_KINDS) {
-    const config = LISTS[kind];
-    const list = document.querySelector(config.list);
-    const empty = document.querySelector(config.empty);
-    const rows = items.filter((item) => item.kind === kind);
-
-    list.replaceChildren();
-    for (const item of rows) {
-      list.append(renderItem(item, overlapByItemId.get(item.id)));
-    }
-    empty.textContent = rows.length === 0 ? config.emptyText(name) : '';
+  for (const section of itemSections(items, categories)) {
+    const cardsElement = document.querySelector(`#cards-${section.type}`);
+    const emptyElement = document.querySelector(`#empty-${section.type}`);
+    cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));
+    emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';
   }
 }
 
@@ -1979,7 +1976,7 @@ function setMonthOnlyLayout(monthOnly) {
   MONTH_ONLY_NOTE.textContent = monthOnly ? monthOnlyNoteText(currentMonth) : '';
 }
 
-function openForm(kind, item, mode) {
+function openForm(kind, item, mode, type = null) {
   clearFormErrors();
   formKind = kind;
   formMode = mode;
@@ -1987,7 +1984,7 @@ function openForm(kind, item, mode) {
   formSeriesId = item === null ? null : item.seriesId;
 
   FORM.reset();
-  fillItemCategories(kind, item);
+  fillItemCategories(kind, item, type);
   if (item !== null) {
     FORM.elements.name.value = item.name;
     FORM.elements.amountSek.value = String(oreToSek(item.amountOre));
@@ -2651,10 +2648,10 @@ MONTH_NEXT.addEventListener('click', () => {
   void changeMonth(shiftMonth(currentMonth, 1), MONTH_NEXT);
 });
 
-for (const kind of ITEM_KINDS) {
-  const add = document.querySelector(LISTS[kind].add);
+for (const type of CATEGORY_TYPES) {
+  const add = document.querySelector(`#add-${type}`);
   add.addEventListener('click', () => {
-    openForm(kind, null, MODE_NEW);
+    openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, type);
   });
 }
 

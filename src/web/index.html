@@ -194,25 +194,32 @@
           </section>
 
           <div class="lists">
-            <section class="card">
-              <h3>Inkomster</h3>
-              <button type="button" class="add" id="add-income">+ Ny inkomst</button>
-              <ul id="income-list" class="item-list"></ul>
-              <p class="empty-state" id="income-empty"></p>
+            <section class="card type-section" id="section-income">
+              <h3>Inkomst</h3>
+              <button type="button" class="add" id="add-income">+ Lägg till annan</button>
+              <div class="section-cards" id="cards-income"></div>
+              <p class="empty-state" id="empty-income"></p>
             </section>
 
-            <section class="card">
-              <h3>Utgifter</h3>
-              <button type="button" class="add" id="add-expense">+ Ny utgift</button>
-              <ul id="expense-list" class="item-list"></ul>
-              <p class="empty-state" id="expense-empty"></p>
+            <section class="card type-section" id="section-fixed">
+              <h3>Fast kostnad</h3>
+              <button type="button" class="add" id="add-fixed">+ Lägg till annan</button>
+              <div class="section-cards" id="cards-fixed"></div>
+              <p class="empty-state" id="empty-fixed"></p>
             </section>
 
-            <section class="card">
+            <section class="card type-section" id="section-variable">
+              <h3>Rörlig utgift</h3>
+              <button type="button" class="add" id="add-variable">+ Lägg till annan</button>
+              <div class="section-cards" id="cards-variable"></div>
+              <p class="empty-state" id="empty-variable"></p>
+            </section>
+
+            <section class="card type-section" id="section-savings">
               <h3>Sparande</h3>
-              <button type="button" class="add" id="add-saving">+ Nytt sparande</button>
-              <ul id="saving-list" class="item-list"></ul>
-              <p class="empty-state" id="saving-empty"></p>
+              <button type="button" class="add" id="add-savings">+ Lägg till annan</button>
+              <div class="section-cards" id="cards-savings"></div>
+              <p class="empty-state" id="empty-savings"></p>
             </section>
           </div>
 
