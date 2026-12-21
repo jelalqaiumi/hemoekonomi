@@ -15,6 +15,7 @@ import * as costModule from '../src/core/cost.js';
 import * as datesModule from '../src/core/dates.js';
 import * as entryModule from '../src/core/entry.js';
 import * as moneyModule from '../src/core/money.js';
+import * as percentModule from '../src/core/percent.js';
 
 test('ORE_PER_SEK är 100', () => {
   assert.equal(ORE_PER_SEK, 100);
@@ -289,7 +290,8 @@ const CORE_MODULES = [
   ['money', moneyModule],
   ['entry', entryModule],
   ['cost', costModule],
-  ['dates', datesModule]
+  ['dates', datesModule],
+  ['percent', percentModule]
 ];
 
 function draftWith(amountSek) {

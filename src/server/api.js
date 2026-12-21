@@ -1,6 +1,6 @@
 import { findCategory, validateNewCategory } from '../core/category.js';
 import { toCsv } from '../core/csv.js';
-import { isValidIsoDate, isValidIsoMonth, monthOfIsoDate, nowIso, todayIso } from '../core/dates.js';
+import { isValidIsoDate, isValidIsoMonth, monthOfIsoDate, nowIso, shiftMonth, todayIso } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
 import { validateDepositDraft, validateGoalDraft } from '../core/goal.js';
 import {
@@ -74,6 +74,9 @@ const MESSAGES = Object.freeze({
 const API_PREFIX = '/api/';
 
 const MONTH_PATH_PREFIX = '/api/manad/';
+// Den tidigaste månaden servern godtar; den har ingen månad före sig, så
+// previousTotals är null för den (spec delsteg 4, "Servern").
+const FIRST_MONTH = '0000-01';
 const ITEM_PATH_PREFIX = '/api/poster/';
 
 const OVERVIEW_PATH_PREFIX = '/api/oversikt/';
@@ -778,13 +781,15 @@ async function handleReadMonth(req, res, now, month) {
     return;
   }
   let result;
+  let previous;
   try {
     result = await readMonth(userId, month);
+    previous = month === FIRST_MONTH ? null : await readMonth(userId, shiftMonth(month, -1));
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets, overlaps: result.overlaps });
+  sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets, overlaps: result.overlaps, previousTotals: previous === null ? null : previous.totals });
 }
 
 async function handleSetBudget(req, res, now, month) {

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { monthTotals } from '../src/core/budget.js';
 import { resolveCategories } from '../src/core/category.js';
 import { validateMonthItemDraft, validateTemplateDraft } from '../src/core/item.js';
+import { totalsPercent } from '../src/core/percent.js';
 import { MEMORY_PATH, openDatabase } from '../src/server/db.js';
 import {
   addMonthItem,
@@ -1364,6 +1365,15 @@ test('(RS9) Summorna: en mall i electricity med is_bill = 1 ger samma totals som
   const nej = (await readMonth(BERIT, '2026-10', { db })).totals;
   assert.deepEqual(ja, nej);
   assert.equal(ja.expenseOre, 85000);
+  db.close();
+});
+
+test('(PS2) procenten räknar räkningen en gång: El 85000 mot inkomsten 100000 ger spentTenths 850', async () => {
+  const db = await freshDatabase();
+  await billTemplate(db, { id: 't-ja', user_id: ANNA });
+  await addMonthItem(ANNA, '2026-10', { kind: 'income', name: 'Lön', amountOre: 100000, category: 'salary' }, { db, now: NOW, makeId: () => 'm-lon' });
+  const totals = (await readMonth(ANNA, '2026-10', { db })).totals;
+  assert.equal(totalsPercent(totals).spentTenths, 850);
   db.close();
 });
 

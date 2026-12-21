@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
 import { prepare } from './helpers/sql.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
-import { addMonthItem } from '../src/server/months.js';
+import { addMonthItem, readMonth } from '../src/server/months.js';
 
 const NU = '2026-09-25T10:00:00.000Z';
 const IP = '198.51.100.7';
@@ -158,8 +158,47 @@ test('GET /api/manad/<månad> ger 200 med tom lista och fyra nollor för en tom 
     items: [],
     totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 },
     budgets: [],
-    overlaps: []
+    overlaps: [],
+    previousTotals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }
   });
+});
+
+test('(PS1) GET /api/manad/<månad> ger förra månadens summor som previousTotals, och null för 0000-01', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(db, call);
+  const anna = await userId(db, EPOST);
+  await addMonthItem(anna, '2026-09', { kind: 'income', name: 'Lön', amountOre: 200000, category: 'salary' }, { db, now: NU, makeId: () => 'm-sep-lon' });
+  await addMonthItem(anna, '2026-09', { kind: 'expense', name: 'Hyra', amountOre: 50000, category: 'housing' }, { db, now: NU, makeId: () => 'm-sep-hyra' });
+  await addMonthItem(anna, '2026-10', { kind: 'income', name: 'Lön', amountOre: 310000, category: 'salary' }, { db, now: NU, makeId: () => 'm-okt-lon' });
+  await addMonthItem(anna, '2026-10', { kind: 'expense', name: 'Hyra', amountOre: 70000, category: 'housing' }, { db, now: NU, makeId: () => 'm-okt-hyra' });
+  await addMonthItem(anna, '2026-11', { kind: 'income', name: 'Lön', amountOre: 420000, category: 'salary' }, { db, now: NU, makeId: () => 'm-nov-lon' });
+
+  const { res } = await call('GET', '/api/manad/2026-10', { cookie });
+  assert.equal(res.statusCode, 200, res.text);
+  assert.deepEqual(res.body.totals, { incomeOre: 310000, expenseOre: 70000, savingOre: 0, leftOre: 240000 });
+  assert.deepEqual(res.body.previousTotals, { incomeOre: 200000, expenseOre: 50000, savingOre: 0, leftOre: 150000 });
+
+  const forsta = (await call('GET', '/api/manad/0000-01', { cookie })).res;
+  assert.equal(forsta.statusCode, 200, forsta.text);
+  assert.equal(forsta.body.previousTotals, null);
+});
+
+test('(PS1) ett fel i läsningen av förra månaden ger 500 med felets text, som ett fel i månaden', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(db, call);
+  const anna = await userId(db, EPOST);
+  // En mall som bara gäller september och vars startdatum inte finns i
+  // kalendern: läsningen av september kastar, läsningen av oktober inte.
+  await prepare(db, `INSERT INTO templates
+      (id, user_id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at)
+      VALUES ('t-trasig', ?, 't-trasig', 'expense', 'Trasig', 1000, 'housing', 'monthly', '2026-09-31', '2026-09', '2026-09', ?)`).run(anna, NU);
+  const text = await readMonth(anna, '2026-09', { db }).then(() => null, (error) => error.message);
+  assert.equal(typeof text, 'string', 'läsningen av september kastade inte');
+  await readMonth(anna, '2026-10', { db });
+
+  const { res } = await call('GET', '/api/manad/2026-10', { cookie });
+  assert.equal(res.statusCode, 500, res.text);
+  assert.deepEqual(res.body, { error: text });
 });
 
 test('GET /api/manad/<månad> ger 400 vid fel månadsformat, och når aldrig datalagret', async (t) => {
