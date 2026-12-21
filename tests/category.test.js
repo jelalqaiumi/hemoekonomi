@@ -882,6 +882,25 @@ test('(RL5) itemSections ger facittabellen, med samma postobjekt som i indata', 
   }
 });
 
+test('(RL5) itemSections: j och k, där bara slagvillkoret avgör sektionen', () => {
+  // j: slaget saving i en kategori av typen variable. k: slaget expense i en
+  // kategori av typen savings. Båda hamnar i slagets reservsektion.
+  const j = post('j', 'saving', 'groceries');
+  assert.deepEqual(itemSections([j], STANDARD()), [
+    { type: 'income', cards: [] },
+    { type: 'fixed', cards: [] },
+    { type: 'variable', cards: [] },
+    { type: 'savings', cards: [{ key: 'groceries', items: [j] }] }
+  ]);
+  const k = post('k', 'expense', 'buffer');
+  assert.deepEqual(itemSections([k], STANDARD()), [
+    { type: 'income', cards: [] },
+    { type: 'fixed', cards: [] },
+    { type: 'variable', cards: [{ key: 'buffer', items: [k] }] },
+    { type: 'savings', cards: [] }
+  ]);
+});
+
 test('(RL5) itemSections: en sektion utan poster har cards [], och en tom lista ger fyra tomma sektioner', () => {
   assert.deepEqual(itemSections([], STANDARD()), CATEGORY_TYPES.map((type) => ({ type, cards: [] })));
   assert.deepEqual(sectionsAsKeys(itemSections([post('d', 'income', 'salary')], STANDARD())), [
@@ -901,6 +920,18 @@ test('(RL5) itemSections: en dold kategori med poster får sitt kort i sin egen 
     { type: 'variable', cards: [] },
     { type: 'savings', cards: [] }
   ]);
+});
+
+test('(RL5) itemSections: en dold kategori behåller sin plats bland korten, efter sitt index i categories', () => {
+  // housing står före electricity i categories. Döljs housing ska kortet ändå
+  // stå först: ordningen läses ur hela listan, inte ur de synliga kategorierna.
+  const lista = resolveCategories([setting({ key: 'housing', hidden: true })], []);
+  assert.equal(findCategory(lista, 'housing').hidden, true);
+  const items = [post('h', 'expense', 'electricity'), post('b', 'expense', 'housing')];
+  assert.deepEqual(sectionsAsKeys(itemSections(items, lista))[1], {
+    type: 'fixed',
+    cards: [{ key: 'housing', ids: ['b'] }, { key: 'electricity', ids: ['h'] }]
+  });
 });
 
 test('(RL5) itemSections: nycklar som saknas i categories står sist, i den ordning de först förekom, i slagets sektion', () => {

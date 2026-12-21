@@ -29008,10 +29008,13 @@ eftersom `formatSek` ger det och appen ska vara enhetlig (användarens svar 4,
 visar då ingen text.
 
 **Facittabell.** Räknad för hand 2026-12-03 med
-`Math.floor((2 * n + 12) / 24)` där `n = amountOre * PAYMENTS_PER_YEAR[interval]`,
-inte körd. Paket 14 börjar med en körning av varje rad i en kopia av trädet, och
-utdatan klistras in. Ger någon rad ett annat värde lämnas paketet tillbaka till
-arkitekten innan testerna skrivs.
+`Math.floor((2 * n + 12) / 24)` där `n = amountOre * PAYMENTS_PER_YEAR[interval]`.
+Körd av byggaren i paket 14, 2026-12-21, med skriptet `facit.mjs` mot den byggda
+`approxMonthlyOre`: utfallet var `avvikande rader: 0` för alla 18 rader. Samma
+körning gav `avvikande rader: 0` för alla fem rader i tabellen för
+`approxMonthlyText`; `(40000, 'quarterly')` gav kodpunkterna
+`2248 20 31 33 33 2c 33 33 a0 6b 72 2f 6d e5 6e` och `(50000, 'monthly')` gav
+`null`.
 
 | `interval` | `amountOre` | `approxMonthlyOre` | Gräns |
 |------------|-------------|--------------------|-------|
@@ -29086,20 +29089,47 @@ ordning: `h` (`expense`, `electricity`), `a` (`expense`, `groceries`), `b`
 | `variable` | `groceries`: `a`, `c`; `okand`: `f` |
 | `savings` | `goals`: `e` |
 
+Facittabellen ovan kördes av byggaren 2026-12-21 i samma skript (`facit.mjs`),
+med utfallet `avvikande rader: 0`.
+
+**Facit där bara slagvillkoret avgör.** Två anrop med en post var och
+`categories = resolveCategories([], [])`. Kategorin finns i båda, men dess typ
+hör till ett annat slag än postens, så villkoret
+`KIND_BY_CATEGORY_TYPE[found.type] === item.kind` är det enda som skiljer
+`found.type` från `FALLBACK_TYPE_BY_KIND[item.kind]`:
+
+| Anrop | `found.type` | Sektion med kort | Övriga sektioner |
+|-------|--------------|------------------|------------------|
+| `itemSections([j], categories)` med `j` (`saving`, `groceries`) | `variable` (slaget `expense`) | `savings`: `groceries`: `j` | `income`, `fixed` och `variable` har `cards: []` |
+| `itemSections([k], categories)` med `k` (`expense`, `buffer`) | `savings` (slaget `saving`) | `variable`: `buffer`: `k` | `income`, `fixed` och `savings` har `cards: []` |
+
+De två raderna är härledda ur `itemSections` i `src/core/category.js` (raderna
+`const type = found !== null && KIND_BY_CATEGORY_TYPE[found.type] === item.kind`
+och `const FALLBACK_TYPE_BY_KIND = Object.freeze({ income: 'income', expense: 'variable', saving: 'savings' });`)
+av arkitekten 2026-12-21 och kördes av byggaren med `itemSections` samma dag,
+med samma utfall som tabellen (`EXIT=0`; se beslutsloggens post om j och k i
+spec 13), testfall `(RL5) itemSections: j och k, där bara slagvillkoret avgör sektionen`.
+
 #### Kravlista för paket 14
 
 Varje mutation körs en i taget i en kopia av trädet, mot hela sviten med
 `timeout 900 npm test`, och ska ge `EXIT=1` med punktens kryssrad och raden efter
-den inklistrade. Ankarna finns inte förrän paketet är byggt; byggaren redovisar
-att `grep -c -F "<ankaret>" <filen>` ger `1` för varje.
+den inklistrade. Ankarna i (RL1)–(RL6) söktes av arkitekten 2026-12-21, efter
+att paket 14 var byggt, med verktyget Grep (fast text, escapad) i den fil raden
+gäller, och varje ankare gav `1`: i `src/core/cost.js` raderna 56
+(`!Number.isSafeInteger(amountOre) || amountOre <= 0`), 59, 62, 65, 71 och 74; i
+`src/core/budget.js` `sum += item.amountOre;`; i `src/core/category.js` rad 32
+(`expense: 'variable'`), 694, 699, 703 och 714
+(`KIND_BY_CATEGORY_TYPE[found.type] === item.kind`) samt
+`categories.findIndex((category) => category.key === key)`.
 
 | Punkt | Testfil | Prövar | Mutationer |
 |-------|---------|--------|------------|
-| (RL1) | `tests/cost.test.js` | varje rad i facittabellen för `approxMonthlyOre` | `divideRoundHalfUp(amountOre * PAYMENTS_PER_YEAR[interval], MONTHS_PER_YEAR)` byts mot `Math.floor(amountOre * PAYMENTS_PER_YEAR[interval] / MONTHS_PER_YEAR)` (fälls av `yearly` `6`); samma uttryck byts mot `Math.ceil(amountOre * PAYMENTS_PER_YEAR[interval] / MONTHS_PER_YEAR)` (fälls av `quarterly` `1`) |
+| (RL1) | `tests/cost.test.js` | varje rad i facittabellen för `approxMonthlyOre` | `divideRoundHalfUp(amountOre * PAYMENTS_PER_YEAR[interval], MONTHS_PER_YEAR)` byts mot `Math.floor(amountOre * PAYMENTS_PER_YEAR[interval] / MONTHS_PER_YEAR)` (fälls bland annat av `yearly` `6`); samma uttryck byts mot `Math.ceil(amountOre * PAYMENTS_PER_YEAR[interval] / MONTHS_PER_YEAR)` (fälls av `quarterly` `1`) |
 | (RL2) | `tests/cost.test.js` | A1–A3 med hela texten: A1 för `0`, `-0`, `-1`, `1.5`, `'100'`, `null`, `NaN`, `1n` och `Symbol('x')`; A2 för `'weekly'`, `'once'`, `'constructor'`, `undefined` och `12`; A3 för `Number.MAX_SAFE_INTEGER` med `'quarterly'`, `4503599627370495` med `'yearly'` och `2251799813685247` med `'semiannual'` | `amountOre <= 0` byts mot `amountOre < 0`; `!Number.isSafeInteger(2 * amountOre * PAYMENTS_PER_YEAR[interval] + MONTHS_PER_YEAR)` byts mot `!Number.isSafeInteger(amountOre * PAYMENTS_PER_YEAR[interval])` (fälls av `4503599627370495`); ledet `!Number.isSafeInteger(amountOre) \|\|` tas bort (fälls av `1.5`); `!Object.hasOwn(PAYMENTS_PER_YEAR, interval)` byts mot `!PAYMENTS_PER_YEAR[interval]` (fälls av `'constructor'`); A3 tas bort (fälls av meddelandet) |
 | (RL3) | `tests/cost.test.js` | varje rad i facittabellen för `approxMonthlyText`, jämförd med `===`, och att `approxMonthlyText(0, 'monthly')` ger A1 | `interval === 'monthly'` byts mot `false`; kontrollen av `'monthly'` flyttas före anropet av `approxMonthlyOre` (fälls av `(0, 'monthly')`); `'/mån'` byts mot `' kr/mån'` |
 | (RL4) | `tests/budget.test.js` | `monthTotals([{ kind: 'expense', amountOre: 40000, interval: 'quarterly' }])` ger `expenseOre` `40000` | i `sumByKind` i `src/core/budget.js` byts `sum += item.amountOre;` mot `sum += approxMonthlyOre(item.amountOre, item.interval ?? 'monthly');`, med importen tillagd |
-| (RL5) | `tests/category.test.js` | facittabellen för `itemSections` med `assert.deepEqual`, och att varje post i svaret är samma objekt som i indata (`assert.equal`) | ledet `&& KIND_BY_CATEGORY_TYPE[found.type] === item.kind` tas bort (fälls av `g`); `expense: 'variable'` i `FALLBACK_TYPE_BY_KIND` byts mot `expense: 'fixed'` (fälls av `f`); korten ordnas i första förekomstens ordning i stället för efter `categories` (fälls av `h` och `b`); nycklar som inte finns i `categories` läggs först (fälls av `f`) |
+| (RL5) | `tests/category.test.js` | facittabellen för `itemSections` med `assert.deepEqual`, och att varje post i svaret är samma objekt som i indata (`assert.equal`) | ledet `&& KIND_BY_CATEGORY_TYPE[found.type] === item.kind` tas bort (fälls av `g`); `expense: 'variable'` i `FALLBACK_TYPE_BY_KIND` byts mot `expense: 'fixed'` (fälls av `f`); korten ordnas i första förekomstens ordning i stället för efter `categories` (fälls av `h` och `b`); nycklar som inte finns i `categories` läggs först (fälls av `f`); (K1) `KIND_BY_CATEGORY_TYPE[found.type] === item.kind` byts mot `(found.type === 'income') === (item.kind === 'income')` (fälls av `j`, facit där bara slagvillkoret avgör); (K2) samma villkor får `\|\| item.kind === 'expense'` tillagt, alltså `KIND_BY_CATEGORY_TYPE[found.type] === item.kind \|\| item.kind === 'expense'` (fälls av `k`); (X9) `rankOf` räknar bara de synliga kategorierna: `categories.findIndex((category) => category.key === key)` byts mot `categories.filter((category) => !category.hidden).findIndex((category) => category.key === key)` (fälls av testet `(RL5) itemSections: en dold kategori behåller sin plats bland korten, efter sitt index i categories`) |
 | (RL6) | `tests/category.test.js` | C1 och C2 med `itemSections`-texterna; S1 för `null` och `{}`; S2 för `[null]`, `[[]]` och `new Array(1)`; S3 för `'fixed'`, `undefined` och `'constructor'`; S4 för `null`, `1` och `undefined`, alla med hela texten | `checkCategoryList('itemSections', categories)` tas bort (fälls av `null` som kategorier, med meddelandet); slingan `for (let i = 0; i < items.length; i += 1)` skrivs om med `items.forEach`, som hoppar över hål (fälls av `new Array(1)`); S3 byts mot `KIND_BY_CATEGORY_TYPE[items[i].kind] === undefined` (fälls av `'fixed'`) |
 
 Rutan får ingen ny valideringsregel (se "Det som gäller"), så paket 14 har
@@ -29353,10 +29383,24 @@ med kort och "+ Lägg till annan".
   eller en post. (ja, lärdomarna 2026-11-23 och 2026-12-01 om tolkade
   användarsvar)
 - Det ungefärliga månadsbeloppet bands innan F1–F3 var besvarade, eftersom
-  beslut 4 och användarens beslut 10 avgör det. Facittabellen är räknad för hand
-  och körs först i paket 14. Skäl: arkitekten har ingen körning; samma form som körningen
-  av U+0958 i paket 10. (ja, lärdomarna 2026-08-23 och 2026-09-02 om påståenden
-  som inte körts)
+  beslut 4 och användarens beslut 10 avgör det. Facittabellen räknades för hand
+  2026-12-03, eftersom arkitekten inte hade någon körning, och kördes av byggaren
+  i paket 14 2026-12-21 (`facit.mjs`): `avvikande rader: 0` för alla 18 rader i
+  `approxMonthlyOre`, alla fem i `approxMonthlyText` och facittabellen för
+  `itemSections`. (ja, lärdomarna 2026-08-23 och 2026-09-02 om påståenden som
+  inte körts)
+- Två facitrader för `itemSections` där bara slagvillkoret avgör (`j` och `k`)
+  och mutationerna K1, K2 och X9 i (RL5) lades till 2026-12-21. Skäl: i den
+  tidigare facittabellen avgjordes villkoret bara av `g`, och ankaret för
+  `rankOf` hade ingen mutation. Raderna `j` och `k` härleddes ur koden och
+  kördes av byggaren 2026-12-21 (`rader.mjs`, `itemSections` med
+  `resolveCategories([], [])`), med `EXIT=0` och utfallet
+  `j [{"type":"income","cards":[]},{"type":"fixed","cards":[]},{"type":"variable","cards":[]},{"type":"savings","cards":["groceries[j]"]}]`
+  och
+  `k [{"type":"income","cards":[]},{"type":"fixed","cards":[]},{"type":"variable","cards":["buffer[k]"]},{"type":"savings","cards":[]}]`,
+  alltså samma som tabellen; testfallet är
+  `(RL5) itemSections: j och k, där bara slagvillkoret avgör sektionen`. (ja, lärdomarna
+  2026-11-23 och 2026-12-01 om ett fall per villkor där bara det villkoret avgör)
 - Text med U+2248 och U+00A0 skrevs först rått, fast den här punkten då sade
   motsatsen; strängarna är omskrivna med escape. Verktyget Grep med mönstret
   `[\x{00A0}\x{2248}]` över hela `ARKITEKTUR.md` gav efter rättningen
