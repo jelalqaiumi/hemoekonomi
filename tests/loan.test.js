@@ -161,11 +161,13 @@ test('(LK1) priset: varje rad P1 till P7 som sträng och som tal, med samma text
     ['0', 0, { message: P4 }],
     ['-0', -0, { message: P4 }],
     ['-5', -5, { message: P4 }],
+    ['-0,004', -0.004, { message: P4 }],
     ['0,01', 0.01, { value: 1 }],
     ['9999999,99', 9999999.99, { value: 999999999 }],
     ['10000000', 10000000, { message: P5 }],
     ['9999999,991', 9999999.991, { message: P5 }],
     ['1,234', 1.234, { message: P6 }],
+    ['1,230001', 1.230001, { message: P6 }],
     ['1,23', 1.23, { value: 123 }],
     ['0,000000001', 1e-9, { message: P4 }]
   ]);
@@ -330,35 +332,35 @@ function rowsFrom(spec) {
 test('(LK3) facittabellen för loanPlan, varje rad med varje fält', () => {
   const cases = [
     {
-      input: [100000, 0, 4], annuity: 25000, regular: 25000, budget: 25000, interest: 0, fees: 0, total: 100000,
+      input: [100000, 0, 4], annuity: 25000, regular: 25000, budget: 25000, interest: 0, fees: 0, total: 100000, effective: 0,
       rows: [[25000, 0, 25000, 0, 75000], [25000, 0, 25000, 0, 50000], [25000, 0, 25000, 0, 25000], [25000, 0, 25000, 0, 0]]
     },
     {
-      input: [100000, 0, 3], annuity: 33333, regular: 33333, budget: 33333, interest: 0, fees: 0, total: 100000,
+      input: [100000, 0, 3], annuity: 33333, regular: 33333, budget: 33333, interest: 0, fees: 0, total: 100000, effective: 0,
       rows: [[33333, 0, 33333, 0, 66667], [33333, 0, 33333, 0, 33334], [33334, 0, 33334, 0, 0]]
     },
     {
-      input: [100000, 0, 3, 5000, 1000], annuity: 33333, regular: 34333, budget: 34333, interest: 0, fees: 8000, total: 108000,
+      input: [100000, 0, 3, 5000, 1000], annuity: 33333, regular: 34333, budget: 34333, interest: 0, fees: 8000, total: 108000, effective: 6096,
       rows: [[39333, 0, 33333, 6000, 66667], [34333, 0, 33333, 1000, 33334], [34334, 0, 33334, 1000, 0]]
     },
     {
-      input: [100000, 0, 3, 5000, 0], annuity: 33333, regular: 33333, budget: 33333, interest: 0, fees: 5000, total: 105000,
+      input: [100000, 0, 3, 5000, 0], annuity: 33333, regular: 33333, budget: 33333, interest: 0, fees: 5000, total: 105000, effective: 3515,
       rows: [[38333, 0, 33333, 5000, 66667], [33333, 0, 33333, 0, 33334], [33334, 0, 33334, 0, 0]]
     },
     {
-      input: [100000, 0, 3, 0, 1000], annuity: 33333, regular: 34333, budget: 34333, interest: 0, fees: 3000, total: 103000,
+      input: [100000, 0, 3, 0, 1000], annuity: 33333, regular: 34333, budget: 34333, interest: 0, fees: 3000, total: 103000, effective: 1946,
       rows: [[34333, 0, 33333, 1000, 66667], [34333, 0, 33333, 1000, 33334], [34334, 0, 33334, 1000, 0]]
     },
     {
-      input: [120000, 1200, 2], annuity: 60901, regular: 60901, budget: 60901, interest: 1803, fees: 0, total: 121803,
+      input: [120000, 1200, 2], annuity: 60901, regular: 60901, budget: 60901, interest: 1803, fees: 0, total: 121803, effective: 1268,
       rows: [[60901, 1200, 59701, 0, 60299], [60902, 603, 60299, 0, 0]]
     },
     {
-      input: [120000, 1200, 1], annuity: 121200, regular: 121200, budget: 121200, interest: 1200, fees: 0, total: 121200,
+      input: [120000, 1200, 1], annuity: 121200, regular: 121200, budget: 121200, interest: 1200, fees: 0, total: 121200, effective: 1268,
       rows: [[121200, 1200, 120000, 0, 0]]
     },
     {
-      input: [100000, 0, 1, 5000, 1000], annuity: 100000, regular: 106000, budget: 101000, interest: 0, fees: 6000, total: 106000,
+      input: [100000, 0, 1, 5000, 1000], annuity: 100000, regular: 106000, budget: 101000, interest: 0, fees: 6000, total: 106000, effective: 10122,
       rows: [[106000, 0, 100000, 6000, 0]]
     }
   ];
@@ -371,6 +373,7 @@ test('(LK3) facittabellen för loanPlan, varje rad med varje fält', () => {
     assert.equal(result.totalInterestOre, expected.interest, `${label}: totalInterestOre`);
     assert.equal(result.totalFeesOre, expected.fees, `${label}: totalFeesOre`);
     assert.equal(result.totalOre, expected.total, `${label}: totalOre`);
+    assert.equal(result.effectiveRateHundredths, expected.effective, `${label}: effectiveRateHundredths`);
     assert.deepEqual(result.rows, rowsFrom(expected.rows), `${label}: rows`);
   }
 });
@@ -379,6 +382,7 @@ test('(LK3) facitraden L=100, n=200: amorteringen 1 i rad 1 till 100 och 0 i rad
   const result = plan(100, 0, 200);
   assert.equal(result.annuityOre, 1);
   assert.equal(result.totalOre, 100);
+  assert.equal(result.effectiveRateHundredths, 0);
   assert.equal(result.rows.length, 200);
   for (const row of result.rows) {
     const paid = row.month <= 100 ? 1 : 0;
@@ -611,9 +615,10 @@ test('(LK10) firstLastText: varje rad i tabellen', () => {
   assert.equal(firstLastText(plan(100000, 0, 4)), '');
 });
 
-test('(LK11) ringShares: utan kostnad, med avgifter, och summan är alltid 1000', () => {
+test('(LK11) ringShares: utan kostnad, med avgifter, med ränta, och summan är alltid 1000', () => {
   assert.deepEqual(ringShares(plan(100000, 0, 4)), { capitalShare: 1000, costShare: 0 });
   assert.deepEqual(ringShares(plan(100000, 0, 3, 5000, 1000)), { capitalShare: 926, costShare: 74 });
+  assert.deepEqual(ringShares(plan(1000000, 800, 10)), { capitalShare: 964, costShare: 36 });
   for (const result of [plan(1000000, 800, 10), plan(1, 5000, 360, 999999999, 999999999), plan(120000, 1200, 2)]) {
     const shares = ringShares(result);
     assert.equal(shares.capitalShare + shares.costShare, 1000);

@@ -20669,7 +20669,7 @@ Filer som (FOT16) hoppar över eller inte kan läsa:
   ankare som inte finns kan inte köras. (ja, 2026-08-23 två facit; 2026-09-14 om
   mutationer vars uttryck inte längre finns i koden)
 
-## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22, 2026-11-23, 2026-11-29, 2026-12-01, 2026-12-03 och 2026-12-21]
+## Del 13: kategorier, egna poster, kvitton, procent, diagram, räknare och färg [användarens svar 2026-11-20, 2026-11-22, 2026-11-23, 2026-11-29, 2026-12-01, 2026-12-03, 2026-12-21 och 2026-12-22]
 
 Det här avsnittet är paket 1 i `PLAN.md` del 13: grundspecen. Den fattar de
 beslut som datamodellen, migreringen och leveransen av OCR-motorn vilar på. De
@@ -27922,7 +27922,7 @@ dessutom `fieldErrors`. `401` är dagens svar utan session.
 
 | Väg | Kropp | Svar |
 |-----|-------|------|
-| `GET /api/manad/<månad>` | ingen | som i dag; varje post har fälten under "`readMonth`" |
+| `GET /api/manad/<månad>` | ingen | som i dag; varje post har fälten under "`readMonth`". Sedan del 13 paket 24 har svaret också `previousTotals`, se "Servern (paket 24)" i spec delsteg 4 |
 | `POST /api/manad/<månad>` | dagens fält och räkningsfälten | `201 { item }`; `400` med B1 till B8 eller `checkBillMonth`; `400` för månaden och för en otolkbar kropp som i dag; `401`; `500` |
 | `PUT /api/poster/<id>` | som ovan | `200 { item }`; `400` som ovan; `400` med texten för en förfallen förekomst; `401`; `404` `Posten finns inte.`; `500` |
 | `POST /api/mallar/<månad>` | dagens fält och räkningsfälten med `dueDate` | `201 { template }`; `400`; `401`; `500` |
@@ -29853,10 +29853,9 @@ return percentTenths(sum, incomeOre);
 Tabellerna räknades för hand. Körningen K1 (nedan) räknade `divideRoundHalfUp`
 för sju par av inkomster och utgifter, och för raderna B, I, C2, D1, D2, D3 och K
 i facittabellen för `totalsPercent` gav den samma Spenderat som tabellen; Sparat
-i tabellen är `1000` minus det talet (beslut 57). Övriga rader och tabeller är
-inte körda. Byggaren kör varje tabell mot den byggda funktionen innan testerna skrivs, och
-klistrar in utfallet i beslutsloggen. En rad som avviker lämnas tillbaka till
-arkitekten.
+i tabellen är `1000` minus det talet (beslut 57). Granskaren körde varje tabell
+utom "Kortets procenttext" mot den byggda modulen 2026-12-22, och varje rad
+stämde; utdatan står i beslutsloggen.
 
 **`percentTenths`:**
 
@@ -30480,7 +30479,7 @@ tre sökningarna):
 
 | Ankare | Vad som blir osant | När den skrivs om |
 |--------|--------------------|-------------------|
-| `` \| `GET /api/manad/<månad>` \| ingen \| som i dag; varje post har fälten under `` i spec 9:s API-tabell | svaret har också `previousTotals` | första steget i paket 25, efter granskarens godkännande av paket 24 |
+| `` \| `GET /api/manad/<månad>` \| ingen \| som i dag; varje post har fälten under `` i spec 9:s API-tabell | svaret har också `previousTotals` | utfört 2026-12-22, som första steg i paket 25: raden i spec 9 nämner `previousTotals` och hänvisar till "Servern (paket 24)" |
 | `<h4 class="section-card-title"><!-- categoryBadge(key) --></h4>` i blocket "Kortet" i spec 13 (Gränssnittet, paket 16) | kortet har också `<p class="section-card-percent">` mellan titeln och listan när månaden har inkomster | efter granskarens godkännande av paket 25 |
 | `// i en ny funktion sectionCard(card, overlapByItemId)` och `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));` i spec 13:s kodblock, och samma rad i (RV4):s mutationskolumn | `sectionCard` och anropet har parametern `incomeOre` | efter granskarens godkännande av paket 25 |
 
@@ -30616,6 +30615,695 @@ nästa steg (paket 27) visar procent per kategori.
 - P3 prövar samma storhet som `divideRoundHalfUp`, och (PC8) prövar exaktheten
   mot `BigInt` vid gränserna. (ja, lärdomarna 2026-12-03 om spärrtabellen A1-A3
   och 2026-09-02 om exakthet)
+- **Facittabellerna för paket 24, granskarens körning 2026-12-22** (skriptet
+  `facit24.mjs` i scratchpad-katalogen `g24`, mot en kopia av trädet).
+  Inklistringen saknades när paketet byggdes. Varje rad i tabellerna för
+  `percentTenths`, `totalsPercent`, `formatPercent`, `percentChangeText` och
+  `categoryPercentTenths` stämmer. Utdatan är kortad: för `totalsPercent` står
+  bara `spentTenths`, `savedTenths`, `plannedTenths` och `state`, i den
+  ordningen, och P3 och Q4 står för spärrens hela text, som var den i
+  spärrtabellen. (ja, lärdomen 2026-12-22 om K1 och facitkörningarna)
+
+  ```
+  percentTenths: (1, 2000) 1; (1, 3) 333; (2, 3) 667; (-1, 2000) 0; (-3, 2000) -1;
+    (-1, 3000) 0; (5, 1) 5000; (-0, 100) 0; (0, 0) null; (5, 0) null; (-5, 0) null;
+    (5, -0) null; (4503599627370, 1) 4503599627370000; (4503599627371, 1) P3;
+    (-4503599627370, 1) -4503599627370000; (-4503599627371, 1) P3
+  totalsPercent:
+    A null null null no-income; A0 null null null no-income; B 1000 0 0 normal;
+    B2 1000 0 0 planned-over; I 1000 0 0 over; C 1125 -125 0 over;
+    C2 1126 -126 0 over; D1 274 726 0 normal; D2 275 725 0 normal;
+    D3 275 725 0 normal; K 1 999 0 normal; E 274 726 100 normal;
+    F 800 200 300 planned-over; H 800 200 200 normal; G 500 500 -50 normal
+  formatPercent: 0 "0,0\u00a0%"; -0 "0,0\u00a0%"; 5 "0,5\u00a0%"; -5 "\u22120,5\u00a0%";
+    275 "27,5\u00a0%"; 1000 "100,0\u00a0%"; 9999 "999,9\u00a0%";
+    10000 "1\u00a0000,0\u00a0%"; -125 "\u221212,5\u00a0%";
+    1234567 "123\u00a0456,7\u00a0%"; 12345678 "1\u00a0234\u00a0567,8\u00a0%"
+  percentChangeText:
+    [275,250,"2026-10"] "\u2191 2,5 procentenheter mer spenderat än i oktober"
+    [250,275,"2026-10"] "\u2193 2,5 procentenheter mindre spenderat än i oktober"
+    [0,1,"2026-01"] "\u2193 0,1 procentenheter mindre spenderat än i januari"
+    [1126,800,"2026-12"] "\u2191 32,6 procentenheter mer spenderat än i december"
+    [12345,0,"2026-10"] "\u2191 1\u00a0234,5 procentenheter mer spenderat än i oktober"
+    [275,275,"2026-10"] "Lika stor andel spenderat som i oktober"
+    [-0,0,"2026-10"] "Lika stor andel spenderat som i oktober"
+    [275,null,"2026-10"] "Ingen jämförelse med oktober, som saknar inkomster."
+  categoryPercentTenths: ([], 100000) 0; ([150000], 200000) 750;
+    ([10050,50], 200000) 51; ([50,10050], 200000) 51; ([-500], 200000) -2;
+    ([500,-500], 100000) 0; ([-0], 100) 0; ([1], 0) null; ([], 0) null;
+    ([1], -0) null; ([4503599627370], 1) 4503599627370000; ([4503599627371], 1) P3;
+    ([9007199254740991,1], 100) Q4; ([9007199254740991,1,"x"], 100) Q4
+  ```
+
+### Spec delsteg 5: diagram [paket 26, gäller paket 27 och 28]
+
+Bygger på användarens svar 1 (2026-11-22: sparande är inte spenderat), svar 4
+(dolda kategoriers poster syns i diagram och summor), beslut 58 (procent per
+kategori är andelen av inkomsterna) och beslut 60 (ingen procent utan
+inkomster). Diagrammen är egen SVG (svaret på fråga 1, 2026-11-20). Besluten 72,
+73 och 74 (2026-12-22) är användarens svar på frågorna sist i specen. Paket 27
+bygger ringdiagrammet, paket 28 stapeldiagrammet och sammanfattningen. Båda
+bygger på koden som den är efter paket 25.
+
+Specen är läst och räknad för hand, inte körd. Byggaren kör varje facitrad mot
+den byggda funktionen innan testerna skrivs; en rad som avviker lämnas tillbaka
+till arkitekten.
+
+#### Det som gäller
+
+- **Ringdiagrammet visar månadens utgifter**, slaget `expense`, alltså fasta
+  kostnader och rörliga utgifter. Inkomster och sparposter (också insättningar)
+  är inte med. Dolda kategorier är med, med sitt vanliga märke.
+- **Ringen och dagens liggande staplar visas båda** (beslut 72). Ringen får ett
+  eget kort direkt före staplarnas kort. Staplarnas kort, `renderChart` och
+  `expensesByCategory` ändras inte, varken i månadsvyn eller i rapporten.
+- **En sektors storlek är andelen av utgifterna, medan procenttalet i
+  förklaringen är andelen av inkomsterna** (beslut 58), samma tal som på
+  kategorikortet. Därför står alltid orden `av inkomsterna` efter talet.
+- **Klick på en kategori**, i förklaringen eller på dess sektor, visar
+  kategorins utgifter under raden. Ett klick till döljer dem. Varje rad öppnas
+  för sig. Knappen i förklaringen är vägen för tangentbord och skärmläsare;
+  sektorn är en genväg för mus.
+- **Sexmånadersdiagrammet visar två staplar per månad, inkomster och utgifter**
+  (beslut 73), för den valda månaden och de fem före den, äldst först.
+  Sammanfattningen under har inkomster i snitt, utgifter i snitt och den dyraste
+  månaden (beslut 74).
+- **Ingen ny hämtning.** `GET /api/manad/<månad>` får fältet `trend` i paket 28.
+  Månadsväljaren uppdaterar därmed alla diagram i månadsvyn med ett svar, och
+  kontrollen av kontot i `loadMonth` (`if (monthEpoch !== accountEpoch) {`)
+  gäller för dem alla.
+- **Tillgänglighet.** Ringens och sexmånadersdiagrammets SVG är `aria-hidden`, och
+  deras tal står i var sin visuellt dold tabell. Kategoristaplarna har samma
+  belopp som ringen och får därför ingen egen tabell: deras SVG behåller
+  `role="img"` och sitt `<title>`, så en skärmläsare får tabellen en gång.
+  Tooltip är ett `<title>` i varje sektor och i varje månadsstapel.
+
+#### `src/core/chart.js` (ny; `expenseSlices` i paket 27, `trendSummary` i paket 28)
+
+```js
+// paket 27
+import { sumByKind } from './budget.js';
+import { categoryPercentTenths, percentTenths } from './percent.js';
+export function expenseSlices(items, incomeOre)
+// { totalOre, slices: [{ category, amountOre, tenths, start, share, items }] }
+
+// paket 28 lägger till
+import { isValidIsoMonth } from './dates.js';
+import { isPlainObject } from './entry.js';
+import { divideRoundHalfUp } from './money.js';
+export function trendSummary(months)
+// null, eller { countedMonths, averageIncomeOre, averageExpenseOre, highestMonth, highestExpenseOre, largestOre }
+```
+
+**`expenseSlices`.** `items` är månadens poster ur svaret. Posterna med slaget
+`expense` grupperas per `category`, i den ordning kategorin först förekommer.
+Grupper med summan `0` tas bort, och resten sorteras stabilt på `amountOre`,
+störst först. `items` i en sektor är kategorins utgifter i svarets ordning.
+`tenths` är `categoryPercentTenths([slice.amountOre], incomeOre)`, alltså `null`
+utan inkomster. `start` och `share` är tusendelar av ringen, räknade på den
+löpande summan, så att andelarna alltid summerar till `1000`. Raderna skrivs
+ordagrant:
+
+```js
+const totalOre = sumByKind(items, 'expense');
+slices.sort((a, b) => b.amountOre - a.amountOre);
+let cumulativeOre = 0;
+let start = 0;
+// per sektor, i ordning
+cumulativeOre += slice.amountOre;
+const end = percentTenths(cumulativeOre, totalOre);
+```
+
+med `share = end - start`, och därefter `start = end`.
+
+Spärrar, i den här ordningen, `RangeError` ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| E1 | `!Number.isSafeInteger(incomeOre) \|\| incomeOre < 0` | `expenseSlices kräver inkomsterna i öre som ett säkert heltal som inte är negativt.` |
+| - | spärrarna i `sumByKind` (lista, objekt, känt slag, säkra heltal, säker summa) | texterna ur `src/core/budget.js` släpps igenom |
+| E2 | en utgift med `typeof item.category !== 'string'` | `expenseSlices kräver en kategori som sträng.` |
+| E3 | en utgift med `item.amountOre < 0` | `expenseSlices kräver att en utgift inte är negativ.` |
+
+E2 och E3 prövas per utgift, E2 först, i en slinga före grupperingen. P3:s text
+ur `percentTenths` släpps igenom för summor över cirka 45 miljarder kronor.
+
+Facit (`x`, `y`, `z` är utgifternas kategorier i svarets ordning):
+
+| Utgifter i öre | `incomeOre` | `totalOre` | Sektorer: kategori, `amountOre`, `tenths`, `start`, `share` | Prövar |
+|---|---|---|---|---|
+| inga (bara en inkomst och en sparpost) | `100` | `0` | inga | slaget |
+| x 100, y 100, z 100 | `0` | `300` | x 100 null 0 333; y 100 null 333 334; z 100 null 667 333 | löpande avrundning, utan inkomster |
+| x 100, y 200, z 100 | `1000` | `400` | y 200 200 0 500; x 100 100 500 250; z 100 100 750 250 | sortering, stabil vid lika |
+| x 0, y 5 | `10` | `5` | y 5 500 0 1000 | summan noll tas bort |
+| x 1999, y 1 | `2000` | `2000` | x 1999 1000 0 1000; y 1 1 1000 0 | en sektor med andelen 0 finns kvar |
+| x 100, y 150, x 100 | `1000` | `350` | x 200 200 0 571; y 150 150 571 429 | gruppering; `items` för x är de två x-posterna |
+
+**`trendSummary`.** Spärrar i ordning, `RangeError` ordagrant:
+
+| # | Villkor | Text |
+|---|---------|------|
+| M1 | `!Array.isArray(months)` | `trendSummary kräver månaderna som en lista.` |
+| M2 | `!isPlainObject(row) \|\| !isValidIsoMonth(row.month)`, varje index | `trendSummary kräver att varje rad har en månad på formen ÅÅÅÅ-MM.` |
+| M3 | `incomeOre` eller `expenseOre` är inte ett säkert heltal, eller är negativt | `trendSummary kräver inkomster och utgifter i öre som säkra heltal som inte är negativa.` |
+
+M2 och M3 prövas per rad i en slinga med index (ett hål fälls av M2). En för
+stor summa fälls av spärren i `divideRoundHalfUp`, vars text släpps igenom.
+
+- `largestOre` är det största av alla `incomeOre` och `expenseOre`. Är det `0`,
+  eller är listan tom, returneras `null`.
+- `countedMonths` är antalet månader där inkomsterna eller utgifterna är större
+  än `0`. Snitten är summorna delade med det antalet, med `divideRoundHalfUp`,
+  så att månaderna innan kontot började användas inte drar ned dem.
+- `highestMonth` är månaden med störst `expenseOre`, den äldsta vid lika, och
+  `null` när alla utgifter är `0` (`highestExpenseOre` är då `0`).
+
+| Månader (inkomst, utgift) | Svar | Prövar |
+|---|---|---|
+| `[]` | `null` | tom lista |
+| 2026-08 (0, 0), 2026-09 (0, 0) | `null` | bara tomma månader |
+| 2026-07 (0, 0), 2026-08 (101, 40), 2026-09 (100, 41) | `2, 101, 41, '2026-09', 41, 101` | tomma månader räknas inte; halva öret uppåt (100,5 och 40,5) |
+| 2026-08 (0, 50), 2026-09 (10, 50) | `2, 5, 50, '2026-08', 50, 50` | lika: den äldsta; största talet är en utgift |
+| 2026-09 (70, 0) | `1, 70, 0, null, 0, 70` | inga utgifter |
+
+(Fälten står i samma ordning som i signaturen.)
+
+#### Paket 27: ringdiagrammet
+
+**`index.html`.** Ett nytt kort sätts in direkt före `<div class="card">` runt
+`id="chart"`. Det befintliga kortet med `chart` och `chart-empty` ändras inte.
+
+```html
+<section class="card">
+  <h3>Utgifter per kategori</h3>
+  <div id="ring-chart" class="ring"></div>
+  <p class="ring-hint" id="ring-hint"></p>
+  <ul class="ring-legend" id="ring-legend"></ul>
+  <div class="visually-hidden">
+    <table id="ring-table" hidden>
+      <caption>Utgifter per kategori</caption>
+      <thead><tr><th scope="col">Kategori</th><th scope="col">Belopp</th><th scope="col">Andel av inkomsterna</th></tr></thead>
+      <tbody id="ring-rows"></tbody>
+    </table>
+  </div>
+  <p class="empty-state" id="ring-empty"></p>
+</section>
+```
+
+**`app.js`.** Importerar `expenseSlices` ur `/core/chart.js`. I `renderMonth`
+läggs `renderRing(items, body.totals);` på en egen rad direkt före
+`renderChart(CHART, CHART_EMPTY, expensesByCategory(items));`, som står kvar.
+Rader som skrivs ordagrant:
+
+```js
+const RING_EMPTY_TEXT = 'Ringen visas när månaden har en utgift.';
+const RING_HINT_TEXT = 'Välj en kategori för att se dess utgifter.';
+const RING_CENTER_LABEL = 'Utgifter';
+const RING_TOTAL_LABEL = 'Totalt';
+// i showLoginView, i stället för raden SETTINGS_VIEW.hidden = true;
+SETTINGS_VIEW.hidden = true; clearRing();
+// clearRing()
+RING_CHART.replaceChildren();
+RING_EMPTY.textContent = '';
+RING_HINT.textContent = '';
+RING_LEGEND.replaceChildren();
+RING_ROWS.replaceChildren();
+RING_TABLE.hidden = true;
+// renderRing(items, totals)
+clearRing();
+const cleaned = items.map((item) => ({ ...item, amountOre: oreFromResponse(item.amountOre) }));
+const { totalOre, slices } = expenseSlices(cleaned, oreFromResponse((totals ?? {}).incomeOre));
+if (slices.length === 0) { RING_EMPTY.textContent = RING_EMPTY_TEXT; return; }
+RING_HINT.textContent = RING_HINT_TEXT;
+RING_TABLE.hidden = false;
+// ringPercentText(slice)
+return slice.tenths === null ? '' : `${formatPercent(slice.tenths)}${CATEGORY_PERCENT_SUFFIX}`;
+// toggleRingItems(button, list)
+list.hidden = !list.hidden;
+button.setAttribute('aria-expanded', String(!list.hidden));
+```
+
+**SVG:n** har attributen `class="ring-graphic"`, `viewBox="0 0 42 42"`,
+`aria-hidden="true"` och `focusable="false"` och ritas som räknarens ring: ett
+`circle` per sektor med `cx="21"`, `cy="21"`, `r="15.9"`, `pathLength="1000"`,
+`` stroke-dasharray: `${slice.share} 1000` `` och
+`` stroke-dashoffset: `${-slice.start}` ``. Klassen är
+`` `ring-slice category-color-${category.color}` ``, eller
+`ring-slice ring-slice-unknown` när kategorin inte finns i listan. Varje `circle`
+har ett `<title>` med `` `${categoryName(slice.category)}: ${formatSek(slice.amountOre)}` ``
+och en `click`-lyssnare som anropar `toggleRingItems` för sin rad. Efter sektorerna
+kommer två `text` med `x="21"` och `text-anchor="middle"`: klassen
+`ring-center-label`, `y="19.5"`, texten `Utgifter`; och klassen `ring-total`,
+`y="23.5"`, texten `formatSek(totalOre)`.
+
+**Förklaringen** har en rad per sektor, i sektorernas ordning:
+
+```html
+<li class="ring-legend-row">
+  <button type="button" class="ring-legend-button" aria-expanded="false">
+    <!-- categoryBadge(slice.category) -->
+    <span class="ring-legend-amount">12 000,00 kr</span>
+    <span class="ring-legend-percent">40,0 % av inkomsterna</span>
+  </button>
+  <ul class="ring-items" hidden>
+    <li class="ring-item"><span class="ring-item-name">Hyra</span><span class="ring-item-amount">12 000,00 kr</span></li>
+  </ul>
+</li>
+```
+
+Beloppen är `formatSek` och procenten `ringPercentText(slice)` (talen i blocket är
+exempel; mellanrummet före `kr` och `%` är `\u00a0`). Är den texten tom utelämnas
+`ring-legend-percent` helt.
+
+**Den dolda tabellen** har ett `<tr>` med tre `<td>` per sektor: `categoryName`,
+`formatSek(slice.amountOre)` och `ringPercentText(slice)`. Sist kommer raden
+`Totalt`, `formatSek(totalOre)` och en tom cell.
+
+**Tillstånd.** "Ringen" är `#ring-chart`, `#ring-hint`, `#ring-legend` och
+`#ring-rows`. Kategoristaplarna (`#chart` och `#chart-empty`) beter sig som i dag
+i varje läge.
+
+| Läge | Ringen | `#ring-table` | `#ring-empty` |
+|------|--------|---------------|----------------|
+| Före första svaret | tom | dold | tom |
+| Hämtning pågår, `fetch` avvisas eller status inte `200` | som efter förra lyckade svaret (som korten) | samma | samma |
+| Lyckat svar, minst en utgift, inkomster större än `0` | sektorer, hjälptext, förklaring med procent, rader | synlig för skärmläsare | tom |
+| Samma, utan inkomster | samma utan `ring-legend-percent`; tredje cellen tom | samma | tom |
+| Lyckat svar utan utgifter | tom | dold | `RING_EMPTY_TEXT` |
+| Klick på en kategori | radens `ring-items` byter mellan dold och synlig, `aria-expanded` följer | oförändrad | oförändrad |
+| Ny rendering | varje rad stängd | enligt svaret | enligt svaret |
+| Kontobyte (`showLoginView`, också `401`) | tom | dold | tom |
+
+**`style.css`**, sist i filen, utanför varje at-block:
+
+```css
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ring-graphic {
+  display: block;
+  width: 100%;
+  max-width: 16rem;
+  margin: 0 auto 1rem;
+}
+
+.ring-slice {
+  fill: none;
+  stroke: var(--category-color);
+  stroke-width: 4;
+  cursor: pointer;
+}
+
+.ring-slice-unknown {
+  stroke: var(--ikon-bla);
+}
+
+.ring-center-label {
+  fill: var(--text-svag);
+  font-size: 2px;
+}
+
+.ring-total {
+  fill: var(--text);
+  font-size: 2.6px;
+  font-weight: 700;
+}
+
+.ring-hint {
+  margin: 0 0 0.75rem;
+  color: var(--text-svag);
+}
+
+.ring-legend,
+.ring-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ring-legend-button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  width: 100%;
+  padding: 0.35rem 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.ring-legend-amount,
+.ring-item-amount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ring-legend-percent {
+  color: var(--text-svag);
+}
+
+.ring-item {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.35rem 0 0.35rem 1.6rem;
+}
+```
+
+Inget klassnamn börjar med `chart` eller `category`, så K2 i (KG4) ändras inte.
+K5 ändras: `.ring-slice` är en tredje läsare av `--category-color`. Reservfärgen
+är en egen klass och inte `var(--category-color, …)`, eftersom (FA4) delar
+värdet på kommatecken och avvisar den formen. K4 ändras inte. **Byggaren lägger
+in CSS-blocket och ändringen av K5 och K3 i en kopia och kör
+`timeout 300 node --test tests/tema.test.js` först; utan `fail 0` lämnas paketet
+tillbaka.**
+
+#### Paket 28: stapeldiagrammet och sammanfattningen
+
+**Servern.** I `src/server/months.js`, en ny export som ger summorna för
+månaderna före de två som `handleReadMonth` redan läser:
+
+```js
+export const TREND_MONTHS = 6;
+export async function readEarlierTotals(userId, month, { db = getDatabase() } = {}) // [{ month, incomeOre, expenseOre, savingOre, leftOre }], äldst först
+const monthsBefore = 12 * year + monthNumber - 1;
+for (let offset = Math.min(TREND_MONTHS - 1, monthsBefore); offset >= 2; offset -= 1) {
+```
+
+`year` och `monthNumber` kommer ur `parseIsoDate(firstDayOfMonth(month))`, som
+kastar för en ogiltig månad. Varje rad är `{ month, ...totals }` ur `readMonth`.
+Månader före `0000-01` finns inte och utelämnas. I `handleReadMonth` läses
+`earlier = await readEarlierTotals(userId, month);` sist i samma `try`, och svaret
+får ett fält till, sist:
+
+```js
+trend: [...earlier, ...(previous === null ? [] : [{ month: shiftMonth(month, -1), ...previous.totals }]), { month, ...result.totals }]
+```
+
+| Väg | Svar |
+|-----|------|
+| `GET /api/manad/<månad>` | `200 { items, totals, budgets, overlaps, previousTotals, trend }`. `trend` har sex rader `{ month, incomeOre, expenseOre, savingOre, leftOre }`, äldst först och den valda månaden sist, och färre bara för `0000-01` till `0000-05`. `400`, `401` och `500` som förut; ett fel i läsningen av en tidigare månad ger samma `500`. |
+
+**`index.html`**, direkt efter kategoristaplarnas kort och före `#month-error`:
+
+```html
+<section class="card">
+  <h3>De senaste sex månaderna</h3>
+  <p class="trend-key-row" id="trend-key" hidden><span class="trend-key trend-key-income"></span>Inkomster <span class="trend-key trend-key-expense"></span>Utgifter</p>
+  <div id="trend-chart" class="chart"></div>
+  <div class="visually-hidden">
+    <table id="trend-table" hidden>
+      <caption>Inkomster och utgifter per månad</caption>
+      <thead><tr><th scope="col">Månad</th><th scope="col">Inkomster</th><th scope="col">Utgifter</th></tr></thead>
+      <tbody id="trend-rows"></tbody>
+    </table>
+  </div>
+  <div id="trend-summary" hidden>
+    <p class="summary-row"><span class="summary-label">Inkomster i snitt per månad</span><span class="summary-amount" id="trend-average-income"></span></p>
+    <p class="summary-row"><span class="summary-label">Utgifter i snitt per månad</span><span class="summary-amount" id="trend-average-expense"></span></p>
+    <p class="summary-row"><span class="summary-label">Dyraste månaden</span><span class="summary-amount" id="trend-highest"></span></p>
+    <p class="trend-note" id="trend-note"></p>
+  </div>
+  <p class="empty-state" id="trend-empty"></p>
+</section>
+```
+
+**`app.js`.** Importerar också `trendSummary`. Rader ordagrant:
+
+```js
+const TREND_EMPTY_TEXT = 'Inga inkomster eller utgifter de senaste sex månaderna ännu.';
+const TREND_UNKNOWN = '\u2013';
+const TREND_WIDTH = 120;
+const TREND_BASELINE = 40;
+const TREND_HEIGHT = 48;
+const TREND_BAR_WIDTH = 8;
+// i renderMonth, direkt efter raden med renderBudgets
+renderTrend(Array.isArray(body.trend) ? body.trend : []);
+// i showLoginView, i stället för raden från paket 27
+SETTINGS_VIEW.hidden = true; clearRing(); clearTrend();
+// clearTrend()
+TREND_CHART.replaceChildren();
+TREND_ROWS.replaceChildren();
+TREND_KEY.hidden = true;
+TREND_TABLE.hidden = true;
+TREND_SUMMARY.hidden = true;
+for (const element of TREND_TEXT_ELEMENTS) { element.textContent = ''; }
+// renderTrend(rows)
+clearTrend();
+const months = rows.map((row) => ({ month: row.month, incomeOre: oreFromResponse(row.incomeOre), expenseOre: oreFromResponse(row.expenseOre) }));
+const summary = trendSummary(months);
+if (summary === null) { TREND_EMPTY.textContent = TREND_EMPTY_TEXT; return; }
+TREND_AVERAGE_INCOME.textContent = formatSek(summary.averageIncomeOre);
+TREND_AVERAGE_EXPENSE.textContent = formatSek(summary.averageExpenseOre);
+TREND_HIGHEST.textContent = summary.highestMonth === null ? TREND_UNKNOWN : `${monthLabel(summary.highestMonth)}, ${formatSek(summary.highestExpenseOre)}`;
+TREND_NOTE.textContent = `Snittet räknas på ${summary.countedMonths === 1 ? '1 månad' : `${summary.countedMonths} månader`} med inkomster eller utgifter.`;
+// trendBar(kind, label, month, x, amountOre, largestOre)
+const height = Math.round((amountOre * TREND_BASELINE) / largestOre);
+```
+
+`TREND_TEXT_ELEMENTS` är en fryst lista med `TREND_AVERAGE_INCOME`,
+`TREND_AVERAGE_EXPENSE`, `TREND_HIGHEST`, `TREND_NOTE` och `TREND_EMPTY`. Efter
+texterna sätts `hidden = false` på `TREND_KEY`, `TREND_TABLE` och
+`TREND_SUMMARY`.
+
+**SVG:n** har `` viewBox: `0 0 ${TREND_WIDTH} ${TREND_HEIGHT}` ``,
+`aria-hidden="true"` och `focusable="false"`; måtten kommer ur den befintliga
+regeln `.chart svg`. Kolumnen för index `i` börjar vid
+`left = i * TREND_WIDTH / months.length`. Den har i ordning:
+
+| Element | `class` | Placering | Innehåll |
+|---|---|---|---|
+| `rect` | `trend-bar-income` | `x = left + 2` | `<title>` `` `${monthLabel(month)}, inkomster: ${formatSek(amountOre)}` `` |
+| `rect` | `trend-bar-expense` | `x = left + 10` | `<title>` `` `${monthLabel(month)}, utgifter: ${formatSek(amountOre)}` `` |
+| `text` | `chart-label` | `x = left + 10`, `y = 46`, `text-anchor="middle"` | `monthLabel(month).slice(0, 3)`, till exempel `Sep` |
+
+Varje `rect` har `y = TREND_BASELINE - height`, `width = TREND_BAR_WIDTH` och
+`height`. Den dolda tabellen har ett `<tr>` med tre `<td>` per månad:
+`monthLabel(month)` och de två beloppen med `formatSek`.
+
+**Tillstånd.** "Tomt" är: inga barn i `#trend-chart` och `#trend-rows`,
+`#trend-key`, `#trend-table` och `#trend-summary` dolda, och de fyra texterna i
+sammanfattningen tomma.
+
+| Läge | Kortet | `#trend-empty` |
+|------|--------|----------------|
+| Före första svaret | tomt | tom |
+| Hämtning pågår, `fetch` avvisas eller status inte `200` | som efter förra lyckade svaret | som efter förra svaret |
+| Lyckat, minst ett belopp större än `0` | staplar, tabell och sammanfattning; en månad utan belopp har etikett och två staplar med höjden `0` | tom |
+| Lyckat, men inga utgifter alls | samma, med `'\u2013'` i `#trend-highest` | tom |
+| Lyckat, alla belopp `0`, tom lista eller `trend` saknas | tomt | `TREND_EMPTY_TEXT` |
+| Kontobyte (`showLoginView`, också `401`) | tomt | tom |
+
+**`style.css`**, sist i filen, utanför varje at-block. `--positiv` och `--negativ`
+på `--yta` har redan kontrastrader (FK11, FK13, FK46, FK48). Inkomsten är alltid den
+vänstra stapeln, så färgen är inte den enda skillnaden.
+
+```css
+.trend-bar-income {
+  fill: var(--positiv);
+}
+
+.trend-bar-expense {
+  fill: var(--negativ);
+}
+
+.trend-key {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+}
+
+.trend-key-income {
+  background: var(--positiv);
+}
+
+.trend-key-expense {
+  margin-left: 0.75rem;
+  background: var(--negativ);
+}
+
+.trend-note {
+  margin: 0;
+  color: var(--text-svag);
+}
+```
+
+`trend-key-row` är en klass utan regel.
+
+#### Kravlista för paket 27
+
+Samma körregler som i spec delsteg 4: en mutation i taget i en kopia, hela sviten
+med `timeout 900 npm test`, `EXIT=1` med punktens egen kryssrad och raden efter
+den inklistrad. Varje ankare ska ge `1` med `grep -c -F` i sin fil efter bygget.
+
+Testdata R, i den här ordningen: inkomst Lön `2500000` (`salary`), utgift El vår
+`300000` (`electricity`), utgift Hyra `1200000` (`housing`), utgift Gymkort `50000`
+(`finns-inte`), utgift El höst `150000` (`electricity`), sparpost Buffert `500000`
+(`buffer`). `totals` är `{ incomeOre: 3000000, expenseOre: 1700000, savingOre:
+500000, leftOre: 800000 }`; inkomsterna skiljer sig medvetet från inkomstposten.
+`electricity` är dold i kontots kategorilista. Förväntat:
+
+| Kategori | Belopp | Procent | `stroke-dasharray` | `stroke-dashoffset` | Poster |
+|---|---|---|---|---|---|
+| Boende | `12\u00a0000,00\u00a0kr` | `40,0\u00a0% av inkomsterna` | `706 1000` | `0` | Hyra |
+| El | `4\u00a0500,00\u00a0kr` | `15,0\u00a0% av inkomsterna` | `265 1000` | `-706` | El vår, El höst |
+| Okänd kategori | `500,00\u00a0kr` | `1,7\u00a0% av inkomsterna` | `29 1000` | `-971` | Gymkort |
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (DK1) | `tests/chart.test.js` | varje facitrad för `expenseSlices` med `deepEqual` | `slices.sort((a, b) => b.amountOre - a.amountOre);` tas bort; `const end = percentTenths(cumulativeOre, totalOre);` byts mot `const end = start + percentTenths(slice.amountOre, totalOre);` (fälls av tre lika); `sumByKind(items, 'expense')` byts mot `sumByKind(items, 'saving')`; filtret på summan noll tas bort |
+| (DK2) | `tests/chart.test.js` | E1 för `-1`, `1.5`, `'1'`, `null`, `1n`, `Symbol('x')`; genomsläppta texter för `null`, `[null]`, `new Array(1)`, ett okänt slag och beloppet `'1'`; E2 för `undefined` och `1`; E3 för `-1`; en post som bryter både E2 och E3 ger E2; hela texten överallt | E1, E2 och E3 tas bort, en i taget; `\|\| incomeOre < 0` tas bort |
+| (DR1) | `tests/app.test.js` | testdata R: SVG:ns tagg, varje `circle` med tagg, alla attribut och `<title>`, de två texterna i mitten (`17\u00a0000,00\u00a0kr`), hjälptexten, förklaringens märke, belopp och procent, tabellens fyra rader. Samtidigt visar `#chart` sina staplar för samma kategorier och belopp, med `role="img"` och utan `aria-hidden`. Därefter ett svar utan utgifter, och sedan ett svar med bara Hyra: varje element enligt tillståndstabellen efter vart och ett av svaren | var och en av de sex raderna i `clearRing` tas bort; `` `${-slice.start}` `` byts mot `` `${slice.start}` ``; `RING_TABLE.hidden = false;` tas bort; `renderChart(CHART, CHART_EMPTY, expensesByCategory(items));` tas bort |
+| (DR2) | `tests/app.test.js` | testdata R med `incomeOre` `0`: ingen rad har `ring-legend-percent`, och tredje cellen är tom | `slice.tenths === null ? '' : ` tas bort |
+| (DR3) | `tests/app.test.js` | varje rad börjar stängd med `aria-expanded="false"`; klick på Els knapp visar El vår och El höst med beloppen och inget annat, de andra raderna är stängda; ett klick till stänger; klick på Els `circle` öppnar samma rad; en omhämtning stänger alla | `list.hidden = !list.hidden;` byts mot `list.hidden = false;`; `String(!list.hidden)` byts mot `String(list.hidden)`; lyssnaren på `circle` tas bort |
+| (DR4) | `tests/app.test.js` | konto A med testdata R loggar ut, och konto B loggar in med månadshämtningen hållen: ringen är tom, tabellen dold och `#ring-empty` tom | `SETTINGS_VIEW.hidden = true; clearRing();` byts mot `SETTINGS_VIEW.hidden = true;` |
+| (DR5) | `tests/app.test.js` | `index.html`: kortets block ordagrant, direkt före det oförändrade kortet med `id="chart"`; varje klass med en egen regel i paketets CSS finns i `style.css`, i `app.js` eller `index.html`, och i testfilen | `Andel av inkomsterna` byts mot `Andel`; `.ring-total {` byts mot `.ring-summa {` |
+| (DR6) | `tests/tema.test.js` | K5 har `.ring-slice` sist, K3 har dess kropp | `stroke: var(--category-color);` i `.ring-slice` byts mot `stroke: var(--ikon-bla);` |
+
+#### Kravlista för paket 28
+
+Testdata T, `trend` i svaret (inkomst, utgift): 2026-04 `3000000`, `1000000`;
+2026-05 `3100000`, `1200000`; 2026-06 `2900000`, `3200000`; 2026-07 `0`, `0`;
+2026-08 `3150000`, `900000`; 2026-09 `2800000`, `1700000`. Staplarnas höjder är
+inkomst `38, 39, 36, 0, 39, 35` och utgift `13, 15, 40, 0, 11, 21`. Sammanfattningen
+är `29\u00a0900,00\u00a0kr`, `16\u00a0000,00\u00a0kr`,
+`Juni 2026, 32\u00a0000,00\u00a0kr` och
+`Snittet räknas på 5 månader med inkomster eller utgifter.`
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (DK3) | `tests/chart.test.js` | varje facitrad för `trendSummary`; M1 för `null` och `'x'`; M2 för `[null]`, `new Array(1)`, `[{}]` och månaden `'2026-13'`; M3 för `-1`, `1.5`, `'1'` och `1n` i vart och ett av de två fälten | M1, M2 och M3 tas bort, en i taget; snittet delas med antalet rader; den senaste vinner vid lika; `largestOre` tas bara ur inkomsterna |
+| (DS1) | `tests/months.test.js` | sju månader i rad med olika belopp: `readEarlierTotals` för den sista ger fyra rader, äldst först, med rätt månader och summor; `0000-01` och `0000-02` ger `[]`, `0000-03` ger en rad; ett annat kontos poster är inte med | `offset >= 2` byts mot `offset > 2`; `TREND_MONTHS - 1` byts mot `TREND_MONTHS`; `Math.min(TREND_MONTHS - 1, monthsBefore)` byts mot `TREND_MONTHS - 1` (fälls av `0000-03`) |
+| (DS2) | `tests/month-api.test.js` | samma data genom vägen: `trend` har sex rader i ordning med rätt månader, den sista lika med `totals` och den näst sista lika med `previousTotals`; `0000-01` ger en rad | `[{ month: shiftMonth(month, -1), ...previous.totals }]` byts mot `[]`; `{ month, ...result.totals }]` byts mot `]` |
+| (DT1) | `tests/app.test.js` | testdata T: varje `rect` med klass, `x`, `y`, `width`, `height` och `<title>`, etiketterna `Apr` till `Sep`, tabellens sex rader, sammanfattningens fyra texter, inget dolt. Därefter `month-next` med ett svar där alla belopp är `0`, och sedan ett där bara en månad har en inkomst: varje element enligt tillståndstabellen, `1 månad`, och `'\u2013'` som dyraste månad | var och en av de fem första raderna i `clearTrend` tas bort; ett element i taget tas bort ur `TREND_TEXT_ELEMENTS`; `TREND_BASELINE - height` byts mot `TREND_BASELINE`; `summary.highestMonth === null ? TREND_UNKNOWN : ` tas bort; `averageExpenseOre)` i `app.js` byts mot `averageIncomeOre)` |
+| (DT2) | `tests/app.test.js` | månadsväljaren: ett byte gör ett enda `GET /api/manad/<månad>`, och ringen, kategoristaplarna och månadsstaplarna visar alla det nya svaret; ett svar med `500` lämnar alla tre som de var | `renderTrend(Array.isArray(body.trend) ? body.trend : []);` tas bort |
+| (DT3) | `tests/app.test.js` | kontobyte som i (DR4): kortet är tomt | `clearRing(); clearTrend();` byts mot `clearRing();` |
+| (DT4) | `tests/app.test.js` | `index.html`: kortets block ordagrant och direkt efter kortet med `id="chart"`; varje klass med en egen regel i paketets CSS som i (DR5) | `>Dyraste månaden<` byts mot `>Högsta månaden<`; `.trend-bar-income {` byts mot `.trend-bar-in {` |
+
+#### Befintliga tester som ändras
+
+Paket 27:
+
+1. `tests/helpers/dom.js`: nya id:n `ring-chart` (klassen `ring`), `ring-hint`,
+   `ring-legend`, `ring-table` (`hidden: true`), `ring-rows` och `ring-empty`
+   (klassen `empty-state`).
+2. `tests/tema.test.js`: K5:s lista blir `['.chart-bar', '.category-icon', '.ring-slice']`
+   och meddelandet `reglerna som läser var(--category-color) är inte stapeln, ikonen och ringen`;
+   `KASKAD_KROPPAR` får
+   `['.ring-slice', 'fill: none; stroke: var(--category-color); stroke-width: 4; cursor: pointer;']`.
+3. `tests/money.test.js`: `['chart', chartModule]` i `CORE_MODULES`.
+
+`tests/app.test.js` får bara nya testfall. De befintliga testerna av `renderChart`
+i månadsvyn och rapporten, bland dem `(47)`, `(48)`, `(61)`, `(62)`, `(91)` och
+`(KG6)`, står kvar oförändrade.
+
+Paket 28:
+
+1. `tests/helpers/dom.js`: id:na i det nya blocket, med `trend-key`, `trend-table`
+   och `trend-summary` dolda.
+2. `tests/month-api.test.js`, testet för en tom månad: `trend` läggs till i
+   `deepEqual`, sex rader med nollor, från månaden fem före `MANAD` till `MANAD`.
+
+Ett test som faller utöver det här lämnas till arkitekten innan det ändras.
+`README.md` skrivs om av dokumentatorn efter varje paket: raden `Längre ned i vyn
+finns ett stapeldiagram över månadens utgifter per kategori.` stämmer fortfarande
+men kompletteras med ringen (paket 27) och sexmånaderskortet (paket 28).
+
+#### Det testerna inte kan pröva [spec delsteg 5]
+
+- Hur diagrammen ser ut och om beloppet ryms i ringens mitt på en telefon.
+  Användaren tittar efter paket 28.
+- Två grannsektorer kan ha samma färg, eftersom färgerna är tio. Förklaringen och
+  tooltipen skiljer dem åt.
+- Att månadssvaret blir långsammare: `GET /api/manad` läser sex månader i stället
+  för två. Tiden är inte mätt.
+- Ett kast ur `expenseSlices` eller `trendSummary` får ingen egen felhantering.
+  Spärrarna kan inte nås med serverns data (`CHECK (amount_ore > 0)`).
+
+#### Meningar i tidigare delar som spec delsteg 5 gör osanna
+
+| Ankare | Vad som blir osant | Efter paket |
+|---|---|---|
+| `\| K5 \| selektorerna, i filens ordning,`, `\| K3 \| kroppen är exakt:` och `stapeln och ikonen och av inget annat.` | `.ring-slice` är en tredje läsare med en bunden kropp | 27 |
+| `` `200 { items, totals, budgets, overlaps, previousTotals }` `` och den ordagranna `sendJson`-raden (spec delsteg 4) | svaret har också `trend` | 28 |
+| `` \| `GET /api/manad/<månad>` \| ingen \| `` (spec 9, API-tabellen) | samma | 28 |
+
+Meningarna om `renderChart`, `expensesByCategory`, `(47)` och `(KG6)` fortsätter att
+stämma, eftersom staplarna står kvar.
+
+#### Användarens svar 2026-12-22 (spec delsteg 5)
+
+- **Beslut 72** (fråga 1): alternativ (b), `Nej, visa båda.`
+- **Beslut 73** (fråga 2): alternativ (a), `Två staplar bredvid varandra: inkomster
+  och utgifter.`
+- **Beslut 74** (fråga 3): alternativ (a), `Inkomster i snitt per månad, utgifter i
+  snitt per månad och den dyraste månaden.`
+
+Frågorna som de ställdes:
+
+**Fråga 1. Ska ringdiagrammet ersätta staplarna i månadsvyn?** I dag visar
+månadsvyn utgifter per kategori som liggande staplar.
+(a) Ja, ringen ersätter dem. Förklaringen under ringen visar samma kategorier och
+belopp. (rekommenderas)
+(b) Nej, visa båda.
+
+**Fråga 2. Vad ska stapeldiagrammet för sex månader visa för varje månad?**
+(a) Två staplar bredvid varandra: inkomster och utgifter. (rekommenderas)
+(b) Tre staplar: inkomster, utgifter och sparande.
+(c) En stapel: utgifter.
+
+**Fråga 3. Vad ska sammanfattningen under stapeldiagrammet innehålla?**
+(a) Inkomster i snitt per månad, utgifter i snitt per månad och den dyraste
+månaden. (rekommenderas)
+(b) En mening som jämför den valda månadens utgifter med snittet för de fem
+månaderna före.
+(c) Både (a) och (b).
+
+#### Beslutslogg [spec delsteg 5]
+
+- Ringen och kategoristaplarna visas båda (beslut 72); arkitektens förslag att
+  ersätta staplarna valdes bort av användaren. Ringen står först, eftersom den har
+  hjälptexten, procenten och posterna, och staplarna är samma belopp i en form som
+  är lättare att jämföra. De har var sitt kort, så staplarnas uppmärkning, kod och
+  tester är orörda.
+- Bara ringen har en dold tabell. Bortvalt: en tabell också för kategoristaplarna,
+  som skulle läsa upp samma rader två gånger.
+- Ringen har en egen tomtext, så att samma mening inte står i två kort efter
+  varandra när månaden saknar utgifter.
+- Procenten i förklaringen är andelen av inkomsterna, inte av utgifterna. Skäl:
+  beslut 58 gäller procent per kategori i månadsvyn, och två olika procenttal för
+  samma kategori i samma vy vore förvirrande. (ja, 2026-08-23 om två facit)
+- Sparkategorierna är inte med i ringen. Skäl: svar 1, sparande är inte spenderat.
+- Sex månader kommer i `GET /api/manad`. Bortvalt: `GET /api/oversikt`, som läser
+  tolv månader och årets månader därtill, och `GET /api/rapport/<månad>/6`, som
+  kräver en egen summering. Båda vore en ny hämtning med egna fel- och
+  kontobyteslägen. (ja, 2026-12-03 om sena svar för ett tidigare konto)
+- `readEarlierTotals` läser bara de fyra månader som servern inte redan har läst,
+  så ingen månad läses två gånger och raderna från paket 24 står kvar.
+- Andelarna räknas på den löpande summan, så att ringen alltid sluts. (ja,
+  2026-08-23 om avrundning; facitraden med tre lika)
+- De nya diagrammens summor räknas i `src/core/chart.js`, inte i `app.js`. (ja,
+  2026-09-10) `expensesByCategory` i `app.js` står kvar för kategoristaplarna; (DR1)
+  prövar att de två ger samma belopp.
+- Ringen och sexmånaderskortet töms vid kontobyte, eftersom de annars visar konto
+  A:s uppgifter tills konto B:s månad har kommit. Listorna, korten och
+  kategoristaplarna behåller dagens beteende och ändras inte här. (ja, 2026-11-25
+  om förra kontots kategorier)
+- Utgifterna under en kategori är bara till för läsning. De ändras på
+  kategorikorten, så att det finns en enda väg att ändra en post.
+- Arkitektens texter, inte tagna upp med användaren: hjälptexten,
+  tabellrubrikerna, `Totalt`, `Utgifter` i ringens mitt, korttitlarna, tomtexterna
+  för ringen och för sex månader och meningen om vad snittet räknas på. (ja, 2026-12-21 om
+  beslut 66 och 68)
 
 ### Spec delsteg 6: räknaren [paket 29, gäller paket 30, 31 och 32]
 
@@ -30986,7 +31674,7 @@ och `budgetPaymentOre` `101000`).
 **`-0` i indata.** S3, S5 och S6 godtar `-0`, som är ett säkert heltal. Fälten
 som bara är en summa av avgifterna skrivs med `normalizeZero`, ordagrant:
 steg 3 i planen är `feeOre = normalizeZero(monthlyFeeOre + (k === 1 ? setupFeeOre : 0))`
-och svaret har `totalFeesOre: normalizeZero(setupFeeOre + months * monthlyFeeOre),`
+och summan är `const totalFeesOre = normalizeZero(setupFeeOre + months * monthlyFeeOre);`
 (lärdomen 2026-12-21 om `-0` i `loanPlan`). Skäl till att normaliseringen står
 på summorna och inte på indata: i JavaScript är `-0 + 0` och `0 + -0` lika med
 `0`, så en summa blir `-0` bara när båda avgifterna är `-0`. Normaliseras båda
@@ -31038,14 +31726,10 @@ alltså **högst `41666667`**, och över 360 månader **högst `360 * 41666667` 
 rutnät med `40361` planer gav den största räntan i en månad `41666667`
 (lärdomen 2026-12-21 om S7-stycket). `totalOre` är därmed högst
 `999999999 + 999999999 + 359999999640 + 15000000120` = `376999999758`, under
-`2^53`; byggaren kör uttrycken i stycket i `node -e` och klistrar in svaren.
-Byggaren skriver ändå `Number.isSafeInteger` på
-`totalOre` som en sista spärr S7 med texten
-`loanPlan kräver att totalbeloppet är ett säkert heltal.`, och ett testfall som
-kan nå den kan inte skapas med S2 till S6; den står därför under "Det testerna
-inte kan pröva" och har ingen mutation (lärdomen 2026-09-04 om grenar som ingen
-indata når). **Byggaren tar bort S7 om den här kontrollen visar att ingen
-indata når den**, och redovisar det; arkitekten skriver då om stycket.
+`2^53`, enligt granskarens körning 2026-12-22 (utdatan står i beslutsloggen).
+**Spärren S7 på `totalOre` är inte byggd**, vilket specen tillät: ingen indata
+som passerar S2 till S6 når den (lärdomen 2026-09-04 om grenar som ingen indata
+når). `loanPlan` har alltså spärrarna S1 till S6 och ingen fler.
 
 #### Den effektiva räntan (bindande)
 
@@ -31144,25 +31828,26 @@ källans 1 037,03 kr. Ger körningen något annat lämnas paketet tillbaka till
 arkitekten innan något test skrivs. Övriga tal i körningen är inte påstådda här;
 de blir testfallets facit först när de är körda och inklistrade.
 
-#### Facittabeller (härledda för hand 2026-12-21, inte körda)
+#### Facittabeller (härledda för hand 2026-12-21, körda 2026-12-22)
 
-Byggaren kör varje rad mot den byggda funktionen innan testerna skrivs, och
-klistrar in utfallet. En rad som avviker lämnas tillbaka till arkitekten.
+Granskaren körde varje rad mot den byggda funktionen 2026-12-22, och varje rad
+stämde; utdatan står i beslutsloggen. Kolumnen för den effektiva räntan är
+hämtad ur den körningen och inte härledd för hand.
 
 `loanPlan` med `setupFeeOre` och `monthlyFeeOre` lika med `0` där inget annat
 står:
 
-| loanOre | rateHundredths | months | Avgifter | annuityOre | paymentOre per rad | totalOre |
-|---------|----------------|--------|----------|------------|--------------------|----------|
-| 100000 | 0 | 4 | inga | 25000 | 25000, 25000, 25000, 25000 | 100000 |
-| 100000 | 0 | 3 | inga | 33333 | 33333, 33333, 33334 | 100000 |
-| 100 | 0 | 200 | inga | 1 | `1` i rad 1 till 100, `0` i rad 101 till 200 | 100 |
-| 100000 | 0 | 3 | `setupFeeOre: 5000`, `monthlyFeeOre: 1000` | 33333 | 39333, 34333, 34334 | 108000 |
-| 100000 | 0 | 3 | `setupFeeOre: 5000`, `monthlyFeeOre: 0` | 33333 | 38333, 33333, 33334 | 105000 |
-| 100000 | 0 | 3 | `setupFeeOre: 0`, `monthlyFeeOre: 1000` | 33333 | 34333, 34333, 34334 | 103000 |
-| 120000 | 1200 | 2 | inga | 60901 | 60901, 60902 | 121803 |
-| 120000 | 1200 | 1 | inga | 121200 | 121200 | 121200 |
-| 100000 | 0 | 1 | `setupFeeOre: 5000`, `monthlyFeeOre: 1000` | 100000 | 106000 | 106000 |
+| loanOre | rateHundredths | months | Avgifter | annuityOre | paymentOre per rad | totalOre | effectiveRateHundredths |
+|---------|----------------|--------|----------|------------|--------------------|----------|-------------------------|
+| 100000 | 0 | 4 | inga | 25000 | 25000, 25000, 25000, 25000 | 100000 | 0 |
+| 100000 | 0 | 3 | inga | 33333 | 33333, 33333, 33334 | 100000 | 0 |
+| 100 | 0 | 200 | inga | 1 | `1` i rad 1 till 100, `0` i rad 101 till 200 | 100 | 0 |
+| 100000 | 0 | 3 | `setupFeeOre: 5000`, `monthlyFeeOre: 1000` | 33333 | 39333, 34333, 34334 | 108000 | 6096 |
+| 100000 | 0 | 3 | `setupFeeOre: 5000`, `monthlyFeeOre: 0` | 33333 | 38333, 33333, 33334 | 105000 | 3515 |
+| 100000 | 0 | 3 | `setupFeeOre: 0`, `monthlyFeeOre: 1000` | 33333 | 34333, 34333, 34334 | 103000 | 1946 |
+| 120000 | 1200 | 2 | inga | 60901 | 60901, 60902 | 121803 | 1268 |
+| 120000 | 1200 | 1 | inga | 121200 | 121200 | 121200 | 1268 |
+| 100000 | 0 | 1 | `setupFeeOre: 5000`, `monthlyFeeOre: 1000` | 100000 | 106000 | 106000 | 10122 |
 
 `budgetPaymentOre` är `annuityOre + monthlyFeeOre` på varje rad; på den sista
 raden är den `101000`, medan `regularPaymentOre` är `106000` (beslut 67). På
@@ -32034,17 +32719,17 @@ tre gröna `timeout 900 npm test` i rad med `ℹ fail` och `EXIT=` inklistrade.
 
 | Punkt | Prövar | Mutationer som ska ge `EXIT=1` |
 |-------|--------|--------------------------------|
-| (LK1) | Varje rad i tabellerna under "Fälten", för varje fält, en gång som sträng och en gång som tal där fältet tar tal, med samma text (lärdomen 2026-08-18). Gränser på båda sidor: pris `'0'`, `'0,01'`, `'9999999,99'`, `'10000000'`; ränta `'0'`, `'50'`, `'50,01'`, `'-0,01'`, `'3,555'`, `'3,55'`; löptid `'0'`, `'1'`, `'360'`, `'361'`, `'12,5'`, `12.5`, och `'-1'` och `-1`, som båda ska ge M3:s text `Löptiden måste vara minst 1 månad.` (samma text för sträng och tal); avgifter `''`, `'0'`, `'-1'`. Tipset med `'25 000'` (U+0020), `'25\u00a0000'` och `'1\u00a0234,50\u00a0kr'` (rundgång med `formatSek`, lärdomen 2026-09-22). En sträng på 1 000 000 tecken per fält ger `Priset måste vara ett tal.` respektive fältets K3, R2 eller M2. `undefined` och `null` i varje fält. Ett utkast som är `null`, `[]`, `'abc'` och `new Date()` ger felen för de tre krävda fälten. | P4 `v <= 0` → `v < 0`; P5 `v > AMOUNT_MAX_SEK` → `v >= AMOUNT_MAX_SEK`; P6 `>= 1e-6` → `> 1`; K4 `v < 0` → `v <= 0`; R4 `v > 50` → `v >= 50`; R5 borttagen; M2 `!Number.isInteger(v)` borttaget; M3 `v < 1` → `v < 0`; M4 `v > 360` → `v > 361`; `/^-?\d{1,15}$/` → `/^\d{1,15}$/` (fälls av `'-1'`, som då ger M2); tipset prövat före P3 borttaget; P1 och tomhetsregeln för K1 bytta mot varandra |
-| (LK2) | V-X1: pris `1000` och kontantinsats `999,99` ger `ok: true` med `loanOre` `1`; `1000` och `1000` ger V-X1; V-X1 prövas inte när priset är ogiltigt (pris `'abc'`, kontantinsats `'5'` ger bara P3); felordningen: V-X1 står sist i listan | `downPaymentOre >= priceOre` → `downPaymentOre > priceOre`; V-X1 flyttad före priset |
-| (LK3) | Facittabellen för `loanPlan`, varje rad, med varje fält i varje rad och `annuityOre`, `regularPaymentOre`, `budgetPaymentOre`, `totalInterestOre`, `totalFeesOre`, `totalOre`. Raden `100000 \| 0 \| 1` med avgifter kräver `regularPaymentOre` `106000` och `budgetPaymentOre` `101000` (beslut 67), så att de två fälten skiljs åt (lärdomen 2026-09-16). Raden `120000 \| 1200 \| 1` har det oavrundade `annuityOre` `121199.9999999999` (granskarens körning 2026-12-21; byggaren klistrar in sin egen körning av uttrycket under facittabellen), där `Math.round` och `Math.floor` ger olika heltal. Raderna med avgifter har uppläggningsavgift och avgift per månad som skiljer sig från varandra och från noll var för sig, så att varje avgift syns för sig (lärdomen 2026-09-16) | `rateHundredths === 0` → `false`; `120000` → `12000` i räntan; `k === months ? balanceOre :` → `false ? balanceOre :`; `Math.min(balanceOre, annuityOre - interestOre)` → `annuityOre - interestOre`; `k === 1 ? setupFeeOre : 0` → `setupFeeOre`; `k === 1 ? setupFeeOre : 0` → `k === months ? setupFeeOre : 0`; `feeOre = normalizeZero(monthlyFeeOre + (` → `feeOre = normalizeZero((`; `setupFeeOre + months * monthlyFeeOre` → `months * monthlyFeeOre`; `months === 1 ? rows[0].paymentOre :` → `false ? rows[0].paymentOre :`; `rows[0].paymentOre : annuityOre + monthlyFeeOre` → `rows[0].paymentOre : annuityOre`; `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: months === 1 ? rows[0].paymentOre : annuityOre + monthlyFeeOre,` (fälls av raden `100000 \| 0 \| 1` med avgifter); `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: annuityOre,`; `Math.round(loanOre * r /` → `Math.floor(loanOre * r /` (fälls av raden `120000 \| 1200 \| 1`, oavrundat `121199.9999999999`; flyttad hit från (LK5), där K1:s oavrundade `103703.20893591625` ger samma heltal med båda avrundningarna) |
+| (LK1) | Varje rad i tabellerna under "Fälten", för varje fält, en gång som sträng och en gång som tal där fältet tar tal, med samma text (lärdomen 2026-08-18). Gränser på båda sidor: pris `'0'`, `'0,01'`, `'9999999,99'`, `'10000000'`; priset `'-0,004'` och `-0.004` ger P4:s text och `'1,230001'` och `1.230001` ger P6:s text (lärdomen 2026-12-22); ränta `'0'`, `'50'`, `'50,01'`, `'-0,01'`, `'3,555'`, `'3,55'`; löptid `'0'`, `'1'`, `'360'`, `'361'`, `'12,5'`, `12.5`, och `'-1'` och `-1`, som båda ska ge M3:s text `Löptiden måste vara minst 1 månad.` (samma text för sträng och tal); avgifter `''`, `'0'`, `'-1'`. Tipset med `'25 000'` (U+0020), `'25\u00a0000'` och `'1\u00a0234,50\u00a0kr'` (rundgång med `formatSek`, lärdomen 2026-09-22). En sträng på 1 000 000 tecken per fält ger `Priset måste vara ett tal.` respektive fältets K3, R2 eller M2. `undefined` och `null` i varje fält. Ett utkast som är `null`, `[]`, `'abc'` och `new Date()` ger felen för de tre krävda fälten. | P4 `required ? v <= 0 : v < 0` → `required ? false : v < 0` (fälls av `'-0,004'`; ersätter `v <= 0` → `v < 0`, som är likvärdig med koden eftersom P7 ger samma text för `0`); P5 `v > AMOUNT_MAX_SEK` → `v >= AMOUNT_MAX_SEK`; P6 `>= 1e-6` → `> 1`; P6 `>= 1e-6` → `>= 1e-3` (fälls av `'1,230001'`); K4 `v < 0` → `v <= 0`; R4 `v > LOAN_MAX_RATE_PERCENT` → `v >= LOAN_MAX_RATE_PERCENT`; R5 borttagen; M2 `!Number.isInteger(v)` borttaget; M3 `v < LOAN_MIN_MONTHS` → `v < LOAN_MIN_MONTHS - 1`; M4 `v > LOAN_MAX_MONTHS` → `v > LOAN_MAX_MONTHS + 1`; `/^-?\d{1,15}$/` → `/^\d{1,15}$/` (fälls av `'-1'`, som då ger M2); tipset prövat före P3 borttaget; P1 och tomhetsregeln för K1 bytta mot varandra |
+| (LK2) | V-X1: pris `1000` och kontantinsats `999,99` ger `ok: true` med `loanOre` `1`; `1000` och `1000` ger V-X1; V-X1 prövas inte när priset är ogiltigt (pris `'abc'`, kontantinsats `'5'` ger bara P3); felordningen: V-X1 står sist i listan | `downPayment >= price` → `downPayment > price`; V-X1 flyttad före priset |
+| (LK3) | Facittabellen för `loanPlan`, varje rad, med varje fält i varje rad och `annuityOre`, `regularPaymentOre`, `budgetPaymentOre`, `totalInterestOre`, `totalFeesOre`, `totalOre` och `effectiveRateHundredths` (tabellens sista kolumn; för `100000 \| 0 \| 3` är den `6096` med avgifterna `5000` och `1000`, `3515` med `5000` och `0` och `1946` med `0` och `1000`, lärdomen 2026-12-22). Raden `100000 \| 0 \| 1` med avgifter kräver `regularPaymentOre` `106000` och `budgetPaymentOre` `101000` (beslut 67), så att de två fälten skiljs åt (lärdomen 2026-09-16). Raden `120000 \| 1200 \| 1` har det oavrundade `annuityOre` `121199.9999999999` (granskarens körningar 2026-12-21 och 2026-12-22), där `Math.round` och `Math.floor` ger olika heltal. Raderna med avgifter har uppläggningsavgift och avgift per månad som skiljer sig från varandra och från noll var för sig, så att varje avgift syns för sig (lärdomen 2026-09-16) | `rateHundredths === 0` → `false`; `120000` → `12000` i räntan; `k === months ? balanceOre :` → `false ? balanceOre :`; `Math.min(balanceOre, annuityOre - interestOre)` → `annuityOre - interestOre`; `k === 1 ? setupFeeOre : 0` → `setupFeeOre`; `k === 1 ? setupFeeOre : 0` → `k === months ? setupFeeOre : 0`; `feeOre = normalizeZero(monthlyFeeOre + (` → `feeOre = normalizeZero((`; `setupFeeOre + months * monthlyFeeOre` → `months * monthlyFeeOre`; `months === 1 ? rows[0].paymentOre :` → `false ? rows[0].paymentOre :`; `rows[0].paymentOre : annuityOre + monthlyFeeOre` → `rows[0].paymentOre : annuityOre`; `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: months === 1 ? rows[0].paymentOre : annuityOre + monthlyFeeOre,` (fälls av raden `100000 \| 0 \| 1` med avgifter); `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: annuityOre,`; `Math.round(loanOre * r /` → `Math.floor(loanOre * r /` (fälls av raden `120000 \| 1200 \| 1`, oavrundat `121199.9999999999`; flyttad hit från (LK5), där K1:s oavrundade `103703.20893591625` ger samma heltal med båda avrundningarna); `rows.map((row) => row.paymentOre)` → `rows.map((row) => row.paymentOre - row.feeOre)`; `effectiveRateHundredths(loanOre,` → `effectiveRateHundredths(loanOre + setupFeeOre,` |
 | (LK4) | Invarianterna för ett rutnät: `loanOre` i `[1, 99, 100, 12345, 1000000, 999999999]`, `rateHundredths` i `[0, 1, 799, 800, 4999, 5000]`, `months` i `[1, 2, 12, 359, 360]`, avgifterna `0` och `[495 öre, 2900 öre]`. För varje kombination: `rows.length === months`; summan av `amortizationOre` är `loanOre`; summan av `paymentOre` är `totalOre`; varje `amortizationOre >= 0`; `balanceOre` avtar aldrig och är `0` i sista raden; inget fält är `-0`. Assertionen jämför längden först och skriver ut första avvikande index (lärdomen 2026-09-07 om dyra diffar). | `totalOre: loanOre + totalInterestOre + totalFeesOre` → `totalOre: loanOre + totalInterestOre`; `balanceOre = balanceOre - amortizationOre` → `balanceOre = balanceOre - amortizationOre - 1` |
-| (LK5) | Det kända exemplet K1, med de tal körningen K1 gav, inklistrade i beslutsloggen före testet. K1:s oavrundade annuitet är enligt granskarens körning 2026-12-21 `103703.20893591625`, så en mutation av avrundningen ändrar inget tal i K1 och står i stället i (LK3) (lärdomen 2026-12-21 om (LK5)) | `rateHundredths / 120000` → `rateHundredths / 12000` (månadsräntan tio gånger för stor; `annuityOre` blir ett annat tal än `103703`) |
-| (LK6) | Spärrarna S1 till S6 i `loanPlan`, varje led för sig, med `undefined`, `null`, `NaN`, `-0`, `1n`, `Symbol('x')`, en sträng och gränserna på båda sidor (`0` och `1`, `999999999` och `1000000000`, `-1`, `5000` och `5001`, `0` och `361`), och hela texten i varje `assert.throws`. Dessutom `-0` som passerar: `loanPlan({ loanOre: 100000, rateHundredths: -0, months: 3, setupFeeOre: -0, monthlyFeeOre: -0 })` ger ett svar där varje tal, i svaret och i varje rad, har `Object.is(v, -0) === false`, asserterat med `assert.equal(Object.is(v, -0), false)` och inte med `assert.equal(v, 0)` (lärdomen 2026-12-21 om `-0` i `loanPlan`) | ett led i taget borttaget ur S2 till S6; `loan.loanOre < 1` → `loan.loanOre < 0`; `feeOre = normalizeZero(monthlyFeeOre + (k === 1 ? setupFeeOre : 0))` → `feeOre = monthlyFeeOre + (k === 1 ? setupFeeOre : 0)`; `totalFeesOre: normalizeZero(setupFeeOre + months * monthlyFeeOre),` → `totalFeesOre: setupFeeOre + months * monthlyFeeOre,` |
-| (LK7) | `effectiveRateHundredths`: facittabellen; E1 till E5 med hela texten; en gles lista `new Array(1)` och `[100, , 100]` ger E3; listan `[Number.MAX_SAFE_INTEGER, 1, -1]` med `receivedOre` `1` ger E4:s text; 361 betalningar ger E2 | `if (sum === receivedOre) {` → `if (false) {`; `if (f(1) > 0) {` → `if (false) {`; `step < 200` → `step < 5`; `** 12` → `** 1`; `hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS` → `hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS + 1`; E4 flyttad ut ur slingan |
+| (LK5) | Det kända exemplet K1, med de tal körningen K1 gav, inklistrade i beslutsloggen före testet. K1:s oavrundade annuitet är enligt granskarens körning 2026-12-21 `103703.20893591625`, så en mutation av avrundningen ändrar inget tal i K1 och står i stället i (LK3) (lärdomen 2026-12-21 om (LK5)) | `rateHundredths / MONTHLY_RATE_DIVISOR` → `rateHundredths / 12000` (månadsräntan tio gånger för stor; `annuityOre` blir ett annat tal än `103703`) |
+| (LK6) | Spärrarna S1 till S6 i `loanPlan`, varje led för sig, med `undefined`, `null`, `NaN`, `-0`, `1n`, `Symbol('x')`, en sträng och gränserna på båda sidor (`0` och `1`, `999999999` och `1000000000`, `-1`, `5000` och `5001`, `0` och `361`), och hela texten i varje `assert.throws`. Dessutom `-0` som passerar: `loanPlan({ loanOre: 100000, rateHundredths: -0, months: 3, setupFeeOre: -0, monthlyFeeOre: -0 })` ger ett svar där varje tal, i svaret och i varje rad, har `Object.is(v, -0) === false`, asserterat med `assert.equal(Object.is(v, -0), false)` och inte med `assert.equal(v, 0)` (lärdomen 2026-12-21 om `-0` i `loanPlan`) | ett led i taget borttaget ur S2 till S6; `loan.loanOre < 1` → `loan.loanOre < 0`; `feeOre = normalizeZero(monthlyFeeOre + (k === 1 ? setupFeeOre : 0))` → `feeOre = monthlyFeeOre + (k === 1 ? setupFeeOre : 0)`; `const totalFeesOre = normalizeZero(setupFeeOre + months * monthlyFeeOre);` → `const totalFeesOre = setupFeeOre + months * monthlyFeeOre;` |
+| (LK7) | `effectiveRateHundredths`: facittabellen; E1 till E5 med hela texten; en gles lista `new Array(1)` och `[100, , 100]` ger E3; listan `[Number.MAX_SAFE_INTEGER, 1, -1]` med `receivedOre` `1` ger E4:s text; 361 betalningar ger E2 | `step < 200` → `step < 5`; `** 12` → `** 1`; `hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS` → `hundredths > LOAN_MAX_EFFECTIVE_HUNDREDTHS + 1`; E4 flyttad ut ur slingan |
 | (LK8) | `formatRateHundredths`: raderna under "Formatet" och facitraderna, med `\u00a0` i varje förväntad sträng; F-R1 med `-1`, `1000000`, `1.5`, `-0` (godtas, ger `'0,00\u00a0%'`) och `'5'` | `padStart(2, '0')` → `padStart(1, '0')`; `'\u00a0%'` → `' %'` |
 | (LK9) | `LOAN_MAX_ORE === Math.round(AMOUNT_MAX_SEK * ORE_PER_SEK)`; exporternas namn och värden | `export const LOAN_MAX_ORE = 999999999;` → `export const LOAN_MAX_ORE = 999999998;` |
-| (LK10) | `firstLastText`: varje rad i tabellen, med en plan per rad (en månad; avgift första månaden och avrundning sista; bara avgift första månaden; bara avrundning sista; varken eller) | `plan.rows.length === 1` → `false`; den andra raden borttagen |
-| (LK11) | `ringShares`: `capitalShare` och `costShare` för en plan utan kostnad (`1000` och `0`), för facitraden med avgifter, och summan är alltid `1000` | `1000 - capitalShare` → `1000 - capitalShare - 1` |
+| (LK10) | `firstLastText`: varje rad i tabellen, med en plan per rad (en månad; avgift första månaden och avrundning sista; bara avgift första månaden; bara avrundning sista; varken eller) | den andra raden borttagen |
+| (LK11) | `ringShares`: `capitalShare` och `costShare` för en plan utan kostnad (`1000` och `0`), för facitraden med avgifter, `{ capitalShare: 964, costShare: 36 }` för K1 (en plan med ränta, lärdomen 2026-12-22), och summan är alltid `1000` | `1000 - capitalShare` → `1000 - capitalShare - 1`; `plan.totalOre - plan.totalInterestOre - plan.totalFeesOre` → `plan.totalOre - plan.totalFeesOre`; `loanOre + plan.totalInterestOre + plan.totalFeesOre)` → `loanOre + plan.totalFeesOre)` |
 
 Ingen klocka läses i `tests/loan.test.js`. (KM19):s textkontroll i
 `tests/category-imports.test.js`, som läser varje fil i `src/core/`, prövar att
@@ -32187,8 +32872,6 @@ eller `/villkor`, eller står i delsteg 6 själv. Varje träff för
   och facittabellerna prövar de rader som körs. Att `amortizationOre` aldrig är
   negativ och att `effectiveRateHundredths` avrundas åt rätt håll är prövat för
   rutnätet i (LK4) och raderna i (LK7), inte för varje indata.
-- **S7** i `loanPlan` kan inte nås med indata som passerar S2 till S6 (se
-  "Spärrarna i `loanPlan`").
 - **Layouten och ringen.** Hur sidan ser ut på en telefon, att ringen är en
   ring och att tabellen går att läsa går inte att se i attrappen. Användaren
   tittar efter paket 31, eller så står det uttryckligen att ingen har gjort det.
@@ -32374,6 +33057,712 @@ regel, ingen text och inget test i specen.
   - (LP8) flyttades till tabellen för paket 32, där den byggs, och beläggen
     som hänvisade till (LP8) för att inget anrop görs i paket 31 hänvisar nu
     till (LP3), som prövar det.
+- **Körningen K1, granskarens körning 2026-12-22.** Inklistringen saknades när
+  paket 30 byggdes och fördes in efter granskningen. Skriptet är `k1.mjs`
+  (`node k1.mjs` i scratchpad-katalogen `g24`, mot en kopia av trädet), och det
+  anropar
+  `loanPlan({ loanOre: 1000000, rateHundredths: 800, months: 10, setupFeeOre: 0, monthlyFeeOre: 0 })`.
+  `annuityOre` är `103703`, så villkoret är uppfyllt. Utdatan, ordagrant (ja,
+  2026-12-22 om K1 som inte var inklistrad):
+
+  ```
+  oavrundad annuitet 103703.20893591625
+  annuityOre 103703
+  {"month":1,"paymentOre":103703,"interestOre":6667,"amortizationOre":97036,"feeOre":0,"balanceOre":902964}
+  {"month":2,"paymentOre":103703,"interestOre":6020,"amortizationOre":97683,"feeOre":0,"balanceOre":805281}
+  {"month":3,"paymentOre":103703,"interestOre":5369,"amortizationOre":98334,"feeOre":0,"balanceOre":706947}
+  {"month":4,"paymentOre":103703,"interestOre":4713,"amortizationOre":98990,"feeOre":0,"balanceOre":607957}
+  {"month":5,"paymentOre":103703,"interestOre":4053,"amortizationOre":99650,"feeOre":0,"balanceOre":508307}
+  {"month":6,"paymentOre":103703,"interestOre":3389,"amortizationOre":100314,"feeOre":0,"balanceOre":407993}
+  {"month":7,"paymentOre":103703,"interestOre":2720,"amortizationOre":100983,"feeOre":0,"balanceOre":307010}
+  {"month":8,"paymentOre":103703,"interestOre":2047,"amortizationOre":101656,"feeOre":0,"balanceOre":205354}
+  {"month":9,"paymentOre":103703,"interestOre":1369,"amortizationOre":102334,"feeOre":0,"balanceOre":103020}
+  {"month":10,"paymentOre":103707,"interestOre":687,"amortizationOre":103020,"feeOre":0,"balanceOre":0}
+  regularPaymentOre 103703 budgetPaymentOre 103703
+  totalInterestOre 37034 totalFeesOre 0 totalOre 1037034
+  summa paymentOre 1037034
+  summa amortizationOre 1000000
+  lo 0.006666986145448361 hi 0.0066669861454483614 yearly 0.08300363126274735 yearly*10000 830.0363126274734
+  effectiveRateHundredths 830
+  ```
+- **Facittabellerna för paket 30, granskarens körning 2026-12-22** (skriptet
+  `facit30.mjs` i samma katalog). Också den inklistringen saknades när paketet
+  byggdes. Varje rad stämmer med tabellerna. Hårt blanksteg i utdatan är skrivet
+  som escapen `\u00a0` (ja, 2026-12-22 om K1 som inte var inklistrad):
+
+  ```
+  100000|0|4|setup 0 mon 0 => annuity 25000 | 25000, 25000, 25000, 25000 | total 100000 | regular 25000 budget 25000 | interest 0 fees 0 | eff 0
+  100000|0|3|setup 0 mon 0 => annuity 33333 | 33333, 33333, 33334 | total 100000 | regular 33333 budget 33333 | interest 0 fees 0 | eff 0
+  100|0|200|setup 0 mon 0 => annuity 1 | rad1-100=1 rad101-200=0 | total 100 | regular 1 budget 1 | interest 0 fees 0 | eff 0
+  100000|0|3|setup 5000 mon 1000 => annuity 33333 | 39333, 34333, 34334 | total 108000 | regular 34333 budget 34333 | interest 0 fees 8000 | eff 6096
+  100000|0|3|setup 5000 mon 0 => annuity 33333 | 38333, 33333, 33334 | total 105000 | regular 33333 budget 33333 | interest 0 fees 5000 | eff 3515
+  100000|0|3|setup 0 mon 1000 => annuity 33333 | 34333, 34333, 34334 | total 103000 | regular 34333 budget 34333 | interest 0 fees 3000 | eff 1946
+  120000|1200|2|setup 0 mon 0 => annuity 60901 | 60901, 60902 | total 121803 | regular 60901 budget 60901 | interest 1803 fees 0 | eff 1268
+  120000|1200|1|setup 0 mon 0 => annuity 121200 | 121200 | total 121200 | regular 121200 budget 121200 | interest 1200 fees 0 | eff 1268
+  100000|0|1|setup 5000 mon 1000 => annuity 100000 | 106000 | total 106000 | regular 106000 budget 101000 | interest 0 fees 6000 | eff 10122
+  oavrundat 120000|1200|1: 121199.9999999999 round 121200 floor 121199
+  oavrundat 120000|1200|2: 60901.49253731326
+  eff 100000 [25000,25000,25000,25000] => 0 (lo 0 hi 6.223015277861142e-61 yearly 0 yearly*10000 0)
+  eff 120000 [121200] => 1268 (lo 0.009999999999999898 hi 0.0099999999999999 yearly 0.1268250301319669 yearly*10000 1268.2503013196688)
+  eff 100 [201] => null (lo 1 hi 1 yearly 4095 yearly*10000 40950000)
+  eff 100 [200] => null (lo 0.9999999999999998 hi 0.9999999999999999 yearly 4094.9999999999945 yearly*10000 40949999.99999995)
+  fmt null "Mer än 9\u00a0999,99\u00a0%"
+  fmt 0 "0,00\u00a0%"
+  fmt 512 "5,12\u00a0%"
+  fmt 100000 "1\u00a0000,00\u00a0%"
+  fmt 999999 "9\u00a0999,99\u00a0%"
+  fmt 99 "0,99\u00a0%"
+  fmt 100 "1,00\u00a0%"
+  fmt 1000 "10,00\u00a0%"
+  fmt -0 "0,00\u00a0%"
+  max ränta/mån 41666667 360* 15000000120 total 376999999758 <2^53 true
+  största plan totalOre 375998357720 true
+  ring utan kostnad {"capitalShare":1000,"costShare":0} ring med avgifter {"capitalShare":926,"costShare":74}
+  firstLast fee "Första betalningen är 393,33\u00a0kr och den sista 343,34\u00a0kr."
+  ```
+- **Rättelse 2026-12-22 efter granskningen av paket 30.** (ja, de tre
+  lärdomarna 2026-12-22)
+  - (LK1), (LK3) och (LK11) fick krav och mutationer för värden som inget test
+    prövade: priserna `'-0,004'` och `'1,230001'`, den effektiva räntan på varje
+    rad och ringen för K1.
+  - (LK1):s mutation av P4, `v <= 0` → `v < 0`, byttes mot
+    `required ? false : v < 0`. Skäl: P7 ger samma text för priset `0`.
+  - (LK7):s mutation `if (sum === receivedOre) {` → `if (false) {` ströks.
+    Skäl: halveringen ger ändå `0`.
+  - (LK7):s mutation `if (f(1) > 0) {` → `if (false) {` ströks. Skäl:
+    halveringen går mot `1`, som ger en årsränta över taket och alltså `null`.
+  - (LK10):s mutation `plan.rows.length === 1` → `false` ströks. Skäl: med en
+    månad är `regularPaymentOre` samma tal som den enda betalningen, så texten
+    blir ändå tom.
+  - Ankarna som gav `0` träffar i `src/core/loan.js` skrevs om till kodens
+    uttryck i (LK1), (LK2), (LK5) och (LK6).
+  - S7 är inte byggd, och stycket om den skrevs om.
+
+### Spec delsteg 7: färgglad design [paket 33, gäller paket 34 och 35]
+
+Bygger på grundspecen, "Färgerna (bindande)" i spec delsteg 1, kortvyn i spec
+delsteg 2 (paket 16) och kortet Spenderat och sparat (paket 25). Användarens
+beslut 6 (grönt tillåts) och 7 (ljust och mörkt läge finns kvar, båda blir
+färgglada) gäller, liksom beslut 69–71 nedan. Påståendena om koden är läsningar
+2026-12-22. Kontrasttalen mättes samma dag, se "Kontrastraderna".
+
+**Vad användaren får se:**
+
+- Varje kategorikort får en kant i kategorins färg och en rund ikonbubbla fylld med
+  samma färg. Räkningar, budgetrader och kortet Spenderat och sparat får bubblan.
+- De fyra sektionerna får var sin färg på överkanten och rubriken: Inkomst grön,
+  Fast kostnad blå, Rörlig utgift orange och Sparande lila. Summeringens belopp har
+  samma färger. Övriga listkort får en färgad överkant.
+- Månadsväljaren och de andra vyernas rubrikrad får en gradient från blått till
+  lila med vit text. Sidomenyn får en blå gradient.
+- En vy tonar in när den öppnas, och knappar reagerar mjukt. Allt stängs av vid
+  inställningen för minskad rörelse.
+- Appen använder mer av bredden på stora skärmar och får en ordnad meny på telefon.
+
+Omfånget är bara `/app`. De publika sidorna och `ikoner.js` ändras inte, och ingen
+användartext ändras. Diagrammen ägs av delsteg 5 och får inga regler här. Ringdiagrammet
+visas tillsammans med dagens staplar (beslut 72), så `.chart-bar` och dess regel
+står kvar.
+
+#### Användarens beslut 2026-12-22 (bindande)
+
+Användaren svarade (a) på fråga 1, 2 och 3 nedan. Besluten är alternativens text,
+ordagrant:
+
+- **Beslut 69, färgstyrka (fråga 1, svar a).** "Färgade kanter, fyllda
+  ikonbubblor, färgade rubriker och en gradient överst, medan korten själva är vita
+  (ljust läge) eller blå (mörkt läge)."
+- **Beslut 70, sektionernas färger (fråga 2, svar a).** "Inkomst grön, Fast kostnad
+  blå, Rörlig utgift orange och Sparande lila."
+- **Beslut 71, rörelse (fråga 3, svar a).** "Vyn tonar in när du öppnar den, och
+  knapparna reagerar mjukt."
+
+#### Frågor till användaren (spec delsteg 7, besvarade 2026-12-22, beslut 69 till 71)
+
+Frågorna står kvar som de ställdes.
+
+**Fråga 1. Hur färgstark ska appen vara?**
+(a) Färgade kanter, fyllda ikonbubblor, färgade rubriker och en gradient överst,
+medan korten själva är vita (ljust läge) eller blå (mörkt läge). Rekommenderas:
+färgen syns överallt, och texten är lätt att läsa.
+(b) Som (a), men varje kategorikort fylls dessutom med en ljus ton av sin färg.
+(c) Bara kanter och ikonbubblor, utan gradient och färgade rubriker.
+
+**Fråga 2. Vilka färger ska sektionerna ha?**
+(a) Inkomst grön, Fast kostnad blå, Rörlig utgift orange och Sparande lila.
+Rekommenderas: rött används då bara för fel och förfallna räkningar.
+(b) Inkomst grön, båda utgiftssektionerna röda och Sparande blå.
+(c) Samma färg på alla sektioner; bara kategorierna har egna färger.
+
+**Fråga 3. Hur mycket rörelse ska appen ha?**
+(a) Vyn tonar in när du öppnar den, och knapparna reagerar mjukt. Rekommenderas:
+listorna rör sig inte varje gång du sparar en post.
+(b) Som (a), men korten glider dessutom in ett efter ett vid varje uppdatering.
+(c) Ingen rörelse alls.
+
+#### Tokens i `src/web/tema.css` (paket 34, bindande)
+
+Läggs till efter `--kategori-slate` i respektive `:root`, i tabellens ordning. Ett
+streck betyder att det mörka blocket inte deklarerar tokenen.
+
+| Token | Ljust `:root` | Mörkt `:root` | Beslut |
+|-------|---------------|---------------|--------|
+| `--rubrik` | `#4527a0` | `#c5b6ff` | 69 |
+| `--typ-income` | `var(--kategori-green)` | - | 70 |
+| `--typ-fixed` | `var(--kategori-blue)` | - | 70 |
+| `--typ-variable` | `var(--kategori-orange)` | - | 70 |
+| `--typ-savings` | `var(--kategori-purple)` | `#dcaee4` | 70 |
+| `--band-fran` | `#1f5fbf` | - | 69 |
+| `--band-till` | `#6a1b9a` | - | 69 |
+| `--band-text` | `#ffffff` | - | 69 |
+
+`--typ-savings` har ett eget värde i mörkt läge, eftersom `--kategori-purple` där
+bara ger 4,48 mot `--yta` (FK116) och en rubrik kräver 4,5. Hexkoderna i
+`--kategori-…` ändras inte.
+
+##### Kontrastraderna
+
+Raderna läggs sist i `CONTRAST_ROWS`, med talet i kolumnen "Uppmätt". Har delsteg 5
+redan tagit id:n fortsätter numreringen efter dem. Ändras en hexkod i
+tokentabellen mäts tokenens alla rader om innan `CONTRAST_ROWS` ändras.
+
+| Id | Läge | Förgrund | Bakgrund | Krav | Uppmätt |
+|----|------|----------|----------|------|---------|
+| FK134 | ljust | `--rubrik` | `--yta` | 4.5 | `10,24` |
+| FK135 | ljust | `--rubrik` | `--bakgrund` | 4.5 | `9,39` |
+| FK136 | mörkt | `--rubrik` | `--yta` | 4.5 | `5,87` |
+| FK137 | mörkt | `--rubrik` | `--bakgrund` | 4.5 | `7,40` |
+| FK138 | ljust | `--typ-income` | `--yta` | 4.5 | `5,13` |
+| FK139 | ljust | `--typ-fixed` | `--yta` | 4.5 | `6,09` |
+| FK140 | ljust | `--typ-variable` | `--yta` | 4.5 | `5,18` |
+| FK141 | ljust | `--typ-savings` | `--yta` | 4.5 | `9,39` |
+| FK142 | mörkt | `--typ-income` | `--yta` | 4.5 | `5,32` |
+| FK143 | mörkt | `--typ-fixed` | `--yta` | 4.5 | `5,18` |
+| FK144 | mörkt | `--typ-variable` | `--yta` | 4.5 | `5,28` |
+| FK145 | mörkt | `--typ-savings` | `--yta` | 4.5 | `5,72` |
+| FK146 | ljust | `--band-text` | `--band-fran` | 4.5 | `6,09` |
+| FK147 | ljust | `--band-text` | `--band-till` | 4.5 | `9,39` |
+| FK148 | mörkt | `--band-text` | `--band-fran` | 4.5 | `6,09` |
+| FK149 | mörkt | `--band-text` | `--band-till` | 4.5 | `9,39` |
+| FK150 | ljust | `--fel-text` | `--yta-mjuk` | 4.5 | `6,56` |
+| FK151 | mörkt | `--fel-text` | `--yta-mjuk` | 4.5 | `6,01` |
+| FK152 | ljust | `--text-svag-pa-mork` | `--bla-primar` | 4.5 | `7,49` |
+| FK153 | mörkt | `--text-svag-pa-mork` | `--bla-primar` | 4.5 | `7,49` |
+
+**Mätningen 2026-12-22**, gjord av koordinatorn före paket 34. Skriptet
+`matning7.mjs` låg i scratchpad och är ingen projektfil. Kommandot, där
+`<scratchpad>` är scratchpad-katalogen:
+
+```
+node matning7.mjs C:/Users/qaium/source/repos/hemochekonomi <scratchpad>
+```
+
+Utdatan (`matning7.out`), ordagrant:
+
+```
+FK134 ljust --rubrik #4527a0 på --yta #ffffff 10,24 OK
+FK135 ljust --rubrik #4527a0 på --bakgrund #f7f5ef 9,39 OK
+FK136 mörkt --rubrik #c5b6ff på --yta #0a3c7e 5,87 OK
+FK137 mörkt --rubrik #c5b6ff på --bakgrund #0b2c63 7,40 OK
+FK138 ljust --typ-income #2e7d32 på --yta #ffffff 5,13 OK
+FK139 ljust --typ-fixed #1f5fbf på --yta #ffffff 6,09 OK
+FK140 ljust --typ-variable #c2410c på --yta #ffffff 5,18 OK
+FK141 ljust --typ-savings #6a1b9a på --yta #ffffff 9,39 OK
+FK142 mörkt --typ-income #81c784 på --yta #0a3c7e 5,32 OK
+FK143 mörkt --typ-fixed #7cb8ff på --yta #0a3c7e 5,18 OK
+FK144 mörkt --typ-variable #ff9e6b på --yta #0a3c7e 5,28 OK
+FK145 mörkt --typ-savings #dcaee4 på --yta #0a3c7e 5,72 OK
+FK146 ljust --band-text #ffffff på --band-fran #1f5fbf 6,09 OK
+FK147 ljust --band-text #ffffff på --band-till #6a1b9a 9,39 OK
+FK148 mörkt --band-text #ffffff på --band-fran #1f5fbf 6,09 OK
+FK149 mörkt --band-text #ffffff på --band-till #6a1b9a 9,39 OK
+FK150 ljust --fel-text #a52020 på --yta-mjuk #eef1f7 6,56 OK
+FK151 mörkt --fel-text #ff9c9c på --yta-mjuk #04356f 6,01 OK
+FK152 ljust --text-svag-pa-mork #d6deec på --bla-primar #014085 7,49 OK
+FK153 mörkt --text-svag-pa-mork #d6deec på --bla-primar #014085 7,49 OK
+under kravet: 0
+```
+
+Varje par nådde kravet, och ingen färg byttes.
+
+Dessa par behöver inga nya rader:
+
+- **Ikonen i bubblan** har färgen `--yta` på kategorifärgen. Det är samma par som
+  kategorifärgen på `--yta` i FK84–FK133, omvänt, och (FA1) räknar kvoten åt båda
+  hållen.
+- **Kortets kant och bubbla mot kortets yta** är kategorifärgen på `--yta-mjuk`
+  (FK84–FK133).
+- **Text på kategorikortet** (`--text`, `--text-svag` och `--lank` på
+  `--yta-mjuk`) står i FK03, FK06, FK09, FK37, FK40 och FK44. FK150 och FK151
+  gäller statusen för en förfallen räkning.
+- **`--text-pa-mork` på sidomenyns ändar** är samma par som FK72, FK73, FK78 och
+  FK79.
+- **Stapeln för Spenderat och sparat** ligger på `--yta` och har ingen egen
+  bakgrund. Den spenderade delen mot `--yta` och mot glipan är FK140 och FK144, och
+  den sparade delen är FK11 och FK46. Delarna får ingen rad mot varandra: båda är
+  mätta mot samma yta, så deras inbördes kvot är kvoten av talen, 5,67 / 5,18 i
+  ljust läge och 5,53 / 5,28 i mörkt, alltså ungefär 1,1 och långt under 3. Glipan
+  i `--yta` skiljer dem åt i stället. Den tidigare röda färgen klarade inte heller
+  kravet mot grannen (7,43 / 5,67 i ljust läge).
+
+**Mellan gradientens ändar.** Luminansen är en summa av konvexa funktioner av
+kanalerna, som ändras linjärt längs gradienten. Den är därför aldrig högre än i den
+ljusaste änden. Texten är ljusare än båda ändarna, så kontrasten är lägst i en
+ände, och de två ändraderna räcker.
+
+#### CSS i `src/web/style.css` (paket 34, bindande)
+
+**Ändrade regler.** De står kvar på sin plats, och deras hela kropp efter
+ändringen är:
+
+```css
+.page-header h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  color: var(--rubrik);
+}
+
+.card h2 {
+  margin: 0 0 1rem;
+  font-size: 1.15rem;
+  color: var(--rubrik);
+}
+
+.card h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  color: var(--rubrik);
+}
+
+.month-picker button,
+.overview-head button {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--knapp-kontur-kant);
+  border-radius: var(--radie-knapp);
+  background: var(--yta);
+  color: var(--knapp-kontur-text);
+  font-weight: 600;
+}
+
+.month-picker button:hover,
+.overview-head button:hover {
+  border-color: var(--lank-hover);
+  background: var(--yta-mjuk);
+}
+
+.sidomeny {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--guld);
+  border-radius: var(--radie-kort);
+  background: linear-gradient(180deg, var(--bla-primar), var(--morkt-block));
+  color: var(--text-pa-mork);
+}
+
+.month-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+}
+
+.month-picker h2 {
+  margin: 0;
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 1.25rem;
+  color: var(--band-text);
+}
+
+.overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+}
+
+.overview-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--band-text);
+}
+
+.section-card {
+  border: 1px solid var(--kant);
+  border-left: 6px solid var(--category-color);
+  border-radius: var(--radie-liten);
+  padding: 0.875rem 1rem;
+  background: var(--yta-mjuk);
+}
+
+.percent-bar-spent {
+  fill: var(--typ-variable);
+}
+
+.percent-bar-saved {
+  fill: var(--positiv);
+  stroke: var(--yta);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+```
+
+De två `.percent-bar-…`-reglerna kommer från spec delsteg 4 (paket 25). Den
+spenderade delen byter från rött till orange, som Utgifter i summeringen, som en
+följd av beslut 70. Ett negativt `Kvar att leva på` förblir rött. Den sparade delen
+får en linje i kortets färg, som blir en glipa mellan delarna, eftersom de två
+färgerna inte går att skilja åt på kontrast (se "Kontrastraderna"). En `rect` med
+bredden 0 ritas inte, så över 100 procent syns ingen linje.
+
+De två `.month-picker button`-reglerna är dagens regler med en selektor till.
+Tillbakaknapparna i `.overview-head` hade ingen stil alls före paket 34.
+
+**Nya regler**, sist i filen, utanför varje at-block, i den här ordningen:
+
+```css
+/* Sektionernas färger (ARKITEKTUR.md del 13, spec delsteg 7). */
+#section-income { --sektion: var(--typ-income); }
+#section-fixed { --sektion: var(--typ-fixed); }
+#section-variable { --sektion: var(--typ-variable); }
+#section-savings { --sektion: var(--typ-savings); }
+
+.type-section {
+  border-top: 6px solid var(--sektion);
+}
+
+.type-section h3 {
+  color: var(--sektion);
+}
+
+#total-income { color: var(--typ-income); }
+#total-expense { color: var(--typ-variable); }
+#total-saving { color: var(--typ-savings); }
+
+#bill-card { border-top: 6px solid var(--kategori-raspberry); }
+#budget-card { border-top: 6px solid var(--kategori-teal); }
+#goal-card { border-top: 6px solid var(--kategori-amber); }
+#report-card { border-top: 6px solid var(--kategori-indigo); }
+
+/* Ikonbubblan: kategorins färg som yta och kortets yta som linjefärg. */
+.section-card-title .category-icon,
+.bill-category .category-icon,
+.budget-category .category-icon,
+.percent-figure .category-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.45rem;
+  border-radius: 50%;
+  background: var(--category-color);
+  color: var(--yta);
+}
+```
+
+`#total-left` behåller `left-positive` och `left-negative`. Färgen bär aldrig ensam
+information: varje sektion, belopp och kategori har sin text bredvid.
+
+#### `src/web/app.js` (paket 34)
+
+I `sectionCard` ersätts raden `article.className = 'section-card';` av dessa två,
+ordagrant:
+
+```js
+const category = findCategory(categories, card.key);
+article.className = `section-card category-color-${category === null ? 'slate' : category.color}`;
+```
+
+Ett kort för en okänd kategori får `slate`, reservkategoriernas färg. Annars vore
+`--category-color` odefinierad och kanten skulle försvinna. Ingen annan fil i
+`src/` ändras i paket 34 utom `tema.css` och `style.css`.
+
+#### CSS i `src/web/style.css` (paket 35, bindande)
+
+Läggs sist i filen, efter paket 34:s regler, i den här ordningen. `.section-card`
+och listorna får ingen animation, eftersom de skrivs om vid varje sparning och då
+skulle blinka.
+
+```css
+/* Layout. */
+#login-view {
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+}
+
+.card form {
+  max-width: 40rem;
+}
+
+#overview-view,
+#account-view,
+#settings-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+#report-card,
+#overview-view .card {
+  overflow-x: auto;
+}
+
+@media (max-width: 39.99rem) {
+  .sidomeny button.secondary {
+    flex: 1 1 8rem;
+    margin-left: 0;
+  }
+}
+
+@media (min-width: 80rem) {
+  .page-header,
+  main {
+    max-width: 76rem;
+  }
+
+  .month-content {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .month-content > * {
+    grid-column: 1 / -1;
+  }
+
+  #bill-card,
+  #budget-card {
+    grid-column: auto;
+  }
+}
+
+/* Rörelse. Varje animation, övergång och förflyttning stängs av i blocket sist. */
+@keyframes vy-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+#login-view,
+#month-view,
+#overview-view,
+#account-view,
+#settings-view {
+  animation: vy-in 0.25s ease-out;
+}
+
+button,
+a.button-link {
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out, transform 0.1s ease-out;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #login-view,
+  #month-view,
+  #overview-view,
+  #account-view,
+  #settings-view {
+    animation: none;
+  }
+
+  button,
+  a.button-link {
+    transition: none;
+  }
+
+  button:active {
+    transform: none;
+  }
+}
+```
+
+Animationen startar när `hidden` tas bort från vyn, utan ändring i `app.js`.
+`[hidden]` har `!important`, så `display: grid` visar aldrig en dold vy. Rörelsen
+är användarens beslut 71.
+
+| Bredd | Layout i `/app` |
+|-------|-----------------|
+| under 40rem | en kolumn; menyns knappar delar på raden; breda tabeller rullas i sidled i sitt kort |
+| 40rem till 52rem | en kolumn |
+| från 52rem | sektionerna i två kolumner (finns redan) |
+| från 60rem | sidomenyn till vänster (finns redan) |
+| från 80rem | innehållet blir 76rem brett; Kommande räkningar och Budget bredvid varandra |
+
+#### Spärrarna: vad som ändras
+
+| Spärr | Besked |
+|-------|--------|
+| (FA1) | Får raderna i "Kontrastraderna". Kroppen ändras inte. |
+| (FA2), (FA3), (FA4), (FA5), (FA7), (FA8), (KG1) | Ändras inte. Gradienterna har formen (FA4) godtar, och de nya tokenerna börjar inte på `--kategori-`. |
+| (KG4), första testet | Ändras inte. |
+| (KG4) K2, paket 34 | `KASKAD_SELEKTORER` får sist strängen `.section-card-title .category-icon, .bill-category .category-icon, .budget-category .category-icon, .percent-figure .category-icon`. |
+| (KG4) K3, paket 34 | `KASKAD_KROPPAR` får sist ett par: samma selektor och bubblans kropp på en rad. |
+| (KG4) K5, paket 34 | Listan blir `.chart-bar`, `.category-icon`, `.section-card` och bubblans selektor. Meddelandet blir `reglerna som läser var(--category-color) är inte stapeln, ikonen, kortet och bubblan`. |
+| (KG4) K7, paket 35 | Listan får sist, i ordning: `@media (max-width: 39.99rem)`, `@media (min-width: 80rem)`, `@keyframes vy-in`, `@media (prefers-reduced-motion: reduce)`. Meddelandet blir `style.css har andra at-regler än de bindande`. |
+| (KG4) K1, K4, K6, K8 | Ändras inte. |
+| `tests/ikoner.test.js`, `tests/hero.test.js`, `tests/sidfot.test.js`, `tests/logga.test.js` | Ändras inte. |
+
+Har delsteg 5 lagt till egna selektorer eller at-block står de kvar i listorna, på
+sin plats i filens ordning.
+
+#### Kravlista för paket 34
+
+Körregler som i spec delsteg 4: en mutation i taget i en kopia, mot hela sviten med
+`timeout 900 npm test`, `EXIT=1` med punktens kryssrad och raden efter den. Varje
+mutationsankare prövas med `grep -c -F` efter bygget. Är ankaret inte unikt anger
+kolumnen regeln, och mutationsskriptet begränsas till den regeln och kräver exakt
+en träff där. De nya CSS-testerna står i den nya filen `tests/design.test.js`, som
+läser CSS med `stripCssComments` och `readCssRules` ur `tests/helpers/tema.js`.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|------------|
+| (FD1) | `tests/tema.test.js` | (FA1) med de nya raderna | `--typ-savings: #dcaee4;` tas bort ur det mörka `:root`; `--band-fran: #1f5fbf;` byts mot `--band-fran: #7cb8ff;` |
+| (FD2) | `tests/design.test.js` | varje token i tokentabellen har sitt värde i det ljusa blocket, och i det mörka blocket exakt när tabellen har ett värde där (`readThemes`, `lightTokens` och `darkOwn`) | `--typ-fixed: var(--kategori-blue);` byts mot `--typ-fixed: var(--kategori-indigo);`; raden `--band-text: #ffffff;` läggs till också i det mörka blocket |
+| (FD3) | `tests/design.test.js` | varje ändrad och ny regel i paket 34 finns exakt en gång utanför at-block, med exakt den bindande kroppen; `.card` står före `.month-picker`, `.overview-head` och `.type-section`, och `.card h3` före `.type-section h3` | i `.section-card` byts `border-left: 6px solid var(--category-color);` mot `border-left: 6px solid var(--kant);`; i `.percent-bar-spent` byts `fill: var(--typ-variable);` mot `fill: var(--negativ);`; i `.percent-bar-saved` tas `stroke: var(--yta);` bort; `#total-income { color: var(--typ-income); }` byts mot `#total-income { color: var(--typ-variable); }`; en andra regel `.section-card { background: var(--yta); }` sist i filen; en andra deklaration `color: var(--text);` sist i `.type-section h3`; regeln `.type-section` flyttas till först i filen |
+| (FD4) | `tests/app.test.js` | ett svar med en post i `housing`, en i `groceries` och en i den okända nyckeln `okand`, och inställningen att `housing` har färgen `purple`: kortens öppnande taggar är `<article class="section-card category-color-purple">`, `<article class="section-card category-color-green">` och `<article class="section-card category-color-slate">` | `category === null ? 'slate' : category.color` byts mot `category === null ? 'blue' : category.color`; i `sectionCard` byts `findCategory(categories, card.key)` mot `findCategory([], card.key)` |
+| (FD5) | `tests/tema.test.js` | (KG4) K2, K3 och K5 med de nya listorna | i bubblans regel byts `color: var(--yta);` mot `color: var(--text);` (K3); `.x { fill: VAR(--category-color); }` sist i filen (K5) |
+| (FD6) | `tests/design.test.js` | ingen emoji i `src/`, se nedan | se nedan |
+
+**(FD6), emoji.** Testet läser varje `.js`, `.html`, `.css` och `.svg` under `src/`
+rekursivt och kräver minst en fil av varje slag. I texten avkodas `\uXXXX`,
+`\u{…}`, `&#<tal>;` och `&#x<hex>;` med `String.fromCodePoint` (ett par av
+surrogater blir ett tecken), och därefter tas U+00A9 bort (sidfotens tecken för
+upphovsrätt). Texten får sedan inte matcha
+`/\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F|\u20E3/u`. Meddelandet
+är `` `${fil} har en emoji, U+${kodpunkt}` ``. Pilarna U+2191 och U+2193 i
+`percent.js` och U+21BB i `app.js` är vanliga texttecken och står kvar. Byggaren
+kör testet mot trädet före ändringarna; ger det en träff lämnas den till
+arkitekten.
+
+Mutationer, var för sig: U+1F3E0 rått i texten `Inkomst` i `index.html`; samma
+tecken som `&#127968;`; som `&#x1F3E0;`; som `\ud83c\udfe0` i en sträng i `app.js`;
+som `\u{1F3E0}` i en sträng i `src/core/category.js`.
+
+#### Kravlista för paket 35
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|------------|
+| (FR1) | `tests/design.test.js` | varje rörelse har sin regel under minskad rörelse, i varje stilmall under `src/web/`, se nedan | `button:active` med `transform: none;` tas bort ur reduce-blocket; `#settings-view` tas bort ur blockets första selektorlista; `.section-card { ANIMATION: vy-in 1s; }` före blocket; `.item { transition-duration: 1s; }` före blocket; `.card:hover { scale: 1.02; }` före blocket; reduce-blocket flyttas till före regeln med `animation: vy-in`; filen `src/web/x.css` läggs till med `.x { animation: x 1s; }` |
+| (FR2) | `tests/design.test.js` | varje regel i paket 35 finns exakt en gång i sin kontext med exakt den bindande kroppen | `max-width: 76rem;` byts mot `max-width: 60rem;`; i `.month-content > *` byts `1 / -1` mot `auto`; `flex: 1 1 8rem;` tas bort; i regeln för de tre vyerna byts `display: grid;` mot `display: block;` |
+| (FR3) | `tests/tema.test.js` | (KG4) K7 med den nya listan | `@media (min-width: 80rem)` byts mot `@media (min-width: 70rem)`; `@media (prefers-reduced-motion: reduce)` byts mot `@media (prefers-reduced-motion: no-preference)` |
+| (FR4) | `tests/design.test.js` | `src/web/app.js` och `src/web/index.html` har varken `<animate`, `'animate`, `.animate(` eller `scrollIntoView` (jämfört i gemener) | `document.body.animate([], 100);` sist i `app.js` |
+
+**(FR1), regeln.** För varje regel ur `readCssRules` som inte står i ett
+`@keyframes`-block eller i ett reduce-block läses varje deklaration vars egenskap,
+i gemener och utan prefixet `-webkit-`, matchar
+`/^(animation|transition)(-[a-z-]+)?$/` och vars värde inte är `none`. I en regel
+vars selektor matchar `/:(hover|active|focus)/i` läses också
+`/^(transform|translate|scale|rotate)$/`. En `transform` utan ett sådant tillstånd är
+ett läge och ingen rörelse, som `rotate(45deg)` i `landning.css`. För var och en, och för varje selektor i regelns lista
+(delad på kommatecken på översta nivån), ska samma fil ha en senare regel med
+exakt samma selektor, i kontexten `['@media (prefers-reduced-motion: reduce)']`,
+där grundegenskapen (`animation`, `transition` eller själva egenskapen) har värdet
+`none`. Meddelandet är
+`` `${fil}: ${selektor} har ${egenskap} utan ${grund}: none under minskad rörelse` ``.
+Samma selektor ger samma specificitet, så den senare regeln vinner. Byggaren kör
+testet mot trädet före ändringarna; faller `landning.css` eller en annan befintlig
+stilmall lämnas träffen till arkitekten.
+
+Användaren tittar på appen på telefon och dator efter paket 35, i ljust och mörkt
+läge. Har ingen gjort det skrivs det ut i redovisningen.
+
+#### Befintliga tester som ändras
+
+- `tests/tema.test.js`: raderna i "Kontrastraderna", och (KG4) K2, K3, K5 (paket
+  34) och K7 (paket 35) enligt tabellen ovan.
+- `tests/app.test.js`, hjälpen `kortfacit`: `'<article class="section-card">'` blir
+  `<article class="section-card category-color-<färg>">`. Färgen står som en
+  literal per nyckel (`salary` `green`, `housing` `blue`, `electricity` `amber`,
+  `groceries` `green`, `goals` `amber`, `okand` `slate`), så att facit inte läses ur
+  samma lista som koden. Den används av (RV3) och (RV4).
+- (RV3):s mutation `article.className = 'section-card';` till `'card'` blir att i
+  den nya raden byta `section-card category-color-` mot `card category-color-`.
+- Byggaren söker efter bygget av delsteg 4 och 5 med
+  `grep -rn "section-card\|category-icon" tests` och kör
+  `timeout 900 npm test` i en kopia med paketets CSS innan något test skrivs. Ett
+  annat test som faller lämnas till arkitekten med namn.
+- `tests/helpers/dom.js` ändras inte: inget id och ingen uppmärkning tillkommer.
+- Inget test i spec delsteg 4 ändras för stapelns färger: (PV2), (PV4) och (PV7)
+  prövar uppmärkningen, och (PV11) att klassnamnen har var sin regel. Ingen punkt
+  där läser `--negativ`. Färgerna prövas av (FD3).
+
+#### Det testerna inte kan pröva [spec delsteg 7]
+
+- Hur designen ser ut, och om en layout ryms på en viss telefon.
+- (FD3) och (FR2) ser inte en regel med en annan selektor som träffar samma element
+  och väger tyngre, till exempel `.card.type-section`.
+- (FA1) prövar bara paren i tabellen. Att en förgrund hamnar på en annan yta märks
+  bara om reglerna i (FD3) ändras.
+
+#### Meningar i tidigare delar som spec delsteg 7 gör osanna
+
+Ankarna söks med `grep -n -F` i `ARKITEKTUR.md`. Träffar i det här avsnittet räknas
+bort.
+
+| Paket | Ankare | Vad som ändras |
+|-------|--------|----------------|
+| 34 | `En regel per färgnyckel, och inget annat` (spec delsteg 1) | Också kanterna på fyra kort i `style.css` och `--typ-…` i `tema.css` läser `--kategori-…`. |
+| 34 | `Färgtoken används bara för ikonens linjer och för diagrammets staplar, alltså` | Också för kortets kant, ikonbubblan, sektionernas överkant och, genom `--typ-…` med kravet 4,5, för sektionernas rubriker och summeringens belopp. |
+| 34 | `namnet. Ingen plats visar bara färg: färgen sitter bara på ikonen och stapeln,` | Tillägg: och på kortets kant och bubbla. |
+| 34 | `- Färgen sitter bara på ikonen och stapeln, aldrig på texten, och kravet är 3:1.` | Hänvisning hit; kategorinamnet skrivs fortfarande med `--text`. |
+| 34 | `reglerna som läser var(--category-color) är inte stapeln och ikonen` (raden K5) | Listan och meddelandet enligt "Spärrarna: vad som ändras". |
+| 34 | `stapeln och ikonen och av inget annat.` | Också kortet och bubblan. |
+| 34 | `<article class="section-card">` (spec delsteg 2 och 4) | Klassen har också `category-color-<färgnyckel>`. |
+| 34 | `article.className = 'section-card';` (kodblocket och raden (RV3) i spec 13) | De två nya raderna i `sectionCard`, och (RV3):s mutation ovan. |
+| 34 | `**\`style.css\`**, nya regler sist i filen, utanför varje at-block, utan` (spec 13) | Kroppen för `.section-card` i blocket därefter ersätts av den här specens. |
+| 34 | `  fill: var(--negativ);` (CSS-blocket i spec delsteg 4) | `fill: var(--typ-variable);`, och regeln `.percent-bar-saved` därefter får kroppen i den här specen. |
+| 34 | ``färgpar (`--text-svag`, `--negativ` och `--positiv` på `--yta` har redan rader i`` (spec delsteg 4) | Stapelns spenderade del är `--typ-variable` på `--yta` (FK140 och FK144). |
+| 35 | `K8: inga andra at-block än de tre` | Listan i K7 har fyra at-regler till. |
+
+#### Filer som ändras
+
+- **Paket 34:** `src/web/tema.css`, `src/web/style.css`, `src/web/app.js`,
+  `tests/tema.test.js`, `tests/app.test.js` och den nya `tests/design.test.js`.
+- **Paket 35:** `src/web/style.css`, `tests/tema.test.js` och
+  `tests/design.test.js`.
+
+#### Beslutslogg [spec delsteg 7]
+
+- **Bubblan är fylld med kategorifärgen och har ikonen i `--yta`.** Skäl: paren är
+  redan uppmätta, och inga tonade ytor per färg behövs. En tonad bubbla hade krävt
+  tio nya tokens per läge och en ändring av (KG4):s första test. (påverkat av
+  lärdom: ja, 2026-10-14 om kontrast som körs)
+- **Kortets kant får färgen genom den befintliga klassen
+  `category-color-<färgnyckel>`.** Skäl: ingen andra kopia av kopplingen mellan
+  nyckel och färg, och inget `style`-attribut. (ja, 2026-09-02 om en ägare per
+  begrepp)
+- **Sektionernas färger är egna tokens, `--typ-…`.** Skäl: de bär text och har
+  kravet 4,5, medan `--kategori-…` har kravet 3 och inte får bytas. (nej)
+- **Rött används inte för utgifter.** Skäl: rött betyder förfallen räkning eller
+  fel, och därför är också stapelns spenderade del orange. Ett negativt belopp förblir
+  rött som en varning. Användarens beslut 70. (nej)
+- **En glipa i `--yta` skiljer stapelns delar åt, inte ett kontrastpar.** Skäl:
+  orange och blått har nästan samma luminans, så en rad med kravet 3 hade fallit. En
+  annan färg hade brutit mot beslut 70. (ja, 2026-10-14 om kontrast som körs)
+- **Gradienterna har formen med exakt två `var()`.** Skäl: (FA4) godtar bara den,
+  och spärren behöver då inte vidgas. (ja, 2026-10-14 om spärrar som vidgas)
+- **Bara vyn animeras, inte listorna.** Skäl: `renderLists` byter ut varje kort vid
+  varje omhämtning. Användarens beslut 71. (nej)
+- **(FR1) är skriven om rollen, "varje rörelse i varje stilmall", inte om de regler
+  paketet lägger till.** (ja, 2026-10-14 om (FA4) med en fast fillista och
+  2026-11-19 om versaler i CSS)
+- **`!important` används inte i reduce-blocket.** Skäl: (KG4) K1 tillåter det bara i
+  `[hidden]`; ordningen och samma selektor räcker. (ja, 2026-10-13 om kaskaden)
+- **Ikonuppsättningen ändras inte.** Skäl: varje ikonnyckel har redan en ritning,
+  och bubblan ger färgen. (nej)
+- **De nya brytpunkterna är 39.99rem och 80rem.** Skäl: blocken för 52rem och 60rem
+  är ankare för (KG4):s mutationer och lämnas orörda. (ja, 2026-10-13 om ankare med
+  fler än en träff)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

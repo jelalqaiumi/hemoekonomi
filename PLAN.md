@@ -712,6 +712,18 @@ nedan citeras som de skrevs.
 inte bara som paket 37. Ett paket startar först när granskarens skriftliga besked
 om det föregående finns.
 
+**Beslut av koordinatorn 2026-12-22 (användaren bad om att allt byggs klart inom fem timmar): paketen byggs i par.** Paren rör olika filer, utom de delade testhjälparna, och granskas tillsammans med ett gemensamt besked. Nästa par startar först när beskedet för det föregående finns:
+
+- paket 24 och 30 (båda byggda 2026-12-21)
+- paket 25 (appen) och 31 (den publika räknarsidan)
+- paket 27 och 28 (diagrammen) och 32 (räknaren för inloggad)
+- paket 34 och 35 (designen)
+- paket 36, därefter slutgranskningen (37) och README (38)
+
+Specarna för paket 26 och 33 skrivs medan paket 24 och 30 granskas, eftersom de inte ändrar någon kod.
+
+Där en rad kräver `timeout 900 npm test` godtas ett körskript som kör exakt samma testfiler (`tests/**/*.test.js`), en process per fil och med ett tak för hur många databastester som körs samtidigt. Skälet är minnet på datorn. Redovisningen har antalet testfiler, `fail` och `EXIT=` för varje omgång. Mutationer körs mot de testfiler som laddar den ändrade modulen eller läser filen, och en mutation som överlever körs om mot hela sviten.
+
 **Stående regel (svar 7, andra omgången):** appen ska fungera och gå att använda efter varje paket. Alla tester körs efter varje paket (`timeout 900 npm test`, med `ℹ fail` och `EXIT=` inklistrade). Ingen `git push` till main förrän paketet är granskat och testat, eftersom Render publicerar automatiskt vid varje push.
 
 ## Beslut för arkitekten (del 13)
@@ -1084,6 +1096,17 @@ Frågorna och svaren står bara i `ARKITEKTUR.md`, ordagrant: beslut 57–60 und
 - **Beslut 66 (räknarsidans texter, F6):** texterna i frågan är godkända som de står, med räntan 0–50 % och löptiden 1–360 månader. Beslutet gäller bara de texterna. Paket 30 och 31.
 - **Beslut 67 (budgetposten för ett lån på en månad):** "Utan uppläggningsavgift". Budgetposten får alltid `budgetPaymentOre` (`annuityOre + monthlyFeeOre`), aldrig uppläggningsavgiften, också för ett lån på en månad. Paket 30 (fältet) och 32 (budgetposten).
 - **Beslut 68 (räknarsidans övriga texter):** "Arkitekten skriver dem". Texterna i följdfrågan, alltså sidbeskrivningen, tomtexten, korttitlarna, planens kolumnrubriker, Lån A och Lån B, delen "I din budget" med knappen och texten för utloggad, skrivs av arkitekten i samma stil och märks i specen som arkitektens, under "Beslut 66 och 68: vems texten är". Paket 29–32.
+
+## Användarens svar 2026-12-22, femtonde omgången
+
+Frågorna och svaren står i `ARKITEKTUR.md` under "Spec delsteg 5: diagram" (beslut 72–74) och "Spec delsteg 7: färgglad design" (beslut 69–71). I korthet, och vid skillnad gäller `ARKITEKTUR.md`:
+
+- **Beslut 69 (färgstyrka):** färgade kanter, fyllda ikonbubblor, färgade rubriker och en gradient överst; själva korten är vita respektive blå. Paket 34.
+- **Beslut 70 (sektionernas färger):** Inkomst grön, Fast kostnad blå, Rörlig utgift orange, Sparande lila. Rött bara för fel och förfallna räkningar. Paket 34.
+- **Beslut 71 (rörelse):** vyn tonar in och knapparna reagerar mjukt. Paket 35.
+- **Beslut 72 (ringdiagrammet):** ringen visas tillsammans med dagens liggande staplar. Paket 27.
+- **Beslut 73 (sex månader):** två staplar per månad, inkomster och utgifter. Paket 28.
+- **Beslut 74 (sammanfattningen):** snitt för inkomster, snitt för utgifter och den dyraste månaden. Paket 28.
 
 ## Uppgift efter del 13 (inte ett paket i del 13)
 
