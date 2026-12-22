@@ -21962,9 +21962,8 @@ samma sätt; en post som skapas med `'  El  Avtal '` sparas som `'El  Avtal'`
 (versaler och de två blankstegen inuti står kvar); en ny post från räkningssteget
 för en räkning vars namn har ett kombinerande tecken sparas i NFC; ett namn på 60
 tecken där NFC ger fler än 60 tecken avvisas med `checkName`s text för för långt
-namn (spec 9 valde U+0958, och byggaren klistrar in körningen som visar att NFC
-gör det längre i början av paket 10, innan testfallet skrivs; se "Tecknet som NFC
-gör längre" i spec 9). Mutationer som ska ge `EXIT=1`: det
+namn (spec 9 valde U+0958, och testet (RK4) visar att NFC gör det längre; se "Tecknet
+som NFC gör längre" i spec 9). Mutationer som ska ge `EXIT=1`: det
 andra `checkName`-anropet borttaget (det sparade namnet är inte i NFC);
 `normalize('NFC')` bytt mot `normalizeBillName` (versaler och blanksteg försvinner
 ur det sparade namnet); normaliseringen borttagen ur räkningssteget.
@@ -27430,12 +27429,11 @@ godkänner anropas `checkName(name.value.normalize('NFC'))`; det andra anropets
 `validateBillDraft` (räkningar) och sparmålens validering normaliserar inte.
 
 **Tecknet som NFC gör längre.** Spec 9 väljer U+0958 (DEVANAGARI LETTER QA). Det
-står i Unicodes lista över tecken som NFC inte sätter ihop, och NFC ska därför ge
-två kodpunkter, U+0915 och U+093C. **Byggaren kör i början av paket 10**
-`node -e "const s='\u0958'; const n=s.normalize('NFC'); console.log(n.length, [...n].length, [...n].map((c)=>c.codePointAt(0).toString(16)).join(' '))"`
-och klistrar in utdatan. Förväntad utdata är `2 2 915 93c`. Ger körningen något
-annat lämnas paketet tillbaka till arkitekten innan testfallen med tecknet skrivs.
-Testfallen bygger namnet som `'\u0958'.repeat(60)`.
+står i Unicodes lista över tecken som NFC inte sätter ihop, och NFC ger därför
+två kodpunkter, U+0915 och U+093C. Paket 10 är byggt och granskat. Testet
+`(RK4) längden prövas både före och efter NFC` i `tests/item.test.js` kräver att 60
+sådana tecken blir 120 kodpunkter efter NFC, så varje grön körning av sviten visar det.
+Körd av koordinatorn 2026-12-22: `const s = '\u0958'.repeat(60); console.log([...s].length, [...s.normalize('NFC')].length)` gav `60 120`. Testfallen bygger namnet som `'\u0958'.repeat(60)`.
 
 #### Räkningsfälten i en post (paket 10 i kärnan, paket 11 på servern)
 
@@ -28273,9 +28271,10 @@ Undantagna, med skäl:
   `showLoginView`, som ökar räknaren.
 - `submitLogin` körs bara i inloggningsvyn, där ingen session finns att skriva in
   i, och `loginSubmitInProgress` hindrar två samtidiga inloggningar.
-- `loadMe` för sitt första `await` (`/api/mig`): månadsvyn och `Logga ut` visas
-  först efter det svaret, så inget kontobyte kan ske medan det väntar. För de
-  senare `await` i `loadMe` gäller regeln.
+- `loadMe` för sitt första `await` (`/api/mig`), till och med 2026-12-22: månadsvyn och
+  `Logga ut` visas först efter det svaret. Undantaget är upphävt, eftersom en sida som
+  återställs ur bakåtcachen kan ha ett tidigare `/api/mig` i luften; se spec delsteg 4,
+  "Bakåtcachen". För de senare `await` i `loadMe` har regeln gällt hela tiden.
 Alla övriga träffar omfattas, i dag också `downloadReport`, `submitGoal`,
 `submitDeposit`, `submitCategoryForm`, `sendHidden`, `sendRemoval`,
 `submitForm`, `submitBudget`, `sendChange` och `deleteAccountRequest`.
@@ -30632,8 +30631,120 @@ ingen av A:s kategorier är ett alternativ. Därefter stängs formulären med
 första hämtningar är `GET /api/manad/<dagens månad>` och
 `GET /api/rapport/<dagens månad>/12`, och rubriken är dagens månad.
 
-(d) *Omhämtningar i flera steg.* De fyra vakterna, med testet och en mutation per vakt,
+*Omhämtningar i flera steg.* De fyra vakterna, med testet och en mutation per vakt,
 står i spec 9 under samma rubrik.
+
+(d) *Bakåtcachen* (tillagt 2026-12-22 efter slutgranskningen). Webbläsaren kan visa
+`/app` igen som sidan såg ut före utloggningen, utan att köra skriptet. Därför töms
+sidan som vid en utloggning och startar om som vid en sidladdning, utom när
+inloggningsvyn redan visades. Raderna, ordagrant; lyssnaren står före den avslutande
+uppstarten i `app.js`:
+
+```js
+// Sant när inloggningsvyn visas och inget svar på GET /api/mig väntas.
+let signedOut = false;
+// i showLoginView, direkt efter accountEpoch += 1;
+signedOut = true;
+// i loadMe, direkt efter const loadMeEpoch = accountEpoch;
+signedOut = false;
+
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted || signedOut) {
+    return;
+  }
+  showLoginView();
+  void loadMe();
+});
+```
+
+Är `signedOut` sant händer inget: läget (Logga in, Skapa konto, Glömt lösenord eller
+nytt lösenord) och det användaren har skrivit står kvar. Vyn bär då inga
+kontouppgifter, och den som läser integritetspolicyn från Skapa konto förlorade annars
+läget och adressen. Medan `/api/mig` väntar är inloggningsvyn synlig men `signedOut`
+falskt, så den räcker inte som villkor (`!LOGIN_VIEW.hidden`). Raden i `loadMe` behövs
+också efter en inloggning genom formuläret: utan den vore `signedOut` kvar från vyn
+före, och kontots uppgifter hade stått kvar. Lyssnaren prövar inte `resetToken`:
+`loadMe` anropas aldrig medan den är satt, så `signedOut` är då alltid sant.
+Inloggningsvyn efter ett fel på `/api/mig` (avvisat eller `500`) räknas också som
+besked: felraden och det skrivna står kvar tills användaren laddar om eller loggar in.
+
+`showLoginView` ökar `accountEpoch`, döljer kontots alla vyer och anropar
+`clearAccountView`, allt synkront. Medan `GET /api/mig` väntar syns den tomma
+inloggningsvyn, precis som vid en sidladdning, där `index.html` visar den.
+Utan `persisted` händer inget, eftersom en vanlig sidladdning också ger `pageshow`.
+
+`loadMe` får dessutom en kontroll av kontot efter det första svaret. Annars kan ett
+`/api/mig` som var i luften när sidan lämnades avvisas efter återställningen och visa
+inloggningsvyn över den nya hämtningen. Kontrollen står efter `readJson`, eftersom
+också kroppen kan dröja. Början av funktionen blir:
+
+```js
+async function loadMe() {
+  const loadMeEpoch = accountEpoch;
+  signedOut = false;
+  let response = null;
+  try {
+    response = await fetch('/api/mig');
+  } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? null : await readJson(response);
+  if (loadMeEpoch < accountEpoch) {
+    return;
+  }
+  if (response === null) {
+    showLoginView();
+    LOGIN_ERROR.textContent = GENERAL_ERROR;
+    return;
+  }
+```
+
+Resten är oförändrad, utom att `body` ersätter de två anropen `await readJson(response)`.
+
+Testfallen utlöser `pageshow` på attrappens `window` efter att konto A har laddats med
+de unika texterna i (b); fallen där `/api/mig` väntar och de med inloggningsvyn
+startar utan konto A. I varje fall som ger ett nytt `GET /api/mig` finns ingen av
+texterna kvar redan före nästa `await`, medan svaret väntar, och `#login-view` är den
+enda synliga vyn:
+
+| Fall | Svar på nya `GET /api/mig` | Kräver |
+|------|----------------------------|--------|
+| `persisted: true`, utloggad | `401` | inloggningsvyn, inga fler anrop, inget av A |
+| `persisted: true`, fortsatt inloggad | `200` med A | månadsvyn med A:s uppgifter igen; anropen är desamma som vid en sidladdning |
+| `persisted: true`, annat konto | `200` med B | B:s adress och månad, inget av A |
+| `persisted: true` medan det första `/api/mig` väntar | det nya ger `200` med B, därefter avvisas det första | B:s månadsvy står kvar och `#login-error` är tom |
+| `persisted: true` medan kroppen till det första `/api/mig` (`200` med A) väntar | det nya ger `401`, därefter kommer den första kroppen | inloggningsvyn står kvar, och A:s adress finns ingenstans |
+| `persisted: true` efter att A loggat in genom formuläret (start med `401`) | `401` | inget av A, och inloggningsvyn |
+| `?registrera`, `401`, adress ifylld, `persisted: true` | inget anrop | läget Skapa konto (titeln och knappen) och adressen står kvar |
+| `?registrera` och adress ifylld medan det första `/api/mig` väntar, `persisted: true` | ett nytt anrop, `401` | inloggningsvyn |
+| `persisted: true` med en återställningslänk (`resetToken` satt) | inget anrop | formuläret för nytt lösenord och det skrivna lösenordet står kvar |
+| `persisted: false` | inget anrop | A:s vy är oförändrad |
+
+Mutationer som ska ge `EXIT=1`, en i taget:
+
+- hela lyssnaren borttagen; `showLoginView();` eller `void loadMe();` borttagen ur den
+- `if (!event.persisted || signedOut) {` → `if (signedOut) {` (fallet utan `persisted`)
+- samma rad → `if (!event.persisted) {` (Skapa konto med ifylld adress)
+- samma rad → `if (!event.persisted || !LOGIN_VIEW.hidden) {`, alltså utan ledet om
+  beskedet (`?registrera` medan `/api/mig` väntar)
+- `signedOut = true;` borttagen ur `showLoginView` (Skapa konto med ifylld adress)
+- `signedOut = false;` borttagen ur `loadMe` (A inloggad genom formuläret)
+- `if (loadMeEpoch < accountEpoch) {` → `if (false) {`
+- kontrollen med `loadMeEpoch < accountEpoch` flyttad till före
+  `const body = response === null ? null : await readJson(response);` (fallet där
+  kroppen väntar)
+
+Kroppen hålls genom att svarets `json` är ett löfte som testet uppfyller senare.
+Testet med återställningslänken krävde tidigare ett tomt lösenordsfält och skrivs om.
+
+`loadApp` i `tests/helpers/dom.js` får samma attrapp för `window` som `loadRaknare`
+((LP15), spec delsteg 6), återställd i samma `t.after`.
+
+Kända gränser: `TODAY` läses en gång per sidladdning, så en sida som återställs en
+senare dag visar den gamla dagens månad, som en flik som stått öppen. Lades sidan undan
+medan `/api/mig` väntade töms formuläret, och läget Skapa konto från `?registrera`
+gäller bara om flaggan ännu inte var förbrukad: den nya tömningen förbrukar den, så
+efter `401` visas Logga in.
 
 **Befintliga tester som ändrades av (KB1)** (`tests/app.test.js`, byggt 2026-12-22):
 
@@ -30974,6 +31085,10 @@ tre sökningarna):
 
 - Storlekar, färger och hur kortet ser ut på en telefon; användaren tittar efter
   paket 25 (`PLAN.md`, risken "Ingen agent kan se designen").
+- **Bakåtcachen i en webbläsare** ((KB1)(d)). Testet utlöser `pageshow` i attrappen.
+  Koordinatorn provar flödet i Chrome: `/app` inloggad, `/raknare`, `/app`, Logga ut och
+  bakåt två gånger. Att webbläsaren kan visa en ögonblicksbild innan skriptet körs syns
+  bara där.
 - **Att krysset i `#item-is-bill` försvinner vid kontobytet** (KB1). Det görs av
   `FORM.reset()` i `closeForm`, och attrappens `reset()` tömmer bara `value`, inte
   `checked`. I en webbläsare återställer `reset()` också kryss. `#item-recurring`
@@ -31045,6 +31160,14 @@ nästa steg (paket 27) visar procent per kategori.
 
 #### Beslutslogg [spec delsteg 4]
 
+- **2026-12-22: `/app` töms och startar om när den visas ur bakåtcachen.** Skäl:
+  tömningen vid utloggningen når bara den sida där den sker. Bortvalt:
+  `location.reload()`, som visar den gamla sidan tills omladdningen är klar. (ja,
+  2026-12-22 om bakåtknappen på räknarsidan och i `/app`)
+- **2026-12-22: en inloggningsvy som redan visades lämnas orörd av `pageshow`**, genom
+  variabeln `signedOut`. Skäl: tömningen tog läget Skapa konto och adressen från den som
+  läst integritetspolicyn. Bortvalt: att bara pröva om vyn syns, som är sant också medan
+  `/api/mig` väntar. (ja, de två sista lärdomarna 2026-12-22)
 - **2026-12-22: omhämtningar i flera steg stannar vid ett kontobyte** (`reloadEpoch`,
   spec 9). Skäl: meningen att varje `load…` läser räknaren själv var osann som skydd,
   eftersom nästa `load…` startar efter bytet. Felet märktes först när (KB1) tömde
@@ -34688,6 +34811,29 @@ bindande kropp. Dessutom faller testet när en regel utanför facit
    (`background` och `background-origin`), jämfört i gemener, och
 3. står efter facitregeln i filen eller har `!important`.
 
+Två egenskaper räknas som samma när den ena är ett prefix av den andra, utom namnen i
+`NOT_IN_SHORTHAND`, eller när deras långformer har minst en gemensam. Långformerna står
+i `LONGHANDS` i `tests/design.test.js` (tillagt 2026-12-22 efter slutgranskningen); en
+egenskap som saknas där är sin egen långform:
+
+| Egenskap | Långformer |
+|----------|------------|
+| `all` | varje egenskap utom de egna (`--…`); prövas för sig |
+| `flex-flow` | `flex-direction`, `flex-wrap` |
+| `inset`, `inset-block`, `inset-inline` | `top`, `right`, `bottom`, `left`, respektive två av dem |
+| `gap`, `grid-gap` | `row-gap`, `column-gap` |
+| `font` | `font-size`, `font-weight`, `line-height`, `font-family` |
+| `place-items`, `place-content` | `align-…` och `justify-…` med samma ändelse |
+| `border-radius` | de fyra hörnen |
+| `border-<sida>`, `border-width`, `border-style`, `border-color`, `border-block`, `border-inline` | varje `border-<sida>-<del>` som ingår, så att `border-color` träffar `border-top` |
+| `margin-inline`, `overflow-inline`, `inline-size`, `block-size`, `min-inline-size`, `max-inline-size` | den fysiska motsvarigheten |
+
+Mutationer, en i taget sist i `style.css`: `.month-content, .x { flex-direction: column; }`
+(kryssraden är (FR2):s); `#month-error:not(:empty), .x { inset: auto; }` ((MB3));
+`.month-picker, .x { row-gap: 0; }`, `.month-picker h2, .x { all: unset; }` och
+`.type-section, .x { border-color: transparent; }` ((FD3)). Ger tabellen en träff i
+dagens `style.css` lämnas den till arkitekten; undantagslistan utökas inte i testet.
+
 Vilket at-block regeln står i spelar ingen roll. Det enda undantaget är `align-items`
 i `.sidomeny` i `@media (min-width: 60rem)`. Det skrivs med block, selektor och
 egenskap, så att en annan egenskap i samma regel fortfarande prövas. Meddelandet är
@@ -34759,8 +34905,9 @@ läge. Har ingen gjort det skrivs det ut i redovisningen.
 - (FD3) och (FR2) ser inte en regel med en annan selektor som träffar samma element
   och väger tyngre, till exempel `.card.type-section`. Samma selektor i en lista eller
   i ett annat at-block ser de.
-- Överskrivningen ser inte en kortform med ett annat namn än egenskapen (`all`, `inset`
-  för `top`, `border-color` för `border-top`), och inte heller en tidigare regel som
+- Överskrivningen ser bara kortformer som är ett prefix eller står i tabellen under
+  "Överskrivning". Logiska egenskaper som saknas där (`margin-block` mot `margin-top`,
+  `padding-inline` mot `padding-left`) syns inte, och inte heller en tidigare regel som
   redan stod före facitregeln, eftersom den förlorar.
 - (FR5) ser att ingen regel tar bort ramen, inte att ramen syns mot bakgrunden.
 - (FA1) prövar bara paren i tabellen. Att en förgrund hamnar på en annan yta märks

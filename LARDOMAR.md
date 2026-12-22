@@ -6454,3 +6454,19 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome mot en riktig server: `/app` inloggad som Anna, `/raknare`, `/app` igen, **Logga ut** och bakåt två gånger. Webbläsaren återställde den första `/app` ur bakåtcachen, med `anna@example.se`, posten `Hemliga hyran` och `9 876,00 kr` synliga, medan `GET /api/mig` gav `401`.
 **Varför:** `clearAccountView` tömmer bara den sida där utloggningen sker. `raknare.js` fick en lyssnare på `pageshow` samma dag, men ingen frågade om `app.js` har samma lucka, och (KB1) prövar bara en enda sidinstans.
 **Regel framåt:** `app.js` ska lyssna på `pageshow`. När `event.persisted` är sant visas inget av kontots uppgifter förrän `GET /api/mig` har svarat: anropa `showLoginView()` och därefter `loadMe()`, eller ladda om sidan. Arkitekten skriver raden i specen först. (KB1) ska få ett fall med `persisted: true` och svaret `401`, och mutationen som tar bort lyssnaren ska ge `EXIT=1`. Prova flödet ovan i en webbläsare efteråt. En rättelse av bakåtcachen på en sida ska prövas på varje sida som visar kontots uppgifter.
+
+### 2026-12-22 — gränssnitt: bakåt från integritetspolicyn byter Skapa konto mot Logga in och tömmer adressen
+**Vad gick fel:** Provat i Chrome: `/app?registrera`, adressen ifylld, `/integritet` (sidan formuläret länkar till) och bakåt. Vyn var `Logga in` med tomt adressfält, fast adressen i webbläsaren fortfarande slutade på `?registrera`.
+**Varför:** Lyssnaren på `pageshow` anropar `showLoginView()` också när ingen var inloggad, och `startInRegister` är förbrukad sedan första visningen.
+**Regel framåt:** Lyssnaren ska behålla inloggningsvyns läge och adressfält när inloggningsvyn redan visades före återställningen. Lägg till ett fall i (KB1) med `?registrera`, en ifylld adress och `persisted: true`, följt av `401`.
+
+### 2026-12-22 — test: loadMe kan kontrollera kontot före kroppen utan att något test faller
+**Vad gick fel:** Återfall av posten 2026-12-03 ("(RG14) håller bara konto A:s svar …"). Kontrollen `loadMeEpoch < accountEpoch` flyttad till före `readJson(response)` i `loadMe` gav `EXIT=0` med `tests/app.test.js` och `tests/login.test.js`. Koden är rätt.
+**Varför:** Testet för ett sent `/api/mig` avvisar anropet, och inget test håller kroppen.
+**Regel framåt:** Lägg till ett fall där svaret på `/api/mig` har kommit men dess `json()` väntar när `pageshow` utlöses, och kräv att den gamla adressen inte visas. Mutationen ovan ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-22 — test: signedOut kan bli falskt först när svaret på /api/mig har kommit, utan att något test faller
+**Vad gick fel:** `signedOut = false;` flyttad från början av `loadMe` till raden före `renderUser(body.email);` gav `EXIT=0` med `tests/app.test.js` och `tests/login.test.js`. Koden är rätt.
+**Varför:** Testet för en väntande hämtning gäller sidans första laddning, där `signedOut` redan är falskt. Inget test återställer sidan medan hämtningen efter en inloggning i formuläret väntar.
+**Regel framåt:** Lägg till ett fall i (KB1): `401` vid start, inloggning i formuläret, håll svaret på `GET /api/mig`, utlös `pageshow` med `persisted: true` och kräv ett nytt `GET /api/mig` och att det gamla svaret inte skrivs. Mutationen ovan ska ge `EXIT=1`.

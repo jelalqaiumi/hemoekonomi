@@ -724,6 +724,17 @@ om det föregående finns.
 
 **Ändrat 2026-12-22 kl. 12:30 efter att användaren på nytt bett om högre tempo:** paket 34 och 35 byggs av samma byggare och startar medan paket 27 och 28 granskas mot en fryst kopia. README (paket 38) påbörjas samtidigt och kompletteras sist. Slutgranskningen (paket 37) startar först när alla paket är godkända, och prövar det färdiga trädet.
 
+**Läget 2026-12-22 kl. 13:40:** paket 23–25, 26–28, 29–32 och 33–36 är byggda och granskade, och slutgranskningen (paket 37) har godkänt del 13. Hela sviten är grön tre gånger på den slutliga koden. Paket 17–22 (kvittoskanningen) är uppskjutna av användaren.
+
+Tillägg utanför den ursprungliga planen, alla efter fynd i granskningarna: (SM13), (MB1)–(MB3), (KB1) och (TS1).
+
+Kvar att göra, inget av det hindrar publicering:
+- Test för `signedOut` medan hämtningen efter en formulärinloggning väntar (sista posten i LARDOMAR.md).
+- Användaren avgör om egna kategorier ska nämnas i integritetspolicyn.
+- Användaren avgör om luckan U3 i färgspärren också godtas för de nya at-blocken från paket 35.
+- Ingen har provat appen på en riktig telefon, i andra webbläsare än Chrome eller mot Neon.
+- En räkning som har markerats som betald går inte att ångra i appen. Det har aldrig ingått i planen.
+
 Specarna för paket 26 och 33 skrivs medan paket 24 och 30 granskas, eftersom de inte ändrar någon kod.
 
 Där en rad kräver `timeout 900 npm test` godtas ett körskript som kör exakt samma testfiler (`tests/**/*.test.js`), en process per fil och med ett tak för hur många databastester som körs samtidigt. Skälet är minnet på datorn. Redovisningen har antalet testfiler, `fail` och `EXIT=` för varje omgång. Mutationer körs mot de testfiler som laddar den ändrade modulen eller läser filen, och en mutation som överlever körs om mot hela sviten.

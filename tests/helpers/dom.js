@@ -645,7 +645,7 @@ export async function flush(varv = 50) {
   }
 }
 
-export async function loadApp(t, { document, fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '' }) {
+export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '' }) {
   if (appLaddad) {
     throw new Error(
       'loadApp har redan en levande instans av src/web/app.js: ett andra anrop ger två instanser som delar globalThis och laddarens dag. Ett underordnat test har en egen testkontext men samma process.'
@@ -679,6 +679,7 @@ export async function loadApp(t, { document, fetch, idag, createObjectURL = forv
 
   const tidigareDocument = globalThis.document;
   const tidigareFetch = globalThis.fetch;
+  const tidigareWindow = globalThis.window;
   const tidigareCreateObjectURL = URL.createObjectURL;
   const tidigareLocation = globalThis.location;
   const tidigareHistory = globalThis.history;
@@ -687,6 +688,7 @@ export async function loadApp(t, { document, fetch, idag, createObjectURL = forv
     appLaddad = false;
     globalThis.document = tidigareDocument;
     globalThis.fetch = tidigareFetch;
+    globalThis.window = tidigareWindow;
     URL.createObjectURL = tidigareCreateObjectURL;
     globalThis.location = tidigareLocation;
     globalThis.history = tidigareHistory;
@@ -695,6 +697,7 @@ export async function loadApp(t, { document, fetch, idag, createObjectURL = forv
   appLaddad = true;
   globalThis.document = document;
   globalThis.fetch = fetch;
+  globalThis.window = window;
   URL.createObjectURL = createObjectURL;
   const historik = [];
   globalThis.location = { search };

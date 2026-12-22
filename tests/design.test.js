@@ -399,11 +399,45 @@ const readRules = async (name) => readCssRules(stripCssComments(await readWeb(na
 const ruleKey = ({ selector, context }) => [...context, selector].join(' / ');
 
 // Egenskaper som börjar som en kortform men inte sätts av den.
-const NOT_IN_SHORTHAND = ['border-radius', 'border-collapse', 'border-spacing', 'flex-wrap', 'flex-direction', 'flex-flow'];
+const NOT_IN_SHORTHAND = /^(border-([a-z-]+-)?radius|border-(collapse|spacing)|flex-(wrap|direction|flow))$/;
+
+const SIDES = ['top', 'right', 'bottom', 'left'];
+const borderParts = (side) => ['width', 'style', 'color'].map((part) => `border-${side}-${part}`);
+
+// Kortformer och logiska namn vars egenskaper inte har samma början som de själva.
+const LONGHANDS = {
+  'flex-flow': ['flex-direction', 'flex-wrap'],
+  inset: SIDES,
+  'inset-block': ['top', 'bottom'],
+  'inset-inline': ['right', 'left'],
+  gap: ['row-gap', 'column-gap'],
+  'grid-gap': ['row-gap', 'column-gap'],
+  font: ['font-size', 'font-weight', 'line-height', 'font-family'],
+  'place-items': ['align-items', 'justify-items'],
+  'place-content': ['align-content', 'justify-content'],
+  'border-radius': ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((corner) => `border-${corner}-radius`),
+  ...Object.fromEntries(SIDES.map((side) => [`border-${side}`, borderParts(side)])),
+  ...Object.fromEntries(['width', 'style', 'color'].map((part) => [`border-${part}`, SIDES.map((side) => `border-${side}-${part}`)])),
+  'border-block': ['top', 'bottom'].flatMap(borderParts),
+  'border-inline': ['right', 'left'].flatMap(borderParts),
+  'margin-inline': ['margin-right', 'margin-left'],
+  'inline-size': ['width'],
+  'block-size': ['height'],
+  'min-inline-size': ['min-width'],
+  'max-inline-size': ['max-width'],
+  'overflow-inline': ['overflow-x']
+};
 
 function setsSameProperty(first, second) {
+  if ([first, second].includes('all')) {
+    return ![first, second].some((property) => property.startsWith('--'));
+  }
   const [short, long] = first.length <= second.length ? [first, second] : [second, first];
-  return short === long || (long.startsWith(`${short}-`) && !NOT_IN_SHORTHAND.includes(long));
+  if (short === long || (long.startsWith(`${short}-`) && !NOT_IN_SHORTHAND.test(long))) {
+    return true;
+  }
+  const longhands = (property) => LONGHANDS[property] ?? [property];
+  return longhands(first).some((property) => longhands(second).includes(property));
 }
 
 // En regel utanför facit får inte skriva över en facitregel med samma selektor, ensam

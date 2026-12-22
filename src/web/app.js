@@ -419,6 +419,8 @@ let reminderClosed = false;
 // Ökas vid varje kontobyte; ett svar som kommer efter en ökning hör till ett
 // tidigare konto och skrivs inte (spec 9, "Svar för ett tidigare konto skrivs inte").
 let accountEpoch = 0;
+// Sant när inloggningsvyn visas och inget svar på GET /api/mig väntas.
+let signedOut = false;
 // Ökas vid varje hämtning av månaden respektive rapporten: bara svaret på den
 // senaste skrivs, så att ett äldre svar inte hamnar under en annan månads rubrik.
 let latestMonthRequest = 0;
@@ -492,6 +494,7 @@ function fillOptions(selectId, labels) {
 
 function showLoginView() {
   accountEpoch += 1;
+  signedOut = true;
   LOGIN_VIEW.hidden = false;
   MONTH_VIEW.hidden = true;
   OVERVIEW_VIEW.hidden = true;
@@ -2873,10 +2876,18 @@ async function showOverview(button) {
 
 async function loadMe() {
   const loadMeEpoch = accountEpoch;
-  let response;
+  signedOut = false;
+  let response = null;
   try {
     response = await fetch('/api/mig');
   } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? null : await readJson(response);
+  if (loadMeEpoch < accountEpoch) {
+    return;
+  }
+  if (response === null) {
     showLoginView();
     LOGIN_ERROR.textContent = GENERAL_ERROR;
     return;
@@ -2887,7 +2898,7 @@ async function loadMe() {
     if (location.search !== '') {
       history.replaceState(null, '', '/app');
     }
-    renderUser((await readJson(response)).email);
+    renderUser(body.email);
     showMonthView();
     await loadCategories();
     if (loadMeEpoch !== accountEpoch) {
@@ -2907,7 +2918,7 @@ async function loadMe() {
 
   showLoginView();
   if (response.status !== 401) {
-    LOGIN_ERROR.textContent = generalText(await readJson(response));
+    LOGIN_ERROR.textContent = generalText(body);
   }
 }
 
@@ -3120,6 +3131,15 @@ FORM.addEventListener('submit', (event) => {
   }
   startInRegister = params.has(REGISTER_PARAM);
 }
+
+// Bakåtcachen visar sidan som den var, också efter en utloggning (spec delsteg 4, (KB1)(d)).
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted || signedOut) {
+    return;
+  }
+  showLoginView();
+  void loadMe();
+});
 
 if (resetToken !== null) {
   showLoginView();

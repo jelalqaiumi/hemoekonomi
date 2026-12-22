@@ -112,7 +112,7 @@ async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier,
   }
   const { fetch, anrop, kategorianrop, notisanrop } = createFetch(forstaSvaretMasteKomma, valfria);
   const { bytDag } = await loadApp(t, { document: dom.document, fetch, idag, createObjectURL });
-  return { dom, anrop, kategorianrop, notisanrop, bytDag };
+  return { dom, anrop, kategorianrop, notisanrop, bytDag, window: globalThis.window };
 }
 
 function planInloggad(
@@ -8529,7 +8529,12 @@ test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter st
   assert.deepEqual(vyer[2], vyer[0], 'Ta bort kontot ger en annan vy än en utloggning');
 });
 
-test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i något steg för konto B', async (t) => {
+const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se' } });
+
+// Konto A med uppgifter i varje del av sidan, öppna formulär och en öppen dialog.
+// Med lage.konto satt till något annat än 'A' hålls varje svar utom inloggningens;
+// lage.mig är svaret på GET /api/mig.
+async function startaKontoA(t) {
   const EGEN = Object.freeze({ id: 'egen-katt', type: 'variable', name: 'Kattgymmet', icon: 'ticket', color: 'teal', hidden: false });
   const SUMMOR = Object.freeze({ incomeOre: 5111100, expenseOre: 1222200, savingOre: 133300, leftOre: 3755600 });
   const A = {
@@ -8569,15 +8574,15 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
-  let kontoB = false;
-  const { dom, anrop, kategorianrop, notisanrop } = await starta(t, (anropet) => {
+  const lage = { konto: 'A', mig: MIG_200 };
+  const startad = await starta(t, (anropet) => {
     if (anropet.url === '/api/mig') {
-      return kontoB ? { status: 200, json: { email: 'berit@example.se' } } : MIG_200;
+      return lage.mig;
     }
     if (anropet.url.startsWith('/api/auth/')) {
       return { status: 204 };
     }
-    if (kontoB) {
+    if (lage.konto !== 'A') {
       return null;
     }
     const [, svaret] = [
@@ -8585,9 +8590,10 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
     ].find(([vag]) => anropet.url.startsWith(vag));
     return svaret;
   }, FRYST_IDAG, {
-    kategorier: () => (kontoB ? null : A.kategorier),
-    notiser: (anropet) => (kontoB ? null : anropet.method === 'GET' ? A.notiser : { status: 204 })
+    kategorier: () => (lage.konto !== 'A' ? null : A.kategorier),
+    notiser: (anropet) => (lage.konto !== 'A' ? null : anropet.method === 'GET' ? A.notiser : { status: 204 })
   });
+  const { dom } = startad;
 
   await oppnaOversikten(dom);
   dom.falt('back-to-month').utlos('click');
@@ -8604,7 +8610,7 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
   for (const [id, varde] of Object.entries(IFYLLT)) {
     dom.falt(id).value = varde;
   }
-  assert.deepEqual(EGNA.filter((text) => staellenMed(dom, text).length === 0), [], 'konto A:s texter fanns inte före utloggningen');
+  assert.deepEqual(EGNA.filter((text) => staellenMed(dom, text).length === 0), [], 'konto A:s texter fanns inte före bytet');
 
   const krav = (nar, formular = ['item-form-card', 'budget-form']) => {
     assert.deepEqual(EGNA.filter((text) => staellenMed(dom, text).length > 0), [], nar);
@@ -8612,11 +8618,17 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
       assert.equal(dom.falt(id).hidden, true, `${nar}: #${id} är synligt`);
     }
   };
+  return { ...startad, lage, krav, egna: () => EGNA.filter((text) => staellenMed(dom, text).length > 0) };
+}
+
+test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i något steg för konto B', async (t) => {
+  const { dom, anrop, kategorianrop, notisanrop, lage, krav } = await startaKontoA(t);
   dom.falt('log-out').utlos('click');
   await flush();
   krav('efter utloggningen');
 
-  kontoB = true;
+  lage.konto = 'B';
+  lage.mig = MIG_BERIT;
   await loggaUtOchIn(dom);
   krav('medan kategorierna väntar');
   dom.falt('add-variable').utlos('click');
@@ -8638,6 +8650,195 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
   }
   await flush();
   krav('efter 403');
+});
+
+const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'settings-view']);
+
+function synligaVyer(dom) {
+  return KB_VYER.filter((id) => !dom.falt(id).hidden);
+}
+
+test('(KB1) en sida ur bakåtcachen visar inget av konto A efter en utloggning, från varje vy', async (t) => {
+  for (const [vy, oppna] of [
+    ['month-view', () => {}],
+    ['overview-view', (dom) => dom.falt('show-overview').utlos('click')],
+    ['settings-view', (dom) => dom.falt('show-settings').utlos('click')],
+    ['account-view', (dom) => dom.falt('show-account').utlos('click')]
+  ]) {
+    await t.test(vy, async (t2) => {
+      const { dom, anrop, kategorianrop, notisanrop, window, lage, krav } = await startaKontoA(t2);
+      oppna(dom);
+      await flush();
+      assert.deepEqual(synligaVyer(dom), [vy]);
+      lage.konto = null;
+      lage.mig = null;
+      const fore = [anrop.length + 1, kategorianrop.length, notisanrop.length];
+      window.utlos('pageshow', { persisted: true });
+      krav('före svaret');
+      assert.deepEqual(synligaVyer(dom), ['login-view']);
+      assert.equal(anrop.at(-1).url, '/api/mig');
+      anrop.at(-1).svara(MIG_401);
+      await flush();
+      krav('efter 401');
+      assert.deepEqual(synligaVyer(dom), ['login-view']);
+      assert.deepEqual([anrop.length, kategorianrop.length, notisanrop.length], fore, '401 gav fler anrop');
+    });
+  }
+});
+
+test('(KB1) en sida ur bakåtcachen hämtar kontots uppgifter på nytt för den som är inloggad', async (t) => {
+  const { dom, anrop, window, lage, krav, egna } = await startaKontoA(t);
+  lage.mig = null;
+  const start = anrop.slice(0, 5).map(({ url }) => url);
+  const fore = anrop.length;
+  window.utlos('pageshow', { persisted: true });
+  krav('före svaret');
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  anrop.at(-1).svara(MIG_200);
+  await flush();
+  assert.deepEqual(synligaVyer(dom), ['month-view']);
+  assert.deepEqual(anrop.slice(fore).map(({ url }) => url), start);
+  assert.equal(start.includes(rapportvag(MANAD, 12)), true, 'starten är inte hela sidladdningen');
+  assert.deepEqual(
+    ['nils@example.se', 'Kattgymmet', 'Alviks lön', 'Tandläkare Ek', 'Segelbåten'].filter((text) => !egna().includes(text)),
+    [],
+    'konto A:s uppgifter visas inte igen'
+  );
+  assert.equal(dom.falt('item-form-card').hidden, true);
+});
+
+test('(KB1) en sida ur bakåtcachen visar det konto som nu är inloggat', async (t) => {
+  const { dom, anrop, kategorianrop, window, lage, krav } = await startaKontoA(t);
+  lage.konto = 'B';
+  lage.mig = null;
+  window.utlos('pageshow', { persisted: true });
+  krav('före svaret');
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  anrop.at(-1).svara(MIG_BERIT);
+  await flush();
+  kategorianrop.at(-1).svara(KATEGORIER_200);
+  await flush();
+  anrop.at(-1).svara(manadssvar([post('b1', 'expense', 'Berits buss', 4200, 'transport')]));
+  await flush();
+  krav('med konto B');
+  assert.deepEqual(synligaVyer(dom), ['month-view']);
+  assert.equal(dom.falt('user-email').textContent, 'berit@example.se');
+  assert.deepEqual(namnen(dom, 'expense'), ['Berits buss']);
+});
+
+test('(KB1) ett GET /api/mig från före bakåtcachen som avvisas visar inte inloggningsvyn', async (t) => {
+  const plan = planTvaKonton(null);
+  const { dom, anrop, laddningen } = await startaUtanAttVanta(
+    t,
+    (anropet, index) => (anropet.url === '/api/mig' ? (index === 0 ? null : MIG_BERIT) : plan(anropet)),
+    () => KATEGORIER_200
+  );
+  await tills(() => anrop.length === 1);
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  assert.deepEqual(synligaVyer(dom), ['month-view']);
+  anrop[0].kasta(new TypeError('Failed to fetch'));
+  await laddningen;
+  await flush();
+  assert.deepEqual(synligaVyer(dom), ['month-view']);
+  assert.equal(dom.falt('login-error').textContent, '');
+  assert.equal(dom.falt('user-email').textContent, 'berit@example.se');
+});
+
+test('(KB1) kroppen i ett GET /api/mig från före bakåtcachen skrivs inte när den kommer efteråt', async (t) => {
+  const { dom, anrop, laddningen } = await startaUtanAttVanta(t, (_anropet, index) => (index === 0 ? null : MIG_401), () => KATEGORIER_200);
+  await tills(() => anrop.length === 1);
+  let geKroppen;
+  anrop[0].svara({
+    status: 200,
+    json: new Promise((resolve) => {
+      geKroppen = resolve;
+    })
+  });
+  await flush();
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  geKroppen(MIG_200.json);
+  await laddningen;
+  await flush();
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  assert.deepEqual(staellenMed(dom, 'nils@example.se'), []);
+  assert.equal(anrop.length, 2);
+});
+
+test('(KB1) en sida ur bakåtcachen visar inget av den som loggade in genom formuläret', async (t) => {
+  const plan = planTvaKonton(null, 1, { manad: () => manadssvar([KONTO_A_POST]) });
+  let mig = MIG_401;
+  const { dom, anrop, window } = await starta(t, (anropet) => (anropet.url === '/api/mig' ? mig : plan(anropet)));
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  mig = MIG_200;
+  dom.falt('login-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  assert.deepEqual([synligaVyer(dom), namnen(dom, 'expense')], [['month-view'], [KONTO_A_POST.name]]);
+  mig = MIG_401;
+  const fore = anrop.length;
+  window.utlos('pageshow', { persisted: true });
+  for (const nar of ['före svaret', 'efter 401']) {
+    assert.deepEqual(synligaVyer(dom), ['login-view'], nar);
+    assert.deepEqual([...staellenMed(dom, 'nils@example.se'), ...staellenMed(dom, KONTO_A_POST.name)], [], nar);
+    await flush();
+  }
+  assert.deepEqual(anrop.slice(fore).map(({ url }) => url), ['/api/mig']);
+});
+
+test('(KB1) en sida ur bakåtcachen behåller läget Skapa konto och den ifyllda adressen', async (t) => {
+  const dom = createDom();
+  const { fetch, anrop } = createFetch(() => MIG_401);
+  await loadApp(t, { document: dom.document, fetch, idag: FRYST_IDAG, search: '?registrera' });
+  dom.falt('login-email').value = 'cecilia@example.se';
+  const bild = () => ['login-title', 'login-submit', 'login-password-label'].map((id) => dom.falt(id).textContent);
+  const fore = bild();
+  assert.equal(fore[0], 'Skapa konto');
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  assert.deepEqual(bild(), fore);
+  assert.equal(dom.falt('login-email').value, 'cecilia@example.se');
+  assert.equal(anrop.length, 1);
+});
+
+test('(KB1) en sida ur bakåtcachen som lades undan före beskedet om inloggningen frågar igen', async (t) => {
+  const dom = createDom();
+  const { fetch, anrop } = createFetch((_anropet, index) => (index === 0 ? null : MIG_401));
+  const laddningen = loadApp(t, { document: dom.document, fetch, idag: FRYST_IDAG, search: '?registrera' });
+  await tills(() => anrop.length === 1);
+  dom.falt('login-email').value = 'cecilia@example.se';
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  assert.deepEqual(anrop.map(({ url }) => url), ['/api/mig', '/api/mig']);
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  anrop[0].kasta(new TypeError('Failed to fetch'));
+  await laddningen;
+});
+
+test('(KB1) en sida ur bakåtcachen med en återställningslänk behåller formuläret för nytt lösenord utan anrop', async (t) => {
+  const dom = createDom();
+  const { fetch, anrop } = createFetch(() => MIG_200);
+  await loadApp(t, { document: dom.document, fetch, idag: FRYST_IDAG, search: '?aterstall=lanken' });
+  const titel = dom.falt('login-title').textContent;
+  dom.falt('login-password').value = 'halvskrivet';
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  assert.deepEqual(synligaVyer(dom), ['login-view']);
+  assert.equal(dom.falt('login-title').textContent, titel);
+  assert.equal(dom.falt('login-email-field').hidden, true, 'formuläret är inte det för nytt lösenord');
+  assert.equal(dom.falt('login-password').value, 'halvskrivet');
+  assert.equal(anrop.length, 0);
+});
+
+test('(KB1) pageshow utan persisted ändrar inget och hämtar inget', async (t) => {
+  const { dom, anrop, kategorianrop, notisanrop, window, egna } = await startaKontoA(t);
+  const bild = () => [synligaVyer(dom), egna(), anrop.length, kategorianrop.length, notisanrop.length];
+  const fore = bild();
+  window.utlos('pageshow', { persisted: false });
+  await flush();
+  assert.deepEqual(bild(), fore);
 });
 
 test('(KB1) konto B börjar i dagens månad med förvalsperioden och gör samma anrop som en ny start', async (t) => {
