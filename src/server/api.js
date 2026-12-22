@@ -37,6 +37,7 @@ import {
   addTemplate,
   changeTemplateFrom,
   endTemplate,
+  readEarlierTotals,
   readMonth,
   readOverview,
   removeBudget,
@@ -782,14 +783,23 @@ async function handleReadMonth(req, res, now, month) {
   }
   let result;
   let previous;
+  let earlier;
   try {
     result = await readMonth(userId, month);
     previous = month === FIRST_MONTH ? null : await readMonth(userId, shiftMonth(month, -1));
+    earlier = await readEarlierTotals(userId, month);
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets, overlaps: result.overlaps, previousTotals: previous === null ? null : previous.totals });
+  sendJson(res, 200, {
+    items: result.items,
+    totals: result.totals,
+    budgets: result.budgets,
+    overlaps: result.overlaps,
+    previousTotals: previous === null ? null : previous.totals,
+    trend: [...earlier, ...(previous === null ? [] : [{ month: shiftMonth(month, -1), ...previous.totals }]), { month, ...result.totals }]
+  });
 }
 
 async function handleSetBudget(req, res, now, month) {

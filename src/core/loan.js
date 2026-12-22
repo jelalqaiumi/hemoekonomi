@@ -1,5 +1,7 @@
-import { AMOUNT_HINT_MAX_LENGTH, AMOUNT_HINT_PATTERN, AMOUNT_MAX_SEK, AMOUNT_PATTERN, isPlainObject } from './entry.js';
-import { ORE_PER_SEK, divideRoundHalfUp, formatSek, normalizeZero } from './money.js';
+import { isValidIsoMonth, monthName, shiftMonth } from './dates.js';
+import { AMOUNT_HINT_MAX_LENGTH, AMOUNT_HINT_PATTERN, AMOUNT_MAX_SEK, AMOUNT_PATTERN, MAX_YEAR, MIN_YEAR, isPlainObject } from './entry.js';
+import { ORE_PER_SEK, divideRoundHalfUp, formatSek, normalizeZero, oreToSek } from './money.js';
+import { formatPercent, percentTenths } from './percent.js';
 
 // Lånekalkylen för räknaren på /raknare (ARKITEKTUR.md, spec delsteg 6).
 // Belopp i heltal öre. Flyttal används bara i annuitetsbetalningen och i den
@@ -86,6 +88,16 @@ const EFFECTIVE_MESSAGES = Object.freeze({
 
 const FORMAT_RATE_MESSAGE =
   'formatRateHundredths kräver hundradels procent som ett heltal från 0 till 999999, eller null.';
+
+const BUDGET_MESSAGES = Object.freeze({
+  input: 'loanBudgetDraft kräver indata som objekt.',
+  months: 'loanBudgetDraft kräver löptiden som ett heltal månader från 1 till 360.',
+  plan: 'loanBudgetDraft kräver planen med en betalning i öre större än 0.'
+});
+
+const START_MONTH_FORMAT = 'Ange första månaden som ÅÅÅÅ-MM.';
+const START_MONTH_RANGE = 'Första månaden måste ligga mellan 1970-01 och 2099-12.';
+const ADDED_NAME_MESSAGE = 'budgetAddedText kräver ett namn.';
 
 const MORE_THAN_LIMIT_TEXT = 'Mer än 9\u00a0999,99\u00a0%';
 
@@ -376,4 +388,62 @@ export function ringShares(plan) {
   const loanOre = plan.totalOre - plan.totalInterestOre - plan.totalFeesOre;
   const capitalShare = divideRoundHalfUp(1000 * loanOre, loanOre + plan.totalInterestOre + plan.totalFeesOre);
   return { capitalShare, costShare: 1000 - capitalShare };
+}
+
+function startMonthError(message) {
+  return { ok: false, errors: [{ field: 'startMonth', message }] };
+}
+
+export function loanBudgetDraft(input) {
+  if (!isPlainObject(input)) {
+    throw new RangeError(BUDGET_MESSAGES.input);
+  }
+  if (!Number.isSafeInteger(input.months) || input.months < LOAN_MIN_MONTHS || input.months > LOAN_MAX_MONTHS) {
+    throw new RangeError(BUDGET_MESSAGES.months);
+  }
+  if (!isPlainObject(input.plan) || !Number.isSafeInteger(input.plan.budgetPaymentOre) || input.plan.budgetPaymentOre < 1) {
+    throw new RangeError(BUDGET_MESSAGES.plan);
+  }
+
+  const { name, startMonth, plan, months } = input;
+  // BS1 och BS2: isValidIsoMonth avvisar också den tomma strängen.
+  if (typeof startMonth !== 'string' || !isValidIsoMonth(startMonth.trim())) {
+    return startMonthError(START_MONTH_FORMAT);
+  }
+  const month = startMonth.trim();
+  const year = Number(month.slice(0, 4));
+  if (year < MIN_YEAR || year > MAX_YEAR) {
+    return startMonthError(START_MONTH_RANGE);
+  }
+
+  const endMonth = shiftMonth(month, months - 1);
+  return {
+    ok: true,
+    value: {
+      month,
+      endMonth,
+      body: {
+        kind: 'expense',
+        name,
+        amountSek: oreToSek(plan.budgetPaymentOre),
+        category: LOAN_BUDGET_CATEGORY,
+        interval: 'monthly',
+        toMonth: endMonth
+      }
+    }
+  };
+}
+
+export function incomeShareText(regularPaymentOre, incomeOre, month) {
+  if (incomeOre === 0) {
+    return `Du har inga inkomster i ${monthName(month)}, så andelen kan inte räknas fram.`;
+  }
+  return `Kostnaden per månad är ${formatPercent(percentTenths(regularPaymentOre, incomeOre))} av dina inkomster i ${monthName(month)}.`;
+}
+
+export function budgetAddedText(name, startMonth, endMonth) {
+  if (typeof name !== 'string' || name === '') {
+    throw new RangeError(ADDED_NAME_MESSAGE);
+  }
+  return `${name} lades till i budgeten som en fast kostnad från ${monthName(startMonth)} ${startMonth.slice(0, 4)} till och med ${monthName(endMonth)} ${endMonth.slice(0, 4)}.`;
 }

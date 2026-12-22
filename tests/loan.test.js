@@ -9,9 +9,12 @@ import {
   LOAN_MAX_ORE,
   LOAN_MAX_RATE_HUNDREDTHS,
   LOAN_MIN_MONTHS,
+  budgetAddedText,
   effectiveRateHundredths,
   firstLastText,
   formatRateHundredths,
+  incomeShareText,
+  loanBudgetDraft,
   loanPlan,
   ringShares,
   validateLoanDraft
@@ -601,8 +604,8 @@ test('(LK9) LOAN_MAX_ORE är AMOUNT_MAX_SEK i öre, och exporternas namn och vä
   assert.equal(LOAN_BUDGET_CATEGORY, 'loan');
   assert.deepEqual(Object.keys(loanModule).sort(), [
     'LOAN_BUDGET_CATEGORY', 'LOAN_MAX_EFFECTIVE_HUNDREDTHS', 'LOAN_MAX_MONTHS', 'LOAN_MAX_ORE',
-    'LOAN_MAX_RATE_HUNDREDTHS', 'LOAN_MIN_MONTHS', 'effectiveRateHundredths', 'firstLastText',
-    'formatRateHundredths', 'loanPlan', 'ringShares', 'validateLoanDraft'
+    'LOAN_MAX_RATE_HUNDREDTHS', 'LOAN_MIN_MONTHS', 'budgetAddedText', 'effectiveRateHundredths', 'firstLastText',
+    'formatRateHundredths', 'incomeShareText', 'loanBudgetDraft', 'loanPlan', 'ringShares', 'validateLoanDraft'
   ]);
 });
 
@@ -622,5 +625,82 @@ test('(LK11) ringShares: utan kostnad, med avgifter, med ränta, och summan är 
   for (const result of [plan(1000000, 800, 10), plan(1, 5000, 360, 999999999, 999999999), plan(120000, 1200, 2)]) {
     const shares = ringShares(result);
     assert.equal(shares.capitalShare + shares.costShare, 1000);
+  }
+});
+
+// Del 13, paket 32: (LB2), (LB3), (LB7) och (LB10) direkt mot kärnan.
+
+const K1 = plan(1000000, 800, 10);
+
+test('(LB2) incomeShareText: andelen av inkomsten, och texten utan inkomster', () => {
+  assert.equal(incomeShareText(103703, 3000000, '2026-12'),
+    'Kostnaden per månad är 3,5\u00a0% av dina inkomster i december.');
+  assert.equal(incomeShareText(103703, 0, '2026-11'),
+    'Du har inga inkomster i november, så andelen kan inte räknas fram.');
+});
+
+test('(LB3) loanBudgetDraft: kroppen har betalningen utan uppläggningsavgift och slutar i sista månaden', () => {
+  assert.deepEqual(loanBudgetDraft({ name: ' Soffa ', startMonth: ' 2026-12 ', plan: K1, months: 10 }), {
+    ok: true,
+    value: {
+      month: '2026-12',
+      endMonth: '2027-09',
+      body: {
+        kind: 'expense', name: ' Soffa ', amountSek: 1037.03, category: 'loan', interval: 'monthly', toMonth: '2027-09'
+      }
+    }
+  });
+  const enManad = plan(100000, 0, 1, 5000, 1000);
+  assert.equal(enManad.regularPaymentOre, 106000);
+  const { value } = loanBudgetDraft({ name: 'Soffa', startMonth: '2026-12', plan: enManad, months: 1 });
+  assert.equal(value.body.amountSek, 1010);
+  assert.equal(value.body.toMonth, '2026-12');
+});
+
+test('(LB7) loanBudgetDraft: B1 till B3, varje led för sig', () => {
+  const giltig = { name: 'Soffa', startMonth: '2026-12', plan: K1, months: 10 };
+  const kastar = (input, message) => {
+    assert.throws(() => loanBudgetDraft(input), { name: 'RangeError', message });
+  };
+  for (const input of [null, undefined, [], 'x', 42]) {
+    kastar(input, 'loanBudgetDraft kräver indata som objekt.');
+  }
+  for (const months of [0, 361, 1.5, '10', NaN, undefined]) {
+    kastar({ ...giltig, months }, 'loanBudgetDraft kräver löptiden som ett heltal månader från 1 till 360.');
+  }
+  const fel = [
+    null, [], 'x', {}, { budgetPaymentOre: 0 }, { budgetPaymentOre: 1.5 }, { budgetPaymentOre: '100' },
+    { regularPaymentOre: 106000, budgetPaymentOre: 0 }
+  ];
+  for (const trasig of fel) {
+    kastar({ ...giltig, plan: trasig }, 'loanBudgetDraft kräver planen med en betalning i öre större än 0.');
+  }
+  assert.equal(loanBudgetDraft({ ...giltig, plan: { budgetPaymentOre: 1 } }).value.body.amountSek, 0.01);
+  assert.equal(loanBudgetDraft({ ...giltig, months: 1 }).value.endMonth, '2026-12');
+  assert.equal(loanBudgetDraft({ ...giltig, startMonth: '2099-12', months: 360 }).value.endMonth, '2129-11');
+});
+
+test('(LB7) loanBudgetDraft: BS1 till BS3 för startmånaden', () => {
+  const forMonth = (startMonth) => loanBudgetDraft({ name: 'Soffa', startMonth, plan: K1, months: 10 });
+  const fel = (message) => ({ ok: false, errors: [{ field: 'startMonth', message }] });
+  for (const startMonth of ['', '  ', '2026-13', '2026-1', 42, undefined, null]) {
+    assert.deepEqual(forMonth(startMonth), fel('Ange första månaden som ÅÅÅÅ-MM.'), String(startMonth));
+  }
+  for (const startMonth of ['1969-12', '2100-01']) {
+    assert.deepEqual(forMonth(startMonth), fel('Första månaden måste ligga mellan 1970-01 och 2099-12.'), startMonth);
+  }
+  for (const startMonth of ['1970-01', '2099-12']) {
+    assert.equal(forMonth(startMonth).value.month, startMonth);
+  }
+});
+
+test('(LB10) budgetAddedText: samma år, över årsskiftet, och BA1', () => {
+  assert.equal(budgetAddedText('Soffa', '2026-01', '2026-10'),
+    'Soffa lades till i budgeten som en fast kostnad från januari 2026 till och med oktober 2026.');
+  assert.equal(budgetAddedText('Soffa', '2026-12', '2027-09'),
+    'Soffa lades till i budgeten som en fast kostnad från december 2026 till och med september 2027.');
+  for (const name of ['', 42]) {
+    assert.throws(() => budgetAddedText(name, '2026-12', '2027-09'),
+      { name: 'RangeError', message: 'budgetAddedText kräver ett namn.' });
   }
 });

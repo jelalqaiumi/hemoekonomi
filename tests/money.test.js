@@ -11,6 +11,7 @@ import {
 } from '../src/core/money.js';
 import { canonicalAmountSek } from '../src/core/entry.js';
 
+import * as chartModule from '../src/core/chart.js';
 import * as costModule from '../src/core/cost.js';
 import * as datesModule from '../src/core/dates.js';
 import * as entryModule from '../src/core/entry.js';
@@ -291,7 +292,8 @@ const CORE_MODULES = [
   ['entry', entryModule],
   ['cost', costModule],
   ['dates', datesModule],
-  ['percent', percentModule]
+  ['percent', percentModule],
+  ['chart', chartModule]
 ];
 
 function draftWith(amountSek) {

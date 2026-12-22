@@ -72,6 +72,9 @@
             <button type="button" id="month-next">Nästa</button>
           </div>
 
+          <p class="form-error" id="month-error" role="alert"></p>
+          <p class="form-error" id="categories-error" role="alert"></p>
+
           <div class="card notice" id="notice-card" role="status" hidden>
             <ul class="notice-list" id="notice-list"></ul>
             <button type="button" class="secondary" id="notice-close">Stäng</button>
@@ -100,6 +103,28 @@
               <span class="summary-amount" id="total-left"></span>
             </p>
           </div>
+
+          <section class="card" id="percent-card" hidden>
+            <h3>Spenderat och sparat</h3>
+            <div class="percent-figures">
+              <p class="percent-figure">
+                <span class="category-color-raspberry" id="percent-spent-icon"></span>
+                <span class="percent-label">Spenderat</span>
+                <span class="percent-value" id="percent-spent"></span>
+                <span class="percent-amount" id="percent-spent-amount"></span>
+              </p>
+              <p class="percent-figure">
+                <span class="category-color-teal" id="percent-saved-icon"></span>
+                <span class="percent-label">Sparat</span>
+                <span class="percent-value" id="percent-saved"></span>
+                <span class="percent-amount" id="percent-saved-amount"></span>
+              </p>
+            </div>
+            <p class="percent-planned" id="percent-planned"></p>
+            <div id="percent-bar"></div>
+            <p class="percent-change" id="percent-change"></p>
+            <p id="percent-note"></p>
+          </section>
 
           <section class="card" id="item-form-card" hidden>
             <form id="item-form" novalidate>
@@ -322,13 +347,45 @@
           </section>
           <p class="form-error" id="report-error" role="alert"></p>
 
+          <section class="card">
+            <h3>Utgifter per kategori</h3>
+            <div id="ring-chart" class="ring"></div>
+            <p class="ring-hint" id="ring-hint"></p>
+            <ul class="ring-legend" id="ring-legend"></ul>
+            <div class="visually-hidden">
+              <table id="ring-table" hidden>
+                <caption>Utgifter per kategori</caption>
+                <thead><tr><th scope="col">Kategori</th><th scope="col">Belopp</th><th scope="col">Andel av inkomsterna</th></tr></thead>
+                <tbody id="ring-rows"></tbody>
+              </table>
+            </div>
+            <p class="empty-state" id="ring-empty"></p>
+          </section>
+
           <div class="card">
             <div id="chart" class="chart"></div>
             <p class="empty-state" id="chart-empty"></p>
           </div>
 
-          <p class="form-error" id="month-error" role="alert"></p>
-          <p class="form-error" id="categories-error" role="alert"></p>
+          <section class="card">
+            <h3>De senaste sex månaderna</h3>
+            <p class="trend-key-row" id="trend-key" hidden><span class="trend-key trend-key-income"></span>Inkomster <span class="trend-key trend-key-expense"></span>Utgifter</p>
+            <div id="trend-chart" class="chart"></div>
+            <div class="visually-hidden">
+              <table id="trend-table" hidden>
+                <caption>Inkomster och utgifter per månad</caption>
+                <thead><tr><th scope="col">Månad</th><th scope="col">Inkomster</th><th scope="col">Utgifter</th></tr></thead>
+                <tbody id="trend-rows"></tbody>
+              </table>
+            </div>
+            <div id="trend-summary" hidden>
+              <p class="summary-row"><span class="summary-label">Inkomster i snitt per månad</span><span class="summary-amount" id="trend-average-income"></span></p>
+              <p class="summary-row"><span class="summary-label">Utgifter i snitt per månad</span><span class="summary-amount" id="trend-average-expense"></span></p>
+              <p class="summary-row"><span class="summary-label">Dyraste månaden</span><span class="summary-amount" id="trend-highest"></span></p>
+              <p class="trend-note" id="trend-note"></p>
+            </div>
+            <p class="empty-state" id="trend-empty"></p>
+          </section>
         </div>
       </section>
 

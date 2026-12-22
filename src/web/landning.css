@@ -933,3 +933,196 @@ a:hover {
 .policy a {
   color: inherit;
 }
+
+.raknare-ingress {
+  max-width: 44rem;
+}
+
+.raknare-jamforelse {
+  display: grid;
+  gap: 2rem;
+  margin: 2rem 0;
+}
+
+.raknare-lan {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.raknare-form,
+.raknare-resultat,
+.raknare-medlem {
+  background: var(--yta);
+  color: var(--text);
+}
+
+.raknare-form,
+.raknare-resultat,
+.raknare-medlem {
+  min-width: 0;
+  padding: 1.25rem;
+  border-radius: var(--radie-kort);
+}
+
+.raknare-medlem .raknare-form {
+  padding: 0;
+}
+
+.raknare-medlem .knapp:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+
+.raknare-falt {
+  margin-bottom: 1rem;
+}
+
+.raknare-falt label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.raknare-falt input {
+  background: var(--yta);
+  color: var(--text);
+  border: 1px solid var(--text-svag);
+}
+
+.raknare-falt input {
+  width: 100%;
+  min-height: var(--traffyta);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radie-liten);
+  font: inherit;
+}
+
+.raknare-fel {
+  color: var(--fel-text);
+}
+
+.raknare-fel {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.raknare-tom {
+  margin: 0;
+}
+
+.raknare-kortlista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.raknare-kort h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.raknare-tal {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.raknare-ring {
+  max-width: 10rem;
+  margin: 0 auto;
+  transform: rotate(-90deg);
+}
+
+.raknare-ring-kapital {
+  fill: none;
+  stroke: var(--ikon-bla);
+}
+
+.raknare-ring-kostnad {
+  fill: none;
+  stroke: var(--guld-grafik);
+}
+
+.raknare-ring-kapital,
+.raknare-ring-kostnad {
+  stroke-width: 5;
+}
+
+.raknare-forklaring {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+}
+
+.raknare-ruta {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-right: 0.5rem;
+  border-radius: 0.2rem;
+}
+
+.raknare-ruta-kapital {
+  background: var(--ikon-bla);
+}
+
+.raknare-ruta-kostnad {
+  background: var(--guld-grafik);
+}
+
+.raknare-plan {
+  overflow-x: auto;
+  background-image: linear-gradient(90deg, transparent, var(--yta) 60%), linear-gradient(270deg, var(--kant), transparent);
+  background-position: right center, right center;
+  background-repeat: no-repeat;
+  background-size: 2.5rem 100%, 1rem 100%;
+  background-attachment: local, scroll;
+}
+
+.raknare-plan summary {
+  min-height: var(--traffyta);
+  padding: 0.6rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.raknare-tabell {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.raknare-tabell th,
+.raknare-tabell td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.raknare-ansvar {
+  color: var(--text-svag);
+}
+
+.raknare-ansvar {
+  max-width: 44rem;
+  font-size: 0.9rem;
+}
+
+@media (min-width: 960px) {
+  .raknare-jamforelse {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+[hidden] {
+  display: none;
+}

@@ -1,0 +1,106 @@
+import { sumByKind } from './budget.js';
+import { isValidIsoMonth } from './dates.js';
+import { isPlainObject } from './entry.js';
+import { divideRoundHalfUp } from './money.js';
+import { categoryPercentTenths, percentTenths } from './percent.js';
+
+// Beräkningarna bakom diagrammen i månadsvyn (ARKITEKTUR.md, spec delsteg 5):
+// ringens sektorer och sammanfattningen av de senaste månaderna.
+
+export function expenseSlices(items, incomeOre) {
+  if (!Number.isSafeInteger(incomeOre) || incomeOre < 0) {
+    throw new RangeError('expenseSlices kräver inkomsterna i öre som ett säkert heltal som inte är negativt.');
+  }
+  const totalOre = sumByKind(items, 'expense');
+  const expenses = items.filter((item) => item.kind === 'expense');
+  for (const item of expenses) {
+    if (typeof item.category !== 'string') {
+      throw new RangeError('expenseSlices kräver en kategori som sträng.');
+    }
+    if (item.amountOre < 0) {
+      throw new RangeError('expenseSlices kräver att en utgift inte är negativ.');
+    }
+  }
+
+  const itemsByCategory = new Map();
+  for (const item of expenses) {
+    const group = itemsByCategory.get(item.category);
+    if (group === undefined) {
+      itemsByCategory.set(item.category, [item]);
+    } else {
+      group.push(item);
+    }
+  }
+  const slices = [...itemsByCategory]
+    .map(([category, group]) => ({ category, amountOre: sumByKind(group, 'expense'), items: group }))
+    .filter((slice) => slice.amountOre > 0);
+  slices.sort((a, b) => b.amountOre - a.amountOre);
+
+  // start och share är tusendelar av ringen, räknade på den löpande summan, så
+  // att andelarna summerar till 1000 också när varje andel för sig avrundas.
+  let cumulativeOre = 0;
+  let start = 0;
+  return {
+    totalOre,
+    slices: slices.map((slice) => {
+      cumulativeOre += slice.amountOre;
+      const end = percentTenths(cumulativeOre, totalOre);
+      const result = {
+        category: slice.category,
+        amountOre: slice.amountOre,
+        tenths: categoryPercentTenths([slice.amountOre], incomeOre),
+        start,
+        share: end - start,
+        items: slice.items
+      };
+      start = end;
+      return result;
+    })
+  };
+}
+
+function isAmountOre(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+export function trendSummary(months) {
+  if (!Array.isArray(months)) {
+    throw new RangeError('trendSummary kräver månaderna som en lista.');
+  }
+  let countedMonths = 0;
+  let incomeSumOre = 0;
+  let expenseSumOre = 0;
+  let highestMonth = null;
+  let highestExpenseOre = 0;
+  let largestOre = 0;
+  for (let i = 0; i < months.length; i += 1) {
+    const row = months[i];
+    if (!isPlainObject(row) || !isValidIsoMonth(row.month)) {
+      throw new RangeError('trendSummary kräver att varje rad har en månad på formen ÅÅÅÅ-MM.');
+    }
+    if (!isAmountOre(row.incomeOre) || !isAmountOre(row.expenseOre)) {
+      throw new RangeError('trendSummary kräver inkomster och utgifter i öre som säkra heltal som inte är negativa.');
+    }
+    if (row.incomeOre > 0 || row.expenseOre > 0) {
+      countedMonths += 1;
+    }
+    incomeSumOre += row.incomeOre;
+    expenseSumOre += row.expenseOre;
+    if (row.expenseOre > highestExpenseOre) {
+      highestMonth = row.month;
+      highestExpenseOre = row.expenseOre;
+    }
+    largestOre = Math.max(largestOre, row.incomeOre, row.expenseOre);
+  }
+  if (largestOre === 0) {
+    return null;
+  }
+  return {
+    countedMonths,
+    averageIncomeOre: divideRoundHalfUp(incomeSumOre, countedMonths),
+    averageExpenseOre: divideRoundHalfUp(expenseSumOre, countedMonths),
+    highestMonth,
+    highestExpenseOre,
+    largestOre
+  };
+}

@@ -25,6 +25,7 @@ body {
 .page-header h1 {
   margin: 0;
   font-size: 1.6rem;
+  color: var(--rubrik);
 }
 
 .lead {
@@ -71,11 +72,13 @@ main {
 .card h2 {
   margin: 0 0 1rem;
   font-size: 1.15rem;
+  color: var(--rubrik);
 }
 
 .card h3 {
   margin: 0 0 0.75rem;
   font-size: 1.05rem;
+  color: var(--rubrik);
 }
 
 .field {
@@ -118,6 +121,22 @@ main {
 .form-error {
   margin-bottom: 0.5rem;
   font-weight: 600;
+}
+
+#month-error:empty,
+#categories-error:empty {
+  display: none;
+}
+
+#month-error:not(:empty) {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--fel-text);
+  border-radius: var(--radie-liten);
+  background: var(--yta);
 }
 
 button {
@@ -192,7 +211,8 @@ button.remove:hover {
   border-color: var(--fel-text);
 }
 
-.month-picker button {
+.month-picker button,
+.overview-head button {
   padding: 0.5rem 0.9rem;
   border: 1px solid var(--knapp-kontur-kant);
   border-radius: var(--radie-knapp);
@@ -201,7 +221,8 @@ button.remove:hover {
   font-weight: 600;
 }
 
-.month-picker button:hover {
+.month-picker button:hover,
+.overview-head button:hover {
   border-color: var(--lank-hover);
   background: var(--yta-mjuk);
 }
@@ -302,7 +323,7 @@ button:disabled:hover {
   padding: 1rem;
   border: 1px solid var(--guld);
   border-radius: var(--radie-kort);
-  background: var(--morkt-block);
+  background: linear-gradient(180deg, var(--bla-primar), var(--morkt-block));
   color: var(--text-pa-mork);
 }
 
@@ -367,6 +388,9 @@ button:disabled:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+  background-origin: border-box;
 }
 
 .month-picker h2 {
@@ -374,6 +398,7 @@ button:disabled:hover {
   flex: 1 1 auto;
   text-align: center;
   font-size: 1.25rem;
+  color: var(--band-text);
 }
 
 .summary-row {
@@ -522,8 +547,12 @@ button:disabled:hover {
 
 .bill-paminnelse {
   border: 2px solid var(--guld-grafik);
-  border-radius: var(--radie-knapp);
-  padding: 0.65rem 0.6rem;
+  border-radius: var(--radie-liten);
+  padding: 0.75rem 0.875rem;
+}
+
+.bill-paminnelse:last-child {
+  border-bottom: 2px solid var(--guld-grafik);
 }
 
 button.bill-paid,
@@ -704,11 +733,15 @@ button.goal-deposit:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+  background-origin: border-box;
 }
 
 .overview-head h2 {
   margin: 0;
   font-size: 1.25rem;
+  color: var(--band-text);
 }
 
 .overview-bar-positive {
@@ -795,8 +828,8 @@ button.goal-deposit:hover {
   font-weight: 600;
 }
 
-/* Kategorins märke: ikon och namn. Namnet skrivs med --text; färgen sitter bara
-   på ikonen och på diagrammets stapel (ARKITEKTUR.md del 13, "Färgerna"). */
+/* Kategorins märke: ikon och namn. Namnet skrivs med --text; färgen sitter på
+   ikonen eller dess bubbla, aldrig på namnet (ARKITEKTUR.md del 13, "Färgerna"). */
 .category {
   display: inline-flex;
   align-items: center;
@@ -865,8 +898,11 @@ button.goal-deposit:hover {
 }
 
 .section-card {
-  border-top: 1px solid var(--kant);
-  padding-top: 0.75rem;
+  border: 1px solid var(--kant);
+  border-left: 6px solid var(--category-color);
+  border-radius: var(--radie-liten);
+  padding: 0.875rem 1rem;
+  background: var(--yta-mjuk);
 }
 
 .section-card-title {
@@ -876,4 +912,413 @@ button.goal-deposit:hover {
 
 .item-approx {
   color: var(--text-svag);
+}
+
+.percent-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.percent-figure {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.percent-label {
+  font-weight: 600;
+}
+
+.percent-value {
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.percent-amount,
+.percent-planned,
+.percent-change {
+  color: var(--text-svag);
+}
+
+.percent-bar-graphic {
+  display: block;
+  width: 100%;
+  height: 0.75rem;
+}
+
+.percent-bar-spent {
+  fill: var(--typ-variable);
+}
+
+.percent-bar-saved {
+  fill: var(--positiv);
+  stroke: var(--yta);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.section-card-percent {
+  margin: 0 0 0.5rem;
+  color: var(--text-svag);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ring-graphic {
+  display: block;
+  width: 100%;
+  max-width: 16rem;
+  margin: 0 auto 1rem;
+}
+
+.ring-slice {
+  fill: none;
+  stroke: var(--category-color);
+  stroke-width: 4;
+  cursor: pointer;
+}
+
+.ring-slice-unknown {
+  stroke: var(--ikon-bla);
+}
+
+.ring-center-label {
+  fill: var(--text-svag);
+  font-size: 2px;
+}
+
+.ring-total {
+  fill: var(--text);
+  font-size: 2.6px;
+  font-weight: 700;
+}
+
+.ring-hint {
+  margin: 0 0 0.75rem;
+  color: var(--text-svag);
+}
+
+.ring-legend,
+.ring-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ring-legend-button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  width: 100%;
+  padding: 0.35rem 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.ring-legend-amount,
+.ring-item-amount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ring-legend-percent {
+  color: var(--text-svag);
+}
+
+.ring-item {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.35rem 0 0.35rem 1.6rem;
+}
+
+.trend-bar-income {
+  fill: var(--typ-income);
+}
+
+.trend-bar-expense {
+  fill: var(--typ-variable);
+}
+
+.trend-key {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+}
+
+.trend-key-income {
+  background: var(--typ-income);
+}
+
+.trend-key-expense {
+  margin-left: 0.75rem;
+  background: var(--typ-variable);
+}
+
+.trend-note {
+  margin: 0;
+  color: var(--text-svag);
+}
+
+/* Sektionernas färger (ARKITEKTUR.md del 13, spec delsteg 7). */
+#section-income { --sektion: var(--typ-income); }
+#section-fixed { --sektion: var(--typ-fixed); }
+#section-variable { --sektion: var(--typ-variable); }
+#section-savings { --sektion: var(--typ-savings); }
+
+.type-section {
+  border-top: 6px solid var(--sektion);
+}
+
+.type-section h3 {
+  color: var(--sektion);
+}
+
+#total-income { color: var(--typ-income); }
+#total-expense { color: var(--typ-variable); }
+#total-saving { color: var(--typ-savings); }
+
+#bill-card { border-top: 6px solid var(--kategori-raspberry); }
+#budget-card { border-top: 6px solid var(--kategori-teal); }
+#goal-card { border-top: 6px solid var(--kategori-amber); }
+#report-card { border-top: 6px solid var(--kategori-indigo); }
+
+/* Ikonbubblan: kategorins färg som yta och kortets yta som linjefärg. */
+.section-card-title .category-icon,
+.bill-category .category-icon,
+.budget-category .category-icon,
+.percent-figure .category-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.45rem;
+  border-radius: 50%;
+  background: var(--category-color);
+  color: var(--yta);
+}
+
+/* Layout. */
+#login-view {
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+}
+
+.card form {
+  max-width: 40rem;
+}
+
+#overview-view,
+#account-view,
+#settings-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+#report-card,
+#overview-view .card {
+  overflow-x: auto;
+}
+
+@media (max-width: 39.99rem) {
+  .sidomeny button.secondary {
+    flex: 1 1 8rem;
+    margin-left: 0;
+  }
+
+  .month-picker {
+    gap: 0.35rem;
+    padding: 1rem 0.75rem;
+  }
+
+  .month-picker h2 {
+    font-size: 1rem;
+  }
+
+  .month-picker button {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+@media (min-width: 80rem) {
+  .page-header,
+  main {
+    max-width: 76rem;
+  }
+
+  .month-content {
+    flex-flow: row wrap;
+    align-items: flex-start;
+  }
+
+  .month-content > * {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+
+  #bill-card,
+  #budget-card {
+    flex: 0 0 calc(50% - 0.75rem);
+  }
+}
+
+/* Diagrammet växer i höjd med bredden, så bredden begränsas. */
+#trend-chart {
+  max-width: 40rem;
+  margin: 0 auto 0.75rem;
+}
+
+/* Stapeldiagrammens text växer också med bredden. */
+#chart,
+#report-chart {
+  max-width: 28rem;
+}
+
+/* Ändra och Ta bort står alltid tillsammans på en egen rad under posten. */
+.item:has(> .remove)::after {
+  content: "";
+  flex: 0 0 100%;
+  order: 1;
+}
+
+.item > .edit,
+.item > .remove {
+  order: 2;
+}
+
+.item > .item-question,
+.item > .overlap {
+  order: 3;
+}
+
+/* Kategoriraderna i Inställningar. */
+#category-groups ul {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#category-groups li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
+#category-groups li:last-child {
+  border-bottom: none;
+}
+
+#category-groups li > :first-child {
+  flex: 1 1 9rem;
+}
+
+#category-groups li > button:not(.edit, .remove) {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-knapp);
+  background: var(--yta);
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+#category-groups li > button:not(.edit, .remove):hover {
+  border-color: var(--lank);
+}
+
+#category-groups button[type="submit"] {
+  padding: 0.55rem 1.4rem;
+  border: none;
+  border-radius: var(--radie-knapp);
+  background: var(--knapp-fylld-yta);
+  color: var(--knapp-fylld-text);
+  font-weight: 600;
+}
+
+#category-groups button[type="submit"]:hover {
+  background: var(--knapp-fylld-yta-hover);
+}
+
+/* Bubblorna i Spenderat och sparat har samma färg som sin del av stapeln. */
+#percent-spent-icon .category-icon {
+  background: var(--typ-variable);
+}
+
+#percent-saved-icon .category-icon {
+  background: var(--positiv);
+}
+
+/* Den tomma felraden mellan korten tar ingen plats. */
+#report-error:empty {
+  display: none;
+}
+
+/* Utan minusmånader är nedre halvan av översiktens diagram tom och visas inte. */
+#overview-chart {
+  max-width: 40rem;
+}
+
+#overview-chart:has(.overview-zero-line):not(:has(.overview-bar-negative)) {
+  aspect-ratio: 120 / 21;
+  overflow: hidden;
+}
+
+/* Rörelse. Varje animation, övergång och förflyttning stängs av i blocket sist. */
+@keyframes vy-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+#login-view,
+#month-view,
+#overview-view,
+#account-view,
+#settings-view {
+  animation: vy-in 0.25s ease-out;
+}
+
+button,
+a.button-link {
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out, transform 0.1s ease-out;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #login-view,
+  #month-view,
+  #overview-view,
+  #account-view,
+  #settings-view {
+    animation: none;
+  }
+
+  button,
+  a.button-link {
+    transition: none;
+  }
+
+  button:active {
+    transform: none;
+  }
 }

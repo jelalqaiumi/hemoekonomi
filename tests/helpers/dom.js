@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +10,8 @@ import { setFrozenDay, snapshotFrozenDay } from './frozen-dates.js';
 const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url));
 const ICONS_SPECIFIER = "'/ikoner.js'";
 const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.url).href}'`;
+const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
+const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
 const INDEX_PATH = fileURLToPath(new URL('../../src/web/index.html', import.meta.url));
 const CORE_DIR = new URL('../../src/core/', import.meta.url).href;
 const CORE_SPECIFIER = "'/core/";
@@ -16,6 +19,7 @@ const CORE_DAY_SPECIFIER = `'${CORE_DIR}dates.js'`;
 const FROZEN_DAY_SPECIFIER = `'${new URL('./frozen-dates.js', import.meta.url).href}'`;
 
 let appLaddad = false;
+let raknareLaddad = false;
 
 function forvaldCreateObjectURL() {
   throw new Error('createObjectURL anropades utan attrapp');
@@ -205,6 +209,22 @@ export function createDom() {
   );
   monthView.append(reminderCard);
 
+  // Kortet Spenderat och sparat (del 13, spec delsteg 4, paket 25).
+  const percentCard = skapa('section', 'percent-card', { className: 'card', hidden: true });
+  percentCard.append(
+    skapa('span', 'percent-spent-icon', { className: 'category-color-raspberry' }),
+    skapa('span', 'percent-spent', { className: 'percent-value' }),
+    skapa('span', 'percent-spent-amount', { className: 'percent-amount' }),
+    skapa('span', 'percent-saved-icon', { className: 'category-color-teal' }),
+    skapa('span', 'percent-saved', { className: 'percent-value' }),
+    skapa('span', 'percent-saved-amount', { className: 'percent-amount' }),
+    skapa('p', 'percent-planned', { className: 'percent-planned' }),
+    skapa('div', 'percent-bar'),
+    skapa('p', 'percent-change', { className: 'percent-change' }),
+    skapa('p', 'percent-note')
+  );
+  monthView.append(percentCard);
+
   const formCard = skapa('section', 'item-form-card', { hidden: true });
   const form = new FakeForm('item-form');
   registry.set('item-form', form);
@@ -381,8 +401,26 @@ export function createDom() {
   monthView.append(skapa('p', 'report-error', { className: 'form-error' }));
 
   monthView.append(
+    // Ringen med utgifterna per kategori (del 13, spec delsteg 5, paket 27).
+    skapa('div', 'ring-chart', { className: 'ring' }),
+    skapa('p', 'ring-hint', { className: 'ring-hint' }),
+    skapa('ul', 'ring-legend', { className: 'ring-legend' }),
+    skapa('table', 'ring-table', { hidden: true }),
+    skapa('tbody', 'ring-rows'),
+    skapa('p', 'ring-empty', { className: 'empty-state' }),
     skapa('div', 'chart', { className: 'chart' }),
     skapa('p', 'chart-empty', { className: 'empty-state' }),
+    // De senaste sex månaderna (del 13, spec delsteg 5, paket 28).
+    skapa('p', 'trend-key', { className: 'trend-key-row', hidden: true }),
+    skapa('div', 'trend-chart', { className: 'chart' }),
+    skapa('table', 'trend-table', { hidden: true }),
+    skapa('tbody', 'trend-rows'),
+    skapa('div', 'trend-summary', { hidden: true }),
+    skapa('span', 'trend-average-income', { className: 'summary-amount' }),
+    skapa('span', 'trend-average-expense', { className: 'summary-amount' }),
+    skapa('span', 'trend-highest', { className: 'summary-amount' }),
+    skapa('p', 'trend-note', { className: 'trend-note' }),
+    skapa('p', 'trend-empty', { className: 'empty-state' }),
     skapa('p', 'month-error', { className: 'form-error' }),
     skapa('p', 'categories-error', { className: 'form-error' })
   );
@@ -613,6 +651,9 @@ export async function loadApp(t, { document, fetch, idag, createObjectURL = forv
       'loadApp har redan en levande instans av src/web/app.js: ett andra anrop ger två instanser som delar globalThis och laddarens dag. Ett underordnat test har en egen testkontext men samma process.'
     );
   }
+  if (raknareLaddad) {
+    throw new Error('loadApp: en instans av src/web/raknare.js lever redan och delar globalThis och laddarens dag.');
+  }
 
   const kalla = await fs.readFile(APP_PATH, 'utf8');
   const antal = kalla.split(CORE_SPECIFIER).length - 1;
@@ -668,4 +709,102 @@ export async function loadApp(t, { document, fetch, idag, createObjectURL = forv
   const url = `data:text/javascript;base64,${Buffer.from(omskriven, 'utf8').toString('base64')}`;
   const modul = await import(url);
   return { modul, bytDag: setFrozenDay, historik };
+}
+
+// Elementen i <main> på /raknare (ARKITEKTUR.md del 13, spec delsteg 6). De byggs
+// ur raknare.html, så att tagg, klass, typ, attribut och text alltid är filens.
+export function createRaknareDom() {
+  const html = readFileSync(RAKNARE_HTML_PATH, 'utf8');
+  const main = html.slice(html.indexOf('<main '), html.indexOf('</main>'));
+  const registry = new Map();
+  const rot = new FakeElement('body');
+  const oppna = [rot];
+  let form = null;
+
+  for (const [, slut, tagName, attribut, text] of main.matchAll(/<(\/?)([a-z0-9]+)\b([^>]*)>([^<]*)/g)) {
+    if (slut === '/') {
+      oppna.pop();
+      continue;
+    }
+    const element = tagName === 'form' ? new FakeForm('') : new FakeElement(tagName);
+    for (const [, name, value = ''] of attribut.matchAll(/([a-z-]+)(?:="([^"]*)")?/g)) {
+      if (name === 'id') {
+        element.id = value;
+      } else if (name === 'class') {
+        element.className = value;
+      } else if (name === 'type') {
+        element.type = value;
+      } else if (name === 'hidden') {
+        element.hidden = true;
+      } else {
+        element.setAttribute(name, value);
+      }
+    }
+    element.textContent = text.trim();
+    oppna.at(-1).append(element);
+    if (element.id !== '' && !registry.has(element.id)) {
+      registry.set(element.id, element);
+    }
+    if (tagName === 'form') {
+      form = element;
+    }
+    if (tagName === 'input') {
+      form.registrera(element.getAttribute('name'), element);
+    } else {
+      oppna.push(element);
+    }
+  }
+
+  const document = {
+    querySelector(selector) {
+      assert.equal(selector.startsWith('#'), true, `DOM-attrappen stöder inte selektorn ${selector}`);
+      return registry.get(selector.slice(1)) ?? null;
+    },
+    createElement: (tagName) => new FakeElement(tagName),
+    createElementNS(namespace, tagName) {
+      const element = new FakeElement(tagName);
+      element.namespace = namespace;
+      return element;
+    }
+  };
+
+  return { document, window: new FakeElement('window'), ids: [...registry.keys()], falt: (id) => registry.get(id) };
+}
+
+export async function loadRaknare(t, { document, window, fetch, idag }) {
+  if (raknareLaddad) {
+    throw new Error('loadRaknare: en instans av src/web/raknare.js lever redan och delar globalThis och laddarens dag.');
+  }
+  if (appLaddad) {
+    throw new Error('loadRaknare: en instans av src/web/app.js lever redan och delar globalThis och laddarens dag.');
+  }
+
+  const kalla = await fs.readFile(RAKNARE_PATH, 'utf8');
+  const medCore = kalla.replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
+  assert.notEqual(medCore, kalla, `src/web/raknare.js importerar inget under ${CORE_SPECIFIER}…`);
+  assert.equal(
+    medCore.split(CORE_DAY_SPECIFIER).length - 1,
+    1,
+    'src/web/raknare.js ska importera /core/dates.js på exakt ett ställe'
+  );
+
+  const tidigareDocument = globalThis.document;
+  const tidigareWindow = globalThis.window;
+  const tidigareFetch = globalThis.fetch;
+  const aterstallDag = snapshotFrozenDay();
+  t.after(() => {
+    raknareLaddad = false;
+    globalThis.document = tidigareDocument;
+    globalThis.window = tidigareWindow;
+    globalThis.fetch = tidigareFetch;
+    aterstallDag();
+  });
+  raknareLaddad = true;
+  globalThis.document = document;
+  globalThis.window = window;
+  globalThis.fetch = fetch;
+  setFrozenDay(idag);
+
+  const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
+  return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }

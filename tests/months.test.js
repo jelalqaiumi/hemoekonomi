@@ -7,11 +7,13 @@ import { validateMonthItemDraft, validateTemplateDraft } from '../src/core/item.
 import { totalsPercent } from '../src/core/percent.js';
 import { MEMORY_PATH, openDatabase } from '../src/server/db.js';
 import {
+  TREND_MONTHS,
   addMonthItem,
   addTemplate,
   changeTemplateFrom,
   clearOverride,
   endTemplate,
+  readEarlierTotals,
   readMonth,
   readOverview,
   removeBudget,
@@ -1427,5 +1429,40 @@ test('(RS10) endTemplate tar bort raderna i bill_payments från månaden men int
     (await prepare(db, 'SELECT month FROM bill_payments ORDER BY month').all()).map((rad) => rad.month),
     ['2026-09', '2026-10']
   );
+  db.close();
+});
+
+test('(DS1) readEarlierTotals ger de fyra månaderna före den förra, äldst först, och bara kontots egna poster', async () => {
+  const db = await freshDatabase();
+  assert.equal(TREND_MONTHS, 6);
+  const manader = ['2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'];
+  for (const [n, month] of manader.entries()) {
+    await insertMonthItemRow(db, { id: `i-${month}`, month, kind: 'income', name: 'Lön', amount_ore: 100000 + n * 1000, category: 'salary' });
+    await insertMonthItemRow(db, { id: `e-${month}`, month, kind: 'expense', name: 'Hyra', amount_ore: 40000 + n * 100, category: 'housing' });
+    await insertMonthItemRow(db, { id: `s-${month}`, month, kind: 'saving', name: 'Buffert', amount_ore: 5000 + n * 10, category: 'buffer' });
+    await insertMonthItemRow(db, { id: `b-${month}`, user_id: BERIT, month, kind: 'expense', name: 'Berits', amount_ore: 777, category: 'housing' });
+  }
+  assert.deepEqual(await readEarlierTotals(ANNA, '2026-10', { db }), [
+    { month: '2026-05', incomeOre: 101000, expenseOre: 40100, savingOre: 5010, leftOre: 55890 },
+    { month: '2026-06', incomeOre: 102000, expenseOre: 40200, savingOre: 5020, leftOre: 56780 },
+    { month: '2026-07', incomeOre: 103000, expenseOre: 40300, savingOre: 5030, leftOre: 57670 },
+    { month: '2026-08', incomeOre: 104000, expenseOre: 40400, savingOre: 5040, leftOre: 58560 }
+  ]);
+  db.close();
+});
+
+test('(DS1) readEarlierTotals utelämnar månader före 0000-01, går över årsskiften och kastar för en ogiltig månad', async () => {
+  const db = await freshDatabase();
+  const manaderFore = async (month) => (await readEarlierTotals(ANNA, month, { db })).map((rad) => rad.month);
+  assert.deepEqual(await manaderFore('0000-01'), []);
+  assert.deepEqual(await manaderFore('0000-02'), []);
+  assert.deepEqual(await manaderFore('0000-03'), ['0000-01']);
+  assert.deepEqual(await manaderFore('0000-05'), ['0000-01', '0000-02', '0000-03']);
+  assert.deepEqual(await manaderFore('0001-01'), ['0000-08', '0000-09', '0000-10', '0000-11']);
+  assert.deepEqual(await manaderFore('2026-02'), ['2025-09', '2025-10', '2025-11', '2025-12']);
+  await assert.rejects(readEarlierTotals(ANNA, '2026-13', { db }), {
+    name: 'RangeError',
+    message: 'firstDayOfMonth kräver en månad på formen ÅÅÅÅ-MM, fick "2026-13".'
+  });
   db.close();
 });

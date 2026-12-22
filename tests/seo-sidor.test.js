@@ -33,6 +33,11 @@ const NEW_PAGES = [
     '/vanliga-fragor',
     'Vanliga frågor | Hem och Ekonomi',
     'Svar på vanliga frågor om Hem och Ekonomi: vad det kostar, var uppgifterna sparas och hur du kommer igång.'
+  ],
+  [
+    '/raknare',
+    'Räknare för lån och avbetalning | Hem och Ekonomi',
+    'Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning. Gratis och utan konto.'
   ]
 ];
 

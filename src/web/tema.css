@@ -73,6 +73,14 @@
   --kategori-indigo: #3949ab;
   --kategori-brown: #795548;
   --kategori-slate: #546e7a;
+  --rubrik: #4527a0;
+  --typ-income: var(--kategori-green);
+  --typ-fixed: var(--kategori-blue);
+  --typ-variable: var(--kategori-orange);
+  --typ-savings: var(--kategori-purple);
+  --band-fran: #1f5fbf;
+  --band-till: #6a1b9a;
+  --band-text: #ffffff;
 
   --skugga-kort: 0 1px 2px #0218400f, 0 8px 24px #02184014;
   --skugga-upphojd: 0 2px 6px #02184017, 0 18px 42px #0218402e;
@@ -123,6 +131,8 @@
     --kategori-indigo: #9fa8ff;
     --kategori-brown: #d7a98c;
     --kategori-slate: #b0bec5;
+    --rubrik: #c5b6ff;
+    --typ-savings: #dcaee4;
 
     --skugga-kort: 0 1px 2px #00102c66, 0 8px 24px #00102c59;
     --skugga-upphojd: 0 2px 6px #00102c73, 0 18px 42px #00102c8c;

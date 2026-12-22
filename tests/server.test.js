@@ -210,6 +210,7 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/style.css', path.join(getWebDir(), 'style.css'), CSS_TYPE);
   await assertFileServed(port, '/app.js', path.join(getWebDir(), 'app.js'), JS_TYPE);
   await assertFileServed(port, '/ikoner.js', path.join(getWebDir(), 'ikoner.js'), JS_TYPE);
+  await assertFileServed(port, '/raknare.js', path.join(getWebDir(), 'raknare.js'), JS_TYPE);
   // ARKITEKTUR.md del 12, (FOT11): varje publik sida.
   for (const [file, sokvag] of PUBLIC_PAGES) {
     await assertPageServed(port, sokvag, path.join(getWebDir(), file));

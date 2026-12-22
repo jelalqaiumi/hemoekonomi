@@ -2256,6 +2256,11 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   Inget annat kommando är giltigt i det här projektet. Argumentet är ett
   glob-mönster inom citationstecken — en katalogsökväg fungerar inte på Node 24,
   se "Körsätt i korthet".
+- **Den riktiga databasen öppnas aldrig av ett test.** Ett test som når
+  `getDatabase()` sätter `HEMOCHEKONOMI_DB_FILE` och tar bort `DATABASE_URL`;
+  annars kastar `getDatabaseFilePath`. Varje provkörning och mutationskörning
+  pekar dessutom om `APPDATA` till en katalog i scratchpad. Regeln, texten,
+  begränsningarna och (TS1) står i del 10 under "Datalagret".
 - **Testkörare:** Nodes inbyggda. Varje testfil börjar med
   `import { test } from 'node:test';` och `import assert from 'node:assert/strict';`.
 - **Filnamn:** `tests/<modul>.test.js`. Ändelsen `.test.js` är det globmönstret
@@ -7656,6 +7661,8 @@ sträng och bara blanktecken räknas som osatt. Förvalet för lokal körning ä
 `hemochekonomi.sqlite` i samma katalog som datafilen låg i, alltså under
 `%APPDATA%\hemochekonomi\`. Funktionen heter `getDatabaseFilePath()` och ligger i
 `src/server/paths.js`, som redan äger frågan "var ligger appens filer".
+Gällande regel, med förvalet `databas` och spärren under `node --test`, står i
+del 10 under "Datalagret".
 
 **Driftsvillkor på Fly.io - bindande, och ett krav byggaren ska verifiera mot
 Fly.ios dokumentation, inte ett mätvärde.** Databasfilen ska ligga på en
@@ -8963,7 +8970,7 @@ månaden, och en tom vy tar bort information användaren kan läsa.
 | (58) | e-postadressen visas i månadsvyn | adressen ur `GET /api/mig` står i vyn |
 | (59) | `Avbryt` stänger formuläret utan anrop | formuläret döljs, fälten är tömda, och anropslistan är oförändrad |
 | (60) | `Avbryt` rensar fältfel | ett fältfel visas, `Avbryt`, formuläret öppnas igen: inget fel kvar |
-| (61) | ett misslyckat `GET` lämnar vyn stående | posterna och summorna kvar, texten i `#month-error` |
+| (61) | ett misslyckat `GET` efter ett månadsbyte lämnar vyn tom (ändrat 2026-12-22, (MB1) i del 13, spec delsteg 4; förut stod den kvar) | posterna, summorna och diagrammet tomma, texten i `#month-error` |
 | (62) | en misslyckad omhämtning efter en ändring lämnar vyn stående | samma, och texten visas |
 | (63) | `#month-error` töms vid lyckad hämtning | ett fel först, därefter en lyckad hämtning: rutan är tom |
 
@@ -11594,6 +11601,9 @@ async function loadReport(count = reportCount)   // GET /api/rapport/<currentMon
 async function loadMonthAndReport()              // await loadMonth(); await loadReport();
 ```
 
+Sedan 2026-12-22 stannar `loadMonthAndReport` mellan de två hämtningarna om kontot har
+bytts (del 13, spec 9, "Omhämtningar i flera steg").
+
 1. **Vid sidladdningen**, i `loadMe`, sist — efter `void loadGoals()`, som
    `void loadReport()`. Anropsordningen vid start blir `GET /api/mig`,
    `GET /api/manad/<m>`, `GET /api/rakningar/<d>`, `GET /api/sparmal/<d>`,
@@ -11605,8 +11615,10 @@ async function loadMonthAndReport()              // await loadMonth(); await loa
    budgetformulärets och `sendChange`s förval för `reload`. En ändring av en post
    eller ett tak ändrar rapportens tal, och ett kort som visade de gamla talen
    bredvid en lista med de nya är exakt det `LARDOMAR.md` 2026-09-22 beskriver
-   (totaler som räknar med en post som är borta). Räkningar och sparmål hämtar om
-   sina egna kort och rör inte rapporten: ingen av dem är en månadspost.
+   (totaler som räknar med en post som är borta). Räkningar och sparmål hämtade om
+   bara sina egna kort när det här skrevs, eftersom ingen av dem var en månadspost.
+   Sedan del 13 räknas båda i månaden; se "Omhämtningen efter en ändring av en
+   post" och "Omhämtningen efter en insättning på ett sparmål" i spec 9.
 4. **Vid klick på en periodknapp**: knappen spärras, `loadReport(n)` körs, och
    spärren hävs i ett `finally` — samma regel som varje annan knapp som skickar ett
    anrop ("Knappen spärras under ett pågående anrop").
@@ -17703,6 +17715,36 @@ av mål:
 | `:memory:` (`MEMORY_PATH`) | Ett eget schema i en delad PGlite-instans i minnet | Testerna. |
 | En katalogsökväg | PGlite med data i katalogen | `npm start` utan `DATABASE_URL`. Sökvägen är `HEMOCHEKONOMI_DB_FILE` eller `%APPDATA%/hemochekonomi/databas`. |
 
+**Testerna får aldrig öppna den riktiga databasen (bindande, tillagt 2026-12-22).**
+`getDatabaseFilePath()` i `src/server/paths.js` avgör i den här ordningen:
+
+1. `HEMOCHEKONOMI_DB_FILE` innehåller minst ett tecken som inte är blanktecken:
+   värdet returneras ordagrant.
+2. Annars, `process.env.NODE_TEST_CONTEXT !== undefined`: kastar `Error` med
+   texten, bindande ordagrant,
+   `Testerna får inte öppna den riktiga databasen. Sätt HEMOCHEKONOMI_DB_FILE.`
+3. Annars returneras förvalet, `%APPDATA%\hemochekonomi\databas`.
+
+Skäl: 2026-12-22 öppnade och migrerade en mutation användarens riktiga databas,
+eftersom anrop utan `{ db }` föll tillbaka på `%APPDATA%\hemochekonomi`. Villkoret
+påverkar inte driften: Node sätter `NODE_TEST_CONTEXT` bara i processer som
+`node --test` startar, och barnprocesser som får samma `env` ärver den.
+
+Det spärren inte skyddar:
+
+- skript, servrar och testfiler som startas utan `node --test`. Därför pekas
+  `APPDATA` om till en katalog i scratchpad i varje provkörning och
+  mutationskörning;
+- en `DATABASE_URL` som är satt i skalet. `resolveDatabaseTarget` i `db.js` läser
+  den först och anropar då aldrig `getDatabaseFilePath`. Den tas bort i varje test
+  som når `getDatabase()`, enligt miljöregeln i del 11.
+
+Kravpunkten är (TS1):
+
+| Punkt | Testfil | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|---------|--------|--------------------------------|
+| (TS1) | `tests/db.test.js` | `getDatabaseFilePath()` anropas direkt, aldrig `getDatabase()`, så att ingen databas öppnas. (a) `NODE_TEST_CONTEXT` satt och `HEMOCHEKONOMI_DB_FILE` osatt, `''` respektive `'   '`: kastar `Error` med hela texten. (b) `NODE_TEST_CONTEXT` satt och `HEMOCHEKONOMI_DB_FILE` `'/tmp/x'`: returnerar `'/tmp/x'`. (c) `NODE_TEST_CONTEXT` osatt, `HEMOCHEKONOMI_DB_FILE` osatt och `APPDATA` satt till en påhittad katalog: returnerar `path.join(<katalogen>, 'hemochekonomi', 'databas')`. Testet är synkront och lägger tillbaka de tre variablerna i `finally`, också när de var osatta | villkoret i steg 2 → `false` (fälls av (a)); samma villkor → `true` (fälls av (c)); steg 2 flyttat före steg 1 (fälls av (b)); ledet `override.trim() !== ''` borttaget (fälls av (a)) |
+
 Regler som gäller för hela datalagret:
 
 - Frågorna skrivs med `?`, och `toPositional` numrerar om dem till `$1, $2, …`.
@@ -17959,7 +18001,7 @@ sökväg eller grupp som servern svarar på:
 | `/`, också med frågesträng | `200`, `landning.html` genom `renderPage` | ja | canonical `B/` (aldrig med frågesträng); står i sitemap |
 | `/integritet`, också med frågesträng | `200`, `integritet.html` genom `renderPage` | ja | canonical `B/integritet`; står i sitemap |
 | `/app`, `/app?registrera`, `/app?aterstall=<token>` | `200`, `index.html` byte för byte | nej | huvudet `X-Robots-Tag: noindex` på svaret. Ingen meta-tagg, ingen canonical, ingen `Disallow` |
-| `/landning.css`, `/tema.css`, `/style.css`, `/app.js`, `/core/*.js` | `200` | inga sidor | ingenting. De får inte spärras: Google behöver dem för att rendera sidorna |
+| `/landning.css`, `/tema.css`, `/style.css`, `/app.js`, `/core/*.js`, `/raknare.js` (sedan del 13 paket 31, spec delsteg 6) | `200` | inga sidor | ingenting. De får inte spärras: Google behöver dem för att rendera sidorna |
 | `/bilder/*.png`, `/bilder/*.svg` | `200` | bilderna får visas | ingenting; `og:image` pekar hit |
 | `/robots.txt` | `200`, text | – | ingenting |
 | `/sitemap.xml` | `200`, eller `404` i läge C | – | ingenting |
@@ -18411,8 +18453,9 @@ Gäller för varje punkt:
   - `APP_URL` och `NODE_ENV`: sätts eller tas bort efter vad punkten prövar.
   - `HEMOCHEKONOMI_DB_FILE`: sätts till `':memory:'` i varje test som når
     `getDatabase()`, alltså varje `start()` som inte avvisar och varje förfrågan
-    till en `/api/`-väg. Utan den pekar `getDatabaseFilePath` i `paths.js` på
-    användarens riktiga `%APPDATA%\hemochekonomi\databas`.
+    till en `/api/`-väg. Utan den kastar `getDatabaseFilePath` i `paths.js` under
+    `node --test` (del 10, "Datalagret"; före 2026-12-22 pekade den på användarens
+    riktiga `%APPDATA%\hemochekonomi\databas`).
   - `DATABASE_URL`: tas bort i samma test, eftersom `resolveDatabaseTarget` i
     `db.js` läser den före `HEMOCHEKONOMI_DB_FILE`.
   - `HOST` och `PORT`: tas bort i varje test som anropar `start()` eller startar
@@ -19053,7 +19096,7 @@ de besluten.
    LinkedIn eller andra sociala tjänster. Knappen `Skapa konto gratis` pekar på
    `/app?registrera`. Sidfoten finns bara på de publika sidorna, inte på `/app`.
    Länken "Räknare" utelämnas. (Upphävd av del 13, användarens beslut 12: sidfoten
-   får länken `Räknare`, och blocket skrivs om i spec 29.)
+   har länken `Räknare` sedan del 13 paket 31, se spec delsteg 6.)
 5. Texterna på sidorna Om projektet (borttagen 2026-11-20), Cookies, Användarvillkor och Tillgänglighet
    är korta och lovar inget som inte är prövat. Tillgänglighetssidan påstår inte
    att något uppfyller WCAG. Ingen sida nämner organisationsnummer, "AB", adress
@@ -19064,7 +19107,7 @@ de besluten.
    prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga
    lån eller krediter.`
 7. Kolumnerna, exakt: Hem och Ekonomi: Funktioner (`/#funktioner`), Priser
-   (`/#priser`). Länken Om projektet (`/om`) stod först i kolumnen och togs bort
+   (`/#priser`), Räknare (`/raknare`, sedan del 13 paket 31, spec delsteg 6). Länken Om projektet (`/om`) stod först i kolumnen och togs bort
    2026-11-20. Hjälp: Vanliga frågor (`/vanliga-fragor`
    sedan 2026-11-20, tidigare `/#faq`), Så fungerar det (`/#sa-fungerar-det`),
    Kontakt (`/kontakt` sedan 2026-11-20, tidigare `mailto:info@hemochekonomi.se`).
@@ -19239,6 +19282,7 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Priser</a></li>
+                <li><a href="/raknare">Räknare</a></li>
               </ul>
             </div>
             <div class="sidfot-kolumn">
@@ -19593,13 +19637,13 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Tillgänglighet</h1>
-          <p>Senast uppdaterad: 19 november 2026.</p>
+          <p>Senast uppdaterad: 22 december 2026.</p>
           <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
 
           <h2>Det här är prövat</h2>
           <ul>
             <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
-            <li>Startsidan och sidorna om tjänsten fungerar utan JavaScript. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
             <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
           </ul>
 
@@ -19655,10 +19699,10 @@ påstående om appen står med "inget påstående".
 | `/villkor` | `Frågor tas emot på …, och vi svarar inom en arbetsdag.` | ett svar inom en arbetsdag | inget i koden; ett löfte om en människas svar, användarens beslut 2026-11-20 och samma löfte som på `/kontakt` |
 | `/villkor` | `Tjänsten kan ändras eller läggas ned, och villkoren kan ändras. …` | inget löfte | inget |
 | `/villkor` | `Hur dina personuppgifter hanteras står i integritetspolicyn.` | länken | prövas av (FOT14) |
-| `/tillganglighet` | `Senast uppdaterad: 19 november 2026.` | inget påstående om appen | inget |
+| `/tillganglighet` | `Senast uppdaterad: 22 december 2026.` | inget påstående om appen | inget (datumet ändrat i del 13 paket 31, spec delsteg 6) |
 | `/tillganglighet` | `Hem och Ekonomi ska gå att använda för så många som möjligt. …` | en avsikt, inget prövat påstående | inget |
 | `/tillganglighet` | `Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.` | automatiska kontrastprov | `const CONTRAST_ROWS = [` i `tests/tema.test.js`, raderna med krav `4.5` i båda lägena; testfallet `(FA1) varje rad i kontrasttabellen …`; (H11) för texten mot hero-bilden. Påståendet gäller paren i tabellen, inte varje tänkbart par |
-| `/tillganglighet` | `Startsidan och sidorna om tjänsten fungerar utan JavaScript.` | inget skript på de publika sidorna | prövas av (FOT6): inget `<script` utom JSON-LD på någon publik sida |
+| `/tillganglighet` | `Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript.` | varje publik sida utom räknaren saknar körbart skript | varje `<script` på en publik sida utom `raknare.html` är JSON-LD; (FOT6) i dess form efter del 13 paket 31, spec delsteg 6 |
 | `/tillganglighet` | `Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.` | `<details>` | `<details class="meny-smal">` och `<details class="fraga">` i `src/web/landning.html`; `<details class="sidfot-kakor">` i sidfoten |
 | `/tillganglighet` | `Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse …` | systemets inställningar | `@media (prefers-color-scheme: dark)` i `src/web/tema.css`; `@media (prefers-reduced-motion: reduce)` i `src/web/landning.css` |
 | `/tillganglighet` | `Sidorna och appen har inte granskats mot … WCAG, och vi påstår inte att de uppfyller den.` | frånvaro av granskning | användarens beslut 5 |
@@ -19671,7 +19715,7 @@ påstående om appen står med "inget påstående".
 ```js
 // src/server/seo.js, tillägg och ändring
 export const YEAR_PLACEHOLDER = '{{YEAR}}';
-export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']); // efter paket 7 (2026-11-20); '/om' togs bort
+export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor', '/raknare']); // efter paket 7 (2026-11-20); '/om' togs bort; '/raknare' sedan del 13 paket 31 (spec delsteg 6)
 export function renderPage(html /* string */, baseUrl /* string | null */, year /* string, fyra siffror */) /* : string */;
 
 // src/server/server.js, tillägg och ändring
@@ -19715,7 +19759,8 @@ nedan direkt efter raden för `/integritet`, och ingen rad för `/om`:
   '/vanliga-fragor': { file: 'vanliga-fragor.html', type: HTML_TYPE },
 ```
 
-**`sitemapXml`** är oförändrad. Med `INDEXED_PATHS` efter paket 7 och
+**`sitemapXml`** är oförändrad. Med `INDEXED_PATHS` ovan (`/raknare` sedan del 13
+paket 31, spec delsteg 6) och
 `B = https://exempel.test` blir svaret, härlett ur funktionen och prövat av
 (SEO5):
 
@@ -19729,6 +19774,7 @@ nedan direkt efter raden för `/integritet`, och ingen rad för `/om`:
   <url><loc>https://exempel.test/tillganglighet</loc></url>
   <url><loc>https://exempel.test/kontakt</loc></url>
   <url><loc>https://exempel.test/vanliga-fragor</loc></url>
+  <url><loc>https://exempel.test/raknare</loc></url>
 </urlset>
 ```
 
@@ -19927,7 +19973,9 @@ en tagg. En namngiven referens utanför listan avkodas inte; se "Det spärren in
 fångar [del 12]".
 
 Varje `<script\b[^>]*>` på sidan har dessutom `type` lika med
-`application/ld+json` (läst med `attributeMap`, i gemener) och inget `src`.
+`application/ld+json` (läst med `attributeMap`, i gemener) och inget `src`. Sedan
+del 13 paket 31 gäller det inte `raknare.html`, som har exakt ett skript; se
+"(FOT6) skrivs om" i spec delsteg 6.
 
 Mutationer, alla i `integritet.html` med ankaret `<h1>Integritetspolicy</h1>` →
 samma tagg följd av raden i kolumnen till höger, en i taget, var och en med
@@ -23461,11 +23509,10 @@ default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; con
 
 ### Grönt igen [användarens beslut 6]
 
-**Del 9:s förbud mot grönt och spärrarna (FA1)-(FA8) skrivs om innan något grönt
-byggs.** Inget grönt får läggas i `src/` förrän omskrivningen står i
-`ARKITEKTUR.md`.
+**Del 9:s förbud mot grönt och spärrarna (FA1)-(FA8) skrevs om innan något grönt
+byggdes.** Kategorifärgerna, med grönt, är byggda sedan paket 6.
 
-Var omskrivningen görs: **i spec 3 (paket 3), i ett underavsnitt "Färgregeln
+Var omskrivningen gjordes: **i spec 3 (paket 3), i ett underavsnitt "Färgregeln
 efter del 13" i det här avsnittet**, i samma ändring som kategoriernas
 färgtokens skrivs. Den ändringen ska också:
 
@@ -24090,8 +24137,7 @@ skrevs in 2026-11-25 efter körningen, med kommandoraden och utdatan, under
 | 7 | `PUT` och `DELETE /api/kategorier/<nyckel>`, fältet `usage` i `GET /api/kategorier`, och i `src/core/category.js` exporterna `checkMoveTarget` och `budgetRemovedText`. |
 | 8 | Vyn Inställningar med kortet Kategorier, och i `src/core/category.js` exporterna `removalConfirmationText`, `CATEGORY_ICON_LABELS` och `CATEGORY_COLOR_LABELS`. Därtill användarens beslut 45 och 46 (2026-11-29) enligt "Unika kategorinamn och Sparmål som inte kan döljas (paket 8)": den nya modulen `src/core/names.js` med `normalizeName`, exporten `checkCategoryNameFree` och regeln för Sparmål i `src/core/category.js`, och ändringarna i `addCategory`, `changeCategory` och `handleCreateCategory` i `src/server/`. |
 
-**Avvikelser från `PLAN.md`, med skäl.** Lämnas till projektledaren, som skriver
-om Klar när där det behövs:
+**Avvikelser från `PLAN.md`, med skäl** (paket 4 till 8 är byggda):
 
 - **Paket 5 ändrar `app.js`.** Kategoristeget skriver nya nycklar i datan, och
   `CATEGORY_LABELS[item.category]` ger då `undefined` för till exempel
@@ -24186,10 +24232,14 @@ paletten har inget rent rött.
 
 **Färgen bär aldrig text.** Kategorins namn skrivs alltid med `--text`.
 Färgtoken används bara för ikonens linjer och för diagrammets staplar, alltså
-grafik med betydelse, och kravet är därför 3:1 mot ytan (WCAG 1.4.11).
+grafik med betydelse, och kravet är därför 3:1 mot ytan (WCAG 1.4.11). Från paket 34
+(spec delsteg 7) används de också för kortets kant, ikonbubblan och sektionernas
+överkant och, genom `--typ-…` med kravet 4,5:1, för sektionernas rubriker och
+summeringens belopp.
 
 **Klasserna i `src/web/style.css`.** En regel per färgnyckel, och inget annat
-läser tokenerna:
+läser tokenerna (från paket 34 läses de också av överkanten på fyra kort och av
+`--typ-…` i `tema.css`, spec delsteg 7):
 
 ```css
 .category-color-blue { --category-color: var(--kategori-blue); }
@@ -25101,16 +25151,16 @@ att den finns.
   inte `200`, eller avvisas `fetch`, skrivs `GENERAL_ERROR` respektive serverns
   text där, listan **sätts till** `[]`, och appen fortsätter att ladda månaden.
   Listan skrivs alltså vid varje `loadCategories` (`200` ger den nya listan,
-  allt annat `[]`) och ingen annanstans, inte vid utloggning eller inloggning.
+  allt annat `[]`), och sedan 2026-12-22 sätter `clearAccountView` den till `[]`
+  vid kontobytet (spec delsteg 4, "Kontobytet tömmer allt …").
   (Från paket 8 skriver `loadCategories` i samma grenar också `categoryUsage`
   och returnerar svaret till vyn Inställningar, som hämtar sin lista genom den;
   se "Att öppna och lämna vyn" under "Gränssnittet, paket 8".)
-  Skäl: `loadMe` anropar `loadCategories` före `loadMonth` vid varje inloggning,
-  så ett annat kontos lista kan aldrig nå en ny månadsvy; en andra nollställning
-  vid utloggning vore en gren som ingen indata skiljer från den första (avgjort
-  2026-11-25, byggarens punkt 2; testet prövar kontobytet med `500` och med
-  avvisad `fetch`). Elementet
-  töms bara av ett lyckat `loadCategories`; `loadMonth` rör det inte. Ett `401`
+  Skäl: månadsvyn visas medan hämtningen väntar, och ett formulär som öppnas då
+  erbjöd förra kontots egna kategorier. (Avgörandet 2026-11-25, att en
+  nollställning vid utloggning inte går att skilja från den första, stämde inte
+  och är upphävt.) Elementet
+  töms av ett lyckat `loadCategories` och vid kontobytet; `loadMonth` rör det inte. Ett `401`
   behandlas som varje annat svar som inte är `200`: serverns text skrivs i
   `#categories-error`, och det är `loadMonth`s eget `401` som visar
   inloggningsvyn. `loadCategories` har ingen egen gren för `401`, eftersom
@@ -25158,10 +25208,12 @@ I formuläret visar elementet
 `<span class="category-preview" id="item-category-preview"></span>` direkt efter
 `#item-category` märket för den valda kategorin och skrivs om vid varje `change`.
 Ett `<option>` kan inte bära en ikon, och CSV-filen är text; de två visar bara
-namnet. Ingen plats visar bara färg: färgen sitter bara på ikonen och stapeln,
+namnet. Ingen plats visar bara färg: färgen sitter bara på ikonen och stapeln
+(från paket 34 också på kortets kant och ikonbubblan, spec delsteg 7),
 och namnet står alltid bredvid.
 
-**Notiskortet.** Efter `.month-picker` i `#month-view`:
+**Notiskortet.** Efter `.month-picker` i `#month-view` (sedan (MB3), spec delsteg 4,
+med `#month-error` och `#categories-error` emellan):
 
 ```html
 <div class="card notice" id="notice-card" role="status" hidden>
@@ -25201,7 +25253,9 @@ spärras under anropet och hämtar om månaden vid `204`; annat svar visar texte
   `<g class="chart-icon category-color-<färgnyckel>" transform="translate(0 <topp>)">`,
   där `<topp>` är radens överkant, med `iconElement(category.icon)` som enda barn.
   Etiketten står vid x `6` i diagrammets enheter, och `style.css` har
-  `.chart .category-icon` med bredden och höjden `5px`. För en nyckel som inte
+  `.chart .category-icon` med bredden och höjden `5px`. Chrome bortser från den
+  regeln för en svg inuti en annan svg, så från paket 27 har ikonen också storleken
+  som attribut, se (DR0) i spec delsteg 5. För en nyckel som inte
   finns i listan ritas ingen `chart-icon`, etiketten står ändå vid x `6`, och
   stapeln har bara klassen `chart-bar`. Regeln är
   `.chart-bar { --category-color: var(--ikon-bla); fill: var(--category-color); }`,
@@ -25515,8 +25569,8 @@ varje vy.
   sätter `SETTINGS_VIEW.hidden` (sant utom i `showSettingsView`), och
   `showLoginView` gör det också, så att högst en vy syns.
 - **`openSettings()`** ger raden "vyn öppnas, hämtningen pågår" i tabellen nedan
-  (grupperna töms, status och fel blir `''`, dialogen döljs, `#error-target` töms)
-  och anropar därefter `refreshSettings()`.
+  (grupperna töms, status och fel blir `''`, dialogen döljs, `#error-target` töms;
+  sedan 2026-12-22 genom `clearSettings`, som också kontobytet använder) och anropar därefter `refreshSettings()`.
 - **`refreshSettings()`** anropar `loadCategories` och ger en av raderna `200`,
   "`fetch` avvisas", "status ≠ `200` och ≠ `401`" eller `401`. Den rör aldrig
   `#category-settings-status`, och grupperna står kvar som de var tills svaret har
@@ -25965,7 +26019,7 @@ fylls i `#budget-category`; `loadMonth` tömmer `#categories-error` vid `200`.
 | (KG4) | (a) `style.css` har exakt en regel `.category-color-<nyckel>` per färgnyckel med `--category-color: var(--kategori-<nyckel>)`; inga andra regler med `category-color-` (befintligt testfall). (b) kaskaden, i ett nytt testfall i `tests/tema.test.js` med namnet `(KG4) kaskaden i style.css: .chart-bar står före färgklasserna, och --category-color läses av stapeln och ikonen`; kraven står under "Kaskadspärren för kategorifärgen (KG4)(b)" nedan | (a): en regel borttagen; en regel med fel token. (b): mutationerna B1–B45 under "Kaskadspärren för kategorifärgen (KG4)(b)", var och en med den kryssrad och det felmeddelande som står där |
 | (KG5) | `tests/ikoner.test.js`: nycklarna i `ICON_DRAWINGS` sorterade är `CATEGORY_ICONS` sorterade; `iconElement` för varje nyckel ger hela den öppnande taggen ordagrant; en okänd nyckel ger `RangeError` ordagrant; inga attribut `fill`, `stroke` eller `style` i någon ritning; `/ikoner.js` levereras med `JS_TYPE` | en nyckel borttagen ur `ICON_DRAWINGS`; `Object.hasOwn` byts mot ett uppslag (fälls med `constructor`) |
 | (KG6) | märket på varje plats (posternas rad, budgetraden, rapportens rad, diagrammets rad, förhandsvisningen i formuläret) med hela öppnande taggar, ikonen och klassen `category-color-<färgnyckel>`; testdatan har två kategorier med olika ikon, färg och namn, och en omdöpt standardkategori, så att varje fält skiljer sig (lärdomen 2026-09-16); varje plats renderas två gånger med olika data (lärdomen 2026-09-12) | märket byggs med standardnamnet i stället för visningsnamnet; klassen tas ur ikonnyckeln |
-| (KG7) | notiskortet: varje rad i tillståndstabellen; texten om Övrigt ordagrant en gång och inte vid nästa start (svaret har då inga notiser); ett konto utan notis ser inget kort; `POST … /visad` skickas en gång per notis. Utöver de befintliga testfallen: (i) loopen i `(KG7) ett konto utan notiser, ett fel och ett avvisat fetch …` får deltesten `403 med notiser i kroppen` (`{ status: 403, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }`) och `201 med notiser i kroppen` (samma kropp, status `201`), med samma assertioner som de övriga deltesten; (ii) ett nytt testfall `(KG7) efter ett kontobyte ser konto B aldrig konto A:s notis, varken medan svaret väntar eller efteråt`, se "Kontobytet i (KG7)" nedan | Kryssrad / raden direkt efter kryssraden: anropet till `/visad` tas bort → `✖ (KG7) en notis visas med texten ordagrant, och /visad skickas en gång per notis i ordning` / `AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:`; kortet visas också när listan är tom → `✖ inga notiser` / `AssertionError [ERR_ASSERTION]: inga notiser`; D-app-notis-catch: `try`/`catch` runt `fetch('/api/notiser')` i `loadNotices` borttaget → `✖ avvisat fetch` / `TypeError: Failed to fetch`; D-app-notis-array: `Array.isArray(body.notices) ? body.notices : []` byts mot `body.notices` → `✖ 200 utan listan` / `TypeError: Cannot read properties of undefined (reading 'length')`; `try`/`catch` runt anropet till `/visad` borttaget → `✖ avvisat fetch` i `(KG7) ett misslyckat /visad …` / `AssertionError [ERR_ASSERTION]: avvisat fetch: båda notiserna markeras trots felet`; D-app-notis-stäng: `closeNotices();` först i `loadNotices` borttaget → `✖ 200 utan notiser` i kontobytestestet / `AssertionError [ERR_ASSERTION]: 200 utan notiser, medan svaret väntar: konto A:s notis syns`; D-app-notis-5xx: `if (response.status !== 200)` byts mot `if (response.status >= 500)` → `✖ 403 med notiser i kroppen` / `AssertionError [ERR_ASSERTION]: 403 med notiser i kroppen`; D-app-notis-3xx: `if (response.status !== 200)` byts mot `if (response.status >= 300)` → `✖ 201 med notiser i kroppen` / `AssertionError [ERR_ASSERTION]: 201 med notiser i kroppen`. Varje mutation ska ge `EXIT=1`, och redovisningen klistrar in kryssraden och raden direkt efter den; en kryssrad för hela filen får stå med men räknas inte (se "Ohanterade avvisningar i (KG7)", "Vad som räknas"). Raden efter kryssraden för den första mutationen anger bara assertionens första rad, eftersom resten är en diff |
+| (KG7) | notiskortet: varje rad i tillståndstabellen; texten om Övrigt ordagrant en gång och inte vid nästa start (svaret har då inga notiser); ett konto utan notis ser inget kort; `POST … /visad` skickas en gång per notis. Utöver de befintliga testfallen: (i) loopen i `(KG7) ett konto utan notiser, ett fel och ett avvisat fetch …` får deltesten `403 med notiser i kroppen` (`{ status: 403, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }`) och `201 med notiser i kroppen` (samma kropp, status `201`), med samma assertioner som de övriga deltesten; (ii) ett nytt testfall `(KG7) efter ett kontobyte ser konto B aldrig konto A:s notis, varken medan svaret väntar eller efteråt`, se "Kontobytet i (KG7)" nedan | Kryssrad / raden direkt efter kryssraden: anropet till `/visad` tas bort → `✖ (KG7) en notis visas med texten ordagrant, och /visad skickas en gång per notis i ordning` / `AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:`; kortet visas också när listan är tom → `✖ inga notiser` / `AssertionError [ERR_ASSERTION]: inga notiser`; D-app-notis-catch: `try`/`catch` runt `fetch('/api/notiser')` i `loadNotices` borttaget → `✖ avvisat fetch` / `TypeError: Failed to fetch`; D-app-notis-array: `Array.isArray(body.notices) ? body.notices : []` byts mot `body.notices` → `✖ 200 utan listan` / `TypeError: Cannot read properties of undefined (reading 'length')`; `try`/`catch` runt anropet till `/visad` borttaget → `✖ avvisat fetch` i `(KG7) ett misslyckat /visad …` / `AssertionError [ERR_ASSERTION]: avvisat fetch: båda notiserna markeras trots felet`; D-app-notis-stäng: `closeNotices();` i `clearAccountView` (före 2026-12-22 först i `loadNotices`) borttaget → `✖ 200 utan notiser` i kontobytestestet / `AssertionError [ERR_ASSERTION]: 200 utan notiser, medan svaret väntar: konto A:s notis syns`; D-app-notis-5xx: `if (response.status !== 200)` byts mot `if (response.status >= 500)` → `✖ 403 med notiser i kroppen` / `AssertionError [ERR_ASSERTION]: 403 med notiser i kroppen`; D-app-notis-3xx: `if (response.status !== 200)` byts mot `if (response.status >= 300)` → `✖ 201 med notiser i kroppen` / `AssertionError [ERR_ASSERTION]: 201 med notiser i kroppen`. Varje mutation ska ge `EXIT=1`, och redovisningen klistrar in kryssraden och raden direkt efter den; en kryssrad för hela filen får stå med men räknas inte (se "Ohanterade avvisningar i (KG7)", "Vad som räknas"). Raden efter kryssraden för den första mutationen anger bara assertionens första rad, eftersom resten är en diff |
 | (KG8) | `tests/overlap.test.js`: ett testfall per villkor 1–4 där bara det villkoret avgör, och grundspecens övriga fall; spärrarna ordagrant | grundspecens mutationer för villkor 1–4 |
 | (KG9) | varningen i gränssnittet enligt grundspecens "Bindande tester", och vägen `POST /api/sparvarning` med varje statuskod, med konto B:s sparmål och konto B:s sparpost (`404`) | ägarkontrollen av sparposten borttagen; `ON CONFLICT DO NOTHING` borttaget (fälls av två klick) |
 
@@ -26088,15 +26142,15 @@ inte.
 `(KG7) efter ett kontobyte ser konto B aldrig konto A:s notis, varken medan svaret
 väntar eller efteråt` har ett deltest per läge i tabellen nedan. Varje deltest:
 
-1. startar som `(KA8) efter ett kontobyte där kategorierna inte går att hämta …`
-   (samma plan för `/api/auth/logga-ut` och `/api/auth/logga-in`), med en
+1. startar med en plan som ger `204` på `/api/auth/logga-ut` och
+   `/api/auth/logga-in`, och med en
    notisplan där konto A:s `GET /api/notiser` ger
    `notissvar([{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }])`, varje
    `POST … /visad` ger `{ status: 204 }`, och konto B:s `GET /api/notiser` ger
    `null`, så att anropet väntar;
 2. kräver att kortet är synligt med `[OVRIGT_NOTIS]` för konto A;
 3. loggar ut med ett klick på `#log-out` **utan** att trycka `Stäng`, och loggar
-   in som konto B som i (KA8), följt av `flush()`;
+   in som konto B, följt av `flush()`;
 4. kräver, medan konto B:s anrop väntar,
    `` assert.deepEqual([dom.falt('notice-card').hidden, dom.falt('notice-list').children.map((li) => li.textContent)], [true, []], `${namn}, medan svaret väntar: konto A:s notis syns`) ``;
 5. besvarar konto B:s anrop med `svara(<svar>)`, eller `kasta(new TypeError('Failed to fetch'))` för läget `avvisat fetch`, följt av `flush()`;
@@ -26112,9 +26166,10 @@ väntar eller efteråt` har ett deltest per läge i tabellen nedan. Varje deltes
 | `403 med notiser i kroppen` | `{ status: 403, json: { notices: [{ kind: 'other_budget_moved', text: OVRIGT_NOTIS }] } }` | `[true, []]` |
 | `avvisat fetch` | `kasta(new TypeError('Failed to fetch'))` | `[true, []]` |
 
-Skäl: `closeNotices();` först i `loadNotices` är den enda raden som tömmer kortet
-när ett nytt konto loggar in, och den kan bara fällas när kortet är synligt och
-fyllt innan `loadNotices` anropas igen (lärdomen 2026-11-26 om `loadNotices`).
+Skäl: `closeNotices();` är den enda raden som tömmer kortet när kontot byts (sedan
+2026-12-22 i `clearAccountView`, förut först i `loadNotices`), och den kan bara
+fällas när kortet är synligt och fyllt före bytet (lärdomen 2026-11-26 om
+`loadNotices`).
 Läget "medan svaret väntar" är det läge där bara den raden avgör. Efter svaret
 avgör också grenarna för `200`, så deltestet `200 med en annan notis` prövar att
 konto B ser sin egen notis och inte konto A:s.
@@ -26200,22 +26255,23 @@ meddelandena står ordagrant:
 | Krav | Assertion | Meddelande |
 |------|-----------|------------|
 | K1 | i tur och ordning: (1) `css.includes('\\')` är `false`; (2) i `const strangfri = css.replace(/"[^"\n]*"|'[^'\n]*'/g, '""')` finns inget `"` utöver paren `""` och inget `'`, alltså `strangfri.replace(/""/g, '')` innehåller varken `"` eller `'`; (3) ingen träff på `/"[^"\n]*"|'[^'\n]*'/g` i `css` innehåller `{`, `}`, `;` eller `@`; (4) `css` innehåller varken `<!--` eller `-->`; (5) `/url\(\s*[^\s"')]/i` ger ingen träff i `css` (ingen `url()` utan citattecken); (6) varken `/\([^)]*[{};]/` eller `/\[[^\]]*[{};]/` ger en träff i `strangfri` (ingen klammer eller semikolon inuti en parentes eller en hakparentes); (7) `/@import\b/i` ger ingen träff; (8) antalet träffar på `/!\s*important/gi` i `css` och listan över selektorer för regler vars kropp matchar `/!\s*important/i` är `[1, ['[hidden]']]`; (9) `/\[\s*class\b/i` ger ingen träff | i samma ordning: `style.css har ett omvänt snedstreck`, `style.css har en sträng som inte stängs`, `style.css har en sträng med {, }, ; eller @`, `style.css har <!-- eller -->`, `style.css har url() utan citattecken`, `style.css har en klammer eller ett semikolon inuti en parentes`, `style.css har @import`, `style.css har !important utanför [hidden]`, `style.css har en attributselektor på class` |
-| K7 | (a) `[...css.matchAll(/@[^{};]*/g)].map((m) => m[0].trim().replace(/\s+/g, ' '))` är exakt (rättat 2026-11-29: mönstret läser varje `@`, också `@{`, `@ ` och `@` mitt i en selektor, eftersom tidigare `/@[a-z-]+/` inte såg `@{`; ett `@` i en sträng fälls redan av K1(3)) `['@media (min-width: 60rem)', '@media (min-width: 60rem)', '@media (min-width: 52rem)']`, jämfört skiftlägeskänsligt (listan togs ur `style.css` med Grep 2026-11-29: rad 57, 352 och 425); (b) ingen regel ur `readCssRules(css)` har `nested: true`; (c) `css.includes('&')` är `false`; (d) ingen regel ur `readCssRules(css)` har `selector` lika med `''` | (a) `style.css har andra at-regler än de tre @media-blocken`; (b) `` `style.css har en kapslad regel i ${selektor}` `` för den första regeln med `nested: true`; (c) `style.css har tecknet &`; (d) `style.css har en regel utan selektor`. Kastar `readCssRules` står dess eget meddelande på raden efter kryssraden, utan `AssertionError [ERR_ASSERTION]: ` |
+| K7 | (a) `[...css.matchAll(/@[^{};]*/g)].map((m) => m[0].trim().replace(/\s+/g, ' '))` är exakt (rättat 2026-11-29: mönstret läser varje `@`, också `@{`, `@ ` och `@` mitt i en selektor, eftersom tidigare `/@[a-z-]+/` inte såg `@{`; ett `@` i en sträng fälls redan av K1(3)) `['@media (min-width: 60rem)', '@media (min-width: 60rem)', '@media (min-width: 52rem)']`, jämfört skiftlägeskänsligt (listan togs ur `style.css` med Grep 2026-11-29: rad 57, 352 och 425); från paket 35 följer sist i listan, i ordning, `'@media (max-width: 39.99rem)'`, `'@media (min-width: 80rem)'`, `'@keyframes vy-in'` och `'@media (prefers-reduced-motion: reduce)'` (spec delsteg 7); (b) ingen regel ur `readCssRules(css)` har `nested: true`; (c) `css.includes('&')` är `false`; (d) ingen regel ur `readCssRules(css)` har `selector` lika med `''` | (a) `style.css har andra at-regler än de tre @media-blocken`, från paket 35 `style.css har andra at-regler än de bindande`; (b) `` `style.css har en kapslad regel i ${selektor}` `` för den första regeln med `nested: true`; (c) `style.css har tecknet &`; (d) `style.css har en regel utan selektor`. Kastar `readCssRules` står dess eget meddelande på raden efter kryssraden, utan `AssertionError [ERR_ASSERTION]: ` |
 | K8 | varje regel ur `readCssRules(css)` som någon av K2:s, K4:s eller K5:s filter väljer har `context` lika med `[]` | `` `${selektor} står i ett at-block: ${context.join(' / ')}` `` för den första sådana regeln |
-| K2 | selektorerna, i filens ordning, för varje regel vars selektor matchar `/\.(chart|category)/i` är exakt `['.chart svg', '.chart text', '.chart-label', '.chart-amount', '.chart-bar', '.chart .category-icon', '.category', '.category-name', '.category-icon', '.category-icon *', '.category-preview', '.category-color-blue', '.category-color-green', '.category-color-teal', '.category-color-amber', '.category-color-orange', '.category-color-raspberry', '.category-color-purple', '.category-color-indigo', '.category-color-brown', '.category-color-slate']` | `reglerna för stapeln och märket är inte de bindande` |
-| K3 | kroppen är exakt: `.chart-bar` → `--category-color: var(--ikon-bla); fill: var(--category-color);`; `.chart .category-icon` → `width: 5px; height: 5px;`; `.category-icon` → `width: 1.25rem; height: 1.25rem; color: var(--category-color);`; `.category-icon *` → `fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;` | `` `${selektor} har inte den bindande kroppen` `` |
+| K2 | selektorerna, i filens ordning, för varje regel vars selektor matchar `/\.(chart|category)/i` är exakt `['.chart svg', '.chart text', '.chart-label', '.chart-amount', '.chart-bar', '.chart .category-icon', '.category', '.category-name', '.category-icon', '.category-icon *', '.category-preview', '.category-color-blue', '.category-color-green', '.category-color-teal', '.category-color-amber', '.category-color-orange', '.category-color-raspberry', '.category-color-purple', '.category-color-indigo', '.category-color-brown', '.category-color-slate']`; från paket 34 med bubblans selektor sist (spec delsteg 7, "Spärrarna: vad som ändras") | `reglerna för stapeln och märket är inte de bindande` |
+| K3 | kroppen är exakt: `.chart-bar` → `--category-color: var(--ikon-bla); fill: var(--category-color);`; `.chart .category-icon` → `width: 5px; height: 5px;` (prövar bara kroppen; storleken på skärmen kommer av attributen, (DR0) i spec delsteg 5); `.category-icon` → `width: 1.25rem; height: 1.25rem; color: var(--category-color);`; `.category-icon *` → `fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;`; från paket 27 också `.ring-slice` → `fill: none; stroke: var(--category-color); stroke-width: 4; cursor: pointer;` (spec delsteg 5), och från paket 34 bubblans kropp (spec delsteg 7) | `` `${selektor} har inte den bindande kroppen` `` |
 | K4 | selektorerna, i filens ordning, för varje regel vars kropp matchar `/--category-color\s*:/i` är `['.chart-bar', '.category-color-blue', …, '.category-color-slate']` (de tio i `CATEGORY_COLORS` ordning) | `reglerna som sätter --category-color är inte .chart-bar följd av färgklasserna` |
-| K5 | selektorerna, i filens ordning, för varje regel vars kropp matchar `/var\(\s*--category-color\s*[,)]/i` är `['.chart-bar', '.category-icon']` (flaggan `i` eftersom en CSS-funktions namn är okänsligt för skiftläge; att den också träffar ett anpassat egenskapsnamn med versaler, som är ett annat namn, gör spärren strängare, inte svagare) | `reglerna som läser var(--category-color) är inte stapeln och ikonen` |
+| K5 | selektorerna, i filens ordning, för varje regel vars kropp matchar `/var\(\s*--category-color\s*[,)]/i` är från paket 27 `['.chart-bar', '.category-icon', '.ring-slice']` (spec delsteg 5; före paket 27 utan `.ring-slice`) (flaggan `i` eftersom en CSS-funktions namn är okänsligt för skiftläge; att den också träffar ett anpassat egenskapsnamn med versaler, som är ett annat namn, gör spärren strängare, inte svagare); från paket 34 också `.section-card` och bubblans selektor, i ordningen under "Spärrarna: vad som ändras" i spec delsteg 7 | `reglerna som läser var(--category-color) är inte stapeln, ikonen och ringen`; från paket 34 `reglerna som läser var(--category-color) är inte stapeln, ikonen, kortet, ringen och bubblan` |
 | K6 | selektorerna, i filens ordning, för varje regel vars selektor, efter att varje namnrymdsprefix tagits bort med `selector.replace(/[a-z*]*\|/gi, '')`, matchar `/(^|[\s>+~(,])(svg|g|rect|path|circle|line|polyline|polygon|use|text)(?![a-z0-9_-])/i` är `['.chart svg', '.chart text']` | `style.css har en regel för ett svg-element utöver .chart svg och .chart text` |
 
 Att färgklasserna står efter `.chart-bar` bärs av K2, eftersom listan är i filens
 ordning, och att ordningen i texten också är ordningen i kaskaden bärs av K7 och
-K8: inga andra at-block än de tre `@media`-blocken, ingen kapsling, och ingen av
-de bindande reglerna i något at-block. Ett `@layer`, `@media`, `@supports`,
+K8: inga andra at-block än de som K7(a) räknar upp (före paket 35 de tre
+`@media`-blocken), ingen kapsling, och ingen av de bindande reglerna i något at-block. Ett `@layer`, `@media`, `@supports`,
 `@scope` eller `@container` kring en bindande regel, i vilken stavning som helst,
 fälls av K7(a), eftersom listan jämförs ordagrant; en bindande regel i ett av de
 tillåtna blocken fälls av K8. K4 avgör att ingen annan regel sätter egenskapen, och K5 att den läses av
-stapeln och ikonen och av inget annat. `tema.css` kan inte ha en sådan regel,
+stapeln, ikonen och ringen och av inget annat (från paket 34 också av kortet och
+bubblan, spec delsteg 7). `tema.css` kan inte ha en sådan regel,
 eftersom (FA2) kräver att den bara består av de två `:root`-blocken, och (FA7)
 låser vilka stilmallar `index.html` laddar.
 
@@ -26259,7 +26315,7 @@ efter den för var och en:
 | B30 | ny regel `& * { fill: var(--ikon-bla); }` sist i filen (`&` på översta nivån) | K7(c) |
 | B31 | ny regel `*|svg { color: var(--text); }` sist i filen | K6 |
 | B32 | samma tio regler i `@container (min-width: 1px) { … }` | K7(a) |
-| B33 | samma tio regler i ett nytt block `@media (min-width: 52rem) { … }` sist i filen, alltså ett tillåtet villkor men ett fjärde block (B26:s tidigare form; byggarens körning 2026-11-29 gav `EXIT=1` och detta meddelande) | K7(a) |
+| B33 | samma tio regler i ett nytt block `@media (min-width: 52rem) { … }` sist i filen, alltså ett tillåtet villkor men ett block utöver K7(a):s lista (före paket 35 ett fjärde; B26:s tidigare form; byggarens körning 2026-11-29 gav `EXIT=1` och detta meddelande) | K7(a) |
 | B34 | granskarens N7: det befintliga 52rem-blocket och de tio färgklasserna borttagna, och sist i filen ett nytt `@media (min-width: 52rem) {` med `.lists`-regeln, `.x::after { content: "}"; }`, de tio färgklasserna och `[title=";@{"] { }` (filen i `scratchpad\gr6c\m\N7_strang_klamrar\src\web\style.css`) | K1(3) |
 | B35 | ny regel `.x { background-image: url(bild.png); }` sist i filen | K1(5) |
 | B36 | ny rad `.x::after { content: "a; }` sist i filen, med radslut efter (strängen stängs aldrig) | K1(2) |
@@ -26311,6 +26367,9 @@ U3 2026-11-29 i den formen, inuti det befintliga 52rem-blocket, och fick
 **Användarens beslut 2026-11-29:** "Godta, samma gräns". En regel av samma slag
 som U1 och U2 räknas alltså som samma godtagna lucka också när den står inuti ett
 av de tillåtna `@media`-blocken, som U3. Spärren skärps inte, och U3 ska ge `EXIT=0`.
+Beslutet gavs när de tillåtna blocken var tre. Från paket 35 (spec delsteg 7) är de
+fler, och en sådan regel i ett av de nya blocken fälls inte heller; användaren har
+inte tillfrågats om just dem.
 
 **Tillägg 2026-11-29 (efter den tredje granskningen): där tolkaren och
 `readCssRules` kan läsa samma text olika.** Varje sådant fall är genomgånget och
@@ -26645,6 +26704,9 @@ avgjort med skäl under "Unika kategorinamn och Sparmål som inte kan döljas
   egna värden i båda lägena. Skäl: Klar när för paket 3 kräver dem, och
   användaren kan byta dem per konto (beslut 19). (nej)
 - Färgen sitter bara på ikonen och stapeln, aldrig på texten, och kravet är 3:1.
+  (Från paket 34 också på kortets kant och bubblan, och sektionernas rubriker och
+  summeringens belopp har egna färger med kravet 4,5:1, se spec delsteg 7;
+  kategorinamnet skrivs fortfarande med `--text`.)
   Skäl: en färg som bär text kräver 4,5:1 och smalnar av paletten; namnet bär
   informationen. (ja, 2026-10-14 kontrast i båda lägena)
 - Kontrasttalen skrevs inte in 2026-11-23, utan efter en körning i början av
@@ -26771,7 +26833,8 @@ avgjort med skäl under "Unika kategorinamn och Sparmål som inte kan döljas
 - **Avgjort 2026-11-25 efter byggarens rättelse av paket 5.** Godtas och
   inskrivet: `tests/category-migration.test.js` skapar sina konton med
   `insertUser`, som `db-migrations`; kategorilistan i `app.js` sätts till `[]`
-  vid varje misslyckad `loadCategories` och nollställs inte vid kontobyte.
+  vid varje misslyckad `loadCategories` och nollställs inte vid kontobyte
+  (det sista upphävt 2026-12-22, se spec delsteg 4, (KB1)).
   "Listan förblir tom" är omskrivet till "sätts till `[]`". Skäl: version 2
   saknar `goal_counting_start`; varje inloggning hämtar listan på nytt före
   månaden. (ja, 2026-09-04 en gren som ingen indata når, och 2026-11-19
@@ -27922,7 +27985,7 @@ dessutom `fieldErrors`. `401` är dagens svar utan session.
 
 | Väg | Kropp | Svar |
 |-----|-------|------|
-| `GET /api/manad/<månad>` | ingen | som i dag; varje post har fälten under "`readMonth`". Sedan del 13 paket 24 har svaret också `previousTotals`, se "Servern (paket 24)" i spec delsteg 4 |
+| `GET /api/manad/<månad>` | ingen | som i dag; varje post har fälten under "`readMonth`". Sedan del 13 paket 24 har svaret också `previousTotals`, se "Servern (paket 24)" i spec delsteg 4, och sedan paket 28 också `trend`, se spec delsteg 5 |
 | `POST /api/manad/<månad>` | dagens fält och räkningsfälten | `201 { item }`; `400` med B1 till B8 eller `checkBillMonth`; `400` för månaden och för en otolkbar kropp som i dag; `401`; `500` |
 | `PUT /api/poster/<id>` | som ovan | `200 { item }`; `400` som ovan; `400` med texten för en förfallen förekomst; `401`; `404` `Posten finns inte.`; `500` |
 | `POST /api/mallar/<månad>` | dagens fält och räkningsfälten med `dueDate` | `201 { template }`; `400`; `401`; `500` |
@@ -28093,7 +28156,9 @@ har en rad per förekomst i svaret (servern skickar aldrig en betald förekomst,
 | `401` | inloggningsvyn visas, som i dag | | |
 
 Vid kontobyte (`showLoginView`) töms `#bill-list` och `#bill-empty`, och
-`#reminder-card` döljs (lärdomen 2026-11-25 om tillstånd per konto).
+`#reminder-card` döljs (lärdomen 2026-11-25 om tillstånd per konto). Sedan
+2026-12-22 görs det i `clearAccountView`, som tömmer allt som hör till kontot; se
+spec delsteg 4, "Kontobytet tömmer allt …".
 
 **Omhämtningen efter en ändring av en post (rättelse 2026-12-03 efter
 granskningen av paket 12).** Efter paket 12 kan varje post vara en räkning, så
@@ -28102,10 +28167,17 @@ funktionen, bindande ordagrant:
 
 ```
 async function reloadAfterItemChange() {
+  const reloadEpoch = accountEpoch;
   await loadMonthAndReport();
+  if (reloadEpoch !== accountEpoch) {
+    return;
+  }
   await loadBills();
 }
 ```
+
+De fyra raderna om `reloadEpoch` tillkom 2026-12-22; se "Omhämtningar i flera steg"
+nedan.
 
 Den anropas i `submitForm` efter `closeForm();` i stället för
 `await loadMonthAndReport();` (raden blir `await reloadAfterItemChange();`), och
@@ -28116,6 +28188,65 @@ om listan. `payBill` behåller `reloadMonthAndBills`. `changeMonth`,
 månadsbyte eller ett budgettak ändrar ingen räkning, och testet "räkningarna
 hämtas en gång och inte vid ett månadsbyte" står kvar. *Valt bort:* att låta
 `loadMonthAndReport` hämta listan, eftersom den också anropas vid månadsbyte.
+
+**Omhämtningen efter en insättning på ett sparmål (rättelse 2026-12-22).** Sedan
+insättningarna räknas som sparande i månaden (`readMonth`) ändrar en insättning
+summeringen, procentkortet, sektionen Sparande, varningen om samma pengar, rapporten
+och sexmånadersdiagrammet. `submitDeposit` hämtade bara om målen, så vyn visade gamla
+tal. `app.js` får funktionen, bindande ordagrant, direkt efter
+`reloadAfterItemChange`:
+
+```
+async function reloadAfterDeposit() {
+  const reloadEpoch = accountEpoch;
+  await loadMonthAndReport();
+  if (reloadEpoch !== accountEpoch) {
+    return;
+  }
+  await loadGoals();
+}
+```
+
+I `submitDeposit`, i grenen för `201`, blir raderna:
+
+```
+      closeDepositForm();
+      await reloadAfterDeposit();
+      return;
+```
+
+Månaden hämtas före målen, inte efter: `loadMonth` tömmer `#month-error` vid `200`,
+och `loadGoals` skriver sitt fel i samma element. I omvänd ordning hade en
+misslyckad hämtning av målen försvunnit utan att användaren såg den.
+Funktionen kontrollerar kontot mellan de två hämtningarna, som
+`reloadAfterItemChange`; se "Omhämtningar i flera steg" nedan.
+
+Handlingarna på ett sparmål, prövade mot `src/server/goals.js` och
+`src/server/months.js` 2026-12-22 (läsning):
+
+| Handling | Ändrar månadens siffror? | Omhämtning |
+|----------|--------------------------|------------|
+| `+ Sätt in` (`submitDeposit`) | ja | `reloadAfterDeposit` |
+| `+ Nytt sparmål` (`submitGoal`) | nej: ett nytt mål har inga insättningar, och varningen kräver en insättning | `loadGoals`, oförändrat |
+| Ta bort ett mål (`DELETE /api/sparmal/<id>`) | ja: målets insättningar tas bort med det (`ON DELETE CASCADE`), i varje månad | ingen knapp finns i `app.js` i dag; den som bygger en använder `reloadAfterDeposit` |
+| Ändra ett mål (`PUT /api/sparmal/<id>`) | inga belopp, men målets namn är insättningens namn i sektionen Sparande och står i varningen | som ovan |
+
+De två sista raderna saknar test, eftersom appen inte har knapparna. Den som bygger en
+sådan knapp ger handlingen ett eget fall och en egen mutation.
+
+| Punkt | Testfil | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|---------|--------|--------------------------------|
+| (SM13) | `tests/app.test.js` | (a) Efter en insättning med `201` är anropen efter `POST` exakt, i ordning, `GET /api/manad/<månad>`, `GET /api/rapport/<månad>/12` och `GET /api/sparmal/<dag>`. Månadens andra svar har andra `totals`, `previousTotals` och en post med `goalId`: summeringen, procentkortet och sektionen Sparande visar det svaret, och rapportens rader det andra rapportsvaret. Varje jämfört tal skiljer sig mellan de två svaren. (b) Målens andra hämtning ger `500`: serverns text står kvar i `#month-error` när alla svar har kommit | i `submitDeposit`: `await reloadAfterDeposit();` → `await loadGoals();` (fälls av (a)); i `reloadAfterDeposit`: raden `await loadMonthAndReport();` → `await loadMonth();` (a), raden `await loadGoals();` borttagen (a), de två raderna i omvänd ordning (a och b) |
+
+Numret är (SM13), eftersom (SM12) redan är en punkt i steg 4.
+
+**Befintliga tester som ändras:** bara `(87) + Sätt in ökar savedOre och ritar om
+raden, med stapeln och procenten` i `tests/app.test.js`. Efter `POST` på index 5 är
+`anrop[6]` månaden, `anrop[7]` rapporten och `anrop[8]` målen, så de två
+assertionerna på `anrop[6]` flyttas till `anrop[8]`; övriga assertioner är
+oförändrade. Fallen `submitDeposit` i de två (RG14)-testerna får ett fel
+respektive ett avvisat `fetch` och når aldrig grenen för `201`. Testerna för
+`+ Nytt sparmål` ändras inte.
 
 **Svar för ett tidigare konto skrivs inte (rättelse 2026-12-03, gäller hela
 `app.js`).** En modullokal räknare `let accountEpoch = 0;` ökas först i
@@ -28164,6 +28295,9 @@ mer innan den skriver igen (till exempel `sendRemoval`, som skriver
 till. Kontrollerna i en funktion stavas, i ordning,
 `if (<namn>Epoch !== accountEpoch) {`, `if (accountEpoch !== <namn>Epoch) {` och
 `if (<namn>Epoch < accountEpoch) {`, så att varje kontroll är ett eget ankare.
+Sedan 2026-12-22 har kontrollerna i `loadMonth` och `loadReport` ett led till,
+för den senaste hämtningen; se "Bara den senaste hämtningen skriver" i spec
+delsteg 4.
 *Undantag (avgjort 2026-12-03):* en `await` på en funktion som själv omfattas
 av regeln och ger `false` vid kontobyte, där skrivningen efteråt bara sker när
 resultatet är sant (i dag `if (await refreshSettings()) {` i 404-grenen i
@@ -28173,7 +28307,7 @@ en sådan kontroll kan ingen indata nå och ingen mutation fälla, och
 behöver en funktion fler än tre lämnas den till arkitekten. `loadNotices` har
 sina två kontroller som förut, den andra först i slingan över
 `POST /api/notiser/<slag>/visad`. Det som skrivs före första `await`
-(`closeNotices()`, `MONTH_LABEL`, `button.disabled = true;`) står kvar.
+(`MONTH_LABEL`, `button.disabled = true;`) står kvar.
 Byggaren redovisar per funktion konstantens rad och varje kontrollrad, med
 `grep -c -F` lika med `1` för varje. *Skäl till
 en räknare och inte en jämförelse av e-postadressen:* samma konto kan logga ut
@@ -28184,6 +28318,48 @@ roll och inte en lista:* den första listan med sju namn missade
 skickar en ändring; en utloggning kan ske medan vilken som helst av dem väntar
 (lärdomen 2026-12-03 om sent svar för konto A, och den sista posten 2026-12-03
 om de funktioner listan missade).
+
+**Omhämtningar i flera steg** (tillagt 2026-12-22, efter (KB1)). En funktion som
+väntar på en hämtning och därefter startar en ny stannar om kontot har bytts under
+tiden. Att varje `load…` läser `accountEpoch` räcker inte: den läser räknaren när den
+startar, alltså efter bytet, och räknar då sitt anrop till det nya kontot. Utan vakten
+startade konto A:s sena månadssvar rapporthämtningen efter utloggningen. Den gav `401`,
+`sessionExpired` visade inloggningsvyn på nytt, och `clearAccountView` tömde adressen
+som nästa person höll på att skriva.
+
+Raderna, ordagrant och lika i `loadMonthAndReport`, `reloadAfterItemChange`,
+`reloadAfterDeposit` och `reloadMonthAndBills`, runt funktionens första `await`:
+
+```js
+const reloadEpoch = accountEpoch;
+// await på den första hämtningen
+if (reloadEpoch !== accountEpoch) {
+  return;
+}
+// await på nästa hämtning
+```
+
+Efter den första hämtningen följer `loadReport`, `loadBills`, `loadGoals` respektive
+`loadBills`. Namnet `reloadEpoch` är medvetet detsamma i alla fyra, ett undantag från
+"unikt i filen" under "Formen": en mutation begränsas till sin funktion och kräver
+exakt en träff där. Funktionerna hittas med en tredje sökning,
+`awk '/^(async )?function /{f=$0} /await (loadMonth|loadMonthAndReport)\(/{print f}' src/web/app.js | sort -u`.
+En träff behöver vakten bara när en ny hämtning startar efter väntan; `loadMe` har den
+i sina egna kontroller.
+
+Testet är `(KB1) en omhämtning för konto A hämtar inget mer när månadens svar kommer
+efter utloggningen` i `tests/app.test.js`. Konto A:s månadssvar hålls, A loggar ut,
+`berit@example.se` skrivs i `#login-email`, och därefter kommer svaret: inget nytt anrop
+görs, adressen står kvar och A:s post finns ingenstans. Varje vakt har ett eget fall.
+Mutationen är i varje rad att `if (reloadEpoch !== accountEpoch) {` byts mot
+`if (false) {` i just den funktionen, och den ska ge `EXIT=1` med fallets kryssrad:
+
+| Funktion | Fall som fäller mutationen |
+|----------|----------------------------|
+| `loadMonthAndReport` | `månadsbyte` |
+| `reloadAfterItemChange` | `sparad post` |
+| `reloadAfterDeposit` | `insättning` |
+| `reloadMonthAndBills` | `betald räkning` |
 
 **Påminnelsen vid inloggning.** Efter `#notice-card`:
 
@@ -28409,7 +28585,7 @@ sviten (lärdomen 2026-12-01 om byggarens urval).
 | (RG11) | `tests/sidor.test.js`: den synliga texten i `landning.html` (med `synligText` ur `tests/helpers/sidor.js`, och därefter varje följd av blanktecken ihopslagen till ett mellanslag) innehåller meningen `Ange förfallodag och hur ofta räkningen kommer. Appen visar hur många dagar som är kvar, och när du klickar Markera som betald flyttas en återkommande räkning fram till nästa förfallodag.` exakt en gång, och innehåller inte `klickar Betald` | `Markera som betald` byts tillbaka till `Betald` i `landning.html`; meningen står två gånger |
 | (RG12) | kortets knapp (tillagt 2026-12-03): `bill-paid` skickar `POST` till `/api/rakningar/<förekomstens id>/betald` för en mallförekomst (`series:…`) och en engångspost (`item:…`); knappen är `disabled` och ett andra klick skickar inget anrop tills svaret kommit; efter `204` hämtas `GET /api/manad/<månad>` och listan om, och en förekomst som saknas i det nya svaret har ingen rad; en lista där svaret har `paidAt` satt på en förekomst visar ändå raden (inget filter) | nyckeln tas ur `seriesId` i stället för `id`; knappen sätts inte `disabled`; bara listan hämtas om, inte månaden; filtret `paidAt === null` står kvar i `renderBills` |
 | (RG13) | omhämtningen efter en ändring (tillagt 2026-12-03): (a) `+ Ny räkning`, ifyllt, `201`: anropen efter `POST` slutar med `GET /api/manad/<månad>`, `GET /api/rapport/<månad>/12` och `GET /api/rakningar/<dag>` i den ordningen, och kortet visar den nya raden ur det svaret; (b) Ändra på en post, `200`: samma tre anrop; (c) Ta bort på en post som är räkning, `204`: samma tre anrop, och kortet saknar raden; (d) ett månadsbyte ger inget `GET /api/rakningar/<dag>` | i `reloadAfterItemChange` tas raden `await loadBills();` bort (ankaret är funktionens första rad `async function reloadAfterItemChange() {`, fälls av a–c); `await reloadAfterItemChange();` i `submitForm` blir `await loadMonthAndReport();` (fälls av a och b); `reload = reloadAfterItemChange` i `sendChange` blir `reload = loadMonthAndReport` (fälls av c) |
-| (RG14) | svar för ett tidigare konto (tillagt 2026-12-03; utvidgat samma dag efter granskarens andra runda till ett fall per kontroll i varje funktion som sökningarna under "Vilka funktioner" ger, utom de undantagna). Utöver fallen nedan: `downloadReport` med A:s CSV-svar hållet: (i) `200` med en `Blob` ger inget anrop av `URL.createObjectURL` och inget klick, (ii) `500` lämnar `#report-error` tom; `submitForm` med A:s `POST` hållet: (iii) `400` med `fieldErrors` lämnar `#item-form-error` och varje `#error-<fält>` tomma och B:s formulär orört, (iv) `201` stänger inte B:s formulär och ger inget nytt anrop; och för varje annan funktion och kontroll ett fall där just den `await` hålls, A:s svar kommer efter kontobytet, och inget av det funktionen annars skriver eller anropar syns i B:s session. Dessutom (tillagt 2026-12-03 efter granskarens tredje runda): för varje funktion som har en gren för avvisat `fetch` ett fall där A:s hållna anrop avslutas med `kasta(new TypeError('Failed to fetch'))` efter kontobytet, och inget av det grenen skriver (`GENERAL_ERROR` i `#month-error`, `#report-error`, `#item-form-error` eller funktionens felrad, tömda listor) syns i B:s session. Undantag: `loadNotices`, vars gren för avvisat `fetch` (`if (response === null || response.status !== 200) { return; }`) inte skriver något, så kontrollens plats gör ingen skillnad; den får inget `kasta`-fall och ingen flyttmutation. De ursprungliga fallen: konto A:s svar på funktionens väg hålls kvar, A loggar ut, konto B loggar in och får tomma svar, därefter kommer A:s svar med data (för `loadBills` fyra räkningar och två påminnelser, för `loadNotices` en notis, för `loadGoals` ett sparmål, för `loadReport` en rad, för `loadMonth` en post, för `loadCategories` en egen kategori, för `showOverview` en månad), och B:s vy är oförändrad: inga av A:s namn, `#reminder-card` dold, `#notice-card` dold, `#month-error` och `#report-error` tomma, månadsvyn och inte inloggningsvyn visad; för `loadNotices` dessutom inget `POST /api/notiser/…/visad` efter A:s svar; och ett fall där A:s hållna svar är `401` och B förblir inloggad; och (tillagt 2026-12-03) för `refreshSettings`: A öppnar Inställningar, A:s `GET /api/kategorier` hålls kvar, kontobyte, B öppnar Inställningar och får sin lista, därefter A:s svar, och `#category-settings-error` är tom, `#category-groups` har B:s rader och dialogen är orörd | per funktion: `if (<namn>Epoch !== accountEpoch) {` blir `if (false) {` (en mutation per funktion, ankarna `if (categoriesEpoch !== accountEpoch) {`, `if (monthEpoch !== accountEpoch) {`, `if (billsEpoch !== accountEpoch) {`, `if (noticesEpoch !== accountEpoch) {`, `if (goalsEpoch !== accountEpoch) {`, `if (reportEpoch !== accountEpoch) {` och `if (overviewEpoch !== accountEpoch) {`); `if (settingsEpoch !== accountEpoch) {` blir `if (false) {`; `if (accountEpoch !== noticesEpoch) {` blir `if (false) {`; raden `accountEpoch += 1;` tas bort ur `showLoginView`; och (tillagt 2026-12-03 efter granskarens andra runda) en mutation per kontroll i varje funktion som omfattas: kontrollens rad (ankaret, en av de tre stavningarna under "Formen", `grep -c -F` lika med `1`) blir `if (false) {`, och den ska ge `EXIT=1` med (RG14):s kryssrad. En kontroll som ingen mutation kan fällas för lämnas till arkitekten med körningen; den får inte stå kvar utan test. Och (tillagt 2026-12-03 efter granskarens tredje runda), per funktion med en gren för avvisat `fetch`: kontrollen flyttad så att den står efter grenen för avvisat `fetch` (ankaret är funktionens första kontrollrad, `grep -c -F` lika med `1`; grenen skriver då före kontrollen), och den ska ge `EXIT=1` med kryssraden för fallet med `kasta(…)` |
+| (RG14) | svar för ett tidigare konto (tillagt 2026-12-03; utvidgat samma dag efter granskarens andra runda till ett fall per kontroll i varje funktion som sökningarna under "Vilka funktioner" ger, utom de undantagna). Utöver fallen nedan: `downloadReport` med A:s CSV-svar hållet: (i) `200` med en `Blob` ger inget anrop av `URL.createObjectURL` och inget klick, (ii) `500` lämnar `#report-error` tom; `submitForm` med A:s `POST` hållet: (iii) `400` med `fieldErrors` lämnar `#item-form-error` och varje `#error-<fält>` tomma och B:s formulär orört, (iv) `201` stänger inte B:s formulär, som B öppnar efter inloggningen (sedan 2026-12-22 stänger kontobytet A:s), och ger inget nytt anrop; och för varje annan funktion och kontroll ett fall där just den `await` hålls, A:s svar kommer efter kontobytet, och inget av det funktionen annars skriver eller anropar syns i B:s session. Dessutom (tillagt 2026-12-03 efter granskarens tredje runda): för varje funktion som har en gren för avvisat `fetch` ett fall där A:s hållna anrop avslutas med `kasta(new TypeError('Failed to fetch'))` efter kontobytet, och inget av det grenen skriver (`GENERAL_ERROR` i `#month-error`, `#report-error`, `#item-form-error` eller funktionens felrad, tömda listor) syns i B:s session. Undantag: `loadNotices`, vars gren för avvisat `fetch` (`if (response === null || response.status !== 200) { return; }`) inte skriver något, så kontrollens plats gör ingen skillnad; den får inget `kasta`-fall och ingen flyttmutation. De ursprungliga fallen: konto A:s svar på funktionens väg hålls kvar, A loggar ut, konto B loggar in och får tomma svar, därefter kommer A:s svar med data (för `loadBills` fyra räkningar och två påminnelser, för `loadNotices` en notis, för `loadGoals` ett sparmål, för `loadReport` en rad, för `loadMonth` en post, för `loadCategories` en egen kategori, för `showOverview` en månad), och B:s vy är oförändrad: inga av A:s namn, `#reminder-card` dold, `#notice-card` dold, `#month-error` och `#report-error` tomma, månadsvyn och inte inloggningsvyn visad; för `loadNotices` dessutom inget `POST /api/notiser/…/visad` efter A:s svar; och ett fall där A:s hållna svar är `401` och B förblir inloggad; och (tillagt 2026-12-03) för `refreshSettings`: A öppnar Inställningar, A:s `GET /api/kategorier` hålls kvar, kontobyte, B öppnar Inställningar och får sin lista, därefter A:s svar, och `#category-settings-error` är tom, `#category-groups` har B:s rader och dialogen är orörd | per funktion: `if (<namn>Epoch !== accountEpoch) {` blir `if (false) {` (en mutation per funktion, ankarna `if (categoriesEpoch !== accountEpoch) {`, `if (monthEpoch !== accountEpoch) {`, `if (billsEpoch !== accountEpoch) {`, `if (noticesEpoch !== accountEpoch) {`, `if (goalsEpoch !== accountEpoch) {`, `if (reportEpoch !== accountEpoch) {` och `if (overviewEpoch !== accountEpoch) {`; sedan 2026-12-22 är ankarna för `loadMonth` och `loadReport` i stället leden `monthEpoch !== accountEpoch \|\| ` och `reportEpoch !== accountEpoch \|\| `, som tas bort: de fälls av ett fall där A:s svar kommer efter utloggningen men före B:s inloggning, B:s hämtning av månaden hålls, och inget av A:s data syns i B:s vy); `if (settingsEpoch !== accountEpoch) {` blir `if (false) {`; `if (accountEpoch !== noticesEpoch) {` blir `if (false) {`; raden `accountEpoch += 1;` tas bort ur `showLoginView`; och (tillagt 2026-12-03 efter granskarens andra runda) en mutation per kontroll i varje funktion som omfattas: kontrollens rad (ankaret, en av de tre stavningarna under "Formen", `grep -c -F` lika med `1`) blir `if (false) {`, och den ska ge `EXIT=1` med (RG14):s kryssrad. En kontroll som ingen mutation kan fällas för lämnas till arkitekten med körningen; den får inte stå kvar utan test. Och (tillagt 2026-12-03 efter granskarens tredje runda), per funktion med en gren för avvisat `fetch`: kontrollen flyttad så att den står efter grenen för avvisat `fetch` (ankaret är funktionens första kontrollrad, `grep -c -F` lika med `1`; grenen skriver då före kontrollen), och den ska ge `EXIT=1` med kryssraden för fallet med `kasta(…)` |
 
 Dagens datum i testerna kommer från den frusna dagen (`tests/helpers/frozen-dates.js`), och inget test blir rött vid midnatt.
 
@@ -28987,11 +29163,9 @@ ställdes. Inga frågor i spec 9 står öppna.
   konto skrevs i det nya kontots vy: räknaren `accountEpoch`, som ökas i
   `showLoginView`, gäller alla sju funktioner som hämtar per konto, inte bara de
   fyra som startas med `void`, eftersom en utloggning kan ske medan vilken som
-  helst väntar; (RG14) har ett fall per funktion. Varje ankare i (RG13) och
-  (RG14) finns inte före bygget; byggaren klistrar in `grep -c -F "<ankaret>"
-  src/web/app.js` med `1` för vart och ett efter bygget, och ett annat tal lämnar
-  paketet tillbaka. (ja, de två posterna 2026-12-03 om omhämtningen och om sent
-  svar för konto A)
+  helst väntar; (RG14) har ett fall per funktion. Ankarna i (RG13) och (RG14)
+  tillkom med bygget, och paket 12 är granskat. (ja, de två posterna 2026-12-03 om
+  omhämtningen och om sent svar för konto A)
 - **Avgjort 2026-12-03 efter byggarens redovisning av (RG13) och (RG14).**
   `refreshSettings` blir den åttonde funktionen i tabellen med en egen kontroll
   (`settingsEpoch`), ett fall i (RG14) och mutationen `if (false) {`: annars
@@ -29286,27 +29460,32 @@ utgift` och `Sparande`, alltså `CATEGORY_TYPE_LABELS`):
 ```html
 <article class="section-card">
   <h4 class="section-card-title"><!-- categoryBadge(key) --></h4>
+  <!-- gäller från paket 25: <p class="section-card-percent"> här när månaden har inkomster (spec delsteg 4) -->
   <ul class="item-list"><!-- renderItem per post --></ul>
 </article>
 ```
 
+Från paket 34 har `<article>` klassen `section-card category-color-<färgnyckel>`
+(spec delsteg 7, "`src/web/app.js` (paket 34)").
+
 Klassnamnen börjar inte med `category` eller `chart`, så filtret
 `/\.(chart|category)/i` i K2 i `tests/tema.test.js` träffar dem inte och
-`KASKAD_SELEKTORER` ändras inte (läst, inte kört; se "Befintliga tester som
-ändras, paket 16").
+`KASKAD_SELEKTORER` ändrades inte i paket 16 (se "Befintliga tester som ändras,
+paket 16").
 
 Koden skrivs med dessa rader ordagrant, eftersom kravlistans mutationer har dem
 som ankare:
 
 ```js
-// i en ny funktion sectionCard(card, overlapByItemId)
+// i en ny funktion sectionCard(card, overlapByItemId, incomeOre); incomeOre gäller från paket 25 (spec delsteg 4)
+// raden nedan ersätts från paket 34 av två rader (spec delsteg 7)
 article.className = 'section-card';
 const title = badgeCell('section-card-title', card.key, 'h4');
 // i renderItem, direkt efter raden som lägger till cellen item-amount
 const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), item.interval);
 if (approx !== null) { row.append(cell('item-approx', approx)); }
-// i renderLists, per sektion
-cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));
+// i renderLists, per sektion; incomeOre gäller från paket 25 (spec delsteg 4)
+cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));
 emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';
 ```
 
@@ -29334,7 +29513,8 @@ Varje annat anrop av `openForm` är oförändrat.
 
 **`style.css`**, nya regler sist i filen, utanför varje at-block, utan
 `background` och utan nya färgpar (`--text-svag` på `--yta` finns redan genom
-`.empty-state`):
+`.empty-state`). Från paket 34 har `.section-card` kroppen i spec delsteg 7, med
+kant i kategorins färg och `background`:
 
 ```css
 .section-cards {
@@ -29370,8 +29550,8 @@ Samma körregler som för paket 14. Testerna står i `tests/app.test.js`.
 |-------|--------|------------|
 | (RV1) | `index.html` läses: sektionernas öppnande taggar, rubriker, knappar, `div` och `p` ordagrant och i ordning; inget av de borttagna id:na och ingen av de tre gamla knapptexterna finns | sektionerna `section-fixed` och `section-variable` byter plats; `id="add-savings">+ Lägg till annan` byts mot `id="add-savings">+ Lägg till` (ankaret gav en träff i `src/web/index.html` med Grep 2026-12-21) |
 | (RV2) | för varje `#add-<typ>`: klick ger exakt de synliga kategorierna av typen utan Sparmål som `option`-värden, i `categories`-ordning (testdatan har en dold kategori av varje typ); ett sparat utkast skickar `kind` lika med `KIND_BY_CATEGORY_TYPE[typ]` | `openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, type)` byts mot `openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, null)` (fälls av `fixed`); i raden `if (type !== null) { ITEM_CATEGORY_FIELD.replaceChildren(...categoryOptions(type, kept)); return; }` byts `type !== null` mot `false` |
-| (RV3) | ett lyckat svar med postlistan ur facittabellen för `itemSections`: varje sektions kort som `article.section-card` i facitordning, titeln som `h4.section-card-title` med kategorins namn, och raderna i kortets `ul.item-list` med postnamnen | `article.className = 'section-card';` byts mot `article.className = 'card';`; `const title = badgeCell('section-card-title', card.key, 'h4');` byts mot `const title = badgeCell('section-card-title', card.key, 'span');`; `itemSections(items, categories)` byts mot `itemSections(items, [])` (fälls av korten som byter sektion) |
-| (RV4) | rendering två gånger: först en månad med poster i varje sektion, därefter en månad där `fixed` saknar poster och `variable` har ett kort färre; kort, rader och tomtexter efter det andra svaret | `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));` byts mot `cardsElement.append(...section.cards.map((card) => sectionCard(card, overlapByItemId)));`; `emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';` byts mot `if (section.cards.length === 0) { emptyElement.textContent = SECTION_EMPTY_TEXTS[section.type](name); }` |
+| (RV3) | ett lyckat svar med postlistan ur facittabellen för `itemSections`: varje sektions kort som `article.section-card` i facitordning, titeln som `h4.section-card-title` med kategorins namn, och raderna i kortets `ul.item-list` med postnamnen | `article.className = 'section-card';` byts mot `article.className = 'card';` (från paket 34 byts i stället `section-card category-color-` mot `card category-color-`, spec delsteg 7); `const title = badgeCell('section-card-title', card.key, 'h4');` byts mot `const title = badgeCell('section-card-title', card.key, 'span');`; `itemSections(items, categories)` byts mot `itemSections(items, [])` (fälls av korten som byter sektion) |
+| (RV4) | rendering två gånger: först en månad med poster i varje sektion, därefter en månad där `fixed` saknar poster och `variable` har ett kort färre; kort, rader och tomtexter efter det andra svaret | `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));` byts mot `cardsElement.append(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));` (`incomeOre` gäller från paket 25); `emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';` byts mot `if (section.cards.length === 0) { emptyElement.textContent = SECTION_EMPTY_TEXTS[section.type](name); }` |
 | (RV5) | tomtexterna ordagrant för varje typ efter ett svar utan poster | texterna för `fixed` och `variable` byter plats |
 | (RV6) | en kvartalsmall på `40000` öre har cellen `item-approx` med `'\u2248 133,33\u00a0kr/mån'` direkt efter `item-amount`; en månadsmall och en engångspost har ingen `item-approx` | `if (approx !== null) { row.append(cell('item-approx', approx)); }` byts mot `if (true) { row.append(cell('item-approx', approx)); }`; `const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), item.interval);` byts mot `const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), 'yearly');` |
 | (RV7) | varje klass i de nya reglerna i `style.css` (`section-cards`, `section-card`, `section-card-title`, `item-approx`) finns som regel i `style.css` och förekommer i `src/web/app.js` eller `src/web/index.html` och i `tests/app.test.js` (lärdomen 2026-09-22 om klassnamn) | `.item-approx` byts mot `.item-ungefar` i `style.css` |
@@ -29402,10 +29582,7 @@ de tre sökningarna):
    `tests/tema.test.js` läser `style.css`: K2 i (KG4) väljer selektorer med
    `/\.(chart|category)/i`, som de nya klasserna inte matchar; (FA3) kräver att
    `--kant` och `--text-svag` är definierade, vilket de är i `tema.css`; (FA4)
-   träffas inte, eftersom reglerna bara har `var()`. Detta är läst, inte kört.
-   **Byggaren kör `timeout 300 node --test tests/tema.test.js` med spec-blocket
-   inlagt i en kopia innan något annat byggs; ger den inte `fail 0` lämnas paketet
-   tillbaka till arkitekten.**
+   träffas inte, eftersom reglerna bara har `var()`. Paket 16 är byggt och granskat.
 3. Tester som läser formulärets kategorilista efter ett klick, eftersom den med
    en typ blir en lista med `option` utan `optgroup`:
    `grep -n "item-category').children\|grupper(select)" tests/app.test.js` gav
@@ -29599,7 +29776,7 @@ Läsningar och sökningar med verktygen Read och Grep, ingen körning.
 | Var får servern summorna? | `readMonth` räknar `totals` ur samma poster som den skickar, en förekomst per post, insättningar från startmånaden med slaget `saving` | `return { items, totals: monthTotals(items),` i `src/server/months.js` |
 | Vad svarar `GET /api/manad/<månad>`? | `items`, `totals`, `budgets` och `overlaps` | `sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result.budgets, overlaps: result.overlaps });` i `src/server/api.js` |
 | Hur läser vyn summorna? | `renderTotals` läser `totals` med `oreFromResponse`, som ger `0` för ett värde som inte är ett säkert heltal | `function renderTotals(totals)` och `function oreFromResponse(value)` i `src/web/app.js` |
-| Vad händer med summeringen när `loadMonth` misslyckas? | Ingenting; summeringen står kvar som efter förra lyckade svaret | grenarna efter `if (response === null) {` och `if (response.status !== 200) {` i `async function loadMonth()` i `src/web/app.js` |
+| Vad händer med summeringen när `loadMonth` misslyckas? | Ingenting före 2026-12-22; sedan dess är den tom efter ett månadsbyte (`clearMonthView`) | grenarna efter `if (response === null) {` och `if (response.status !== 200) {` i `async function loadMonth()` i `src/web/app.js` |
 | Avrundning | `divideRoundHalfUp` avrundar en exakt halva uppåt, mot plus oändligheten, också för negativa täljare | `return Math.floor((2 * numerator + denominator) / (2 * denominator));` i `src/core/money.js` |
 | Finns en procenttext i appen? | Sparmålets förlopp, heltal med U+0020 före procenttecknet | `` return `${percent} %`; `` i `function goalPercentText(percent)` i `src/web/app.js` |
 | Kan inkomster eller utgifter vara negativa i svaret? | Nej: varje post har `CHECK (amount_ore > 0)`, och bara en insättning (slaget `saving`) kan vara negativ | `amount_ore  INTEGER NOT NULL CHECK (amount_ore > 0),` och `amount_ore  INTEGER NOT NULL CHECK (amount_ore <> 0),` i `src/server/db.js` |
@@ -29634,7 +29811,7 @@ Läsningar och sökningar med verktygen Read och Grep, ingen körning.
   `#total-left`.
 - **Ingen ny hämtning.** Förra månadens summor kommer i samma svar som månadens
   (`previousTotals`, se "Servern"). `loadMonth` har redan kontrollen av kontot
-  (`if (monthEpoch !== accountEpoch) {`), så inget nytt ställe i `app.js` väntar
+  (`monthEpoch !== accountEpoch`), så inget nytt ställe i `app.js` väntar
   på `fetch`.
 
 #### Avrundningen och formatet (bindande)
@@ -30038,7 +30215,9 @@ sendJson(res, 200, { items: result.items, totals: result.totals, budgets: result
 
 `shiftMonth` läggs till i importen från `../core/dates.js`. Ett fel i läsningen
 av förra månaden ger samma `500` med `error.message` som ett fel i läsningen av
-månaden. Övriga vägar som anropar `readMonth` ändras inte.
+månaden. Övriga vägar som anropar `readMonth` ändras inte. Raderna ovan och svaret
+nedan gällde till paket 28; sedan dess har svaret också `trend`, och den gällande
+koden och API-raden står i spec delsteg 5.
 
 | Väg | Svar |
 |-----|------|
@@ -30074,9 +30253,10 @@ månaden. Övriga vägar som anropar `readMonth` ändras inte.
 </section>
 ```
 
-Ikonerna har färgen ur kategorifärgerna `raspberry` och `teal`, som redan har
+Ikonerna fick i paket 25 färgen ur kategorifärgerna `raspberry` och `teal`, som har
 kontrastrader för ikoner i båda lägena (FK84 till FK133 under "Kontrastraderna"
-i spec delsteg 1); orden `Spenderat` och `Sparat` står alltid bredvid, så färgen
+i spec delsteg 1). Från paket 35 har bubblorna i stället samma färg som sin del av
+stapeln (spec delsteg 7, CSS för paket 35). Orden `Spenderat` och `Sparat` står alltid bredvid, så färgen
 bär ingen egen information.
 
 **`app.js`.** Nya importer: `PERCENT_STATES`, `PERCENT_TENTHS_WHOLE`,
@@ -30119,8 +30299,7 @@ for (const element of PERCENT_TEXT_ELEMENTS) { element.textContent = ''; }
 PERCENT_BAR.replaceChildren();
 // sist i renderMonth
 renderPercent(body.totals, body.previousTotals);
-// i showLoginView, i stället för raden clearBills();
-clearPercent(); clearBills();
+// i showLoginView: sedan 2026-12-22 genom clearMonthView(), se nedan
 // i loadMonth, i grenen if (response === null) {
 clearPercent(); MONTH_ERROR.textContent = GENERAL_ERROR;
 // i loadMonth, i grenen if (response.status !== 200) {
@@ -30151,31 +30330,369 @@ redan är skrivna om den skulle kasta.
 | `percentChangeText` i `src/core/percent.js` | se tabellen ovan |
 | `CATEGORY_PERCENT_SUFFIX` i `app.js` | `' av inkomsterna'` (inleds med U+0020), efter `formatPercent(tenths)` på varje kort; se "Procent per kategori" |
 
-**Medan en hämtning pågår** (preciserar tabellen nedan). `loadMonth` skriver
-månadens namn (`MONTH_LABEL`) innan den väntar på `fetch`, medan summeringen,
-sektionerna, korten, diagrammet och budgeten står kvar som efter förra lyckade
-svaret tills svaret kommer. Kortet Spenderat och sparat följer resten av vyn när
-hämtningen gäller samma månad som kortet redan visar (en omhämtning efter en
-sparad, ändrad eller borttagen post), och töms och döljs med `clearPercent()`
-när hämtningen gäller en annan månad (månadsväljaren). Kortet minns vilken månad
-det visar i en modullokal variabel, ordagrant:
+**Medan en hämtning pågår: hela månadsvyn** (omskrivet 2026-12-22 efter
+granskningen av paket 27 och 28; gällde först bara kortet Spenderat och sparat).
+`loadMonth` skriver månadens namn (`MONTH_LABEL`) innan den väntar på `fetch`.
+Gäller hämtningen en annan månad än den som visas töms därför allt månadsbundet
+innehåll innan anropet, så att inga tal står under fel månads namn, vare sig svaret
+dröjer eller uteblir. Gäller den samma månad (en omhämtning efter en sparad, ändrad
+eller borttagen post) står allt kvar orört tills svaret kommer. Raderna, ordagrant:
 
 ```js
-let percentMonth = null;
-// i renderPercent, direkt efter PERCENT_CARD.hidden = false;
-percentMonth = currentMonth;
+let shownMonth = null; // ersätter percentMonth
+const TOTAL_ELEMENTS = Object.freeze([TOTAL_INCOME, TOTAL_EXPENSE, TOTAL_SAVING, TOTAL_LEFT]);
+
+function clearMonthView() {
+  for (const element of TOTAL_ELEMENTS) { element.textContent = ''; }
+  TOTAL_LEFT.className = 'summary-amount';
+  for (const type of Object.keys(SECTION_EMPTY_TEXTS)) {
+    document.querySelector(`#cards-${type}`).replaceChildren();
+    document.querySelector(`#empty-${type}`).textContent = '';
+  }
+  CHART.replaceChildren(); CHART_EMPTY.textContent = '';
+  BUDGET_LIST.replaceChildren();
+  clearRing(); clearTrend(); clearPercent();
+}
+
+// först i renderMonth; raden percentMonth = currentMonth; i renderPercent tas bort
+shownMonth = currentMonth;
 // i loadMonth, direkt efter MONTH_LABEL.textContent = monthLabel(currentMonth);
-if (percentMonth !== currentMonth) { clearPercent(); }
+if (shownMonth !== currentMonth) { clearMonthView(); }
+// i clearAccountView, som showLoginView anropar; se "Kontobytet tömmer allt …" nedan
+clearMonthView(); clearBills();
 ```
 
-`percentMonth` nollställs inte i `clearPercent` eller vid kontobyte: när den
-pekar på en månad som inte längre visas är kortet redan tömt och dolt, och ett
-nytt `clearPercent()` på ett tomt kort ändrar ingenting. En nollställning hade
-inte gått att fälla med något utfall och skrivs därför inte (lärdomen 2026-11-30
-om nollställningen i `loadCategories`).
+`shownMonth` nollställs inte i `clearMonthView` eller vid kontobyte: när den pekar
+på en månad som inte längre visas är vyn redan tömd, och att tömma den igen ändrar
+ingenting. En nollställning hade inte gått att fälla (lärdomen 2026-11-30).
+
+| Område | Före första svaret | Samma månad hämtas om | En annan månad hämtas | `fetch` avvisas eller status inte `200` | `200` | Kontobyte (också `401`) |
+|--------|--------------------|-----------------------|-----------------------|------------------------------------------|-------|--------------------------|
+| `#month-label` | tom | oförändrad | den nya månadens namn | oförändrad | oförändrad | tom |
+| De fyra summorna | tomma | orörda | tomma, `#total-left` med bara klassen `summary-amount` | som under hämtningen | svarets | tomma |
+| De fyra sektionernas kort och tomtexter | tomma | orörda | tomma | som under hämtningen | svarets | tomma |
+| `#chart` och `#chart-empty` | tomma | orörda | tomma | som under hämtningen | svarets | tomma |
+| `#budget-list` | tom | orörd | tom | som under hämtningen | svarets | tom |
+| Ringens kort | se `clearRing` | orört | tomt | som under hämtningen | svarets | tomt |
+| De senaste sex månaderna | se `clearTrend` | orört | tomt | som under hämtningen | svarets | tomt |
+| Spenderat och sparat | tomt och dolt | orört | tomt och dolt | tomt och dolt, också för samma månad | svarets | tomt och dolt |
+| `#month-error` | tom | orörd | orörd | felets text | tom | tom |
+
+"Som under hämtningen" betyder tomt efter ett byte av månad och orört efter en
+omhämtning av samma månad. Summorna är tomma och inte `0,00 kr`, som före det första
+svaret; ingen ny text visas. Nästa lyckade hämtning fyller vyn.
+
+**Formulären och månaden.** `currentMonth` byts i klicket på månadsväljaren, före
+anropet, så en ny post, en ny mall och ett budgettak (`formRequest` för `MODE_NEW`
+och `submitBudget`) sparas i den månad rubriken visar, också medan svaret väntar och
+efter ett fel. En ny engångsräkning följer sitt datum, som förut (`newItemMonth`).
+Knapparna spärras därför inte. En ändring av en mall är däremot vald för en viss
+månad (`Bara september 2026`, `Från och med september 2026`), men sparades med den
+månad som visades när användaren tryckte Spara. Den binds nu till månaden formuläret
+öppnades i:
+
+```js
+let formMonth = null;
+// i openForm, direkt efter raden som sätter formSeriesId
+formMonth = currentMonth;
+// i formRequest, MODE_MONTH respektive MODE_SERIES
+url: `/api/poster/${editingId}/manad/${formMonth}`,
+url: `/api/mallar/${formSeriesId}/${formMonth}`,
+```
+
+Formuläret stängs inte vid ett månadsbyte, så inget som användaren har skrivit
+försvinner.
+
+**Rapporten och Kommande räkningar töms inte vid ett månadsbyte** (vid ett kontobyte
+töms båda, se nedan). Rapporten har en egen hämtning
+(`loadReport`), som startar när `loadMonth` är klar, också efter ett fel. Tills dess
+svar kommer visar kortet den förra rapporten; `reportMonth`, `reportCount` och
+nedladdningen gäller den rapport som syns, och ett fel står i `#report-error`.
+Kommande räkningar räknas från dagens datum och inte från den valda månaden, och
+hämtas inte vid ett månadsbyte ((RG13)). Sparmålen och notiserna är inte heller
+månadsbundna.
+
+| Punkt | Testfil | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|---------|--------|--------------------------------|
+| (MB1) | `tests/app.test.js` | Varje område i tabellen läses. Två utgångslägen: ett svar där varje område är ifyllt och `leftOre` är negativt, och ett svar utan poster, där sektionernas tomtexter och `#chart-empty` har text. (a) `#month-next` med svaret hållet: rubriken är den nya månaden och varje område tomt. (b) Svaret är `500`, och i ett eget fall ett avvisat `fetch`: samma, med felet i `#month-error`. (c) Därefter ett lyckat byte: varje område visar det svaret. (d) En sparad post vars omhämtning av samma månad hålls: varje område är orört. (e) Kontobyte med konto B:s månad hållen: varje område tomt | i `clearMonthView`, en i taget: raden med `TOTAL_ELEMENTS`; raden med `TOTAL_LEFT.className`; raden med `#cards-`; raden med `#empty-`; `CHART.replaceChildren(); ` först på sin rad; ` CHART_EMPTY.textContent = '';` på samma rad; raden `BUDGET_LIST.replaceChildren();`; `clearRing(); clearTrend(); clearPercent();` utan vart och ett av de tre anropen. `if (shownMonth !== currentMonth) { clearMonthView(); }` borttagen (a) och bytt mot `clearMonthView();` (d); `shownMonth = currentMonth;` borttagen (d); `clearMonthView(); clearBills();` → `clearBills();` (e) |
+| (MB2) | `tests/app.test.js` | En mallrads Ändra öppnas i september med `Bara` respektive `Från och med`, därefter `#month-next` och Spara: adressen har `2026-09`. En ny post, en ny mall och ett budgettak som sparas medan oktobers svar hålls: adressen har `2026-10` | `manad/${formMonth}` → `manad/${currentMonth}`; `${formSeriesId}/${formMonth}` → `${formSeriesId}/${currentMonth}`; `formMonth = currentMonth;` borttagen |
+| (MB3) | `tests/app.test.js` för ordningen och `tests/design.test.js` för CSS | Ordningen i `index.html`: månadsväljarens kort, en tom rad, `#month-error`, `#categories-error`, en tom rad och `#notice-card`. I `style.css` finns de två reglerna under "Felraden överst" exakt en gång var, utanför varje at-block och med exakt den kroppen, och ingen senare regel med samma selektor skriver över dem (spec delsteg 7, "Överskrivning") | `#month-error` flyttas till sist i `.month-content`; `position: sticky;` borttagen; `#month-error:not(:empty), .x { position: static; }` sist i `style.css` |
+
+**Felraden överst** (tillagt 2026-12-22). `#month-error`, med `#categories-error`
+direkt efter ((KA8)), står direkt efter månadsväljarens kort och inte under alla
+kort. Skäl: efter ett misslyckat månadsbyte är vyn tom, och felet låg cirka 1750 px
+ned. `#month-error` visar också fel från knappar långt ned på sidan och följer
+därför med när man rullar. Reglerna, ordagrant, efter reglerna för `.form-error`:
+
+```css
+#month-error:empty,
+#categories-error:empty {
+  display: none;
+}
+
+#month-error:not(:empty) {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--fel-text);
+  border-radius: var(--radie-liten);
+  background: var(--yta);
+}
+```
+
+Den första regeln behövs därför att två tomma rader annars tar `.form-error`s höjd
+och två mellanrum mitt i vyn. `--fel-text` på `--yta` har redan kontrastrader (FK15
+och FK50). Från 80rem är `.month-content` en flexlåda (spec delsteg 7, CSS för paket
+35). Byggarens prov i Chrome 2026-12-22 på 1280 px visade att raden följer med också
+i ett rutnät med två spalter, så `position: sticky` kräver ingen flexlåda. Attrappen
+ser inte att raden följer med eller täcker korten: koordinatorn prövar det i en
+webbläsare, på 390 px och över 80rem.
+
+**Befintliga tester som ändras av (MB3)** (`tests/app.test.js`, sökt 2026-12-22
+efter `month-error"` och `month-picker"`): `(DT4) sexmånaderskortet står ordagrant …`
+kräver att raden efter kortet är `</div>`, och (KG7):s test av notiskortets
+uppmärkning kräver att kortet står efter `#categories-error`, inte direkt efter
+månadsväljaren. (KA8) ändras inte.
+
+**Befintliga tester som ändras av (MB1)** (bara `tests/app.test.js`):
+
+- `(61) ett misslyckat GET lämnar listorna, summeringen och diagrammet stående`:
+  felet kommer efter ett månadsbyte, så vyn ska vara tom. Namnet blir
+  `(61) ett misslyckat GET efter ett månadsbyte lämnar vyn tom med felet`. (62), som
+  hämtar om samma månad, ändras inte.
+- `(PV14) kortet töms medan en annan månad hämtas`: `#total-left` är `''` medan
+  svaret väntar, i stället för `formatSek(-12500)`.
+- `(PV14) en sparad post vars omhämtning dröjer skrivs inte under nästa månads rubrik`:
+  samma byte i kontrollen `septembers svar skrevs under oktober`.
+- `(DT2) …`: efter `500` är de tre diagrammen tomma (ringens och sexmånaderskortets
+  tomma läge, inga staplar) och rubriken den nya månaden. Slutet på testets namn blir
+  `och ett 500 tömmer dem`.
+
+Faller något annat test lämnas det till arkitekten med namn innan det ändras.
+
+**Kontobytet tömmer allt som bär kontots uppgifter** (bindande, tillagt 2026-12-22;
+gäller hela `app.js`). `showLoginView` anropar en enda tömning, `clearAccountView()`,
+vid utloggning, vid `401`, efter Ta bort kontot och när `loadMe` misslyckas. Efter
+anropet står inget från kontot kvar i dokumentet, varken synligt, i ett dolt element
+eller som fältvärde. Regeln gäller en roll och inte en lista: varje id i
+`index.html` och varje modullokal variabel i `app.js` är avgjord i tabellerna nedan,
+och (KB1) faller när ett nytt id saknar avgörande. Raderna, ordagrant:
+
+```js
+function clearReport() {
+  REPORT_CARD.hidden = true;
+  REPORT_CHART.replaceChildren(); REPORT_CHART_EMPTY.textContent = '';
+  REPORT_ROWS.replaceChildren(); REPORT_EMPTY.textContent = '';
+  REPORT_ERROR.textContent = '';
+  reportCount = REPORT_DEFAULT_PERIOD;
+}
+
+function clearOverview() {
+  OVERVIEW_LABEL.textContent = '';
+  OVERVIEW_SAVED.textContent = '';
+  OVERVIEW_AVERAGE.textContent = '';
+  OVERVIEW_BEST.textContent = '';
+  OVERVIEW_CHART.replaceChildren();
+  OVERVIEW_ROWS.replaceChildren();
+}
+
+function clearSettings() {
+  CATEGORY_GROUPS.replaceChildren();
+  SETTINGS_STATUS.textContent = '';
+  SETTINGS_ERROR.textContent = '';
+  ERROR_TARGET.textContent = '';
+  hideCategoryDialog();
+  CATEGORY_DIALOG_TEXT.textContent = '';
+  CATEGORY_DIALOG_TARGET.replaceChildren();
+}
+
+function clearAccountView() {
+  currentMonth = monthOfIsoDate(TODAY);
+  MONTH_LABEL.textContent = ''; MONTH_ERROR.textContent = ''; CATEGORIES_ERROR.textContent = '';
+  clearMonthView(); clearBills();
+  closeNotices();
+  REMINDER_CARD.hidden = true; REMINDER_TEXT.textContent = ''; reminderClosed = false;
+  latestReminders = []; renderOverviewBills();
+  closeForm(); closeBudgetForm(); closeGoalForm(); closeDepositForm();
+  ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
+  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren();
+  clearReport(); clearOverview(); clearSettings();
+  renderUser(''); categories = [];
+  DELETE_PASSWORD.value = ''; DELETE_ERROR.textContent = '';
+  LOGIN_EMAIL.value = '';
+}
+
+// i showLoginView: raderna från clearMonthView(); clearBills(); till och med
+// latestReminders = []; ersätts av
+clearAccountView();
+// openSettings i sin helhet
+async function openSettings() {
+  clearSettings();
+  await refreshSettings();
+}
+```
+
+Rader som tas bort, eftersom ingen indata längre når dem i verksam form:
+`closeNotices();` först i `loadNotices` (kortet är redan tömt vid varje inloggning)
+och `DELETE_PASSWORD.value = '';` före `showLoginView();` i `deleteAccountRequest`.
+I (55) och (75) delas källan vid `;`: ingen sats med ett summerings- eller
+översiktselement får därför stå i en `for`-slinga i de nya funktionerna.
+
+*Varje id i `index.html`.* "Saknades" betyder att inget tömde det vid kontobytet
+före ändringen.
+
+| Id | Bär kontots uppgifter | Vad som tömmer det | Saknades |
+|----|-----------------------|--------------------|----------|
+| `login-email` | ja, adressen | `clearAccountView` | ja |
+| `login-password`, `error-email`, `error-password`, `login-note`, `login-error` | ja | `setLoginMode` | nej |
+| `user-email`, `account-email` | ja, adressen | `renderUser('')` | ja |
+| `month-label` | ja, vald månad | `clearAccountView` | ja |
+| `month-error`, `categories-error` | ja, feltext | `clearAccountView` | ja |
+| `notice-list` (och `notice-card` döljs) | ja | `closeNotices`, förut först när `loadNotices` startade, alltså efter månadens svar | ja |
+| `reminder-text` (och `reminder-card` döljs) | ja | `clearAccountView` | texten |
+| `total-income`, `total-expense`, `total-saving`, `total-left` | ja | `clearMonthView` | nej |
+| `percent-spent`, `percent-spent-amount`, `percent-saved`, `percent-saved-amount`, `percent-planned`, `percent-bar`, `percent-change`, `percent-note` (och `percent-card` döljs) | ja | `clearPercent` | nej |
+| `item-name`, `item-amount`, `item-occurred-on`, `item-note`, `item-interval`, `item-to-month`, `item-due-date`, `item-remind-days`, `item-bill-reference`, `month-only-note`, `item-form-error` och `error-<fält>` för varje fält i `FORM_FIELDS` (och `item-form-card` döljs) | ja | `closeForm` | ja |
+| `item-category`, `item-category-preview` | ja, kontots egna kategorier | `clearAccountView` | ja |
+| `cards-<typ>`, `empty-<typ>`, med öppna frågor och varningar i raderna | ja | `clearMonthView` | nej |
+| `bill-list`, `bill-empty` | ja | `clearBills` | nej |
+| `budget-list` | ja | `clearMonthView` | nej |
+| `budget-amount`, `budget-form-error` (och `budget-form` döljs) | ja | `closeBudgetForm` | ja |
+| `budget-category` | ja, kontots egna kategorier | `clearAccountView` | ja |
+| `goal-list` (och `goal-card` döljs) | ja | `clearAccountView` | ja |
+| `goal-name`, `goal-target`, `goal-target-date`, `goal-form-error` (och `goal-form` döljs) | ja | `closeGoalForm` | ja |
+| `deposit-amount`, `deposit-date`, `deposit-form-error` (och `deposit-form` döljs) | ja | `closeDepositForm` | ja |
+| `report-chart`, `report-chart-empty`, `report-rows`, `report-empty`, `report-error` (och `report-card` döljs) | ja | `clearReport` | ja |
+| `ring-chart`, `ring-hint`, `ring-legend`, `ring-rows`, `ring-empty` (och `ring-table` döljs) | ja | `clearRing` | nej |
+| `chart`, `chart-empty` | ja | `clearMonthView` | nej |
+| `trend-chart`, `trend-rows`, `trend-average-income`, `trend-average-expense`, `trend-highest`, `trend-note`, `trend-empty` (och `trend-key`, `trend-table`, `trend-summary` döljs) | ja | `clearTrend` | nej |
+| `overview-label`, `overview-saved`, `overview-average`, `overview-best`, `overview-chart`, `overview-rows` | ja | `clearOverview` | ja |
+| `overview-bills-text` (och `overview-bills` döljs) | ja | `renderOverviewBills` | ja, till nästa visning av Översikt |
+| `delete-password`, `delete-error` | ja | `clearAccountView` | ja |
+| `category-groups`, med ett öppet formulär, `category-settings-status`, `category-settings-error`, `category-dialog-text`, `category-dialog-target`, `error-target` (och `category-dialog` döljs) | ja | `clearSettings` | ja |
+| `report-period-3`, `report-period-6`, `report-period-12` | `aria-pressed` visar vald period | inget: kortet är dolt tills `renderReport` skriver dem | nej |
+| `item-submit`, `item-occurred-on-label`, `category-dialog-confirm`, `login-title`, `login-password-label`, `login-submit` | nej, fasta texter som väljs av läget | inget | nej |
+| `item-recurring`, `item-is-bill` | kryssen i formuläret | `closeForm` (`setRecurring(false)` respektive `FORM.reset()`) | ja |
+| Varje annat id: vyer, kort, sektioner, formulär, fältblock och knappar, ikonerna `percent-spent-icon` och `percent-saved-icon`, och `account-export` | nej, fast innehåll | inget | nej |
+
+*Varje modullokal variabel (`let`).*
+
+| Variabel | Bär kontots uppgifter | Vad som gäller vid kontobytet |
+|----------|-----------------------|-------------------------------|
+| `currentMonth` | ja, vald månad | dagens månad, som i en ny sidladdning |
+| `reportCount` | ja, vald period | `REPORT_DEFAULT_PERIOD` |
+| `categories` | ja | `[]`; annars erbjuder formulären förra kontots egna kategorier tills hämtningen svarat |
+| `latestReminders`, `reminderClosed` | ja | `[]` respektive `false`, som förut |
+| `categoryUsage` | ja | nollställs inte: läses bara för en ritad rad, och raderna ritas först när `loadCategories` har skrivit den |
+| `shownMonth`, `reportMonth` | ja | nollställs inte: vyn är tömd, och `reportMonth` läses bara av nedladdningen i det dolda kortet |
+| `editingId`, `formKind`, `formMode`, `formSeriesId`, `formMonth`, `monthOnlyLayout`, `depositGoalId` | ja, för ett öppet formulär | nollställs inte, utom `monthOnlyLayout` av `closeForm`: formuläret är stängt, och `openForm` respektive `openDepositForm` skriver dem |
+| `openQuestion`, `categoryFormErrors` | element i borttagna rader | nollställs inte: elementen finns inte i dokumentet |
+| `dialogAction`, `removalCategory` | ja | nollställs inte: dialogen är dold, och `showCategoryDialog` skriver dem |
+| `accountEpoch`, `latestMonthRequest`, `latestReportRequest` | nej, räknare | som förut |
+| `submitInProgress`, `budgetSubmitInProgress`, `goalSubmitInProgress`, `depositSubmitInProgress`, `loginSubmitInProgress`, `deleteInProgress` | nej, spärrar | släpps av sitt eget anrop |
+| `loginMode`, `resetToken`, `startInRegister` | nej, inloggningens läge | `showLoginView` |
+
+De variabler som inte nollställs får ingen mutation, eftersom ingen indata kan visa
+om en nollställning saknas (lärdomen 2026-11-30).
+
+| Punkt | Testfil | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|---------|--------|--------------------------------|
+| (KB1) | `tests/app.test.js` | se (a) till (d) nedan | i `clearAccountView`, `clearReport`, `clearOverview` och `clearSettings`: varje sats borttagen, en i taget; `clearAccountView();` borttagen ur `showLoginView`. Fälls av (a), utom `currentMonth = …` och `reportCount = …`, som fälls av (c), `categories = [];`, som fälls av (b), `latestReminders = [];`, som fälls av (RG9), och `reminderClosed = false;`, som fälls av (RG7). Har satsen fler förekomster i filen är ankaret hela raden |
+
+(a) *Varje id.* Testet har listorna `TEXT`, `BARN`, `VARDE` och `FASTA`, efter
+tabellen. `BARN` är id:n som töms med `replaceChildren`, `VARDE` fälten (de två
+kategorifälten står i båda), `FASTA` de med fast innehåll. Unionen ska vara exakt
+`idsFranIndexHtml()`, och inget id i `FASTA` får stå i en annan lista: ett nytt id
+fäller testet tills det är avgjort. Kryssrutorna `item-recurring` och `item-is-bill`
+står i `FASTA`, eftersom deras uppgift är `checked` och inte text eller värde.
+`item-recurring` kryssas i före bytet och ska vara urkryssad efteråt; `item-is-bill`
+prövas inte, se "Det testerna inte kan pröva [spec delsteg 4]". Konto A loggar in, och därefter skriver testet
+`'KONTO A'` i `textContent` för varje `TEXT`, i `value` för varje `VARDE` och i ett
+nytt barn för varje `BARN`, och sätter `hidden` till `false` på varje element som
+tabellen säger döljs. Efter klicket på `#log-out` går testet igenom varje id och alla
+dess ättlingar (`dom.falt(id)` och `attlingar()`): `'KONTO A'` finns varken i
+`textContent`, `value`, `title` eller ett attribut, och varje sådant element är dolt.
+
+(b) *Riktiga uppgifter.* Konto A har en egen kategori, en post av varje slag, tak,
+räkningar med påminnelse, notis, sparmål och rapport, alla med namn och belopp som
+bara A har. A öppnar Översikt, Inställningar (med bekräftelsen för Ta bort på den
+egna kategorin och reservkategorin som mål) och därefter formulären för post
+(Ändra), tak, sparmål och insättning, och fyller dem. Före utloggningen kräver testet
+att varje unik text finns i dokumentet. Efter utloggningen, och i varje steg för
+konto B, finns ingen av dem, sökt som i (a), och `#goal-card`, `#report-card` och
+formulären är dolda: medan `GET /api/kategorier` väntar, medan månaden väntar, medan
+räkningarna, notiserna, sparmålen och rapporten väntar, och efter `403` på dem.
+Medan kategorierna väntar trycker testet också `#add-variable` och `#add-budget`:
+ingen av A:s kategorier är ett alternativ. Därefter stängs formulären med
+`#item-cancel` och `#budget-cancel`.
+
+(c) *Månad och period.* A väljer `#month-next` och `#report-period-3`. Konto B:s
+första hämtningar är `GET /api/manad/<dagens månad>` och
+`GET /api/rapport/<dagens månad>/12`, och rubriken är dagens månad.
+
+(d) *Omhämtningar i flera steg.* De fyra vakterna, med testet och en mutation per vakt,
+står i spec 9 under samma rubrik.
+
+**Befintliga tester som ändrades av (KB1)** (`tests/app.test.js`, byggt 2026-12-22):
+
+- `(RG14) ett sent svar på formuläret för konto A …`: A:s formulär stängs nu vid
+  kontobytet. Konto B öppnar därför sitt eget (`#add-fixed`) efter inloggningen,
+  före A:s sena svar; övriga assertioner är oförändrade.
+- `(RG14) konto A:s månad och rapport skrivs inte när svaret kommer mellan …`:
+  `#report-card` är dolt i båda fallen, så `namn === 'loadReport'` blir `true`.
+- `(KA8) #categories-error töms av nästa lyckade hämtning …`: den andra hämtningen
+  görs av `#show-settings` i stället för av ett kontobyte, följt av
+  `#back-from-settings`. Annars är det tömningen vid bytet som prövas.
+- `(KA8) efter ett kontobyte där kategorierna inte går att hämta …`: samma byte, av
+  samma skäl. Namnet blir `(KA8) när kategorierna inte går att hämta om är listan tom,
+  inte den förra`. Kontobytet prövas i (KB1)(b).
+- `(KA8) ett 401 på kategorierna skriver serverns text, och månaden avgör vyn`: två
+  fall. Månaden ger `200`: månadsvyn visas med texten i `#categories-error`. Månaden
+  ger `401`: inloggningsvyn visas och texten är tom.
+
+(KG7), (MB1), (PV9), (DR4), (DT3), (RG5), (RG7) och (RG9) ändras inte, och ankaret
+`clearMonthView(); clearBills();` finns kvar, nu i `clearAccountView`. Faller något
+annat test lämnas det till arkitekten med namn innan det ändras.
+
+*Avvägningar.* Går sessionen ut (`401`) försvinner också det användaren höll på att
+skriva, och månaden blir dagens: appen kan inte veta vem som loggar in härnäst. En ny
+sidladdning vid utloggning valdes bort, eftersom `401` och Ta bort kontot skriver
+text i inloggningsvyn efter bytet. (ja, lärdomen 2026-12-22 om kontobytet, och
+2026-11-25, 2026-11-26 och 2026-12-03 om samma fel)
+
+**Bara den senaste hämtningen skriver** (tillagt 2026-12-22 efter granskningen av
+paket 25). Ett svar som inte hör till den senaste hämtningen av månaden skriver
+ingenting i vyn, varken data eller fel: det kan gälla en annan månad än den som
+namnges överst. Raderna, ordagrant:
+
+```js
+let latestMonthRequest = 0;
+// först i loadMonth
+latestMonthRequest += 1;
+const monthRequest = latestMonthRequest;
+// kontrollen efter svaret, i stället för if (monthEpoch !== accountEpoch) {
+if (monthEpoch !== accountEpoch || monthRequest !== latestMonthRequest) {
+```
+
+Samma regel gäller `loadReport`, vars svar hör till en månad och en period:
+
+```js
+let latestReportRequest = 0;
+// först i loadReport
+latestReportRequest += 1;
+const reportRequest = latestReportRequest;
+// kontrollen efter svaret, i stället för if (reportEpoch !== accountEpoch) {
+if (reportEpoch !== accountEpoch || reportRequest !== latestReportRequest) {
+```
+
+Kontrollen av kontot står kvar i båda: ett svar kan komma efter utloggningen men
+före nästa kontos första hämtning, och då är det fortfarande den senaste.
 
 **Tillstånd per element.** Kolumnen "Före första svaret" gäller före den första
-hämtningen, då elementen står som i `index.html`.
+hämtningen, då elementen står som i `index.html`. Kolumnerna gäller den senaste
+hämtningen; ett svar på en äldre hämtning ändrar ingen cell.
 
 | Element | Före första svaret | Hämtning pågår, samma månad som kortet visar | Hämtning pågår, annan månad | Lyckat, `state` inte `'no-income'` | Lyckat, `'no-income'` | `fetch` avvisas eller status inte `200` | Efter kontobyte (`showLoginView`, också vid `401`) |
 |---------|--------------------|-----------------------------------------------|-----------------------------|-------------------------------------|------------------------|------------------------------------------|----------------------------------------------------|
@@ -30194,9 +30711,8 @@ har bredden `1000 - spentWidth`, så att stapeln alltid fyller hela bredden. Öv
 100 procent har den sparade delen bredden `0`. Stapeln är `aria-hidden`; talen
 står som text bredvid.
 
-Summeringen (`#total-income` till `#total-left`) står kvar som efter förra
-lyckade svaret medan hämtningen pågår och när den misslyckas; det beteendet
-ändras inte här. Kortet töms och döljs när hämtningen misslyckas och, redan när
+Summeringen (`#total-income` till `#total-left`) följer tabellen för hela
+månadsvyn ovan (ändrat 2026-12-22). Kortet töms och döljs när hämtningen misslyckas och, redan när
 den börjar, när den gäller en annan månad än kortet visar: kortets texter
 namnger månader (`percentNoteText` namnger kortets månad och `percentChangeText`
 månaden före den), så ett kvarstående kort bredvid en ny månads namn vore ett
@@ -30206,7 +30722,9 @@ kortet inte döljs och visas igen efter varje sparad post.
 
 **`style.css`**, nya regler sist i filen, utanför varje at-block, utan nya
 färgpar (`--text-svag`, `--negativ` och `--positiv` på `--yta` har redan rader i
-`CONTRAST_ROWS`: `.empty-state`, FK11, FK13, FK46 och FK48):
+`CONTRAST_ROWS`: `.empty-state`, FK11, FK13, FK46 och FK48). Från paket 34 har
+`.percent-bar-spent` och `.percent-bar-saved` kropparna i spec delsteg 7, och den
+spenderade delen är `--typ-variable` på `--yta` (FK140 och FK144):
 
 ```css
 .percent-figures {
@@ -30259,10 +30777,8 @@ färgpar (`--text-svag`, `--negativ` och `--positiv` på `--yta` har redan rader
 ```
 
 Inget klassnamn börjar med `chart` eller `category`, så K2 i (KG4) väljer inga
-nya selektorer, och reglerna har bara `var()`. Detta är läst, inte kört.
-**Byggaren kör `timeout 300 node --test tests/tema.test.js` med blocket inlagt i
-en kopia innan något annat byggs i paket 25; ger den inte `fail 0` lämnas
-paketet tillbaka till arkitekten.**
+nya selektorer, och reglerna har bara `var()`. Blocket byggdes i paket 25, och K2:s
+lista i `tests/tema.test.js` har ingen av selektorerna (läst 2026-12-22).
 
 **Procent per kategori** (beslut 58). Varje kort i sektionerna Inkomst, Fast
 kostnad, Rörlig utgift och Sparande (spec 13, ett kort per kategori med poster)
@@ -30276,6 +30792,9 @@ listan med poster:
   <ul class="item-list"><!-- renderItem per post --></ul>
 </article>
 ```
+
+Från paket 34 har `<article>` klassen `section-card category-color-<färgnyckel>`
+(spec delsteg 7).
 
 Texten är till exempel `'27,5\u00a0% av inkomsterna'`: U+00A0 före `%` (ur
 `formatPercent`), U+0020 före `av`. Raden finns i alla fyra sektionerna
@@ -30326,13 +30845,13 @@ av `renderLists` efter ett lyckat svar (spec 13, "Tillstånd per sektion"):
 |------|--------------------------------|
 | Lyckat svar, `totals.incomeOre` större än `0` | finns på varje kort, med kortets text |
 | Lyckat svar, `totals.incomeOre` är `0`, saknas eller är inget säkert heltal | finns på inget kort |
-| Hämtningen pågår, `fetch` avvisas eller status inte `200` | korten står kvar som efter förra lyckade svaret, med sina rader; spec delsteg 4 ändrar inte det |
-| Kontobyte | som korten; spec delsteg 4 ändrar inte det |
+| Hämtningen pågår, `fetch` avvisas eller status inte `200` | samma månad: korten står kvar med sina rader; en annan månad: inga kort (`clearMonthView`, 2026-12-22) |
+| Kontobyte | inga kort (`clearMonthView`) |
 
-Att kortet Spenderat och sparat töms vid ett misslyckande och vid ett pågående
-månadsbyte medan korten står kvar är avsiktligt: korten visar förra svarets
-poster, och raden är ett påstående om just de posterna, medan kortet Spenderat
-och sparat står ensamt bredvid månadens namn och självt namnger månader.
+Efter ett fel på en omhämtning av samma månad töms kortet Spenderat och sparat,
+medan sektionernas kort står kvar. Det är avsiktligt och oförändrat: korten visar
+förra svarets poster, och raden är ett påstående om just de posterna. Vid ett
+månadsbyte töms båda (ändrat 2026-12-22).
 
 #### Kravlista för paket 24
 
@@ -30377,14 +30896,15 @@ U+2212, U+2013, U+2191 och U+2193.
 | (PV4) | lyckat svar med rad C: `'112,5\u00a0%'`, Sparat negativt, stapeln med bredderna `1000` och `0`, texten för `'over'` | `const spentWidth = Math.min(spentTenths, PERCENT_TENTHS_WHOLE);` byts mot `const spentWidth = spentTenths;`; `width: PERCENT_TENTHS_WHOLE - spentWidth` byts mot `width: PERCENT_TENTHS_WHOLE - spentTenths`; texterna för `'over'` och `'planned-over'` byter plats |
 | (PV5) | lyckat svar med rad F: texten för `'planned-over'` och `#total-left` negativt | samma byte av texter som i (PV4) |
 | (PV6) | jämförelsen: `previousTotals` med lägre, högre och samma Spenderat, med `incomeOre` `0`, med `null` och utan nyckeln | i raden som börjar `const previous = previousTotals` tas ledet `previousTotals === null \|\| ` bort (fälls av `null`); ledet ` \|\| previousTotals === undefined` tas bort (fälls av svaret utan nyckeln); `percentChangeText(current.spentTenths, previous.spentTenths, shiftMonth(currentMonth, -1))` byts mot `percentChangeText(current.spentTenths, previous.spentTenths, currentMonth)` (`shiftMonth(currentMonth, -1)` ensamt står redan i lyssnaren på `MONTH_PREV` och är inget ankare) |
-| (PV7) | rendering två gånger i följd: först rad C med `previousTotals`, sedan testdatan; därefter testdatan och sedan `incomeOre` `0`; varje element efter det andra svaret | `PERCENT_BAR.replaceChildren(...(known ? [percentBar(current.spentTenths)] : []));` byts mot `PERCENT_BAR.append(...(known ? [percentBar(current.spentTenths)] : []));`; raden för `#percent-note` skrivs bara när `current.state !== 'normal'` |
-| (PV8) | ett lyckat svar med rad C och `previousTotals` (alla textelement icke-tomma), därefter ett månadsbyte vars svar är `500`, och ett där `fetch` avvisas: kortet dolt, varje textelement tomt, `#percent-bar` utan barn | `clearPercent(); MONTH_ERROR.textContent = GENERAL_ERROR;` byts mot `MONTH_ERROR.textContent = GENERAL_ERROR;`; `clearPercent(); MONTH_ERROR.textContent = generalText(body);` byts mot `MONTH_ERROR.textContent = generalText(body);`; `PERCENT_NOTE` tas bort ur `PERCENT_TEXT_ELEMENTS`; `PERCENT_CARD.hidden = true;` tas bort; `PERCENT_BAR.replaceChildren();` tas bort |
-| (PV9) | konto A får ett lyckat svar, loggar ut, konto B loggar in och B:s månad hänger: B:s kort är dolt och tomt; därefter kommer ett sent svar för A, och B:s kort är fortfarande dolt och tomt | `clearPercent(); clearBills();` byts mot `clearBills();` |
+| (PV7) | rendering två gånger i följd, där den andra kommer av en sparad post som hämtar om samma månad (ett månadsbyte har redan tömt kortet): först rad C med `previousTotals`, sedan testdatan; därefter testdatan och sedan `incomeOre` `0`; varje element efter det andra svaret | `PERCENT_BAR.replaceChildren(...(known ? [percentBar(current.spentTenths)] : []));` byts mot `PERCENT_BAR.append(...(known ? [percentBar(current.spentTenths)] : []));`; raden för `#percent-note` skrivs bara när `current.state !== 'normal'` |
+| (PV8) | ett lyckat svar med rad C och `previousTotals` (alla textelement icke-tomma), därefter en hämtning vars svar är `500`, och en där `fetch` avvisas, var och en både vid ett månadsbyte och vid en omhämtning av samma månad (bara vid omhämtningen är kortet ifyllt när felet kommer): kortet dolt, varje textelement tomt, `#percent-bar` utan barn | `clearPercent(); MONTH_ERROR.textContent = GENERAL_ERROR;` byts mot `MONTH_ERROR.textContent = GENERAL_ERROR;`; `clearPercent(); MONTH_ERROR.textContent = generalText(body);` byts mot `MONTH_ERROR.textContent = generalText(body);`; `PERCENT_NOTE` tas bort ur `PERCENT_TEXT_ELEMENTS`; `PERCENT_CARD.hidden = true;` tas bort; `PERCENT_BAR.replaceChildren();` tas bort |
+| (PV9) | två testfall. Kontobytet: konto A får ett lyckat svar, loggar ut medan kortet visas, konto B loggar in och B:s månad hänger: B:s kort är dolt och tomt. Det sena svaret: som ovan, men en omhämtning för A hålls kvar före utloggningen; när A:s svar kommer är B:s kort fortfarande dolt och tomt | `clearMonthView(); clearBills();` byts mot `clearBills();` |
 | (PV10) | ikonerna: `#percent-spent-icon` har ett barn med `oppningstagg` `<svg class="category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">` och lika många barn som `ICON_DRAWINGS.receipt`; `#percent-saved-icon` på samma sätt med `'piggy-bank'` | `iconElement('receipt')` byts mot `iconElement('piggy-bank')` |
 | (PV11) | varje klass i de nya reglerna i `style.css` (`percent-figures`, `percent-figure`, `percent-label`, `percent-value`, `percent-amount`, `percent-planned`, `percent-change`, `percent-bar-graphic`, `percent-bar-spent`, `percent-bar-saved`, `section-card-percent`) finns som regel i `style.css`, förekommer i `src/web/app.js` eller `src/web/index.html` och i `tests/app.test.js` | `.percent-bar-saved` byts mot `.percent-bar-sparat` i `style.css`; `.section-card-percent` byts mot `.section-card-procent` i `style.css` |
 | (PV12) | procent per kategori, lyckat svar med testdatan nedan: på varje kort är barnens klasser i ordning `section-card-title`, `section-card-percent`, `item-list`; raden har `oppningstagg` `<p class="section-card-percent">` och texten ur tabellen "Kortets procenttext" ordagrant | `oreFromResponse((body.totals ?? {}).incomeOre)` byts mot `oreFromResponse((body.totals ?? {}).expenseOre)` (fälls av `housing`); `card.items.map((item) => oreFromResponse(item.amountOre))` byts mot `card.items.slice(0, 1).map((item) => oreFromResponse(item.amountOre))` (fälls av `groceries`); `const CATEGORY_PERCENT_SUFFIX = ' av inkomsterna';` byts mot `const CATEGORY_PERCENT_SUFFIX = '';`; i raden som börjar `article.append(title, ...(tenths === null` flyttas `list` till före spridningen, alltså `` article.append(title, list, ...(tenths === null ? [] : [cell('section-card-percent', `${formatPercent(tenths)}${CATEGORY_PERCENT_SUFFIX}`, 'p')])); `` (fälls av ordningen); i samma rad byts `` CATEGORY_PERCENT_SUFFIX}`, 'p') `` mot `` CATEGORY_PERCENT_SUFFIX}`, 'span') `` (fälls av `oppningstagg`) |
 | (PV13) | samma poster utan inkomster, i tre svar: `totals` lika med `NOLLOR`, `totals` utan nyckeln `incomeOre`, och `incomeOre` lika med `'200000'`: varje kort finns med titel och lista, och inget kort har ett barn med klassen `section-card-percent`; därefter, i samma test, först testdatan i (PV12) och sedan `NOLLOR`: efter det andra svaret har inget kort raden | i raden som börjar `article.append(title, ...(tenths === null` byts `tenths === null ? [] :` mot `false ? [] :`. Mutationen gör att `formatPercent(null)` kastar F1 och att korten inte ritas; den räknas som fälld när kryssraden är (PV13):s och raden efter den är antingen (PV13):s egen assertionstext om korten eller `formatPercent kräver ett säkert heltal tiondels procent.` (lärdomen 2026-11-26 om meddelandet under kryssraden) |
-| (PV14) | kortet medan en hämtning pågår ("Medan en hämtning pågår"), i två fall som båda börjar med ett lyckat svar för månaden med rad C och `previousTotals`, så att varje textelement är icke-tomt och kortet synligt. (a) Ett klick på `#month-next` vars `GET /api/manad/<nästa månad>` hålls kvar: innan svaret kommer är kortet dolt, varje textelement tomt och `#percent-bar` utan barn, medan `#total-left` fortfarande visar förra svarets belopp; därefter kommer svaret med testdatan, och kortet visar testdatans värden. (b) En sparad post i `#item-form` (`201`) vars omhämtning av samma månad hålls kvar: innan svaret kommer är kortet synligt och varje element har samma värde som efter det första svaret | raden `if (percentMonth !== currentMonth) { clearPercent(); }` tas bort (fälls av (a)); samma rad byts mot `clearPercent();` (fälls av (b)); `percentMonth = currentMonth;` tas bort (fälls av (b), eftersom `percentMonth` då är `null` vid varje hämtning) |
+| (PV14) | kortet medan en hämtning pågår ("Medan en hämtning pågår"); varje fall börjar med ett lyckat svar för månaden med rad C och `previousTotals`, så att varje textelement är icke-tomt och kortet synligt. (a) Ett klick på `#month-next` vars `GET /api/manad/<nästa månad>` hålls kvar: innan svaret kommer är kortet dolt, varje textelement tomt, `#percent-bar` utan barn och `#total-left` tom; därefter kommer svaret med testdatan, och kortet visar testdatans värden. (b) En sparad post i `#item-form` (`201`) vars omhämtning av samma månad hålls kvar: innan svaret kommer är kortet synligt och varje element har samma värde som efter det första svaret. Tillagt 2026-12-22, ett svar på en äldre hämtning: (c) ett klick på `#month-next` vars svar hålls, därefter ett på `#month-prev` vars svar kommer, och sist det äldre svaret: kortet, `#total-left` och `#month-error` är som efter det senare svaret (två klick på `#month-next` går inte, eftersom knappen är låst under sitt eget anrop). (d) En sparad post vars omhämtning hålls kvar, därefter ett klick på `#month-next` vars svar kommer, och sist omhämtningens svar för den förra månaden: samma krav. (e) Som (c), men det äldre svaret är `500`, och i ett eget fall ett avvisat `fetch`: kortet är kvar och `#month-error` är tom. Svaren har olika belopp i varje fall | `\|\| monthRequest !== latestMonthRequest` tas bort (fälls av (c), (d) och (e)); raden `if (shownMonth !== currentMonth) { clearMonthView(); }` tas bort (fälls av (a)); samma rad byts mot `clearMonthView();` (fälls av (b)); `shownMonth = currentMonth;` tas bort (fälls av (b), eftersom `shownMonth` då är `null` vid varje hämtning) |
+| (PV15) | `loadReport`, ett svar på en äldre hämtning (tillagt 2026-12-22): (a) perioden 3 väljs och svaret hålls, perioden 6 väljs och svaret kommer, därefter kommer svaret för 3: raderna, diagrammet och `aria-pressed` är för 6; (b) en period väljs och svaret hålls, därefter `#month-next` vars månad och rapport svarar, och sist det äldre svaret: raderna är den nya månadens; (c) som (a), men det äldre svaret är `500`, och i ett eget fall ett avvisat `fetch`: raderna är kvar och `#report-error` är tom. Svaren har olika rader | `\|\| reportRequest !== latestReportRequest` tas bort |
 
 Testdatan för (PV12) och (PV13): fem poster, i den här ordningen,
 `post(<id>, 'income', 'Lön', 150000, 'salary')`,
@@ -30425,9 +30945,7 @@ tre sökningarna):
    så ett svar utan `totals` eller med fält som inte är tal ger läget
    `'no-income'` och inget kast. Sökningen efter negativa inkomster eller
    utgifter i testdatan, `(incomeOre|expenseOre): -` över `tests`, gav inga
-   träffar, så T2 och T3 kan inte kasta i ett befintligt test. Byggaren kör hela
-   sviten efter att attrappen har fått id:na och redovisar varje test som då
-   faller med namn; ett sådant test lämnas till arkitekten innan det ändras.
+   träffar, så T2 och T3 kunde inte kasta i ett befintligt test. Paket 25 är byggt.
 4. `tests/money.test.js`: `percentModule` läggs till i `CORE_MODULES` (PC7).
    Slingan där anropar också `categoryPercentTenths` med sina argument; varje
    sådant anrop kastar Q1 till Q4 eller ger ett heltal eller `null`, aldrig
@@ -30449,13 +30967,17 @@ tre sökningarna):
    `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));`
    gäller efter paket 25 raden
    `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));`,
-   med `replaceChildren` bytt mot `append` som förut. Byggaren kör den
-   mutationen mot den nya raden i paket 25 och klistrar in kryssraden.
+   med `replaceChildren` bytt mot `append` som förut. Kravet på
+   kryssrad gäller den nya raden.
 
 #### Det testerna inte kan pröva [spec delsteg 4]
 
 - Storlekar, färger och hur kortet ser ut på en telefon; användaren tittar efter
   paket 25 (`PLAN.md`, risken "Ingen agent kan se designen").
+- **Att krysset i `#item-is-bill` försvinner vid kontobytet** (KB1). Det görs av
+  `FORM.reset()` i `closeForm`, och attrappens `reset()` tömmer bara `value`, inte
+  `checked`. I en webbläsare återställer `reset()` också kryss. `#item-recurring`
+  prövas, eftersom `setRecurring(false)` skriver `checked` själv.
 - **Avgörande: ett kast ur `totalsPercent` i `renderPercent` får ingen egen
   felhantering.** T2 och T3 kan bara nås med negativa inkomster eller utgifter,
   och servern kan inte skicka dem (`CHECK (amount_ore > 0)` på varje post, och
@@ -30474,14 +30996,16 @@ tre sökningarna):
   är en läsning, inte en körning.
   Följden om det ändå sker är densamma som för `itemSections` i "Det testerna
   inte kan pröva [spec 13]": `renderLists` avbryts.
+- **Att `renderPercent` anropas sist i `renderMonth`.** Platsen märks bara om den
+  kastar, och det kräver en utgiftssumma över cirka 4,5 * 10^12 öre (P3).
 
 #### Meningar i tidigare delar som spec delsteg 4 gör osanna
 
 | Ankare | Vad som blir osant | När den skrivs om |
 |--------|--------------------|-------------------|
 | `` \| `GET /api/manad/<månad>` \| ingen \| som i dag; varje post har fälten under `` i spec 9:s API-tabell | svaret har också `previousTotals` | utfört 2026-12-22, som första steg i paket 25: raden i spec 9 nämner `previousTotals` och hänvisar till "Servern (paket 24)" |
-| `<h4 class="section-card-title"><!-- categoryBadge(key) --></h4>` i blocket "Kortet" i spec 13 (Gränssnittet, paket 16) | kortet har också `<p class="section-card-percent">` mellan titeln och listan när månaden har inkomster | efter granskarens godkännande av paket 25 |
-| `// i en ny funktion sectionCard(card, overlapByItemId)` och `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));` i spec 13:s kodblock, och samma rad i (RV4):s mutationskolumn | `sectionCard` och anropet har parametern `incomeOre` | efter granskarens godkännande av paket 25 |
+| `<h4 class="section-card-title"><!-- categoryBadge(key) --></h4>` i blocket "Kortet" i spec 13 (Gränssnittet, paket 16) | kortet har också `<p class="section-card-percent">` mellan titeln och listan när månaden har inkomster | utfört 2026-12-22, som första steg i paket 27; märkt "gäller från paket 25" |
+| `// i en ny funktion sectionCard(card, overlapByItemId)` och `cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));` i spec 13:s kodblock, och samma rad i (RV4):s mutationskolumn | `sectionCard` och anropet har parametern `incomeOre` | utfört 2026-12-22, som första steg i paket 27; märkt "gäller från paket 25" |
 
 Meningen i grundspecens "Procenten" om var frågan om 100 procent avgörs
 skrevs om 2026-12-21, i samma ändring som beslut 57 fördes in, och hänvisar hit.
@@ -30521,6 +31045,19 @@ nästa steg (paket 27) visar procent per kategori.
 
 #### Beslutslogg [spec delsteg 4]
 
+- **2026-12-22: omhämtningar i flera steg stannar vid ett kontobyte** (`reloadEpoch`,
+  spec 9). Skäl: meningen att varje `load…` läser räknaren själv var osann som skydd,
+  eftersom nästa `load…` startar efter bytet. Felet märktes först när (KB1) tömde
+  inloggningens adressfält. (ja, lärdomarna 2026-12-03 och 2026-12-22 om kontobytet)
+- **2026-12-22: hela månadsvyn töms när en annan månad hämtas**, genom
+  `clearMonthView`, som också används vid kontobyte. Skäl: rubriken bytte månad före
+  svaret, och summorna, posterna och diagrammen stod kvar under fel namn. Att skriva
+  rubriken först när svaret kommit valdes bort: ett klick hade då inte synts, och
+  formulären hade sparat i en annan månad än rubriken visade. (ja, lärdomen
+  2026-12-22 om ett månadsbyte som misslyckas)
+- **2026-12-22: ett ändringsformulär för en mall är bundet till månaden det öppnades
+  i** (`formMonth`). Att stänga formuläret vid ett månadsbyte valdes bort, eftersom
+  det användaren skrivit hade försvunnit. (nej)
 - Om de avrundade talen summerar till 100,0 procent stod först som körningen K1
   och frågan PF1, inte som ett påstående. Skäl: arkitekten hade ingen körning, och
   facitraderna var räknade för hand. (ja, lärdomarna 2026-08-23 och 2026-09-02
@@ -30562,8 +31099,8 @@ nästa steg (paket 27) visar procent per kategori.
   arkitektens; användaren bekräftade det 2026-12-21 i beslut 60
   (`Ingen procentrad`). (nej)
 - Procentraden följer kortet när hämtningen misslyckas, medan kortet Spenderat
-  och sparat töms. Skäl: korten och deras poster står kvar som efter förra svaret
-  (spec 13), och raden är ett påstående om just de posterna. (ja, lärdomen
+  och sparat töms. Skäl: korten och deras poster står kvar när samma månad hämtas om
+  (vid ett månadsbyte töms allt sedan 2026-12-22), och raden är ett påstående om just de posterna. (ja, lärdomen
   2026-09-10 om tillstånd på felvägen)
 - Procenten räknas ur `totals` och inte ur posterna. Skäl: samma tal som
   summeringen visar, och "en räkning räknas en gång" ägs redan av `readMonth`
@@ -30587,7 +31124,8 @@ nästa steg (paket 27) visar procent per kategori.
   går mot plus oändligheten. Skäl: projektet har en avrundningsregel, och en
   andra hade varit ett andra facit. (ja, lärdomen 2026-08-23 om två facit)
 - Kortet töms och döljs när hämtningen misslyckas och vid kontobyte, medan
-  summeringen står kvar som förut. Skäl: ett procenttal bredvid en ny månads namn
+  summeringen stod kvar som förut (upphävt 2026-12-22 för ett månadsbyte och ett
+  kontobyte, se först i loggen). Skäl: ett procenttal bredvid en ny månads namn
   vore fel, och summeringens beteende ändras inte av det här steget. (ja,
   lärdomarna 2026-09-10 och 2026-11-25 om tillstånd på felvägen och vid
   kontobyte)
@@ -30598,8 +31136,8 @@ nästa steg (paket 27) visar procent per kategori.
   gamla kortet stod bredvid fel månads namn medan svaret dröjde, och ett anrop som
   hänger tar inte slut; skälet för att tömma vid ett misslyckande gäller alltså
   lika mycket medan svaret dröjer. Resten av vyn (summeringen, sektionerna och
-  korten med sina procentrader) står kvar som efter förra svaret, som i dag, och
-  ändras inte av spec delsteg 4. Att tömma vid varje hämtning valdes bort, eftersom
+  korten med sina procentrader) stod då kvar som efter förra svaret; det ändrades
+  2026-12-22, då variabeln också bytte namn till `shownMonth`. Att tömma vid varje hämtning valdes bort, eftersom
   kortet då döljs och visas igen efter varje sparad post. En nollställning av
   `percentMonth` skrivs inte, eftersom den inte går att fälla. (PV14) prövar båda
   fallen. (ja, lärdomarna 2026-09-10 om tillstånd som specen inte nämner och
@@ -30654,6 +31192,16 @@ nästa steg (paket 27) visar procent per kategori.
     ([1], -0) null; ([4503599627370], 1) 4503599627370000; ([4503599627371], 1) P3;
     ([9007199254740991,1], 100) Q4; ([9007199254740991,1,"x"], 100) Q4
   ```
+- **Rättelse 2026-12-22 efter granskningen av paket 25.** Ett svar på en äldre
+  hämtning skriver ingenting, i `loadMonth` och `loadReport`. Skäl: två snabba
+  månadsbyten kunde visa fel månads tal under rätt månads namn. (PV14) fick fall
+  (c) till (e), och (PV15) prövar rapporten. Kontrollen av kontot fick ett eget
+  fall i (RG14), eftersom nästa kontos hämtning annars döljer att den saknas.
+  (ja, 2026-12-03 om sena svar och 2026-11-17 om led i `||`)
+- **Avvikelser i testerna i paket 25, införda 2026-12-22.** (PV7) prövas genom en
+  sparad post, (PV8) också genom en omhämtning av samma månad, och (PV9) är två
+  testfall. Skäl: ett månadsbyte har redan tömt kortet när svaret kommer. (ja,
+  2026-09-10 om element som redan är tomma)
 
 ### Spec delsteg 5: diagram [paket 26, gäller paket 27 och 28]
 
@@ -30665,9 +31213,9 @@ inkomster). Diagrammen är egen SVG (svaret på fråga 1, 2026-11-20). Besluten 
 bygger ringdiagrammet, paket 28 stapeldiagrammet och sammanfattningen. Båda
 bygger på koden som den är efter paket 25.
 
-Specen är läst och räknad för hand, inte körd. Byggaren kör varje facitrad mot
-den byggda funktionen innan testerna skrivs; en rad som avviker lämnas tillbaka
-till arkitekten.
+Specen räknades för hand före bygget. Paket 27 och 28 är byggda, och facitraderna
+prövas av testerna i kravlistan (`tests/chart.test.js`, `tests/months.test.js`,
+`tests/month-api.test.js` och `tests/app.test.js`).
 
 #### Det som gäller
 
@@ -30675,8 +31223,9 @@ till arkitekten.
   kostnader och rörliga utgifter. Inkomster och sparposter (också insättningar)
   är inte med. Dolda kategorier är med, med sitt vanliga märke.
 - **Ringen och dagens liggande staplar visas båda** (beslut 72). Ringen får ett
-  eget kort direkt före staplarnas kort. Staplarnas kort, `renderChart` och
-  `expensesByCategory` ändras inte, varken i månadsvyn eller i rapporten.
+  eget kort direkt före staplarnas kort. Staplarnas kort och `expensesByCategory`
+  ändras inte. I `renderChart` ändras bara ikonens storlek, (DR0), vilket gäller
+  både månadsvyn och rapporten.
 - **En sektors storlek är andelen av utgifterna, medan procenttalet i
   förklaringen är andelen av inkomsterna** (beslut 58), samma tal som på
   kategorikortet. Därför står alltid orden `av inkomsterna` efter talet.
@@ -30690,8 +31239,8 @@ till arkitekten.
   månaden (beslut 74).
 - **Ingen ny hämtning.** `GET /api/manad/<månad>` får fältet `trend` i paket 28.
   Månadsväljaren uppdaterar därmed alla diagram i månadsvyn med ett svar, och
-  kontrollen av kontot i `loadMonth` (`if (monthEpoch !== accountEpoch) {`)
-  gäller för dem alla.
+  kontrollen av kontot och av den senaste hämtningen i `loadMonth` (se "Bara den
+  senaste hämtningen skriver" i spec delsteg 4) gäller för dem alla.
 - **Tillgänglighet.** Ringens och sexmånadersdiagrammets SVG är `aria-hidden`, och
   deras tal står i var sin visuellt dold tabell. Kategoristaplarna har samma
   belopp som ringen och får därför ingen egen tabell: deras SVG behåller
@@ -30790,6 +31339,30 @@ stor summa fälls av spärren i `divideRoundHalfUp`, vars text släpps igenom.
 
 #### Paket 27: ringdiagrammet
 
+**Rättelse av staplarnas ikoner (DR0), första steget i paketet.** Felet kom med
+paket 6 och sågs i Chrome 2026-12-22: ikonerna i `renderChart` ritades i full
+storlek och täckte texten. Koordinatorn mätte att `getComputedStyle` gav `5px`
+medan ytan blev 412 px bred, eftersom Chrome bortser från CSS-bredd och CSS-höjd
+för en svg inuti en annan svg. Rättelsen är provad i en kopia på 1280 och 390 px.
+I `renderChart` ersätts `icon.append(iconElement(category.icon));` av:
+
+```js
+const drawing = iconElement(category.icon);
+drawing.setAttribute('width', '5');
+drawing.setAttribute('height', '5');
+icon.append(drawing);
+```
+
+`iconElement` och regeln `.chart .category-icon` i `style.css` ändras inte, så (KG4)
+står kvar.
+
+**Regel: en svg inuti en annan svg har alltid storleken som attributen `width` och
+`height`, aldrig bara i CSS.** Läst i koden 2026-12-22: `renderChart` är det enda
+stället med en svg i en svg. `renderOverviewChart`, `goalBar`, procentkortets stapel
+och räknarens ring ritar bara former direkt i sin svg. Ringen och
+sexmånadersdiagrammet i den här specen gör likadant; märkena i ringens förklaring
+står i en `button` och inte i ringens svg.
+
 **`index.html`.** Ett nytt kort sätts in direkt före `<div class="card">` runt
 `id="chart"`. Det befintliga kortet med `chart` och `chart-empty` ändras inte.
 
@@ -30820,8 +31393,8 @@ const RING_EMPTY_TEXT = 'Ringen visas när månaden har en utgift.';
 const RING_HINT_TEXT = 'Välj en kategori för att se dess utgifter.';
 const RING_CENTER_LABEL = 'Utgifter';
 const RING_TOTAL_LABEL = 'Totalt';
-// i showLoginView, i stället för raden SETTINGS_VIEW.hidden = true;
-SETTINGS_VIEW.hidden = true; clearRing();
+const RING_END_OVERLAP = 10;
+// i showLoginView: sedan 2026-12-22 genom clearMonthView(), se spec delsteg 4
 // clearRing()
 RING_CHART.replaceChildren();
 RING_EMPTY.textContent = '';
@@ -30846,8 +31419,15 @@ button.setAttribute('aria-expanded', String(!list.hidden));
 **SVG:n** har attributen `class="ring-graphic"`, `viewBox="0 0 42 42"`,
 `aria-hidden="true"` och `focusable="false"` och ritas som räknarens ring: ett
 `circle` per sektor med `cx="21"`, `cy="21"`, `r="15.9"`, `pathLength="1000"`,
-`` stroke-dasharray: `${slice.share} 1000` `` och
-`` stroke-dashoffset: `${-slice.start}` ``. Klassen är
+`` stroke-dasharray: `${slice.share + (slice.start + slice.share === 1000 ? RING_END_OVERLAP : 0)} 1000` `` och
+`` stroke-dashoffset: `${-slice.start}` ``. Sektorn som slutar vid 1000 får alltså
+10 delar extra. Skäl: med `pathLength="1000"` slutar en streckning på 1000 delar
+strax före cirkelns verkliga slut, vilket gav en smal glipa klockan 12 i Chrome
+(byggarens prov 2026-12-22: med 5 delar syntes en tunn glipa när ringen ritades i
+768 px, en telefon med tredubbel upplösning; med 10 var den borta); webbläsaren klipper det extra vid cirkelns slut, så ingen annan
+sektor täcks. Från paket 34 har varje `circle` också
+`transform="rotate(-90 21 21)"`, sist bland attributen (spec delsteg 7).
+`expenseSlices` ändras inte. Klassen är
 `` `ring-slice category-color-${category.color}` ``, eller
 `ring-slice ring-slice-unknown` när kategorin inte finns i listan. Varje `circle`
 har ett `<title>` med `` `${categoryName(slice.category)}: ${formatSek(slice.amountOre)}` ``
@@ -30880,13 +31460,14 @@ exempel; mellanrummet före `kr` och `%` är `\u00a0`). Är den texten tom utel�
 `Totalt`, `formatSek(totalOre)` och en tom cell.
 
 **Tillstånd.** "Ringen" är `#ring-chart`, `#ring-hint`, `#ring-legend` och
-`#ring-rows`. Kategoristaplarna (`#chart` och `#chart-empty`) beter sig som i dag
-i varje läge.
+`#ring-rows`. Kategoristaplarna (`#chart` och `#chart-empty`) töms i samma lägen som
+ringen, se tabellen för hela månadsvyn i spec delsteg 4.
 
 | Läge | Ringen | `#ring-table` | `#ring-empty` |
 |------|--------|---------------|----------------|
 | Före första svaret | tom | dold | tom |
-| Hämtning pågår, `fetch` avvisas eller status inte `200` | som efter förra lyckade svaret (som korten) | samma | samma |
+| Samma månad hämtas om, och ett fel på den hämtningen | orörd | orörd | orörd |
+| En annan månad hämtas, och ett fel på den hämtningen (`clearMonthView`, spec delsteg 4) | tom | dold | tom |
 | Lyckat svar, minst en utgift, inkomster större än `0` | sektorer, hjälptext, förklaring med procent, rader | synlig för skärmläsare | tom |
 | Samma, utan inkomster | samma utan `ring-legend-percent`; tredje cellen tom | samma | tom |
 | Lyckat svar utan utgifter | tom | dold | `RING_EMPTY_TEXT` |
@@ -30981,10 +31562,8 @@ i varje läge.
 Inget klassnamn börjar med `chart` eller `category`, så K2 i (KG4) ändras inte.
 K5 ändras: `.ring-slice` är en tredje läsare av `--category-color`. Reservfärgen
 är en egen klass och inte `var(--category-color, …)`, eftersom (FA4) delar
-värdet på kommatecken och avvisar den formen. K4 ändras inte. **Byggaren lägger
-in CSS-blocket och ändringen av K5 och K3 i en kopia och kör
-`timeout 300 node --test tests/tema.test.js` först; utan `fail 0` lämnas paketet
-tillbaka.**
+värdet på kommatecken och avvisar den formen. K4 ändras inte. Ändringarna
+av K3 och K5 är införda i `tests/tema.test.js` (läst 2026-12-22).
 
 #### Paket 28: stapeldiagrammet och sammanfattningen
 
@@ -31012,7 +31591,8 @@ trend: [...earlier, ...(previous === null ? [] : [{ month: shiftMonth(month, -1)
 |-----|------|
 | `GET /api/manad/<månad>` | `200 { items, totals, budgets, overlaps, previousTotals, trend }`. `trend` har sex rader `{ month, incomeOre, expenseOre, savingOre, leftOre }`, äldst först och den valda månaden sist, och färre bara för `0000-01` till `0000-05`. `400`, `401` och `500` som förut; ett fel i läsningen av en tidigare månad ger samma `500`. |
 
-**`index.html`**, direkt efter kategoristaplarnas kort och före `#month-error`:
+**`index.html`**, direkt efter kategoristaplarnas kort och sist i `.month-content`
+(före (MB3) stod `#month-error` efter kortet):
 
 ```html
 <section class="card">
@@ -31047,8 +31627,7 @@ const TREND_HEIGHT = 48;
 const TREND_BAR_WIDTH = 8;
 // i renderMonth, direkt efter raden med renderBudgets
 renderTrend(Array.isArray(body.trend) ? body.trend : []);
-// i showLoginView, i stället för raden från paket 27
-SETTINGS_VIEW.hidden = true; clearRing(); clearTrend();
+// i showLoginView: sedan 2026-12-22 genom clearMonthView(), se spec delsteg 4
 // clearTrend()
 TREND_CHART.replaceChildren();
 TREND_ROWS.replaceChildren();
@@ -31065,9 +31644,12 @@ TREND_AVERAGE_INCOME.textContent = formatSek(summary.averageIncomeOre);
 TREND_AVERAGE_EXPENSE.textContent = formatSek(summary.averageExpenseOre);
 TREND_HIGHEST.textContent = summary.highestMonth === null ? TREND_UNKNOWN : `${monthLabel(summary.highestMonth)}, ${formatSek(summary.highestExpenseOre)}`;
 TREND_NOTE.textContent = `Snittet räknas på ${summary.countedMonths === 1 ? '1 månad' : `${summary.countedMonths} månader`} med inkomster eller utgifter.`;
-// trendBar(kind, label, month, x, amountOre, largestOre)
+// trendBar(className, label, month, x, amountOre, largestOre)
 const height = Math.round((amountOre * TREND_BASELINE) / largestOre);
 ```
+
+`trendBar` får hela klassnamnet (`'trend-bar-income'`, `'trend-bar-expense'`) som
+första argument, inte en del av det, så att (DT4) hittar klassen i `app.js`.
 
 `TREND_TEXT_ELEMENTS` är en fryst lista med `TREND_AVERAGE_INCOME`,
 `TREND_AVERAGE_EXPENSE`, `TREND_HIGHEST`, `TREND_NOTE` och `TREND_EMPTY`. Efter
@@ -31096,7 +31678,8 @@ sammanfattningen tomma.
 | Läge | Kortet | `#trend-empty` |
 |------|--------|----------------|
 | Före första svaret | tomt | tom |
-| Hämtning pågår, `fetch` avvisas eller status inte `200` | som efter förra lyckade svaret | som efter förra svaret |
+| Samma månad hämtas om, och ett fel på den hämtningen | orört | orörd |
+| En annan månad hämtas, och ett fel på den hämtningen (`clearMonthView`, spec delsteg 4) | tomt | tom |
 | Lyckat, minst ett belopp större än `0` | staplar, tabell och sammanfattning; en månad utan belopp har etikett och två staplar med höjden `0` | tom |
 | Lyckat, men inga utgifter alls | samma, med `'\u2013'` i `#trend-highest` | tom |
 | Lyckat, alla belopp `0`, tom lista eller `trend` saknas | tomt | `TREND_EMPTY_TEXT` |
@@ -31104,7 +31687,9 @@ sammanfattningen tomma.
 
 **`style.css`**, sist i filen, utanför varje at-block. `--positiv` och `--negativ`
 på `--yta` har redan kontrastrader (FK11, FK13, FK46, FK48). Inkomsten är alltid den
-vänstra stapeln, så färgen är inte den enda skillnaden.
+vänstra stapeln, så färgen är inte den enda skillnaden. Från paket 34 har de fyra
+reglerna för inkomster och utgifter kropparna i spec delsteg 7: inkomsterna
+`--typ-income` och utgifterna `--typ-variable` (FK138, FK140, FK142 och FK144).
 
 ```css
 .trend-bar-income {
@@ -31156,16 +31741,17 @@ Testdata R, i den här ordningen: inkomst Lön `2500000` (`salary`), utgift El v
 |---|---|---|---|---|---|
 | Boende | `12\u00a0000,00\u00a0kr` | `40,0\u00a0% av inkomsterna` | `706 1000` | `0` | Hyra |
 | El | `4\u00a0500,00\u00a0kr` | `15,0\u00a0% av inkomsterna` | `265 1000` | `-706` | El vår, El höst |
-| Okänd kategori | `500,00\u00a0kr` | `1,7\u00a0% av inkomsterna` | `29 1000` | `-971` | Gymkort |
+| Okänd kategori | `500,00\u00a0kr` | `1,7\u00a0% av inkomsterna` | `39 1000` (29 och överlappet 10) | `-971` | Gymkort |
 
 | Punkt | Testfil | Prövar | Mutationer |
 |---|---|---|---|
 | (DK1) | `tests/chart.test.js` | varje facitrad för `expenseSlices` med `deepEqual` | `slices.sort((a, b) => b.amountOre - a.amountOre);` tas bort; `const end = percentTenths(cumulativeOre, totalOre);` byts mot `const end = start + percentTenths(slice.amountOre, totalOre);` (fälls av tre lika); `sumByKind(items, 'expense')` byts mot `sumByKind(items, 'saving')`; filtret på summan noll tas bort |
 | (DK2) | `tests/chart.test.js` | E1 för `-1`, `1.5`, `'1'`, `null`, `1n`, `Symbol('x')`; genomsläppta texter för `null`, `[null]`, `new Array(1)`, ett okänt slag och beloppet `'1'`; E2 för `undefined` och `1`; E3 för `-1`; en post som bryter både E2 och E3 ger E2; hela texten överallt | E1, E2 och E3 tas bort, en i taget; `\|\| incomeOre < 0` tas bort |
-| (DR1) | `tests/app.test.js` | testdata R: SVG:ns tagg, varje `circle` med tagg, alla attribut och `<title>`, de två texterna i mitten (`17\u00a0000,00\u00a0kr`), hjälptexten, förklaringens märke, belopp och procent, tabellens fyra rader. Samtidigt visar `#chart` sina staplar för samma kategorier och belopp, med `role="img"` och utan `aria-hidden`. Därefter ett svar utan utgifter, och sedan ett svar med bara Hyra: varje element enligt tillståndstabellen efter vart och ett av svaren | var och en av de sex raderna i `clearRing` tas bort; `` `${-slice.start}` `` byts mot `` `${slice.start}` ``; `RING_TABLE.hidden = false;` tas bort; `renderChart(CHART, CHART_EMPTY, expensesByCategory(items));` tas bort |
+| (DR0) | `tests/app.test.js` | varje `svg` i en `chart-icon` i staplarna har attributen `width` och `height` lika med `'5'`, i `#chart` med minst två kategorier och i rapportens diagram med minst två; testet kräver också att antalet ikoner är antalet kända kategorier, så att en tom lista inte passerar | `drawing.setAttribute('width', '5');` tas bort; `drawing.setAttribute('height', '5');` tas bort |
+| (DR1) | `tests/app.test.js` | testdata R: SVG:ns tagg, varje `circle` med tagg, alla attribut och `<title>`, de två texterna i mitten (`17\u00a0000,00\u00a0kr`), hjälptexten, förklaringens märke, belopp och procent, tabellens fyra rader. Samtidigt visar `#chart` sina staplar för samma kategorier och belopp, med `role="img"` och utan `aria-hidden`. Därefter ett svar utan utgifter, och sedan ett svar med bara Hyra: varje element enligt tillståndstabellen efter vart och ett av svaren | var och en av de sex raderna i `clearRing` tas bort; `` `${-slice.start}` `` byts mot `` `${slice.start}` ``; `const RING_END_OVERLAP = 10;` byts mot `const RING_END_OVERLAP = 0;`; `RING_TABLE.hidden = false;` tas bort; `renderChart(CHART, CHART_EMPTY, expensesByCategory(items));` tas bort |
 | (DR2) | `tests/app.test.js` | testdata R med `incomeOre` `0`: ingen rad har `ring-legend-percent`, och tredje cellen är tom | `slice.tenths === null ? '' : ` tas bort |
 | (DR3) | `tests/app.test.js` | varje rad börjar stängd med `aria-expanded="false"`; klick på Els knapp visar El vår och El höst med beloppen och inget annat, de andra raderna är stängda; ett klick till stänger; klick på Els `circle` öppnar samma rad; en omhämtning stänger alla | `list.hidden = !list.hidden;` byts mot `list.hidden = false;`; `String(!list.hidden)` byts mot `String(list.hidden)`; lyssnaren på `circle` tas bort |
-| (DR4) | `tests/app.test.js` | konto A med testdata R loggar ut, och konto B loggar in med månadshämtningen hållen: ringen är tom, tabellen dold och `#ring-empty` tom | `SETTINGS_VIEW.hidden = true; clearRing();` byts mot `SETTINGS_VIEW.hidden = true;` |
+| (DR4) | `tests/app.test.js` | konto A med testdata R loggar ut, och konto B loggar in med månadshämtningen hållen: ringen är tom, tabellen dold och `#ring-empty` tom | `clearMonthView(); clearBills();` byts mot `clearBills();` |
 | (DR5) | `tests/app.test.js` | `index.html`: kortets block ordagrant, direkt före det oförändrade kortet med `id="chart"`; varje klass med en egen regel i paketets CSS finns i `style.css`, i `app.js` eller `index.html`, och i testfilen | `Andel av inkomsterna` byts mot `Andel`; `.ring-total {` byts mot `.ring-summa {` |
 | (DR6) | `tests/tema.test.js` | K5 har `.ring-slice` sist, K3 har dess kropp | `stroke: var(--category-color);` i `.ring-slice` byts mot `stroke: var(--ikon-bla);` |
 
@@ -31185,8 +31771,8 @@ inkomst `38, 39, 36, 0, 39, 35` och utgift `13, 15, 40, 0, 11, 21`. Sammanfattni
 | (DS1) | `tests/months.test.js` | sju månader i rad med olika belopp: `readEarlierTotals` för den sista ger fyra rader, äldst först, med rätt månader och summor; `0000-01` och `0000-02` ger `[]`, `0000-03` ger en rad; ett annat kontos poster är inte med | `offset >= 2` byts mot `offset > 2`; `TREND_MONTHS - 1` byts mot `TREND_MONTHS`; `Math.min(TREND_MONTHS - 1, monthsBefore)` byts mot `TREND_MONTHS - 1` (fälls av `0000-03`) |
 | (DS2) | `tests/month-api.test.js` | samma data genom vägen: `trend` har sex rader i ordning med rätt månader, den sista lika med `totals` och den näst sista lika med `previousTotals`; `0000-01` ger en rad | `[{ month: shiftMonth(month, -1), ...previous.totals }]` byts mot `[]`; `{ month, ...result.totals }]` byts mot `]` |
 | (DT1) | `tests/app.test.js` | testdata T: varje `rect` med klass, `x`, `y`, `width`, `height` och `<title>`, etiketterna `Apr` till `Sep`, tabellens sex rader, sammanfattningens fyra texter, inget dolt. Därefter `month-next` med ett svar där alla belopp är `0`, och sedan ett där bara en månad har en inkomst: varje element enligt tillståndstabellen, `1 månad`, och `'\u2013'` som dyraste månad | var och en av de fem första raderna i `clearTrend` tas bort; ett element i taget tas bort ur `TREND_TEXT_ELEMENTS`; `TREND_BASELINE - height` byts mot `TREND_BASELINE`; `summary.highestMonth === null ? TREND_UNKNOWN : ` tas bort; `averageExpenseOre)` i `app.js` byts mot `averageIncomeOre)` |
-| (DT2) | `tests/app.test.js` | månadsväljaren: ett byte gör ett enda `GET /api/manad/<månad>`, och ringen, kategoristaplarna och månadsstaplarna visar alla det nya svaret; ett svar med `500` lämnar alla tre som de var | `renderTrend(Array.isArray(body.trend) ? body.trend : []);` tas bort |
-| (DT3) | `tests/app.test.js` | kontobyte som i (DR4): kortet är tomt | `clearRing(); clearTrend();` byts mot `clearRing();` |
+| (DT2) | `tests/app.test.js` | månadsväljaren: ett byte gör ett enda `GET /api/manad/<månad>`, och ringen, kategoristaplarna och månadsstaplarna visar alla det nya svaret; ett byte som ger `500` lämnar alla tre tomma under den nya månadens rubrik ((MB1), spec delsteg 4) | `renderTrend(Array.isArray(body.trend) ? body.trend : []);` tas bort |
+| (DT3) | `tests/app.test.js` | kontobyte som i (DR4): kortet är tomt | `clearRing(); clearTrend(); clearPercent();` byts mot `clearRing(); clearPercent();` |
 | (DT4) | `tests/app.test.js` | `index.html`: kortets block ordagrant och direkt efter kortet med `id="chart"`; varje klass med en egen regel i paketets CSS som i (DR5) | `>Dyraste månaden<` byts mot `>Högsta månaden<`; `.trend-bar-income {` byts mot `.trend-bar-in {` |
 
 #### Befintliga tester som ändras
@@ -31201,10 +31787,17 @@ Paket 27:
    `KASKAD_KROPPAR` får
    `['.ring-slice', 'fill: none; stroke: var(--category-color); stroke-width: 4; cursor: pointer;']`.
 3. `tests/money.test.js`: `['chart', chartModule]` i `CORE_MODULES`.
+4. `tests/app.test.js`, för (DR0): `kravIkon` får en fjärde parameter,
+   `tagg = IKONTAGG`, och jämför med den. `kravDiagram` skickar den nya konstanten
+   `STAPELIKONTAGG`,
+   `<svg class="category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="5" height="5">`.
+   `IKONTAGG` ändras inte, eftersom märkena och procentkortets ikoner inte står i en
+   svg. Det rör de två `(KG6)`-testerna med diagram (månaden och rapporten) och
+   `(KV9)`, som anropar `kravDiagram`; deras egen text ändras inte.
 
-`tests/app.test.js` får bara nya testfall. De befintliga testerna av `renderChart`
-i månadsvyn och rapporten, bland dem `(47)`, `(48)`, `(61)`, `(62)`, `(91)` och
-`(KG6)`, står kvar oförändrade.
+I övrigt får `tests/app.test.js` bara nya testfall. De andra testerna av `renderChart`
+i månadsvyn och rapporten, bland dem `(47)`, `(48)`, `(61)`, `(62)` och `(91)`, stod
+kvar oförändrade i paket 27 ((61) ändras av (MB1), spec delsteg 4), och `ICON_TAG` i `tests/ikoner.test.js` likaså.
 
 Paket 28:
 
@@ -31220,12 +31813,20 @@ men kompletteras med ringen (paket 27) och sexmånaderskortet (paket 28).
 
 #### Det testerna inte kan pröva [spec delsteg 5]
 
-- Hur diagrammen ser ut och om beloppet ryms i ringens mitt på en telefon.
-  Användaren tittar efter paket 28.
+- DOM-attrappen ritar ingenting. Den ser attribut och text, men inte storlek, läge
+  eller om något täcks; därför passerade felet i (DR0) hela sviten från paket 6.
+  **Varje paket som ändrar ett diagram provas av koordinatorn i en riktig
+  webbläsare, med skärmbild i ljust och mörkt läge och på 390 px, innan det
+  godkänns.** Det gäller både paket 27 och 28.
+- Om beloppet ryms i ringens mitt på en telefon ses i samma prov. Användaren tittar
+  på helheten efter paket 28.
 - Två grannsektorer kan ha samma färg, eftersom färgerna är tio. Förklaringen och
   tooltipen skiljer dem åt.
 - Att månadssvaret blir långsammare: `GET /api/manad` läser sex månader i stället
-  för två. Tiden är inte mätt.
+  för två. Granskaren mätte 2026-12-22 mot PGlite i minnet med 40 återkommande
+  poster och 60 poster per månad: två månader gav 24 frågor och 23,5 ms (median av
+  25), sex månader 72 frågor och 68,7 ms. Frågorna körs en i taget, så mot Neon
+  tillkommer 48 nätverksvarv per hämtning. Den tiden är inte mätt.
 - Ett kast ur `expenseSlices` eller `trendSummary` får ingen egen felhantering.
   Spärrarna kan inte nås med serverns data (`CHECK (amount_ore > 0)`).
 
@@ -31233,9 +31834,9 @@ men kompletteras med ringen (paket 27) och sexmånaderskortet (paket 28).
 
 | Ankare | Vad som blir osant | Efter paket |
 |---|---|---|
-| `\| K5 \| selektorerna, i filens ordning,`, `\| K3 \| kroppen är exakt:` och `stapeln och ikonen och av inget annat.` | `.ring-slice` är en tredje läsare med en bunden kropp | 27 |
-| `` `200 { items, totals, budgets, overlaps, previousTotals }` `` och den ordagranna `sendJson`-raden (spec delsteg 4) | svaret har också `trend` | 28 |
-| `` \| `GET /api/manad/<månad>` \| ingen \| `` (spec 9, API-tabellen) | samma | 28 |
+| `\| K5 \| selektorerna, i filens ordning,`, `\| K3 \| kroppen är exakt:` och `stapeln och ikonen och av inget annat.` | `.ring-slice` är en tredje läsare med en bunden kropp | 27; utfört 2026-12-22, som första steg i paket 27 |
+| `` `200 { items, totals, budgets, overlaps, previousTotals }` `` och den ordagranna `sendJson`-raden (spec delsteg 4) | svaret har också `trend` | 28; utfört 2026-12-22 |
+| `` \| `GET /api/manad/<månad>` \| ingen \| `` (spec 9, API-tabellen) | samma | 28; utfört 2026-12-22 |
 
 Meningarna om `renderChart`, `expensesByCategory`, `(47)` och `(KG6)` fortsätter att
 stämma, eftersom staplarna står kvar.
@@ -31273,8 +31874,16 @@ månaderna före.
 - Ringen och kategoristaplarna visas båda (beslut 72); arkitektens förslag att
   ersätta staplarna valdes bort av användaren. Ringen står först, eftersom den har
   hjälptexten, procenten och posterna, och staplarna är samma belopp i en form som
-  är lättare att jämföra. De har var sitt kort, så staplarnas uppmärkning, kod och
-  tester är orörda.
+  är lättare att jämföra. De har var sitt kort, så staplarnas uppmärkning är orörd,
+  och deras kod och tester ändras bara för (DR0).
+- Sektorn som slutar vid 1000 får `RING_END_OVERLAP` delar extra. Skäl: glipan
+  klockan 12 i Chrome, sedd och rättelsen provad 2026-12-22. Värdet var först 5 och
+  blev 10 samma dag, efter byggarens prov i 768 px. Överlappet
+  ligger i `app.js` och inte i `expenseSlices`, eftersom det rör ritningen och
+  inte andelarna. (nej)
+- Ikonens storlek i staplarna sätts i `renderChart` och inte i `iconElement`, eftersom
+  samma ikon i HTML ska ha `1.25rem` ur `style.css`. CSS-regeln står kvar, så att
+  (KG4) inte ändras. (ja, 2026-09-07 om att ett grönt test inte visar att vyn fungerar)
 - Bara ringen har en dold tabell. Bortvalt: en tabell också för kategoristaplarna,
   som skulle läsa upp samma rader två gånger.
 - Ringen har en egen tomtext, så att samma mening inte står i två kort efter
@@ -31407,14 +32016,12 @@ sidfoten (beslut 12) och meningen på `/tillganglighet` (beslut 65). Texterna i
 spärrarnas `RangeError` (S, E, F-R1, B och BA1) är texter mot kod och visas inte
 för besökaren.
 
-**Spärr för byggstarten.**
+**Spärrarna för byggstarten är hävda.**
 
-- Inga tester i paket 30 skrivs förrän körningen K1 (se "Det kända
-  räkneexemplet") är gjord och inklistrad i beslutsloggen. K1 kräver `loanPlan`,
-  så kalkylen byggs först i paket 30, och testerna efter K1.
-- Paket 32 byggs inte förrän spec delsteg 4 (paket 24) är byggd, eftersom
-  andelen av inkomsten räknas med `percentTenths` och `formatPercent` i
-  `src/core/percent.js`.
+- Testerna i paket 30 väntade på körningen K1 (se "Det kända räkneexemplet"), som
+  kräver `loanPlan`. K1 är gjord, och utdatan står i beslutsloggen.
+- Paket 32 väntade på paket 24, eftersom andelen av inkomsten räknas med
+  `percentTenths` och `formatPercent` i `src/core/percent.js`. Paket 24 är byggt.
 
 #### Underlag, läst 2026-12-21 före paket 30
 
@@ -31687,15 +32294,14 @@ fallet i (LK6), där båda avgifterna är `-0`. Granskarens körning 2026-12-21
 gav `-0` i svaret utan `normalizeZero` på `feeOre` och utan den på
 `totalFeesOre`, var för sig, och inget `-0` med bara en av avgifterna
 normaliserad i indata (lärdomen 2026-12-21 om skälet för `normalizeZero`).
-Byggaren kör (LK6):s mutationer och klistrar in utfallen. `paymentOre`,
+(LK6) prövar båda. `paymentOre`,
 `regularPaymentOre` och `budgetPaymentOre` får sin avgift ur `feeOre` respektive
 `annuityOre + monthlyFeeOre`, där `-0` bara kan läggas till ett tal som inte är
 `-0`. `rateHundredths` normaliseras inte:
 `rateHundredths === 0` är sant för `-0`, och räntan i en månad blir
 `divideRoundHalfUp(balanceOre * -0, 120000)`, som enligt `src/core/money.js` är
-`Math.floor((2 * -0 + 120000) / 240000)`, alltså `0` och inte `-0` (läsning,
-inte körd; fallet i (LK6) har `rateHundredths: -0`, så om läsningen är fel
-faller (LK6) i stället för att ett `-0` når svaret).
+`Math.floor((2 * -0 + 120000) / 240000)`, alltså `0` och inte `-0`. Testet
+`(LK6) -0 i räntan och avgifterna ger inget -0 i svaret` har `rateHundredths: -0`.
 
 **Spärrarna i `loanPlan`**, i ordning, första träff vinner, `RangeError` med
 texten ordagrant. `LOAN_MAX_ORE = 999999999`.
@@ -31821,12 +32427,9 @@ kopia av trädet, och utdatan klistras in i beslutsloggen ordagrant:
 loanPlan({ loanOre: 1000000, rateHundredths: 800, months: 10, setupFeeOre: 0, monthlyFeeOre: 0 })
 ```
 
-Byggaren klistrar in `annuityOre`, varje rad, `totalInterestOre`, `totalOre`,
-summan av `paymentOre`, summan av `amortizationOre`, det oavrundade `yearly` och
-`effectiveRateHundredths`. **Villkoret:** `annuityOre` ska vara `103703`, som
-källans 1 037,03 kr. Ger körningen något annat lämnas paketet tillbaka till
-arkitekten innan något test skrivs. Övriga tal i körningen är inte påstådda här;
-de blir testfallets facit först när de är körda och inklistrade.
+**Villkoret:** `annuityOre` ska vara `103703`, som källans 1 037,03 kr. Granskaren
+körde K1 2026-12-22, villkoret var uppfyllt, och hela utdatan står i beslutsloggen.
+Den är testfallets facit.
 
 #### Facittabeller (härledda för hand 2026-12-21, körda 2026-12-22)
 
@@ -31862,7 +32465,7 @@ amorteringen `60299`. Raden med `months: 1` har räntan `1200` och amorteringen
 `120000`; dess `annuityOre` är `Math.round(120000 * 0.01 / (1 - 1.01 ** -1))`,
 där flyttalet inom `Math.round` enligt granskarens körning 2026-12-21 är
 `121199.9999999999`, så att `Math.round` ger `121200` och `Math.floor` ger
-`121199`. Byggaren kör uttrycket i `node -e` och klistrar in värdet; raden bär
+`121199` (samma tal i körningen 2026-12-22, se beslutsloggen). Raden bär
 mutationen `Math.round` → `Math.floor` i (LK3).
 
 `effectiveRateHundredths`:
@@ -31875,8 +32478,8 @@ mutationen `Math.round` → `Math.floor` i (LK3).
 | 100 | `[200]` | `null` | `f(1) = 0`, så roten är `i = 1`, och `2 ** 12 - 1 = 4095` ger `40950000`, över `999999` |
 
 Raden med `1268` ligger 0,25 hundradel från avrundningsgränsen och är härledd
-ur `1,01 ** 12`; byggaren klistrar in det oavrundade `yearly` och
-`yearly * 10000` ur körningen.
+ur `1,01 ** 12`. Körningen 2026-12-22 gav `yearly * 10000` som
+`1268.2503013196688`.
 
 `formatRateHundredths` har raderna under "Formatet" ovan, och dessutom `99`
 (`'0,99\u00a0%'`), `100` (`'1,00\u00a0%'`) och `1000` (`'10,00\u00a0%'`).
@@ -31924,12 +32527,7 @@ export function budgetAddedText(name, startMonth, endMonth)       // sträng
 ```
 
 `compareMonths` importeras inte i något paket, eftersom inget i specen använder
-den. Visar det sig att ett namn i blocket för ett paket inte används i det
-paketet, eller att ett namn saknas, lämnas paketet tillbaka till arkitekten i
-stället för att byggaren ändrar blocket. Exporterna i
-`src/core/percent.js` är `percentTenths` och `formatPercent` (läst 2026-12-21);
-heter de något annat när paket 32 börjar,
-lämnas paket 32 tillbaka till arkitekten. Ingen modul i `src/core/` importerar
+den. Ingen modul i `src/core/` importerar
 `loan.js`, så inget importvarv uppstår. Kommentarerna på exportraderna är en
 del av specen, inte av koden.
 
@@ -31943,10 +32541,9 @@ två inte kan glida isär (lärdomen 2026-09-02 om två konstanter för samma do
 dessa skillnader: `<title>`, `meta description`, raden för skriptet efter
 länken till `/landning.css`, canonical, `og:title`, `og:description` och
 `og:url`. Uppräkningen bygger på en jämförelse rad för rad av blocket nedan med
-`src/web/kontakt.html` rad 1 till 26, läst 2026-12-21 (ingen körning av
-`diff`; byggaren kör `diff` mellan de två huvudena i paket 31 och klistrar in
-utdatan, och en rad som inte står i uppräkningen lämnas tillbaka till
-arkitekten). Ordagrant:
+`src/web/kontakt.html` rad 1 till 26, läst 2026-12-21. Koordinatorn körde
+`diff --strip-trailing-cr` mellan de två byggda huvudena, till och med `</head>`,
+2026-12-22: bara de uppräknade raderna skiljer. Ordagrant:
 
 ```html
 <!DOCTYPE html>
@@ -32229,9 +32826,11 @@ testerna kan peka om dagen. Klockan läses bara i `todayIso()`.
 
 **De två kolumnerna.** `raknare.js` har listan
 `const LOAN_PREFIXES = ['calc-', 'calc-b-'];` och kör samma kod för varje
-prefix. Varje kolumn har ett eget tillstånd i en modullokal `Map` från prefix
-till `{ plan, months, pending }`: den senast giltiga planen (eller `null`),
-löptiden och om ett budgetanrop pågår. En händelse i en kolumn läser och
+prefix. Från paket 32 har varje kolumn ett eget tillstånd i en modullokal `Map`
+från prefix till den senast giltiga planen (`plan`, eller
+`null`), löptiden (`months`), om ett budgetanrop pågår (`pending`) och om lånet
+är tillagt och oförändrat (spärren efter `201`). Paket 31 har inget sådant
+tillstånd, eftersom inget där läser det. En händelse i en kolumn läser och
 skriver bara element med kolumnens prefix. Tabellerna nedan skriver id:n för
 Lån A; för Lån B gäller samma rader med `calc-b-`.
 
@@ -32294,6 +32893,22 @@ med `cx="21"`, `cy="21"`, `r="15.9"` och `pathLength="1000"`:
 | kapital | `raknare-ring-kapital` | `` `${capitalShare} 1000` `` | `0` |
 | kostnad | `raknare-ring-kostnad` | `` `${costShare} 1000` `` | `` `${-capitalShare}` `` |
 
+**Från paket 32, som paketets första steg:** sektorn som slutar vid 1000 får
+överlappet från spec delsteg 5, av samma skäl (glipan klockan 12). `raknare.js`
+får en egen konstant, eftersom den inte importerar från `app.js`. Ordagrant:
+
+```js
+const RING_END_OVERLAP = 10;
+// ringCircle(className, share, start), där start är ett tal
+'stroke-dasharray': `${share + (share > 0 && start + share === 1000 ? RING_END_OVERLAP : 0)} 1000`,
+'stroke-dashoffset': `${-start}`
+```
+
+Kapitalet har `start` `0` och kostnaden `start` `capitalShare`. Är kostnaden `0`
+är kapitalet hela ringen och får `1010 1000`, och kostnaden `0 1000`. `share > 0`
+står med för att en kostnad på `0` annars får en streckning som börjar vid
+cirkelns slut (läsning, inte provad i webbläsare).
+
 Elementen byggs med `document.createElementNS('http://www.w3.org/2000/svg', …)`
 och `setAttribute`, som `svgElement` i `app.js`, men i `raknare.js` och inte
 importerat från `app.js`. Ringen bär ingen information som inte står i
@@ -32330,11 +32945,38 @@ kolumnen och räknas med kolumnens egen `regularPaymentOre`. Kommer svaret
 `200` efter att fälten har fyllts i skrivs andelen i varje kolumn med giltigt
 resultat direkt.
 
+Månaden läses varje gång inloggningen hämtas, alltså när sidan laddas och när den
+återställs ur bakåtcachen (nedan), och sparas i `currentMonth`
+(`monthOfIsoDate(todayIso())`). Anropet, månadsnamnet i `incomeShareText` och
+värdet i de två månadsfälten läser alla den variabeln. Den läses inte om
+däremellan. Skäl: andelen och månadsnamnet ska höra till den inkomst som hämtades,
+också när sidan står öppen över ett månadsskifte.
+
+**Sidan återställd ur bakåtcachen** (tillagt 2026-12-22 efter granskningen av paket
+32). Webbläsaren kan visa sidan igen utan att köra skriptet, också efter en
+utloggning. `raknare.js` lyssnar därför på `pageshow` på `window`. Är
+`event.persisted` `true` görs detta, i ordning:
+
+1. Båda kolumnernas del "I din budget" töms och döljs: andelen, namnet, första
+   månaden, de två fältfelen, felet och kvittot.
+2. Tillståndet nollställs: inkomsten blir `null`, och i båda kolumnerna släpps
+   `pending` och spärren efter `201`.
+3. Inloggningen hämtas på nytt med samma funktion som vid laddningen, som också
+   läser om månaden. Tabellen ovan gäller från raden "hämtningen pågår".
+
+Är `event.persisted` inte `true` händer ingenting; annars skulle varje laddning ge
+två `GET`. Lånefälten, resultaten och planerna behåller sina värden: de är inte
+hämtade från ett konto. Ett svar på ett anrop som startade före återställningen
+skriver ingenting, varken `GET /api/manad/…` eller ett budgetanrop, eftersom det kan
+höra till ett konto som inte längre är inloggat.
+
 `#calc-budget-start` och `#calc-b-budget-start` får värdet
-`monthOfIsoDate(todayIso())` när delarna visas, och namnfälten är tomma.
+`currentMonth` när delarna visas, och namnfälten är tomma.
 Kolumnens knapp (`#calc-budget-submit` respektive `#calc-b-budget-submit`) är
 `disabled` när kolumnens resultat inte är giltigt, när
-`plan.budgetPaymentOre < 1`, och medan kolumnens eget budgetanrop pågår; ett
+`plan.budgetPaymentOre < 1`, medan kolumnens eget budgetanrop pågår, och efter
+`201` tills ett fält i samma kolumn ändras, om det inte redan ändrades medan
+svaret väntade (se "Lägg till i budgeten"); ett
 anrop i den ena kolumnen påverkar inte den andra kolumnens knapp. Lyssnaren på
 `submit` prövar samma villkor innan den gör något, och gör ingenting när
 något av dem gäller: den anropar varken `loanBudgetDraft` eller `fetch` och
@@ -32374,9 +33016,12 @@ Regler för startmånaden, som formulärfel:
 
 | # | Villkor | Fält | Text, ordagrant |
 |---|---------|------|-----------------|
-| BS1 | `typeof startMonth !== 'string'` eller tom efter `trim()` | `startMonth` | `Ange första månaden som ÅÅÅÅ-MM.` |
-| BS2 | `!isValidIsoMonth(startMonth.trim())` | `startMonth` | `Ange första månaden som ÅÅÅÅ-MM.` |
+| BS1 och BS2 | `typeof startMonth !== 'string' \|\| !isValidIsoMonth(startMonth.trim())` | `startMonth` | `Ange första månaden som ÅÅÅÅ-MM.` |
 | BS3 | året är mindre än `MIN_YEAR` eller större än `MAX_YEAR` | `startMonth` | `Första månaden måste ligga mellan 1970-01 och 2099-12.` |
+
+BS1 (inte text, eller tom) och BS2 (inte en månad) är ett villkor i koden:
+`isValidIsoMonth` avvisar också den tomma strängen, och texterna är lika, så ett
+eget led för tom text hade inte kunnat fällas av någon indata.
 
 Med `ok: true` är värdet:
 
@@ -32427,6 +33072,45 @@ test läser båda filerna och kräver att strängarna är lika.
 
 BS1 till BS3 ger fältfel i `#calc-error-startMonth` och inget anrop.
 
+**Före varje försök som skickas** töms kolumnens fyra meddelanden
+(`#calc-error-name`, `#calc-error-startMonth`, `#calc-budget-error` och
+`#calc-budget-done`), så att ett gammalt fel eller kvitto aldrig står kvar medan
+svaret väntar. Vid BS1 till BS3 ersätts de av fältfelet: de andra tre blir tomma.
+Ett `submit` som villkoret för knappen stoppar ändrar inget av dem.
+
+**Efter `201`** (tillagt 2026-12-22) förblir kolumnens knapp avslagen, och kvittot
+står kvar, tills ett fält i samma kolumn ändras: ett lånefält, namnet eller första
+månaden (`input` på kolumnens båda formulär). Då släpps spärren och kvittot töms.
+Skäl: ett dubbelklick skapade samma lån två gånger, eftersom svaret kommer på några
+millisekunder. Den andra kolumnens knapp påverkas inte. Efter varje annat svar slås
+knappen på igen.
+
+**Spärren gäller det lån som skickades** (tillagt 2026-12-22). Ändras ett fält i
+kolumnen medan `POST` väntar är knappen avslagen tills svaret kommer, men efter `201`
+sätts ingen spärr: knappen är påslagen (om resultatet är giltigt), eftersom
+formuläret nu beskriver ett annat lån. Kvittot visar värdena från klicket och står
+kvar tills nästa försök skickas. Utan en ändring gäller stycket ovan.
+
+**Ett gammalt fel står kvar vid en fältändring** och töms först när nästa försök
+skickas. Bara kvittot som hör till spärren töms av ändringen. Raderna, ordagrant:
+
+```js
+// i submitBudget, direkt efter state.pending = true;
+state.changed = false;
+// i submitBudget, efter svaret
+state.added = messages.done !== undefined && !state.changed;
+
+function allowNewBudget(prefix) {
+  const state = columnStates.get(prefix);
+  state.changed = true;
+  if (state.added) {
+    state.added = false;
+    showBudgetMessages(prefix, {});
+    renderMember(prefix);
+  }
+}
+```
+
 **Texterna**, ordagrant:
 
 - `budgetAddedText(name, startMonth, endMonth)`:
@@ -32443,8 +33127,7 @@ BS1 till BS3 ger fältfel i `#calc-error-startMonth` och inget anrop.
 
   Spärrarna är `percentTenths`:s och `monthName`:s; ingen egen spärr, eftersom
   `percentTenths` redan prövar båda talen (lärdomen 2026-09-02 om en andra
-  kopia). Månaden är innevarande månad (`monthOfIsoDate(todayIso())`), som
-  anropet ovan.
+  kopia). Månaden är `currentMonth`, samma som i anropet ovan.
 
 - `firstLastText(plan)`, med `<a>` = `formatSek(plan.rows[0].paymentOre)` och
   `<b>` = `formatSek(plan.rows[plan.rows.length - 1].paymentOre)`:
@@ -32555,6 +33238,49 @@ två `.raknare-lan` i två kolumner på en bred skärm och under varandra, Lån 
 först, på en smal. Reglerna för den layouten har ingen färgegenskap och står
 före regeln för `hidden`.
 
+**Skuggan vid betalningsplanen (paket 32, tillagt 2026-12-22).** `.raknare-plan`
+rullar i sidled på en smal skärm. En skugga i högerkanten syns bara när det finns
+mer att rulla. Ingen ny text och ingen kod. Regeln ersätter byggarens regel
+`.raknare-plan { overflow-x: auto; }` på samma plats i `landning.css`, ordagrant:
+
+```css
+.raknare-plan {
+  overflow-x: auto;
+  background-image: linear-gradient(90deg, transparent, var(--yta) 60%), linear-gradient(270deg, var(--kant), transparent);
+  background-position: right center, right center;
+  background-repeat: no-repeat;
+  background-size: 2.5rem 100%, 1rem 100%;
+  background-attachment: local, scroll;
+}
+```
+
+Det övre lagret har rutans egen yta (`--yta`, som i `.raknare-resultat`) och följer
+innehållet (`local`): när allt är framrullat, eller när inget behöver rullas, täcker
+det skuggan. Det undre lagret är skuggan och står still (`scroll`). Spärrarna som
+läser `landning.css` godtar regeln av dessa skäl: egenskapen är
+`background-image` och inte `background`, eftersom (FA4) bara godtar en enda form av
+gradient i `background`; färgerna är `var()` och `transparent`, och båda tokenerna
+finns i `tema.css` ((FA3)); selektorn har inget `hero`, `svg`, `path`, `sidfot`
+eller `footer`; regeln har ingen `url(`, inget `!important` och ingen `\`; och den
+står före `[hidden]` ((LP12)). Regeln är byggd. Skuggan
+ligger bakom texten och bär ingen information som saknas utan den.
+
+**Den avslagna knappen (paket 32, tillagt 2026-12-22).** Utan egen regel såg en
+avslagen knapp ut som en påslagen. Regeln, ordagrant, före regeln för `hidden`:
+
+```css
+.raknare-medlem .knapp:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+```
+
+Selektorn har högre specificitet än `.knapp-fylld` och `.knapp-fylld:hover`, så den
+gäller också med pekaren över knappen. Den har ingen egen färg och ger ingen rad i
+`CONTRAST_ROWS`; en inaktiv kontroll undantas från kontrastkravet i WCAG 1.4.3.
+(LP14) prövar den.
+
 #### Server, indexering och sitemap (paket 31)
 
 - `STATIC_ROUTES` i `src/server/server.js` får, efter raden för
@@ -32629,6 +33355,30 @@ Mutationer, var och en med `EXIT=1` och (FOT6):s kryssrad:
 | `<script type="module" src="/raknare.js"></script>` → samma rad två gånger | `raknare.html` |
 | `<script type="module" src="/raknare.js"></script>` → `<script src="/raknare.js"></script>` | `raknare.html` |
 | `<script type="module" src="/raknare.js"></script>` → `<SCRIPT TYPE="module" SRC="/raknare.js" defer></SCRIPT>` | `raknare.html` |
+
+**(FOT6), händelseattribut (paket 32, tillagt 2026-12-22).** Ett attribut som
+`onclick` kör skript utan `<script`. På varje publik sida, också `raknare.html`,
+får därför ingen tagg ha ett händelseattribut. Kontrollen står före grenen för
+`raknare.html`, som avslutas med `continue`:
+
+1. taggarna är träffarna för `/<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi`, så att ett
+   `>` i ett attributvärde inte avslutar taggen;
+2. i varje tagg byts varje värde inom citattecken mot ett mellanslag
+   (`/"[^"]*"|'[^']*'/g`), så att text i ett värde inte räknas och
+   `class="x"onclick="…"` ändå hittas;
+3. `/[\s\/]on[a-z]+\s*=/i` får inte träffa resten. Snedstrecket är med eftersom
+   `<svg/onload=…>` också är giltigt.
+
+En sökning 2026-12-22 efter `\son[a-z]+\s*=` i `src/web/*.html`, utan hänsyn till
+versaler, gav inga träffar. Mutationer, var och en med `EXIT=1` och (FOT6):s
+kryssrad:
+
+| Mutation | Fil |
+|----------|-----|
+| `<body>` → `<body onload="alert(1)">` | `kontakt.html` |
+| `<body>` → `<body onload="alert(1)">` | `raknare.html` |
+| `<body>` → `<body ONCLICK="alert(1)">` | `kontakt.html` |
+| `<body>` → `<body class="x"onclick="alert(1)">` | `kontakt.html` |
 
 **Sidan `/tillganglighet` (paket 31, beslut 65).** Raderna i tabellen nedan ändras, i
 `src/web/tillganglighet.html` och i `MAIN_TILLGANGLIGHET` i
@@ -32719,9 +33469,9 @@ tre gröna `timeout 900 npm test` i rad med `ℹ fail` och `EXIT=` inklistrade.
 
 | Punkt | Prövar | Mutationer som ska ge `EXIT=1` |
 |-------|--------|--------------------------------|
-| (LK1) | Varje rad i tabellerna under "Fälten", för varje fält, en gång som sträng och en gång som tal där fältet tar tal, med samma text (lärdomen 2026-08-18). Gränser på båda sidor: pris `'0'`, `'0,01'`, `'9999999,99'`, `'10000000'`; priset `'-0,004'` och `-0.004` ger P4:s text och `'1,230001'` och `1.230001` ger P6:s text (lärdomen 2026-12-22); ränta `'0'`, `'50'`, `'50,01'`, `'-0,01'`, `'3,555'`, `'3,55'`; löptid `'0'`, `'1'`, `'360'`, `'361'`, `'12,5'`, `12.5`, och `'-1'` och `-1`, som båda ska ge M3:s text `Löptiden måste vara minst 1 månad.` (samma text för sträng och tal); avgifter `''`, `'0'`, `'-1'`. Tipset med `'25 000'` (U+0020), `'25\u00a0000'` och `'1\u00a0234,50\u00a0kr'` (rundgång med `formatSek`, lärdomen 2026-09-22). En sträng på 1 000 000 tecken per fält ger `Priset måste vara ett tal.` respektive fältets K3, R2 eller M2. `undefined` och `null` i varje fält. Ett utkast som är `null`, `[]`, `'abc'` och `new Date()` ger felen för de tre krävda fälten. | P4 `required ? v <= 0 : v < 0` → `required ? false : v < 0` (fälls av `'-0,004'`; ersätter `v <= 0` → `v < 0`, som är likvärdig med koden eftersom P7 ger samma text för `0`); P5 `v > AMOUNT_MAX_SEK` → `v >= AMOUNT_MAX_SEK`; P6 `>= 1e-6` → `> 1`; P6 `>= 1e-6` → `>= 1e-3` (fälls av `'1,230001'`); K4 `v < 0` → `v <= 0`; R4 `v > LOAN_MAX_RATE_PERCENT` → `v >= LOAN_MAX_RATE_PERCENT`; R5 borttagen; M2 `!Number.isInteger(v)` borttaget; M3 `v < LOAN_MIN_MONTHS` → `v < LOAN_MIN_MONTHS - 1`; M4 `v > LOAN_MAX_MONTHS` → `v > LOAN_MAX_MONTHS + 1`; `/^-?\d{1,15}$/` → `/^\d{1,15}$/` (fälls av `'-1'`, som då ger M2); tipset prövat före P3 borttaget; P1 och tomhetsregeln för K1 bytta mot varandra |
+| (LK1) | Varje rad i tabellerna under "Fälten", för varje fält, en gång som sträng och en gång som tal där fältet tar tal, med samma text (lärdomen 2026-08-18). Gränser på båda sidor: pris `'0'`, `'0,01'`, `'9999999,99'`, `'10000000'`; priset `'-0,004'` och `-0.004` ger P4:s text och `'1,230001'` och `1.230001` ger P6:s text (lärdomen 2026-12-22); ränta `'0'`, `'50'`, `'50,01'`, `'-0,01'`, `'3,555'`, `'3,55'`; löptid `'0'`, `'1'`, `'360'`, `'361'`, `'12,5'`, `12.5`, och `'-1'` och `-1`, som båda ska ge M3:s text `Löptiden måste vara minst 1 månad.` (samma text för sträng och tal); avgifter `''`, `'0'`, `'-1'`. Tipset med `'25 000'` (U+0020), `'25\u00a0000'` och `'1\u00a0234,50\u00a0kr'` (rundgång med `formatSek`, lärdomen 2026-09-22). En sträng på 1 000 000 tecken per fält ger `Priset måste vara ett tal.` respektive fältets K3, R2 eller M2. `undefined` och `null` i varje fält. Ett utkast som är `null`, `[]`, `'abc'` och `new Date()` ger felen för de tre krävda fälten. | P4 `required ? v <= 0 : v < 0` → `required ? false : v < 0` (fälls av `'-0,004'`; ersätter `v <= 0` → `v < 0`, som är likvärdig med koden eftersom P7 ger samma text för `0`); P5 `v > AMOUNT_MAX_SEK` → `v >= AMOUNT_MAX_SEK`; P6 `>= 1e-6` → `> 1`; P6 `>= 1e-6` → `>= 1e-3` (fälls av `'1,230001'`); K4 `required ? v <= 0 : v < 0` → `required ? v <= 0 : v <= 0`; R4 `v > LOAN_MAX_RATE_PERCENT` → `v >= LOAN_MAX_RATE_PERCENT`; R5 borttagen; M2 `!Number.isInteger(v)` borttaget; M3 `v < LOAN_MIN_MONTHS` → `v < LOAN_MIN_MONTHS - 1`; M4 `v > LOAN_MAX_MONTHS` → `v > LOAN_MAX_MONTHS + 1`; `/^-?\d{1,15}$/` → `/^\d{1,15}$/` (fälls av `'-1'`, som då ger M2); tipset prövat före P3 borttaget; P1 och tomhetsregeln för K1 bytta mot varandra |
 | (LK2) | V-X1: pris `1000` och kontantinsats `999,99` ger `ok: true` med `loanOre` `1`; `1000` och `1000` ger V-X1; V-X1 prövas inte när priset är ogiltigt (pris `'abc'`, kontantinsats `'5'` ger bara P3); felordningen: V-X1 står sist i listan | `downPayment >= price` → `downPayment > price`; V-X1 flyttad före priset |
-| (LK3) | Facittabellen för `loanPlan`, varje rad, med varje fält i varje rad och `annuityOre`, `regularPaymentOre`, `budgetPaymentOre`, `totalInterestOre`, `totalFeesOre`, `totalOre` och `effectiveRateHundredths` (tabellens sista kolumn; för `100000 \| 0 \| 3` är den `6096` med avgifterna `5000` och `1000`, `3515` med `5000` och `0` och `1946` med `0` och `1000`, lärdomen 2026-12-22). Raden `100000 \| 0 \| 1` med avgifter kräver `regularPaymentOre` `106000` och `budgetPaymentOre` `101000` (beslut 67), så att de två fälten skiljs åt (lärdomen 2026-09-16). Raden `120000 \| 1200 \| 1` har det oavrundade `annuityOre` `121199.9999999999` (granskarens körningar 2026-12-21 och 2026-12-22), där `Math.round` och `Math.floor` ger olika heltal. Raderna med avgifter har uppläggningsavgift och avgift per månad som skiljer sig från varandra och från noll var för sig, så att varje avgift syns för sig (lärdomen 2026-09-16) | `rateHundredths === 0` → `false`; `120000` → `12000` i räntan; `k === months ? balanceOre :` → `false ? balanceOre :`; `Math.min(balanceOre, annuityOre - interestOre)` → `annuityOre - interestOre`; `k === 1 ? setupFeeOre : 0` → `setupFeeOre`; `k === 1 ? setupFeeOre : 0` → `k === months ? setupFeeOre : 0`; `feeOre = normalizeZero(monthlyFeeOre + (` → `feeOre = normalizeZero((`; `setupFeeOre + months * monthlyFeeOre` → `months * monthlyFeeOre`; `months === 1 ? rows[0].paymentOre :` → `false ? rows[0].paymentOre :`; `rows[0].paymentOre : annuityOre + monthlyFeeOre` → `rows[0].paymentOre : annuityOre`; `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: months === 1 ? rows[0].paymentOre : annuityOre + monthlyFeeOre,` (fälls av raden `100000 \| 0 \| 1` med avgifter); `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: annuityOre,`; `Math.round(loanOre * r /` → `Math.floor(loanOre * r /` (fälls av raden `120000 \| 1200 \| 1`, oavrundat `121199.9999999999`; flyttad hit från (LK5), där K1:s oavrundade `103703.20893591625` ger samma heltal med båda avrundningarna); `rows.map((row) => row.paymentOre)` → `rows.map((row) => row.paymentOre - row.feeOre)`; `effectiveRateHundredths(loanOre,` → `effectiveRateHundredths(loanOre + setupFeeOre,` |
+| (LK3) | Facittabellen för `loanPlan`, varje rad, med varje fält i varje rad och `annuityOre`, `regularPaymentOre`, `budgetPaymentOre`, `totalInterestOre`, `totalFeesOre`, `totalOre` och `effectiveRateHundredths` (tabellens sista kolumn; för `100000 \| 0 \| 3` är den `6096` med avgifterna `5000` och `1000`, `3515` med `5000` och `0` och `1946` med `0` och `1000`, lärdomen 2026-12-22). Raden `100000 \| 0 \| 1` med avgifter kräver `regularPaymentOre` `106000` och `budgetPaymentOre` `101000` (beslut 67), så att de två fälten skiljs åt (lärdomen 2026-09-16). Raden `120000 \| 1200 \| 1` har det oavrundade `annuityOre` `121199.9999999999` (granskarens körningar 2026-12-21 och 2026-12-22), där `Math.round` och `Math.floor` ger olika heltal. Raderna med avgifter har uppläggningsavgift och avgift per månad som skiljer sig från varandra och från noll var för sig, så att varje avgift syns för sig (lärdomen 2026-09-16) | `rateHundredths === 0` → `false`; `divideRoundHalfUp(balanceOre * rateHundredths, MONTHLY_RATE_DIVISOR)` → `divideRoundHalfUp(balanceOre * rateHundredths, 12000)`; `k === months ? balanceOre :` → `false ? balanceOre :`; `Math.min(balanceOre, annuityOre - interestOre)` → `annuityOre - interestOre`; `k === 1 ? setupFeeOre : 0` → `setupFeeOre`; `k === 1 ? setupFeeOre : 0` → `k === months ? setupFeeOre : 0`; `feeOre = normalizeZero(monthlyFeeOre + (` → `feeOre = normalizeZero((`; `setupFeeOre + months * monthlyFeeOre` → `months * monthlyFeeOre`; `months === 1 ? rows[0].paymentOre :` → `false ? rows[0].paymentOre :`; `rows[0].paymentOre : annuityOre + monthlyFeeOre` → `rows[0].paymentOre : annuityOre`; `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: months === 1 ? rows[0].paymentOre : annuityOre + monthlyFeeOre,` (fälls av raden `100000 \| 0 \| 1` med avgifter); `budgetPaymentOre: annuityOre + monthlyFeeOre,` → `budgetPaymentOre: annuityOre,`; `Math.round(loanOre * r /` → `Math.floor(loanOre * r /` (fälls av raden `120000 \| 1200 \| 1`, oavrundat `121199.9999999999`; flyttad hit från (LK5), där K1:s oavrundade `103703.20893591625` ger samma heltal med båda avrundningarna); `rows.map((row) => row.paymentOre)` → `rows.map((row) => row.paymentOre - row.feeOre)`; `effectiveRateHundredths(loanOre,` → `effectiveRateHundredths(loanOre + setupFeeOre,` |
 | (LK4) | Invarianterna för ett rutnät: `loanOre` i `[1, 99, 100, 12345, 1000000, 999999999]`, `rateHundredths` i `[0, 1, 799, 800, 4999, 5000]`, `months` i `[1, 2, 12, 359, 360]`, avgifterna `0` och `[495 öre, 2900 öre]`. För varje kombination: `rows.length === months`; summan av `amortizationOre` är `loanOre`; summan av `paymentOre` är `totalOre`; varje `amortizationOre >= 0`; `balanceOre` avtar aldrig och är `0` i sista raden; inget fält är `-0`. Assertionen jämför längden först och skriver ut första avvikande index (lärdomen 2026-09-07 om dyra diffar). | `totalOre: loanOre + totalInterestOre + totalFeesOre` → `totalOre: loanOre + totalInterestOre`; `balanceOre = balanceOre - amortizationOre` → `balanceOre = balanceOre - amortizationOre - 1` |
 | (LK5) | Det kända exemplet K1, med de tal körningen K1 gav, inklistrade i beslutsloggen före testet. K1:s oavrundade annuitet är enligt granskarens körning 2026-12-21 `103703.20893591625`, så en mutation av avrundningen ändrar inget tal i K1 och står i stället i (LK3) (lärdomen 2026-12-21 om (LK5)) | `rateHundredths / MONTHLY_RATE_DIVISOR` → `rateHundredths / 12000` (månadsräntan tio gånger för stor; `annuityOre` blir ett annat tal än `103703`) |
 | (LK6) | Spärrarna S1 till S6 i `loanPlan`, varje led för sig, med `undefined`, `null`, `NaN`, `-0`, `1n`, `Symbol('x')`, en sträng och gränserna på båda sidor (`0` och `1`, `999999999` och `1000000000`, `-1`, `5000` och `5001`, `0` och `361`), och hela texten i varje `assert.throws`. Dessutom `-0` som passerar: `loanPlan({ loanOre: 100000, rateHundredths: -0, months: 3, setupFeeOre: -0, monthlyFeeOre: -0 })` ger ett svar där varje tal, i svaret och i varje rad, har `Object.is(v, -0) === false`, asserterat med `assert.equal(Object.is(v, -0), false)` och inte med `assert.equal(v, 0)` (lärdomen 2026-12-21 om `-0` i `loanPlan`) | ett led i taget borttaget ur S2 till S6; `loan.loanOre < 1` → `loan.loanOre < 0`; `feeOre = normalizeZero(monthlyFeeOre + (k === 1 ? setupFeeOre : 0))` → `feeOre = monthlyFeeOre + (k === 1 ? setupFeeOre : 0)`; `const totalFeesOre = normalizeZero(setupFeeOre + months * monthlyFeeOre);` → `const totalFeesOre = setupFeeOre + months * monthlyFeeOre;` |
@@ -32739,7 +33489,8 @@ Ingen klocka läses i `tests/loan.test.js`. (KM19):s textkontroll i
 
 `tests/helpers/dom.js` får `createRaknareDom()`, som bygger varje element med
 `id` i `<main>` på `/raknare` med samma tagg, klass, typ och attribut som i
-HTML, och `loadRaknare(t, { document, fetch, idag })`, byggd som `loadApp`: den
+HTML. Elementen byggs ur `raknare.html` när testet körs, så att attrappen inte
+kan skilja sig från sidan. Filen får också `loadRaknare(t, { document, fetch, idag })`, byggd som `loadApp`: den
 pekar om `'/core/` till `src/core/` och `'/core/dates.js'` till
 `tests/helpers/frozen-dates.js`, kräver i paket 31 att `raknare.js` inte
 importerar `/core/dates.js` alls och från paket 32 att den importerar
@@ -32777,9 +33528,11 @@ nedan, eftersom konstanten i `raknare.js` byggs i paket 32.
 | Punkt | Prövar | Mutationer som ska ge `EXIT=1` |
 |-------|--------|--------------------------------|
 | (LP8) | Texten `Det gick inte att nå appens server. Försök igen.` i `raknare.js` är lika med `GENERAL_ERROR` i `app.js`; testet läser båda filerna | konstanten i `raknare.js` → `Det gick inte att nå servern. Försök igen.` |
+| (LP13) | Skuggan vid betalningsplanen: `src/web/landning.css` utan kommentarer (`stripCssComments`) och med blanktecken ihopslagna har regeln under "Skuggan vid betalningsplanen" ordagrant exakt en gång, och `.raknare-plan {` står exakt en gång i filen, så att ingen senare regel ändrar den | `background-attachment: local, scroll;` → `background-attachment: scroll, scroll;`; en andra regel `.raknare-plan { background-image: none; }` tillagd direkt före `[hidden]` |
+| (LP14) | Den avslagna knappen: `src/web/landning.css` utan kommentarer (`stripCssComments`) och med blanktecken ihopslagna har `.raknare-medlem .knapp:disabled { cursor: not-allowed; opacity: 0.55; filter: grayscale(1); }` exakt en gång, och `.raknare-medlem .knapp:disabled {` står exakt en gång i filen | regeln borttagen; en andra regel `.raknare-medlem .knapp:disabled { opacity: 1; filter: none; }` tillagd direkt före `[hidden]` |
 | (LB1) | `GET /api/manad/2026-12` svarar `200` med `totals.incomeOre` `3000000`: `#calc-member` synlig, `#calc-budget-start` är `2026-12`. Svaren `401`, `500`, `200` med `incomeOre` `'3000000'`, `200` med `-1` och ett avvisat `fetch` ger var för sig `#calc-member` dold. Exakt ett `fetch`, till `/api/manad/2026-12`. | villkoret `=== 200` → `>= 200`; kontrollen av `Number.isSafeInteger` borttagen; `< 0` borttaget ur villkoret för inkomsten |
 | (LB2) | Andelen: med inkomsten `3000000` och K1:s betalning är texten `incomeShareText(103703, 3000000, '2026-12')` och den står i `#calc-income-share`; med `0` är den texten för inga inkomster; när resultatet blir ogiltigt är raden tom; `incomeShareText` direkt för varje rad i tabellen | `incomeOre === 0` → `false` |
-| (LB3) | Med ett giltigt resultat, namnet `Soffa`, startmånaden `2026-12` och löptiden 10: ett klick på `Lägg till i budgeten` gör exakt ett `POST /api/mallar/2026-12` med kroppen `{ kind: 'expense', name: 'Soffa', amountSek: 1037.03, category: 'loan', interval: 'monthly', toMonth: '2027-09' }` och inga fler anrop (beslut 64); `201` ger `budgetAddedText('Soffa', '2026-12', '2027-09')` i `#calc-budget-done`; knappen är `disabled` tills svaret kommer, och ett andra klick under tiden skickar inget. Ett lån på en månad (beslut 67, exemplet ur frågan): pris `1000`, ränta `0`, löptid `1`, uppläggningsavgift `50`, avgift per månad `10`, namnet `Soffa` och startmånaden `2026-12` ger kortet `Kostnad per månad` med `formatSek(106000)` och ett `POST /api/mallar/2026-12` med `amountSek: 1010` och `toMonth: '2026-12'`, alltså utan uppläggningsavgiften | `shiftMonth(month, months - 1)` → `shiftMonth(month, months)`; `category: LOAN_BUDGET_CATEGORY` → `category: 'other_fixed'`; raden som sätter `disabled = true` före anropet borttagen; `amountSek: oreToSek(plan.budgetPaymentOre),` → `amountSek: oreToSek(plan.regularPaymentOre),` (fälls av lånet på en månad) |
+| (LB3) | Med ett giltigt resultat, namnet `Soffa`, startmånaden `2026-12` och löptiden 10: ett klick på `Lägg till i budgeten` gör exakt ett `POST /api/mallar/2026-12` med kroppen `{ kind: 'expense', name: 'Soffa', amountSek: 1037.03, category: 'loan', interval: 'monthly', toMonth: '2027-09' }` och inga fler anrop (beslut 64); `201` ger `budgetAddedText('Soffa', '2026-12', '2027-09')` i `#calc-budget-done`; knappen är `disabled` tills svaret kommer, och ett andra klick under tiden skickar inget. Efter `201` är knappen fortfarande `disabled`, kvittot står kvar, och ett nytt `submit` ger inget nytt `POST`. En ändring av ett fält (var för sig: ett lånefält, namnet och första månaden) tömmer kvittot och slår på knappen, och nästa klick ger ett andra `POST`. Löptiden ändras från 10 till 24 efter ett giltigt resultat och före klicket: `toMonth` är `2028-11` och `amountSek` den nya planens belopp. Eget testfall, ett fält ändras medan `POST` hålls (var för sig: ett lånefält, namnet och första månaden): knappen är `disabled` tills `201` kommer och därefter påslagen, kvittot har namnet och månaderna från klicket, och nästa klick ger ett andra `POST` med de nya värdena. Efter ett fel lämnar en fältändring felet kvar; när nästa försök skickas är det borta innan svaret kommer. Ett lån på en månad (beslut 67, exemplet ur frågan): pris `1000`, ränta `0`, löptid `1`, uppläggningsavgift `50`, avgift per månad `10`, namnet `Soffa` och startmånaden `2026-12` ger kortet `Kostnad per månad` med `formatSek(106000)` och ett `POST /api/mallar/2026-12` med `amountSek: 1010` och `toMonth: '2026-12'`, alltså utan uppläggningsavgiften | `shiftMonth(month, months - 1)` → `shiftMonth(month, months)`; `category: LOAN_BUDGET_CATEGORY` → `category: 'other_fixed'`; raden som sätter `disabled = true` före anropet borttagen; `showBudgetMessages(prefix, {});` borttagen (fälls av felet vid nästa försök); spärren efter `201` borttagen; ` && !state.changed` borttaget (fälls av fältet som ändras medan `POST` hålls); `state.changed = false;` borttagen (fälls av ett dubbelklick efter en tidigare ändring); `if (state.added) {` → `if (true) {` (fälls av felet som ska stå kvar vid en fältändring); `state.months = result.value.months;` → `state.months ??= result.value.months;` (fälls av den ändrade löptiden); `amountSek: oreToSek(plan.budgetPaymentOre),` → `amountSek: oreToSek(plan.regularPaymentOre),` (fälls av lånet på en månad) |
 | (LB4) | `400` med `fieldErrors` för `name`, för `toMonth` och för `amountSek`: varje fel i sitt element enligt tabellen; `400` utan `fieldErrors` ger `error` i `#calc-budget-error` | `field === 'name'` → `field === 'namn'` |
 | (LB5) | `401` vid anropet ger texten för en utgången session | grenen för `401` borttagen |
 | (LB6) | Ett avvisat `fetch` och en status utan sträng i `error` ger nätverkstexten | `catch`-grenen borttagen |
@@ -32789,6 +33542,7 @@ nedan, eftersom konstanten i `raknare.js` byggs i paket 32.
 | (LB10) | `budgetAddedText` direkt: en rad med samma år och en över årsskiftet; BA1 med `''` och `42` | `startMonth.slice(0, 4)` → `endMonth.slice(0, 4)` |
 | (LB11) | Delen för den inloggade i två kolumner, med `200` och inkomsten `3000000`: `#calc-member` och `#calc-b-member` är båda synliga; Lån A (K1) och Lån B (pris `20000`, ränta `5`, löptid `24`, avgifter `495` och `29`) har var sin andel räknad med sin egen `regularPaymentOre`, och de två texterna skiljer sig. Ett klick på `#calc-b-budget-submit` med namnet `Bil` gör exakt ett `POST /api/mallar/2026-12` med Lån B:s betalning och `toMonth: '2028-11'`; medan svaret väntar är `#calc-b-budget-submit` `disabled` och `#calc-budget-submit` inte; `201` skriver bara i `#calc-b-budget-done`, och `#calc-budget-done` är tom. Ett `400` med `fieldErrors` för `name` i Lån B skriver i `#calc-b-error-name` och inte i `#calc-error-name`. Med svaret `401` på `GET /api/manad/<månad>` är båda delarna dolda. | `#calc-b-member` visas inte (raden som visar den borttagen); knappen i Lån B skickar Lån A:s plan; `disabled` sätts på båda knapparna; svaret skrivs i Lån A:s element |
 | (LB12) | Ett giltigt lån med betalningen `0` öre i budgeten, med `200` och inkomsten `3000000`: pris `0,01`, ränta `0` och löptid `3` ger `#calc-budget-submit` `disabled`, och ett `submit` på `#calc-budget-form` (med ett namn i fältet) kastar inget, gör inget `fetch` och lämnar `#calc-budget-error`, `#calc-budget-done` och fältfelen tomma. Därefter ändras priset till `1000`: knappen är inte längre `disabled` (från avslagen till påslagen, lärdomen 2026-09-12). Samma fall i Lån B ändrar inte Lån A:s knapp (lärdomen 2026-12-21 om knappen och B3) | villkoret `plan.budgetPaymentOre < 1` borttaget ur det som sätter `disabled`; samma villkor borttaget ur lyssnaren på `submit` |
+| (LP15) | Bakåtcachen, med ett giltigt lån i båda kolumnerna, inkomsten hämtad, namn i fälten och ett kvitto i Lån A. (a) `pageshow` med `persisted: true` och det nya svaret hållet: båda delarna är dolda och varje element och fält i dem tomt, lånefälten och korten är oförändrade, och ett nytt `GET` har skickats. (b) Svaret `401`: delarna förblir dolda och tomma. (c) Svaret `200` med en annan inkomst: delarna visas med den, och knappen i Lån A är påslagen. (d) `pageshow` med `persisted: false`: inget nytt `GET` och inget element ändrat. (e) Laddningens `GET` hålls, `pageshow` med `persisted: true`, det nya svarar `401` och därefter det äldre `200`: delarna är dolda och tomma. (f) Ett `POST` hålls, `pageshow` med `persisted: true` och sedan `201`: `#calc-budget-done` är tom. (g) Dagen är i nästa månad vid `pageshow` (`setFrozenDay`): det nya anropet och första månaden gäller den månaden | lyssnaren borttagen; villkoret `persisted` borttaget (d); tömningen borttagen (a); skyddet mot det sena svaret borttaget (e), och samma skydd för budgetanropet (f); månaden läses bara vid laddningen (g) |
 
 `tests/loan-budget.test.js` sätter `HEMOCHEKONOMI_DB_FILE` till `:memory:` och tar
 bort `DATABASE_URL`, `APP_URL` och `NODE_ENV` en gång per test, och återställer
@@ -32827,20 +33581,27 @@ Sökningarna som gav listan, körda med verktyget Grep 2026-12-21:
 | 31 | `tests/seo-sidor.test.js` | (SEO12), `NEW_PAGES` | raden för `/raknare` |
 | 31 | `tests/server.test.js` | `varje rad i STATIC_ROUTES ger 200 …` | `assertFileServed` för `/raknare.js` |
 | 31 | `tests/helpers/dom.js` | `loadApp` | spärren mot en levande instans av `raknare.js`, med egen text; den befintliga texten oförändrad |
+| 32 | `tests/raknare.test.js` | (LP5), och hjälpen som jämför `stroke-dasharray` i båda kolumnerna | första steget i paketet: förväntat är andelen plus 10 för sektorn som slutar vid 1000. Nytt fall: ett lån utan ränta och avgifter ger kapitalet `1010 1000` och kostnaden `0 1000`. Mutationer som ska ge `EXIT=1` med (LP5):s kryssrad: `const RING_END_OVERLAP = 10;` → `const RING_END_OVERLAP = 0;`; `share > 0 && ` borttaget; `` `${-start}` `` → `` `${start}` `` (ersätter mutationen av `` `${-capitalShare}` ``) |
+| 32 | `tests/sidfot.test.js` | (FOT6) | kontrollen av händelseattribut läggs till på varje publik sida, enligt "(FOT6), händelseattribut" |
 | 32 | `tests/helpers/dom.js` | `loadRaknare` | kravet "importerar inte `/core/dates.js`" byts mot "importerar `/core/dates.js` på exakt ett ställe" |
 | 32 | `tests/raknare.test.js` | (LP3) | kravet "inget `fetch`" byts mot: exakt ett `fetch` under hela testfallet, `GET /api/manad/2026-12` (dagen `2026-12-21`), gjort när sidan har laddats och inte vid något `input`. Attrappen håller svaret kvar medan fälten fylls och de båda `input` skickas, och korten har K1:s tal och därefter talen för räntan `12` medan svaret väntar; därefter svarar anropet `401`, och korten, planen och ringen är oförändrade och `#calc-member` dold. Mutationer som ska ge `EXIT=1` med (LP3):s kryssrad: resultaten ritas först efter att svaret kommit (anropet väntas in före lyssnaren på `input`); anropet görs vid varje `input` i stället för en gång vid laddning |
 | 32 | `tests/raknare.test.js` | varje övrigt testfall från paket 31 som anropar `loadRaknare` | attrappen för `fetch` svarar `401` på `GET /api/manad/<månad>`, eftersom sidan från paket 32 gör det anropet vid laddning; inga assertioner ändras |
 | 32 | `tests/raknare.test.js` | (LP2) | importraderna som krävs blir blocket "Efter paket 32" under "`src/web/raknare.js`"; ankaret `import { formatSek } from '/core/money.js';` är oförändrat |
+| 32 | `tests/loan.test.js` | (LK9) | listan över exporterna får `budgetAddedText`, `incomeShareText` och `loanBudgetDraft`, i bokstavsordning |
+| 32 | `tests/helpers/dom.js` | `loadRaknare` | en attrapp för `window` med `addEventListener`, så att testet kan utlösa `pageshow`; den återställs i samma `t.after` som `document` och `fetch` |
 
-Ingen assertion tas bort. Paket 30 ändrar inga befintliga tester. Paket 32
+(LB3):s krav att knappen är påslagen direkt efter `201` ersätts av kravet i
+kravlistan. Ingen annan assertion tas bort. Paket 30 ändrar inga befintliga tester. Paket 32
 ändrar bara det som raderna för paket 32 ovan anger. Varje ändring redovisas med
 filnamn och testnamn.
 
 #### Meningar i tidigare delar som spec delsteg 6 gör osanna
 
-Skrivs om av arkitekten när paket 31 är granskat, var och en med en hänvisning
-till spec delsteg 6 på samma rad (lärdomen 2026-11-26), utom de rader som säger
-att byggaren skriver om dem i paket 31.
+Arkitekten skrev om raderna för paket 31 2026-12-22, när paketet var byggt, med en
+hänvisning till spec delsteg 6 (lärdomen 2026-11-26). Ankarna nedan är lydelserna
+före ändringen. Paket 32 gör ingen mening utanför delsteg 6 osann: grundspecens
+beslut 7 beskriver redan delarna för den inloggade (sökt 2026-12-22 efter
+`raknare.js` och efter räknaren tillsammans med budgeten, paket 32 och inloggad).
 
 **Tabellens egna träffar räknas bort.** Tabellen citerar varje ankare, så
 `grep -n -F "<ankaret>" ARKITEKTUR.md` ger alltid en träff i den här tabellen
@@ -32854,16 +33615,16 @@ eller `/villkor`, eller står i delsteg 6 själv. Varje träff för
 
 | Del | Ankare (`grep -n -F`) | Vad som blir osant |
 |-----|-----------------------|--------------------|
-| 12 | `Länken "Räknare" utelämnas.` | står redan med "Upphävd av del 13, användarens beslut 12"; får "skrivs om i spec delsteg 6" |
-| 12 | `7. Kolumnerna, exakt: Hem och Ekonomi: Funktioner (`/#funktioner`), Priser` | kolumnen får `Räknare` |
-| 12 | `### Sidfoten, ordagrant [godkänd av användaren 2026-11-19]` | blocket får raden för `Räknare` |
-| 12 | `export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']); // efter paket 7` | listan får `/raknare` |
-| 12 | `<url><loc>https://exempel.test/vanliga-fragor</loc></url>` (sitemap-strängen under "Gränssnitt") | strängen får raden för `/raknare` |
-| 12 | `Varje `<script\b[^>]*>` på sidan har dessutom `type` lika med` | gäller inte `raknare.html` |
-| 12 | `| `/tillganglighet` | `Startsidan och sidorna om tjänsten fungerar utan JavaScript.`` | får lydelsen `Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript.` och belägget i "Sidan `/tillganglighet`" |
-| 12 | blocket för `/tillganglighet` med `Senast uppdaterad: 19 november 2026.` | får meningen ovan och datumet för ändringen (skrivs om av byggaren i paket 31, i samma omgång som filen) |
-| 12 | raden för `/tillganglighet` med `Senast uppdaterad: 19 november 2026.` och `inget påstående om appen` i tabellen "Påståenden i sidfoten och på de nya sidorna" | får datumet för ändringen, samma som i blocket (skrivs om av byggaren i paket 31, i samma omgång som filen; lärdomen 2026-12-21 om datumraden) |
-| 11 | `| `/landning.css`, `/tema.css`, `/style.css`, `/app.js`, `/core/*.js` |` | raden får `/raknare.js` |
+| 12 | `Länken "Räknare" utelämnas.` | står redan med "Upphävd av del 13, användarens beslut 12"; fick hänvisningen till spec delsteg 6; utfört 2026-12-22 |
+| 12 | `7. Kolumnerna, exakt: Hem och Ekonomi: Funktioner (`/#funktioner`), Priser` | kolumnen fick `Räknare`; utfört 2026-12-22 |
+| 12 | `### Sidfoten, ordagrant [godkänd av användaren 2026-11-19]` | blocket fick raden för `Räknare`; utfört 2026-12-22 |
+| 12 | `export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']); // efter paket 7` | listan fick `/raknare`; utfört 2026-12-22 |
+| 12 | `<url><loc>https://exempel.test/vanliga-fragor</loc></url>` (sitemap-strängen under "Gränssnitt") | strängen fick raden för `/raknare`; utfört 2026-12-22 |
+| 12 | `Varje `<script\b[^>]*>` på sidan har dessutom `type` lika med` | gäller inte `raknare.html`; utfört 2026-12-22 |
+| 12 | `| `/tillganglighet` | `Startsidan och sidorna om tjänsten fungerar utan JavaScript.`` | fick lydelsen `Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript.` och belägget i "Sidan `/tillganglighet`"; utfört 2026-12-22 |
+| 12 | blocket för `/tillganglighet` med `Senast uppdaterad: 19 november 2026.` | fick meningen ovan och datumet `22 december 2026`; utfört 2026-12-22, av arkitekten och inte av byggaren |
+| 12 | raden för `/tillganglighet` med `Senast uppdaterad: 19 november 2026.` och `inget påstående om appen` i tabellen "Påståenden i sidfoten och på de nya sidorna" | fick samma datum som blocket; utfört 2026-12-22, av arkitekten och inte av byggaren (lärdomen 2026-12-21 om datumraden) |
+| 11 | `| `/landning.css`, `/tema.css`, `/style.css`, `/app.js`, `/core/*.js` |` | raden fick `/raknare.js`; utfört 2026-12-22 |
 | 13 | `| Räknare i sidfoten | Var utesluten 2026-11-22.` | utfört 2026-12-21, när spec delsteg 6 fördes in: raden i "Underlag: läget före del 13" skrevs i dåtid med hänvisning till beslut 12 och spec delsteg 6 |
 
 #### Det testerna inte kan pröva [spec delsteg 6]
@@ -32887,6 +33648,14 @@ eller `/villkor`, eller står i delsteg 6 själv. Varje träff för
   som attrappen inte ser. (LP9) prövar bara ordningen i uppmärkningen.
 - **Headern för en inloggad användare** visar `Logga in`, som på de andra
   publika sidorna (headern är ordagrant samma, (FOT13)).
+- **Skuggan vid betalningsplanen.** (LP13) prövar regelns text, inte att skuggan
+  syns eller försvinner. Koordinatorn prövar det i en riktig webbläsare på 390 px,
+  i ljust och mörkt läge: skuggan syns när planen är utfälld och inte rullad, och
+  är borta när den är rullad till slutet och på en bred skärm där hela planen ryms.
+- **Den avslagna knappens utseende.** (LP14) prövar regelns text, inte att knappen
+  ser avslagen ut.
+- **Bakåtcachen i en webbläsare.** (LP15) utlöser `pageshow` i attrappen.
+  Koordinatorn prövar utloggning och bakåt i en riktig webbläsare.
 - **Att ett dolt element verkligen döljs.** (LP12) prövar att regeln
   `[hidden] { display: none; }` står sist i `landning.css`, inte att korten och
   delen för den inloggade är osynliga i en webbläsare; attrappen läser ingen CSS.
@@ -33137,6 +33906,26 @@ regel, ingen text och inget test i specen.
   - Ankarna som gav `0` träffar i `src/core/loan.js` skrevs om till kodens
     uttryck i (LK1), (LK2), (LK5) och (LK6).
   - S7 är inte byggd, och stycket om den skrevs om.
+- **Avvikelser i paket 31, införda 2026-12-22.** Tillståndet per kolumn (`Map`
+  med `plan`, `months` och `pending`) byggs i paket 32. Skäl: inget i paket 31
+  läser det. (ja, 2026-09-04 om kod som inget når) `createRaknareDom()` bygger
+  elementen ur `raknare.html`. Skäl: en avskrift i attrappen kan skilja sig från
+  sidan utan att något test faller. (nej)
+- **Ringens glipa klockan 12 (2026-12-22)** rättas i paket 32 med samma överlapp
+  som i spec delsteg 5. Skäl till paketet: paket 31 granskades när felet
+  hittades. (nej)
+- **Skuggan vid betalningsplanen och händelseattributen i (FOT6)** lades till i
+  paket 32 2026-12-22. Skuggan är bara CSS, så att ingen text eller lyssnare
+  tillkommer. (FOT6) prövar också versaler och ett attribut direkt efter ett
+  citattecken. (ja, 2026-10-14 om spärrar som bara prövats med sin egen stavning)
+- **Avvikelser i paket 32, införda 2026-12-22.** Regeln för den avslagna knappen
+  och (LP14), BS1 och BS2 som ett villkor, tömningen före varje försök som skickas,
+  månaden som läses när inloggningen hämtas och (LK9):s exportlista. Efter
+  granskningen samma dag: spärren efter `201`, löptiden som ändras före klicket och
+  `pageshow` ((LB3) och (LP15), de tre lärdomarna 2026-12-22 om räknaren). Senare samma
+  dag: spärren gäller det lån som skickades, och ett fel står kvar vid en fältändring
+  (byggarens skärpning). Skälen står vid respektive
+  regel. (ja, 2026-09-04 om en gren som ingen indata når, för BS1 och BS2)
 
 ### Spec delsteg 7: färgglad design [paket 33, gäller paket 34 och 35]
 
@@ -33160,9 +33949,11 @@ färgglada) gäller, liksom beslut 69–71 nedan. Påståendena om koden är lä
 - Appen använder mer av bredden på stora skärmar och får en ordnad meny på telefon.
 
 Omfånget är bara `/app`. De publika sidorna och `ikoner.js` ändras inte, och ingen
-användartext ändras. Diagrammen ägs av delsteg 5 och får inga regler här. Ringdiagrammet
-visas tillsammans med dagens staplar (beslut 72), så `.chart-bar` och dess regel
-står kvar.
+användartext ändras. Diagrammen ägs av delsteg 5. Här ändras bara detta i dem:
+färgen på sexmånadersdiagrammets staplar och teckenförklaring, så att den följer
+beslut 70, att ringen börjar klockan 12, som räknarens ring, och diagrammens största
+bredd och översiktsdiagrammets beskärning (paket 35). Ringdiagrammet visas tillsammans med dagens staplar (beslut 72), så `.chart-bar`
+och dess regel står kvar.
 
 #### Användarens beslut 2026-12-22 (bindande)
 
@@ -33290,6 +34081,13 @@ Dessa par behöver inga nya rader:
 - **Ikonen i bubblan** har färgen `--yta` på kategorifärgen. Det är samma par som
   kategorifärgen på `--yta` i FK84–FK133, omvänt, och (FA1) räknar kvoten åt båda
   hållen.
+- **Bubblorna i Spenderat och sparat** (från paket 35) har ikonen i `--yta` på
+  `--typ-variable` (FK140 `5,18` och FK144 `5,28`) och på `--positiv` (FK11 `5,67`
+  och FK46 `5,53`), omvänt. Kortets yta är också `--yta`, så samma rader gäller
+  bubblan mot kortet. Alla ligger över kravet 3 för en ikon.
+- **Avslagna knappar** har svag text genom `opacity: 0.55` och `grayscale(1)`. Det är
+  godtaget och får ingen rad: WCAG 2.1, 1.4.3, undantar text i ett inaktivt
+  reglage.
 - **Kortets kant och bubbla mot kortets yta** är kategorifärgen på `--yta-mjuk`
   (FK84–FK133).
 - **Text på kategorikortet** (`--text`, `--text-svag` och `--lank` på
@@ -33369,6 +34167,7 @@ ljusaste änden. Texten är ljusare än båda ändarna, så kontrasten är lägs
   gap: 0.5rem;
   border-color: transparent;
   background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+  background-origin: border-box;
 }
 
 .month-picker h2 {
@@ -33386,6 +34185,7 @@ ljusaste änden. Texten är ljusare än båda ändarna, så kontrasten är lägs
   gap: 0.5rem;
   border-color: transparent;
   background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+  background-origin: border-box;
 }
 
 .overview-head h2 {
@@ -33412,6 +34212,23 @@ ljusaste änden. Texten är ljusare än båda ändarna, så kontrasten är lägs
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
 }
+
+.trend-bar-income {
+  fill: var(--typ-income);
+}
+
+.trend-bar-expense {
+  fill: var(--typ-variable);
+}
+
+.trend-key-income {
+  background: var(--typ-income);
+}
+
+.trend-key-expense {
+  margin-left: 0.75rem;
+  background: var(--typ-variable);
+}
 ```
 
 De två `.percent-bar-…`-reglerna kommer från spec delsteg 4 (paket 25). Den
@@ -33420,6 +34237,15 @@ följd av beslut 70. Ett negativt `Kvar att leva på` förblir rött. Den sparad
 får en linje i kortets färg, som blir en glipa mellan delarna, eftersom de två
 färgerna inte går att skilja åt på kontrast (se "Kontrastraderna"). En `rect` med
 bredden 0 ritas inte, så över 100 procent syns ingen linje.
+
+De fyra `.trend-…`-reglerna kommer från spec delsteg 5 (paket 28) och får samma
+färger som Inkomster och Utgifter i summeringen (beslut 70). Paren mot `--yta` är
+FK138, FK140, FK142 och FK144. Inkomsten är alltid den vänstra stapeln, så färgen
+är inte den enda skillnaden.
+
+`background-origin: border-box` i de två banden (tillagt 2026-12-22): kanten är
+genomskinlig, och utan raden börjar gradienten innanför den och upprepas under
+kanten, som en strimma i fel färg i var ände.
 
 De två `.month-picker button`-reglerna är dagens regler med en selektor till.
 Tillbakaknapparna i `.overview-head` hade ingen stil alls före paket 34.
@@ -33478,12 +34304,28 @@ article.className = `section-card category-color-${category === null ? 'slate' :
 ```
 
 Ett kort för en okänd kategori får `slate`, reservkategoriernas färg. Annars vore
-`--category-color` odefinierad och kanten skulle försvinna. Ingen annan fil i
-`src/` ändras i paket 34 utom `tema.css` och `style.css`.
+`--category-color` odefinierad och kanten skulle försvinna.
+
+**Ringen börjar klockan 12.** Ringen i månadsvyn började klockan 3 och räknarens
+klockan 12 (sett i Chrome 2026-12-22). I `ringSlice` får `circle` ett attribut till,
+sist efter `'stroke-dashoffset'`, ordagrant:
+
+```js
+transform: 'rotate(-90 21 21)'
+```
+
+Raden före får ett kommatecken. Varje sektor vrids då runt ringens mitt, medan de två
+texterna i mitten står kvar, eftersom de är egna element. Attributet står på
+elementet och inte i CSS, så `.ring-slice` har samma kropp ((KG4) K3) och (FR1)
+berörs inte. `expenseSlices`, `RING_END_OVERLAP`, sektorernas ordning och klicken
+ändras inte. Räknarens ring vrids som förut av `.raknare-ring` i `landning.css`.
+
+Ingen annan fil i `src/` ändras i paket 34 utom `tema.css` och `style.css`.
 
 #### CSS i `src/web/style.css` (paket 35, bindande)
 
-Läggs sist i filen, efter paket 34:s regler, i den här ordningen. `.section-card`
+Läggs sist i filen, efter paket 34:s regler, i den här ordningen (utom
+`.bill-paminnelse`, se nedan). `.section-card`
 och listorna får ingen animation, eftersom de skrivs om vid varje sparning och då
 skulle blinka.
 
@@ -33517,6 +34359,19 @@ skulle blinka.
     flex: 1 1 8rem;
     margin-left: 0;
   }
+
+  .month-picker {
+    gap: 0.35rem;
+    padding: 1rem 0.75rem;
+  }
+
+  .month-picker h2 {
+    font-size: 1rem;
+  }
+
+  .month-picker button {
+    padding: 0.5rem 0.75rem;
+  }
 }
 
 @media (min-width: 80rem) {
@@ -33526,19 +34381,122 @@ skulle blinka.
   }
 
   .month-content {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+    flex-flow: row wrap;
+    align-items: flex-start;
   }
 
   .month-content > * {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
+    min-width: 0;
   }
 
   #bill-card,
   #budget-card {
-    grid-column: auto;
+    flex: 0 0 calc(50% - 0.75rem);
   }
+}
+
+/* Diagrammet växer i höjd med bredden, så bredden begränsas. */
+#trend-chart {
+  max-width: 40rem;
+  margin: 0 auto 0.75rem;
+}
+
+/* Stapeldiagrammens text växer också med bredden. */
+#chart,
+#report-chart {
+  max-width: 28rem;
+}
+
+/* Ändra och Ta bort står alltid tillsammans på en egen rad under posten. */
+.item:has(> .remove)::after {
+  content: "";
+  flex: 0 0 100%;
+  order: 1;
+}
+
+.item > .edit,
+.item > .remove {
+  order: 2;
+}
+
+.item > .item-question,
+.item > .overlap {
+  order: 3;
+}
+
+/* Kategoriraderna i Inställningar. */
+#category-groups ul {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#category-groups li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
+#category-groups li:last-child {
+  border-bottom: none;
+}
+
+#category-groups li > :first-child {
+  flex: 1 1 9rem;
+}
+
+#category-groups li > button:not(.edit, .remove) {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-knapp);
+  background: var(--yta);
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+#category-groups li > button:not(.edit, .remove):hover {
+  border-color: var(--lank);
+}
+
+#category-groups button[type="submit"] {
+  padding: 0.55rem 1.4rem;
+  border: none;
+  border-radius: var(--radie-knapp);
+  background: var(--knapp-fylld-yta);
+  color: var(--knapp-fylld-text);
+  font-weight: 600;
+}
+
+#category-groups button[type="submit"]:hover {
+  background: var(--knapp-fylld-yta-hover);
+}
+
+/* Bubblorna i Spenderat och sparat har samma färg som sin del av stapeln. */
+#percent-spent-icon .category-icon {
+  background: var(--typ-variable);
+}
+
+#percent-saved-icon .category-icon {
+  background: var(--positiv);
+}
+
+/* Den tomma felraden mellan korten tar ingen plats. */
+#report-error:empty {
+  display: none;
+}
+
+/* Utan minusmånader är nedre halvan av översiktens diagram tom och visas inte. */
+#overview-chart {
+  max-width: 40rem;
+}
+
+#overview-chart:has(.overview-zero-line):not(:has(.overview-bar-negative)) {
+  aspect-ratio: 120 / 21;
+  overflow: hidden;
 }
 
 /* Rörelse. Varje animation, övergång och förflyttning stängs av i blocket sist. */
@@ -33586,13 +34544,62 @@ button:active {
 }
 ```
 
+`.month-content` är en flexlåda också från 80rem (ändrat 2026-12-22 från ett rutnät
+med två spalter). Skälet var att `#month-error` ((MB3), spec delsteg 4) skulle fästa
+bara inom sin egen rad i ett rutnät. Det är motbevisat: i byggarens prov i Chrome
+2026-12-22 på 1280 px följde raden med också i rutnätet. Flexlådan står kvar därför
+att den är byggd och gav samma placering som rutnätet på 1280 och 1440 px, inte för
+att raden kräver den. Mellanrummet är 1.5rem, så varje kort i paret är halva bredden
+minus 0.75rem.
+
+**Ändrad regel, på sin plats i filen** (tillagt 2026-12-22), med hela kroppen, och
+regeln för sista raden direkt efter:
+
+```css
+.bill-paminnelse {
+  border: 2px solid var(--guld-grafik);
+  border-radius: var(--radie-liten);
+  padding: 0.75rem 0.875rem;
+}
+
+.bill-paminnelse:last-child {
+  border-bottom: 2px solid var(--guld-grafik);
+}
+```
+
+**Skälen till reglerna som byggaren lade till 2026-12-22:**
+
+- **`#trend-chart`, `#chart`, `#report-chart`:** en `svg` med `width: 100%` växer i
+  höjd och textstorlek med bredden, så på en bred skärm blev diagrammen för stora.
+  Luften under `#trend-chart` skiljer det från sammanfattningen.
+- **`.item:has(> .remove)::after` och `order`:** knapparna radbröts var för sig, så
+  Ändra och Ta bort kunde hamna på olika rader. Det tomma elementet bryter raden före
+  dem, och frågan och varningen kommer sist.
+- **`#category-groups`:** raderna, knapparna Dölj och Visa och formulärets Spara
+  saknade stil. Reglerna går via id:t, eftersom (KG4) K2 låser varje selektor med
+  `.category`.
+- **`.bill-paminnelse`:** `--radie-liten` passar en rad med flera rader text, och
+  utan den andra regeln tar `.item:last-child` bort ramens nederkant.
+- **`#overview-chart`:** utan minusmånader är halva diagrammet tomt, så det skärs av
+  strax under nollinjen. Känd gräns: är alla månader minus är övre halvan tom.
+- **`.month-picker` under 40rem:** månadens namn och de två knapparna ryms på en rad
+  från 375 px (mätt 2026-12-22 för alla tolv månadsnamn, enligt koordinatorn); på 360
+  och 320 px blir det två rader.
+- **Bubblorna i Spenderat och sparat** (efter granskningen 2026-12-22): de hade hallon
+  och blågrönt medan stapelns delar är orange och blå, så bubblan pekade ut fel del.
+  Selektorn med id väger tyngre än bubblans regel i paket 34, som fortfarande ger
+  storleken och ikonens färg `--yta`. Klasserna i `index.html` står kvar men avgör
+  inte längre bubblans färg.
+- **`#report-error:empty`** (samma granskning): den tomma raden tog `.form-error`s höjd
+  och ett mellanrum under Rapport, på samma sätt som `#month-error` i spec delsteg 4.
+
 Animationen startar när `hidden` tas bort från vyn, utan ändring i `app.js`.
 `[hidden]` har `!important`, så `display: grid` visar aldrig en dold vy. Rörelsen
 är användarens beslut 71.
 
 | Bredd | Layout i `/app` |
 |-------|-----------------|
-| under 40rem | en kolumn; menyns knappar delar på raden; breda tabeller rullas i sidled i sitt kort |
+| under 40rem | en kolumn; menyns knappar delar på raden; månadsväljaren är tätare; breda tabeller rullas i sidled i sitt kort |
 | 40rem till 52rem | en kolumn |
 | från 52rem | sektionerna i två kolumner (finns redan) |
 | från 60rem | sidomenyn till vänster (finns redan) |
@@ -33607,7 +34614,8 @@ Animationen startar när `hidden` tas bort från vyn, utan ändring i `app.js`.
 | (KG4), första testet | Ändras inte. |
 | (KG4) K2, paket 34 | `KASKAD_SELEKTORER` får sist strängen `.section-card-title .category-icon, .bill-category .category-icon, .budget-category .category-icon, .percent-figure .category-icon`. |
 | (KG4) K3, paket 34 | `KASKAD_KROPPAR` får sist ett par: samma selektor och bubblans kropp på en rad. |
-| (KG4) K5, paket 34 | Listan blir `.chart-bar`, `.category-icon`, `.section-card` och bubblans selektor. Meddelandet blir `reglerna som läser var(--category-color) är inte stapeln, ikonen, kortet och bubblan`. |
+| (KG4) K2 och K3, paket 35 | Efter bubblans selektor får `KASKAD_SELEKTORER` sist `#percent-spent-icon .category-icon` och `#percent-saved-icon .category-icon`, och `KASKAD_KROPPAR` samma selektorer med `background: var(--typ-variable);` respektive `background: var(--positiv);`. K4 och K5 ändras inte: reglerna varken sätter eller läser `--category-color`. |
+| (KG4) K5, paket 34 | Listan blir, i filens ordning, `.chart-bar`, `.category-icon`, `.section-card`, `.ring-slice` och bubblans selektor. Meddelandet blir `reglerna som läser var(--category-color) är inte stapeln, ikonen, kortet, ringen och bubblan`. |
 | (KG4) K7, paket 35 | Listan får sist, i ordning: `@media (max-width: 39.99rem)`, `@media (min-width: 80rem)`, `@keyframes vy-in`, `@media (prefers-reduced-motion: reduce)`. Meddelandet blir `style.css har andra at-regler än de bindande`. |
 | (KG4) K1, K4, K6, K8 | Ändras inte. |
 | `tests/ikoner.test.js`, `tests/hero.test.js`, `tests/sidfot.test.js`, `tests/logga.test.js` | Ändras inte. |
@@ -33628,10 +34636,11 @@ läser CSS med `stripCssComments` och `readCssRules` ur `tests/helpers/tema.js`.
 |-------|---------|--------|------------|
 | (FD1) | `tests/tema.test.js` | (FA1) med de nya raderna | `--typ-savings: #dcaee4;` tas bort ur det mörka `:root`; `--band-fran: #1f5fbf;` byts mot `--band-fran: #7cb8ff;` |
 | (FD2) | `tests/design.test.js` | varje token i tokentabellen har sitt värde i det ljusa blocket, och i det mörka blocket exakt när tabellen har ett värde där (`readThemes`, `lightTokens` och `darkOwn`) | `--typ-fixed: var(--kategori-blue);` byts mot `--typ-fixed: var(--kategori-indigo);`; raden `--band-text: #ffffff;` läggs till också i det mörka blocket |
-| (FD3) | `tests/design.test.js` | varje ändrad och ny regel i paket 34 finns exakt en gång utanför at-block, med exakt den bindande kroppen; `.card` står före `.month-picker`, `.overview-head` och `.type-section`, och `.card h3` före `.type-section h3` | i `.section-card` byts `border-left: 6px solid var(--category-color);` mot `border-left: 6px solid var(--kant);`; i `.percent-bar-spent` byts `fill: var(--typ-variable);` mot `fill: var(--negativ);`; i `.percent-bar-saved` tas `stroke: var(--yta);` bort; `#total-income { color: var(--typ-income); }` byts mot `#total-income { color: var(--typ-variable); }`; en andra regel `.section-card { background: var(--yta); }` sist i filen; en andra deklaration `color: var(--text);` sist i `.type-section h3`; regeln `.type-section` flyttas till först i filen |
+| (FD3) | `tests/design.test.js` | varje ändrad och ny regel i paket 34 finns exakt en gång utanför at-block, med exakt den bindande kroppen; `.card` står före `.month-picker`, `.overview-head` och `.type-section`, och `.card h3` före `.type-section h3` | i `.section-card` byts `border-left: 6px solid var(--category-color);` mot `border-left: 6px solid var(--kant);`; i `.percent-bar-spent` byts `fill: var(--typ-variable);` mot `fill: var(--negativ);`; i `.percent-bar-saved` tas `stroke: var(--yta);` bort; i `.trend-bar-expense` byts `fill: var(--typ-variable);` mot `fill: var(--negativ);`; `background-origin: border-box;` tas bort ur `.month-picker`, och för sig ur `.overview-head`; `#total-income { color: var(--typ-income); }` byts mot `#total-income { color: var(--typ-variable); }`; en andra regel `.section-card { background: var(--yta); }` sist i filen; en andra deklaration `color: var(--text);` sist i `.type-section h3`; regeln `.type-section` flyttas till först i filen |
 | (FD4) | `tests/app.test.js` | ett svar med en post i `housing`, en i `groceries` och en i den okända nyckeln `okand`, och inställningen att `housing` har färgen `purple`: kortens öppnande taggar är `<article class="section-card category-color-purple">`, `<article class="section-card category-color-green">` och `<article class="section-card category-color-slate">` | `category === null ? 'slate' : category.color` byts mot `category === null ? 'blue' : category.color`; i `sectionCard` byts `findCategory(categories, card.key)` mot `findCategory([], card.key)` |
 | (FD5) | `tests/tema.test.js` | (KG4) K2, K3 och K5 med de nya listorna | i bubblans regel byts `color: var(--yta);` mot `color: var(--text);` (K3); `.x { fill: VAR(--category-color); }` sist i filen (K5) |
 | (FD6) | `tests/design.test.js` | ingen emoji i `src/`, se nedan | se nedan |
+| (FD7) | `tests/app.test.js` | testdata R ur spec delsteg 5: varje `circle` i ringen har `transform` lika med `rotate(-90 21 21)`, och varken `svg` eller de två texterna i mitten har attributet `transform` | `transform: 'rotate(-90 21 21)'` byts mot `transform: 'rotate(0 21 21)'`; i `ringText` byts `{ class: className, x: 21, y, 'text-anchor': 'middle' }` mot `{ class: className, x: 21, y, 'text-anchor': 'middle', transform: 'rotate(-90 21 21)' }` |
 
 **(FD6), emoji.** Testet läser varje `.js`, `.html`, `.css` och `.svg` under `src/`
 rekursivt och kräver minst en fil av varje slag. I texten avkodas `\uXXXX`,
@@ -33640,9 +34649,7 @@ surrogater blir ett tecken), och därefter tas U+00A9 bort (sidfotens tecken fö
 upphovsrätt). Texten får sedan inte matcha
 `/\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F|\u20E3/u`. Meddelandet
 är `` `${fil} har en emoji, U+${kodpunkt}` ``. Pilarna U+2191 och U+2193 i
-`percent.js` och U+21BB i `app.js` är vanliga texttecken och står kvar. Byggaren
-kör testet mot trädet före ändringarna; ger det en träff lämnas den till
-arkitekten.
+`percent.js` och U+21BB i `app.js` är vanliga texttecken och står kvar.
 
 Mutationer, var för sig: U+1F3E0 rått i texten `Inkomst` i `index.html`; samma
 tecken som `&#127968;`; som `&#x1F3E0;`; som `\ud83c\udfe0` i en sträng i `app.js`;
@@ -33653,9 +34660,57 @@ som `\u{1F3E0}` i en sträng i `src/core/category.js`.
 | Punkt | Testfil | Prövar | Mutationer |
 |-------|---------|--------|------------|
 | (FR1) | `tests/design.test.js` | varje rörelse har sin regel under minskad rörelse, i varje stilmall under `src/web/`, se nedan | `button:active` med `transform: none;` tas bort ur reduce-blocket; `#settings-view` tas bort ur blockets första selektorlista; `.section-card { ANIMATION: vy-in 1s; }` före blocket; `.item { transition-duration: 1s; }` före blocket; `.card:hover { scale: 1.02; }` före blocket; reduce-blocket flyttas till före regeln med `animation: vy-in`; filen `src/web/x.css` läggs till med `.x { animation: x 1s; }` |
-| (FR2) | `tests/design.test.js` | varje regel i paket 35 finns exakt en gång i sin kontext med exakt den bindande kroppen | `max-width: 76rem;` byts mot `max-width: 60rem;`; i `.month-content > *` byts `1 / -1` mot `auto`; `flex: 1 1 8rem;` tas bort; i regeln för de tre vyerna byts `display: grid;` mot `display: block;` |
+| (FR2) | `tests/design.test.js` | varje regel i paket 35 finns exakt en gång i sin kontext med exakt den bindande kroppen | `max-width: 76rem;` byts mot `max-width: 60rem;`; i `.month-content > *` byts `flex: 0 0 100%;` mot `flex: 0 1 auto;`; `flex: 1 1 8rem;` tas bort; i regeln för de tre vyerna byts `display: grid;` mot `display: block;`. Tillagt 2026-12-22, en i taget: `#trend-chart` utan `max-width: 40rem;`; i `#chart, #report-chart` byts `28rem` mot `40rem`; regeln `.item:has(> .remove)::after` borttagen; `order: 2;` byts mot `order: 0;`; `order: 3;` byts mot `order: 0;`; i `#category-groups li` tas `display: flex;` bort; `button:not(.edit, .remove)` byts mot `button` i regeln med `padding`; `background: var(--knapp-fylld-yta);` tas bort ur `#category-groups button[type="submit"]`; regeln `.bill-paminnelse:last-child` borttagen; i `.bill-paminnelse` byts `--radie-liten` mot `--radie-knapp`; `aspect-ratio: 120 / 21;` tas bort; `:not(:has(.overview-bar-negative))` tas bort ur selektorn; i `.month-picker h2` i blocket för 39.99rem byts `font-size: 1rem;` mot `font-size: 1.25rem;` |
 | (FR3) | `tests/tema.test.js` | (KG4) K7 med den nya listan | `@media (min-width: 80rem)` byts mot `@media (min-width: 70rem)`; `@media (prefers-reduced-motion: reduce)` byts mot `@media (prefers-reduced-motion: no-preference)` |
 | (FR4) | `tests/design.test.js` | `src/web/app.js` och `src/web/index.html` har varken `<animate`, `'animate`, `.animate(` eller `scrollIntoView` (jämfört i gemener) | `document.body.animate([], 100);` sist i `app.js` |
+| (FR5) | `tests/design.test.js` | ingen regel i en stilmall under `src/web/` tar bort fokusramen, se nedan | sist i `style.css`, en i taget: `button:focus-visible { outline: none; }`; `* { outline: none; }`; `BUTTON { OUTLINE: 0; }`; `button { outline-width: 0; }`; `button { outline-style: none; }`; `button { outline-color: transparent; }`; `button { outline: none; border: 1px solid var(--kant); }`. Den första dessutom sist i `landning.css` |
+
+Tillagt efter granskningen 2026-12-22, en i taget:
+
+- (FR2): `background: var(--typ-variable);` byts mot `background: var(--positiv);` i
+  `#percent-spent-icon .category-icon`; regeln `#percent-saved-icon .category-icon`
+  borttagen; regeln `#report-error:empty` borttagen.
+- Överskrivning, se nedan. Raderna läggs sist i `style.css`:
+  - `.month-picker h2, .x { color: var(--band-fran); }` (kryssraden är (FD3):s)
+  - `.item > .remove, .x { order: 0; }` (kryssraden är (FR2):s)
+  - `#month-error:not(:empty), .x { position: static; }` (kryssraden är (MB3):s)
+- `.month-picker h2 { color: var(--band-fran); }` läggs inuti det befintliga blocket
+  `@media (min-width: 80rem)` (kryssraden är (FD3):s).
+
+**Överskrivning, regeln i `assertRulesOnce`** ((FD3), (FR2) och (MB3)). Facit är
+reglerna i de tre punkterna tillsammans, och en regel hör till facit när både
+selektortexten och kontexten är facits. Varje facitregel finns exakt en gång med sin
+bindande kropp. Dessutom faller testet när en regel utanför facit
+
+1. har minst en selektor gemensam med facitregeln, när båda selektorlistorna är
+   delade på kommatecken på översta nivån,
+2. sätter en egenskap som facitregeln sätter, eller en kort- eller långform av den
+   (`background` och `background-origin`), jämfört i gemener, och
+3. står efter facitregeln i filen eller har `!important`.
+
+Vilket at-block regeln står i spelar ingen roll. Det enda undantaget är `align-items`
+i `.sidomeny` i `@media (min-width: 60rem)`. Det skrivs med block, selektor och
+egenskap, så att en annan egenskap i samma regel fortfarande prövas. Meddelandet är
+`` `${kontext / selektor}: ${egenskap} skriver över ${facitregeln}` ``.
+
+**(FR5), fokusramen.** Testet läser varje stilmall under `src/web/` rekursivt och
+kräver att `style.css`, `tema.css` och `landning.css` är med. I varje regel, i gemener
+och oavsett at-block, är dessa deklarationer förbjudna:
+
+- `outline`, `outline-style`, `outline-width` och `outline-color` med ett värde som
+  inte ritar någon linje: `none`, `hidden`, `initial`, `unset`, en nolla med eller utan
+  enhet, `transparent` eller en färg med alfa 0
+- `all` med `initial` eller `unset`
+
+Undantaget är en regel som själv ger en synlig ram, `box-shadow` eller `border` med ett
+värde som ritar något, och där **varje** selektor i listan innehåller `:focus`. Utan
+det andra villkoret räcker en kant som alltid syns, och den visar inte var fokus är.
+Meddelandet är `` `${fil}: ${regel} tar bort fokusramen` ``.
+
+Läst 2026-12-22: ingen stilmall har en sådan deklaration. `style.css` har ramen för
+fälten (`.field input:focus, .field select:focus`), och `landning.css` har en ram för
+`:focus-visible` med egen färg i hero och sidfoten. Appens knappar har webbläsarens
+ram, och den står kvar oförändrad.
 
 **(FR1), regeln.** För varje regel ur `readCssRules` som inte står i ett
 `@keyframes`-block eller i ett reduce-block läses varje deklaration vars egenskap,
@@ -33669,9 +34724,7 @@ exakt samma selektor, i kontexten `['@media (prefers-reduced-motion: reduce)']`,
 där grundegenskapen (`animation`, `transition` eller själva egenskapen) har värdet
 `none`. Meddelandet är
 `` `${fil}: ${selektor} har ${egenskap} utan ${grund}: none under minskad rörelse` ``.
-Samma selektor ger samma specificitet, så den senare regeln vinner. Byggaren kör
-testet mot trädet före ändringarna; faller `landning.css` eller en annan befintlig
-stilmall lämnas träffen till arkitekten.
+Samma selektor ger samma specificitet, så den senare regeln vinner.
 
 Användaren tittar på appen på telefon och dator efter paket 35, i ljust och mörkt
 läge. Har ingen gjort det skrivs det ut i redovisningen.
@@ -33679,7 +34732,7 @@ läge. Har ingen gjort det skrivs det ut i redovisningen.
 #### Befintliga tester som ändras
 
 - `tests/tema.test.js`: raderna i "Kontrastraderna", och (KG4) K2, K3, K5 (paket
-  34) och K7 (paket 35) enligt tabellen ovan.
+  34), K7 (paket 35) och K2 och K3 för bubblorna (paket 35) enligt tabellen ovan.
 - `tests/app.test.js`, hjälpen `kortfacit`: `'<article class="section-card">'` blir
   `<article class="section-card category-color-<färg>">`. Färgen står som en
   literal per nyckel (`salary` `green`, `housing` `blue`, `electricity` `amber`,
@@ -33687,10 +34740,14 @@ läge. Har ingen gjort det skrivs det ut i redovisningen.
   samma lista som koden. Den används av (RV3) och (RV4).
 - (RV3):s mutation `article.className = 'section-card';` till `'card'` blir att i
   den nya raden byta `section-card category-color-` mot `card category-color-`.
-- Byggaren söker efter bygget av delsteg 4 och 5 med
-  `grep -rn "section-card\|category-icon" tests` och kör
-  `timeout 900 npm test` i en kopia med paketets CSS innan något test skrivs. Ett
-  annat test som faller lämnas till arkitekten med namn.
+- `tests/app.test.js`, hjälpen `ringcirkel`: den förväntade taggen får
+  ` transform="rotate(-90 21 21)"` sist, efter `stroke-dashoffset`. Den används genom
+  `ringfacit` av (DR1), de två testerna (DR2), (DR4) och (DT2), vars egen text inte
+  ändras. (DR3) läser bara förklaringen och klickar på en `circle`, och (DR0) och
+  (DR5) läser inte sektorerna. De tre ändras inte.
+- (RV7), (PV11), (PV12), (DR5) och (DT4) läser klassnamn, kortens barn eller
+  uppmärkningen, men varken kortets tagg eller färgerna, och ändras inte (läst
+  2026-12-22).
 - `tests/helpers/dom.js` ändras inte: inget id och ingen uppmärkning tillkommer.
 - Inget test i spec delsteg 4 ändras för stapelns färger: (PV2), (PV4) och (PV7)
   prövar uppmärkningen, och (PV11) att klassnamnen har var sin regel. Ingen punkt
@@ -33700,14 +34757,20 @@ läge. Har ingen gjort det skrivs det ut i redovisningen.
 
 - Hur designen ser ut, och om en layout ryms på en viss telefon.
 - (FD3) och (FR2) ser inte en regel med en annan selektor som träffar samma element
-  och väger tyngre, till exempel `.card.type-section`.
+  och väger tyngre, till exempel `.card.type-section`. Samma selektor i en lista eller
+  i ett annat at-block ser de.
+- Överskrivningen ser inte en kortform med ett annat namn än egenskapen (`all`, `inset`
+  för `top`, `border-color` för `border-top`), och inte heller en tidigare regel som
+  redan stod före facitregeln, eftersom den förlorar.
+- (FR5) ser att ingen regel tar bort ramen, inte att ramen syns mot bakgrunden.
 - (FA1) prövar bara paren i tabellen. Att en förgrund hamnar på en annan yta märks
   bara om reglerna i (FD3) ändras.
 
 #### Meningar i tidigare delar som spec delsteg 7 gör osanna
 
 Ankarna söks med `grep -n -F` i `ARKITEKTUR.md`. Träffar i det här avsnittet räknas
-bort.
+bort. Raderna är utförda 2026-12-22: varje ställe säger från vilket paket den nya
+lydelsen gäller. Ankarna är lydelserna före ändringen.
 
 | Paket | Ankare | Vad som ändras |
 |-------|--------|----------------|
@@ -33715,14 +34778,18 @@ bort.
 | 34 | `Färgtoken används bara för ikonens linjer och för diagrammets staplar, alltså` | Också för kortets kant, ikonbubblan, sektionernas överkant och, genom `--typ-…` med kravet 4,5, för sektionernas rubriker och summeringens belopp. |
 | 34 | `namnet. Ingen plats visar bara färg: färgen sitter bara på ikonen och stapeln,` | Tillägg: och på kortets kant och bubbla. |
 | 34 | `- Färgen sitter bara på ikonen och stapeln, aldrig på texten, och kravet är 3:1.` | Hänvisning hit; kategorinamnet skrivs fortfarande med `--text`. |
-| 34 | `reglerna som läser var(--category-color) är inte stapeln och ikonen` (raden K5) | Listan och meddelandet enligt "Spärrarna: vad som ändras". |
-| 34 | `stapeln och ikonen och av inget annat.` | Också kortet och bubblan. |
+| 34 | `reglerna som läser var(--category-color) är inte stapeln, ikonen och ringen` (raden K5, i den lydelse den har efter paket 27) | Listan och meddelandet enligt "Spärrarna: vad som ändras". |
+| 34 | `reglerna för stapeln och märket är inte de bindande` (raden K2) och `kroppen är exakt:` (raden K3) | Bubblans selektor och kropp tillkommer sist. |
+| 34 | `stapeln, ikonen och ringen och av inget annat` (lydelsen efter paket 27) | Också ringen (paket 27), kortet och bubblan. |
 | 34 | `<article class="section-card">` (spec delsteg 2 och 4) | Klassen har också `category-color-<färgnyckel>`. |
 | 34 | `article.className = 'section-card';` (kodblocket och raden (RV3) i spec 13) | De två nya raderna i `sectionCard`, och (RV3):s mutation ovan. |
-| 34 | `**\`style.css\`**, nya regler sist i filen, utanför varje at-block, utan` (spec 13) | Kroppen för `.section-card` i blocket därefter ersätts av den här specens. |
+| 34 | `Sektorn som slutar vid 1000 får alltså` (stycket **SVG:n** i spec delsteg 5) | Varje `circle` har också `transform="rotate(-90 21 21)"`, sist bland attributen. (DR1) prövar alla attribut och får det genom `ringcirkel`. |
+| 34 | `**\`style.css\`**, nya regler sist i filen, utanför varje at-block, utan` (spec 13; samma ord börjar också ett stycke i spec delsteg 4, som inte avses här) | Kroppen för `.section-card` i blocket därefter ersätts av den här specens. |
 | 34 | `  fill: var(--negativ);` (CSS-blocket i spec delsteg 4) | `fill: var(--typ-variable);`, och regeln `.percent-bar-saved` därefter får kroppen i den här specen. |
 | 34 | ``färgpar (`--text-svag`, `--negativ` och `--positiv` på `--yta` har redan rader i`` (spec delsteg 4) | Stapelns spenderade del är `--typ-variable` på `--yta` (FK140 och FK144). |
-| 35 | `K8: inga andra at-block än de tre` | Listan i K7 har fyra at-regler till. |
+| 34 | CSS-blocket som börjar med `.trend-bar-income {` och meningen med ``på `--yta` har redan kontrastrader (FK11, FK13, FK46, FK48).`` (spec delsteg 5) | Inkomsterna har `--typ-income` och utgifterna `--typ-variable`; raderna är FK138, FK140, FK142 och FK144. |
+| 35 | `K8: inga andra at-block än de tre`, raden K7 (listan och meddelandet) och raden B33 (`ett fjärde block`) | K7(a) får de at-regler och det meddelande som står under "Spärrarna: vad som ändras". |
+| 35 | `inuti ett av de tre tillåtna` (U3) | Meningen är daterad och står kvar; stycket fick ett tillägg om de nya blocken. |
 
 #### Filer som ändras
 
@@ -33760,9 +34827,57 @@ bort.
   `[hidden]`; ordningen och samma selektor räcker. (ja, 2026-10-13 om kaskaden)
 - **Ikonuppsättningen ändras inte.** Skäl: varje ikonnyckel har redan en ritning,
   och bubblan ger färgen. (nej)
+- **Ringen vrids med ett attribut på varje sektor.** Skäl: en vridning av hela
+  `svg` hade vridit texten i mitten, och en regel i CSS hade ändrat den bundna kroppen
+  för `.ring-slice`. Bortvalt: ett `g` runt sektorerna, som hade ändrat fler tester.
+  (nej)
+- **Byggarens avvikelser infördes 2026-12-22** som bindande regler med facit i (FD3)
+  och (FR2); skälen står vid reglerna. Reglerna skrevs av ur `style.css` och facit i
+  `tests/design.test.js`, som är lika. (nej)
+- **Fokusramen är punkt (FR5), inte (FR4).** Skäl: (FR4) är redan punkten om
+  `app.js` och `index.html`, och två testfall med samma id gör en kryssrad tvetydig.
+  Undantaget för en egen ram gäller bara regler för `:focus`. (påverkat av lärdom: ja,
+  2026-12-22 om fokusramen)
+- **En regel med samma selektor får inte skriva över facit.** Skäl: exakt en regel per
+  selektortext säger inget om vilken regel som vinner. (ja, 2026-12-22 om (FD3), (FR2)
+  och (MB3), och 2026-10-13 om kaskaden)
+- **Bubblorna färgas med en regel per id, inte med nya klasser i `index.html`.** Skäl:
+  `--positiv` finns inte bland kategorifärgerna, och (KG4) K4 låser vilka regler som
+  sätter `--category-color`. (nej)
 - **De nya brytpunkterna är 39.99rem och 80rem.** Skäl: blocken för 52rem och 60rem
   är ankare för (KG4):s mutationer och lämnas orörda. (ja, 2026-10-13 om ankare med
   fler än en träff)
+
+### Paket 36: tillägg till ägartestet [2026-12-22]
+
+Gäller `tests/ownership.test.js`. (OW1) och (OW2) ändrar ingen fil i `src/`.
+Paketet ändrar däremot `src/server/paths.js` genom (TS1), se del 10, "Datalagret".
+
+| Punkt | Prövar | Mutationer som ska ge `EXIT=1` |
+|-------|--------|--------------------------------|
+| (OW1) | Vägkontrollen, `varje väg i handleApiRequest finns i ägartestet`: i samma `body` som testet redan läser är antalet träffar för `/\bawait\b/g` lika med `routes.length`, och varken `/\bgetDatabase\s*\(/` eller `/\breadRows\s*\(/` träffar. En väg som läser databasen direkt i `handleApiRequest`, utan hanterare, syns annars inte i testet | i `handleApiRequest` i `src/server/api.js`, direkt före `if (pathname === BILLS_PATH) {`, läggs en rad till, en i taget: `await Promise.resolve();` (antalet), `void getDatabase();` och `void readRows(null, 'SELECT 1');` |
+| (OW2) | Ett eget testfall: konto A:s tak på en standardnyckel syns inte i konto B:s `budgetNotice`. A har ett tak på `mobile` i `2026-11` (`addOnlyForAnna`) och en rad i `budgets` på B:s egen nyckel samma månad (`useBeritsCategory`), B har ett tak på sin egen kategori i `2026-11` och inget på `mobile`. `removeCategory(berit.userId, berit.custom, 'mobile', '2026-11-20', { db })` ger `{ status: 'removed', budgetNotice: null }`, och A:s rader är oförändrade. Andra fallet, i samma test: B har en andra egen kategori med ett tak bara i `2027-01` och ett tak på `mobile` i `2026-12`, och i `2026-12` har bara A ett tak på B:s andra nyckel. `removeCategory` på den nyckeln med målet `mobile` och `'2026-12-20'` ger samma svar, och A:s rader är oförändrade | i `SQL_CONFLICT_BUDGET` i `src/server/categories.js`: ` WHERE target.user_id = ?` → ` WHERE (target.user_id = ? OR 1 = 1)` (fälls av det första fallet); `ON removed.user_id = target.user_id` → `ON (removed.user_id = target.user_id OR 1 = 1)` (fälls av det andra) |
+
+- A:s rad på B:s nyckel behövs i det första fallet i (OW2): `SQL_CONFLICT_BUDGET`
+  kopplar de två taken på samma `user_id`, så utan den raden ger den första
+  mutationen ingen träff och överlever.
+- (OW2) anropar `removeCategory` direkt och inte vägen, eftersom vägen tar månaden
+  ur `todayIso()`. Med de fasta månaderna `2026-11` och `2026-12` hade testet
+  annars berott på dagens datum.
+- (OW1) ser inte en databasläsning genom ett alias eller en ny hjälpfunktion som
+  anropas utan `await`.
+
+**Utfallen 2026-12-22**, enligt byggarens och granskarens redovisningar till
+koordinatorn. Varje mutation fälldes av sin punkt:
+
+| Punkt | Mutation | Meddelande | Körd av |
+|-------|----------|------------|---------|
+| (OW1) | `await Promise.resolve();` | `handleApiRequest väntar på något annat än en hanterare` | byggaren |
+| (OW1) | en väg direkt i `handleApiRequest` som lämnar ut allas sparmål utan inloggning (lärdomen 2026-12-22 om ägartestet) | samma meddelande; granskaren fick `35 !== 34` | byggaren och granskaren |
+| (OW1) | `void getDatabase();` | `handleApiRequest anropar getDatabase` | byggaren |
+| (OW1) | `void readRows(null, 'SELECT 1');` | `handleApiRequest anropar readRows` | byggaren |
+| (OW2) | `target.user_id = ?` med `OR 1 = 1` | `Expected values to be strictly deep-equal` | byggaren och granskaren |
+| (OW2) | `removed.user_id = target.user_id` med `OR 1 = 1` | `Expected values to be strictly deep-equal` | byggaren och granskaren |
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

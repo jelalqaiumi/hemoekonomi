@@ -21,6 +21,7 @@ import {
   nextFreeColor,
   removalConfirmationText
 } from '/core/category.js';
+import { expenseSlices, trendSummary } from '/core/chart.js';
 import {
   isValidIsoDate,
   monthLabel,
@@ -35,6 +36,14 @@ import { INTERVAL_LABELS } from '/core/entry.js';
 import { ITEM_KIND_LABELS } from '/core/item.js';
 import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '/core/goal.js';
 import { divideRoundHalfUp, formatSek, oreToSek } from '/core/money.js';
+import {
+  PERCENT_STATES,
+  PERCENT_TENTHS_WHOLE,
+  categoryPercentTenths,
+  formatPercent,
+  percentChangeText,
+  totalsPercent
+} from '/core/percent.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
 
@@ -42,6 +51,15 @@ const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
 const REPORT_EMPTY_TEXT = 'Inget att visa för perioden.';
 const CHART_TITLE = 'Utgifter per kategori';
+const RING_EMPTY_TEXT = 'Ringen visas när månaden har en utgift.';
+const RING_HINT_TEXT = 'Välj en kategori för att se dess utgifter.';
+const TREND_EMPTY_TEXT = 'Inga inkomster eller utgifter de senaste sex månaderna ännu.';
+const TREND_UNKNOWN = '\u2013';
+const RING_CENTER_LABEL = 'Utgifter';
+const RING_TOTAL_LABEL = 'Totalt';
+// Så många tusendelar för långt ritas sektorn som slutar vid 1000: Chrome slutar
+// annars strax före cirkelns slut och lämnar en glipa.
+const RING_END_OVERLAP = 10;
 const RECURRING_MARK = '\u21bb';
 const RECURRING_TITLE = 'Återkommande varje månad';
 const LOGIN_MODES = Object.freeze({
@@ -128,6 +146,13 @@ const SECTION_EMPTY_TEXTS = Object.freeze({
   savings: (month) => `Inget sparande i ${month} ännu - lägg till ditt första.`
 });
 
+// Kortet Spenderat och sparat och procenten på korten (ARKITEKTUR.md del 13,
+// spec delsteg 4, "Gränssnittet (paket 25)").
+const PERCENT_UNKNOWN = '\u2013';
+const PERCENT_BAR_HEIGHT = 10;
+const [PERCENT_NO_INCOME, PERCENT_OVER, PERCENT_PLANNED_OVER] = PERCENT_STATES;
+const CATEGORY_PERCENT_SUFFIX = ' av inkomsterna';
+
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const CHART_WIDTH = 100;
 const CHART_ROW_HEIGHT = 14;
@@ -139,6 +164,10 @@ const CHART_LABEL_LEFT = 6;
 const OVERVIEW_CHART_WIDTH = 120;
 const OVERVIEW_CHART_HALF = 20;
 const OVERVIEW_BAR_GAP = 2;
+const TREND_WIDTH = 120;
+const TREND_BASELINE = 40;
+const TREND_HEIGHT = 48;
+const TREND_BAR_WIDTH = 8;
 const OVERVIEW_CHART_TITLE = 'Kvar att leva på per månad';
 const OVERVIEW_BAR_POSITIVE = 'overview-bar overview-bar-positive';
 const OVERVIEW_BAR_NEGATIVE = 'overview-bar overview-bar-negative';
@@ -184,9 +213,56 @@ const TOTAL_INCOME = document.querySelector('#total-income');
 const TOTAL_EXPENSE = document.querySelector('#total-expense');
 const TOTAL_SAVING = document.querySelector('#total-saving');
 const TOTAL_LEFT = document.querySelector('#total-left');
+const TOTAL_ELEMENTS = Object.freeze([TOTAL_INCOME, TOTAL_EXPENSE, TOTAL_SAVING, TOTAL_LEFT]);
 
+const PERCENT_CARD = document.querySelector('#percent-card');
+const PERCENT_SPENT_ICON = document.querySelector('#percent-spent-icon');
+const PERCENT_SPENT = document.querySelector('#percent-spent');
+const PERCENT_SPENT_AMOUNT = document.querySelector('#percent-spent-amount');
+const PERCENT_SAVED_ICON = document.querySelector('#percent-saved-icon');
+const PERCENT_SAVED = document.querySelector('#percent-saved');
+const PERCENT_SAVED_AMOUNT = document.querySelector('#percent-saved-amount');
+const PERCENT_PLANNED = document.querySelector('#percent-planned');
+const PERCENT_BAR = document.querySelector('#percent-bar');
+const PERCENT_CHANGE = document.querySelector('#percent-change');
+const PERCENT_NOTE = document.querySelector('#percent-note');
+const PERCENT_TEXT_ELEMENTS = Object.freeze([
+  PERCENT_SPENT,
+  PERCENT_SPENT_AMOUNT,
+  PERCENT_SAVED,
+  PERCENT_SAVED_AMOUNT,
+  PERCENT_PLANNED,
+  PERCENT_CHANGE,
+  PERCENT_NOTE
+]);
+PERCENT_SPENT_ICON.replaceChildren(iconElement('receipt'));
+PERCENT_SAVED_ICON.replaceChildren(iconElement('piggy-bank'));
+
+const RING_CHART = document.querySelector('#ring-chart');
+const RING_HINT = document.querySelector('#ring-hint');
+const RING_LEGEND = document.querySelector('#ring-legend');
+const RING_TABLE = document.querySelector('#ring-table');
+const RING_ROWS = document.querySelector('#ring-rows');
+const RING_EMPTY = document.querySelector('#ring-empty');
 const CHART = document.querySelector('#chart');
 const CHART_EMPTY = document.querySelector('#chart-empty');
+const TREND_KEY = document.querySelector('#trend-key');
+const TREND_CHART = document.querySelector('#trend-chart');
+const TREND_TABLE = document.querySelector('#trend-table');
+const TREND_ROWS = document.querySelector('#trend-rows');
+const TREND_SUMMARY = document.querySelector('#trend-summary');
+const TREND_AVERAGE_INCOME = document.querySelector('#trend-average-income');
+const TREND_AVERAGE_EXPENSE = document.querySelector('#trend-average-expense');
+const TREND_HIGHEST = document.querySelector('#trend-highest');
+const TREND_NOTE = document.querySelector('#trend-note');
+const TREND_EMPTY = document.querySelector('#trend-empty');
+const TREND_TEXT_ELEMENTS = Object.freeze([
+  TREND_AVERAGE_INCOME,
+  TREND_AVERAGE_EXPENSE,
+  TREND_HIGHEST,
+  TREND_NOTE,
+  TREND_EMPTY
+]);
 
 const OVERVIEW_VIEW = document.querySelector('#overview-view');
 const SHOW_OVERVIEW = document.querySelector('#show-overview');
@@ -320,6 +396,8 @@ const MODE_SERIES = 'series';
 
 const TODAY = todayIso();
 let currentMonth = monthOfIsoDate(TODAY);
+// Månaden vars uppgifter månadsvyn visar.
+let shownMonth = null;
 let loginMode = 'login';
 let resetToken = null;
 let startInRegister = false;
@@ -327,6 +405,9 @@ let editingId = null;
 let formKind = null;
 let formMode = MODE_NEW;
 let formSeriesId = null;
+// Månaden formuläret öppnades i: en ändring av en mall gäller den, också om
+// användaren byter månad med formuläret öppet.
+let formMonth = null;
 let openQuestion = null;
 let submitInProgress = false;
 let budgetSubmitInProgress = false;
@@ -338,6 +419,10 @@ let reminderClosed = false;
 // Ökas vid varje kontobyte; ett svar som kommer efter en ökning hör till ett
 // tidigare konto och skrivs inte (spec 9, "Svar för ett tidigare konto skrivs inte").
 let accountEpoch = 0;
+// Ökas vid varje hämtning av månaden respektive rapporten: bara svaret på den
+// senaste skrivs, så att ett äldre svar inte hamnar under en annan månads rubrik.
+let latestMonthRequest = 0;
+let latestReportRequest = 0;
 
 let goalSubmitInProgress = false;
 let depositSubmitInProgress = false;
@@ -412,10 +497,7 @@ function showLoginView() {
   OVERVIEW_VIEW.hidden = true;
   ACCOUNT_VIEW.hidden = true;
   SETTINGS_VIEW.hidden = true;
-  clearBills();
-  REMINDER_CARD.hidden = true;
-  reminderClosed = false;
-  latestReminders = [];
+  clearAccountView();
   if (resetToken !== null) {
     setLoginMode('reset');
   } else if (startInRegister) {
@@ -424,6 +506,51 @@ function showLoginView() {
   } else {
     setLoginMode('login');
   }
+}
+
+// Allt som bär kontots uppgifter töms på ett ställe vid ett kontobyte
+// (ARKITEKTUR.md del 13, spec delsteg 4, (KB1)).
+function clearReport() {
+  REPORT_CARD.hidden = true;
+  REPORT_CHART.replaceChildren(); REPORT_CHART_EMPTY.textContent = '';
+  REPORT_ROWS.replaceChildren(); REPORT_EMPTY.textContent = '';
+  REPORT_ERROR.textContent = '';
+  reportCount = REPORT_DEFAULT_PERIOD;
+}
+
+function clearOverview() {
+  OVERVIEW_LABEL.textContent = '';
+  OVERVIEW_SAVED.textContent = '';
+  OVERVIEW_AVERAGE.textContent = '';
+  OVERVIEW_BEST.textContent = '';
+  OVERVIEW_CHART.replaceChildren();
+  OVERVIEW_ROWS.replaceChildren();
+}
+
+function clearSettings() {
+  CATEGORY_GROUPS.replaceChildren();
+  SETTINGS_STATUS.textContent = '';
+  SETTINGS_ERROR.textContent = '';
+  ERROR_TARGET.textContent = '';
+  hideCategoryDialog();
+  CATEGORY_DIALOG_TEXT.textContent = '';
+  CATEGORY_DIALOG_TARGET.replaceChildren();
+}
+
+function clearAccountView() {
+  currentMonth = monthOfIsoDate(TODAY);
+  MONTH_LABEL.textContent = ''; MONTH_ERROR.textContent = ''; CATEGORIES_ERROR.textContent = '';
+  clearMonthView(); clearBills();
+  closeNotices();
+  REMINDER_CARD.hidden = true; REMINDER_TEXT.textContent = ''; reminderClosed = false;
+  latestReminders = []; renderOverviewBills();
+  closeForm(); closeBudgetForm(); closeGoalForm(); closeDepositForm();
+  ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
+  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren();
+  clearReport(); clearOverview(); clearSettings();
+  renderUser(''); categories = [];
+  DELETE_PASSWORD.value = ''; DELETE_ERROR.textContent = '';
+  LOGIN_EMAIL.value = '';
 }
 
 function setLoginMode(mode) {
@@ -790,26 +917,86 @@ function renderTotals(totals) {
   TOTAL_LEFT.className = left < 0 ? 'summary-amount left-negative' : 'summary-amount left-positive';
 }
 
+function plannedText(plannedOre, plannedTenths) {
+  return `varav planerat sparande ${formatSek(plannedOre)} (${formatPercent(plannedTenths)})`;
+}
+
+function percentNoteText(state, month) {
+  if (state === PERCENT_NO_INCOME) {
+    return `Inga inkomster i ${monthName(month)} ännu, så andelen spenderat och sparat kan inte räknas ut.`;
+  }
+  if (state === PERCENT_OVER) {
+    return 'Utgifterna är större än inkomsterna.';
+  }
+  if (state === PERCENT_PLANNED_OVER) {
+    return 'Det planerade sparandet är större än det som blir över efter utgifterna.';
+  }
+  return '';
+}
+
+// Samma tal som renderTotals visar.
+function percentTotals(totals) {
+  return {
+    incomeOre: oreFromResponse(totals.incomeOre),
+    expenseOre: oreFromResponse(totals.expenseOre),
+    savingOre: oreFromResponse(totals.savingOre)
+  };
+}
+
+function percentBar(spentTenths) {
+  const spentWidth = Math.min(spentTenths, PERCENT_TENTHS_WHOLE);
+  const svg = svgElement('svg', { class: 'percent-bar-graphic', viewBox: `0 0 ${PERCENT_TENTHS_WHOLE} ${PERCENT_BAR_HEIGHT}`, preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false' });
+  svg.append(
+    svgElement('rect', { class: 'percent-bar-spent', x: 0, y: 0, width: spentWidth, height: PERCENT_BAR_HEIGHT }),
+    svgElement('rect', { class: 'percent-bar-saved', x: spentWidth, y: 0, width: PERCENT_TENTHS_WHOLE - spentWidth, height: PERCENT_BAR_HEIGHT })
+  );
+  return svg;
+}
+
+function renderPercent(totals, previousTotals) {
+  const current = totalsPercent(percentTotals(totals ?? {}));
+  const previous = previousTotals === null || previousTotals === undefined ? null : totalsPercent(percentTotals(previousTotals));
+  const known = current.state !== PERCENT_NO_INCOME;
+  PERCENT_SPENT.textContent = known ? formatPercent(current.spentTenths) : PERCENT_UNKNOWN;
+  PERCENT_SPENT_AMOUNT.textContent = known ? formatSek(current.expenseOre) : '';
+  PERCENT_SAVED.textContent = known ? formatPercent(current.savedTenths) : PERCENT_UNKNOWN;
+  PERCENT_SAVED_AMOUNT.textContent = known ? formatSek(current.savedOre) : '';
+  PERCENT_PLANNED.textContent = known ? plannedText(current.plannedOre, current.plannedTenths) : '';
+  PERCENT_BAR.replaceChildren(...(known ? [percentBar(current.spentTenths)] : []));
+  PERCENT_CHANGE.textContent = known && previous !== null ? percentChangeText(current.spentTenths, previous.spentTenths, shiftMonth(currentMonth, -1)) : '';
+  PERCENT_NOTE.textContent = percentNoteText(current.state, currentMonth);
+  PERCENT_CARD.hidden = false;
+}
+
+function clearPercent() {
+  PERCENT_CARD.hidden = true;
+  for (const element of PERCENT_TEXT_ELEMENTS) { element.textContent = ''; }
+  PERCENT_BAR.replaceChildren();
+}
+
 // Ett kort per kategori i sektionen, med kategorins märke som titel och dess
-// poster i listan (ARKITEKTUR.md del 13, spec 13, användarens beslut 54).
-function sectionCard(card, overlapByItemId) {
+// poster i listan (ARKITEKTUR.md del 13, spec 13, användarens beslut 54). Har
+// månaden inkomster står kortets andel av dem under titeln (beslut 58 till 60).
+function sectionCard(card, overlapByItemId, incomeOre) {
   const article = document.createElement('article');
-  article.className = 'section-card';
+  const category = findCategory(categories, card.key);
+  article.className = `section-card category-color-${category === null ? 'slate' : category.color}`;
   const title = badgeCell('section-card-title', card.key, 'h4');
   const list = document.createElement('ul');
   list.className = 'item-list';
   list.append(...card.items.map((item) => renderItem(item, overlapByItemId.get(item.id))));
-  article.append(title, list);
+  const tenths = categoryPercentTenths(card.items.map((item) => oreFromResponse(item.amountOre)), incomeOre);
+  article.append(title, ...(tenths === null ? [] : [cell('section-card-percent', `${formatPercent(tenths)}${CATEGORY_PERCENT_SUFFIX}`, 'p')]), list);
   return article;
 }
 
-function renderLists(items, overlaps) {
+function renderLists(items, overlaps, incomeOre) {
   const name = monthName(currentMonth);
   const overlapByItemId = new Map(overlaps.map((overlap) => [overlap.itemId, overlap]));
   for (const section of itemSections(items, categories)) {
     const cardsElement = document.querySelector(`#cards-${section.type}`);
     const emptyElement = document.querySelector(`#empty-${section.type}`);
-    cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId)));
+    cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));
     emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';
   }
 }
@@ -884,13 +1071,171 @@ function renderChart(chartElement, emptyElement, allBars) {
         class: `chart-icon category-color-${category.color}`,
         transform: `translate(0 ${top})`
       });
-      icon.append(iconElement(category.icon));
+      // Chrome bortser från CSS-storleken för en svg inuti en svg.
+      const drawing = iconElement(category.icon);
+      drawing.setAttribute('width', '5');
+      drawing.setAttribute('height', '5');
+      icon.append(drawing);
       svg.append(icon);
     }
     svg.append(label, amount, rect);
   }
 
   chartElement.append(svg);
+}
+
+// Ringen med utgifterna per kategori, dess förklaring och den dolda tabellen
+// (ARKITEKTUR.md del 13, spec delsteg 5, paket 27).
+function clearRing() {
+  RING_CHART.replaceChildren();
+  RING_EMPTY.textContent = '';
+  RING_HINT.textContent = '';
+  RING_LEGEND.replaceChildren();
+  RING_ROWS.replaceChildren();
+  RING_TABLE.hidden = true;
+}
+
+// Sektorns storlek är andelen av utgifterna, men procenten är andelen av
+// inkomsterna, som på kategorikortet (beslut 58).
+function ringPercentText(slice) {
+  return slice.tenths === null ? '' : `${formatPercent(slice.tenths)}${CATEGORY_PERCENT_SUFFIX}`;
+}
+
+function toggleRingItems(button, list) {
+  list.hidden = !list.hidden;
+  button.setAttribute('aria-expanded', String(!list.hidden));
+}
+
+function ringSlice(slice, onClick) {
+  const category = findCategory(categories, slice.category);
+  const circle = svgElement('circle', {
+    class: category === null ? 'ring-slice ring-slice-unknown' : `ring-slice category-color-${category.color}`,
+    cx: 21,
+    cy: 21,
+    r: 15.9,
+    pathLength: 1000,
+    'stroke-dasharray': `${slice.share + (slice.start + slice.share === 1000 ? RING_END_OVERLAP : 0)} 1000`,
+    'stroke-dashoffset': `${-slice.start}`,
+    transform: 'rotate(-90 21 21)'
+  });
+  const title = svgElement('title', {});
+  title.textContent = `${categoryName(slice.category)}: ${formatSek(slice.amountOre)}`;
+  circle.append(title);
+  circle.addEventListener('click', onClick);
+  return circle;
+}
+
+function ringText(className, y, text) {
+  const element = svgElement('text', { class: className, x: 21, y, 'text-anchor': 'middle' });
+  element.textContent = text;
+  return element;
+}
+
+function ringItem(item) {
+  const row = document.createElement('li');
+  row.className = 'ring-item';
+  row.append(cell('ring-item-name', item.name), cell('ring-item-amount', formatSek(item.amountOre)));
+  return row;
+}
+
+function tableRow(texts) {
+  const row = document.createElement('tr');
+  row.append(...texts.map((text) => cell('', text, 'td')));
+  return row;
+}
+
+function renderRing(items, totals) {
+  clearRing();
+  const cleaned = items.map((item) => ({ ...item, amountOre: oreFromResponse(item.amountOre) }));
+  const { totalOre, slices } = expenseSlices(cleaned, oreFromResponse((totals ?? {}).incomeOre));
+  if (slices.length === 0) { RING_EMPTY.textContent = RING_EMPTY_TEXT; return; }
+  RING_HINT.textContent = RING_HINT_TEXT;
+  RING_TABLE.hidden = false;
+
+  const svg = svgElement('svg', { class: 'ring-graphic', viewBox: '0 0 42 42', 'aria-hidden': 'true', focusable: 'false' });
+  for (const slice of slices) {
+    const percentText = ringPercentText(slice);
+    const list = document.createElement('ul');
+    list.className = 'ring-items';
+    list.hidden = true;
+    list.append(...slice.items.map(ringItem));
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ring-legend-button';
+    button.setAttribute('aria-expanded', 'false');
+    button.append(
+      categoryBadge(slice.category),
+      cell('ring-legend-amount', formatSek(slice.amountOre)),
+      ...(percentText === '' ? [] : [cell('ring-legend-percent', percentText)])
+    );
+    const toggle = () => toggleRingItems(button, list);
+    button.addEventListener('click', toggle);
+
+    const row = document.createElement('li');
+    row.className = 'ring-legend-row';
+    row.append(button, list);
+    RING_LEGEND.append(row);
+    svg.append(ringSlice(slice, toggle));
+    RING_ROWS.append(tableRow([categoryName(slice.category), formatSek(slice.amountOre), percentText]));
+  }
+  svg.append(
+    ringText('ring-center-label', 19.5, RING_CENTER_LABEL),
+    ringText('ring-total', 23.5, formatSek(totalOre))
+  );
+  RING_CHART.append(svg);
+  RING_ROWS.append(tableRow([RING_TOTAL_LABEL, formatSek(totalOre), '']));
+}
+
+// De senaste sex månadernas inkomster och utgifter, sammanfattningen och den
+// dolda tabellen (ARKITEKTUR.md del 13, spec delsteg 5, paket 28).
+function clearTrend() {
+  TREND_CHART.replaceChildren();
+  TREND_ROWS.replaceChildren();
+  TREND_KEY.hidden = true;
+  TREND_TABLE.hidden = true;
+  TREND_SUMMARY.hidden = true;
+  for (const element of TREND_TEXT_ELEMENTS) { element.textContent = ''; }
+}
+
+function trendBar(className, label, month, x, amountOre, largestOre) {
+  const height = Math.round((amountOre * TREND_BASELINE) / largestOre);
+  const bar = svgElement('rect', { class: className, x, y: TREND_BASELINE - height, width: TREND_BAR_WIDTH, height });
+  const title = svgElement('title', {});
+  title.textContent = `${monthLabel(month)}, ${label}: ${formatSek(amountOre)}`;
+  bar.append(title);
+  return bar;
+}
+
+function trendGraphic(months, largestOre) {
+  const svg = svgElement('svg', { viewBox: `0 0 ${TREND_WIDTH} ${TREND_HEIGHT}`, 'aria-hidden': 'true', focusable: 'false' });
+  for (const [index, { month, incomeOre, expenseOre }] of months.entries()) {
+    const left = (index * TREND_WIDTH) / months.length;
+    const label = svgElement('text', { class: 'chart-label', x: left + 10, y: 46, 'text-anchor': 'middle' });
+    label.textContent = monthLabel(month).slice(0, 3);
+    svg.append(
+      trendBar('trend-bar-income', 'inkomster', month, left + 2, incomeOre, largestOre),
+      trendBar('trend-bar-expense', 'utgifter', month, left + 10, expenseOre, largestOre),
+      label
+    );
+  }
+  return svg;
+}
+
+function renderTrend(rows) {
+  clearTrend();
+  const months = rows.map((row) => ({ month: row.month, incomeOre: oreFromResponse(row.incomeOre), expenseOre: oreFromResponse(row.expenseOre) }));
+  const summary = trendSummary(months);
+  if (summary === null) { TREND_EMPTY.textContent = TREND_EMPTY_TEXT; return; }
+  TREND_AVERAGE_INCOME.textContent = formatSek(summary.averageIncomeOre);
+  TREND_AVERAGE_EXPENSE.textContent = formatSek(summary.averageExpenseOre);
+  TREND_HIGHEST.textContent = summary.highestMonth === null ? TREND_UNKNOWN : `${monthLabel(summary.highestMonth)}, ${formatSek(summary.highestExpenseOre)}`;
+  TREND_NOTE.textContent = `Snittet räknas på ${summary.countedMonths === 1 ? '1 månad' : `${summary.countedMonths} månader`} med inkomster eller utgifter.`;
+  TREND_KEY.hidden = false;
+  TREND_TABLE.hidden = false;
+  TREND_SUMMARY.hidden = false;
+  TREND_CHART.append(trendGraphic(months, summary.largestOre));
+  TREND_ROWS.append(...months.map((row) => tableRow([monthLabel(row.month), formatSek(row.incomeOre), formatSek(row.expenseOre)])));
 }
 
 function budgetRow(line) {
@@ -1149,6 +1494,8 @@ function renderReport(body, count) {
 }
 
 async function loadReport(count = reportCount) {
+  latestReportRequest += 1;
+  const reportRequest = latestReportRequest;
   const reportEpoch = accountEpoch;
   let response = null;
   try {
@@ -1158,7 +1505,7 @@ async function loadReport(count = reportCount) {
   }
   const body = response === null ? null : await readJson(response);
 
-  if (reportEpoch !== accountEpoch) {
+  if (reportEpoch !== accountEpoch || reportRequest !== latestReportRequest) {
     return;
   }
 
@@ -1181,8 +1528,13 @@ async function loadReport(count = reportCount) {
   showCard(REPORT_CARD);
 }
 
+// Hämtningarna efter månaden startas inte om kontot byttes medan den väntade.
 async function loadMonthAndReport() {
+  const reloadEpoch = accountEpoch;
   await loadMonth();
+  if (reloadEpoch !== accountEpoch) {
+    return;
+  }
   await loadReport();
 }
 
@@ -1357,7 +1709,7 @@ async function submitDeposit(button) {
 
     if (response.status === 201) {
       closeDepositForm();
-      await loadGoals();
+      await reloadAfterDeposit();
       return;
     }
 
@@ -1372,12 +1724,31 @@ async function submitDeposit(button) {
   }
 }
 
+// Tömmer allt som hör till en månad, så att inga tal står under en annan månads
+// namn eller i ett annat kontos vy (ARKITEKTUR.md del 13, spec delsteg 4,
+// "Medan en hämtning pågår: hela månadsvyn").
+function clearMonthView() {
+  for (const element of TOTAL_ELEMENTS) { element.textContent = ''; }
+  TOTAL_LEFT.className = 'summary-amount';
+  for (const type of Object.keys(SECTION_EMPTY_TEXTS)) {
+    document.querySelector(`#cards-${type}`).replaceChildren();
+    document.querySelector(`#empty-${type}`).textContent = '';
+  }
+  CHART.replaceChildren(); CHART_EMPTY.textContent = '';
+  BUDGET_LIST.replaceChildren();
+  clearRing(); clearTrend(); clearPercent();
+}
+
 function renderMonth(body) {
+  shownMonth = currentMonth;
   const items = Array.isArray(body.items) ? body.items : [];
   renderTotals(body.totals ?? {});
-  renderLists(items, Array.isArray(body.overlaps) ? body.overlaps : []);
+  renderLists(items, Array.isArray(body.overlaps) ? body.overlaps : [], oreFromResponse((body.totals ?? {}).incomeOre));
+  renderRing(items, body.totals);
   renderChart(CHART, CHART_EMPTY, expensesByCategory(items));
   renderBudgets(Array.isArray(body.budgets) ? body.budgets : []);
+  renderTrend(Array.isArray(body.trend) ? body.trend : []);
+  renderPercent(body.totals, body.previousTotals);
 }
 
 // Den enda som hämtar och skriver kontots lista och användningen, också för
@@ -1779,11 +2150,7 @@ async function refreshSettings() {
 }
 
 async function openSettings() {
-  CATEGORY_GROUPS.replaceChildren();
-  SETTINGS_STATUS.textContent = '';
-  SETTINGS_ERROR.textContent = '';
-  ERROR_TARGET.textContent = '';
-  hideCategoryDialog();
+  clearSettings();
   await refreshSettings();
 }
 
@@ -1802,7 +2169,6 @@ function closeNotices() {
 // text: notisen är inte markerad som visad och visas igen vid nästa start.
 async function loadNotices() {
   const noticesEpoch = accountEpoch;
-  closeNotices();
 
   let response = null;
   try {
@@ -1839,8 +2205,11 @@ async function loadNotices() {
 }
 
 async function loadMonth() {
+  latestMonthRequest += 1;
+  const monthRequest = latestMonthRequest;
   const monthEpoch = accountEpoch;
   MONTH_LABEL.textContent = monthLabel(currentMonth);
+  if (shownMonth !== currentMonth) { clearMonthView(); }
 
   let response = null;
   try {
@@ -1850,12 +2219,12 @@ async function loadMonth() {
   }
   const body = response === null ? null : await readJson(response);
 
-  if (monthEpoch !== accountEpoch) {
+  if (monthEpoch !== accountEpoch || monthRequest !== latestMonthRequest) {
     return;
   }
 
   if (response === null) {
-    MONTH_ERROR.textContent = GENERAL_ERROR;
+    clearPercent(); MONTH_ERROR.textContent = GENERAL_ERROR;
     return;
   }
 
@@ -1864,7 +2233,7 @@ async function loadMonth() {
   }
 
   if (response.status !== 200) {
-    MONTH_ERROR.textContent = generalText(body);
+    clearPercent(); MONTH_ERROR.textContent = generalText(body);
     return;
   }
 
@@ -1915,12 +2284,32 @@ async function loadBills() {
 }
 
 async function reloadAfterItemChange() {
+  const reloadEpoch = accountEpoch;
   await loadMonthAndReport();
+  if (reloadEpoch !== accountEpoch) {
+    return;
+  }
   await loadBills();
 }
 
+// En insättning räknas som sparande i månaden (spec 9, "Omhämtningen efter en
+// insättning på ett sparmål"). Månaden hämtas först: loadMonth tömmer
+// #month-error, som loadGoals skriver sitt fel i.
+async function reloadAfterDeposit() {
+  const reloadEpoch = accountEpoch;
+  await loadMonthAndReport();
+  if (reloadEpoch !== accountEpoch) {
+    return;
+  }
+  await loadGoals();
+}
+
 async function reloadMonthAndBills() {
+  const reloadEpoch = accountEpoch;
   await loadMonth();
+  if (reloadEpoch !== accountEpoch) {
+    return;
+  }
   await loadBills();
 }
 
@@ -1982,6 +2371,7 @@ function openForm(kind, item, mode, type = null) {
   formMode = mode;
   editingId = item === null ? null : item.id;
   formSeriesId = item === null ? null : item.seriesId;
+  formMonth = currentMonth;
 
   FORM.reset();
   fillItemCategories(kind, item, type);
@@ -2054,7 +2444,7 @@ function newItemMonth(draft) {
 function formRequest() {
   if (formMode === MODE_MONTH) {
     return {
-      url: `/api/poster/${editingId}/manad/${currentMonth}`,
+      url: `/api/poster/${editingId}/manad/${formMonth}`,
       method: 'PUT',
       body: { amountSek: FORM.elements.amountSek.value },
       okStatus: 200
@@ -2062,7 +2452,7 @@ function formRequest() {
   }
   if (formMode === MODE_SERIES) {
     return {
-      url: `/api/mallar/${formSeriesId}/${currentMonth}`,
+      url: `/api/mallar/${formSeriesId}/${formMonth}`,
       method: 'PUT',
       body: templateDraft(),
       okStatus: 200
@@ -2315,7 +2705,6 @@ async function deleteAccountRequest(button) {
       return;
     }
     if (response.status === 204) {
-      DELETE_PASSWORD.value = '';
       showLoginView();
       LOGIN_NOTE.textContent = 'Kontot är borttaget.';
       return;

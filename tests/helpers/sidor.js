@@ -15,7 +15,8 @@ export const PUBLIC_PAGES = Object.freeze([
   ['cookies.html', '/cookies'],
   ['tillganglighet.html', '/tillganglighet'],
   ['kontakt.html', '/kontakt'],
-  ['vanliga-fragor.html', '/vanliga-fragor']
+  ['vanliga-fragor.html', '/vanliga-fragor'],
+  ['raknare.html', '/raknare']
 ]);
 
 export const APP_PAGE = 'index.html';

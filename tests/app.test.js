@@ -900,7 +900,7 @@ function kravVynStaende(dom) {
   assert.equal(dom.falt('chart-empty').textContent, '');
 }
 
-test('(61) ett misslyckat GET lämnar listorna, summeringen och diagrammet stående', async (t) => {
+test('(61) ett misslyckat GET efter ett månadsbyte lämnar vyn tom med felet', async (t) => {
   const serverns = 'Det gick inte att läsa dina uppgifter. Försök igen.';
   const { dom } = await starta(
     t,
@@ -915,7 +915,10 @@ test('(61) ett misslyckat GET lämnar listorna, summeringen och diagrammet ståe
   await flush();
 
   assert.equal(dom.falt('month-error').textContent, serverns);
-  kravVynStaende(dom);
+  assert.deepEqual(['income', 'expense', 'saving'].flatMap((slag) => namnen(dom, slag)), []);
+  assert.deepEqual(['total-income', 'total-expense', 'total-saving', 'total-left'].map((id) => dom.falt(id).textContent), ['', '', '', '']);
+  assert.equal(dom.falt('chart').children.length, 0);
+  assert.equal(dom.falt('chart-empty').textContent, '');
   assert.equal(dom.falt('month-view').hidden, false);
 });
 
@@ -3374,6 +3377,7 @@ test('(RG14) ett sent svar på formuläret för konto A skriver inga fel och st�
       await flush();
       const posten = halletAnrop(anrop, 'POST', MANADSVAG);
       await loggaUtOchIn(dom);
+      dom.falt('add-fixed').utlos('click');
       const fore = anrop.length;
       posten.svara(svaret);
       await flush();
@@ -4297,8 +4301,8 @@ test('(87) + Sätt in ökar savedOre och ritar om raden, med stapeln och procent
   assert.equal(anrop[5].url, `${SPARMALSVAG_PREFIX}${malId}/insattning`);
   assert.deepEqual(kropp(anrop[5]), { amountSek: '2500', madeOn: FRYST_IDAG });
 
-  assert.equal(anrop[6].method, 'GET');
-  assert.equal(anrop[6].url, SPARMALSVAG);
+  assert.equal(anrop[8].method, 'GET');
+  assert.equal(anrop[8].url, SPARMALSVAG);
 
   assert.equal(sparmalsrader(dom).length, 1);
   assert.equal(celltext(raden(), 'goal-saved'), `${formatSek(1400000)} av ${formatSek(5000000)}`);
@@ -4312,6 +4316,102 @@ test('(87) + Sätt in ökar savedOre och ritar om raden, med stapeln och procent
 
   assert.equal(dom.falt('deposit-form').hidden, true);
   assert.equal(dom.falt('deposit-amount').value, '');
+});
+
+// (SM13): en insättning ändrar månadens siffror (ARKITEKTUR.md, spec 9,
+// "Omhämtningen efter en insättning på ett sparmål").
+const INSATTNINGSMAL = sparmal('66666666-6666-4666-8666-ffffffffffff', 'Resefond', {
+  targetOre: 5000000, targetDate: null, savedOre: 1150000, leftOre: 3850000, percent: 23, monthsLeft: null, perMonthOre: null, status: 'pagaende'
+});
+
+async function sattIn(dom) {
+  knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+  dom.falt('deposit-amount').value = '300';
+  dom.falt('deposit-date').value = FRYST_IDAG;
+  dom.falt('deposit-form').utlos('submit', { preventDefault() {} });
+  await flush();
+}
+
+const insattningsplan = (manader, mal, rapporter) => planInloggad(
+  ikoordning(manader),
+  () => ({ status: 201, json: { deposit: { id: '77777777-7777-4777-8777-999999999999' } } }),
+  () => RAKNINGAR_TOM,
+  ikoordning(mal),
+  ikoordning(rapporter)
+);
+
+test('(SM13) en insättning hämtar om månaden, rapporten och målen i ordning, och vyn visar de nya svaren', async (t) => {
+  const forsta = procentsvar(
+    { incomeOre: 100000, expenseOre: 20000, savingOre: 10000, leftOre: 70000 },
+    { incomeOre: 100000, expenseOre: 10000, savingOre: 0, leftOre: 90000 }
+  );
+  const andra = procentsvar(
+    { incomeOre: 200000, expenseOre: 50000, savingOre: 40000, leftOre: 110000 },
+    { incomeOre: 100000, expenseOre: 40000, savingOre: 0, leftOre: 60000 },
+    [post('77777777-7777-4777-8777-999999999999', 'saving', 'Resefond', 30000, 'goals', { goalId: INSATTNINGSMAL.id })]
+  );
+  const { dom, anrop } = await starta(t, insattningsplan(
+    [forsta, andra],
+    [sparmalssvar([INSATTNINGSMAL])],
+    [rapportsvar(KORT_RAPPORT), rapportsvar(LANG_RAPPORT)]
+  ));
+  const vyn = () => {
+    const { spenderat, spenderatBelopp, sparat, sparatBelopp, planerat, jamforelse } = procentkortet(dom);
+    return {
+      inkomster: dom.falt('total-income').textContent,
+      utgifter: dom.falt('total-expense').textContent,
+      sparande: dom.falt('total-saving').textContent,
+      kvar: dom.falt('total-left').textContent,
+      spenderat,
+      spenderatBelopp,
+      sparat,
+      sparatBelopp,
+      planerat,
+      jamforelse,
+      sparposter: namnen(dom, 'saving').join(),
+      rapport: rapportrader(dom).map((rad) => celltext(rad, 'report-total')).join()
+    };
+  };
+  const fore = vyn();
+  const antal = anrop.length;
+
+  await sattIn(dom);
+
+  assert.deepEqual(anrop.slice(antal).map((anropet) => `${anropet.method} ${anropet.url}`), [
+    `POST ${SPARMALSVAG_PREFIX}${INSATTNINGSMAL.id}/insattning`,
+    `GET ${MANADSVAG}`,
+    `GET ${rapportvag(MANAD, 12)}`,
+    `GET ${SPARMALSVAG}`
+  ]);
+  const efter = vyn();
+  assert.deepEqual(efter, {
+    inkomster: '2\u00a0000,00\u00a0kr',
+    utgifter: '500,00\u00a0kr',
+    sparande: '400,00\u00a0kr',
+    kvar: '1\u00a0100,00\u00a0kr',
+    spenderat: '25,0\u00a0%',
+    spenderatBelopp: '500,00\u00a0kr',
+    sparat: '75,0\u00a0%',
+    sparatBelopp: '1\u00a0500,00\u00a0kr',
+    planerat: 'varav planerat sparande 400,00\u00a0kr (20,0\u00a0%)',
+    jamforelse: '\u2193 15,0 procentenheter mindre spenderat än i augusti',
+    sparposter: 'Resefond',
+    rapport: LANG_RAPPORT.map((rad) => formatSek(rad.totalOre)).join()
+  });
+  for (const [namn, varde] of Object.entries(efter)) {
+    assert.notEqual(fore[namn], varde, `testdatan skiljer inte ${namn} åt`);
+  }
+});
+
+test('(SM13) ett fel när målen hämtas om efter en insättning står kvar i #month-error', async (t) => {
+  const { dom } = await starta(t, insattningsplan(
+    [manadssvar([])],
+    [sparmalssvar([INSATTNINGSMAL]), { status: 500, json: { error: 'Målen gick inte att läsa.' } }],
+    [RAPPORT_TOM]
+  ));
+  assert.equal(dom.falt('month-error').textContent, '');
+  await sattIn(dom);
+  assert.equal(dom.falt('month-error').textContent, 'Målen gick inte att läsa.');
 });
 
 test('ett 400 från sparmålsvägen visar serverns text och lämnar formuläret öppet', async (t) => {
@@ -5231,12 +5331,9 @@ test('(KA8) #categories-error töms av nästa lyckade hämtning av kategorierna,
   });
   assert.equal(dom.falt('categories-error').textContent, SERVERTEXT);
 
-  dom.falt('log-out').utlos('click');
+  dom.falt('show-settings').utlos('click');
   await flush();
-  assert.equal(dom.falt('login-view').hidden, false);
-  dom.falt('login-email').value = 'nils@example.se';
-  dom.falt('login-password').value = 'ett-langt-losenord';
-  dom.falt('login-form').utlos('submit', { preventDefault() {} });
+  dom.falt('back-from-settings').utlos('click');
   await flush();
 
   assert.equal(kategorianrop.length, 2);
@@ -5245,9 +5342,8 @@ test('(KA8) #categories-error töms av nästa lyckade hämtning av kategorierna,
   assert.equal(celltext(dom.poster('expense')[0], 'item-category'), 'Boende');
 });
 
-test('(KA8) efter ett kontobyte där kategorierna inte går att hämta är listan tom, inte förra kontots', async (t) => {
-  // LARDOMAR.md 2026-11-25: konto A:s egna kategori får inte synas i konto B:s
-  // session när B:s GET /api/kategorier misslyckas.
+test('(KA8) när kategorierna inte går att hämta om är listan tom, inte den förra', async (t) => {
+  // LARDOMAR.md 2026-11-25. Kontobytet prövas i (KB1).
   const SERVERTEXT = 'Det gick inte att läsa dina uppgifter. Försök igen.';
   for (const [namn, misslyckat] of [['500', { status: 500, json: { error: SERVERTEXT } }], ['avvisat fetch', new Error('nätet är nere')]]) {
     await t.test(namn, async (t2) => {
@@ -5260,29 +5356,34 @@ test('(KA8) efter ett kontobyte där kategorierna inte går att hämta är lista
       const { dom, kategorianrop } = await starta(t2, plan, FRYST_IDAG, {
         kategorier: (_anropet, index) => (index === 0 ? kategorisvar([], [EGEN_GYM]) : misslyckat)
       });
-      assert.equal(celltext(dom.poster('expense')[0], 'item-category'), 'Gym', 'konto A ser sin egen kategori');
+      assert.equal(celltext(dom.poster('expense')[0], 'item-category'), 'Gym', 'den egna kategorin syns inte');
 
-      dom.falt('log-out').utlos('click');
+      dom.falt('show-settings').utlos('click');
       await flush();
-      dom.falt('login-email').value = 'berit@example.se';
-      dom.falt('login-password').value = 'ett-langt-losenord';
-      dom.falt('login-form').utlos('submit', { preventDefault() {} });
+      dom.falt('back-from-settings').utlos('click');
       await flush();
 
       assert.equal(kategorianrop.length, 2);
       assert.equal(dom.falt('month-view').hidden, false);
       assert.equal(celltext(dom.poster('expense')[0], 'item-category'), 'Okänd kategori');
       const takval = dom.falt('budget-category').children.flatMap((grupp) => grupp.children.map((option) => option.value));
-      assert.equal(takval.includes('egen-gym'), false, 'konto A:s nyckel erbjuds inte i konto B:s formulär');
+      assert.equal(takval.includes('egen-gym'), false, 'den förra listans nyckel erbjuds');
     });
   }
 });
 
 test('(KA8) ett 401 på kategorierna skriver serverns text, och månaden avgör vyn', async (t) => {
-  const { dom, anrop } = await starta(t, planInloggad(() => MIG_401), FRYST_IDAG, { kategorier: () => MIG_401 });
-  assert.equal(anrop[1].url, MANADSVAG, 'månaden hämtas ändå');
-  assert.equal(dom.falt('categories-error').textContent, 'Du är inte inloggad.');
-  assert.equal(dom.falt('login-view').hidden, false);
+  for (const [namn, manaden, texten, inloggad] of [
+    ['månaden ger 200', manadssvar([]), 'Du är inte inloggad.', true],
+    ['månaden ger 401', MIG_401, '', false]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planInloggad(() => manaden), FRYST_IDAG, { kategorier: () => MIG_401 });
+      assert.equal(anrop[1].url, MANADSVAG, 'månaden hämtas ändå');
+      assert.equal(dom.falt('categories-error').textContent, texten);
+      assert.deepEqual([dom.falt('month-view').hidden, dom.falt('login-view').hidden], [!inloggad, inloggad]);
+    });
+  }
 });
 
 test('(KA8) en post i en synlig kategori som ändras får inte sin kategori två gånger', async (t) => {
@@ -5309,6 +5410,8 @@ test('(KA8) en post i en synlig kategori som ändras får inte sin kategori två
 // och (KG9)).
 
 const IKONTAGG = '<svg class="category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">';
+// Ikonerna i staplarna är en svg i en svg och har därför storleken som attribut.
+const STAPELIKONTAGG = '<svg class="category-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="5" height="5">';
 
 // Två kategorier med olika ikon, färg och namn, och en omdöpt standardkategori,
 // så att varje fält i märket skiljer sig mellan dem (lärdomen 2026-09-16).
@@ -5341,8 +5444,8 @@ function kravMarke(marke, key, etikett) {
   assert.equal(namn.textContent, facit.namn, etikett);
 }
 
-function kravIkon(ikon, nyckel, etikett) {
-  assert.equal(oppningstagg(ikon), IKONTAGG, etikett);
+function kravIkon(ikon, nyckel, etikett, tagg = IKONTAGG) {
+  assert.equal(oppningstagg(ikon), tagg, etikett);
   assert.deepEqual(
     ikon.children.map((barn) => [barn.tagName, Object.fromEntries(barn.attributes)]),
     ICON_DRAWINGS[nyckel].map(([namn, attribut]) => [
@@ -5376,7 +5479,7 @@ function kravDiagram(svg, nycklar, etikett) {
   const medIkon = radAv.filter((facit) => facit !== null);
   grupper.forEach((grupp, index) => {
     assert.equal(grupp.children.length, 1, etikett);
-    kravIkon(grupp.children[0], medIkon[index].ikon, `${etikett} grupp ${index}`);
+    kravIkon(grupp.children[0], medIkon[index].ikon, `${etikett} grupp ${index}`, STAPELIKONTAGG);
   });
   assert.deepEqual(
     elementen(svg, 'rect').map((stapel) => stapel.getAttribute('class')),
@@ -5532,7 +5635,7 @@ function kravNotiskortDolt(dom, etikett) {
   assert.deepEqual(dom.falt('notice-list').children, [], etikett);
 }
 
-test('(KG7) index.html har notiskortet ordagrant efter .month-picker', async () => {
+test('(KG7) index.html har notiskortet ordagrant direkt efter #categories-error', async () => {
   const html = (await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
   const kort = [
     '<div class="card notice" id="notice-card" role="status" hidden>',
@@ -5544,8 +5647,9 @@ test('(KG7) index.html har notiskortet ordagrant efter .month-picker', async () 
   const kortet = html.indexOf(kort);
   assert.notEqual(kortet, -1, 'notiskortet står inte ordagrant i index.html');
   assert.equal(html.split(kort).length - 1, 1);
-  const slutPaValjaren = html.indexOf('</div>', valjare) + '</div>'.length;
-  assert.equal(html.slice(slutPaValjaren, kortet).trim(), '', 'notiskortet står inte direkt efter .month-picker');
+  const felraden = html.indexOf(KATEGORIFEL_TAGG);
+  assert.ok(valjare < felraden, 'felraderna står inte efter .month-picker');
+  assert.equal(html.slice(felraden + KATEGORIFEL_TAGG.length, kortet).trim(), '', 'notiskortet står inte direkt efter #categories-error');
 });
 
 test('(KG7) en notis visas med texten ordagrant, och /visad skickas en gång per notis i ordning', async (t) => {
@@ -6934,7 +7038,8 @@ function sektionsblock(typ) {
 // Korten i sektionen som [kortets klass och tagg, titelns tagg och klass, kategorinamnet, postnamnen].
 function kortenI(dom, typ) {
   return dom.falt(`cards-${typ}`).children.map((kort) => {
-    const [titel, lista] = kort.children;
+    const titel = kort.children.find((barn) => barn.className === 'section-card-title');
+    const lista = kort.children.find((barn) => barn.className === 'item-list');
     const namn = titel.children[0].children.find((barn) => barn.className === 'category-name').textContent;
     return [
       oppningstagg(kort),
@@ -6946,8 +7051,10 @@ function kortenI(dom, typ) {
   });
 }
 
+const KORTFARGER = Object.freeze({ salary: 'green', housing: 'blue', electricity: 'amber', groceries: 'green', goals: 'amber', okand: 'slate' });
+
 function kortfacit(key, namn) {
-  return ['<article class="section-card">', '<h4 class="section-card-title">', key === 'okand' ? 'Okänd kategori' : kategorinamn(key), '<ul class="item-list">', namn];
+  return [`<article class="section-card category-color-${KORTFARGER[key]}">`, '<h4 class="section-card-title">', key === 'okand' ? 'Okänd kategori' : kategorinamn(key), '<ul class="item-list">', namn];
 }
 
 test('(RV1) index.html har en sektion per typ i CATEGORY_TYPES-ordning och inget av de gamla id:na eller knapptexterna', async () => {
@@ -7013,6 +7120,20 @@ const SEKTIONSPOSTER = Object.freeze([
   post('a0000000-0000-4000-8000-00000000000f', 'expense', 'F', 1000, 'okand'),
   post('a0000000-0000-4000-8000-00000000000g', 'income', 'G', 1000, 'housing')
 ]);
+
+test('(FD4) kortets klass bär kategorins färg, och slate för en okänd kategori', async (t) => {
+  const { dom } = await starta(
+    t,
+    planInloggad(() => manadssvar(SEKTIONSPOSTER.filter(({ name }) => ['A', 'B', 'F'].includes(name)))),
+    FRYST_IDAG,
+    { kategorier: () => kategorisvar([{ key: 'housing', hidden: false, name: null, icon: null, color: 'purple' }]) }
+  );
+  assert.deepEqual(['fixed', 'variable'].flatMap((typ) => dom.falt(`cards-${typ}`).children.map(oppningstagg)), [
+    '<article class="section-card category-color-purple">',
+    '<article class="section-card category-color-green">',
+    '<article class="section-card category-color-slate">'
+  ]);
+});
 
 test('(RV3) ett lyckat svar ger sektionernas kort i facitordning med kategorins namn som titel och posterna i kortet', async (t) => {
   const { dom } = await starta(t, planInloggad(() => manadssvar(SEKTIONSPOSTER)));
@@ -7087,5 +7208,1555 @@ test('(RV7) varje klass i paket 16:s regler i style.css finns i app.js eller ind
     const ord = new RegExp(`(^|[^\\w-])${klass}([^\\w-]|$)`);
     assert.equal(ord.test(kalla) || ord.test(html), true, `.${klass} används varken i app.js eller index.html`);
     assert.equal(ord.test(testet), true, `.${klass} prövas inte i tests/app.test.js`);
+  }
+});
+
+// Paket 25: kortet Spenderat och sparat och procenten på korten (ARKITEKTUR.md
+// del 13, spec delsteg 4, "Gränssnittet (paket 25)" och "Kravlista för paket 25").
+const PROCENTKORTET_HTML = Object.freeze([
+  '<section class="card" id="percent-card" hidden>',
+  '<h3>Spenderat och sparat</h3>',
+  '<div class="percent-figures">',
+  '<p class="percent-figure">',
+  '<span class="category-color-raspberry" id="percent-spent-icon"></span>',
+  '<span class="percent-label">Spenderat</span>',
+  '<span class="percent-value" id="percent-spent"></span>',
+  '<span class="percent-amount" id="percent-spent-amount"></span>',
+  '</p>',
+  '<p class="percent-figure">',
+  '<span class="category-color-teal" id="percent-saved-icon"></span>',
+  '<span class="percent-label">Sparat</span>',
+  '<span class="percent-value" id="percent-saved"></span>',
+  '<span class="percent-amount" id="percent-saved-amount"></span>',
+  '</p>',
+  '</div>',
+  '<p class="percent-planned" id="percent-planned"></p>',
+  '<div id="percent-bar"></div>',
+  '<p class="percent-change" id="percent-change"></p>',
+  '<p id="percent-note"></p>',
+  '</section>'
+]);
+
+const TOTALER_E = Object.freeze({ incomeOre: 100000, expenseOre: 27449, savingOre: 10001, leftOre: 62550 });
+const TOTALER_E_FORRA = Object.freeze({ incomeOre: 100000, expenseOre: 25000, savingOre: 0, leftOre: 75000 });
+const TOTALER_C = Object.freeze({ incomeOre: 100000, expenseOre: 112500, savingOre: 0, leftOre: -12500 });
+const TOTALER_F = Object.freeze({ incomeOre: 100000, expenseOre: 80000, savingOre: 30000, leftOre: -10000 });
+
+function stapelfacit(spenderat, sparat) {
+  return [
+    '<svg class="percent-bar-graphic" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">',
+    `<rect class="percent-bar-spent" x="0" y="0" width="${spenderat}" height="10">`,
+    `<rect class="percent-bar-saved" x="${spenderat}" y="0" width="${sparat}" height="10">`
+  ];
+}
+
+// Kortet som det ser ut: synligt, varje text och stapelns taggar.
+function procentkortet(dom) {
+  const text = (id) => dom.falt(id).textContent;
+  return {
+    dolt: dom.falt('percent-card').hidden,
+    spenderat: text('percent-spent'),
+    spenderatBelopp: text('percent-spent-amount'),
+    sparat: text('percent-saved'),
+    sparatBelopp: text('percent-saved-amount'),
+    planerat: text('percent-planned'),
+    stapel: dom.falt('percent-bar').children.flatMap((svg) => [oppningstagg(svg), ...svg.children.map((del) => oppningstagg(del))]),
+    jamforelse: text('percent-change'),
+    not: text('percent-note')
+  };
+}
+
+const PROCENT_TOMT = Object.freeze({
+  dolt: true, spenderat: '', spenderatBelopp: '', sparat: '', sparatBelopp: '', planerat: '', stapel: [], jamforelse: '', not: ''
+});
+const PROCENT_E = Object.freeze({
+  dolt: false,
+  spenderat: '27,4\u00a0%',
+  spenderatBelopp: '274,49\u00a0kr',
+  sparat: '72,6\u00a0%',
+  sparatBelopp: '725,51\u00a0kr',
+  planerat: 'varav planerat sparande 100,01\u00a0kr (10,0\u00a0%)',
+  stapel: stapelfacit(274, 726),
+  jamforelse: '\u2191 2,4 procentenheter mer spenderat än i augusti',
+  not: ''
+});
+const PROCENT_C = Object.freeze({
+  dolt: false,
+  spenderat: '112,5\u00a0%',
+  spenderatBelopp: '1\u00a0125,00\u00a0kr',
+  sparat: '\u221212,5\u00a0%',
+  sparatBelopp: '\u2212125,00\u00a0kr',
+  planerat: 'varav planerat sparande 0,00\u00a0kr (0,0\u00a0%)',
+  stapel: stapelfacit(1000, 0),
+  jamforelse: '\u2191 87,5 procentenheter mer spenderat än i augusti',
+  not: 'Utgifterna är större än inkomsterna.'
+});
+const PROCENT_UTAN_INKOMSTER = Object.freeze({
+  ...PROCENT_TOMT,
+  dolt: false,
+  spenderat: '\u2013',
+  sparat: '\u2013',
+  not: 'Inga inkomster i september ännu, så andelen spenderat och sparat kan inte räknas ut.'
+});
+
+function procentsvar(totals, previousTotals, items = []) {
+  return { status: 200, json: { items, totals, budgets: [], overlaps: [], previousTotals } };
+}
+
+const SVAR_E = procentsvar(TOTALER_E, TOTALER_E_FORRA);
+const SVAR_C = procentsvar(TOTALER_C, TOTALER_E_FORRA);
+
+// Alla textelement utom stapeln är ifyllda, så att en utebliven tömning syns.
+function kravIfylltKort(dom) {
+  const kortet = procentkortet(dom);
+  assert.deepEqual(kortet, PROCENT_C, 'utgångsläget är inte rad C');
+  assert.equal(Object.values(kortet).includes(''), false, 'ett textelement är tomt i utgångsläget');
+}
+
+test('(PV1) kortet Spenderat och sparat står ordagrant i index.html mellan summeringen och formuläret', async () => {
+  const rader = await indexrader();
+  const kortet = blocketStar(rader, PROCENTKORTET_HTML);
+  const summeringen = rader.findIndex((rad) => rad.includes('id="total-left"'));
+  assert.notEqual(summeringen, -1);
+  assert.deepEqual(rader.slice(summeringen + 1, kortet), ['</p>', '</div>', ''], 'kortet står inte direkt efter summeringskortet');
+  assert.deepEqual(
+    rader.slice(kortet + PROCENTKORTET_HTML.length, kortet + PROCENTKORTET_HTML.length + 2),
+    ['', '<section class="card" id="item-form-card" hidden>'],
+    'kortet står inte direkt före formuläret'
+  );
+});
+
+test('(PV2) ett lyckat svar visar andelarna, beloppen, stapeln och jämförelsen med förra månaden', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => SVAR_E));
+  assert.deepEqual(procentkortet(dom), PROCENT_E);
+  assert.equal(dom.falt('percent-bar').children[0].namespace, 'http://www.w3.org/2000/svg');
+  assert.equal(dom.falt('total-left').textContent, formatSek(62550));
+});
+
+test('(PV3) utan inkomster visas streck, inga belopp, ingen stapel, ingen jämförelse och förklaringen', async (t) => {
+  for (const [namn, svaret] of [
+    ['incomeOre är 0', procentsvar({ incomeOre: 0, expenseOre: 50000, savingOre: 1000, leftOre: -51000 }, TOTALER_E_FORRA)],
+    ['svaret saknar totals', procentsvar(undefined, TOTALER_E_FORRA, SEKTIONSPOSTER)]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planInloggad(() => svaret));
+      assert.deepEqual(procentkortet(dom), PROCENT_UTAN_INKOMSTER);
+    });
+  }
+});
+
+test('(PV4) utgifter över inkomsterna ger negativt Sparat, full stapel och texten om utgifterna', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => SVAR_C));
+  assert.deepEqual(procentkortet(dom), PROCENT_C);
+});
+
+test('(PV5) ett planerat sparande större än det sparade ger sin text', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => procentsvar(TOTALER_F, null)));
+  assert.deepEqual(procentkortet(dom), {
+    dolt: false,
+    spenderat: '80,0\u00a0%',
+    spenderatBelopp: '800,00\u00a0kr',
+    sparat: '20,0\u00a0%',
+    sparatBelopp: '200,00\u00a0kr',
+    planerat: 'varav planerat sparande 300,00\u00a0kr (30,0\u00a0%)',
+    stapel: stapelfacit(800, 200),
+    jamforelse: '',
+    not: 'Det planerade sparandet är större än det som blir över efter utgifterna.'
+  });
+  assert.equal(dom.falt('total-left').textContent, formatSek(-10000));
+});
+
+test('(PV6) jämförelsen följer förra månadens summor och är tom när svaret saknar dem', async (t) => {
+  const forra = (expenseOre, incomeOre = 100000) => ({ incomeOre, expenseOre, savingOre: 0, leftOre: incomeOre - expenseOre });
+  const { previousTotals: _utan, ...utanNyckeln } = SVAR_E.json;
+  for (const [namn, svaret, facit] of [
+    ['lägre', procentsvar(TOTALER_E, forra(25000)), '\u2191 2,4 procentenheter mer spenderat än i augusti'],
+    ['högre', procentsvar(TOTALER_E, forra(30000)), '\u2193 2,6 procentenheter mindre spenderat än i augusti'],
+    ['samma', procentsvar(TOTALER_E, forra(27449)), 'Lika stor andel spenderat som i augusti'],
+    ['utan inkomster', procentsvar(TOTALER_E, forra(5000, 0)), 'Ingen jämförelse med augusti, som saknar inkomster.'],
+    ['null', procentsvar(TOTALER_E, null), ''],
+    ['utan nyckeln', { status: 200, json: utanNyckeln }, '']
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planInloggad(() => svaret));
+      assert.deepEqual(procentkortet(dom), { ...PROCENT_E, jamforelse: facit });
+    });
+  }
+});
+
+test('(PV7) kortet skrivs om helt vid nästa rendering', async (t) => {
+  // Månadsbytet tömmer kortet; en omhämtning av samma månad gör det inte, så där
+  // är det renderingen själv som ska skriva över det förra svaret.
+  const spara = async (dom) => {
+    dom.falt('add-variable').utlos('click');
+    fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+    skickaFormularet(dom);
+    await flush();
+  };
+  const utanInkomster = procentsvar({ incomeOre: 0, expenseOre: 27449, savingOre: 0, leftOre: -27449 }, TOTALER_E_FORRA);
+  for (const [namn, svaren, forst, sedan] of [
+    ['rad C och sedan testdatan', [SVAR_C, SVAR_E], PROCENT_C, PROCENT_E],
+    ['testdatan och sedan utan inkomster', [SVAR_E, utanInkomster], PROCENT_E, PROCENT_UTAN_INKOMSTER]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planInloggad(ikoordning(svaren), () => ({ status: 201, json: { item: null } })));
+      assert.deepEqual(procentkortet(dom), forst);
+      await spara(dom);
+      assert.deepEqual(procentkortet(dom), sedan);
+    });
+  }
+});
+
+test('(PV8) en misslyckad hämtning tömmer och döljer kortet', async (t) => {
+  // Både efter ett månadsbyte och efter en omhämtning av samma månad: bara i det
+  // andra fallet är kortet ifyllt när felet kommer.
+  for (const [fel, svaret, felraden] of [
+    ['500', { status: 500, json: { error: 'Månaden gick inte att läsa.' } }, 'Månaden gick inte att läsa.'],
+    ['avvisat fetch', new TypeError('Failed to fetch'), GENERAL_ERROR]
+  ]) {
+    for (const vag of ['månadsbyte', 'samma månad']) {
+      await t.test(`${fel}, ${vag}`, async (t2) => {
+        const { dom } = await starta(
+          t2,
+          planInloggad(ikoordning([SVAR_C, svaret]), () => ({ status: 201, json: { item: null } }))
+        );
+        kravIfylltKort(dom);
+        if (vag === 'månadsbyte') {
+          dom.falt('month-next').utlos('click');
+        } else {
+          dom.falt('add-variable').utlos('click');
+          fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+          skickaFormularet(dom);
+        }
+        await flush();
+        assert.equal(dom.falt('month-error').textContent, felraden);
+        assert.deepEqual(procentkortet(dom), PROCENT_TOMT);
+      });
+    }
+  }
+});
+
+test('(PV9) konto A:s kort syns inte i konto B:s session, inte heller efter ett sent svar för A', async (t) => {
+  let manader = 0;
+  const plan = planTvaKonton(null, 1, {
+    // A:s månad, A:s omhämtning (hålls kvar) och B:s månad (hålls kvar).
+    manad: () => {
+      manader += 1;
+      return manader === 1 ? SVAR_C : null;
+    }
+  });
+  const { dom, anrop } = await starta(t, plan);
+  kravIfylltKort(dom);
+  dom.falt('month-next').utlos('click');
+  await flush();
+  dom.falt('month-prev').utlos('click');
+  await flush();
+  const hallna = anrop.filter((anropet) => anropet.url === MANADSVAG && anropet.svara !== null);
+  assert.equal(hallna.length, 1, 'konto A:s omhämtning hölls inte kvar');
+  await loggaUtOchIn(dom);
+  assert.equal(anrop.filter((anropet) => anropet.url === MANADSVAG && anropet.svara !== null).length, 2, 'konto B:s månad hänger inte');
+  assert.deepEqual(procentkortet(dom), PROCENT_TOMT, 'före konto A:s sena svar');
+  hallna[0].svara(SVAR_C);
+  await flush();
+  assert.deepEqual(procentkortet(dom), PROCENT_TOMT, 'efter konto A:s sena svar');
+});
+
+test('(PV9) kortet töms när kontot byts medan det visas', async (t) => {
+  let manader = 0;
+  const { dom } = await starta(t, planTvaKonton(null, 1, {
+    manad: () => {
+      manader += 1;
+      return manader === 1 ? SVAR_C : null;
+    }
+  }));
+  kravIfylltKort(dom);
+  await loggaUtOchIn(dom);
+  assert.equal(dom.falt('month-view').hidden, false, 'konto B är inte inloggat');
+  assert.deepEqual(procentkortet(dom), PROCENT_TOMT);
+});
+
+test('(PV10) kortets två ikoner är kvittot och spargrisen', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => SVAR_E));
+  for (const [id, nyckel] of [['percent-spent-icon', 'receipt'], ['percent-saved-icon', 'piggy-bank']]) {
+    const barn = dom.falt(id).children;
+    assert.equal(barn.length, 1, id);
+    kravIkon(barn[0], nyckel, id);
+  }
+});
+
+test('(PV11) varje klass i paket 25:s regler i style.css finns i app.js eller index.html', async () => {
+  const stil = await fs.readFile(STYLE_PATH, 'utf8');
+  const kalla = await fs.readFile(APP_KALLA_PATH, 'utf8');
+  const html = await fs.readFile(INDEX_PATH, 'utf8');
+  const testet = await fs.readFile(TEST_PATH, 'utf8');
+  for (const klass of [
+    'percent-figures',
+    'percent-figure',
+    'percent-label',
+    'percent-value',
+    'percent-amount',
+    'percent-planned',
+    'percent-change',
+    'percent-bar-graphic',
+    'percent-bar-spent',
+    'percent-bar-saved',
+    'section-card-percent'
+  ]) {
+    assert.match(stil, new RegExp(`(^|\\n)\\.${klass}\\s*[,{]`), `style.css saknar regeln .${klass}`);
+    const ord = new RegExp(`(^|[^\\w-])${klass}([^\\w-]|$)`);
+    assert.equal(ord.test(kalla) || ord.test(html), true, `.${klass} används varken i app.js eller index.html`);
+    assert.equal(ord.test(testet), true, `.${klass} prövas inte i tests/app.test.js`);
+  }
+});
+
+const PROCENTPOSTER = Object.freeze([
+  post('c0000000-0000-4000-8000-000000000001', 'income', 'Lön', 150000, 'salary'),
+  post('c0000000-0000-4000-8000-000000000002', 'expense', 'Hyra', 27449, 'housing'),
+  post('c0000000-0000-4000-8000-000000000003', 'expense', 'Mat 1', 10050, 'groceries'),
+  post('c0000000-0000-4000-8000-000000000004', 'expense', 'Mat 2', 50, 'groceries'),
+  post('c0000000-0000-4000-8000-000000000005', 'saving', 'Uttag', -500, 'goals')
+]);
+const PROCENTPOSTERNAS_TOTALER = Object.freeze({ incomeOre: 200000, expenseOre: 37549, savingOre: -500, leftOre: 162951 });
+
+// Varje korts barn i alla fyra sektionerna: taggen, och texten för procentraden.
+function kortensBarn(dom) {
+  return CATEGORY_TYPES.map((typ) => dom.falt(`cards-${typ}`).children.map((kort) => kort.children.map((barn) =>
+    barn.className === 'section-card-percent' ? [oppningstagg(barn), barn.textContent] : [oppningstagg(barn)])));
+}
+
+function barnfacit(...procent) {
+  return [
+    ['<h4 class="section-card-title">'],
+    ...procent.map((text) => ['<p class="section-card-percent">', text]),
+    ['<ul class="item-list">']
+  ];
+}
+
+test('(PV12) varje kort visar sin andel av inkomsterna under titeln', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => procentsvar(PROCENTPOSTERNAS_TOTALER, null, PROCENTPOSTER)));
+  assert.deepEqual(kortensBarn(dom), [
+    [barnfacit('75,0\u00a0% av inkomsterna')],
+    [barnfacit('13,7\u00a0% av inkomsterna')],
+    [barnfacit('5,1\u00a0% av inkomsterna')],
+    [barnfacit('\u22120,2\u00a0% av inkomsterna')]
+  ]);
+});
+
+test('(PV12) ett belopp som inte är ett heltal räknas som 0 i andelen, som i raden', async (t) => {
+  const poster = [post('c0000000-0000-4000-8000-000000000006', 'expense', 'Trasig', '27449', 'housing'), PROCENTPOSTER[2]];
+  const { dom } = await starta(t, planInloggad(() => procentsvar(PROCENTPOSTERNAS_TOTALER, null, poster)));
+  assert.equal(celltext(dom.poster('expense')[0], 'item-amount'), '0,00\u00a0kr');
+  assert.deepEqual(kortensBarn(dom), [[], [barnfacit('0,0\u00a0% av inkomsterna')], [barnfacit('5,0\u00a0% av inkomsterna')], []]);
+});
+
+test('(PV13) utan inkomster har korten titel och lista men ingen procentrad', async (t) => {
+  const utanRader = [[barnfacit()], [barnfacit()], [barnfacit()], [barnfacit()]];
+  const { incomeOre: _inkomster, ...utanInkomstnyckel } = PROCENTPOSTERNAS_TOTALER;
+  for (const [namn, totals] of [
+    ['nollor', NOLLOR],
+    ['utan nyckeln incomeOre', utanInkomstnyckel],
+    ['incomeOre är en sträng', { ...PROCENTPOSTERNAS_TOTALER, incomeOre: '200000' }],
+    ['utan totals', undefined]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planInloggad(() => procentsvar(totals, null, PROCENTPOSTER)));
+      assert.deepEqual(kortensBarn(dom), utanRader);
+    });
+  }
+  await t.test('raden försvinner när nästa svar saknar inkomster', async (t2) => {
+    const { dom } = await starta(t2, planInloggad(ikoordning([
+      procentsvar(PROCENTPOSTERNAS_TOTALER, null, PROCENTPOSTER),
+      procentsvar(NOLLOR, null, PROCENTPOSTER)
+    ])));
+    assert.equal(kortensBarn(dom).flat().every((barn) => barn.length === 3), true, 'korten saknar raden efter det första svaret');
+    dom.falt('month-next').utlos('click');
+    await flush();
+    assert.deepEqual(kortensBarn(dom), utanRader);
+  });
+});
+
+test('(PV14) kortet töms medan en annan månad hämtas', async (t) => {
+  const nasta = '/api/manad/2026-10';
+  const { dom, anrop } = await starta(t, planInloggad((url) => (url === nasta ? null : SVAR_C)));
+  kravIfylltKort(dom);
+
+  dom.falt('month-next').utlos('click');
+  await flush();
+  const hallet = anrop.find((anropet) => anropet.url === nasta);
+  assert.notEqual(hallet, undefined);
+  assert.deepEqual(procentkortet(dom), PROCENT_TOMT, 'medan nästa månad hämtas');
+  assert.equal(dom.falt('total-left').textContent, '');
+
+  hallet.svara(SVAR_E);
+  await flush();
+  assert.deepEqual(procentkortet(dom), { ...PROCENT_E, jamforelse: '\u2191 2,4 procentenheter mer spenderat än i september' });
+});
+
+test('(PV14) kortet står kvar medan samma månad hämtas om', async (t) => {
+  const { dom, anrop } = await starta(t, planInloggad(ikoordning([SVAR_C, null]), () => ({ status: 201, json: { item: null } })));
+  kravIfylltKort(dom);
+
+  dom.falt('add-variable').utlos('click');
+  fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+  skickaFormularet(dom);
+  await flush();
+  const hallet = anrop.filter((anropet) => anropet.method === 'GET' && anropet.url === MANADSVAG)[1];
+  assert.notEqual(hallet, undefined, 'månaden hämtades inte om');
+  assert.notEqual(hallet.svara, null, 'omhämtningen hölls inte kvar');
+  assert.deepEqual(procentkortet(dom), PROCENT_C, 'medan samma månad hämtas om');
+
+  hallet.svara(SVAR_E);
+  await flush();
+  assert.deepEqual(procentkortet(dom), PROCENT_E);
+});
+
+// (PV14) och (PV15), svar som kommer i fel ordning: bara den senaste hämtningen
+// skrivs. En månadsknapp är låst under sitt eget anrop, så två byten i följd går
+// genom #month-next och sedan #month-prev.
+const OKTOBERVAG = '/api/manad/2026-10';
+
+function manadsbilden(dom) {
+  return {
+    rubrik: dom.falt('month-label').textContent,
+    kvar: dom.falt('total-left').textContent,
+    procent: procentkortet(dom),
+    utgifter: namnen(dom, 'expense'),
+    fel: dom.falt('month-error').textContent
+  };
+}
+
+test('(PV14) efter två månadsbyten skrivs bara den visade månadens svar, också när det äldre kommer sist', async (t) => {
+  const septembers = procentsvar(TOTALER_E, TOTALER_E_FORRA, [post('d0000000-0000-4000-8000-000000000001', 'expense', 'September', 27449, 'housing')]);
+  const oktobers = procentsvar(TOTALER_C, TOTALER_E_FORRA, [post('d0000000-0000-4000-8000-000000000002', 'expense', 'Oktober', 112500, 'housing')]);
+  const facit = { rubrik: MANAD_RUBRIK, kvar: formatSek(62550), procent: PROCENT_E, utgifter: ['September'], fel: '' };
+  for (const [namn, avsluta] of [
+    ['200', (hallet) => hallet.svara(oktobers)],
+    ['500', (hallet) => hallet.svara({ status: 500, json: { error: 'Oktober gick inte att läsa.' } })],
+    ['avvisat fetch', (hallet) => hallet.kasta(new TypeError('Failed to fetch'))]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planInloggad((url) => (url === OKTOBERVAG ? null : septembers)));
+      dom.falt('month-next').utlos('click');
+      await flush();
+      dom.falt('month-prev').utlos('click');
+      await flush();
+      assert.deepEqual(manadsbilden(dom), facit, 'före oktobers svar');
+      avsluta(halletAnrop(anrop, 'GET', OKTOBERVAG));
+      await flush();
+      assert.deepEqual(manadsbilden(dom), facit, 'efter oktobers svar');
+    });
+  }
+});
+
+test('(PV14) en sparad post vars omhämtning dröjer skrivs inte under nästa månads rubrik', async (t) => {
+  for (const forst of ['månadsbytet', 'omhämtningen']) {
+    await t.test(`${forst} svarar först`, async (t2) => {
+      const { dom, anrop } = await starta(t2, planInloggad(ikoordning([SVAR_C, null, null]), () => ({ status: 201, json: { item: null } })));
+      kravIfylltKort(dom);
+      dom.falt('add-variable').utlos('click');
+      fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+      skickaFormularet(dom);
+      await flush();
+      dom.falt('month-next').utlos('click');
+      await flush();
+      const oktober = halletAnrop(anrop, 'GET', OKTOBERVAG);
+
+      const omhamtningen = halletAnrop(anrop, 'GET', MANADSVAG);
+      const kontroll = (procent, kvar, nar) => {
+        assert.equal(dom.falt('month-label').textContent, 'Oktober 2026', nar);
+        assert.deepEqual([procentkortet(dom), dom.falt('total-left').textContent, dom.falt('month-error').textContent], [procent, kvar, ''], nar);
+      };
+      const oktoberbilden = { ...PROCENT_E, jamforelse: '\u2191 2,4 procentenheter mer spenderat än i september' };
+      if (forst === 'omhämtningen') {
+        omhamtningen.svara(procentsvar(TOTALER_F, null));
+        await flush();
+        kontroll(PROCENT_TOMT, '', 'septembers svar skrevs under oktober');
+        oktober.svara(SVAR_E);
+      } else {
+        oktober.svara(SVAR_E);
+        await flush();
+        kontroll(oktoberbilden, formatSek(62550), 'före omhämtningens svar');
+        omhamtningen.svara(procentsvar(TOTALER_F, null));
+      }
+      await flush();
+      kontroll(oktoberbilden, formatSek(62550), 'efter båda svaren');
+    });
+  }
+});
+
+test('(RG14) konto A:s månad och rapport skrivs inte när svaret kommer mellan utloggningen och konto B:s inloggning', async (t) => {
+  // Då är A:s hämtning fortfarande den senaste, så bara kontrollen av kontot
+  // hindrar skrivningen.
+  for (const [namn, vag, svaret] of [
+    ['loadMonth', '/api/manad/', manadssvar([KONTO_A_POST])],
+    ['loadReport', RAPPORTVAG_PREFIX, rapportsvar(KORT_RAPPORT)]
+  ]) {
+    await t.test(namn, async (t2) => {
+      let manader = 0;
+      const { dom, anrop } = await starta(t2, planTvaKonton(namn === 'loadReport' ? vag : null, 1, {
+        manad: () => {
+          manader += 1;
+          return manader === 1 ? manadssvar([]) : null;
+        }
+      }));
+      if (namn === 'loadMonth') {
+        dom.falt('month-next').utlos('click');
+        await flush();
+      }
+      const hallet = halletAnrop(anrop, 'GET', vag);
+      dom.falt('log-out').utlos('click');
+      await flush();
+      assert.equal(dom.falt('login-view').hidden, false, 'konto A är inte utloggat');
+      hallet.svara(svaret);
+      await flush();
+      const inget = (nar) => {
+        assert.deepEqual([dom.poster('expense'), rapportrader(dom)], [[], []], nar);
+        assert.equal(dom.falt('percent-card').hidden, true, nar);
+        assert.equal(dom.falt('report-card').hidden, true, nar);
+      };
+      inget('före konto B:s inloggning');
+      dom.falt('login-email').value = 'berit@example.se';
+      dom.falt('login-password').value = 'ett-langt-losenord';
+      dom.falt('login-form').utlos('submit', { preventDefault() {} });
+      await flush();
+      assert.equal(anrop.filter((anropet) => anropet.url.startsWith('/api/manad/')).at(-1).svara !== null, true, 'konto B:s månad hålls inte');
+      inget('i konto B:s session');
+    });
+  }
+});
+
+test('(PV15) rapporten skriver bara svaret för den senast valda perioden och månaden', async (t) => {
+  const rapportbilden = (dom) => [
+    markeringen(dom),
+    rapportrader(dom).map((rad) => celltext(rad, 'report-category')),
+    medKlass(rapportsvgen(dom), 'chart-label').map((text) => text.textContent),
+    dom.falt('report-error').textContent
+  ];
+  const lan = [kategorinamn('loan')];
+  for (const [namn, forsta, hallen, andra, markerad, nedladdning] of [
+    ['två perioder', 'report-period-3', rapportvag(MANAD, 3), 'report-period-6', ['false', 'true', 'false'], rapportvag(MANAD, 6)],
+    ['två månader', 'month-next', rapportvag('2026-10', 12), 'month-prev', ['false', 'false', 'true'], rapportvag(MANAD, 12)],
+    ['period och sedan månad', 'report-period-3', rapportvag(MANAD, 3), 'month-next', ['false', 'false', 'true'], rapportvag('2026-10', 12)]
+  ]) {
+    for (const [svarsnamn, avsluta] of [
+      ['200', (hallet) => hallet.svara(rapportsvar(LANG_RAPPORT))],
+      ['500', (hallet) => hallet.svara({ status: 500, json: { error: 'Det äldre felet.' } })],
+      ['avvisat fetch', (hallet) => hallet.kasta(new TypeError('Failed to fetch'))]
+    ]) {
+      await t.test(`${namn}, ${svarsnamn}`, async (t2) => {
+        const { dom, anrop } = await starta(t2, planInloggad(
+          () => manadssvar([]),
+          () => null,
+          () => RAKNINGAR_TOM,
+          () => SPARMAL_TOM,
+          (anropet) => (anropet.url === hallen ? null : rapportsvar(KORT_RAPPORT))
+        ));
+        dom.falt(forsta).utlos('click');
+        await flush();
+        const hallet = halletAnrop(anrop, 'GET', hallen);
+        dom.falt(andra).utlos('click');
+        await flush();
+        assert.deepEqual(rapportbilden(dom), [markerad, lan, lan, ''], 'före det äldre svaret');
+        avsluta(hallet);
+        await flush();
+        assert.deepEqual(rapportbilden(dom), [markerad, lan, lan, ''], 'efter det äldre svaret');
+        dom.falt('report-download').utlos('click');
+        await flush();
+        assert.equal(anrop.at(-1).url, `${nedladdning}/csv`);
+      });
+    }
+  }
+});
+
+// Paket 27: ringdiagrammet (ARKITEKTUR.md del 13, spec delsteg 5, "Kravlista för paket 27").
+const RINGPOSTER = Object.freeze([
+  post('e0000000-0000-4000-8000-000000000001', 'income', 'Lön', 2500000, 'salary'),
+  post('e0000000-0000-4000-8000-000000000002', 'expense', 'El vår', 300000, 'electricity'),
+  post('e0000000-0000-4000-8000-000000000003', 'expense', 'Hyra', 1200000, 'housing'),
+  post('e0000000-0000-4000-8000-000000000004', 'expense', 'Gymkort', 50000, 'finns-inte'),
+  post('e0000000-0000-4000-8000-000000000005', 'expense', 'El höst', 150000, 'electricity'),
+  post('e0000000-0000-4000-8000-000000000006', 'saving', 'Buffert', 500000, 'buffer')
+]);
+const RINGTOTALER = Object.freeze({ incomeOre: 3000000, expenseOre: 1700000, savingOre: 500000, leftOre: 800000 });
+const RINGKATEGORIER = () => kategorisvar([{ key: 'electricity', hidden: true, name: null, icon: null, color: null }]);
+const RINGSVAR = manadssvar(RINGPOSTER, RINGTOTALER);
+const RING_EMPTY_TEXT = 'Ringen visas när månaden har en utgift.';
+const RING_HINT_TEXT = 'Välj en kategori för att se dess utgifter.';
+
+function ringcirkel(klass, streck, forskjutning, titel) {
+  return [
+    `<circle class="ring-slice ${klass}" cx="21" cy="21" r="15.9" pathLength="1000" stroke-dasharray="${streck} 1000" stroke-dashoffset="${forskjutning}" transform="rotate(-90 21 21)">`,
+    ['title', titel]
+  ];
+}
+
+const mittext = (klass, y, text) => [`<text class="${klass}" x="21" y="${y}" text-anchor="middle">`, text];
+
+// Hela ringen som den ser ut: svg:n, förklaringen, tabellen och texterna.
+function ringen(dom) {
+  const text = (id) => dom.falt(id).textContent;
+  return {
+    svg: dom.falt('ring-chart').children.map((svg) => [
+      oppningstagg(svg),
+      svg.namespace,
+      ...svg.children.map((del) => (del.tagName === 'circle'
+        ? [oppningstagg(del), ...del.children.map((barn) => [barn.tagName, barn.textContent])]
+        : [oppningstagg(del), del.textContent]))
+    ]),
+    hjalp: text('ring-hint'),
+    forklaring: dom.rader('ring-legend').map((rad) => {
+      const [knappen, lista, ...fler] = rad.children;
+      assert.deepEqual(fler, []);
+      return [
+        oppningstagg(rad),
+        oppningstagg(knappen),
+        knappen.children.map((barn) => [oppningstagg(barn), texten(barn)]),
+        oppningstagg(lista),
+        lista.children.map((element) => [oppningstagg(element), ...element.children.map((barn) => [oppningstagg(barn), barn.textContent])])
+      ];
+    }),
+    tabellDold: dom.falt('ring-table').hidden,
+    tabell: tabellrader(dom, 'ring-rows'),
+    tom: text('ring-empty')
+  };
+}
+
+function tabellrader(dom, id) {
+  return dom.rader(id).map((rad) => [oppningstagg(rad), ...rad.children.map((barn) => [oppningstagg(barn), barn.textContent])]);
+}
+
+const RING_TOM = Object.freeze({ svg: [], hjalp: '', forklaring: [], tabellDold: true, tabell: [], tom: '' });
+const RING_UTAN_UTGIFTER = Object.freeze({ ...RING_TOM, tom: RING_EMPTY_TEXT });
+
+const ringpost = (namn, belopp) => ['<li class="ring-item">', ['<span class="ring-item-name">', namn], ['<span class="ring-item-amount">', belopp]];
+const tabellrad = (...celler) => ['<tr>', ...celler.map((text) => ['<td>', text])];
+const fargklass = (key) => `category-color-${findCategory(KATEGORIER, key).color}`;
+
+function ringfacit(rader, summa) {
+  return {
+    svg: [[
+      '<svg class="ring-graphic" viewBox="0 0 42 42" aria-hidden="true" focusable="false">',
+      'http://www.w3.org/2000/svg',
+      ...rader.map((rad) => ringcirkel(rad.sektorklass, rad.streck, rad.forskjutning, `${rad.namn}: ${rad.belopp}`)),
+      mittext('ring-center-label', '19.5', 'Utgifter'),
+      mittext('ring-total', '23.5', summa)
+    ]],
+    hjalp: RING_HINT_TEXT,
+    forklaring: rader.map((rad) => [
+      '<li class="ring-legend-row">',
+      '<button type="button" class="ring-legend-button" aria-expanded="false">',
+      [
+        [`<span class="${rad.markesklass}">`, rad.namn],
+        ['<span class="ring-legend-amount">', rad.belopp],
+        ...(rad.procent === '' ? [] : [['<span class="ring-legend-percent">', rad.procent]])
+      ],
+      '<ul class="ring-items" hidden>',
+      rad.poster
+    ]),
+    tabellDold: false,
+    tabell: [...rader.map((rad) => tabellrad(rad.namn, rad.belopp, rad.procent)), tabellrad('Totalt', summa, '')],
+    tom: ''
+  };
+}
+
+const RINGRAD_BOENDE = Object.freeze({
+  markesklass: `category ${fargklass('housing')}`,
+  sektorklass: fargklass('housing'),
+  namn: 'Boende',
+  belopp: '12\u00a0000,00\u00a0kr',
+  procent: '40,0\u00a0% av inkomsterna',
+  streck: '706',
+  forskjutning: '0',
+  poster: [ringpost('Hyra', '12\u00a0000,00\u00a0kr')]
+});
+const RINGRAD_EL = Object.freeze({
+  markesklass: `category ${fargklass('electricity')}`,
+  sektorklass: fargklass('electricity'),
+  namn: 'El',
+  belopp: '4\u00a0500,00\u00a0kr',
+  procent: '15,0\u00a0% av inkomsterna',
+  streck: '265',
+  forskjutning: '-706',
+  poster: [ringpost('El vår', '3\u00a0000,00\u00a0kr'), ringpost('El höst', '1\u00a0500,00\u00a0kr')]
+});
+const RINGRAD_OKAND = Object.freeze({
+  markesklass: 'category category-unknown',
+  sektorklass: 'ring-slice-unknown',
+  namn: 'Okänd kategori',
+  belopp: '500,00\u00a0kr',
+  procent: '1,7\u00a0% av inkomsterna',
+  streck: '39',
+  forskjutning: '-971',
+  poster: [ringpost('Gymkort', '500,00\u00a0kr')]
+});
+const RINGRADER = Object.freeze([RINGRAD_BOENDE, RINGRAD_EL, RINGRAD_OKAND]);
+const RINGSUMMA = '17\u00a0000,00\u00a0kr';
+const RING_R = ringfacit(RINGRADER, RINGSUMMA);
+
+// Kategoristaplarna under ringen: svg:ns roll och titel, etiketterna och beloppen.
+function staplarna(dom) {
+  return dom.falt('chart').children.map((svg) => [
+    svg.getAttribute('role'),
+    svg.getAttribute('aria-hidden'),
+    elementen(svg, 'title').map((titel) => titel.textContent),
+    medKlass(svg, 'chart-label').map((text) => text.textContent),
+    medKlass(svg, 'chart-amount').map((text) => text.textContent)
+  ]);
+}
+
+const STAPLAR_R = [['img', null, [CHART_TITLE], ['Boende', 'El', 'Okänd kategori'], ['12\u00a0000,00\u00a0kr', '4\u00a0500,00\u00a0kr', '500,00\u00a0kr']]];
+
+const ringknappen = (dom, index) => dom.rader('ring-legend')[index].children[0];
+
+function oppnaRader(dom) {
+  return dom.rader('ring-legend').map((rad) => {
+    const [knappen, lista] = rad.children;
+    assert.equal(knappen.getAttribute('aria-expanded'), lista.hidden ? 'false' : 'true', 'aria-expanded följer inte listan');
+    return !lista.hidden;
+  });
+}
+
+test('(DR0) ikonerna i staplarna har storleken som attribut, i månadens diagram och i rapportens', async (t) => {
+  const { dom } = await starta(t, planInloggad(
+    () => RINGSVAR,
+    () => null,
+    () => RAKNINGAR_TOM,
+    () => SPARMAL_TOM,
+    () => rapportsvar([
+      rapportrad('expense', 'housing', [1200000, 1200000, 1200000], [null, null, null], 0),
+      rapportrad('expense', 'transport', [90000, 90000, 90000], [null, null, null], 0),
+      rapportrad('expense', 'finns-inte', [1000, 1000, 1000], [null, null, null], 0)
+    ])
+  ), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+  for (const [namn, svg] of [['#chart', svgen(dom)], ['#report-chart', rapportsvgen(dom)]]) {
+    assert.equal(medKlass(svg, 'chart-label').length, 3, namn);
+    const ikoner = elementen(svg, 'g').flatMap((grupp) => elementen(grupp, 'svg'));
+    assert.deepEqual(ikoner.map((ikon) => [ikon.getAttribute('width'), ikon.getAttribute('height')]), [['5', '5'], ['5', '5']], namn);
+  }
+});
+
+test('(DR1) ringen, förklaringen och tabellen följer varje svar, och staplarna visar samma kategorier', async (t) => {
+  const { dom } = await starta(
+    t,
+    planInloggad(ikoordning([
+      RINGSVAR,
+      manadssvar([RINGPOSTER[0], RINGPOSTER[5]], RINGTOTALER),
+      manadssvar([RINGPOSTER[2]], RINGTOTALER)
+    ])),
+    FRYST_IDAG,
+    { kategorier: RINGKATEGORIER }
+  );
+  assert.deepEqual(ringen(dom), RING_R);
+  assert.deepEqual(staplarna(dom), STAPLAR_R);
+
+  dom.falt('month-next').utlos('click');
+  await flush();
+  assert.deepEqual(ringen(dom), RING_UTAN_UTGIFTER);
+  assert.deepEqual(staplarna(dom), []);
+
+  dom.falt('month-next').utlos('click');
+  await flush();
+  assert.deepEqual(ringen(dom), ringfacit([{ ...RINGRAD_BOENDE, streck: '1010' }], '12\u00a0000,00\u00a0kr'));
+  assert.deepEqual(staplarna(dom), [['img', null, [CHART_TITLE], ['Boende'], ['12\u00a0000,00\u00a0kr']]]);
+});
+
+test('(FD7) varje sektor vrids så att ringen börjar klockan 12, medan texterna i mitten står kvar', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => RINGSVAR), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+  const [svg] = dom.falt('ring-chart').children;
+  const vridning = (tagg) => svg.children.filter(({ tagName }) => tagName === tagg).map((del) => del.getAttribute('transform') ?? null);
+  assert.deepEqual(vridning('circle'), Array(3).fill('rotate(-90 21 21)'));
+  assert.deepEqual(vridning('text'), [null, null]);
+  assert.equal(svg.getAttribute('transform') ?? null, null);
+});
+
+test('(DR2) utan inkomster har förklaringen ingen procent och tabellens tredje cell är tom', async (t) => {
+  const facit = ringfacit(RINGRADER.map((rad) => ({ ...rad, procent: '' })), RINGSUMMA);
+  for (const [namn, totals] of [
+    ['incomeOre är 0', { ...RINGTOTALER, incomeOre: 0 }],
+    ['incomeOre är en sträng', { ...RINGTOTALER, incomeOre: '3000000' }],
+    ['svaret saknar totals', undefined]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const svaret = { status: 200, json: { items: RINGPOSTER, totals, budgets: [] } };
+      const { dom } = await starta(t2, planInloggad(() => svaret), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+      assert.deepEqual(ringen(dom), facit);
+    });
+  }
+});
+
+test('(DR2) ett belopp som inte är ett heltal räknas som 0, som i postens rad', async (t) => {
+  const trasig = post('e0000000-0000-4000-8000-000000000007', 'expense', 'Trasig', '100', 'housing');
+  const { dom } = await starta(t, planInloggad(() => manadssvar([trasig, ...RINGPOSTER], RINGTOTALER)), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+  const boende = { ...RINGRAD_BOENDE, poster: [ringpost('Trasig', '0,00\u00a0kr'), ...RINGRAD_BOENDE.poster] };
+  assert.deepEqual(ringen(dom), ringfacit([boende, RINGRAD_EL, RINGRAD_OKAND], RINGSUMMA));
+});
+
+test('(DR3) ett klick på en kategori, i förklaringen eller på sektorn, visar och döljer dess utgifter', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => RINGSVAR, () => ({ status: 201, json: { item: null } })), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+  assert.deepEqual(oppnaRader(dom), [false, false, false]);
+
+  ringknappen(dom, 1).utlos('click');
+  assert.deepEqual(oppnaRader(dom), [false, true, false]);
+  assert.deepEqual(ringen(dom).forklaring[1][4], RINGRAD_EL.poster);
+  ringknappen(dom, 0).utlos('click');
+  assert.deepEqual(oppnaRader(dom), [true, true, false]);
+  ringknappen(dom, 1).utlos('click');
+  assert.deepEqual(oppnaRader(dom), [true, false, false]);
+
+  elementen(dom.falt('ring-chart').children[0], 'circle')[1].utlos('click');
+  assert.deepEqual(oppnaRader(dom), [true, true, false]);
+
+  dom.falt('add-variable').utlos('click');
+  fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+  skickaFormularet(dom);
+  await flush();
+  assert.deepEqual(oppnaRader(dom), [false, false, false], 'omhämtningen stängde inte raderna');
+});
+
+// Konto A:s månad kommer med svaret; konto B:s månadshämtning hålls kvar.
+function planKontobyte(svaret) {
+  let manader = 0;
+  return planTvaKonton(null, 1, {
+    manad: () => {
+      manader += 1;
+      return manader === 1 ? svaret : null;
+    }
+  });
+}
+
+test('(DR4) ringen töms när kontot byts', async (t) => {
+  const { dom } = await starta(t, planKontobyte(RINGSVAR), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+  assert.deepEqual(ringen(dom), RING_R);
+  await loggaUtOchIn(dom);
+  assert.equal(dom.falt('month-view').hidden, false, 'konto B är inte inloggat');
+  assert.deepEqual(ringen(dom), RING_TOM);
+});
+
+const RINGKORTET_HTML = Object.freeze([
+  '<section class="card">',
+  '<h3>Utgifter per kategori</h3>',
+  '<div id="ring-chart" class="ring"></div>',
+  '<p class="ring-hint" id="ring-hint"></p>',
+  '<ul class="ring-legend" id="ring-legend"></ul>',
+  '<div class="visually-hidden">',
+  '<table id="ring-table" hidden>',
+  '<caption>Utgifter per kategori</caption>',
+  '<thead><tr><th scope="col">Kategori</th><th scope="col">Belopp</th><th scope="col">Andel av inkomsterna</th></tr></thead>',
+  '<tbody id="ring-rows"></tbody>',
+  '</table>',
+  '</div>',
+  '<p class="empty-state" id="ring-empty"></p>',
+  '</section>'
+]);
+const STAPELKORTET_HTML = Object.freeze([
+  '<div class="card">',
+  '<div id="chart" class="chart"></div>',
+  '<p class="empty-state" id="chart-empty"></p>',
+  '</div>'
+]);
+
+async function kravKlasser(klasser) {
+  const stil = await fs.readFile(STYLE_PATH, 'utf8');
+  const kalla = await fs.readFile(APP_KALLA_PATH, 'utf8');
+  const html = await fs.readFile(INDEX_PATH, 'utf8');
+  for (const klass of klasser) {
+    assert.match(stil, new RegExp(`(^|\\n)\\.${klass}\\s*[,{]`), `style.css saknar regeln .${klass}`);
+    const ord = new RegExp(`(^|[^\\w-])${klass}([^\\w-]|$)`);
+    assert.equal(ord.test(kalla) || ord.test(html), true, `.${klass} används varken i app.js eller index.html`);
+  }
+}
+
+test('(DR5) ringens kort står ordagrant direkt före staplarnas kort, och varje klass i dess regler används', async () => {
+  const rader = await indexrader();
+  const efter = blocketStar(rader, RINGKORTET_HTML) + RINGKORTET_HTML.length;
+  assert.deepEqual(rader.slice(efter, efter + 1 + STAPELKORTET_HTML.length), ['', ...STAPELKORTET_HTML]);
+  await kravKlasser([
+    'visually-hidden',
+    'ring-graphic',
+    'ring-slice',
+    'ring-slice-unknown',
+    'ring-center-label',
+    'ring-total',
+    'ring-hint',
+    'ring-legend',
+    'ring-items',
+    'ring-legend-button',
+    'ring-legend-amount',
+    'ring-item-amount',
+    'ring-legend-percent',
+    'ring-item'
+  ]);
+});
+
+// Paket 28: de senaste sex månaderna (ARKITEKTUR.md del 13, spec delsteg 5, "Kravlista för paket 28").
+const trendrad = (month, incomeOre, expenseOre) => ({ month, incomeOre, expenseOre, savingOre: 0, leftOre: incomeOre - expenseOre });
+const TREND_T = Object.freeze([
+  trendrad('2026-04', 3000000, 1000000),
+  trendrad('2026-05', 3100000, 1200000),
+  trendrad('2026-06', 2900000, 3200000),
+  trendrad('2026-07', 0, 0),
+  trendrad('2026-08', 3150000, 900000),
+  trendrad('2026-09', 2800000, 1700000)
+]);
+const TREND_EMPTY_TEXT = 'Inga inkomster eller utgifter de senaste sex månaderna ännu.';
+
+function trendsvar(trend, items = [], totals = NOLLOR) {
+  return { status: 200, json: { items, totals, budgets: [], overlaps: [], previousTotals: null, trend } };
+}
+
+// Hela kortet som det ser ut: svg:n, tabellen, sammanfattningen och det dolda.
+function trendkortet(dom) {
+  const text = (id) => dom.falt(id).textContent;
+  return {
+    dolt: ['trend-key', 'trend-table', 'trend-summary'].map((id) => dom.falt(id).hidden),
+    svg: dom.falt('trend-chart').children.map((svg) => [
+      oppningstagg(svg),
+      svg.namespace,
+      ...svg.children.map((del) => [oppningstagg(del), del.textContent, ...del.children.map((barn) => [barn.tagName, barn.textContent])])
+    ]),
+    tabell: tabellrader(dom, 'trend-rows'),
+    inkomstsnitt: text('trend-average-income'),
+    utgiftssnitt: text('trend-average-expense'),
+    dyrast: text('trend-highest'),
+    not: text('trend-note'),
+    tom: text('trend-empty')
+  };
+}
+
+const TREND_TOMT = Object.freeze({
+  dolt: [true, true, true], svg: [], tabell: [], inkomstsnitt: '', utgiftssnitt: '', dyrast: '', not: '', tom: ''
+});
+const TREND_UTAN_BELOPP = Object.freeze({ ...TREND_TOMT, tom: TREND_EMPTY_TEXT });
+
+// rader: [månadens namn, inkomst, utgift, inkomststapelns höjd, utgiftsstapelns höjd]
+function trendfacit(rader, [inkomstsnitt, utgiftssnitt, dyrast, not]) {
+  const bredd = 120 / rader.length;
+  return {
+    dolt: [false, false, false],
+    svg: [[
+      '<svg viewBox="0 0 120 48" aria-hidden="true" focusable="false">',
+      'http://www.w3.org/2000/svg',
+      ...rader.flatMap(([namn, inkomst, utgift, hojdIn, hojdUt], i) => [
+        [`<rect class="trend-bar-income" x="${i * bredd + 2}" y="${40 - hojdIn}" width="8" height="${hojdIn}">`, '', ['title', `${namn}, inkomster: ${inkomst}`]],
+        [`<rect class="trend-bar-expense" x="${i * bredd + 10}" y="${40 - hojdUt}" width="8" height="${hojdUt}">`, '', ['title', `${namn}, utgifter: ${utgift}`]],
+        [`<text class="chart-label" x="${i * bredd + 10}" y="46" text-anchor="middle">`, namn.slice(0, 3)]
+      ])
+    ]],
+    tabell: rader.map(([namn, inkomst, utgift]) => tabellrad(namn, inkomst, utgift)),
+    inkomstsnitt,
+    utgiftssnitt,
+    dyrast,
+    not,
+    tom: ''
+  };
+}
+
+const TRENDKORTET_T = trendfacit([
+  ['April 2026', '30\u00a0000,00\u00a0kr', '10\u00a0000,00\u00a0kr', 38, 13],
+  ['Maj 2026', '31\u00a0000,00\u00a0kr', '12\u00a0000,00\u00a0kr', 39, 15],
+  ['Juni 2026', '29\u00a0000,00\u00a0kr', '32\u00a0000,00\u00a0kr', 36, 40],
+  ['Juli 2026', '0,00\u00a0kr', '0,00\u00a0kr', 0, 0],
+  ['Augusti 2026', '31\u00a0500,00\u00a0kr', '9\u00a0000,00\u00a0kr', 39, 11],
+  ['September 2026', '28\u00a0000,00\u00a0kr', '17\u00a0000,00\u00a0kr', 35, 21]
+], [
+  '29\u00a0900,00\u00a0kr',
+  '16\u00a0000,00\u00a0kr',
+  'Juni 2026, 32\u00a0000,00\u00a0kr',
+  'Snittet räknas på 5 månader med inkomster eller utgifter.'
+]);
+
+test('(DT1) staplarna, tabellen och sammanfattningen följer varje svar', async (t) => {
+  const baraNollor = TREND_T.map((rad) => trendrad(rad.month, 0, 0));
+  const enInkomst = [trendrad('2026-10', 0, 0), trendrad('2026-11', 250000, 0)];
+  const { dom } = await starta(t, planInloggad(ikoordning([trendsvar(TREND_T), trendsvar(baraNollor), trendsvar(enInkomst)])));
+  assert.deepEqual(trendkortet(dom), TRENDKORTET_T);
+  assert.deepEqual(
+    dom.falt('trend-chart').children[0].children.filter((del) => del.tagName === 'text').map((del) => del.textContent),
+    ['Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep']
+  );
+
+  dom.falt('month-next').utlos('click');
+  await flush();
+  assert.deepEqual(trendkortet(dom), TREND_UTAN_BELOPP);
+
+  dom.falt('month-next').utlos('click');
+  await flush();
+  assert.deepEqual(trendkortet(dom), trendfacit([
+    ['Oktober 2026', '0,00\u00a0kr', '0,00\u00a0kr', 0, 0],
+    ['November 2026', '2\u00a0500,00\u00a0kr', '0,00\u00a0kr', 40, 0]
+  ], ['2\u00a0500,00\u00a0kr', '0,00\u00a0kr', '\u2013', 'Snittet räknas på 1 månad med inkomster eller utgifter.']));
+});
+
+test('(DT1) ett svar utan månader, och belopp som inte är heltal, ger tomtexten', async (t) => {
+  for (const [namn, trend] of [
+    ['tom lista', []],
+    ['trend saknas', undefined],
+    ['trend är inte en lista', 'x'],
+    ['beloppen är strängar', [{ month: MANAD, incomeOre: '100', expenseOre: '50' }]]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, planInloggad(() => trendsvar(trend)));
+      assert.deepEqual(trendkortet(dom), TREND_UTAN_BELOPP);
+    });
+  }
+});
+
+test('(DT2) ett månadsbyte gör en enda hämtning av månaden och uppdaterar alla tre diagrammen, och ett 500 tömmer dem', async (t) => {
+  const forsta = trendsvar(TREND_T, RINGPOSTER, RINGTOTALER);
+  const andra = trendsvar(TREND_T.slice(3), [RINGPOSTER[2]], RINGTOTALER);
+  const { dom, anrop } = await starta(
+    t,
+    planInloggad(ikoordning([forsta, andra, { status: 500, json: { error: 'Månaden gick inte att läsa.' } }])),
+    FRYST_IDAG,
+    { kategorier: RINGKATEGORIER }
+  );
+  assert.deepEqual([ringen(dom), staplarna(dom), trendkortet(dom)], [RING_R, STAPLAR_R, TRENDKORTET_T]);
+
+  const fore = anrop.length;
+  dom.falt('month-next').utlos('click');
+  await flush();
+  assert.deepEqual(anrop.slice(fore).map((anropet) => anropet.url).filter((url) => !url.startsWith(RAPPORTVAG_PREFIX)), [OKTOBERVAG]);
+  const nya = [
+    ringfacit([{ ...RINGRAD_BOENDE, streck: '1010' }], '12\u00a0000,00\u00a0kr'),
+    [['img', null, [CHART_TITLE], ['Boende'], ['12\u00a0000,00\u00a0kr']]],
+    trendfacit([
+      ['Juli 2026', '0,00\u00a0kr', '0,00\u00a0kr', 0, 0],
+      ['Augusti 2026', '31\u00a0500,00\u00a0kr', '9\u00a0000,00\u00a0kr', 40, 11],
+      ['September 2026', '28\u00a0000,00\u00a0kr', '17\u00a0000,00\u00a0kr', 36, 22]
+    ], [
+      '29\u00a0750,00\u00a0kr',
+      '13\u00a0000,00\u00a0kr',
+      'September 2026, 17\u00a0000,00\u00a0kr',
+      'Snittet räknas på 2 månader med inkomster eller utgifter.'
+    ])
+  ];
+  assert.deepEqual([ringen(dom), staplarna(dom), trendkortet(dom)], nya);
+
+  dom.falt('month-next').utlos('click');
+  await flush();
+  assert.equal(dom.falt('month-error').textContent, 'Månaden gick inte att läsa.');
+  assert.equal(dom.falt('month-label').textContent, 'November 2026');
+  assert.deepEqual([ringen(dom), staplarna(dom), trendkortet(dom)], [RING_TOM, [], TREND_TOMT]);
+});
+
+test('(DT3) sexmånaderskortet töms när kontot byts', async (t) => {
+  const { dom } = await starta(t, planKontobyte(trendsvar(TREND_T)));
+  assert.deepEqual(trendkortet(dom), TRENDKORTET_T);
+  await loggaUtOchIn(dom);
+  assert.equal(dom.falt('month-view').hidden, false, 'konto B är inte inloggat');
+  assert.deepEqual(trendkortet(dom), TREND_TOMT);
+});
+
+const TRENDKORTET_HTML = Object.freeze([
+  '<section class="card">',
+  '<h3>De senaste sex månaderna</h3>',
+  '<p class="trend-key-row" id="trend-key" hidden><span class="trend-key trend-key-income"></span>Inkomster <span class="trend-key trend-key-expense"></span>Utgifter</p>',
+  '<div id="trend-chart" class="chart"></div>',
+  '<div class="visually-hidden">',
+  '<table id="trend-table" hidden>',
+  '<caption>Inkomster och utgifter per månad</caption>',
+  '<thead><tr><th scope="col">Månad</th><th scope="col">Inkomster</th><th scope="col">Utgifter</th></tr></thead>',
+  '<tbody id="trend-rows"></tbody>',
+  '</table>',
+  '</div>',
+  '<div id="trend-summary" hidden>',
+  '<p class="summary-row"><span class="summary-label">Inkomster i snitt per månad</span><span class="summary-amount" id="trend-average-income"></span></p>',
+  '<p class="summary-row"><span class="summary-label">Utgifter i snitt per månad</span><span class="summary-amount" id="trend-average-expense"></span></p>',
+  '<p class="summary-row"><span class="summary-label">Dyraste månaden</span><span class="summary-amount" id="trend-highest"></span></p>',
+  '<p class="trend-note" id="trend-note"></p>',
+  '</div>',
+  '<p class="empty-state" id="trend-empty"></p>',
+  '</section>'
+]);
+
+test('(DT4) sexmånaderskortet står ordagrant direkt efter staplarnas kort, och varje klass i dess regler används', async () => {
+  const rader = await indexrader();
+  const kortet = blocketStar(rader, TRENDKORTET_HTML);
+  assert.deepEqual(rader.slice(kortet - 1 - STAPELKORTET_HTML.length, kortet), [...STAPELKORTET_HTML, '']);
+  const efter = kortet + TRENDKORTET_HTML.length;
+  assert.equal(rader[efter], '</div>');
+  await kravKlasser(['trend-bar-income', 'trend-bar-expense', 'trend-key', 'trend-key-income', 'trend-key-expense', 'trend-note']);
+});
+
+test('(MB3) felraderna står direkt efter månadsväljarens kort och före notiskortet', async () => {
+  const rader = await indexrader();
+  const valjare = rader.indexOf('<div class="card month-picker">');
+  const slut = rader.indexOf('</div>', valjare);
+  assert.deepEqual(rader.slice(slut + 1, slut + 6), [
+    '',
+    '<p class="form-error" id="month-error" role="alert"></p>',
+    KATEGORIFEL_TAGG,
+    '',
+    '<div class="card notice" id="notice-card" role="status" hidden>'
+  ]);
+});
+
+// (MB1): allt månadsbundet töms när en annan månad hämtas och när kontot byts
+// (ARKITEKTUR.md del 13, spec delsteg 4, "Medan en hämtning pågår: hela månadsvyn").
+function manadsvyn(dom) {
+  return {
+    summor: ['total-income', 'total-expense', 'total-saving', 'total-left'].map((id) => dom.falt(id).textContent),
+    kvarklass: dom.falt('total-left').className,
+    kort: CATEGORY_TYPES.map((typ) => dom.falt(`cards-${typ}`).children.map((kortet) => texten(kortet))),
+    tomtexter: CATEGORY_TYPES.map((typ) => dom.falt(`empty-${typ}`).textContent),
+    staplar: staplarna(dom),
+    stapeltext: dom.falt('chart-empty').textContent,
+    budget: budgetrader(dom).map(texten),
+    ring: ringen(dom),
+    trend: trendkortet(dom),
+    procent: procentkortet(dom)
+  };
+}
+
+const MANADSVYN_TOM = Object.freeze({
+  summor: ['', '', '', ''],
+  kvarklass: 'summary-amount',
+  kort: [[], [], [], []],
+  tomtexter: ['', '', '', ''],
+  staplar: [],
+  stapeltext: '',
+  budget: [],
+  ring: RING_TOM,
+  trend: TREND_TOMT,
+  procent: PROCENT_TOMT
+});
+
+const FYLLD_MANAD = Object.freeze({
+  status: 200,
+  json: {
+    items: [...RINGPOSTER, post('f0000000-0000-4000-8000-000000000001', 'expense', 'Mat', 1000, 'groceries')],
+    totals: { incomeOre: 1000000, expenseOre: 1701000, savingOre: 500000, leftOre: -1201000 },
+    budgets: [{ category: 'groceries', amountOre: 300000, spentOre: 1000, leftOre: 299000 }],
+    overlaps: [],
+    previousTotals: TOTALER_E_FORRA,
+    trend: TREND_T
+  }
+});
+const TOM_MANAD = trendsvar([]);
+
+// Varje område ur svaret är ifyllt i minst ett av de två utgångslägena.
+function kravUtgangslage(dom, svaret) {
+  const vyn = manadsvyn(dom);
+  if (svaret === FYLLD_MANAD) {
+    assert.equal(vyn.kvarklass, 'summary-amount left-negative');
+    assert.equal(vyn.kort.every((korten) => korten.length > 0), true, 'en sektion saknar kort');
+    assert.deepEqual([vyn.staplar.length, vyn.budget.length, vyn.ring.svg.length, vyn.trend.svg.length, vyn.procent.dolt], [1, 1, 1, 1, false]);
+  } else {
+    assert.equal([...vyn.tomtexter, vyn.stapeltext, vyn.ring.tom, vyn.trend.tom, vyn.procent.not].includes(''), false, 'en tomtext saknas');
+  }
+  assert.equal(vyn.summor.includes(''), false);
+  return vyn;
+}
+
+test('(MB1) ett månadsbyte tömmer varje område innan svaret kommer, också efter ett fel, och nästa svar fyller dem', async (t) => {
+  for (const [lage, svaret] of [['ifylld månad', FYLLD_MANAD], ['månad utan poster', TOM_MANAD]]) {
+    for (const [fel, avsluta, felraden] of [
+      ['500', (hallet) => hallet.svara({ status: 500, json: { error: 'Månaden gick inte att läsa.' } }), 'Månaden gick inte att läsa.'],
+      ['avvisat fetch', (hallet) => hallet.kasta(new TypeError('Failed to fetch')), GENERAL_ERROR]
+    ]) {
+      await t.test(`${lage}, ${fel}`, async (t2) => {
+        const { dom, anrop } = await starta(t2, planInloggad((url) => (url === OKTOBERVAG ? null : svaret)), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+        const fore = kravUtgangslage(dom, svaret);
+
+        dom.falt('month-next').utlos('click');
+        await flush();
+        assert.equal(dom.falt('month-label').textContent, 'Oktober 2026');
+        assert.equal(dom.falt('month-error').textContent, '');
+        assert.deepEqual(manadsvyn(dom), MANADSVYN_TOM, 'medan svaret väntar');
+
+        avsluta(halletAnrop(anrop, 'GET', OKTOBERVAG));
+        await flush();
+        assert.equal(dom.falt('month-label').textContent, 'Oktober 2026');
+        assert.equal(dom.falt('month-error').textContent, felraden);
+        assert.deepEqual(manadsvyn(dom), MANADSVYN_TOM, 'efter felet');
+
+        dom.falt('month-prev').utlos('click');
+        await flush();
+        assert.equal(dom.falt('month-error').textContent, '');
+        assert.deepEqual(manadsvyn(dom), fore, 'efter nästa lyckade svar');
+      });
+    }
+  }
+});
+
+test('(MB1) en omhämtning av samma månad lämnar varje område orört tills svaret kommer', async (t) => {
+  for (const [lage, svaret] of [['ifylld månad', FYLLD_MANAD], ['månad utan poster', TOM_MANAD]]) {
+    await t.test(lage, async (t2) => {
+      const { dom, anrop } = await starta(
+        t2,
+        planInloggad(ikoordning([svaret, null]), () => ({ status: 201, json: { item: null } })),
+        FRYST_IDAG,
+        { kategorier: RINGKATEGORIER }
+      );
+      const fore = kravUtgangslage(dom, svaret);
+      dom.falt('add-variable').utlos('click');
+      fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+      skickaFormularet(dom);
+      await flush();
+      halletAnrop(anrop, 'GET', MANADSVAG);
+      assert.deepEqual(manadsvyn(dom), fore);
+    });
+  }
+});
+
+test('(MB1) ett kontobyte tömmer varje område', async (t) => {
+  for (const [lage, svaret] of [['ifylld månad', FYLLD_MANAD], ['månad utan poster', TOM_MANAD]]) {
+    await t.test(lage, async (t2) => {
+      const { dom } = await starta(t2, planKontobyte(svaret), FRYST_IDAG, { kategorier: RINGKATEGORIER });
+      kravUtgangslage(dom, svaret);
+      await loggaUtOchIn(dom);
+      assert.equal(dom.falt('month-view').hidden, false, 'konto B är inte inloggat');
+      assert.deepEqual(manadsvyn(dom), MANADSVYN_TOM);
+    });
+  }
+});
+
+// (KB1): kontobytet tömmer allt som bär kontots uppgifter (ARKITEKTUR.md del 13,
+// spec delsteg 4, "Kontobytet tömmer allt som bär kontots uppgifter"). De fyra
+// listorna följer tabellen över varje id i index.html.
+const KB_TEXT = Object.freeze([
+  'error-email', 'error-password', 'login-note', 'login-error', 'user-email', 'account-email',
+  'month-label', 'month-error', 'categories-error', 'reminder-text',
+  'total-income', 'total-expense', 'total-saving', 'total-left',
+  'percent-spent', 'percent-spent-amount', 'percent-saved', 'percent-saved-amount', 'percent-planned', 'percent-change', 'percent-note',
+  'month-only-note', 'item-form-error', 'error-name', 'error-amountSek', 'error-category', 'error-occurredOn', 'error-note',
+  'error-interval', 'error-toMonth', 'error-isBill', 'error-remindDays', 'error-billReference', 'error-dueDate',
+  'empty-income', 'empty-fixed', 'empty-variable', 'empty-savings', 'bill-empty',
+  'budget-form-error', 'goal-form-error', 'deposit-form-error',
+  'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
+  'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
+  'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
+  'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target'
+]);
+const KB_BARN = Object.freeze([
+  'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
+  'cards-income', 'cards-fixed', 'cards-variable', 'cards-savings', 'bill-list', 'budget-list', 'goal-list',
+  'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
+  'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target'
+]);
+const KB_VARDE = Object.freeze([
+  'login-email', 'login-password', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
+  'item-interval', 'item-to-month', 'item-due-date', 'item-remind-days', 'item-bill-reference',
+  'budget-category', 'budget-amount', 'goal-name', 'goal-target', 'goal-target-date',
+  'deposit-amount', 'deposit-date', 'delete-password'
+]);
+const KB_FASTA = Object.freeze([
+  'login-view', 'login-title', 'login-tabs', 'tab-login', 'tab-register', 'login-form', 'login-email-field',
+  'login-password-field', 'login-password-label', 'password-hint', 'login-submit', 'forgot-link', 'back-to-login',
+  'month-view', 'show-overview', 'show-account', 'show-settings', 'log-out', 'month-prev', 'month-next',
+  'notice-card', 'notice-close', 'reminder-card', 'reminder-close', 'percent-card', 'percent-spent-icon', 'percent-saved-icon',
+  'item-form-card', 'item-form', 'name-field', 'category-field', 'single-fields', 'item-occurred-on-label',
+  'recurring-field', 'item-recurring', 'recurring-fields', 'bill-field', 'item-is-bill', 'bill-fields', 'due-date-field',
+  'item-submit', 'item-cancel',
+  'section-income', 'add-income', 'section-fixed', 'add-fixed', 'section-variable', 'add-variable', 'section-savings', 'add-savings',
+  'bill-card', 'add-bill', 'budget-card', 'add-budget', 'budget-form', 'budget-submit', 'budget-cancel',
+  'goal-card', 'add-goal', 'goal-form', 'goal-submit', 'goal-cancel', 'deposit-form', 'deposit-submit', 'deposit-cancel',
+  'report-card', 'report-period-3', 'report-period-6', 'report-period-12', 'report-download',
+  'ring-table', 'trend-key', 'trend-table', 'trend-summary',
+  'overview-view', 'back-to-month', 'overview-bills',
+  'account-view', 'back-from-account', 'account-export', 'delete-form', 'delete-submit',
+  'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',
+  'category-dialog-confirm', 'category-dialog-cancel'
+]);
+const KB_DOLDA = Object.freeze([
+  'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
+  'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog'
+]);
+
+// Var en text står i dokumentet: i ett element med id eller en av dess ättlingar,
+// som text, värde, titel eller attribut, också när elementet är dolt.
+function staellenMed(dom, text) {
+  const platser = [];
+  for (const id of dom.ids) {
+    const rot = dom.falt(id);
+    for (const element of [rot, ...rot.attlingar()]) {
+      const delar = [element.textContent, element.value, element.title, ...element.attributes.values()];
+      if (delar.some((del) => String(del).includes(text))) {
+        platser.push(id);
+      }
+    }
+  }
+  return [...new Set(platser)];
+}
+
+test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter står kvar efter utloggning, 401 eller Ta bort kontot', async (t) => {
+  assert.deepEqual([...new Set([...KB_TEXT, ...KB_BARN, ...KB_VARDE, ...KB_FASTA])].sort(), await idsFranIndexHtml());
+  assert.deepEqual(KB_FASTA.filter((id) => [...KB_TEXT, ...KB_BARN, ...KB_VARDE].includes(id)), []);
+
+  const vyer = [];
+  for (const [namn, byt] of [
+    ['Logga ut', (dom) => dom.falt('log-out').utlos('click')],
+    ['401', (dom) => dom.falt('month-next').utlos('click')],
+    ['Ta bort kontot', (dom) => dom.falt('delete-form').utlos('submit', { preventDefault() {} })]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const plan = planTvaKonton(null);
+      const { dom } = await starta(t2, (anropet) => {
+        if (anropet.url === '/api/manad/2026-10') {
+          return MIG_401;
+        }
+        return anropet.method === 'DELETE' ? { status: 204 } : plan(anropet);
+      });
+      for (const id of KB_TEXT) {
+        dom.falt(id).textContent = 'KONTO A';
+      }
+      for (const id of KB_BARN) {
+        const barn = dom.document.createElement('span');
+        barn.textContent = 'KONTO A';
+        dom.falt(id).append(barn);
+      }
+      for (const id of KB_VARDE) {
+        dom.falt(id).value = 'KONTO A';
+      }
+      for (const id of KB_DOLDA) {
+        dom.falt(id).hidden = false;
+      }
+      dom.falt('item-recurring').checked = true;
+
+      byt(dom);
+      await flush();
+      assert.equal(dom.falt('login-view').hidden, false, 'inloggningsvyn visas inte');
+      assert.deepEqual(staellenMed(dom, 'KONTO A'), []);
+      assert.deepEqual(KB_DOLDA.filter((id) => !dom.falt(id).hidden), []);
+      assert.equal(dom.falt('item-recurring').checked, false);
+      vyer.push(dom.ids.filter((id) => id !== 'login-note').map((id) => {
+        const { textContent, value, hidden, children } = dom.falt(id);
+        return [id, textContent, value, hidden, children.length];
+      }));
+    });
+  }
+  assert.deepEqual(vyer[1], vyer[0], 'ett 401 ger en annan vy än en utloggning');
+  assert.deepEqual(vyer[2], vyer[0], 'Ta bort kontot ger en annan vy än en utloggning');
+});
+
+test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i något steg för konto B', async (t) => {
+  const EGEN = Object.freeze({ id: 'egen-katt', type: 'variable', name: 'Kattgymmet', icon: 'ticket', color: 'teal', hidden: false });
+  const SUMMOR = Object.freeze({ incomeOre: 5111100, expenseOre: 1222200, savingOre: 133300, leftOre: 3755600 });
+  const A = {
+    kategorier: listsvar([], [EGEN], { 'egen-katt': { posts: 3, budgetMonths: [] } }),
+    manad: {
+      status: 200,
+      json: {
+        items: [
+          post('a1', 'income', 'Alviks lön', 5111100, 'salary', { occurredOn: '2026-09-02' }),
+          post('a2', 'expense', 'Lindgatans hyra', 722200, 'housing', { occurredOn: '2026-09-02' }),
+          post('a3', 'expense', 'Olles middag', 500000, 'egen-katt', { occurredOn: '2026-09-02' }),
+          post('a4', 'saving', 'Kajakspar', 133300, 'buffer', { occurredOn: '2026-09-02' })
+        ],
+        totals: SUMMOR,
+        previousTotals: SUMMOR,
+        trend: [{ month: MANAD, ...SUMMOR }],
+        budgets: [{ category: 'egen-katt', amountOre: 614400, spentOre: 500000, leftOre: 114400 }]
+      }
+    },
+    rakningar: rakningssvar(
+      [rakning(FORFALLEN_ID, 'Tandläkare Ek', 815500, '2026-09-10', -6, 'forfallen', { id: `item:${FORFALLEN_ID}`, billReference: 'OCR 9161' })],
+      [rakning(FORFALLEN_ID, 'Tandläkare Ek', 815500, '2026-09-10', -6, 'forfallen')]
+    ),
+    sparmal: sparmalssvar([sparmal('g-a', 'Segelbåten', {
+      targetOre: 9171700, targetDate: null, savedOre: 181800, leftOre: 8989900, percent: 2, monthsLeft: null, perMonthOre: null, status: 'pagaende'
+    })]),
+    rapport: rapportsvar([rapportrad('expense', 'egen-katt', [191900, 191900, 191900], [null, null, null], 0)]),
+    notiser: notissvar([{ kind: 'bills_counted', text: 'Notisen till Nils.' }])
+  };
+  const IFYLLT = Object.freeze({
+    'item-name': 'Ändrat namn', 'item-amount': '20202', 'item-note': 'Anteckning ett', 'budget-amount': '21212',
+    'goal-name': 'Nytt mål', 'goal-target': '22222', 'deposit-amount': '23232', 'delete-password': 'nils-losenord', 'login-email': 'nils@example.se'
+  });
+  const EGNA = Object.freeze([
+    'nils@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.',
+    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 191900, SPARAT_I_AR].map((ore) => formatSek(ore)),
+    '1 räkning har förfallit.', ...Object.values(IFYLLT)
+  ]);
+
+  let kontoB = false;
+  const { dom, anrop, kategorianrop, notisanrop } = await starta(t, (anropet) => {
+    if (anropet.url === '/api/mig') {
+      return kontoB ? { status: 200, json: { email: 'berit@example.se' } } : MIG_200;
+    }
+    if (anropet.url.startsWith('/api/auth/')) {
+      return { status: 204 };
+    }
+    if (kontoB) {
+      return null;
+    }
+    const [, svaret] = [
+      ['/api/manad/', A.manad], [RAKNINGSVAG_PREFIX, A.rakningar], [SPARMALSVAG_PREFIX, A.sparmal], [RAPPORTVAG_PREFIX, A.rapport], ['/api/oversikt/', OVERSIKTSSVAR]
+    ].find(([vag]) => anropet.url.startsWith(vag));
+    return svaret;
+  }, FRYST_IDAG, {
+    kategorier: () => (kontoB ? null : A.kategorier),
+    notiser: (anropet) => (kontoB ? null : anropet.method === 'GET' ? A.notiser : { status: 204 })
+  });
+
+  await oppnaOversikten(dom);
+  dom.falt('back-to-month').utlos('click');
+  dom.falt('show-settings').utlos('click');
+  await flush();
+  knappIRaden(radenFor(dom, 'Kattgymmet'), 'remove').utlos('click');
+  assert.equal(dom.falt('category-dialog-target').value, 'other_variable');
+  dom.falt('back-from-settings').utlos('click');
+  await flush();
+  knapp(dom.poster('expense')[0], 'edit').utlos('click');
+  dom.falt('add-budget').utlos('click');
+  dom.falt('add-goal').utlos('click');
+  knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+  for (const [id, varde] of Object.entries(IFYLLT)) {
+    dom.falt(id).value = varde;
+  }
+  assert.deepEqual(EGNA.filter((text) => staellenMed(dom, text).length === 0), [], 'konto A:s texter fanns inte före utloggningen');
+
+  const krav = (nar, formular = ['item-form-card', 'budget-form']) => {
+    assert.deepEqual(EGNA.filter((text) => staellenMed(dom, text).length > 0), [], nar);
+    for (const id of ['goal-card', 'report-card', 'goal-form', 'deposit-form', ...formular]) {
+      assert.equal(dom.falt(id).hidden, true, `${nar}: #${id} är synligt`);
+    }
+  };
+  dom.falt('log-out').utlos('click');
+  await flush();
+  krav('efter utloggningen');
+
+  kontoB = true;
+  await loggaUtOchIn(dom);
+  krav('medan kategorierna väntar');
+  dom.falt('add-variable').utlos('click');
+  dom.falt('add-budget').utlos('click');
+  krav('medan kategorierna väntar, med öppna formulär', []);
+  assert.deepEqual([alternativ(dom.falt('item-category')), grupper(dom.falt('budget-category')).flatMap(([, , nycklar]) => nycklar)], [[], []]);
+  dom.falt('item-cancel').utlos('click');
+  dom.falt('budget-cancel').utlos('click');
+  kategorianrop.at(-1).svara(KATEGORIER_200);
+  await flush();
+  krav('medan månaden väntar');
+  anrop.at(-1).svara(manadssvar([]));
+  await flush();
+  krav('medan räkningarna, notiserna, sparmålen och rapporten väntar');
+  const sista = [...anrop.slice(-3), notisanrop.at(-1)];
+  assert.deepEqual(sista.map(({ url }) => url), [RAKNINGSVAG, SPARMALSVAG, rapportvag(MANAD, 12), '/api/notiser']);
+  for (const anropet of sista) {
+    anropet.svara({ status: 403, json: { error: 'Funktionen ingår inte.' } });
+  }
+  await flush();
+  krav('efter 403');
+});
+
+test('(KB1) konto B börjar i dagens månad med förvalsperioden och gör samma anrop som en ny start', async (t) => {
+  const { dom, anrop } = await starta(t, planTvaKonton(null));
+  const start = anrop.map(({ method, url }) => `${method} ${url}`);
+  dom.falt('month-next').utlos('click');
+  await flush();
+  dom.falt('report-period-3').utlos('click');
+  await flush();
+  assert.equal(anrop.at(-1).url, rapportvag('2026-10', 3));
+  const fore = anrop.length;
+  await loggaUtOchIn(dom);
+  const efter = anrop.slice(fore).map(({ method, url }) => `${method} ${url}`);
+  assert.deepEqual(efter, ['POST /api/auth/logga-ut', 'POST /api/auth/logga-in', ...start]);
+  assert.equal(efter.find((rad) => rad.startsWith('GET /api/manad/')), `GET ${MANADSVAG}`);
+  assert.equal(efter.find((rad) => rad.startsWith(`GET ${RAPPORTVAG_PREFIX}`)), `GET ${rapportvag(MANAD, 12)}`);
+  assert.equal(dom.falt('month-label').textContent, MANAD_RUBRIK);
+});
+
+test('(KB1) en omhämtning för konto A hämtar inget mer när månadens svar kommer efter utloggningen', async (t) => {
+  for (const [namn, gor] of [
+    ['månadsbyte', (dom) => dom.falt('month-next').utlos('click')],
+    ['sparad post', (dom) => {
+      dom.falt('add-fixed').utlos('click');
+      fyllFormularet(dom);
+      skickaFormularet(dom);
+    }],
+    ['insättning', (dom) => sattIn(dom)],
+    ['betald räkning', (dom) => knapp(rakningsrader(dom)[0], 'bill-paid').utlos('click')]
+  ]) {
+    await t.test(namn, async (t2) => {
+      let manader = 0;
+      const plan = planTvaKonton(null, 1, {
+        manad: () => {
+          manader += 1;
+          return manader === 1 ? manadssvar([]) : null;
+        },
+        sparmal: () => sparmalssvar([INSATTNINGSMAL])
+      });
+      const { dom, anrop } = await starta(t2, (anropet) => {
+        if (anropet.method === 'GET' && anropet.url.startsWith(RAKNINGSVAG_PREFIX)) {
+          return rakningssvar([KORTETS_RAKNINGAR[0]]);
+        }
+        if (anropet.method === 'POST' && !anropet.url.startsWith('/api/auth/')) {
+          return anropet.url.endsWith('/betald') ? { status: 204 } : { status: 201, json: {} };
+        }
+        return plan(anropet);
+      });
+      gor(dom);
+      await flush();
+      const hallet = halletAnrop(anrop, 'GET', '/api/manad/');
+      dom.falt('log-out').utlos('click');
+      await flush();
+      dom.falt('login-email').value = 'berit@example.se';
+      const fore = anrop.length;
+      hallet.svara(manadssvar([KONTO_A_POST]));
+      await flush();
+      assert.deepEqual(anrop.slice(fore).map(({ url }) => url), []);
+      assert.equal(dom.falt('login-email').value, 'berit@example.se', 'det konto B skrivit försvann');
+      assert.deepEqual(staellenMed(dom, KONTO_A_POST.name), []);
+    });
+  }
+});
+
+test('(MB2) en ändring av en mall sparas i månaden formuläret öppnades i, också efter ett månadsbyte', async (t) => {
+  for (const [namn, val, vagen] of [
+    ['Bara', 'scope-month', `/api/poster/${MALL_ID}/manad/${MANAD}`],
+    ['Från och med', 'scope-forward', `/api/mallar/${SERIE_ID}/${MANAD}`]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planInloggad(
+        (url) => (url === OKTOBERVAG ? null : manadssvar([mallpost()])),
+        () => ({ status: 200, json: { item: null } })
+      ));
+      knapp(dom.poster('expense')[0], 'edit').utlos('click');
+      knapp(fragan(dom.poster('expense')[0]), val).utlos('click');
+      dom.falt('month-next').utlos('click');
+      await flush();
+      assert.equal(dom.falt('item-form-card').hidden, false, 'månadsbytet stängde formuläret');
+      dom.falt('item-amount').value = '100';
+      skickaFormularet(dom);
+      await flush();
+      assert.deepEqual(anrop.filter((anropet) => anropet.method === 'PUT').map((anropet) => anropet.url), [vagen]);
+    });
+  }
+});
+
+test('(MB2) en ny post, en ny mall och ett budgettak sparas i den månad rubriken visar medan svaret väntar', async (t) => {
+  const nyPost = (aterkommande) => (dom) => {
+    dom.falt('add-variable').utlos('click');
+    fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+    if (aterkommande) {
+      dom.falt('item-recurring').checked = true;
+    }
+    dom.falt('month-next').utlos('click');
+    return () => skickaFormularet(dom);
+  };
+  for (const [namn, oppna, facit] of [
+    ['ny post', nyPost(false), 'POST /api/manad/2026-10'],
+    ['ny mall', nyPost(true), 'POST /api/mallar/2026-10'],
+    ['budgettak', (dom) => {
+      dom.falt('add-budget').utlos('click');
+      dom.falt('budget-category').value = 'groceries';
+      dom.falt('budget-amount').value = '3000';
+      dom.falt('month-next').utlos('click');
+      return () => dom.falt('budget-form').utlos('submit', { preventDefault() {} });
+    }, 'PUT /api/budget/2026-10']
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await starta(t2, planInloggad((url) => (url === OKTOBERVAG ? null : manadssvar([]))));
+      const skicka = oppna(dom);
+      await flush();
+      halletAnrop(anrop, 'GET', OKTOBERVAG);
+      skicka();
+      await flush();
+      assert.deepEqual(
+        anrop.filter((anropet) => anropet.method !== 'GET').map((anropet) => `${anropet.method} ${anropet.url}`),
+        [facit]
+      );
+    });
   }
 });

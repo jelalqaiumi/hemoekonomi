@@ -20,6 +20,7 @@ import {
   transaction,
   write
 } from '../src/server/db.js';
+import { getDatabaseFilePath } from '../src/server/paths.js';
 import { insertUser, tableSchema } from './helpers/sql.js';
 
 const NU = '2026-10-17T10:00:00.000Z';
@@ -191,6 +192,40 @@ test('resolveDatabaseTarget väljer DATABASE_URL när den är satt, annars den l
       delete process.env.HEMOCHEKONOMI_DB_FILE;
     } else {
       process.env.HEMOCHEKONOMI_DB_FILE = tidigare;
+    }
+  }
+});
+
+test('(TS1) getDatabaseFilePath vägrar den riktiga databasen under node --test', () => {
+  const names = ['HEMOCHEKONOMI_DB_FILE', 'NODE_TEST_CONTEXT', 'APPDATA'];
+  const previous = names.map((name) => [name, process.env[name]]);
+  const setEnv = (name, value) => {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  };
+  const refusal = { name: 'Error', message: 'Testerna får inte öppna den riktiga databasen. Sätt HEMOCHEKONOMI_DB_FILE.' };
+  const appData = path.join(os.tmpdir(), 'pahittad-appdata');
+  const real = path.join(appData, 'hemochekonomi', 'databas');
+  try {
+    setEnv('APPDATA', appData);
+    assert.notEqual(process.env.NODE_TEST_CONTEXT, undefined, 'node --test sätter NODE_TEST_CONTEXT');
+    for (const missing of [undefined, '', '   ']) {
+      setEnv('HEMOCHEKONOMI_DB_FILE', missing);
+      assert.throws(() => getDatabaseFilePath(), refusal, String(missing));
+    }
+
+    setEnv('HEMOCHEKONOMI_DB_FILE', '/tmp/x');
+    assert.equal(getDatabaseFilePath(), '/tmp/x');
+
+    setEnv('NODE_TEST_CONTEXT', undefined);
+    setEnv('HEMOCHEKONOMI_DB_FILE', undefined);
+    assert.equal(getDatabaseFilePath(), real);
+  } finally {
+    for (const [name, value] of previous) {
+      setEnv(name, value);
     }
   }
 });

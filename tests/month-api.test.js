@@ -159,8 +159,64 @@ test('GET /api/manad/<månad> ger 200 med tom lista och fyra nollor för en tom 
     totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 },
     budgets: [],
     overlaps: [],
-    previousTotals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }
+    previousTotals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 },
+    trend: ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', MANAD]
+      .map((month) => ({ month, incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }))
   });
+});
+
+test('(DS2) GET /api/manad/<månad> ger trend med sex månader, äldst först, och bara de månader som finns före 0000-06', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(db, call);
+  const anna = await userId(db, EPOST);
+  // Sju månader i rad, 2026-04 till 2026-10, med olika belopp.
+  const rad = (month, n) => ({
+    month,
+    incomeOre: 100000 + n * 1000,
+    expenseOre: 40000 + n * 100,
+    savingOre: 5000 + n * 10,
+    leftOre: 55000 + n * 890
+  });
+  const rader = ['2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'].map(rad);
+  for (const { month, incomeOre, expenseOre, savingOre } of rader) {
+    await addMonthItem(anna, month, { kind: 'income', name: 'Lön', amountOre: incomeOre, category: 'salary' }, { db, now: NU, makeId: () => `i-${month}` });
+    await addMonthItem(anna, month, { kind: 'expense', name: 'Hyra', amountOre: expenseOre, category: 'housing' }, { db, now: NU, makeId: () => `e-${month}` });
+    await addMonthItem(anna, month, { kind: 'saving', name: 'Buffert', amountOre: savingOre, category: 'buffer' }, { db, now: NU, makeId: () => `s-${month}` });
+  }
+
+  const { res } = await call('GET', '/api/manad/2026-10', { cookie });
+  assert.equal(res.statusCode, 200, res.text);
+  assert.deepEqual(res.body.trend, rader.slice(1));
+  assert.deepEqual(res.body.trend.at(-1), { month: '2026-10', ...res.body.totals });
+  assert.deepEqual(res.body.trend.at(-2), { month: '2026-09', ...res.body.previousTotals });
+
+  const nollor = { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 };
+  for (const [month, manader] of [
+    ['0000-01', ['0000-01']],
+    ['0000-02', ['0000-01', '0000-02']],
+    ['0000-05', ['0000-01', '0000-02', '0000-03', '0000-04', '0000-05']]
+  ]) {
+    const tidig = (await call('GET', `/api/manad/${month}`, { cookie })).res;
+    assert.equal(tidig.statusCode, 200, tidig.text);
+    assert.deepEqual(tidig.body.trend, manader.map((m) => ({ month: m, ...nollor })), month);
+  }
+});
+
+test('(DS2) ett fel i läsningen av en tidigare månad i trend ger 500 med felets text', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaIn(db, call);
+  const anna = await userId(db, EPOST);
+  // Mallen gäller bara juni, den fjärde månaden före oktober, och dess
+  // startdatum finns inte i kalendern: bara läsningen av juni kastar.
+  await prepare(db, `INSERT INTO templates
+      (id, user_id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at)
+      VALUES ('t-trasig', ?, 't-trasig', 'expense', 'Trasig', 1000, 'housing', 'monthly', '2026-06-31', '2026-06', '2026-06', ?)`).run(anna, NU);
+  const text = await readMonth(anna, '2026-06', { db }).then(() => null, (error) => error.message);
+  assert.equal(typeof text, 'string', 'läsningen av juni kastade inte');
+
+  const { res } = await call('GET', '/api/manad/2026-10', { cookie });
+  assert.equal(res.statusCode, 500, res.text);
+  assert.deepEqual(res.body, { error: text });
 });
 
 test('(PS1) GET /api/manad/<månad> ger förra månadens summor som previousTotals, och null för 0000-01', async (t) => {

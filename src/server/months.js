@@ -138,6 +138,7 @@ const NO_BILL_FIELDS = Object.freeze({
 
 export const OVERVIEW_MIN_MONTHS = 1;
 export const OVERVIEW_MAX_MONTHS = 36;
+export const TREND_MONTHS = 6;
 
 export async function readMonth(userId, month, { db = getDatabase() } = {}) {
   const firstDay = firstDayOfMonth(month);
@@ -268,6 +269,21 @@ export async function readOverview(userId, endMonth, count, { db = getDatabase()
   const savedThisYear = sumByKind(yearItems, 'saving');
 
   return { months, savedThisYear };
+}
+
+// Summorna för månaderna i sexmånadersdiagrammet som ligger före de två som
+// GET /api/manad/<månad> redan läser, äldst först. Månader före 0000-01 finns
+// inte och utelämnas.
+export async function readEarlierTotals(userId, month, { db = getDatabase() } = {}) {
+  const { year, month: monthNumber } = parseIsoDate(firstDayOfMonth(month));
+  const monthsBefore = 12 * year + monthNumber - 1;
+  const rows = [];
+  for (let offset = Math.min(TREND_MONTHS - 1, monthsBefore); offset >= 2; offset -= 1) {
+    const earlierMonth = shiftMonth(month, -offset);
+    const { totals } = await readMonth(userId, earlierMonth, { db });
+    rows.push({ month: earlierMonth, ...totals });
+  }
+  return rows;
 }
 
 // Räkningsfälten som sparas för ett utkast: isBill null sparas som av.

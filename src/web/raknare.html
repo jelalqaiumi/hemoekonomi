@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Räknare för lån och avbetalning | Hem och Ekonomi</title>
+    <meta name="description" content="Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning. Gratis och utan konto." />
+    <link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/tema.css" />
+    <link rel="stylesheet" href="/landning.css" />
+    <script type="module" src="/raknare.js"></script>
+    <!-- seo:start -->
+    <link rel="canonical" href="{{BASE_URL}}/raknare" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hem och Ekonomi" />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content="Räknare för lån och avbetalning | Hem och Ekonomi" />
+    <meta property="og:description" content="Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning. Gratis och utan konto." />
+    <meta property="og:url" content="{{BASE_URL}}/raknare" />
+    <meta property="og:image" content="{{BASE_URL}}/bilder/hero.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- seo:end -->
+  </head>
+  <body>
+    <header class="sidhuvud">
+      <div class="sidhuvud-inre">
+        <a class="markeslank" href="/">
+          <img
+            class="markessymbol"
+            src="/bilder/hem-ekonomi-logga.svg"
+            alt=""
+            width="428"
+            height="104"
+            decoding="async"
+          />
+          <span class="markesnamn">Hem och Ekonomi</span>
+        </a>
+        <div class="sidhuvud-knappar">
+          <a class="knapp knapp-kontur knapp-liten" href="/app">Logga in</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="innehall">
+      <section class="raknare">
+        <div class="block">
+          <h1>Räknare för lån och avbetalning</h1>
+          <p class="raknare-ingress">Skriv in priset, räntan och löptiden. Räknaren visar vad lånet eller avbetalningen kostar per månad och totalt, och vilken effektiv ränta det blir.</p>
+          <noscript><p class="raknare-utan-skript">Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>
+
+          <div class="raknare-jamforelse">
+          <section class="raknare-lan" id="calc-loan" aria-labelledby="calc-heading">
+          <h2 id="calc-heading">Lån A</h2>
+          <form class="raknare-form" id="calc-form" novalidate>
+            <div class="raknare-falt">
+              <label for="calc-price">Pris eller lånebelopp (kr)</label>
+              <input id="calc-price" name="priceSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-priceSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-down-payment">Kontantinsats (kr)</label>
+              <input id="calc-down-payment" name="downPaymentSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-downPaymentSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-rate">Ränta per år (%)</label>
+              <input id="calc-rate" name="ratePercent" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-ratePercent" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-months">Löptid (månader)</label>
+              <input id="calc-months" name="months" type="text" inputmode="numeric" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-months" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-setup-fee">Uppläggningsavgift (kr)</label>
+              <input id="calc-setup-fee" name="setupFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-setupFeeSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-monthly-fee">Avgift per månad (kr)</label>
+              <input id="calc-monthly-fee" name="monthlyFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-error-monthlyFeeSek" role="alert"></p>
+            </div>
+          </form>
+
+          <div class="raknare-resultat" id="calc-result" aria-live="polite">
+            <h3>Resultat</h3>
+            <p class="raknare-tom" id="calc-empty">Fyll i pris, ränta och löptid, så visas resultatet här.</p>
+            <div class="raknare-kortlista" id="calc-cards" hidden>
+              <div class="raknare-kort">
+                <h4>Kostnad per månad</h4>
+                <p class="raknare-tal" id="calc-monthly"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Totalt att betala</h4>
+                <p class="raknare-tal" id="calc-total"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Ränta och avgifter</h4>
+                <p class="raknare-tal" id="calc-cost"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Effektiv ränta</h4>
+                <p class="raknare-tal" id="calc-effective"></p>
+              </div>
+            </div>
+            <p class="raknare-not" id="calc-first-last"></p>
+            <div class="raknare-ring" id="calc-ring"></div>
+            <ul class="raknare-forklaring" id="calc-legend"></ul>
+            <details class="raknare-plan" id="calc-plan">
+              <summary>Visa betalningsplanen</summary>
+              <table class="raknare-tabell">
+                <thead>
+                  <tr><th scope="col">Månad</th><th scope="col">Betalning</th><th scope="col">Ränta</th><th scope="col">Amortering</th><th scope="col">Avgift</th><th scope="col">Skuld kvar</th></tr>
+                </thead>
+                <tbody id="calc-plan-body"></tbody>
+              </table>
+            </details>
+          </div>
+
+          <div class="raknare-medlem" id="calc-member" hidden>
+            <h3>I din budget</h3>
+            <p class="raknare-andel" id="calc-income-share"></p>
+            <form class="raknare-form" id="calc-budget-form" novalidate>
+              <div class="raknare-falt">
+                <label for="calc-budget-name">Namn i budgeten</label>
+                <input id="calc-budget-name" name="name" type="text" autocomplete="off" />
+                <p class="raknare-fel" id="calc-error-name" role="alert"></p>
+              </div>
+              <div class="raknare-falt">
+                <label for="calc-budget-start">Första månaden (ÅÅÅÅ-MM)</label>
+                <input id="calc-budget-start" name="startMonth" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="raknare-fel" id="calc-error-startMonth" role="alert"></p>
+              </div>
+              <button class="knapp knapp-fylld" id="calc-budget-submit" type="submit">Lägg till i budgeten</button>
+              <p class="raknare-fel" id="calc-budget-error" role="alert"></p>
+              <p class="raknare-klar" id="calc-budget-done" role="status"></p>
+            </form>
+          </div>
+          </section>
+
+          <section class="raknare-lan" id="calc-b-loan" aria-labelledby="calc-b-heading">
+          <h2 id="calc-b-heading">Lån B</h2>
+          <form class="raknare-form" id="calc-b-form" novalidate>
+            <div class="raknare-falt">
+              <label for="calc-b-price">Pris eller lånebelopp (kr)</label>
+              <input id="calc-b-price" name="priceSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-priceSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-down-payment">Kontantinsats (kr)</label>
+              <input id="calc-b-down-payment" name="downPaymentSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-downPaymentSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-rate">Ränta per år (%)</label>
+              <input id="calc-b-rate" name="ratePercent" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-ratePercent" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-months">Löptid (månader)</label>
+              <input id="calc-b-months" name="months" type="text" inputmode="numeric" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-months" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-setup-fee">Uppläggningsavgift (kr)</label>
+              <input id="calc-b-setup-fee" name="setupFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-setupFeeSek" role="alert"></p>
+            </div>
+            <div class="raknare-falt">
+              <label for="calc-b-monthly-fee">Avgift per månad (kr)</label>
+              <input id="calc-b-monthly-fee" name="monthlyFeeSek" type="text" inputmode="decimal" autocomplete="off" />
+              <p class="raknare-fel" id="calc-b-error-monthlyFeeSek" role="alert"></p>
+            </div>
+          </form>
+
+          <div class="raknare-resultat" id="calc-b-result" aria-live="polite">
+            <h3>Resultat</h3>
+            <p class="raknare-tom" id="calc-b-empty">Fyll i pris, ränta och löptid, så visas resultatet här.</p>
+            <div class="raknare-kortlista" id="calc-b-cards" hidden>
+              <div class="raknare-kort">
+                <h4>Kostnad per månad</h4>
+                <p class="raknare-tal" id="calc-b-monthly"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Totalt att betala</h4>
+                <p class="raknare-tal" id="calc-b-total"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Ränta och avgifter</h4>
+                <p class="raknare-tal" id="calc-b-cost"></p>
+              </div>
+              <div class="raknare-kort">
+                <h4>Effektiv ränta</h4>
+                <p class="raknare-tal" id="calc-b-effective"></p>
+              </div>
+            </div>
+            <p class="raknare-not" id="calc-b-first-last"></p>
+            <div class="raknare-ring" id="calc-b-ring"></div>
+            <ul class="raknare-forklaring" id="calc-b-legend"></ul>
+            <details class="raknare-plan" id="calc-b-plan">
+              <summary>Visa betalningsplanen</summary>
+              <table class="raknare-tabell">
+                <thead>
+                  <tr><th scope="col">Månad</th><th scope="col">Betalning</th><th scope="col">Ränta</th><th scope="col">Amortering</th><th scope="col">Avgift</th><th scope="col">Skuld kvar</th></tr>
+                </thead>
+                <tbody id="calc-b-plan-body"></tbody>
+              </table>
+            </details>
+          </div>
+
+          <div class="raknare-medlem" id="calc-b-member" hidden>
+            <h3>I din budget</h3>
+            <p class="raknare-andel" id="calc-b-income-share"></p>
+            <form class="raknare-form" id="calc-b-budget-form" novalidate>
+              <div class="raknare-falt">
+                <label for="calc-b-budget-name">Namn i budgeten</label>
+                <input id="calc-b-budget-name" name="name" type="text" autocomplete="off" />
+                <p class="raknare-fel" id="calc-b-error-name" role="alert"></p>
+              </div>
+              <div class="raknare-falt">
+                <label for="calc-b-budget-start">Första månaden (ÅÅÅÅ-MM)</label>
+                <input id="calc-b-budget-start" name="startMonth" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="raknare-fel" id="calc-b-error-startMonth" role="alert"></p>
+              </div>
+              <button class="knapp knapp-fylld" id="calc-b-budget-submit" type="submit">Lägg till i budgeten</button>
+              <p class="raknare-fel" id="calc-b-budget-error" role="alert"></p>
+              <p class="raknare-klar" id="calc-b-budget-done" role="status"></p>
+            </form>
+          </div>
+          </section>
+          </div>
+
+          <p class="raknare-ansvar">Räknaren visar ett räkneexempel utifrån det du skriver in. Långivarens egna villkor och beräkningar gäller, och deras belopp och effektiva ränta kan skilja sig från exemplet. Hem och Ekonomi ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="sidfot">
+      <div class="block sidfot-inre">
+        <div class="sidfot-topp">
+          <div class="sidfot-profil">
+            <a class="sidfot-marke" href="/">
+              <img
+                class="sidfot-logga"
+                src="/bilder/hem-ekonomi-logga-vit.svg"
+                alt=""
+                width="428"
+                height="104"
+                decoding="async"
+              />
+              <span class="markesnamn">Hem och Ekonomi</span>
+            </a>
+            <p class="sidfot-ingress">Koll på hemmets fasta utgifter och prenumerationer &#8211; på ett ställe.</p>
+            <a class="knapp sidfot-knapp" href="/app?registrera">Skapa konto gratis</a>
+          </div>
+
+          <nav class="sidfot-kolumner" aria-label="Sidfot">
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Hem och Ekonomi</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/#funktioner">Funktioner</a></li>
+                <li><a href="/#priser">Priser</a></li>
+                <li><a href="/raknare">Räknare</a></li>
+              </ul>
+            </div>
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Hjälp</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/vanliga-fragor">Vanliga frågor</a></li>
+                <li><a href="/#sa-fungerar-det">Så fungerar det</a></li>
+                <li><a href="/kontakt">Kontakt</a></li>
+              </ul>
+            </div>
+            <div class="sidfot-kolumn">
+              <h2 class="sidfot-rubrik">Juridiskt</h2>
+              <ul class="sidfot-lista">
+                <li><a href="/integritet">Integritetspolicy</a></li>
+                <li><a href="/cookies">Cookies</a></li>
+                <li><a href="/villkor">Användarvillkor</a></li>
+                <li><a href="/tillganglighet">Tillgänglighet</a></li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+
+        <hr class="sidfot-linje" />
+
+        <div class="sidfot-om">
+          <h2 class="sidfot-om-rubrik">Om tjänsten</h2>
+          <p class="sidfot-fin">Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.</p>
+          <p class="sidfot-fin">Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.</p>
+        </div>
+
+        <details class="sidfot-kakor">
+          <summary>Om kakor</summary>
+          <div class="sidfot-kakor-ruta">
+            <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den är nödvändig för inloggningen och används inte till något annat. Inga kakor för statistik eller reklam används.</p>
+            <p><a href="/cookies">Mer om kakor</a></p>
+          </div>
+        </details>
+
+        <p class="sidfot-rad">&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.</p>
+      </div>
+    </footer>
+  </body>
+</html>

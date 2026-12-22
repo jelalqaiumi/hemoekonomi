@@ -60,9 +60,10 @@ test('(SEO5) sitemapXml och sökvägslistorna', () => {
     + '  <url><loc>https://exempel.test/tillganglighet</loc></url>\n'
     + '  <url><loc>https://exempel.test/kontakt</loc></url>\n'
     + '  <url><loc>https://exempel.test/vanliga-fragor</loc></url>\n'
+    + '  <url><loc>https://exempel.test/raknare</loc></url>\n'
     + '</urlset>\n'
   );
-  assert.deepEqual([...INDEXED_PATHS], ['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor']);
+  assert.deepEqual([...INDEXED_PATHS], ['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor', '/raknare']);
   assert.deepEqual([...NOINDEX_PATHS], ['/app']);
 });
 

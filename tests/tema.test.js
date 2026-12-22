@@ -166,7 +166,27 @@ const CONTRAST_ROWS = [
   ['FK130', 'ljust', '--kategori-slate', '--yta-mjuk', 3, '4,77'],
   ['FK131', 'mörkt', '--kategori-slate', '--yta', 3, '5,62'],
   ['FK132', 'mörkt', '--kategori-slate', '--yta-upphojd', 3, '4,95'],
-  ['FK133', 'mörkt', '--kategori-slate', '--yta-mjuk', 3, '6,32']
+  ['FK133', 'mörkt', '--kategori-slate', '--yta-mjuk', 3, '6,32'],
+  ['FK134', 'ljust', '--rubrik', '--yta', 4.5, '10,24'],
+  ['FK135', 'ljust', '--rubrik', '--bakgrund', 4.5, '9,39'],
+  ['FK136', 'mörkt', '--rubrik', '--yta', 4.5, '5,87'],
+  ['FK137', 'mörkt', '--rubrik', '--bakgrund', 4.5, '7,40'],
+  ['FK138', 'ljust', '--typ-income', '--yta', 4.5, '5,13'],
+  ['FK139', 'ljust', '--typ-fixed', '--yta', 4.5, '6,09'],
+  ['FK140', 'ljust', '--typ-variable', '--yta', 4.5, '5,18'],
+  ['FK141', 'ljust', '--typ-savings', '--yta', 4.5, '9,39'],
+  ['FK142', 'mörkt', '--typ-income', '--yta', 4.5, '5,32'],
+  ['FK143', 'mörkt', '--typ-fixed', '--yta', 4.5, '5,18'],
+  ['FK144', 'mörkt', '--typ-variable', '--yta', 4.5, '5,28'],
+  ['FK145', 'mörkt', '--typ-savings', '--yta', 4.5, '5,72'],
+  ['FK146', 'ljust', '--band-text', '--band-fran', 4.5, '6,09'],
+  ['FK147', 'ljust', '--band-text', '--band-till', 4.5, '9,39'],
+  ['FK148', 'mörkt', '--band-text', '--band-fran', 4.5, '6,09'],
+  ['FK149', 'mörkt', '--band-text', '--band-till', 4.5, '9,39'],
+  ['FK150', 'ljust', '--fel-text', '--yta-mjuk', 4.5, '6,56'],
+  ['FK151', 'mörkt', '--fel-text', '--yta-mjuk', 4.5, '6,01'],
+  ['FK152', 'ljust', '--text-svag-pa-mork', '--bla-primar', 4.5, '7,49'],
+  ['FK153', 'mörkt', '--text-svag-pa-mork', '--bla-primar', 4.5, '7,49']
 ];
 
 const CONTRAST_UNTESTED = ['2,22'];
@@ -437,6 +457,8 @@ test('(KG4) style.css har exakt en regel .category-color-<färgnyckel> per färg
 });
 
 // ARKITEKTUR.md del 13, spec delsteg 1, "Kaskadspärren för kategorifärgen (KG4)(b)".
+const BUBBLA = '.section-card-title .category-icon, .bill-category .category-icon, .budget-category .category-icon, .percent-figure .category-icon';
+
 const KASKAD_SELEKTORER = [
   '.chart svg',
   '.chart text',
@@ -449,14 +471,21 @@ const KASKAD_SELEKTORER = [
   '.category-icon',
   '.category-icon *',
   '.category-preview',
-  ...CATEGORY_COLORS.map((key) => `.category-color-${key}`)
+  ...CATEGORY_COLORS.map((key) => `.category-color-${key}`),
+  BUBBLA,
+  '#percent-spent-icon .category-icon',
+  '#percent-saved-icon .category-icon'
 ];
 
 const KASKAD_KROPPAR = [
   ['.chart-bar', '--category-color: var(--ikon-bla); fill: var(--category-color);'],
   ['.chart .category-icon', 'width: 5px; height: 5px;'],
   ['.category-icon', 'width: 1.25rem; height: 1.25rem; color: var(--category-color);'],
-  ['.category-icon *', 'fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;']
+  ['.ring-slice', 'fill: none; stroke: var(--category-color); stroke-width: 4; cursor: pointer;'],
+  ['.category-icon *', 'fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;'],
+  [BUBBLA, 'width: 2.25rem; height: 2.25rem; padding: 0.45rem; border-radius: 50%; background: var(--category-color); color: var(--yta);'],
+  ['#percent-spent-icon .category-icon', 'background: var(--typ-variable);'],
+  ['#percent-saved-icon .category-icon', 'background: var(--positiv);']
 ];
 
 const SVG_ELEMENT_SELECTOR = /(^|[\s>+~(,])(svg|g|rect|path|circle|line|polyline|polygon|use|text)(?![a-z0-9_-])/i;
@@ -494,8 +523,16 @@ test('(KG4) kaskaden i style.css: .chart-bar står före färgklasserna, och --c
   // K7
   assert.deepEqual(
     [...css.matchAll(/@[^{};]*/g)].map((m) => m[0].trim().replace(/\s+/g, ' ')),
-    ['@media (min-width: 60rem)', '@media (min-width: 60rem)', '@media (min-width: 52rem)'],
-    'style.css har andra at-regler än de tre @media-blocken'
+    [
+      '@media (min-width: 60rem)',
+      '@media (min-width: 60rem)',
+      '@media (min-width: 52rem)',
+      '@media (max-width: 39.99rem)',
+      '@media (min-width: 80rem)',
+      '@keyframes vy-in',
+      '@media (prefers-reduced-motion: reduce)'
+    ],
+    'style.css har andra at-regler än de bindande'
   );
   const kapslad = rules.find(({ nested }) => nested);
   assert.equal(kapslad, undefined, `style.css har en kapslad regel i ${kapslad?.selector}`);
@@ -531,8 +568,8 @@ test('(KG4) kaskaden i style.css: .chart-bar står före färgklasserna, och --c
   // K5
   assert.deepEqual(
     selectors(K5_FILTER),
-    ['.chart-bar', '.category-icon'],
-    'reglerna som läser var(--category-color) är inte stapeln och ikonen'
+    ['.chart-bar', '.category-icon', '.section-card', '.ring-slice', BUBBLA],
+    'reglerna som läser var(--category-color) är inte stapeln, ikonen, kortet, ringen och bubblan'
   );
 
   // K6

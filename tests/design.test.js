@@ -1,0 +1,638 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { readCssRules, readThemes, stripCssComments } from './helpers/tema.js';
+
+// ARKITEKTUR.md del 13, spec delsteg 7: färgglad design (paket 34 och 35).
+// Reglerna nedan är specens facit och läses med samma läsare som style.css.
+
+const SRC_PATH = fileURLToPath(new URL('../src/', import.meta.url));
+const WEB_PATH = path.join(SRC_PATH, 'web');
+
+const TOKENS = [
+  ['--rubrik', '#4527a0', '#c5b6ff'],
+  ['--typ-income', 'var(--kategori-green)', undefined],
+  ['--typ-fixed', 'var(--kategori-blue)', undefined],
+  ['--typ-variable', 'var(--kategori-orange)', undefined],
+  ['--typ-savings', 'var(--kategori-purple)', '#dcaee4'],
+  ['--band-fran', '#1f5fbf', undefined],
+  ['--band-till', '#6a1b9a', undefined],
+  ['--band-text', '#ffffff', undefined]
+];
+
+const COLOR_RULES = `
+.page-header h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  color: var(--rubrik);
+}
+
+.card h2 {
+  margin: 0 0 1rem;
+  font-size: 1.15rem;
+  color: var(--rubrik);
+}
+
+.card h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  color: var(--rubrik);
+}
+
+.month-picker button,
+.overview-head button {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--knapp-kontur-kant);
+  border-radius: var(--radie-knapp);
+  background: var(--yta);
+  color: var(--knapp-kontur-text);
+  font-weight: 600;
+}
+
+.month-picker button:hover,
+.overview-head button:hover {
+  border-color: var(--lank-hover);
+  background: var(--yta-mjuk);
+}
+
+.sidomeny {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--guld);
+  border-radius: var(--radie-kort);
+  background: linear-gradient(180deg, var(--bla-primar), var(--morkt-block));
+  color: var(--text-pa-mork);
+}
+
+.month-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+  background-origin: border-box;
+}
+
+.month-picker h2 {
+  margin: 0;
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 1.25rem;
+  color: var(--band-text);
+}
+
+.overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--band-fran), var(--band-till));
+  background-origin: border-box;
+}
+
+.overview-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--band-text);
+}
+
+.section-card {
+  border: 1px solid var(--kant);
+  border-left: 6px solid var(--category-color);
+  border-radius: var(--radie-liten);
+  padding: 0.875rem 1rem;
+  background: var(--yta-mjuk);
+}
+
+.percent-bar-spent {
+  fill: var(--typ-variable);
+}
+
+.percent-bar-saved {
+  fill: var(--positiv);
+  stroke: var(--yta);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend-bar-income {
+  fill: var(--typ-income);
+}
+
+.trend-bar-expense {
+  fill: var(--typ-variable);
+}
+
+.trend-key-income {
+  background: var(--typ-income);
+}
+
+.trend-key-expense {
+  margin-left: 0.75rem;
+  background: var(--typ-variable);
+}
+
+#section-income { --sektion: var(--typ-income); }
+#section-fixed { --sektion: var(--typ-fixed); }
+#section-variable { --sektion: var(--typ-variable); }
+#section-savings { --sektion: var(--typ-savings); }
+
+.type-section {
+  border-top: 6px solid var(--sektion);
+}
+
+.type-section h3 {
+  color: var(--sektion);
+}
+
+#total-income { color: var(--typ-income); }
+#total-expense { color: var(--typ-variable); }
+#total-saving { color: var(--typ-savings); }
+
+#bill-card { border-top: 6px solid var(--kategori-raspberry); }
+#budget-card { border-top: 6px solid var(--kategori-teal); }
+#goal-card { border-top: 6px solid var(--kategori-amber); }
+#report-card { border-top: 6px solid var(--kategori-indigo); }
+
+.section-card-title .category-icon,
+.bill-category .category-icon,
+.budget-category .category-icon,
+.percent-figure .category-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.45rem;
+  border-radius: 50%;
+  background: var(--category-color);
+  color: var(--yta);
+}
+`;
+
+const LAYOUT_RULES = `
+#login-view {
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+}
+
+.card form {
+  max-width: 40rem;
+}
+
+#overview-view,
+#account-view,
+#settings-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+#report-card,
+#overview-view .card {
+  overflow-x: auto;
+}
+
+@media (max-width: 39.99rem) {
+  .sidomeny button.secondary {
+    flex: 1 1 8rem;
+    margin-left: 0;
+  }
+
+  .month-picker {
+    gap: 0.35rem;
+    padding: 1rem 0.75rem;
+  }
+
+  .month-picker h2 {
+    font-size: 1rem;
+  }
+
+  .month-picker button {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+@media (min-width: 80rem) {
+  .page-header,
+  main {
+    max-width: 76rem;
+  }
+
+  .month-content {
+    flex-flow: row wrap;
+    align-items: flex-start;
+  }
+
+  .month-content > * {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+
+  #bill-card,
+  #budget-card {
+    flex: 0 0 calc(50% - 0.75rem);
+  }
+}
+
+#trend-chart {
+  max-width: 40rem;
+  margin: 0 auto 0.75rem;
+}
+
+#chart,
+#report-chart {
+  max-width: 28rem;
+}
+
+.item:has(> .remove)::after {
+  content: "";
+  flex: 0 0 100%;
+  order: 1;
+}
+
+.item > .edit,
+.item > .remove {
+  order: 2;
+}
+
+.item > .item-question,
+.item > .overlap {
+  order: 3;
+}
+
+#category-groups ul {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#category-groups li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
+#category-groups li:last-child {
+  border-bottom: none;
+}
+
+#category-groups li > :first-child {
+  flex: 1 1 9rem;
+}
+
+#category-groups li > button:not(.edit, .remove) {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-knapp);
+  background: var(--yta);
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+#category-groups li > button:not(.edit, .remove):hover {
+  border-color: var(--lank);
+}
+
+#category-groups button[type="submit"] {
+  padding: 0.55rem 1.4rem;
+  border: none;
+  border-radius: var(--radie-knapp);
+  background: var(--knapp-fylld-yta);
+  color: var(--knapp-fylld-text);
+  font-weight: 600;
+}
+
+#category-groups button[type="submit"]:hover {
+  background: var(--knapp-fylld-yta-hover);
+}
+
+#percent-spent-icon .category-icon {
+  background: var(--typ-variable);
+}
+
+#percent-saved-icon .category-icon {
+  background: var(--positiv);
+}
+
+#report-error:empty {
+  display: none;
+}
+
+#overview-chart {
+  max-width: 40rem;
+}
+
+#overview-chart:has(.overview-zero-line):not(:has(.overview-bar-negative)) {
+  aspect-ratio: 120 / 21;
+  overflow: hidden;
+}
+
+.bill-paminnelse {
+  border: 2px solid var(--guld-grafik);
+  border-radius: var(--radie-liten);
+  padding: 0.75rem 0.875rem;
+}
+
+.bill-paminnelse:last-child {
+  border-bottom: 2px solid var(--guld-grafik);
+}
+
+@keyframes vy-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+#login-view,
+#month-view,
+#overview-view,
+#account-view,
+#settings-view {
+  animation: vy-in 0.25s ease-out;
+}
+
+button,
+a.button-link {
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out, transform 0.1s ease-out;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #login-view,
+  #month-view,
+  #overview-view,
+  #account-view,
+  #settings-view {
+    animation: none;
+  }
+
+  button,
+  a.button-link {
+    transition: none;
+  }
+
+  button:active {
+    transform: none;
+  }
+}
+`;
+
+const REDUCED_MOTION = '@media (prefers-reduced-motion: reduce)';
+
+const readWeb = (name) => fs.readFile(path.join(WEB_PATH, name), 'utf8');
+const readRules = async (name) => readCssRules(stripCssComments(await readWeb(name)));
+
+const ruleKey = ({ selector, context }) => [...context, selector].join(' / ');
+
+// Egenskaper som börjar som en kortform men inte sätts av den.
+const NOT_IN_SHORTHAND = ['border-radius', 'border-collapse', 'border-spacing', 'flex-wrap', 'flex-direction', 'flex-flow'];
+
+function setsSameProperty(first, second) {
+  const [short, long] = first.length <= second.length ? [first, second] : [second, first];
+  return short === long || (long.startsWith(`${short}-`) && !NOT_IN_SHORTHAND.includes(long));
+}
+
+// En regel utanför facit får inte skriva över en facitregel med samma selektor, ensam
+// eller i en lista och oavsett at-block: varken efter den eller med !important.
+const ALLOWED_OVERRIDES = ['@media (min-width: 60rem) / .sidomeny: align-items'];
+
+function assertNotOverridden(rules, rule) {
+  const known = new Set(readCssRules(COLOR_RULES + LAYOUT_RULES + ERROR_RULES).map(ruleKey));
+  const position = rules.findIndex((candidate) => ruleKey(candidate) === ruleKey(rule));
+  const selectors = splitTopLevel(rule.selector, ',');
+  const properties = declarations(rule.body).map(({ property }) => property);
+  rules.forEach((other, index) => {
+    if (known.has(ruleKey(other)) || !splitTopLevel(other.selector, ',').some((selector) => selectors.includes(selector))) {
+      return;
+    }
+    for (const { property, value } of declarations(other.body)) {
+      const wins = index > position || value.includes('!important');
+      const place = `${ruleKey(other)}: ${property}`;
+      if (wins && !ALLOWED_OVERRIDES.includes(place) && properties.some((bound) => setsSameProperty(bound, property))) {
+        assert.fail(`${place} skriver över ${ruleKey(rule)}`);
+      }
+    }
+  });
+}
+
+function assertRulesOnce(rules, expected) {
+  for (const rule of expected) {
+    const { selector, body, context } = rule;
+    const place = ruleKey(rule);
+    assert.deepEqual(
+      rules.filter((rule) => rule.selector === selector && rule.context.join(' / ') === context.join(' / ')).map((rule) => rule.body),
+      [body],
+      `${place} finns inte exakt en gång med den bindande kroppen`
+    );
+    assertNotOverridden(rules, rule);
+  }
+}
+
+async function filesUnder(directory, extensions) {
+  const entries = await fs.readdir(directory, { withFileTypes: true, recursive: true });
+  return entries
+    .filter((entry) => entry.isFile() && extensions.includes(path.extname(entry.name).toLowerCase()))
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .sort();
+}
+
+test('(FD2) varje ny token har sitt värde i det ljusa läget, och i det mörka bara när tabellen har ett värde där', async () => {
+  const { lightTokens, darkOwn } = readThemes(await readWeb('tema.css'));
+  for (const [name, light, dark] of TOKENS) {
+    assert.deepEqual([lightTokens.get(name), darkOwn.get(name)], [light, dark], name);
+  }
+});
+
+test('(FD3) varje färgregel i style.css finns exakt en gång med sin bindande kropp, i rätt ordning', async () => {
+  const rules = await readRules('style.css');
+  assertRulesOnce(rules, readCssRules(COLOR_RULES));
+  const topLevel = rules.filter(({ context }) => context.length === 0).map(({ selector }) => selector);
+  for (const [first, later] of [
+    ['.card', '.month-picker'],
+    ['.card', '.overview-head'],
+    ['.card', '.type-section'],
+    ['.card h3', '.type-section h3']
+  ]) {
+    assert.notEqual(topLevel.indexOf(first), -1, `${first} saknas`);
+    assert.ok(topLevel.lastIndexOf(first) < topLevel.indexOf(later), `${first} står inte före ${later}`);
+  }
+});
+
+function decodeCharacters(text) {
+  const fromCode = (code, original) => (code <= 0x10ffff ? String.fromCodePoint(code) : original);
+  return text
+    .replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\u\{([0-9a-f]+)\}/gi, (original, hex) => fromCode(parseInt(hex, 16), original))
+    .replace(/&#x([0-9a-f]+);/gi, (original, hex) => fromCode(parseInt(hex, 16), original))
+    .replace(/&#([0-9]+);/g, (original, digits) => fromCode(Number(digits), original));
+}
+
+test('(FD6) ingen fil i src har en emoji, oavsett hur den är skriven', async () => {
+  const extensions = ['.js', '.html', '.css', '.svg'];
+  const files = await filesUnder(SRC_PATH, extensions);
+  for (const extension of extensions) {
+    assert.ok(files.some((file) => file.endsWith(extension)), `ingen ${extension}-fil lästes`);
+  }
+  for (const file of files) {
+    const text = decodeCharacters(await fs.readFile(file, 'utf8')).replaceAll('\u00a9', '');
+    const emoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F|\u20E3/u.exec(text);
+    assert.equal(
+      emoji,
+      null,
+      `${path.relative(SRC_PATH, file)} har en emoji, U+${emoji?.[0].codePointAt(0).toString(16).toUpperCase()}`
+    );
+  }
+});
+
+function splitTopLevel(text, separator) {
+  const parts = [''];
+  let depth = 0;
+  for (const char of text) {
+    if ('(['.includes(char)) { depth += 1; }
+    if (')]'.includes(char)) { depth -= 1; }
+    if (char === separator && depth === 0) {
+      parts.push('');
+    } else {
+      parts[parts.length - 1] += char;
+    }
+  }
+  return parts.map((part) => part.trim()).filter((part) => part !== '');
+}
+
+function declarations(body) {
+  return splitTopLevel(body, ';').map((declaration) => {
+    const colon = declaration.indexOf(':');
+    return {
+      property: declaration.slice(0, colon).trim().toLowerCase().replace(/^-webkit-/, ''),
+      value: declaration.slice(colon + 1).trim().toLowerCase()
+    };
+  });
+}
+
+// Varje rörelse i regeln, som egenskapen och den grundegenskap som stänger av den.
+function motions({ selector, body }) {
+  const states = /:(hover|active|focus)/i.test(selector);
+  return declarations(body)
+    .filter(({ value }) => value !== 'none')
+    .flatMap(({ property }) => {
+      const motion = /^(animation|transition)(-[a-z-]+)?$/.exec(property);
+      if (motion !== null) {
+        return [{ property, base: motion[1] }];
+      }
+      return states && /^(transform|translate|scale|rotate)$/.test(property) ? [{ property, base: property }] : [];
+    });
+}
+
+test('(FR1) varje rörelse i varje stilmall stängs av under minskad rörelse', async () => {
+  const files = await filesUnder(WEB_PATH, ['.css']);
+  assert.ok(files.length >= 3, 'för få stilmallar lästes');
+  let count = 0;
+  for (const file of files) {
+    const name = path.relative(WEB_PATH, file);
+    const rules = await readRules(name);
+    rules.forEach((rule, index) => {
+      if (rule.context.includes(REDUCED_MOTION) || rule.context.some((at) => /^@(-webkit-)?keyframes\b/i.test(at))) {
+        return;
+      }
+      for (const { property, base } of motions(rule)) {
+        for (const selector of splitTopLevel(rule.selector, ',')) {
+          count += 1;
+          const stopped = rules.slice(index + 1).some((later) => (
+            later.context.length === 1 && later.context[0] === REDUCED_MOTION
+            && splitTopLevel(later.selector, ',').includes(selector)
+            && declarations(later.body).filter((declaration) => declaration.property === base).at(-1)?.value === 'none'
+          ));
+          assert.ok(stopped, `${name}: ${selector} har ${property} utan ${base}: none under minskad rörelse`);
+        }
+      }
+    });
+  }
+  assert.notEqual(count, 0, 'ingen rörelse lästes');
+});
+
+test('(FR2) varje regel för layout och rörelse finns exakt en gång i sitt block med sin bindande kropp', async () => {
+  assertRulesOnce(await readRules('style.css'), readCssRules(LAYOUT_RULES));
+});
+
+// (MB3): felraden överst i månadsvyn (ARKITEKTUR.md del 13, spec delsteg 4, "Felraden överst").
+const ERROR_RULES = `
+#month-error:empty,
+#categories-error:empty {
+  display: none;
+}
+
+#month-error:not(:empty) {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--fel-text);
+  border-radius: var(--radie-liten);
+  background: var(--yta);
+}
+`;
+
+test('(MB3) felradens två regler finns exakt en gång var utanför varje at-block med sin bindande kropp', async () => {
+  assertRulesOnce(await readRules('style.css'), readCssRules(ERROR_RULES));
+});
+
+test('(FR4) app.js och index.html har ingen rörelse utanför stilmallen', async () => {
+  for (const name of ['app.js', 'index.html']) {
+    const text = (await readWeb(name)).toLowerCase();
+    for (const forbidden of ['<animate', "'animate", '.animate(', 'scrollintoview']) {
+      assert.equal(text.includes(forbidden), false, `${name} har ${forbidden}`);
+    }
+  }
+});
+
+const ZERO = /^[+-]?(0+(\.0*)?|\.0+)[a-z%]*$/;
+const SEE_THROUGH = /\btransparent\b|#[0-9a-f]{3}0\b|#[0-9a-f]{6}00\b|[,/]\s*(0+(\.0*)?|\.0+)%?\s*\)/;
+
+// Sant när värdet inte ritar någon linje.
+function drawsNothing(value) {
+  const parts = splitTopLevel(value.replace(/\s*!\s*important/, ''), ' ');
+  return SEE_THROUGH.test(value) || parts.some((part) => ZERO.test(part) || ['none', 'hidden', 'initial', 'unset'].includes(part));
+}
+
+// En egen ram räknas bara i en regel som gäller enbart vid fokus: en kant som alltid
+// syns visar inte var fokus är.
+function removesFocusRing({ selector, body }) {
+  const all = declarations(body);
+  const removed = all.some(({ property, value }) => (
+    /^outline(-(style|width|color))?$/.test(property) || property === 'all' ? drawsNothing(value) : false
+  ));
+  const ownRing = all.some(({ property, value }) => (
+    property === 'box-shadow'
+      ? value !== 'none' && !SEE_THROUGH.test(value)
+      : /^border(-(top|right|bottom|left|color|style|width))?$/.test(property) && !drawsNothing(value)
+  ));
+  const onlyFocus = splitTopLevel(selector.toLowerCase(), ',').every((part) => part.includes(':focus'));
+  return removed && !(ownRing && onlyFocus);
+}
+
+test('(FR5) ingen regel i en stilmall tar bort fokusramen utan att ge en egen ram', async () => {
+  const names = (await filesUnder(WEB_PATH, ['.css'])).map((file) => path.relative(WEB_PATH, file));
+  for (const name of ['style.css', 'tema.css', 'landning.css']) {
+    assert.ok(names.includes(name), `${name} lästes inte`);
+  }
+  for (const name of names) {
+    for (const rule of await readRules(name)) {
+      assert.equal(removesFocusRing(rule), false, `${name}: ${ruleKey(rule)} tar bort fokusramen`);
+    }
+  }
+});

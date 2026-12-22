@@ -13,6 +13,11 @@ export function getDatabaseFilePath() {
   if (typeof override === 'string' && override.trim() !== '') {
     return override;
   }
+  // Node sätter NODE_TEST_CONTEXT i varje process under node --test, och en
+  // server som ett test startar ärver den.
+  if (process.env.NODE_TEST_CONTEXT !== undefined) {
+    throw new Error('Testerna får inte öppna den riktiga databasen. Sätt HEMOCHEKONOMI_DB_FILE.');
+  }
   const appData = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming');
   return path.join(appData, DATA_DIR_NAME, DATABASE_DIR_NAME);
 }

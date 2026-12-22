@@ -2,9 +2,11 @@
 
 En gratis webbapp för hushållets ekonomi. Du skapar ett konto med e-postadress
 och lösenord och för sedan in månadens inkomster, utgifter och sparande. Appen
-visar vad som blir kvar att leva på, hur mycket som återstår av budgeten per
-kategori, vilka räkningar som snart förfaller, hur dina sparmål går och en
-rapport över flera månader som går att ladda ned som CSV.
+visar vad som blir kvar att leva på, hur stor del av inkomsterna som är
+spenderad, hur mycket som återstår av budgeten per kategori, vilka räkningar som
+snart förfaller, hur dina sparmål går och en rapport över flera månader som går
+att ladda ned som CSV. Det finns också en räknare för lån och avbetalning, som
+fungerar utan konto.
 
 Allt är gratis och alla funktioner ingår. Det finns inga planer och ingen
 betalning. Dina uppgifter sparas på ditt konto i en databas, så ingenting
@@ -22,9 +24,13 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - [Starta](#starta)
 - [Testa](#testa)
 - [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten)
+- [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning)
 - [Skapa konto och logga in](#skapa-konto-och-logga-in)
 - [Mitt konto](#mitt-konto)
 - [Månadsvyn](#månadsvyn)
+- [Spenderat och sparat](#spenderat-och-sparat)
+- [Diagrammen i månadsvyn](#diagrammen-i-månadsvyn)
+- [Kategorier](#kategorier)
 - [Återkommande poster](#återkommande-poster)
 - [Budget per kategori](#budget-per-kategori)
 - [Räkningar och påminnelser](#räkningar-och-påminnelser)
@@ -44,7 +50,7 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 
 ## Vad du behöver
 
-- **Node.js 22 eller senare.** Kontrollera med `node --version`.
+- **Node.js 22.5 eller senare.** Kontrollera med `node --version`.
 - En webbläsare.
 
 Du behöver **ingen databasserver** för att köra appen på din egen dator. Utan
@@ -83,6 +89,7 @@ Hem och Ekonomi kör på http://127.0.0.1:3000
   Knapparna **Logga in**, **Registrera**, **Skapa konto**, **Kom igång** och
   **Skapa konto gratis** i sidfoten leder till appen.
 - `http://127.0.0.1:3000/app` är själva appen.
+- `http://127.0.0.1:3000/raknare` är räknaren för lån och avbetalning.
 
 Sidorna om tjänsten, som integritetspolicyn och villkoren, beskrivs i
 [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten).
@@ -126,6 +133,23 @@ det växer med varje tillägg. Raden `ℹ tests` i din egen körning är det som
 matchar något, och kommandot avslutas med `Cannot find module`. Använd
 `npm test`, så blir det rätt.
 
+**Testerna kan inte öppna din egen lokala databas av misstag.** Node sätter
+variabeln `NODE_TEST_CONTEXT` i allt som `node --test` startar. När den är satt
+vägrar `src/server/paths.js` att använda den vanliga databaskatalogen, och
+testet faller med:
+
+```
+Testerna får inte öppna den riktiga databasen. Sätt HEMOCHEKONOMI_DB_FILE.
+```
+
+Får du felet i ett nytt test: sätt `HEMOCHEKONOMI_DB_FILE` till `:memory:` i
+testet, så körs databasen i minnet. Testet `(TS1)` i `tests/db.test.js` prövar
+spärren.
+
+Spärren gäller inte en databas på nätet. **Ha därför inte `DATABASE_URL` satt i
+terminalen när du kör testerna.** Den gäller inte heller egna skript som du
+startar utan `node --test`.
+
 ---
 
 ## Sidorna om tjänsten och sidfoten
@@ -142,6 +166,7 @@ fil i `src/web/`:
 | `/tillganglighet` | `tillganglighet.html` | Vad som är prövat för tillgängligheten, och hur du rapporterar en brist. |
 | `/kontakt` | `kontakt.html` | Kontaktadressen `info@hemochekonomi.se`. Lovar svar inom en arbetsdag. |
 | `/vanliga-fragor` | `vanliga-fragor.html` | Samma frågor och svar som avsnittet Vanliga frågor på landningssidan. |
+| `/raknare` | `raknare.html` | [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning). Den enda av sidorna som behöver JavaScript. |
 
 Alla sidor i tabellen står i `/sitemap.xml`, se
 [Sökmotorer och Google](#sökmotorer-och-google).
@@ -149,10 +174,10 @@ Alla sidor i tabellen står i `/sitemap.xml`, se
 **Sidan Om projektet finns inte längre.** Den togs bort i del 12. `/om` svarar
 `404`, och ingen av sidorna i tabellen länkar dit.
 
-Prövat mot en körande server vid granskningen av del 12 (2026-11-20): varje
-adress i tabellen ovan svarade `200`, `/om` svarade `404`, `/sitemap.xml`
-innehöll exakt adresserna i tabellen, och `/app` hade ingen sidfot och svarade
-med huvudet `X-Robots-Tag: noindex`.
+Prövat mot en körande server vid granskningen av del 12 (2026-11-20), innan
+`/raknare` fanns: de övriga adresserna i tabellen svarade `200`, `/om` svarade
+`404`, `/sitemap.xml` innehöll exakt de adresserna, och `/app` hade ingen sidfot
+och svarade med huvudet `X-Robots-Tag: noindex`.
 
 **`/vanliga-fragor` är en kopia av frågorna på landningssidan.** Ändrar du en
 fråga eller ett svar måste du ändra den på båda sidorna. Testet `(FOT19)` i
@@ -168,10 +193,11 @@ Sidfoten innehåller:
 
 - den vita loggan, en kort ingress och knappen **Skapa konto gratis**, som
   öppnar appen i läget Skapa konto (`/app?registrera`);
-- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Priser),
-  **Hjälp** (Vanliga frågor, Så fungerar det, Kontakt) och **Juridiskt**
+- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Priser,
+  Räknare), **Hjälp** (Vanliga frågor, Så fungerar det, Kontakt) och **Juridiskt**
   (Integritetspolicy, Cookies, Användarvillkor, Tillgänglighet). Vanliga frågor
-  går till `/vanliga-fragor` och Kontakt till `/kontakt`. Funktioner, Så
+  går till `/vanliga-fragor`, Kontakt till `/kontakt` och Räknare till
+  `/raknare`. Funktioner, Så
   fungerar det och Priser går till avsnitten på landningssidan;
 - rubriken **Om tjänsten** med två korta stycken;
 - länken **Om kakor**;
@@ -217,6 +243,65 @@ utan en annan enhet.
 
 ---
 
+## Räknaren för lån och avbetalning
+
+Räknaren finns på `/raknare`, och länken **Räknare** står i sidfoten på varje
+sida om tjänsten. Du behöver inget konto. Den visar vad ett lån eller en
+avbetalning kostar per månad och totalt.
+
+Sidan har två likadana kalkyler, **Lån A** och **Lån B**, så att du kan jämföra
+två erbjudanden. Du kan använda bara den ena.
+
+| Fält | Vad du skriver |
+|---|---|
+| **Pris eller lånebelopp (kr)** | Till exempel `10000`. |
+| **Kontantinsats (kr)** | Valfritt. Det du betalar direkt. Dras av från priset. |
+| **Ränta per år (%)** | 0 till 50, till exempel `4,5`. Skriv `0` för en räntefri avbetalning. |
+| **Löptid (månader)** | 1 till 360 hela månader. |
+| **Uppläggningsavgift (kr)** | Valfritt. Betalas en gång, i den första månaden. |
+| **Avgift per månad (kr)** | Valfritt. Till exempel en aviavgift. |
+
+Skriv beloppen utan mellanslag och utan `kr`, som i
+[resten av appen](#så-skriver-du-ett-belopp). Resultatet räknas om medan du
+skriver:
+
+- **Kostnad per månad**, **Totalt att betala** och **Ränta och avgifter**;
+- **Effektiv ränta**: vad lånet kostar per år när både ränta och avgifter är
+  inräknade;
+- en text om den första eller sista betalningen skiljer sig från de andra;
+- en ring som visar hur stor del som är lånebelopp och hur stor del som är ränta
+  och avgifter;
+- **Visa betalningsplanen**, en tabell med betalning, ränta, amortering, avgift
+  och kvarvarande skuld för varje månad.
+
+**Prova med ett exempel.** Skriv `10000` som pris, `8` som ränta och `10` som
+löptid, och lämna de andra fälten tomma. **Kostnad per månad** ska bli
+`1 037,03 kr`.
+
+Räknaren visar ett räkneexempel. Långivarens egna villkor gäller, och deras
+belopp kan skilja sig från exemplet.
+
+### Lägg till i budgeten
+
+Är du inloggad i samma webbläsare visas också delen **I din budget**. Den visar
+hur stor del av den här månadens inkomster som kostnaden per månad motsvarar.
+
+Skriv ett **Namn i budgeten**, kontrollera **Första månaden (ÅÅÅÅ-MM)** och
+klicka **Lägg till i budgeten**. Då skapas en återkommande utgift varje månad i
+kategorin Lån & krediter, från den första till den sista månaden. Du hittar den
+under **Fast kostnad** i månadsvyn och kan ändra eller ta bort den där.
+
+Budgeten får samma belopp varje månad. **Uppläggningsavgiften och en avvikande
+första eller sista betalning kommer inte med.** Lägg in dem som egna poster om du
+vill ha med dem.
+
+När lånet är tillagt är knappen avslagen, så att samma lån inte läggs till två
+gånger av misstag. Den går att använda igen när du har ändrat något i samma lån,
+till exempel priset, namnet eller första månaden. Laddar du om sidan börjar den om
+från början och minns inte vad du har lagt till.
+
+---
+
 ## Skapa konto och logga in
 
 1. Gå till `http://127.0.0.1:3000/app` och klicka **Skapa konto**.
@@ -227,7 +312,8 @@ utan en annan enhet.
 Nästa gång klickar du **Logga in** och skriver samma adress och lösenord.
 
 - Du förblir inloggad i 30 dygn i samma webbläsare. **Logga ut** finns i
-  sidomenyn.
+  sidomenyn. Då töms allt som hör till ditt konto från sidan. Uppgifterna finns
+  kvar till nästa gång du loggar in.
 - Är adressen eller lösenordet fel står `Fel e-postadress eller lösenord.`
 - Efter tio felaktiga försök med samma adress inom en kvart får du vänta en
   stund innan du kan försöka igen.
@@ -257,7 +343,7 @@ Knappen **Mitt konto** i sidomenyn visar vilken adress du är inloggad med och
 två saker du alltid kan göra med dina uppgifter:
 
 - **Ladda ner mina uppgifter** ger en JSON-fil med allt du har sparat: poster,
-  tak, räkningar och sparmål.
+  tak, räkningar och betalningar, sparmål och kategorier.
 - **Ta bort kontot** tar bort kontot och allt som hör till det för gott. Du
   bekräftar med ditt lösenord. Det går inte att ångra.
 
@@ -268,6 +354,11 @@ två saker du alltid kan göra med dina uppgifter:
 Överst finns månadsväljaren med **Föregående** och **Nästa**. Vyn öppnar den
 aktuella månaden.
 
+Byter du månad töms månadens summor, poster, budget och diagram tills den nya
+månaden har hämtats. Går den inte att hämta står ett felmeddelande under
+månadsväljaren, och de delarna förblir tomma i stället för att visa en annan
+månads siffror.
+
 Direkt under väljaren står summeringen:
 
 | Rad | Innehåll |
@@ -277,35 +368,119 @@ Direkt under väljaren står summeringen:
 | **Sparande** | månadens sparande |
 | **Kvar att leva på** | inkomster minus utgifter minus sparande. Kan vara negativt och visas då i varningsfärg. |
 
-Därefter kommer tre listor, **Inkomster**, **Utgifter** och **Sparande**, med var
-sin knapp: **+ Ny inkomst**, **+ Ny utgift** och **+ Nytt sparande**. Knappen
-öppnar formuläret:
+Under summeringen står kortet [Spenderat och sparat](#spenderat-och-sparat).
+
+Därefter kommer fyra sektioner: **Inkomst**, **Fast kostnad**, **Rörlig utgift**
+och **Sparande**. Varje sektion har ett kort per kategori som har poster i
+månaden. Har månaden inkomster visar kortet också hur stor del av inkomsterna
+kategorin motsvarar, till exempel `12,5 % av inkomsterna`.
+
+Knappen **+ Lägg till annan** i en sektion öppnar formuläret för en ny post där:
 
 | Fält | Vad du skriver |
 |---|---|
 | **Namn** | Fritext, 1 till 60 tecken. |
 | **Belopp (kr)** | Till exempel `12000` eller `139,50`. Se [Så skriver du ett belopp](#så-skriver-du-ett-belopp). |
-| **Kategori** | `Boende`, `Prenumeration`, `Försäkring`, `Transport`, `Lån` eller `Övrigt`. |
+| **Kategori** | Sektionens kategorier. Se [Kategorier](#kategorier). |
 | **Datum** | Valfritt. Dagen det hände, som `ÅÅÅÅ-MM-DD`. |
 | **Kommentar** | Valfritt. Högst 200 tecken. |
 | **Återkommande** | Kryssruta. Se [Återkommande poster](#återkommande-poster). |
+| **Räkning** | Kryssruta, bara för utgifter. Se [Räkningar och påminnelser](#räkningar-och-påminnelser). |
 
 Klicka **Spara**, eller **Avbryt** för att stänga formuläret utan att spara.
-Slaget (inkomst, utgift eller sparande) bestäms av vilken lista du klickade i,
+Slaget (inkomst, utgift eller sparande) bestäms av vilken sektion du klickade i,
 och är inget fält.
 
-Varje post har knapparna **Ändra** och **Ta bort**. **Ta bort** på en
+Varje post du har lagt in har knapparna **Ändra** och **Ta bort**. **Ta bort** på en
 engångspost tar bort den direkt, utan bekräftelsefråga. Vid ändring heter
 knappen **Spara ändring**.
 
-En tom lista visar en egen text med månadens namn, till exempel
-`Inga utgifter i oktober ännu - lägg till din första.`
-
-Längre ned i vyn finns ett stapeldiagram över månadens utgifter per kategori.
-Utan utgifter står `Inga utgifter att visa i diagrammet ännu.`
+En tom sektion visar en egen text med månadens namn, till exempel
+`Inga fasta kostnader i oktober ännu - lägg till din första.`
 
 Är något fel i formuläret visas ett svenskt felmeddelande vid fältet, och ingen
 post skapas.
+
+**Färgerna hjälper dig att hitta.** Varje sektion har sin egen färg: Inkomst är
+grön, Fast kostnad blå, Rörlig utgift orange och Sparande lila. Varje
+kategorikort har en kant och en ikon i kategorins färg. Färgen på en kategori
+byter du under **Inställningar**, se [Kategorier](#kategorier). Appen följer
+datorns eller telefonens inställning för ljust och mörkt läge. En vy tonar in när
+du öppnar den, men inte om du har valt minskad rörelse på din enhet.
+
+---
+
+## Spenderat och sparat
+
+Kortet **Spenderat och sparat** visar månadens inkomster uppdelade i två delar,
+i procent och i kronor:
+
+- **Spenderat** är månadens utgifter.
+- **Sparat** är allt som blir över när utgifterna är betalda, alltså inkomster
+  minus utgifter. Det är inte samma tal som raden **Sparande** i summeringen, som
+  bara räknar det du själv har lagt in som sparande. Det beloppet står här efter
+  `varav planerat sparande`.
+
+En stapel visar de två delarna bredvid varandra. Under den står hur stor del du
+har spenderat jämfört med månaden före.
+
+I vissa månader står en förklarande text:
+
+- Inga inkomster: procenten kan inte räknas ut och visas som ett streck.
+- `Utgifterna är större än inkomsterna.` Då är **Sparat** negativt.
+- `Det planerade sparandet är större än det som blir över efter utgifterna.`
+
+---
+
+## Diagrammen i månadsvyn
+
+**Ringen Utgifter per kategori** visar hur månadens utgifter fördelar sig, med
+summan i mitten. Klicka på en kategori, i ringen eller i listan under den, för
+att se vilka utgifter som ingår. Klicka igen för att dölja dem. Storleken på en
+del visar andelen av *utgifterna*, medan procenttalet i listan är andelen av
+*inkomsterna*, samma tal som på kategorins kort.
+
+**Staplarna** under ringen visar samma utgifter per kategori, med den största
+överst.
+
+**De senaste sex månaderna** visar inkomster och utgifter bredvid varandra för de
+sex månader som slutar med den månad du står på. Under diagrammet står en
+sammanfattning:
+
+- **Inkomster i snitt per månad** och **Utgifter i snitt per månad**. Månader
+  helt utan inkomster och utgifter räknas inte med i snittet, och raden under
+  talar om hur många månader som räknades.
+- **Dyraste månaden**: den månad som hade högst utgifter, och beloppet.
+
+Byter du månad ritas alla diagrammen om.
+
+---
+
+## Kategorier
+
+Varje kategori har ett namn, en ikon och en färg, och hör till en av fyra typer:
+
+| Typ | Kategorier från början |
+|---|---|
+| **Inkomst** | Lön, Barnbidrag, Underhåll, Bostadsbidrag, Övrig inkomst |
+| **Fast kostnad** | Boende, El, Mobil, Internet, Bil/Transport, Försäkringar, Streaming & prenumerationer, Lån & krediter, Övrig fast kostnad |
+| **Rörlig utgift** | Mat & dagligvaror, Restaurang & café, Kläder, Hälsa & apotek, Nöje, Hem & inredning, Barn, Övrigt |
+| **Sparande** | Buffert, Sparmål, Pension & fonder, Övrigt sparande |
+
+Du ändrar dem under **Inställningar** i sidomenyn:
+
+- **+ Ny kategori** skapar en egen kategori i den typen. Namnet får ha högst 40
+  tecken, och två kategorier kan inte ha samma namn.
+- **Ändra** byter namn, ikon eller färg.
+- **Dölj** tar bort kategorin ur valen för nya poster. Poster som redan finns
+  står kvar och räknas som förut. **Visa** tar tillbaka den.
+- **Ta bort** finns bara för kategorier du har skapat själv. Används kategorin
+  väljer du vart posterna och budgettaken ska flyttas, och du får se vad som
+  händer innan du bekräftar.
+
+Övrig inkomst, Övrig fast kostnad, Övrigt, Övrigt sparande och Sparmål kan inte
+döljas. Sparmål går inte att välja för en post: den fylls av insättningarna på
+dina [sparmål](#sparmål).
 
 ---
 
@@ -321,7 +496,12 @@ någon enskild dag eller kommentar.
 
 Posten gäller från och med den månad du skapar den. En kvartalspost syns var
 tredje månad räknat därifrån, en halvårspost var sjätte och en årspost var
-tolfte. En återkommande post är märkt med en pil i listan.
+tolfte. (För en räkning styr förfallodagen vilka månader det blir.) En
+återkommande post är märkt med en pil i listan.
+
+En post som inte dras varje månad visar också ungefär vad den motsvarar per
+månad, till exempel `≈ 133,33 kr/mån` för 400 kr i kvartalet. Det är bara en
+upplysning: summorna räknar hela beloppet i den månad posten dras.
 
 **Ändra** och **Ta bort** på en återkommande post frågar först
 `Vad ska ändras?` respektive `Vad ska tas bort?` och ger två val:
@@ -354,38 +534,47 @@ sätta det i varje månad.
 
 ## Räkningar och påminnelser
 
-Kortet **Räkningar** visar en rad per obetald räkning, sorterade efter
-förfallodag. Klicka **+ Ny räkning** och fyll i:
+En räkning är en utgift som har en förfallodag. Den räknas in i månadens utgifter
+en gång, som alla andra utgifter, i den månad den förfaller.
+
+Klicka **+ Ny räkning** i kortet **Kommande räkningar**. Samma formulär som för en
+utgift öppnas med rutan **Räkning** ikryssad. Du kan också kryssa i rutan på en
+utgift du lägger till eller ändrar. Då visas fälten:
 
 | Fält | Vad du skriver |
 |---|---|
-| **Namn** | Fritext. |
-| **Belopp (kr)** | Samma regler som för en post. |
-| **Förfallodag** | Datum. |
-| **Intervall** | `Engångs`, `Månadsvis`, `Kvartalsvis`, `Halvårsvis` eller `Årsvis`. |
+| **Förfallodag** | Som `ÅÅÅÅ-MM-DD`. För en återkommande räkning heter fältet **Första förfallodag**. |
 | **Påminn mig ... dagar innan** | 0 till 30. Förvalt är 3. |
+| **OCR-nummer eller bankgiro (valfritt)** | Högst 60 tecken. |
 
-Raden visar en text om när räkningen förfaller:
+Kommer räkningen regelbundet kryssar du också i **Återkommande** och väljer
+intervall. En återkommande räkning måste ha en kategori av typen Fast kostnad.
 
-- `Förföll för <N> dagar sedan`
-- `Förföll igår`
+**Kommande räkningar** visar obetalda räkningar, sorterade efter förfallodag. En
+återkommande räkning visas med sin nästa förfallodag, och dessutom med varje
+tidigare förfallodag som inte är betald. Raden visar när räkningen förfaller:
+
+- `Förföll <dag> <månad>`, till exempel `Förföll 25 okt`
 - `Förfaller idag`
 - `Förfaller imorgon`
 - `Förfaller om <N> dagar`
 
-Räkningar som har förfallit och räkningar inom påminnelsetiden markeras med
-färg. Det är hela påminnelsen: appen skickar inget mejl och ingen notis om en
-räkning.
+**Påminnelsen visas i appen.** Har en räkning förfallit, eller är det dags enligt
+antalet dagar du valde, står det överst i månadsvyn när du öppnar appen, till
+exempel `1 räkning förfaller snart.` **Stäng** döljer påminnelsen tills du laddar
+om sidan eller loggar in igen. Samma text står i vyn Översikt, och räkningarna är
+markerade med färg i kortet. Appen skickar inget mejl och ingen notis utanför
+appen.
 
-Varje rad har knappen **Betald**:
+Klicka **Markera som betald** i kortet eller på räkningens rad i månadsvyn:
 
-- En **återkommande** räkning flyttas till nästa förfallodag och står kvar i
-  listan. Förfallodagen behåller sin ursprungliga dag i månaden, så en räkning
-  den 31:a flyttas till månadens sista dag i korta månader men tillbaka till den
-  31:a när månaden är lång nog.
-- En **engångsräkning** försvinner ur listan.
+- Räkningen försvinner ur **Kommande räkningar**. En återkommande räkning visas
+  där med sin nästa förfallodag i stället. En räkning den 31:a förfaller på
+  månadens sista dag i korta månader och den 31:a när månaden är lång nog.
+- I månadsvyn står den kvar med texten `Betald`, också när du bläddrar tillbaka
+  till en tidigare månad.
 
-Appen sparar ingen historik över betalda räkningar.
+Det finns ingen knapp för att ångra en betalning.
 
 ---
 
@@ -399,6 +588,17 @@ också hur mycket du behöver spara i månaden för att nå det.
 Knappen **+ Sätt in** på ett mål öppnar ett formulär med belopp och datum. **Ett
 negativt belopp är ett uttag.** Noll avvisas med
 `Beloppet får inte vara 0 kr. Skriv ett minustecken framför för ett uttag.`
+
+**En insättning räknas som sparande i månaden.** Den syns under **Sparande** i
+kategorin Sparmål i den månad insättningen har datum, från och med den månad du
+skapade kontot. (Konton som fanns före uppgraderingen räknas från den månad då
+databasen uppgraderades.) Månaden, rapporten och målet uppdateras direkt när du
+har sparat insättningen.
+
+Lägger du in samma pengar både som en insättning och som en vanlig sparpost
+räknas de två gånger. Har en sparpost samma belopp som en insättning samma månad
+frågar appen därför om det gäller samma pengar. Välj **Det är olika pengar** eller
+**Ta bort sparposten**.
 
 Ett nått mål visar `Målet är nått`. Ett mål vars slutdatum har passerat utan att
 det nåtts visar `Slutdatumet har passerat`.
@@ -523,6 +723,27 @@ HEMOCHEKONOMI_DB_FILE=/tmp/prov npm start
 Varje rad hör till ett konto, och den som är inloggad ser bara sina egna
 uppgifter.
 
+### När databasen uppgraderas
+
+En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
+automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
+något. Den här versionen använder databasversion 4.
+
+En databas från en äldre version går igenom två steg vid första starten:
+
+- **Version 3** ger posterna de nya kategorierna.
+- **Version 4** gör räkningarna till vanliga utgifter i månadens budget.
+
+Varje steg skriver en rad i terminalen, eller i Renders logg, som börjar med
+`Migreringssteg`. Där står antal men inga namn eller belopp. Den som hade ett tak
+på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
+notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
+servern startar inte.
+
+**Uppgraderingen går inte att ångra.** Kör inte en äldre version av appen mot en
+uppgraderad databas. Vill du ha en säkerhetskopia av en lokal databas: stäng appen
+och kopiera hela katalogen `databas` innan du startar den nya versionen.
+
 En gammal `hemochekonomi.sqlite` eller `entries.json` från tidigare versioner
 av appen läses inte och flyttas inte över.
 
@@ -530,12 +751,15 @@ av appen läses inte och flyttas inte över.
 
 ## Miljövariabler
 
-Ingen av dem behöver sättas för att köra appen lokalt. Appen läser ingen
-`.env`-fil; `.env.example` är bara en mall som visar vad som ska sättas i drift.
+Ingen av dem behöver sättas för att köra appen lokalt. `npm start` läser ingen
+`.env`-fil; `.env.example` är en mall som visar vad som ska sättas i drift. Vill
+du köra lokalt med värden ur en egen `.env` i projektroten använder du
+`npm run dev`.
 
 | Variabel | Vad den gör |
 |---|---|
 | `PORT` | Porten servern lyssnar på. Förval `3000`. Render sätter den själv. |
+| `HOST` | Nätverksadressen servern lyssnar på. Förval `127.0.0.1` lokalt, alltså bara din egen dator, och `0.0.0.0` när `NODE_ENV` är `production`. Behöver normalt inte sättas. |
 | `DATABASE_URL` | Anslutningssträngen till PostgreSQL (Neon). Satt: appen sparar där. Inte satt: appen sparar lokalt. |
 | `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. |
 | `APP_URL` | Appens publika adress: `https://`, domänen och inget mer. I drift `https://hemochekonomi.se`, utan snedstreck på slutet och utan sökväg. Den styr länken för nytt lösenord och alla absoluta adresser som sökmotorer och delningskort läser: canonical-länken, Open Graph och `twitter:card`, den strukturerade datan (JSON-LD), raden `Sitemap:` i `/robots.txt` och adresserna i `/sitemap.xml`. **Krävs i drift**, se nedan. |
@@ -664,7 +888,7 @@ canonical-länken på samma sätt ut `https://hemochekonomi.se`.
 |---|---|---|
 | `/`, landningssidan | ja | canonical-länk till `<APP_URL>/`, står i `/sitemap.xml` |
 | `/integritet` | ja | canonical-länk till `<APP_URL>/integritet`, står i `/sitemap.xml` |
-| `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt` och `/vanliga-fragor` | ja | canonical-länk till `<APP_URL>` följt av sidans adress, står i `/sitemap.xml` |
+| `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt`, `/vanliga-fragor` och `/raknare` | ja | canonical-länk till `<APP_URL>` följt av sidans adress, står i `/sitemap.xml` |
 | `/app`, också `/app?registrera` och `/app?aterstall=…` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
 | `/api` och allt under `/api/` | nej | `Disallow: /api` i `/robots.txt` |
 | `/healthz` | nej | `Disallow: /healthz` i `/robots.txt` |
@@ -700,6 +924,7 @@ https://hemochekonomi.se/cookies
 https://hemochekonomi.se/tillganglighet
 https://hemochekonomi.se/kontakt
 https://hemochekonomi.se/vanliga-fragor
+https://hemochekonomi.se/raknare
 ```
 
 Varje adress står i ett eget `<url><loc>…</loc></url>`. Båda filerna kan sparas
@@ -763,10 +988,11 @@ med adressen `https://hemochekonomi.se/`.
 **Öppna inte appen i två flikar samtidigt.** Flikarna uppdaterar inte varandra.
 Har du ändrat något i en annan flik: ladda om sidan.
 
-**Räkningar, sparmål och tak går inte att ta bort från sidan.** Gränssnittet har
-ingen knapp för att ändra eller ta bort en räkning eller ett sparmål, eller för
-att ta bort ett tak. Det du kan göra är att markera en räkning som betald, göra
-en insättning eller ett uttag på ett sparmål och ersätta ett tak med ett nytt.
+**Sparmål, insättningar och tak går inte att ta bort från sidan.** Gränssnittet
+har ingen knapp för att ändra eller ta bort ett sparmål eller en insättning, eller
+för att ta bort ett tak. Det du kan göra är att rätta en insättning med ett uttag
+på samma belopp och ersätta ett tak med ett nytt. En räkning ändrar du och tar
+bort på dess rad i månadsvyn, som andra utgifter.
 
 **Räkningar och sparmål räknas mot dagens datum** när sidan laddas. Står sidan
 öppen över midnatt: ladda om den.
@@ -779,7 +1005,9 @@ Kontrollera adressen. En okänd väg under `/api/` svarar i stället `404` med
 **Når sidan inte servern** står `Det gick inte att nå appens server. Försök igen.`
 Lokalt: kontrollera att terminalen med `npm start` fortfarande kör.
 
-**Beloppen räknas i hela ören.** Inga kronor hanteras som flyttal.
+**Beloppen räknas i hela ören.** Summorna räknas aldrig på kronor med decimaler.
+Lånekalkylen räknar månadsbetalningen med decimaler och avrundar den till hela
+ören.
 
 ---
 
@@ -787,9 +1015,8 @@ Lokalt: kontrollera att terminalen med `npm start` fortfarande kör.
 
 - **Delat hushåll.** Varje konto är en person.
 - **Påminnelser utanför appen.** Inga notiser och inga mejl utom länken för nytt
-  lösenord. Påminnelsen är markeringen i kortet Räkningar.
-- **Historik över betalda räkningar.** En återkommande räkning flyttas fram när
-  den betalas, och den betalda förfallodagen sparas inte.
+  lösenord. Påminnelsen om räkningar syns bara i appen.
+- **Ångra en betald räkning.** Det finns ingen knapp för det.
 - **Byte av e-postadress.** Vill du byta adress: ladda ner dina uppgifter, ta
   bort kontot och skapa ett nytt.
 - **Andra valutor än SEK.**
@@ -801,14 +1028,14 @@ Lokalt: kontrollera att terminalen med `npm start` fortfarande kör.
 ```
 src/core/      Beräkningar och regler. Körs både i Node och i webbläsaren.
 src/server/    HTTP-server, API, inloggning och databas.
-src/web/       Det webbläsaren får: landningssidan, appen och sidorna om tjänsten.
+src/web/       Det webbläsaren får: landningssidan, appen, räknaren och sidorna om tjänsten.
 tests/         Testsviten som npm test kör.
 ```
 
 | Fil | Innehåll |
 |---|---|
 | `ARKITEKTUR.md` | Bindande beslut: datamodell, felmeddelanden, avrundnings- och datumregler. |
-| `PLAN.md` | Arbetspaketen för appens första version. |
+| `PLAN.md` | Arbetspaketen, del för del, med villkoren för när varje paket är klart. |
 | `render.yaml` | Uppsättningen av webbtjänsten hos Render. |
 | `.env.example` | Mall för miljövariablerna i drift. |
 | `LARDOMAR.md` | Projektets minne: varje fel som gjorts och regeln som ska hindra att det görs om. |
