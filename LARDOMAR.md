@@ -6504,3 +6504,18 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Varför:** Testerna av taken anropar `requestCode` direkt med en egen IP-adress, så ingen prövar vad hanteraren skickar. Låset antogs vara omöjligt att pröva i PGlite, men det är bara samtidigheten som är det. Satsernas ordning går att spela in genom att skicka in ett objekt med `run` och `transaction` i stället för databasen.
 **Regel framåt:** Varje argument en hanterare skickar vidare ska ha ett test genom vägen: kräv att `request_ip` i `login_codes` är anropets adress. "Går inte att pröva" ska ange exakt vad som inte går. Lägg till ett test som spelar in satserna i `requestCode` och kräver att låset är den första i transaktionen och att `send` kommer efter den.
 **⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-27 — gränssnitt: dubbelklick på Skicka ny kod efter fem fel träffar Tillbaka på en telefon
+**Vad gick fel:** Provat i Chrome på 320 och 390 px: fem felaktiga koder och sedan dubbelklick på `Skicka ny kod`. Adresssteget visades, fast en ny kod hade skickats. Den koden går inte att använda, och användaren måste begära en till. På 1280 px händer det inte.
+**Varför:** `resendCode` tömmer felraden direkt. Texten är två eller tre rader hög, så knapparna flyttas uppåt och det andra klicket hamnar på `Tillbaka och ändra adressen`. DOM-attrappen har ingen layout och kan inte se det.
+**Regel framåt:** Ett klick som ändrar höjden ovanför en knapp får inte flytta en annan knapp in under pekaren. Medan `Skicka ny kod` väntar ska felraden stå kvar, eller `#change-email` vara avslagen. Arkitekten väljer och skriver det i del 14. Prova dubbelklicket i Chrome på 320 och 390 px efteråt.
+
+### 2026-12-27 — tillgänglighet: fokus försvinner när inloggningen byter steg
+**Vad gick fel:** Provat i Chrome: efter `Skicka kod`, `Skicka ny kod` och `Tillbaka och ändra adressen` är `document.activeElement` lika med `body`. Den som använder tangentbord eller skärmläsare måste leta upp fältet igen, och alla andra måste klicka i det.
+**Varför:** Elementet som hade fokus döljs eller slås av, och varken specen eller koden säger vart fokus ska.
+**Regel framåt:** När ett steg döljer elementet med fokus ska koden flytta fokus till nästa stegs fält: `#login-code` i kodsteget och `#login-email` efter Tillbaka och `410`. Flytta inte fokus vid sidans första laddning. Kravet skrivs i del 14 med ett test och en mutation som tar bort flytten.
+
+### 2026-12-27 — test: setPendingLogin kan sluta öka loginStep utan att något test faller
+**Vad gick fel:** `loginStep += 1;` borttaget ur `setPendingLogin` i `src/web/app.js` gav `fail 0` och `EXIT=0` med `tests/login.test.js` och `tests/app.test.js`. Med mutationen sparar ett sent `202` på Skicka ny kod ett nytt steg i `sessionStorage` efter en lyckad inloggning. Koden är rätt.
+**Varför:** Överallt utom vid `204` och `200` följs `setPendingLogin` av `setLoginMode`, som också ökar räknaren. Inget test låter en ny kod vänta medan den gamla koden loggar in.
+**Regel framåt:** (KG14-5) ska få fallet: Skicka ny kod hålls, den gamla koden ger `204`, månaden visas, `202` kommer sist, och inget steg får vara sparat. Mutationen ovan ska ge `EXIT=1`.
