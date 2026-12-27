@@ -16285,7 +16285,7 @@ täcker skuggorna, radierna och måtten. Allt annat fäller testet.
 **Tas bort** (i paket 3): `--gron-primar`, `--gron-djup`, `--gron-ljus`,
 `--ikon-gron`, `--ikon-gron-pa-mork` och `--ikon-gron-ljus-pa-mork`.
 
-**Oförändrade:** `--text`, `--text-pa-mork`, `--kant`, `--yta`, `--yta-upphojd`,
+**Oförändrade:** `--text`, `--text-pa-mork`, `--kant`, `--yta`,
 länk-, knapp- och hero-tokenerna (som läser de toner som byts ovan), skuggorna,
 måtten och `--logga-platta`. `--bla-marin` byter värde från `#022d68` till
 `#0b2c63`. Därmed byter också `--bakgrund` i det mörka läget, `--morkt-block`
@@ -16437,7 +16437,6 @@ under blocket. Paket 3 tar bort övergångsraderna.
   --yta: #ffffff;
   /* Varannan sektion och hovring: en ljus ton av loggans gråblå. */
   --yta-mjuk: #eef1f7;
-  --yta-upphojd: var(--yta);
   --text: #101820;
   /* Loggans gråblå, samma ton som loggans undertext. 7,13:1 mot --yta. */
   --text-svag: var(--gra-bla);
@@ -16479,10 +16478,6 @@ under blocket. Paket 3 tar bort övergångsraderna.
      dem direkt; det mörka läget läser --ikon-bla-pa-mork genom --ikon-bla, och
      dess tal står vid det mörka lägets ikoner. */
   --ikon-bla-pa-mork: #8fc2f2;
-  --ikon-guld-pa-mork: var(--guld);
-  --ikon-bla-ljus-pa-mork: #bcdcfa;
-  /* Myntets K: --bla-marin på --guld, 6,08:1. */
-  --ikon-mynt-text: var(--bla-marin);
 
   /* ---------------------------------------------- hero */
   /* Hero har en ljus bild som bakgrund i båda lägena, och de här tokenerna
@@ -16549,7 +16544,6 @@ under blocket. Paket 3 tar bort övergångsraderna.
     --bakgrund: var(--bla-marin);
     --yta: #0a3c7e;
     --yta-mjuk: #04356f;
-    --yta-upphojd: #0d4588;
     --text: #f7f5ef;
     --text-svag: var(--gra-bla-ljus);
     --kant: #1a4e95;
@@ -16572,8 +16566,8 @@ under blocket. Paket 3 tar bort övergångsraderna.
     --ikon-grabla: #c9d3e6;
     --ikon-bla: var(--ikon-bla-pa-mork);
     --ikon-guld: var(--guld-ljus);
-    /* Loggans guld når 3:1 på de mörka ytorna: 4,82:1 mot --yta, 4,25:1 mot
-       --yta-upphojd och 3,68:1 mot --kant. */
+    /* Loggans guld når 3:1 på de mörka ytorna: 4,82:1 mot --yta
+       och 3,68:1 mot --kant. */
     --guld-grafik: var(--guld);
 
     --skugga-kort: 0 1px 2px #00102c66, 0 8px 24px #00102c59;
@@ -16653,14 +16647,11 @@ på raden i `del9-kandidater.out` som gav talet för samma par av hexkoder.
 | FK33 | ljust | `--guld-ljus` | `--morkt-block` | 4,5 | 11,34 | 93 |
 | FK34 | mörkt | `--text` | `--bakgrund` | 4,5 | 12,39 | 90 |
 | FK35 | mörkt | `--text` | `--yta` | 4,5 | 9,83 | 94 |
-| FK36 | mörkt | `--text` | `--yta-upphojd` | 4,5 | 8,66 | 95 |
 | FK37 | mörkt | `--text` | `--yta-mjuk` | 4,5 | 11,05 | 96 |
 | FK38 | mörkt | `--text-svag` | `--yta` | 4,5 | 7,92 | 97 |
-| FK39 | mörkt | `--text-svag` | `--yta-upphojd` | 4,5 | 6,98 | 98 |
 | FK40 | mörkt | `--text-svag` | `--yta-mjuk` | 4,5 | 8,90 | 99 |
 | FK41 | mörkt | `--text-svag` | `--bakgrund` | 4,5 | 9,98 | 91 |
 | FK42 | mörkt | `--lank` | `--yta` | 4,5 | 5,70 | 106 |
-| FK43 | mörkt | `--lank` | `--yta-upphojd` | 4,5 | 5,02 | 107 |
 | FK44 | mörkt | `--lank` | `--yta-mjuk` | 4,5 | 6,40 | 108 |
 | FK45 | mörkt | `--lank` | `--bakgrund` | 4,5 | 7,18 | 109 |
 | FK46 | mörkt | `--positiv` | `--yta` | 4,5 | 5,53 | 111 |
@@ -16675,14 +16666,11 @@ på raden i `del9-kandidater.out` som gav talet för samma par av hexkoder.
 | FK55 | mörkt | `--knapp-guld-text` | `--knapp-guld-yta` | 4,5 | 6,08 | 57 |
 | FK56 | mörkt | `--knapp-guld-text` | `--knapp-guld-yta-hover` | 4,5 | 5,17 | 71 |
 | FK57 | mörkt | `--ikon-grabla` | `--yta` | 4,5 | 7,11 | 100 |
-| FK58 | mörkt | `--ikon-grabla` | `--yta-upphojd` | 3 | 6,27 | 101 |
 | FK59 | mörkt | `--ikon-grabla` | `--yta-mjuk` | 3 | 8,00 | 102 |
 | FK60 | mörkt | `--ikon-bla` | `--yta` | 3 | 5,70 | 106 |
-| FK61 | mörkt | `--ikon-bla` | `--yta-upphojd` | 3 | 5,02 | 107 |
 | FK62 | mörkt | `--ikon-bla` | `--yta-mjuk` | 3 | 6,40 | 108 |
 | FK63 | mörkt | `--ikon-bla` | `--kant` | 3 | 4,35 | 110 |
 | FK64 | mörkt | `--guld-grafik` | `--yta` | 3 | 4,82 | 119 |
-| FK65 | mörkt | `--guld-grafik` | `--yta-upphojd` | 3 | 4,25 | 120 |
 | FK66 | mörkt | `--guld-grafik` | `--kant` | 3 | 3,68 | 121 |
 | FK67 | mörkt | `--ikon-guld` | `--yta` | 3 | 8,99 | 122 |
 | FK68 | mörkt | `--text-pa-mork` | `--morkt-block` | 4,5 | 12,39 | 90 |
@@ -16707,9 +16695,9 @@ luminansen och på kvoten.
 - `--ikon-guld` mot ljus yta (2,22:1, rad 58). Den bär bara detaljer i ikoner.
 - `--guld` som ram på `.pris-kort-upphojd` i det ljusa läget. Ramen är
   dekoration, och det är badgen som bär betydelsen.
-- `--ikon-bla-pa-mork`, `--ikon-guld-pa-mork`, `--ikon-bla-ljus-pa-mork` och
-  `--ikon-mynt-text`, vars klasser ingen sida använder. De är inte gröna och
-  ligger därför utanför del 9.
+- (Borttaget i del 15: `--ikon-guld-pa-mork`, `--ikon-bla-ljus-pa-mork`,
+  `--ikon-mynt-text` och `--yta-upphojd`, och de kontrastrader som läste dem. Ingen
+  regel i `src/` använde dem.)
 - Om sidan ser bra ut. Det avgör användaren i den manuella kontrollen.
 
 ### Kravlista [del 9]
@@ -19115,7 +19103,8 @@ de besluten.
    hjälper dig att få överblick över hushållets fasta utgifter, räkningar och
    prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga
    lån eller krediter.`
-7. Kolumnerna, exakt: Hem och Ekonomi: Funktioner (`/#funktioner`), Priser
+7. Kolumnerna, exakt (tre av länknamnen är bytta i del 15, "Sidfoten på alla publika
+   sidor"): Hem och Ekonomi: Funktioner (`/#funktioner`), Priser
    (`/#priser`), Räknare (`/raknare`, sedan del 13 paket 31, spec delsteg 6). Länken Om projektet (`/om`) stod först i kolumnen och togs bort
    2026-11-20. Hjälp: Vanliga frågor (`/vanliga-fragor`
    sedan 2026-11-20, tidigare `/#faq`), Så fungerar det (`/#sa-fungerar-det`),
@@ -19685,7 +19674,7 @@ påstående om appen står med "inget påstående".
 | sidfot | `Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer.` | fasta utgifter, räkningar och prenumerationer i appen | `id="item-recurring"` och `<h3>Räkningar</h3>` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` (de två sista beläggen gällde till och med del 13 paket 5; sedan dess `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`, kategorin `Streaming & prenumerationer`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | sidfot | `Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.` | frånvaro av råd och av förmedling | inget påstående om en funktion; ingen väg i `src/server/api.js` och ingen text i `src/web/` förmedlar lån eller krediter, och appen har ingen funktion som föreslår något (användarens beslut 6) |
 | sidfot | `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.` | gratis, ingen betalväg | användarens beslut 1; del 10 beslut 2 och "Vad som togs bort" |
-| sidfot | `&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.` | året är dagens | `renderPage` och `createRequestHandler`, prövas av (FOT1) och (FOT2) |
+| sidfot | `&#169; {{YEAR}} Hem &amp; Ekonomi` (del 15) | året är dagens | `renderPage` och `createRequestHandler`, prövas av (FOT1) och (FOT2) |
 | sidfot, länkar | varje `href` | målet finns | prövas av (FOT14) |
 | `/cookies` | `Senast uppdaterad: 19 november 2026.` | inget påstående om appen | inget |
 | `/cookies` | `En kaka (cookie) är en liten textfil …` | inget påstående om appen | inget |
@@ -19899,8 +19888,8 @@ båda står på samma rad; `grep -c -F` ger `1` för båda.
 **(FOT2) Servern sätter in året ur den dag den får.** I `tests/seo.test.js`, i
 läge B: en server från `createServer(createRequestHandler(() => '2031-01-01'))` på
 port 0. För varje sökväg i `INDEXED_PATHS` (importerad från `seo.js`, så att paket
-4:s sidor kommer med) ger svaret `200`, innehåller `&#169; 2031 Hem och Ekonomi`
-exakt en gång och innehåller inte `{{`. Mutationer i `src/server/server.js`:
+4:s sidor kommer med) ger svaret `200`, innehåller `&#169; 2031 Hem &amp; Ekonomi`
+(del 15) exakt en gång och innehåller inte `{{`. Mutationer i `src/server/server.js`:
 `today().slice(0, 4)` → `'2026'`;
 `(req, res) => handleRequest(req, res, today)` → `(req, res) => handleRequest(req, res, todayIso)`.
 
@@ -24261,24 +24250,24 @@ stapeln läser `var(--category-color)`. `app.js` sätter bara klassen
 
 ##### Kontrastraderna
 
-Varje färg får fem rader i `CONTRAST_ROWS` i `tests/tema.test.js`, alla med kravet
+Varje färg får fyra rader i `CONTRAST_ROWS` i `tests/tema.test.js`, alla med kravet
 `3`, i den här ordningen: ljust läge mot `--yta` och mot `--yta-mjuk`; mörkt läge
-mot `--yta`, mot `--yta-upphojd` och mot `--yta-mjuk`. I ljust läge är
-`--yta-upphojd` lika med `--yta` (`--yta-upphojd: var(--yta);` i `tema.css`) och
-har ingen egen rad. Id:na fortsätter från `FK83`:
+mot `--yta` och mot `--yta-mjuk`. Id:na fortsätter från `FK83`. En femte rad, mot
+`--yta-upphojd` i mörkt läge, togs bort i del 15 tillsammans med tokenen; dess id
+återanvänds inte, och raderna står kvar i körningen nedan:
 
-| Färgnyckel | Ljust mot `--yta` | Ljust mot `--yta-mjuk` | Mörkt mot `--yta` | Mörkt mot `--yta-upphojd` | Mörkt mot `--yta-mjuk` |
-|------------|------|------|------|------|------|
-| `blue` | FK84 | FK85 | FK86 | FK87 | FK88 |
-| `green` | FK89 | FK90 | FK91 | FK92 | FK93 |
-| `teal` | FK94 | FK95 | FK96 | FK97 | FK98 |
-| `amber` | FK99 | FK100 | FK101 | FK102 | FK103 |
-| `orange` | FK104 | FK105 | FK106 | FK107 | FK108 |
-| `raspberry` | FK109 | FK110 | FK111 | FK112 | FK113 |
-| `purple` | FK114 | FK115 | FK116 | FK117 | FK118 |
-| `indigo` | FK119 | FK120 | FK121 | FK122 | FK123 |
-| `brown` | FK124 | FK125 | FK126 | FK127 | FK128 |
-| `slate` | FK129 | FK130 | FK131 | FK132 | FK133 |
+| Färgnyckel | Ljust mot `--yta` | Ljust mot `--yta-mjuk` | Mörkt mot `--yta` | Mörkt mot `--yta-mjuk` |
+|------------|------|------|------|------|
+| `blue` | FK84 | FK85 | FK86 | FK88 |
+| `green` | FK89 | FK90 | FK91 | FK93 |
+| `teal` | FK94 | FK95 | FK96 | FK98 |
+| `amber` | FK99 | FK100 | FK101 | FK103 |
+| `orange` | FK104 | FK105 | FK106 | FK108 |
+| `raspberry` | FK109 | FK110 | FK111 | FK113 |
+| `purple` | FK114 | FK115 | FK116 | FK118 |
+| `indigo` | FK119 | FK120 | FK121 | FK123 |
+| `brown` | FK124 | FK125 | FK126 | FK128 |
+| `slate` | FK129 | FK130 | FK131 | FK133 |
 
 **Talen.** (FA1) kräver det uppmätta talet med två decimaler på varje rad, och ett
 sådant tal får bara skrivas efter en körning (lärdomarna 2026-08-23 och
@@ -24359,7 +24348,7 @@ Utfallet 2026-11-25: varje rad ovan klarade kravet `3`, och ingen färg byttes.
 Lägst var FK117, `--kategori-purple` `#ce93d8` på `--yta-upphojd` `#0d4588` i
 mörkt läge, med `3.95229817` (`3,95`). Ingen rad har kravet `4,5`, eftersom
 färgen aldrig bär text. Ändras en hexkod i "Färgerna (bindande)" ska körningen
-göras om för färgens fem rader innan `CONTRAST_ROWS` ändras.
+göras om för färgens fyra rader innan `CONTRAST_ROWS` ändras.
 
 #### Färgregeln efter del 13 (bindande) [användarens beslut 6]
 
@@ -35443,7 +35432,7 @@ värde i minnet inte kan öppna kodsteget igen.
 - **Ingen klocka i webbläsaren.** Att koden har gått ut avgörs bara av servern.
 - **Byggarens val i paket 3, godtagna av koordinatorn:**
   - `style.css` får `#login-intro { margin-bottom: 1rem; }`.
-  - Felraderna töms när ett nytt försök eller Skicka ny kod skickas.
+  - Felraderna töms när ett nytt försök skickas.
   - Alla fel på Skicka ny kod visas i `#login-error`.
   - `#login-note` töms när en kod begärs i adresssteget.
   - (RG14)-fallet kräver att `#login-note` inte är `Kontot är borttaget.`
@@ -35455,7 +35444,7 @@ Bindande ordagrant. Rader som inte nämns ändras inte.
 | Fil | Ny text |
 |-----|---------|
 | `landning.html` (JSON-LD och `#faq`) och `vanliga-fragor.html` | frågan `Vad händer om jag glömmer lösenordet?` → `Behöver jag ett lösenord?`, med svaret `Nej. Du skriver din e-postadress och får en sexsiffrig kod i ett mejl. När du har skrivit in koden är du inloggad i 30 dagar på den enheten.` |
-| `landning.html`, steg 1 | `Du anger din e-postadress och skriver in koden vi mejlar. Kontot är gratis, och du behöver inget kort.` |
+| `landning.html`, steg 1 | del 15:s text: rubriken `Skapa konto med e-post` och stycket `Registrera dig med din e-postadress. Kontot är gratis, och du behöver inget kort.` |
 | `villkor.html` | `Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit. Du ansvarar för att ingen annan kommer åt dina koder och för det du lägger in i appen.` |
 | `integritet.html`, `Vilka uppgifter sparas?`, punkt 1 | `Din e-postadress, så att du kan få en kod och logga in.` |
 | samma, punkten om lösenordet | tas bort |
@@ -35847,7 +35836,7 @@ Tecknet ⏎ står för en radbrytning i filen. Långa ankare och meddelanden är
 | (TX1) | `Nej. Du skriver din e-postadress och får en sexsiffrig kod i ett mejl. ⏎ När du har skrivit in koden är du inloggad i 30 dagar på den enheten. ⏎ ` | src/web/landning.html | svaret i src/web/landning.html | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: landning.html: <summary>Behöver jag ett lösenord?</summary> <p> Nej. Du skriver din e-postadress och får en sexsiffrig k |
 | (TX1) | `<summary>Behöver jag ett lösenord?` | src/web/vanliga-fragor.html | frågan i src/web/vanliga-fragor.html | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: vanliga-fragor.html: <summary>Behöver jag ett lösenord?</summary> <p> Nej. Du skriver din e-postadress och får en sexsif |
 | (TX1) | `Nej. Du skriver din e-postadress och får en sexsiffrig kod i ett mejl. ⏎ När du har skrivit in koden är du inloggad i 30 dagar på den enheten. ⏎ ` | src/web/vanliga-fragor.html | svaret i src/web/vanliga-fragor.html | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: vanliga-fragor.html: <summary>Behöver jag ett lösenord?</summary> <p> Nej. Du skriver din e-postadress och får en sexsif |
-| (TX1) | `skriver in koden vi mejlar. Kontot ⏎ är gratis` | src/web/landning.html | steg 1 | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: landning.html: Du anger din e-postadress och skriver in koden vi mejlar. Kontot är gratis, och du behöver inget kort. |
+| (TX1) | `Registrera dig med din e-postadress. Kontot är gratis, och du ⏎ behöver inget kort.` | src/web/landning.html | steg 1 | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: landning.html: <h3>Skapa konto med e-post</h3> <p> Registrera dig med din e-postadress. |
 | (TX1) | `<p>Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit. Du ansvarar för att ingen annan kommer åt dina koder och för det du lägger ` | src/web/villkor.html | villkoren | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: villkor.html: <p>Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit. Du ansvarar för att i |
 | (TX1) | `27 december 2026` | src/web/villkor.html | datumet i villkoren | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: villkor.html: <p>Senast uppdaterad: 27 december 2026.</p> |
 | (TX1) | `27 december 2026` | src/web/integritet.html | datumet i policyn | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: integritet.html: <p>Senast uppdaterad: 27 december 2026.</p> |
@@ -35886,8 +35875,8 @@ Allt under vågen i `src/web/landning.html` görs om, och fyra rader i den delad
 sidfoten ändras. Sidhuvudet, hero-sektionen, `<head>` (titel, meta, canonical,
 JSON-LD), sitemap och frågornas text är oförändrade. Inga nya beroenden, inga
 externa filer och inget skript. Där del 4, 11, 12 eller 13 säger något annat om
-sektionerna under hero gäller den här delen. En annan gren ändrar svaret om
-lösenordet; här rörs varken frågan, svaret eller JSON-LD.
+sektionerna under hero gäller den här delen. Frågan och
+svaret om lösenordet, också i JSON-LD, ägs av del 14 ("Publika texter").
 
 ### Sektionerna, uppifrån och ned
 
@@ -35938,7 +35927,7 @@ och `<a class="knapp knapp-guld" href="/app?registrera">Skapa konto gratis</a>`.
 
 **6. Vanliga frågor:** `h2` och varje `<details class="fraga">` flyttas oförändrade.
 
-Texten i steg 1 nämner inte lösenord, så den stämmer också om inloggningen byts.
+Texten i steg 1 stämmer med inloggningen i del 14: kontot skapas med e-postadressen.
 Beläggen: korten och stegen beskriver samma funktioner som förut; andelarna i
 sektion 3 är kortet Spenderat och sparat och procentraden på korten (del 13, spec
 delsteg 4); appen har ingen kod som ansluter till en bank.
@@ -35953,7 +35942,9 @@ delsteg 4); appen har ingen kod som ansluter till en bank.
 - Tas ur appen lokalt med `HEMOCHEKONOMI_DB_FILE=:memory:`, `APPDATA` i scratchpad
   och `DATABASE_URL` borttagen. Poster: Lön 34 000, Hyra 9 800, El 900, Bredband
   399, Mat 5 200, Bensin 1 100 och Buffert (sparande) 3 000, i en månad som inte
-  har några andra poster.
+  har några andra poster. Bensin ligger i kategorin Övrigt.
+- `app-kategorier.png` är tagen med sektionerna Inkomst och Sparande dolda, så att
+  Fast kostnad och Rörlig utgift står direkt efter varandra.
 - Uppmärkning, i den här ordningen i filen:
 
 ```html
@@ -36011,7 +36002,9 @@ raden blir `&#169; {{YEAR}} Hem &amp; Ekonomi`. Året sätts av servern och är 
 | (SEO16) `seo-sidor.test.js` | raden om `<li>Räkningar som markeras …` stryks med priskortet; namnet på testet ändras |
 | (L2) `logga.test.js` | för `landning.html` är listan loggan, de två skärmbilderna ovan och sidfotens logga; övriga sidor som förut |
 | (H7) `server.test.js` | listan och namnet får `app-kategorier.png` och `app-manad.png` |
-| (FA1) `tema.test.js` | nya rader sist, se (SS4) |
+| (FA1) `tema.test.js` | nya rader sist, se (SS4); raderna mot `--yta-upphojd` tas bort |
+| (FOT2) `seo.test.js` | kräver `&#169; 2031 Hem &amp; Ekonomi` |
+| (TX1) `sidor.test.js` (del 14) | steg 1 är texten ovan |
 
 Inget annat test ändras. Faller ett annat är det koden som ska rättas.
 `README.md`, avsnittet Sidfoten, får de nya länknamnen och den nya sista raden.
@@ -36022,17 +36015,18 @@ Varje mutation körs i en kopia och ska ge `EXIT=1` med punktens egen kryssrad.
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (SS1) | sektionernas `class` och `id` i ordning efter hero är tabellens; varje `h2`, `h3` och `p` i sektion 1–5 är texterna ovan, i ordning (jämförs med `synligText` per sektion) | byt plats på sektion 2 och 3; ta bort `id="priser"`; `Tolv` → `Tretton` |
+| (SS1) | sektionernas `class` och `id` i ordning efter hero är tabellens; varje `h2`, `h3` och `p` i sektion 1–5 är texterna ovan, i ordning (jämförs med `synligText` per sektion); sektion 5 har exakt en `<a>`, med `class="knapp knapp-guld"` och `href="/app?registrera"` | byt plats på sektion 2 och 3; ta bort `id="priser"`; `Tolv` → `Tretton`; `<a class="knapp knapp-guld" href="/app?registrera">` → `href="/app"`; samma ankare med `class="knapp"` |
 | (SS2) | varje skärmbild har PNG-signatur, IHDR 1200 × 800 och högst 200 000 byte, och filens mått är `width` och `height` i `landning.html` | `height="800"` → `height="750"` på den ena bilden |
 | (SS3) | ytan per sektion är tabellens token, `.overgang-yta` har `var(--yta-mjuk)`, och rutans `:focus-visible` har `var(--text-pa-mork)` | `.varfor` får `var(--bakgrund)`; fokusregeln tas bort |
 | (SS4) | FA1-rader, krav 3 för ikonerna och 4,5 för texten: `--ikon-bla` och `--ikon-grabla` på `--ikon-cirkel`, i båda lägena; `--text-pa-mork` på `--bla-primar` 4,5 och `--knapp-guld-yta` på `--bla-primar` 3, i båda lägena | `--ikon-cirkel` → `var(--bla-primar)` i ljust läge |
-| (SS5) | i `landning.css` står varje `transition`, och varje `transform` i en regel vars selektor har `:hover`, i ett block `@media (prefers-reduced-motion: no-preference)`, och minst en av varje finns; `.raknare-ring` har ingen `:hover` och berörs inte | flytta `transition` ut ur blocket; flytta `transform` ut ur blocket |
+| (SS5) | i `landning.css` står varje `transition`, och varje `transform` i en regel vars selektor har `:hover`, i ett block `@media (prefers-reduced-motion: no-preference)`, och minst en av varje finns; `.raknare-ring` har ingen `:hover` och berörs inte. `transition: none` och `transform: none` räknas inte som rörelse; (FR1) kräver `transition: none` vid minskad rörelse | flytta `transition` ut ur blocket; flytta `transform` ut ur blocket |
 
 (SS4): byggaren läser det uppmätta talet ur testets diagnostik och skriver in det i
 raden. Når en rad inte kravet lämnas den till arkitekten.
 
 Det testerna inte kan pröva: hur sidan ser ut. Byggaren tar skärmbilder av `/` på
-390, 820 och 1440 px, ljust och mörkt läge, och kontrollerar att inget rullar i
+390, 820 och 1440 px, ljust och mörkt läge (helsidesbilderna för dator togs i 1280 px,
+godtaget av koordinatorn), och kontrollerar att inget rullar i
 sidled, att menyns tre länkar landar på rätt rubrik och att FAQ går att öppna med
 tangentbordet. Användaren ser bilderna för dator och mobil före driftsättning.
 
@@ -36040,5 +36034,6 @@ tangentbordet. Användaren ser bilderna för dator och mobil före driftsättnin
 
 - Priskortet ersätts av fördelen Gratis — uppdraget räknar inte upp det, men `#priser` måste leda till ett pris, och JSON-LD:s `price: 0` ska synas på sidan. (nej)
 - `--ikon-cirkel` i stället för `--hero-yta` direkt — den ljusblå ytan är för ljus för de ljusa ikonerna i mörkt läge. (nej)
-- Texterna lovar bara det appen gör — "Det räcker med en e-postadress" ströks, eftersom kontot i dag också har ett lösenord. (ja, 2026-10-12 om landningssidans löften)
+- Texterna lovar bara det appen gör. (ja, 2026-10-12 om landningssidans löften)
+- `--ikon-guld-pa-mork`, `--ikon-bla-ljus-pa-mork`, `--ikon-mynt-text` och `--yta-upphojd` tas bort ur `tema.css`: ingen regel i `src/` läser dem sedan priskortet försvann. (ja, 2026-12-27 om tokenerna)
 - Alt-texten bär beloppen, och bilden tas om om de skiljer sig. (ja, 2026-10-14 om påståenden som inte körts)

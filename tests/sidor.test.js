@@ -107,7 +107,8 @@ const FAQ_SVAR =
 const PUBLIKA_TEXTER = Object.freeze({
   'landning.html': [
     `<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`,
-    'Du anger din e-postadress och skriver in koden vi mejlar. Kontot är gratis, och du behöver inget kort.'
+    // Steg 1 har del 15:s text.
+    '<h3>Skapa konto med e-post</h3> <p> Registrera dig med din e-postadress. Kontot är gratis, och du behöver inget kort. </p>'
   ],
   'vanliga-fragor.html': [`<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`],
   'villkor.html': [

@@ -17,7 +17,6 @@
 
   --yta: #ffffff;
   --yta-mjuk: #eef1f7;
-  --yta-upphojd: var(--yta);
   --text: #101820;
   --text-svag: var(--gra-bla);
   --text-pa-mork: #f7f5ef;
@@ -40,9 +39,6 @@
   --ikon-guld: var(--guld);
   --ikon-cirkel: var(--hero-yta);
   --ikon-bla-pa-mork: #8fc2f2;
-  --ikon-guld-pa-mork: var(--guld);
-  --ikon-bla-ljus-pa-mork: #bcdcfa;
-  --ikon-mynt-text: var(--bla-marin);
 
   --hero-yta: #a3c6f2;
   --hero-text: var(--bla-marin);
@@ -102,7 +98,6 @@
     --bakgrund: var(--bla-marin);
     --yta: #0a3c7e;
     --yta-mjuk: #04356f;
-    --yta-upphojd: #0d4588;
     --text: #f7f5ef;
     --text-svag: var(--gra-bla-ljus);
     --kant: #1a4e95;

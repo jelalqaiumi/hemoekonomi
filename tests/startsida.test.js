@@ -94,6 +94,12 @@ test('(SS1) sektionerna under hero har rätt ordning, id och texter', async () =
     assert.deepEqual(funna, vantad, `${namn}: texterna`);
     assert.equal(text(html.replace(element, ' ')), OVRIG_TEXT[index], `${namn}: text utanför rubriker och stycken`);
   }
+  const lankar = [...alla[4].html.matchAll(/<a\b[^>]*>/gi)].map(([tagg]) => attributeMap(tagg));
+  assert.deepEqual(
+    lankar.map((lank) => [lank.get('class'), lank.get('href')]),
+    [['knapp knapp-guld', '/app?registrera']],
+    'knappen i rutan'
+  );
 });
 
 test('(SS2) skärmbilderna är PNG på 1200 x 800, högst 200 000 byte, och har samma mått i uppmärkningen', async () => {

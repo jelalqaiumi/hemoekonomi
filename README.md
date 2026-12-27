@@ -88,8 +88,8 @@ Hem och Ekonomi kör på http://127.0.0.1:3000
 **Öppna adressen själv i webbläsaren.** Appen öppnar inget fönster åt dig.
 
 - `http://127.0.0.1:3000/` är landningssidan med funktioner och vanliga frågor.
-  Knapparna **Logga in**, **Registrera**, **Skapa konto**, **Kom igång** och
-  **Skapa konto gratis** i sidfoten leder till appen.
+  Knapparna **Logga in**, **Registrera**, **Kom igång** och **Skapa konto gratis**
+  leder till appen.
 - `http://127.0.0.1:3000/app` är själva appen.
 - `http://127.0.0.1:3000/raknare` är räknaren för lån och avbetalning.
 
