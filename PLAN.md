@@ -1181,3 +1181,12 @@ Den publicerade appen läser redan `RESEND_API_KEY` och `RESEND_FROM`, så anvä
 ## Öppna frågor till användaren (del 14)
 
 Inga som spärrar paket 1.
+
+## Del 15: startsidan under hero (användarens beslut 2026-12-27)
+
+Specen står i `ARKITEKTUR.md`, "Del 15: startsidan under hero". Vid skillnad gäller `ARKITEKTUR.md`.
+
+| Paket | Agent | Uppgift | Klar när |
+|-------|-------|---------|----------|
+| 1. Bygg | byggare | Bygg sektionerna, skärmbilderna, stilen och sidfoten på alla publika sidor, ändra testerna som specen räknar upp, skriv `tests/startsida.test.js` och rätta `README.md`. | `npm test` ger `fail 0` och exit 0. Varje mutation i kravlistan har gett `EXIT=1`. Skärmbilder av `/` på 390, 820 och 1440 px i ljust och mörkt läge finns i scratchpad. Hero, sidhuvudet och `<head>` är oförändrade enligt `git diff`. |
+| 2. Granskning | granskare | Granska paket 1 mot specen: texterna mot vad appen gör, skärmbilderna mot alt-texterna och utan e-postadress, kontrasten, tangentbordet och minskad rörelse. Skriv bekräftade fel i `LARDOMAR.md`. | Skriftligt godkännande. Användaren har sett skärmbilderna för dator och mobil innan grenen slås ihop med `main`, eftersom `main` driftsätts. |

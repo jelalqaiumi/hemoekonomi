@@ -19290,14 +19290,14 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
               <h2 class="sidfot-rubrik">Hem och Ekonomi</h2>
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
-                <li><a href="/#priser">Priser</a></li>
+                <li><a href="/#priser">Pris</a></li>
                 <li><a href="/raknare">Räknare</a></li>
               </ul>
             </div>
             <div class="sidfot-kolumn">
               <h2 class="sidfot-rubrik">Hjälp</h2>
               <ul class="sidfot-lista">
-                <li><a href="/vanliga-fragor">Vanliga frågor</a></li>
+                <li><a href="/vanliga-fragor">FAQ</a></li>
                 <li><a href="/#sa-fungerar-det">Så fungerar det</a></li>
                 <li><a href="/kontakt">Kontakt</a></li>
               </ul>
@@ -19305,7 +19305,7 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
             <div class="sidfot-kolumn">
               <h2 class="sidfot-rubrik">Juridiskt</h2>
               <ul class="sidfot-lista">
-                <li><a href="/integritet">Integritetspolicy</a></li>
+                <li><a href="/integritet">Integritet</a></li>
                 <li><a href="/cookies">Cookies</a></li>
                 <li><a href="/villkor">Användarvillkor</a></li>
                 <li><a href="/tillganglighet">Tillgänglighet</a></li>
@@ -19330,7 +19330,7 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
           </div>
         </details>
 
-        <p class="sidfot-rad">&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.</p>
+        <p class="sidfot-rad">&#169; {{YEAR}} Hem &amp; Ekonomi</p>
       </div>
     </footer>
 ```
@@ -35879,3 +35879,166 @@ Det som en sådan utredning har att utgå från, läst 2026-11-23 (ingen körnin
   felmeddelande.
 - Fram till dess gäller `formatSek` med två decimaler överallt, också i del 13
   (användarens beslut 32).
+
+## Del 15: startsidan under hero [användarens beslut 2026-12-27]
+
+Allt under vågen i `src/web/landning.html` görs om, och fyra rader i den delade
+sidfoten ändras. Sidhuvudet, hero-sektionen, `<head>` (titel, meta, canonical,
+JSON-LD), sitemap och frågornas text är oförändrade. Inga nya beroenden, inga
+externa filer och inget skript. Där del 4, 11, 12 eller 13 säger något annat om
+sektionerna under hero gäller den här delen. En annan gren ändrar svaret om
+lösenordet; här rörs varken frågan, svaret eller JSON-LD.
+
+### Sektionerna, uppifrån och ned
+
+| Nr | `<section>` | Yta | Innehåll |
+|----|-------------|-----|----------|
+| 1 | `class="fordelar" id="funktioner"` | `--bakgrund` | fyra kort |
+| 2 | `class="steg" id="sa-fungerar-det"` | `--yta-mjuk` | tre steg |
+| 3 | `class="visning"` | `--bakgrund` | två rader med skärmbild, sedan den mjuka vågen |
+| 4 | `class="varfor" id="priser"` | `--yta-mjuk` | tre fördelar |
+| 5 | `class="kom-igang"` | `--bakgrund` | mörkblå ruta |
+| 6 | `class="faq faq-mjuk" id="faq"` | `--yta-mjuk` | frågorna |
+
+- Sektion 1 behåller klassen `fordelar`, ensam, med exakt en `background`: (H13)
+  läser den som hero-vågens fyllning. `.faq` används av undersidorna och ändras
+  inte; `.faq-mjuk` ger ytan på startsidan och står efter `.faq` i filen.
+- **Pris** i menyn leder till sektion 4, där första punkten är priset. Priskortet
+  tas bort, eftersom det inte finns i uppdraget och upprepar korten i sektion 1.
+- Alla `.pris-`-regler och andra regler som ingen sida längre använder tas bort.
+
+### Texterna, ordagrant
+
+**1. Fyra saker appen gör** (`h2`, ingen ingress; varje kort `h3` och ett `p`)
+
+- `Budget som håller` / `Sätt ett tak per kategori för månaden och se hur mycket som är kvar.`
+- `Räkningar i tid` / `Ange förfallodag och se hur många dagar som är kvar. Klickar du Markera som betald flyttas en återkommande räkning fram.`
+- `Sparmål som syns` / `Sätt ett målbelopp och följ på stapeln hur långt du har kommit.`
+- `Hela året på en gång` / `Tolv månader i en översikt: vad som kom in, vad som gick ut och vad som blev över.`
+
+**2. Så fungerar det** (`h2`, `ol` med siffrorna 1, 2, 3 i `aria-hidden="true"`)
+
+- `Skapa konto med e-post` / `Registrera dig med din e-postadress. Kontot är gratis, och du behöver inget kort.`
+- `Lägg in inkomst och fasta utgifter` / `Fyll i namn, belopp och kategori. En återkommande post lägger du in en gång, så kommer den med i varje månad den dras.`
+- `Se vad som blir kvar` / `Överst i månaden står inkomster, utgifter, sparande och vad som är kvar att leva på.`
+
+**3. Så ser appen ut** (`h2`, ingress `Skärmbilder från månadsvyn, med påhittade uppgifter.`)
+
+- `Månaden på ett ställe` / `Överst ser du inkomster, utgifter, sparande och vad som är kvar att leva på. Kortet under visar hur stor del av inkomsterna du har spenderat och sparat.`
+- `Utgifterna, kategori för kategori` / `Fasta kostnader och rörliga utgifter ligger var för sig, med ett kort per kategori. Kortet visar hur stor del av månadens inkomster kategorin tar.`
+
+**4. Gratis att använda** (`h2`, ingen ingress)
+
+- `Gratis` / `0 kr. Alla funktioner ingår, utan provperiod och utan kort.`
+- `Ingen bankkoppling behövs` / `Du lägger in posterna själv. Appen ansluter aldrig till din bank.`
+- `Din data är bara din` / `Uppgifterna sparas inom EU och säljs eller delas aldrig. Du kan ladda ner allt du sparat, eller ta bort kontot med allt innehåll, när du vill.`
+
+**5. Kom igång på en minut** (`h2`), `Skapa ett konto och lägg in din första post. Det är gratis, och du kan ta bort kontot när du vill.`
+och `<a class="knapp knapp-guld" href="/app?registrera">Skapa konto gratis</a>`.
+
+**6. Vanliga frågor:** `h2` och varje `<details class="fraga">` flyttas oförändrade.
+
+Texten i steg 1 nämner inte lösenord, så den stämmer också om inloggningen byts.
+Beläggen: korten och stegen beskriver samma funktioner som förut; andelarna i
+sektion 3 är kortet Spenderat och sparat och procentraden på korten (del 13, spec
+delsteg 4); appen har ingen kod som ansluter till en bank.
+
+### Skärmbilderna
+
+- `src/web/bilder/app-manad.png` (summeringen och kortet Spenderat och sparat) och
+  `src/web/bilder/app-kategorier.png` (Fast kostnad och Rörlig utgift).
+- Båda är PNG, exakt 1200 × 800 bildpunkter och högst 200 000 byte, tagna i ljust
+  läge. Sidomenyn, inloggningen och e-postadressen får inte synas. Granskaren
+  öppnar bilderna.
+- Tas ur appen lokalt med `HEMOCHEKONOMI_DB_FILE=:memory:`, `APPDATA` i scratchpad
+  och `DATABASE_URL` borttagen. Poster: Lön 34 000, Hyra 9 800, El 900, Bredband
+  399, Mat 5 200, Bensin 1 100 och Buffert (sparande) 3 000, i en månad som inte
+  har några andra poster.
+- Uppmärkning, i den här ordningen i filen:
+
+```html
+<img class="visning-bild" src="/bilder/app-manad.png" alt="Appens månadsvy med exempeluppgifter: inkomster 34 000 kr, utgifter 17 399 kr, sparande 3 000 kr och 13 601 kr kvar att leva på." width="1200" height="800" loading="lazy" decoding="async" />
+<img class="visning-bild" src="/bilder/app-kategorier.png" alt="Kort per kategori under Fast kostnad och Rörlig utgift, med exempeluppgifter för hyra, el, bredband, mat och bensin." width="1200" height="800" loading="lazy" decoding="async" />
+```
+
+Visar bilden något annat än alt-texten tas bilden om. `IMAGE_FILE_PATTERN` i
+`src/server/server.js` tillåter redan namnen, så servern ändras inte.
+
+### Stilen, bindande delar (finmåtten är byggarens)
+
+- Ny token i `tema.css`: `--ikon-cirkel: var(--hero-yta);` i det ljusa `:root` och
+  `--ikon-cirkel: var(--yta-mjuk);` i det mörka. Ingen ny hexkod.
+- Ikonerna är inline-svg i samma stil som i dag, i en rund yta med
+  `background: var(--ikon-cirkel)`, också i sektion 4. Bara de sju `sv-`-klasser
+  som (FA5) räknar upp används, och alla sju ska finnas kvar på sidan. Formen som
+  bär ikonen är blå eller gråblå; guld är bara accent.
+- Korten i sektion 1 är 2 × 2 från 600 px och ett per rad under det. Stegen är tre
+  i rad från 840 px med en tunn linje emellan i `var(--kant)`. Raderna i sektion 3
+  är två kolumner från 840 px, den andra med bilden på andra sidan; i filen står
+  texten före bilden i båda, så att läsordningen är densamma.
+- Lyftet vid hovring (`transform` och `--skugga-upphojd`) och varje `transition`
+  står bara i `@media (prefers-reduced-motion: no-preference)`.
+- Rutan i sektion 5: `background: var(--bla-primar)`, `color: var(--text-pa-mork)`
+  och `:focus-visible` med `outline-color: var(--text-pa-mork)`; annars är
+  fokusramen osynlig i ljust läge. `--morkt-block` används inte, eftersom det är
+  sidans egen bakgrund i mörkt läge.
+- Vågen sist i sektion 3: `<svg class="overgang" viewBox="0 0 1440 100"
+  preserveAspectRatio="none" aria-hidden="true" focusable="false">` med en
+  `<path class="overgang-yta" …>` fylld med `var(--yta-mjuk)`. Namnen får inte
+  innehålla `hero`, och `--vag-hojd` används inte ((H13)).
+- Plus och minus i FAQ ritas med `::before` och `::after` (två streck i
+  `var(--lank)`; det lodräta döljs när `[open]` gäller), inte som tecken i
+  `content`. Det gäller också `/vanliga-fragor`.
+- Spärrarna i (H12) och (FA4) gäller som förut: inget `style`, `!important`,
+  `@import`, omvänt snedstreck eller egen färg, och ingen ny `url()` ((H9)).
+
+### Sidfoten på alla publika sidor
+
+Loggan, sloganen, knappen, kolumnerna, Om tjänsten och Om kakor står kvar. Fyra
+rader byts i blocket "Sidfoten, ordagrant" i del 12, som redan är uppdaterat, och i
+varje fil i `PUBLIC_PAGES`: `Priser` blir `Pris`, `Vanliga frågor` blir `FAQ` (målet
+är fortfarande `/vanliga-fragor`), `Integritetspolicy` blir `Integritet`, och sista
+raden blir `&#169; {{YEAR}} Hem &amp; Ekonomi`. Året sätts av servern och är 2026 i
+år. Ytan är redan mörkblå, och stilblocket för sidfoten ändras inte.
+
+### Befintliga tester som ändras
+
+| Test | Ändring |
+|------|---------|
+| (FOT5), (FOT7) `sidfot.test.js` | konstanten `SIDFOT` får de fyra nya raderna |
+| "landningssidan har kontaktadressen …" `sidor.test.js` | `Vanliga frågor</a>` blir `FAQ</a>` |
+| (RG11) `sidor.test.js` | `RAKNINGSMENINGEN` blir de två nya meningarna under `Räkningar i tid` |
+| (SEO16) `seo-sidor.test.js` | raden om `<li>Räkningar som markeras …` stryks med priskortet; namnet på testet ändras |
+| (L2) `logga.test.js` | för `landning.html` är listan loggan, de två skärmbilderna ovan och sidfotens logga; övriga sidor som förut |
+| (H7) `server.test.js` | listan och namnet får `app-kategorier.png` och `app-manad.png` |
+| (FA1) `tema.test.js` | nya rader sist, se (SS4) |
+
+Inget annat test ändras. Faller ett annat är det koden som ska rättas.
+`README.md`, avsnittet Sidfoten, får de nya länknamnen och den nya sista raden.
+
+### Kravlista, i den nya filen `tests/startsida.test.js`
+
+Varje mutation körs i en kopia och ska ge `EXIT=1` med punktens egen kryssrad.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (SS1) | sektionernas `class` och `id` i ordning efter hero är tabellens; varje `h2`, `h3` och `p` i sektion 1–5 är texterna ovan, i ordning (jämförs med `synligText` per sektion) | byt plats på sektion 2 och 3; ta bort `id="priser"`; `Tolv` → `Tretton` |
+| (SS2) | varje skärmbild har PNG-signatur, IHDR 1200 × 800 och högst 200 000 byte, och filens mått är `width` och `height` i `landning.html` | `height="800"` → `height="750"` på den ena bilden |
+| (SS3) | ytan per sektion är tabellens token, `.overgang-yta` har `var(--yta-mjuk)`, och rutans `:focus-visible` har `var(--text-pa-mork)` | `.varfor` får `var(--bakgrund)`; fokusregeln tas bort |
+| (SS4) | FA1-rader, krav 3 för ikonerna och 4,5 för texten: `--ikon-bla` och `--ikon-grabla` på `--ikon-cirkel`, i båda lägena; `--text-pa-mork` på `--bla-primar` 4,5 och `--knapp-guld-yta` på `--bla-primar` 3, i båda lägena | `--ikon-cirkel` → `var(--bla-primar)` i ljust läge |
+| (SS5) | i `landning.css` står varje `transition`, och varje `transform` i en regel vars selektor har `:hover`, i ett block `@media (prefers-reduced-motion: no-preference)`, och minst en av varje finns; `.raknare-ring` har ingen `:hover` och berörs inte | flytta `transition` ut ur blocket; flytta `transform` ut ur blocket |
+
+(SS4): byggaren läser det uppmätta talet ur testets diagnostik och skriver in det i
+raden. Når en rad inte kravet lämnas den till arkitekten.
+
+Det testerna inte kan pröva: hur sidan ser ut. Byggaren tar skärmbilder av `/` på
+390, 820 och 1440 px, ljust och mörkt läge, och kontrollerar att inget rullar i
+sidled, att menyns tre länkar landar på rätt rubrik och att FAQ går att öppna med
+tangentbordet. Användaren ser bilderna för dator och mobil före driftsättning.
+
+### Beslutslogg
+
+- Priskortet ersätts av fördelen Gratis — uppdraget räknar inte upp det, men `#priser` måste leda till ett pris, och JSON-LD:s `price: 0` ska synas på sidan. (nej)
+- `--ikon-cirkel` i stället för `--hero-yta` direkt — den ljusblå ytan är för ljus för de ljusa ikonerna i mörkt läge. (nej)
+- Texterna lovar bara det appen gör — "Det räcker med en e-postadress" ströks, eftersom kontot i dag också har ett lösenord. (ja, 2026-10-12 om landningssidans löften)
+- Alt-texten bär beloppen, och bilden tas om om de skiljer sig. (ja, 2026-10-14 om påståenden som inte körts)

@@ -38,6 +38,7 @@
   --ikon-grabla: var(--gra-bla);
   --ikon-bla: var(--bla-primar);
   --ikon-guld: var(--guld);
+  --ikon-cirkel: var(--hero-yta);
   --ikon-bla-pa-mork: #8fc2f2;
   --ikon-guld-pa-mork: var(--guld);
   --ikon-bla-ljus-pa-mork: #bcdcfa;
@@ -119,6 +120,7 @@
     --ikon-grabla: #c9d3e6;
     --ikon-bla: var(--ikon-bla-pa-mork);
     --ikon-guld: var(--guld-ljus);
+    --ikon-cirkel: var(--yta-mjuk);
     --guld-grafik: var(--guld);
 
     --kategori-blue: #7cb8ff;

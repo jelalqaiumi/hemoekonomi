@@ -6519,3 +6519,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `loginStep += 1;` borttaget ur `setPendingLogin` i `src/web/app.js` gav `fail 0` och `EXIT=0` med `tests/login.test.js` och `tests/app.test.js`. Med mutationen sparar ett sent `202` på Skicka ny kod ett nytt steg i `sessionStorage` efter en lyckad inloggning. Koden är rätt.
 **Varför:** Överallt utom vid `204` och `200` följs `setPendingLogin` av `setLoginMode`, som också ökar räknaren. Inget test låter en ny kod vänta medan den gamla koden loggar in.
 **Regel framåt:** (KG14-5) ska få fallet: Skicka ny kod hålls, den gamla koden ger `204`, månaden visas, `202` kommer sist, och inget steg får vara sparat. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-27 — test: knappen i rutan Kom igång på en minut kan leda till Logga in utan att något test faller
+**Vad gick fel:** `<a class="knapp knapp-guld" href="/app?registrera">` i `src/web/landning.html` bytt mot `href="/app"`, i en kopia, gav `EXIT=0` med `startsida`, `sidfot`, `sidor`, `seo`, `seo-sidor`, `hero`, `tema` och `logga`. Koden är rätt; skyddet saknas.
+**Varför:** Del 15 föreskriver länken ordagrant, men (SS1) jämför bara synlig text, och döda länkar-testet godtar `/app`.
+**Regel framåt:** (SS1) ska kräva att sektion 5 har exakt en `<a>` med `class` `knapp knapp-guld` och `href` `/app?registrera`. Mutationen ovan ska ge `EXIT=1`. En länk som specen skriver ordagrant prövas på sin adress, inte bara på sin text.
+
+### 2026-12-27 — tema: fyra tokener förlorade sin sista användare när reglerna i landning.css togs bort
+**Vad gick fel:** Återfall av posten 2026-10-13 ("--gron-djup blev en token utan användare"). `--ikon-guld-pa-mork`, `--ikon-bla-ljus-pa-mork`, `--ikon-mynt-text` och `--yta-upphojd` i `src/web/tema.css` hade var sin `var()` på `main` och har ingen i del 15.
+**Varför:** Specen säger att oanvända regler tas bort, men inte vad som händer med tokenerna de läste. Den fjärde nämndes inte i redovisningen, eftersom kontrasttabellen i `tests/tema.test.js` fortfarande nämner den.
+**Regel framåt:** Ta bort de tre första (provat i en kopia: `EXIT=0`) och raderna om dem i del 9. För `--yta-upphojd` avgör arkitekten: ta bort den med sina rader i `CONTRAST_ROWS`, eller skriv i `ARKITEKTUR.md` varför den står kvar. När regler tas bort körs `grep -rn "var(--x)" src` för varje token de läste, och en träff i `tests/` räknas inte som en användare.

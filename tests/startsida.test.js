@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { attributeMap, readCssRules, readThemes, resolveToken, stripCssComments } from './helpers/tema.js';
+import { synligText } from './helpers/sidor.js';
+
+// ARKITEKTUR.md del 15, "Kravlista". (SS4) står i tests/tema.test.js som
+// FK154-FK161, och dess krav på cirkeln prövas också här.
+const WEB = (namn) => fileURLToPath(new URL(`../src/web/${namn}`, import.meta.url));
+
+const SEKTIONER = [
+  ['fordelar', 'funktioner', '--bakgrund'],
+  ['steg', 'sa-fungerar-det', '--yta-mjuk'],
+  ['visning', undefined, '--bakgrund'],
+  ['varfor', 'priser', '--yta-mjuk'],
+  ['kom-igang', undefined, '--bakgrund'],
+  ['faq faq-mjuk', 'faq', '--yta-mjuk']
+];
+
+const TEXTER = [
+  [
+    ['h2', 'Fyra saker appen gör'],
+    ['h3', 'Budget som håller'],
+    ['p', 'Sätt ett tak per kategori för månaden och se hur mycket som är kvar.'],
+    ['h3', 'Räkningar i tid'],
+    ['p', 'Ange förfallodag och se hur många dagar som är kvar. Klickar du Markera som betald flyttas en återkommande räkning fram.'],
+    ['h3', 'Sparmål som syns'],
+    ['p', 'Sätt ett målbelopp och följ på stapeln hur långt du har kommit.'],
+    ['h3', 'Hela året på en gång'],
+    ['p', 'Tolv månader i en översikt: vad som kom in, vad som gick ut och vad som blev över.']
+  ],
+  [
+    ['h2', 'Så fungerar det'],
+    ['h3', 'Skapa konto med e-post'],
+    ['p', 'Registrera dig med din e-postadress. Kontot är gratis, och du behöver inget kort.'],
+    ['h3', 'Lägg in inkomst och fasta utgifter'],
+    ['p', 'Fyll i namn, belopp och kategori. En återkommande post lägger du in en gång, så kommer den med i varje månad den dras.'],
+    ['h3', 'Se vad som blir kvar'],
+    ['p', 'Överst i månaden står inkomster, utgifter, sparande och vad som är kvar att leva på.']
+  ],
+  [
+    ['h2', 'Så ser appen ut'],
+    ['p', 'Skärmbilder från månadsvyn, med påhittade uppgifter.'],
+    ['h3', 'Månaden på ett ställe'],
+    ['p', 'Överst ser du inkomster, utgifter, sparande och vad som är kvar att leva på. Kortet under visar hur stor del av inkomsterna du har spenderat och sparat.'],
+    ['h3', 'Utgifterna, kategori för kategori'],
+    ['p', 'Fasta kostnader och rörliga utgifter ligger var för sig, med ett kort per kategori. Kortet visar hur stor del av månadens inkomster kategorin tar.']
+  ],
+  [
+    ['h2', 'Gratis att använda'],
+    ['h3', 'Gratis'],
+    ['p', '0 kr. Alla funktioner ingår, utan provperiod och utan kort.'],
+    ['h3', 'Ingen bankkoppling behövs'],
+    ['p', 'Du lägger in posterna själv. Appen ansluter aldrig till din bank.'],
+    ['h3', 'Din data är bara din'],
+    ['p', 'Uppgifterna sparas inom EU och säljs eller delas aldrig. Du kan ladda ner allt du sparat, eller ta bort kontot med allt innehåll, när du vill.']
+  ],
+  [
+    ['h2', 'Kom igång på en minut'],
+    ['p', 'Skapa ett konto och lägg in din första post. Det är gratis, och du kan ta bort kontot när du vill.']
+  ]
+];
+
+// Text i sektionen utanför rubrikerna och styckena.
+const OVRIG_TEXT = ['', '1 2 3', '', '', 'Skapa konto gratis'];
+
+const text = (html) => synligText(html).trim();
+
+async function sektioner() {
+  const html = await fs.readFile(WEB('landning.html'), 'utf8');
+  const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+  const alla = [...main.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/gi)].map(([hela]) => ({
+    attribut: attributeMap(hela.slice(0, hela.indexOf('>') + 1)),
+    html: hela
+  }));
+  assert.equal(alla[0].attribut.get('class'), 'hero', 'den första sektionen är inte hero');
+  return alla.slice(1);
+}
+
+test('(SS1) sektionerna under hero har rätt ordning, id och texter', async () => {
+  const alla = await sektioner();
+  assert.deepEqual(
+    alla.map(({ attribut }) => [attribut.get('class'), attribut.get('id')]),
+    SEKTIONER.map(([klass, id]) => [klass, id]),
+    'sektionernas class och id'
+  );
+  for (const [index, vantad] of TEXTER.entries()) {
+    const { html } = alla[index];
+    const namn = SEKTIONER[index][0];
+    const element = /<(h[1-6]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+    const funna = [...html.matchAll(element)].map(([, tagg, inre]) => [tagg.toLowerCase(), text(inre)]);
+    assert.deepEqual(funna, vantad, `${namn}: texterna`);
+    assert.equal(text(html.replace(element, ' ')), OVRIG_TEXT[index], `${namn}: text utanför rubriker och stycken`);
+  }
+});
+
+test('(SS2) skärmbilderna är PNG på 1200 x 800, högst 200 000 byte, och har samma mått i uppmärkningen', async () => {
+  const visning = (await sektioner())[2].html;
+  const bilder = [...visning.matchAll(/<img\b[^>]*>/gi)].map(([tagg]) => attributeMap(tagg));
+  assert.deepEqual(bilder.map((bild) => bild.get('src')), ['/bilder/app-manad.png', '/bilder/app-kategorier.png']);
+  for (const bild of bilder) {
+    const src = bild.get('src');
+    const buffer = await fs.readFile(WEB(src.slice(1)));
+    assert.equal(buffer.toString('hex', 0, 8), '89504e470d0a1a0a', `${src}: PNG-signaturen`);
+    assert.equal(buffer.toString('latin1', 12, 16), 'IHDR', `${src}: första stycket`);
+    const matt = [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+    assert.deepEqual(matt, [1200, 800], `${src}: måtten`);
+    assert.ok(buffer.length <= 200000, `${src} är ${buffer.length} byte`);
+    assert.deepEqual([bild.get('width'), bild.get('height')], matt.map(String), `${src}: width och height`);
+  }
+});
+
+function deklarationer(body) {
+  return body
+    .split(';')
+    .map((del) => del.trim())
+    .filter((del) => del !== '')
+    .map((del) => [del.slice(0, del.indexOf(':')).trim().toLowerCase(), del.slice(del.indexOf(':') + 1).trim()]);
+}
+
+const delar = (selektor) => selektor.split(',').map((del) => del.trim());
+
+// Varje värde som någon regel med selektorn ger egenskapen, i filens ordning.
+function varden(regler, selektor, egenskap) {
+  return regler
+    .filter((regel) => delar(regel.selector).includes(selektor))
+    .flatMap((regel) => deklarationer(regel.body))
+    .filter(([namn]) => namn === egenskap || (egenskap === 'background' && namn.startsWith('background-')))
+    .map(([, varde]) => varde);
+}
+
+async function landningsregler() {
+  return readCssRules(stripCssComments(await fs.readFile(WEB('landning.css'), 'utf8')));
+}
+
+test('(SS3) varje sektion har sin yta, och vågen och rutans fokusram har rätt färg', async () => {
+  const regler = await landningsregler();
+  for (const [klass, , token] of SEKTIONER) {
+    const selektor = `.${klass.split(' ').at(-1)}`;
+    assert.deepEqual(varden(regler, selektor, 'background'), [`var(${token})`], `${selektor}: ytan`);
+  }
+  const plats = (selektor) => regler.findIndex((regel) => delar(regel.selector).includes(selektor));
+  assert.ok(plats('.faq') < plats('.faq-mjuk'), '.faq-mjuk står inte efter .faq');
+  assert.deepEqual(varden(regler, '.overgang-yta', 'fill'), ['var(--yta-mjuk)'], 'vågens fyllning');
+  assert.deepEqual(varden(regler, '.kom-igang-ruta', 'background'), ['var(--bla-primar)'], 'rutans yta');
+  assert.deepEqual(varden(regler, '.kom-igang-ruta', 'color'), ['var(--text-pa-mork)'], 'rutans text');
+  assert.deepEqual(
+    varden(regler, '.kom-igang-ruta :focus-visible', 'outline-color'),
+    ['var(--text-pa-mork)'],
+    'rutans fokusram'
+  );
+});
+
+test('(SS4) ikonernas runda yta läser --ikon-cirkel, som är hero-ytan i ljust läge och den mjuka ytan i mörkt', async () => {
+  assert.deepEqual(varden(await landningsregler(), '.ikon-rund', 'background'), ['var(--ikon-cirkel)']);
+  const { lightTokens, darkTokens } = readThemes(await fs.readFile(WEB('tema.css'), 'utf8'));
+  for (const [lage, tokens, token] of [['ljust', lightTokens, '--hero-yta'], ['mörkt', darkTokens, '--yta-mjuk']]) {
+    assert.equal(resolveToken(tokens, '--ikon-cirkel', lage), resolveToken(tokens, token, lage), `${lage} läge`);
+  }
+});
+
+const RORELSE = '@media (prefers-reduced-motion: no-preference)';
+
+test('(SS5) övergångar och lyft vid hovring finns bara när rörelse inte är avvald', async () => {
+  const regler = await landningsregler();
+  const funna = { transition: 0, transform: 0 };
+  for (const regel of regler) {
+    for (const [namn, varde] of deklarationer(regel.body)) {
+      // none är ingen rörelse; (FR1) kräver det i blocket för minskad rörelse.
+      if (varde === 'none') {
+        continue;
+      }
+      const overgang = namn === 'transition' || namn.startsWith('transition-');
+      const lyft = ['transform', 'translate', 'scale', 'rotate'].includes(namn) && /:hover/i.test(regel.selector);
+      if (!overgang && !lyft) {
+        continue;
+      }
+      assert.ok(regel.context.includes(RORELSE), `${regel.selector} har ${namn} utanför ${RORELSE}`);
+      funna[overgang ? 'transition' : 'transform'] += 1;
+    }
+  }
+  assert.ok(funna.transition > 0, 'ingen transition finns');
+  assert.ok(funna.transform > 0, 'ingen transform vid hovring finns');
+});

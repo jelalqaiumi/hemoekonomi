@@ -50,7 +50,7 @@ test('landningssidan säger att appen är gratis och länkar till integritetspol
 // ARKITEKTUR.md del 13, spec 9, (RG11): stycket under Räkningar i tid säger
 // Markera som betald (beslut 47), exakt en gång, och inte längre klickar Betald.
 const RAKNINGSMENINGEN =
-  'Ange förfallodag och hur ofta räkningen kommer. Appen visar hur många dagar som är kvar, och när du klickar Markera som betald flyttas en återkommande räkning fram till nästa förfallodag.';
+  'Ange förfallodag och se hur många dagar som är kvar. Klickar du Markera som betald flyttas en återkommande räkning fram.';
 
 test('(RG11) landningssidan har meningen om Markera som betald exakt en gång och inte klickar Betald', async () => {
   const html = await fs.readFile(`${WEB}landning.html`, 'utf8');
@@ -157,7 +157,7 @@ test('landningssidan har kontaktadressen i sidfoten och bland vanliga frågor', 
   assert.notEqual(start, -1, 'landning.html har ingen <footer class="sidfot">');
   const sidfot = html.slice(start, html.indexOf('</footer>', start));
   assert.equal(sidfot.includes('<a href="/kontakt">Kontakt</a>'), true, 'sidfoten länkar inte till /kontakt');
-  assert.equal(sidfot.includes('<a href="/vanliga-fragor">Vanliga frågor</a>'), true, 'sidfoten länkar inte till /vanliga-fragor');
+  assert.equal(sidfot.includes('<a href="/vanliga-fragor">FAQ</a>'), true, 'sidfoten länkar inte till /vanliga-fragor');
   assert.equal(html.includes('<summary>Hur kontaktar jag er?</summary>'), true);
   assert.equal(html.includes('<a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>'), true);
 });

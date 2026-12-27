@@ -195,15 +195,14 @@ Sidfoten innehåller:
 
 - den vita loggan, en kort ingress och knappen **Skapa konto gratis**, som
   öppnar appens inloggning (`/app?registrera`, samma sida som `/app`);
-- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Priser,
-  Räknare), **Hjälp** (Vanliga frågor, Så fungerar det, Kontakt) och **Juridiskt**
-  (Integritetspolicy, Cookies, Användarvillkor, Tillgänglighet). Vanliga frågor
-  går till `/vanliga-fragor`, Kontakt till `/kontakt` och Räknare till
-  `/raknare`. Funktioner, Så
-  fungerar det och Priser går till avsnitten på landningssidan;
+- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Pris, Räknare),
+  **Hjälp** (FAQ, Så fungerar det, Kontakt) och **Juridiskt** (Integritet,
+  Cookies, Användarvillkor, Tillgänglighet). FAQ går till `/vanliga-fragor`,
+  Kontakt till `/kontakt` och Räknare till `/raknare`. Funktioner, Så fungerar
+  det och Pris går till avsnitten på landningssidan;
 - rubriken **Om tjänsten** med två korta stycken;
 - länken **Om kakor**;
-- sist raden `© <år> Hem och Ekonomi · Alla rättigheter förbehållna.`
+- sist raden `© <år> Hem & Ekonomi`.
 
 Sidfoten är mörk i både ljust och mörkt läge.
 
