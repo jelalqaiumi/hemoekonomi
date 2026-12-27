@@ -166,7 +166,7 @@ export function createDom() {
   loginForm.append(
     emailField,
     codeField,
-    skapa('button', 'login-submit', { type: 'submit', className: 'primary', textContent: 'Skicka kod' }),
+    skapa('button', 'login-submit', { type: 'submit', className: 'primary', textContent: 'Skicka kod', disabled: true }),
     skapa('button', 'resend-code', { type: 'button', className: 'link-button', textContent: 'Skicka ny kod', hidden: true }),
     skapa('button', 'change-email', { type: 'button', className: 'link-button', textContent: 'Tillbaka och ändra adressen', hidden: true })
   );

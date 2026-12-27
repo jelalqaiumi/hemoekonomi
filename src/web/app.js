@@ -3038,6 +3038,9 @@ LOGIN_FORM.addEventListener('submit', (event) => {
   }
   void submitLogin();
 });
+// Knappen är avslagen i index.html tills lyssnaren finns, så att webbläsaren aldrig
+// skickar formuläret själv och lägger adressen i webbadressen.
+updateLoginButtons();
 
 let deleteInProgress = false;
 DELETE_FORM.addEventListener('submit', (event) => {

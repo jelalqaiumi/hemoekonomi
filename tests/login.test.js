@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createDom, createFetch, createSessionStorage, flush, loadApp } from './helpers/dom.js';
+import { createDom, createFetch, createSessionStorage, ettMakrovarv, flush, loadApp } from './helpers/dom.js';
 
 // Inloggningen med engångskod i två steg (ARKITEKTUR.md del 14, "Gränssnittet",
 // (KG14-1)–(KG14-5)) och Mitt konto. Bakåtcachen, (KG14-6), prövas i app.test.js.
@@ -195,6 +195,21 @@ test('(KG14-1) hela flödet: adressen, koden och månaden, med steget sparat bar
   assert.equal(dom.falt('month-view').hidden, false);
   assert.equal(dom.falt('user-email').textContent, ADRESS);
   assert.equal(dom.falt('account-email').textContent, ADRESS);
+});
+
+test('(KG14-1) knappen är på när app.js har körts, också medan GET /api/mig väntar', async (t) => {
+  const dom = createDom();
+  assert.equal(dom.falt('login-submit').disabled, true, 'attrappen följer inte index.html');
+  const { fetch, anrop } = createFetch(() => null);
+  const laddningen = loadApp(t, { document: dom.document, fetch, idag: IDAG });
+  for (let varv = 0; varv < 200 && anrop.length === 0; varv += 1) {
+    await ettMakrovarv();
+  }
+  assert.equal(anrop.length, 1);
+  assert.equal(dom.falt('login-submit').disabled, false);
+  anrop[0].svara(MIG_401);
+  await laddningen;
+  assert.equal(dom.falt('login-submit').disabled, false);
 });
 
 test('(KG14-1) ett osäkert utskick har sin egen text, vid första begäran och vid Skicka ny kod', async (t) => {

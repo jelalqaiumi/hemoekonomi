@@ -74,7 +74,7 @@ const INLOGGNINGEN = `        <h2 id="login-title">Logga in eller skapa konto</h
             <input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
             <p class="field-error" id="error-code" role="alert"></p>
           </div>
-          <button type="submit" class="primary" id="login-submit">Skicka kod</button>
+          <button type="submit" class="primary" id="login-submit" disabled>Skicka kod</button>
           <button type="button" class="link-button" id="resend-code" hidden>Skicka ny kod</button>
           <button type="button" class="link-button" id="change-email" hidden>Tillbaka och ändra adressen</button>
         </form>

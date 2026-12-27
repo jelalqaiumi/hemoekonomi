@@ -35342,7 +35342,7 @@ enda användare.
             <input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
             <p class="field-error" id="error-code" role="alert"></p>
           </div>
-          <button type="submit" class="primary" id="login-submit">Skicka kod</button>
+          <button type="submit" class="primary" id="login-submit" disabled>Skicka kod</button>
           <button type="button" class="link-button" id="resend-code" hidden>Skicka ny kod</button>
           <button type="button" class="link-button" id="change-email" hidden>Tillbaka och ändra adressen</button>
         </form>
@@ -35400,6 +35400,9 @@ värde i minnet inte kan öppna kodsteget igen.
   Har den ändrats när svaret och kroppen har kommit skrivs ingenting, utom vid `204`: då
   är kakan satt, och `loadMe()` körs alltid. Knappen och `loginSubmitInProgress` släpps
   också när svaret inte skrivs.
+- **Före `app.js`.** `#login-submit` har `disabled` i `index.html`, och `app.js` slår på den
+  först när lyssnaren på `submit` är kopplad. Annars skickar webbläsaren formuläret själv,
+  och e-postadressen hamnar i webbadressen. En avslagen skicka-knapp stoppar också Enter.
 - **Dubbelklick.** Medan anropet för Skicka ny kod pågår är `#resend-code`, `#change-email`
   och `#login-submit` avslagna. `#login-submit` är också avslagen medan formulärets eget
   anrop pågår (`loginSubmitInProgress`); slutar det ena anropet före det andra står
@@ -35568,7 +35571,7 @@ raden till arkitekten.
 
 | Punkt | Testfil | Prövar | Mutationer |
 |-------|---------|--------|------------|
-| (KG14-1) | `login.test.js` | hela flödet: `202` öppnar kodsteget med rätt synliga och dolda delar och texterna i lägestabellen; koden skickas som den skrevs med rätt token; efter `204` hålls `GET /api/mig`, och `sessionStorage` ska redan vara tom; därefter öppnar `200` månaden. Borttagningen vid `200` prövas för sig: en sidladdning med sparat tillstånd och en giltig session. `uncertain: true` ger sin egen text, vid första begäran och vid Skicka ny kod. Koden står aldrig i `sessionStorage` | varje `hidden`-rad; borttagningen av tillståndet vid `204` och vid `200`, var för sig |
+| (KG14-1) | `login.test.js` | hela flödet: `202` öppnar kodsteget med rätt synliga och dolda delar och texterna i lägestabellen; koden skickas som den skrevs med rätt token; efter `204` hålls `GET /api/mig`, och `sessionStorage` ska redan vara tom; därefter öppnar `200` månaden. Borttagningen vid `200` prövas för sig: en sidladdning med sparat tillstånd och en giltig session. `uncertain: true` ger sin egen text, vid första begäran och vid Skicka ny kod. Koden står aldrig i `sessionStorage`. `#login-submit` är på när `app.js` har körts, också medan det första `GET /api/mig` väntar | varje `hidden`-rad; borttagningen av tillståndet vid `204` och vid `200`, var för sig |
 | (KG14-2) | samma | omladdning med sparat tillstånd öppnar kodsteget; är användaren inloggad visas månaden och tillståndet är borta. Skräp, `null`, tomt token och en `sessionStorage` som kastar ger läget `email` utan fel. `?registrera` och `?aterstall=x` ger den vanliga inloggningen, adressen `/app` och samma anrop som utan parameter | varje `try`/`catch`; kontrollen av tomma strängar; `replaceState` borttaget |
 | (KG14-3) | samma | varje rad i händelsetabellen för `400`, `410`, `429`, `502` och avvisat `fetch`, på båda vägarna där den gäller: läge, texter, adress, kod och `sessionStorage` | grenen för `410` borttagen; koden töms vid `400` |
 | (KG14-4) | samma | Skicka ny kod: anropet, texten, tömd kod och fel, och nästa inloggning använder det nya tokenet; vid `502` används det gamla. De gamla felen står kvar tills svaret har kommit, och de tre knapparna är avslagna så länge, var och en. Andra klicket medan svaret väntar ger inget anrop. Fokus flyttas till rätt fält vid `202`, Skicka ny kod, Tillbaka och `410`, och aldrig vid sidladdningen. Tillbaka: adressen ifylld, inget anrop, tomt tillstånd | `disabled` borttaget; tömningen av koden; bytet av token; borttagningen av tillståndet |
@@ -35830,6 +35833,9 @@ Tecknet ⏎ står för en radbrytning i filen. Långa ankare och meddelanden är
 | (KG14-7) | `id="login-note" role="status"` | src/web/index.html | role på #login-note | (KG14-7) appens sida har inloggningen och fältet för borttagningen ordagrant och inget lösenordsfält: beskedet om koden |
 | (KG14-7) | `id="login-error" role="alert"` | src/web/index.html | role på #login-error | (KG14-7) appens sida har inloggningen och fältet för borttagningen ordagrant och inget lösenordsfält: felraden |
 | (KG14-7) | `min-height: 4.5em;` | src/web/style.css | höjden på #error-code borttagen | (KG14-7) felraden för koden har plats för tre rader på smal skärm, så att knapparna under inte flyttas: Expected values to be strictly deep-equal: |
+| (KG14-7) | `id="login-submit" disabled` | src/web/index.html | disabled på #login-submit borttaget | (KG14-7) appens sida har inloggningen och fältet för borttagningen ordagrant och inget lösenordsfält: inloggningsformuläret |
+| (KG14-1) | `i webbadressen. ⏎ updateLoginButtons();` | src/web/app.js | knappen slås inte på | (KG14-1) knappen är på när app.js har körts, också medan GET /api/mig väntar: Expected values to be strictly equal: |
+| (KG14-1) | `i webbadressen. ⏎ updateLoginButtons();` | src/web/app.js | knappen slås på först efter `await loadMe();` | (KG14-1) knappen är på när app.js har körts, också medan GET /api/mig väntar: Expected values to be strictly equal: |
 | (TX1) | `"name": "Behöver jag ett lösenord?"` | src/web/landning.html | frågan i JSON-LD | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: Expected values to be strictly deep-equal: |
 | (TX1) | `"text": "Nej. Du skriver din e-postadress och får en sexsiffrig kod i ett mejl. När du har skrivit in koden är du inloggad i 30 dagar på den enheten."` | src/web/landning.html | svaret i JSON-LD | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: Expected values to be strictly deep-equal: |
 | (TX1) | `<summary>Behöver jag ett lösenord?` | src/web/landning.html | frågan i src/web/landning.html | (TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna: landning.html: <summary>Behöver jag ett lösenord?</summary> <p> Nej. Du skriver din e-postadress och får en sexsiffrig k |
