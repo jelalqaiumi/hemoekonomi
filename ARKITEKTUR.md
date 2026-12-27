@@ -260,7 +260,7 @@ gamla raderna står kvar som historik.
 | **PostgreSQL** som lagring, i drift hos **Neon** (gratisnivån, region EU Frankfurt) | Appen ska bära många användare över tid, och ingenting får försvinna vid en omstart eller en ny driftsättning. En databas över nätet gör appens filsystem oviktigt, så webbtjänsten kan vara gratis och tillståndslös. Neons gratisnivå pausar beräkningen vid inaktivitet men raderar inte projektet och kräver ingen inloggning varje vecka. | `node:sqlite` med fil på en volym (kräver betald volym och en enda instans), Supabase gratis (projektet pausas efter 7 dagar utan aktivitet och måste startas för hand), egen databasserver. |
 | **`pg` 8.13.1** (node-postgres) som drivrutin mot `DATABASE_URL` | Den etablerade drivrutinen, ren JavaScript, inget byggsteg. Körd: hela `tests/`-sviten och en röktest mot en PostgreSQL-server på trådnivå (pglite-socket) gav samma utfall som PGlite. | `postgres` (porsager), Prisma/Drizzle/Knex (ett ORM eller en frågebyggare ovanpå SQL som redan är skriven för hand). |
 | **`@electric-sql/pglite` 0.2.17** för lokal körning och för testerna | PostgreSQL kompilerat till WebAssembly, i samma process. `npm start` utan `DATABASE_URL` kräver alltså ingen installerad databas, och `npm test` kör samma SQL som drift. Testerna delar en instans och får var sitt schema. | Docker med PostgreSQL (ett krav på varje utvecklarmaskin), att köra testerna mot SQLite (två SQL-dialekter, och det som testas är inte det som körs). |
-| **Lösenord** (scrypt med 16 byte salt) och **glömt lösenord via e-post** | Användaren valde lösenord. Länken för nytt lösenord gäller en timme och sparas bara som sha256. | Engångskod vid varje inloggning (användaren ville inte få en kod varje gång), OAuth (tredjepartskonto). |
+| **Lösenord** (scrypt med 16 byte salt) och **glömt lösenord via e-post**. Upphävt av del 14: engångskod via e-post, utan nytt beroende | Användaren valde lösenord (del 10) och ändrade sig 2026-12-27. Länken för nytt lösenord gäller en timme och sparas bara som sha256. | Engångskod vid varje inloggning (användaren ville inte få en kod varje gång), OAuth (tredjepartskonto). |
 | **Drift på Render** (gratis webbtjänst), `render.yaml` i projektroten | Kör en vanlig långlivad Node-process med `npm start`, ger HTTPS och egen domän utan kostnad. Gratistjänsten somnar efter en stund utan trafik och vaknar vid nästa anrop; datan ligger i Neon och påverkas inte. | Fly.io (kräver numera kort och har ingen gratisnivå), Vercel/Netlify (serverlösa funktioner, servern hade fått skrivas om). |
 
 **Runtime-beroenden: 2 (`pg` och `@electric-sql/pglite`). Dev-beroenden: 0.**
@@ -17683,6 +17683,8 @@ de skrevs och är det inte längre.
    Plus, Premium) och behörighetskontrollen tas bort. Ingen betalning.
 3. Man registrerar sig med **e-postadress och lösenord**, inte med en kod som
    skickas vid varje inloggning. Glömt lösenord sköts med en länk via e-post.
+   **Upphävt 2026-12-27 av del 14, beslut 1:** appen har inga lösenord, bara en kod via
+   e-post.
 4. Varje användares ekonomi sparas på användaren i en databas, så att ingenting
    försvinner vid en omstart eller en ny driftsättning.
 5. Databasen ska vara gratis och inte kräva att någon loggar in varje vecka för
@@ -17759,12 +17761,17 @@ Regler som gäller för hela datalagret:
 - Ett fel med SQLSTATE-klass `23` (CHECK, UNIQUE, främmande nyckel) blir
   `DatabaseError` med `DATABASE_MESSAGES.constraintFailed`. Meddelandet
   innehåller aldrig SQL; originalet ligger i `cause`.
-- `SCHEMA_VERSION` är `2`. Tabellerna är `users`, `sessions`, `login_attempts`,
+- `SCHEMA_VERSION` var `2` i del 10; del 13 och del 14 lägger till steg 3 till 5 och
+  fler tabeller. Del 10:s tabeller är `users`, `sessions`, `login_attempts`,
   `password_resets`, `templates`, `month_items`, `overrides`, `budgets`, `bills`,
   `goals`, `goal_deposits` och `schema_version`. Varje tabell med användardata
   har `user_id … REFERENCES users(id) ON DELETE CASCADE`.
 
 ### Konton och inloggning
+
+**Historik sedan del 14**, som ersätter allt om lösenord, försöksspärren och glömt
+lösenord. Kvar gäller `SESSION_TTL_MS`, att sessionstoken bara sparas som sha256 och
+vägarna `logga-ut`, `GET /api/mig` och exporten.
 
 | Konstant | Värde |
 |----------|-------|
@@ -17784,20 +17791,20 @@ konto.
 
 | Väg | Svar |
 |-----|------|
-| `POST /api/auth/registrera` `{ email, password }` | `201` och sessionscookie; `400` med `fieldErrors`; `409` när adressen redan har ett konto |
-| `POST /api/auth/logga-in` `{ email, password }` | `204` och sessionscookie; `400`; `401` med `Fel e-postadress eller lösenord.`; `429` |
+| `POST /api/auth/registrera` `{ email, password }` | borttagen i del 14. `201` och sessionscookie; `400` med `fieldErrors`; `409` när adressen redan hade ett konto |
+| `POST /api/auth/logga-in` `{ email, password }` | tar `{ token, code }` i del 14. `204` och sessionscookie; `400`; `401` med `Fel e-postadress eller lösenord.`; `429` |
 | `POST /api/auth/logga-ut` | `204` |
-| `POST /api/auth/glomt-losenord` `{ email }` | `202`; `400`; `429`; `502` när mejlet inte gick att skicka |
-| `POST /api/auth/nytt-losenord` `{ token, password }` | `204`, alla andra sessioner återkallas och en ny skapas; `400` |
+| `POST /api/auth/glomt-losenord` `{ email }` | borttagen i del 14. `202`; `400`; `429`; `502` när mejlet inte gick att skicka |
+| `POST /api/auth/nytt-losenord` `{ token, password }` | borttagen i del 14. `204`, alla andra sessioner återkallas och en ny skapas; `400` |
 | `GET /api/mig` | `200 { email }`; `401` |
-| `DELETE /api/mig` `{ password }` | `204`, kontot och allt som hör till det tas bort; `400`; `401` |
+| `DELETE /api/mig` `{ password }` | tar `{ email }` i del 14. `204`, kontot och allt som hör till det tas bort; `400`; `401` |
 | `GET /api/mig/export` | `200`, en JSON-fil med användarens egna rader i varje tabell, utan hashar och token |
 
 Länken i mejlet är `${APP_URL}/app?aterstall=<token>`. I drift måste `APP_URL`
 vara satt; annars svarar glömt lösenord `500` med `MESSAGES.missingAppUrl` i
 stället för att skicka en länk till fel adress. Mejlet skickas med Resend när
-`RESEND_API_KEY` och `RESEND_FROM` är satta. Utan nyckel skrivs länken i
-serverloggen i utveckling, och i drift svarar vägen `502`.
+`RESEND_API_KEY` och `RESEND_FROM` är satta. Utan nyckel skrivs länken i serverloggen
+i utveckling, och i drift svarar vägen `502`. (Historik sedan del 14.)
 
 ### Servern
 
@@ -17818,8 +17825,8 @@ serverloggen i utveckling, och i drift svarar vägen `502`.
 | `APP_URL` | `https://din-doman.se` | ja |
 | `NODE_ENV` | `production` | ja |
 | `TRUST_PROXY` | `1` | ja på Render |
-| `RESEND_API_KEY` | nyckeln från Resend | ja, annars fungerar inte glömt lösenord |
-| `RESEND_FROM` | `Hem och Ekonomi <noreply@din-doman.se>` | ja, tillsammans med nyckeln |
+| `RESEND_API_KEY` | nyckeln från Resend | ja, annars kan ingen logga in (del 14) |
+| `RESEND_FROM` | `noreply@hemochekonomi.se` | ja, tillsammans med nyckeln |
 
 ### Verifiering
 
@@ -17975,7 +17982,7 @@ rad 1153–1163; funktionen togs bort i paket 2), per villkor:
 värde i filen; värdet sätts i Renders kontrollpanel. `render.yaml` ändras därför
 inte. Raden `APP_URL=` i `.env.example` ändras från `APP_URL=https://din-doman.se` till
 `APP_URL=https://hemochekonomi.se` (paket 2). `RESEND_FROM` i samma fil lämnas
-orörd: en avsändare på den egna domänen kräver att domänen är verifierad hos
+orörd (den ändras i del 14): en avsändare på den egna domänen kräver att domänen är verifierad hos
 Resend, och det är inget del 11 beslutar. Att `www.hemochekonomi.se` och
 `hemochekonomi.onrender.com` omdirigeras till apex eller bara pekar ut den via
 canonical är en sak för Render och DNS, inte för koden. README (paket 8) skriver
@@ -18303,10 +18310,10 @@ länkarna är oförändrade:
               },
               {
                 "@type": "Question",
-                "name": "Vad händer om jag glömmer lösenordet?",
+                "name": "Behöver jag ett lösenord?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Klicka på Glömt lösenordet? under inloggningen. Du får en länk till din e-postadress och väljer ett nytt lösenord."
+                  "text": "Nej. Du skriver din e-postadress och får en sexsiffrig kod i ett mejl. När du har skrivit in koden är du inloggad i 30 dagar på den enheten."
                 }
               },
               {
@@ -18421,7 +18428,7 @@ de blev fel när paket 3–6 lade till blocket i `<head>`.)
 | JSON-LD `publisher.email` | kontaktadressen | `href="mailto:info@hemochekonomi.se"` i `src/web/landning.html` (i FAQ; sidfotens Kontakt går sedan del 12, 2026-11-20, till `/kontakt`) och i `src/web/integritet.html` |
 | FAQ-svaret om kostnad | gratis, inget kortnummer | del 10 beslut 2; ingen betalväg finns |
 | FAQ-svaret om lagring | databas inom EU, krypterat på vägen | `i datacenter inom EU` och `krypterad (HTTPS)` i `src/web/integritet.html`; `Strict-Transport-Security` i `src/server/server.js` (bara i drift) |
-| FAQ-svaret om lösenord | länk via e-post | `id="forgot-link"` i `src/web/index.html`; `POST /api/auth/glomt-losenord` i del 10 |
+| FAQ-svaret om lösenord (del 14) | kod via e-post, inloggad i 30 dagar | `id="login-code"` i `src/web/index.html`; `POST /api/auth/kod` och `SESSION_TTL_MS` i del 14 |
 | FAQ-svaret om kvartalsutgift | intervallet Kvartalsvis; hela beloppet i dragningsmånaden | `quarterly: 'Kvartalsvis'` i `src/core/entry.js`; körningen i `LARDOMAR.md` 2026-10-12 |
 | FAQ-svaret om kontakt | e-postadressen | som `publisher.email` |
 | FAQ-svaret om JavaScript | sidan fungerar utan JavaScript; appen kräver det; inget hämtas från tredje part | `landning.html` har inget `<script src>` och inget externt `href` utom `mailto:`; `application/ld+json` körs inte |
@@ -18550,7 +18557,7 @@ egen rad i tabellen och i mutationslistan.
 **(SEO2) En ägare.** `tests/public-url.test.js` läser varje `.js`-fil under `src`
 rekursivt och räknar förekomsterna av `APP_URL` per fil med uttrycket
 `text.split('APP_URL').length - 1`, över hela filen inklusive kommentarer. Kraven:
-i `src/server/api.js` exakt `1` (texten
+i `src/server/api.js` exakt `1`, från del 14 `0` (texten
 `Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.` i
 `MESSAGES.missingAppUrl`, som har ordet en gång), i
 `src/server/server.js` exakt `1` (starttexten i beslut 2, som har ordet en gång),
@@ -19018,8 +19025,8 @@ innehåller attributet `name="description"`.
 
 Frågan om en egen delningsbild besvarades 2026-11-17: `hero.png` används (beslut 4).
 
-1. Ska `RESEND_FROM` i `.env.example` ändras till en avsändare på
-   `hemochekonomi.se`? Det kräver att domänen verifieras hos Resend.
+Frågan om avsändaren i `.env.example` besvarades 2026-12-27: domänen är verifierad
+hos Resend, och värdet är `noreply@hemochekonomi.se` (del 14).
 
 ### Beslutslogg
 
@@ -19605,13 +19612,13 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Användarvillkor</h1>
-          <p>Senast uppdaterad: 20 november 2026.</p>
+          <p>Senast uppdaterad: 27 december 2026.</p>
 
           <h2>Tjänsten</h2>
           <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget och ett portfolioprojekt. Tjänsten är gratis att använda. Ingen betalning dras.</p>
 
           <h2>Ditt konto</h2>
-          <p>Du skapar ett konto med e-postadress och lösenord. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
+          <p>Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit. Du ansvarar för att ingen annan kommer åt dina koder och för det du lägger in i appen.</p>
           <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.</p>
 
           <h2>Ingen rådgivning</h2>
@@ -19669,7 +19676,7 @@ påstående om appen står med "inget påstående".
 | Plats | Mening | Påstående | Belägg |
 |-------|--------|-----------|--------|
 | sidfot | `Koll på hemmets fasta utgifter och prenumerationer &#8211; på ett ställe.` | fasta utgifter och prenumerationer går att lägga in i appen | en prenumeration är en återkommande post med kategorin Prenumeration: `id="item-recurring"` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` (de två sista beläggen gällde till och med del 13 paket 5; sedan dess `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`, kategorin `Streaming & prenumerationer`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
-| sidfot | `Skapa konto gratis` | registrering, gratis | `href="/app?registrera"` och `<span class="pris-tal">0 kr</span>` i `src/web/landning.html`; `id="tab-register"` i `src/web/index.html`; del 10 beslut 2 |
+| sidfot | `Skapa konto gratis` | registrering, gratis | `href="/app?registrera"` och `<span class="pris-tal">0 kr</span>` i `src/web/landning.html`; `id="login-intro"` i `src/web/index.html` (del 14); del 10 beslut 2 |
 | sidfot, Om kakor | `Hem och Ekonomi använder bara en kaka, hemochekonomi_session.` | en kaka, med det namnet | `SESSION_COOKIE_NAME = 'hemochekonomi_session'` i `src/server/auth.js`; varje `'Set-Cookie'` i `src/server/api.js` bär `sessionCookie(` eller `clearedSessionCookie()`; prövas av (FOT7) |
 | sidfot, Om kakor | `Den är nödvändig för inloggningen och används inte till något annat.` | kakan bär bara sessionen | `readSessionToken` i `src/server/auth.js` är den enda läsaren av `req.headers.cookie`; `Tjänsten använder en enda kaka, som håller dig inloggad.` i `src/web/integritet.html` |
 | sidfot, Om kakor | `Inga kakor för statistik eller reklam används.` | ingen annan kaka | som raden ovan; samma mening i `src/web/integritet.html` |
@@ -19687,10 +19694,10 @@ påstående om appen står med "inget påstående".
 | `/cookies` | `Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats.` | ingen tredje part | underlaget: inget `https://` i `src/web/*.html` utom `schema.org`-strängen; prövas för de publika sidorna av (FOT6) |
 | `/cookies` | `Därför finns det inga kakor att välja bort.` | följer av raderna ovan | inget |
 | `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
-| `/villkor` | `Senast uppdaterad: 20 november 2026.` | inget påstående om appen | inget |
+| `/villkor` | `Senast uppdaterad: 27 december 2026.` (del 14) | inget påstående om appen | inget |
 | `/villkor` | `Hem och Ekonomi är en budgetapp … Ingen betalning dras.` | som i sidfoten | som i sidfoten |
-| `/villkor` | `Du skapar ett konto med e-postadress och lösenord.` | inloggningen | `id="login-email"` och `id="login-password"` i `src/web/index.html` |
-| `/villkor` | `Du ansvarar för att hålla lösenordet hemligt …` | inget påstående om appen | inget |
+| `/villkor` | `Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit.` (del 14) | inloggningen | `id="login-email"` och `id="login-code"` i `src/web/index.html` |
+| `/villkor` | `Du ansvarar för att ingen annan kommer åt dina koder …` (del 14) | inget påstående om appen | inget |
 | `/villkor` | `Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.` | export och borttagning | `<h2>Mitt konto</h2>`, `id="account-export"` och `id="delete-submit"` i `src/web/index.html`; samma löfte i `src/web/integritet.html` |
 | `/villkor` | `Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, …` | frånvaro av råd | som i sidfoten |
 | `/villkor` | `Tjänsten tillhandahålls i befintligt skick. Det finns ingen garanti …` | inget löfte | inget |
@@ -20557,10 +20564,11 @@ mutationen körs. Varje mutation ska ge `EXIT=1` med kryssraden för testfallet
   efter granskningen av rättelsen). Namnkontrollen görs då bara i roten, och
   `mal/node_modules/x.txt` och `mal/.git/y.txt` läses och hamnar i `lasta`.
 
-**`/villkor`, datumet.** Blocket för `villkor.html` har sedan 2026-11-20
-`Senast uppdaterad: 20 november 2026.`, eftersom texten ändrades den dagen. (FOT13)
+**`/villkor`, datumet.** Blocket för `villkor.html` hade från 2026-11-20
+`Senast uppdaterad: 20 november 2026.`, eftersom texten ändrades den dagen, och har från
+del 14 `27 december 2026` av samma skäl. (FOT13)
 jämför `<main>` mot blocket, så datumet prövas där. Mutation:
-`<p>Senast uppdaterad: 20 november 2026.</p>` i `villkor.html` →
+`<p>Senast uppdaterad: 27 december 2026.</p>` i `villkor.html` →
 `<p>Senast uppdaterad: 19 november 2026.</p>`, med (FOT13):s kryssrad. Kryssraderna klistras in
 utan att namnet syns: byggaren ersätter det med `<namnet>` i redovisningen.
 
@@ -20662,7 +20670,7 @@ förbudet uttryckligt och prövar också att filen och routen är borta. Mutatio
 | `/kontakt` | `Vi svarar inom en arbetsdag.` | ett svar inom en arbetsdag | inget i koden; ett löfte om en människas svar, användarens beslut 2. Ingen test kan pröva det |
 | `/kontakt`, beskrivning | `Kontakta Hem och Ekonomi på info@hemochekonomi.se. Vi svarar inom en arbetsdag.` | som ovan | som ovan |
 | `/vanliga-fragor` | varje fråga och svar | som på `/` | raderna för FAQ-svaren i "Påståenden i sökresultat och delningskort" i del 11; (FOT19) håller kopiorna lika |
-| `/vanliga-fragor`, beskrivning | `Svar på vanliga frågor om Hem och Ekonomi: vad det kostar, var uppgifterna sparas och hur du kommer igång.` | frågorna handlar om kostnad, lagring och att komma igång | FAQ-frågorna `Vad kostar Hem och Ekonomi?`, `Var sparas mina uppgifter?` och `Vad händer om jag glömmer lösenordet?` i `src/web/landning.html` |
+| `/vanliga-fragor`, beskrivning | `Svar på vanliga frågor om Hem och Ekonomi: vad det kostar, var uppgifterna sparas och hur du kommer igång.` | frågorna handlar om kostnad, lagring och att komma igång | FAQ-frågorna `Vad kostar Hem och Ekonomi?`, `Var sparas mina uppgifter?` och `Behöver jag ett lösenord?` (del 14) i `src/web/landning.html` |
 
 **Del 11, en beläggsrad.** Raden för JSON-LD `publisher.email` under "Påståenden i
 sökresultat och delningskort" säger att `mailto:` står "i FAQ och i sidfoten" på
@@ -22975,7 +22983,8 @@ Regler för paket 2, som spec för mekanismen:
    formen `{ version: <heltal>, up: async (query) => { ... } }`. Det första
    steget har version 3. Två steg får aldrig ha samma nummer, och numren följer
    på varandra utan lucka; ett test kräver båda.
-3. `migrate` kör först `SCHEMA_SQL` (som i dag, `CREATE TABLE IF NOT EXISTS`)
+3. `migrate` kör först `SCHEMA_SQL` (som i dag, `CREATE TABLE IF NOT EXISTS`;
+   från del 14 bara i en ny databas, se "Migreringssteg 5")
    och skriver version 2 om tabellen `schema_version` är tom. Därefter körs varje
    steg vars nummer är högre än det lagrade, ett i taget och vart och ett i en
    egen transaktion. I transaktionen läses versionen med `FOR UPDATE`, steget
@@ -23347,9 +23356,9 @@ Fler steg i senare paket kräver en rad här först.
 | Tabell | Vad som händer |
 |--------|----------------|
 | `schema_version` | Raden står kvar; numret går från 2 till det högsta steget, ett steg i taget. |
-| `users` | Oförändrad. |
-| `login_attempts` | Oförändrad. |
-| `password_resets` | Oförändrad. |
+| `users` | Oförändrad i steg 3 och 4. Steg 5 tar bort lösenordskolumnerna (del 14). |
+| `login_attempts` | Oförändrad i steg 3 och 4. Steg 5 tar bort tabellen (del 14). |
+| `password_resets` | Oförändrad i steg 3 och 4. Steg 5 tar bort tabellen (del 14). |
 | `sessions` | Oförändrad. Ingen användare loggas ut av migreringen. |
 | `templates` | Kategoristeget: varje version av varje mall behåller allt utom `category`, som skrivs om enligt mappningstabellen efter radens `kind` och gamla nyckel. `kind`, belopp, frekvens, start och period är oförändrade, så varje månads summa är densamma före och efter. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga versioner, utom för de återkommande fasta kostnader som en räkning kopplas ihop med, som markeras som räkning från räkningens förfallomånad `m`, också när `m` har passerat (beslut 36 och 37; växeln ändrar ingen summa). Återkommande räkningar som inte kopplas blir nya poster från och med innevarande månad, eller från `m` när `m` ligger senare (beslut 36). Ingen passerad månads summa ändras (beslut 22). Räkningssteget skriver först om `name` till NFC på varje version där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny mallserie sparas i NFC (beslut 39). Detaljerna står i spec 9 (tabellerna "Varje rad i `bills`, per tillstånd" och "Varje kolumn i `bills`"); se "Dagens rader i `bills`: principerna". |
 | `month_items` | Kategoristeget: `category` skrivs om som i `templates`. Den nya kolumnen `source` får `manual` för varje befintlig rad. `name`, `occurred_on` och `note` är oförändrade. Räkningssteget: de nya kolumnerna får värdet för "ingen räkning" på befintliga rader. Engångsräkningar som blir nya poster och de förfallna förekomster som beslut 30 och 31 kräver kan bli nya rader. Ingen passerad månad ändras (beslut 22). En engångsräkning kopplas aldrig mot en befintlig rad (beslut 35) och räknas i den månad den förfaller (beslut 20), eller, när den förföll före `M`, enligt beslut 31. För en kopplad räkning skapas inga rader (beslut 37), utom en förfallen förekomst med den fasta kostnadens kategori för varje obetalt datum i en månad där den fasta kostnaden hoppades över (beslut 40 och 42). Räkningssteget skriver först om `name` till NFC på varje rad där värdet skiljer sig, utom där NFC skulle ge fler än 60 tecken (beslut 43), och namnet på varje ny rad sparas i NFC (beslut 39). Detaljerna står i spec 9 (tabellerna "Varje rad i `bills`, per tillstånd" och "Varje kolumn i `bills`"). |
@@ -25032,7 +25041,8 @@ sätter `shown_at = COALESCE(shown_at, ?)` och ger `true` när raden finns.
 anropar `reportRows(monthsData, categories)`. `api.js` läser listan med
 `readCategories` före `reportCsvRows(result, categories)` på CSV-vägen.
 
-**`src/server/auth.js` (paket 5).** `register` kräver alternativet `today`
+**`src/server/auth.js` (paket 5).** (Från del 14 finns `register` inte; samma krav
+gäller `logIn`.) `register` kräver alternativet `today`
 och har **inget förval** (avgjort 2026-11-24, byggarens punkt 10; ersätter
 förvalet `today = todayIso()` som stod här tidigare). `api.js` skickar
 `today: todayIso()`, och det är det enda stället där registreringens klocka
@@ -25921,7 +25931,7 @@ registrering; `tests/report-api.test.js` har ett handskrivet `INSERT INTO users`
 - `tests/helpers/sql.js` får `export const TEST_COUNTING_START = '2099-12';` och
   `export async function insertAccount(db, id, email, createdAt, countingStart = TEST_COUNTING_START)`,
   som anropar `insertUser` och därefter skriver raden i `goal_counting_start`
-  med `countingStart` och `createdAt`. `insertUser` ändras inte.
+  med `countingStart` och `createdAt`. `insertUser` ändras inte här, men i del 14.
 - De två anropen av `insertUser` i `bill-api` byts mot `insertAccount`, och
   varje handskrivet `INSERT INTO users` i `months`, `report-api`, `goals` och
   `bills` byts mot `insertAccount`. `goal-api` och `month-api` behöver inget
@@ -27275,7 +27285,7 @@ vilken en kopplad serie markeras som räkning, och `F` är `m` (punkt 1 under
 | Vad visar listan Räkningar i dag? | Varje räkning en gång, med nästa obetalda förfallodag; en betald engångsräkning visas inte. | `bills.filter((bill) => bill.paidAt === null)` i `src/web/app.js` |
 | Vilka fält läser dagens rad i listan? | `id`, `name`, `amountOre`, `dueDate`, `daysUntil` och `status`. | `function billRow(bill)` och `function payBill(billId, button)` i `src/web/app.js` |
 | Vilka vägar har räkningarna? | `POST /api/rakningar`, `POST /api/rakningar/<id>/betald` med kroppen `{ today }`, `GET`, `PUT` och `DELETE` på `/api/rakningar/<x>`. | `const BILLS_PATH = '/api/rakningar';` och `const billSegment = segmentAfter(pathname, BILL_PATH_PREFIX);` i `src/server/api.js` |
-| Hur skickar appen e-post? | Med `fetch` mot Resend, bara för glömt lösenord. | `const RESEND_ENDPOINT = 'https://api.resend.com/emails';` i `src/server/auth.js` |
+| Hur skickar appen e-post? | Med `fetch` mot Resend, bara för glömt lösenord (från del 14 bara för koden, i `src/server/mail.js`). | `const RESEND_ENDPOINT = 'https://api.resend.com/emails';` i `src/server/auth.js` |
 | Vilken röd färg har en förfallen räkning? | `--fel-text`, i `.bill-forfallen`. | `.bill-forfallen,` i `src/web/style.css`; `--fel-text: #a52020;` i `src/web/tema.css` |
 | Har `--fel-text` rader i `CONTRAST_ROWS`? | Ja, som text (krav 4,5) mot `--yta` och `--bakgrund` i båda lägena. | `['FK15', 'ljust', '--fel-text', '--yta', 4.5, '7,43']`, `FK16`, `FK50` och `FK51` i `tests/tema.test.js` |
 | Var står kort i månadsvyn? | På `--yta`. | `.card {` följt av `background: var(--yta);` i `src/web/style.css` |
@@ -28270,7 +28280,8 @@ Undantagna, med skäl:
 - `logOut` är själva kontobytet: det den skriver efter `await` är
   `showLoginView`, som ökar räknaren.
 - `submitLogin` körs bara i inloggningsvyn, där ingen session finns att skriva in
-  i, och `loginSubmitInProgress` hindrar två samtidiga inloggningar.
+  i, och `loginSubmitInProgress` hindrar två samtidiga inloggningar. (Från del 14 prövar
+  den `loginStep`; se "Sena svar" där.)
 - `loadMe` för sitt första `await` (`/api/mig`), till och med 2026-12-22: månadsvyn och
   `Logga ut` visas först efter det svaret. Undantaget är upphävt, eftersom en sida som
   återställs ur bakåtcachen kan ha ett tidigare `/api/mig` i luften; se spec delsteg 4,
@@ -30539,7 +30550,7 @@ och `DELETE_PASSWORD.value = '';` före `showLoginView();` i `deleteAccountReque
 I (55) och (75) delas källan vid `;`: ingen sats med ett summerings- eller
 översiktselement får därför stå i en `for`-slinga i de nya funktionerna.
 
-*Varje id i `index.html`.* "Saknades" betyder att inget tömde det vid kontobytet
+*Varje id i `index.html`.* (Inloggningens och borttagningens id:n är bytta i del 14.) "Saknades" betyder att inget tömde det vid kontobytet
 före ändringen.
 
 | Id | Bär kontots uppgifter | Vad som tömmer det | Saknades |
@@ -30591,7 +30602,7 @@ före ändringen.
 | `dialogAction`, `removalCategory` | ja | nollställs inte: dialogen är dold, och `showCategoryDialog` skriver dem |
 | `accountEpoch`, `latestMonthRequest`, `latestReportRequest` | nej, räknare | som förut |
 | `submitInProgress`, `budgetSubmitInProgress`, `goalSubmitInProgress`, `depositSubmitInProgress`, `loginSubmitInProgress`, `deleteInProgress` | nej, spärrar | släpps av sitt eget anrop |
-| `loginMode`, `resetToken`, `startInRegister` | nej, inloggningens läge | `showLoginView` |
+| `loginMode`, `resetToken`, `startInRegister` (de två sista borttagna i del 14, som lägger till `pendingLogin` och `loginStep`) | nej, inloggningens läge | `showLoginView` |
 
 De variabler som inte nollställs får ingen mutation, eftersom ingen indata kan visa
 om en nollställning saknas (lärdomen 2026-11-30).
@@ -30657,6 +30668,8 @@ window.addEventListener('pageshow', (event) => {
 });
 ```
 
+**Ändrat av del 14, "Bakåtcachen" och (KG14-6):** villkoret, lägena och fallen nedan med
+`?registrera` och `resetToken` gäller fram till dess paket 3.
 Är `signedOut` sant händer inget: läget (Logga in, Skapa konto, Glömt lösenord eller
 nytt lösenord) och det användaren har skrivit står kvar. Vyn bär då inga
 kontouppgifter, och den som läser integritetspolicyn från Skapa konto förlorade annars
@@ -31164,7 +31177,8 @@ nästa steg (paket 27) visar procent per kategori.
   tömningen vid utloggningen når bara den sida där den sker. Bortvalt:
   `location.reload()`, som visar den gamla sidan tills omladdningen är klar. (ja,
   2026-12-22 om bakåtknappen på räknarsidan och i `/app`)
-- **2026-12-22: en inloggningsvy som redan visades lämnas orörd av `pageshow`**, genom
+- **2026-12-22: en inloggningsvy som redan visades lämnas orörd av `pageshow`** (från
+  del 14 bara kodsteget med oförändrat tillstånd), genom
   variabeln `signedOut`. Skäl: tömningen tog läget Skapa konto och adressen från den som
   läst integritetspolicyn. Bortvalt: att bara pröva om vyn syns, som är sant också medan
   `/api/mig` väntar. (ja, de två sista lärdomarna 2026-12-22)
@@ -35025,6 +35039,601 @@ koordinatorn. Varje mutation fälldes av sin punkt:
 | (OW1) | `void readRows(null, 'SELECT 1');` | `handleApiRequest anropar readRows` | byggaren |
 | (OW2) | `target.user_id = ?` med `OR 1 = 1` | `Expected values to be strictly deep-equal` | byggaren och granskaren |
 | (OW2) | `removed.user_id = target.user_id` med `OR 1 = 1` | `Expected values to be strictly deep-equal` | byggaren och granskaren |
+
+## Del 14: inloggning med engångskod i stället för lösenord [användarens beslut 2026-12-27]
+
+Den här delen gäller före allt ovan där de säger emot varandra, särskilt del 10,
+"Konton och inloggning". Paketen är de i `PLAN.md`, del 14: paket 2 är servern,
+paket 3 gränssnittet och de publika texterna och paket 4 slutgranskningen och README. De
+pushas tillsammans.
+Ingenting i delen är kört av arkitekten; beskrivningar av dagens kod är lästa
+2026-12-27, före paket 2.
+
+### Användarens beslut
+
+1. Appen har inga lösenord. Alla, nya och gamla konton, loggar in med en sexsiffrig
+   kod som mejlas. Glömt lösenord och alla sparade lösenord tas bort. Man är inloggad i
+   30 dagar per enhet, som förut. Användaren vet att ingen kan logga in om mejlen inte
+   kommer fram, och att den som har fel adress på sitt konto inte kommer in.
+2. Miljövariablerna heter exakt `RESEND_API_KEY` och `RESEND_FROM`. Värdet på Render är
+   `noreply@hemochekonomi.se`, utan visningsnamn. Inget annat namn på avsändaren läses.
+3. Före pushen ska användaren ha tagit emot ett riktigt mejl från dagens Glömt lösenord,
+   eftersom migreringen tar bort lösenorden och inte går att backa.
+
+Beslut 1 upphäver beslut 3 i del 10.
+
+**Koordinatorns val, meddelat användaren:** Ta bort kontot bekräftas genom att skriva
+e-postadressen, eftersom det inte längre finns något lösenord.
+
+### Filer
+
+| Fil | Ändring |
+|-----|---------|
+| `src/server/env.js` (ny) | Äger `isProduction()`, flyttad oförändrad från `auth.js`. `auth.js`, `public-url.js` och `mail.js` importerar den. Skäl: `auth.js` importerar `mail.js`, och utan flytten blir det ett importvarv |
+| `src/server/mail.js` (ny) | Äger utskicket: avsändaren, anropet till Resend, loggningen och mejlets text |
+| `src/server/migration-login-codes.js` (ny) | Migreringssteg 5, `LOGIN_CODES_STEP` |
+| `src/server/db.js` | `MIGRATION_STEPS` får steget sist, `SCHEMA_VERSION` blir `5`, och `migrate` kör `SCHEMA_SQL` bara i en ny databas (se "Migreringssteg 5") |
+| `src/server/auth.js` | `requestCode` läggs till, `logIn` och `deleteAccount` skrivs om. `register`, `requestPasswordReset`, `resetPassword`, `sendResetMail`, `recordAttempt`, `countFailures`, allt om `scrypt`, salt och lösenord och konstanterna `PASSWORD_*`, `SCRYPT_*`, `SALT_BYTES`, `LOGIN_*`, `RESET_*` och `ATTEMPT_RETENTION_MS` tas bort |
+| `src/server/api.js` | Vägarna nedan. `MESSAGES.missingAppUrl` och importen av `publicBaseUrl` tas bort, eftersom inget mejl längre har en länk. `APP_URL` krävs fortfarande vid start (del 11) |
+| `src/web/index.html`, `app.js`, `style.css` | Ett inloggningsflöde (paket 3) |
+| `src/web/landning.html`, `vanliga-fragor.html`, `integritet.html`, `villkor.html` | Texterna (paket 3) |
+| `README.md` | Texterna (paket 4) |
+| `.env.example` | Raden blir `RESEND_FROM=noreply@hemochekonomi.se` (paket 2). `render.yaml` ändras inte |
+
+Inget nytt beroende.
+
+### Utskicket: `src/server/mail.js`
+
+```js
+export const MAIL_TIMEOUT_MS = 10000;
+export function mailSettings(env = process.env)     // { key, from } | { message }
+export async function sendCodeMail(email, code)     // Promise<'sent' | 'failed' | 'unknown'>
+```
+
+`'sent'`: Resend svarade 2xx, eller koden skrevs i terminalen. `'failed'`: inget mejl har
+gått iväg. `'unknown'`: Resend svarade inte, så mejlet kan ha gått iväg. Funktionen kastar
+aldrig.
+
+**Inställningarna, `mailSettings`.** Båda värdena trimmas och prövas före `fetch`; ett
+värde som är osatt eller blankt efter `trim()` saknas. Nyckeln ska matcha
+`/^[\x21\x23-\x26\x28-\x7E]+$/`, alltså synliga ASCII-tecken utan blanktecken och
+citattecken. Annars avvisar `fetch` huvudet med ett fel vars text innehåller nyckeln.
+Avsändaren ska vara en adress, `/^[^\s"'<>@]+@[^\s"'<>@]+$/`, som blir
+`Hem och Ekonomi <värdet>`, eller ett namn med adressen inom `<` och `>`,
+`/^[^"'<>\x00-\x1F\x7F]+ <[^\s"'<>@]+@[^\s"'<>@]+>$/`, som används som det är.
+
+**Ordningen, första träff vinner:**
+
+| # | Läge | Svar | Logg |
+|---|------|------|------|
+| 1 | `RESEND_API_KEY` saknas, utanför drift | `'sent'` | `console.log`: `Inloggningskod till <adress>: <kod>` |
+| 2 | `RESEND_API_KEY` saknas, i drift | `'failed'` | `RESEND_API_KEY saknas.` |
+| 3 | nyckeln matchar inte | `'failed'` | `RESEND_API_KEY innehåller otillåtna tecken.` |
+| 4 | `RESEND_FROM` saknas | `'failed'` | `RESEND_FROM saknas.` |
+| 5 | avsändaren matchar ingen av formerna | `'failed'` | `RESEND_FROM är ingen giltig avsändare.` |
+| 6 | `fetch` avvisas eller tidsgränsen nås innan status har kommit | `'unknown'` | `inget svar från Resend (<namn>).` |
+| 7 | status är inte 2xx | `'failed'` | `Resend svarade <status> (<felnamn>).` |
+| 8 | 2xx | `'sent'` | ingen; kroppen läses inte |
+
+Loggen i rad 6 skrivs med `console.error` och inleds `Oklart om mejlet med koden skickades: `. Värdena i rad 3 och 5
+loggas aldrig.
+
+- Loggen i rad 2–5 och 7 skrivs med `console.error` på en rad som inleds `Mejlet med koden
+  skickades inte: `.
+- `<namn>` är `error.cause?.code`, annars `error.name`. `<felnamn>` är fältet `name`
+  i Resends JSON-svar. Båda skrivs bara om de är strängar som matchar
+  `/^[A-Za-z0-9_]{1,50}$/`, annars `okänt fel`. Går svaret inte att tolka som JSON:
+  `okänt fel`.
+- **Loggen innehåller aldrig** adress, kod, token, nyckel, `error.message` eller Resends
+  `message`, som kan citera adressen. Rad 1 är undantaget och gäller bara utanför drift.
+- Anropet är som före paket 2 (`POST https://api.resend.com/emails`, `Authorization`,
+  JSON med `from`, `to`, `subject` och `text`), men
+  `signal: AbortSignal.timeout(MAIL_TIMEOUT_MS)` läggs till. Signalen omfattar också
+  läsningen av felsvaret; nås gränsen där är svaret fortfarande rad 7, med `okänt fel`.
+
+**Mejlet, bindande ordagrant.** Ämne: `Din kod till Hem och Ekonomi`. Texten är densamma
+med och utan konto, så att mejlet inte avslöjar något.
+
+```
+Hej!
+
+Din kod för att logga in i Hem och Ekonomi är:
+
+<kod>
+
+Skriv in den på sidan där du bad om koden. Den gäller i 15 minuter och kan bara användas en gång. Har du inget konto skapas det när du skriver in koden.
+
+Har du inte bett om koden kan du strunta i det här mejlet. Lämna inte ut koden till någon.
+```
+
+### Migreringssteg 5
+
+`LOGIN_CODES_STEP` är `Object.freeze({ version: 5, up })`. Det kör, i den här ordningen:
+
+```sql
+ALTER TABLE users DROP COLUMN password_hash, DROP COLUMN password_salt;
+DROP TABLE password_resets;
+DROP TABLE login_attempts;
+CREATE TABLE login_codes (
+  id          TEXT PRIMARY KEY,
+  token_hash  TEXT NOT NULL UNIQUE,
+  email       TEXT NOT NULL,
+  request_ip  TEXT NOT NULL,
+  code_hash   TEXT NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  created_at  TEXT COLLATE "C" NOT NULL,
+  expires_at  TEXT COLLATE "C" NOT NULL,
+  used_at     TEXT COLLATE "C"
+);
+CREATE INDEX idx_login_codes_email ON login_codes (email, created_at);
+CREATE INDEX idx_login_codes_ip ON login_codes (request_ip, created_at);
+```
+
+Steget rör inga andra rader och loggar ingenting. `sessions` är orörd, så den som är
+inloggad förblir det. `login_attempts` tas bort eftersom bara lösenordsinloggningen
+läste den. `login_codes` saknar `user_id` och ingår inte i exporten.
+
+**`SCHEMA_SQL` körs bara i en ny databas.** Före paket 2 kördes den vid varje öppning, och
+`CREATE TABLE IF NOT EXISTS` skulle då återskapa de två tabeller steget tog bort.
+`migrate` läser i stället först `SELECT to_regclass('schema_version') IS NOT NULL AS
+found`. Finns tabellen inte, eller saknar den rad, körs `SCHEMA_SQL` och raden med
+version 2 skrivs, som förut; annars körs `SCHEMA_SQL` inte alls. Texten i `SCHEMA_SQL` är
+fryst och ändras inte. I JavaScript-kommentaren ovanför konstanten skrivs att steg 5 tar
+bort lösenordskolumnerna, `login_attempts` och `password_resets`. En tom databas och databaser i version 2, 3 och 4 får därmed samma schema.
+
+**Steget går inte att backa.** Se "Driftsättning".
+
+### Inloggningen i `auth.js`
+
+```js
+export const CODE_TTL_MS = 15 * 60 * 1000;
+export const CODE_MAX_ATTEMPTS = 5;
+export const CODE_RETENTION_MS = 24 * 60 * 60 * 1000;
+export const CODE_LIMITS = Object.freeze({
+  emailAndIpHour: 5, emailAndIpDay: 10, emailHour: 10, emailDay: 30, ipHour: 20, ipDay: 40
+});
+const CODE_LOCK_KEY = 1405;      // ett fast tal, bara för det rådgivande låset
+
+export function generateCode()   // crypto.randomInt(0, 1000000) som sex siffror, padStart(6, '0')
+export async function requestCode(db, { email, ip, now, makeId, makeToken, makeCode, send })
+export async function logIn(db, { token, code, now, today, makeId, makeToken })
+export async function deleteAccount(db, { userId, email })
+```
+
+Förvalen följer dagens mönster; `makeCode = generateCode` och `send = sendCodeMail`.
+`today` har inget förval. Svaren har formen
+`{ status, token?, uncertain?, message?, field? }`.
+
+- **Token** görs med `generateToken()`, lämnas bara till den som bad om koden och sparas
+  bara som `hashToken(token)`.
+- **Koden** sparas bara som sha256 av `` `${token}:${code}` ``, där `token` är
+  klartexten. Den som bara läser databasen kan inte pröva fram koden. Jämförelsen görs
+  med `timingSafeEqual`.
+- **En rad per begäran.** Ber någon annan om en kod till samma adress får ägaren två
+  mejl, men koden i det ena fungerar aldrig med det andras token. "Skicka ny kod" är en
+  ny begäran med ny token.
+
+**`requestCode`:** (1) adressen normaliseras och valideras, `400` `invalidEmail` med
+fältet `email`; (2) i en `transaction`: låset, rensningen, räkningen och raden, se nedan;
+(3) när transaktionen är klar skickas mejlet; (4) svaret efter utfallet. Funktionen läser
+aldrig `users`, så varken svaret eller svarstiden avslöjar om kontot finns.
+
+**Räkningen och raden, i en transaktion:**
+
+1. `SELECT pg_advisory_xact_lock(?)` med `CODE_LOCK_KEY`. Alla begäranden räknas därmed en
+   i taget; låset släpps när transaktionen är slut, alltså innan mejlet skickas. Läggs det
+   som första sats ser räkningen varje rad som föregående begäran skrev.
+2. Rader med `created_at < now − CODE_RETENTION_MS` tas bort.
+3. Raderna räknas per tak i `CODE_LIMITS`, med `created_at >= gränsen`. Är något antal
+   redan lika med sitt tak skrivs ingen rad, och svaret är `429` `tooManyCodes`, utan
+   mejl. En begäran som nekas räknas alltså aldrig mot någon annan.
+4. Annars skrivs raden, med `expires_at = now + CODE_TTL_MS`.
+
+**Utfallet av utskicket:**
+
+| `send` | Raden | Svar |
+|--------|-------|------|
+| `'sent'` | står kvar | `202 { token }` |
+| `'failed'` | tas bort: inget mejl har gått iväg, och ett fel i mejlinställningen ska inte spärra någon | `502` `mailSendFailed`, inget token |
+| `'unknown'` | står kvar, räknas mot taken, och koden gäller | `202 { token, uncertain: true }`. Kodsteget öppnas med en egen text, se "Gränssnittet" |
+
+**`logIn`**, i den här ordningen:
+
+1. `today` ogiltigt: kastar `RangeError` med
+   `logIn kräver today på formen ÅÅÅÅ-MM-DD, fick "<värde>".`
+2. `token` är ingen sträng, tom eller längre än 200 tecken: `410`.
+3. Koden är en sträng på högst 50 tecken som efter `replace(/\s/g, '')` matchar
+   `/^[0-9]{6}$/`. Annars `400` `codeFormat`; inget försök räknas.
+4. Försöket räknas **innan** koden jämförs, med en enda sats utanför varje transaktion:
+   `UPDATE login_codes SET attempts = attempts + 1 WHERE token_hash = ? AND attempts < ?
+   AND expires_at > ? AND used_at IS NULL RETURNING id, email, code_hash, attempts`. Då
+   kan parallella anrop aldrig pröva fler än fem koder, och inget kan rulla tillbaka
+   räkningen. Rätt kod på femte försöket godtas.
+5. Ingen rad träffades: finns ingen rad, eller är den använd, `410`; annars, om
+   `expires_at <= now`, `400` `codeExpired`; annars `400` `codeExhausted`.
+6. Fel kod: `400` `codeWrong`, eller `codeExhausted` när `attempts` är 5.
+7. Rätt kod, i en `transaction`:
+   - `UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL`. Noll ändrade
+     rader: `410`. Av två parallella anrop med rätt kod får därför bara ett en session.
+   - `INSERT INTO users (id, email, created_at) … ON CONFLICT (email) DO NOTHING`. En
+     ändrad rad betyder nytt konto, och då skrivs `goal_counting_start` med
+     `from_month = monthOfIsoDate(today)`. Två koder för samma nya adress ger därför ett
+     konto och två sessioner.
+   - Kontots `id` läses på adressen och sessionen skapas: `204` med sessionstoken.
+
+   Kastar något rullas transaktionen tillbaka, också `used_at`, och svaret är `500`.
+   Försöket i steg 4 står kvar som räknat. Koden går därför att försöka med igen om det
+   var försök ett till fyra; var det det femte ger nästa försök `codeExhausted`, och
+   användaren begär en ny kod.
+
+**`deleteAccount`:** `normalizeEmail(email)` skiljer sig från kontots adress: `400`
+`wrongEmail`. Annars tas adressens rader i `login_codes` och kontot bort i en
+transaktion, `204`. En användare som inte finns ger `401`, som förut.
+
+**Avvägningen bakom gränserna.** Spärrarna gäller nu också den som har ett konto, så ett
+lågt tak per adress vore ett sätt att låsa ute någon.
+
+- *Gissning.* Fem försök per kod och 30 koder per dygn ger 150 gissningar på en miljon,
+  alltså 0,015 % per dygn mot en adress. Att hålla på varje dygn i ett år ger ungefär 5 %,
+  och ägaren får då 30 mejl om dagen. Från en enda IP-adress är det 50 gissningar per dygn.
+- *Mejlbombning.* Högst 30 mejl per dygn och 10 per timme till en adress, 10 per dygn
+  från samma IP-adress. En IP-adress får iväg högst 40 mejl per dygn till alla adresser
+  tillsammans, så att den inte ensam tömmer mejlkvoten. (Hur stor kvoten är hos
+  Resend är inte kontrollerat; det görs före pushen.) Hushåll och arbetsplatser som
+  delar IP-adress delar också på de 40.
+- *Utelåsning.* En ensam IP-adress får in högst 5 rader i timmen och 10 per dygn för en
+  adress, och nekade begäranden räknas inte. Den kan därför inte fylla adressens tak på 10
+  och 30. Två IP-adresser räcker för att fylla timtaket och tre för
+  dygnstaket, och den som har ett helt IPv6-nät har många. Det går alltså att låsa ute
+  någon i upp till ett dygn i taget, men inte från en enda adress. Den som redan är
+  inloggad påverkas inte.
+- *Om IP-adressen går att förfalska* (`clientIp` tar det första värdet i
+  `X-Forwarded-For`, och hur Render sätter huvudet är inte kontrollerat) gäller bara
+  taken per adress: gissningen är fortfarande högst 150 per dygn, men en ensam person kan
+  låsa ute en adress, och kan skicka mejl till många adresser tills Resends egen kvot är
+  slut. Då kan ingen logga in. Därför mäts det efter pushen, se "Driftsättning".
+- *Kvarvarande risk, godtagen.* Den som har flera IP-adresser, eller kan förfalska sin, kan
+  låsa ute en adress och tömma mejlkvoten. (Koordinatorns avgörande 2026-12-27.)
+
+**Texterna i `AUTH_MESSAGES`, bindande ordagrant.** `invalidEmail` och
+`NOT_LOGGED_IN_MESSAGE` är oförändrade; alla andra gamla nycklar tas bort.
+
+| Nyckel | Text |
+|--------|------|
+| `codeFormat` | `Koden består av sex siffror.` |
+| `codeWrong` | `Fel kod. Kontrollera koden i mejlet och försök igen.` |
+| `codeExpired` | `Koden har gått ut. Klicka på Skicka ny kod.` |
+| `codeExhausted` | `För många felaktiga försök. Klicka på Skicka ny kod och använd den nya koden.` |
+| `codeGone` | `Koden gäller inte längre. Skriv din e-postadress för att få en ny.` |
+| `tooManyCodes` | `För många koder har skickats. Vänta en stund och försök igen.` |
+| `mailSendFailed` | `Det gick inte att skicka mejlet. Försök igen om en stund.` |
+| `wrongEmail` | `Adressen stämmer inte med kontots e-postadress.` |
+
+### Vägarna
+
+| Väg | Svar |
+|-----|------|
+| `POST /api/auth/kod` `{ email }` | `202 { token }` eller `202 { token, uncertain: true }`, utan `Set-Cookie`; `400` med `fieldErrors` på `email`; `429`; `502` |
+| `POST /api/auth/logga-in` `{ token, code }` | `204` och sessionscookie; `400` med `fieldErrors` på `code`; `410` |
+| `DELETE /api/mig` `{ email }` | `204`; `400`; `401` |
+
+`registrera`, `glomt-losenord` och `nytt-losenord` tas bort och ger `404`. En kropp som
+inte är ett JSON-objekt ger `400` `UNPARSABLE_MESSAGE`, fel metod `405` och ett kastat
+fel `500`, som förut. Hanterarna heter `handleRequestCode` och `handleLogin`; den senare
+skickar `todayIso()`. Tokenet står aldrig i en adress eller i en logg.
+
+### Gränssnittet (paket 3)
+
+Ett enda formulär med två lägen: adressen och koden. Flikarna, lösenordsfältet,
+`#forgot-link` och `#back-to-login` tas bort ur `index.html`, `app.js` och `style.css`
+(`.login-tabs`). `.field-hint` tas också bort ur `style.css`: `#password-hint` var dess
+enda användare.
+
+**Uppmärkningen, bindande ordagrant**, från `#login-title` till `</form>`:
+
+```html
+        <h2 id="login-title">Logga in eller skapa konto</h2>
+        <p class="lead" id="login-intro">Skriv din e-postadress, så mejlar vi en kod. Har du inget konto skapas det när du skriver in koden.</p>
+
+        <form id="login-form" novalidate>
+          <div class="field" id="login-email-field">
+            <label for="login-email">E-postadress</label>
+            <input id="login-email" name="email" type="email" inputmode="email" autocomplete="email" />
+            <p class="field-error" id="error-email" role="alert"></p>
+          </div>
+          <div class="field" id="login-code-field" hidden>
+            <label for="login-code">Kod från mejlet</label>
+            <input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
+            <p class="field-error" id="error-code" role="alert"></p>
+          </div>
+          <button type="submit" class="primary" id="login-submit">Skicka kod</button>
+          <button type="button" class="link-button" id="resend-code" hidden>Skicka ny kod</button>
+          <button type="button" class="link-button" id="change-email" hidden>Tillbaka och ändra adressen</button>
+        </form>
+```
+
+`#login-note`, `#login-error` och stycket om integritetspolicyn står kvar. Inget
+`maxlength`, så att en inklistrad kod med mellanslag inte klipps.
+
+I kortet Ta bort kontot blir fältet:
+
+```html
+              <label for="delete-email">Skriv din e-postadress för att bekräfta</label>
+              <input id="delete-email" name="email" type="email" inputmode="email" autocomplete="off" />
+```
+
+| Läge | `#login-title` | `#login-submit` | Synligt utöver dem | `#login-note` |
+|------|----------------|-----------------|--------------------|---------------|
+| `email` | `Logga in eller skapa konto` | `Skicka kod` | `#login-intro`, `#login-email-field` | tom |
+| `code` | `Skriv in koden` | `Logga in` | `#login-code-field`, `#resend-code`, `#change-email` | `Vi har skickat en kod till <adress>. Den gäller i 15 minuter. Titta också i skräpposten.` |
+
+Efter `202` på Skicka ny kod är texten i `#login-note`
+`Vi har skickat en ny kod till <adress>. Skriv in den nya koden.` Har svaret
+`uncertain: true` är texten i båda fallen
+`Mejltjänsten svarade inte, så vi vet inte om koden till <adress> har skickats. Kommer den inom några minuter skriver du in den här. Annars klickar du på Skicka ny kod.`
+`setLoginMode` tömmer alltid `#login-code` och felen. Efter en omladdning visas alltid
+texten i tabellen.
+
+**Parametrar i adressen.** Finns någon parameter när sidan laddas körs
+`history.replaceState(null, '', '/app')` direkt, före första anropet, och inget annat
+händer. `?registrera` (länken från de publika sidorna, som står kvar) och gamla
+`?aterstall=…` visar alltså den vanliga inloggningen. `RESET_PARAM`, `REGISTER_PARAM`,
+`resetToken` och `startInRegister` tas bort, liksom städningen i `loadMe`.
+
+**Tillståndet** är `pendingLogin`, `{ token, email }` eller `null`, där `email` är det
+ifyllda värdet trimmat. Det speglas som JSON i `sessionStorage` under nyckeln
+`hemochekonomi_inloggning`, så att steget överlever att telefonen laddar om fliken.
+Varje läsning och skrivning av `sessionStorage` står i `try`/`catch`; ett fel, ogiltig
+JSON eller ett värde utan två icke-tomma strängar räknas som `null`. Koden sparas aldrig
+där. `showLoginView` läser alltid om tillståndet ur `sessionStorage`, så att ett gammalt
+värde i minnet inte kan öppna kodsteget igen.
+
+| Händelse | Vad som sker |
+|----------|--------------|
+| `202` på begäran om kod | tillståndet sätts och sparas, läget `code` öppnas |
+| `GET /api/mig` ger `401` | sparat tillstånd öppnar `code`, annars `email` |
+| `GET /api/mig` ger `200` | tillståndet tas bort på båda ställena |
+| `204` på inloggningen | tillståndet tas bort, `loadMe()` |
+| `400`, `429`, `500`, `502` eller avvisat `fetch` | felet visas; läget, koden och tillståndet står kvar |
+| `410` på inloggningen | tillståndet tas bort, läget `email` med adressen ifylld, serverns text i `#login-error` |
+| `#change-email` | tillståndet tas bort, läget `email` med adressen ifylld, inget anrop |
+| `#resend-code` | `POST /api/auth/kod` med samma adress. `202` byter token, tömmer felen och `#login-code` och visar texten ovan. Vid fel gäller den förra koden fortfarande |
+
+- **Sena svar.** En räknare, `loginStep`, ökas av `setLoginMode` och varje gång
+  `pendingLogin` ändras. Inloggningen, begäran om kod och ny kod läser den före `fetch`.
+  Har den ändrats när svaret och kroppen har kommit skrivs ingenting, utom vid `204`: då
+  är kakan satt, och `loadMe()` körs alltid. Knappen och `loginSubmitInProgress` släpps
+  också när svaret inte skrivs.
+- **Dubbelklick.** `#resend-code` är avslagen medan dess anrop pågår; formuläret har
+  redan `loginSubmitInProgress`.
+- **Bakåtcachen.** Vid `pageshow` med `persisted: true` körs `showLoginView()` och
+  `loadMe()`, med ett enda undantag: är `signedOut` sann, läget `code` och det sparade
+  tillståndets token lika med `pendingLogin.token` står sidan kvar orörd, med en
+  halvskriven kod.
+  - *Kodsteget* överlever alltså bakåt från integritetspolicyn. Är tillståndet borttaget
+    eller utbytt har inloggningen gått vidare på en senare sida i fliken, och varken
+    adressen eller steget visas. Saknar webbläsaren `sessionStorage` börjar steget om.
+  - *Adressteget* töms: `showLoginView` tömmer adressfältet (genom `clearAccountView`) och
+    läser om tillståndet. Begärdes en kod på en senare sida i fliken öppnas därför
+    kodsteget när `GET /api/mig` har svarat `401`, och är någon inloggad visas månaden.
+  - *Mot lärdomen 2026-12-22* ("bakåt från integritetspolicyn byter Skapa konto mot Logga
+    in och tömmer adressen"): läget Skapa konto finns inte längre, så inget läge kan gå
+    förlorat. Adressen måste skrivas igen. Det godtas, eftersom en adress som någon annan
+    skrivit på en delad dator annars visas ur bakåtcachen.
+  - `showLoginView` anropar `setLoginMode`, som ökar `loginStep`. Ett `202` som var i
+    luften skrivs därför inte efteråt; användaren begär en ny kod.
+- **Ingen klocka i webbläsaren.** Att koden har gått ut avgörs bara av servern.
+
+### Publika texter (paket 3)
+
+Bindande ordagrant. Rader som inte nämns ändras inte.
+
+| Fil | Ny text |
+|-----|---------|
+| `landning.html` (JSON-LD och `#faq`) och `vanliga-fragor.html` | frågan `Vad händer om jag glömmer lösenordet?` → `Behöver jag ett lösenord?`, med svaret `Nej. Du skriver din e-postadress och får en sexsiffrig kod i ett mejl. När du har skrivit in koden är du inloggad i 30 dagar på den enheten.` |
+| `landning.html`, steg 1 | `Du anger din e-postadress och skriver in koden vi mejlar. Kontot är gratis, och du behöver inget kort.` |
+| `villkor.html` | `Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit. Du ansvarar för att ingen annan kommer åt dina koder och för det du lägger in i appen.` |
+| `integritet.html`, `Vilka uppgifter sparas?`, punkt 1 | `Din e-postadress, så att du kan få en kod och logga in.` |
+| samma, punkten om lösenordet | tas bort |
+| samma, punkten om inloggningsförsök | `Varje begäran om en kod, också från den som inte har ett konto: e-postadressen, IP-adressen, tidpunkten och en hash av koden. De behövs för att pröva koden och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.` |
+| samma, `Var sparas de?` | `Mejlen med länk för nytt lösenord skickas genom Resend.` → `Mejlen med koden skickas genom Resend.` |
+| samma, nytt stycke sist under `Kakor` | `Medan du väntar på koden minns webbläsaren din e-postadress och en tillfällig nyckel i den öppna fliken. De tas bort när du har loggat in, när du går tillbaka eller när fliken stängs.` |
+
+`Senast uppdaterad` i `integritet.html` och `villkor.html` blir `27 december 2026`, datumet
+för beslutet som ändrade texterna. `/cookies` ändras inte.
+
+**`README.md`** (dokumentatorn, paket 4): inledningen, "Skapa konto och logga in" (ett flöde;
+lokalt står koden i terminalen), "Glömt lösenord" tas bort, "Mitt konto" (adressen i
+stället för lösenordet), `APP_URL`, `RESEND_API_KEY` och `RESEND_FROM` under
+"Miljövariabler", rubrik 3 under "Lägga ut appen på nätet" (utan mejl kan ingen logga
+in) och raden om lösenord sist i filen. Dessutom anvisningen under "Driftsättning".
+**`CLAUDE.md`** rad 4 säger `skapar ett konto med e-post och lösenord`. Den ändras bara
+om användaren själv godkänner det.
+
+### Driftsättning
+
+1. **Före pushen** (beslut 3) ska användaren ha tagit emot ett riktigt mejl från den publicerade
+   appens Glömt lösenord, med en adress som har ett konto: för en adress utan konto
+   visar appen samma besked utan att skicka något. Det visar att nyckeln, avsändaren och
+   domänen fungerar. Kommer inget mejl pushas inget, eftersom ingen då kan logga in
+   efteråt. Användaren kontrollerar också att det egna kontot har en adress hen når.
+2. **Steg 5 går inte att backa.** Lösenorden är borta, och en äldre version av appen
+   vägrar öppna databasen. Fel rättas framåt. En kopia av databasen hos Neon före pushen
+   är den enda vägen tillbaka. Den innehåller lösenordshasharna och tas bort när den nya
+   inloggningen är provad. Medan den gamla instansen stängs kan den svara `500`. Startas
+   gammal kod mot en databas i version 5 kör den först sin `SCHEMA_SQL` och återskapar
+   tomma `login_attempts` och `password_resets` innan den vägrar. De är ofarliga, och den
+   nya koden läser dem inte.
+3. **Direkt efter pushen** loggar användaren in med en kod. Uteblir mejlet: titta i
+   skräpposten, under **Emails** i Resend, och efter raderna `Mejlet med koden skickades
+   inte: …` och `Oklart om mejlet med koden skickades: …` i Renders logg.
+4. **Sedan mäts IP-adressen.** Sex anrop av `POST /api/auth/kod` med användarens egen
+   adress inom en timme, vart och ett med ett nytt påhittat värde i huvudet
+   `X-Forwarded-For`. Ger det sjätte `429` går värdet inte att förfalska. Ger det `202`
+   gör det det, och `clientIp` rättas i ett eget paket efter hur Render sätter huvudet.
+5. **Dagens inloggningar gäller vidare.** Har någon skapat ett konto med en annan persons
+   adress kan två personer vara inne på samma konto i upp till 30 dagar efter pushen.
+
+### Befintliga tester som ändras
+
+Sökningar 2026-12-27 i `tests`: `lösenord|losenord|password|login_attempts|aterstall|glomt|logga-in|tab-login|tab-register|registrera\b|insertUser\(`,
+`register(`, `SCHEMA_VERSION|MIGRATION_STEPS|version: 4`, `INSERT INTO users`,
+`information_schema`, `SESSION_HANDLERS` och
+`missingAppUrl|APP_URL|glomt-losenord|INTERNAL|publicBaseUrl`. Byggaren kör om den första efter paket 3 över
+`src`, `tests` och `.env.example`, och granskaren efter paket 4 också över `README.md`. Kvar får bara vara `SCHEMA_SQL` och steg
+5, testerna av dem, `url.password` i `public-url.js`, lösenordet i `DATABASE_URL`, länkarna
+`/app?registrera`, testet av `?aterstall`, FAQ-frågan och README-raden om att `APP_URL`
+inte får ha något användarnamn eller lösenord.
+
+**Gemensamt sätt att skapa ett inloggat konto**, `tests/helpers/account.js`:
+
+```js
+export async function signIn(db, { email, now, today = todayIso(), ip })  // { token, cookie }
+```
+
+Den kör `requestCode` med en `send` som bara sparar koden, sedan `logIn`, kräver `202`
+och `204`, och ger sessionstoken och `sessionCookie(token)` före första `;`. Finns kontot
+loggas det in. Utelämnas `ip` får varje anrop en egen adress, så att taken per IP inte
+nås. Hjälpen rör varken `fetch`, `console` eller miljön.
+
+`insertUser` i `tests/helpers/sql.js` skriver bara `id`, `email` och `created_at`.
+`insertVersion2User` (ny) skriver också tomma lösenordskolumner och används av prov som
+fyller en databas i version 2 till 4.
+
+| Fil | Ändring |
+|-----|---------|
+| `bill-api`, `category-api`, `notices-api`, `sparvarning-api`, `goal-api`, `month-api`, `report-api` (`loggaIn`), `loan-budget` och `api` (`registrera`), `ownership` (`createAccount`) | anropar `signIn(getDatabase(), …)`; `LOSENORD` och `PASSWORD` tas bort |
+| `auth.test.js` | testen om lösenord, `register`, `logIn`, försöksspärren och `resetPassword` ersätts av (LC1)–(LC8); övriga använder `signIn` |
+| `api.test.js` | testen om registrering, inloggning och glömt lösenord ersätts av (LC9); borttagningen skickar adressen; listorna för otolkbar kropp och `405` följer "Vägarna", och de tre borttagna vägarna läggs till bland dem som ger `404`. Testet `i drift används APP_URL och aldrig anropets Host …` tas bort: (SEO6) prövar samma sak på `/robots.txt` och `/sitemap.xml` |
+| `public-url.test.js` (SEO2) | `src/server/api.js` ska nämna `APP_URL` `0` gånger i stället för `1` |
+| `category-api.test.js` (KA6) | de tre testen om `today` riktas mot `logIn`, med dess text; API-testet går genom båda vägarna |
+| `ownership.test.js` | `SESSION_HANDLERS` är `POST handleRequestCode`, `POST handleLogin` och `POST handleLogout`; `password_resets` tas bort ur undantaget; borttagningen skickar adressen |
+| `db.test.js` | `TABELLER` får `login_codes` och mister `login_attempts` och `password_resets` |
+| `db-migrations.test.js` | `insertVersion2User`. (a3): version `5`; `login_attempts` och `password_resets` finns inte, `users` jämförs utan de två kolumnerna. (d): `SCHEMA_VERSION` är `5`, tre steg, båda öppningarna ger `5`, och testnamnet skrivs om. Prov med inskickade steg ändras inte |
+| `category-migration.test.js` | `insertVersion2User` |
+| `login.test.js` | skrivs om efter (KG14-1)–(KG14-5); testen om Mitt konto skickar adressen |
+| `app.test.js` | rad 202, 718, 814, 2276, 5812 och 7719 läser eller fyller `login-password`: de prövar i stället adressfältet, och svaret på `/api/auth/kod` och `/api/auth/logga-in` följer det nya flödet. `delete-password` → `delete-email`. (KB1): id-listorna följer uppmärkningen (`login-code` och `delete-email` i `KB_VARDE`, `error-code` i `KB_TEXT`, resten i `KB_FASTA`), och de tre fallen med `?registrera` och `?aterstall` ersätts av (KG14-6) |
+| `helpers/dom.js` | elementen följer uppmärkningen; `loadApp` tar `sessionStorage`, med en tom attrapp per laddning som förval. Den sätts med `Object.defineProperty` och återställs i laddarens `t.after`, och testet för after-hooken i `app.test.js` prövar den |
+| `sidor.test.js` | testet om "inloggningens fyra lägen" prövar uppmärkningen ovan (KG14-7) |
+| `sidfot.test.js` | blocket för `/villkor` får den nya meningen och datumet |
+
+**Miljön.** Varje test som når `mail.js` med det verkliga `send` tar bort eller sätter
+`RESEND_API_KEY`, `RESEND_FROM` och `NODE_ENV` och lägger tillbaka dem i `t.after`;
+`riggning` i `api.test.js` gör det för hela filen. Sätts en nyckel ska `globalThis.fetch`
+vara utbytt i samma test. Inget test läser `.env`. Varje provkörning har `APPDATA` i
+scratchpad och saknar `DATABASE_URL` och `RESEND_API_KEY`.
+
+### Kravlista
+
+Varje mutation körs en i taget i en kopia av trädet och ska ge `EXIT=1` med punktens egen
+kryssrad. Byggaren skriver in ankaret mot byggd kod i en egen tabell sist i delen, med
+`grep -c -F` lika med `1`, och meddelandet under kryssraden. Överlever en mutation lämnas
+raden till arkitekten.
+
+**Paket 2, servern**
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|------------|
+| (ML1) | `mail.test.js` | `mailSettings`: ren adress får visningsnamnet; `Namn <a@b.se>` oförändrat, också med `å` i namnet; blanktecken och radbrytning i kanterna trimmas för båda värdena; osatt och blankt ger rad 2 och 4. Nyckel med radbrytning, blanksteg, `"`, `'` eller `å` inuti ger rad 3. Avsändare utan `@`, med blanksteg i adressen, med `"` runt eller med oavslutat `<` ger rad 5 | varje `trim` borttagen; varje mönster ersatt av ett som godtar allt; `\x23-\x26` → `\x22-\x26`; `\x28` → `\x27` |
+| (ML2) | samma | med utbytt `fetch`: avsändaren ur `RESEND_FROM`, rätt mottagare, ämne och text ordagrant, trimmad nyckel och en `signal` | visningsnamnet ändrat; `signal` borttagen; nyckelns `trim` borttagen |
+| (ML3) | samma | rad 2–8: svaret och loggraden ordagrant, och i rad 2–5 inget `fetch`. Rad 6 både för ett avvisat `fetch` och för ett `TimeoutError`. Fall för Resends `name` med mellanslag, felsvar utan JSON, felsvar vars kropp aldrig kommer och `cause.code`. Loggen saknar adress, kod, nyckel, avsändarens värde i rad 5 och Resends `message`, som i testet citerar adressen | `<felnamn>` → `message`; mönstret för namnen borttaget; `error.name` → `error.message`; `'failed'` → `'sent'` för 403; `'unknown'` → `'failed'` i rad 6; prövningen av nyckeln borttagen |
+| (ML4) | samma | utan nyckel utanför drift: raden i terminalen, `'sent'`, inget `fetch`. I drift: varken adress eller kod i loggen. `render.yaml` och `.env.example` har `RESEND_FROM` | `isProduction()` → `false` |
+| (MI1) | `login-code-migration.test.js` | en tom databas och databaser i version 2, 3 och 4 får samma tabeller, kolumner, villkor och index. Öppnas de en gång till finns `login_attempts` och `password_resets` fortfarande inte | `SCHEMA_SQL` körs alltid; en `DROP` borttagen, en i taget |
+| (MI2) | samma | version 4 med två konton, en session, en återkallad session och en rad i varje tabell: varje rad i de kvarvarande tabellerna är oförändrad, den gamla sessionen gäller, och kontot loggar in med en kod och ser sina poster. Kastar steget står version 4 kvar med lösenordskolumnerna | en `DELETE FROM sessions` inlagd i steget; steget borttaget ur `MIGRATION_STEPS` |
+| (LC1) | `auth.test.js` | `requestCode`: `202`, noll rader i `users` och `sessions`; varken token eller kod står i någon tabell. Svaret har samma form för en adress med och utan konto, och `users` läses inte (tabellen omdöpt i testet: fortfarande `202`). Ogiltig adress: `400`, inget mejl | koden sparas i klartext; ett uppslag i `users` inlagt; valideringen borttagen |
+| (LC2) | samma | `logIn` för en ny adress: `204`, konto, startmånad ur `today` när `now` ligger i en annan månad. För ett befintligt konto: inget nytt konto, startmånaden orörd, samma `userId`. Adressen skiftlägesokänslig | `today` → `now`; `goal_counting_start` skrivs alltid; normaliseringen borttagen |
+| (LC3) | samma | två begäranden för samma adress och två för olika adresser: ingen kod fungerar på en annan rads token. Fallen görs också med **samma** kod på raderna och kräver olika `code_hash` | uppslaget på `email` i stället för `token_hash`; token borttaget ur kodens hash |
+| (LC4) | samma | fel kod fyra gånger ger `codeWrong`, femte `codeExhausted`, rätt kod därefter `codeExhausted`; rätt kod på femte försöket ger `204`. Tio parallella felaktiga anrop ger `attempts` 5. Fel format räknas inte. `'012345'`, `' 012 345 '` och `'012\u00a0345'` godtas; `'12345'`, `'1234567'`, `'abcdef'`, `12345` och en sträng på 1 000 000 tecken ger `codeFormat` | `attempts < ?` → `<=`; räkningen flyttad efter jämförelsen; blankstegen inte borttagna; `padStart` borttaget (prövas på `generateCode` med utbytt `crypto.randomInt`) |
+| (LC5) | samma | giltig en millisekund före `expires_at`, `codeExpired` precis på den; okänt, tomt och för långt token ger `410` | `expires_at > ?` → `>=` |
+| (LC6) | samma | en använd rad ger `410`, med rätt kod och med fel kod. Två parallella `logIn` med samma token och rätt kod: `[204, 410]` och en session. Två koder för samma nya adress parallellt: ett konto, två sessioner. Ett fel när sessionen skapas (`makeId` som ger ett upptaget id): inget konto, `used_at` är `null`, och koden fungerar igen. Samma fel på femte försöket: nästa anrop ger `codeExhausted`, fortfarande inget konto | `used_at IS NULL` borttaget ur steg 4 respektive ur steg 7; kontrollen av ändrade rader borttagen; `ON CONFLICT` borttaget; `transaction` borttagen |
+| (LC7) | samma | varje tak i `CODE_LIMITS`: antalet på taket går igenom, nästa ger `429` utan mejl och utan ny rad, och efter fönstret går det igen. Uppställningen når ett tak i taget. En IP-adress mot 41 olika adresser, spridda över dygnet: 40 mejl. Från en IP-adress 30 parallella begäranden mot en adress: exakt 5 `202`, och en annan IP får `202`, både efteråt och insprängd bland dem. `'failed'`: `502`, ingen rad kvar, och 50 sådana i rad spärrar inte nästa. `'unknown'`: `202` med `uncertain: true`, raden står kvar och räknas, och koden loggar in. `send` anropas utanför transaktionen: medan testet håller ett `send` får en begäran för en annan adress, startad av testet, `202`. Med mutationen väntar den på låset, och testet faller för att löftet aldrig avgörs; ingen tidsgräns behövs | varje jämförelse mot ett tak flyttad ett steg; varje led `email = ?` och `request_ip = ?` borttaget; raden skriven före räkningen; `transaction` borttagen; `send` flyttad in i transaktionen; borttagningen vid `'failed'` borttagen; `'unknown'` behandlad som `'failed'`; `uncertain` borttaget |
+| (LC8) | samma | rensningen: en rad precis på gränsen står kvar, en äldre tas bort. `deleteAccount`: fel, tom och utelämnad adress ger `wrongEmail`; rätt adress med andra skiftlägen och blanksteg ger `204`; adressens koder och kontots rader är borta, ingen annans | gränsen flyttad; jämförelsen av adressen → `false`; borttagningen av koderna borttagen |
+| (LC9) | `api.test.js` | hela vägen med koden ur terminalraden: `202` utan `Set-Cookie`, `204` med, `GET /api/mig` svarar. Statuskoder, `fieldErrors`, `404` för de borttagna vägarna, och `500` när `login_codes` är borttagen, per väg | `Set-Cookie` på `202`; varje `catch` i de två hanterarna; `todayIso()` → `now.slice(0, 7)` |
+
+**Paket 3, gränssnittet**
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|------------|
+| (KG14-1) | `login.test.js` | hela flödet: `202` öppnar kodsteget med rätt synliga och dolda delar och texterna i lägestabellen; koden skickas som den skrevs med rätt token; efter `204` hålls `GET /api/mig`, och `sessionStorage` ska redan vara tom; därefter öppnar `200` månaden. Borttagningen vid `200` prövas för sig: en sidladdning med sparat tillstånd och en giltig session. `uncertain: true` ger sin egen text, vid första begäran och vid Skicka ny kod. Koden står aldrig i `sessionStorage` | varje `hidden`-rad; borttagningen av tillståndet vid `204` och vid `200`, var för sig |
+| (KG14-2) | samma | omladdning med sparat tillstånd öppnar kodsteget; är användaren inloggad visas månaden och tillståndet är borta. Skräp, `null`, tomt token och en `sessionStorage` som kastar ger läget `email` utan fel. `?registrera` och `?aterstall=x` ger den vanliga inloggningen, adressen `/app` och samma anrop som utan parameter | varje `try`/`catch`; kontrollen av tomma strängar; `replaceState` borttaget |
+| (KG14-3) | samma | varje rad i händelsetabellen för `400`, `410`, `429`, `502` och avvisat `fetch`, på båda vägarna där den gäller: läge, texter, adress, kod och `sessionStorage` | grenen för `410` borttagen; koden töms vid `400` |
+| (KG14-4) | samma | Skicka ny kod: anropet, texten, tömd kod och fel, och nästa inloggning använder det nya tokenet; vid `502` används det gamla. Andra klicket medan svaret väntar ger inget anrop. Tillbaka: adressen ifylld, inget anrop, tomt tillstånd | `disabled` borttaget; tömningen av koden; bytet av token; borttagningen av tillståndet |
+| (KG14-5) | samma | sena svar: `400` på koden efter Tillbaka och efter en ny kod skrivs inte; `204` efter Tillbaka öppnar månaden; ny kod efter Tillbaka öppnar inte steget; i läget `email` hålls `202` på begäran, `pageshow` med `persisted: true` utlöses och `GET /api/mig` ger `401`: svaret som sedan kommer öppnar inte kodsteget och sparar inget. Kroppen hålls också, så att kontrollen ligger efter den | kontrollen av `loginStep` borttagen, och flyttad före kroppen, per funktion; undantaget för `204` borttaget |
+| (KG14-6) | `app.test.js` | `pageshow` med `persisted: true`: kodsteget med en halvskriven kod står kvar utan anrop när tillståndet är oförändrat. Är det borttaget eller har ett annat token finns varken den gamla adressen eller koden kvar medan `GET /api/mig` hålls; `401` öppnar `email` respektive kodsteget för det nya tillståndet, `200` månaden. I läget `email` med ifylld adress är fältet tomt direkt, och `401` ger ett tomt adresssteg eller, med ett nytt sparat tillstånd, kodsteget. Kodsteget medan det första `/api/mig` väntar ger ett nytt anrop. `persisted: false`: inget anrop, adressen står kvar | villkoret för undantaget → `false`; → `true`; ledet om `signedOut`, ledet om läget och jämförelsen av token borttagna, ett i taget; `!event.persisted` borttaget |
+| (KG14-7) | `sidor.test.js` | formuläret och fältet för borttagningen finns ordagrant i `index.html`, och filen saknar `type="password"` | `inputmode` borttaget; ett `role="alert"` borttaget; en `hidden` borttagen |
+
+**Texterna, också paket 3:** (TX1) i `sidor.test.js` kräver varje text i tabellen "Publika texter"
+ordagrant med blanktecken ihopslagna, att FAQ-svaret är detsamma i JSON-LD, `#faq` och
+`/vanliga-fragor`, och att `lösenord` på de publika sidorna bara står i FAQ-frågan.
+Mutation: varje text tillbaka till den gamla.
+
+**Det testerna inte kan pröva:**
+
+- Verklig samtidighet i PostgreSQL: PGlite kör en sats eller transaktion i taget.
+  Granskaren läser steg 4 och 7 i `logIn` och att låset är första satsen i `requestCode`;
+  `UNIQUE` på `users.email` är sista spärren. Att `pg_advisory_xact_lock` finns i PGlite
+  visar byggaren först i paket 2. Saknas den lämnas paketet tillbaka hit.
+- Att Resend levererar mejlet, och hur Render sätter `X-Forwarded-For`. Se "Driftsättning".
+- Att webbläsaren fyller i koden själv och att fliken laddas om på en telefon. Paket 3
+  provar flödet i en riktig webbläsare, med koden ur terminalen.
+
+### Meningar i tidigare delar som del 14 gör osanna
+
+Rättade 2026-12-27, med hänvisning hit: del 10 (beslut 3, "Konton och inloggning",
+miljövariablerna), raden om lösenord i teknikvalstabellen, FAQ-blocket och
+påståendetabellen i del 11, blocket och tabellraderna för `/villkor` och raderna för
+sidfotens knapp och `/vanliga-fragor` i del 12. Dessutom gäller:
+
+- I del 11 har `APP_URL` ingen verkan på något mejl. Kolumnen och raderna om Glömt
+  lösenord är historik, liksom att `MESSAGES.missingAppUrl` finns kvar i `api.js`.
+- I del 13, (KB1), ersätts id:n i tabellen av dem i "Uppmärkningen": `login-password`,
+  `error-password` och `login-password-label` av `login-code` och `error-code`, och
+  `delete-password` av `delete-email`. Konstanten `DELETE_PASSWORD` heter `DELETE_EMAIL`.
+  Av variablerna `loginMode`, `resetToken` och `startInRegister` finns bara den första;
+  `pendingLogin` nollställs av `showLoginView`, och `loginStep` är en räknare.
+- I (KB1)(d) finns inte lägena Skapa konto, Glömt lösenord och nytt lösenord. Regeln "är
+  `signedOut` sant händer inget" gäller bara kodsteget med oförändrat tillstånd, och
+  tabellraderna och mutationerna med `?registrera` och återställningslänken ersätts av
+  (KG14-6). Samma gäller beslutsloggens post "en inloggningsvy som redan visades lämnas
+  orörd av `pageshow`".
+- I del 13:s spec delsteg 1 gäller `register` och dess `today` nu `logIn`, och
+  `insertUser` byts mot `insertVersion2User` i proven som skapar konton i version 2.
+- I tabellen "Vad som händer med dagens data" i del 13 är raderna för `users`,
+  `login_attempts` och `password_resets` sanna för steg 3 och 4, inte för steg 5.
+- I spec 9 vilar undantaget för `submitLogin` från regeln om sena svar inte längre på att
+  bara `loginSubmitInProgress` behövs; se "Sena svar".
+
+### Beslutslogg
+
+- **En tabell bär både koderna och gränserna.** Skäl: det finns inget lösenord att skydda
+  i raderna, så de kan ligga kvar ett dygn. (påverkat av lärdom: nej)
+- **"Skicka ny kod" är en ny begäran, ingen egen väg.** Skäl: en väg och en kodväg mindre
+  att pröva, och taken gäller automatiskt. (nej)
+- **Räkning och rad under ett rådgivande lås, utskicket utanför.** Valdes bort: att skriva
+  raden först och räkna sedan, som lät nekade begäranden räknas mot andra. (ja,
+  2026-12-27 om löftena om gränserna)
+- **Ett uteblivet svar från Resend räknas och koden gäller.** Skäl: mejlet kan ha gått
+  iväg, och utan token hade koden i det varit oanvändbar. (ja, samma lärdom)
+- **Nyckeln och avsändaren prövas före `fetch`.** (ja, 2026-12-27 om loggningen)
+- **`SCHEMA_SQL` körs bara i en ny databas.** Valdes bort: att ändra `SCHEMA_SQL` till
+  slutläget, som skulle göra steg 3 och 4 oprövbara från version 2. (nej)
+- **`410` för en kod som är använd eller okänd.** Skäl: gränssnittet måste skilja "stanna
+  och begär ny kod" från "börja om" utan att tolka texten. (nej)
+- **En inloggning gör inte adressens andra koder ogiltiga.** Skäl: den som loggar in på
+  två enheter samtidigt skulle annars få börja om på den ena. De går ut efter 15 minuter
+  och kräver sin egen token. (nej)
+- **`isProduction` flyttas till `env.js`.** (ja, 2026-11-23 om importvarvet mellan
+  `category.js` och `item.js`)
+- **Testerna loggar in genom `auth.js`, inte genom vägen.** Skäl: vägen lämnar aldrig ut
+  koden. (ja, 2026-12-01 om "Befintliga tester som ändras")
+- **Sena svar och bakåtcachen har egna punkter.** (ja, 2026-12-03 om sena svar och
+  2026-12-22 om `pageshow`)
+- **Varje led och varje gräns har ett eget fall.** (ja, 2026-11-17 om `publicBaseUrl` och
+  2026-12-03 om `month >= F`)
+- **Känd risk: gamla sessioner gäller vidare.** Före del 14 kunde vem som helst skapa ett
+  konto med någon annans adress. Loggar adressens ägare in med en kod hamnar hen på det
+  kontot, ser det som ligger där, och den som skapade det kan vara inloggad på samma konto
+  i upp till 30 dagar till. (nej)
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

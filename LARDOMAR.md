@@ -6470,3 +6470,31 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `signedOut = false;` flyttad från början av `loadMe` till raden före `renderUser(body.email);` gav `EXIT=0` med `tests/app.test.js` och `tests/login.test.js`. Koden är rätt.
 **Varför:** Testet för en väntande hämtning gäller sidans första laddning, där `signedOut` redan är falskt. Inget test återställer sidan medan hämtningen efter en inloggning i formuläret väntar.
 **Regel framåt:** Lägg till ett fall i (KB1): `401` vid start, inloggning i formuläret, håll svaret på `GET /api/mig`, utlös `pageshow` med `persisted: true` och kräv ett nytt `GET /api/mig` och att det gamla svaret inte skrivs. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-27 — inloggning: tre löften om gränserna i del 14 håller inte för gränsfallen
+**Vad gick fel:** Specens beskrivning av `requestCode` och `logIn` byggdes som en skiss mot PGlite i scratchpad. (1) En enda IP-adress som bad om koder till olika adresser fick iväg 480 mejl på ett dygn, eftersom taket per IP bara gäller per timme (20). Specen nämner risken att mejlkvoten tar slut bara för förfalskade IP-adresser. (2) Specen säger att en ensam IP-adress "aldrig" kan fylla adressens tak. Rader som väntar på att nekas räknas ändå: med 30 parallella anrop i en slinga från en annan IP nekades ägaren 1 gång av 60, fast angriparen inte fick iväg ett enda mejl. (3) När `send` gav `false` togs raden bort, och 50 utskick till samma adress gick igenom. Vid en nådd tidsgräns kan mejlet ändå ha skickats. (4) "Koden går att försöka med igen" efter ett fel i steg 7 gäller inte på femte försöket, för då är `attempts` redan 5.
+**Varför:** Gränserna räknades ut för ett anrop i taget och per adress, inte för en IP-adress mot många adresser, för rader som ännu inte är avgjorda eller för ett osäkert svar från Resend.
+**Regel framåt:** För varje tak ska specen svara på fyra frågor: hur mycket en ensam IP-adress kan göra på ett dygn mot alla adresser, om rader som nekas räknas mot någon annan, om ett misslyckat utskick räknas (skilj "Resend svarade fel" från "inget svar") och vad som händer på sista försöket. Varje svar får ett fall i (LC4), (LC6) eller (LC7).
+
+### 2026-12-27 — loggning: en nyckel med radbrytning eller fel tecken loggas som "ingen kontakt med Resend"
+**Vad gick fel:** `fetch` med `Authorization: Bearer re_abc\n…`, eller med ett `å` i nyckeln, avvisas innan något skickas med `TypeError` utan `cause.code`. Enligt rad 4 i del 14 blir loggen `ingen kontakt med Resend (TypeError).`, alltså fel orsak. `error.message` innehöll hela nyckeln, så regeln att aldrig logga den behövs.
+**Varför:** Rad 4 räknar varje avvisat `fetch` som ett nätfel. Specen trimmar nyckeln men säger inget om tecken inuti den.
+**Regel framåt:** Pröva nyckelns form före `fetch` och ge den en egen loggrad utan värdet, till exempel `RESEND_API_KEY har otillåtna tecken.` (ML3) ska ha fall med radbrytning, blanksteg, citattecken och `å` i nyckeln, och kräva att loggen saknar nyckeln.
+
+### 2026-12-27 — process: PLAN.md och ARKITEKTUR.md lägger de publika texterna i del 14 i olika paket
+**Vad gick fel:** `PLAN.md` lägger texterna om lösenord på de publika sidorna i paket 3, också i Klar när. `ARKITEKTUR.md` lägger dem, och testet (TX1), i paket 4. Paket 4 har i `PLAN.md` bara granskare och dokumentator, så ingen byggare skulle bygga dem. `PLAN.md` har dessutom fyra användarbeslut och `ARKITEKTUR.md` två: provet före push och Ta bort konto med e-postadressen står inte som beslut i specen.
+**Varför:** De två filerna skrevs var för sig och jämfördes inte paket för paket.
+**Regel framåt:** Innan specen lämnas till granskaren jämförs varje pakets innehåll, agent och Klar när i `PLAN.md` med specens rubriker "(paket N)", och listorna över användarens beslut ska vara desamma i båda filerna.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-27 — test: en mutation i (KG14-1) kan inte fällas av det punkten prövar, och ett fall i (KG14-5) saknar regel
+**Vad gick fel:** (KG14-1) kräver att borttagningen av tillståndet vid `204` fälls för sig. Efter `204` körs `loadMe()`, och dess `200` tar bort samma tillstånd, så mutationen ger samma utfall i det beskrivna flödet. (KG14-5) kräver att "`202` efter `pageshow` skrivs inte", men i läget `email` gör `pageshow` ingenting när `signedOut` är sant. `loginStep` är då oförändrad, och svaret skrivs enligt regeln om sena svar.
+**Varför:** Mutationerna och fallen skrevs ur händelsetabellen rad för rad, utan att följa vad nästa händelse i flödet gör.
+**Regel framåt:** Utförs samma sak av två händelser i följd ska testet stanna mellan dem: här hålls eller misslyckas `GET /api/mig` efter `204`, och `sessionStorage` ska redan vara tom. Ett fall om sena svar anger läget och vad som ökar räknaren (här Skicka ny kod i kodsteget, när det sparade tokenet är borttaget).
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-27 — test: "ingen tidsgräns behövs" i (LC7) stämmer inte, för PGlite håller processen vid liv
+**Vad gick fel:** Återfall av posten 2026-09-04 ("storage-testet hänger för alltid i stället för att falla"). Specen säger att mutationen "`send` flyttad in i transaktionen" fäller testet av sig själv, eftersom löftet aldrig avgörs. I en skiss med PGlite hängde körningen i stället tills `timeout 60` bröt den (`EXIT=124`), utan kryssrad för testet. Med en tidsgräns på 2 sekunder föll den fortfarande inte, eftersom `db.close()` i `t.after` väntade på samma lås. När det hållna löftet släpptes före `close` gav mutationen `EXIT=1` med rätt kryssrad, och rätt kod gav `EXIT=0`.
+**Varför:** Påståendet bygger på att `node:test` avbryter när inget mer finns att göra, men en öppen PGlite håller händelseloopen igång.
+**Regel framåt:** Ett test som håller ett löfte ska kapplöpa väntan mot en namngiven tidsgräns med en rad i tabellen under "Inget test asserterar på körtid", och släppa det hållna löftet före assertionen och före `db.close()`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.

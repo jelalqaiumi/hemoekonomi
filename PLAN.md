@@ -1126,3 +1126,58 @@ Frågorna och svaren står i `ARKITEKTUR.md` under "Spec delsteg 5: diagram" (be
 ## Uppgift efter del 13 (inte ett paket i del 13)
 
 **Utred hela kronor i hela gränssnittet** (svar 4, 2026-11-23): ska appen visa "1 500 kr" när ören är ,00 och behålla decimaler bara när de behövs? Det ändras överallt samtidigt eller inte alls, aldrig på ett enskilt ställe. Uppgiften startar först när del 13 är slutgranskad, och den planeras som en egen del när användaren har sagt till.
+
+# Del 14: inloggning med engångskod via e-post, utan lösenord
+
+**Mål:** alla loggar in med en sexsiffrig kod som mejlas, och appen har inga lösenord.
+
+## Användarens beslut 2026-12-27 (del 14)
+
+1. Alla, med nya och gamla konton, loggar in med en sexsiffrig engångskod som mejlas. Ett konto skapas när den första rätta koden för adressen anges. Glömt lösenord och alla sparade lösenord tas bort. Användaren vet att ingen kan logga in om mejlen inte fungerar.
+2. Miljövariablerna heter exakt `RESEND_API_KEY` och `RESEND_FROM` (`noreply@hemochekonomi.se`). Användaren har lagt in båda på Render, och domänen är verifierad i Resend. `EMAIL_FROM` används inte.
+3. Före push ska användaren ha fått ett riktigt mejl från dagens Glömt lösenord, eftersom migreringen tar bort lösenorden och inte går att backa.
+4. Ta bort konto bekräftas med e-postadressen i stället för lösenordet (koordinatorns val, meddelat användaren).
+
+Besluten ersätter det användaren tidigare valde: lösenord vid inloggning, kod bara vid registrering och återställningslänk. De upphäver också beslut 3 i del 10 (e-post och lösenord).
+
+## Ram för del 14 (arkitekten preciserar)
+
+- Migreringssteg 5 lägger till det koderna behöver och tar bort lösenorden och återställningslänkarna. Befintliga konton och all deras data finns kvar oförändrade i övrigt.
+- När ett utskick misslyckas loggas orsaken på servern, utan adress, kod eller nyckel. Utvecklingsläget utan `RESEND_API_KEY`, där länken i dag skrivs i terminalen, regleras för sig i specen.
+- Inga nya beroenden. Inget test skickar ett riktigt mejl, och ingen agent läser `.env`.
+- Ingen push: Render publicerar från `main`. Push sker först när paket 4 är godkänt, villkoret i beslut 3 är uppfyllt och användaren har sagt till.
+
+## Lärdomar som gäller här (del 14)
+
+- 2026-12-22, "en mutation öppnade användarens riktiga databas": varje körning har `APPDATA` pekad till scratchpad och saknar `DATABASE_URL`. I del 14 tas också `RESEND_API_KEY` bort, så att inget mejl kan skickas.
+- 2026-11-23 och 2026-12-01, om "Befintliga tester som ändras": specen räknar upp varje test som skapar ett konto, loggar in, använder ett lösenord eller läser schemaversionen, med sökningen inklistrad.
+- 2026-12-03 och 2026-12-22, om kontobyte och bakåtknappen: ett sent svar, en utloggning eller en återställd sida får inte visa en annan persons adress eller uppgifter.
+- 2026-11-29, om kontovillkor i SQL: koder för två adresser prövas mot varandra, så att en kod aldrig loggar in på fel konto.
+- 2026-09-23 och 2026-10-14, om texter som byts: orden för lösenord och återställning söks i `ARKITEKTUR.md`, `README.md`, `render.yaml`, `.env.example`, `src` och `tests`, och varje träff åtgärdas.
+- 2026-09-07 och 2026-11-19, om paketordningen: nästa paket startar först när granskaren har godkänt det förra.
+
+## Arbetspaket (del 14)
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 1 | **Spec.** Skriv "Del 14" i `ARKITEKTUR.md`: migreringssteg 5, vägarna för att begära en kod och logga in med den, kodens giltighetstid och lagring, spärrar mot gissning och mot många utskick, borttagning av konto med e-postadressen, texterna i mejlet, gränssnittet och på de publika sidorna, vad som loggas, och en kravlista med mutationer. | arkitekt | Specen har ett svar för varje fall: fel kod, utgången kod, förbrukad kod, för många försök, ny kod medan en gammal gäller, två inloggningar samtidigt med samma kod och ett utskick som misslyckas. Den säger om svaret får avslöja att en adress har ett konto, när gamla koder rensas, varifrån ett nytt kontos startmånad tas och vad som händer med sessioner som redan är inloggade. Befintliga tester som ändras är uppräknade, med ett gemensamt sätt för testerna att logga in. Meningar i tidigare delar som blir osanna är uppräknade. Granskaren har godkänt specen. |
+| 2 | **Server.** Bygg migreringssteget, inloggningen med kod, borttagningen av konto med e-postadressen och loggningen av misslyckade utskick. Ta bort lösenord, registrering med lösenord och Glömt lösenord. | byggare, sedan granskare | Kravlistans serverpunkter har test och varje mutation ger `EXIT=1`. En databas i version 4 med konton och data migreras utan att något annat än lösenorden och återställningslänkarna försvinner, och ett gammalt konto når sin data med en kod. Inget konto och ingen session skapas utan rätt kod. Test med ett utbytt `fetch` visar att koden skickas med avsändaren ur `RESEND_FROM`, och att loggen saknar adress, kod och nyckel. `npm test` körs, och varje kvarvarande fel hör till en gränssnittspunkt som specen lägger i paket 3. Granskaren har godkänt. |
+| 3 | **Gränssnitt.** Bygg inloggningen i `/app` i två steg, adress och kod, med ny kod och byte av adress. Ta bort lösenordsfälten, Glömt lösenord och återställningsvyn. Ändra Ta bort konto. Rätta texterna om lösenord på de publika sidorna, också i sidornas data för sökmotorer. | byggare, sedan granskare | Kravlistans gränssnittspunkter har test och varje mutation ger `EXIT=1`. Omladdning, bakåtknappen, dubbelklick och sena svar gör det specen säger. Länkarna till Skapa konto leder rätt. Ingen sida nämner lösenord, utom där specen uttryckligen säger att appen saknar dem, och ändrade policysidor har nytt datum. Flödet är provat i en webbläsare mot en lokal server, på mobil och bred skärm, utan riktigt mejl. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 4 | **Slutgranskning och README.** Granska del 14 som helhet. Uppdatera `README.md` och skriv en kort anvisning för hur användaren testar att få en kod till sin e-post. | granskare, dokumentator | Tre `npm test` i rad ger `fail 0` och exit 0. Lösenord finns bara kvar i historiska avsnitt, i migreringarna med deras tester och där specen säger det. `EMAIL_FROM` finns inte i koden, `render.yaml`, `.env.example` eller `README.md`. Anvisningen säger vad användaren ska se hos Render, i Resend och i sin inkorg, och var orsaken syns om mejlet uteblir. Granskaren har godkänt slutläget. Användaren har bekräftat att ett riktigt mejl från dagens Glömt lösenord har kommit fram och har fått frågan om push. |
+
+## Före push: provet av dagens mejl
+
+Den publicerade appen läser redan `RESEND_API_KEY` och `RESEND_FROM`, så användaren kan göra provet nu, utan att vänta på paketen: trycka på Glömt lösenord för ett konto som finns och kontrollera inkorgen och skräpposten. Kommer inget mejl utreds orsaken innan något i del 14 pushas.
+
+## Risker (del 14)
+
+- **Ingen kan logga in om mejlen inte fungerar.** Användaren har godtagt det. Provet före push visar att nyckeln, avsändaren och domänen fungerar, och loggen visar orsaken om det slutar fungera senare.
+- **Migreringen går inte att backa.** Lösenorden är borta, och en äldre version av appen vägrar öppna en databas med schemaversion 5. Fel efter driftsättningen rättas framåt.
+- **Ett konto vars adress är felstavad eller inte längre används går inte att nå.** Det finns inget lösenord att falla tillbaka på.
+- **En sexsiffrig kod går att gissa, och vägen kan användas för att skicka många mejl till någon annan.** Spärrarna prövas med test på båda sidor om varje gräns.
+- **Paket 2 utan paket 3 gör inloggningen obrukbar.** Därför pushas paketen tillsammans.
+- **Många testfiler registrerar konton med lösenord och faller i paket 2.** Specens gemensamma sätt att logga in byggs först.
+
+## Öppna frågor till användaren (del 14)
+
+Inga som spärrar paket 1.
