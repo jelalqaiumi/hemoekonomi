@@ -6529,3 +6529,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Återfall av posten 2026-10-13 ("--gron-djup blev en token utan användare"). `--ikon-guld-pa-mork`, `--ikon-bla-ljus-pa-mork`, `--ikon-mynt-text` och `--yta-upphojd` i `src/web/tema.css` hade var sin `var()` på `main` och har ingen i del 15.
 **Varför:** Specen säger att oanvända regler tas bort, men inte vad som händer med tokenerna de läste. Den fjärde nämndes inte i redovisningen, eftersom kontrasttabellen i `tests/tema.test.js` fortfarande nämner den.
 **Regel framåt:** Ta bort de tre första (provat i en kopia: `EXIT=0`) och raderna om dem i del 9. För `--yta-upphojd` avgör arkitekten: ta bort den med sina rader i `CONTRAST_ROWS`, eller skriv i `ARKITEKTUR.md` varför den står kvar. När regler tas bort körs `grep -rn "var(--x)" src` för varje token de läste, och en träff i `tests/` räknas inte som en användare.
+
+### 2026-12-27 — gränssnitt: ett klick på Skicka kod innan app.js har laddats lägger e-postadressen i webbadressen
+**Vad gick fel:** Provat i Chrome mot en lokal server: när formuläret skickas direkt när `/app` visas, innan skriptet har laddats, hämtar webbläsaren `/app?email=<adressen>&code=`. Ingen kod skickas, fältet töms och inget fel visas. Adressen kan hamna i driftens åtkomstloggar.
+**Varför:** Formuläret syns i `index.html` före skriptet och saknar `method`, så webbläsaren skickar det själv med GET. DOM-attrappen har alltid skriptet laddat och kan inte se det.
+**Regel framåt:** Ett formulär som bara fungerar med skript ska inte gå att skicka före skriptet. Sätt `disabled` på `#login-submit` i `index.html` och slå på knappen i `app.js` när lyssnaren finns. Arkitekten skriver det i del 14, med ett test som läser uppmärkningen.
