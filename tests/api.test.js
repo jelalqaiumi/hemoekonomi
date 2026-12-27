@@ -144,6 +144,12 @@ test('(LC9) hela vägen: 202 utan cookie, 204 med cookie, och GET /api/mig svara
   assert.equal((await call('GET', '/api/mig', { cookie: `${SESSION_COOKIE_NAME}=${token}` })).res.statusCode, 401);
 });
 
+test('(LC9) begäran sparas med anropets IP-adress', async (t) => {
+  const { db, call } = await riggning(t);
+  await begärKod(t, call);
+  assert.deepEqual(await prepare(db, 'SELECT email, request_ip FROM login_codes').all(), [{ email: EPOST, request_ip: IP }]);
+});
+
 test('(LC9) startmånaden kommer ur todayIso() och inte ur anropets tidpunkt', async (t) => {
   const { db, call } = await riggning(t);
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2031-05-15T12:00:00.000Z') });

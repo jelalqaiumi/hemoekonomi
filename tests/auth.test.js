@@ -411,6 +411,31 @@ test('(LC6) samma fel på femte försöket: nästa anrop ger codeExhausted och i
   assert.deepEqual((await rader(db, 'users')).map((rad) => rad.email), ['berit@example.se']);
 });
 
+test('(LC6) tas kontot bort innan users läses blir svaret 410, och hela transaktionen rullas tillbaka', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const token = await begärToken(db);
+  const före = [await rader(db, 'users'), await rader(db, 'sessions'), await rader(db, 'goal_counting_start')];
+  // PGlite kör en transaktion i taget, så borttagningen läggs in här, mellan
+  // INSERT ... ON CONFLICT och läsningen av kontots id.
+  let borttagningar = 0;
+  const mellan = {
+    transaction: (work) => db.transaction(work),
+    run: async (sql, params) => {
+      if (sql === 'SELECT id FROM users WHERE email = ?') {
+        borttagningar += 1;
+        await db.run('DELETE FROM users WHERE email = ?', params);
+      }
+      return db.run(sql, params);
+    }
+  };
+  assert.deepEqual(await prova(mellan, token), GONE);
+  assert.equal(borttagningar, 1);
+  assert.deepEqual([await rader(db, 'users'), await rader(db, 'sessions'), await rader(db, 'goal_counting_start')], före);
+  const oanvänd = (await rader(db, 'login_codes')).find((rad) => rad.used_at === null);
+  assert.equal(oanvänd?.attempts, 1);
+});
+
 // ---------------------------------------------------------------------------
 // (LC7) taken och utfallet av utskicket
 // ---------------------------------------------------------------------------
@@ -568,6 +593,32 @@ test('(LC7) send anropas utanför transaktionen: en annan begäran går igenom m
   const förstaSvaret = await första;
   assert.equal(utfall, 202);
   assert.equal(förstaSvaret.status, 202);
+});
+
+test('(LC7) låset är den första satsen i transaktionen, och send anropas efter COMMIT', async () => {
+  const händelser = [];
+  const inspelare = {
+    transaction: async (work) => {
+      händelser.push('BEGIN');
+      const värde = await work();
+      händelser.push('COMMIT');
+      return värde;
+    },
+    run: async (sql, params) => {
+      händelser.push([sql, params]);
+      return { rows: [{ antal: 0 }], rowCount: 1 };
+    }
+  };
+  const svar = await begär(inspelare, {
+    send: async () => {
+      händelser.push('send');
+      return 'sent';
+    }
+  });
+  assert.equal(svar.status, 202);
+  assert.deepEqual(händelser.slice(0, 2), ['BEGIN', ['SELECT pg_advisory_xact_lock(?)', [1405]]], 'låset först');
+  assert.deepEqual(händelser.slice(-2), ['COMMIT', 'send'], 'send efter COMMIT');
+  assert.equal(händelser.some(([sql]) => sql.includes('INSERT INTO login_codes')), true);
 });
 
 // ---------------------------------------------------------------------------

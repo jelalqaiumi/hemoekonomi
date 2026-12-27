@@ -116,6 +116,19 @@ test('(MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema,
   }
 });
 
+test('(MI1) finns schema_version men saknar rad byggs schemat från början', async (t) => {
+  const facit = await medDatabas(await nyKatalog(t), {}, schemat);
+  const target = await nyKatalog(t);
+  await medDatabas(target, { steps: [] }, async (db) => {
+    for (const tabell of (await tabeller(db)).filter((namn) => namn !== 'schema_version')) {
+      await write(db, `DROP TABLE ${tabell} CASCADE`);
+    }
+    await write(db, 'DELETE FROM schema_version');
+    assert.deepEqual(await tabeller(db), ['schema_version']);
+  });
+  assert.deepEqual(await medDatabas(target, {}, schemat), facit);
+});
+
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
 // En databas i version 4 med två konton, en session som gäller, en återkallad

@@ -6498,3 +6498,9 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Varför:** Påståendet bygger på att `node:test` avbryter när inget mer finns att göra, men en öppen PGlite håller händelseloopen igång.
 **Regel framåt:** Ett test som håller ett löfte ska kapplöpa väntan mot en namngiven tidsgräns med en rad i tabellen under "Inget test asserterar på körtid", och släppa det hållna löftet före assertionen och före `db.close()`.
 **⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-27 — test: låset i requestCode och IP-adressen i vägen för koden kan tas bort utan att något test faller
+**Vad gick fel:** Återfall av posten 2026-10-10 ("tre delvillkor i rapportens nya kod överlever mutation"). Koden är rätt, men tre mutationer gav `EXIT=0` med `auth`- och `api`-testerna. (1) `ip: clientIp(req)` borttaget ur `handleRequestCode`: alla begäranden räknas då som IP-adressen `okänd`, så hela appen delar på 40 koder per dygn och resten kan inte logga in. (2) `pg_advisory_xact_lock` borttaget, eller flyttat sist i transaktionen: i PostgreSQL kan parallella begäranden då gå över taken. (3) `SCHEMA_SQL` körs inte när `schema_version` finns men är tom, trots att specen kräver det.
+**Varför:** Testerna av taken anropar `requestCode` direkt med en egen IP-adress, så ingen prövar vad hanteraren skickar. Låset antogs vara omöjligt att pröva i PGlite, men det är bara samtidigheten som är det. Satsernas ordning går att spela in genom att skicka in ett objekt med `run` och `transaction` i stället för databasen.
+**Regel framåt:** Varje argument en hanterare skickar vidare ska ha ett test genom vägen: kräv att `request_ip` i `login_codes` är anropets adress. "Går inte att pröva" ska ange exakt vad som inte går. Lägg till ett test som spelar in satserna i `requestCode` och kräver att låset är den första i transaktionen och att `send` kommer efter den.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.

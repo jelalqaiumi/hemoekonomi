@@ -35261,12 +35261,17 @@ aldrig `users`, så varken svaret eller svarstiden avslöjar om kontot finns.
      ändrad rad betyder nytt konto, och då skrivs `goal_counting_start` med
      `from_month = monthOfIsoDate(today)`. Två koder för samma nya adress ger därför ett
      konto och två sessioner.
-   - Kontots `id` läses på adressen och sessionen skapas: `204` med sessionstoken.
+   - Kontots `id` läses på adressen och sessionen skapas: `204` med sessionstoken. Finns
+     kontot inte längre, för att det togs bort samtidigt, rullas hela transaktionen tillbaka
+     och svaret är `410`.
 
    Kastar något rullas transaktionen tillbaka, också `used_at`, och svaret är `500`.
    Försöket i steg 4 står kvar som räknat. Koden går därför att försöka med igen om det
    var försök ett till fyra; var det det femte ger nästa försök `codeExhausted`, och
    användaren begär en ny kod.
+
+Misslyckas räkningen i steg 4 i databasen är texten vid `500` `Det gick inte att läsa dina
+uppgifter. Försök igen.`, eftersom satsen returnerar raden och går genom `readRows`.
 
 **`deleteAccount`:** `normalizeEmail(email)` skiljer sig från kontots adress: `400`
 `wrongEmail`. Annars tas adressens rader i `login_codes` och kontot bort i en
@@ -35320,7 +35325,7 @@ lågt tak per adress vore ett sätt att låsa ute någon.
 | `DELETE /api/mig` `{ email }` | `204`; `400`; `401` |
 
 `registrera`, `glomt-losenord` och `nytt-losenord` tas bort och ger `404`. En kropp som
-inte är ett JSON-objekt ger `400` `UNPARSABLE_MESSAGE`, fel metod `405` och ett kastat
+inte är ett JSON-objekt, också en lista som `[]`, ger `400` `UNPARSABLE_MESSAGE`, fel metod `405` och ett kastat
 fel `500`, som förut. Hanterarna heter `handleRequestCode` och `handleLogin`; den senare
 skickar `todayIso()`. Tokenet står aldrig i en adress eller i en logg.
 
@@ -35513,7 +35518,7 @@ fyller en databas i version 2 till 4.
 | `ownership.test.js` | `SESSION_HANDLERS` är `POST handleRequestCode`, `POST handleLogin` och `POST handleLogout`; `password_resets` tas bort ur undantaget; borttagningen skickar adressen |
 | `db.test.js` | `TABELLER` får `login_codes` och mister `login_attempts` och `password_resets` |
 | `db-migrations.test.js` | `insertVersion2User`. (a3): version `5`; `login_attempts` och `password_resets` finns inte, `users` jämförs utan de två kolumnerna. (d): `SCHEMA_VERSION` är `5`, tre steg, båda öppningarna ger `5`, och testnamnet skrivs om. Prov med inskickade steg ändras inte |
-| `category-migration.test.js` | `insertVersion2User` |
+| `category-migration.test.js` | `insertVersion2User`. (KD5) öppnar databasen med de förvalda stegen och får därför `LOGIN_CODES_STEP` i sin steglista; den andra körningen av kategoristeget blir version `6` |
 | `login.test.js` | skrivs om efter (KG14-1)–(KG14-5); testen om Mitt konto skickar adressen |
 | `app.test.js` | rad 202, 718, 814, 2276, 5812 och 7719 läser eller fyller `login-password`: de prövar i stället adressfältet, och svaret på `/api/auth/kod` och `/api/auth/logga-in` följer det nya flödet. `delete-password` → `delete-email`. (KB1): id-listorna följer uppmärkningen (`login-code` och `delete-email` i `KB_VARDE`, `error-code` i `KB_TEXT`, resten i `KB_FASTA`), och de tre fallen med `?registrera` och `?aterstall` ersätts av (KG14-6) |
 | `helpers/dom.js` | elementen följer uppmärkningen; `loadApp` tar `sessionStorage`, med en tom attrapp per laddning som förval. Den sätts med `Object.defineProperty` och återställs i laddarens `t.after`, och testet för after-hooken i `app.test.js` prövar den |
@@ -35541,17 +35546,17 @@ raden till arkitekten.
 | (ML2) | samma | med utbytt `fetch`: avsändaren ur `RESEND_FROM`, rätt mottagare, ämne och text ordagrant, trimmad nyckel och en `signal` | visningsnamnet ändrat; `signal` borttagen; nyckelns `trim` borttagen |
 | (ML3) | samma | rad 2–8: svaret och loggraden ordagrant, och i rad 2–5 inget `fetch`. Rad 6 både för ett avvisat `fetch` och för ett `TimeoutError`. Fall för Resends `name` med mellanslag, felsvar utan JSON, felsvar vars kropp aldrig kommer och `cause.code`. Loggen saknar adress, kod, nyckel, avsändarens värde i rad 5 och Resends `message`, som i testet citerar adressen | `<felnamn>` → `message`; mönstret för namnen borttaget; `error.name` → `error.message`; `'failed'` → `'sent'` för 403; `'unknown'` → `'failed'` i rad 6; prövningen av nyckeln borttagen |
 | (ML4) | samma | utan nyckel utanför drift: raden i terminalen, `'sent'`, inget `fetch`. I drift: varken adress eller kod i loggen. `render.yaml` och `.env.example` har `RESEND_FROM` | `isProduction()` → `false` |
-| (MI1) | `login-code-migration.test.js` | en tom databas och databaser i version 2, 3 och 4 får samma tabeller, kolumner, villkor och index. Öppnas de en gång till finns `login_attempts` och `password_resets` fortfarande inte | `SCHEMA_SQL` körs alltid; en `DROP` borttagen, en i taget |
+| (MI1) | `login-code-migration.test.js` | en tom databas och databaser i version 2, 3 och 4 får samma tabeller, kolumner, villkor och index. Öppnas de en gång till finns `login_attempts` och `password_resets` fortfarande inte. Finns `schema_version` men saknar rad byggs schemat från början | `SCHEMA_SQL` körs alltid; en `DROP` borttagen, en i taget; `SCHEMA_SQL` körs bara när tabellen saknas |
 | (MI2) | samma | version 4 med två konton, en session, en återkallad session och en rad i varje tabell: varje rad i de kvarvarande tabellerna är oförändrad, den gamla sessionen gäller, och kontot loggar in med en kod och ser sina poster. Kastar steget står version 4 kvar med lösenordskolumnerna | en `DELETE FROM sessions` inlagd i steget; steget borttaget ur `MIGRATION_STEPS` |
 | (LC1) | `auth.test.js` | `requestCode`: `202`, noll rader i `users` och `sessions`; varken token eller kod står i någon tabell. Svaret har samma form för en adress med och utan konto, och `users` läses inte (tabellen omdöpt i testet: fortfarande `202`). Ogiltig adress: `400`, inget mejl | koden sparas i klartext; ett uppslag i `users` inlagt; valideringen borttagen |
 | (LC2) | samma | `logIn` för en ny adress: `204`, konto, startmånad ur `today` när `now` ligger i en annan månad. För ett befintligt konto: inget nytt konto, startmånaden orörd, samma `userId`. Adressen skiftlägesokänslig | `today` → `now`; `goal_counting_start` skrivs alltid; normaliseringen borttagen |
 | (LC3) | samma | två begäranden för samma adress och två för olika adresser: ingen kod fungerar på en annan rads token. Fallen görs också med **samma** kod på raderna och kräver olika `code_hash` | uppslaget på `email` i stället för `token_hash`; token borttaget ur kodens hash |
 | (LC4) | samma | fel kod fyra gånger ger `codeWrong`, femte `codeExhausted`, rätt kod därefter `codeExhausted`; rätt kod på femte försöket ger `204`. Tio parallella felaktiga anrop ger `attempts` 5. Fel format räknas inte. `'012345'`, `' 012 345 '` och `'012\u00a0345'` godtas; `'12345'`, `'1234567'`, `'abcdef'`, `12345` och en sträng på 1 000 000 tecken ger `codeFormat` | `attempts < ?` → `<=`; räkningen flyttad efter jämförelsen; blankstegen inte borttagna; `padStart` borttaget (prövas på `generateCode` med utbytt `crypto.randomInt`) |
 | (LC5) | samma | giltig en millisekund före `expires_at`, `codeExpired` precis på den; okänt, tomt och för långt token ger `410` | `expires_at > ?` → `>=` |
-| (LC6) | samma | en använd rad ger `410`, med rätt kod och med fel kod. Två parallella `logIn` med samma token och rätt kod: `[204, 410]` och en session. Två koder för samma nya adress parallellt: ett konto, två sessioner. Ett fel när sessionen skapas (`makeId` som ger ett upptaget id): inget konto, `used_at` är `null`, och koden fungerar igen. Samma fel på femte försöket: nästa anrop ger `codeExhausted`, fortfarande inget konto | `used_at IS NULL` borttaget ur steg 4 respektive ur steg 7; kontrollen av ändrade rader borttagen; `ON CONFLICT` borttaget; `transaction` borttagen |
-| (LC7) | samma | varje tak i `CODE_LIMITS`: antalet på taket går igenom, nästa ger `429` utan mejl och utan ny rad, och efter fönstret går det igen. Uppställningen når ett tak i taget. En IP-adress mot 41 olika adresser, spridda över dygnet: 40 mejl. Från en IP-adress 30 parallella begäranden mot en adress: exakt 5 `202`, och en annan IP får `202`, både efteråt och insprängd bland dem. `'failed'`: `502`, ingen rad kvar, och 50 sådana i rad spärrar inte nästa. `'unknown'`: `202` med `uncertain: true`, raden står kvar och räknas, och koden loggar in. `send` anropas utanför transaktionen: medan testet håller ett `send` får en begäran för en annan adress, startad av testet, `202`. Väntan jämförs mot `RESPONSE_TIMEOUT_MS`, som har en rad i tabellen under "Inget test asserterar på körtid", och det hållna löftet släpps före assertionen och före `db.close()`: med mutationen väntar begäran på låset, och en öppen PGlite håller processen vid liv | varje jämförelse mot ett tak flyttad ett steg; varje led `email = ?` och `request_ip = ?` borttaget; raden skriven före räkningen; `transaction` borttagen; `send` flyttad in i transaktionen; borttagningen vid `'failed'` borttagen; `'unknown'` behandlad som `'failed'`; `uncertain` borttaget |
+| (LC6) | samma | en använd rad ger `410`, med rätt kod och med fel kod. Två parallella `logIn` med samma token och rätt kod: `[204, 410]` och en session. Två koder för samma nya adress parallellt: ett konto, två sessioner. Ett fel när sessionen skapas (`makeId` som ger ett upptaget id): inget konto, `used_at` är `null`, och koden fungerar igen. Samma fel på femte försöket: nästa anrop ger `codeExhausted`, fortfarande inget konto. Tas kontot bort mellan `INSERT … ON CONFLICT` och läsningen av `users` (inlagt av testet i samma transaktion): `410`, och ingenting av transaktionen sparas | `used_at IS NULL` borttaget ur steg 4 respektive ur steg 7; kontrollen av ändrade rader borttagen; `ON CONFLICT` borttaget; `transaction` borttagen; kontrollen av det borttagna kontot borttagen; tillbakarullningen ersatt av ett vanligt `410` |
+| (LC7) | samma | varje tak i `CODE_LIMITS`: antalet på taket går igenom, nästa ger `429` utan mejl och utan ny rad, och efter fönstret går det igen. Uppställningen når ett tak i taget. En IP-adress mot 41 olika adresser, spridda över dygnet: 40 mejl. Från en IP-adress 30 parallella begäranden mot en adress: exakt 5 `202`, och en annan IP får `202`, både efteråt och insprängd bland dem. `'failed'`: `502`, ingen rad kvar, och 50 sådana i rad spärrar inte nästa. `'unknown'`: `202` med `uncertain: true`, raden står kvar och räknas, och koden loggar in. `send` anropas utanför transaktionen: medan testet håller ett `send` får en begäran för en annan adress, startad av testet, `202`. Väntan jämförs mot `RESPONSE_TIMEOUT_MS`, som har en rad i tabellen under "Inget test asserterar på körtid", och det hållna löftet släpps före assertionen och före `db.close()`: med mutationen väntar begäran på låset, och en öppen PGlite håller processen vid liv. Med ett objekt som spelar in satserna: låset är transaktionens första sats, och `send` anropas efter `COMMIT` | varje jämförelse mot ett tak flyttad ett steg; varje led `email = ?` och `request_ip = ?` borttaget; raden skriven före räkningen; `transaction` borttagen; `send` flyttad in i transaktionen; borttagningen vid `'failed'` borttagen; `'unknown'` behandlad som `'failed'`; `uncertain` borttaget; låset borttaget; låset sist i transaktionen |
 | (LC8) | samma | rensningen: en rad precis på gränsen står kvar, en äldre tas bort. `deleteAccount`: fel, tom och utelämnad adress ger `wrongEmail`; rätt adress med andra skiftlägen och blanksteg ger `204`; adressens koder och kontots rader är borta, ingen annans | gränsen flyttad; jämförelsen av adressen → `false`; borttagningen av koderna borttagen |
-| (LC9) | `api.test.js` | hela vägen med koden ur terminalraden: `202` utan `Set-Cookie`, `204` med, `GET /api/mig` svarar. Statuskoder, `fieldErrors`, `404` för de borttagna vägarna, och `500` när `login_codes` är borttagen, per väg | `Set-Cookie` på `202`; varje `catch` i de två hanterarna; `todayIso()` → `now.slice(0, 7)` |
+| (LC9) | `api.test.js` | hela vägen med koden ur terminalraden: `202` utan `Set-Cookie`, `204` med, `GET /api/mig` svarar. Statuskoder, `fieldErrors`, `404` för de borttagna vägarna, och `500` när `login_codes` är borttagen, per väg. `request_ip` i `login_codes` är anropets adress | `Set-Cookie` på `202`; varje `catch` i de två hanterarna; `todayIso()` → `now.slice(0, 7)`; `ip: clientIp(req)` borttaget |
 
 **Paket 3, gränssnittet**
 
@@ -35573,9 +35578,10 @@ Mutation: varje text tillbaka till den gamla.
 **Det testerna inte kan pröva:**
 
 - Verklig samtidighet i PostgreSQL: PGlite kör en sats eller transaktion i taget.
-  Granskaren läser steg 4 och 7 i `logIn` och att låset är första satsen i `requestCode`;
-  `UNIQUE` på `users.email` är sista spärren. `pg_advisory_xact_lock` finns och fungerar i
-  PGlite.
+  Att låset verkligen får parallella begäranden att vänta i PostgreSQL prövas därför inte.
+  Att det är transaktionens första sats, och att `send` kommer efter `COMMIT`, prövar (LC7)
+  genom att spela in satserna. Granskaren läser steg 4 och 7 i `logIn`; `UNIQUE` på
+  `users.email` är sista spärren.
 - Att Resend levererar mejlet, och hur Render sätter `X-Forwarded-For`. Se "Driftsättning".
 - Att webbläsaren fyller i koden själv och att fliken laddas om på en telefon. Paket 3
   provar flödet i en riktig webbläsare, med koden ur terminalen.
@@ -35642,7 +35648,7 @@ sidfotens knapp och `/vanliga-fragor` i del 12. Dessutom gäller:
 
 Ankaret ger `1` med `grep -c -F` i filen: (ML) `src/server/mail.js`, (LC1)–(LC8)
 `src/server/auth.js`, (LC9) `src/server/api.js`, (MI) `src/server/migration-login-codes.js`,
-utom `SCHEMA_SQL` och `MIGRATION_STEPS`, som är `src/server/db.js`. Varje mutation kördes
+utom `SCHEMA_SQL` och `MIGRATION_STEPS`, som är i `src/server/db.js`. Varje mutation kördes
 mot punktens testfil i en kopia och gav `EXIT=1`. Sista kolumnen är början på punktens
 egen kryssrad och meddelandet under den.
 
@@ -35739,6 +35745,12 @@ egen kryssrad och meddelandet under den.
 | (LC9) | `result = await requestCode(getDatabase(), { email: body.email, ip: clientIp(req), now });` | catch i handleRequestCode borttagen | (LC9) båda vägarna ger 500 när login_codes är borta: Error [DatabaseError]: Det gick inte att spara. Försök igen. |
 | (LC9) | `result = await logIn(getDatabase(), { token: body.token, code: body.code, now, today: todayIso() });` | catch i handleLogin borttagen | (LC9) båda vägarna ger 500 när login_codes är borta: Error [DatabaseError]: Det gick inte att läsa dina uppgifter. Försök igen. |
 | (LC9) | `code: body.code, now, today: todayIso()` | todayIso() -> now.slice(0, 10) | (LC9) startmånaden kommer ur todayIso() och inte ur anropets tidpunkt: Expected values to be strictly deep-equal: |
+| (MI1) | `await engine.exec(SCHEMA_SQL);` | SCHEMA_SQL körs bara när tabellen saknas | (MI1) finns schema_version men saknar rad byggs schemat från början: Error [DatabaseError]: Databasen kunde inte öppnas. Kontakta den som driftar appen. |
+| (LC6) | `if (users.length === 0)` | kontrollen av det borttagna kontot borttagen | (LC6) tas kontot bort innan users läses blir svaret 410, och hela transaktionen rullas tillbaka: TypeError: Cannot read properties of undefined (reading 'id') |
+| (LC6) | `throw ACCOUNT_GONE;` | tillbakarullningen ersatt av ett vanligt 410 | (LC6) tas kontot bort innan users läses blir svaret 410, och hela transaktionen rullas tillbaka: Expected values to be strictly deep-equal: |
+| (LC7) | `await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [CODE_LOCK_KEY]);` | låset borttaget | (LC7) låset är den första satsen i transaktionen, och send anropas efter COMMIT: låset först |
+| (LC7) | `await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [CODE_LOCK_KEY]);` | låset sist i transaktionen | (LC7) låset är den första satsen i transaktionen, och send anropas efter COMMIT: låset först |
+| (LC9) | `email: body.email, ip: clientIp(req), now` | ip: clientIp(req) borttaget | (LC9) begäran sparas med anropets IP-adress: Expected values to be strictly deep-equal: |
 | (LC9) | `result.uncertain === true ?` | uncertain borttaget ur svaret | (LC9) kod: 202 med uncertain när Resend inte svarar: Expected values to be strictly deep-equal: |
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]

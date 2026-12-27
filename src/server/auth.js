@@ -185,6 +185,10 @@ function codeError(message) {
 
 const CODE_GONE = Object.freeze({ status: 410, message: AUTH_MESSAGES.codeGone });
 
+// Kastas i transaktionen i logIn när kontot togs bort samtidigt, så att
+// ingenting av den sparas. Når aldrig anroparen.
+const ACCOUNT_GONE = new Error('kontot togs bort under inloggningen');
+
 function normalizeCode(raw) {
   if (typeof raw !== 'string' || raw.length > CODE_INPUT_MAX_LENGTH) {
     return null;
@@ -256,7 +260,15 @@ export async function logIn(db, {
       );
     }
     const users = await readRows(db, 'SELECT id FROM users WHERE email = ?', [row.email]);
+    if (users.length === 0) {
+      throw ACCOUNT_GONE;
+    }
     return { status: 204, token: await createSession(db, users[0].id, now, makeId, makeToken) };
+  }).catch((error) => {
+    if (error === ACCOUNT_GONE) {
+      return CODE_GONE;
+    }
+    throw error;
   });
 }
 
