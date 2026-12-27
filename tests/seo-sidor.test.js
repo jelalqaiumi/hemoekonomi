@@ -437,7 +437,7 @@ function onlyIngress(html) {
   return ingresser[0][2];
 }
 
-test('(SEO16) landningssidans titel, beskrivning, ingress, h1 och punkten i priskortet är de nya texterna', async () => {
+test('(SEO16) landningssidans titel, beskrivning, ingress och h1 är de nya texterna', async () => {
   const html = await fs.readFile(WEB('landning.html'), 'utf8');
   const title = pageTitle(html);
   const description = metaDescription(html);
@@ -445,7 +445,6 @@ test('(SEO16) landningssidans titel, beskrivning, ingress, h1 och punkten i pris
   assert.equal(description, NEW_DESCRIPTION);
   assert.equal(onlyIngress(html), 'Gratis budgetapp för hushållet');
   assert.equal(onlyHeading(html), 'Full koll på hushållets månadsbudget på ett ställe');
-  assert.equal(html.includes('<li>Räkningar som markeras före förfallodagen</li>'), true, 'punkten i priskortet');
 
   const titleLength = [...title].length;
   const descriptionLength = [...description].length;

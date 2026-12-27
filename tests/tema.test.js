@@ -186,7 +186,16 @@ const CONTRAST_ROWS = [
   ['FK150', 'ljust', '--fel-text', '--yta-mjuk', 4.5, '6,56'],
   ['FK151', 'mörkt', '--fel-text', '--yta-mjuk', 4.5, '6,01'],
   ['FK152', 'ljust', '--text-svag-pa-mork', '--bla-primar', 4.5, '7,49'],
-  ['FK153', 'mörkt', '--text-svag-pa-mork', '--bla-primar', 4.5, '7,49']
+  ['FK153', 'mörkt', '--text-svag-pa-mork', '--bla-primar', 4.5, '7,49'],
+  // ARKITEKTUR.md del 15, (SS4).
+  ['FK154', 'ljust', '--ikon-bla', '--ikon-cirkel', 3, '5,75'],
+  ['FK155', 'ljust', '--ikon-grabla', '--ikon-cirkel', 3, '4,05'],
+  ['FK156', 'mörkt', '--ikon-bla', '--ikon-cirkel', 3, '6,40'],
+  ['FK157', 'mörkt', '--ikon-grabla', '--ikon-cirkel', 3, '8,00'],
+  ['FK158', 'ljust', '--text-pa-mork', '--bla-primar', 4.5, '9,29'],
+  ['FK159', 'mörkt', '--text-pa-mork', '--bla-primar', 4.5, '9,29'],
+  ['FK160', 'ljust', '--knapp-guld-yta', '--bla-primar', 3, '4,56'],
+  ['FK161', 'mörkt', '--knapp-guld-yta', '--bla-primar', 3, '4,56']
 ];
 
 const CONTRAST_UNTESTED = ['2,22'];

@@ -259,10 +259,17 @@ test('(H9) landning.css pekar ut hero-bilden, och adressen ger image/png', async
   await assertFileServed(port, pathname, path.join(getImageDir(), 'hero.png'), PNG_TYPE);
 });
 
-test('(H7) src/web/bilder har exakt loggorna och hero-bilden, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
+test('(H7) src/web/bilder har exakt loggorna, hero-bilden, app-kategorier.png och app-manad.png, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
   const imageDir = getImageDir();
   const names = (await fs.readdir(imageDir)).sort();
-  assert.deepEqual(names, ['hem-ekonomi-ikon.svg', 'hem-ekonomi-logga-vit.svg', 'hem-ekonomi-logga.svg', 'hero.png']);
+  assert.deepEqual(names, [
+    'app-kategorier.png',
+    'app-manad.png',
+    'hem-ekonomi-ikon.svg',
+    'hem-ekonomi-logga-vit.svg',
+    'hem-ekonomi-logga.svg',
+    'hero.png'
+  ]);
   const { port } = await useServer(t);
   for (const name of names) {
     const type = name.endsWith('.svg') ? SVG_TYPE : PNG_TYPE;

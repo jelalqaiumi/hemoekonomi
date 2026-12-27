@@ -141,6 +141,28 @@ function occurrences(text, part) {
   return text.split(part).length - 1;
 }
 
+// ARKITEKTUR.md del 15, "Skärmbilderna": bara landning.html har dem.
+const SKARMBILDER = [
+  {
+    class: 'visning-bild',
+    src: '/bilder/app-manad.png',
+    alt: 'Appens månadsvy med exempeluppgifter: inkomster 34 000 kr, utgifter 17 399 kr, sparande 3 000 kr och 13 601 kr kvar att leva på.',
+    width: '1200',
+    height: '800',
+    loading: 'lazy',
+    decoding: 'async'
+  },
+  {
+    class: 'visning-bild',
+    src: '/bilder/app-kategorier.png',
+    alt: 'Kort per kategori under Fast kostnad och Rörlig utgift, med exempeluppgifter för hyra, el, bredband, mat och bensin.',
+    width: '1200',
+    height: '800',
+    loading: 'lazy',
+    decoding: 'async'
+  }
+];
+
 // ARKITEKTUR.md del 12, (FOT10): (L2) gäller varje publik sida ur
 // readPublicPages, och det dolda namnet ska stå kvar.
 test('(L2) sidorna pekar ut rätt logga, med bildens egen storlek, och faviconen är ikonen', async () => {
@@ -156,6 +178,7 @@ test('(L2) sidorna pekar ut rätt logga, med bildens egen storlek, och faviconen
         height: '104',
         decoding: 'async'
       },
+      ...(file === 'landning.html' ? SKARMBILDER : []),
       {
         class: 'sidfot-logga',
         src: '/bilder/hem-ekonomi-logga-vit.svg',

@@ -212,7 +212,7 @@ test('(FOT2) servern sätter in året ur den dag den får, på varje indexerad s
   for (const sokvag of INDEXED_PATHS) {
     const res = await request(port, sokvag, host);
     assert.equal(res.status, 200, sokvag);
-    assert.equal(occurrences(res.body, '&#169; 2031 Hem och Ekonomi'), 1, `${sokvag}: &#169; 2031 Hem och Ekonomi`);
+    assert.equal(occurrences(res.body, '&#169; 2031 Hem &amp; Ekonomi'), 1, `${sokvag}: &#169; 2031 Hem &amp; Ekonomi`);
     assert.equal(res.body.includes('{{'), false, `${sokvag}: kroppen innehåller {{`);
   }
 });

@@ -1126,3 +1126,12 @@ Frågorna och svaren står i `ARKITEKTUR.md` under "Spec delsteg 5: diagram" (be
 ## Uppgift efter del 13 (inte ett paket i del 13)
 
 **Utred hela kronor i hela gränssnittet** (svar 4, 2026-11-23): ska appen visa "1 500 kr" när ören är ,00 och behålla decimaler bara när de behövs? Det ändras överallt samtidigt eller inte alls, aldrig på ett enskilt ställe. Uppgiften startar först när del 13 är slutgranskad, och den planeras som en egen del när användaren har sagt till.
+
+## Del 15: startsidan under hero (användarens beslut 2026-12-27)
+
+Specen står i `ARKITEKTUR.md`, "Del 15: startsidan under hero". Vid skillnad gäller `ARKITEKTUR.md`.
+
+| Paket | Agent | Uppgift | Klar när |
+|-------|-------|---------|----------|
+| 1. Bygg | byggare | Bygg sektionerna, skärmbilderna, stilen och sidfoten på alla publika sidor, ändra testerna som specen räknar upp, skriv `tests/startsida.test.js` och rätta `README.md`. | `npm test` ger `fail 0` och exit 0. Varje mutation i kravlistan har gett `EXIT=1`. Skärmbilder av `/` på 390, 820 och 1440 px i ljust och mörkt läge finns i scratchpad. Hero, sidhuvudet och `<head>` är oförändrade enligt `git diff`. |
+| 2. Granskning | granskare | Granska paket 1 mot specen: texterna mot vad appen gör, skärmbilderna mot alt-texterna och utan e-postadress, kontrasten, tangentbordet och minskad rörelse. Skriv bekräftade fel i `LARDOMAR.md`. | Skriftligt godkännande. Användaren har sett skärmbilderna för dator och mobil innan grenen slås ihop med `main`, eftersom `main` driftsätts. |
