@@ -1,7 +1,8 @@
 # Hem och Ekonomi
 
-En gratis webbapp för hushållets ekonomi. Du skapar ett konto med e-postadress
-och lösenord och för sedan in månadens inkomster, utgifter och sparande. Appen
+En gratis webbapp för hushållets ekonomi. Du loggar in med din e-postadress och
+en engångskod som mejlas till dig, och för sedan in månadens inkomster, utgifter
+och sparande. Appen
 visar vad som blir kvar att leva på, hur stor del av inkomsterna som är
 spenderad, hur mycket som återstår av budgeten per kategori, vilka räkningar som
 snart förfaller, hur dina sparmål går och en rapport över flera månader som går
@@ -26,6 +27,7 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten)
 - [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning)
 - [Skapa konto och logga in](#skapa-konto-och-logga-in)
+- [Testa att koden kommer fram](#testa-att-koden-kommer-fram)
 - [Mitt konto](#mitt-konto)
 - [Månadsvyn](#månadsvyn)
 - [Spenderat och sparat](#spenderat-och-sparat)
@@ -94,9 +96,9 @@ Hem och Ekonomi kör på http://127.0.0.1:3000
 Sidorna om tjänsten, som integritetspolicyn och villkoren, beskrivs i
 [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten).
 
-**Låt terminalen vara öppen.** Lokalt skickas inga mejl, så länken för nytt
-lösenord skrivs ut där (se [Glömt lösenord](#glömt-lösenord)). Stäng appen med
-`Ctrl+C` i terminalen.
+**Låt terminalen vara öppen.** Med `npm start` på din egen dator skickas inga
+mejl, så koden du loggar in med skrivs ut där (se
+[På din egen dator](#på-din-egen-dator)). Stäng appen med `Ctrl+C` i terminalen.
 
 Vill du använda en annan port sätter du miljövariabeln `PORT` innan du startar.
 
@@ -192,7 +194,7 @@ Varje sida i tabellen ovan har samma sidfot. Appen på `/app` har ingen sidfot.
 Sidfoten innehåller:
 
 - den vita loggan, en kort ingress och knappen **Skapa konto gratis**, som
-  öppnar appen i läget Skapa konto (`/app?registrera`);
+  öppnar appens inloggning (`/app?registrera`, samma sida som `/app`);
 - tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Priser,
   Räknare), **Hjälp** (Vanliga frågor, Så fungerar det, Kontakt) och **Juridiskt**
   (Integritetspolicy, Cookies, Användarvillkor, Tillgänglighet). Vanliga frågor
@@ -304,36 +306,104 @@ från början och minns inte vad du har lagt till.
 
 ## Skapa konto och logga in
 
-1. Gå till `http://127.0.0.1:3000/app` och klicka **Skapa konto**.
-2. Skriv din e-postadress och ett lösenord på **minst 10 tecken**. En mening med
-   flera ord är lätt att minnas och svår att gissa.
-3. Klicka **Skapa konto**. Du är inloggad direkt.
+Du skapar konto och loggar in på samma sätt:
 
-Nästa gång klickar du **Logga in** och skriver samma adress och lösenord.
+1. Gå till `/app`, på din egen dator `http://127.0.0.1:3000/app`.
+2. Skriv din **E-postadress** och klicka **Skicka kod**.
+3. Hämta koden på sex siffror i mejlet, eller i terminalen om du kör appen på
+   din egen dator.
+4. Skriv den i fältet **Kod från mejlet** och klicka **Logga in**.
 
-- Du förblir inloggad i 30 dygn i samma webbläsare. **Logga ut** finns i
-  sidomenyn. Då töms allt som hör till ditt konto från sidan. Uppgifterna finns
-  kvar till nästa gång du loggar in.
-- Är adressen eller lösenordet fel står `Fel e-postadress eller lösenord.`
-- Efter tio felaktiga försök med samma adress inom en kvart får du vänta en
-  stund innan du kan försöka igen.
+Har adressen inget konto skapas det när du skriver in rätt kod. **Kontrollera att
+adressen är rätt stavad.** Koden är enda vägen in, så ett konto med en adress du
+inte kan läsa mejl på går inte att öppna.
 
-### Glömt lösenord
+Bra att veta om koden:
 
-Klicka **Glömt lösenordet?**, skriv din adress och klicka **Skicka länk**. Sidan
-svarar alltid
-`Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.`
+- Den gäller i **15 minuter** och kan bara användas en gång.
+- Skriv in den i samma flik som du bad om den i. Du kan ladda om sidan utan att
+  börja om.
+- **Skicka ny kod** mejlar en ny. Använd då den nya koden, den förra gäller inte
+  längre på sidan.
+- **Tillbaka och ändra adressen** låter dig rätta adressen.
+- Du får **fem försök** per kod. Därefter måste du be om en ny.
+- Till samma adress från samma internetuppkoppling skickas högst 5 koder i timmen
+  och 10 per dygn. Räknat på alla uppkopplingar får en adress högst 10 i timmen
+  och 30 per dygn, och räknat på alla adresser får en uppkoppling högst 20 i
+  timmen och 40 per dygn. När taket är nått står
+  `För många koder har skickats. Vänta en stund och försök igen.`
 
-Länken öppnar **Välj ett nytt lösenord**. När du har sparat det nya lösenordet
-loggas du ut överallt annars och in i den webbläsare du står i.
+Du förblir inloggad i 30 dygn i samma webbläsare. **Logga ut** finns i sidomenyn.
+Då töms allt som hör till ditt konto från sidan. Uppgifterna finns kvar till nästa
+gång du loggar in.
 
-**Lokalt skickas inget mejl.** Länken skrivs i terminalen där `npm start` körs:
+---
 
-```
-Länk för nytt lösenord till anna@exempel.se: http://127.0.0.1:3000/app?aterstall=…
-```
+## Testa att koden kommer fram
 
-På nätet mejlas länken via Resend, se [Miljövariabler](#miljövariabler).
+### På din egen dator
+
+1. Starta med `npm start` och öppna `http://127.0.0.1:3000/app`.
+2. Skriv en e-postadress och klicka **Skicka kod**.
+3. Titta i terminalen där `npm start` körs. Där står en rad som den här, med din
+   adress och din kod:
+
+   ```
+   Inloggningskod till anna@exempel.se: 123456
+   ```
+
+4. Skriv in koden på sidan och klicka **Logga in**.
+
+Sidan säger att koden är skickad, men **inget mejl skickas** så länge
+`RESEND_API_KEY` inte är satt. Startar du i stället med `npm run dev` och har
+`RESEND_API_KEY` i din `.env` skickas ett riktigt mejl, och då står koden inte i
+terminalen.
+
+### På nätet
+
+1. Öppna `https://hemochekonomi.se/app`, skriv din egen e-postadress och klicka
+   **Skicka kod**.
+2. **På sidan** ska det stå `Skriv in koden` och
+   `Vi har skickat en kod till <din adress>. Den gäller i 15 minuter. Titta också i skräpposten.`
+3. **I inkorgen** ska det komma ett mejl från **Hem och Ekonomi** med ämnet
+   `Din kod till Hem och Ekonomi`. Titta i skräpposten om det inte syns.
+4. Skriv in koden och klicka **Logga in**. Ser du månadsvyn fungerar allt.
+
+### Om mejlet inte kommer
+
+Titta på de här ställena, i den här ordningen:
+
+1. **Sidan.** Vad står det?
+
+   | Text på sidan | Vad det betyder |
+   |---|---|
+   | `Vi har skickat en kod till …` | Resend tog emot mejlet. Titta i skräpposten och sedan i Resend, punkt 2. |
+   | `Det gick inte att skicka mejlet. Försök igen om en stund.` | Inget mejl skickades. Orsaken står i Renders logg, punkt 3. |
+   | `Mejltjänsten svarade inte, så vi vet inte om koden till … har skickats. …` | Resend svarade inte. Vänta några minuter och klicka annars **Skicka ny kod**. |
+   | `För många koder har skickats. Vänta en stund och försök igen.` | Taket för antalet koder är nått. Inget mejl skickades. |
+
+2. **Resend.** Logga in på [resend.com](https://resend.com). Under **Emails** står
+   varje mejl och om det har levererats. Står det att mejlet studsade är adressen
+   fel eller mottagarens mejltjänst sa nej. Under **Logs** står varje anrop från
+   appen och vad Resend svarade. Finns det inget alls där har appen aldrig nått
+   Resend.
+
+3. **Renders logg.** Öppna webbtjänsten hos Render och välj **Logs**. Leta efter
+   en av de här raderna:
+
+   | Rad i loggen | Vad du gör |
+   |---|---|
+   | `Mejlet med koden skickades inte: RESEND_API_KEY saknas.` | Lägg in `RESEND_API_KEY` hos Render. |
+   | `Mejlet med koden skickades inte: RESEND_API_KEY innehåller otillåtna tecken.` | Kopiera nyckeln från Resend igen, utan mellanslag och citattecken. |
+   | `Mejlet med koden skickades inte: RESEND_FROM saknas.` | Lägg in `RESEND_FROM` hos Render. |
+   | `Mejlet med koden skickades inte: RESEND_FROM är ingen giltig avsändare.` | Skriv bara adressen, `noreply@hemochekonomi.se`. |
+   | `Mejlet med koden skickades inte: Resend svarade <nummer> (<felnamn>).` | Resend sa nej. Läs hela förklaringen under **Logs** i Resend. Kontrollera att nyckeln finns kvar, att domänen är verifierad och att kvoten för antal mejl inte är slut. |
+   | `Oklart om mejlet med koden skickades: inget svar från Resend (<felnamn>).` | Resend svarade inte inom 10 sekunder eller gick inte att nå. Försök igen om en stund. |
+
+   När mejlet skickas som det ska skrivs ingen rad. Loggen på nätet innehåller
+   aldrig koden eller e-postadressen, så du kan inte läsa koden där.
+
+Har du ändrat något hos Render måste tjänsten starta om innan ändringen gäller.
 
 ---
 
@@ -345,7 +415,7 @@ två saker du alltid kan göra med dina uppgifter:
 - **Ladda ner mina uppgifter** ger en JSON-fil med allt du har sparat: poster,
   tak, räkningar och betalningar, sparmål och kategorier.
 - **Ta bort kontot** tar bort kontot och allt som hör till det för gott. Du
-  bekräftar med ditt lösenord. Det går inte att ångra.
+  bekräftar genom att skriva din e-postadress. Det går inte att ångra.
 
 ---
 
@@ -727,22 +797,28 @@ uppgifter.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 4.
+något. Den här versionen använder databasversion 5.
 
-En databas från en äldre version går igenom två steg vid första starten:
+En databas från en äldre version går igenom de steg den saknar vid första starten:
 
 - **Version 3** ger posterna de nya kategorierna.
 - **Version 4** gör räkningarna till vanliga utgifter i månadens budget.
+- **Version 5** går över till inloggning med engångskod och tar bort det gamla
+  sättet att logga in. Konton och uppgifter finns kvar, och den som redan är
+  inloggad förblir det. Alla andra loggar in med en kod till kontots e-postadress.
 
-Varje steg skriver en rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Den som hade ett tak
+Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 skriver ingen
+rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
 servern startar inte.
 
 **Uppgraderingen går inte att ångra.** Kör inte en äldre version av appen mot en
 uppgraderad databas. Vill du ha en säkerhetskopia av en lokal databas: stäng appen
-och kopiera hela katalogen `databas` innan du startar den nya versionen.
+och kopiera hela katalogen `databas` innan du startar den nya versionen. En databas
+på nätet kopierar du hos Neon. En kopia från före version 5 innehåller gamla
+inloggningsuppgifter, så ta bort den när du har provat att logga in med en kod.
 
 En gammal `hemochekonomi.sqlite` eller `entries.json` från tidigare versioner
 av appen läses inte och flyttas inte över.
@@ -762,9 +838,9 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `HOST` | Nätverksadressen servern lyssnar på. Förval `127.0.0.1` lokalt, alltså bara din egen dator, och `0.0.0.0` när `NODE_ENV` är `production`. Behöver normalt inte sättas. |
 | `DATABASE_URL` | Anslutningssträngen till PostgreSQL (Neon). Satt: appen sparar där. Inte satt: appen sparar lokalt. |
 | `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. |
-| `APP_URL` | Appens publika adress: `https://`, domänen och inget mer. I drift `https://hemochekonomi.se`, utan snedstreck på slutet och utan sökväg. Den styr länken för nytt lösenord och alla absoluta adresser som sökmotorer och delningskort läser: canonical-länken, Open Graph och `twitter:card`, den strukturerade datan (JSON-LD), raden `Sitemap:` i `/robots.txt` och adresserna i `/sitemap.xml`. **Krävs i drift**, se nedan. |
-| `RESEND_API_KEY` | Satt: länken för nytt lösenord mejlas via Resend. Inte satt: lokalt skrivs länken i terminalen, och i drift går Glömt lösenord inte att använda. |
-| `RESEND_FROM` | Avsändaren för mejlet, till exempel `Hem och Ekonomi <noreply@din-doman.se>`. Krävs tillsammans med `RESEND_API_KEY`. |
+| `APP_URL` | Appens publika adress: `https://`, domänen och inget mer. I drift `https://hemochekonomi.se`, utan snedstreck på slutet och utan sökväg. Den styr alla absoluta adresser som sökmotorer och delningskort läser: canonical-länken, Open Graph och `twitter:card`, den strukturerade datan (JSON-LD), raden `Sitemap:` i `/robots.txt` och adresserna i `/sitemap.xml`. **Krävs i drift**, se nedan. |
+| `RESEND_API_KEY` | Nyckeln till Resend, som mejlar inloggningskoden. **Krävs i drift**: utan den kan ingen logga in. Inte satt lokalt: koden skrivs i terminalen i stället. |
+| `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | `1` när appen kör bakom en proxy som sätter `X-Forwarded-For`, som på Render. Ska inte vara satt lokalt. |
 
@@ -818,6 +894,9 @@ Tabellerna skapas automatiskt första gången appen startar.
    `https://hemochekonomi.onrender.com`, och byta i steg 4. Så länge pekar
    canonical och sitemap på den tillfälliga adressen, så lämna inte in någon
    sitemap till Google förrän `APP_URL` är `https://hemochekonomi.se`.
+   `RESEND_API_KEY` och `RESEND_FROM` får du i
+   [steg 3](#3-mejl-med-inloggningskoden-via-resend). Appen startar utan dem, men
+   ingen kan logga in.
    `NODE_ENV=production` och `TRUST_PROXY=1` är redan satta av `render.yaml`.
 4. När driftsättningen är klar svarar `https://<din-tjänst>.onrender.com/healthz`
    med `ok`. Render använder samma adress som hälsokontroll (`healthCheckPath`
@@ -832,15 +911,22 @@ Gratistjänsten somnar efter en stund utan besökare och vaknar vid nästa
 besök, vilket kan ta en halv minut. Dina uppgifter påverkas inte, eftersom de
 ligger hos Neon.
 
-### 3. Mejl för Glömt lösenord via Resend
+### 3. Mejl med inloggningskoden via Resend
+
+**Det här steget måste göras.** Alla loggar in med en kod som mejlas. Saknas
+`RESEND_API_KEY` eller `RESEND_FROM`, eller är någon av dem fel, kan ingen logga in
+och inga nya konton skapas. Den som redan är inloggad påverkas inte.
 
 1. Skapa ett konto på [resend.com](https://resend.com) och lägg till din domän
    under **Domains**. Resend visar några DNS-poster som du lägger in hos din
-   domänregistrar.
-2. Skapa en API-nyckel och lägg in den som `RESEND_API_KEY` hos Render, och
-   sätt `RESEND_FROM`, till exempel `Hem och Ekonomi <noreply@din-doman.se>`.
-
-Utan de två fungerar allt utom Glömt lösenord.
+   domänregistrar. Vänta tills Resend visar att domänen är verifierad.
+2. Skapa en API-nyckel i Resend.
+3. Öppna webbtjänsten hos Render, välj **Environment** och lägg in nyckeln som
+   `RESEND_API_KEY` och adressen `noreply@hemochekonomi.se` som `RESEND_FROM`.
+   Namnen måste skrivas exakt så. Har du en annan domän byter du ut den i
+   adressen.
+4. När tjänsten har startat om: prova att logga in enligt
+   [Testa att koden kommer fram](#testa-att-koden-kommer-fram).
 
 ### 4. Egen domän
 
@@ -889,7 +975,7 @@ canonical-länken på samma sätt ut `https://hemochekonomi.se`.
 | `/`, landningssidan | ja | canonical-länk till `<APP_URL>/`, står i `/sitemap.xml` |
 | `/integritet` | ja | canonical-länk till `<APP_URL>/integritet`, står i `/sitemap.xml` |
 | `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt`, `/vanliga-fragor` och `/raknare` | ja | canonical-länk till `<APP_URL>` följt av sidans adress, står i `/sitemap.xml` |
-| `/app`, också `/app?registrera` och `/app?aterstall=…` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
+| `/app`, också `/app?registrera` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
 | `/api` och allt under `/api/` | nej | `Disallow: /api` i `/robots.txt` |
 | `/healthz` | nej | `Disallow: /healthz` i `/robots.txt` |
 
@@ -1014,8 +1100,8 @@ Lånekalkylen räknar månadsbetalningen med decimaler och avrundar den till hel
 ## Inte byggt
 
 - **Delat hushåll.** Varje konto är en person.
-- **Påminnelser utanför appen.** Inga notiser och inga mejl utom länken för nytt
-  lösenord. Påminnelsen om räkningar syns bara i appen.
+- **Påminnelser utanför appen.** Inga notiser och inga mejl utom
+  inloggningskoden. Påminnelsen om räkningar syns bara i appen.
 - **Ångra en betald räkning.** Det finns ingen knapp för det.
 - **Byte av e-postadress.** Vill du byta adress: ladda ner dina uppgifter, ta
   bort kontot och skapa ett nytt.

@@ -40,6 +40,11 @@ class FakeElement {
     this.children = [];
     this.listeners = new Map();
     this.attributes = new Map();
+    this.fokusanrop = 0;
+  }
+
+  focus() {
+    this.fokusanrop += 1;
   }
 
   setAttribute(name, value) {

@@ -121,6 +121,15 @@ function bild(dom) {
   };
 }
 
+// Hur många gånger fokus har flyttats till adressfältet respektive kodfältet.
+function fokus(dom) {
+  return [dom.falt('login-email').fokusanrop, dom.falt('login-code').fokusanrop];
+}
+
+function avslagna(dom) {
+  return ['login-submit', 'resend-code', 'change-email'].filter((id) => dom.falt(id).disabled);
+}
+
 function adresslage(andrat = {}) {
   return {
     titel: 'Logga in eller skapa konto',
@@ -154,6 +163,7 @@ test('(KG14-1) hela flödet: adressen, koden och månaden, med steget sparat bar
   assert.equal(dom.falt('login-view').hidden, false);
   assert.equal(dom.falt('month-view').hidden, true);
   assert.deepEqual(bild(dom), adresslage());
+  assert.deepEqual(fokus(dom), [0, 0]);
   assert.equal(steget(lager), null);
 
   dom.falt('login-email').value = `  ${ADRESS} `;
@@ -166,6 +176,7 @@ test('(KG14-1) hela flödet: adressen, koden och månaden, med steget sparat bar
   assert.deepEqual(kropp(begaran), { email: ADRESS });
   await svara(begaran, { status: 202, json: { token: 'token-ett' } });
   assert.deepEqual(bild(dom), kodlage({ adress: `  ${ADRESS} ` }));
+  assert.deepEqual(fokus(dom), [0, 1]);
   assert.deepEqual(steget(lager), { token: 'token-ett', email: ADRESS });
 
   dom.falt('login-code').value = ' 012 345 ';
@@ -207,6 +218,7 @@ test('(KG14-1) ett osäkert utskick har sin egen text, vid första begäran och 
 test('(KG14-2) en omladdning öppnar kodsteget med lägets text, och steget går att använda', async (t) => {
   const { dom, anrop } = await startaKodsteg(t);
   assert.deepEqual(bild(dom), kodlage());
+  assert.deepEqual(fokus(dom), [0, 0]);
   dom.falt('login-code').value = '012345';
   skicka(dom);
   await flush();
@@ -326,6 +338,7 @@ test('(KG14-3) 410 på inloggningen ger adresssteget med adressen ifylld och ser
   await flush();
   await svara(sista(anrop, LOGGA_IN), fel(410, text));
   assert.deepEqual(bild(dom), adresslage({ adress: ADRESS, fel: ['', '', text] }));
+  assert.deepEqual(fokus(dom), [1, 0]);
   assert.equal(steget(lager), null);
 });
 
@@ -340,10 +353,13 @@ test('(KG14-4) Skicka ny kod byter token, tömmer koden och felen och visar sin 
   const begaran = sista(anrop, KOD);
   assert.equal(begaran.method, 'POST');
   assert.deepEqual(kropp(begaran), { email: ADRESS });
+  assert.deepEqual(bild(dom), kodlage({ kod: '111111', fel: ['', FEL_KOD, ''] }), 'medan svaret väntar');
+  assert.deepEqual(avslagna(dom), ['login-submit', 'resend-code', 'change-email']);
   await svara(begaran, { status: 202, json: { token: 'token-tva' } });
   assert.deepEqual(bild(dom), kodlage({ not: NY_SKICKAD }));
+  assert.deepEqual(fokus(dom), [0, 1]);
+  assert.deepEqual(avslagna(dom), []);
   assert.deepEqual(steget(lager), { token: 'token-tva', email: ADRESS });
-  assert.equal(dom.falt('resend-code').disabled, false);
   dom.falt('login-code').value = '222222';
   skicka(dom);
   await flush();
@@ -367,7 +383,7 @@ test('(KG14-4) misslyckas Skicka ny kod gäller den förra koden, och det gamla 
       await svara(sista(anrop, KOD), svar);
       assert.deepEqual(bild(dom), kodlage({ kod: '111111', fel: ['', '', text] }));
       assert.deepEqual(steget(lager), { token: 'token-ett', email: ADRESS });
-      assert.equal(dom.falt('resend-code').disabled, false);
+      assert.deepEqual(avslagna(dom), []);
       skicka(dom);
       await flush();
       assert.equal(kropp(sista(anrop, LOGGA_IN)).token, 'token-ett');
@@ -382,11 +398,30 @@ test('(KG14-4) ett andra klick medan svaret väntar ger inget nytt anrop', async
   assert.equal(dom.falt('resend-code').utlos('click'), false);
   await flush();
   assert.equal(anrop.filter((a) => a.url === KOD).length, 1);
+  await svara(sista(anrop, KOD), { status: 202, json: { token: 'token-tva' } });
   skicka(dom);
   skicka(dom);
   await flush();
   assert.equal(anrop.filter((a) => a.url === LOGGA_IN).length, 1);
-  assert.equal(dom.falt('login-submit').disabled, true);
+  assert.deepEqual(avslagna(dom), ['login-submit']);
+});
+
+test('(KG14-4) Logga in förblir avslagen tills både inloggningen och Skicka ny kod har fått svar', async (t) => {
+  for (const [namn, forst, sist, emellan] of [
+    ['ny kod först', KOD, LOGGA_IN, ['login-submit']],
+    ['inloggningen först', LOGGA_IN, KOD, ['login-submit', 'resend-code', 'change-email']]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, anrop } = await startaKodsteg(t2);
+      skicka(dom);
+      dom.falt('resend-code').utlos('click');
+      await flush();
+      await svara(sista(anrop, forst), FEL_500);
+      assert.deepEqual(avslagna(dom), emellan);
+      await svara(sista(anrop, sist), FEL_500);
+      assert.deepEqual(avslagna(dom), []);
+    });
+  }
 });
 
 test('(KG14-4) Tillbaka ger adresssteget med adressen ifylld, utan anrop och utan sparat steg', async (t) => {
@@ -395,6 +430,7 @@ test('(KG14-4) Tillbaka ger adresssteget med adressen ifylld, utan anrop och uta
   dom.falt('change-email').utlos('click');
   await flush();
   assert.deepEqual(bild(dom), adresslage({ adress: ADRESS }));
+  assert.deepEqual(fokus(dom), [1, 0]);
   assert.equal(steget(lager), null);
   assert.equal(anrop.length, 1);
 });
@@ -458,29 +494,45 @@ test('(KG14-5) ett sent 204 efter Tillbaka öppnar månaden', async (t) => {
   assert.equal(steget(lager), null);
 });
 
-test('(KG14-5) en ny kod som kommer efter Tillbaka öppnar inte kodsteget och skriver inget fel', async (t) => {
+const BORTA = 'Koden gäller inte längre. Skriv din e-postadress för att få en ny.';
+
+test('(KG14-5) en ny kod som kommer efter ett 410 på den gamla öppnar inte kodsteget och skriver inget fel', async (t) => {
   for (const [namn, status, json] of [['202', 202, { token: 'token-tva' }], ['502', 502, { error: 'Det gick inte att skicka mejlet.' }]]) {
     for (const hallKroppen of [false, true]) {
       await t.test(`${namn}, ${hallKroppen ? 'kroppen kommer sent' : 'svaret kommer sent'}`, async (t2) => {
         const { dom, anrop, lager } = await startaKodsteg(t2);
+        skicka(dom);
         dom.falt('resend-code').utlos('click');
         await flush();
         const { svar, slapp } = medHallenKropp(status);
         if (hallKroppen) {
           await svara(sista(anrop, KOD), svar);
         }
-        dom.falt('change-email').utlos('click');
+        await svara(sista(anrop, LOGGA_IN), fel(410, BORTA));
         if (!hallKroppen) {
           sista(anrop, KOD).svara(svar);
         }
         slapp(json);
         await flush();
-        assert.deepEqual(bild(dom), adresslage({ adress: ADRESS }));
+        assert.deepEqual(bild(dom), adresslage({ adress: ADRESS, fel: ['', '', BORTA] }));
         assert.equal(steget(lager), null);
-        assert.equal(dom.falt('resend-code').disabled, false);
+        assert.deepEqual(avslagna(dom), []);
       });
     }
   }
+});
+
+test('(KG14-5) en ny kod som kommer efter att den gamla har loggat in sparar inget steg', async (t) => {
+  const { dom, anrop, lager, lage } = await startaKodsteg(t);
+  skicka(dom);
+  dom.falt('resend-code').utlos('click');
+  await flush();
+  lage.mig = MIG_200;
+  await svara(sista(anrop, LOGGA_IN), { status: 204 });
+  assert.equal(dom.falt('month-view').hidden, false);
+  await svara(sista(anrop, KOD), { status: 202, json: { token: 'token-tva' } });
+  assert.equal(steget(lager), null);
+  assert.equal(dom.falt('month-view').hidden, false);
 });
 
 test('(KG14-5) ett 202 på begäran från före bakåtcachen öppnar inte kodsteget och sparar inget', async (t) => {

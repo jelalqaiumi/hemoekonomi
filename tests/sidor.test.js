@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { APP_PAGE, UPPHOVSNAMN, avkodaTecken, readPublicPages, synligText } from './helpers/sidor.js';
-import { attributeMap } from './helpers/tema.js';
+import { attributeMap, readCssRules, stripCssComments } from './helpers/tema.js';
 
 const WEB = fileURLToPath(new URL('../src/web/', import.meta.url));
 
@@ -88,8 +88,16 @@ test('(KG14-7) appens sida har inloggningen och fältet för borttagningen ordag
   assert.equal(html.includes('/demo/'), false);
   assert.equal(html.split(INLOGGNINGEN).length - 1, 1, 'inloggningsformuläret');
   assert.equal(html.split(BORTTAGNINGSFALTET).length - 1, 1, 'fältet för borttagningen');
+  assert.equal(html.split('<p class="lead" id="login-note" role="status"></p>').length - 1, 1, 'beskedet om koden');
+  assert.equal(html.split('<p class="form-error" id="login-error" role="alert"></p>').length - 1, 1, 'felraden');
   assert.equal(/type\s*=\s*["']?password/i.test(html), false, 'ett lösenordsfält');
   assert.equal(html.includes('href="/integritet"'), true);
+});
+
+test('(KG14-7) felraden för koden har plats för tre rader på smal skärm, så att knapparna under inte flyttas', async () => {
+  const css = (await fs.readFile(`${WEB}style.css`, 'utf8')).replace(/\s+/g, ' ');
+  const regler = readCssRules(stripCssComments(css)).filter(({ selector }) => selector.includes('#error-code'));
+  assert.deepEqual(regler.map(({ context, body }) => [context.join(' '), body.trim()]), [['@media (max-width: 39.99rem)', 'min-height: 4.5em;']]);
 });
 
 // (TX1): texterna i tabellen "Publika texter" (ARKITEKTUR.md del 14), med blanktecken ihopslagna.

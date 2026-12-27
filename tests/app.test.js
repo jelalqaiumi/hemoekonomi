@@ -8911,6 +8911,7 @@ test('(KG14-6) adresstegets adress töms ur bakåtcachen, och 401 ger det steg s
       anrop[1].svara(MIG_401);
       await flush();
       assert.deepEqual(stegbild(dom), efter);
+      assert.deepEqual(['login-email', 'login-code'].map((id) => dom.falt(id).fokusanrop), [0, 0]);
     });
   }
 });

@@ -1116,6 +1116,11 @@ button.goal-deposit:hover {
 }
 
 @media (max-width: 39.99rem) {
+  /* Plats för tre rader, så att knapparna under inte flyttas när felet töms. */
+  #error-code {
+    min-height: 4.5em;
+  }
+
   .sidomeny button.secondary {
     flex: 1 1 8rem;
     margin-left: 0;

@@ -404,6 +404,8 @@ let formSeriesId = null;
 let formMonth = null;
 let openQuestion = null;
 let submitInProgress = false;
+let loginSubmitInProgress = false;
+let resendInProgress = false;
 let budgetSubmitInProgress = false;
 // Påminnelserna ur den senaste hämtningen av räkningarna, som markeringen i vyn
 // Översikt läser (spec 9, "Markeringen i vyn Översikt"), och om användaren har
@@ -596,6 +598,7 @@ function openCodeStep(login, { uncertain, resent }) {
   } else if (resent) {
     LOGIN_NOTE.textContent = `Vi har skickat en ny kod till ${login.email}. Skriv in den nya koden.`;
   }
+  LOGIN_CODE.focus();
 }
 
 function returnToEmailStep() {
@@ -603,6 +606,13 @@ function returnToEmailStep() {
   setPendingLogin(null);
   setLoginMode('email');
   LOGIN_EMAIL.value = email;
+  LOGIN_EMAIL.focus();
+}
+
+function updateLoginButtons() {
+  LOGIN_SUBMIT.disabled = loginSubmitInProgress || resendInProgress;
+  RESEND_CODE.disabled = resendInProgress;
+  CHANGE_EMAIL.disabled = resendInProgress;
 }
 
 function clearLoginErrors() {
@@ -2710,9 +2720,10 @@ async function sendCode() {
   showLoginErrors(answer.body);
 }
 
-async function submitLogin(button) {
+async function submitLogin() {
   clearLoginErrors();
-  button.disabled = true;
+  loginSubmitInProgress = true;
+  updateLoginButtons();
   try {
     if (loginMode === 'code') {
       await sendCode();
@@ -2721,15 +2732,16 @@ async function submitLogin(button) {
       await requestCode();
     }
   } finally {
-    button.disabled = false;
+    loginSubmitInProgress = false;
+    updateLoginButtons();
   }
 }
 
-async function resendCode(button) {
+async function resendCode() {
   const { email } = pendingLogin;
   const resendCodeStep = loginStep;
-  clearLoginErrors();
-  button.disabled = true;
+  resendInProgress = true;
+  updateLoginButtons();
   try {
     const answer = await postLogin('/api/auth/kod', { email });
     if (resendCodeStep !== loginStep) {
@@ -2739,9 +2751,11 @@ async function resendCode(button) {
       openCodeStep({ token: answer.body.token, email }, { uncertain: answer.body.uncertain === true, resent: true });
       return;
     }
+    clearLoginErrors();
     LOGIN_ERROR.textContent = generalText(answer.body);
   } finally {
-    button.disabled = false;
+    resendInProgress = false;
+    updateLoginButtons();
   }
 }
 
@@ -3010,23 +3024,19 @@ RECURRING_CHECKBOX.addEventListener('change', () => {
 });
 
 RESEND_CODE.addEventListener('click', () => {
-  void resendCode(RESEND_CODE);
+  void resendCode();
 });
 
 CHANGE_EMAIL.addEventListener('click', () => {
   returnToEmailStep();
 });
 
-let loginSubmitInProgress = false;
 LOGIN_FORM.addEventListener('submit', (event) => {
   event.preventDefault();
   if (loginSubmitInProgress) {
     return;
   }
-  loginSubmitInProgress = true;
-  void submitLogin(LOGIN_SUBMIT).finally(() => {
-    loginSubmitInProgress = false;
-  });
+  void submitLogin();
 });
 
 let deleteInProgress = false;
