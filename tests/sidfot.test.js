@@ -268,13 +268,13 @@ const MAIN_VILLKOR = `
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Användarvillkor</h1>
-          <p>Senast uppdaterad: 20 november 2026.</p>
+          <p>Senast uppdaterad: 27 december 2026.</p>
 
           <h2>Tjänsten</h2>
           <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget och ett portfolioprojekt. Tjänsten är gratis att använda. Ingen betalning dras.</p>
 
           <h2>Ditt konto</h2>
-          <p>Du skapar ett konto med e-postadress och lösenord. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
+          <p>Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit. Du ansvarar för att ingen annan kommer åt dina koder och för det du lägger in i appen.</p>
           <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.</p>
 
           <h2>Ingen rådgivning</h2>

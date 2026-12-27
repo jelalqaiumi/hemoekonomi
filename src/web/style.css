@@ -227,21 +227,8 @@ button.remove:hover {
   background: var(--yta-mjuk);
 }
 
-.login-tabs {
-  display: flex;
-  gap: 0.5rem;
+#login-intro {
   margin-bottom: 1rem;
-}
-
-.login-tabs button.secondary {
-  margin-left: 0;
-}
-
-.login-tabs button[aria-pressed="true"] {
-  background: var(--knapp-fylld-yta);
-  border-color: var(--knapp-fylld-yta);
-  color: var(--knapp-fylld-text);
-  font-weight: 600;
 }
 
 button.link-button {
@@ -255,12 +242,6 @@ button.link-button {
 
 button.link-button:hover {
   color: var(--lank-hover);
-}
-
-.field-hint {
-  margin: 0.35rem 0 0;
-  color: var(--text-svag);
-  font-size: 0.875rem;
 }
 
 .login-privacy {

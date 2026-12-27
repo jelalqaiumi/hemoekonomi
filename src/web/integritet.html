@@ -48,7 +48,7 @@
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Integritetspolicy</h1>
-          <p>Senast uppdaterad: 18 oktober 2026.</p>
+          <p>Senast uppdaterad: 27 december 2026.</p>
 
           <h2>Kontakt</h2>
           <p>
@@ -58,10 +58,9 @@
 
           <h2>Vilka uppgifter sparas?</h2>
           <ul>
-            <li>Din e-postadress, så att du kan logga in och få en länk om du glömmer lösenordet.</li>
-            <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li>
+            <li>Din e-postadress, så att du kan få en kod och logga in.</li>
             <li>Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar och sparmål.</li>
-            <li>Inloggningsförsök med IP-adress och tidpunkt, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar.</li>
+            <li>Varje begäran om en kod, också från den som inte har ett konto: e-postadressen, IP-adressen, tidpunkten och en hash av koden. De behövs för att pröva koden och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>
           </ul>
 
           <h2>Varför sparas de?</h2>
@@ -76,7 +75,7 @@
           <p>
             Databasen och servern ligger hos leverantörer som driftar dem åt
             tjänsten, i datacenter inom EU: databasen hos Neon och servern hos
-            Render. Mejlen med länk för nytt lösenord skickas genom Resend. All
+            Render. Mejlen med koden skickas genom Resend. All
             trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).
           </p>
 
@@ -85,6 +84,11 @@
             Tjänsten använder en enda kaka, som håller dig inloggad. Den är
             nödvändig för att inloggningen ska fungera och används inte till något
             annat. Inga kakor för statistik eller reklam används.
+          </p>
+          <p>
+            Medan du väntar på koden minns webbläsaren din e-postadress och en
+            tillfällig nyckel i den öppna fliken. De tas bort när du har loggat in,
+            när du går tillbaka eller när fliken stängs.
           </p>
 
           <h2>Hur länge sparas de?</h2>

@@ -149,32 +149,25 @@ export function createDom() {
   };
 
   const loginView = skapa('section', 'login-view');
-  const loginTabs = skapa('div', 'login-tabs', { className: 'login-tabs' });
-  loginTabs.append(
-    skapa('button', 'tab-login', { type: 'button', className: 'secondary', textContent: 'Logga in' }),
-    skapa('button', 'tab-register', { type: 'button', className: 'secondary', textContent: 'Skapa konto' })
-  );
   const loginForm = new FakeForm('login-form');
   registry.set('login-form', loginForm);
   const emailField = skapa('div', 'login-email-field', { className: 'field' });
   emailField.append(skapa('input', 'login-email', { type: 'email' }), skapa('p', 'error-email', { className: 'field-error' }));
-  const passwordField = skapa('div', 'login-password-field', { className: 'field' });
-  passwordField.append(
-    skapa('label', 'login-password-label', { textContent: 'Lösenord' }),
-    skapa('input', 'login-password', { type: 'password' }),
-    skapa('p', 'password-hint', { className: 'field-hint', hidden: true }),
-    skapa('p', 'error-password', { className: 'field-error' })
+  const codeField = skapa('div', 'login-code-field', { className: 'field', hidden: true });
+  codeField.append(
+    skapa('input', 'login-code', { type: 'text' }),
+    skapa('p', 'error-code', { className: 'field-error' })
   );
   loginForm.append(
     emailField,
-    passwordField,
-    skapa('button', 'login-submit', { type: 'submit', className: 'primary', textContent: 'Logga in' }),
-    skapa('button', 'forgot-link', { type: 'button', className: 'link-button', textContent: 'Glömt lösenordet?' }),
-    skapa('button', 'back-to-login', { type: 'button', className: 'link-button', hidden: true })
+    codeField,
+    skapa('button', 'login-submit', { type: 'submit', className: 'primary', textContent: 'Skicka kod' }),
+    skapa('button', 'resend-code', { type: 'button', className: 'link-button', textContent: 'Skicka ny kod', hidden: true }),
+    skapa('button', 'change-email', { type: 'button', className: 'link-button', textContent: 'Tillbaka och ändra adressen', hidden: true })
   );
   loginView.append(
-    skapa('h2', 'login-title', { textContent: 'Logga in' }),
-    loginTabs,
+    skapa('h2', 'login-title', { textContent: 'Logga in eller skapa konto' }),
+    skapa('p', 'login-intro', { className: 'lead' }),
     loginForm,
     skapa('p', 'login-note', { className: 'lead' }),
     skapa('p', 'login-error', { className: 'form-error' })
@@ -450,7 +443,7 @@ export function createDom() {
   const deleteForm = new FakeForm('delete-form');
   registry.set('delete-form', deleteForm);
   deleteForm.append(
-    skapa('input', 'delete-password', { type: 'password' }),
+    skapa('input', 'delete-email', { type: 'email' }),
     skapa('p', 'delete-error', { className: 'form-error' }),
     skapa('button', 'delete-submit', { type: 'submit', className: 'danger', textContent: 'Ta bort kontot' })
   );
@@ -645,7 +638,19 @@ export async function flush(varv = 50) {
   }
 }
 
-export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '' }) {
+// En tom sessionStorage per laddning. sparat är innehållet, som testet kan läsa och
+// ändra som en senare sida i samma flik skulle göra.
+export function createSessionStorage(sparat = {}) {
+  const varden = new Map(Object.entries(sparat));
+  return {
+    varden,
+    getItem: (key) => (varden.has(key) ? varden.get(key) : null),
+    setItem: (key, value) => { varden.set(key, String(value)); },
+    removeItem: (key) => { varden.delete(key); }
+  };
+}
+
+export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage() }) {
   if (appLaddad) {
     throw new Error(
       'loadApp har redan en levande instans av src/web/app.js: ett andra anrop ger två instanser som delar globalThis och laddarens dag. Ett underordnat test har en egen testkontext men samma process.'
@@ -683,6 +688,7 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
   const tidigareCreateObjectURL = URL.createObjectURL;
   const tidigareLocation = globalThis.location;
   const tidigareHistory = globalThis.history;
+  const tidigareSessionStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
   const aterstallDag = snapshotFrozenDay();
   t.after(() => {
     appLaddad = false;
@@ -692,6 +698,11 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
     URL.createObjectURL = tidigareCreateObjectURL;
     globalThis.location = tidigareLocation;
     globalThis.history = tidigareHistory;
+    if (tidigareSessionStorage === undefined) {
+      delete globalThis.sessionStorage;
+    } else {
+      Object.defineProperty(globalThis, 'sessionStorage', tidigareSessionStorage);
+    }
     aterstallDag();
   });
   appLaddad = true;
@@ -707,6 +718,7 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
       globalThis.location.search = new URL(url, 'http://attrapp').search;
     }
   };
+  Object.defineProperty(globalThis, 'sessionStorage', { value: sessionStorage, configurable: true, writable: true });
   setFrozenDay(idag);
 
   const url = `data:text/javascript;base64,${Buffer.from(omskriven, 'utf8').toString('base64')}`;

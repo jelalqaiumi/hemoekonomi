@@ -16,12 +16,8 @@
 
     <main>
       <section class="card" id="login-view">
-        <h2 id="login-title">Logga in</h2>
-
-        <div class="login-tabs" id="login-tabs">
-          <button type="button" class="secondary" id="tab-login" aria-pressed="true">Logga in</button>
-          <button type="button" class="secondary" id="tab-register" aria-pressed="false">Skapa konto</button>
-        </div>
+        <h2 id="login-title">Logga in eller skapa konto</h2>
+        <p class="lead" id="login-intro">Skriv din e-postadress, så mejlar vi en kod. Har du inget konto skapas det när du skriver in koden.</p>
 
         <form id="login-form" novalidate>
           <div class="field" id="login-email-field">
@@ -29,15 +25,14 @@
             <input id="login-email" name="email" type="email" inputmode="email" autocomplete="email" />
             <p class="field-error" id="error-email" role="alert"></p>
           </div>
-          <div class="field" id="login-password-field">
-            <label for="login-password" id="login-password-label">Lösenord</label>
-            <input id="login-password" name="password" type="password" autocomplete="current-password" />
-            <p class="field-hint" id="password-hint" hidden>Minst 10 tecken. En mening med flera ord är lätt att minnas och svår att gissa.</p>
-            <p class="field-error" id="error-password" role="alert"></p>
+          <div class="field" id="login-code-field" hidden>
+            <label for="login-code">Kod från mejlet</label>
+            <input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
+            <p class="field-error" id="error-code" role="alert"></p>
           </div>
-          <button type="submit" class="primary" id="login-submit">Logga in</button>
-          <button type="button" class="link-button" id="forgot-link">Glömt lösenordet?</button>
-          <button type="button" class="link-button" id="back-to-login" hidden>Tillbaka till inloggningen</button>
+          <button type="submit" class="primary" id="login-submit">Skicka kod</button>
+          <button type="button" class="link-button" id="resend-code" hidden>Skicka ny kod</button>
+          <button type="button" class="link-button" id="change-email" hidden>Tillbaka och ändra adressen</button>
         </form>
 
         <p class="lead" id="login-note" role="status"></p>
@@ -460,8 +455,8 @@
           <p class="lead">Kontot och allt du har sparat tas bort för gott. Det går inte att ångra.</p>
           <form id="delete-form" novalidate>
             <div class="field">
-              <label for="delete-password">Ditt lösenord</label>
-              <input id="delete-password" name="password" type="password" autocomplete="current-password" />
+              <label for="delete-email">Skriv din e-postadress för att bekräfta</label>
+              <input id="delete-email" name="email" type="email" inputmode="email" autocomplete="off" />
             </div>
             <p class="form-error" id="delete-error" role="alert"></p>
             <button type="submit" class="danger" id="delete-submit">Ta bort kontot</button>
