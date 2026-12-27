@@ -10,6 +10,7 @@ import { toCsv } from '../src/core/csv.js';
 import { reportRows } from '../src/core/report.js';
 import { reportCsvRows } from '../src/core/report-csv.js';
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
+import { signIn } from './helpers/account.js';
 import { insertAccount, prepare } from './helpers/sql.js';
 import { DATABASE_MESSAGES, MEMORY_PATH, closeDatabase, getDatabase, openDatabase, exec } from '../src/server/db.js';
 import {
@@ -117,17 +118,8 @@ async function apiDatabase(t) {
   };
 }
 
-const LOSENORD = 'ett-langt-losenord';
-
 async function loggaIn(db, call, { email = EPOST } = {}) {
-  let { res } = await call('POST', '/api/auth/registrera', { body: { email, password: LOSENORD } });
-  if (res.statusCode === 409) {
-    ({ res } = await call('POST', '/api/auth/logga-in', { body: { email, password: LOSENORD } }));
-    assert.equal(res.statusCode, 204, res.text);
-  } else {
-    assert.equal(res.statusCode, 201, res.text);
-  }
-  return res.cookie;
+  return (await signIn(getDatabase(), { email, now: NU })).cookie;
 }
 
 async function loggaInSomPlus(db, call, options) {

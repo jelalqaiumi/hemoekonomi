@@ -142,7 +142,7 @@ async function jsFiles(dir) {
   return out;
 }
 
-test('(SEO2) APP_URL har en ägare: public-url.js, och bara de två felmeddelandena nämner den', async () => {
+test('(SEO2) APP_URL har en ägare: public-url.js, och bara starttexten nämner den', async () => {
   const files = await jsFiles(SRC_DIR);
   assert.equal(files.length > 0, true);
   const antal = new Map();
@@ -152,7 +152,7 @@ test('(SEO2) APP_URL har en ägare: public-url.js, och bara de två felmeddeland
     antal.set(relative, text.split('APP_URL').length - 1);
   }
   for (const [file, count] of antal) {
-    if (file === 'server/api.js' || file === 'server/server.js') {
+    if (file === 'server/server.js') {
       assert.equal(count, 1, `${file} nämner APP_URL ${count} gånger, väntat 1`);
     } else if (file === 'server/public-url.js') {
       assert.equal(count >= 1, true, `${file} nämner inte APP_URL`);

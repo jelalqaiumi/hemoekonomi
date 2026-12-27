@@ -33,8 +33,8 @@ async function nyDatabas(t) {
 
 const TABELLER = [
   'account_notices', 'bill_payments', 'bills', 'budgets', 'categories', 'category_settings', 'goal_counting_start',
-  'goal_deposits', 'goals', 'login_attempts', 'migration_log', 'month_items', 'overrides',
-  'password_resets', 'saving_overlap_dismissals', 'schema_version', 'sessions', 'templates', 'users'
+  'goal_deposits', 'goals', 'login_codes', 'migration_log', 'month_items', 'overrides',
+  'saving_overlap_dismissals', 'schema_version', 'sessions', 'templates', 'users'
 ];
 
 test('toPositional numrerar om varje ? i ordning', () => {

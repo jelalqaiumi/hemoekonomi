@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
+import { signIn } from './helpers/account.js';
 import { insertAccount, prepare } from './helpers/sql.js';
 
 // tests/bill-api.test.js: (RS13) och (RS14) i ARKITEKTUR.md del 13, spec 9:
@@ -14,7 +15,6 @@ const IP = '198.51.100.7';
 const EPOST = 'anna@example.se';
 const ANNAN_EPOST = 'berit@example.se';
 const IDAG = '2026-11-20';
-const LOSENORD = 'ett-langt-losenord';
 
 const FEL_DATUM = 'Dagens datum måste anges som ÅÅÅÅ-MM-DD.';
 const FINNS_INTE = 'Räkningen finns inte.';
@@ -98,10 +98,8 @@ async function apiDatabase(t) {
   };
 }
 
-async function loggaIn(call, email = EPOST) {
-  const { res } = await call('POST', '/api/auth/registrera', { body: { email, password: LOSENORD } });
-  assert.equal(res.statusCode, 201, res.text);
-  return res.cookie;
+async function loggaIn(email = EPOST) {
+  return (await signIn(getDatabase(), { email, now: NU })).cookie;
 }
 
 async function userId(db, email) {
@@ -111,8 +109,8 @@ async function userId(db, email) {
 // Två konton med var sin session.
 async function tvåKonton(t) {
   const { db, call } = await apiDatabase(t);
-  const cookie = await loggaIn(call);
-  const annanCookie = await loggaIn(call, ANNAN_EPOST);
+  const cookie = await loggaIn();
+  const annanCookie = await loggaIn(ANNAN_EPOST);
   return { db, call, cookie, annanCookie, anna: await userId(db, EPOST), berit: await userId(db, ANNAN_EPOST) };
 }
 

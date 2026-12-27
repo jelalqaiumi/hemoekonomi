@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
+import { signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
 import { addMonthItem, readMonth } from '../src/server/months.js';
@@ -109,17 +110,8 @@ async function apiDatabase(t) {
   };
 }
 
-const LOSENORD = 'ett-langt-losenord';
-
 async function loggaIn(db, call, { email = EPOST } = {}) {
-  let { res } = await call('POST', '/api/auth/registrera', { body: { email, password: LOSENORD } });
-  if (res.statusCode === 409) {
-    ({ res } = await call('POST', '/api/auth/logga-in', { body: { email, password: LOSENORD } }));
-    assert.equal(res.statusCode, 204, res.text);
-  } else {
-    assert.equal(res.statusCode, 201, res.text);
-  }
-  return res.cookie;
+  return (await signIn(getDatabase(), { email, now: NU })).cookie;
 }
 
 async function userId(db, email) {

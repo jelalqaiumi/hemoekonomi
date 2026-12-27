@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
 import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase } from '../src/server/db.js';
+import { signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 
 // GET /api/notiser och POST /api/notiser/<kind>/visad, ARKITEKTUR.md del 13,
@@ -17,7 +18,6 @@ const SENARE = '2026-11-25T08:00:00.000Z';
 const IP = '198.51.100.7';
 const EPOST = 'anna@example.se';
 const ANNAN_EPOST = 'berit@example.se';
-const LOSENORD = 'ett-langt-losenord';
 const FEL_METOD = 'Metoden stöds inte.';
 const FINNS_INTE = 'Notisen finns inte.';
 const OVRIGT = 'Övrigt har delats upp i Övrig fast kostnad och Övrigt. Ditt budgettak gäller nu Övrigt (rörliga utgifter).';
@@ -98,10 +98,8 @@ async function apiDatabase(t) {
   };
 }
 
-async function loggaIn(call, email = EPOST) {
-  const { res } = await call('POST', '/api/auth/registrera', { body: { email, password: LOSENORD } });
-  assert.equal(res.statusCode, 201, res.text);
-  return res.cookie;
+async function loggaIn(email = EPOST) {
+  return (await signIn(getDatabase(), { email, now: NU })).cookie;
 }
 
 async function userId(db, email) {
@@ -118,7 +116,7 @@ async function visadVid(db, anna) {
 
 test('GET /api/notiser ger kontots notiser som inte är visade, med texten ordagrant', async (t) => {
   const { db, call } = await apiDatabase(t);
-  const cookie = await loggaIn(call);
+  const cookie = await loggaIn();
   assert.deepEqual((await call('GET', '/api/notiser', { cookie })).res.body, { notices: [] });
 
   await notisFor(db, await userId(db, EPOST));
@@ -130,7 +128,7 @@ test('GET /api/notiser ger kontots notiser som inte är visade, med texten ordag
 
 test('en visad notis kommer inte tillbaka, och ett andra POST ger 204 utan att tiden skrivs om', async (t) => {
   const { db, call } = await apiDatabase(t);
-  const cookie = await loggaIn(call);
+  const cookie = await loggaIn();
   const anna = await userId(db, EPOST);
   await notisFor(db, anna);
 
@@ -150,8 +148,8 @@ test('en visad notis kommer inte tillbaka, och ett andra POST ger 204 utan att t
 
 test('POST för en notis kontot inte har ger 404, och konto B kan inte markera konto A:s notis', async (t) => {
   const { db, call } = await apiDatabase(t);
-  const annas = await loggaIn(call);
-  const berits = await loggaIn(call, ANNAN_EPOST);
+  const annas = await loggaIn();
+  const berits = await loggaIn(ANNAN_EPOST);
   const anna = await userId(db, EPOST);
 
   const utan = await call('POST', VAG, { cookie: annas });
@@ -175,7 +173,7 @@ test('POST för en notis kontot inte har ger 404, och konto B kan inte markera k
 
 test('notisvägarna ger 401 utan session och 405 för fel metod', async (t) => {
   const { call } = await apiDatabase(t);
-  const cookie = await loggaIn(call);
+  const cookie = await loggaIn();
   for (const [method, vag] of [['GET', '/api/notiser'], ['POST', VAG]]) {
     const { res } = await call(method, vag);
     assert.equal(res.statusCode, 401, `${method} ${vag}`);
@@ -195,7 +193,7 @@ test('notisvägarna ger 401 utan session och 405 för fel metod', async (t) => {
 
 test('notisvägarna ger 500 med lagringens text vid databasfel', async (t) => {
   const { db, call } = await apiDatabase(t);
-  const cookie = await loggaIn(call);
+  const cookie = await loggaIn();
   await exec(db, 'DROP TABLE account_notices');
   const las = await call('GET', '/api/notiser', { cookie });
   assert.equal(las.res.statusCode, 500);
@@ -207,7 +205,7 @@ test('notisvägarna ger 500 med lagringens text vid databasfel', async (t) => {
 
 test('bara /api/notiser/<kind>/visad når markeringen; andra former är okända adresser', async (t) => {
   const { db, call } = await apiDatabase(t);
-  const cookie = await loggaIn(call);
+  const cookie = await loggaIn();
   const anna = await userId(db, EPOST);
   await notisFor(db, anna);
   for (const vag of ['/api/notiser/other_budget_moved/annat', '/api/notiser//visad', '/api/notiser/other_budget_moved/visad/mer', '/api/notiser/other_budget_moved']) {

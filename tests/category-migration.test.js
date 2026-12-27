@@ -14,9 +14,10 @@ import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { closeDatabase, getDatabase, openDatabase, readRows, write } from '../src/server/db.js';
 import { readGoals } from '../src/server/goals.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
+import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { readMonth } from '../src/server/months.js';
-import { insertUser } from './helpers/sql.js';
+import { insertVersion2User } from './helpers/sql.js';
 
 // tests/category-migration.test.js: (KD1)-(KD7) i ARKITEKTUR.md del 13, spec
 // delsteg 1, mot en tillfällig PGlite-katalog med today och now inskickade och
@@ -88,7 +89,7 @@ async function ögonblicksbild(db) {
 }
 
 async function konto(db, id) {
-  await insertUser(db, id, `${id}@example.se`, NU);
+  await insertVersion2User(db, id, `${id}@example.se`, NU);
 }
 
 async function mall(db, { id, userId, kind, category, amountOre }) {
@@ -416,11 +417,13 @@ test('(KD5) notisen om Övrigt: ett konto med tak på other får en, ett med tak
 
   // Ett tak på den gamla nyckeln som skrivs utanför API:t efter den första
   // körningen: den andra körningen flyttar det, men ger ingen andra notis.
-  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP, BILLS_STEP] }, async (db) => {
+  // medApi öppnade med de förvalda stegen, så databasen är redan i version 5.
+  const andraKörningen = [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, Object.freeze({ version: 6, up: CATEGORIES_STEP.up })];
+  await medDatabas(target, { ...TYST, steps: andraKörningen.slice(0, 3) }, async (db) => {
     await tak(db, { id: 'b-5', userId: MED_OVRIGT, month: '2026-12', category: 'other', amountOre: 720000 });
   });
-  await medDatabas(target, { steps: [CATEGORIES_STEP, BILLS_STEP, Object.freeze({ version: 5, up: CATEGORIES_STEP.up })], today: ANDRA_IDAG, now: NU, log: () => {} }, async () => {});
-  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP, BILLS_STEP, Object.freeze({ version: 5, up: CATEGORIES_STEP.up })] }, async (db) => {
+  await medDatabas(target, { steps: andraKörningen, today: ANDRA_IDAG, now: NU, log: () => {} }, async () => {});
+  await medDatabas(target, { ...TYST, steps: andraKörningen }, async (db) => {
     assert.deepEqual(
       await readRows(db, 'SELECT user_id, kind, month FROM account_notices ORDER BY user_id'),
       [{ user_id: MED_OVRIGT, kind: 'other_budget_moved', month: M }],

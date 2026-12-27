@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 
-import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, SESSION_COOKIE_NAME } from '../src/server/auth.js';
-import { closeDatabase, getDatabase } from '../src/server/db.js';
+import { NOT_LOGGED_IN_MESSAGE, SESSION_COOKIE_NAME } from '../src/server/auth.js';
+import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase } from '../src/server/db.js';
 import { addMonthItem } from '../src/server/months.js';
+import { signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 
 const NU = '2026-10-17T10:00:00.000Z';
 const IP = '198.51.100.7';
 const EPOST = 'anna@example.se';
-const LOSENORD = 'ett långt lösenord';
 const OKAND = 'Okänd adress.';
 const METOD = 'Metoden stöds inte.';
 const OTOLKBART = 'Kunde inte tolka anropet.';
@@ -68,19 +68,25 @@ function makeRequest(method, body, { cookie, host } = {}) {
   return req;
 }
 
+// Hela filen kör utan nyckel och utanför drift; ett test som sätter något av
+// värdena får dem återställda här.
+const MILJO = ['HEMOCHEKONOMI_DB_FILE', 'APP_URL', 'RESEND_API_KEY', 'RESEND_FROM', 'NODE_ENV'];
+
 async function riggning(t) {
   const { handleApiRequest } = await import('../src/server/api.js');
-  const tidigare = { db: process.env.HEMOCHEKONOMI_DB_FILE, app: process.env.APP_URL };
+  const tidigare = MILJO.map((name) => [name, process.env[name]]);
+  for (const name of MILJO) {
+    delete process.env[name];
+  }
   process.env.HEMOCHEKONOMI_DB_FILE = ':memory:';
-  delete process.env.APP_URL;
   await closeDatabase();
   t.after(async () => {
     await closeDatabase();
-    for (const [key, name] of [['db', 'HEMOCHEKONOMI_DB_FILE'], ['app', 'APP_URL']]) {
-      if (tidigare[key] === undefined) {
+    for (const [name, värde] of tidigare) {
+      if (värde === undefined) {
         delete process.env[name];
       } else {
-        process.env[name] = tidigare[key];
+        process.env[name] = värde;
       }
     }
   });
@@ -94,76 +100,147 @@ async function riggning(t) {
   };
 }
 
-async function registrera(call, email = EPOST) {
-  const { res } = await call('POST', '/api/auth/registrera', { body: { email, password: LOSENORD } });
-  assert.equal(res.statusCode, 201, res.text);
-  return res.cookie;
+async function registrera(email = EPOST) {
+  return (await signIn(getDatabase(), { email, now: NU })).cookie;
 }
 
-async function medLoggad(fn) {
+const KOD_VAG = '/api/auth/kod';
+const LOGGA_IN = '/api/auth/logga-in';
+const TOKEN_FORM = /^[A-Za-z0-9_-]{43}$/;
+
+function fältfel(field, message) {
+  return { error: message, fieldErrors: [{ field, message }] };
+}
+
+// Begär en kod genom vägen och läser den ur terminalraden, som utanför drift.
+async function begärKod(t, call, email = EPOST) {
   const rader = [];
-  const original = console.log;
-  console.log = (...args) => rader.push(args.join(' '));
-  try {
-    await fn();
-  } finally {
-    console.log = original;
-  }
-  return rader;
+  const log = t.mock.method(console, 'log', (...delar) => rader.push(delar.join(' ')));
+  const { res } = await call('POST', KOD_VAG, { body: { email } });
+  log.mock.restore();
+  assert.equal(res.statusCode, 202, res.text);
+  const inledning = `Inloggningskod till ${EPOST}: `;
+  const koder = rader.filter((rad) => rad.startsWith(inledning));
+  assert.equal(koder.length, 1, rader.join('\n'));
+  return { res, token: res.body.token, code: koder[0].slice(inledning.length) };
 }
 
-test('POST /api/auth/registrera ger 201, en sessionscookie och GET /api/mig svarar med adressen', async (t) => {
+test('(LC9) hela vägen: 202 utan cookie, 204 med cookie, och GET /api/mig svarar med adressen', async (t) => {
   const { call } = await riggning(t);
-  const { res } = await call('POST', '/api/auth/registrera', { body: { email: ' Anna@Example.se', password: LOSENORD } });
-  assert.equal(res.statusCode, 201);
-  assert.deepEqual(res.body, { ok: true });
+  const { res: begäran, token, code } = await begärKod(t, call, ' Anna@Example.se');
+  assert.deepEqual(begäran.body, { token });
+  assert.match(token, TOKEN_FORM);
+  assert.match(code, /^[0-9]{6}$/);
+  assert.equal(begäran.headers['Set-Cookie'], undefined);
+  assert.equal(begäran.text.includes(code), false);
+
+  const { res } = await call('POST', LOGGA_IN, { body: { token, code } });
+  assert.equal(res.statusCode, 204, res.text);
+  assert.equal(res.text, '');
   assert.match(res.headers['Set-Cookie'], new RegExp(`^${SESSION_COOKIE_NAME}=[A-Za-z0-9_-]{43}; HttpOnly; Path=/; SameSite=Lax`));
   const mig = await call('GET', '/api/mig', { cookie: res.cookie });
   assert.equal(mig.res.statusCode, 200);
   assert.deepEqual(mig.res.body, { email: EPOST });
+  assert.equal((await call('GET', '/api/mig', { cookie: `${SESSION_COOKIE_NAME}=${token}` })).res.statusCode, 401);
 });
 
-test('registrera: fältfel för adress och lösenord, och 409 för en adress som redan har konto', async (t) => {
+test('(LC9) startmånaden kommer ur todayIso() och inte ur anropets tidpunkt', async (t) => {
+  const { db, call } = await riggning(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2031-05-15T12:00:00.000Z') });
+  const { token, code } = await begärKod(t, call);
+  assert.equal((await call('POST', LOGGA_IN, { body: { token, code } })).res.statusCode, 204);
+  t.mock.timers.reset();
+  assert.deepEqual(await prepare(db, 'SELECT from_month, created_at FROM goal_counting_start').all(), [{ from_month: '2031-05', created_at: NU }]);
+});
+
+test('(LC9) kod: 400 med fältet email, 429 och 502', async (t) => {
   const { call } = await riggning(t);
-  let { res } = await call('POST', '/api/auth/registrera', { body: { email: 'x', password: LOSENORD } });
-  assert.equal(res.statusCode, 400);
-  assert.deepEqual(res.body, { error: AUTH_MESSAGES.invalidEmail, fieldErrors: [{ field: 'email', message: AUTH_MESSAGES.invalidEmail }] });
-  ({ res } = await call('POST', '/api/auth/registrera', { body: { email: EPOST, password: 'kort' } }));
-  assert.equal(res.statusCode, 400);
-  assert.deepEqual(res.body.fieldErrors, [{ field: 'password', message: AUTH_MESSAGES.passwordTooShort }]);
-  await registrera(call);
-  ({ res } = await call('POST', '/api/auth/registrera', { body: { email: EPOST, password: LOSENORD } }));
-  assert.equal(res.statusCode, 409);
-  assert.equal(res.body.error, AUTH_MESSAGES.emailTaken);
+  const fel = await call('POST', KOD_VAG, { body: { email: 'x' } });
+  assert.equal(fel.res.statusCode, 400);
+  assert.deepEqual(fel.res.body, fältfel('email', 'Ange en giltig e-postadress.'));
+
+  // I drift utan nyckel går inget mejl iväg.
+  process.env.NODE_ENV = 'production';
+  const logg = [];
+  const error = t.mock.method(console, 'error', (...delar) => logg.push(delar.join(' ')));
+  const utan = await call('POST', KOD_VAG, { body: { email: EPOST } });
+  error.mock.restore();
+  delete process.env.NODE_ENV;
+  assert.equal(utan.res.statusCode, 502);
+  assert.deepEqual(utan.res.body, { error: 'Det gick inte att skicka mejlet. Försök igen om en stund.' });
+  assert.deepEqual(logg, ['Mejlet med koden skickades inte: RESEND_API_KEY saknas.']);
+
+  for (let i = 0; i < 5; i += 1) {
+    await begärKod(t, call);
+  }
+  const nekad = await call('POST', KOD_VAG, { body: { email: EPOST } });
+  assert.equal(nekad.res.statusCode, 429);
+  assert.deepEqual(nekad.res.body, { error: 'För många koder har skickats. Vänta en stund och försök igen.' });
+});
+
+test('(LC9) kod: 202 med uncertain när Resend inte svarar', async (t) => {
+  const { call } = await riggning(t);
+  process.env.RESEND_API_KEY = 're_prov';
+  process.env.RESEND_FROM = 'noreply@exempel.test';
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('fetch failed');
+  });
+  const logg = [];
+  t.mock.method(console, 'error', (...delar) => logg.push(delar.join(' ')));
+  const { res } = await call('POST', KOD_VAG, { body: { email: EPOST } });
+  assert.equal(res.statusCode, 202);
+  assert.deepEqual(Object.keys(res.body), ['token', 'uncertain']);
+  assert.match(res.body.token, TOKEN_FORM);
+  assert.equal(res.body.uncertain, true);
+  assert.equal(res.headers['Set-Cookie'], undefined);
+  assert.equal(logg.length, 1);
+});
+
+test('(LC9) logga-in: 400 med fältet code, och 410 utan fält och utan cookie', async (t) => {
+  const { call } = await riggning(t);
+  const { token, code } = await begärKod(t, call);
+  const annan = code === '000000' ? '000001' : '000000';
+  for (const [prövad, text] of [['12', 'Koden består av sex siffror.'], [annan, 'Fel kod. Kontrollera koden i mejlet och försök igen.']]) {
+    const { res } = await call('POST', LOGGA_IN, { body: { token, code: prövad } });
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.body, fältfel('code', text));
+    assert.equal(res.headers['Set-Cookie'], undefined);
+  }
+  assert.equal((await call('POST', LOGGA_IN, { body: { token, code } })).res.statusCode, 204);
+  const { res } = await call('POST', LOGGA_IN, { body: { token, code } });
+  assert.equal(res.statusCode, 410);
+  assert.deepEqual(res.body, { error: 'Koden gäller inte längre. Skriv din e-postadress för att få en ny.' });
+  assert.equal(res.headers['Set-Cookie'], undefined);
+});
+
+test('(LC9) båda vägarna ger 500 när login_codes är borta', async (t) => {
+  const { db, call } = await riggning(t);
+  await exec(db, 'DROP TABLE login_codes');
+  for (const [väg, body, text] of [
+    [KOD_VAG, { email: EPOST }, DATABASE_MESSAGES.writeFailed],
+    [LOGGA_IN, { token: 'x', code: '123456' }, DATABASE_MESSAGES.readFailed]
+  ]) {
+    const { res } = await call('POST', väg, { body });
+    assert.equal(res.statusCode, 500, väg);
+    assert.deepEqual(res.body, { error: text }, väg);
+  }
 });
 
 test('kontots vägar ger 400 för en kropp som inte är JSON eller inte är ett objekt', async (t) => {
   const { call } = await riggning(t);
-  for (const väg of ['/api/auth/registrera', '/api/auth/logga-in', '/api/auth/glomt-losenord', '/api/auth/nytt-losenord']) {
-    for (const body of ['{trasig', 'null', '"text"', '42']) {
-      const { res } = await call('POST', väg, { body });
+  const cookie = await registrera();
+  for (const [method, väg] of [['POST', KOD_VAG], ['POST', LOGGA_IN], ['DELETE', '/api/mig']]) {
+    for (const body of ['{trasig', 'null', '"text"', '42', '[]']) {
+      const { res } = await call(method, väg, { body, cookie });
       assert.equal(res.statusCode, 400, `${väg} ${body}`);
       assert.deepEqual(res.body, { error: OTOLKBART }, `${väg} ${body}`);
     }
   }
 });
 
-test('POST /api/auth/logga-in: 204 med cookie, 401 vid fel lösenord', async (t) => {
-  const { call } = await riggning(t);
-  await registrera(call);
-  let { res } = await call('POST', '/api/auth/logga-in', { body: { email: EPOST, password: 'fel lösenord här' } });
-  assert.equal(res.statusCode, 401);
-  assert.deepEqual(res.body, { error: AUTH_MESSAGES.wrongCredentials });
-  ({ res } = await call('POST', '/api/auth/logga-in', { body: { email: EPOST, password: LOSENORD } }));
-  assert.equal(res.statusCode, 204);
-  assert.equal(res.text, '');
-  assert.notEqual(res.cookie, null);
-  assert.equal((await call('GET', '/api/mig', { cookie: res.cookie })).res.statusCode, 200);
-});
-
 test('POST /api/auth/logga-ut återkallar sessionen och tömmer cookien', async (t) => {
   const { call } = await riggning(t);
-  const cookie = await registrera(call);
+  const cookie = await registrera();
   const { res } = await call('POST', '/api/auth/logga-ut', { cookie });
   assert.equal(res.statusCode, 204);
   assert.match(res.headers['Set-Cookie'], /Max-Age=0/);
@@ -172,75 +249,10 @@ test('POST /api/auth/logga-ut återkallar sessionen och tömmer cookien', async 
   assert.deepEqual(mig.res.body, { error: NOT_LOGGED_IN_MESSAGE });
 });
 
-test('glömt lösenord och nytt lösenord hela vägen, med länken till appens adress', async (t) => {
-  const { call } = await riggning(t);
-  const gammal = await registrera(call);
-  let svar;
-  const rader = await medLoggad(async () => {
-    svar = await call('POST', '/api/auth/glomt-losenord', { body: { email: EPOST }, host: '127.0.0.1:3000' });
-  });
-  assert.equal(svar.res.statusCode, 202);
-  const rad = rader.find((r) => r.startsWith(`Länk för nytt lösenord till ${EPOST}: `));
-  assert.ok(rad, rader.join('\n'));
-  const länk = new URL(rad.split(': ')[1]);
-  assert.equal(länk.origin, 'http://127.0.0.1:3000');
-  assert.equal(länk.pathname, '/app');
-  const token = länk.searchParams.get('aterstall');
-
-  const nytt = 'ett nytt långt lösenord';
-  const { res } = await call('POST', '/api/auth/nytt-losenord', { body: { token, password: nytt } });
-  assert.equal(res.statusCode, 204);
-  assert.equal((await call('GET', '/api/mig', { cookie: res.cookie })).res.statusCode, 200);
-  assert.equal((await call('GET', '/api/mig', { cookie: gammal })).res.statusCode, 401);
-
-  const igen = await call('POST', '/api/auth/nytt-losenord', { body: { token, password: nytt } });
-  assert.equal(igen.res.statusCode, 400);
-  assert.deepEqual(igen.res.body, { error: AUTH_MESSAGES.invalidResetLink, fieldErrors: [{ field: 'token', message: AUTH_MESSAGES.invalidResetLink }] });
-});
-
-test('glömt lösenord svarar 202 för en adress utan konto och skriver ingen länk', async (t) => {
-  const { call } = await riggning(t);
-  let svar;
-  const rader = await medLoggad(async () => {
-    svar = await call('POST', '/api/auth/glomt-losenord', { body: { email: 'ingen@example.se' } });
-  });
-  assert.equal(svar.res.statusCode, 202);
-  assert.equal(rader.some((r) => r.includes('Länk för nytt lösenord')), false);
-});
-
-test('i drift används APP_URL och aldrig anropets Host, och utan APP_URL blir det 500', async (t) => {
-  const { call } = await riggning(t);
-  await registrera(call);
-  const tidigare = process.env.NODE_ENV;
-  t.after(() => {
-    if (tidigare === undefined) {
-      delete process.env.NODE_ENV;
-    } else {
-      process.env.NODE_ENV = tidigare;
-    }
-  });
-  process.env.NODE_ENV = 'production';
-  const utan = await call('POST', '/api/auth/glomt-losenord', { body: { email: EPOST }, host: 'ond.example' });
-  assert.equal(utan.res.statusCode, 500);
-  assert.equal(utan.res.body.error.includes('APP_URL'), true);
-
-  process.env.APP_URL = 'https://exempel.test/';
-  const tidigareNyckel = process.env.RESEND_API_KEY;
-  delete process.env.RESEND_API_KEY;
-  t.after(() => {
-    if (tidigareNyckel !== undefined) {
-      process.env.RESEND_API_KEY = tidigareNyckel;
-    }
-  });
-  const med = await call('POST', '/api/auth/glomt-losenord', { body: { email: EPOST }, host: 'ond.example' });
-  assert.equal(med.res.statusCode, 502);
-  assert.deepEqual(med.res.body, { error: AUTH_MESSAGES.resetSendFailed });
-});
-
 test('GET /api/mig/export ger alla användarens uppgifter som en fil, utan lösenord eller token', async (t) => {
   const { db, call } = await riggning(t);
-  const cookie = await registrera(call);
-  const annans = await registrera(call, 'berit@example.se');
+  const cookie = await registrera();
+  const annans = await registrera('berit@example.se');
   const anna = (await prepare(db, 'SELECT id FROM users WHERE email = ?').get(EPOST)).id;
   const berit = (await prepare(db, 'SELECT id FROM users WHERE email = ?').get('berit@example.se')).id;
   await addMonthItem(anna, '2026-10', { kind: 'expense', name: 'Mat', amountOre: 320000, category: 'food' }, { db, now: NU });
@@ -263,7 +275,7 @@ test('GET /api/mig/export ger alla användarens uppgifter som en fil, utan löse
 
 test('(RS16) exporten har räkningskolumnerna i templates och month_items och tabellen bill_payments', async (t) => {
   const { db, call } = await riggning(t);
-  const cookie = await registrera(call);
+  const cookie = await registrera();
   const anna = (await prepare(db, 'SELECT id FROM users WHERE email = ?').get(EPOST)).id;
   await prepare(db, `INSERT INTO templates
       (id, user_id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, created_at,
@@ -293,35 +305,40 @@ test('(RS16) exporten har räkningskolumnerna i templates och month_items och ta
   assert.deepEqual(data.bills, []);
 });
 
-test('DELETE /api/mig kräver lösenordet och tar sedan bort kontot', async (t) => {
+test('DELETE /api/mig kräver kontots e-postadress och tar sedan bort kontot', async (t) => {
   const { db, call } = await riggning(t);
-  const cookie = await registrera(call);
-  let { res } = await call('DELETE', '/api/mig', { cookie, body: { password: 'fel lösenord här' } });
+  const cookie = await registrera();
+  let { res } = await call('DELETE', '/api/mig', { cookie, body: { email: 'berit@example.se' } });
   assert.equal(res.statusCode, 400);
-  assert.deepEqual(res.body, { error: AUTH_MESSAGES.wrongPassword });
-  ({ res } = await call('DELETE', '/api/mig', { cookie, body: { password: LOSENORD } }));
+  assert.deepEqual(res.body, { error: 'Adressen stämmer inte med kontots e-postadress.' });
+  ({ res } = await call('DELETE', '/api/mig', { cookie, body: { email: ' ANNA@example.se' } }));
   assert.equal(res.statusCode, 204);
   assert.match(res.headers['Set-Cookie'], /Max-Age=0/);
   assert.equal((await prepare(db, 'SELECT COUNT(*) AS antal FROM users').get()).antal, 0);
   assert.equal((await call('GET', '/api/mig', { cookie })).res.statusCode, 401);
-  assert.equal((await call('DELETE', '/api/mig', { body: { password: LOSENORD } })).res.statusCode, 401);
+  assert.equal((await call('DELETE', '/api/mig', { body: { email: EPOST } })).res.statusCode, 401);
 });
 
 test('kontots vägar ger 405 för fel metod, och de borttagna vägarna finns inte', async (t) => {
   const { call } = await riggning(t);
   for (const [method, väg] of [
-    ['GET', '/api/auth/registrera'], ['GET', '/api/auth/logga-in'], ['GET', '/api/auth/logga-ut'],
-    ['GET', '/api/auth/glomt-losenord'], ['GET', '/api/auth/nytt-losenord'], ['POST', '/api/mig'],
+    ['GET', '/api/auth/kod'], ['PUT', '/api/auth/kod'], ['GET', '/api/auth/logga-in'], ['GET', '/api/auth/logga-ut'],
+    ['POST', '/api/mig'],
     ['PUT', '/api/mig'], ['POST', '/api/mig/export']
   ]) {
     const { res } = await call(method, väg);
     assert.equal(res.statusCode, 405, `${method} ${väg}`);
     assert.deepEqual(res.body, { error: METOD }, `${method} ${väg}`);
   }
-  for (const väg of ['/api/auth/kod', '/api/plan', '/api/entries', '/api/entries/x']) {
-    const { res } = await call('GET', väg);
-    assert.equal(res.statusCode, 404, väg);
-    assert.deepEqual(res.body, { error: OKAND }, väg);
+  for (const väg of [
+    '/api/auth/registrera', '/api/auth/glomt-losenord', '/api/auth/nytt-losenord',
+    '/api/plan', '/api/entries', '/api/entries/x'
+  ]) {
+    for (const method of ['GET', 'POST']) {
+      const { res } = await call(method, väg);
+      assert.equal(res.statusCode, 404, `${method} ${väg}`);
+      assert.deepEqual(res.body, { error: OKAND }, `${method} ${väg}`);
+    }
   }
 });
 

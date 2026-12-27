@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
 import { removeCategory } from '../src/server/categories.js';
 import { closeDatabase, getDatabase, readRows, write } from '../src/server/db.js';
+import { signIn } from './helpers/account.js';
 
 // Det samlade ägartestet (PLAN.md del 13, paket 36): varje väg i API:t prövas
 // med konto B:s session mot konto A:s id:n och nycklar. Konto A:s rader jämförs
@@ -15,7 +16,6 @@ const NOW = '2026-11-20T10:00:00.000Z';
 const TODAY = '2026-11-20';
 const MONTH = '2026-11';
 const COUNTING_START = '2026-10';
-const PASSWORD = 'ett-langt-losenord';
 const SHARED_SERIES = 'delad-serie';
 
 // Namnen och beloppen skiljer kontona åt, så att en läcka syns i svaret.
@@ -32,11 +32,9 @@ const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
 // Vägarna utan data som hör till ett konto i adressen eller svaret. De prövas i
 // tests/api.test.js och tests/auth.test.js.
 const SESSION_HANDLERS = Object.freeze([
-  'POST handleRegister',
+  'POST handleRequestCode',
   'POST handleLogin',
-  'POST handleLogout',
-  'POST handleForgotPassword',
-  'POST handleResetPassword'
+  'POST handleLogout'
 ]);
 
 class MockResponse {
@@ -124,9 +122,7 @@ function expense(account, category, extra = {}) {
 // i båda kontona skrivs med SQL.
 async function createAccount(api, account) {
   const { db, call } = api;
-  const registered = await call('POST', '/api/auth/registrera', { body: { email: account.email, password: PASSWORD } });
-  assert.equal(registered.statusCode, 201, registered.text);
-  const cookie = registered.headers['Set-Cookie'];
+  const { cookie } = await signIn(getDatabase(), { email: account.email, now: NOW });
   const post = async (path, body, status = 201) => ok(call('POST', path, { body, cookie }), status);
   const put = async (path, body) => ok(call('PUT', path, { body, cookie }), 200);
   const userId = (await readRows(db, 'SELECT id FROM users WHERE email = ?', [account.email]))[0].id;
@@ -408,7 +404,7 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
   const beritBefore = await snapshot(db, tables, berit.userId);
-  for (const table of tables.filter((name) => !['bills', 'password_resets'].includes(name))) {
+  for (const table of tables.filter((name) => name !== 'bills')) {
     assert.notEqual(annaBefore[table].length, 0, `Anna saknar rader i ${table}`);
   }
 
@@ -510,7 +506,7 @@ test('DELETE /api/mig tar bort bara det egna kontot', async (t) => {
   const berit = await createAccount(api, BERIT);
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
-  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, body: { password: PASSWORD } }), 204);
+  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, body: { email: berit.email } }), 204);
   assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore);
   for (const [table, rows] of Object.entries(await snapshot(db, tables, berit.userId))) {
     assert.equal(rows.length, 0, table);

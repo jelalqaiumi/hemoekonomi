@@ -6,6 +6,7 @@ import { isValidIsoDate, nowIso, todayIso } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
 import { BILLS_STEP } from './migration-bills.js';
 import { CATEGORIES_STEP } from './migration-categories.js';
+import { LOGIN_CODES_STEP } from './migration-login-codes.js';
 import { getDatabaseFilePath } from './paths.js';
 import { DATE_CHECK, MONTH_CHECK } from './sql-checks.js';
 
@@ -16,7 +17,7 @@ const FIRST_STEP_VERSION = 3;
 // Stegen efter SCHEMA_SQL, i stigande ordning. Varje steg är
 // Object.freeze({ version, up }), där up(query, context) kör en SQL-sats per
 // anrop av query.
-export const MIGRATION_STEPS = Object.freeze([CATEGORIES_STEP, BILLS_STEP]);
+export const MIGRATION_STEPS = Object.freeze([CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP]);
 
 export const SCHEMA_VERSION =
   MIGRATION_STEPS.length === 0 ? BASE_SCHEMA_VERSION : MIGRATION_STEPS.at(-1).version;
@@ -37,6 +38,9 @@ export const DATABASE_MESSAGES = Object.freeze({
   constraintFailed: 'Uppgifterna kunde inte sparas: något värde är ogiltigt.'
 });
 
+// Version 2 av schemat, fryst. Körs bara i en ny databas; därefter är stegen de
+// enda som ändrar schemat. Steg 5 tar bort lösenordskolumnerna i users och
+// tabellerna login_attempts och password_resets.
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
@@ -270,10 +274,11 @@ class Database {
 }
 
 async function migrate(engine, { steps, today, now, log }) {
-  await engine.exec(SCHEMA_SQL);
-  const rows = (await engine.query('SELECT version FROM schema_version', [])).rows;
+  const { found } = (await engine.query("SELECT to_regclass('schema_version') IS NOT NULL AS found", [])).rows[0];
+  const rows = found ? (await engine.query('SELECT version FROM schema_version', [])).rows : [];
   let stored;
   if (rows.length === 0) {
+    await engine.exec(SCHEMA_SQL);
     await engine.query('INSERT INTO schema_version (version) VALUES ($1)', [BASE_SCHEMA_VERSION]);
     stored = BASE_SCHEMA_VERSION;
   } else {

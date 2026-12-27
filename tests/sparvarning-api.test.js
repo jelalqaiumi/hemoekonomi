@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
 import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase } from '../src/server/db.js';
+import { signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 
 // POST /api/sparvarning, ARKITEKTUR.md del 13, "Varningen om samma pengar" och
@@ -16,7 +17,6 @@ const NU = '2026-11-24T10:00:00.000Z';
 const IP = '198.51.100.7';
 const EPOST = 'anna@example.se';
 const ANNAN_EPOST = 'berit@example.se';
-const LOSENORD = 'ett-langt-losenord';
 const FEL_METOD = 'Metoden stöds inte.';
 const OTOLKBART = 'Kunde inte tolka anropet.';
 const FINNS_INTE = 'Sparposten eller sparmålet finns inte.';
@@ -97,10 +97,8 @@ async function apiDatabase(t) {
   };
 }
 
-async function loggaIn(call, email = EPOST) {
-  const { res } = await call('POST', '/api/auth/registrera', { body: { email, password: LOSENORD } });
-  assert.equal(res.statusCode, 201, res.text);
-  return res.cookie;
+async function loggaIn(email = EPOST) {
+  return (await signIn(getDatabase(), { email, now: NU })).cookie;
 }
 
 async function userId(db, email) {
@@ -131,8 +129,8 @@ async function avfardanden(db) {
 }
 
 async function konton(db, call) {
-  const cookie = await loggaIn(call);
-  const annanCookie = await loggaIn(call, ANNAN_EPOST);
+  const cookie = await loggaIn();
+  const annanCookie = await loggaIn(ANNAN_EPOST);
   const anna = await userId(db, EPOST);
   const berit = await userId(db, ANNAN_EPOST);
   await sparmal(db, anna, 'g-anna');

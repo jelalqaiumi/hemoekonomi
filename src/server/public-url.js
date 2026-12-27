@@ -1,4 +1,4 @@
-import { isProduction } from './auth.js';
+import { isProduction } from './env.js';
 
 // Ägare av den publika basadressen (ARKITEKTUR.md del 11, beslut 2). Ingen annan
 // fil i src läser APP_URL. Svaret är null eller en sträng som matchar

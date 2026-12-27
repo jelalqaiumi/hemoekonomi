@@ -18,7 +18,8 @@ import {
 } from '../src/server/db.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
-import { insertUser } from './helpers/sql.js';
+import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
+import { insertVersion2User } from './helpers/sql.js';
 
 // Proven (a)-(l) för migreringarna i ARKITEKTUR.md del 13, "Tillägg för paket 2".
 
@@ -68,7 +69,7 @@ async function tabellFinns(db, namn) {
 }
 
 async function fyllVarjeTabell(db) {
-  await insertUser(db, 'u-a', 'a@example.se', NU);
+  await insertVersion2User(db, 'u-a', 'a@example.se', NU);
   await write(db, "INSERT INTO login_attempts (id, email, request_ip, created_at, succeeded) VALUES ('la', 'a@example.se', '127.0.0.1', ?, 1)", [NU]);
   await write(db, "INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at, request_ip) VALUES ('pr', 'u-a', 'h1', ?, ?, '127.0.0.1')", [NU, NU]);
   await write(db, "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at) VALUES ('se', 'u-a', 'h2', ?, ?)", [NU, NU]);
@@ -94,9 +95,9 @@ async function fyllVarjeTabell(db) {
   await write(db, "INSERT INTO goal_deposits (id, user_id, goal_id, amount_ore, made_on, created_at) VALUES ('gd', 'u-a', 'go', 150000, '2026-11-20', ?)", [NU]);
 }
 
-async function allData(db) {
+async function allData(db, tabeller = DATATABELLER) {
   const data = {};
-  for (const tabell of DATATABELLER) {
+  for (const tabell of tabeller) {
     data[tabell] = await readRows(db, `SELECT * FROM ${tabell} ORDER BY id`);
   }
   return data;
@@ -169,11 +170,18 @@ test('(a2) en databas i version 2 öppnas med kategoristeget: versionen är 3 oc
 // Värdena i de nya kolumnerna för en post som inte är räkning.
 const INGEN_RAKNING = Object.freeze({ is_bill: 0, remind_days: null, bill_reference: null });
 
-test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 4', async (t) => {
+// Tabellerna som steg 5 tar bort.
+const BORTTAGNA = Object.freeze(['login_attempts', 'password_resets']);
+const KVARVARANDE = Object.freeze(DATATABELLER.filter((tabell) => !BORTTAGNA.includes(tabell)));
+
+test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 5', async (t) => {
   const { target, före } = await version2MedData(t);
   await medDatabas(target, { ...TYST, today: '2026-11-20' }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 4 }]);
-    const efter = await allData(db);
+    assert.deepEqual(await version(db), [{ version: 5 }]);
+    for (const tabell of BORTTAGNA) {
+      assert.equal(await tabellFinns(db, tabell), false, tabell);
+    }
+    const efter = await allData(db, KVARVARANDE);
     // Räkningen bi (El, monthly, 2026-12-01) matchar inte mallen Hyra och blir R6.
     assert.deepEqual(efter.bills, [], 'bills är tom');
     const nya = efter.templates.filter((rad) => rad.id !== 'te');
@@ -190,12 +198,16 @@ test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 4', 
     assert.equal(ny.is_bill, 1);
     assert.equal(ny.remind_days, 3);
     assert.equal(ny.bill_reference, null);
-    for (const tabell of DATATABELLER.filter((namn) => namn !== 'bills')) {
+    for (const tabell of KVARVARANDE.filter((namn) => namn !== 'bills')) {
       const förväntat = före[tabell].map((rad) => {
         let väntad = rad;
         if (KATEGORITABELLER.includes(tabell)) {
           const kind = tabell === 'budgets' ? null : rad.kind;
           väntad = { ...rad, category: migratedCategoryKey(rad.category, kind, tabell) };
+        }
+        if (tabell === 'users') {
+          const { password_hash: _hash, password_salt: _salt, ...utan } = rad;
+          väntad = utan;
         }
         if (tabell === 'templates') {
           väntad = { ...väntad, ...INGEN_RAKNING };
@@ -234,17 +246,18 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
-test('(d) SCHEMA_VERSION är 4, MIGRATION_STEPS är fryst med kategoristeget och räkningssteget och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 4);
-  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP]);
+test('(d) SCHEMA_VERSION är 5, MIGRATION_STEPS är fryst med kategoristeget, räkningssteget och steget för engångskoder och klarar spärrarna', async () => {
+  assert.equal(SCHEMA_VERSION, 5);
+  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP]);
   assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
   assert.equal(MIGRATION_STEPS[1], BILLS_STEP);
+  assert.equal(MIGRATION_STEPS[2], LOGIN_CODES_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 4 }]);
+    assert.deepEqual(await version(db), [{ version: 5 }]);
   });
   await medDatabas(MEMORY_PATH, { steps: MIGRATION_STEPS }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 4 }]);
+    assert.deepEqual(await version(db), [{ version: 5 }]);
   });
 });
 

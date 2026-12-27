@@ -3567,7 +3567,8 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   Den nya tabellen har exakt en rad per träff för
   `grep -rn "_TIMEOUT_MS\s*=" tests`, alltså en rad per deklarerad konstant:
   `CHILD_START_TIMEOUT_MS` i `tests/public-url.test.js`, `CHILD_START_TIMEOUT_MS`
-  i `tests/server.test.js` och `RESPONSE_TIMEOUT_MS` i `tests/server.test.js`.
+  i `tests/server.test.js`, `RESPONSE_TIMEOUT_MS` i `tests/server.test.js` och, sedan
+  del 14, `RESPONSE_TIMEOUT_MS` i `tests/auth.test.js`.
   Varje träff för
   `grep -rn "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now" tests`
   står i kolumnen "Väntan spärren bryter" på raden för den konstant den använder,
@@ -3580,6 +3581,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1` | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `hangGuard()`, kapplöpt med `Promise.race` i hjälpfunktionen `rawLineResponse` (som de råa förfrågningsraderna använder), i testet `rad S3: …` och i testet `start på en upptagen port avvisas …` | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer`, och `once('error', reject)` i `start`: utan dem kommer inget svar på sockeln respektive inget avslut av löftet |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()` och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
+  | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
 
   Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
   gör det det ska avslutas eller skriver sin rad så fort Node har laddat
@@ -35456,7 +35458,8 @@ om användaren själv godkänner det.
    appens Glömt lösenord, med en adress som har ett konto: för en adress utan konto
    visar appen samma besked utan att skicka något. Det visar att nyckeln, avsändaren och
    domänen fungerar. Kommer inget mejl pushas inget, eftersom ingen då kan logga in
-   efteråt. Användaren kontrollerar också att det egna kontot har en adress hen når.
+   efteråt. Användaren kontrollerar också att det egna kontot har en adress hen når, och hur
+   stor mejlkvoten är hos Resend per dygn och månad (se "Avvägningen bakom gränserna").
 2. **Steg 5 går inte att backa.** Lösenorden är borta, och en äldre version av appen
    vägrar öppna databasen. Fel rättas framåt. En kopia av databasen hos Neon före pushen
    är den enda vägen tillbaka. Den innehåller lösenordshasharna och tas bort när den nya
@@ -35546,7 +35549,7 @@ raden till arkitekten.
 | (LC4) | samma | fel kod fyra gånger ger `codeWrong`, femte `codeExhausted`, rätt kod därefter `codeExhausted`; rätt kod på femte försöket ger `204`. Tio parallella felaktiga anrop ger `attempts` 5. Fel format räknas inte. `'012345'`, `' 012 345 '` och `'012\u00a0345'` godtas; `'12345'`, `'1234567'`, `'abcdef'`, `12345` och en sträng på 1 000 000 tecken ger `codeFormat` | `attempts < ?` → `<=`; räkningen flyttad efter jämförelsen; blankstegen inte borttagna; `padStart` borttaget (prövas på `generateCode` med utbytt `crypto.randomInt`) |
 | (LC5) | samma | giltig en millisekund före `expires_at`, `codeExpired` precis på den; okänt, tomt och för långt token ger `410` | `expires_at > ?` → `>=` |
 | (LC6) | samma | en använd rad ger `410`, med rätt kod och med fel kod. Två parallella `logIn` med samma token och rätt kod: `[204, 410]` och en session. Två koder för samma nya adress parallellt: ett konto, två sessioner. Ett fel när sessionen skapas (`makeId` som ger ett upptaget id): inget konto, `used_at` är `null`, och koden fungerar igen. Samma fel på femte försöket: nästa anrop ger `codeExhausted`, fortfarande inget konto | `used_at IS NULL` borttaget ur steg 4 respektive ur steg 7; kontrollen av ändrade rader borttagen; `ON CONFLICT` borttaget; `transaction` borttagen |
-| (LC7) | samma | varje tak i `CODE_LIMITS`: antalet på taket går igenom, nästa ger `429` utan mejl och utan ny rad, och efter fönstret går det igen. Uppställningen når ett tak i taget. En IP-adress mot 41 olika adresser, spridda över dygnet: 40 mejl. Från en IP-adress 30 parallella begäranden mot en adress: exakt 5 `202`, och en annan IP får `202`, både efteråt och insprängd bland dem. `'failed'`: `502`, ingen rad kvar, och 50 sådana i rad spärrar inte nästa. `'unknown'`: `202` med `uncertain: true`, raden står kvar och räknas, och koden loggar in. `send` anropas utanför transaktionen: medan testet håller ett `send` får en begäran för en annan adress, startad av testet, `202`. Med mutationen väntar den på låset, och testet faller för att löftet aldrig avgörs; ingen tidsgräns behövs | varje jämförelse mot ett tak flyttad ett steg; varje led `email = ?` och `request_ip = ?` borttaget; raden skriven före räkningen; `transaction` borttagen; `send` flyttad in i transaktionen; borttagningen vid `'failed'` borttagen; `'unknown'` behandlad som `'failed'`; `uncertain` borttaget |
+| (LC7) | samma | varje tak i `CODE_LIMITS`: antalet på taket går igenom, nästa ger `429` utan mejl och utan ny rad, och efter fönstret går det igen. Uppställningen når ett tak i taget. En IP-adress mot 41 olika adresser, spridda över dygnet: 40 mejl. Från en IP-adress 30 parallella begäranden mot en adress: exakt 5 `202`, och en annan IP får `202`, både efteråt och insprängd bland dem. `'failed'`: `502`, ingen rad kvar, och 50 sådana i rad spärrar inte nästa. `'unknown'`: `202` med `uncertain: true`, raden står kvar och räknas, och koden loggar in. `send` anropas utanför transaktionen: medan testet håller ett `send` får en begäran för en annan adress, startad av testet, `202`. Väntan jämförs mot `RESPONSE_TIMEOUT_MS`, som har en rad i tabellen under "Inget test asserterar på körtid", och det hållna löftet släpps före assertionen och före `db.close()`: med mutationen väntar begäran på låset, och en öppen PGlite håller processen vid liv | varje jämförelse mot ett tak flyttad ett steg; varje led `email = ?` och `request_ip = ?` borttaget; raden skriven före räkningen; `transaction` borttagen; `send` flyttad in i transaktionen; borttagningen vid `'failed'` borttagen; `'unknown'` behandlad som `'failed'`; `uncertain` borttaget |
 | (LC8) | samma | rensningen: en rad precis på gränsen står kvar, en äldre tas bort. `deleteAccount`: fel, tom och utelämnad adress ger `wrongEmail`; rätt adress med andra skiftlägen och blanksteg ger `204`; adressens koder och kontots rader är borta, ingen annans | gränsen flyttad; jämförelsen av adressen → `false`; borttagningen av koderna borttagen |
 | (LC9) | `api.test.js` | hela vägen med koden ur terminalraden: `202` utan `Set-Cookie`, `204` med, `GET /api/mig` svarar. Statuskoder, `fieldErrors`, `404` för de borttagna vägarna, och `500` när `login_codes` är borttagen, per väg | `Set-Cookie` på `202`; varje `catch` i de två hanterarna; `todayIso()` → `now.slice(0, 7)` |
 
@@ -35559,7 +35562,7 @@ raden till arkitekten.
 | (KG14-3) | samma | varje rad i händelsetabellen för `400`, `410`, `429`, `502` och avvisat `fetch`, på båda vägarna där den gäller: läge, texter, adress, kod och `sessionStorage` | grenen för `410` borttagen; koden töms vid `400` |
 | (KG14-4) | samma | Skicka ny kod: anropet, texten, tömd kod och fel, och nästa inloggning använder det nya tokenet; vid `502` används det gamla. Andra klicket medan svaret väntar ger inget anrop. Tillbaka: adressen ifylld, inget anrop, tomt tillstånd | `disabled` borttaget; tömningen av koden; bytet av token; borttagningen av tillståndet |
 | (KG14-5) | samma | sena svar: `400` på koden efter Tillbaka och efter en ny kod skrivs inte; `204` efter Tillbaka öppnar månaden; ny kod efter Tillbaka öppnar inte steget; i läget `email` hålls `202` på begäran, `pageshow` med `persisted: true` utlöses och `GET /api/mig` ger `401`: svaret som sedan kommer öppnar inte kodsteget och sparar inget. Kroppen hålls också, så att kontrollen ligger efter den | kontrollen av `loginStep` borttagen, och flyttad före kroppen, per funktion; undantaget för `204` borttaget |
-| (KG14-6) | `app.test.js` | `pageshow` med `persisted: true`: kodsteget med en halvskriven kod står kvar utan anrop när tillståndet är oförändrat. Är det borttaget eller har ett annat token finns varken den gamla adressen eller koden kvar medan `GET /api/mig` hålls; `401` öppnar `email` respektive kodsteget för det nya tillståndet, `200` månaden. I läget `email` med ifylld adress är fältet tomt direkt, och `401` ger ett tomt adresssteg eller, med ett nytt sparat tillstånd, kodsteget. Kodsteget medan det första `/api/mig` väntar ger ett nytt anrop. `persisted: false`: inget anrop, adressen står kvar | villkoret för undantaget → `false`; → `true`; ledet om `signedOut`, ledet om läget och jämförelsen av token borttagna, ett i taget; `!event.persisted` borttaget |
+| (KG14-6) | `app.test.js` | `pageshow` med `persisted: true`: kodsteget med en halvskriven kod står kvar utan anrop när tillståndet är oförändrat. Är det borttaget eller har ett annat token finns varken den gamla adressen eller koden kvar medan `GET /api/mig` hålls; `401` öppnar `email` respektive kodsteget för det nya tillståndet, `200` månaden. I läget `email` med ifylld adress är fältet tomt direkt, och `401` ger ett tomt adresssteg eller, med ett nytt sparat tillstånd, kodsteget. En `pageshow` öppnar kodsteget för ett nytt tillstånd, dess `/api/mig` hålls, och en andra `pageshow` ger ett nytt anrop. `persisted: false`: inget anrop, adressen står kvar | villkoret för undantaget → `false`; → `true`; ledet om `signedOut`, ledet om läget och jämförelsen av token borttagna, ett i taget; `!event.persisted` borttaget |
 | (KG14-7) | `sidor.test.js` | formuläret och fältet för borttagningen finns ordagrant i `index.html`, och filen saknar `type="password"` | `inputmode` borttaget; ett `role="alert"` borttaget; en `hidden` borttagen |
 
 **Texterna, också paket 3:** (TX1) i `sidor.test.js` kräver varje text i tabellen "Publika texter"
@@ -35571,8 +35574,8 @@ Mutation: varje text tillbaka till den gamla.
 
 - Verklig samtidighet i PostgreSQL: PGlite kör en sats eller transaktion i taget.
   Granskaren läser steg 4 och 7 i `logIn` och att låset är första satsen i `requestCode`;
-  `UNIQUE` på `users.email` är sista spärren. Att `pg_advisory_xact_lock` finns i PGlite
-  visar byggaren först i paket 2. Saknas den lämnas paketet tillbaka hit.
+  `UNIQUE` på `users.email` är sista spärren. `pg_advisory_xact_lock` finns och fungerar i
+  PGlite.
 - Att Resend levererar mejlet, och hur Render sätter `X-Forwarded-For`. Se "Driftsättning".
 - Att webbläsaren fyller i koden själv och att fliken laddas om på en telefon. Paket 3
   provar flödet i en riktig webbläsare, med koden ur terminalen.
@@ -35634,6 +35637,109 @@ sidfotens knapp och `/vanliga-fragor` i del 12. Dessutom gäller:
   konto med någon annans adress. Loggar adressens ägare in med en kod hamnar hen på det
   kontot, ser det som ligger där, och den som skapade det kan vara inloggad på samma konto
   i upp till 30 dagar till. (nej)
+
+### Mutationerna i paket 2, körda av byggaren 2026-12-27
+
+Ankaret ger `1` med `grep -c -F` i filen: (ML) `src/server/mail.js`, (LC1)–(LC8)
+`src/server/auth.js`, (LC9) `src/server/api.js`, (MI) `src/server/migration-login-codes.js`,
+utom `SCHEMA_SQL` och `MIGRATION_STEPS`, som är `src/server/db.js`. Varje mutation kördes
+mot punktens testfil i en kopia och gav `EXIT=1`. Sista kolumnen är början på punktens
+egen kryssrad och meddelandet under den.
+
+| Punkt | Ankare | Mutation | Kryssrad: meddelande |
+|-------|--------|----------|----------------------|
+| (ML1) | `value.trim() : ''` | trim borttagen (gemensam för båda värdena) | (ML1) blanktecken och radbrytningar i kanterna trimmas för båda värdena: Expected values to be strictly deep-equal: |
+| (ML1) | `trimmed(env.RESEND_API_KEY)` | trim av nyckeln borttagen | (ML1) blanktecken och radbrytningar i kanterna trimmas för båda värdena: Expected values to be strictly deep-equal: |
+| (ML1) | `trimmed(env.RESEND_FROM)` | trim av avsändaren borttagen | (ML1) blanktecken och radbrytningar i kanterna trimmas för båda värdena: Expected values to be strictly deep-equal: |
+| (ML1) | `/^[\x21\x23-\x26\x28-\x7E]+$/` | nyckelns mönster godtar allt | (ML1) osatta och blanka värden saknas, med nyckeln först: Expected values to be strictly deep-equal: |
+| (ML1) | `ADDRESS_PATTERN = /^[^\s"'<>@]+@[^\s"'<>@]+$/` | adressens mönster godtar allt | (ML1) en ren adress får visningsnamnet, och en adress med namn används som den är: Expected values to be strictly deep-equal: |
+| (ML1) | `/^[^"'<>\x00-\x1F\x7F]+ <[^\s"'<>@]+@[^\s"'<>@]+>$/` | mönstret för namn med adress godtar allt | (ML1) en avsändare som inte är en adress eller ett namn med en adress avvisas: noreply |
+| (ML1) | `\x23-\x26` | \x23-\x26 -> \x22-\x26 | (ML1) en nyckel med ett otillåtet tecken inuti avvisas, och varje annat synligt ASCII-tecken godtas: "\"" |
+| (ML1) | `\x28-\x7E` | \x28 -> \x27 | (ML1) en nyckel med ett otillåtet tecken inuti avvisas, och varje annat synligt ASCII-tecken godtas: "'" |
+| (ML2) | `SENDER_NAME = 'Hem och Ekonomi'` | visningsnamnet ändrat | (ML2) anropet till Resend har avsändaren ur RESEND_FROM, mottagaren, ämnet, texten, nyckeln och en tidsgräns: Expected values to be strictly deep-equal: |
+| (ML2) | `signal: AbortSignal.timeout(MAIL_TIMEOUT_MS)` | signal borttagen | (ML2) anropet till Resend har avsändaren ur RESEND_FROM, mottagaren, ämnet, texten, nyckeln och en tidsgräns: Expected values to be strictly equal: |
+| (ML2) | `return { key, from: `` | nyckelns trim borttagen | (ML2) anropet till Resend har avsändaren ur RESEND_FROM, mottagaren, ämnet, texten, nyckeln och en tidsgräns: Expected values to be strictly deep-equal: |
+| (ML3) | `(await response.json())?.name` | <felnamn> -> message | (ML3) rad 7: ett felsvar ger failed med status och felnamn, aldrig Resends message: Expected values to be strictly deep-equal: |
+| (ML3) | `typeof value === 'string' && ERROR_NAME_PATTERN.test(value)` | mönstret för namnen borttaget | (ML3) rad 6: inget svar från Resend ger unknown, med felets kod eller namn: Expected values to be strictly deep-equal: |
+| (ML3) | `typeof value === 'string' && ERROR_NAME_PATTERN.test(value)` | typkontrollen för namnen borttagen | (ML3) rad 6: inget svar från Resend ger unknown, med felets kod eller namn: Expected values to be strictly deep-equal: |
+| (ML3) | `error?.name` | error.name -> error.message | (ML3) rad 6: inget svar från Resend ger unknown, med felets kod eller namn: Expected values to be strictly deep-equal: |
+| (ML3) | `error?.cause?.code ??` | cause.code borttagen | (ML3) rad 6: inget svar från Resend ger unknown, med felets kod eller namn: Expected values to be strictly deep-equal: |
+| (ML3) | `resendErrorName(response)}).`);` | 'failed' -> 'sent' för felsvar | (ML3) rad 7: ett felsvar ger failed med status och felnamn, aldrig Resends message: 403 |
+| (ML3) | `return 'unknown'` | 'unknown' -> 'failed' i rad 6 | (ML3) rad 6: inget svar från Resend ger unknown, med felets kod eller namn: ENOTFOUND |
+| (ML3) | `if (!KEY_PATTERN.test(key))` | prövningen av nyckeln borttagen | (ML3) rad 2-5: fel i inställningarna ger failed utan fetch, med loggraden ordagrant: RESEND_API_KEY innehåller otillåtna tecken. |
+| (ML3) | `return safeName((await response.json())?.name);` | catch runt felsvarets kropp borttagen | (ML3) rad 7: ett felsvar ger failed med status och felnamn, aldrig Resends message: SyntaxError: Unexpected token '<', "<html>The "... is not valid JSON |
+| (ML4) | `!isProduction()` | isProduction() -> false | (ML4) utan nyckel i drift står varken adress eller kod i loggen: Expected values to be strictly equal: |
+| (MI1) | `let stored;` | SCHEMA_SQL körs alltid | (MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till: en andra öppning |
+| (MI1) | `DROP COLUMN password_hash,` | DROP COLUMN password_hash borttagen | (MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till: Expected values to be strictly deep-equal: |
+| (MI1) | `, DROP COLUMN password_salt` | DROP COLUMN password_salt borttagen | (MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till: Expected values to be strictly deep-equal: |
+| (MI1) | `await query('DROP TABLE password_resets');` | DROP TABLE password_resets borttagen | (MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till: password_resets |
+| (MI1) | `await query('DROP TABLE login_attempts');` | DROP TABLE login_attempts borttagen | (MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till: login_attempts |
+| (MI2) | `await query(CREATE_LOGIN_CODES);` | DELETE FROM sessions inlagd | (MI2) version 4 med data: bara lösenorden, återställningarna och försöken försvinner, och kontot når sina post: Expected values to be strictly deep-equal: |
+| (MI2) | `, LOGIN_CODES_STEP]` | steget borttaget ur MIGRATION_STEPS | (MI2) version 4 med data: bara lösenorden, återställningarna och försöken försvinner, och kontot når sina post: Expected values to be strictly deep-equal: |
+| (LC1) | `email, ip, hashCode(token, code), now` | koden sparas i klartext | (LC1) requestCode ger 202 med ett token, skapar inget konto och sparar varken token eller kod: code_hash |
+| (LC1) | `const id = makeId();` | uppslag i users inlagt | (LC1) svaret har samma form med och utan konto, och users läses inte: Error [DatabaseError]: Det gick inte att läsa dina uppgifter. Försök igen. |
+| (LC1) | `if (!isValidEmail(email)) {` | valideringen borttagen | (LC1) en ogiltig adress ger 400 med fältet, inget mejl och ingen rad: inte-en-adress |
+| (LC2) | `monthOfIsoDate(today)` | today -> now | (LC2) en ny adress får ett konto, en session och startmånaden ur today: Expected values to be strictly deep-equal: |
+| (LC2) | `if (created.changes > 0)` | goal_counting_start skrivs alltid | (LC2) ett befintligt konto får en session till, med samma userId och orörd startmånad: Error [DatabaseError]: Uppgifterna kunde inte sparas: något värde är ogiltigt. |
+| (LC2) | `const email = normalizeEmail(rawEmail);` | normaliseringen borttagen | (LC2) en ny adress får ett konto, en session och startmånaden ur today: {"status":400,"message":"Ange en giltig e-postadress.","fi |
+| (LC3) | `WHERE token_hash = ? AND attempts < ? AND` | uppslaget på email i stället för token_hash | (LC3) koden på en rad fungerar aldrig med en annan rads token: TypeError: Cannot read properties of null (reading 'email') |
+| (LC3) | `hashToken(`${token}:${code}`)` | token borttaget ur kodens hash | (LC3) samma kod på två rader ger olika code_hash och loggar in på den egna adressen: anna@example.se |
+| (LC4) | `attempts < ? AND` | attempts < ? -> <= | (LC4) fyra fel ger codeWrong, det femte codeExhausted, och rätt kod därefter nekas: Expected values to be strictly deep-equal: |
+| (LC4) | ``UPDATE login_codes SET attempts = attempts + 1` | räkningen efter jämförelsen | (LC4) tio parallella felaktiga anrop ger fem räknade försök: Expected values to be strictly equal: |
+| (LC4) | `raw.replace(/\s/g, '')` | blankstegen inte borttagna | (LC4) blanktecken i koden godtas: " 012 345 " |
+| (LC4) | `\|\| raw.length > CODE_INPUT_MAX_LENGTH` | längdgränsen för koden borttagen | (LC4) fel format ger codeFormat och räknas inte som försök: 012345 |
+| (LC4) | `typeof raw !== 'string' \|\| raw.length` | typkontrollen för koden borttagen | (LC4) fel format ger codeFormat och räknas inte som försök: TypeError: raw.replace is not a function |
+| (LC4) | `.padStart(CODE_LENGTH, '0')` | padStart borttaget | (LC4) generateCode ger alltid sex siffror ur crypto.randomInt(0, 1000000): Expected values to be strictly deep-equal: |
+| (LC4) | `row.attempts >= CODE_MAX_ATTEMPTS` | codeExhausted på femte felet borttaget | (LC4) fyra fel ger codeWrong, det femte codeExhausted, och rätt kod därefter nekas: Expected values to be strictly deep-equal: |
+| (LC5) | `expires_at > ? AND used_at` | expires_at > ? -> >= | (LC5) koden gäller till och med en millisekund före expires_at: Expected values to be strictly deep-equal: |
+| (LC5) | `rows[0].expires_at <= now` | expires_at <= now -> < | (LC5) koden gäller till och med en millisekund före expires_at: Expected values to be strictly deep-equal: |
+| (LC5) | `token === '' \|\| token.length > TOKEN_INPUT_MAX_LENGTH` | tokenets längdgräns borttagen | (LC5) ett okänt, tomt eller för långt token ger 410, också med fel format på koden: Expected values to be strictly deep-equal: |
+| (LC5) | `typeof token !== 'string' \|\| token === '' \|\| token.length > TOKEN_INPUT` | tokenets tomkontroll borttagen | (LC5) ett okänt, tomt eller för långt token ger 410, också med fel format på koden: Expected values to be strictly deep-equal: |
+| (LC6) | `AND expires_at > ? AND used_at IS NULL` | used_at IS NULL borttaget ur steg 4 | (LC6) en använd kod ger 410, med rätt kod och med fel kod, och räknas inte: Expected values to be strictly deep-equal: |
+| (LC6) | `SET used_at = ? WHERE id = ? AND used_at IS NULL` | used_at IS NULL borttaget ur steg 7 | (LC6) två parallella inloggningar med samma token och kod ger 204 och 410 och en session: Expected values to be strictly deep-equal: |
+| (LC6) | `if (used.changes === 0)` | kontrollen av ändrade rader borttagen | (LC6) två parallella inloggningar med samma token och kod ger 204 och 410 och en session: Expected values to be strictly deep-equal: |
+| (LC6) | `rows.length === 0 \|\| rows[0].used_at !== null` | used_at !== null -> false vid noll rader | (LC6) en använd kod ger 410, med rätt kod och med fel kod, och räknas inte: Expected values to be strictly deep-equal: |
+| (LC6) | `ON CONFLICT (email) DO NOTHING` | ON CONFLICT borttaget | (LC6) två koder för samma nya adress parallellt ger ett konto och två sessioner: Error [DatabaseError]: Uppgifterna kunde inte sparas: något värde är ogiltigt. |
+| (LC6) | `return transaction(db, async () => {` | transaction i logIn borttagen | (LC6) ett fel när sessionen skapas rullar tillbaka allt, och koden fungerar igen: Expected values to be strictly deep-equal: |
+| (LC7) | `emailAndIpHour: 5` | emailAndIpHour 5 -> 6 | (LC7) emailAndIpHour: fem per timme från en IP-adress till en adress: den sjätte |
+| (LC7) | `emailAndIpHour: 5` | emailAndIpHour 5 -> 4 | (LC7) emailAndIpHour: fem per timme från en IP-adress till en adress: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `emailAndIpDay: 10` | emailAndIpDay 10 -> 11 | (LC7) emailAndIpDay: tio per dygn från en IP-adress till en adress: den elfte |
+| (LC7) | `emailAndIpDay: 10` | emailAndIpDay 10 -> 9 | (LC7) emailAndIpDay: tio per dygn från en IP-adress till en adress: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `emailHour: 10` | emailHour 10 -> 11 | (LC7) emailHour: tio per timme till en adress från alla IP-adresser: den elfte |
+| (LC7) | `emailHour: 10` | emailHour 10 -> 9 | (LC7) emailHour: tio per timme till en adress från alla IP-adresser: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `emailDay: 30` | emailDay 30 -> 31 | (LC7) emailDay: trettio per dygn till en adress från alla IP-adresser: den trettioförsta |
+| (LC7) | `emailDay: 30` | emailDay 30 -> 29 | (LC7) emailDay: trettio per dygn till en adress från alla IP-adresser: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `ipHour: 20` | ipHour 20 -> 21 | (LC7) ipHour: tjugo per timme från en IP-adress till alla adresser: den tjugoförsta |
+| (LC7) | `ipHour: 20` | ipHour 20 -> 19 | (LC7) ipHour: tjugo per timme från en IP-adress till alla adresser: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `ipDay: 40` | ipDay 40 -> 41 | (LC7) ipDay: en IP-adress mot 41 olika adresser under ett dygn får iväg 40 mejl: Expected values to be strictly deep-equal: |
+| (LC7) | `ipDay: 40` | ipDay 40 -> 39 | (LC7) ipDay: en IP-adress mot 41 olika adresser under ett dygn får iväg 40 mejl: Expected values to be strictly deep-equal: |
+| (LC7) | `rows[0].antal >= limit` | antal >= limit -> > | (LC7) emailAndIpHour: fem per timme från en IP-adress till en adress: den sjätte |
+| (LC7) | `${sql} AND created_at >= ?` | created_at >= gränsen -> > | (LC7) emailAndIpHour: fem per timme från en IP-adress till en adress: precis en timme senare |
+| (LC7) | `CODE_LIMITS.emailAndIpHour, window: HOUR_MS, sql: 'email = ? AND request_ip = ?'` | emailAndIpHour: email = ? borttaget | (LC7) emailAndIpHour: fem per timme från en IP-adress till en adress: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `CODE_LIMITS.emailAndIpHour, window: HOUR_MS, sql: 'email = ? AND request_ip = ?'` | emailAndIpHour: request_ip = ? borttaget | (LC7) emailAndIpHour: fem per timme från en IP-adress till en adress: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `CODE_LIMITS.emailAndIpDay, window: DAY_MS, sql: 'email = ? AND request_ip = ?'` | emailAndIpDay: email = ? borttaget | (LC7) emailAndIpDay: tio per dygn från en IP-adress till en adress: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `CODE_LIMITS.emailAndIpDay, window: DAY_MS, sql: 'email = ? AND request_ip = ?'` | emailAndIpDay: request_ip = ? borttaget | (LC7) emailAndIpDay: tio per dygn från en IP-adress till en adress: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `CODE_LIMITS.emailHour, window: HOUR_MS, sql: 'email = ?'` | emailHour: email = ? borttaget | (LC7) emailHour: tio per timme till en adress från alla IP-adresser: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `CODE_LIMITS.emailDay, window: DAY_MS, sql: 'email = ?'` | emailDay: email = ? borttaget | (LC7) emailDay: trettio per dygn till en adress från alla IP-adresser: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `CODE_LIMITS.ipHour, window: HOUR_MS, sql: 'request_ip = ?'` | ipHour: request_ip = ? borttaget | (LC7) ipHour: tjugo per timme från en IP-adress till alla adresser: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `CODE_LIMITS.ipDay, window: DAY_MS, sql: 'request_ip = ?'` | ipDay: request_ip = ? borttaget | (LC7) ipDay: en IP-adress mot 41 olika adresser under ett dygn får iväg 40 mejl: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `if (await codeLimitReached(db, email, ip, now)) {` | raden skriven före räkningen | (LC7) emailAndIpHour: fem per timme från en IP-adress till en adress: {"status":429,"message":"För många koder har skickats. Vän |
+| (LC7) | `const accepted = await transaction(db, async () => {` | transaction i requestCode borttagen | (LC7) trettio parallella begäranden från en IP-adress ger exakt fem 202, och en annan IP nekas inte: Expected values to be strictly equal: |
+| (LC7) | `const accepted = await transaction` | send flyttad in i transaktionen | (LC7) send anropas utanför transaktionen: en annan begäran går igenom medan ett utskick väntar: Expected values to be strictly equal: |
+| (LC7) | `await write(db, 'DELETE FROM login_codes WHERE id = ?', [id]);` | borttagningen vid 'failed' borttagen | (LC7) ett misslyckat utskick ger 502, lämnar ingen rad och spärrar inte nästa: utskick 5 |
+| (LC7) | `if (outcome === 'failed')` | 'unknown' behandlad som 'failed' | (LC7) ett osäkert utskick ger 202 med uncertain, räknas mot taket, och koden loggar in: Expected values to be strictly deep-equal: |
+| (LC7) | `return { status: 202, token, uncertain: true };` | uncertain borttaget | (LC7) ett osäkert utskick ger 202 med uncertain, räknas mot taket, och koden loggar in: Expected values to be strictly deep-equal: |
+| (LC8) | `DELETE FROM login_codes WHERE created_at < ?` | rensningens gräns flyttad (< -> <=) | (LC8) en rad äldre än ett dygn rensas, och en precis på gränsen står kvar: Expected values to be strictly deep-equal: |
+| (LC8) | `await write(db, 'DELETE FROM login_codes WHERE created_at < ?', [shiftIso(now, -CODE_RETENTION_MS)]);` | rensningen borttagen | (LC8) en rad äldre än ett dygn rensas, och en precis på gränsen står kvar: Expected values to be strictly deep-equal: |
+| (LC8) | `if (normalizeEmail(email) !== user.email)` | jämförelsen av adressen -> false | (LC8) deleteAccount kräver kontots adress och tar bort kontot, dess rader och adressens koder: berit@example.se |
+| (LC8) | `if (normalizeEmail(email) !== user.email)` | normaliseringen i deleteAccount borttagen | (LC8) deleteAccount kräver kontots adress och tar bort kontot, dess rader och adressens koder: Expected values to be strictly deep-equal: |
+| (LC8) | `await write(db, 'DELETE FROM login_codes WHERE email = ?', [user.email]);` | borttagningen av koderna borttagen | (LC8) deleteAccount kräver kontots adress och tar bort kontot, dess rader och adressens koder: login_codes |
+| (LC8) | `'DELETE FROM login_codes WHERE email = ?'` | borttagningen av koderna gäller alla | (LC8) deleteAccount kräver kontots adress och tar bort kontot, dess rader och adressens koder: Expected values to be strictly equal: |
+| (LC9) | `sendJson(res, 202, result.uncertain` | Set-Cookie på 202 | (LC9) hela vägen: 202 utan cookie, 204 med cookie, och GET /api/mig svarar med adressen: Expected values to be strictly equal: |
+| (LC9) | `result = await requestCode(getDatabase(), { email: body.email, ip: clientIp(req), now });` | catch i handleRequestCode borttagen | (LC9) båda vägarna ger 500 när login_codes är borta: Error [DatabaseError]: Det gick inte att spara. Försök igen. |
+| (LC9) | `result = await logIn(getDatabase(), { token: body.token, code: body.code, now, today: todayIso() });` | catch i handleLogin borttagen | (LC9) båda vägarna ger 500 när login_codes är borta: Error [DatabaseError]: Det gick inte att läsa dina uppgifter. Försök igen. |
+| (LC9) | `code: body.code, now, today: todayIso()` | todayIso() -> now.slice(0, 10) | (LC9) startmånaden kommer ur todayIso() och inte ur anropets tidpunkt: Expected values to be strictly deep-equal: |
+| (LC9) | `result.uncertain === true ?` | uncertain borttaget ur svaret | (LC9) kod: 202 med uncertain när Resend inte svarar: Expected values to be strictly deep-equal: |
 
 ## Uppgift för senare: hela kronor i gränssnittet [användarens svar 2026-11-23, inte del 13]
 

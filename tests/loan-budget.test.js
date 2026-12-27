@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { test } from 'node:test';
 
+import { nowIso } from '../src/core/dates.js';
 import { loanBudgetDraft, loanPlan } from '../src/core/loan.js';
 import { closeDatabase, getDatabase, readRows } from '../src/server/db.js';
 import { createServer } from '../src/server/server.js';
+import { signIn } from './helpers/account.js';
 
 // ARKITEKTUR.md del 13, spec delsteg 6, (LB8) och (LB9): lånet från räknaren i
 // budgeten, mot en riktig server och en databas i minnet.
@@ -53,11 +55,7 @@ async function startaServern(t) {
     req.end(body === undefined ? undefined : JSON.stringify(body));
   });
 
-  const registrera = async (email) => {
-    const svar = await anropa('POST', '/api/auth/registrera', { body: { email, password: 'ett-langt-losenord' } });
-    assert.equal(svar.status, 201, svar.text);
-    return svar.headers['set-cookie'][0].split(';')[0];
-  };
+  const registrera = async (email) => (await signIn(getDatabase(), { email, now: nowIso() })).cookie;
 
   const lanen = async (month, cookie) => {
     const svar = await anropa('GET', `/api/manad/${month}`, { cookie });
