@@ -33062,7 +33062,7 @@ U+00A0 före `kr`; i test skrivs förklaringens text till exempel
 `'Lånebelopp 10\u00a0000,00\u00a0kr'`.
 
 **Inloggningen (paket 32).** När sidan har laddats gör `raknare.js` exakt ett
-anrop, `GET /api/manad/<monthOfIsoDate(todayIso())>`, för båda kolumnerna
+anrop (från etapp 1 föregånget av `GET /api/mig`, se "Fel konto i en gammal flik"), `GET /api/manad/<monthOfIsoDate(todayIso())>`, för båda kolumnerna
 tillsammans. `#calc-member` och `#calc-b-member` visas och döljs alltid
 samtidigt:
 
@@ -37312,6 +37312,7 @@ har en session kan bara göra mindre skada med den här knappen, inte mer.
 | `PUT /api/mig/epost` `{ token, oldCode, newCode }` | `handleChangeEmail` | `200 { email }` och ny kaka; `400`; `401`; `410` |
 | `POST /api/mig/logga-ut-alla` | `handleLogOutEverywhere` | `204` och tömd kaka; `401` |
 
+Alla fem kan också svara `409`, och kräver huvudet `X-Account` ("Fel konto i en gammal flik").
 Sessionen prövas före kroppen. Fel metod ger `405`. Ett fel lösenord ger `400`, aldrig `401`, som
 gränssnittet läser som utloggad. `SameSite=Lax` på kakan hindrar en annan webbplats från att skicka dem.
 
@@ -37343,10 +37344,13 @@ inställningar, utfall och loggrader som i del 14. Lokalt utan nyckel skrivs ter
 
 Varje text börjar med `Hej!` och en tom rad. Styckena skiljs åt av en tom rad.
 
-- **radera:** `Din kod för att ta bort ditt konto i Hem och Ekonomi är:` / `<kod>` /
+`<adress>` nedan är kontots adress, aldrig den nya. Mejlet till den nya adressen nämner inte kontots adress: mottagaren
+kan vara en främling.
+
+- **radera:** `Din kod för att ta bort kontot <adress> i Hem och Ekonomi är:` / `<kod>` /
   `Skriv in den under Mitt konto. Den gäller i 15 minuter. När du bekräftar tas kontot och allt du har sparat bort för gott.` /
   `Har du inte bett om det kan någon annan ditt lösenord. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.`
-- **gamla adressen:** `Någon (förhoppningsvis du) vill byta e-postadress för ditt konto i Hem och Ekonomi. Koden från den här adressen är:` /
+- **gamla adressen:** `Någon (förhoppningsvis du) vill byta e-postadress för kontot <adress> i Hem och Ekonomi. Koden från den här adressen är:` /
   `<kod>` / `Skriv in den under Mitt konto, tillsammans med koden som har skickats till den nya adressen. Den gäller i 15 minuter.` /
   `Har du inte bett om det är någon annan inloggad på ditt konto. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.`
 - **nya adressen:** `Någon (förhoppningsvis du) vill använda den här adressen för sitt konto i Hem och Ekonomi. Koden från den här adressen är:` /
@@ -37354,7 +37358,7 @@ Varje text börjar med `Hej!` och en tom rad. Styckena skiljs åt av en tom rad.
   `Var det inte du kan du strunta i det här mejlet. Lämna inte ut koden till någon.`
 - **upptagen:** `Någon (förhoppningsvis du) har försökt byta till den här adressen för ett konto i Hem och Ekonomi. Adressen har redan ett eget konto, så bytet går inte att göra.` /
   `Var det du kan du logga in på det andra kontot, eller välja en annan adress. Var det inte du kan du strunta i det här mejlet.`
-- **bytt:** `E-postadressen för ditt konto i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.` /
+- **bytt:** `E-postadressen för kontot <adress> i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.` /
   `Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.`
 
 Mejlet om bytet nämner inte den nya adressen. Var bytet ett intrång får offret hjälp genom kontakten.
@@ -37362,7 +37366,7 @@ Mejlet om bytet nämner inte den nya adressen. Var bytet ett intrång får offre
 ### Mitt konto (paket 5)
 
 Korten i `#account-view`, i ordning: Inloggad som (som i dag), Byt e-postadress, Inloggade enheter,
-Dina uppgifter (som i dag) och Ta bort kontot. Uppmärkningen är bindande ordagrant:
+Dina uppgifter (som i dag, men med exporten som knapp) och Ta bort kontot. Uppmärkningen är bindande ordagrant:
 
 ```html
         <div class="card" id="email-card">
@@ -37386,9 +37390,9 @@ Dina uppgifter (som i dag) och Ta bort kontot. Uppmärkningen är bindande ordag
                 <p class="field-error" id="email-new-code-error" role="alert"></p>
               </div>
             </div>
-            <p class="form-error" id="email-error" role="alert"></p>
             <button type="submit" class="primary" id="email-submit">Skicka koder</button>
             <button type="button" class="secondary" id="email-restart" hidden>Börja om</button>
+            <p class="form-error" id="email-error" role="alert"></p>
           </form>
           <p class="lead" id="email-status" role="status" tabindex="-1"></p>
           <p class="field-hint">Kommer du inte åt din nuvarande e-post? Skriv till info@hemochekonomi.se.</p>
@@ -37397,8 +37401,8 @@ Dina uppgifter (som i dag) och Ta bort kontot. Uppmärkningen är bindande ordag
         <div class="card">
           <h3>Inloggade enheter</h3>
           <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
-          <p class="form-error" id="logout-all-error" role="alert"></p>
           <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
+          <p class="form-error" id="logout-all-error" role="alert"></p>
         </div>
 ```
 
@@ -37415,9 +37419,9 @@ I Ta bort kontot får `#delete-password` ett omslag och följs av kodfältet:
               <input id="delete-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
             </div>
             <p class="lead" id="delete-note" role="status"></p>
-            <p class="form-error" id="delete-error" role="alert"></p>
             <button type="submit" class="danger" id="delete-submit">Skicka kod</button>
             <button type="button" class="secondary" id="delete-restart" hidden>Börja om</button>
+            <p class="form-error" id="delete-error" role="alert"></p>
           </form>
 ```
 
@@ -37427,6 +37431,40 @@ I Ta bort kontot får `#delete-password` ett omslag och följs av kodfältet:
 knapparna inte får plats bredvid varandra. I övrigt befintliga klasser och inga nya färger. På 320 px, med
 en adress på 254 tecken utan bindestreck och efter ett fel i varje steg, ska `scrollWidth` vara lika med
 `clientWidth` (prövas i Chrome utan mobilemulering).
+
+**Avstånden** (rättat 2026-12-28). Kortets felrad står **efter** knapparna. Då behöver ingen plats reserveras ovanför
+dem, och en feltext kan aldrig flytta dem. Reglerna, ordagrant:
+
+```css
+#account-view .lead + form,
+#account-view .lead + button {
+  margin-top: 1rem;
+}
+
+#email-new-field,
+#email-codes .field {
+  margin-bottom: 0.25rem;
+}
+
+#email-error,
+#delete-error,
+#logout-all-error,
+#account-export-error {
+  margin: 0.5rem 0 0;
+  min-height: 0;
+}
+
+#email-error:empty,
+#delete-error:empty,
+#logout-all-error:empty,
+#account-export-error:empty {
+  margin: 0;
+}
+```
+
+`#account-export` får också `margin-left: 0`. Avståndet från fältet till Skicka koder blir 1,75 rem i stället för 4,4:
+raden för fältets eget fel behåller sin plats. En feltext på två rader vid fältet kan flytta knappen, men först
+när svaret har kommit, så ett dubbelklick träffar rätt.
 
 | Steg | Synligt | Knapp | Text |
 |------|---------|-------|------|
@@ -37459,7 +37497,16 @@ Lösenord och koder sparas aldrig.
 | `204` på raderingen | tillståndet tas bort, `showLoginView()`, `Kontot är borttaget.` i `#login-note`, fokus på `#login-email` |
 | `204` på Logga ut från alla enheter | tillståndet tas bort, `showLoginView()`, `Du är utloggad från alla enheter.` i `#login-note`, fokus på `#login-email` |
 | fel på Logga ut från alla enheter | texten i `#logout-all-error`, fokus på `#logout-all` när den är på igen |
-| `401` | `sessionExpired`, som överallt |
+| `401` | tillståndet tas bort, också ur `sessionStorage`, och `sessionExpired` som överallt |
+| `409` | se "Fel konto i en gammal flik" |
+
+Raderingens och bytets sista anrop och Logga ut överallt följer i stället "Ett avbrutet svar" för ett avvisat anrop och
+för `500` och högre. Ett avvisat anrop om en kod har sin egen text där.
+
+**Tillståndet vid `401`** tas bort i `sessionExpired` och i `loadMe`, så att varken adress eller token ligger kvar för
+nästa person vid datorn. Priset är att den som loggats ut mitt i ett byte börjar om. `showLoginView` tar inte bort
+det, eftersom `pageshow` använder den för en användare som fortfarande är inloggad. Texten i policyn (paket 7),
+`tills det är klart, du loggar ut eller fliken stängs`, är därmed sann och ändras inte.
 
 Tabellen täcker varje svar i `account.js` och `api.js` (läst 2026-12-28 mot den byggda servern: vägar,
 kroppar, fältnamn och texter stämmer).
@@ -37476,7 +37523,7 @@ kroppar, fältnamn och texter stämmer).
   läst, också för ett avvisat anrop. Har kontot ändrats skrivs inget. Har bara steget ändrats skrivs
   inget, utom vid `200` på bytet (`renderUser` och borttaget tillstånd) och `204`, som alltid utförs.
 - **Kontobyte.** `clearAccountView` tömmer fälten och texterna, sätter båda stegen till 1 och
-  `pendingAccount` till `null` i minnet. `sessionStorage` rensas av `logOut` och av händelserna ovan.
+  `pendingAccount` och `accountId` till `null` i minnet. `sessionStorage` rensas av `logOut` och av händelserna ovan.
 - **Bakåtknappen.** `pageshow` med `persisted: true` gör som i dag. Steget finns då kvar i
   `sessionStorage` och visas när Mitt konto öppnas av samma konto.
 
@@ -37508,16 +37555,73 @@ async function sendWithSession(url, init)   // som fetch; avvisas som fetch
 - **Verklig utloggning:** utan ett samtidigt kontoanrop ger det första `401` inloggningsvyn direkt. Med ett
   ger omtaget `401`, och då visas den.
 - **`401` före svaret på bytet:** punkt 2 väntar, så ordningen spelar ingen roll. **Avvisas** bytets anrop
-  görs omtaget ändå: hann kakan fram lyckas det, annars är användaren utloggad och får inloggningsvyn. Hon
-  loggar in med den nya adressen om bytet gick igenom, annars med den gamla. **Kommer inget svar alls**
+  frågar sidan först vad som hände (se "Ett avbrutet svar"): är användaren inloggad görs omtaget, annars
+  visas inloggningsvyn och omtaget uteblir. **Kommer inget svar alls**
   väntar anropen tills webbläsaren ger upp; ingen egen tidsgräns sätts, och en omladdning visar rätt läge.
 - **Ta bort kontot och Logga ut från alla enheter** får samma skydd: deras besked på inloggningssidan
   hinner visas i stället för att ett tidigare `401` visar en tom inloggningsvy.
-- **Vilka anrop:** varje `fetch` i `app.js` utom `sendJson` (inloggningen och Mitt konto) och `logOut`. Också
-  `/api/mig`, CSV-filen och båda anropen för notiserna. `rakna.js` får funktionen som `send` genom
+- **Vilka anrop:** varje `fetch` i `app.js` utom `sendJson` (inloggningen och Mitt konto), `askAccount`
+  (nedan) och `logOut`. Också `/api/mig`, CSV-filen, exporten och båda anropen för notiserna. `rakna.js` får funktionen som `send` genom
   `createCalcView` för sparposten; valutakursen kräver ingen inloggning och är oförändrad.
 - **Godtagen gräns:** ett anrop på väg i en **annan flik** i samma ögonblick visar inloggningsvyn där, och på
   `/raknare` texten om att logga in. En omladdning räcker.
+
+**Fel konto i en gammal flik** (beslut 2026-12-28). Kakan delas av alla flikar. Loggar någon in på konto B i en
+annan flik visar den gamla fliken fortfarande A, men varje anrop gäller B. Granskaren raderade så fel konto.
+Felet gällde hela appen: en post, ett tak eller en insättning hamnade också hos B, och exporten hämtade B:s
+uppgifter. En gemensam regel ersätter undantag per väg:
+
+*Servern:*
+
+- `GET /api/mig` svarar `{ email, id }`, där `id` är kontots id (ett slumpat UUID; inget hemligt för kontot
+  självt). Id och inte adress: det ändras inte vid ett adressbyte och går alltid att skriva i ett huvud.
+- Varje anrop får bära huvudet `X-Account`. `sessionOrNull`, som alla inloggade vägar går genom, jämför det med
+  sessionens konto före kroppen. Skiljer de sig: `409` med
+  `{ error: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.' }`.
+  Inget läses, sparas, räknas eller mejlas. `409` används inte till något annat.
+- **Saknas huvudet** godtas anropet, utom på de fem vägarna som ändrar kontot (`radera-kod`, `DELETE /api/mig`,
+  `epost-kod`, `epost`, `logga-ut-alla`), som då svarar likadant. Skäl: en sida som var öppen när den nya
+  versionen publicerades kan fortsätta spara som förut, men aldrig röra själva kontot förrän den laddats om.
+- `POST /api/auth/logga-ut` prövar inget: att logga ut är alltid det säkra.
+
+*`app.js`:* `accountId` sätts av `loadMe` vid `200` och blir `null` i `clearAccountView`. `sendWithSession` och de
+fem anropen genom `sendJson` skickar `X-Account` när det inte är `null`. Omtaget efter `401` använder huvudet
+från första försöket, så det kan aldrig spara i fel konto. `loadMe`, `askAccount` och inloggningen skickar det inte.
+
+`sessionExpired` svarar sant också för `409`. Då: `setPendingAccount(null)`, `showLoginView()`, `await loadMe()` och,
+om någon är inloggad efter det, `#month-error`:
+`` `Den här fliken visade ett annat konto. Du är inloggad som ${email}, och det kontot visas nu. Det du höll på med sparades inte.` ``
+Bara det första `409` gör det; resten faller på `accountEpoch`. `#month-error` får `overflow-wrap: anywhere`.
+Notiserna struntar i `409`, som i andra fel; nästa hämtning byter konto.
+
+**Exporten** blir en knapp i stället för en länk, eftersom en länk inte kan bära huvudet:
+`<button type="button" class="secondary" id="account-export">Ladda ner mina uppgifter</button>` följt av
+`<p class="form-error" id="account-export-error" role="alert"></p>`. Den hämtar genom `sendWithSession` och sparar
+som CSV-filen (Blob och `download`), med namnet `hem-och-ekonomi.json`. Fel visas i `#account-export-error`. Knappen
+är avslagen medan den väntar; `accountEpoch` prövas före och efter att filen lästs.
+
+*`raknare.js`* hämtar först `GET /api/mig` och sedan, vid `200`, månaden, med `X-Account` på månaden och på sparandet.
+`pageshow` nollställer id:t. Vid `409` visas serverns text i `#…-budget-error`; vid `409` på månaden är delen dold.
+
+**Kvar:** byts adressen i en annan flik visar den gamla fliken den förra adressen tills den laddas om. Kontot är
+detsamma. Mejlet med koden namnger kontots riktiga adress.
+
+**Ett avbrutet svar** (beslut 2026-12-28). Avvisas `DELETE /api/mig`, `PUT /api/mig/epost` eller `logga-ut-alla`, svarar
+det `500` eller högre, eller går kroppen i bytets `200` inte att läsa (`email` är ingen text), kan ändringen vara
+gjord. Innan något visas frågar sidan `askAccount()`: ett eget `fetch('/api/mig')`, aldrig genom `sendWithSession`,
+som skulle vänta på sig själv. Knapparna är avslagna tills det svarat. `accountEpoch` prövas igen efteråt.
+
+| Svar på frågan | Radering | Byte | Logga ut överallt |
+|---|---|---|---|
+| `200`, samma `id` | `Anslutningen bröts. Kontot fanns kvar när vi kontrollerade. Försök igen.` | annan adress än `#account-email`: som `200` på bytet, med adressen ur svaret. Samma: `Anslutningen bröts. Adressen var inte bytt när vi kontrollerade. Försök igen.` | `Anslutningen bröts. Du var fortfarande inloggad när vi kontrollerade. Försök igen.` |
+| `401` | inloggningsvyn, `#login-note`: `Anslutningen bröts och du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med <adress> finns det kvar.` | samma vy: `Anslutningen bröts och du är inte inloggad längre. Adressen kan vara bytt. Logga in med <ny>, eller med <gamla> om det inte går.` | samma vy: `Anslutningen bröts och du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.` |
+| `200`, annat `id` | kontot byts som vid `409`, men texten är `` `Du är nu inloggad som ${email}. Anslutningen bröts, så vi vet inte om ändringen av det förra kontot gjordes.` `` | samma | samma |
+| annat, eller avvisat | `Anslutningen bröts, så vi vet inte om kontot togs bort. Kontrollera anslutningen och ladda om sidan.` | `Anslutningen bröts, så vi vet inte om adressen byttes. Kontrollera anslutningen och ladda om sidan.` | `Anslutningen bröts, så vi vet inte om du loggades ut. Kontrollera anslutningen och ladda om sidan.` |
+
+Texterna utan vybyte står i kortets felrad, och steget och fälten står kvar. Vid `401` tas tillståndet bort och fokus
+sätts på `#login-email`. Appen säger aldrig att kontot **är** borttaget utan ett `204`: ett `401` kan också vara en
+vanlig utloggning. Avvisas en **begäran** om kod frågas inget; texten är
+`Anslutningen bröts. Har du fått ett mejl gäller koden i det inte. Försök igen.`
 
 ### Kontrollen av beroenden (paket 6)
 
@@ -37649,6 +37753,13 @@ varje paket.
 | 5 | `account.test.js` (KO5) | `LIMIT_CASES`: de nya taken, `newEmailHour` 6 med minst två konton, `newEmailDay` utgår. Testet med nio raderade konton: 6 mejl från en IP, 9 från många. Taken ordagrant |
 | 5 | `helpers/dom.js`, `login.test.js` (Mitt konto och Ta bort kontot), `sidor.test.js` `BORTTAGNINGSFALTET` | den nya uppmärkningen och två steg |
 | 5 | `app.test.js`: (RG14) `deleteAccountRequest`, (KB1) alla fyra listorna och bytet Ta bort kontot; `rakna.test.js` samma byte | de nya id:na; borttagningen startar i steg 2 |
+| 5 | `api.test.js`, `ownership.test.js`, `account.test.js` där de fem vägarna anropas | `X-Account` skickas; attrappen för `req` tar emot huvuden |
+| 5 | varje test som jämför hela svaret från `GET /api/mig` | `{ email, id }` |
+| 5 | `helpers/dom.js`, `loadApp` och `loadRaknare` | svaret på `/api/mig` har `id`; anropets huvuden sparas i posten |
+| 5 | `raknare.test.js` (LP3) och varje test som räknar anrop där | två anrop vid start i stället för ett |
+| 5 | `login.test.js`, `account-export` som länk | knappen |
+| 5 | `account-view.test.js` | felradens plats; `500` och avvisat på de tre sista anropen; `401` tar bort tillståndet |
+| 5 | `mail.test.js` (ML5) | adressen i tre texter |
 | 7 | `sidor.test.js` `PUBLIKA_TEXTER` | texterna och datumet |
 
 ### Kravlista
@@ -37691,7 +37802,13 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | (MK4) p5 | samma | sena svar för varje anrop, också avvisade och med hållen kropp: efter kontobyte (genom `pageshow`) och efter att Mitt konto öppnats igen. Då skrivs inget, utom för `200` på bytet och `204`, som utförs när bara steget ändrats | varje kontroll borttagen, flyttad före kroppen och efter den avvisade grenen |
 | (MK5) p5 | `app.test.js` | (KB1) med steg 2 öppet i båda flödena, för utloggning, `401`, raderat konto, utloggad överallt och `pageshow` | varje ny rad i `clearAccountView` |
 | (SE1) p5 | `api.test.js` | `401` utan kaka, med okänd och med återkallad kaka har inget `Set-Cookie`, på `/api/mig`, en hämtning, ett sparanrop och bytet av adress. De tre `204` tömmer kakan | `Set-Cookie` tillbaka i `sendUnauthorized` |
-| (SE2) p5 | `account-view.test.js` | månaden hämtas och bytet skickas; `401` kommer före och efter `200`: samma anrop en gång till, månaden visas, ingen inloggningsvy. Samma för rapporten, räkningarna och notiserna, och för ett anrop som skickades **under** bytet. En ny post och sparposten i Räkna: två `POST` med samma kropp, formuläret öppet tills `201`. Bytet avvisas: omtag, med `200` och med `401` (inloggningsvyn). Bytet ger `400`: omtaget ger `401`, inloggningsvyn. `401` utan kontoanrop, och efter ett som var färdigt innan hämtningen skickades: inget omtag, inloggningsvyn. Två `401` ger aldrig ett tredje anrop. `pageshow` med ett annat konto under väntan: inget omtag. Raderat konto och Logga ut överallt med ett tidigare `401`: beskedet visas. Källan: `fetch(` finns i `app.js` bara i `sendWithSession`, `sendJson` och `logOut`, och i `rakna.js` bara för kursen | väntan borttagen; omtaget borttaget; `accountRequests` jämförs inte; ökningen flyttad ut ur `finally`; kontrollen av kontot borttagen; omtaget i en slinga; `init` utelämnad i omtaget; löftet uppfyllt före `handle` |
+| (SE2) p5 | `account-view.test.js` | månaden hämtas och bytet skickas; `401` kommer före och efter `200`: samma anrop en gång till, månaden visas, ingen inloggningsvy. Samma för rapporten, räkningarna och notiserna, och för ett anrop som skickades **under** bytet. En ny post och sparposten i Räkna: två `POST` med samma kropp, formuläret öppet tills `201`. Bytet avvisas: `askAccount` svarar `200`, omtag; den svarar `401`, inloggningsvyn och inget omtag. Bytet ger `400`: omtaget ger `401`, inloggningsvyn. `401` utan kontoanrop, och efter ett som var färdigt innan hämtningen skickades: inget omtag, inloggningsvyn. Två `401` ger aldrig ett tredje anrop. `pageshow` med ett annat konto under väntan: inget omtag. Raderat konto och Logga ut överallt med ett tidigare `401`: beskedet visas. Källan: `fetch(` finns i `app.js` bara i `sendWithSession`, `sendJson`, `askAccount` och `logOut`, och i `rakna.js` bara för kursen | väntan borttagen; omtaget borttaget; `accountRequests` jämförs inte; ökningen flyttad ut ur `finally`; kontrollen av kontot borttagen; omtaget i en slinga; `init` utelämnad i omtaget; löftet uppfyllt före `handle` |
+| (FK1) p5 | `api.test.js` | Berits kaka med Annas id: varje inloggad väg, läst ur källan som i (OW1), ger `409` med texten, och ingen rad i någon tabell har ändrats (också `login_attempts` och `mail_requests`), inget mejl. Utan huvud: de fem ger `409`, övriga svarar som i dag. Rätt id, också efter ett adressbyte: som i dag. Fel id utan session: `401`. Logga ut med fel id: `204`. `GET /api/mig` ger `email` och `id` | jämförelsen borttagen; kravet på huvud borttaget för vart och ett av de fem; kravet satt på alla vägar; jämförelsen efter kroppen (för stor kropp med fel id ger `409`, inte `413`) |
+| (FK2) p5 | `account-view.test.js`, `rakna.test.js` | varje anrop i källan genom `sendWithSession` och de fem bär id:t; `/api/mig` och inloggningen gör det inte. `409` på en hämtning, en ny post, ett tak, en insättning, en kategori, CSV, exporten, sparposten i Räkna och vart och ett av de fem: inget av A syns, B:s månad visas med texten, tillståndet är borta ur `sessionStorage`. Två `409` samtidigt: ett `GET /api/mig`. `409` och sedan `401`: inloggningsvyn. Omtaget efter `401` bär det första id:t. Exporten: filnamn, innehåll, `401`, `500`, avvisat och kontobyte under väntan | huvudet borttaget i `sendWithSession` och i `sendJson`; id:t läst först vid omtaget; `409` borttaget ur `sessionExpired`; `accountId` kvar efter utloggning; texten skriven före `loadMe` |
+| (FK3) p5 | `raknare.test.js` | `/api/mig` först och sedan månaden, båda anropen med id. `401` på `/api/mig`: inget mer anrop. `409` på månaden och på sparandet. `pageshow` hämtar nytt id | huvudet borttaget, per anrop; id:t kvar efter `pageshow` |
+| (AS1) p5 | `account-view.test.js` | varje ruta i tabellen "Ett avbrutet svar", ordagrant, för avvisat, `500` och `503` med HTML; bytets `200` med oläsbar kropp; kontobyte medan frågan väntar; knapparna avslagna till dess. Ordet `borttaget.` visas som besked bara efter `204`. Avvisad begäran om kod: egen text, ingen fråga | frågan borttagen; gränsen `>= 500` borttagen; `401` → `Kontot är borttaget.`; jämförelsen av `id` borttagen; jämförelsen av adressen borttagen; frågan genom `sendWithSession` (väntar på sig själv; testet kapplöper mot `RESPONSE_TIMEOUT_MS`) |
+| (AV1) p5 | `design.test.js` och `account-view.test.js` | reglerna under "Avstånden" ordagrant med kaskadspärren; felraden efter knapparna i alla fyra korten. I Chrome på 320, 390 och 1280 px: mätta avstånd 1 rem och 1,75 rem, och knappen på samma plats före och efter varje fel i kortets felrad | varje deklaration borttagen; felraden före knappen |
+| (TS1) p5 | `account-view.test.js` | ett `401` i varje vy, vid start och på vart och ett av de fem anropen tar bort `hemochekonomi_konto`; `pageshow` för samma konto behåller steget | borttagningen i `sessionExpired` och i `loadMe`, en i taget; borttagningen flyttad till `showLoginView` |
 | (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket; en sträng i `via`; `ENOLOCK`, tom utdata och ett okänt fel ger `1` | `high` borttaget; `until` omvänt; nätfel → `1`; mönstret för nätfel → allt utan `auditReportVersion` |
 | (NA2) p6 | samma | `render.yaml` har byggkommandot, `package.json` skriptet och inga nya beroenden | byggkommandot utan `check-deps` |
 | (TE1) p7 | `sidor.test.js` | varje ny text i policyn, datumet, och att `direkt ur databasen.` inte avslutar en mening | varje text tillbaka |
@@ -37865,6 +37982,9 @@ inloggningsvyn fast bytet lyckades. Provat i Chrome av byggaren. Regeln står un
 - **Ett enda lås, 1407, för alla lösenordsförsök**, inte ett per adress. Skäl: taket per IP räknar över alla adresser, och låset hålls bara medan raden skrivs. (ja, 2026-12-28 om samtidiga försök)
 - **Inget dygnstak per ny adress.** Skäl: få angripare kunde annars stänga adressen ett helt dygn. Pris: ett offer kan få fler mejl från den som har många konton och IP-adresser, högst 6 i timmen. (ja, 2026-12-28 om bytet till en viss adress)
 - **Ett `401` prövas om bara när ett kontoanrop har pågått samtidigt**, inte varje gång. Skäl: en vanlig utloggning ska inte kosta ett extra anrop. Pris: en annan flik skyddas inte. (nej)
+- **Kontots id i ett huvud på varje inloggat anrop**, i stället för adressen på fem vägar. Skäl: samma fel fanns i hela appen, och en jämförelse i `sessionOrNull` täcker också vägar som läggs till senare. (ja, 2026-12-28 om den gamla fliken)
+- **Fliken byter till det inloggade kontot vid `409`**, och det påbörjade går förlorat med besked. Skäl: ett formulär med det ena kontots uppgifter ska inte ligga över det andra kontots. (nej)
+- **Ett avbrutet svar följs av en fråga till servern.** (ja, 2026-12-28 om det tappade svaret)
 - **Ett `401` tömmer inte kakan.** Skäl: ett sent svar raderade annars en ny, giltig kaka. (nej)
 - **Alla knappar i Mitt konto avslagna under ett anrop.** Skäl: två av anropen byter eller tar bort kakan. (nej)
 - **Loggens gräns ligger i minnet.** (ja, 2026-12-28 om loggen när cachen inte går att skriva)
