@@ -1420,3 +1420,8 @@ Kontrollerat av koordinatorn samma dag: `http://hemochekonomi.se` ger `301` till
 **Godkänt av användaren 2026-12-28:** planen för etapp 1. Del 14, 15 och 16 publicerades på hemochekonomi.se samma dag, och artiklarna efter användarens godkännande. Etapp 1 byggs på grenen `etapp-1-sakerhet`. Migreringar byggs från schemaversion 6, som nu är den publicerade.
 
 Koordinatorns val 2026-12-28 efter granskningen av paket 2 och 6: paket 2 är godkänt. Rättelserna av `check-deps` och av knappen Spara, som var avslagen under omhämtningen, byggs i en egen commit. Paket 3 och 4 (servern) delar tabeller och låsordning, byggs i var sin commit och granskas tillsammans. Svarar npm med 429 eller 5xx räknas det som att npm inte svarade: bygget går vidare med en tydlig rad i loggen.
+
+Upptäckt 2026-12-28 av granskaren, byggs inte i etapp 1 och ska tas upp med användaren i planen för etapp 5 (Appfunktioner del 1):
+
+- **En post kan sparas två gånger** när nätet bryts efter att servern svarat, för Chrome skickar då om anropet själv. Felet finns redan i den publicerade appen. Lösning: ett id per sparning som servern känner igen.
+- **Knappar saknas** för att ändra och ta bort sparmål och insättningar, och för att ta bort ett budgettak.

@@ -6661,3 +6661,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome: servern raderade kontot men svaret kom inte fram. Kortet sade "Det gick inte att nå appens server. Försök igen." Nästa klick visade inloggningsvyn utan någon förklaring, och adressen låg kvar i `sessionStorage`. Vid bytet av adress sade nästa klick "Koden gäller inte längre", fast adressen var bytt.
 **Varför:** Ett avbrutet anrop behandlas som om det aldrig nådde servern.
 **Regel framåt:** Efter ett avbrutet anrop som raderar eller byter adress frågar sidan `GET /api/mig` och säger vad som gäller. Går det inte heller ska texten säga att det är oklart om ändringen gjordes. Test: anropet utförs, svaret kastas bort, och texten får inte påstå att inget har hänt.
+
+### 2026-12-28 — gränssnitt: webbläsaren skickar ett tappat anrop igen, och raderingen slutar i en tyst inloggningsvy
+**Vad gick fel:** Provat i Chrome genom en proxy som bröt anslutningen när servern hade svarat. Chrome skickade samma `DELETE /api/mig` en gång till. Loggen visade `204` och sedan `401`, och sidan visade inloggningsvyn utan ett ord om kontot. Samma sak hände vid bytet av adress och Logga ut från alla enheter.
+**Varför:** Bryts en återanvänd anslutning innan svaret börjat skickar webbläsaren om anropet själv, också `POST` och `DELETE`. Sidan ser då ett vanligt `401` och inte ett avbrutet anrop.
+**Regel framåt:** Ett `401` på ett anrop som raderar, byter adress eller loggar ut överallt kan betyda att det redan är gjort. Visa samma text som för ett avbrutet svar följt av `401`. Prova med en proxy som bryter anslutningen, inte bara med ett `fetch` som kastar.
+
+### 2026-12-28 — api: en post kan sparas två gånger när anslutningen bryts
+**Vad gick fel:** Samma proxy bröt svaret på `POST /api/manad/2026-12`. Chrome skickade om anropet, servern svarade `201` två gånger och posten stod två gånger i månaden. Det gäller också den publicerade koden, som skickar samma anrop utan något id.
+**Varför:** Servern kan inte se att två likadana anrop är samma klick.
+**Regel framåt:** Ett anrop som skapar något bär ett slumpat id från sidan, och servern skapar högst en rad per id och konto. Test: samma anrop två gånger ger en rad.
