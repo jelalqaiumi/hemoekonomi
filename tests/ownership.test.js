@@ -409,7 +409,7 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
   const beritBefore = await snapshot(db, tables, berit.userId);
-  for (const table of tables.filter((name) => !['bills', 'password_resets'].includes(name))) {
+  for (const table of tables.filter((name) => !['account_codes', 'bills', 'password_resets'].includes(name))) {
     assert.notEqual(annaBefore[table].length, 0, `Anna saknar rader i ${table}`);
   }
 

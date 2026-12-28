@@ -153,11 +153,10 @@ export async function sendAccountExistsMail(email, link) {
 }
 
 export async function sendResetMail(email, link) {
-  const outcome = await sendMail({
+  return sendMail({
     email,
     subject: RESET_MAIL_SUBJECT,
     text: resetMailText(link),
     terminalLine: `Länk för nytt lösenord till ${email}: ${link}`
   });
-  return outcome === 'sent';
 }

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, SESSION_COOKIE_NAME } from '../src/server/auth.js';
+import { backgroundIdle } from '../src/server/background.js';
 import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows } from '../src/server/db.js';
 import { addMonthItem } from '../src/server/months.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
@@ -92,6 +93,7 @@ async function riggning(t) {
   process.env.HEMOCHEKONOMI_DB_FILE = ':memory:';
   await closeDatabase();
   t.after(async () => {
+    await backgroundIdle();
     await closeDatabase();
     for (const [name, värde] of tidigare) {
       if (värde === undefined) {
@@ -110,6 +112,39 @@ async function riggning(t) {
       return { handled, res, req };
     }
   };
+}
+
+// Hängningsspärren för ett svar som felaktigt väntar på ett hållet mejl.
+const RESPONSE_TIMEOUT_MS = 30000;
+
+async function inomTidsgränsen(anrop) {
+  let tidsgräns;
+  const svar = await Promise.race([
+    anrop,
+    new Promise((resolve) => {
+      tidsgräns = setTimeout(resolve, RESPONSE_TIMEOUT_MS, null);
+    })
+  ]);
+  clearTimeout(tidsgräns);
+  return svar;
+}
+
+// En fetch där Resend inte svarar förrän släpp() anropas.
+function hållMejlen(t) {
+  const skickade = [];
+  let släpp;
+  const hållet = new Promise((resolve) => {
+    släpp = resolve;
+  });
+  const första = new Promise((resolve) => {
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      skickade.push(JSON.parse(init.body));
+      resolve();
+      await hållet;
+      return new Response('{}', { status: 200 });
+    });
+  });
+  return { skickade, släpp, första };
 }
 
 async function registrera(email = EPOST) {
@@ -380,6 +415,7 @@ test('glömt lösenord och nytt lösenord hela vägen, med länken till appens a
   let svar;
   const rader = await medLoggad(async () => {
     svar = await call('POST', '/api/auth/glomt-losenord', { body: { email: EPOST }, host: '127.0.0.1:3000' });
+    await backgroundIdle();
   });
   assert.equal(svar.res.statusCode, 202);
   const rad = rader.find((r) => r.startsWith(`Länk för nytt lösenord till ${EPOST}: `));
@@ -405,13 +441,14 @@ test('glömt lösenord svarar 202 för en adress utan konto och skriver ingen l�
   let svar;
   const rader = await medLoggad(async () => {
     svar = await call('POST', '/api/auth/glomt-losenord', { body: { email: 'ingen@example.se' } });
+    await backgroundIdle();
   });
   assert.equal(svar.res.statusCode, 202);
   assert.equal(rader.some((r) => r.includes('Länk för nytt lösenord')), false);
 });
 
 test('i drift används APP_URL och aldrig anropets Host, och utan APP_URL blir det 500', async (t) => {
-  const { call } = await riggning(t);
+  const { db, call } = await riggning(t);
   await registrera();
   const tidigare = process.env.NODE_ENV;
   t.after(() => {
@@ -434,9 +471,25 @@ test('i drift används APP_URL och aldrig anropets Host, och utan APP_URL blir d
       process.env.RESEND_API_KEY = tidigareNyckel;
     }
   });
+  // Utan nyckel misslyckas mejlet. Det syns i loggen och inte i svaret.
+  const loggade = [];
+  t.mock.method(console, 'error', (rad) => loggade.push(rad));
   const med = await call('POST', '/api/auth/glomt-losenord', { body: { email: EPOST }, host: 'ond.example' });
-  assert.equal(med.res.statusCode, 502);
-  assert.deepEqual(med.res.body, { error: AUTH_MESSAGES.mailSendFailed });
+  assert.equal(med.res.statusCode, 202);
+  assert.equal(med.res.text, '');
+  await backgroundIdle();
+  assert.deepEqual(loggade, ['Mejlet skickades inte: RESEND_API_KEY saknas.']);
+  assert.deepEqual(await readRows(db, 'SELECT * FROM password_resets'), []);
+
+  Object.assign(process.env, { RESEND_API_KEY: 're_prov', RESEND_FROM: 'prov@example.se' });
+  const mejl = hållMejlen(t);
+  // (GL3) Svaret kommer medan mejlet hålls.
+  const svar = await inomTidsgränsen(call('POST', '/api/auth/glomt-losenord', { body: { email: EPOST }, host: 'ond.example' }));
+  await Promise.race([mejl.första, backgroundIdle()]);
+  mejl.släpp();
+  assert.equal(svar?.res.statusCode, 202, 'svaret väntade på mejlet');
+  assert.equal(mejl.skickade.length, 1);
+  assert.match(mejl.skickade[0].text, /\nhttps:\/\/exempel\.test\/app\?aterstall=/);
 });
 
 test('GET /api/mig/export ger alla användarens uppgifter som en fil, utan lösenord eller token', async (t) => {

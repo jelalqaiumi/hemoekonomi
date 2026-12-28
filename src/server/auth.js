@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { promisify } from 'node:util';
 
 import { isValidIsoDate, monthOfIsoDate } from '../core/dates.js';
@@ -20,9 +21,7 @@ export const LOGIN_MAX_FAILURES_PER_EMAIL = 10;
 export const LOGIN_MAX_FAILURES_PER_IP = 50;
 
 export const RESET_TTL_MS = 60 * 60 * 1000;
-export const RESET_WINDOW_MS = 60 * 60 * 1000;
-export const RESET_MAX_PER_EMAIL = 3;
-export const RESET_MAX_PER_IP = 10;
+export const RESET_LIMITS = Object.freeze({ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, ipHour: 10, ipDay: 20 });
 
 // Koden för ett nytt konto (ARKITEKTUR.md del 14, "Servern: auth.js").
 export const CODE_TTL_MS = 15 * 60 * 1000;
@@ -38,11 +37,17 @@ const CODE_INPUT_MAX_LENGTH = 50;
 const TOKEN_INPUT_MAX_LENGTH = 200;
 // Ett fast tal, bara för det rådgivande låset i issueCode.
 const CODE_LOCK_KEY = 1405;
+// Detsamma för mail_requests.
+const MAIL_LOCK_KEY = 1406;
+export const MAIL_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 const MS_PER_SECOND = 1000;
+
+// 1 är det första värdet i X-Forwarded-For, sista:n nummer n från slutet.
+const TRUST_PROXY_PATTERN = /^(?:1|sista:([1-5]))$/;
 
 export const AUTH_MESSAGES = Object.freeze({
   invalidEmail: 'Ange en giltig e-postadress.',
@@ -195,28 +200,59 @@ async function recordAttempt(db, { email, ip, now, succeeded, makeId }) {
   );
 }
 
-// Taken för begäranden om kod. Värdena till sql fylls på i ordningen [email, ip].
+// Taken för begäranden om kod och om nytt lösenord. from är alltid en konstant här i
+// koden; keys är namnen på de värden villkoret tar, i ordning.
 const CODE_LIMIT_CHECKS = Object.freeze([
-  { limit: CODE_LIMITS.emailAndIpHour, window: HOUR_MS, sql: 'email = ? AND request_ip = ?', values: (email, ip) => [email, ip] },
-  { limit: CODE_LIMITS.emailAndIpDay, window: DAY_MS, sql: 'email = ? AND request_ip = ?', values: (email, ip) => [email, ip] },
-  { limit: CODE_LIMITS.emailHour, window: HOUR_MS, sql: 'email = ?', values: (email) => [email] },
-  { limit: CODE_LIMITS.emailDay, window: DAY_MS, sql: 'email = ?', values: (email) => [email] },
-  { limit: CODE_LIMITS.ipHour, window: HOUR_MS, sql: 'request_ip = ?', values: (email, ip) => [ip] },
-  { limit: CODE_LIMITS.ipDay, window: DAY_MS, sql: 'request_ip = ?', values: (email, ip) => [ip] }
+  { limit: CODE_LIMITS.emailAndIpHour, window: HOUR_MS, from: 'login_codes WHERE email = ? AND request_ip = ?', keys: ['email', 'ip'] },
+  { limit: CODE_LIMITS.emailAndIpDay, window: DAY_MS, from: 'login_codes WHERE email = ? AND request_ip = ?', keys: ['email', 'ip'] },
+  { limit: CODE_LIMITS.emailHour, window: HOUR_MS, from: 'login_codes WHERE email = ?', keys: ['email'] },
+  { limit: CODE_LIMITS.emailDay, window: DAY_MS, from: 'login_codes WHERE email = ?', keys: ['email'] },
+  { limit: CODE_LIMITS.ipHour, window: HOUR_MS, from: 'login_codes WHERE request_ip = ?', keys: ['ip'] },
+  { limit: CODE_LIMITS.ipDay, window: DAY_MS, from: 'login_codes WHERE request_ip = ?', keys: ['ip'] }
 ]);
 
-async function codeLimitReached(db, email, ip, now) {
-  for (const { limit, window, sql, values } of CODE_LIMIT_CHECKS) {
+const RESET_REQUESTS = "mail_requests WHERE purpose = 'reset'";
+const RESET_LIMIT_CHECKS = Object.freeze([
+  { limit: RESET_LIMITS.emailAndIpHour, window: HOUR_MS, from: `${RESET_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
+  { limit: RESET_LIMITS.emailAndIpDay, window: DAY_MS, from: `${RESET_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
+  { limit: RESET_LIMITS.emailHour, window: HOUR_MS, from: `${RESET_REQUESTS} AND email = ?`, keys: ['email'] },
+  { limit: RESET_LIMITS.ipHour, window: HOUR_MS, from: `${RESET_REQUESTS} AND request_ip = ?`, keys: ['ip'] },
+  { limit: RESET_LIMITS.ipDay, window: DAY_MS, from: `${RESET_REQUESTS} AND request_ip = ?`, keys: ['ip'] }
+]);
+
+async function limitReached(db, checks, subject, now) {
+  for (const { limit, window, from, keys } of checks) {
     const rows = await readRows(
       db,
-      `SELECT COUNT(*) AS antal FROM login_codes WHERE ${sql} AND created_at >= ?`,
-      [...values(email, ip), shiftIso(now, -window)]
+      `SELECT COUNT(*) AS antal FROM ${from} AND created_at >= ?`,
+      [...keys.map((key) => subject[key]), shiftIso(now, -window)]
     );
     if (rows[0].antal >= limit) {
       return true;
     }
   }
   return false;
+}
+
+// Räknar ett mejl mot taken i checks och sparar det. Anropas i en transaktion efter
+// lockMailRequests. Falskt när ett tak är nått, och då sparas ingen rad.
+async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
+  await write(db, 'DELETE FROM mail_requests WHERE created_at < ?', [shiftIso(now, -MAIL_REQUEST_RETENTION_MS)]);
+  if (await limitReached(db, checks, { email, ip, accountRef }, now)) {
+    return false;
+  }
+  await write(
+    db,
+    'INSERT INTO mail_requests (id, purpose, account_ref, email, request_ip, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [id, purpose, accountRef, email, ip, now]
+  );
+  return true;
+}
+
+// Första satsen i varje transaktion som räknar i mail_requests, så att varje
+// räkning ser de rader som den förra skrev.
+async function lockMailRequests(db) {
+  await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [MAIL_LOCK_KEY]);
 }
 
 // Sparar en kodrad och mejlar koden. Stegen är desamma för en adress med och
@@ -230,7 +266,7 @@ async function issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeT
     // varje rad som föregående begäran skrev. Det släpps när transaktionen är slut.
     await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [CODE_LOCK_KEY]);
     await write(db, 'DELETE FROM login_codes WHERE created_at < ?', [shiftIso(now, -CODE_RETENTION_MS)]);
-    if (await codeLimitReached(db, email, ip, now)) {
+    if (await limitReached(db, CODE_LIMIT_CHECKS, { email, ip }, now)) {
       return false;
     }
     await write(
@@ -448,6 +484,8 @@ export async function logIn(db, {
   return { status: 204, token };
 }
 
+// Svaret och satserna före det är desamma för en adress med och utan konto. Allt som
+// beror på kontot görs i finish, som anroparen kör efter svaret.
 export async function requestPasswordReset(db, {
   email: rawEmail,
   ip = UNKNOWN_IP,
@@ -462,42 +500,37 @@ export async function requestPasswordReset(db, {
     return { status: 400, message: AUTH_MESSAGES.invalidEmail };
   }
 
-  const since = shiftIso(now, -RESET_WINDOW_MS);
-  const perIp = (await readRows(
-    db,
-    'SELECT COUNT(*) AS antal FROM password_resets WHERE request_ip = ? AND created_at >= ?',
-    [ip, since]
-  ))[0].antal;
-  if (perIp >= RESET_MAX_PER_IP) {
+  const accepted = await transaction(db, async () => {
+    await lockMailRequests(db);
+    return reserveMail(db, { id: makeId(), purpose: 'reset', accountRef: null, email, ip, now, checks: RESET_LIMIT_CHECKS });
+  });
+  if (!accepted) {
     return { status: 429, message: AUTH_MESSAGES.tooManyResets };
   }
 
-  const user = await findUserByEmail(db, email);
-  if (user === null) {
-    return { status: 202 };
-  }
-  const perUser = (await readRows(
-    db,
-    'SELECT COUNT(*) AS antal FROM password_resets WHERE user_id = ? AND created_at >= ?',
-    [user.id, since]
-  ))[0].antal;
-  if (perUser >= RESET_MAX_PER_EMAIL) {
-    return { status: 429, message: AUTH_MESSAGES.tooManyResets };
-  }
-
-  const token = makeToken();
-  await write(
-    db,
-    `INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at, used_at, request_ip)
-     VALUES (?, ?, ?, ?, ?, NULL, ?)`,
-    [makeId(), user.id, hashToken(token), now, shiftIso(now, RESET_TTL_MS), ip]
-  );
-  const link = `${appUrl}/app?aterstall=${token}`;
-  const sent = await send(user.email, link);
-  if (!sent) {
-    return { status: 502, message: AUTH_MESSAGES.mailSendFailed };
-  }
-  return { status: 202 };
+  const finish = async () => {
+    const id = makeId();
+    const token = makeToken();
+    const created = await transaction(db, async () => {
+      // Låset gör att ett samtidigt byte av adress antingen är klart, och då hittas
+      // inget konto, eller väntar och sedan märker den här länken som använd.
+      const users = await readRows(db, 'SELECT id FROM users WHERE email = ? FOR UPDATE', [email]);
+      if (users.length === 0) {
+        return false;
+      }
+      await write(
+        db,
+        `INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at, used_at, request_ip)
+         VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+        [id, users[0].id, hashToken(token), now, shiftIso(now, RESET_TTL_MS), ip]
+      );
+      return true;
+    });
+    if (created && await send(email, `${appUrl}/app?aterstall=${token}`) === 'failed') {
+      await write(db, 'DELETE FROM password_resets WHERE id = ?', [id]);
+    }
+  };
+  return { status: 202, finish };
 }
 
 export async function resetPassword(db, {
@@ -519,19 +552,29 @@ export async function resetPassword(db, {
   const hash = await hashPassword(password, salt);
 
   return transaction(db, async () => {
-    const rows = await readRows(
-      db,
-      'SELECT id, user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?',
-      [hashToken(token)]
-    );
-    if (rows.length === 0 || rows[0].used_at !== null || rows[0].expires_at <= now) {
-      return { status: 400, message: AUTH_MESSAGES.invalidResetLink, field: 'token' };
+    const invalidLink = { status: 400, message: AUTH_MESSAGES.invalidResetLink, field: 'token' };
+    const links = await readRows(db, 'SELECT user_id FROM password_resets WHERE token_hash = ?', [hashToken(token)]);
+    if (links.length === 0) {
+      return invalidLink;
     }
-    const reset = rows[0];
-    await write(db, 'UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, reset.user_id]);
-    await write(db, 'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [hash, salt, reset.user_id]);
-    await write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now, reset.user_id]);
-    const sessionToken = await createSession(db, reset.user_id, now, makeId, makeToken);
+    const userId = links[0].user_id;
+    // Kontot låses före länken, i samma ordning som överallt annars.
+    if ((await readRows(db, 'SELECT id FROM users WHERE id = ? FOR UPDATE', [userId])).length === 0) {
+      return invalidLink;
+    }
+    const used = await readRows(
+      db,
+      'UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING id',
+      [now, hashToken(token), now]
+    );
+    if (used.length !== 1) {
+      return invalidLink;
+    }
+    await write(db, 'UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
+    await write(db, 'UPDATE account_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
+    await write(db, 'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [hash, salt, userId]);
+    await write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now, userId]);
+    const sessionToken = await createSession(db, userId, now, makeId, makeToken);
     return { status: 204, token: sessionToken };
   });
 }
@@ -598,11 +641,28 @@ export async function requireSession(db, { token, now }) {
   return { session };
 }
 
+function trustProxy() {
+  return typeof process.env.TRUST_PROXY === 'string' ? process.env.TRUST_PROXY.trim() : '';
+}
+
+export function isTrustProxyValid() {
+  return trustProxy() === '' || TRUST_PROXY_PATTERN.test(trustProxy());
+}
+
+// net.isIP godtar ett zon-id av vilken längd som helst efter %. Utan det är en
+// adress högst 45 tecken.
+function isIpAddress(value) {
+  return typeof value === 'string' && !value.includes('%') && net.isIP(value) !== 0;
+}
+
 export function clientIp(req) {
-  if (process.env.TRUST_PROXY === '1') {
-    const header = req?.headers?.['x-forwarded-for'];
-    if (typeof header === 'string' && header.trim() !== '') {
-      return header.split(',')[0].trim();
+  const trusted = TRUST_PROXY_PATTERN.exec(trustProxy());
+  const header = req?.headers?.['x-forwarded-for'];
+  if (trusted !== null && typeof header === 'string') {
+    const values = header.split(',').map((value) => value.trim());
+    const value = trusted[1] === undefined ? values[0] : values.at(-Number(trusted[1]));
+    if (isIpAddress(value)) {
+      return value;
     }
   }
   const remote = req?.socket?.remoteAddress;

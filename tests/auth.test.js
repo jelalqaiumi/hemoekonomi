@@ -9,7 +9,6 @@ import {
   NOT_LOGGED_IN_MESSAGE,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
-  RESET_MAX_PER_EMAIL,
   RESET_TTL_MS,
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
@@ -64,7 +63,7 @@ function länklåda() {
     brev,
     send: async (to, link) => {
       brev.push({ to, link });
-      return true;
+      return 'sent';
     },
     token() {
       return new URL(brev.at(-1).link).searchParams.get('aterstall');
@@ -218,49 +217,10 @@ test('logOut med ett okänt token gör ingenting', async (t) => {
   assert.notEqual(await authenticate(db, { token, now: NU }), null);
 });
 
-test('requestPasswordReset skickar en länk med ett token som bara lagras som hash', async (t) => {
-  const db = await nyDatabas(t);
-  await konto(db);
-  const låda = länklåda();
-  const result = await requestPasswordReset(db, { email: 'Anna@example.se', ip: IP, now: NU, appUrl: 'https://hemochekonomi.se', send: låda.send });
-  assert.deepEqual(result, { status: 202 });
-  assert.equal(låda.brev.length, 1);
-  assert.equal(låda.brev[0].to, EPOST);
-  assert.match(låda.brev[0].link, /^https:\/\/hemochekonomi\.se\/app\?aterstall=[A-Za-z0-9_-]{43}$/);
-  const rad = await prepare(db, 'SELECT token_hash, expires_at, used_at FROM password_resets').get();
-  assert.equal(rad.token_hash.includes(låda.token()), false);
-  assert.match(rad.token_hash, /^[0-9a-f]{64}$/);
-  assert.equal(rad.expires_at, plus(NU, RESET_TTL_MS));
-  assert.equal(rad.used_at, null);
-});
-
-test('requestPasswordReset svarar 202 för en adress utan konto och skickar inget', async (t) => {
-  const db = await nyDatabas(t);
-  const låda = länklåda();
-  assert.deepEqual(await requestPasswordReset(db, { email: 'ingen@example.se', ip: IP, now: NU, appUrl: 'http://x', send: låda.send }), { status: 202 });
-  assert.equal(låda.brev.length, 0);
-});
-
-test('requestPasswordReset: 400 för ogiltig adress, 429 efter tre begäranden, 502 när mejlet inte gick iväg', async (t) => {
-  const db = await nyDatabas(t);
-  await konto(db);
-  const låda = länklåda();
-  assert.deepEqual(await requestPasswordReset(db, { email: 'x', ip: IP, now: NU, appUrl: 'http://x', send: låda.send }), { status: 400, message: AUTH_MESSAGES.invalidEmail });
-  for (let i = 0; i < RESET_MAX_PER_EMAIL; i += 1) {
-    assert.equal((await requestPasswordReset(db, { email: EPOST, ip: IP, now: NU, appUrl: 'http://x', send: låda.send })).status, 202);
-  }
-  assert.deepEqual(await requestPasswordReset(db, { email: EPOST, ip: IP, now: NU, appUrl: 'http://x', send: låda.send }), { status: 429, message: AUTH_MESSAGES.tooManyResets });
-
-  const db2 = await nyDatabas(t);
-  await konto(db2);
-  assert.deepEqual(await requestPasswordReset(db2, { email: EPOST, ip: IP, now: NU, appUrl: 'http://x', send: async () => false }), { status: 502, message: AUTH_MESSAGES.mailSendFailed });
-});
-
 test('resetPassword byter lösenordet, återkallar alla sessioner och loggar in', async (t) => {
   const db = await nyDatabas(t);
   const { token: gammalSession } = await konto(db);
-  const låda = länklåda();
-  await requestPasswordReset(db, { email: EPOST, ip: IP, now: NU, appUrl: 'http://x', send: låda.send });
+  const låda = await länkTill(db);
   const nytt = 'ett helt nytt lösenord';
   const result = await resetPassword(db, { token: låda.token(), password: nytt, now: NU });
   assert.equal(result.status, 204);
@@ -273,16 +233,14 @@ test('resetPassword byter lösenordet, återkallar alla sessioner och loggar in'
 test('resetPassword: länken går att använda en gång, går ut efter en timme, och ett okänt token avvisas', async (t) => {
   const db = await nyDatabas(t);
   await konto(db);
-  const låda = länklåda();
   const fel = { status: 400, message: AUTH_MESSAGES.invalidResetLink, field: 'token' };
 
-  await requestPasswordReset(db, { email: EPOST, ip: IP, now: NU, appUrl: 'http://x', send: låda.send });
-  const token = låda.token();
+  const token = (await länkTill(db)).token();
   assert.equal((await resetPassword(db, { token, password: 'nytt lösenord ett', now: NU })).status, 204);
   assert.deepEqual(await resetPassword(db, { token, password: 'nytt lösenord två', now: NU }), fel);
 
-  await requestPasswordReset(db, { email: EPOST, ip: IP, now: NU, appUrl: 'http://x', send: låda.send });
-  assert.deepEqual(await resetPassword(db, { token: låda.token(), password: 'nytt lösenord tre', now: plus(NU, RESET_TTL_MS) }), fel);
+  const utgången = (await länkTill(db)).token();
+  assert.deepEqual(await resetPassword(db, { token: utgången, password: 'nytt lösenord tre', now: plus(NU, RESET_TTL_MS) }), fel);
 
   for (const value of [undefined, '', 'okänt-token', 'x'.repeat(500)]) {
     assert.deepEqual(await resetPassword(db, { token: value, password: 'nytt lösenord fyra', now: NU }), fel, String(value));
@@ -292,8 +250,7 @@ test('resetPassword: länken går att använda en gång, går ut efter en timme,
 test('resetPassword avvisar ett för kort lösenord och förbrukar inte länken', async (t) => {
   const db = await nyDatabas(t);
   await konto(db);
-  const låda = länklåda();
-  await requestPasswordReset(db, { email: EPOST, ip: IP, now: NU, appUrl: 'http://x', send: låda.send });
+  const låda = await länkTill(db);
   assert.deepEqual(await resetPassword(db, { token: låda.token(), password: 'kort', now: NU }), {
     status: 400, message: AUTH_MESSAGES.passwordTooShort, field: 'password'
   });
@@ -1093,20 +1050,316 @@ test('readSessionToken hittar cookien bland andra', () => {
   assert.equal(readSessionToken({ headers: { cookie: 'a=1' } }), null);
 });
 
-test('clientIp läser X-Forwarded-For bara när TRUST_PROXY=1', () => {
-  const req = { headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' }, socket: { remoteAddress: '10.0.0.1' } };
-  const tidigare = process.env.TRUST_PROXY;
-  try {
-    delete process.env.TRUST_PROXY;
-    assert.equal(clientIp(req), '10.0.0.1');
-    process.env.TRUST_PROXY = '1';
-    assert.equal(clientIp(req), '203.0.113.5');
-    assert.equal(clientIp({ headers: {}, socket: {} }), 'okänd');
-  } finally {
-    if (tidigare === undefined) {
-      delete process.env.TRUST_PROXY;
+// ---------------------------------------------------------------------------
+// (GL1) och (GL2) glömt lösenord (ARKITEKTUR.md, "Etapp 1", "Glömt lösenord")
+// ---------------------------------------------------------------------------
+
+function begärLänk(db, val = {}) {
+  return requestPasswordReset(db, { email: EPOST, ip: IP, now: NU, appUrl: APP, send: async () => 'sent', ...val });
+}
+
+// Hela vägen, som hanteraren gör den: svaret först, sedan finish.
+async function länkTill(db, val = {}) {
+  const låda = länklåda();
+  const svar = await begärLänk(db, { ...val, send: låda.send });
+  assert.equal(svar.status, 202, JSON.stringify(svar));
+  await svar.finish();
+  return låda;
+}
+
+const FÖR_MÅNGA_LÄNKAR = { status: 429, message: 'För många begäranden om nytt lösenord. Försök igen om en stund.' };
+const OGILTIG_LÄNK = { status: 400, message: 'Länken är ogiltig eller har gått ut. Begär en ny länk.', field: 'token' };
+
+// Skickar varje sats vidare till databasen och sparar den, med värdena.
+function inspelad(db) {
+  const satser = [];
+  return {
+    satser,
+    db: {
+      run: (sql, params) => {
+        satser.push([sql.replace(/\s+/g, ' ').trim(), params]);
+        return db.run(sql, params);
+      },
+      transaction: async (work) => {
+        satser.push(['BEGIN']);
+        const värde = await db.transaction(work);
+        satser.push(['COMMIT']);
+        return värde;
+      }
+    }
+  };
+}
+
+test('requestPasswordReset ger 400 för en ogiltig adress och sparar inget', async (t) => {
+  const db = await nyDatabas(t);
+  assert.deepEqual(await begärLänk(db, { email: 'x' }), { status: 400, message: AUTH_MESSAGES.invalidEmail });
+  assert.equal(await antal(db, 'mail_requests'), 0);
+});
+
+test('finish skickar en länk med ett token som bara lagras som hash', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const låda = await länkTill(db, { email: ' Anna@example.se ' });
+  assert.equal(låda.brev.length, 1);
+  assert.equal(låda.brev[0].to, EPOST);
+  assert.match(låda.brev[0].link, /^https:\/\/exempel\.test\/app\?aterstall=[A-Za-z0-9_-]{43}$/);
+  const [rad] = await rader(db, 'password_resets');
+  assert.equal(rad.token_hash, crypto.createHash('sha256').update(låda.token()).digest('hex'));
+  assert.deepEqual([rad.created_at, rad.expires_at, rad.used_at, rad.request_ip], [NU, plus(NU, RESET_TTL_MS), null, IP]);
+});
+
+test('(GL1) en adress med och en utan konto ger samma svar efter samma satser, och mejlet skickas först i finish', async (t) => {
+  const kör = async (medKonto) => {
+    const db = await nyDatabas(t);
+    if (medKonto) {
+      await konto(db);
+    }
+    const utfall = [];
+    // Tre lyckade, taket, och sedan ett mejl för varje utfall från andra IP-adresser.
+    const plan = [...upprepa(4, { ip: IP }), ...['sent', 'unknown', 'failed'].map((svar, i) => ({ ip: `10.0.0.${i}`, svar }))];
+    for (const [i, { ip, svar = 'sent' }] of plan.entries()) {
+      const spelare = inspelad(db);
+      let skickade = 0;
+      const { finish, ...resultat } = await begärLänk(spelare.db, {
+        ip,
+        makeId: () => `id-${i}-${spelare.satser.length}`,
+        makeToken: () => `token-${i}`,
+        send: async () => {
+          skickade += 1;
+          return svar;
+        }
+      });
+      assert.equal(skickade, 0, 'mejlet skickades före svaret');
+      utfall.push([resultat, typeof finish, [...spelare.satser]]);
+      assert.equal(spelare.satser.some(([sql]) => /users|password_resets/.test(sql)), false, 'kontot lästes före svaret');
+      await finish?.();
+      assert.equal(skickade, medKonto && finish !== undefined ? 1 : 0);
+    }
+    return { utfall, länkar: await antal(db, 'password_resets') };
+  };
+  const med = await kör(true);
+  const utan = await kör(false);
+  assert.deepEqual(med.utfall, utan.utfall);
+  assert.deepEqual(med.utfall.map(([svar]) => svar.status), [202, 202, 202, 429, 202, 202, 202]);
+  assert.deepEqual([med.länkar, utan.länkar], [5, 0]);
+});
+
+test('(GL2) låset är den första satsen i transaktionen, och en nekad begäran sparas inte', async (t) => {
+  const db = await nyDatabas(t);
+  const spelare = inspelad(db);
+  await begärLänk(spelare.db);
+  assert.deepEqual(spelare.satser.slice(0, 2), [['BEGIN'], ['SELECT pg_advisory_xact_lock(?)', [1406]]]);
+  await begärLänk(db);
+  await begärLänk(db);
+  assert.deepEqual(await begärLänk(db), FÖR_MÅNGA_LÄNKAR);
+  assert.equal(await antal(db, 'mail_requests'), 3);
+  const [{ id, ...rad }] = await rader(db, 'mail_requests');
+  assert.equal(typeof id, 'string');
+  assert.deepEqual(rad, { purpose: 'reset', account_ref: null, email: EPOST, request_ip: IP, created_at: NU });
+});
+
+// Varje tak med andra begäranden som inte når något annat tak. dröjsmål är tiden
+// tills den äldsta räknade raden är precis för gammal.
+const LÄNKTAK = [
+  { namn: 'emailAndIpHour', plan: upprepa(3, {}), sista: {}, fönster: TIMME },
+  { namn: 'emailAndIpDay', plan: upprepa(6, (i) => ({ now: plus(NU, Math.floor(i / 2) * TIMME * 2) })), sista: {}, fönster: DYGN },
+  { namn: 'emailHour', plan: upprepa(6, (i) => ({ ip: `10.0.0.${i}` })), sista: {}, fönster: TIMME },
+  { namn: 'ipHour', plan: upprepa(10, (i) => ({ email: `a${i}@example.se` })), sista: {}, fönster: TIMME },
+  { namn: 'ipDay', plan: upprepa(20, (i) => ({ email: `a${i}@example.se`, now: plus(NU, i * TIMME / 4) })), sista: {}, fönster: DYGN }
+];
+
+for (const { namn, plan, sista, fönster } of LÄNKTAK) {
+  test(`(GL2) ${namn}: taket nekar nästa begäran, och en millisekund efter fönstret går den igenom`, async (t) => {
+    const db = await nyDatabas(t);
+    for (const val of plan) {
+      assert.equal((await begärLänk(db, val)).status, 202, JSON.stringify(val));
+    }
+    assert.deepEqual(await begärLänk(db, { ...sista, now: plus(NU, fönster) }), FÖR_MÅNGA_LÄNKAR);
+    assert.equal((await begärLänk(db, { ...sista, now: plus(NU, fönster + 1) })).status, 202);
+  });
+}
+
+test('(GL2) en IP-adress mot tre adresser fyller sitt eget tak men stänger inte ute någon annan från dem', async (t) => {
+  const db = await nyDatabas(t);
+  for (const email of ['a@example.se', 'b@example.se', 'c@example.se']) {
+    await fyllLänkar(db, 3, { email });
+  }
+  assert.equal((await begärLänk(db, { email: 'a@example.se', ip: ANNAN_IP })).status, 202);
+  await fyllLänkar(db, 1, { email: 'd@example.se' });
+  assert.deepEqual(await begärLänk(db, { email: 'e@example.se' }), FÖR_MÅNGA_LÄNKAR);
+});
+
+async function fyllLänkar(db, n, val) {
+  for (let i = 0; i < n; i += 1) {
+    assert.equal((await begärLänk(db, val)).status, 202);
+  }
+}
+
+test('(GL2) rader äldre än ett dygn rensas, och en precis på gränsen står kvar', async (t) => {
+  const db = await nyDatabas(t);
+  await begärLänk(db, { email: 'gammal@example.se' });
+  await begärLänk(db, { email: 'gräns@example.se', now: plus(NU, 1) });
+  await begärLänk(db, { email: 'ny@example.se', now: plus(NU, DYGN + 1) });
+  assert.deepEqual((await rader(db, 'mail_requests')).map((rad) => rad.email).sort(), ['gräns@example.se', 'ny@example.se']);
+});
+
+test('(GL2) begäranden om kod för att radera kontot eller byta adress räknas inte mot taken', async (t) => {
+  const db = await nyDatabas(t);
+  for (let i = 0; i < 25; i += 1) {
+    await prepare(db, 'INSERT INTO mail_requests (id, purpose, account_ref, email, request_ip, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(`r-${i}`, i % 2 === 0 ? 'delete' : 'email', 'u', EPOST, IP, NU);
+  }
+  await fyllLänkar(db, 3);
+});
+
+test('(GL2) misslyckas mejlet tas länken bort, är utfallet okänt står den kvar', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  for (const [utfall, kvar] of [['failed', 0], ['unknown', 1], ['sent', 2]]) {
+    await (await begärLänk(db, { send: async () => utfall })).finish();
+    assert.equal(await antal(db, 'password_resets'), kvar, utfall);
+  }
+  assert.equal(await antal(db, 'mail_requests'), 3, 'ett misslyckat mejl räknas');
+});
+
+test('(GL2) byts adressen innan finish körs skapas ingen länk och inget mejl skickas', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const låda = länklåda();
+  const svar = await begärLänk(db, { send: låda.send });
+  await prepare(db, 'UPDATE users SET email = ?').run('ny@example.se');
+  await svar.finish();
+  assert.deepEqual(låda.brev, []);
+  assert.equal(await antal(db, 'password_resets'), 0);
+});
+
+test('(GL2) finish och resetPassword låser kontot före sina skrivningar', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const spelare = inspelad(db);
+  const låda = länklåda();
+  const svar = await begärLänk(spelare.db, { send: låda.send });
+  spelare.satser.length = 0;
+  await svar.finish();
+  assert.deepEqual(spelare.satser.map(([sql]) => sql.split(' ').slice(0, 3).join(' ')), ['BEGIN', 'SELECT id FROM', 'INSERT INTO password_resets', 'COMMIT']);
+  assert.deepEqual(spelare.satser[1], ['SELECT id FROM users WHERE email = ? FOR UPDATE', [EPOST]]);
+
+  spelare.satser.length = 0;
+  assert.equal((await resetPassword(spelare.db, { token: låda.token(), password: 'ett nytt lösenord', now: NU })).status, 204);
+  const satser = spelare.satser.map(([sql]) => sql);
+  assert.match(satser[1], /^SELECT user_id FROM password_resets WHERE token_hash = \?$/);
+  assert.equal(satser[2], 'SELECT id FROM users WHERE id = ? FOR UPDATE');
+  assert.match(satser[3], /^UPDATE password_resets SET used_at = \? WHERE token_hash = \?/);
+});
+
+test('(GL2) samma länk två gånger parallellt ger ett 204 och ett 400', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const token = (await länkTill(db)).token();
+  const svar = await Promise.all(['lösenord nummer ett', 'lösenord nummer två'].map((password) => resetPassword(db, { token, password, now: NU })));
+  assert.deepEqual(svar.map((s) => s.status).sort(), [204, 400]);
+  assert.deepEqual(svar.find((s) => s.status === 400), OGILTIG_LÄNK);
+});
+
+// PGlite kör en transaktion i taget, så det parallella anropet görs här mellan
+// uppslaget av länken och låset, där PostgreSQL släpper fram det.
+test('(GL2) en länk som ett annat anrop använder efter uppslaget ger 400 och ändrar inget', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const token = (await länkTill(db)).token();
+  let före;
+  const mellan = {
+    transaction: (work) => db.transaction(work),
+    run: async (sql, params) => {
+      const svar = await db.run(sql, params);
+      if (sql.startsWith('SELECT user_id FROM password_resets')) {
+        await db.run('UPDATE password_resets SET used_at = ?', [NU]);
+        före = await rader(db, 'users');
+      }
+      return svar;
+    }
+  };
+  assert.deepEqual(await resetPassword(mellan, { token, password: 'lösenord nummer två', now: NU }), OGILTIG_LÄNK);
+  assert.deepEqual(await rader(db, 'users'), före);
+});
+
+test('(GL2) ett nytt lösenord gör kontots övriga länkar och koder ogiltiga, men inte ett annat kontos', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const { token: beritsSession } = await konto(db, { email: 'berit@example.se' });
+  const första = (await länkTill(db)).token();
+  const andra = (await länkTill(db)).token();
+  const berits = (await länkTill(db, { email: 'berit@example.se' })).token();
+  for (const { id, email } of await rader(db, 'users')) {
+    await prepare(db, "INSERT INTO account_codes (id, user_id, purpose, token_hash, code_hash, created_at, expires_at) VALUES (?, ?, 'delete', ?, 'k', ?, ?)")
+      .run(`kod-${email}`, id, `t-${email}`, NU, NU);
+  }
+  assert.equal((await resetPassword(db, { token: andra, password: 'ett nytt lösenord', now: NU })).status, 204);
+  assert.deepEqual(await resetPassword(db, { token: första, password: 'ett nytt lösenord', now: NU }), OGILTIG_LÄNK);
+  assert.deepEqual((await rader(db, 'account_codes')).map((rad) => [rad.id, rad.used_at]).sort(), [[`kod-${EPOST}`, NU], ['kod-berit@example.se', null]]);
+  assert.notEqual(await authenticate(db, { token: beritsSession, now: NU }), null);
+  assert.equal((await resetPassword(db, { token: berits, password: 'ett nytt lösenord', now: NU })).status, 204);
+});
+
+test('(GL2) fyra IP-adresser som begär länkar i två dygn kan aldrig neka ägaren utan att en länk gäller', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  let senaste = null;
+  let nekad = 0;
+  for (let ms = 0; ms < 2 * DYGN; ms += KVART) {
+    const now = plus(NU, ms);
+    for (const ip of ['1.1.1.1', '2.2.2.2', '3.3.3.3', '4.4.4.4']) {
+      const låda = länklåda();
+      const svar = await begärLänk(db, { ip, now, send: låda.send });
+      if (svar.status === 202) {
+        await svar.finish();
+        senaste = { token: låda.token(), now };
+      }
+    }
+    // Ägaren prövas utan att räknas: raden tas bort igen.
+    const ägaren = await begärLänk(db, { ip: '9.9.9.9', now });
+    if (ägaren.status === 429) {
+      nekad += 1;
+      const [länk] = await prepare(db, 'SELECT id FROM password_resets WHERE used_at IS NULL AND expires_at > ?').all(now);
+      assert.notEqual(länk, undefined, `ägaren nekas ${now} utan en länk som gäller`);
     } else {
-      process.env.TRUST_PROXY = tidigare;
+      await prepare(db, 'DELETE FROM mail_requests WHERE request_ip = ?').run('9.9.9.9');
     }
   }
+  assert.equal(nekad > 0, true, 'taket nåddes aldrig');
+  assert.equal((await resetPassword(db, { token: senaste.token, password: 'ett nytt lösenord', now: senaste.now })).status, 204);
+});
+
+// (IP1) ARKITEKTUR.md, "Etapp 1", "Klientens IP-adress".
+test('(IP1) clientIp läser X-Forwarded-For efter TRUST_PROXY, och bara en IP-adress godtas', (t) => {
+  const tidigare = process.env.TRUST_PROXY;
+  t.after(() => {
+    delete process.env.TRUST_PROXY;
+    if (tidigare !== undefined) {
+      process.env.TRUST_PROXY = tidigare;
+    }
+  });
+  const V6 = '2001:0db8:0000:0000:0000:0000:0000:0001';
+  const LANGST = '0000:0000:0000:0000:0000:ffff:255.255.255.255';
+  assert.equal(LANGST.length, 45);
+  const tre = '203.0.113.1, 203.0.113.2 ,203.0.113.3';
+  for (const [trust, header, väntat] of [
+    [undefined, tre, IP], ['', tre, IP], [' ', tre, IP],
+    ['1', tre, '203.0.113.1'], [' 1 ', tre, '203.0.113.1'],
+    ['sista:1', tre, '203.0.113.3'], ['sista:2', tre, '203.0.113.2'], ['sista:3', tre, '203.0.113.1'],
+    ['sista:4', tre, IP], ['sista:5', tre, IP], ['sista:5', `${tre},b,c`, '203.0.113.1'],
+    ['1', '203.0.113.9', '203.0.113.9'], ['sista:1', '203.0.113.9', '203.0.113.9'], ['sista:2', '203.0.113.9', IP],
+    ['1', V6, V6], ['1', '::1', '::1'], ['1', LANGST, LANGST], ['1', `0${LANGST}`, IP],
+    ['1', 'fe80::1%x', IP], ['1', `fe80::1%${'x'.repeat(5000)}`, IP], ['sista:1', '::ffff:1.2.3.4%1', IP],
+    ['1', 'skräp', IP], ['1', '', IP], ['1', ' ,203.0.113.2', IP], ['1', '203.0.113.256', IP], ['1', '203.0.113.1:80', IP],
+    ['1', undefined, IP], ['1', ['203.0.113.1'], IP], ['sista:6', tre, IP], ['ja', tre, IP]
+  ]) {
+    delete process.env.TRUST_PROXY;
+    if (trust !== undefined) {
+      process.env.TRUST_PROXY = trust;
+    }
+    assert.equal(clientIp({ headers: { 'x-forwarded-for': header }, socket: { remoteAddress: IP } }), väntat, `${trust} ${String(header).slice(0, 60)}`);
+  }
+  process.env.TRUST_PROXY = '1';
+  assert.equal(clientIp({ headers: {}, socket: {} }), 'okänd');
 });

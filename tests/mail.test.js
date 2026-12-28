@@ -72,11 +72,6 @@ Har du inte bett om det kan du strunta i det här mejlet. Ditt lösenord är of�
   }
 ];
 
-// Utfallet som sendResetMail ger: true bara när mejlet har gått iväg.
-function väntat(mejl, utfall) {
-  return mejl.skicka === sendResetMail ? utfall === 'sent' : utfall;
-}
-
 function inställningar(key, from = AVSANDARE) {
   return mailSettings({ RESEND_API_KEY: key, RESEND_FROM: from });
 }
@@ -190,7 +185,7 @@ test('(ML2) anropet till Resend har avsändaren ur RESEND_FROM, mottagaren, ämn
   for (const mejl of MEJL) {
     gränser = [];
     const { svar, anrop, fel, ut } = await skicka(t, { key: ` ${NYCKEL}\n`, svara: resend(200, { id: 'x' }), mejl });
-    assert.equal(svar, väntat(mejl, 'sent'), mejl.namn);
+    assert.equal(svar, 'sent', mejl.namn);
     assert.deepEqual([fel, ut], [[], []]);
     assert.equal(anrop.length, 1);
     const [{ url, init }] = anrop;
@@ -304,7 +299,7 @@ test('(ML3) varje mejl: fel, inget svar och felsvar ger rätt utfall, och loggen
       [{ svara: resend(422, { name: 'validation_error', message: hemligt }) }, 'failed', 'Mejlet skickades inte: Resend svarade 422 (validation_error).']
     ]) {
       const { svar, fel, ut } = await skicka(t, { ...val, mejl });
-      assert.equal(svar, väntat(mejl, utfall), `${mejl.namn}: ${rad}`);
+      assert.equal(svar, utfall, `${mejl.namn}: ${rad}`);
       assert.deepEqual(fel, [rad], mejl.namn);
       assert.deepEqual(ut, [], mejl.namn);
       kravInget(fel, [EPOST, mejl.del, 'hemligt-token', NYCKEL]);
@@ -316,7 +311,7 @@ test('(ML4) utan nyckel utanför drift skrivs mejlets rad i terminalen, utan fet
   for (const mejl of MEJL) {
     for (const key of [undefined, ' ']) {
       const { svar, anrop, fel, ut } = await skicka(t, { key, drift: false, mejl });
-      assert.equal(svar, väntat(mejl, 'sent'), mejl.namn);
+      assert.equal(svar, 'sent', mejl.namn);
       assert.equal(anrop.length, 0);
       assert.deepEqual(ut, [mejl.rad]);
       assert.deepEqual(fel, []);

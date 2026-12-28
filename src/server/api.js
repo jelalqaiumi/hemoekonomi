@@ -28,6 +28,7 @@ import {
   resetPassword,
   sessionCookie
 } from './auth.js';
+import { runInBackground } from './background.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
 import { addCategory, changeCategory, readCategories, readCategoryUsage, removeCategory } from './categories.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
@@ -1612,6 +1613,8 @@ async function handleForgotPassword(req, res, now) {
   }
   res.writeHead(202);
   res.end();
+  // Efter svaret, så att varken svaret eller svarstiden visar om adressen har ett konto.
+  runInBackground('glomt-losenord', result.finish);
 }
 
 async function handleResetPassword(req, res, now) {

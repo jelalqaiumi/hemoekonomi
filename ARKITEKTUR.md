@@ -3568,7 +3568,8 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   `grep -rn "_TIMEOUT_MS\s*=" tests`, alltså en rad per deklarerad konstant:
   `CHILD_START_TIMEOUT_MS` i `tests/public-url.test.js`, `CHILD_START_TIMEOUT_MS`
   i `tests/server.test.js`, `RESPONSE_TIMEOUT_MS` i `tests/server.test.js`, `CHILD_START_TIMEOUT_MS`
-  i `tests/check-deps.test.js` (etapp 1) och, sedan
+  i `tests/check-deps.test.js` (etapp 1), `RESPONSE_TIMEOUT_MS` i `tests/api.test.js`
+  (etapp 1) och, sedan
   del 14, `RESPONSE_TIMEOUT_MS` i `tests/auth.test.js`.
   Varje träff för
   `grep -rn "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now" tests`
@@ -3582,6 +3583,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1`. (c) `AbortSignal.timeout` kapplöpt mot barnets `close`, i testet `en databas som inte går att öppna ger orsaken på en egen rad, utan databasens adress` (etapp 1) | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `hangGuard()`, kapplöpt med `Promise.race` i hjälpfunktionen `rawLineResponse` (som de råa förfrågningsraderna använder), i testet `rad S3: …` och i testet `start på en upptagen port avvisas …` | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer`, och `once('error', reject)` i `start`: utan dem kommer inget svar på sockeln respektive inget avslut av löftet |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i hjälpfunktionen `sendBytes`, som (KS1) och (SK4) i etapp 1 använder, kapplöpt mot att servern stänger anslutningen när kroppen aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
+  | `tests/api.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `inomTidsgränsen`, kapplöpt med `Promise.race` mot ett anrop medan mejlet hålls, etapp 1 (GL3) | att svaret går före mejlet: väntar hanteraren på utskicket kommer inget svar. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder. Det hållna mejlet släpps före assertionen |
   | `tests/check-deps.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `timeout` i `spawnSync` runt `scripts/check-deps.js`, etapp 1 | att skriptet avslutas när npm har svarat. Spärren kan inte påverka ett prov som blir av, eftersom npm-attrappen svarar direkt. `HANGING_NPM_MS` i samma fil är ingen spärr utan det prövade värdet: tidsgränsen skickas in i `runAudit` |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()` och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
@@ -37050,8 +37052,8 @@ förbi. Regeln tål båda fallen:
 | `sista:<n>`, n 1 till 5 | värde nummer n räknat från slutet |
 | något annat | servern startar inte: `TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.` |
 
-Värdet ska vara högst 45 tecken, sakna `%` och godkännas av `net.isIP`; `net.isIP` ensam godtar ett
-zon-id av vilken längd som helst. Annars, och när listan är för kort, används `remoteAddress`. Förvalet i
+Värdet ska sakna `%` och godkännas av `net.isIP`; `net.isIP` ensam godtar ett zon-id av vilken längd
+som helst. Utan zon-id är en giltig adress högst 45 tecken, så någon egen längdgräns behövs inte. Annars, och när listan är för kort, används `remoteAddress`. Förvalet i
 `render.yaml` ändras **inte** förrän provet är gjort: med fel n delar alla besökare en adress, och då
 stänger gränserna ute alla.
 
@@ -37644,6 +37646,29 @@ projekt med `lodash` 4.17.4: en rad per råd, `EXIT=1`.
 tidsgräns. Testet startar skriptet som en process med `npm_execpath` pekad på `tests/helpers/npm-attrapp.js`
 och kräver exitkoden. Mutationer: `process.exitCode = code` → `= 0`, `'ETIMEDOUT' ? null` → `? ''`,
 `(?:429|5\d\d)` → `5\d\d`, → `429` och → `(?:4\d\d|5\d\d)`.
+
+### Byggt: paket 3 [2026-12-28]
+
+Det här valde byggaren där specen hade hål:
+
+- **`TRUST_PROXY` trimmas**, och ett tomt värde är detsamma som osatt.
+- **Ett ogiltigt värde i `X-Forwarded-For`** ger `remoteAddress`, aldrig nästa värde i listan.
+- **Taken** räknas av `limitReached(db, checks, subject, now)`, där varje tak bär tabellen och villkoret som
+  en konstant. `reserveMail` rensar, räknar och sparar raden, och `lockMailRequests` tar låset; paket 4
+  använder samma två.
+- **`sendResetMail`** är som de andra mejlen. Texten är oförändrad.
+- **Starttestet för `TRUST_PROXY`** ligger i `public-url.test.js`, där de andra testen av `start` finns.
+- **`shutdown`** prövas inte av något test: Windows avslutar en process på `SIGTERM` utan att köra
+  lyssnaren. `backgroundIdle` prövas för sig.
+
+**Migreringen är provad** med en databas som den publicerade koden (`origin/main`, version 6) skapade genom sina
+egna vägar: två konton med poster, räkningar, tak, sparmål och kategorier, två sessioner, en öppen länk för
+nytt lösenord och en öppen registreringskod. Efter steg 7 är varje rad i varje gammal tabell oförändrad,
+båda sessionerna gäller, exporten är densamma, och länken, koden och inloggningen fungerar.
+
+**Mutationernas uttryck:** `values.at(-Number(trusted[1]))`, `  return { status: 202, finish };`,
+`RESET_REQUESTS = "mail_requests WHERE purpose = 'reset'"`, `used_at IS NULL AND expires_at > ? RETURNING id'`,
+`  jobs.add(running);` och `  while (jobs.size > 0) {`.
 
 ### Byggt: rättelserna i gränssnittet [2026-12-28]
 

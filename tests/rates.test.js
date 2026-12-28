@@ -181,9 +181,9 @@ async function schemat(db) {
   };
 }
 
-test('(B1) en ny databas och databaser i version 2 och 5 får samma schema i version 6, också efter en öppning till', async (t) => {
+test('(B1) en ny databas och databaser i version 2 och 5 får samma schema, också efter en öppning till', async (t) => {
   const facit = await medDatabas(await nyKatalog(t), {}, schemat);
-  assert.deepEqual(facit.version, [{ version: 6 }]);
+  assert.deepEqual(facit.version, [{ version: 7 }]);
   assert.deepEqual(
     facit.kolumner.filter((k) => k.table_name === 'exchange_rate_cache').map((k) => [k.column_name, k.data_type, k.collation_name, k.is_nullable]),
     [
@@ -289,7 +289,7 @@ async function allaRader(db, namn) {
 test('(B1) data i varje tabell i version 5 är oförändrad efter steg 6', async (t) => {
   const { target, före } = await version5MedData(t);
   await medDatabas(target, {}, async (db) => {
-    assert.deepEqual(await readRows(db, 'SELECT version FROM schema_version'), [{ version: 6 }]);
+    assert.deepEqual(await readRows(db, 'SELECT version FROM schema_version'), [{ version: 7 }]);
     assert.deepEqual(await allaRader(db, Object.keys(före)), före);
     assert.deepEqual(await cachen(db), []);
   });

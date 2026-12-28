@@ -14,6 +14,8 @@ import {
   renderArticleList,
   renderArticlePage
 } from './articles.js';
+import { isTrustProxyValid } from './auth.js';
+import { backgroundIdle } from './background.js';
 import { redirectTarget } from './canonical-host.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
 import { errorLabel, logError, requestLabel } from './log.js';
@@ -37,8 +39,12 @@ const START_MESSAGES = Object.freeze({
   accessDenied: (port) => `Port ${port} gick inte att öppna: åtkomst nekades. Sätt PORT till ett annat portnummer.`,
   databaseFailed: 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.',
   missingAppUrl: 'APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.',
+  invalidTrustProxy: 'TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.',
   unexpected: (port) => `Servern kunde inte startas på port ${port}.`
 });
+
+// Längre än ett mejls tidsgräns (MAIL_TIMEOUT_MS, 10 sekunder).
+const SHUTDOWN_LIMIT_MS = 15000;
 
 // Varje svar får DEFAULT_POLICY, och sidorna byter den mot PAGE_POLICY (ARKITEKTUR.md,
 // "Etapp 1", "Säkerhetshuvuden").
@@ -353,6 +359,9 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   if (publicBaseUrl(null) === null) {
     throw new ServerStartError(START_MESSAGES.missingAppUrl);
   }
+  if (!isTrustProxyValid()) {
+    throw new ServerStartError(START_MESSAGES.invalidTrustProxy);
+  }
   try {
     await getDatabase();
     // Läses före listen, så att en trasig artikel syns i startloggen.
@@ -377,9 +386,10 @@ if (isDirectRun(process.argv[1], import.meta.url)) {
     console.log(`Hem och Ekonomi kör på http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     const shutdown = () => {
       server.close(() => {
-        closeDatabase().finally(() => process.exit(0));
+        // Mejl som skickas efter svaret hinner klart innan databasen stängs.
+        backgroundIdle().then(closeDatabase).finally(() => process.exit(0));
       });
-      setTimeout(() => process.exit(0), 10000).unref();
+      setTimeout(() => process.exit(0), SHUTDOWN_LIMIT_MS).unref();
     };
     process.once('SIGTERM', shutdown);
     process.once('SIGINT', shutdown);

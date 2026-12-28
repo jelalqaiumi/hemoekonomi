@@ -176,14 +176,14 @@ function closeServer(server) {
 
 // En start() som felaktigt lyckas stängs innan testet fälls, så att en lyssnande
 // server inte håller testprocessen vid liv.
-async function assertStartRefused() {
+async function assertStartRefused(text = START_TEXT) {
   const utfall = await start(0).then((server) => ({ server }), (error) => ({ error }));
   if (utfall.server !== undefined) {
     await closeServer(utfall.server);
     assert.fail('start(0) startade servern i stället för att avvisa');
   }
   assert.equal(utfall.error instanceof ServerStartError, true, `fick ${utfall.error?.name}: ${utfall.error?.message}`);
-  assert.equal(utfall.error.message, START_TEXT);
+  assert.equal(utfall.error.message, text);
 }
 
 test('(SEO3) start(0) avvisar i drift utan APP_URL', async (t) => {
@@ -215,6 +215,19 @@ async function probeFreePort() {
   await closeServer(server);
   return port;
 }
+
+// (IP1) ARKITEKTUR.md, "Etapp 1", "Klientens IP-adress".
+test('(IP1) start(0) avvisar en ogiltig TRUST_PROXY innan databasen öppnas, och startar med en giltig', async (t) => {
+  useStartEnv(t, { NODE_ENV: undefined, APP_URL: undefined, TRUST_PROXY: undefined });
+  for (const value of ['sista:0', 'sista:6', 'ja', 'sista:', '11', 'sista:11', '1,sista:1']) {
+    process.env.TRUST_PROXY = value;
+    await assertStartRefused('TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.');
+  }
+  for (const value of ['', '1', 'sista:1', 'sista:5']) {
+    process.env.TRUST_PROXY = value;
+    await closeServer(await start(0));
+  }
+});
 
 test('(SEO3) node src/server/server.js i drift utan APP_URL skriver starttexten till stderr och avslutas med 1', async (t) => {
   const env = {
