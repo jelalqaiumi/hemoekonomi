@@ -91,7 +91,7 @@ Har du inte bett om det kan du strunta i det här mejlet. Ditt lösenord är of�
     rad: `Kod för att ta bort kontot ${EPOST}: ${KOD}`,
     text: `Hej!
 
-Din kod för att ta bort ditt konto i Hem och Ekonomi är:
+Din kod för att ta bort kontot ${EPOST} i Hem och Ekonomi är:
 
 ${KOD}
 
@@ -107,7 +107,7 @@ Har du inte bett om det kan någon annan ditt lösenord. Lämna inte ut koden. V
     rad: `Kod till den gamla adressen ${EPOST}: ${KOD}`,
     text: `Hej!
 
-Någon (förhoppningsvis du) vill byta e-postadress för ditt konto i Hem och Ekonomi. Koden från den här adressen är:
+Någon (förhoppningsvis du) vill byta e-postadress för kontot ${EPOST} i Hem och Ekonomi. Koden från den här adressen är:
 
 ${KOD}
 
@@ -151,7 +151,7 @@ Var det du kan du logga in på det andra kontot, eller välja en annan adress. V
     rad: `Adressen till kontot har bytts. Besked till ${EPOST}.`,
     text: `Hej!
 
-E-postadressen för ditt konto i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.
+E-postadressen för kontot ${EPOST} i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.
 
 Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.`
   }

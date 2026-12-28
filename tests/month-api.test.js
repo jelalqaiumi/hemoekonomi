@@ -276,13 +276,13 @@ test('GET /api/manad/ utan månad är ingen månadsväg utan Okänd adress', asy
   }
 });
 
-test('GET /api/manad/<månad> ger 401 utan session, med rensad cookie', async (t) => {
+test('GET /api/manad/<månad> ger 401 utan session, och kakan rörs inte', async (t) => {
   const { call } = await apiDatabase(t);
 
   const { res } = await call('GET', `/api/manad/${MANAD}`);
   assert.equal(res.statusCode, 401);
   assert.deepEqual(res.body, { error: NOT_LOGGED_IN_MESSAGE });
-  assert.match(res.cookie, /^hemochekonomi_session=;/);
+  assert.equal(res.cookie, null);
 });
 
 test('sessionsspärren går före månadsspärren: en ogiltig månad utan session ger 401', async (t) => {
@@ -657,7 +657,7 @@ test('POST /api/mallar/<månad> ger 401 utan session, före både månad och utk
   const { res } = await call('POST', '/api/mallar/2026-13', { body: { kind: 'gift' } });
   assert.equal(res.statusCode, 401);
   assert.deepEqual(res.body, { error: NOT_LOGGED_IN_MESSAGE });
-  assert.match(res.cookie, /^hemochekonomi_session=;/);
+  assert.equal(res.cookie, null);
 });
 
 test('POST /api/mallar/<månad> med en kropp som inte går att tolka ger 400', async (t) => {
@@ -1078,7 +1078,7 @@ test('PUT och DELETE /api/mallar ger 401 utan session, före både månad och kr
   const put = await call('PUT', '/api/mallar/t-1/2026-13', { body: { kind: 'gift' } });
   assert.equal(put.res.statusCode, 401);
   assert.deepEqual(put.res.body, { error: NOT_LOGGED_IN_MESSAGE });
-  assert.match(put.res.cookie, /^hemochekonomi_session=;/);
+  assert.equal(put.res.cookie, null);
 
   const del = await call('DELETE', '/api/mallar/t-1/2026-13');
   assert.equal(del.res.statusCode, 401);
@@ -1176,7 +1176,7 @@ test('GET /api/oversikt/<månad> ger 401 utan session, och sessionsspärren går
   const { res } = await call('GET', `/api/oversikt/${MANAD}`);
   assert.equal(res.statusCode, 401);
   assert.deepEqual(res.body, { error: NOT_LOGGED_IN_MESSAGE });
-  assert.match(res.cookie, /^hemochekonomi_session=;/);
+  assert.equal(res.cookie, null);
 
   const utan = await call('GET', '/api/oversikt/2026-13');
   assert.equal(utan.res.statusCode, 401);

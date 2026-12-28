@@ -75,10 +75,10 @@ class MockResponse {
   }
 }
 
-function makeRequest(method, body, cookie) {
+function makeRequest(method, body, cookie, account) {
   const req = new EventEmitter();
   req.method = method;
-  req.headers = cookie === undefined ? {} : { cookie };
+  req.headers = { ...(cookie !== undefined && { cookie }), ...(account !== undefined && { 'x-account': account }) };
   req.socket = { remoteAddress: '198.51.100.7' };
   setImmediate(() => {
     if (body !== undefined) {
@@ -109,9 +109,9 @@ async function openApi(t) {
   });
   return {
     db: getDatabase(),
-    async call(method, pathname, { body, cookie } = {}) {
+    async call(method, pathname, { body, cookie, account } = {}) {
       const res = new MockResponse();
-      assert.equal(await handleApiRequest(makeRequest(method, body, cookie), res, pathname, NOW), true);
+      assert.equal(await handleApiRequest(makeRequest(method, body, cookie, account), res, pathname, NOW), true);
       return res;
     }
   };
@@ -436,7 +436,7 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
   for (const { route, request, id, status, message, missing } of attacks(anna, berit)) {
     const send = async (value, cookie) => {
       const [path, body] = request(value);
-      return call(methodOf(route), path, { body, cookie });
+      return call(methodOf(route), path, { body, cookie, account: berit.userId });
     };
     const label = `${route} ${request(id)[0]}`;
     const res = await send(id, berit.cookie);
@@ -531,7 +531,7 @@ test('DELETE /api/mig tar bort bara det egna kontot', async (t) => {
   const berit = await createAccount(api, BERIT);
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
-  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, body: { token: berit.codes.remove, code: CODE } }), 204);
+  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, account: berit.userId, body: { token: berit.codes.remove, code: CODE } }), 204);
   assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore);
   for (const [table, rows] of Object.entries(await snapshot(db, tables, berit.userId))) {
     assert.equal(rows.length, 0, table);

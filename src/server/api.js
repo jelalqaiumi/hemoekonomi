@@ -77,6 +77,7 @@ const MESSAGES = Object.freeze({
   standardCategoryRemoval: 'Standardkategorier kan inte tas bort, bara döljas.',
   permanentCategoryRemoval: 'Den här kategorin kan varken tas bort eller döljas.',
   bodyTooLarge: 'Anropet är för stort.',
+  otherAccount: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
 });
@@ -706,7 +707,10 @@ async function handleReadExchangeRates(req, res, now) {
   sendJson(res, 200, { source: RATE_SOURCE, rates });
 }
 
-async function sessionOrNull(req, res, now) {
+// Sessionen, eller null när svaret redan är skickat. Kakan delas av alla flikar, så sidan
+// talar i X-Account om vilket konto den visar (ARKITEKTUR.md, "Etapp 1", "Fel konto i en
+// gammal flik"). Utan huvudet godtas anropet, utom på vägarna som ändrar själva kontot.
+async function sessionOrNull(req, res, now, { requireAccount = false } = {}) {
   let guard;
   try {
     guard = await requireSession(getDatabase(), { token: readSessionToken(req), now });
@@ -715,7 +719,12 @@ async function sessionOrNull(req, res, now) {
     return null;
   }
   if (guard.unauthorized === true) {
-    sendUnauthorized(res, guard.message);
+    sendJson(res, 401, { error: guard.message });
+    return null;
+  }
+  const shown = req.headers['x-account'];
+  if (shown === undefined ? requireAccount : shown !== guard.session.userId) {
+    sendJson(res, 409, { error: MESSAGES.otherAccount });
     return null;
   }
   return guard.session;
@@ -1508,17 +1517,6 @@ async function handleCreateDeposit(req, res, now, goalId) {
   sendJson(res, 201, { deposit });
 }
 
-function sendUnauthorized(res, message) {
-  const text = JSON.stringify({ error: message });
-  res.writeHead(401, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(text),
-    'Set-Cookie': clearedSessionCookie()
-  });
-  res.end(text);
-}
-
-
 function sendAuthError(res, result) {
   const body = { error: result.message };
   if (Array.isArray(result.errors)) {
@@ -1686,12 +1684,12 @@ async function handleMe(req, res, now) {
   if (session === null) {
     return;
   }
-  sendJson(res, 200, { email: session.email });
+  sendJson(res, 200, { email: session.email, id: session.userId });
 }
 
 // Begäran om en kod för kontot: request är requestDeleteCode eller requestEmailChange.
 async function answerAccountCode(req, res, now, request, field) {
-  const session = await sessionOrNull(req, res, now);
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
   if (session === null) {
     return;
   }
@@ -1719,7 +1717,7 @@ async function handleRequestEmailChange(req, res, now) {
 }
 
 async function handleChangeEmail(req, res, now) {
-  const session = await sessionOrNull(req, res, now);
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
   if (session === null) {
     return;
   }
@@ -1750,7 +1748,7 @@ async function handleChangeEmail(req, res, now) {
 }
 
 async function handleLogOutEverywhere(req, res, now) {
-  const session = await sessionOrNull(req, res, now);
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
   if (session === null) {
     return;
   }
@@ -1765,7 +1763,7 @@ async function handleLogOutEverywhere(req, res, now) {
 }
 
 async function handleDeleteAccount(req, res, now) {
-  const session = await sessionOrNull(req, res, now);
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
   if (session === null) {
     return;
   }

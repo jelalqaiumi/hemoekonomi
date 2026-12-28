@@ -171,7 +171,7 @@ export async function sendDeleteCodeMail(email, code) {
     email,
     subject: 'Kod för att ta bort ditt konto i Hem och Ekonomi',
     text: paragraphs(
-      'Din kod för att ta bort ditt konto i Hem och Ekonomi är:',
+      `Din kod för att ta bort kontot ${email} i Hem och Ekonomi är:`,
       code,
       'Skriv in den under Mitt konto. Den gäller i 15 minuter. När du bekräftar tas kontot och allt du har sparat bort för gott.',
       'Har du inte bett om det kan någon annan ditt lösenord. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.'
@@ -185,7 +185,7 @@ export async function sendOldEmailCodeMail(email, code) {
     email,
     subject: 'Kod för att byta e-postadress i Hem och Ekonomi',
     text: paragraphs(
-      'Någon (förhoppningsvis du) vill byta e-postadress för ditt konto i Hem och Ekonomi. Koden från den här adressen är:',
+      `Någon (förhoppningsvis du) vill byta e-postadress för kontot ${email} i Hem och Ekonomi. Koden från den här adressen är:`,
       code,
       'Skriv in den under Mitt konto, tillsammans med koden som har skickats till den nya adressen. Den gäller i 15 minuter.',
       'Har du inte bett om det är någon annan inloggad på ditt konto. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.'
@@ -225,7 +225,7 @@ export async function sendEmailChangedMail(email) {
     email,
     subject: 'Din e-postadress i Hem och Ekonomi har bytts',
     text: paragraphs(
-      'E-postadressen för ditt konto i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.',
+      `E-postadressen för kontot ${email} i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.`,
       'Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.'
     ),
     terminalLine: `Adressen till kontot har bytts. Besked till ${email}.`
