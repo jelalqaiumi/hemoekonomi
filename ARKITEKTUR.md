@@ -18002,6 +18002,8 @@ sökväg eller grupp som servern svarar på:
 | `/sitemap.xml` | `200`, eller `404` i läge C | – | ingenting |
 | `/healthz` | `200`, `ok` | nej | `Disallow: /healthz` |
 | `/api` och `/api/*` | JSON | nej | `Disallow: /api` |
+| `/artiklar` och `/artiklar/<slug>` (del 16 B) | `200`, genom `renderPage` | ja, utom utkast och en tom lista (`noindex`) | canonical; står i sitemap när de är publicerade |
+| `/artiklar/<bild>` (del 16 B) | `200` | bilderna får visas | ingenting |
 | allt annat | `404` utan kropp | nej | `404` |
 
 *Varför `X-Robots-Tag` och inte `Disallow` för `/app`:* en sökväg med `Disallow`
@@ -18177,7 +18179,7 @@ Sitemap: https://exempel.test/sitemap.xml
 ```
 
 **`sitemapXml`.** Raderna nedan, var och en följd av `\n`, med en `<url>`-rad per
-sökväg i `INDEXED_PATHS` i den ordningen, skriven i koden exakt som
+sökväg i `INDEXED_PATHS` i den ordningen, följd av artiklarnas (andra argumentet, del 16 B), skriven i koden exakt som
 `` `  <url><loc>${baseUrl}${path}</loc></url>` ``. Med `B = https://exempel.test`:
 
 ```
@@ -19279,6 +19281,7 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
                 <li><a href="/raknare">Räknare</a></li>
+                <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>
             <div class="sidfot-kolumn">
@@ -19633,13 +19636,13 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Tillgänglighet</h1>
-          <p>Senast uppdaterad: 22 december 2026.</p>
+          <p>Senast uppdaterad: 28 december 2026.</p>
           <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
 
           <h2>Det här är prövat</h2>
           <ul>
             <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
-            <li>Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
             <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
           </ul>
 
@@ -19695,10 +19698,10 @@ påstående om appen står med "inget påstående".
 | `/villkor` | `Frågor tas emot på …, och vi svarar inom en arbetsdag.` | ett svar inom en arbetsdag | inget i koden; ett löfte om en människas svar, användarens beslut 2026-11-20 och samma löfte som på `/kontakt` |
 | `/villkor` | `Tjänsten kan ändras eller läggas ned, och villkoren kan ändras. …` | inget löfte | inget |
 | `/villkor` | `Hur dina personuppgifter hanteras står i integritetspolicyn.` | länken | prövas av (FOT14) |
-| `/tillganglighet` | `Senast uppdaterad: 22 december 2026.` | inget påstående om appen | inget (datumet ändrat i del 13 paket 31, spec delsteg 6) |
+| `/tillganglighet` | `Senast uppdaterad: 28 december 2026.` | inget påstående om appen | inget (datumet ändrat i del 16 B, paket 7) |
 | `/tillganglighet` | `Hem och Ekonomi ska gå att använda för så många som möjligt. …` | en avsikt, inget prövat påstående | inget |
 | `/tillganglighet` | `Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.` | automatiska kontrastprov | `const CONTRAST_ROWS = [` i `tests/tema.test.js`, raderna med krav `4.5` i båda lägena; testfallet `(FA1) varje rad i kontrasttabellen …`; (H11) för texten mot hero-bilden. Påståendet gäller paren i tabellen, inte varje tänkbart par |
-| `/tillganglighet` | `Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript.` | varje publik sida utom räknaren saknar körbart skript | varje `<script` på en publik sida utom `raknare.html` är JSON-LD; (FOT6) i dess form efter del 13 paket 31, spec delsteg 6 |
+| `/tillganglighet` | `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna.` | varje publik sida utom räknaren och artiklar med en räknare saknar körbart skript, och artiklarnas text, kurs och räkneexempel står i HTML | (FOT6) i dess form efter del 16 B, paket 7; (AR10)–(AR12) |
 | `/tillganglighet` | `Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.` | `<details>` | `<details class="meny-smal">` och `<details class="fraga">` i `src/web/landning.html`; `<details class="sidfot-kakor">` i sidfoten |
 | `/tillganglighet` | `Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse …` | systemets inställningar | `@media (prefers-color-scheme: dark)` i `src/web/tema.css`; `@media (prefers-reduced-motion: reduce)` i `src/web/landning.css` |
 | `/tillganglighet` | `Sidorna och appen har inte granskats mot … WCAG, och vi påstår inte att de uppfyller den.` | frånvaro av granskning | användarens beslut 5 |
@@ -19716,7 +19719,7 @@ export function renderPage(html /* string */, baseUrl /* string | null */, year 
 
 // src/server/server.js, tillägg och ändring
 // importerar todayIso från '../core/dates.js'
-export function createRequestHandler(today /* () => string på formen ÅÅÅÅ-MM-DD */ = todayIso) /* : (req, res) => Promise<void> */;
+export function createRequestHandler(today /* () => string på formen ÅÅÅÅ-MM-DD */ = todayIso, { articles = createArticleStore() } = {} /* del 16 B */) /* : (req, res) => Promise<void> */;
 export function createServer(handler = createRequestHandler());
 ```
 
@@ -19755,7 +19758,7 @@ nedan direkt efter raden för `/integritet`, och ingen rad för `/om`:
   '/vanliga-fragor': { file: 'vanliga-fragor.html', type: HTML_TYPE },
 ```
 
-**`sitemapXml`** är oförändrad. Med `INDEXED_PATHS` ovan (`/raknare` sedan del 13
+**`sitemapXml`** är oförändrad i del 12; i del 16 B får den artiklarnas sökvägar som andra argument. Med `INDEXED_PATHS` ovan (`/raknare` sedan del 13
 paket 31, spec delsteg 6) och
 `B = https://exempel.test` blir svaret, härlett ur funktionen och prövat av
 (SEO5):
@@ -19947,7 +19950,7 @@ förbud, inte i ordet användaren använde (ändrat 2026-11-19 efter granskninge
 | appbutik | `/app\s*store\|google\s*play/i` |
 | postadress | `/\b\d{3}\s?\d{2}\s+[a-zåäö]+/i` (postnummer och ort) och `/[a-zåäö]*(gatan\|vägen\|gränd\|torget\|backen)\s+\d/i` (gata och nummer) |
 | betyg och recensioner | `/stjärn\|betyg\|recension\|omdöme/i` och en teckenklass med U+2605 och U+2606 (stjärntecknen), skriven med JavaScript-escaper i testet |
-| landsväljare | `<select` i den råa filen, se ovan |
+| landsväljare | `<select` i den råa filen, se ovan; utom de två väljarna i en artikels valutaräknare (del 16 B) |
 
 **`synligText` avkodar innan mönstren körs (ändrat 2026-11-19 efter den andra
 granskningen).** I `tests/helpers/sidor.js`, i den här ordningen:
@@ -35568,7 +35571,8 @@ svaret om lösenordet, också i JSON-LD, ägs av del 14 ("Publika texter").
 | 1 | `class="fordelar" id="funktioner"` | `--bakgrund` | fyra kort |
 | 2 | `class="steg" id="sa-fungerar-det"` | `--yta-mjuk` | tre steg |
 | 3 | `class="visning"` | `--bakgrund` | två rader med skärmbild, sedan den mjuka vågen |
-| 4 | `class="varfor" id="priser"` | `--yta-mjuk` | tre fördelar |
+| – | `class="artiklar"` (del 16 B, paket 9), insatt av servern när någon artikel finns | `--yta-mjuk` | tre artikelkort, sedan en våg |
+| 4 | `class="varfor" id="priser"` | `--bakgrund` efter artiklarna, annars `--yta-mjuk` (del 16 B, paket 9) | tre fördelar |
 | 5 | `class="kom-igang"` | `--bakgrund` | mörkblå ruta |
 | 6 | `class="faq faq-mjuk" id="faq"` | `--yta-mjuk` | frågorna |
 
@@ -36057,7 +36061,7 @@ Var och en läser bara element med sitt eget prefix, och ingenting läses när m
 ```js
 export function createGrowthCalculator()                    // { clear }
 export function createLoanCalculator()                      // { clear }
-export function createCurrencyCalculator({ today, epoch })  // { load, clear }; epoch är valfri
+export function createCurrencyCalculator({ today, epoch, onRates })  // { load, clear }; epoch och onRates (del 16 B) är valfria
 export function createCalcView({ generalText, sessionExpired, epoch, today, onAdded })
 ```
 
@@ -36328,3 +36332,525 @@ i listan och ett värde större än sista årets. `durationText` saknar övre gr
 - Ofärdiga tal och kalkylatorerna utan `app.js` är koordinatorns tillägg; (C13) och (C14) prövar dem.
   Resultatet räknas på talet före tecknet, och kan därför aldrig gälla ett annat tal än det som står.
 - Efter granskningen rättades sex saker i hela appen och i Räkna; de har (C9) och (C15)–(C19).
+
+## Del 16 B: artiklar på startsidan [användarens uppdrag 2026-12-28]
+
+Paketen är de i `PLAN.md`, del 16: paket 7 är motorn, sidorna och räknarna, paket 8
+texterna och illustrationerna, paket 9 korten på startsidan och länken i sidfoten. Koden är
+läst 2026-12-28 efter paket 4. Arkitekten har inte kört något: facit märkt "läst" körs av
+byggaren innan testet skrivs. Där del 11, 12, 13 eller 15 säger något annat om artiklarna
+gäller den här delen. Inga nya beroenden. Sidhuvudet och hero ändras inte.
+
+### Valen, som användaren får veta
+
+1. **Utkast.** `draft: true` i en artikelfil gör att den syns lokalt, överallt, märkt `Utkast`.
+   I drift ger den `404` och syns ingenstans. En push publicerar alltså ingenting: det gör
+   den som tar bort raden, efter användarens godkännande.
+2. **Kortens urval** är de tre senast publicerade. Ingen mätning av vad som läses finns, så
+   rubriken Populära artiklar är användarens ord och inte ett uppmätt påstående.
+3. **Kursen i sidan** läses bara ur cachen, så sidan väntar aldrig på Riksbanken. Dygnets
+   första besökare får senast sparade kurs i HTML, med datum, och skriptet byter till den nya.
+4. **Räkna själv** leder till `/app?rakna`, som öppnar Räkna direkt efter inloggningen.
+5. **Artiklar** läggs i sidfoten i paket 9. Sidhuvudets meny ändras i etappen Design i `UPPDRAG.md`.
+6. **Delningsbilden** (`og:image`) är hero-bilden som på övriga sidor, eftersom sociala medier
+   inte visar SVG. Egna delningsbilder hör till etappen Tillväxt.
+
+### Så läggs en artikel till
+
+1. Lägg `src/artiklar/<slug>.md` och bilden, till exempel `src/artiklar/<slug>.svg`.
+2. Låt `draft: true` stå kvar, kör `npm start` och läs `http://127.0.0.1:3000/artiklar/<slug>`.
+   Utanför drift läses filerna vid varje anrop, så det räcker att ladda om sidan.
+3. Kör `npm test`. En trasig fil fäller (AR9) med filens namn, raden och felet.
+4. Ta bort `draft`, sätt `published` och pusha.
+
+Ingen annan fil ändras: sidan, listan, kortet, sitemapen och metataggarna följer med.
+
+### Filer
+
+| Fil | Paket | Ansvar |
+|-----|-------|--------|
+| `src/artiklar/*.md` och bilderna | 8 | en artikel per fil. Bara servern läser katalogen |
+| `src/artiklar/mall.html` (ny) | 7 | sidans skal, för artiklarna och listan |
+| `src/server/markdown.js` (ny) | 7 | tolken och escapningen. Ren, inga importer |
+| `src/server/articles.js` (ny) | 7, 9 | filhuvudet, inläsningen, blocken, sidorna, korten |
+| `src/server/paths.js` | 7 | `getArticleDir()`, alltså `src/artiklar` |
+| `src/server/server.js`, `seo.js`, `rates.js` | 7, 9 | vägarna, sitemapen, kursen ur cachen |
+| `src/core/exchange.js`, `src/web/rakna.js` | 7 | `exampleTexts`, `RATE_OLD_TEXT`, `onRates` |
+| `src/web/artikel.js` (ny) | 7 | startar räknarna på en artikelsida |
+| `src/web/app.js` | 7 | `/app?rakna` |
+| `src/web/landning.css`, `landning.html` | 7, 9 | stilen, platshållaren för korten |
+
+Mallen ligger utanför `src/web`, eftersom `readPublicPages` kräver att varje HTML-fil där är en
+egen sida. Bilderna ligger bredvid texterna och inte i `src/web/bilder`, där (H7) räknar upp
+filerna; annars skulle varje artikel kräva en ändring i ett test.
+
+### Artikelfilen
+
+```
+---
+title: Hur mycket är en dollar i svenska kronor?
+description: Dagens kurs för en amerikansk dollar i kronor, med datum och källa …
+category: VALUTA
+ingress: Se dagens dollarkurs och vad den betyder för resan, nätköpet och fonderna.
+image: dollar-i-kronor.svg
+alt: En dollar och en svensk krona med pilar mellan sig.
+published: 2026-12-28
+order: 1
+draft: true
+---
+Brödtexten i Markdown.
+```
+
+Första raden är exakt `---`, och huvudet slutar vid nästa `---`. Varje rad däremellan är
+`nyckel: värde`, delad vid det första `: `. CRLF läses som LF.
+
+| Nyckel | Krav |
+|--------|------|
+| slug | filnamnet utan `.md`: `/^[a-z0-9]+(-[a-z0-9]+)*$/`, högst 60 tecken |
+| `title` | 10–70 tecken. Sidans `<title>` är `` `${title} \| Hem och Ekonomi` `` |
+| `description` | 70–160 tecken |
+| `category` | `/^[A-ZÅÄÖ]{2,20}$/` |
+| `ingress` | 40–160 tecken |
+| `image` | en fil i `src/artiklar` med namnet `/^[a-z0-9-]+\.(png\|svg)$/` |
+| `alt` | 10–200 tecken |
+| `published` | `isValidIsoDate` |
+| `updated` (valfri) | `isValidIsoDate`, inte före `published` |
+| `order` (valfri) | `/^[1-9][0-9]?$/`. Ordningen mellan artiklar med samma `published`, lägst först |
+| `draft` (valfri) | exakt `true` |
+
+En okänd, dubbel eller saknad nyckel är ett fel. Längder mäts som i `checkName`, på det
+trimmade värdet. Datumet styr inte publiceringen, bara `draft` gör det.
+
+**Teckenkodningen** är strikt UTF-8: byten avkodas med `new TextDecoder('utf-8', { fatal: true })`,
+som också tar bort en inledande BOM. En fil sparad som ANSI blir ett fel och aldrig ersättningstecken (U+FFFD).
+
+**En trasig fil.** `parseArticle` samlar alla fel. Har filen något fel utelämnas hela artikeln,
+också lokalt, och servern loggar en gång per text:
+`` `Artikeln ${filnamn} visas inte: ${fel}` ``, med felen skilda av ett blanksteg. Två fel gäller
+filen själv: `Filen gick inte att läsa.` (också en katalog med namnet `x.md`) och
+`Filen är inte sparad som UTF-8.` Servern startar och övriga artiklar visas. Går katalogen inte att
+läsa är listan tom och loggen `Artiklarna gick inte att läsa.` Inget av detta kastar. Test fäller
+felet före publicering ((AR9)).
+
+### Markdown
+
+`renderMarkdown(text, firstLine)` svarar `{ body, words, errors }`. `body` är en lista där varje del är
+färdig HTML (sträng) eller ett block `{ name, params, line }`. `errors` är texter av formen
+`` `rad ${n}: ${fel}` ``, med radnumret räknat i filen.
+
+| Syntax | HTML |
+|--------|------|
+| `## Rubrik`, `### Rubrik` | `h2`, `h3` |
+| rader i följd | `p`, raderna skilda av ett blanksteg |
+| `- text`, `1. text` | `ul`, `ol`. Siffrorna börjar på 1 och ökar med 1, annars fel |
+| exakt två blanksteg och text, efter en punkt | fortsätter punkten |
+| `**fet**`, `*kursiv*` | `strong`, `em`. Får innehålla varandra och länkar |
+| `[text](mål)` | `a`. Länktexten är ren text |
+| `::: namn` … `:::` | ett block, se nedan |
+
+**Raderna, bestämt.** Blanktecken sist på en rad tas bort. En rubrik, ett stycke, en lista och ett
+block skiljs alltid åt av minst en tom rad; annars är det ett fel. En rad som ser ut som en
+punkt, en rubrik eller ett block mitt i ett stycke är alltså ett fel och slås inte ihop med
+stycket. Tomma rader mellan två punkter av samma slag delar inte listan: den fortsätter, också
+med numreringen. En rad utan indrag direkt efter en punkt är ett fel.
+
+**Fet och kursiv, bestämt.** Tolken läser från vänster, en följd av `*` i taget. En stjärna är
+`em` och två är `strong`; tre eller fler i följd är alltid ett fel. En följd stänger när samma
+slag är det senast öppnade och tecknet före inte är blankt. Annars öppnar den när samma slag inte
+redan är öppet och tecknet efter inte är blankt eller radslut. Annars är den ett fel, liksom det
+som är öppet när stycket, rubriken, punkten eller länktexten tar slut.
+
+**Säkerheten vilar på en enda regel:** all text från filen går genom `escapeHtml`, som byter
+`&`, `<`, `>`, `"` och `'` mot `&amp;`, `&lt;`, `&gt;`, `&quot;` och `&#39;`, innan tolken lägger
+till sina egna taggar. Tolken skriver bara taggarna `h2 h3 p ul ol li strong em a`, och det enda
+attributet är `href`. En referens som `&#106;` blir därmed text och avkodas aldrig.
+
+**Länkmål.** `isAllowedTarget(mål)` prövar målet som det står i filen, före escapningen; ett
+godkänt mål escapas sedan i `href`. Den godtar exakt:
+
+- `/^\/(?!\/)[a-z0-9\/?=#-]*$/`, en egen sida
+- `/^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~\/?=&%#+-]*)?$/`, en källa
+- `mailto:info@hemochekonomi.se`
+
+Allt annat är ett fel, och länken skrivs som ren text utan `a`: `javascript:`, `JavaScript:`,
+`data:`, `//ond`, `http:`, mål med blanktecken, citattecken, omvänt snedstreck eller `&#`.
+
+**Fel, i stället för att gissa:**
+
+- `# ` (titeln är sidans `h1`), fyra eller fler `#`, `##Rubrik` utan blanksteg
+- en rad som börjar med `+`, med `-` utan blanksteg efter (också `---`), med `1)`, `>`, `|` eller `*` och blanksteg
+- en rad som börjar med blanktecken och inte är en fortsättning med exakt två blanksteg, alltså
+  också fyra blanksteg, en tabb och en indragen punkt
+- `` ` `` eller `![` var som helst
+- `[` eller `]` som inte hör till en länk, också `[a] (/b)`
+- `<` följt av en bokstav, `/`, `!` eller `?` (rå HTML); `&#` och `&namn;`
+- `{{` var som helst i filen, också i huvudet (serverns platshållare)
+- ett otillåtet länkmål, ett okänt eller oavslutat block, och samma block två gånger
+
+Texten escapas och skrivs ut i `body` också när den ger ett fel, så ett missat fel kan aldrig bli
+HTML. `_` och ett ensamt `&` är vanlig text. Gånger skrivs med ×.
+
+**Ordräkningen.** `words` är antalet delar i den synliga texten i `body` utan block, delad på
+blanktecken, som har minst en bokstav eller siffra (`/[\p{L}\p{N}]/u`). Länkmål, huvudet och
+blocken räknas inte. Varje artikel i `src/artiklar` har 500–900 ((AR9)).
+
+### Blocken
+
+Raderna mellan `:::` är `nyckel: värde` som i huvudet. En saknad, okänd eller ogiltig nyckel är
+ett fel på artikeln. Varje block får stå högst en gång per artikel.
+
+| Block | Nycklar | Vad det blir |
+|-------|---------|--------------|
+| `kurs` | `currency` ur `CURRENCIES` | kursen ur cachen, färdig i HTML |
+| `valutaraknare` | `currency` | räknare, kräver JavaScript |
+| `rantaexempel` | `start`, `monthly`, `rate`, `years`, prövade med `validateGrowthDraft` | tal, diagram och tabell, färdiga i HTML |
+| `rantaraknare` | inga | räknare, kräver JavaScript |
+| `knapp` | `text` 3–40 tecken, `href` en egen sida enligt `isAllowedTarget` | `<p class="artikel-knapp"><a class="knapp knapp-guld" href="…">…</a></p>` |
+
+`kurs` kräver ett `valutaraknare` med samma `currency` i samma artikel. Annars är det ett fel på
+artikeln: utan räknaren hämtar sidan aldrig någon ny kurs, och cachen kan bli gammal.
+
+**Ansvarstexten** står på varje artikel, sist efter texten och eventuell knapp, en enda gång, som
+`<p class="artikel-ansvar">`. Har artikeln något av de fyra första blocken är den
+`Beräkningarna är förenklade och inte finansiell rådgivning.`, annars
+`Artikeln är allmän information och inte finansiell rådgivning.` Listan har ingen.
+
+**`kurs`.** `<div class="artikel-ruta" id="artikel-kurs" data-currency="USD">` med
+`<p id="artikel-kurs-text">` (`rateText`), `<ul id="artikel-kurs-lista">` med en `li` per text i
+`exampleTexts(rate)`, `<p id="artikel-kurs-not">` och
+`<p>Omräkningen är gjord av Hem och Ekonomi och är ungefärlig. Banken och kortet använder en annan kurs.</p>`
+Noten är `RATE_OLD_TEXT` när `isOldRate(rate.date, today)` är sant, annars tom.
+
+Utan kurs (tom cache, valutan saknas eller databasen svarar med ett fel) är listan tom och
+`artikel-kurs-text` är `Vi kan inte visa kursen just nu. Du hittar den hos Sveriges riksbank.` Den är
+sann med och utan JavaScript; hämtar skriptet en kurs byts den ut. Sidan ger ändå `200`.
+
+**`rantaexempel`.** `growthPlan` på värdet, allt i `<div class="artikel-ruta" id="artikel-exempel">`:
+
+1. en `ul` med `Slutbelopp: <strong>…</strong>`, `Eget insatt: …` och `Avkastning: …` (`formatSek`);
+2. samma `svg` som i `rakna.js`: `viewBox="0 0 120 60" role="img" class="calc-lines"`, `title`
+   `Insatt belopp och totalt värde per år` och två `polyline` med `calc-line-paid` och
+   `calc-line-value` och punkterna ur `growthLines`;
+3. förklaringen, ordagrant:
+
+```html
+<ul class="raknare-forklaring">
+  <li><span class="raknare-ruta artikel-nyckel-varde"></span>Totalt värde</li>
+  <li><span class="raknare-ruta artikel-nyckel-insatt"></span>Insatt</li>
+</ul>
+```
+
+4. `<details class="raknare-plan"><summary>Visa år för år</summary>` med tabellen `År`, `Insatt`,
+   `Avkastning`, `Totalt` från år 1 (`class="raknare-tabell"`).
+
+`.artikel-nyckel-varde` har `background: var(--ikon-bla)` och `.artikel-nyckel-insatt`
+`var(--kategori-slate)`, linjernas färger.
+
+**Räknarna** är `<div class="artikel-ruta" id="artikel-valuta" hidden>` respektive
+`id="artikel-ranta"`, följda av
+`<noscript><p>Räknaren behöver JavaScript. Resten av artikeln fungerar utan.</p></noscript>`.
+`hidden` tas bort av skriptet när lyssnarna finns. Så syns aldrig en död räknare, och
+formuläret kan inte skickas av webbläsaren och lägga beloppen i webbadressen.
+
+Innehållet har samma `id`, `name`, etiketter, tomtexter och `role` som `#calc-currency` och
+`#calc-growth` i `index.html`, också `calc-growth-details`, `calc-growth-rows` och
+`calc-growth-end`, men klasserna `raknare-form`, `raknare-falt`, `raknare-fel`, `raknare-resultat`
+och `raknare-tabell`. Rubriken är `h2`: `Räkna om dollar och kronor` för USD, annars
+`Räkna om valuta`; `Räkna på ditt sparande` för räntan. Sist i räknaren står
+`<h3>Så räknar vi</h3>` och samma stycke som i samma kalkylator i `index.html`.
+`calc-currency-direction` har `to-sek` först, så artikeln börjar med dollar till kronor.
+`calc-currency-code` får från servern ett enda `<option>`, blockets valuta; `setRates` i `rakna.js`
+behåller den när kurserna kommer.
+
+### Gränssnitt
+
+```js
+// src/server/markdown.js
+export function escapeHtml(text)
+export function isAllowedTarget(target)
+export function parseFields(lines, firstLine)      // { fields: Map, errors }; huvudet och blocken
+export function renderMarkdown(text, firstLine)    // { body, words, errors }
+
+// src/server/articles.js
+export const ARTICLES_PATH = '/artiklar';
+export function parseArticle(slug, source, fileNames)  // { article } eller { errors }
+  // article: { slug, title, description, category, ingress, image, alt, published, updated, order, draft, body, words }
+export function createArticleStore({ dir = getArticleDir() } = {})  // { read() }
+export function articlePaths(articles)                  // till sitemapen
+export function renderArticlePage(template, article, { rate, today })  // {{BASE_URL}} och {{YEAR}} kvar
+export function renderArticleList(template, articles)                 // samma
+export function renderPopularArticles(articles)                       // paket 9; '' utan artiklar
+
+// src/server/seo.js
+export function sitemapXml(baseUrl, extraPaths = [])    // sökvägarna sist, efter INDEXED_PATHS
+// src/server/rates.js
+export async function readCachedExchangeRates(db)       // läser raden, hämtar och skriver aldrig
+// src/server/server.js
+export function createRequestHandler(today = todayIso, { articles = createArticleStore() } = {})
+// src/core/exchange.js
+export const RATE_OLD_TEXT                              // texten RATE_OLD, flyttad från rakna.js
+export function exampleTexts(rate)                      // conversionText för 1, 10, 100 och 1000, 'to-sek'
+// src/web/rakna.js
+export function createCurrencyCalculator({ today, epoch = () => 0, onRates = () => {} })
+```
+
+**Inläsningen.** `read()` ger artiklarna sorterade på `published` fallande, sedan `order` stigande
+(utan `order` sist), sedan `slug`. När `process.env.NODE_ENV === 'production'`, läst vid anropet,
+läses katalogen en gång per lager och utkasten filtreras bort: `if (production && article.draft) {`.
+Annars läses den varje gång. Filer som varken är `.md`, bilder eller `mall.html` ignoreras.
+
+`start()` skapar ett enda lager, väntar på `read()` före `listen`, så att felen står i
+startloggen, och ger samma lager till servern:
+`createServer(createRequestHandler(todayIso, { articles }))`.
+
+**Vägarna**, i `handleRequest` efter `handleApiRequest`:
+
+| Sökväg | Svar |
+|--------|------|
+| `/artiklar` | `200`, listan. Utan publicerad artikel `De första artiklarna kommer snart.` och `X-Robots-Tag: noindex` |
+| `/artiklar/<slug>` | `200` när en artikel i `read()` har exakt den sluggen. Ett utkast får `X-Robots-Tag: noindex` |
+| `/artiklar/<bild>` | `200` när en artikel i `read()` har exakt den bilden, med typen ur `IMAGE_TYPES` |
+| allt annat under `/artiklar/`, också `/artiklar/` och `/artiklar/<slug>/` | `404` utan kropp |
+
+Uppslaget är en strikt jämförelse mot listan, `articles.find((article) => article.slug === name)`.
+Sökvägen ur anropet blir aldrig en del av en filsökväg; bildens namn kommer ur den prövade
+artikeln. Därför behövs inget filter för `..`, `%2f` eller versaler, men (AR7) prövar dem.
+`new URL` löser upp `..` och `%2e%2e` innan vägen väljs, så `/artiklar/%2e%2e/` är startsidan.
+
+Sidan går genom `renderPage` med basadress och år och får samma säkerhetshuvuden,
+`Content-Type` och `Content-Length` som övriga sidor. Inget `Cache-Control`, som för dem.
+Har artikeln blocket `kurs` läses `readCachedExchangeRates(getDatabase())` i `try`/`catch`; ett fel
+ger sidan utan kurs. Andra artiklar rör inte databasen.
+
+**Sitemapen** får `articlePaths(articles)`: `/artiklar` och varje artikel som inte är utkast, eller
+en tom lista när ingen är publicerad. `/artiklar` står inte i `INDEXED_PATHS`, som (FOT4) binder
+till filerna i `src/web`. Inget `lastmod` (del 11, beslut 7).
+
+**`artikel.js`** har exakt importerna `/core/dates.js` (`todayIso`), `/core/exchange.js` och `/rakna.js`.
+
+- Finns `#artikel-ranta`: `createGrowthCalculator()`, sedan `hidden = false`.
+- Finns `#artikel-valuta`: `createCurrencyCalculator({ today: todayIso, onRates })`, `hidden = false`,
+  `load()`. `onRates(rates)` anropas i `load()` direkt efter `setRates(list)`.
+- `onRates` skriver om `#artikel-kurs`, om den finns, när listan har valutan i `data-currency`: texten,
+  listan och noten med samma kärnfunktioner som servern. Annars står serverns text kvar.
+
+**`/app?rakna`.** `startInCalc = params.has('rakna')` bredvid `startInRegister`. Klicket på
+`#show-calc` bryts ut till `showCalcView()`. I `loadMe`, vid `200` och direkt efter
+`showMonthView();`: `if (startInCalc) { startInCalc = false; showCalcView(); }`. Flaggan ligger i
+minnet, så den överlever inloggningen och kodsteget. Adressen städas redan av `loadMe`.
+Ränta på ränta är vald från början, så ingen adress per kalkylator behövs.
+
+### Sidorna
+
+`mall.html` är `src/web/kontakt.html` med platshållare: `{{TITEL}}`, `{{BESKRIVNING}}` (i
+`meta description` och `og:`), `{{SKRIPT}}` (efter stilmallarna), `{{SOKVAG}}` (canonical och
+`og:url`, efter `{{BASE_URL}}`), `{{OGTYP}}`, `{{JSONLD}}` (sist i SEO-blocket) och `{{INNEHALL}}`,
+hela innehållet i `<main id="innehall">`. Alla byts i ett enda `replace` med en funktion som andra
+argument, så att insatt text aldrig genomsöks igen och `$&` i en text inte betyder något.
+Allt mellan `<body>` och `<main>` är detsamma som i `integritet.html`. Den har ingen hoppa-länk
+(bara startsidan har det), så artiklarna får ingen heller.
+
+- `{{SKRIPT}}` är `<script type="module" src="/artikel.js"></script>` när artikeln har en räknare,
+  annars tom. Listan har aldrig skript.
+- `{{OGTYP}}` är `article`, för listan `website`. Listans `<title>` är
+  `Artiklar om privatekonomi | Hem och Ekonomi` och beskrivningen
+  `Artiklar på enkel svenska om budget, sparande och valuta, med räknare och räkneexempel. Gratis att läsa och utan konto.`
+- `{{JSONLD}}` är ett `<script type="application/ld+json">` för en artikel, tom för listan:
+  `@context`, `@type: Article`, `headline`, `description`, `image` (`[BASE_URL + bildens adress]`),
+  `datePublished`, `dateModified` (`updated` eller `published`), `inLanguage: sv`,
+  `mainEntityOfPage` (canonical) och `author` och `publisher`, båda
+  `{ "@type": "Organization", "name": "Hem och Ekonomi", "url": BASE_URL + "/" }`. Objektet skrivs med
+  `JSON.stringify` och därefter byts `<` mot `\u003c`.
+
+Artikelns `<main>`: `<article class="artikel"><div class="block block-smal">` med
+`<p class="artikel-bricka">`, `h1`, `<p class="artikel-ingress">`,
+`<p class="artikel-datum">Publicerad <time datetime="2026-12-28">28 december 2026</time></p>` (med
+`. Uppdaterad <time …>` när `updated` finns), `<img class="artikel-bild" src="/artiklar/<bild>" alt="…"
+width="800" height="450" decoding="async" />`, `<div class="artikel-text">` med texten, ansvarstexten
+och sist `<p><a href="/artiklar">Fler artiklar</a></p>`. Ett utkast har först
+`<p class="artikel-utkast">Utkast. Syns inte på hemochekonomi.se.</p>`.
+
+Listan har `h1` `Artiklar`, ingressen `Om budget, sparande och valuta, på enkel svenska.` och
+`<ul class="artikel-lista">` med samma kort som startsidan, men `h2` i stället för `h3`.
+
+### Korten och startsidan (paket 9)
+
+```html
+<li class="artikel-kort">
+  <img class="artikel-kort-bild" src="/artiklar/<bild>" alt="" width="800" height="450" loading="lazy" decoding="async" />
+  <div class="artikel-kort-text">
+    <p class="artikel-bricka">VALUTA</p>
+    <h3><a href="/artiklar/<slug>">Rubriken</a></h3>
+    <p class="artikel-kort-ingress">Ingressen</p>
+    <p class="artikel-kort-mer" aria-hidden="true">Läs mer &#8594;</p>
+  </div>
+</li>
+```
+
+Kortet har en enda länk, med `::after` över hela kortet, så att allt går att klicka på och en
+skärmläsare hör rubriken en gång. Bilden är dekorativ i kortet (`alt=""`). Ett utkast får
+`Utkast` efter brickans text. Kortet byggs i paket 7 för listan.
+
+`landning.html` får raden `{{ARTIKLAR}}` mellan `</section>` för `visning` och
+`<section class="varfor" …>`, och utöver sidfotens rad ändras inget annat i filen. `serveStatic`
+byter den för `/` mot `renderPopularArticles(articles.slice(0, 3))` före `renderPage`. Sektionen är
+`<section class="artiklar">` med
+`<div class="block block-luft"><div class="artiklar-huvud"><h2>Populära artiklar</h2><a href="/artiklar">Se alla artiklar &#8594;</a></div><ul class="artikel-lista">…</ul></div>`
+och sist samma `<svg class="overgang" …>` som i `visning`, men med `class="overgang-tillbaka"` på banan.
+Utan artiklar är den tom, och startsidan ser ut som före paketet.
+
+**Ytorna.** `visning` slutar med en våg till `--yta-mjuk`. Därför har `.artiklar`
+`background: var(--yta-mjuk)` och slutar med en våg fylld med `var(--bakgrund)`, och `.varfor` får
+`var(--bakgrund)`. Utan artiklar följer `varfor` direkt på vågen, så regeln
+`.visning + .varfor { background: var(--yta-mjuk); }` behåller ytan från del 15. Den mörkblå rutan i
+`kom-igang` står på samma ljusa yta som `varfor`.
+
+**Sidfoten** får `<li><a href="/artiklar">Artiklar</a></li>` direkt efter `Räknare`, i varje fil i
+`PUBLIC_PAGES`, i `mall.html` och i `SIDFOT`. Den står för hand i filerna och är därför inte beroende
+av om någon artikel är publicerad; den läggs i paket 9, när artiklarna finns. Pushas grenen innan
+någon är publicerad leder länken till `De första artiklarna kommer snart.`
+
+### Stilen, bindande delar (måtten är byggarens)
+
+- Korten: ett per rad, tre i rad från 840 px. `var(--yta)`, `var(--radie-kort)`, `var(--skugga-kort)`,
+  bilden 16:9 med rundade hörn, ingressen klippt till två rader. `artiklar-huvud` har rubriken till
+  vänster och länken till höger från 600 px, under varandra på mindre skärm. Rubriken är
+  vänsterställd, med en regel som väger tyngre än `.block-luft h2`.
+- `.artikel-kort` läggs till i de fyra selektorerna i blocken för `prefers-reduced-motion`
+  (`no-preference` och `reduce`), bredvid `.varfor-kort`. Inget lyft och ingen `transition` någon annanstans.
+- Brickan är den gula accenten: `var(--knapp-guld-yta)` med `var(--knapp-guld-text)` (FK20, FK55).
+- `.artikel-ruta` har `var(--yta)`. `.calc-lines`, `.calc-line-paid` och `.calc-line-value` får samma
+  deklarationer som i `style.css`; paren mot `--yta` är FK24, FK60, FK129 och FK131.
+- `.raknare-falt select` får samma yta, text, ram, bredd, höjd, hörn och typsnitt som `.raknare-falt input`.
+- Fokusramen syns runt hela kortet (`:focus-within`) och på länken. Länkar i texten är understrukna.
+- Spärrarna gäller: ingen egen färg, inget `!important`, ingen ny `url()`, inget omvänt snedstreck,
+  ingen selektor med `svg` eller `path`, och `[hidden]` står kvar sist i filen. Inga nya tokener.
+
+### Texterna (paket 8)
+
+| Fil | Bricka, `order` | Block och länkar |
+|-----|--------|------------------|
+| `dollar-i-kronor.md` | VALUTA, 1 | `kurs` och `valutaraknare` med `USD`, båda före andra `h2`. Vad som påverkar kursen; resor, näthandel, fonder |
+| `budgetera-steg-for-steg.md` | BUDGET, 2 | fem steg: inkomster, fasta utgifter, rörliga utgifter, spara först, följ upp varje månad. Sist `knapp` med `Testa i appen – gratis` (U+2013) och `/app?registrera` |
+| `ranta-pa-ranta.md` | SPARA, 3 | `rantaexempel` med start 100000, 0 per månad, 7 %, 10 år (slutbelopp `196\u00a0715,14\u00a0kr`, facit i del 16 A), `rantaraknare` och länken `[Räkna själv i appen](/app?rakna)` med orden att det kräver ett konto |
+
+Rubrikerna är uppdragets, ordagrant, och de tre har samma `published`. Tills användaren har godkänt
+texterna har filerna `draft: true`.
+
+- Dollarkursen, och datumet för den, står bara i blocket och aldrig i texten, som annars blir gammal.
+- Ett belopp med ören i artikel 3 ska finnas i blockets tal. 7 % kallas ett exempel, inte en prognos,
+  och texten säger att avkastningen kan bli negativ.
+- Ingen uppmaning att köpa, sälja eller välja en viss tjänst. Varje mening om appen kontrolleras mot
+  koden. Sakuppgifter om valuta har Riksbanken som källa, med en länk i artikeln och adressen i
+  redovisningen; uppgifter om skatt eller avgifter tas inte med.
+- (FOT6) och listan i `sidor.test.js` gäller texten. Undvik därför `Plus` med versal, `tillstånd`,
+  `tillsyn`, `betyg` och `lokalt`.
+
+### Illustrationerna (paket 8)
+
+En SVG per artikel, `<slug>.svg` i `src/artiklar`, visad med `<img>`. En sådan bild når inte sidans
+CSS, så färgerna skrivs som hexkoder ur `tema.css`, bara de här:
+`#0b2c63 #014085 #01529c #0069b7 #8fc2f2 #a3c6f2 #d6deec #eef1f7 #ffffff #f7f5ef #4a5875 #e3a21a #feed7e`.
+Bakgrunden är en heltäckande `rect` i `#a3c6f2`, så bilden fungerar i mörkt läge. Gult är accent på
+högst ett par former.
+
+- Taggen är exakt `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">`.
+  Bara `g rect circle ellipse path line polyline polygon`, och attributen geometri, `fill`, `stroke`,
+  `stroke-width`, `stroke-linecap`, `stroke-linejoin` och `transform`. ASCII, högst 20 000 byte. Ingen text,
+  inget skript, ingen stil och ingen referens. Ett dollartecken ritas som en `path`.
+- Motiv: två mynt med pilar mellan sig; en lista med avbockade rader och en mynthög delad i tre;
+  mynthögar som växer och en kurva över dem.
+- En PNG är tillåten för senare artiklar: 1600 × 900 och högst 200 000 byte.
+
+### Andra sidor
+
+- **`/tillganglighet`** (paket 7): meningen blir `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna.` och
+  `Senast uppdaterad: 28 december 2026.` Byggs ändringen en annan dag gäller den dagen, också i del 12.
+  Övriga meningar är sanna som de står.
+- **FAQ-svaret om JavaScript** ändras inte: det gäller sidan det står på, och korten är vanlig HTML.
+- **`/integritet` och `/cookies`** ändras inte: servern hämtar kursen, så besökarens IP-adress når
+  aldrig Riksbanken, och artiklarna sparar inget och sätter ingen kaka.
+- **`README.md`** (paket 10): stegen i "Så läggs en artikel till", raden för `/artiklar`, sidfoten, och att
+  `/raknare` inte längre är den enda sidan med JavaScript.
+
+### Befintliga tester som ändras
+
+Byggt på sökningarna 2026-12-28 i `tests/` efter `PUBLIC_PAGES`, `readPublicPages`, `INDEXED_PATHS`,
+`sitemapXml`, `readdir`, `landning.html`, `landning.css`, `RATE_OLD` och `Kursen är gammal`.
+Faller ett annat test är det koden som ska rättas, eller frågan går till arkitekten.
+
+| Paket | Test | Ändring |
+|-------|------|---------|
+| 7 | `helpers/sidor.js` | nya `readArticlePages()` svarar `{ file, path, html }` för listan och varje artikel, med `{{BASE_URL}}` och `{{YEAR}}` kvar. Källan är två provartiklar i hjälpfilen (en med varje block, en utan) och de i `src/artiklar`. Artiklar med `kurs` ges både utan och med kurs. `readAllPages()` är båda listorna |
+| 7 | `helpers/dom.js` | nya `createArtikelDom(html)` och `loadArtikel(t, { document, window, fetch, idag })`, på samma sätt som `createRaknareDom` och `loadRaknare`: `'/core/`, dagen och `'/rakna.js'` byts, och en levande instans av de andra två avvisas. `elementsFromHtml` lämnar `img`, `input` och varje tagg som slutar med `/>` utan att vänta på en sluttagg |
+| 7 | (FOT5) `sidfot.test.js` | loopen läser `readAllPages()` |
+| 7 | (FOT6) `sidfot.test.js` | `readAllPages()`. Adressmönstret blir `/\b\d{3}\s?\d{2}\s+(?!kr\b)[a-zåäö]+/i`, annars fälls `10,51086 kr`. På en artikelsida med räknare godtas exakt `<script type="module" src="/artikel.js"></script>`, en gång, och `<select` bara med `id` `calc-currency-code` eller `calc-currency-direction`. Namnet säger också `och artiklarnas` |
+| 7 | (FOT13) | `MAIN_TILLGANGLIGHET` får meningen och datumet |
+| 7 | (FOT14) | `readAllPages()`. Provartiklarnas egna adresser hoppas över, eftersom servern inte har dem. `https:` godtas bara inne i `<div class="artikel-text">` |
+| 7 | (H12) led 3 `hero.test.js`, (FA7) `tema.test.js` | loopen över sidorna läser `readAllPages()` |
+| 7 | `sidor.test.js`, "lovar inget …" och (FOT16) | artikelsidorna prövas också, med samma mönster |
+| 7 | (SEO6) `seo.test.js` | det väntade är `sitemapXml(bas, articlePaths(publicerade))`, med artiklarna lästa ur `src/artiklar`. (SEO5) är oförändrat |
+| 7 | "varje rad i STATIC_ROUTES …" `server.test.js` | raden för `/artikel.js` |
+| 9 | (FOT5), (FOT7) | `SIDFOT` får raden för `/artiklar` |
+| 9 | `server.test.js`, `assertPageServed` | för `/` byts `{{ARTIKLAR}}` i det väntade mot `renderPopularArticles(…)` ur `src/artiklar` |
+| 9 | (SS3) `startsida.test.js` | `varfor` får `--bakgrund` |
+
+(SS1), (H13) och (L2) läser filen på disk och ändras inte.
+
+### Kravlista
+
+Mutationerna körs som i del 16 A: en i taget i en kopia, `EXIT=1` med punktens egen kryssrad, och
+`grep -c -F` på ankaret ger `1` först. Är ankaret ett annat i den byggda koden rättas tabellen.
+Nya filer: `tests/markdown.test.js`, `tests/articles.test.js` och `tests/artikel.test.js`. Testerna
+skriver provartiklar i en katalog under `os.tmpdir()` och skickar in den med `createArticleStore({ dir })`.
+Inget test anropar Riksbanken; `readCachedExchangeRates` har ingen hämtning, så artikelsidan kan inte göra det.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (AR1) paket 7 | tolken: varje rad i syntaxtabellen, nästling, fortsatt punkt, tomrad mellan punkter, CRLF; varje felfall i listan och i de två styckena "bestämt", med rätt radnummer. För stjärnorna: `a * b`, `** fet**`, `**fet **`, `***x***`, `**a *b* c**`, `*a **b** c*`, `**a *b** c*`, en öppen följd vid styckets slut. `words` för en text med tankstreck, länk, siffror och block | `/[\p{L}\p{N}]/u` → `/\S/`; radnumret utan `firstLine`; kravet på icke-blankt före en stängande följd borttaget; kravet på en tom rad före en lista borttaget |
+| (AR2) paket 7 | HTML i text, rubrik, punkt, fetstil, länktext, länkmål, varje nyckel i huvudet och `knapp`: `<script>alert(1)</script>`, `<SCRIPT/src=x>`, `<img src=x onerror=alert(1)>`, `<svg/onload=…>`, `</p><script>`, `<!-- -->`, `"><b>`, `' onclick='`, `&lt;script&gt;`, `<\nscript>`, `<ScRiPt`. Varje svar från `renderMarkdown` har bara taggarna i listan och bara `href`, också när `errors` inte är tom. `{{BASE_URL}}` och `{{YEAR}}` i filen är fel | `.replace(/</g, '&lt;')` borttaget; `.replace(/"/g, '&quot;')` borttaget; länktexten utan `escapeHtml` |
+| (AR3) paket 7 | länkmål: `javascript:`, `JaVaScRiPt:`, ` javascript:`, `java\tscript:`, `&#106;avascript:`, `%6aavascript:`, `data:text/html,…`, `vbscript:`, `//ond` (som bara `(?!\/)` stoppar), `//ond.example`, `/\ond.example`, `http://…`, `https://a@b`, `https://x" onclick="` ger fel och ingen `<a`; de tre tillåtna formerna ger en, och `https://exempel.se/?a=1&b=2` får `&amp;` i `href` | `(?!\/)` borttaget; `isAllowedTarget(target)` → `true`; målet escapat före prövningen, så att källan med `&` avvisas |
+| (AR4) paket 7 | `parseArticle`: varje krav i tabellen på båda sidor om sin gräns, med emoji i en längd; `order` 0, 1, 99, 100 och `01`; saknad, okänd och dubbel nyckel; `draft: false`; bild som saknas; `kurs` utan `valutaraknare` och med en annan valuta; flera fel på en gång | `updated < published` → `false`; kontrollen av okänd nyckel borttagen; kravet på samma valuta borttaget |
+| (AR5) paket 7 | inläsningen: en trasig fil bland två hela ger de två och en loggrad, inte en till vid nästa läsning; en katalog `x.md` ger `Filen gick inte att läsa.`; en fil med byten `0xE5` ensam ger `Filen är inte sparad som UTF-8.`; en BOM godtas; en katalog som saknas ger tom lista; sorteringen med lika datum, med och utan `order`; i drift läses katalogen en gång, annars syns en ändrad fil direkt. `start()` läser lagret före `listen`, och servern läser inte katalogen igen i drift | `production && article.draft` → `false`; `fatal: true` → `fatal: false`; jämförelsen av `order` borttagen; `{ articles }` borttaget ur `start()` |
+| (AR6) paket 7 | **en ny fil räcker:** samma server utanför drift, en `.md` och en bild läggs i katalogen: sidan, listan, sitemapen och (paket 9) kortet får den. Titel, beskrivning, canonical, varje `og:`, `X-Robots-Tag` och JSON-LD (`deepEqual`) i läge A, B och C. Titel och beskrivning är unika bland alla publika sidor. `</script>` och `$&` i en titel. I `mall.html` är texten mellan `<body>` och `<main` densamma som i `integritet.html`, liksom ikonlänken och sidfotens logga | `.replace(/</g, '\\u003c')` borttaget; `articlePaths(` i sitemapen → `[]`; i en kopia: `width="428"` ändrat i mallens header |
+| (AR7) paket 7 | vägarna: varje rad i tabellen; `/artiklar/../server/paths.js`, `/artiklar/%2e%2e/server/paths.js`, `/artiklar/..%2fmall`, `mall.html`, `mall`, `Dollar-I-Kronor`, `<slug>.md`, `<slug>/`, `constructor`, `__proto__` och en bild som ingen artikel har: `404` utan kropp. `/artiklar/%2e%2e/` ger startsidan, `200`. Säkerhetshuvudena | uppslaget `article.slug === name` → `article.slug.startsWith(name)` |
+| (AR8) paket 7 | utkast i drift: sidan och bilden `404`, inte i listan, sitemapen eller korten; lokalt `200`, märkt, `noindex`, aldrig i sitemapen | `!article.draft` i `articlePaths` borttaget; `noindex` för utkast borttaget |
+| (AR9) paket 7, 8 | varje fil i `src/artiklar` är giltig och har 500–900 ord. Paket 8: de tre artiklarna finns med tabellens block och i dess ordning, artikel 2 slutar med knappen, belopp med ören i artikel 3 finns i blocket, och ingen kurs med decimaler står i artikel 1 | i en kopia: `description` kortad till 60 tecken; ett belopp ändrat med ett öre |
+| (AR10) paket 7 | `kurs`: ur cachen med rätt text, lista och not vid 10 och 11 dagar; tom cache, saknad valuta och en databas utan tabellen ger `200` med ersättningstexten; `globalThis.fetch` utbytt mot en som kastar anropas noll gånger; en artikel utan blocket frågar inte databasen. `exampleTexts` för 1051086 (läst): `10,51`, `105,11`, `1\u00a0051,09` och `10\u00a0510,86` kr | `readCachedExchangeRates(` → `readExchangeRates(` i `server.js`; `isOldRate(rate.date, today)` → `false` |
+| (AR11) paket 7 | `rantaexempel`: talen, punkterna, förklaringen och tabellen är `growthPlan` och `growthLines`, allt i `#artikel-exempel`; facit 19671514 öre; rätt ansvarstext en gång på varje artikel, med och utan ett räknande block | de två linjernas punkter ombytta; valet av ansvarstext → alltid den första |
+| (AR12) paket 7 | `artikel.js` i DOM-attrappen, med elementen ur den renderade sidan: räknarna är `hidden` före skriptet och visas efter; valutan är blockets och riktningen `to-sek`; ny kurs skriver om blocket, också ersättningstexten, och `500`, avvisat `fetch` och en lista utan valutan lämnar serverns text; bara räntan, bara valutan; importerna; `submit` avbryts. Varje `id`, `name` och etikett i räknarna, och de två styckena under `Så räknar vi`, finns lika i `index.html` | `hidden` i serverns block borttaget; `onRates(list);` borttaget; villkoret på `data-currency` → `true` |
+| (AR13) paket 7 | `/app?rakna`: inloggad visas Räkna direkt, med månaden laddad bakom; utloggad visas inloggningen och Räkna efter lösenordet och efter kodsteget; efter utloggning och en ny inloggning visas månaden; `/app` visar månaden | `startInCalc = false;` borttaget; `params.has('rakna')` → `false` |
+| (AR14) paket 8 | varje SVG i `src/artiklar`: kraven ovan, och varje tillåten hexkod finns i `tema.css` | i en kopia: `<text>`, `href=`, `fill="#2e7d32"` |
+| (AR15) paket 9 | `/` med fyra artiklar har de tre nyaste, mellan `visning` och `varfor`, med kortets alla delar och länken till listan; med en artikel ett kort; utan ingen sektion och inget `{{`; varje länk och bild ger `200`; allt före och efter platshållaren är filen på disk | `slice(0, 3)` → `slice(0, 4)`; sorteringen omvänd |
+| (AR16) paket 9 | ytorna: `.artiklar`, `.overgang-tillbaka`, `.varfor` och `.visning + .varfor`; `.artikel-kort` står i alla fyra selektorerna för rörelse | `.visning + .varfor` borttagen; `.artikel-kort:hover` borttagen ur `reduce` |
+
+**Byggaren kör dessutom.** Paket 7: sidorna i Chrome på 320, 390, 820 och 1280 px, ljust och mörkt,
+med JavaScript avstängt, bara med tangentbord, och räknarna mot en server med
+`HEMOCHEKONOMI_DB_FILE=:memory:` och `APPDATA` i scratchpad. Paket 9: startsidan på 390, 820 och 1280 px med
+tre artiklar och utan, och `git diff` på `landning.html`, som ska vara två tillagda rader:
+platshållaren och sidfotens länk.
+
+**Det testerna inte kan pröva:** hur sidorna ser ut, att texterna är egna och riktiga, och hur
+sökmotorer visar dem.
+
+### Uppdelningen på paket
+
+- **7:** allt som inte står under 8 och 9. Inga provtexter i `src/artiklar`; provartiklarna finns bara i
+  testerna. Där ligger efter paketet bara `mall.html`, och `/artiklar` visar texten för en tom lista.
+- **8:** de tre artiklarna och deras SVG, med `draft: true`, och (AR9) och (AR14).
+- **9:** platshållaren, sektionen och ytorna på startsidan, sidfotens länk, (AR15) och (AR16).
+
+Därefter läser användaren artiklarna lokalt. Att ta bort `draft` är en egen commit efter godkännandet.
+
+### Beslutslogg
+
+- Utkast som flagga i filen i stället för en egen gren — artiklarna kan ligga i `main` innan de är lästa. (nej)
+- En trasig fil utelämnas och loggas i stället för att stoppa starten — appen får inte ligga nere för en text, och testet stoppar den före publicering. (nej)
+- Fel i stället för tyst tolkning av okänd Markdown — skribenten får veta raden. Escapningen är ändå skyddet. (ja, 2026-10-14 om spärrar med en stavning)
+- Kursen bara ur cachen, och skriptet hämtar den nya — svarstiden beror aldrig på Riksbanken, och ett test som öppnar sidan kan inte nå den. (ja, 2026-12-22 om den riktiga databasen)
+- Räknarna dolda tills skriptet är klart. (ja, 2026-12-27 om formuläret som skickades före skriptet)
+- Kalkylatorerna ur `rakna.js` används som de är, med samma id:n — en enda räknekod och samma feltexter. (nej)
+- Artikelsidorna prövas av samma spärrar som övriga publika sidor. (ja, 2026-10-14 om listor med filnamn)
+- Inga tabeller i Markdown — ingen av de tre artiklarna behöver en egen; `rantaexempel` ger sin. (nej)
+- Sidfotens länk utan villkor, i paket 9 — ett villkor hade krävt en platshållare i varje statisk sida. (nej)
+- Meningarna i del 11, 12, 15 och 16 A som den här delen ändrar skrevs om 2026-12-28, före bygget, och är märkta med del 16 B där de inte är ordagranna block. (ja, 2026-12-22 om blocken i del 12)
