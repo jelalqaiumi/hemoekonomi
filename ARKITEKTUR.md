@@ -37796,6 +37796,24 @@ ett dubbelt anrop. Månadsbytets knapp är avslagen medan månaden hämtas, som 
 `request_ip = ? AND succeeded = 0', keys: ['ip']` i `auth.js`; taken i `ACCOUNT_CODE_LIMITS` och en rad var i
 `LIMIT_CHECKS` och `EMAIL_LIMIT_CHECKS` i `account.js`.
 
+### Byggt: paket 5 [2026-12-28]
+
+- **`#account-email`** har också `white-space: normal`. `.summary-amount` håller annars ihop raden, och en adress på
+  254 tecken gjorde sidan 3017 px bred på en skärm på 320.
+- **Ett `202` som ersätter det andra kortets steg** tömmer koderna i det kortet. Ett `410` i det ena kortets
+  steg 1 rör inte det andra kortets steg.
+- **Kan `sessionStorage` inte läsas** används steget i minnet när Mitt konto öppnas igen.
+- **`200` på bytet när vyn har öppnats igen** tömmer kortet och visar steg 1, utan besked och utan att flytta fokus.
+- **(RG14)** för Ta bort kontot byter konto genom `pageshow`, eftersom Logga ut är avslagen under anropet.
+
+**Öppet, till arkitekten:** en hämtning som skickades före bytet av adress och som servern hinner pröva först
+efter det får `401`, eftersom den gamla sessionen är återkallad. `sessionExpired` visar då inloggningsvyn, fast
+bytet lyckades och den nya kakan gäller. Provat i Chrome: månaden hämtades om i samma ögonblick som koderna
+skickades. En omladdning visar månaden igen. Regeln om sena svar täcker bara de fem anropen i Mitt konto.
+
+**Mutationernas uttryck:** raderna i `renderAccountSteps`, `focused?.focus();`, `requestEpoch !== accountEpoch` och
+`stepChanged && answer.status !== 200 && answer.status !== 204` i `app.js`.
+
 ### Beslutslogg
 
 - **En egen tabell för alla mejltak, utan koppling till kontot.** Skäl: okända adresser måste räknas som andra, och ett raderat konto får inte nollställa taken. Pris: tid och IP-adress står kvar i ett dygn, och policyn säger det. (ja, 2026-12-27 om gränserna i del 14)

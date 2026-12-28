@@ -699,12 +699,16 @@ test('(C11) en ifylld vy är som ny efter utloggning, 401, Ta bort kontot och ba
   for (const [namn, byt] of [
     ['Logga ut', ({ dom }) => dom.falt('log-out').utlos('click')],
     ['401', ({ dom }) => dom.falt('month-next').utlos('click')],
-    ['Ta bort kontot', ({ dom }) => dom.falt('delete-form').utlos('submit', { preventDefault() {} })],
+    ['Ta bort kontot', async ({ dom }) => {
+      dom.falt('delete-form').utlos('submit', { preventDefault() {} });
+      await flush();
+      dom.falt('delete-form').utlos('submit', { preventDefault() {} });
+    }],
     ['bakåtcachen', ({ window }) => window.utlos('pageshow', { persisted: true })]
   ]) {
     await t.test(`(C11) ${namn}`, async (t2) => {
       const startad = await startaVyn(t2, {
-        '/api/manad/2027-01': UTLOGGAD, '/api/mig': (anropet) => (anropet.method === 'DELETE' ? { status: 204 } : MIG)
+        '/api/manad/2027-01': UTLOGGAD, '/api/mig/radera-kod': { status: 202, json: { token: 'token' } }, '/api/mig': (anropet) => (anropet.method === 'DELETE' ? { status: 204 } : MIG)
       });
       const { dom } = startad;
       skriv(dom, { ...TILLVAXT, ...LANET, 'calc-loan-mode': 'amortization', 'calc-loan-amortization': '100' });
@@ -716,7 +720,7 @@ test('(C11) en ifylld vy är som ny efter utloggning, 401, Ta bort kontot och ba
       }
       assert.notEqual(text(dom, 'calc-goal-budget-done'), '');
       dom.falt('calc-show-currency').utlos('click');
-      byt(startad);
+      await byt(startad);
       if (namn !== 'bakåtcachen') {
         await flush();
         assert.deepEqual(synliga(dom, VYER), ['login-view']);

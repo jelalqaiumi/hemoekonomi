@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { createDom, createFetch, createSessionStorage, ettMakrovarv, flush, loadApp } from './helpers/dom.js';
 
 // Inloggningen, det nya kontot med en kod i två steg (ARKITEKTUR.md del 14,
-// "Gränssnittet", (KG14-1)–(KG14-5)) och Mitt konto. Bakåtcachen, (KG14-6), prövas i app.test.js.
+// "Gränssnittet", (KG14-1)–(KG14-5)) och Mitt konto. Bakåtcachen, (KG14-6), prövas i app.test.js,
+// och stegen i Mitt konto i account-view.test.js.
 const IDAG = '2026-10-17';
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const NYCKEL = 'hemochekonomi_inloggning';
@@ -903,46 +904,4 @@ test('Mitt konto visar adressen, exportlänken och Tillbaka byter till månaden'
   dom.falt('back-from-account').utlos('click');
   assert.equal(dom.falt('account-view').hidden, true);
   assert.equal(dom.falt('month-view').hidden, false);
-});
-
-test('Ta bort kontot skickar lösenordet och visar inloggningsvyn vid 204', async (t) => {
-  const { dom, anrop } = await starta(t, (anropet) =>
-    anropet.method === 'DELETE' && anropet.url === '/api/mig' ? { status: 204 } : inloggadeHamtningar(anropet)
-  );
-  dom.falt('show-account').utlos('click');
-  dom.falt('delete-password').value = 'ett långt lösenord';
-  dom.falt('delete-form').utlos('submit', { preventDefault() {} });
-  await flush();
-  const del = anrop.find((a) => a.method === 'DELETE');
-  assert.deepEqual(kropp(del), { password: 'ett långt lösenord' });
-  assert.equal(dom.falt('login-view').hidden, false);
-  assert.equal(dom.falt('account-view').hidden, true);
-  assert.equal(dom.falt('login-note').textContent, 'Kontot är borttaget.');
-  assert.equal(dom.falt('delete-password').value, '');
-});
-
-test('fel lösenord vid borttagningen visar serverns text och kontot står kvar', async (t) => {
-  const { dom } = await starta(t, (anropet) =>
-    anropet.method === 'DELETE' ? { status: 400, json: { error: 'Lösenordet stämmer inte.' } } : inloggadeHamtningar(anropet)
-  );
-  dom.falt('show-account').utlos('click');
-  dom.falt('delete-password').value = 'fel';
-  dom.falt('delete-form').utlos('submit', { preventDefault() {} });
-  await flush();
-  assert.equal(dom.falt('delete-error').textContent, 'Lösenordet stämmer inte.');
-  assert.equal(dom.falt('account-view').hidden, false);
-});
-
-test('att öppna Mitt konto igen tömmer lösenordet och felet', async (t) => {
-  const { dom } = await starta(t, (anropet) =>
-    anropet.method === 'DELETE' ? { status: 400, json: { error: 'Lösenordet stämmer inte.' } } : inloggadeHamtningar(anropet)
-  );
-  dom.falt('show-account').utlos('click');
-  dom.falt('delete-password').value = 'fel';
-  dom.falt('delete-form').utlos('submit', { preventDefault() {} });
-  await flush();
-  dom.falt('back-from-account').utlos('click');
-  dom.falt('show-account').utlos('click');
-  assert.equal(dom.falt('delete-error').textContent, '');
-  assert.equal(dom.falt('delete-password').value, '');
 });

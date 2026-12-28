@@ -464,20 +464,9 @@ export function createDom() {
     skapa('tbody', 'overview-rows')
   );
 
-  const accountView = skapa('section', 'account-view', { hidden: true });
-  const deleteForm = new FakeForm('delete-form');
-  registry.set('delete-form', deleteForm);
-  deleteForm.append(
-    skapa('input', 'delete-password', { type: 'password' }),
-    skapa('p', 'delete-error', { className: 'form-error' }),
-    skapa('button', 'delete-submit', { type: 'submit', className: 'danger', textContent: 'Ta bort kontot' })
-  );
-  accountView.append(
-    skapa('button', 'back-from-account', { type: 'button', textContent: 'Tillbaka till månaden' }),
-    skapa('span', 'account-email', { className: 'summary-amount' }),
-    skapa('a', 'account-export', { href: '/api/mig/export' }),
-    deleteForm
-  );
+  // Vyn Mitt konto ur index.html (ARKITEKTUR.md, "Etapp 1", "Mitt konto").
+  const accountView = elementsFromHtml(accountViewHtml(), registry);
+  registry.get('account-export').href = registry.get('account-export').getAttribute('href');
 
   // Vyn Inställningar med kortet Kategorier (del 13, paket 8).
   const settingsView = skapa('section', 'settings-view', { hidden: true });
@@ -824,6 +813,12 @@ function elementsFromHtml(html, registry) {
     }
   }
   return rot.children[0];
+}
+
+// Vyn Mitt konto ur index.html.
+export function accountViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8').replaceAll('\r\n', '\n');
+  return html.slice(html.indexOf('<section id="account-view"'), html.indexOf('<section id="calc-view"'));
 }
 
 // Vyn Räkna ur index.html (ARKITEKTUR.md del 16 A).

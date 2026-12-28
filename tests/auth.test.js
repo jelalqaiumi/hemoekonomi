@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHook } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import { test } from 'node:test';
 
@@ -316,6 +317,29 @@ test('(FF1) sextio fel samtidigt mot olika adresser från en IP-adress: femtio p
   const svar = await flera(60, (i) => logIn(db, { email: `x${i}@example.se`, password: FEL_LÖSENORD, ip: IP, now: NU }));
   assert.deepEqual(svarsstatus(svar), [...Array(50).fill(401), ...Array(10).fill(429)]);
   assert.equal(await antal(db, 'login_attempts'), 50);
+});
+
+test('(FF1) femtio fel från en IP-adress räknas i precis en kvart, också mot en annan adress', async (t) => {
+  const db = await nyDatabas(t);
+  for (let i = 0; i < 50; i += 1) {
+    await prepare(db, 'INSERT INTO login_attempts (id, email, request_ip, created_at, succeeded) VALUES (?, ?, ?, ?, 0)').run(`f${i}`, `x${i}@example.se`, IP, NU);
+  }
+  const prova = async (now) => (await logIn(db, { email: 'ny@example.se', password: FEL_LÖSENORD, ip: IP, now })).status;
+  assert.equal(await prova(plus(NU, LOGIN_WINDOW_MS)), 429);
+  assert.equal(await prova(plus(NU, LOGIN_WINDOW_MS + 1)), 401);
+});
+
+test('(FF1) ett försök räknar ut lösenordets hash en gång, med och utan konto', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  let hashar = 0;
+  const krok = createHook({ init: (_id, typ) => { hashar += typ === 'SCRYPTREQUEST' ? 1 : 0; } }).enable();
+  t.after(() => krok.disable());
+  for (const email of [EPOST, 'ingen@example.se']) {
+    hashar = 0;
+    assert.equal((await logIn(db, { email, password: FEL_LÖSENORD, ip: IP, now: NU })).status, 401);
+    assert.equal(hashar, 1, email);
+  }
 });
 
 test('(FF1) tio rätta lösenord samtidigt godtas alla, och ett elfte efteråt också', async (t) => {

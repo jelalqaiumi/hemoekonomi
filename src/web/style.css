@@ -1309,8 +1309,29 @@ button.goal-deposit:hover {
 #category-groups,
 #category-dialog-text,
 #category-settings-status,
-#calc-goal-budget-done {
+#calc-goal-budget-done,
+#account-email,
+#email-note,
+#email-status,
+#delete-note {
   overflow-wrap: anywhere;
+}
+
+/* .summary-amount håller annars ihop raden, och en adress kan vara 254 tecken. */
+#account-email {
+  white-space: normal;
+}
+
+/* Mitt konto: Börja om hamnar rakt under när knapparna inte får plats bredvid varandra. */
+#logout-all,
+#email-restart,
+#delete-restart {
+  margin-left: 0;
+}
+
+#email-submit,
+#delete-submit {
+  margin: 0 0.5rem 0.5rem 0;
 }
 
 /* Vyn Räkna (ARKITEKTUR.md del 16 A, "Vyn (paket 4)"). */

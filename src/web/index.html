@@ -458,6 +458,42 @@
           <p class="lead">Hem och Ekonomi är gratis, och alla funktioner ingår.</p>
         </div>
 
+        <div class="card" id="email-card">
+          <h3>Byt e-postadress</h3>
+          <p class="lead" id="email-note">Vi mejlar en kod till din nuvarande adress och en till den nya. Adressen byts när du har skrivit in båda.</p>
+          <form id="email-form" novalidate>
+            <div class="field" id="email-new-field">
+              <label for="email-new">Ny e-postadress</label>
+              <input id="email-new" name="email" type="email" inputmode="email" autocomplete="email" />
+              <p class="field-error" id="email-new-error" role="alert"></p>
+            </div>
+            <div id="email-codes" hidden>
+              <div class="field">
+                <label for="email-old-code">Kod från din nuvarande adress</label>
+                <input id="email-old-code" name="oldCode" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="field-error" id="email-old-code-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="email-new-code">Kod från den nya adressen</label>
+                <input id="email-new-code" name="newCode" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="field-error" id="email-new-code-error" role="alert"></p>
+              </div>
+            </div>
+            <p class="form-error" id="email-error" role="alert"></p>
+            <button type="submit" class="primary" id="email-submit">Skicka koder</button>
+            <button type="button" class="secondary" id="email-restart" hidden>Börja om</button>
+          </form>
+          <p class="lead" id="email-status" role="status" tabindex="-1"></p>
+          <p class="field-hint">Kommer du inte åt din nuvarande e-post? Skriv till info@hemochekonomi.se.</p>
+        </div>
+
+        <div class="card">
+          <h3>Inloggade enheter</h3>
+          <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
+          <p class="form-error" id="logout-all-error" role="alert"></p>
+          <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
+        </div>
+
         <div class="card">
           <h3>Dina uppgifter</h3>
           <p class="lead">Ladda ner allt du har sparat som en fil.</p>
@@ -468,12 +504,18 @@
           <h3>Ta bort kontot</h3>
           <p class="lead">Kontot och allt du har sparat tas bort för gott. Det går inte att ångra.</p>
           <form id="delete-form" novalidate>
-            <div class="field">
+            <div class="field" id="delete-password-field">
               <label for="delete-password">Ditt lösenord</label>
               <input id="delete-password" name="password" type="password" autocomplete="current-password" />
             </div>
+            <div class="field" id="delete-code-field" hidden>
+              <label for="delete-code">Kod från mejlet</label>
+              <input id="delete-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
+            </div>
+            <p class="lead" id="delete-note" role="status"></p>
             <p class="form-error" id="delete-error" role="alert"></p>
-            <button type="submit" class="danger" id="delete-submit">Ta bort kontot</button>
+            <button type="submit" class="danger" id="delete-submit">Skicka kod</button>
+            <button type="button" class="secondary" id="delete-restart" hidden>Börja om</button>
           </form>
         </div>
       </section>

@@ -3473,14 +3473,31 @@ test('(RG14) ett sent svar på Ta bort för konto A skrivs inte i #month-error',
   assert.equal(anrop.length, fore);
 });
 
-test('(RG14) ett sent 204 på Ta bort kontot för konto A loggar inte ut konto B', async (t) => {
-  const { dom, anrop } = await starta(t, planTvaKonton(null));
+// Till och med det andra steget i Ta bort kontot, vars anrop hålls.
+async function skickaBorttagningen(dom, anrop) {
+  const skicka = () => dom.falt('delete-form').utlos('submit', { preventDefault: () => undefined });
   dom.falt('show-account').utlos('click');
   dom.falt('delete-password').value = 'ett-langt-losenord';
-  dom.falt('delete-form').utlos('submit', { preventDefault: () => undefined });
+  skicka();
   await flush();
+  halletAnrop(anrop, 'POST', '/api/mig/radera-kod').svara({ status: 202, json: { token: 'token-a' } });
+  await flush();
+  dom.falt('delete-code').value = '123456';
+  skicka();
+  await flush();
+}
+
+// Logga ut är avslagen under anropen i Mitt konto, så kontot byts genom bakåtcachen.
+async function bytSidan() {
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+}
+
+test('(RG14) ett sent 204 på Ta bort kontot för konto A loggar inte ut konto B', async (t) => {
+  const { dom, anrop } = await starta(t, planTvaKonton(null));
+  await skickaBorttagningen(dom, anrop);
   const borttagningen = halletAnrop(anrop, 'DELETE', '/api/mig');
-  await loggaUtOchIn(dom);
+  await bytSidan();
   borttagningen.svara({ status: 204 });
   await flush();
   assert.equal(dom.falt('month-view').hidden, false);
@@ -3728,11 +3745,8 @@ test('(RG14) ett sent avvisat fetch för konto A skriver inget i konto B:s sessi
     {
       namn: 'deleteAccountRequest',
       plan: () => planTvaKonton(null),
-      atgard: (dom) => {
-        dom.falt('show-account').utlos('click');
-        dom.falt('delete-password').value = 'ett-langt-losenord';
-        dom.falt('delete-form').utlos('submit', { preventDefault: () => undefined });
-      },
+      atgard: skickaBorttagningen,
+      byt: bytSidan,
       halla: (anrop) => halletAnrop(anrop, 'DELETE', '/api/mig'),
       krav: (dom) => assert.equal(dom.falt('delete-error').textContent, '')
     },
@@ -3778,17 +3792,17 @@ test('(RG14) ett sent avvisat fetch för konto A skriver inget i konto B:s sessi
     }
   ];
 
-  for (const { namn, plan, kategorier, atgard, halla, krav } of fall) {
+  for (const { namn, plan, kategorier, atgard, byt = loggaUtOchIn, halla, krav } of fall) {
     await t.test(namn, async (t2) => {
       const valfria = kategorier === undefined ? {} : { kategorier };
       const { dom, anrop, kategorianrop } = await starta(t2, plan(), FRYST_IDAG, valfria);
       if (atgard !== undefined) {
-        await atgard(dom);
+        await atgard(dom, anrop);
       }
       await flush();
       const hallet = halla(anrop, kategorianrop);
       assert.notEqual(hallet, undefined, 'konto A:s anrop hölls inte kvar');
-      await loggaUtOchIn(dom);
+      await byt(dom);
       assert.equal(dom.falt('month-view').hidden, false, 'konto B är inte inloggat');
       hallet.kasta(AVVISAT());
       await flush();
@@ -8562,7 +8576,8 @@ const KB_TEXT = Object.freeze([
   'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
   'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
-  'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
+  'email-note', 'email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'email-status',
+  'logout-all-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
   'calc-growth-start-error', 'calc-growth-monthly-error', 'calc-growth-rate-error', 'calc-growth-years-error',
   'calc-growth-final', 'calc-growth-paid', 'calc-growth-return', 'calc-growth-end',
   'calc-loan-amount-error', 'calc-loan-rate-error', 'calc-loan-months-error', 'calc-loan-amortization-error',
@@ -8583,7 +8598,7 @@ const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
   'item-interval', 'item-to-month', 'item-due-date', 'item-remind-days', 'item-bill-reference',
   'budget-category', 'budget-amount', 'goal-name', 'goal-target', 'goal-target-date',
-  'deposit-amount', 'deposit-date', 'delete-password',
+  'deposit-amount', 'deposit-date', 'email-new', 'email-old-code', 'email-new-code', 'delete-password', 'delete-code',
   'calc-growth-start', 'calc-growth-monthly', 'calc-growth-rate', 'calc-growth-years',
   'calc-loan-amount', 'calc-loan-rate', 'calc-loan-mode', 'calc-loan-months', 'calc-loan-amortization',
   'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
@@ -8603,7 +8618,9 @@ const KB_FASTA = Object.freeze([
   'report-card', 'report-period-3', 'report-period-6', 'report-period-12', 'report-download',
   'ring-table', 'trend-key', 'trend-table', 'trend-summary',
   'overview-view', 'back-to-month', 'overview-bills',
-  'account-view', 'back-from-account', 'account-export', 'delete-form', 'delete-submit',
+  'account-view', 'back-from-account', 'account-export',
+  'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
+  'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',
   'category-dialog-confirm', 'category-dialog-cancel',
   'show-calc', 'calc-view', 'back-from-calc', 'calc-show-growth', 'calc-show-loan', 'calc-show-goal', 'calc-show-currency',
@@ -8616,7 +8633,8 @@ const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
   'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
-  'calc-growth-details', 'calc-loan-details'
+  'calc-growth-details', 'calc-loan-details',
+  'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 
 // Var en text står i dokumentet: i ett element med id eller en av dess ättlingar,
@@ -8639,20 +8657,34 @@ test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter st
   assert.deepEqual([...new Set([...KB_TEXT, ...KB_BARN, ...KB_VARDE, ...KB_FASTA])].sort(), await idsFranIndexHtml());
   assert.deepEqual(KB_FASTA.filter((id) => [...KB_TEXT, ...KB_BARN, ...KB_VARDE].includes(id)), []);
 
+  const skicka = async (dom, id) => {
+    dom.falt(id).utlos('submit', { preventDefault() {} });
+    await flush();
+  };
+  const TILL_STEG_2 = Object.freeze({ steg1: async () => {}, email: (dom) => skicka(dom, 'email-form'), delete: (dom) => skicka(dom, 'delete-form') });
   const vyer = [];
-  for (const [namn, byt] of [
-    ['Logga ut', (dom) => dom.falt('log-out').utlos('click')],
-    ['401', (dom) => dom.falt('month-next').utlos('click')],
-    ['Ta bort kontot', (dom) => dom.falt('delete-form').utlos('submit', { preventDefault() {} })]
+  for (const [namn, steg, byt] of [
+    ['Logga ut', 'steg1', (dom) => dom.falt('log-out').utlos('click')],
+    ...['email', 'delete'].flatMap((steg) => [
+      ['Logga ut', steg, (dom) => dom.falt('log-out').utlos('click')],
+      ['401', steg, (dom) => dom.falt('month-next').utlos('click')],
+      ['Utloggad överallt', steg, (dom) => dom.falt('logout-all').utlos('click')]
+    ]),
+    ['Ta bort kontot', 'delete', (dom) => skicka(dom, 'delete-form')]
   ]) {
-    await t.test(namn, async (t2) => {
+    await t.test(`${namn}, ${steg}`, async (t2) => {
       const plan = planTvaKonton(null);
       const { dom } = await starta(t2, (anropet) => {
         if (anropet.url === '/api/manad/2026-10') {
           return MIG_401;
         }
-        return anropet.method === 'DELETE' ? { status: 204 } : plan(anropet);
+        if (anropet.url === '/api/mig/epost-kod' || anropet.url === '/api/mig/radera-kod') {
+          return { status: 202, json: { token: 'token-a' } };
+        }
+        return anropet.method === 'DELETE' || anropet.url === '/api/mig/logga-ut-alla' ? { status: 204 } : plan(anropet);
       });
+      dom.falt('email-new').value = 'segling@example.se';
+      await TILL_STEG_2[steg](dom);
       for (const id of KB_TEXT) {
         dom.falt(id).textContent = 'KONTO A';
       }
@@ -8669,7 +8701,7 @@ test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter st
       }
       dom.falt('item-recurring').checked = true;
 
-      byt(dom);
+      await byt(dom);
       await flush();
       assert.equal(dom.falt('login-view').hidden, false, 'inloggningsvyn visas inte');
       assert.deepEqual(staellenMed(dom, 'KONTO A'), []);
@@ -8681,8 +8713,9 @@ test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter st
       }));
     });
   }
-  assert.deepEqual(vyer[1], vyer[0], 'ett 401 ger en annan vy än en utloggning');
-  assert.deepEqual(vyer[2], vyer[0], 'Ta bort kontot ger en annan vy än en utloggning');
+  for (const [index, vy] of vyer.entries()) {
+    assert.deepEqual(vy, vyer[0], `sätt ${index} ger en annan vy än en utloggning`);
+  }
 });
 
 const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se' } });
@@ -8722,10 +8755,11 @@ async function startaKontoA(t) {
   };
   const IFYLLT = Object.freeze({
     'item-name': 'Ändrat namn', 'item-amount': '20202', 'item-note': 'Anteckning ett', 'budget-amount': '21212',
-    'goal-name': 'Nytt mål', 'goal-target': '22222', 'deposit-amount': '23232', 'delete-password': 'nils-losenord', 'login-email': 'nils@example.se', 'login-code': '918273'
+    'goal-name': 'Nytt mål', 'goal-target': '22222', 'deposit-amount': '23232', 'delete-password': 'nils-losenord',
+    'email-old-code': '445566', 'email-new-code': '665544', 'delete-code': '778899', 'login-email': 'nils@example.se', 'login-code': '918273'
   });
   const EGNA = Object.freeze([
-    'nils@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.',
+    'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.',
     ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 191900, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
@@ -8737,6 +8771,9 @@ async function startaKontoA(t) {
     }
     if (anropet.url.startsWith('/api/auth/')) {
       return { status: 204 };
+    }
+    if (anropet.url === '/api/mig/epost-kod') {
+      return { status: 202, json: { token: 'token-a' } };
     }
     if (lage.konto !== 'A') {
       return null;
@@ -8751,6 +8788,11 @@ async function startaKontoA(t) {
   });
   const { dom } = startad;
 
+  dom.falt('show-account').utlos('click');
+  dom.falt('email-new').value = 'segling@example.se';
+  dom.falt('email-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  dom.falt('back-from-account').utlos('click');
   await oppnaOversikten(dom);
   dom.falt('back-to-month').utlos('click');
   dom.falt('show-settings').utlos('click');

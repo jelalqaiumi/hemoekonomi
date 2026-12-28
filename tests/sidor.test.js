@@ -104,8 +104,10 @@ const INLOGGNINGEN = `        <h2 id="login-title">Logga in</h2>
           <button type="button" class="link-button" id="change-email" hidden>Tillbaka och ändra adressen</button>
         </form>
 `;
-const BORTTAGNINGSFALTET = `              <label for="delete-password">Ditt lösenord</label>
+const BORTTAGNINGSFALTET = `            <div class="field" id="delete-password-field">
+              <label for="delete-password">Ditt lösenord</label>
               <input id="delete-password" name="password" type="password" autocomplete="current-password" />
+            </div>
 `;
 
 test('(KG14-7) appens sida har inloggningen och fältet för borttagningen ordagrant', async () => {

@@ -74,6 +74,7 @@ const RESET_SENT_TEXT = 'Om adressen har ett konto har vi skickat en länk dit. 
 const RESET_PARAM = 'aterstall';
 const REGISTER_PARAM = 'registrera';
 const PENDING_LOGIN_KEY = 'hemochekonomi_inloggning';
+const PENDING_ACCOUNT_KEY = 'hemochekonomi_konto';
 
 const BUDGET_LEFT_PREFIX = 'kvar ';
 
@@ -289,10 +290,52 @@ const ACCOUNT_VIEW = document.querySelector('#account-view');
 const SHOW_ACCOUNT = document.querySelector('#show-account');
 const BACK_FROM_ACCOUNT = document.querySelector('#back-from-account');
 const ACCOUNT_EMAIL = document.querySelector('#account-email');
+const EMAIL_FORM = document.querySelector('#email-form');
+const EMAIL_NOTE = document.querySelector('#email-note');
+const EMAIL_NEW_FIELD = document.querySelector('#email-new-field');
+const EMAIL_NEW = document.querySelector('#email-new');
+const EMAIL_CODES = document.querySelector('#email-codes');
+const EMAIL_OLD_CODE = document.querySelector('#email-old-code');
+const EMAIL_NEW_CODE = document.querySelector('#email-new-code');
+const EMAIL_SUBMIT = document.querySelector('#email-submit');
+const EMAIL_RESTART = document.querySelector('#email-restart');
+const EMAIL_STATUS = document.querySelector('#email-status');
+const LOGOUT_ALL = document.querySelector('#logout-all');
+const LOGOUT_ALL_ERROR = document.querySelector('#logout-all-error');
 const DELETE_FORM = document.querySelector('#delete-form');
+const DELETE_PASSWORD_FIELD = document.querySelector('#delete-password-field');
 const DELETE_PASSWORD = document.querySelector('#delete-password');
+const DELETE_CODE_FIELD = document.querySelector('#delete-code-field');
+const DELETE_CODE = document.querySelector('#delete-code');
+const DELETE_NOTE = document.querySelector('#delete-note');
 const DELETE_ERROR = document.querySelector('#delete-error');
 const DELETE_SUBMIT = document.querySelector('#delete-submit');
+const DELETE_RESTART = document.querySelector('#delete-restart');
+const EMAIL_NOTE_TEXT = EMAIL_NOTE.textContent;
+
+// Korten Byt e-postadress och Ta bort kontot. fields är fälten per namn i serverns
+// fieldErrors, med sin felrad; start och code är stegens första fält.
+const ACCOUNT_CARDS = Object.freeze({
+  email: {
+    error: document.querySelector('#email-error'),
+    fields: {
+      email: { input: EMAIL_NEW, error: document.querySelector('#email-new-error') },
+      oldCode: { input: EMAIL_OLD_CODE, error: document.querySelector('#email-old-code-error') },
+      newCode: { input: EMAIL_NEW_CODE, error: document.querySelector('#email-new-code-error') }
+    },
+    start: EMAIL_NEW,
+    code: EMAIL_OLD_CODE
+  },
+  delete: {
+    error: DELETE_ERROR,
+    fields: {
+      password: { input: DELETE_PASSWORD, error: DELETE_ERROR },
+      code: { input: DELETE_CODE, error: DELETE_ERROR }
+    },
+    start: DELETE_PASSWORD,
+    code: DELETE_CODE
+  }
+});
 
 const CALC_VIEW = document.querySelector('#calc-view');
 const SHOW_CALC = document.querySelector('#show-calc');
@@ -423,6 +466,12 @@ let startInCalc = false;
 let pendingLogin = null;
 // Ökas när läget eller den väntande koden ändras: ett svar som kommer efteråt skrivs inte.
 let loginStep = 0;
+// Koderna i Mitt konto som väntar på att skrivas in, { account, purpose, token, newEmail,
+// uncertain } eller null (ARKITEKTUR.md, "Etapp 1", "Mitt konto").
+let pendingAccount = null;
+// Ökas när steget i Mitt konto ändras och när vyn öppnas, som loginStep.
+let accountStep = 0;
+let accountRequestInProgress = false;
 let editingId = null;
 let formKind = null;
 let formMode = MODE_NEW;
@@ -588,7 +637,7 @@ function clearAccountView() {
   clearReport(); clearOverview(); clearSettings();
   calcView.clear();
   renderUser(''); categories = [];
-  DELETE_PASSWORD.value = ''; DELETE_ERROR.textContent = '';
+  pendingAccount = null; clearAccountCards(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
 }
 
@@ -613,6 +662,37 @@ function setPendingLogin(login) {
       sessionStorage.removeItem(PENDING_LOGIN_KEY);
     } else {
       sessionStorage.setItem(PENDING_LOGIN_KEY, JSON.stringify(login));
+    }
+  } catch {
+    // Tillståndet finns kvar i minnet.
+  }
+}
+
+// Som readStoredLogin, för Mitt konto. Lösenord och koder sparas aldrig.
+function readStoredAccount() {
+  let stored;
+  try {
+    stored = JSON.parse(sessionStorage.getItem(PENDING_ACCOUNT_KEY));
+  } catch {
+    return null;
+  }
+  const isText = (value) => typeof value === 'string' && value !== '';
+  if (!isText(stored?.token) || typeof stored?.uncertain !== 'boolean') {
+    return null;
+  }
+  const { account, purpose, token, newEmail, uncertain } = stored;
+  const isComplete = purpose === 'email' ? isText(newEmail) : purpose === 'delete' && newEmail === null;
+  return isComplete ? { account, purpose, token, newEmail, uncertain } : null;
+}
+
+function setPendingAccount(pending) {
+  accountStep += 1;
+  pendingAccount = pending;
+  try {
+    if (pending === null) {
+      sessionStorage.removeItem(PENDING_ACCOUNT_KEY);
+    } else {
+      sessionStorage.setItem(PENDING_ACCOUNT_KEY, JSON.stringify(pending));
     }
   } catch {
     // Tillståndet finns kvar i minnet.
@@ -720,10 +800,70 @@ function showSettingsView() {
   showView(SETTINGS_VIEW);
 }
 
+function clearAccountErrors({ error, fields }) {
+  error.textContent = '';
+  for (const field of Object.values(fields)) {
+    field.error.textContent = '';
+  }
+}
+
+function clearAccountCard(purpose) {
+  const card = ACCOUNT_CARDS[purpose];
+  for (const { input } of Object.values(card.fields)) {
+    input.value = '';
+  }
+  clearAccountErrors(card);
+}
+
+function clearAccountCards() {
+  clearAccountCard('email');
+  clearAccountCard('delete');
+  EMAIL_STATUS.textContent = '';
+  LOGOUT_ALL_ERROR.textContent = '';
+}
+
+function emailNoteText({ newEmail, uncertain }) {
+  return uncertain
+    ? 'Mejltjänsten svarade inte, så vi vet inte om båda mejlen har skickats. Kommer de inom några minuter skriver du in koderna här. Annars klickar du på Börja om.'
+    : `Vi har skickat ett mejl till din nuvarande adress och ett till ${newEmail}. Skriv in koderna. De gäller i 15 minuter. Titta också i skräpposten.`;
+}
+
+function deleteNoteText({ account, uncertain }) {
+  return uncertain
+    ? 'Mejltjänsten svarade inte, så vi vet inte om mejlet har skickats. Kommer det inom några minuter skriver du in koden här. Annars klickar du på Börja om.'
+    : `Vi har skickat en kod till ${account}. Den gäller i 15 minuter. När du klickar på Ta bort kontot försvinner allt för gott.`;
+}
+
+// Båda korten efter pendingAccount: bara ett av dem kan vara i steg 2.
+function renderAccountSteps() {
+  const changing = pendingAccount?.purpose === 'email';
+  EMAIL_NEW_FIELD.hidden = changing;
+  EMAIL_CODES.hidden = !changing;
+  EMAIL_RESTART.hidden = !changing;
+  EMAIL_SUBMIT.textContent = changing ? 'Byt adress' : 'Skicka koder';
+  EMAIL_NOTE.textContent = changing ? emailNoteText(pendingAccount) : EMAIL_NOTE_TEXT;
+
+  const deleting = pendingAccount?.purpose === 'delete';
+  DELETE_PASSWORD_FIELD.hidden = deleting;
+  DELETE_CODE_FIELD.hidden = !deleting;
+  DELETE_RESTART.hidden = !deleting;
+  DELETE_SUBMIT.textContent = deleting ? 'Ta bort kontot' : 'Skicka kod';
+  DELETE_NOTE.textContent = deleting ? deleteNoteText(pendingAccount) : '';
+}
+
 function showAccountView() {
   showView(ACCOUNT_VIEW);
-  DELETE_PASSWORD.value = '';
-  DELETE_ERROR.textContent = '';
+  accountStep += 1;
+  clearAccountCards();
+  // Nekar webbläsaren åtkomst till sessionStorage finns steget bara i minnet.
+  const pending = readStoredAccount() ?? pendingAccount;
+  if (pending !== null && pending.account !== ACCOUNT_EMAIL.textContent) {
+    setPendingAccount(null);
+  } else {
+    pendingAccount = pending;
+  }
+  renderAccountSteps();
+  BACK_FROM_ACCOUNT.focus();
 }
 
 function sessionExpired(response) {
@@ -2729,6 +2869,7 @@ async function logOut(button) {
       MONTH_ERROR.textContent = GENERAL_ERROR;
       return;
     }
+    setPendingAccount(null);
     showLoginView();
   } finally {
     button.disabled = false;
@@ -2736,11 +2877,11 @@ async function logOut(button) {
 }
 
 // Status och kropp; ett avvisat anrop saknar båda och får den allmänna texten.
-async function postLogin(url, body) {
+async function sendJson(method, url, body) {
   let response;
   try {
     response = await fetch(url, {
-      method: 'POST',
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
@@ -2748,6 +2889,10 @@ async function postLogin(url, body) {
     return { status: null, body: {} };
   }
   return { status: response.status, body: await readJson(response) };
+}
+
+function postLogin(url, body) {
+  return sendJson('POST', url, body);
 }
 
 async function sendLogin(mode) {
@@ -2838,41 +2983,138 @@ async function resendCode() {
   }
 }
 
-async function deleteAccountRequest(button) {
-  const deleteAccountRequestEpoch = accountEpoch;
-  DELETE_ERROR.textContent = '';
-  button.disabled = true;
-  try {
-    let response = null;
-    try {
-      response = await fetch('/api/mig', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: DELETE_PASSWORD.value })
-      });
-    } catch {
-      // Noteras; skrivs först efter kontrollen av kontot nedan.
-    }
-    const answer = response === null ? null : await readJson(response);
-    if (deleteAccountRequestEpoch !== accountEpoch) {
-      return;
-    }
-    if (response === null) {
-      DELETE_ERROR.textContent = GENERAL_ERROR;
-      return;
-    }
-    if (sessionExpired(response)) {
-      return;
-    }
-    if (response.status === 204) {
-      showLoginView();
-      LOGIN_NOTE.textContent = 'Kontot är borttaget.';
-      return;
-    }
-    DELETE_ERROR.textContent = generalText(answer);
-  } finally {
-    button.disabled = false;
+// Två av anropen byter eller tar bort kakan, så inget av de andra får gå samtidigt.
+function setAccountRequest(inProgress) {
+  accountRequestInProgress = inProgress;
+  for (const button of [EMAIL_SUBMIT, EMAIL_RESTART, DELETE_SUBMIT, DELETE_RESTART, LOGOUT_ALL, LOG_OUT]) {
+    button.disabled = inProgress;
   }
+}
+
+// Skickar ett av anropen i Mitt konto. handle skriver svaret och svarar med elementet som
+// ska få fokus; det får det när knapparna är på igen.
+async function sendAccountRequest(method, url, body, handle) {
+  if (accountRequestInProgress) {
+    return;
+  }
+  const requestEpoch = accountEpoch;
+  const requestStep = accountStep;
+  let focused = null;
+  setAccountRequest(true);
+  try {
+    const answer = await sendJson(method, url, body);
+    if (requestEpoch !== accountEpoch) {
+      return;
+    }
+    const stepChanged = requestStep !== accountStep;
+    // Adressen är bytt, kontot borta eller sessionerna återkallade: det gäller också
+    // när vyn har öppnats igen.
+    if (stepChanged && answer.status !== 200 && answer.status !== 204) {
+      return;
+    }
+    if (sessionExpired(answer)) {
+      return;
+    }
+    focused = handle(answer, stepChanged);
+  } finally {
+    setAccountRequest(false);
+  }
+  focused?.focus();
+}
+
+function restartAccountCard(purpose) {
+  if (pendingAccount?.purpose === purpose) {
+    setPendingAccount(null);
+  }
+  clearAccountCard(purpose);
+  renderAccountSteps();
+  return ACCOUNT_CARDS[purpose].start;
+}
+
+function openAccountCode(purpose, { token, uncertain }, newEmail) {
+  // Det andra kortet går till steg 1, och koderna i det är inte till någon nytta.
+  if (pendingAccount !== null) {
+    clearAccountCard(pendingAccount.purpose);
+  }
+  setPendingAccount({ account: ACCOUNT_EMAIL.textContent, purpose, token, newEmail, uncertain: uncertain === true });
+  clearAccountCard(purpose);
+  EMAIL_STATUS.textContent = '';
+  renderAccountSteps();
+  return ACCOUNT_CARDS[purpose].code;
+}
+
+function showAccountErrors(purpose, answer) {
+  if (answer.status === 410) {
+    const start = restartAccountCard(purpose);
+    ACCOUNT_CARDS[purpose].error.textContent = generalText(answer.body);
+    return start;
+  }
+  const card = ACCOUNT_CARDS[purpose];
+  clearAccountErrors(card);
+  const fieldErrors = Array.isArray(answer.body.fieldErrors) ? answer.body.fieldErrors : [];
+  let first = null;
+  for (const [name, field] of Object.entries(card.fields)) {
+    const fieldError = fieldErrors.find((candidate) => candidate?.field === name);
+    if (typeof fieldError?.message === 'string') {
+      field.error.textContent = fieldError.message;
+      first ??= field.input;
+    }
+  }
+  if (first !== null) {
+    return first;
+  }
+  card.error.textContent = generalText(answer.body);
+  return pendingAccount?.purpose === purpose ? card.code : card.start;
+}
+
+function leaveAccount(note) {
+  setPendingAccount(null);
+  showLoginView();
+  LOGIN_NOTE.textContent = note;
+  return LOGIN_EMAIL;
+}
+
+function submitEmail() {
+  if (pendingAccount?.purpose !== 'email') {
+    const email = EMAIL_NEW.value;
+    return sendAccountRequest('POST', '/api/mig/epost-kod', { email }, (answer) => (
+      answer.status === 202 ? openAccountCode('email', answer.body, email.trim()) : showAccountErrors('email', answer)
+    ));
+  }
+  const codes = { token: pendingAccount.token, oldCode: EMAIL_OLD_CODE.value, newCode: EMAIL_NEW_CODE.value };
+  return sendAccountRequest('PUT', '/api/mig/epost', codes, (answer, stepChanged) => {
+    if (answer.status !== 200) {
+      return showAccountErrors('email', answer);
+    }
+    renderUser(answer.body.email);
+    restartAccountCard('email');
+    if (stepChanged) {
+      return null;
+    }
+    EMAIL_STATUS.textContent = `Adressen är bytt till ${answer.body.email}. Du är utloggad på alla andra enheter.`;
+    return EMAIL_STATUS;
+  });
+}
+
+function submitDelete() {
+  if (pendingAccount?.purpose !== 'delete') {
+    return sendAccountRequest('POST', '/api/mig/radera-kod', { password: DELETE_PASSWORD.value }, (answer) => (
+      answer.status === 202 ? openAccountCode('delete', answer.body, null) : showAccountErrors('delete', answer)
+    ));
+  }
+  return sendAccountRequest('DELETE', '/api/mig', { token: pendingAccount.token, code: DELETE_CODE.value }, (answer) => (
+    answer.status === 204 ? leaveAccount('Kontot är borttaget.') : showAccountErrors('delete', answer)
+  ));
+}
+
+function logOutEverywhere() {
+  return sendAccountRequest('POST', '/api/mig/logga-ut-alla', {}, (answer) => {
+    if (answer.status === 204) {
+      return leaveAccount('Du är utloggad från alla enheter.');
+    }
+    LOGOUT_ALL_ERROR.textContent = generalText(answer.body);
+    return LOGOUT_ALL;
+  });
 }
 
 function overviewHeadingText(month) {
@@ -3165,16 +3407,26 @@ LOGIN_FORM.addEventListener('submit', (event) => {
 // skickar formuläret själv och lägger adressen och lösenordet i webbadressen.
 updateLoginButtons();
 
-let deleteInProgress = false;
+EMAIL_FORM.addEventListener('submit', (event) => {
+  event.preventDefault();
+  void submitEmail();
+});
+
+EMAIL_RESTART.addEventListener('click', () => {
+  restartAccountCard('email').focus();
+});
+
 DELETE_FORM.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (deleteInProgress) {
-    return;
-  }
-  deleteInProgress = true;
-  void deleteAccountRequest(DELETE_SUBMIT).finally(() => {
-    deleteInProgress = false;
-  });
+  void submitDelete();
+});
+
+DELETE_RESTART.addEventListener('click', () => {
+  restartAccountCard('delete').focus();
+});
+
+LOGOUT_ALL.addEventListener('click', () => {
+  void logOutEverywhere();
 });
 
 LOG_OUT.addEventListener('click', () => {
@@ -3196,6 +3448,7 @@ SHOW_ACCOUNT.addEventListener('click', () => {
 
 BACK_FROM_ACCOUNT.addEventListener('click', () => {
   showMonthView();
+  SHOW_ACCOUNT.focus();
 });
 
 SHOW_CALC.addEventListener('click', () => {
