@@ -35063,7 +35063,7 @@ e-postadressen, eftersom det inte längre finns något lösenord.
 | `src/server/env.js` (ny) | Äger `isProduction()`, flyttad oförändrad från `auth.js`. `auth.js`, `public-url.js` och `mail.js` importerar den. Skäl: `auth.js` importerar `mail.js`, och utan flytten blir det ett importvarv |
 | `src/server/mail.js` (ny) | Äger utskicket: avsändaren, anropet till Resend, loggningen och mejlets text |
 | `src/server/migration-login-codes.js` (ny) | Migreringssteg 5, `LOGIN_CODES_STEP` |
-| `src/server/db.js` | `MIGRATION_STEPS` får steget sist, `SCHEMA_VERSION` blir `5`, och `migrate` kör `SCHEMA_SQL` bara i en ny databas (se "Migreringssteg 5") |
+| `src/server/db.js` | `MIGRATION_STEPS` får steget sist, `SCHEMA_VERSION` blir `5` (ändrad av del 16 A: 6), och `migrate` kör `SCHEMA_SQL` bara i en ny databas (se "Migreringssteg 5") |
 | `src/server/auth.js` | `requestCode` läggs till, `logIn` och `deleteAccount` skrivs om. `register`, `requestPasswordReset`, `resetPassword`, `sendResetMail`, `recordAttempt`, `countFailures`, allt om `scrypt`, salt och lösenord och konstanterna `PASSWORD_*`, `SCRYPT_*`, `SALT_BYTES`, `LOGIN_*`, `RESET_*` och `ATTEMPT_RETENTION_MS` tas bort |
 | `src/server/api.js` | Vägarna nedan. `MESSAGES.missingAppUrl` och importen av `publicBaseUrl` tas bort, eftersom inget mejl längre har en länk. `APP_URL` krävs fortfarande vid start (del 11) |
 | `src/web/index.html`, `app.js`, `style.css` | Ett inloggningsflöde (paket 3) |
@@ -35526,7 +35526,7 @@ fyller en databas i version 2 till 4.
 | `category-api.test.js` (KA6) | de tre testen om `today` riktas mot `logIn`, med dess text; API-testet går genom båda vägarna |
 | `ownership.test.js` | `SESSION_HANDLERS` är `POST handleRequestCode`, `POST handleLogin` och `POST handleLogout`; `password_resets` tas bort ur undantaget; borttagningen skickar adressen |
 | `db.test.js` | `TABELLER` får `login_codes` och mister `login_attempts` och `password_resets` |
-| `db-migrations.test.js` | `insertVersion2User`. (a3): version `5`; `login_attempts` och `password_resets` finns inte, `users` jämförs utan de två kolumnerna. (d): `SCHEMA_VERSION` är `5`, tre steg, båda öppningarna ger `5`, och testnamnet skrivs om. Prov med inskickade steg ändras inte |
+| `db-migrations.test.js` | `insertVersion2User`. (a3): version `5`; `login_attempts` och `password_resets` finns inte, `users` jämförs utan de två kolumnerna. (d): `SCHEMA_VERSION` är `5`, tre steg, båda öppningarna ger `5`, och testnamnet skrivs om (ändrad av del 16 A). Prov med inskickade steg ändras inte |
 | `category-migration.test.js` | `insertVersion2User`. (KD5) öppnar databasen med de förvalda stegen och får därför `LOGIN_CODES_STEP` i sin steglista; den andra körningen av kategoristeget blir version `6` |
 | `login.test.js` | skrivs om efter (KG14-1)–(KG14-5); testen om Mitt konto skickar adressen |
 | `app.test.js` | rad 202, 718, 814, 2276, 5812 och 7719 läser eller fyller `login-password`: de prövar i stället adressfältet, och svaret på `/api/auth/kod` och `/api/auth/logga-in` följer det nya flödet. `delete-password` → `delete-email`. (KB1): id-listorna följer uppmärkningen (`login-code` och `delete-email` i `KB_VARDE`, `error-code` i `KB_TEXT`, resten i `KB_FASTA`), och de tre fallen med `?registrera` och `?aterstall` ersätts av (KG14-6) |
@@ -36043,3 +36043,543 @@ tangentbordet. Användaren ser bilderna för dator och mobil före driftsättnin
 - Texterna lovar bara det appen gör. (ja, 2026-10-12 om landningssidans löften)
 - `--ikon-guld-pa-mork`, `--ikon-bla-ljus-pa-mork`, `--ikon-mynt-text` och `--yta-upphojd` tas bort ur `tema.css`: ingen regel i `src/` läser dem sedan priskortet försvann. (ja, 2026-12-27 om tokenerna)
 - Alt-texten bär beloppen, och bilden tas om om de skiljer sig. (ja, 2026-10-14 om påståenden som inte körts)
+
+## Del 16 A: Räkna i appen [användarens uppdrag 2026-12-28]
+
+Paketen är de i `PLAN.md`, del 16: paket 2 är kärnan, paket 3 kursen på servern och
+paket 4 vyn. Koden är läst 2026-12-28, före paket 2. Facittalen är körda av granskaren
+samma dag och stämmer. Fakta om Riksbanken är koordinatorns kontroll samma dag.
+
+### Valen, som användaren får veta
+
+1. Vyn heter Räkna och har fyra knappar överst. En kalkylator visas i taget, och det
+   ifyllda står kvar när man byter.
+2. Årlig avkastning är den effektiva årsräntan: 100 000 kr med 7 % blir exakt
+   107 000 kr efter ett år. Månadssparandet sätts in i slutet av varje månad. 0–20 %,
+   1–60 år, ingen negativ avkastning.
+3. Lån: belopp upp till 9 999 999,99 kr, som överallt i appen. Med löptid gäller
+   högst 360 månader, som på `/raknare`. Med egen amortering får lånet ta upp till 200 år,
+   så att 1 % per år (100 år) ryms med marginal.
+4. Sparmål: innevarande månad och målmånaden räknas båda. Sparposten får kategorin
+   Övrigt sparande, som aldrig kan döljas, och inte Sparmål.
+5. Valuta: 16 valutor. Kursen hämtas högst en gång per dygn (UTC). Besökaren väntar högst
+   ungefär fyra sekunder, och bara vid dygnets första hämtning eller ett nytt försök.
+
+### Filer
+
+| Fil | Paket | Ansvar |
+|-----|-------|--------|
+| `src/core/calc.js` (ny) | 2 | ränta på ränta, lån, sparmål |
+| `src/core/exchange.js` (ny) | 2 | valutorna, omräkningen, valideringen av en kurs, kurstexterna |
+| `src/server/migration-exchange-rates.js` (ny) | 3 | steg 6, `EXCHANGE_RATES_STEP` |
+| `src/server/rates.js` (ny) | 3 | hämtning från Riksbanken, tolkning, cache |
+| `src/server/db.js` | 3 | steget sist i `MIGRATION_STEPS`; `SCHEMA_VERSION` blir 6 |
+| `src/server/mail.js` | 3 | `safeName` exporteras, oförändrad |
+| `src/server/api.js` | 3 | vägen `GET /api/valutakurser` |
+| `src/web/rakna.js` (ny) | 4 | vyns beteende. Egen fil, eftersom `app.js` redan har över 3 000 rader |
+| `src/web/app.js`, `index.html`, `style.css` | 4 | menyval, vy, stil |
+| `src/server/server.js` | 4 | `/rakna.js` i `STATIC_ROUTES`, `JS_TYPE` |
+
+`src/core/` serveras redan under `/core/`, så artiklarna i del B når de två modulerna.
+Inget nytt beroende. `src/core/loan.js`, `/raknare` och deras tester ändras inte.
+
+### Gemensamt för fälten (paket 2)
+
+- Ett obligatoriskt belopp prövas med `checkAmountSek` ur `entry.js`. Texterna därifrån
+  används som de är, också vägledningen för `12 000,00 kr`.
+- Ett valfritt belopp: `undefined`, `null` och blankt ger 0 öre. Talet `0` eller `-0` och en
+  sträng som efter `trim()` matchar `/^-?0{1,15}([.,]0{1,15})?$/` ger 0. Allt annat går till
+  `checkAmountSek`. Svaret är aldrig `-0`.
+- Belopp i svaren är heltal öre (`sekToOre`), procent är hundradelar.
+- Ränta och löptid för lån prövas genom `validateLoanDraft({ priceSek: 1, ratePercent, months })`,
+  där bara felen för `ratePercent` och `months` läses. Så ändras inte exporterna i `loan.js`,
+  som `tests/loan.test.js` räknar upp.
+- Valideringarna svarar `{ ok: true, value }` eller `{ ok: false, errors: [{ field, message }] }`
+  med felen i den ordning fälten står i signaturen. Ett utkast som inte är ett objekt läses som `{}`.
+- Beräkningarna kastar `RangeError` med funktionens namn först i texten när indata inte är det
+  valideringen ger: `` `${namn} kräver validerad indata.` `` De prövar varje fält med
+  `Number.isSafeInteger` och samma gränser som valideringen, före all räkning.
+
+### `src/core/calc.js` (paket 2)
+
+```js
+export const GROWTH_MAX_RATE_HUNDREDTHS = 2000;
+export const GROWTH_MAX_YEARS = 60;
+export const AMORTIZATION_MAX_MONTHS = 2400;
+export const SAVING_BUDGET_CATEGORY = 'other_savings';
+export const SAVING_DEFAULT_NAME = 'Sparande till mål';
+
+export function validateGrowthDraft({ startSek, monthlySek, ratePercent, years })
+  // value: { startOre, monthlyOre, rateHundredths, years }
+export function growthPlan(value)      // { finalOre, paidOre, returnOre, points: [{ year, paidOre, valueOre }] }
+export function growthLines(points)    // { paid: 'x,y x,y …', value: 'x,y x,y …' }
+export function validateLoanCalcDraft({ loanSek, ratePercent, mode, months, amortizationSek })
+  // value: { loanOre, rateHundredths, months } eller { loanOre, rateHundredths, amortizationOre }
+export function loanCalculation(value)
+  // { months, firstPaymentOre, firstInterestOre, firstAmortizationOre, lastPaymentOre,
+  //   totalInterestOre, totalOre, years: [{ year, paymentOre, interestOre, amortizationOre, balanceOre }] }
+export function durationText(months)
+export function validateSavingDraft({ targetSek, targetDate, startSek }, today)
+  // value: { targetOre, startOre, startMonth, endMonth, months }
+export function savingPlan(value)      // { startMonth, endMonth, months, leftOre, perMonthOre }
+export function savingPeriodText(startMonth, endMonth)
+export function savingBudgetDraft({ name, plan })   // value: { month, body }
+export function savingAddedText(name, plan)
+```
+
+**Ränta på ränta.** `startSek` och `monthlySek` är valfria belopp. `ratePercent` läses med
+`AMOUNT_PATTERN` (komma eller punkt) och `years` med `/^-?\d{1,15}$/`; ett tal från kod går
+samma kedja. Texter, första träff vinner per fält:
+
+| Fält | Villkor | Text |
+|------|---------|------|
+| `monthlySek` | båda beloppen giltiga och 0 | `Fyll i ett startbelopp eller ett månadssparande.` |
+| `ratePercent` | inget tal | `Avkastningen måste vara ett tal, till exempel 7.` |
+| | `< 0` | `Avkastningen kan inte vara negativ.` |
+| | `> 20` | `Avkastningen får vara högst 20 procent.` |
+| | fler än två decimaler (toleransen i `loan.js`, `1e-6`) | `Avkastningen får ha högst två decimaler.` |
+| `years` | inget heltal | `Antalet år måste vara ett heltal.` |
+| | `< 1` | `Antalet år måste vara minst 1.` |
+| | `> 60` | `Antalet år får vara högst 60.` |
+
+Räkningen är bindande, i den här ordningen. Flyttal används bara i `factor` och `valueOre`,
+och avrundas till öre en gång per år:
+
+```js
+const factor = rateHundredths === 0 ? 1 : (1 + rateHundredths / 10000) ** (1 / 12);
+// punkten för år 0: { year: 0, paidOre: start, valueOre: start }, start = normalizeZero(startOre)
+value = value * factor + monthlyOre;            // för k = 1 … 12 * years, value börjar på start
+// när k % 12 === 0: { year: k / 12, paidOre: start + k * monthlyOre, valueOre: Math.round(value) }
+```
+
+`finalOre` och `paidOre` är sista punktens, `returnOre` skillnaden. Det största giltiga
+fallet (alla tak samtidigt) blir ungefär 3,7e15 öre, under `Number.MAX_SAFE_INTEGER`,
+och ett test kräver `Number.isSafeInteger`.
+
+`growthLines` ritar i en ruta 120 × 60. Med `last = points.at(-1)`:
+`x = Math.round((1200 * year) / last.year) / 10` och
+`y = Math.round(600 - (600 * ore) / last.valueOre) / 10`, en punkt per rad i `points`,
+skrivna `x,y` med blanksteg mellan. En lista med färre än två punkter, eller
+`last.valueOre < 1`, kastar.
+
+**Lån.** `mode === 'amortization'` väljer amortering per månad; varje annat värde är löptid.
+Bara det valda fältet prövas. `loanSek` är ett obligatoriskt belopp. `amortizationSek` också, och
+därefter, när lånet är giltigt, med `amortizationOre` och `loanOre`:
+
+| Villkor | Text (`amortizationSek`) |
+|---------|------|
+| `amortizationOre > loanOre` | `Amorteringen kan inte vara större än lånet.` |
+| `straightMonths > 2400` | `` `Då tar lånet mer än 200 år att betala. Skriv minst ${formatSek(minst)} per månad.` `` |
+
+`straightMonths = Math.floor((loanOre + amortizationOre - 1) / amortizationOre)` och
+`minst = Math.floor((loanOre + 2399) / 2400)`.
+
+- Löptid: `loanPlan` med båda avgifterna 0. Dess `rows` används.
+- Rak amortering: för varje månad `interestOre = divideRoundHalfUp(balanceOre * rateHundredths, 120000)`,
+  `amortizationOre = Math.min(balanceOre, amorteringen)`, betalningen är summan.
+- `years` grupperar raderna tolv och tolv från första betalningen (år 1 är månad 1–12, inte
+  kalenderåret). `balanceOre` är skulden efter årets sista rad.
+- `durationText`: `5 månader`, `1 månad`, `1 år`, `100 år`, `1 år och 1 månad`, `2 år och 5 månader`.
+
+**Sparmål.** `targetSek` är obligatoriskt, `startSek` valfritt. `targetDate`:
+
+| Villkor | Text |
+|---------|------|
+| inte ett giltigt `ÅÅÅÅ-MM-DD` efter `trim()` | `Ange datumet som ÅÅÅÅ-MM-DD.` |
+| före `today` | `Datumet har passerat. Välj dagens datum eller ett senare.` |
+| året över `MAX_YEAR` | `Datumet får vara senast 2099-12-31.` |
+
+`startMonth` är månaden i `today`, `endMonth` månaden i `targetDate`, och `months` antalet
+månader från och med `startMonth` till och med `endMonth`, alltså månadsskillnaden plus 1.
+`leftOre = Math.max(0, targetOre - startOre)` och
+`perMonthOre = Math.floor((leftOre + months - 1) / months)`, uppåt till hela öre. Ingen ränta.
+
+`savingPeriodText` ger `december 2026` när månaderna är samma, annars
+`från och med december 2026 till och med juni 2027`.
+
+`savingBudgetDraft` kastar när `plan.perMonthOre < 1`. Ett blankt namn (eller inget) blir
+`SAVING_DEFAULT_NAME`; annars prövas `checkName`, och felet får `field: 'name'`. Värdet är
+`{ month: plan.startMonth, body }` med exakt
+`{ kind: 'saving', name, amountSek: oreToSek(perMonthOre), category: 'other_savings', interval: 'monthly', toMonth: plan.endMonth }`.
+Servern sätter `start_date` till den första i månaden för en post som inte är räkning
+(`addTemplate`), så posten finns i varje månad också den 31:a. Därför skickas inget datum.
+
+`savingAddedText`: `` `${name} lades till som sparande i din budget: ${formatSek(perMonthOre)} i månaden ${period}.` ``
+Är perioden en enda månad står det `` `${formatSek(perMonthOre)} i ${period}.` `` efter kolonet.
+
+### `src/core/exchange.js` (paket 2)
+
+```js
+export const RATE_SOURCE = 'Sveriges riksbank';
+export const RATE_MAX_AGE_DAYS = 10;
+export const CURRENCIES                       // fryst [{ code, name }], i ordningen nedan
+export function rateFromNumber(value)         // heltal hundratusendels kronor, eller null
+export function isExchangeRate(row)           // { currency, rateE5, date }
+export function checkCurrencyAmount(raw)      // { value: hundradelar } | { message }
+export function fromSek(amountOre, rateE5)    // hundradelar av valutan
+export function toSek(amountHundredths, rateE5) // öre
+export function formatCurrency(hundredths, code)
+export function conversionText(amount, rate, direction)
+export function rateText(rate)
+export function isOldRate(date, today)
+```
+
+Valutorna: USD amerikanska dollar, EUR euro, GBP brittiska pund, NOK norska kronor, DKK
+danska kronor, CHF schweiziska franc, PLN polska zloty, CZK tjeckiska kronor, HUF ungerska
+forint, ISK isländska kronor, TRY turkiska lira, THB thailändska baht, JPY japanska yen, CNY
+kinesiska yuan, AUD australiska dollar, CAD kanadensiska dollar. IDR och KRW är utelämnade:
+kursen har för få siffror för ett rimligt belopp.
+
+- En kurs lagras som heltal, `rateE5` = kronor per enhet × 100 000. `rateFromNumber` kräver
+  ett finit tal där `|value * 100000 - Math.round(value * 100000)| < 1e-6` och
+  `100 <= rateE5 <= 4000000` (0,001–40 kr). Annars `null`. Fler än fem decimaler avvisas, så
+  att en kurs som vi själva har avrundat aldrig visas med Riksbanken som källa.
+- `isExchangeRate`: ett objekt med exakt de tre fälten, en känd valuta, `rateE5` som ett säkert
+  heltal inom gränserna och ett giltigt datum.
+- `fromSek = divideRoundHalfUp(amountOre * 100000, rateE5)` och
+  `toSek = divideRoundHalfUp(amountHundredths * rateE5, 100000)`. Med taken blir
+  `2 * täljaren + nämnaren` högst ungefär 8,0e15, inom säkra heltal. Ett belopp utanför
+  0–999 999 999 eller en kurs utanför gränserna kastar.
+- `checkCurrencyAmount` är `checkAmountSek` där ett avslutande ` kr.` i texten blir `.`
+  (`message.replace(/ kr\.$/, '.')`), eftersom beloppet kan vara i yen.
+- `formatCurrency`: två decimaler, komma, U+00A0 som tusentalsavgränsare och före koden:
+  `'1\u00a0234,56\u00a0EUR'`. Den har en egen gräns, ett heltal 0–999999999000: det
+  största `fromSek` kan ge, 9 999 999,99 kr vid den lägsta kursen. Utanför den kastar den.
+- `conversionText`, `direction` `'from-sek'`: `` `${formatSek(amount)} är ungefär ${formatCurrency(…)}` ``;
+  `'to-sek'` det omvända. Ett annat värde kastar.
+- `rateText`: `'1 USD = 10,51086\u00a0kr. Källa: Sveriges riksbank, 23 december 2026.'` Kursen skrivs
+  med minst två och högst fem decimaler, utan nollor sist (`11,2235`, `7,50`).
+- `isOldRate`: `daysBetween(date, today) > RATE_MAX_AGE_DAYS`.
+
+### Kursen på servern (paket 3)
+
+**Villkoren**, lästa på riksbank.se i "Frågor och svar om API:et för räntor och valutakurser" och
+"Vanliga frågor om valutakurserna": utan nyckel högst 5 anrop per minut och 1 000 per dygn
+och IP-adress; Riksbanken ska anges som källa för kursen men inte för det vi räknar fram;
+kurserna är indikativa mittkurser och publiceras svenska bankdagar kl. 16.15.
+
+**Steg 6.** `EXCHANGE_RATES_STEP = Object.freeze({ version: 6, up })`, med exakt en sats:
+
+```sql
+CREATE TABLE exchange_rate_cache (
+  id            SMALLINT PRIMARY KEY CHECK (id = 1),
+  rates         TEXT,
+  fetched_at    TEXT COLLATE "C",
+  attempted_at  TEXT COLLATE "C" NOT NULL,
+  CHECK ((rates IS NULL) = (fetched_at IS NULL))
+)
+```
+
+Tabellen har en enda rad. `rates` är JSON, en lista med `isExchangeRate`-objekt. Den hör inte
+till något konto: ingen `user_id`, och den ingår inte i exporten. Inga andra tabeller rörs.
+
+```js
+export const RATES_URL = 'https://api.riksbank.se/swea/v1/Observations/Latest/ByGroup/130';
+export const RATES_TIMEOUT_MS = 4000;
+export const RETRY_PAUSE_MS = 3600000;
+export const SQL_CLAIM_ATTEMPT                        // satsen i punkt 3 nedan
+export function parseRiksbankRates(body, today)       // [{ currency, rateE5, date }] eller null
+export async function fetchRiksbankRates(today)       // { rates } | { reason }, kastar aldrig
+export async function readExchangeRates(db, { now, fetchRates = fetchRiksbankRates })  // lista, kan vara tom
+```
+
+**Tolkningen.** `body` ska vara en lista. För varje valuta i `CURRENCIES` läses raderna med
+`seriesId` exakt `` `SEK${code}PMI` ``. En rad räknas när den är ett objekt, `rateFromNumber(value)`
+inte är `null`, datumet är giltigt, inte efter `today` och högst `RATE_MAX_AGE_DAYS` dagar
+gammalt. Så faller nedlagda serier bort. Finns flera sådana rader gäller den senaste. En valuta utan
+rad utelämnas. Saknas USD eller EUR är hela svaret ogiltigt: `null`, och den gamla
+cachen står kvar. Listan har ordningen i `CURRENCIES`.
+
+**Hämtningen.** `fetch(RATES_URL, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(RATES_TIMEOUT_MS) })`.
+`fetch` slås upp när funktionen anropas, så att ett test kan byta `globalThis.fetch`. Tidsgränsen
+omfattar kroppen. Varje misslyckande loggas av `readExchangeRates` med `console.error`,
+`` `Valutakurserna hämtades inte: ${reason}` ``, och `reason` är:
+
+| Fall | `reason` |
+|------|----------|
+| `fetch` avvisas, eller tidsgränsen nås före status | `inget svar från Riksbanken (<namn>).`, `<namn>` som i `mail.js`: `safeName(error?.cause?.code ?? error?.name)` |
+| status är inte 200 | `Riksbanken svarade <status>.` |
+| kroppen kommer inte fram eller är inte JSON | `svaret gick inte att läsa.` |
+| tolkningen gav `null` | `svaret saknar en giltig kurs för USD eller EUR.` |
+| databasen gick inte att skriva | `cachen gick inte att skriva.` |
+| `fetchRates` själv kastar | `oväntat fel (<namn>).`, `<namn>` som i första raden |
+
+**Regeln, i ordning.** Dygnet är UTC, `now.slice(0, 10)`, eftersom servern kör i UTC.
+
+1. Läs raden. Är `fetched_at` från samma dygn svaras cachen, utan anrop.
+2. Annars väntar anropet på en gemensam hämtning i processen: `inFlight ??= refresh(…)`,
+   satt utan något `await` före tilldelningen, och nollställd i ett `finally`. Samtidiga
+   anrop delar alltså samma hämtning.
+3. `refresh` tar först försöket i databasen, så att också två processer och en omstart respekterar
+   gränsen. Bara om satsen ändrade en rad anropas `fetchRates(today)`:
+
+```sql
+INSERT INTO exchange_rate_cache (id, attempted_at) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET attempted_at = EXCLUDED.attempted_at
+WHERE (exchange_rate_cache.fetched_at IS NULL OR left(exchange_rate_cache.fetched_at, 10) <> ?)
+  AND (exchange_rate_cache.attempted_at <= ? OR exchange_rate_cache.attempted_at > ?)
+```
+
+   Parametrarna är `now`, dygnet, `now` minus `RETRY_PAUSE_MS` och `now`. Sista ledet släpper
+   fram ett försök om klockan har ställts tillbaka.
+4. Vid framgång skrivs `rates` och `fetched_at` i en `UPDATE`. Vid fel står den gamla raden kvar,
+   och nästa försök görs tidigast en timme efter det förra. `refresh` kastar aldrig.
+5. Läs raden igen och svara den. En `rates` som inte är JSON eller inte är en lista läses som en
+   tom lista, och varje rad som inte är `isExchangeRate` utelämnas.
+
+Går raden inte att läsa kastas `DatabaseError`, som vägen gör om till `500`.
+
+**Vägen.** `GET /api/valutakurser`, utan session, i formen
+`await handleReadExchangeRates(req, res, now);` i `handleApiRequest`. Andra metoder ger `405`.
+Svar: `200 { "source": "Sveriges riksbank", "rates": [{ "currency": "USD", "rateE5": 1051086, "date": "2026-12-23" }] }`,
+med tom lista när ingen kurs finns, eller `500 { error }` med databasens text.
+
+### Vyn (paket 4)
+
+**Menyn.** `<button type="button" class="secondary" id="show-calc">Räkna</button>` mellan
+`#show-overview` och `#show-account`. Klicket tömmer `#month-error`, visar vyn och anropar
+`calcView.open()`. Vyn är `<section id="calc-view" hidden>` mellan `#account-view` och
+`#settings-view`, med samma huvud som `#account-view`: `<h2>Räkna</h2>` och
+`<button type="button" id="back-from-calc">Tillbaka till månaden</button>`. Varje funktion som
+visar en vy döljer också den här; byggaren samlar de fem i `showView(view)`, som sätter `hidden`
+på varje vy i en lista och ökar räknaren `viewStep`.
+
+**Sena svar byter inte vy.** Den som väntar på ett svar innan den byter vy läser `viewStep` före
+`fetch`. Har den ändrats när svaret kommer har användaren gått till en annan vy (Räkna, Mitt konto,
+Inställningar eller månaden), och svaret varken byter vy eller skriver något. Kontrollen av
+kontot görs först, och ett `401` visar fortfarande inloggningen. I dag gäller regeln `showOverview`,
+den enda utöver inloggningen som byter vy efter en väntan.
+
+**Kopplingen**, i `app.js`:
+
+```js
+import { createCalcView } from '/rakna.js';
+const calcView = createCalcView({
+  generalText, sessionExpired,
+  epoch: () => accountEpoch, today: todayIso, onAdded: () => { void loadMonthAndReport(); }
+});
+```
+
+`createCalcView` svarar `{ open, clear }`. `clearAccountView` anropar `calcView.clear()`.
+`rakna.js` importerar bara ur `/core/`, aldrig `todayIso`, läser elementen med
+`document.querySelector('#…')` och har egna `svgElement` och `readJson`, som `raknare.js`.
+Ränta på ränta, lån och valuta byggs där som egna funktioner som inte behöver inloggning eller
+något ur `app.js`, så att de kan återanvändas på öppna sidor i en senare etapp (`UPPDRAG.md`,
+del 1); `createCalcView` lägger till det som hör till kontot, alltså epoken och sparposten.
+
+**Uppmärkningen.** Under huvudet ett kort med `<div class="report-periods">` och knapparna,
+`class="secondary"` och `aria-pressed`: `calc-show-growth` `Ränta på ränta` (vald från början),
+`calc-show-loan` `Lån`, `calc-show-goal` `Sparmål`, `calc-show-currency` `Valuta`. Varje
+kalkylator är `<section class="card" id="calc-<del>">` med `h3`, formulär, tomtext, resultat och
+förklaring; de tre sista är `hidden` från början. Sist i vyn, alltid synlig:
+`<p class="lead">Beräkningarna är förenklade och inte finansiell rådgivning.</p>`
+
+Fälten följer mönstret (`class="field"`, `label for`, `type="text" inputmode="decimal"
+autocomplete="off"`, `<p class="field-error" id="<fältets id>-error" role="alert">`). Formulären
+har `novalidate`. Id:na, med kolumnen `name` lika med fältet i utkastet:
+
+| Del | Fält: id, `name`, etikett |
+|-----|------|
+| `calc-growth-form`, h3 `Ränta på ränta` | `calc-growth-start` `startSek` `Startbelopp (kr)`; `calc-growth-monthly` `monthlySek` `Sparande per månad (kr)`; `calc-growth-rate` `ratePercent` `Årlig avkastning (%)`; `calc-growth-years` `years` `Antal år` |
+| `calc-loan-form`, h3 `Lån och amortering` | `calc-loan-amount` `loanSek` `Lånebelopp (kr)`; `calc-loan-rate` `ratePercent` `Ränta (%)`; `calc-loan-mode` `mode` `Räkna med` (`select`: `term` `Löptid`, `amortization` `Amortering per månad`; inget felfält); `calc-loan-months` `months` `Löptid (månader)` med raden `360 månader är 30 år.`, i blocket `calc-loan-months-field`; `calc-loan-amortization` `amortizationSek` `Amortering per månad (kr)`, i blocket `calc-loan-amortization-field` med `hidden` |
+| `calc-goal-form`, h3 `Sparmål` | `calc-goal-target` `targetSek` `Mål (kr)`; `calc-goal-date` `targetDate` `När ska du ha sparat klart?` (`type="date"`); `calc-goal-start` `startSek` `Redan sparat (kr, valfritt)` |
+| `calc-currency-form`, h3 `Valuta` | `calc-currency-amount` `amount` `Belopp`; `calc-currency-direction` `direction` `Räkna om` (`select`: `from-sek` `Från svenska kronor`, `to-sek` `Till svenska kronor`; inget felfält); `calc-currency-code` `currency` `Valuta` (`select`, fylls av `rakna.js` med `<code> – <namn>`, strecket U+2013; inget felfält) |
+
+**Resultaten.** Rutan `calc-<del>-result` är `hidden` tills utkastet är giltigt; då döljs
+tomtexten `calc-<del>-empty`. Raderna är `summary-row` med etikett och ett `span` med id:
+
+| Del | Tomtext | Innehåll |
+|-----|---------|----------|
+| growth | `Fyll i fälten så visas resultatet här.` | `calc-growth-final` `Slutbelopp`, `calc-growth-paid` `Eget insatt`, `calc-growth-return` `Avkastning`; `calc-growth-chart` (div), förklaringen `Insatt` och `Totalt värde`, raden `Idag` och `calc-growth-end` `Om <durationText(12 * years)>`; `<details><summary>Visa år för år</summary>` med tabellen `År`, `Insatt`, `Avkastning`, `Totalt`, `tbody` `calc-growth-rows` |
+| loan | samma | etiketten `calc-loan-monthly-label` (`Kostnad per månad` med löptid, `Kostnad första månaden` med amortering) och `calc-loan-monthly`; `calc-loan-interest` `Varav ränta första månaden`, `calc-loan-amortized` `Varav amortering första månaden`; `calc-loan-last` (se nedan); `calc-loan-total-interest` `Ränta totalt`; `calc-loan-time` `Tid`; `<details><summary>Visa plan per år</summary>` med `År`, `Betalat`, `Ränta`, `Amortering`, `Skuld kvar`, `tbody` `calc-loan-rows` |
+| goal | samma | `calc-goal-monthly` `Spara per månad`, `calc-goal-period` (se nedan); budgetdelen nedan |
+| currency | `Skriv ett belopp så räknas det om här.` | `calc-currency-value` (`conversionText`) och raden `Omräkningen är gjord av Hem och Ekonomi och är ungefärlig. Banken och kortet använder en annan kurs.` |
+
+- `calc-loan-last` är tom när `lastPaymentOre === firstPaymentOre`, annars
+  `` `Sista månaden är kostnaden ${formatSek(lastPaymentOre)}.` ``
+- Är sparmålet redan nått (`leftOre === 0`) visar `calc-goal-monthly` `0,00 kr` (med U+00A0),
+  `calc-goal-period` `Du har redan sparat så mycket som målet.`, och budgetformuläret är dolt.
+- `calc-goal-period` börjar med `durationText(months)`: `7 månader, från och med december 2026 till och med juni 2027.`
+  och `1 månad, december 2026.` `durationText` ger `1 år och 1 månad` för 13.
+- Diagrammet är en `svg` med `viewBox="0 0 120 60"`, `role="img"` och `class="calc-lines"`, en
+  `title` `Insatt belopp och totalt värde per år`, och två `polyline` med `calc-line-paid` och
+  `calc-line-value` och `points` ur `growthLines`. Tabellen är textalternativet.
+- Under kursens formulär, utanför resultatrutan: `calc-currency-rate` (`rateText`) och
+  `calc-currency-note`. `calc-currency-note` är `Hämtar valutakurserna.` medan den första hämtningen
+  pågår, `Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.` när ingen kurs
+  finns, `Kursen är gammal och kan ha ändrats mycket sedan dess.` när `isOldRate` är sant, annars tom.
+
+**Så räknar vi**, `<h4>Så räknar vi</h4>` och ett stycke, ordagrant:
+
+- growth: `Avkastningen är den effektiva årsräntan, alltså vad pengarna växer på ett helt år. Den läggs till varje månad och ger sedan egen avkastning. Månadssparandet sätts in i slutet av varje månad. Vi räknar inte med skatt, avgifter eller inflation, och verklig avkastning går både upp och ner.`
+- loan: `Med löptid betalar du lika mycket varje månad, och räntan är en mindre del för varje månad. Med amortering per månad betalar du av lika mycket varje månad, så kostnaden sjunker när skulden minskar. Räntan är densamma hela tiden, och avgifter och ränteavdrag är inte med.`
+- goal: `Vi delar det som fattas med antalet månader, från och med den här månaden till och med månaden för ditt datum. Beloppet avrundas uppåt så att pengarna räcker. Ränta är inte med.`
+- currency: `Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.`
+
+**Beteende.**
+
+- Varje formulär lyssnar på `input` och räknar om direkt. `submit` avbryts med
+  `preventDefault` i alla formulär, annars hamnar beloppen i webbadressen.
+- Ett fel visas bara när fältets värde efter `trim()` inte är tomt. Vid fel döljs och töms
+  resultatet. Felet för `calc-goal-date` visas dessutom först när årtalet är minst 1970,
+  eftersom webbläsaren ger `0002-…` medan året skrivs.
+- `calc-loan-mode` visar blocket för det valda fältet och döljer det andra. Värdet i det dolda
+  fältet står kvar men räknas inte.
+- Knapparna överst byter `aria-pressed` och `hidden`. De hämtar ingenting.
+
+**Kursen i vyn.** `open()` hämtar `/api/valutakurser` varje gång. Epoken läses före `fetch` och
+prövas efter `readJson`; en annan epok skriver ingenting (`LARDOMAR.md` 2026-12-03). Vid `200`
+behålls raderna som är `isExchangeRate`. Är listan tom, eller misslyckas hämtningen, står de kurser
+som redan visas kvar. Vald valuta behålls om den finns kvar, annars väljs den första.
+
+**Sparposten.** Formuläret `calc-goal-budget-form` i resultatrutan: fältet `calc-goal-name`
+`name` `Vad sparar du till? (valfritt)` med felfält, `<p class="form-error"
+id="calc-goal-budget-error" role="alert">`, `<button type="submit" class="primary"
+id="calc-goal-submit">Lägg till som sparande i min budget</button>` och
+`<p class="lead" id="calc-goal-budget-done" role="status">`.
+
+Tillståndet är `{ plan, pending, changed, added }`, som i `raknare.js`. Knappen är avslagen och
+`submit` gör ingenting när planen saknas eller har `perMonthOre < 1`, när ett anrop pågår eller när
+posten är tillagd. Vid `submit` skickas utkastet ur den plan som visas, också om dygnet har bytt
+sedan dess, till `POST /api/mallar/<month>`.
+
+| Svar | Följd |
+|------|-------|
+| `201` | kvittot `savingAddedText` i `#calc-goal-budget-done`, `added` blir sant om inget fält ändrades under väntan, och `onAdded()` hämtar om månaden |
+| `400` med fel för `name` | texten vid namnfältet |
+| `401` | `sessionExpired` visar inloggningen |
+| annat | `generalText(body)` i `#calc-goal-budget-error`; `generalText({})` när `fetch` avvisas |
+
+`input` i något av de två formulären sätter `changed` och, om posten är tillagd, `added` till falskt
+och tömmer kvittot. Har epoken ändrats när svaret kommer görs ingenting alls, inte heller med
+`pending`, som `clear()` redan har nollställt.
+
+**`clear()`** kör `reset()` på alla fem formulär, tömmer varje fel, resultat, rad, diagram, kvitto,
+kursens rader och `calc-currency-code`, döljer resultaten och amorteringsblocket, visar tomtexterna
+och löptidsblocket, sätter `calc-loan-mode` till `term` och `calc-currency-direction` till
+`from-sek`, väljer Ränta på ränta och glömmer kurserna och tillståndet. En vy ur
+bakåtcachen går genom `showLoginView`, som redan anropar `clearAccountView`.
+
+**Stilen.** Inga nya tokener och ingen ny at-regel (K7 räknar dem). `#calc-view` läggs till sist i
+selektorlistorna i de tre regler som i dag slutar med `#settings-view` (rutnätet, animationen
+och minskad rörelse). Nya regler, före kommentaren `/* Rörelse.`:
+
+```css
+.calc-lines { display: block; width: 100%; height: auto; overflow: visible; }
+.calc-line-paid,
+.calc-line-value { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.calc-line-paid { stroke: var(--kategori-slate); stroke-dasharray: 6 4; }
+.calc-line-value { stroke: var(--ikon-bla); }
+```
+
+Förklaringens rutor får klasser som börjar med `calc-key`, i samma två färger. Paren mot `--yta` finns redan i
+(FA1): FK24, FK60, FK129 och FK131. Tabellerna ligger i en `div` med `overflow-x: auto`. Övriga
+mått är byggarens, med klasser som börjar med `calc-` och aldrig med `chart` eller `category`
+((KG4) läser dem). Ett stort belopp får brytas (`overflow-wrap: anywhere`) i stället för att vidga sidan.
+
+### Befintliga tester som ändras
+
+Byggt på sökningarna 2026-12-28 i `tests/` efter `version: 5`, `SCHEMA_VERSION`, `MIGRATION_STEPS`,
+`LOGIN_CODES_STEP`, `settings-view`, `show-settings`, `dom.ids`, `ikoner.js` och `await handle`.
+Steg 5 skrivs om i grenen `del-14-losenord`, där lösenorden behålls, men är fortfarande steg 5. Byter
+steget, en testfil eller en hanterare namn där gäller raderna nedan för det nya namnet.
+Faller ett annat test är det koden som ska rättas, eller frågan går till arkitekten.
+
+| Paket | Test | Ändring |
+|-------|------|---------|
+| 3 | `db-migrations.test.js` (a3) och (d) | version `6`; (d) får fyra steg med `EXCHANGE_RATES_STEP` sist, båda öppningarna ger `6`, och namnen skrivs om |
+| 3 | `login-code-migration.test.js` (MI1) | `facit.version` är `6` |
+| 3 | `category-migration.test.js`, `andraKörningen` | `EXCHANGE_RATES_STEP` före det påhittade steget, som får version `7`; `slice(0, 3)` blir `slice(0, 4)`; kommentaren säger version 6 |
+| 3 | `db.test.js`, `TABELLER` | `'exchange_rate_cache'` mellan `'category_settings'` och `'goal_counting_start'` |
+| 3 | `ownership.test.js`, `SESSION_HANDLERS` | `'GET handleReadExchangeRates'`; kommentaren hänvisar också till `tests/rates.test.js` |
+| 4 | `helpers/dom.js` | vyns alla element i `createDom`, med fälten registrerade i sina formulär; `loadApp` läser `rakna.js`, byter `'/core/` som i `app.js`, gör en `data:`-adress och byter `'/rakna.js'` i `app.js`, som ska stå på exakt ett ställe |
+| 4 | `app.test.js` (KB1) | varje nytt id i en av de fyra listorna; `KB_DOLDA` får resultatrutorna och `calc-loan-amortization-field`; `KB_VYER` och listan över vyer i bakåtcachetestet får `calc-view` |
+| 4 | `app.test.js` (KV21), rad 6822 | `show-calc` bland knapparna |
+| 4 | `design.test.js`, `LAYOUT_RULES` | `#calc-view` i de tre selektorlistorna |
+| 4 | `server.test.js`, efter raden för `/raknare.js` | samma rad för `/rakna.js` |
+
+### Kravlista
+
+Varje mutation körs en i taget i en kopia och ska ge `EXIT=1` med punktens egen kryssrad och ett
+meddelande från punktens egen assertion. Före körningen ska `grep -c -F` på ankaret ge `1`; är
+ankaret inte unikt i den byggda filen förlängs det och tabellen rättas. Varje export prövas också med
+`NaN`, `Infinity`, `-0`, `null`, `'x'`, `1n` och `Symbol('x')`: ett `RangeError` eller ett
+felmeddelande, aldrig `NaN` eller `-0` i ett svar. Nya filer: `tests/calc.test.js`,
+`tests/exchange.test.js`, `tests/rates.test.js` och `tests/rakna.test.js`. Test som når
+databasen sätter `HEMOCHEKONOMI_DB_FILE=':memory:'`. Inget test anropar Riksbanken.
+
+**Facit.** Beloppen är öre. Varje tal är kört 2026-12-28 och stämde (granskarens `calc.mjs` och
+`db.mjs`).
+
+| Funktion | Indata | Svar |
+|----------|--------|------|
+| `growthPlan` | start 0, 100000 per månad, 0 %, 10 år | `finalOre` och `paidOre` 12000000, `returnOre` 0 |
+| | start 10000000, 0 per månad, 700, 1 år | 10700000 |
+| | samma, 10 år | 19671514 |
+| | start 0, 100000 per månad, 700, 1 år | 1238030, varav avkastning 38030 |
+| `growthLines` | `[{0,100,100},{1,200,400},{2,300,800}]` | `0,52.5 60,45 120,37.5` och `0,52.5 60,30 120,0` |
+| `loanCalculation` | 120000, 1200, amortering 10000 | 12 månader; första 11200, sista 10100; ränta totalt 7800; ett år |
+| | 300000000, 300, amortering 250000 | 1200 månader; första 1000000 varav ränta 750000; ränta totalt 450375000; år 1: ränta 8958750, skuld kvar 297000000 |
+| | 100000, 0, amortering 30000 | 4 månader, sista 10000 |
+| | 120000, 0, löptid 24 | två år med 60000 var, skuld kvar 60000 och 0 |
+| `validateLoanCalcDraft` | 1 000 000 kr, amortering 416,67 kr respektive 416,66 kr | giltig (2400 månader) respektive felet med `416,67\u00a0kr` |
+| `savingPlan` | 1000000, start 0, `2026-12-28` till `2027-06-01` | 7 månader, 142858 per månad |
+| | `2026-12-31` till `2027-02-28` | 3 månader |
+| | `2026-12-28` till `2026-12-28` | 1 månad |
+| `fromSek` | (100000, 1051086); (1, 200000); (1, 200001) | 9514; 1; 0 |
+| `toSek` | (10000, 1051086); (1, 50000); (1, 49999) | 105109; 1; 0 |
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (A1) paket 2 | `validateGrowthDraft`: varje text; 0, 20, `20,01`, `0,001`; år 0, 1, 60, 61, `'1,5'`, `'-1'` och `-1` lika; tomt, `'0'`, `'0,00'`, `'-0'`, `'-0,00'` och talet `-0` i beloppen ger 0, aldrig `-0`; `'12 000,00 kr'` med U+0020 och U+00A0 ger vägledningen | gränsen för år 60 → 61; `-?0{1,15}` → `0{1,15}` |
+| (A2) paket 2 | `growthPlan` mot facit; effektiv årsränta för varje heltalsprocent 1–20 med start 100 000 kr; varje punkt mot en oberoende uträkning, `start * f^n + månad * (f^n - 1) / (f - 1)`, inom 1 öre för fem normala fall; antal punkter är år + 1; takfallet är ett säkert heltal; `returnOre` är aldrig negativ eller `-0` | `(1 / 12)` → `/ 12` i en enkel månadsränta; `value * factor + monthlyOre` → `(value + monthlyOre) * factor` |
+| (A3) paket 2 | `growthLines` mot facit; kast för en punkt och för värdet 0 | `last.valueOre` → `last.paidOre` |
+| (A4) paket 2 | `validateLoanCalcDraft`: båda lägena; det andra fältets skräp påverkar inte; ränta 50 och `50,01`; löptid 360 och 361; amortering lika med lånet och ett öre över; 2400 och 2401 månader; bara `loanSek` ogiltigt ger bara det felet | `> loanOre` → `>= loanOre`; `> AMORTIZATION_MAX_MONTHS` → `>= …` |
+| (A5) paket 2 | `loanCalculation` mot facit; summan av årens amortering är lånet och sista skulden 0, för båda lägena; löptidens rader är `loanPlan`:s | `loanOre + amortizationOre - 1` utan `- 1`; grupperingen 12 → 11 |
+| (A6) paket 2 | `durationText` för 1, 5, 12, 13, 24, 29, 1200 | singularfallet för månad borttaget |
+| (A7) paket 2 | `validateSavingDraft`: i går, i dag, i morgon, `2099-12-31`, `2100-01-01`, `2027-02-30`, tomt; årsskifte | `months` utan plus 1; `< 0` → `<= 0` i jämförelsen med `today` |
+| (A8) paket 2 | `savingPlan`: `perMonthOre * months >= leftOre` och `(perMonthOre - 1) * months < leftOre` för 200 kombinationer; startsumma lika med, över och ett öre under målet | `leftOre + months - 1` → `leftOre` |
+| (A9) paket 2 | `savingBudgetDraft`: hela värdet med `deepEqual`; `validateTemplateDraft` godkänner kroppen; blankt namn, 60 och 61 emoji; kast vid 0. `savingAddedText` för en och flera månader | `'other_savings'` → `'goals'`; `plan.endMonth` → `plan.startMonth` |
+| (A10) paket 2 | `CURRENCIES` ordagrant; `rateFromNumber` för `10.51086`, `0.0306`, `0.001`, `0.00099`, `40`, `40.00001`, `1.000001`, `0`, negativt; `isExchangeRate` med saknat, extra och fel fält | `< 1e-6` → `< 1`; vardera gränsen ett steg |
+| (A11) paket 2 | omräkningarna mot facit och mot `BigInt` vid taken; texterna med escaper; `checkCurrencyAmount` har ingen text med `0 kr.` eller `99 kr.`; `isOldRate` för 10 och 11 dagar; `formatCurrency` för 999999999000 och kast för 999999999001; `conversionText` för 9 999 999,99 kr till HUF med kursen 3060 slutar på `326\u00a0797\u00a0385,29\u00a0HUF` | gränsen 999999999000 → 999999999; `> RATE_MAX_AGE_DAYS` → `>= …`; `amountOre * 100000` och `rateE5` i omvänd ordning |
+| (B1) paket 3 | steg 6: ny databas, version 2 och version 5 får samma schema; data i varje tabell i version 5 är oförändrad; versionen är 6; ett steg som kastar lämnar version 5 | en extra sats `DELETE FROM sessions` i steget; `(rates IS NULL) = (fetched_at IS NULL)` borttaget |
+| (B2) paket 3 | `parseRiksbankRates`: en lista med de levande serierna, `SEKATSPMI`, `SEKETT` och okända; datum i morgon, 10 och 11 dagar gammalt; dubblett; saknad USD, saknad EUR, saknad PLN; `value` som text, `null`, `0` och sex decimaler; ingen lista | åldersvillkoret borttaget; `USD`-kravet borttaget; `PMI` → `` i seriens namn |
+| (B3) paket 3 | `fetchRiksbankRates` med utbytt `fetch`: adressen, en signal och `Accept`; varje rad i tabellen över `reason`; loggen innehåller aldrig `error.message` | `signal:` borttaget; `!== 200` → `=== 500` |
+| (B4) paket 3 | `readExchangeRates` med räknad `fetchRates`: första anropet hämtar; 20 samtidiga ger en hämtning och samma svar; samma dygn, också efter `closeDatabase` och en ny öppning av samma katalog, ger ingen; nästa dygn ger en; `23:59:59.999Z` och `00:00:00.000Z` med mer än en timme emellan försöken. Eget fall för dygnsvillkoret, som steg 1 annars hinner före: satsen, exporterad som `SQL_CLAIM_ATTEMPT`, körs direkt mot en rad med `fetched_at` samma dygn och ett försök äldre än en timme och ändrar 0 rader; med `fetched_at` dygnet före ändrar den 1 | `inFlight ??=` → `inFlight =`; `left(exchange_rate_cache.fetched_at, 10) <> ?` → `(left(exchange_rate_cache.fetched_at, 10) <> ? OR TRUE)` |
+| (B5) paket 3 | fel: svaret är gamla cachen, eller tom lista; nytt försök efter 59:59,999 nej och 60:00,000 ja; klockan tillbaka ger ett försök; ett misslyckande rör inte `rates`; en `fetchRates` som kastar ger cachen som svar och loggraden `oväntat fel (<namn>).`; därefter lyckas nästa försök (`inFlight` är nollställd) | `attempted_at <= ?` → `< ?`; `exchange_rate_cache.attempted_at > ?` → `(exchange_rate_cache.attempted_at > ? AND FALSE)`; `finally` borttaget |
+| (B6) paket 3 | två hämtningar mot samma databas från var sin modulinstans (importen med en frågesträng): en tar försöket, den andra svarar cachen | villkoret "ändrade en rad" → `true` |
+| (B7) paket 3 | vägen: `200` utan cookie, kroppen med `deepEqual`, tom lista, `405` för `POST`, `HEAD` och `PATCH`, `500` utan tabellen, trasig JSON och en ogiltig rad i cachen; kroppen har inga andra fält än `source` och `rates` | filtret `isExchangeRate` borttaget; `req.method === 'GET'` → `!== 'POST'` på vägen |
+| (B8) paket 3 | (OW1) passerar med vägen i `SESSION_HANDLERS` | handlern anropas utan `await` |
+| (C1) paket 4 | uppmärkningen: menyknappen på sin plats, vyns och varje fälts hela taggar, etiketterna, de fyra förklaringarna och ansvarstexten ordagrant i `index.html` | ansvarstexten borttagen; `role="alert"` borttaget på ett felfält |
+| (C2) paket 4 | vyn visas och döljs mot varje annan vy; `Tillbaka` visar månaden; utloggad är både knappens och räknevyns sektion dold. Ett svar från Översikt (`200`, `500` och avvisat `fetch`) som kommer sedan användaren gått till Räkna, Mitt konto eller Inställningar, eller till Räkna och tillbaka, byter inte vy och skriver inget; ett `401` visar inloggningen | `calc-view` borttagen ur listan i `showView`; kontrollen av `viewStep` i `showOverview` → `if (false) {` |
+| (C3) paket 4 | knapparna byter kalkylator, `aria-pressed` stämmer, och ifyllda värden står kvar | `aria-pressed` ändras inte |
+| (C4) paket 4 | varje kalkylator: ett `input` ger resultat utan knapp; en andra ändring ger nya tal och nya rader (inte fler); ett fel döljer resultatet; tomt fält ger inget fel; `calc-goal-date` med `0002-06-01` och `1969-12-31` ger varken fel eller resultat, `1970-01-01` ger felet; `submit` avbryts i alla fem | årsgränsen 1970 borttagen; `replaceChildren` → `append` för `calc-growth-rows` och `calc-loan-rows`; villkoret för tomt fält borttaget |
+| (C5) paket 4 | låneläget: blocken, etiketten, `calc-loan-last` tom och ifylld; värdet i det dolda fältet räknas inte | `hidden` sätts inte på löptidsblocket |
+| (C6) paket 4 | diagrammets två linjer har `growthLines` och tabellen `growthPlan`; ett nytt resultat ersätter diagrammet | `points` för de två linjerna i omvänd ordning |
+| (C7) paket 4 | kursen: varje rad för `calc-currency-note`; båda riktningarna; `rateText` och konverteringen byts med valutan; ett fel vid andra öppningen lämnar den första kursen kvar; en ogiltig rad ritas inte; vald valuta behålls | direktion omvänd; felgrenen tömmer kurserna |
+| (C8) paket 4 | sent svar på kursen och på sparposten efter ett kontobyte, som `200`/`201`, som avvisat `fetch` och med kroppen fördröjd: inget skrivs, `onAdded` anropas inte, och konto B:s pågående anrop står kvar som pågående | vardera epokkontrollen → `if (false) {`; kontrollen flyttad före `readJson` |
+| (C9) paket 4 | sparposten: exakt ett `POST` till rätt adress med rätt kropp; dubbelklick under väntan och ett klick efter `201` ger inget nytt; en ändring efter `201` tillåter ett nytt och tömmer kvittot; en ändring under väntan slår på knappen efter `201`; efter ett dygnsbyte (`bytDag`) skickas den visade planens månad; varje svar i tabellen, och `400` med fel bara för ett annat fält än `name`, som ger `error` ur kroppen i `#calc-goal-budget-error` och tomt vid namnfältet | `added` sätts inte; `pending` prövas inte; `changed` sätts inte |
+| (C10) paket 4 | `savingBudgetDraft` med `today` den 31:a, skickad direkt till `handleApiRequest` med databas i minnet. Vyn körs aldrig mot en riktig server i test, eftersom `open()` då skulle nå Riksbanken: posten finns i varje månad från `startMonth` till `endMonth`, inte i månaden före eller efter, med rätt belopp, slag och kategori | `toMonth` borttagen ur kroppen |
+| (C11) paket 4 | (KB1) med vyn: ifylld, resultat i alla fyra, kvitto och kurs; efter utloggning, `401`, Ta bort kontot och `pageshow` med `persisted: true` finns inget kvar, och Ränta på ränta är vald | `calcView.clear();` borttaget; `reset()` borttaget för ett formulär i taget |
+| (C12) paket 4 | de fyra bindande CSS-reglerna finns exakt en gång, och `calc-line-paid` har `stroke-dasharray` | `stroke-dasharray` borttaget |
+
+**Byggaren kör dessutom.** Paket 3: en enda körning mot den riktiga adressen, med datum och de 16 valutorna
+inklistrade, och `INSERT … ON CONFLICT` med `changes` 1 och 0 i PGlite. Paket 4: vyn i Chrome på 320, 390, 820 och
+1280 px, ljust och mörkt läge, bara med tangentbord, och bakåtknappen efter utloggning. Alla
+körningar har `APPDATA` pekad till scratchpad och varken `DATABASE_URL` eller `RESEND_API_KEY`.
+
+**Det testerna inte kan pröva:** hur vyn ser ut, att Riksbanken behåller sitt format, och
+samtidiga försök mot en riktig PostgreSQL (PGlite kör en sats i taget).
+
+### Beslutslogg
+
+- Knappar i stället för flikar med `role="tab"` — mönstret finns i rapporten och fungerar med tangentbord utan egen kod. (nej)
+- Egen fil `rakna.js` som får sitt beroende av `app.js` genom argument — inget importvarv, och vyn kan inte läsa kontots data. (nej)
+- `loan.js` får inga nya exporter — `tests/loan.test.js` räknar upp dem, och planen kräver att de testerna är oförändrade. (ja, 2026-12-01 om befintliga tester)
+- Effektiv årsränta med fast flyttalsordning, avrundad per år — `7 %` ska ge 7 % på ett år, vilket en tolftedel per månad inte gör. (ja, 2026-08-23 om flyttal)
+- Kursen som heltal med fem decimaler — exakt omräkning, och kursen visas aldrig bearbetad. (ja, 2026-09-02 om exakthet)
+- Cache i databasen och försöket taget med en villkorad sats — en omstart eller en andra process får inte ge en extra hämtning, och en modullokal spärr räcker inte. (ja, 2026-09-07 om två instanser)
+- UTC-dygn i stället för en gräns efter kl. 16.15 — kravet är högst en uppdatering per dag. Följden är att kursen under dagen oftast är från föregående bankdag, och datumet står alltid bredvid. (nej)
+- Första besökaren väntar högst på tidsgränsen i stället för att få gårdagens kurs direkt — sidan har få besök, och kursen skulle annars ofta vara gammal. (nej)
+- Vägen utan inloggning — artikel 1 i del B behöver den, och svaret har ingen koppling till ett konto. (ja, 2026-12-22 om ägartestet)
+- Knappen är avslagen efter `201` tills något ändras. (ja, 2026-12-22 om dubbelklick)
