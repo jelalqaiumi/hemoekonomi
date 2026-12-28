@@ -1425,3 +1425,8 @@ Upptäckt 2026-12-28 av granskaren, byggs inte i etapp 1 och ska tas upp med anv
 
 - **En post kan sparas två gånger** när nätet bryts efter att servern svarat, för Chrome skickar då om anropet själv. Felet finns redan i den publicerade appen. Lösning: ett id per sparning som servern känner igen.
 - **Knappar saknas** för att ändra och ta bort sparmål och insättningar, och för att ta bort ett budgettak.
+
+## Användarens svar 2026-12-29 (etapp 1)
+
+- Regionerna: Render i Frankfurt, Neon i Frankfurt, Resend i Irland. Resend lagrar ändå mejl och loggar i USA enligt sina egna sidor, så sajten säger inte "inom EU".
+- Obesvarat: vem som är personuppgiftsansvarig i policyn, rättslig grund, biträdesavtalen, `DATABASE_URL`, Renders Build Command och om etapp 1 ska publiceras.

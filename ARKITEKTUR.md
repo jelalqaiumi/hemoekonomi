@@ -37702,7 +37702,7 @@ Lästa mot koden 2026-12-28, efter paket 5. Texterna är ordagranna, och byggare
 | `Varför sparas de?`, hela stycket | `För att appen ska fungera: du har ett konto, och appen visar det du har lagt in. Inloggningsförsök och begäranden sparas för att skydda kontona. Uppgifterna används inte till reklam, säljs inte och delas inte med någon för deras egna syften.` |
 | `Var sparas de?` | förvalet eller EU-varianten nedan |
 | `Kakor`, sista stycket, tillägg sist | `På samma sätt minns webbläsaren ett påbörjat byte av adress eller en påbörjad borttagning av kontot tills det är klart, du loggar ut eller fliken stängs.` |
-| `Hur länge sparas de?`, hela stycket | `Så länge du har ett konto, om inget annat står ovan. Tar du bort kontot tas kontot och allt du har lagt in bort ur databasen direkt. IP-adressen och tidpunkten för de koder och länkar du har begärt finns kvar i minst ett dygn, tills de rensas, och likaså den nya adressen om du har begärt ett byte. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge kan dina uppgifter finnas kvar där.` |
+| `Hur länge sparas de?`, hela stycket | `Så länge du har ett konto, om inget annat står ovan. Tar du bort kontot tas kontot och allt du har lagt in bort ur databasen direkt. IP-adressen och tidpunkten för de koder och länkar du har begärt finns kvar i minst ett dygn, tills de rensas, och likaså den nya adressen om du har begärt ett byte. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge kan dina uppgifter finnas kvar där. Mejlen om kontot, med din e-postadress, finns kvar hos Resend i 30 dagar, också om du tar bort kontot.` |
 | `Dina rättigheter`, punkt 1 | `Du kan ladda ner allt du har lagt in under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med.` |
 | samma, punkt 2 | `Du kan ändra eller ta bort inkomster, utgifter, sparande, räkningar och egna kategorier i appen, och ändra budgettak. Sparmål och insättningar går inte att ändra eller ta bort där än. Skriv till oss om du vill få dem rättade eller borttagna.` |
 | samma, ny punkt efter den | `Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.` |
@@ -37711,13 +37711,19 @@ Meningen om **rättslig grund** stryks: ingen har bedömt den, och den stämmer 
 Policyn saknar då rättslig grund och vem som är personuppgiftsansvarig. Båda ska normalt stå där och är
 frågor till användaren. Kontots id och `X-Account` är inga nya uppgifter och nämns inte.
 
-**EU, två varianter.** I dag står "inom EU" i policyn, i `landning.html` på tre ställen (JSON-LD, frågan och
+**Avgjort 2026-12-29.** Användaren har läst av regionerna: Render och Neon i Frankfurt, Resend i Irland. Resend
+skriver själva (resend.com/docs/dashboard/domains/regions och resend.com/security/gdpr, lästa 2026-12-29) att
+regionen bara styr varifrån mejlen skickas, att all kunddata lagras i USA och att mejl och loggar sparas i 30
+dagar på Free, Pro och Scale. EU-varianten får därför inte användas. Förvalet gäller på startsidan och i Vanliga
+frågor, och policyn säger var varje del finns.
+
+**EU, två varianter.** Före paket 7 stod "inom EU" i policyn, i `landning.html` på tre ställen (JSON-LD, frågan och
 kortet) och i `vanliga-fragor.html`, utan belägg. `render.yaml` anger `region: frankfurt` men styr bara en
 tjänst skapad som Blueprint, och Renders förval är Oregon. **Förvalet byggs** om användaren inte har svarat.
 
 | Ställe | Förval | EU-variant |
 |--------|--------|------------|
-| `Var sparas de?` | `Databasen ligger hos Neon och servern hos Render. Mejlen om kontot skickas genom Resend. De behandlar uppgifterna för att tjänsten ska fungera, och det kan ske utanför EU, till exempel i USA. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` | `Databasen ligger hos Neon och servern hos Render, i datacenter inom EU. Mejlen om kontot skickas genom Resend och lagras inom EU. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` |
+| `Var sparas de?` | `Databasen ligger hos Neon och servern hos Render, båda i Frankfurt i Tyskland. Mejlen om kontot skickas genom Resend från Irland, men Resend lagrar mejlen och uppgifter om utskicket i USA, alltså utanför EU. Leverantörerna behandlar uppgifterna för att tjänsten ska fungera. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` | `Databasen ligger hos Neon och servern hos Render, i datacenter inom EU. Mejlen om kontot skickas genom Resend och lagras inom EU. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` |
 | frågan `Var sparas mina uppgifter?`, i `landning.html`, JSON-LD och `vanliga-fragor.html` | `I en databas hos vår leverantör Neon, krypterat på vägen dit. Uppgifterna om din ekonomi säljs aldrig och delas inte med någon för deras egna syften. Läs mer i integritetspolicyn.` | samma, men början är `I en databas hos vår leverantör Neon, inom EU, krypterat på vägen dit.` |
 | kortet `Din data är bara din` | `Uppgifterna säljs aldrig och används inte till reklam. Du kan ladda ner det du har lagt in, eller ta bort kontot med allt innehåll, när du vill.` | samma, men början är `Uppgifterna sparas inom EU, säljs aldrig och används inte till reklam.` |
 
