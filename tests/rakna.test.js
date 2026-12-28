@@ -866,6 +866,8 @@ test('(C19) beskedet om mer än 200 år väntar tills amorteringsfältet har lä
   assert.deepEqual(resultat(dom, 'loan'), ['calc-loan-result']);
   skriv(dom, { 'calc-loan-amortization': '50' });
   assert.equal(raden(), FOR_LAGT, 'beskedet väntar igen fast fältet har lämnats');
+  lamna(dom, 'calc-loan-rate');
+  assert.equal(raden(), FOR_LAGT, 'beskedet försvinner när ett annat fält lämnas');
   dom.falt('log-out').utlos('click');
   await flush();
   skriv(dom, { 'calc-loan-mode': 'amortization', 'calc-loan-amount': '3000000', 'calc-loan-rate': '3', 'calc-loan-amortization': '5' });

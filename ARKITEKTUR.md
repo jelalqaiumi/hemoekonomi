@@ -36292,7 +36292,7 @@ databasen sätter `HEMOCHEKONOMI_DB_FILE=':memory:'`. Inget test anropar Riksban
 | (C16) paket 4 | varje regel för en vald knapp (`[aria-pressed="true"]`) med en egen yta gäller också vid hovring | regeln `.report-periods [aria-pressed="true"]:hover` borttagen; regeln för `.login-tabs` flyttad först i filen |
 | (C17) paket 4 | `input[type="date"]` har `color-scheme: light dark`, och ingen annan regel sätter det | `color-scheme: light dark;` borttaget; → `color-scheme: light;` |
 | (C18) paket 4 | raden om att ett belopp behövs: när bara den fattas, med tomt, `0` och `0,00`, men inte innan ränta och år är ifyllda eller när startbeloppet är fel | `showBlank: true` → `showBlank: false`; `result.errors.length === 1 && ` borttaget |
-| (C19) paket 4 | beskedet om mer än 200 år: inte under skrivandet, vid `change`, därefter direkt, och nollställt för nästa konto; andra fel väntar inte | `hasLeftAmortization \|\| ` → `true \|\| `; `field === amortizationField` → `true` och → `false`; `hasLeftAmortization = false;` i `clear` borttaget |
+| (C19) paket 4 | beskedet om mer än 200 år: inte under skrivandet, vid `change`, därefter direkt, kvar när ett annat fält lämnas, och nollställt för nästa konto; andra fel väntar inte | `hasLeftAmortization \|\| ` → `true \|\| `; `hasLeftAmortization \|\|=` → `hasLeftAmortization =`; `field === amortizationField` → `true` och → `false`; `hasLeftAmortization = false;` i `clear` borttaget |
 
 **Byggaren kör dessutom.** Paket 3: en enda körning mot den riktiga adressen, med datum och de 16 valutorna
 inklistrade, och `INSERT … ON CONFLICT` med `changes` 1 och 0 i PGlite. Paket 4: vyn i Chrome på 320, 390, 820 och
