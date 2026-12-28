@@ -36738,7 +36738,7 @@ någon är publicerad leder länken till `De första artiklarna kommer snart.`
 | Fil | Bricka, `order` | Block och länkar |
 |-----|--------|------------------|
 | `dollar-i-kronor.md` | VALUTA, 1 | `kurs` och `valutaraknare` med `USD`, båda före andra `h2`. Vad som påverkar kursen; resor, näthandel, fonder |
-| `budgetera-steg-for-steg.md` | BUDGET, 2 | fem steg: inkomster, fasta utgifter, rörliga utgifter, spara först, följ upp varje månad. Sist `knapp` med `Testa i appen – gratis` (U+2013) och `/app?registrera` |
+| `basta-sattet-att-budgetera.md` | BUDGET, 2 | fem steg: inkomster, fasta utgifter, rörliga utgifter, spara först, följ upp varje månad. Sist `knapp` med `Testa i appen – gratis` (U+2013) och `/app?registrera` |
 | `ranta-pa-ranta.md` | SPARA, 3 | `rantaexempel` med start 100000, 0 per månad, 7 %, 10 år (slutbelopp `196\u00a0715,14\u00a0kr`, facit i del 16 A), `rantaraknare` och länken `[Räkna själv i appen](/app?rakna)` med orden att det kräver ett konto |
 
 Rubrikerna är uppdragets, ordagrant, och de tre har samma `published`. Tills användaren har godkänt
@@ -36749,7 +36749,8 @@ texterna har filerna `draft: true`.
   och texten säger att avkastningen kan bli negativ.
 - Ingen uppmaning att köpa, sälja eller välja en viss tjänst. Varje mening om appen kontrolleras mot
   koden. Sakuppgifter om valuta har Riksbanken som källa, med en länk i artikeln och adressen i
-  redovisningen; uppgifter om skatt eller avgifter tas inte med.
+  redovisningen. Att moms, tull och en hanteringsavgift kan tillkomma på varor från länder utanför EU får
+  stå, utan belopp och med länk till Tullverket. Andra uppgifter om skatt eller avgifter tas inte med.
 - (FOT6) och listan i `sidor.test.js` gäller texten. Undvik därför `Plus` med versal, `tillstånd`,
   `tillsyn`, `betyg` och `lokalt`.
 
@@ -36765,8 +36766,9 @@ högst ett par former.
   Bara `g rect circle ellipse path line polyline polygon`, och attributen geometri, `fill`, `stroke`,
   `stroke-width`, `stroke-linecap`, `stroke-linejoin` och `transform`. ASCII, högst 20 000 byte. Ingen text,
   inget skript, ingen stil och ingen referens. Ett dollartecken ritas som en `path`.
-- Motiv: två mynt med pilar mellan sig; en lista med avbockade rader och en mynthög delad i tre;
-  mynthögar som växer och en kurva över dem.
+- Motiv: två mynt med pilar mellan sig, framför sedlar och en jordglob; en lista med avbockade rader, en
+  penna och mynt i tre högar; mynthögar som växer och en kurva över dem. Marken är `#d6deec`, eftersom
+  `#f7f5ef` smälter ihop med sidans ljusa bakgrund.
 - En PNG är tillåten för senare artiklar: 1600 × 900 och högst 200 000 byte.
 
 ### Andra sidor
@@ -36822,7 +36824,7 @@ Inget test anropar Riksbanken; `readCachedExchangeRates` har ingen hämtning, s�
 | (AR6) paket 7 | **en ny fil räcker:** samma server utanför drift, en `.md` och en bild läggs i katalogen: sidan, listan, sitemapen och (paket 9) kortet får den. Titel, beskrivning, canonical, varje `og:`, `X-Robots-Tag` och JSON-LD (`deepEqual`) i läge A, B och C. Titel och beskrivning är unika bland alla publika sidor. `</script>` och `$&` i en titel. I `mall.html` är texten mellan `<body>` och `<main` densamma som i `integritet.html`, liksom ikonlänken och sidfotens logga | `.replace(/</g, '\\u003c')` borttaget; `articlePaths(await articles.read())` → `[]`; i en kopia: `width="428"` ändrat i mallens header |
 | (AR7) paket 7 | vägarna: varje rad i tabellen; `/artiklar/../server/paths.js`, `/artiklar/%2e%2e/server/paths.js`, `/artiklar/..%2fmall`, `mall.html`, `mall`, `Dollar-I-Kronor`, `<slug>.md`, `<slug>/`, `constructor`, `__proto__` och en bild som ingen artikel har: `404` utan kropp. `/artiklar/%2e%2e/` ger startsidan, `200`. Säkerhetshuvudena, och på bilderna `Content-Security-Policy` | raden `'Content-Security-Policy': ARTICLE_IMAGE_POLICY,` borttagen; uppslaget `article.slug === name` → `article.slug.startsWith(name)` |
 | (AR8) paket 7 | utkast i drift: sidan och bilden `404`, inte i listan, sitemapen eller korten; lokalt `200`, märkt, `noindex`, aldrig i sitemapen | `production && article.draft` → `false`; `!article.draft` i `articlePaths` borttaget; `noindex` för utkast borttaget |
-| (AR9) paket 7, 8 | varje fil i `src/artiklar` är giltig och har 500–900 ord. Paket 8: de tre artiklarna finns med tabellens block och i dess ordning, artikel 2 slutar med knappen, belopp med ören i artikel 3 finns i blocket, och ingen kurs med decimaler står i artikel 1 | i en kopia: `description` kortad till 60 tecken; ett belopp ändrat med ett öre |
+| (AR9) paket 7, 8 | varje fil i `src/artiklar` är giltig och har 500–900 ord. Paket 8: de tre artiklarna finns med tabellens block och i dess ordning, artikel 2 slutar med knappen, belopp med ören i artikel 3 finns i blocket, och ingen kurs med decimaler står i artikel 1 | i en kopia: `description` kortad till 60 tecken; ett belopp ändrat med ett öre; `kostar 10 kronor blir ett` → `kostar 10,51 kronor blir ett` |
 | (AR10) paket 7 | `kurs`: ur cachen med rätt text, lista och not vid 10 och 11 dagar; tom cache, saknad valuta och en databas utan tabellen ger `200` med ersättningstexten; `globalThis.fetch` utbytt mot en som kastar anropas noll gånger; en artikel utan blocket frågar inte databasen. `exampleTexts` för 1051086 (läst): `10,51`, `105,11`, `1\u00a0051,09` och `10\u00a0510,86` kr | `readCachedExchangeRates(` → `readExchangeRates(` i `server.js`; `isOldRate(rate.date, today)` → `false` |
 | (AR11) paket 7 | `rantaexempel`: talen, punkterna, förklaringen och tabellen är `growthPlan` och `growthLines`, allt i `#artikel-exempel`; facit 19671514 öre; rätt ansvarstext en gång på varje artikel, med och utan ett räknande block | de två linjernas punkter ombytta; valet av ansvarstext → alltid den första |
 | (AR12) paket 7 | `artikel.js` i DOM-attrappen, med elementen ur den renderade sidan: räknarna är `hidden` före skriptet och visas efter; valutan är blockets och riktningen `to-sek`; ny kurs skriver om blocket, också ersättningstexten, och `500`, avvisat `fetch` och en lista utan valutan lämnar serverns text; bara räntan, bara valutan; importerna; `submit` avbryts. Varje `id`, `name` och etikett i räknarna, och de två styckena under `Så räknar vi`, finns lika i `index.html` | `hidden` i serverns block borttaget; `onRates(list);` borttaget; villkoret på `data-currency` → `true` |

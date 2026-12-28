@@ -518,6 +518,77 @@ test('(AR9) varje artikel i src/artiklar är giltig och har 500–900 ord', asyn
   assert.deepEqual(await brister(t, getArticleDir()), []);
 });
 
+// De tre första artiklarna: blocken i ordning (utan parametrar), brickan och order.
+const ARTIKLAR = [
+  ['dollar-i-kronor', 'Hur mycket är en dollar i svenska kronor?', 'VALUTA', 1, ['kurs', 'valutaraknare']],
+  ['basta-sattet-att-budgetera', 'Bästa sättet att budgetera \u2013 så får du kontroll', 'BUDGET', 2, ['knapp']],
+  ['ranta-pa-ranta', 'Hur fungerar ränta på ränta-effekten?', 'SPARA', 3, ['rantaexempel', 'rantaraknare']]
+];
+
+test('(AR9) de tre första artiklarna har rubrikerna, blocken och bara tal som blocken visar', async (t) => {
+  useEnv(t);
+  const alla = await createArticleStore().read();
+  const [dollar, budget, ranta] = ARTIKLAR.map(([slug]) => alla.find((artikel) => artikel.slug === slug));
+  assert.deepEqual(
+    [dollar, budget, ranta].map(({ slug, title, category, order, body }) => [slug, title, category, order, body.filter((del) => typeof del !== 'string').map(({ name }) => name)]),
+    ARTIKLAR
+  );
+  assert.equal(new Set([dollar, budget, ranta].map(({ published }) => published)).size, 1, 'samma datum');
+  const texten = ({ body }) => body.filter((del) => typeof del === 'string').join('\n');
+  const parametrar = ({ body }, namn) => body.find(({ name }) => name === namn).params;
+
+  const forstaRubriken = dollar.body.findIndex((del) => typeof del === 'string' && del.startsWith('<h2>'));
+  assert.ok(dollar.body.findIndex(({ name }) => name === 'valutaraknare') < forstaRubriken, 'räknaren står före första rubriken');
+  assert.deepEqual([parametrar(dollar, 'kurs').currency, parametrar(dollar, 'valutaraknare').currency], ['USD', 'USD']);
+  assert.deepEqual(texten(dollar).match(/\d,\d/g), null, 'en kurs med decimaler blir gammal i texten');
+  assert.ok(texten(dollar).includes('<a href="https://www.riksbank.se/'), 'källan');
+
+  assert.deepEqual(budget.body.at(-1).params, { text: 'Testa i appen \u2013 gratis', href: '/app?registrera' });
+
+  const exempel = parametrar(ranta, 'rantaexempel');
+  assert.deepEqual(exempel, { startOre: 10000000, monthlyOre: 0, rateHundredths: 700, years: 10 });
+  const plan = growthPlan(exempel);
+  const visade = plan.points.flatMap(({ paidOre, valueOre }) => [paidOre, valueOre, valueOre - paidOre]).map(formatSek);
+  const belopp = texten(ranta).match(/\d[\d\u00a0]*,\d+\u00a0kr/g);
+  assert.ok(belopp.includes('196\u00a0715,14\u00a0kr'));
+  assert.deepEqual(belopp.filter((tal) => !visade.includes(tal)), []);
+  assert.ok(texten(ranta).includes('<a href="/app?rakna">Räkna själv i appen</a>'));
+});
+
+test('(AR14) varje SVG har rätt mått, bara tillåtna element och färger, och ingen text eller referens', async () => {
+  const FARGER = '#0b2c63 #014085 #01529c #0069b7 #8fc2f2 #a3c6f2 #d6deec #eef1f7 #ffffff #f7f5ef #4a5875 #e3a21a #feed7e'.split(' ');
+  const ELEMENT = ['svg', 'g', 'rect', 'circle', 'ellipse', 'path', 'line', 'polyline', 'polygon'];
+  const ATTRIBUT = [
+    'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'width', 'height',
+    'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'transform'
+  ];
+  const START = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">';
+  const tema = (await fs.readFile(path.join(getWebDir(), 'tema.css'), 'utf8')).toLowerCase();
+  assert.deepEqual(FARGER.filter((farg) => !tema.includes(farg)), [], 'färger som inte finns i tema.css');
+  const filer = (await fs.readdir(getArticleDir())).filter((namn) => namn.endsWith('.svg'));
+  assert.ok(filer.length >= 3);
+  for (const fil of filer) {
+    const svg = await fs.readFile(path.join(getArticleDir(), fil), 'utf8');
+    assert.ok(svg.length <= 20000, `${fil} är för stor`);
+    assert.match(svg, /^[\r\n\x20-\x7e]*$/, `${fil} har annat än ASCII`);
+    assert.ok(svg.startsWith(START), `${fil}: taggen`);
+    const resten = svg.slice(START.length);
+    assert.match(resten, /^\s*<rect width="800" height="450" fill="#a3c6f2"\/>/, `${fil}: bakgrunden`);
+    // Mellan taggarna står bara blanktecken, och varje tagg är ett element med tillåtna attribut.
+    assert.match(resten, /^(\s*<\/?[a-z]+(\s+[a-z0-9-]+="[^"<>&]*")*\s*\/?>)*\s*$/, `${fil}: text eller okänd form`);
+    for (const [, namn] of resten.matchAll(/<\/?([a-z]+)/g)) {
+      assert.ok(ELEMENT.includes(namn), `${fil}: <${namn}>`);
+    }
+    for (const [, namn, varde] of resten.matchAll(/\s([a-z0-9-]+)="([^"]*)"/g)) {
+      assert.ok(ATTRIBUT.includes(namn), `${fil}: ${namn}=`);
+      if (namn === 'fill' || namn === 'stroke') {
+        assert.ok(varde === 'none' || FARGER.includes(varde), `${fil}: ${namn}="${varde}"`);
+      }
+      assert.equal(/url\(|:/.test(varde), false, `${fil}: ${namn}="${varde}"`);
+    }
+  }
+});
+
 test('(AR9) kontrollen ser en trasig fil och en för kort och en för lång text', async (t) => {
   useEnv(t);
   const ord = (antal) => kalla({}, 'ord '.repeat(antal));
