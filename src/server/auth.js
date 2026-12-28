@@ -39,6 +39,8 @@ const TOKEN_INPUT_MAX_LENGTH = 200;
 const CODE_LOCK_KEY = 1405;
 // Detsamma för mail_requests.
 const MAIL_LOCK_KEY = 1406;
+// Detsamma för räkningen av misslyckade lösenord i login_attempts.
+const ATTEMPT_LOCK_KEY = 1407;
 // Ingen giltig adress, så den kan inte vara någons.
 const FORGOTTEN_EMAIL = 'borttagen';
 export const MAIL_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -85,8 +87,11 @@ export const UNKNOWN_IP = 'okänd';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const EMAIL_MAX_LENGTH = 254;
 
-const DUMMY_SALT = crypto.randomBytes(SALT_BYTES).toString('hex');
-let dummyHash = null;
+// Prövas när en adress saknar konto, så att svaret tar lika lång tid som annars.
+const DUMMY_ACCOUNT = Object.freeze({
+  password_hash: crypto.randomBytes(SCRYPT_KEYLEN).toString('hex'),
+  password_salt: crypto.randomBytes(SALT_BYTES).toString('hex')
+});
 
 export function normalizeEmail(raw) {
   if (typeof raw !== 'string') {
@@ -185,28 +190,7 @@ export async function createSession(db, userId, now, makeId, makeToken) {
   return token;
 }
 
-export async function countFailures(db, column, value, since) {
-  const rows = await readRows(
-    db,
-    `SELECT COUNT(*) AS antal FROM login_attempts
-      WHERE ${column} = ? AND succeeded = 0 AND created_at >= ?`,
-    [value, since]
-  );
-  return rows[0].antal;
-}
-
 export const ATTEMPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-
-export async function recordAttempt(db, { email, ip, now, succeeded, makeId }) {
-  const cutoff = shiftIso(now, -ATTEMPT_RETENTION_MS);
-  await write(db, 'DELETE FROM login_attempts WHERE created_at < ?', [cutoff]);
-  await write(db, 'DELETE FROM password_resets WHERE created_at < ?', [cutoff]);
-  await write(
-    db,
-    'INSERT INTO login_attempts (id, email, request_ip, created_at, succeeded) VALUES (?, ?, ?, ?, ?)',
-    [makeId(), email, ip, now, succeeded ? 1 : 0]
-  );
-}
 
 // Taken för begäranden om kod och om nytt lösenord. from är alltid en konstant här i
 // koden; keys är namnen på de värden villkoret tar, i ordning.
@@ -228,6 +212,11 @@ const RESET_LIMIT_CHECKS = Object.freeze([
   { limit: RESET_LIMITS.ipDay, window: DAY_MS, from: `${RESET_REQUESTS} AND request_ip = ?`, keys: ['ip'] }
 ]);
 
+const ATTEMPT_LIMIT_CHECKS = Object.freeze([
+  { limit: LOGIN_MAX_FAILURES_PER_EMAIL, window: LOGIN_WINDOW_MS, from: 'login_attempts WHERE email = ? AND succeeded = 0', keys: ['email'] },
+  { limit: LOGIN_MAX_FAILURES_PER_IP, window: LOGIN_WINDOW_MS, from: 'login_attempts WHERE request_ip = ? AND succeeded = 0', keys: ['ip'] }
+]);
+
 async function limitReached(db, checks, subject, now) {
   for (const { limit, window, from, keys } of checks) {
     const rows = await readRows(
@@ -240,6 +229,32 @@ async function limitReached(db, checks, subject, now) {
     }
   }
   return false;
+}
+
+// Räknar ett försök med ett lösenord som ett fel, innan lösenordet prövas, så att
+// samtidiga försök ser varandra. Svaret är radens id, eller null när ett tak är nått.
+// Den som sedan ser att lösenordet var rätt märker eller tar bort raden.
+export async function reserveAttempt(db, { email, ip, now, makeId }) {
+  const id = makeId();
+  const reserved = await transaction(db, async () => {
+    await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [ATTEMPT_LOCK_KEY]);
+    if (await limitReached(db, ATTEMPT_LIMIT_CHECKS, { email, ip }, now)) {
+      return false;
+    }
+    await write(
+      db,
+      'INSERT INTO login_attempts (id, email, request_ip, created_at, succeeded) VALUES (?, ?, ?, ?, 0)',
+      [id, email, ip, now]
+    );
+    return true;
+  });
+  if (!reserved) {
+    return null;
+  }
+  const cutoff = shiftIso(now, -ATTEMPT_RETENTION_MS);
+  await write(db, 'DELETE FROM login_attempts WHERE created_at < ?', [cutoff]);
+  await write(db, 'DELETE FROM password_resets WHERE created_at < ?', [cutoff]);
+  return id;
 }
 
 // Räknar ett mejl mot taken i checks och sparar det. Anropas i en transaktion efter
@@ -479,28 +494,13 @@ export async function logIn(db, {
     return { status: 401, message: AUTH_MESSAGES.wrongCredentials };
   }
 
-  const since = shiftIso(now, -LOGIN_WINDOW_MS);
-  if (
-    (await countFailures(db, 'email', email, since)) >= LOGIN_MAX_FAILURES_PER_EMAIL ||
-    (await countFailures(db, 'request_ip', ip, since)) >= LOGIN_MAX_FAILURES_PER_IP
-  ) {
+  const attemptId = await reserveAttempt(db, { email, ip, now, makeId });
+  if (attemptId === null) {
     return { status: 429, message: AUTH_MESSAGES.tooManyLoginAttempts };
   }
-
   const user = await findUserByEmail(db, email);
-  let ok;
-  if (user === null) {
-    if (dummyHash === null) {
-      dummyHash = await hashPassword('ingen-sådan-användare', DUMMY_SALT);
-    }
-    await passwordMatches(password, { password_hash: dummyHash, password_salt: DUMMY_SALT });
-    ok = false;
-  } else {
-    ok = await passwordMatches(password, user);
-  }
-
-  await recordAttempt(db, { email, ip, now, succeeded: ok, makeId });
-  if (!ok) {
+  const matches = await passwordMatches(password, user ?? DUMMY_ACCOUNT);
+  if (user === null || !matches) {
     return { status: 401, message: AUTH_MESSAGES.wrongCredentials };
   }
   return transaction(db, async () => {
@@ -513,7 +513,9 @@ export async function logIn(db, {
     if (rows.length === 0) {
       return { status: 401, message: AUTH_MESSAGES.wrongCredentials };
     }
-    return { status: 204, token: await createSession(db, user.id, now, makeId, makeToken) };
+    const sessionToken = await createSession(db, user.id, now, makeId, makeToken);
+    await write(db, 'UPDATE login_attempts SET succeeded = 1 WHERE id = ?', [attemptId]);
+    return { status: 204, token: sessionToken };
   });
 }
 

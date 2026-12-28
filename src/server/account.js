@@ -5,13 +5,9 @@ import {
   CODE_MAX_ATTEMPTS,
   CODE_RETENTION_MS,
   CODE_TTL_MS,
-  LOGIN_MAX_FAILURES_PER_EMAIL,
-  LOGIN_MAX_FAILURES_PER_IP,
-  LOGIN_WINDOW_MS,
   NOT_LOGGED_IN_MESSAGE,
   PASSWORD_MAX_LENGTH,
   UNKNOWN_IP,
-  countFailures,
   createSession,
   findUserByEmail,
   findUserById,
@@ -25,7 +21,7 @@ import {
   normalizeCode,
   normalizeEmail,
   passwordMatches,
-  recordAttempt,
+  reserveAttempt,
   reserveMail,
   shiftIso
 } from './auth.js';
@@ -37,7 +33,8 @@ import { sendDeleteCodeMail, sendNewEmailCodeMail, sendNewEmailTakenMail, sendOl
 //
 // Låsordningen är mejltakens lås, sedan users med FOR UPDATE, sedan övriga rader.
 export const ACCOUNT_CODE_LIMITS = Object.freeze({
-  userHour: 5, userDay: 10, newEmailHour: 3, newEmailDay: 6, ipHour: 10, ipDay: 20
+  userHour: 5, userDay: 10, ipHour: 10, ipDay: 20,
+  newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailAndIpDay: 6, newEmailHour: 6
 });
 
 const DELETE_PURPOSE = 'delete';
@@ -59,8 +56,11 @@ const LIMIT_CHECKS = Object.freeze([
 ]);
 const EMAIL_LIMIT_CHECKS = Object.freeze([
   ...LIMIT_CHECKS,
-  { limit: ACCOUNT_CODE_LIMITS.newEmailHour, window: HOUR_MS, from: `${EMAIL_REQUESTS} AND email = ?`, keys: ['email'] },
-  { limit: ACCOUNT_CODE_LIMITS.newEmailDay, window: DAY_MS, from: `${EMAIL_REQUESTS} AND email = ?`, keys: ['email'] }
+  { limit: ACCOUNT_CODE_LIMITS.newEmailAndUserHour, window: HOUR_MS, from: `${EMAIL_REQUESTS} AND email = ? AND account_ref = ?`, keys: ['email', 'accountRef'] },
+  { limit: ACCOUNT_CODE_LIMITS.newEmailAndUserDay, window: DAY_MS, from: `${EMAIL_REQUESTS} AND email = ? AND account_ref = ?`, keys: ['email', 'accountRef'] },
+  { limit: ACCOUNT_CODE_LIMITS.newEmailAndIpHour, window: HOUR_MS, from: `${EMAIL_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
+  { limit: ACCOUNT_CODE_LIMITS.newEmailAndIpDay, window: DAY_MS, from: `${EMAIL_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
+  { limit: ACCOUNT_CODE_LIMITS.newEmailHour, window: HOUR_MS, from: `${EMAIL_REQUESTS} AND email = ?`, keys: ['email'] }
 ]);
 
 const NOT_LOGGED_IN = Object.freeze({ status: 401, message: NOT_LOGGED_IN_MESSAGE });
@@ -151,17 +151,15 @@ export async function requestDeleteCode(db, {
   if (typeof password !== 'string' || password === '' || password.length > 2 * PASSWORD_MAX_LENGTH) {
     return wrongPassword;
   }
-  const since = shiftIso(now, -LOGIN_WINDOW_MS);
-  if (
-    (await countFailures(db, 'email', user.email, since)) >= LOGIN_MAX_FAILURES_PER_EMAIL ||
-    (await countFailures(db, 'request_ip', ip, since)) >= LOGIN_MAX_FAILURES_PER_IP
-  ) {
+  const attemptId = await reserveAttempt(db, { email: user.email, ip, now, makeId });
+  if (attemptId === null) {
     return { status: 429, message: AUTH_MESSAGES.tooManyPasswords };
   }
   if (!(await passwordMatches(password, user))) {
-    await recordAttempt(db, { email: user.email, ip, now, succeeded: false, makeId });
     return wrongPassword;
   }
+  // Lösenordet var rätt, och det var ingen inloggning som ska stå i historiken.
+  await write(db, 'DELETE FROM login_attempts WHERE id = ?', [attemptId]);
   return issueAccountCode(db, {
     user,
     purpose: DELETE_PURPOSE,

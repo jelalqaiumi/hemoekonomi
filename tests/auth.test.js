@@ -281,10 +281,98 @@ test('(KO8) inloggningen låser kontot före sessionen, i samma transaktion', as
   const spelare = inspelad(db);
   assert.equal((await logIn(spelare.db, { email: EPOST, password: LOSENORD, ip: IP, now: NU })).status, 204);
   const satser = spelare.satser.map(([sql]) => sql);
-  const start = satser.indexOf('BEGIN');
+  // Den första transaktionen räknar försöket.
+  const start = satser.lastIndexOf('BEGIN');
   assert.equal(satser[start + 1], 'SELECT id FROM users WHERE id = ? AND email = ? AND password_hash = ? FOR UPDATE');
   assert.match(satser[start + 2], /^INSERT INTO sessions/);
-  assert.equal(satser[start + 3], 'COMMIT');
+  assert.equal(satser[start + 3], 'UPDATE login_attempts SET succeeded = 1 WHERE id = ?');
+  assert.equal(satser[start + 4], 'COMMIT');
+});
+
+// (FF1) ARKITEKTUR.md, "Etapp 1", "Tio fel lösenord, också samtidigt".
+const FEL_LÖSENORD = 'fel lösenord här';
+
+function svarsstatus(svar) {
+  return svar.map(({ status }) => status).sort();
+}
+
+function flera(antalAnrop, anrop) {
+  return Promise.all(Array.from({ length: antalAnrop }, (_, i) => anrop(i)));
+}
+
+for (const [vad, adress] of [['ett konto', EPOST], ['en adress utan konto', 'ingen@example.se']]) {
+  test(`(FF1) trettio fel samtidigt mot ${vad}: tio prövas och tjugo nekas`, async (t) => {
+    const db = await nyDatabas(t);
+    await konto(db);
+    const svar = await flera(30, () => logIn(db, { email: adress, password: FEL_LÖSENORD, ip: IP, now: NU }));
+    assert.deepEqual(svarsstatus(svar), [...Array(10).fill(401), ...Array(20).fill(429)]);
+    const sparade = await prepare(db, 'SELECT email, request_ip, created_at, succeeded FROM login_attempts').all();
+    assert.deepEqual(sparade, Array(10).fill({ email: adress, request_ip: IP, created_at: NU, succeeded: 0 }));
+  });
+}
+
+test('(FF1) sextio fel samtidigt mot olika adresser från en IP-adress: femtio prövas', async (t) => {
+  const db = await nyDatabas(t);
+  const svar = await flera(60, (i) => logIn(db, { email: `x${i}@example.se`, password: FEL_LÖSENORD, ip: IP, now: NU }));
+  assert.deepEqual(svarsstatus(svar), [...Array(50).fill(401), ...Array(10).fill(429)]);
+  assert.equal(await antal(db, 'login_attempts'), 50);
+});
+
+test('(FF1) tio rätta lösenord samtidigt godtas alla, och ett elfte efteråt också', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const rätt = () => logIn(db, { email: EPOST, password: LOSENORD, ip: IP, now: NU });
+  assert.deepEqual(svarsstatus(await flera(10, rätt)), Array(10).fill(204));
+  assert.equal((await rätt()).status, 204);
+  assert.deepEqual(await prepare(db, 'SELECT DISTINCT succeeded FROM login_attempts').all(), [{ succeeded: 1 }]);
+});
+
+test('(FF1) nio fel och sedan rätt lösenord godtas', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  await flera(9, () => logIn(db, { email: EPOST, password: FEL_LÖSENORD, ip: IP, now: NU }));
+  assert.equal((await logIn(db, { email: EPOST, password: LOSENORD, ip: IP, now: NU })).status, 204);
+  // De nio är fortfarande fel, så bara ett till prövas.
+  const svar = await flera(2, () => logIn(db, { email: EPOST, password: FEL_LÖSENORD, ip: IP, now: NU }));
+  assert.deepEqual(svarsstatus(svar), [401, 429]);
+});
+
+test('(FF1) går kontot inte att läsa räknas försöket ändå', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const trasig = {
+    transaction: (work) => db.transaction(work),
+    run: (sql, params) => (/FROM users WHERE email/.test(sql) ? Promise.reject(new Error('avbrott')) : db.run(sql, params))
+  };
+  for (let i = 0; i < 10; i += 1) {
+    await assert.rejects(logIn(trasig, { email: EPOST, password: LOSENORD, ip: IP, now: NU }), /läsa dina uppgifter/);
+  }
+  assert.equal((await logIn(db, { email: EPOST, password: LOSENORD, ip: IP, now: NU })).status, 429);
+});
+
+test('(FF1) försöket räknas i en egen transaktion med låset först, och satserna är desamma utan konto', async (t) => {
+  const db = await nyDatabas(t);
+  await konto(db);
+  const spelade = [];
+  for (const email of [EPOST, 'ingen@example.se']) {
+    const spelare = inspelad(db);
+    assert.equal((await logIn(spelare.db, { email, password: FEL_LÖSENORD, ip: IP, now: NU })).status, 401);
+    spelade.push(spelare.satser.map(([sql]) => sql));
+    assert.deepEqual(spelare.satser[1], ['SELECT pg_advisory_xact_lock(?)', [1407]]);
+  }
+  const RÄKNING = 'SELECT COUNT(*) AS antal FROM login_attempts WHERE';
+  assert.deepEqual(spelade[0], [
+    'BEGIN',
+    'SELECT pg_advisory_xact_lock(?)',
+    `${RÄKNING} email = ? AND succeeded = 0 AND created_at >= ?`,
+    `${RÄKNING} request_ip = ? AND succeeded = 0 AND created_at >= ?`,
+    'INSERT INTO login_attempts (id, email, request_ip, created_at, succeeded) VALUES (?, ?, ?, ?, 0)',
+    'COMMIT',
+    'DELETE FROM login_attempts WHERE created_at < ?',
+    'DELETE FROM password_resets WHERE created_at < ?',
+    'SELECT id, email, password_hash, password_salt FROM users WHERE email = ?'
+  ]);
+  assert.deepEqual(spelade[1], spelade[0]);
 });
 
 const KOD = '012345';

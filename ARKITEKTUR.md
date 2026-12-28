@@ -37783,6 +37783,19 @@ Knapparna på en postrad (`sendChange`) och bekräftelsen i kategoridialogen är
 ritad om: den raden respektive dialogen försvinner med omhämtningen, och ett andra klick på samma rad vore
 ett dubbelt anrop. Månadsbytets knapp är avslagen medan månaden hämtas, som förut.
 
+### Byggt: spärrarna [2026-12-28]
+
+- **`requestDeleteCode`** läser kontot före `reserveAttempt`, eftersom taket räknas på kontots adress. Sedan
+  prövas lösenordet mot den raden, och `issueAccountCode` nekar om adressen eller hashen har ändrats.
+- **Provat genom HTTP** mot en riktig server (PGlite): 60 fel samtidigt ger tio prövade och 50 `429` på båda
+  vägarna och för en adress utan konto; 60 adresser från en IP-adress ger 50 prövade. Rätt lösenord
+  samtidigt med nio fel, eller med 60 fel mot ett annat konto, ger `204`. Samtidigt med 60 fel mot samma
+  adress ger det `429`, som i dag.
+
+**Mutationernas uttryck:** `ATTEMPT_LOCK_KEY = 1407`, `email = ? AND succeeded = 0', keys: ['email']` och
+`request_ip = ? AND succeeded = 0', keys: ['ip']` i `auth.js`; taken i `ACCOUNT_CODE_LIMITS` och en rad var i
+`LIMIT_CHECKS` och `EMAIL_LIMIT_CHECKS` i `account.js`.
+
 ### Beslutslogg
 
 - **En egen tabell för alla mejltak, utan koppling till kontot.** Skäl: okända adresser måste räknas som andra, och ett raderat konto får inte nollställa taken. Pris: tid och IP-adress står kvar i ett dygn, och policyn säger det. (ja, 2026-12-27 om gränserna i del 14)

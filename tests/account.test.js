@@ -239,6 +239,26 @@ test('(KO2) begäran kräver lösenordet: fel räknas och ger 429 efter tio, ock
   assert.equal((await rows(db, 'login_attempts')).length, 10, 'ett rätt lösenord räknas inte');
 });
 
+test('(FF1) trettio fel samtidigt: tio prövas och tjugo nekas', async (t) => {
+  const [db, anna] = await openAccounts(t, ANNA);
+  const answers = await Promise.all(Array.from({ length: 30 }, () => askDelete(db, anna.id, { password: 'fel lösenord här' })));
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [...Array(10).fill(400), ...Array(20).fill(429)]);
+  assert.equal((await rows(db, 'login_attempts')).length, 10);
+});
+
+test('(FF1) försöket räknas i en egen transaktion före prövningen, och ett rätt lösenord lämnar ingen rad', async (t) => {
+  const [db, anna] = await openAccounts(t, ANNA);
+  const spy = recorded(db);
+  assert.equal((await askDelete(spy.db, anna.id)).status, 202);
+  assert.deepEqual(await rows(db, 'login_attempts'), []);
+  const begin = spy.statements.indexOf('BEGIN');
+  assert.match(spy.statements[begin + 1], LOCK);
+  const end = spy.statements.indexOf('COMMIT');
+  assert.match(spy.statements[end - 1], /^INSERT INTO login_attempts/);
+  const removed = spy.statements.indexOf('DELETE FROM login_attempts WHERE id = ?');
+  assert.equal(removed > end && removed < spy.statements.lastIndexOf('BEGIN'), true);
+});
+
 test('(KO2) femtio fel från samma IP-adress spärrar också ett annat konto', async (t) => {
   const [db, anna] = await openAccounts(t, ANNA);
   for (let i = 0; i < 50; i += 1) {
@@ -350,10 +370,11 @@ for (const { name, ask, confirm, good, bad, badFields, ok } of CONFIRMATIONS) {
       return 'sent';
     };
     const token = await tokenOf(ask(spy.db, anna.id, { send: mail, sendOld: mail, sendNew: mail }));
-    const begin = spy.statements.indexOf('BEGIN');
+    // Före den här transaktionen räknar en egen lösenordsförsöket, när ett krävs.
+    const begin = spy.statements.lastIndexOf('BEGIN');
     assert.match(spy.statements[begin + 1], LOCK);
     assert.match(spy.statements[begin + 2], LOCK_USER);
-    assert.equal(spy.statements.indexOf('MEJL') > spy.statements.indexOf('COMMIT'), true);
+    assert.equal(spy.statements.indexOf('MEJL') > spy.statements.lastIndexOf('COMMIT'), true);
 
     spy.statements.length = 0;
     assert.equal((await confirm(spy.db, anna.id, token, good)).status, ok);
@@ -603,15 +624,18 @@ test('(KO4) av två byten på samma konto, och av två konton till samma adress,
 
 const OTHER_IPS = (i) => `10.0.${i}.1`;
 const LIMIT_CASES = [
-  { name: 'userHour', plan: 5, options: (i) => ({ ip: OTHER_IPS(i), email: `n${i}@example.se` }), window: HOUR },
-  { name: 'userDay', plan: 10, options: (i) => ({ ip: OTHER_IPS(i), email: `n${i}@example.se`, now: at(i * HOUR) }), window: DAY },
-  { name: 'newEmailHour', plan: 3, options: (i) => ({ ip: OTHER_IPS(i) }), window: HOUR, only: 'email' },
-  { name: 'newEmailDay', plan: 6, options: (i) => ({ ip: OTHER_IPS(i), now: at(i * HOUR) }), window: DAY, only: 'email' },
+  { name: 'userHour', plan: 5, options: (i) => ({ ip: OTHER_IPS(i), email: `n${i}@example.se` }), window: HOUR, same: true },
+  { name: 'userDay', plan: 10, options: (i) => ({ ip: OTHER_IPS(i), email: `n${i}@example.se`, now: at(i * HOUR) }), window: DAY, same: true },
+  { name: 'newEmailAndUserHour', plan: 3, options: (i) => ({ ip: OTHER_IPS(i) }), window: HOUR, only: 'email', same: true },
+  { name: 'newEmailAndUserDay', plan: 6, options: (i) => ({ ip: OTHER_IPS(i), now: at(i * HOUR) }), window: DAY, only: 'email', same: true },
+  { name: 'newEmailAndIpHour', plan: 3, accounts: 3, options: () => ({}), window: HOUR, only: 'email' },
+  { name: 'newEmailAndIpDay', plan: 6, accounts: 3, options: (i) => ({ now: at(i * HOUR) }), window: DAY, only: 'email' },
+  { name: 'newEmailHour', plan: 6, accounts: 3, options: (i) => ({ ip: OTHER_IPS(i) }), window: HOUR, only: 'email' },
   { name: 'ipHour', plan: 10, accounts: 5, options: (i) => ({ email: `n${i}@example.se` }), window: HOUR },
   { name: 'ipDay', plan: 20, accounts: 5, options: (i) => ({ email: `n${i}@example.se`, now: at(i * HOUR / 2) }), window: DAY }
 ];
 
-for (const { name, plan, accounts = 1, options, window, only } of LIMIT_CASES) {
+for (const { name, plan, accounts = 1, options, window, only, same = false } of LIMIT_CASES) {
   test(`(KO5) ${name}: taket räknar båda ändamålen, nekar nästa begäran utan rad och mejl och släpper den efter fönstret`, async (t) => {
     const [db, ...ids] = await openAccounts(t, ...Array.from({ length: accounts + 1 }, (_, i) => `konto${i}@example.se`));
     const ask = (i, extra) => {
@@ -623,7 +647,7 @@ for (const { name, plan, accounts = 1, options, window, only } of LIMIT_CASES) {
     }
     const mail = async () => assert.fail('ett mejl skickades');
     // Ett konto som inte har begärt något når bara taken per adress och per IP.
-    const last = name.startsWith('user') ? ids[0].id : ids[accounts].id;
+    const last = same ? ids[0].id : ids[accounts].id;
     const next = { ...options(plan), sendOld: mail, sendNew: mail, sendTaken: mail };
     const codes = (await rows(db, 'account_codes')).length;
     assert.deepEqual(await askChange(db, last, { ...next, now: at(window) }), TOO_MANY);
@@ -634,7 +658,10 @@ for (const { name, plan, accounts = 1, options, window, only } of LIMIT_CASES) {
 }
 
 test('(KO5) taken är de som specen anger', () => {
-  assert.deepEqual({ ...ACCOUNT_CODE_LIMITS }, { userHour: 5, userDay: 10, newEmailHour: 3, newEmailDay: 6, ipHour: 10, ipDay: 20 });
+  assert.deepEqual({ ...ACCOUNT_CODE_LIMITS }, {
+    userHour: 5, userDay: 10, ipHour: 10, ipDay: 20,
+    newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailAndIpDay: 6, newEmailHour: 6
+  });
 });
 
 test('(KO5) en radering räknas inte mot den egna adressens tak som ny adress, och glömt lösenord räknas inte alls', async (t) => {
@@ -659,7 +686,12 @@ test('(KO5) koder och begäranden äldre än ett dygn rensas, och de på gränse
 });
 
 test('(KO5) konton som skapas, begär ett byte till samma offer och raderas ger aldrig offret fler mejl än taket', async (t) => {
-  for (const [name, ipOf] of [['en IP-adress', () => IP], ['många IP-adresser', OTHER_IPS]]) {
+  for (const [name, ipOf, apart, most] of [
+    ['en IP-adress, ett konto i timmen', () => IP, HOUR, 6],
+    ['många IP-adresser, ett konto i timmen', OTHER_IPS, HOUR, 9],
+    ['en IP-adress, alla inom en timme', () => IP, MINUTE, 3],
+    ['många IP-adresser, alla inom en timme', OTHER_IPS, MINUTE, 6]
+  ]) {
     await t.test(name, async (t2) => {
       const [db] = await openAccounts(t2);
       let mails = 0;
@@ -667,19 +699,39 @@ test('(KO5) konton som skapas, begär ett byte till samma offer och raderas ger 
         mails += 1;
         return 'sent';
       };
-      // Nio konton under nio timmar, ett i taget: inget annat tak nås.
-      for (let i = 0; i < 9; i += 1) {
-        const now = at(i * HOUR);
+      // Fem konton räcker för taken per timme; fler når taket per IP-adress.
+      const accounts = apart === HOUR ? 9 : 5 + (most > 5 ? 4 : 0);
+      for (let i = 0; i < accounts; i += 1) {
+        const now = at(i * apart);
         const { id } = await createAccount(db, `kast${i}@example.se`, now);
         const asked = await askChange(db, id, { email: 'offer@example.se', ip: ipOf(i), now, sendNew: count, sendTaken: count });
-        assert.equal(asked.status, i < 6 ? 202 : 429, `konto ${i}`);
+        assert.equal(asked.status, i < most ? 202 : 429, `konto ${i}`);
         const token = await tokenOf(askDelete(db, id, { ip: ipOf(i), now }));
         assert.deepEqual(await remove(db, id, token, { now }), { status: 204 });
       }
-      assert.equal(mails, 6);
+      assert.equal(mails, most);
       assert.deepEqual(await rows(db, 'users'), []);
     });
   }
+});
+
+test('(KO5) ingen fyller ensam en adress tak för andra, varken med ett konto och många IP-adresser eller tvärtom', async (t) => {
+  await t.test('ett konto från många IP-adresser', async (t2) => {
+    const [db, anna, berit] = await openAccounts(t2, ANNA, BERIT);
+    for (let i = 0; i < 3; i += 1) {
+      await tokenOf(askChange(db, anna.id, { ip: OTHER_IPS(i) }));
+    }
+    assert.deepEqual(await askChange(db, anna.id, { ip: OTHER_IPS(3) }), TOO_MANY);
+    await tokenOf(askChange(db, berit.id, { ip: OTHER_IPS(4) }));
+  });
+  await t.test('tre konton från en IP-adress', async (t2) => {
+    const [db, a, b, c, d, berit] = await openAccounts(t2, 'a@example.se', 'b@example.se', 'c@example.se', 'd@example.se', BERIT);
+    for (const { id } of [a, b, c]) {
+      await tokenOf(askChange(db, id));
+    }
+    assert.deepEqual(await askChange(db, d.id), TOO_MANY);
+    await tokenOf(askChange(db, berit.id, { ip: OTHER_IPS(1) }));
+  });
 });
 
 test('(KO5) taket per IP-adress för nya konton gäller också när kontona raderas', async (t) => {
