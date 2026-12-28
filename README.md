@@ -26,6 +26,7 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - [Testa](#testa)
 - [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten)
 - [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning)
+- [Artiklarna](#artiklarna)
 - [Skapa konto och logga in](#skapa-konto-och-logga-in)
 - [Testa att koden kommer fram](#testa-att-koden-kommer-fram)
 - [Mitt konto](#mitt-konto)
@@ -88,11 +89,12 @@ Hem och Ekonomi kör på http://127.0.0.1:3000
 
 **Öppna adressen själv i webbläsaren.** Appen öppnar inget fönster åt dig.
 
-- `http://127.0.0.1:3000/` är landningssidan med funktioner och vanliga frågor.
+- `http://127.0.0.1:3000/` är landningssidan med funktioner, artiklar och vanliga frågor.
   Knapparna **Logga in**, **Registrera**, **Kom igång** och **Skapa konto gratis**
   leder till appen.
 - `http://127.0.0.1:3000/app` är själva appen.
 - `http://127.0.0.1:3000/raknare` är räknaren för lån och avbetalning.
+- `http://127.0.0.1:3000/artiklar` är listan med [artiklarna](#artiklarna).
 
 Sidorna om tjänsten, som integritetspolicyn och villkoren, beskrivs i
 [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten).
@@ -159,7 +161,8 @@ startar utan `node --test`.
 ## Sidorna om tjänsten och sidfoten
 
 Utöver landningssidan och appen har servern de här sidorna. Varje sida är en
-fil i `src/web/`:
+fil i `src/web/`, utom artiklarna, som byggs av servern ur filerna i
+`src/artiklar/`:
 
 | Adress | Fil | Innehåll |
 |---|---|---|
@@ -170,9 +173,12 @@ fil i `src/web/`:
 | `/tillganglighet` | `tillganglighet.html` | Vad som är prövat för tillgängligheten, och hur du rapporterar en brist. |
 | `/kontakt` | `kontakt.html` | Kontaktadressen `info@hemochekonomi.se`. Lovar svar inom en arbetsdag. |
 | `/vanliga-fragor` | `vanliga-fragor.html` | Samma frågor och svar som avsnittet Vanliga frågor på landningssidan. |
-| `/raknare` | `raknare.html` | [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning). Den enda av sidorna som behöver JavaScript. |
+| `/raknare` | `raknare.html` | [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning). Behöver JavaScript. |
+| `/artiklar` | `mall.html` | Listan med [artiklarna](#artiklarna). |
+| `/artiklar/<namn>` | `<namn>.md` och `mall.html` | En artikel. Texten fungerar utan JavaScript, men inte räknarna i den. |
 
-Alla sidor i tabellen står i `/sitemap.xml`, se
+De andra sidorna fungerar utan JavaScript. Alla sidor i tabellen står i
+`/sitemap.xml`, utom artiklar som är utkast, se
 [Sökmotorer och Google](#sökmotorer-och-google).
 
 **Sidan Om projektet finns inte längre.** Den togs bort i del 12. `/om` svarar
@@ -197,11 +203,12 @@ Sidfoten innehåller:
 
 - den vita loggan, en kort ingress och knappen **Skapa konto gratis**, som
   öppnar appen i läget Skapa konto (`/app?registrera`);
-- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Pris, Räknare),
-  **Hjälp** (FAQ, Så fungerar det, Kontakt) och **Juridiskt** (Integritet,
+- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Pris, Räknare,
+  Artiklar), **Hjälp** (FAQ, Så fungerar det, Kontakt) och **Juridiskt** (Integritet,
   Cookies, Användarvillkor, Tillgänglighet). FAQ går till `/vanliga-fragor`,
-  Kontakt till `/kontakt` och Räknare till `/raknare`. Funktioner, Så fungerar
-  det och Pris går till avsnitten på landningssidan;
+  Kontakt till `/kontakt`, Räknare till `/raknare` och Artiklar till `/artiklar`.
+  Funktioner, Så fungerar det och Pris går till avsnitten på landningssidan.
+  Servern tar bort länken Artiklar när det inte finns någon artikel att visa;
 - rubriken **Om tjänsten** med två korta stycken;
 - länken **Om kakor**;
 - sist raden `© <år> Hem & Ekonomi`.
@@ -219,7 +226,7 @@ för ett årtal. Servern byter den mot innevarande år varje gång sidan hämtas
 serverns tidszon. Du behöver inte ändra något när året byts.
 
 **Sidfoten står för hand i varje fil.** Ändrar du sidfoten måste du ändra den
-likadant i alla filerna i tabellen. Testet `(FOT5)` i `tests/sidfot.test.js`
+likadant i alla HTML-filerna i tabellen, också `src/artiklar/mall.html`. Testet `(FOT5)` i `tests/sidfot.test.js`
 jämför varje kopia med konstanten `SIDFOT` i samma testfil, som är samma text
 som "Sidfoten, ordagrant" i `ARKITEKTUR.md` del 12, och faller om en fil
 skiljer sig. Ändra därför `ARKITEKTUR.md` först, sedan testet och filerna.
@@ -307,6 +314,159 @@ När lånet är tillagt är knappen avslagen, så att samma lån inte läggs til
 gånger av misstag. Den går att använda igen när du har ändrat något i samma lån,
 till exempel priset, namnet eller första månaden. Laddar du om sidan börjar den om
 från början och minns inte vad du har lagt till.
+
+---
+
+## Artiklarna
+
+Artiklarna handlar om privatekonomi och går att läsa utan konto. Besökaren ser dem
+på tre ställen:
+
+- **Populära artiklar** på landningssidan visar kort för de tre senast publicerade.
+- `/artiklar` visar kort för alla artiklar, den senaste först.
+- `/artiklar/<namn>` är själva artikeln, med bild, datum och ibland en räknare.
+
+Finns ingen publicerad artikel visar den publika sajten varken Populära artiklar
+eller länken Artiklar i sidfoten.
+
+### Lägg till en artikel
+
+En artikel är en textfil och en bild i `src/artiklar/`. Ingen annan fil behöver
+ändras: sidan, listan, kortet på landningssidan och sitemapen följer med.
+
+1. Skapa `src/artiklar/<namn>.md`. Namnet blir adressen: a till z, siffror och
+   bindestreck mellan orden, högst 60 tecken. Spara filen som UTF-8.
+2. Lägg bilden i samma katalog, se [Bilden](#bilden).
+3. Kör `npm start`, öppna `http://127.0.0.1:3000/artiklar/<namn>` och läs. När du
+   ändrar filen räcker det att ladda om sidan.
+4. Kör `npm test`.
+5. Publicera, se [Utkast och publicering](#utkast-och-publicering).
+
+Så här ser en hel fil ut, till exempel `src/artiklar/bygg-en-buffert.md`:
+
+```
+---
+title: Så bygger du en buffert
+description: En buffert är pengar för det som inte går att planera. Läs hur du kommer igång och hur mycket du kan lägga undan.
+category: SPARA
+ingress: Pengar på ett eget konto gör en trasig tvättmaskin lättare att hantera.
+image: bygg-en-buffert.svg
+alt: En spargris bredvid en hög med mynt.
+published: 2026-12-28
+draft: true
+---
+En buffert är pengar du bara använder när något **oväntat** händer.
+
+## Kom igång
+
+1. Välj ett belopp du klarar varje månad.
+2. Flytta pengarna samma dag som lönen kommer.
+
+Så här växer 500 kr i månaden med 2 % om året:
+
+::: rantaexempel
+start: 0
+monthly: 500
+rate: 2
+years: 5
+:::
+
+Du kan också [räkna själv i appen](/app?rakna).
+
+::: knapp
+text: Skapa konto gratis
+href: /app?registrera
+:::
+```
+
+Exemplet visar formen men är för kort: `npm test` kräver 500 till 900 ord.
+
+**Huvudet** står mellan två rader med `---`. Varje rad är `nyckel: värde`:
+
+| Nyckel | Vad du skriver |
+|---|---|
+| `title` | Rubriken, 10 till 70 tecken. |
+| `description` | Texten i sökresultat, 70 till 160 tecken. |
+| `category` | Ett ord med 2 till 20 versaler, till exempel `SPARA`. |
+| `ingress` | Den korta texten på kortet och överst i artikeln, 40 till 160 tecken. |
+| `image` | Bildens filnamn. |
+| `alt` | Vad bilden visar, 10 till 200 tecken. |
+| `published` | Datum som `ÅÅÅÅ-MM-DD`. |
+| `updated` | Valfri. Datum, inte före `published`. |
+| `order` | Valfri. 1 till 99. Ordningen mellan artiklar med samma `published`, lägst först. |
+| `draft` | Valfri. Bara `true`. |
+
+**Texten** skrivs i enkel Markdown. Det här går att använda:
+
+- `## Rubrik` och `### Underrubrik`. Artikelns titel blir huvudrubriken.
+- `**fet**` och `*kursiv*`.
+- Punkter med `- ` och numrerade punkter med `1. `, `2. ` och så vidare. Fortsätter
+  en punkt på nästa rad börjar den raden med två blanksteg.
+- `[text](adress)`. Adressen är en egen sida, till exempel `/raknare`, en adress
+  som börjar med `https://` eller `mailto:info@hemochekonomi.se`.
+
+Lämna en tom rad mellan stycken, rubriker, listor och block. HTML, tabeller, citat,
+kodtecken och bilder i texten stöds inte.
+
+**Blocken** börjar med `::: namn` och slutar med `:::`. Varje block får stå en gång
+per artikel:
+
+| Block | Rader | Vad det visar |
+|---|---|---|
+| `kurs` | `currency` | Den senast sparade kursen för valutan, till exempel `currency: USD`. Kräver också `valutaraknare` med samma valuta. |
+| `valutaraknare` | `currency` | En valutaräknare som börjar med den valutan. |
+| `rantaexempel` | `start`, `monthly`, `rate`, `years` | Ett färdigt exempel på ränta på ränta. Samma gränser som i [Räkna](#ränta-på-ränta). Alla fyra raderna måste stå, men `start` eller `monthly` får vara `0`. |
+| `rantaraknare` | inga | En räknare för ränta på ränta. |
+| `knapp` | `text`, `href` | En gul knapp. Texten har 3 till 40 tecken, och `href` är en egen sida, till exempel `/app`. |
+
+Valutorna är de som finns i listan `CURRENCIES` i `src/core/exchange.js`.
+
+### Bilden
+
+Filnamnet har a till z, siffror och bindestreck och slutar med `.svg` eller `.png`.
+Bilden visas i formatet 16:9.
+
+**SVG.** `npm test` kräver att filen
+
+- börjar exakt med
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">`,
+  och därefter har bakgrunden `<rect width="800" height="450" fill="#a3c6f2"/>`;
+- bara har elementen `g`, `rect`, `circle`, `ellipse`, `path`, `line`, `polyline` och
+  `polygon`, utan text, stilar, länkar och kommentarer;
+- bara har färgerna `#0b2c63`, `#014085`, `#01529c`, `#0069b7`, `#8fc2f2`,
+  `#a3c6f2`, `#d6deec`, `#eef1f7`, `#ffffff`, `#f7f5ef`, `#4a5875`, `#e3a21a` och
+  `#feed7e`;
+- bara har ASCII-tecken och är högst 20 000 byte.
+
+Utgå gärna från en av bilderna som redan finns i katalogen.
+
+**PNG.** Använd 1600 × 900 bildpunkter och högst 200 000 byte. Det prövas inte av
+testerna.
+
+### Utkast och publicering
+
+Med raden `draft: true` är artikeln ett utkast. **Den syns när du kör appen på din
+egen dator, märkt Utkast, men aldrig på nätet.** Där svarar adressen `404`. Du kan
+alltså pusha ett utkast utan att det publiceras.
+
+För att publicera: ta bort hela raden `draft: true`, sätt `published` till rätt
+datum, kör `npm test` och pusha. Datumet styr inte när artikeln syns. Den syns så
+snart den nya versionen är driftsatt.
+
+De tre första artiklarna (`dollar-i-kronor`, `basta-sattet-att-budgetera` och
+`ranta-pa-ranta`) måste ha samma `published`, annars faller testet `(AR9)`.
+
+### Om något är fel i filen
+
+Artikeln visas inte, och adressen svarar `404`. Resten av sajten fungerar som
+vanligt. I terminalen, eller i Renders logg, står filen, raden och felet:
+
+```
+Artikeln bygg-en-buffert.md visas inte: rad 3: description ska ha 70–160 tecken.
+```
+
+Samma rad skrivs bara en gång tills servern startas om. `npm test` faller också, i
+testet `(AR9)`. Rätta filen och ladda om sidan.
 
 ---
 
@@ -777,6 +937,8 @@ Resultatet räknas om medan du skriver, och det du har skrivit står kvar när d
 byter kalkylator. Belopp skriver du som i
 [resten av appen](#så-skriver-du-ett-belopp), högst 9999999,99.
 
+Adressen `/app?rakna` öppnar Räkna direkt. Är du inte inloggad loggar du in först.
+
 **Beräkningarna är förenklade och är inte finansiell rådgivning.** Under varje
 kalkylator står hur den räknar, i rutan **Så räknar vi**.
 
@@ -851,7 +1013,7 @@ en annan kurs.
 
 - **Kursen hämtas från Riksbanken högst en gång per dygn** och sparas i appens
   databas. Dygnet räknas i UTC. Hämtningen görs av servern, när någon öppnar
-  Räkna. Din webbläsare kontaktar aldrig Riksbanken, och inget om dig eller det du
+  Räkna eller en artikel med valutaräknare. Din webbläsare kontaktar aldrig Riksbanken, och inget om dig eller det du
   skriver skickas dit.
 - **Svarar Riksbanken inte** används den senast sparade kursen, med sitt eget
   datum. Är den äldre än tio dagar står
@@ -859,8 +1021,8 @@ en annan kurs.
 - **Finns ingen sparad kurs** står
   `Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.`
   De andra kalkylatorerna fungerar ändå.
-- Servern försöker igen tidigast en timme efter ett misslyckat försök, när någon
-  öppnar Räkna.
+- Servern försöker igen tidigast en timme efter ett misslyckat försök, nästa
+  gång någon öppnar en av dem.
 
 ### För dig som driver eller utvecklar appen
 
@@ -884,7 +1046,7 @@ en annan kurs.
 | `src/core/exchange.js` | Listan över valutor, omräkningen och kurstexten. |
 | `src/server/rates.js` | Hämtningen från Riksbanken och den sparade kursen. |
 | `src/server/migration-exchange-rates.js` | Tabellen för kursen, databasversion 6. |
-| `src/web/rakna.js` | Vyn i webbläsaren. Förväxla den inte med `raknare.js`, som hör till `/raknare`. |
+| `src/web/rakna.js` | Vyn i webbläsaren, och räknarna i artiklarna. Förväxla den inte med `raknare.js`, som hör till `/raknare`. |
 
 ---
 
@@ -1137,7 +1299,9 @@ canonical-länken på samma sätt ut `https://hemochekonomi.se`.
 | `/`, landningssidan | ja | canonical-länk till `<APP_URL>/`, står i `/sitemap.xml` |
 | `/integritet` | ja | canonical-länk till `<APP_URL>/integritet`, står i `/sitemap.xml` |
 | `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt`, `/vanliga-fragor` och `/raknare` | ja | canonical-länk till `<APP_URL>` följt av sidans adress, står i `/sitemap.xml` |
-| `/app`, också `/app?registrera` och `/app?aterstall=…` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
+| `/artiklar` och varje publicerad artikel | ja | canonical-länk till sidans egen adress, står i `/sitemap.xml` |
+| En artikel som är utkast, och `/artiklar` när ingen artikel är publicerad | nej | på nätet svarar utkastet `404`. Annars har svaret huvudet `X-Robots-Tag: noindex` |
+| `/app`, också `/app?registrera`, `/app?rakna` och `/app?aterstall=…` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
 | `/api` och allt under `/api/` | nej | `Disallow: /api` i `/robots.txt` |
 | `/healthz` | nej | `Disallow: /healthz` i `/robots.txt` |
 
@@ -1146,8 +1310,9 @@ inte, och då ser Google aldrig `noindex`.
 
 Landningssidan heter `Gratis budgetapp för hushållet | Hem och Ekonomi` i
 sökresultaten. Alla sidor som indexeras har också delningskort (Open Graph och
-`twitter:card`), med `bilder/hero.png` som bild. Bara landningssidan har
-strukturerad data (JSON-LD), som beskriver appen och de vanliga frågorna.
+`twitter:card`), med `bilder/hero.png` som bild. Landningssidan har
+strukturerad data (JSON-LD), som beskriver appen och de vanliga frågorna, och varje
+artikel har strukturerad data om artikeln.
 `/vanliga-fragor` har samma frågor men ingen JSON-LD.
 
 Med `APP_URL=https://hemochekonomi.se` blir `/robots.txt` enligt koden i
@@ -1174,6 +1339,8 @@ https://hemochekonomi.se/kontakt
 https://hemochekonomi.se/vanliga-fragor
 https://hemochekonomi.se/raknare
 ```
+
+Sist kommer `/artiklar` och de publicerade artiklarna, om det finns några.
 
 Varje adress står i ett eget `<url><loc>…</loc></url>`. Båda filerna kan sparas
 i en cache i en timme (`Cache-Control: public, max-age=3600`).
@@ -1277,7 +1444,8 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
 
 ```
 src/core/      Beräkningar och regler. Körs både i Node och i webbläsaren.
-src/server/    HTTP-server, API, inloggning och databas.
+src/server/    HTTP-server, API, inloggning, databas och artikelsidorna.
+src/artiklar/  Artiklarnas texter och bilder, och mallen för sidorna.
 src/web/       Det webbläsaren får: landningssidan, appen, räknaren och sidorna om tjänsten.
 tests/         Testsviten som npm test kör.
 ```
