@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
+import { requestDeleteCode, requestEmailChange } from '../src/server/account.js';
 import { removeCategory } from '../src/server/categories.js';
 import { closeDatabase, getDatabase, readRows, write } from '../src/server/db.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
@@ -27,10 +28,11 @@ const CATEGORY_NOT_FOUND = 'Kategorin finns inte.';
 const BILL_NOT_FOUND = 'Räkningen finns inte.';
 const GOAL_NOT_FOUND = 'Sparmålet finns inte.';
 const NOTICE_NOT_FOUND = 'Notisen finns inte.';
+const CODE_GONE = 'Koden gäller inte längre. Börja om.';
 const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
 
 // Vägarna utan data som hör till ett konto i adressen eller svaret. De prövas i
-// tests/api.test.js, tests/auth.test.js och tests/rates.test.js.
+// tests/account.test.js, tests/api.test.js, tests/auth.test.js och tests/rates.test.js.
 const SESSION_HANDLERS = Object.freeze([
   'POST handleRegister',
   'POST handleResendCode',
@@ -39,6 +41,9 @@ const SESSION_HANDLERS = Object.freeze([
   'POST handleLogout',
   'POST handleForgotPassword',
   'POST handleResetPassword',
+  'POST handleRequestDeleteCode',
+  'POST handleRequestEmailChange',
+  'POST handleLogOutEverywhere',
   'GET handleReadExchangeRates'
 ]);
 
@@ -122,6 +127,19 @@ function expense(account, category, extra = {}) {
   return { kind: 'expense', name: `${account.prefix} utgift`, amountSek: account.sek + 1, category, ...extra };
 }
 
+const CODE = '123456';
+
+// En kod för att radera kontot och en för att byta adress, med samma siffror i
+// båda kontona, så att bara bindningen till kontot skiljer dem åt.
+async function accountCodes(db, userId, account) {
+  const options = { userId, ip: `10.0.0.${account.sek % 250}`, now: NOW, makeCode: () => CODE };
+  const send = async () => 'sent';
+  const remove = await requestDeleteCode(db, { ...options, password: TEST_PASSWORD, send });
+  const change = await requestEmailChange(db, { ...options, email: `ny-${account.email}`, sendOld: send, sendNew: send });
+  assert.deepEqual([remove.status, change.status], [202, 202]);
+  return { remove: remove.token, change: change.token };
+}
+
 // Ett konto med minst en rad i varje tabell som hör till ett konto. Allt som
 // går att skapa genom API:t skapas så; notiserna och serien med samma series_id
 // i båda kontona skrivs med SQL.
@@ -179,7 +197,8 @@ async function createAccount(api, account) {
      VALUES (?, ?, 3, 'budgets', NULL, 'food', 'groceries', ?, ?)`,
     [`log-${account.id}`, userId, account.sek, NOW]
   );
-  return { ...account, cookie, userId, custom, bill, saving, itemBill, savingItem, goal };
+  const codes = await accountCodes(db, userId, account);
+  return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal };
 }
 
 // Bara Anna har betalat serien som finns i båda kontona, har en senare version av
@@ -317,7 +336,9 @@ function attacks(anna, berit) {
     ['POST handleCreateTemplate', (id) => [`/api/mallar/${MONTH}`, { ...template, category: id }], anna.custom, 400, null],
     ['PUT handleChangeTemplate', (id) => [`/api/mallar/${id}/${MONTH}`, template], anna.bill.seriesId, 404, ITEM_NOT_FOUND],
     ['PUT handleChangeTemplate', (id) => [`/api/mallar/${berit.bill.seriesId}/${MONTH}`, { ...template, category: id }], anna.custom, 400, null],
-    ['DELETE handleEndTemplate', (id) => [`/api/mallar/${id}/${COUNTING_START}`], anna.bill.seriesId, 404, ITEM_NOT_FOUND]
+    ['DELETE handleEndTemplate', (id) => [`/api/mallar/${id}/${COUNTING_START}`], anna.bill.seriesId, 404, ITEM_NOT_FOUND],
+    ['DELETE handleDeleteAccount', (token) => ['/api/mig', { token, code: CODE }], anna.codes.remove, 410, CODE_GONE],
+    ['PUT handleChangeEmail', (token) => ['/api/mig/epost', { token, oldCode: CODE, newCode: CODE }], anna.codes.change, 410, CODE_GONE]
   ].map(([route, request, id, status, message]) => ({ route, request, id, status, message, missing }));
 }
 
@@ -359,10 +380,9 @@ test('(OW1) varje väg i handleApiRequest finns i ägartestet', async () => {
   assert.equal(/\bgetDatabase\s*\(/.test(body), false, 'handleApiRequest anropar getDatabase');
   assert.equal(/\breadRows\s*\(/.test(body), false, 'handleApiRequest anropar readRows');
 
-  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {} };
+  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {}, codes: {} };
   const covered = new Set([
     ...SESSION_HANDLERS,
-    'DELETE handleDeleteAccount',
     ...READ_ROUTES.map(([route]) => route),
     ...attacks(account, account).map(({ route }) => route),
     ...sharedKeyWrites(account).map(([route]) => route)
@@ -409,7 +429,7 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
   const beritBefore = await snapshot(db, tables, berit.userId);
-  for (const table of tables.filter((name) => !['account_codes', 'bills', 'password_resets'].includes(name))) {
+  for (const table of tables.filter((name) => !['bills', 'password_resets'].includes(name))) {
     assert.notEqual(annaBefore[table].length, 0, `Anna saknar rader i ${table}`);
   }
 
@@ -511,7 +531,7 @@ test('DELETE /api/mig tar bort bara det egna kontot', async (t) => {
   const berit = await createAccount(api, BERIT);
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
-  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, body: { password: TEST_PASSWORD } }), 204);
+  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, body: { token: berit.codes.remove, code: CODE } }), 204);
   assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore);
   for (const [table, rows] of Object.entries(await snapshot(db, tables, berit.userId))) {
     assert.equal(rows.length, 0, table);

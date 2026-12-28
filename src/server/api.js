@@ -13,11 +13,11 @@ import {
   validateTemplateDraft
 } from '../core/item.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
+import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange } from './account.js';
 import {
   clearedSessionCookie,
   clientIp,
   confirmRegistration,
-  deleteAccount,
   logIn,
   logOut,
   readSessionToken,
@@ -34,6 +34,7 @@ import { addCategory, changeCategory, readCategories, readCategoryUsage, removeC
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readGoals, removeGoal, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
+import { sendEmailChangedMail } from './mail.js';
 import {
   OVERVIEW_MAX_MONTHS,
   OVERVIEW_MIN_MONTHS,
@@ -129,6 +130,10 @@ const EXPORT_PATH = '/api/mig/export';
 const AUTH_LOGIN_PATH = '/api/auth/logga-in';
 const AUTH_LOGOUT_PATH = '/api/auth/logga-ut';
 const ME_PATH = '/api/mig';
+const DELETE_CODE_PATH = '/api/mig/radera-kod';
+const EMAIL_CODE_PATH = '/api/mig/epost-kod';
+const EMAIL_PATH = '/api/mig/epost';
+const LOGOUT_EVERYWHERE_PATH = '/api/mig/logga-ut-alla';
 
 const UNPARSABLE = Symbol('unparsable');
 
@@ -391,6 +396,42 @@ async function routeApiRequest(req, res, pathname, now) {
   if (pathname === AUTH_RESET_PATH) {
     if (req.method === 'POST') {
       await handleResetPassword(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === DELETE_CODE_PATH) {
+    if (req.method === 'POST') {
+      await handleRequestDeleteCode(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === EMAIL_CODE_PATH) {
+    if (req.method === 'POST') {
+      await handleRequestEmailChange(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === EMAIL_PATH) {
+    if (req.method === 'PUT') {
+      await handleChangeEmail(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === LOGOUT_EVERYWHERE_PATH) {
+    if (req.method === 'POST') {
+      await handleLogOutEverywhere(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1480,7 +1521,9 @@ function sendUnauthorized(res, message) {
 
 function sendAuthError(res, result) {
   const body = { error: result.message };
-  if (typeof result.field === 'string') {
+  if (Array.isArray(result.errors)) {
+    body.fieldErrors = result.errors;
+  } else if (typeof result.field === 'string') {
     body.fieldErrors = [{ field: result.field, message: result.message }];
   }
   sendJson(res, result.status, body);
@@ -1646,6 +1689,81 @@ async function handleMe(req, res, now) {
   sendJson(res, 200, { email: session.email });
 }
 
+// Begäran om en kod för kontot: request är requestDeleteCode eller requestEmailChange.
+async function answerAccountCode(req, res, now, request, field) {
+  const session = await sessionOrNull(req, res, now);
+  if (session === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await request(getDatabase(), { userId: session.userId, [field]: body[field], ip: clientIp(req), now });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendCodeResult(res, result);
+}
+
+async function handleRequestDeleteCode(req, res, now) {
+  await answerAccountCode(req, res, now, requestDeleteCode, 'password');
+}
+
+async function handleRequestEmailChange(req, res, now) {
+  await answerAccountCode(req, res, now, requestEmailChange, 'email');
+}
+
+async function handleChangeEmail(req, res, now) {
+  const session = await sessionOrNull(req, res, now);
+  if (session === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await confirmEmailChange(getDatabase(), {
+      userId: session.userId,
+      token: body.token,
+      oldCode: body.oldCode,
+      newCode: body.newCode,
+      now
+    });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 200) {
+    sendAuthError(res, result);
+    return;
+  }
+  sendJson(res, 200, { email: result.email }, { 'Set-Cookie': sessionCookie(result.token) });
+  runInBackground('epost-bytt', () => sendEmailChangedMail(result.previousEmail));
+}
+
+async function handleLogOutEverywhere(req, res, now) {
+  const session = await sessionOrNull(req, res, now);
+  if (session === null) {
+    return;
+  }
+  try {
+    await logOutEverywhere(getDatabase(), { userId: session.userId, now });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  res.writeHead(204, { 'Set-Cookie': clearedSessionCookie() });
+  res.end();
+}
+
 async function handleDeleteAccount(req, res, now) {
   const session = await sessionOrNull(req, res, now);
   if (session === null) {
@@ -1658,13 +1776,13 @@ async function handleDeleteAccount(req, res, now) {
   }
   let result;
   try {
-    result = await deleteAccount(getDatabase(), { userId: session.userId, password: body.password });
+    result = await deleteAccount(getDatabase(), { userId: session.userId, token: body.token, code: body.code, now });
   } catch (error) {
     sendFailure(res, error);
     return;
   }
   if (result.status !== 204) {
-    sendJson(res, result.status, { error: result.message });
+    sendAuthError(res, result);
     return;
   }
   res.writeHead(204, { 'Set-Cookie': clearedSessionCookie() });
@@ -1687,7 +1805,8 @@ const EXPORT_TABLES = Object.freeze([
   ['migration_log', 'version, table_name, kind, from_value, to_value, row_count, created_at', 'created_at, id'],
   ['account_notices', 'kind, month, shown_at, created_at', 'created_at, id'],
   ['goal_counting_start', 'from_month, created_at', 'created_at'],
-  ['saving_overlap_dismissals', 'post_key, goal_id, created_at', 'created_at, id']
+  ['saving_overlap_dismissals', 'post_key, goal_id, created_at', 'created_at, id'],
+  ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 
 async function handleExport(req, res, now) {
@@ -1697,9 +1816,17 @@ async function handleExport(req, res, now) {
   }
   const data = { exportedAt: now, email: session.email };
   try {
+    [data.account] = await readRows(getDatabase(), 'SELECT created_at FROM users WHERE id = ?', [session.userId]);
     for (const [table, columns, orderBy] of EXPORT_TABLES) {
       data[table] = await readRows(getDatabase(), `SELECT ${columns} FROM ${table} WHERE user_id = ? ORDER BY ${orderBy}`, [session.userId]);
     }
+    // Ett misslyckat försök kan vara någon annans, och då är IP-adressen den personens uppgift.
+    data.login_attempts = await readRows(
+      getDatabase(),
+      `SELECT created_at, succeeded, CASE WHEN succeeded = 1 THEN request_ip END AS request_ip
+         FROM login_attempts WHERE email = ? ORDER BY created_at, id`,
+      [session.email]
+    );
   } catch (error) {
     sendFailure(res, error);
     return;

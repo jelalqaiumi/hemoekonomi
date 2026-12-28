@@ -2,9 +2,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { MAIL_TIMEOUT_MS, mailSettings, sendAccountExistsMail, sendCodeMail, sendResetMail } from '../src/server/mail.js';
+import {
+  MAIL_TIMEOUT_MS,
+  mailSettings,
+  sendAccountExistsMail,
+  sendCodeMail,
+  sendDeleteCodeMail,
+  sendEmailChangedMail,
+  sendNewEmailCodeMail,
+  sendNewEmailTakenMail,
+  sendOldEmailCodeMail,
+  sendResetMail
+} from '../src/server/mail.js';
 
-// ARKITEKTUR.md del 14, "Mejlen: src/server/mail.js" och (ML1)-(ML4). Inget test skickar något:
+// ARKITEKTUR.md del 14, "Mejlen: src/server/mail.js" och (ML1)-(ML4), och
+// "Etapp 1", "Mejlen", (ML5). Inget test skickar något:
 // globalThis.fetch är alltid utbytt.
 
 const EPOST = 'anna@example.se';
@@ -19,7 +31,7 @@ const FEL_AVSANDARE = 'RESEND_FROM är ingen giltig avsändare.';
 
 const LANK = 'https://exempel.test/app?aterstall=hemligt-token';
 
-// De tre mejlen: funktionen, argumentet, ämnet, texten och terminalraden.
+// Varje mejl: funktionen, argumentet, ämnet, texten och terminalraden.
 const MEJL = [
   {
     namn: 'koden',
@@ -69,6 +81,79 @@ Någon (förhoppningsvis du) har bett om ett nytt lösenord till Hem och Ekonomi
 ${LANK}
 
 Har du inte bett om det kan du strunta i det här mejlet. Ditt lösenord är oförändrat.`
+  },
+  // (ML5)
+  {
+    namn: 'radera kontot',
+    skicka: sendDeleteCodeMail,
+    del: KOD,
+    ämne: 'Kod för att ta bort ditt konto i Hem och Ekonomi',
+    rad: `Kod för att ta bort kontot ${EPOST}: ${KOD}`,
+    text: `Hej!
+
+Din kod för att ta bort ditt konto i Hem och Ekonomi är:
+
+${KOD}
+
+Skriv in den under Mitt konto. Den gäller i 15 minuter. När du bekräftar tas kontot och allt du har sparat bort för gott.
+
+Har du inte bett om det kan någon annan ditt lösenord. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.`
+  },
+  {
+    namn: 'den gamla adressen',
+    skicka: sendOldEmailCodeMail,
+    del: KOD,
+    ämne: 'Kod för att byta e-postadress i Hem och Ekonomi',
+    rad: `Kod till den gamla adressen ${EPOST}: ${KOD}`,
+    text: `Hej!
+
+Någon (förhoppningsvis du) vill byta e-postadress för ditt konto i Hem och Ekonomi. Koden från den här adressen är:
+
+${KOD}
+
+Skriv in den under Mitt konto, tillsammans med koden som har skickats till den nya adressen. Den gäller i 15 minuter.
+
+Har du inte bett om det är någon annan inloggad på ditt konto. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.`
+  },
+  {
+    namn: 'den nya adressen',
+    skicka: sendNewEmailCodeMail,
+    del: KOD,
+    ämne: 'Bekräfta din nya e-postadress i Hem och Ekonomi',
+    rad: `Kod till den nya adressen ${EPOST}: ${KOD}`,
+    text: `Hej!
+
+Någon (förhoppningsvis du) vill använda den här adressen för sitt konto i Hem och Ekonomi. Koden från den här adressen är:
+
+${KOD}
+
+Skriv in den under Mitt konto, tillsammans med koden som har skickats till den gamla adressen. Den gäller i 15 minuter.
+
+Var det inte du kan du strunta i det här mejlet. Lämna inte ut koden till någon.`
+  },
+  {
+    namn: 'en upptagen adress',
+    skicka: sendNewEmailTakenMail,
+    del: undefined,
+    ämne: 'Adressen har redan ett konto i Hem och Ekonomi',
+    rad: `Adressen ${EPOST} har redan ett konto, så bytet går inte att göra.`,
+    text: `Hej!
+
+Någon (förhoppningsvis du) har försökt byta till den här adressen för ett konto i Hem och Ekonomi. Adressen har redan ett eget konto, så bytet går inte att göra.
+
+Var det du kan du logga in på det andra kontot, eller välja en annan adress. Var det inte du kan du strunta i det här mejlet.`
+  },
+  {
+    namn: 'adressen är bytt',
+    skicka: sendEmailChangedMail,
+    del: undefined,
+    ämne: 'Din e-postadress i Hem och Ekonomi har bytts',
+    rad: `Adressen till kontot har bytts. Besked till ${EPOST}.`,
+    text: `Hej!
+
+E-postadressen för ditt konto i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.
+
+Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.`
   }
 ];
 

@@ -39,6 +39,8 @@ const TOKEN_INPUT_MAX_LENGTH = 200;
 const CODE_LOCK_KEY = 1405;
 // Detsamma för mail_requests.
 const MAIL_LOCK_KEY = 1406;
+// Ingen giltig adress, så den kan inte vara någons.
+const FORGOTTEN_EMAIL = 'borttagen';
 export const MAIL_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -65,7 +67,13 @@ export const AUTH_MESSAGES = Object.freeze({
   codeExhausted: 'För många felaktiga försök. Klicka på Skicka ny kod och använd den nya koden.',
   codeGone: 'Koden gäller inte längre. Skapa kontot igen, eller logga in om du redan har ett.',
   tooManyCodes: 'För många koder har skickats. Vänta en stund och försök igen.',
-  mailSendFailed: 'Det gick inte att skicka mejlet. Försök igen om en stund.'
+  mailSendFailed: 'Det gick inte att skicka mejlet. Försök igen om en stund.',
+  sameEmail: 'Det är redan din adress.',
+  tooManyPasswords: 'För många felaktiga lösenord. Vänta en kvart och försök igen.',
+  accountCodeExpired: 'Tiden har gått ut. Klicka på Börja om.',
+  accountCodeExhausted: 'För många felaktiga försök. Klicka på Börja om.',
+  accountCodeGone: 'Koden gäller inte längre. Börja om.',
+  accountMailFailed: 'Det gick inte att skicka mejlet. Försök igen om en stund. Har du fått en kod gäller den inte.'
 });
 
 export const NOT_LOGGED_IN_MESSAGE = 'Du är inte inloggad.';
@@ -113,7 +121,7 @@ async function hashPassword(password, saltHex) {
   return key.toString('hex');
 }
 
-async function passwordMatches(password, row) {
+export async function passwordMatches(password, row) {
   const stored = Buffer.from(row.password_hash, 'hex');
   if (stored.length !== SCRYPT_KEYLEN) {
     return false;
@@ -122,7 +130,7 @@ async function passwordMatches(password, row) {
   return crypto.timingSafeEqual(stored, candidate);
 }
 
-function hashToken(token) {
+export function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
@@ -140,7 +148,7 @@ function hashCode(token, code) {
   return hashToken(`${token}:${code}`);
 }
 
-function shiftIso(now, ms) {
+export function shiftIso(now, ms) {
   const base = Date.parse(now);
   if (!Number.isFinite(base)) {
     throw new RangeError(`auth kräver en tidsstämpel på formen ÅÅÅÅ-MM-DDTHH:MM:SS.sssZ, fick "${String(now)}".`);
@@ -148,7 +156,7 @@ function shiftIso(now, ms) {
   return new Date(base + ms).toISOString();
 }
 
-async function findUserByEmail(db, email) {
+export async function findUserByEmail(db, email) {
   const rows = await readRows(
     db,
     'SELECT id, email, password_hash, password_salt FROM users WHERE email = ?',
@@ -157,7 +165,7 @@ async function findUserByEmail(db, email) {
   return rows.length === 0 ? null : rows[0];
 }
 
-async function findUserById(db, userId) {
+export async function findUserById(db, userId) {
   const rows = await readRows(
     db,
     'SELECT id, email, password_hash, password_salt FROM users WHERE id = ?',
@@ -166,7 +174,7 @@ async function findUserById(db, userId) {
   return rows.length === 0 ? null : rows[0];
 }
 
-async function createSession(db, userId, now, makeId, makeToken) {
+export async function createSession(db, userId, now, makeId, makeToken) {
   const token = makeToken();
   await write(
     db,
@@ -177,7 +185,7 @@ async function createSession(db, userId, now, makeId, makeToken) {
   return token;
 }
 
-async function countFailures(db, column, value, since) {
+export async function countFailures(db, column, value, since) {
   const rows = await readRows(
     db,
     `SELECT COUNT(*) AS antal FROM login_attempts
@@ -189,7 +197,7 @@ async function countFailures(db, column, value, since) {
 
 export const ATTEMPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-async function recordAttempt(db, { email, ip, now, succeeded, makeId }) {
+export async function recordAttempt(db, { email, ip, now, succeeded, makeId }) {
   const cutoff = shiftIso(now, -ATTEMPT_RETENTION_MS);
   await write(db, 'DELETE FROM login_attempts WHERE created_at < ?', [cutoff]);
   await write(db, 'DELETE FROM password_resets WHERE created_at < ?', [cutoff]);
@@ -236,7 +244,7 @@ async function limitReached(db, checks, subject, now) {
 
 // Räknar ett mejl mot taken i checks och sparar det. Anropas i en transaktion efter
 // lockMailRequests. Falskt när ett tak är nått, och då sparas ingen rad.
-async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
+export async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
   await write(db, 'DELETE FROM mail_requests WHERE created_at < ?', [shiftIso(now, -MAIL_REQUEST_RETENTION_MS)]);
   if (await limitReached(db, checks, { email, ip, accountRef }, now)) {
     return false;
@@ -249,9 +257,24 @@ async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks
   return true;
 }
 
+// Tar bort en adress som ett konto lämnar, i anroparens transaktion och alltid före
+// det som ändrar eller tar bort raden i users: bekräftelsen av en registreringskod
+// låser i den ordningen. Raderna i login_codes och mail_requests står kvar utan
+// adress tills de rensas, så att taken per IP-adress inte nollställs.
+export async function forgetAddress(db, { email }) {
+  await write(db, 'DELETE FROM login_attempts WHERE email = ?', [email]);
+  await write(
+    db,
+    `UPDATE login_codes SET email = ?, password_hash = '', password_salt = '', used_at = COALESCE(used_at, created_at)
+      WHERE email = ?`,
+    [FORGOTTEN_EMAIL, email]
+  );
+  await write(db, "UPDATE mail_requests SET email = ? WHERE email = ? AND purpose IN ('reset', 'delete')", [FORGOTTEN_EMAIL, email]);
+}
+
 // Första satsen i varje transaktion som räknar i mail_requests, så att varje
 // räkning ser de rader som den förra skrev.
-async function lockMailRequests(db) {
+export async function lockMailRequests(db) {
   await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [MAIL_LOCK_KEY]);
 }
 
@@ -327,7 +350,7 @@ function codeError(message) {
 
 const CODE_GONE = Object.freeze({ status: 410, message: AUTH_MESSAGES.codeGone });
 
-function isCodeToken(token) {
+export function isCodeToken(token) {
   return typeof token === 'string' && token !== '' && token.length <= TOKEN_INPUT_MAX_LENGTH;
 }
 
@@ -357,7 +380,7 @@ export async function resendCode(db, {
   return issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeToken, makeCode, send, sendExists });
 }
 
-function normalizeCode(raw) {
+export function normalizeCode(raw) {
   if (typeof raw !== 'string' || raw.length > CODE_INPUT_MAX_LENGTH) {
     return null;
   }
@@ -480,8 +503,18 @@ export async function logIn(db, {
   if (!ok) {
     return { status: 401, message: AUTH_MESSAGES.wrongCredentials };
   }
-  const token = await createSession(db, user.id, now, makeId, makeToken);
-  return { status: 204, token };
+  return transaction(db, async () => {
+    // Byts lösenordet eller adressen efter prövningen ovan får inloggningen ingen session.
+    const rows = await readRows(
+      db,
+      'SELECT id FROM users WHERE id = ? AND email = ? AND password_hash = ? FOR UPDATE',
+      [user.id, email, user.password_hash]
+    );
+    if (rows.length === 0) {
+      return { status: 401, message: AUTH_MESSAGES.wrongCredentials };
+    }
+    return { status: 204, token: await createSession(db, user.id, now, makeId, makeToken) };
+  });
 }
 
 // Svaret och satserna före det är desamma för en adress med och utan konto. Allt som
@@ -577,25 +610,6 @@ export async function resetPassword(db, {
     const sessionToken = await createSession(db, userId, now, makeId, makeToken);
     return { status: 204, token: sessionToken };
   });
-}
-
-export async function deleteAccount(db, { userId, password }) {
-  const user = await findUserById(db, userId);
-  if (user === null) {
-    return { status: 401, message: NOT_LOGGED_IN_MESSAGE };
-  }
-  if (typeof password !== 'string' || password === '' || password.length > 2 * PASSWORD_MAX_LENGTH) {
-    return { status: 400, message: AUTH_MESSAGES.wrongPassword };
-  }
-  if (!(await passwordMatches(password, user))) {
-    return { status: 400, message: AUTH_MESSAGES.wrongPassword };
-  }
-  await transaction(db, async () => {
-    await write(db, 'DELETE FROM login_attempts WHERE email = ?', [user.email]);
-    await write(db, 'DELETE FROM login_codes WHERE email = ?', [user.email]);
-    await write(db, 'DELETE FROM users WHERE id = ?', [userId]);
-  });
-  return { status: 204 };
 }
 
 export async function authenticate(db, { token, now }) {

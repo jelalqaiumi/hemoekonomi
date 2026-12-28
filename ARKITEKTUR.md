@@ -37670,6 +37670,31 @@ båda sessionerna gäller, exporten är densamma, och länken, koden och inloggn
 `RESET_REQUESTS = "mail_requests WHERE purpose = 'reset'"`, `used_at IS NULL AND expires_at > ? RETURNING id'`,
 `  jobs.add(running);` och `  while (jobs.size > 0) {`.
 
+### Byggt: paket 4 [2026-12-28]
+
+Det här valde byggaren där specen hade hål:
+
+- **`forgetAddress`** märker raderna i `login_codes` som använda med radens egen `created_at`, eftersom
+  signaturen saknar `now`. Bara att raden är använd betyder något.
+- **Ett tomt, för långt eller felaktigt format på lösenordet** ger `400` `wrongPassword` utan att räknas:
+  inget lösenord prövades. Ett rätt lösenord sparas inte som försök.
+- **`accountCodeExpired`, `accountCodeExhausted` och varje `410`** har inget fält.
+- **Försvinner kontot under bekräftelsen** är koden också borta, och svaret är `410`.
+- **`23505`** översätts bara vid `UPDATE users`. En krock någon annanstans i transaktionen kastas vidare.
+- **Exporten:** `sessions` ligger i `EXPORT_TABLES`; `account` och `login_attempts` läses för sig.
+- **`logIn`** sparar försöket före transaktionen, som i dag. Byts lösenordet precis då finns alltså ett
+  lyckat försök utan session.
+
+**Gränssnittet före paket 5.** Dagens Ta bort konto skickar bara `{ password }`. Servern svarar `410` med
+`Koden gäller inte längre. Börja om.`, formuläret visar texten och inget raderas. Inget kraschar, men kontot
+går inte att ta bort från sidan förrän paket 5 är byggt. Paketen publiceras därför tillsammans. En flik som
+var öppen före publiceringen får samma text tills den laddas om.
+
+**Mutationernas uttryck** för (KO1) och (KO2): `WHERE token_hash = ? AND user_id = ? AND purpose = ? AND
+attempts < ? AND expires_at > ? AND used_at IS NULL` (en rad i `account.js`), `claimed.changes === 0 ? null :
+users[0].email` och satserna i `forgetAddress`. För (KO6): `[field]: body[field], ip: clientIp(req), now });`.
+Hängningsspärren i `api.test.js` används också i (KO6), för beskedet till den gamla adressen.
+
 ### Byggt: rättelserna i gränssnittet [2026-12-28]
 
 Ett formulär som sparar en post (`submitForm`, `submitBudget`, `submitGoal` och `submitDeposit` i `app.js`) slår

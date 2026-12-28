@@ -17,7 +17,6 @@ import {
   clearedSessionCookie,
   clientIp,
   confirmRegistration,
-  deleteAccount,
   generateCode,
   isValidEmail,
   logIn,
@@ -257,33 +256,35 @@ test('resetPassword avvisar ett för kort lösenord och förbrukar inte länken'
   assert.equal((await resetPassword(db, { token: låda.token(), password: 'nu ett långt', now: NU })).status, 204);
 });
 
-test('(LC8) deleteAccount kräver rätt lösenord och tar sedan bort kontot, allt som hör till det och adressens koder', async (t) => {
+// (KO8) ARKITEKTUR.md, "Etapp 1", "logIn". Bytet görs mellan prövningen av lösenordet
+// och transaktionen som skapar sessionen.
+for (const [vad, sql] of [['lösenordet', "UPDATE users SET password_hash = 'ny'"], ['adressen', "UPDATE users SET email = 'ny@example.se'"]]) {
+  test(`(KO8) byts ${vad} medan inloggningen pågår ger den 401 och ingen session`, async (t) => {
+    const db = await nyDatabas(t);
+    await konto(db);
+    const före = await antal(db, 'sessions');
+    const mellan = {
+      run: (...delar) => db.run(...delar),
+      transaction: async (work) => {
+        await db.run(sql, []);
+        return db.transaction(work);
+      }
+    };
+    assert.deepEqual(await logIn(mellan, { email: EPOST, password: LOSENORD, ip: IP, now: NU }), { status: 401, message: AUTH_MESSAGES.wrongCredentials });
+    assert.equal(await antal(db, 'sessions'), före);
+  });
+}
+
+test('(KO8) inloggningen låser kontot före sessionen, i samma transaktion', async (t) => {
   const db = await nyDatabas(t);
-  const { token } = await konto(db);
-  const { userId } = await authenticate(db, { token, now: NU });
-  await addMonthItem(userId, '2026-10', { kind: 'expense', name: 'Mat', amountOre: 1000, category: 'food' }, { db, now: NU });
-  const { token: annans } = await konto(db, { email: 'berit@example.se' });
-  await fyll(db, [{ email: 'berit@example.se' }, {}]);
-  await logIn(db, { email: EPOST, password: LOSENORD, ip: IP, now: NU });
-
-  assert.deepEqual(await deleteAccount(db, { userId, password: 'fel lösenord här' }), { status: 400, message: AUTH_MESSAGES.wrongPassword });
-  assert.deepEqual(await deleteAccount(db, { userId, password: undefined }), { status: 400, message: AUTH_MESSAGES.wrongPassword });
-  assert.equal((await readMonth(userId, '2026-10', { db })).items.length, 1);
-
-  assert.deepEqual(await deleteAccount(db, { userId, password: LOSENORD }), { status: 204 });
-  for (const tabell of ['users', 'sessions', 'month_items', 'goal_counting_start', 'login_attempts', 'login_codes']) {
-    const rader = await prepare(db, `SELECT * FROM ${tabell}`).all();
-    assert.equal(rader.some((r) => r.user_id === userId || r.id === userId || r.email === EPOST), false, tabell);
-  }
-  assert.equal(await authenticate(db, { token, now: NU }), null);
-  assert.equal((await authenticate(db, { token: annans, now: NU })).email, 'berit@example.se');
-  // Berits två koder: den hon skapade kontot med och den nya.
-  assert.equal(await antal(db, 'login_codes'), 2);
-});
-
-test('deleteAccount för en användare som inte finns ger 401', async (t) => {
-  const db = await nyDatabas(t);
-  assert.deepEqual(await deleteAccount(db, { userId: 'finns-inte', password: LOSENORD }), { status: 401, message: NOT_LOGGED_IN_MESSAGE });
+  await konto(db);
+  const spelare = inspelad(db);
+  assert.equal((await logIn(spelare.db, { email: EPOST, password: LOSENORD, ip: IP, now: NU })).status, 204);
+  const satser = spelare.satser.map(([sql]) => sql);
+  const start = satser.indexOf('BEGIN');
+  assert.equal(satser[start + 1], 'SELECT id FROM users WHERE id = ? AND email = ? AND password_hash = ? FOR UPDATE');
+  assert.match(satser[start + 2], /^INSERT INTO sessions/);
+  assert.equal(satser[start + 3], 'COMMIT');
 });
 
 const KOD = '012345';

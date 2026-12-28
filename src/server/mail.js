@@ -160,3 +160,74 @@ export async function sendResetMail(email, link) {
     terminalLine: `Länk för nytt lösenord till ${email}: ${link}`
   });
 }
+
+// Mejlen för kontots koder (ARKITEKTUR.md, "Etapp 1", "Mejlen").
+function paragraphs(...parts) {
+  return ['Hej!', ...parts].join('\n\n');
+}
+
+export async function sendDeleteCodeMail(email, code) {
+  return sendMail({
+    email,
+    subject: 'Kod för att ta bort ditt konto i Hem och Ekonomi',
+    text: paragraphs(
+      'Din kod för att ta bort ditt konto i Hem och Ekonomi är:',
+      code,
+      'Skriv in den under Mitt konto. Den gäller i 15 minuter. När du bekräftar tas kontot och allt du har sparat bort för gott.',
+      'Har du inte bett om det kan någon annan ditt lösenord. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.'
+    ),
+    terminalLine: `Kod för att ta bort kontot ${email}: ${code}`
+  });
+}
+
+export async function sendOldEmailCodeMail(email, code) {
+  return sendMail({
+    email,
+    subject: 'Kod för att byta e-postadress i Hem och Ekonomi',
+    text: paragraphs(
+      'Någon (förhoppningsvis du) vill byta e-postadress för ditt konto i Hem och Ekonomi. Koden från den här adressen är:',
+      code,
+      'Skriv in den under Mitt konto, tillsammans med koden som har skickats till den nya adressen. Den gäller i 15 minuter.',
+      'Har du inte bett om det är någon annan inloggad på ditt konto. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.'
+    ),
+    terminalLine: `Kod till den gamla adressen ${email}: ${code}`
+  });
+}
+
+export async function sendNewEmailCodeMail(email, code) {
+  return sendMail({
+    email,
+    subject: 'Bekräfta din nya e-postadress i Hem och Ekonomi',
+    text: paragraphs(
+      'Någon (förhoppningsvis du) vill använda den här adressen för sitt konto i Hem och Ekonomi. Koden från den här adressen är:',
+      code,
+      'Skriv in den under Mitt konto, tillsammans med koden som har skickats till den gamla adressen. Den gäller i 15 minuter.',
+      'Var det inte du kan du strunta i det här mejlet. Lämna inte ut koden till någon.'
+    ),
+    terminalLine: `Kod till den nya adressen ${email}: ${code}`
+  });
+}
+
+export async function sendNewEmailTakenMail(email) {
+  return sendMail({
+    email,
+    subject: 'Adressen har redan ett konto i Hem och Ekonomi',
+    text: paragraphs(
+      'Någon (förhoppningsvis du) har försökt byta till den här adressen för ett konto i Hem och Ekonomi. Adressen har redan ett eget konto, så bytet går inte att göra.',
+      'Var det du kan du logga in på det andra kontot, eller välja en annan adress. Var det inte du kan du strunta i det här mejlet.'
+    ),
+    terminalLine: `Adressen ${email} har redan ett konto, så bytet går inte att göra.`
+  });
+}
+
+export async function sendEmailChangedMail(email) {
+  return sendMail({
+    email,
+    subject: 'Din e-postadress i Hem och Ekonomi har bytts',
+    text: paragraphs(
+      'E-postadressen för ditt konto i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.',
+      'Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.'
+    ),
+    terminalLine: `Adressen till kontot har bytts. Besked till ${email}.`
+  });
+}

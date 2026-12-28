@@ -16,7 +16,7 @@ const MAX_SEGMENTS = 8;
 const KNOWN_SEGMENTS = Object.freeze([
   '',
   'api', 'auth', 'registrera', 'ny-kod', 'bekrafta', 'glomt-losenord', 'nytt-losenord', 'logga-in', 'logga-ut',
-  'mig', 'export', 'manad', 'poster', 'oversikt', 'mallar', 'budget', 'rakningar', 'betald', 'sparmal', 'insattning',
+  'mig', 'export', 'radera-kod', 'epost-kod', 'epost', 'logga-ut-alla', 'manad', 'poster', 'oversikt', 'mallar', 'budget', 'rakningar', 'betald', 'sparmal', 'insattning',
   'rapport', 'csv', 'valutakurser', 'kategorier', 'notiser', 'visad', 'sparvarning',
   'app', 'integritet', 'villkor', 'cookies', 'tillganglighet', 'kontakt', 'vanliga-fragor', 'raknare', 'artiklar',
   'landning.css', 'tema.css', 'style.css', 'app.js', 'ikoner.js', 'raknare.js', 'rakna.js', 'artikel.js'
