@@ -576,6 +576,16 @@ test('(A9) savingBudgetDraft: hela värdet, och mallens validering godkänner de
   assert.deepEqual(savingBudgetDraft({ plan: PLAN }), expected(SAVING_DEFAULT_NAME));
 });
 
+test('(A9) savingBudgetDraft: ett mål som nås samma månad får en sista månad', () => {
+  assert.deepEqual(savingBudgetDraft({ name: 'Resa', plan: EN_MANAD }), {
+    ok: true,
+    value: {
+      month: '2026-12',
+      body: { kind: 'saving', name: 'Resa', amountSek: 10000, category: 'other_savings', interval: 'monthly', toMonth: '2026-12' }
+    }
+  });
+});
+
 test('(A9) savingBudgetDraft: namnets fel, och kast utan ett belopp att spara', () => {
   for (const name of [`${'\u{1F600}'.repeat(61)}`, MILJON]) {
     assert.deepEqual(fel(savingBudgetDraft({ name, plan: PLAN })), [{ field: 'name', message: 'Namnet får vara högst 60 tecken.' }]);

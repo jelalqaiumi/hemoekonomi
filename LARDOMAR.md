@@ -6545,3 +6545,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Del 16 A säger att varje export kastar utanför valideringens gränser, och beloppsgränsen är 999 999 999 hundradelar. Högsta giltiga belopp blir mer än så efter omräkning: 9 999 999,99 kr är cirka 3,3e10 hundradelar forint (kurs 0,0306) och 999999999000 vid den lägsta kursen. Med samma gräns i `formatCurrency` kastar vyn mitt i inmatningen.
 **Varför:** Gränsen skrevs för indata, inte för resultatet som visas.
 **Regel framåt:** En funktion som skriver ut ett uträknat värde får sin gräns ur det största möjliga resultatet. Skriv talet i specen och pröva det i (A11).
+
+### 2026-12-28 — test: sparposten för ett mål som nås samma månad kan bli utan slut utan att något test faller
+**Vad gick fel:** `toMonth: plan.endMonth` → `toMonth: plan.startMonth === plan.endMonth ? null : plan.endMonth` i `savingBudgetDraft` gav `EXIT=0` med `calc`- och `exchange`-testerna. Mallens validering godtar `null`, och då dras hela målbeloppet varje månad i all framtid. Koden är rätt; skyddet saknas.
+**Varför:** (A9) prövar utkastet bara för sju månader. Planen för en enda månad används bara till kvittot.
+**Regel framåt:** (A9) ska kräva hela `body` också för `EN_MANAD`, med `toMonth: '2026-12'`. Mutationen ovan ska stå i kravlistan och ge `EXIT=1`. En text och ett utkast som byggs ur samma plan prövas med samma planer.
