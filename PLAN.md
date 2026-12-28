@@ -1190,3 +1190,21 @@ Specen står i `ARKITEKTUR.md`, "Del 15: startsidan under hero". Vid skillnad g�
 |-------|-------|---------|----------|
 | 1. Bygg | byggare | Bygg sektionerna, skärmbilderna, stilen och sidfoten på alla publika sidor, ändra testerna som specen räknar upp, skriv `tests/startsida.test.js` och rätta `README.md`. | `npm test` ger `fail 0` och exit 0. Varje mutation i kravlistan har gett `EXIT=1`. Skärmbilder av `/` på 390, 820 och 1280 px i ljust och mörkt läge finns i scratchpad. Hero, sidhuvudet och `<head>` är oförändrade enligt `git diff`. |
 | 2. Granskning | granskare | Granska paket 1 mot specen: texterna mot vad appen gör, skärmbilderna mot alt-texterna och utan e-postadress, kontrasten, tangentbordet och minskad rörelse. Skriv bekräftade fel i `LARDOMAR.md`. | Skriftligt godkännande. Användaren har sett skärmbilderna för dator och mobil innan grenen slås ihop med `main`, eftersom `main` driftsätts. |
+
+## Ändrat beslut om del 14 (användaren, 2026-12-28)
+
+Användarens ord: "Lösenord ska finnas kvar, man ska kunna logga in med lösenord" och "man loggar in med lösenord men när man skapar ett konto förstagången får man en kod till sin mejl för att bekräfta att mailen tillhör en själv".
+
+Det ersätter beslut 1, 3 och 4 i del 14:
+
+1. Inloggning sker med e-post och lösenord, som i den publicerade appen (`main`). Glömt lösenord finns kvar. Ingen loggar in med en kod.
+2. Ett nytt konto kräver en sexsiffrig kod som mejlas. Kontot och sessionen skapas först när koden stämmer.
+3. Befintliga konton och deras lösenord fungerar oförändrade och behöver ingen kod. Migreringen tar inte bort något. Steg 5 är aldrig publicerat och får skrivas om.
+4. Ta bort konto bekräftas med lösenordet, som i `main`.
+
+Ingen push utan användarens ja. Eftersom ett nytt konto kräver ett mejl ska användaren först ha fått ett riktigt mejl från den publicerade appen.
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| L1 | Spec: skriv om del 14 efter beslutet. | arkitekt | Varje väg, text, test och åldrad mening är uppräknad. |
+| L2 | Bygg server och gränssnitt, rätta de publika texterna och README. | byggare, sedan granskare | En databas i version 4 med konton och lösenord migreras och ägaren loggar in med samma lösenord. Inget konto skapas utan rätt kod. `npm test` ger `fail 0`. Flödena är provade i Chrome på mobil och dator. Granskaren har godkänt. |
