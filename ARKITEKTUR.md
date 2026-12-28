@@ -36583,3 +36583,11 @@ samtidiga försök mot en riktig PostgreSQL (PGlite kör en sats i taget).
 - Första besökaren väntar högst på tidsgränsen i stället för att få gårdagens kurs direkt — sidan har få besök, och kursen skulle annars ofta vara gammal. (nej)
 - Vägen utan inloggning — artikel 1 i del B behöver den, och svaret har ingen koppling till ett konto. (ja, 2026-12-22 om ägartestet)
 - Knappen är avslagen efter `201` tills något ändras. (ja, 2026-12-22 om dubbelklick)
+
+### Avgjort efter paket 2 (koordinatorn 2026-12-28)
+
+`loanCalculation` kastar om både `months` och `amortizationOre` finns. `validateSavingDraft`
+kastar `RangeError` om `today` är ogiltigt. `growthLines` kastar för en trasig punkt, ett hål
+i listan och ett värde större än sista årets. `durationText` saknar övre gräns och
+`savingPlan` nedre gräns för årtalet; valideringen släpper inte fram sådana värden. Fler än
+15 nollor i ett valfritt belopp ger vägledningstexten.
