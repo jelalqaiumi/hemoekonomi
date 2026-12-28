@@ -37480,6 +37480,45 @@ kroppar, fältnamn och texter stämmer).
 - **Bakåtknappen.** `pageshow` med `persisted: true` gör som i dag. Steget finns då kvar i
   `sessionStorage` och visas när Mitt konto öppnas av samma konto.
 
+**`401` medan kakan byts** (beslut 2026-12-28). Bytet av adress återkallar den gamla sessionen, så ett
+anrop som redan är på väg kan få `401` fast användaren är inloggad. En gemensam regel, i två delar:
+
+*Servern:* ett `401` skickar aldrig `Set-Cookie`. `sendUnauthorized` tömmer i dag kakan. Kommer ett sådant
+svar **efter** `200` på bytet raderas den nya kakan, och användaren loggas ut på riktigt. En ogiltig kaka
+som ligger kvar gör ingen skada. Bara de tre `204` som loggar ut tömmer kakan.
+
+*Webbläsaren:* en funktion i `app.js` skickar varje anrop som kräver inloggning:
+
+```js
+async function sendWithSession(url, init)   // som fetch; avvisas som fetch
+```
+
+1. Minns `accountEpoch` och `accountRequests`, som ökar när ett anrop genom `sendAccountRequest` är färdigt.
+   Skicka anropet. Allt utom `401` lämnas vidare direkt.
+2. Vid `401`: pågår ett anrop genom `sendAccountRequest`, vänta tills det är färdigt, alltså tills svaret är
+   behandlat eller anropet avvisat. Löftet för det uppfylls i `finally` och avvisas aldrig.
+3. Har `accountEpoch` ändrats, eller är `accountRequests` detsamma som före anropet: lämna `401` vidare.
+4. Annars skickas samma `url` och `init` **en** gång till, och det svaret lämnas vidare, vilket det än är.
+
+- **Det användaren ser:** vyn fylls som vanligt, bara lite senare. Hämtningens egna kontroller (konto, månad,
+  löpnummer, vy) görs som förut när svaret kommer, så ett omtag kan inte skriva över något nyare.
+- **Ett sparanrop** skickas om med samma innehåll. Det kan inte sparas två gånger: servern prövar sessionen
+  före kroppen, så ett `401` har aldrig utfört något. Formuläret står öppet och ifyllt tills svaret kommit.
+- **Aldrig till fel konto:** har kontot ändrats under väntan skickas inget om (punkt 3).
+- **Verklig utloggning:** utan ett samtidigt kontoanrop ger det första `401` inloggningsvyn direkt. Med ett
+  ger omtaget `401`, och då visas den.
+- **`401` före svaret på bytet:** punkt 2 väntar, så ordningen spelar ingen roll. **Avvisas** bytets anrop
+  görs omtaget ändå: hann kakan fram lyckas det, annars är användaren utloggad och får inloggningsvyn. Hon
+  loggar in med den nya adressen om bytet gick igenom, annars med den gamla. **Kommer inget svar alls**
+  väntar anropen tills webbläsaren ger upp; ingen egen tidsgräns sätts, och en omladdning visar rätt läge.
+- **Ta bort kontot och Logga ut från alla enheter** får samma skydd: deras besked på inloggningssidan
+  hinner visas i stället för att ett tidigare `401` visar en tom inloggningsvy.
+- **Vilka anrop:** varje `fetch` i `app.js` utom `sendJson` (inloggningen och Mitt konto) och `logOut`. Också
+  `/api/mig`, CSV-filen och båda anropen för notiserna. `rakna.js` får funktionen som `send` genom
+  `createCalcView` för sparposten; valutakursen kräver ingen inloggning och är oförändrad.
+- **Godtagen gräns:** ett anrop på väg i en **annan flik** i samma ögonblick visar inloggningsvyn där, och på
+  `/raknare` texten om att logga in. En omladdning räcker.
+
 ### Kontrollen av beroenden (paket 6)
 
 `package.json`: `"check-deps": "node scripts/check-deps.js"`. `render.yaml`:
@@ -37651,6 +37690,8 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | (MK3) p5 | samma | dubbelklick ger ett anrop; under vart och ett av de fem anropen är alla sex knapparna avslagna, och de är på igen efter varje sorts svar; felen står kvar tills svaret kommit | varje `disabled`; felen tömda före `fetch` |
 | (MK4) p5 | samma | sena svar för varje anrop, också avvisade och med hållen kropp: efter kontobyte (genom `pageshow`) och efter att Mitt konto öppnats igen. Då skrivs inget, utom för `200` på bytet och `204`, som utförs när bara steget ändrats | varje kontroll borttagen, flyttad före kroppen och efter den avvisade grenen |
 | (MK5) p5 | `app.test.js` | (KB1) med steg 2 öppet i båda flödena, för utloggning, `401`, raderat konto, utloggad överallt och `pageshow` | varje ny rad i `clearAccountView` |
+| (SE1) p5 | `api.test.js` | `401` utan kaka, med okänd och med återkallad kaka har inget `Set-Cookie`, på `/api/mig`, en hämtning, ett sparanrop och bytet av adress. De tre `204` tömmer kakan | `Set-Cookie` tillbaka i `sendUnauthorized` |
+| (SE2) p5 | `account-view.test.js` | månaden hämtas och bytet skickas; `401` kommer före och efter `200`: samma anrop en gång till, månaden visas, ingen inloggningsvy. Samma för rapporten, räkningarna och notiserna, och för ett anrop som skickades **under** bytet. En ny post och sparposten i Räkna: två `POST` med samma kropp, formuläret öppet tills `201`. Bytet avvisas: omtag, med `200` och med `401` (inloggningsvyn). Bytet ger `400`: omtaget ger `401`, inloggningsvyn. `401` utan kontoanrop, och efter ett som var färdigt innan hämtningen skickades: inget omtag, inloggningsvyn. Två `401` ger aldrig ett tredje anrop. `pageshow` med ett annat konto under väntan: inget omtag. Raderat konto och Logga ut överallt med ett tidigare `401`: beskedet visas. Källan: `fetch(` finns i `app.js` bara i `sendWithSession`, `sendJson` och `logOut`, och i `rakna.js` bara för kursen | väntan borttagen; omtaget borttaget; `accountRequests` jämförs inte; ökningen flyttad ut ur `finally`; kontrollen av kontot borttagen; omtaget i en slinga; `init` utelämnad i omtaget; löftet uppfyllt före `handle` |
 | (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket; en sträng i `via`; `ENOLOCK`, tom utdata och ett okänt fel ger `1` | `high` borttaget; `until` omvänt; nätfel → `1`; mönstret för nätfel → allt utan `auditReportVersion` |
 | (NA2) p6 | samma | `render.yaml` har byggkommandot, `package.json` skriptet och inga nya beroenden | byggkommandot utan `check-deps` |
 | (TE1) p7 | `sidor.test.js` | varje ny text i policyn, datumet, och att `direkt ur databasen.` inte avslutar en mening | varje text tillbaka |
@@ -37806,10 +37847,9 @@ ett dubbelt anrop. Månadsbytets knapp är avslagen medan månaden hämtas, som 
 - **`200` på bytet när vyn har öppnats igen** tömmer kortet och visar steg 1, utan besked och utan att flytta fokus.
 - **(RG14)** för Ta bort kontot byter konto genom `pageshow`, eftersom Logga ut är avslagen under anropet.
 
-**Öppet, till arkitekten:** en hämtning som skickades före bytet av adress och som servern hinner pröva först
-efter det får `401`, eftersom den gamla sessionen är återkallad. `sessionExpired` visar då inloggningsvyn, fast
-bytet lyckades och den nya kakan gäller. Provat i Chrome: månaden hämtades om i samma ögonblick som koderna
-skickades. En omladdning visar månaden igen. Regeln om sena svar täcker bara de fem anropen i Mitt konto.
+**Avgjort 2026-12-28:** en hämtning på väg när adressen byttes fick `401`, och `sessionExpired` visade
+inloggningsvyn fast bytet lyckades. Provat i Chrome av byggaren. Regeln står under "Mitt konto (paket 5)",
+"`401` medan kakan byts", och prövas i (SE1) och (SE2).
 
 **Mutationernas uttryck:** raderna i `renderAccountSteps`, `focused?.focus();`, `requestEpoch !== accountEpoch` och
 `stepChanged && answer.status !== 200 && answer.status !== 204` i `app.js`.
@@ -37824,6 +37864,8 @@ skickades. En omladdning visar månaden igen. Regeln om sena svar täcker bara d
 - **`TRUST_PROXY=1` behåller sin betydelse tills provet är gjort.** Skäl: ett fel värde stänger ute alla. (nej)
 - **Ett enda lås, 1407, för alla lösenordsförsök**, inte ett per adress. Skäl: taket per IP räknar över alla adresser, och låset hålls bara medan raden skrivs. (ja, 2026-12-28 om samtidiga försök)
 - **Inget dygnstak per ny adress.** Skäl: få angripare kunde annars stänga adressen ett helt dygn. Pris: ett offer kan få fler mejl från den som har många konton och IP-adresser, högst 6 i timmen. (ja, 2026-12-28 om bytet till en viss adress)
+- **Ett `401` prövas om bara när ett kontoanrop har pågått samtidigt**, inte varje gång. Skäl: en vanlig utloggning ska inte kosta ett extra anrop. Pris: en annan flik skyddas inte. (nej)
+- **Ett `401` tömmer inte kakan.** Skäl: ett sent svar raderade annars en ny, giltig kaka. (nej)
 - **Alla knappar i Mitt konto avslagna under ett anrop.** Skäl: två av anropen byter eller tar bort kakan. (nej)
 - **Loggens gräns ligger i minnet.** (ja, 2026-12-28 om loggen när cachen inte går att skriva)
 - **Bara `.onrender.com` omdirigeras**, inte varje främmande `Host`. Skäl: ingen risk för en slinga, oavsett vad Render skickar. (koordinatorn 2026-12-28)
