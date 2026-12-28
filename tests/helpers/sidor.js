@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { articlePath, createArticleStore, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
+import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
 import { getArticleDir } from '../../src/server/paths.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
@@ -130,7 +130,11 @@ export async function readArticlePages() {
 }
 
 export async function readAllPages() {
-  return [...await readPublicPages(), ...await readArticlePages()];
+  const pages = await readPublicPages();
+  const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
+  const landning = pages.find(({ file }) => file === 'landning.html');
+  const medKort = { ...landning, file: 'landning.html med kort', html: insertArticles(landning.html, prov) };
+  return [...pages, medKort, ...await readArticlePages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara

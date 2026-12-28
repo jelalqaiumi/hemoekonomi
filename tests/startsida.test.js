@@ -14,7 +14,7 @@ const SEKTIONER = [
   ['fordelar', 'funktioner', '--bakgrund'],
   ['steg', 'sa-fungerar-det', '--yta-mjuk'],
   ['visning', undefined, '--bakgrund'],
-  ['varfor', 'priser', '--yta-mjuk'],
+  ['varfor', 'priser', '--bakgrund'],
   ['kom-igang', undefined, '--bakgrund'],
   ['faq faq-mjuk', 'faq', '--yta-mjuk']
 ];
@@ -157,6 +157,25 @@ test('(SS3) varje sektion har sin yta, och vågen och rutans fokusram har rätt 
     ['var(--text-pa-mork)'],
     'rutans fokusram'
   );
+});
+
+test('(AR16) ytorna runt artiklarna byter vid vågorna, med och utan artiklar', async () => {
+  const regler = await landningsregler();
+  for (const [selektor, egenskap, vantat] of [
+    ['.artiklar', 'background', ['var(--yta-mjuk)']], ['.overgang-tillbaka', 'fill', ['var(--bakgrund)']],
+    ['.varfor', 'background', ['var(--bakgrund)']], ['.visning + .varfor', 'background', ['var(--yta-mjuk)']],
+    ['.artiklar .artiklar-huvud h2', 'text-align', ['left']], ['.artikel-kort-ingress', '-webkit-line-clamp', ['2']]
+  ]) {
+    assert.deepEqual(varden(regler, selektor, egenskap), vantat, `${selektor}: ${egenskap}`);
+  }
+  // Kortet lyfts vid hovring, och bara när rörelse inte är avvald, som korten i varfor.
+  const rorelse = (kort) => regler
+    .filter((regel) => delar(regel.selector).some((del) => del === kort || del === `${kort}:hover`))
+    .flatMap((regel) => deklarationer(regel.body)
+      .filter(([namn]) => ['transition', 'transform', 'box-shadow'].includes(namn) && regel.context.length > 0)
+      .map((deklaration) => [regel.context, delar(regel.selector).some((del) => del === `${kort}:hover`), ...deklaration]));
+  assert.equal(new Set(rorelse('.artikel-kort').map(([context, hover]) => `${context} ${hover}`)).size, 4);
+  assert.deepEqual(rorelse('.artikel-kort'), rorelse('.varfor-kort'));
 });
 
 test('(SS4) ikonernas runda yta läser --ikon-cirkel, som är hero-ytan i ljust läge och den mjuka ytan i mörkt', async () => {

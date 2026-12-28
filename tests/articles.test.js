@@ -21,7 +21,7 @@ import { readCachedExchangeRates } from '../src/server/rates.js';
 import { renderPage, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer, start } from '../src/server/server.js';
 import {
-  PROVARTIKEL_ALLT, PROVARTIKEL_UTAN, PROVDAG, PROVKURS, provartikel, readAllPages, readTemplate
+  PROVARTIKEL_ALLT, PROVARTIKEL_UTAN, PUBLIC_PAGES, PROVDAG, PROVKURS, provartikel, readAllPages, readTemplate
 } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
@@ -504,6 +504,59 @@ test('(AR8) ett utkast syns lokalt, märkt och utan indexering, och ingenstans i
   assert.equal((await get('/artiklar')).body.includes('utkast'), false);
   assert.equal((await get('/sitemap.xml')).body, sitemapXml(B, ['/artiklar', '/artiklar/klar']));
   assert.deepEqual(articlePaths([provartikel('u', kalla({ draft: 'true' }))]), [], 'bara utkast ger ingen lista i sitemapen');
+});
+
+const LANK = '<li><a href="/artiklar">Artiklar</a></li>';
+const landningsfilen = () => fs.readFile(path.join(getWebDir(), 'landning.html'), 'utf8');
+
+test('(AR15) startsidan har de tre nyaste korten mellan skärmbilderna och fördelarna', async (t) => {
+  const { port, get } = await starta(t, {
+    'aldst.md': kalla({ published: '2026-12-01' }), 'a.md': kalla({ title: 'Kortet med <b> & "citat"', order: '1', ingress: 'Kortets ingress, som är tillräckligt lång $&.' }),
+    'b.md': kalla({ order: '2', draft: 'true' }), 'c.md': kalla({ published: '2026-12-26', image: 'prov.png' }), 'prov.png': 'x'
+  });
+  const { status, body } = await get('/');
+  assert.equal(status, 200);
+  const sektion = /<section class="artiklar">[\s\S]*?<\/section>/.exec(body)[0];
+  const kort = sektion.match(/<li class="artikel-kort">[\s\S]*?<\/li>/g);
+  assert.deepEqual(kort.map((html) => /<h3><a href="([^"]*)">/.exec(html)[1]), ['/artiklar/a', '/artiklar/b', '/artiklar/c']);
+  assert.equal(kort[0], `<li class="artikel-kort">
+<img class="artikel-kort-bild" src="/artiklar/prov.svg" alt="" width="800" height="450" loading="lazy" decoding="async" />
+<div class="artikel-kort-text">
+<p class="artikel-bricka">BUDGET</p>
+<h3><a href="/artiklar/a">Kortet med &lt;b&gt; &amp; &quot;citat&quot;</a></h3>
+<p class="artikel-kort-ingress">Kortets ingress, som är tillräckligt lång $&amp;.</p>
+<p class="artikel-kort-mer" aria-hidden="true">Läs mer &#8594;</p>
+</div>
+</li>`);
+  assert.ok(kort[1].includes('<p class="artikel-bricka">BUDGET Utkast</p>'));
+  assert.ok(sektion.includes('<div class="artiklar-huvud"><h2>Populära artiklar</h2><a href="/artiklar">Se alla artiklar &#8594;</a></div>'));
+  const banan = (html, klass) => new RegExp(`<svg class="overgang" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">\\s*<path class="${klass}" d="([^"]*)"`).exec(html)[1];
+  assert.equal(banan(sektion, 'overgang-tillbaka'), banan(body, 'overgang-yta'));
+
+  const [fore, efter] = (await landningsfilen()).split('{{ARTIKLAR}}');
+  assert.match(fore, /<section class="visning">(?:(?!<section)[\s\S])*<\/section>\s*$/);
+  assert.match(efter, /^\s*<section class="varfor"/);
+  const i = body.indexOf(sektion);
+  const klar = (html) => html.replaceAll('{{BASE_URL}}', `http://127.0.0.1:${port}`).replace('{{YEAR}}', '2026');
+  assert.equal(body.slice(0, i), klar(fore));
+  assert.equal(body.slice(i + sektion.length), klar(efter));
+  for (const [, adress] of sektion.matchAll(/(?:href|src)="([^"]*)"/g)) {
+    assert.equal((await get(adress)).status, 200, adress);
+  }
+});
+
+test('(AR15) utan artiklar är sidorna som förut: ingen sektion och ingen länk i sidfoten', async (t) => {
+  const { get } = await starta(t, { 'en.md': kalla({ draft: 'true' }) });
+  assert.equal((await get('/')).body.match(/<li class="artikel-kort">/g).length, 1, 'en artikel ger ett kort');
+  assert.ok((await get('/kontakt')).body.includes(LANK));
+  Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
+  const { body } = await get('/');
+  assert.equal(body, (await landningsfilen()).replace('{{ARTIKLAR}}', '').replace(LANK, '').replaceAll('{{BASE_URL}}', B).replace('{{YEAR}}', '2026'));
+  assert.ok((await landningsfilen()).includes(LANK));
+  for (const [, sokvag] of [...PUBLIC_PAGES, ['', '/artiklar']]) {
+    const sida = await get(sokvag);
+    assert.deepEqual([sida.status, sida.body.includes('href="/artiklar"'), sida.body.includes('{{')], [200, false, false], sokvag);
+  }
 });
 
 // Det som är fel med artiklarna i en katalog: trasiga filer och fel antal ord.

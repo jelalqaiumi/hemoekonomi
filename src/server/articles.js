@@ -18,6 +18,10 @@ const LIST_TITLE = 'Artiklar om privatekonomi';
 const LIST_DESCRIPTION =
   'Artiklar på enkel svenska om budget, sparande och valuta, med räknare och räkneexempel. Gratis att läsa och utan konto.';
 
+const POPULAR_PLACEHOLDER = '{{ARTIKLAR}}';
+const POPULAR_COUNT = 3;
+const FOOTER_LINK = '<li><a href="/artiklar">Artiklar</a></li>';
+
 const FRONT_MATTER_MARK = '---';
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const SLUG_MAX_LENGTH = 60;
@@ -480,6 +484,30 @@ ${imageTag(article, 'artikel-kort-bild', 'alt="" width="800" height="450" loadin
 <p class="artikel-kort-mer" aria-hidden="true">Läs mer &#8594;</p>
 </div>
 </li>`;
+}
+
+// Vågen är den i sektionen visning, med ytan i sektionen efter.
+function renderPopularArticles(articles) {
+  return `<section class="artiklar">
+<div class="block block-luft">
+<div class="artiklar-huvud"><h2>Populära artiklar</h2><a href="${ARTICLES_PATH}">Se alla artiklar &#8594;</a></div>
+<ul class="artikel-lista">
+${articles.map((article) => renderCard(article, 'h3')).join('\n')}
+</ul>
+</div>
+<svg class="overgang" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+<path class="overgang-tillbaka" d="M0 50 C80 64 200 80 360 80 C600 80 840 4 1080 4 C1200 4 1320 18 1440 42 V100 H0 Z" />
+</svg>
+</section>`;
+}
+
+// Korten på startsidan. Utan artiklar tas både sektionen och sidfotens länk bort, så att
+// ingen leds till en tom lista.
+export function insertArticles(html, articles) {
+  if (articles.length === 0) {
+    return html.replace(POPULAR_PLACEHOLDER, '').replace(FOOTER_LINK, '');
+  }
+  return html.replace(POPULAR_PLACEHOLDER, () => renderPopularArticles(articles.slice(0, POPULAR_COUNT)));
 }
 
 export function renderArticleList(template, articles) {

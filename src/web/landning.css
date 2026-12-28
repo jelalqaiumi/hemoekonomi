@@ -624,7 +624,29 @@ a:hover {
 }
 
 .varfor {
+  background: var(--bakgrund);
+}
+
+/* Utan artiklar följer varfor direkt på vågen. */
+.visning + .varfor {
   background: var(--yta-mjuk);
+}
+
+.artiklar {
+  background: var(--yta-mjuk);
+}
+
+.overgang-tillbaka {
+  fill: var(--bakgrund);
+}
+
+.artiklar .artiklar-huvud h2 {
+  margin-bottom: 0.5rem;
+  text-align: left;
+}
+
+.artiklar-huvud a {
+  font-weight: 600;
 }
 
 .varfor-kort {
@@ -1537,6 +1559,13 @@ a:hover {
 }
 
 @media (min-width: 600px) {
+  .artiklar-huvud {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+
   .artikel-ruta .raknare-form {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

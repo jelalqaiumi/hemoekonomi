@@ -36700,7 +36700,7 @@ skärmläsare hör rubriken en gång. Bilden är dekorativ i kortet (`alt=""`). 
 
 `landning.html` får raden `{{ARTIKLAR}}` mellan `</section>` för `visning` och
 `<section class="varfor" …>`, och utöver sidfotens rad ändras inget annat i filen. `serveStatic`
-byter den för `/` mot `renderPopularArticles(articles.slice(0, 3))` före `renderPage`. Sektionen är
+byter den med `insertArticles(html, articles)` före `renderPage`, som sätter in de tre första korten. Sektionen är
 `<section class="artiklar">` med
 `<div class="block block-luft"><div class="artiklar-huvud"><h2>Populära artiklar</h2><a href="/artiklar">Se alla artiklar &#8594;</a></div><ul class="artikel-lista">…</ul></div>`
 och sist samma `<svg class="overgang" …>` som i `visning`, men med `class="overgang-tillbaka"` på banan.
@@ -36713,9 +36713,9 @@ Utan artiklar är den tom, och startsidan ser ut som före paketet.
 `kom-igang` står på samma ljusa yta som `varfor`.
 
 **Sidfoten** får `<li><a href="/artiklar">Artiklar</a></li>` direkt efter `Räknare`, i varje fil i
-`PUBLIC_PAGES`, i `mall.html` och i `SIDFOT`. Den står för hand i filerna och är därför inte beroende
-av om någon artikel är publicerad; den läggs i paket 9, när artiklarna finns. Pushas grenen innan
-någon är publicerad leder länken till `De första artiklarna kommer snart.`
+`PUBLIC_PAGES`, i `mall.html` och i `SIDFOT`, i paket 9. Finns ingen artikel att visa tar
+`insertArticles` bort raden ur varje publik sida och ur `/artiklar`, så att ingen länk leder till en
+tom lista. Filerna på disk har alltid raden.
 
 ### Stilen, bindande delar (måtten är byggarens)
 
@@ -36801,7 +36801,7 @@ Faller ett annat test är det koden som ska rättas, eller frågan går till ark
 | 7 | (SEO6) `seo.test.js` | det väntade är `sitemapXml(bas, articlePaths(publicerade))`, med artiklarna lästa ur `src/artiklar`. (SEO5) är oförändrat |
 | 7 | "varje rad i STATIC_ROUTES …" `server.test.js` | raden för `/artikel.js` |
 | 9 | (FOT5), (FOT7) | `SIDFOT` får raden för `/artiklar` |
-| 9 | `server.test.js`, `assertPageServed` | för `/` byts `{{ARTIKLAR}}` i det väntade mot `renderPopularArticles(…)` ur `src/artiklar` |
+| 9 | `server.test.js`, `assertPageServed` | för `/` byts `{{ARTIKLAR}}` i det väntade med `insertArticles(…)` och artiklarna ur `src/artiklar` |
 | 9 | (SS3) `startsida.test.js` | `varfor` får `--bakgrund` |
 
 (SS1), (H13) och (L2) läser filen på disk och ändras inte.
@@ -36830,8 +36830,8 @@ Inget test anropar Riksbanken; `readCachedExchangeRates` har ingen hämtning, s�
 | (AR12) paket 7 | `artikel.js` i DOM-attrappen, med elementen ur den renderade sidan: räknarna är `hidden` före skriptet och visas efter; valutan är blockets och riktningen `to-sek`; ny kurs skriver om blocket, också ersättningstexten, och `500`, avvisat `fetch` och en lista utan valutan lämnar serverns text; bara räntan, bara valutan; importerna; `submit` avbryts. Varje `id`, `name` och etikett i räknarna, och de två styckena under `Så räknar vi`, finns lika i `index.html` | `hidden` i serverns block borttaget; `onRates(list);` borttaget; villkoret på `data-currency` → `true` |
 | (AR13) paket 7 | `/app?rakna`: inloggad visas Räkna direkt, med månaden laddad bakom; utloggad visas inloggningen och Räkna efter lösenordet och efter kodsteget; efter utloggning och en ny inloggning visas månaden; `/app` visar månaden | `startInCalc = false;` i `loadMe` borttaget; `params.has('rakna')` → `false` |
 | (AR14) paket 8 | varje SVG i `src/artiklar`: kraven ovan, och varje tillåten hexkod finns i `tema.css` | i en kopia: `<text>`, `href=`, `fill="#2e7d32"` |
-| (AR15) paket 9 | `/` med fyra artiklar har de tre nyaste, mellan `visning` och `varfor`, med kortets alla delar och länken till listan; med en artikel ett kort; utan ingen sektion och inget `{{`; varje länk och bild ger `200`; allt före och efter platshållaren är filen på disk | `slice(0, 3)` → `slice(0, 4)`; sorteringen omvänd |
-| (AR16) paket 9 | ytorna: `.artiklar`, `.overgang-tillbaka`, `.varfor` och `.visning + .varfor`; `.artikel-kort` står i alla fyra selektorerna för rörelse | `.visning + .varfor` borttagen; `.artikel-kort:hover` borttagen ur `reduce` |
+| (AR15) paket 9 | `/` med fyra artiklar har de tre nyaste, mellan `visning` och `varfor`, med kortets alla delar och länken till listan; med en artikel ett kort; utan ingen sektion, inget `{{` och ingen länk i sidfoten på någon sida; varje länk och bild ger `200`; allt före och efter platshållaren är filen på disk | `POPULAR_COUNT = 3` → `4`; `if (articles.length === 0) {` → `if (false) {` i `insertArticles`; `.replace(FOOTER_LINK, '')` borttaget |
+| (AR16) paket 9 | ytorna: `.artiklar`, `.overgang-tillbaka`, `.varfor` och `.visning + .varfor`; `.artikel-kort` står i alla fyra selektorerna för rörelse | `.visning + .varfor` borttagen; `.artikel-kort:hover` borttagen ur `reduce`; `.overgang-tillbaka` med `--yta-mjuk` |
 
 **Byggaren kör dessutom.** Paket 7: sidorna i Chrome på 320, 390, 820 och 1280 px, ljust och mörkt,
 med JavaScript avstängt, bara med tangentbord, och räknarna mot en server med
@@ -36872,5 +36872,5 @@ Därefter läser användaren artiklarna lokalt. Att ta bort `draft` är en egen 
 - Kalkylatorerna ur `rakna.js` används som de är, med samma id:n — en enda räknekod och samma feltexter. (nej)
 - Artikelsidorna prövas av samma spärrar som övriga publika sidor. (ja, 2026-10-14 om listor med filnamn)
 - Inga tabeller i Markdown — ingen av de tre artiklarna behöver en egen; `rantaexempel` ger sin. (nej)
-- Sidfotens länk utan villkor, i paket 9 — ett villkor hade krävt en platshållare i varje statisk sida. (nej)
+- Sidfotens länk tas bort när servern saknar artiklar — samma byte som för platshållaren, och ingen fil ändras. (koordinatorns val 2026-12-28)
 - Meningarna i del 11, 12, 15 och 16 A som den här delen ändrar skrevs om 2026-12-28, före bygget, och är märkta med del 16 B där de inte är ordagranna block. (ja, 2026-12-22 om blocken i del 12)

@@ -9,6 +9,7 @@ import {
   ARTICLES_PATH,
   articlePaths,
   createArticleStore,
+  insertArticles,
   rateCurrency,
   renderArticleList,
   renderArticlePage
@@ -142,7 +143,7 @@ async function readOrNull(filePath) {
   }
 }
 
-async function serveStatic(req, res, pathname, today) {
+async function serveStatic(req, res, pathname, today, store) {
   const target = resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
@@ -152,7 +153,7 @@ async function serveStatic(req, res, pathname, today) {
   const headers = { 'Content-Type': target.type };
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
-    const text = content.toString('utf8');
+    const text = insertArticles(content.toString('utf8'), await store.read());
     body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
@@ -188,7 +189,7 @@ async function serveArticles(req, res, pathname, today, store) {
   const articles = await store.read();
   const sendArticlePage = async (render, indexed) => {
     const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
-    const html = renderPage(render(template), publicBaseUrl(req), today().slice(0, 4));
+    const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
     res.writeHead(200, {
       'Content-Type': HTML_TYPE,
       'Content-Length': Buffer.byteLength(html),
@@ -261,7 +262,7 @@ async function handleRequest(req, res, today, articles) {
     return;
   }
 
-  await serveStatic(req, res, pathname, today);
+  await serveStatic(req, res, pathname, today, articles);
 }
 
 function setSecurityHeaders(res) {

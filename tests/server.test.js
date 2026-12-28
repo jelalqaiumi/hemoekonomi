@@ -8,6 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { createArticleStore, insertArticles } from '../src/server/articles.js';
 import { DatabaseError, closeDatabase } from '../src/server/db.js';
 import {
   getCoreDir,
@@ -171,7 +172,7 @@ async function assertStaticNotFound(port, rawPath) {
 // {{YEAR}} utbytt mot fyra siffror. (FOT3) i ARKITEKTUR.md del 12: testet läser
 // ingen klocka, så året jämförs bara mot sin form; värdet prövas av (FOT2).
 async function assertPageServed(port, rawPath, filePath) {
-  const delar = (await fs.readFile(filePath, 'utf8'))
+  const delar = insertArticles(await fs.readFile(filePath, 'utf8'), await createArticleStore().read())
     .split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`)
     .split('{{YEAR}}');
   assert.equal(delar.length, 2, `${filePath} har inte {{YEAR}} exakt en gång`);

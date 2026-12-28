@@ -42,6 +42,7 @@ const SIDFOT = `
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
                 <li><a href="/raknare">Räknare</a></li>
+                <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>
             <div class="sidfot-kolumn">
