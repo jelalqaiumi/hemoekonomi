@@ -544,6 +544,8 @@ Bra att veta om koden för ett nytt konto:
 Klicka **Glömt lösenordet?**, skriv din adress och klicka **Skicka länk**. Sidan
 svarar alltid
 `Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.`
+Svaret är detsamma om adressen saknar konto, och också när mejlet inte gick att
+skicka. Felet syns då bara i loggen, se [Om mejlet inte kommer](#om-mejlet-inte-kommer).
 
 Länken öppnar **Välj ett nytt lösenord**. När du har sparat det nya lösenordet
 loggas du ut överallt annars och in i den webbläsare du står i.
@@ -625,8 +627,11 @@ Titta på de här ställena, i den här ordningen:
    | `Mejlet skickades inte: Resend svarade <nummer> (<felnamn>).` | Resend sa nej. Läs hela förklaringen under **Logs** i Resend. Kontrollera att nyckeln finns kvar, att domänen är verifierad och att kvoten för antal mejl inte är slut. |
    | `Oklart om mejlet skickades: inget svar från Resend (<felnamn>).` | Resend svarade inte inom 10 sekunder eller gick inte att nå. Försök igen om en stund. |
 
-   När mejlet skickas som det ska skrivs ingen rad. Loggen på nätet innehåller
-   aldrig koden, länken eller e-postadressen, så du kan inte läsa koden där.
+   | `Fel: <väg> (<feltyp>, <plats i koden>).` | Något gick fel i appen eller i databasen. Raden säger vilket anrop det gällde och var i koden det hände, aldrig vad användaren skrev. `Fel: <n> rader till skrevs inte ut.` betyder att samma fel kom många gånger. |
+
+   När mejlet skickas som det ska skrivs ingen rad. **På nätet** innehåller loggen
+   aldrig koden, länken eller e-postadressen, så du kan inte läsa koden där. Det
+   gäller inte terminalen på din egen dator: utan `RESEND_API_KEY` skrivs de ut där.
 
 Har du ändrat något hos Render måste tjänsten starta om innan ändringen gäller.
 
@@ -634,13 +639,24 @@ Har du ändrat något hos Render måste tjänsten starta om innan ändringen gä
 
 ## Mitt konto
 
-Knappen **Mitt konto** i sidomenyn visar vilken adress du är inloggad med och
-två saker du alltid kan göra med dina uppgifter:
+Knappen **Mitt konto** i sidomenyn visar vilken adress du är inloggad med. Här kan
+du:
 
-- **Ladda ner mina uppgifter** ger en JSON-fil med allt du har sparat: poster,
-  tak, räkningar och betalningar, sparmål och kategorier.
-- **Ta bort kontot** tar bort kontot och allt som hör till det för gott. Du
-  bekräftar med ditt lösenord. Det går inte att ångra.
+- **Byta e-postadress.** Skriv den nya adressen och klicka **Skicka koder**. En kod
+  går till din nuvarande adress och en till den nya. Skriv in båda och klicka **Byt
+  adress**. Lösenordet är detsamma, och du loggas ut på alla andra enheter.
+- **Logga ut från alla enheter**, också den du använder.
+- **Ladda ner mina uppgifter.** Du får filen `hem-och-ekonomi.json` med det du har
+  lagt in (poster, tak, räkningar och betalningar, sparmål och kategorier) och dina
+  inloggningar.
+- **Ta bort kontot** och allt som hör till det för gott. Skriv lösenordet och klicka
+  **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra.
+
+Koderna gäller i 15 minuter och för fem försök. Kommer du inte åt din nuvarande
+e-post kan du inte byta adress själv. Lokalt skrivs koderna i terminalen.
+
+Loggar någon in på ett annat konto i en annan flik säger appen ifrån vid nästa klick
+och visar det konto som är inloggat. Inget sparas i fel konto.
 
 ---
 
@@ -1143,7 +1159,7 @@ uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 6.
+något. Den här versionen använder databasversion 7.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -1152,17 +1168,20 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 - **Version 5** lägger till en tabell för koderna till nya konton och ändrar inget
   annat. Alla konton och lösenord fungerar som förut.
 - **Version 6** lägger till en tabell för valutakurserna och ändrar inget annat.
+- **Version 7** lägger till två tabeller, för gränserna för antalet mejl och för
+  koderna i Mitt konto, och ändrar inget annat.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 och 6
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5, 6 och 7
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
 servern startar inte.
 
-**Uppgraderingen går inte att ångra.** Kör inte en äldre version av appen mot en
-uppgraderad databas. Vill du ha en säkerhetskopia av en lokal databas: stäng appen
-och kopiera hela katalogen `databas` innan du startar den nya versionen. En databas
+**Uppgraderingen går inte att ångra.** Den förra versionen av appen startar inte mot
+en uppgraderad databas, se
+[Om en publicering går fel](#om-en-publicering-går-fel). Vill du ha en
+säkerhetskopia av en lokal databas: stäng appen och kopiera hela katalogen `databas` innan du startar den nya versionen. En databas
 på nätet kopierar du hos Neon.
 
 **En databas från en testversion.** Startar inte servern lokalt utan skriver
@@ -1189,10 +1208,10 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `DATABASE_URL` | Anslutningssträngen till PostgreSQL (Neon). Satt: appen sparar där. Inte satt: appen sparar lokalt. |
 | `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. |
 | `APP_URL` | Appens publika adress: `https://`, domänen och inget mer. I drift `https://hemochekonomi.se`, utan snedstreck på slutet och utan sökväg. Den styr länkarna i mejlen och alla absoluta adresser som sökmotorer och delningskort läser: canonical-länken, Open Graph och `twitter:card`, den strukturerade datan (JSON-LD), raden `Sitemap:` i `/robots.txt` och adresserna i `/sitemap.xml`. **Krävs i drift**, se nedan. |
-| `RESEND_API_KEY` | Nyckeln till Resend, som mejlar koden för ett nytt konto och länken för nytt lösenord. **Krävs i drift** för nya konton och Glömt lösenord. Utan den kan den som redan har ett konto fortfarande logga in. Inte satt lokalt: koden och länken skrivs i terminalen i stället. |
+| `RESEND_API_KEY` | Nyckeln till Resend, som mejlar koden för ett nytt konto, länken för nytt lösenord och koderna i Mitt konto. **Krävs i drift** för nya konton, Glömt lösenord, byte av e-postadress och borttagning av kontot. Utan den kan den som redan har ett konto fortfarande logga in. Inte satt lokalt: koderna och länken skrivs i terminalen i stället. |
 | `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
-| `TRUST_PROXY` | `1` när appen kör bakom en proxy som sätter `X-Forwarded-For`, som på Render. Ska inte vara satt lokalt. |
+| `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
 
 ### När `APP_URL` saknas eller är fel
 
@@ -1225,7 +1244,7 @@ uppladdat, och om du vill ha en egen adress en domän (den kostar oftast runt
 ### 1. Databasen hos Neon
 
 1. Skapa ett konto på [neon.tech](https://neon.tech) och ett nytt projekt.
-   Välj regionen **AWS Europe Central 1 (Frankfurt)**, så att uppgifterna ligger
+   Välj regionen **AWS Europe Central 1 (Frankfurt)**, så att databasen ligger
    inom EU.
 2. Öppna **Connect** och kopiera anslutningssträngen. Den börjar med
    `postgresql://` och slutar med `?sslmode=require`. Det är din
@@ -1239,7 +1258,9 @@ Tabellerna skapas automatiskt första gången appen startar.
 2. Välj **New → Blueprint** och peka på ditt repo. Render läser `render.yaml` i
    projektroten och skapar en gratis webbtjänst som bygger med
    `npm ci && npm run check-deps` och startar med `npm start`. Är tjänsten skapad
-   för hand skriver du själv in byggkommandot under **Settings → Build Command**.
+   för hand skriver du själv in byggkommandot under **Settings → Build Command**, och
+   du måste välja regionen **Frankfurt (EU Central)** när du skapar den. Förvalet är
+   Oregon, och regionen går inte att ändra efteråt.
 3. Render frågar efter de hemliga värdena. Fyll i `DATABASE_URL` från Neon och
    `APP_URL=https://hemochekonomi.se`. Är domänen inte kopplad än kan du
    tillfälligt sätta adressen tjänsten får, till exempel
@@ -1266,9 +1287,9 @@ ligger hos Neon.
 ### 3. Mejl via Resend
 
 **Det här steget måste göras för att någon ska kunna skapa ett konto.** Koden för
-ett nytt konto och länken för nytt lösenord mejlas. Saknas `RESEND_API_KEY` eller
-`RESEND_FROM`, eller är någon av dem fel, går det inte att skapa konton eller byta
-ett glömt lösenord. Den som redan har ett konto loggar in som vanligt.
+ett nytt konto, länken för nytt lösenord och koderna i Mitt konto mejlas. Saknas
+`RESEND_API_KEY` eller `RESEND_FROM`, eller är någon av dem fel, går det inte att
+skapa konton, byta ett glömt lösenord, byta e-postadress eller ta bort kontot. Den som redan har ett konto loggar in som vanligt.
 
 1. Skapa ett konto på [resend.com](https://resend.com) och lägg till din domän
    under **Domains**. Resend visar några DNS-poster som du lägger in hos din
@@ -1320,6 +1341,52 @@ Appen skickar själv vidare från `https://<din-tjänst>.onrender.com` till adre
 Render använder den som hälsokontroll. Du kan också stänga onrender-adressen helt
 under **Settings → Custom Domains → Render Subdomain: Disabled**. Då svarar den
 `404`.
+
+### 5. Prova IP-adressen
+
+Appen begränsar antalet inloggningsförsök och mejl per IP-adress. Med fel
+`TRUST_PROXY` går gränserna att gå förbi, eller så delar alla besökare en gräns. Render
+beskriver inte hur adressen skickas, så det måste provas efter driftsättningen. Kör
+kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen annorlunda:
+
+1. Läs din egen adress:
+
+   ```
+   curl.exe https://api.ipify.org
+   ```
+
+2. Gör en inloggning som misslyckas, med en påhittad adress i huvudet:
+
+   ```
+   curl.exe -X POST https://hemochekonomi.se/api/auth/logga-in -H "Content-Type: application/json" -H "X-Forwarded-For: 203.0.113.99" -d "{\"email\":\"prov@example.com\",\"password\":\"x\"}"
+   ```
+
+3. Läs vad appen sparade, i Neons **SQL Editor**:
+
+   ```
+   SELECT request_ip FROM login_attempts WHERE email = 'prov@example.com' ORDER BY created_at DESC LIMIT 1
+   ```
+
+4. Står din egen adress där är värdet rätt: behåll `1`. Står `203.0.113.99` där: ändra
+   `TRUST_PROXY` till `sista:1` hos Render, vänta på omstarten och gör om punkt 2 och 3.
+   Fortsätt med `sista:2` och så vidare tills din egen adress står där, både med och
+   utan huvudet `X-Forwarded-For` i punkt 2.
+
+### Om en publicering går fel
+
+**Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
+versionen vägrar starta mot databasversion 7. Gör så här i stället:
+
+1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka
+   ändringen, men som behåller filen `src/server/migration-account-codes.js` och dess
+   steg i `MIGRATION_STEPS`. Inga uppgifter går förlorade.
+2. **Neons återställning**, bara om uppgifter är skadade: återställ databasen till en
+   tidpunkt före publiceringen (inom 6 timmar på gratisnivån) och välj **därefter**
+   Rollback i Render. Allt som någon har sparat efter tidpunkten försvinner, också nya
+   konton.
+
+Skriv upp klockslaget i UTC strax före publiceringen, och publicera när du kan följa
+sajten i 6 timmar.
 
 ---
 
@@ -1462,12 +1529,12 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
 ## Inte byggt
 
 - **Delat hushåll.** Varje konto är en person.
-- **Påminnelser utanför appen.** Inga notiser. Appen mejlar bara koden för ett nytt
-  konto, beskedet om att ett konto redan finns och länken för nytt lösenord.
+- **Påminnelser utanför appen.** Inga notiser. Appen mejlar bara om
+  själva kontot: koder, beskedet om att ett konto redan finns, länken för nytt
+  lösenord och beskedet om att adressen har bytts.
   Påminnelsen om räkningar syns bara i appen.
 - **Ångra en betald räkning.** Det finns ingen knapp för det.
-- **Byte av e-postadress.** Vill du byta adress: ladda ner dina uppgifter, ta
-  bort kontot och skapa ett nytt.
+- **Ändra eller ta bort sparmål och insättningar.** Se [Bra att veta](#bra-att-veta).
 - **Andra valutor än SEK i budgeten.** Valutaräknaren i [Räkna](#räkna) räknar bara
   om ett belopp och sparar inget.
 

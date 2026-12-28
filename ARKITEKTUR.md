@@ -18303,7 +18303,7 @@ länkarna är oförändrade:
                 "name": "Var sparas mina uppgifter?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "I en databas hos vår leverantör inom EU, krypterat på vägen dit. Uppgifterna om din ekonomi säljs aldrig och delas inte med någon. Läs mer i integritetspolicyn."
+                  "text": "I en databas hos vår leverantör Neon, krypterat på vägen dit. Uppgifterna om din ekonomi säljs aldrig och delas inte med någon för deras egna syften. Läs mer i integritetspolicyn."
                 }
               },
               {
@@ -18425,7 +18425,7 @@ de blev fel när paket 3–6 lade till blocket i `<head>`.)
 | JSON-LD `browserRequirements: "Kräver JavaScript."` | appen kräver JavaScript | `<script type="module" src="/app.js">` i `src/web/index.html`; FAQ-svaret om JavaScript |
 | JSON-LD `publisher.email` | kontaktadressen | `href="mailto:info@hemochekonomi.se"` i `src/web/landning.html` (i FAQ; sidfotens Kontakt går sedan del 12, 2026-11-20, till `/kontakt`) och i `src/web/integritet.html` |
 | FAQ-svaret om kostnad | gratis, inget kortnummer | del 10 beslut 2; ingen betalväg finns |
-| FAQ-svaret om lagring | databas inom EU, krypterat på vägen | `i datacenter inom EU` och `krypterad (HTTPS)` i `src/web/integritet.html`; `Strict-Transport-Security` i `src/server/server.js` (bara i drift) |
+| FAQ-svaret om lagring | databas hos Neon, krypterat på vägen | `Databasen ligger hos Neon` och `krypterad (HTTPS)` i `src/web/integritet.html`; `Strict-Transport-Security` i `src/server/server.js` (bara i drift) |
 | FAQ-svaret om lösenord | länk via e-post | `id="forgot-link"` i `src/web/index.html`; `POST /api/auth/glomt-losenord` i del 10 |
 | FAQ-svaret om kvartalsutgift | intervallet Kvartalsvis; hela beloppet i dragningsmånaden | `quarterly: 'Kvartalsvis'` i `src/core/entry.js`; körningen i `LARDOMAR.md` 2026-10-12 |
 | FAQ-svaret om kontakt | e-postadressen | som `publisher.email` |
@@ -19589,12 +19589,12 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Cookies</h1>
-          <p>Senast uppdaterad: 19 november 2026.</p>
+          <p>Senast uppdaterad: 28 december 2026.</p>
           <p>En kaka (cookie) är en liten textfil som webbläsaren sparar åt en webbplats.</p>
 
           <h2>Kakan som används</h2>
-          <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den sätts när du loggar in och håller dig inloggad. Den är nödvändig för att inloggningen ska fungera och används inte till något annat.</p>
-          <p>Kakan gäller i 30 dagar från inloggningen och tas bort när du loggar ut.</p>
+          <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den sätts när du loggar in, skapar ett konto eller byter lösenord eller e-postadress, och håller dig inloggad. Den är nödvändig för att inloggningen ska fungera och används inte till något annat.</p>
+          <p>Kakan gäller i 30 dagar från att den sattes och tas bort när du loggar ut.</p>
 
           <h2>Inga andra kakor</h2>
           <p>Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats. Därför finns det inga kakor att välja bort.</p>
@@ -19686,12 +19686,12 @@ påstående om appen står med "inget påstående".
 | sidfot | `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.` | gratis, ingen betalväg | användarens beslut 1; del 10 beslut 2 och "Vad som togs bort" |
 | sidfot | `&#169; {{YEAR}} Hem &amp; Ekonomi` (del 15) | året är dagens | `renderPage` och `createRequestHandler`, prövas av (FOT1) och (FOT2) |
 | sidfot, länkar | varje `href` | målet finns | prövas av (FOT14) |
-| `/cookies` | `Senast uppdaterad: 19 november 2026.` | inget påstående om appen | inget |
+| `/cookies` | `Senast uppdaterad: 28 december 2026.` | inget påstående om appen | inget |
 | `/cookies` | `En kaka (cookie) är en liten textfil …` | inget påstående om appen | inget |
 | `/cookies` | `Hem och Ekonomi använder bara en kaka, hemochekonomi_session.` | som i sidfoten | som i sidfoten; prövas av (FOT7) |
-| `/cookies` | `Den sätts när du loggar in och håller dig inloggad.` | kakan sätts vid inloggning | `'Set-Cookie': sessionCookie(result.token)` i `src/server/api.js` |
+| `/cookies` | `Den sätts när du loggar in, skapar ett konto eller byter lösenord eller e-postadress, och håller dig inloggad.` | kakan sätts vid inloggning, nytt konto, nytt lösenord och ny adress | `'Set-Cookie': sessionCookie(result.token)` i `src/server/api.js` |
 | `/cookies` | `Den är nödvändig för att inloggningen ska fungera och används inte till något annat.` | som i sidfoten | som i sidfoten |
-| `/cookies` | `Kakan gäller i 30 dagar från inloggningen och tas bort när du loggar ut.` | 30 dagar; borttagen vid utloggning | `SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000` och `` `Max-Age=${maxAgeSeconds}` `` i `src/server/auth.js`; `clearedSessionCookie()` i `handleLogout` i `src/server/api.js` |
+| `/cookies` | `Kakan gäller i 30 dagar från att den sattes och tas bort när du loggar ut.` | 30 dagar; borttagen vid utloggning | `SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000` och `` `Max-Age=${maxAgeSeconds}` `` i `src/server/auth.js`; `clearedSessionCookie()` i `handleLogout` i `src/server/api.js` |
 | `/cookies` | `Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats.` | ingen tredje part | underlaget: inget `https://` i `src/web/*.html` utom `schema.org`-strängen; prövas för de publika sidorna av (FOT6) |
 | `/cookies` | `Därför finns det inga kakor att välja bort.` | följer av raderna ovan | inget |
 | `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
@@ -35615,7 +35615,7 @@ svaret om lösenordet, också i JSON-LD, ägs av del 14 ("Publika texter").
 
 - `Gratis` / `0 kr. Alla funktioner ingår, utan provperiod och utan kort.`
 - `Ingen bankkoppling behövs` / `Du lägger in posterna själv. Appen ansluter aldrig till din bank.`
-- `Din data är bara din` / `Uppgifterna sparas inom EU och säljs eller delas aldrig. Du kan ladda ner allt du sparat, eller ta bort kontot med allt innehåll, när du vill.`
+- `Din data är bara din` / `Uppgifterna säljs aldrig och används inte till reklam. Du kan ladda ner det du har lagt in, eller ta bort kontot med allt innehåll, när du vill.`
 
 **5. Kom igång på en minut** (`h2`), `Skapa ett konto och lägg in din första post. Det är gratis, och du kan ta bort kontot när du vill.`
 och `<a class="knapp knapp-guld" href="/app?registrera">Skapa konto gratis</a>`.

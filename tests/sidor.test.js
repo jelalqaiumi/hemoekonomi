@@ -130,27 +130,40 @@ test('(KG14-7) felraden för koden har plats för tre rader på smal skärm, så
 const FAQ_FRAGA = 'Vad händer om jag glömmer lösenordet?';
 const FAQ_SVAR =
   'Klicka på Glömt lösenordet? under inloggningen. Du får en länk till din e-postadress och väljer ett nytt lösenord.';
+const LAGRING_FRAGA = 'Var sparas mina uppgifter?';
+const LAGRING_SVAR =
+  'I en databas hos vår leverantör Neon, krypterat på vägen dit. Uppgifterna om din ekonomi säljs aldrig och delas inte med någon för deras egna syften. Läs mer i integritetspolicyn.';
+const LAGRING_HTML =
+  `<summary>${LAGRING_FRAGA}</summary> <p> ${LAGRING_SVAR.replace('integritetspolicyn', '<a href="/integritet">integritetspolicyn</a>')} </p>`;
 const PUBLIKA_TEXTER = Object.freeze({
   'landning.html': [
+    LAGRING_HTML,
     `<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`,
     // Steg 1 har del 15:s text.
     '<h3>Skapa konto med e-post</h3> <p> Registrera dig med din e-postadress. Kontot är gratis, och du behöver inget kort. </p>'
   ],
-  'vanliga-fragor.html': [`<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`],
+  'vanliga-fragor.html': [`<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`, LAGRING_HTML],
   'villkor.html': [
     '<p>Senast uppdaterad: 28 december 2026.</p>',
     '<p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>'
   ],
   'integritet.html': [
     '<p>Senast uppdaterad: 28 december 2026.</p>',
-    '<h2>Vilka uppgifter sparas?</h2> <ul> <li>Din e-postadress, så att du kan logga in, få koden när du skapar kontot och få en länk om du glömmer lösenordet.</li> <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li> <li>Det du själv lägger in:',
-    '<li>Inloggningsförsök med IP-adress och tidpunkt, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar.</li> <li>Varje begäran om en kod för ett nytt konto, också om kontot aldrig blir klart: e-postadressen, IP-adressen, tidpunkten och hashar av koden och lösenordet. De behövs för att skapa kontot och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>',
-    'Mejlen med koder och länkar för nytt lösenord skickas genom Resend.',
-    '<p> Medan du väntar på koden för ett nytt konto minns webbläsaren din e-postadress och en tillfällig nyckel i den öppna fliken, men aldrig lösenordet. De tas bort när kontot är skapat, när du går tillbaka eller när fliken stängs. </p> <h2>Hur länge sparas de?</h2>'
+    '<h2>Vilka uppgifter sparas?</h2> <ul> <li>Din e-postadress, så att du kan logga in och få mejl om kontot: koder, länken om du glömmer lösenordet och besked om adressen byts.</li> <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li>',
+    '<li>Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, sparmål, egna kategorier, kommentarer och OCR-nummer.</li> <li>Inloggningsförsök med e-postadress, IP-adress och tidpunkt, också om adressen saknar konto, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar, nästa gång någon försöker logga in.</li>',
+    '<li>När du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.</li> <li>Varje begäran om en kod för ett nytt konto, också om kontot aldrig blir klart: e-postadressen, IP-adressen, tidpunkten och hashar av koden och lösenordet. De behövs för att skapa kontot och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>',
+    '<li>Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl. Den rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto. Har du ett konto sparas också en hash av länken, tidpunkten och IP-adressen i minst 30 dagar, tills nästa gång någon försöker logga in.</li>',
+    '<li>Varje begäran om att ta bort kontot eller byta e-postadress: e-postadressen, IP-adressen, tidpunkten och hashar av koderna. Den rensas när ett dygn har gått, nästa gång någon gör en sådan begäran.</li> </ul> <h2>Varför sparas de?</h2>',
+    '<h2>Varför sparas de?</h2> <p> För att appen ska fungera: du har ett konto, och appen visar det du har lagt in. Inloggningsförsök och begäranden sparas för att skydda kontona. Uppgifterna används inte till reklam, säljs inte och delas inte med någon för deras egna syften. </p>',
+    '<h2>Var sparas de?</h2> <p> Databasen ligger hos Neon och servern hos Render. Mejlen om kontot skickas genom Resend. De behandlar uppgifterna för att tjänsten ska fungera, och det kan ske utanför EU, till exempel i USA. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS). </p>',
+    'Inga kakor för statistik eller reklam används. </p> <p> Medan du väntar på koden för ett nytt konto minns webbläsaren din e-postadress och en tillfällig nyckel i den öppna fliken, men aldrig lösenordet. De tas bort när kontot är skapat, när du går tillbaka eller när fliken stängs. På samma sätt minns webbläsaren ett påbörjat byte av adress eller en påbörjad borttagning av kontot tills det är klart, du loggar ut eller fliken stängs. </p>',
+    '<h2>Hur länge sparas de?</h2> <p> Så länge du har ett konto, om inget annat står ovan. Tar du bort kontot tas kontot och allt du har lagt in bort ur databasen direkt. IP-adressen och tidpunkten för de koder och länkar du har begärt finns kvar i minst ett dygn, tills de rensas, och likaså den nya adressen om du har begärt ett byte. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge kan dina uppgifter finnas kvar där. </p>',
+    '<h2>Dina rättigheter</h2> <ul> <li>Du kan ladda ner allt du har lagt in under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med.</li> <li>Du kan ändra eller ta bort inkomster, utgifter, sparande, räkningar och egna kategorier i appen, och ändra budgettak. Sparmål och insättningar går inte att ändra eller ta bort där än. Skriv till oss om du vill få dem rättade eller borttagna.</li>',
+    '<li>Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.</li> <li>Du kan ta bort kontot och allt innehåll under Mitt konto.</li>'
   ]
 });
 
-test('(TX1) de publika sidorna har texterna om lösenordet och koden, med samma FAQ-svar i JSON-LD och på båda sidorna', async () => {
+test('(TX1) (TE1) de publika sidorna har texterna om kontot och uppgifterna, med samma FAQ-svar i JSON-LD och på båda sidorna', async () => {
   for (const [fil, texter] of Object.entries(PUBLIKA_TEXTER)) {
     const html = (await fs.readFile(`${WEB}${fil}`, 'utf8')).replace(/\s+/g, ' ');
     for (const text of texter) {
@@ -161,6 +174,21 @@ test('(TX1) de publika sidorna har texterna om lösenordet och koden, med samma 
   const data = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(landning)[1]);
   const fragor = data['@graph'].find((nod) => nod['@type'] === 'FAQPage').mainEntity;
   assert.deepEqual(fragor.filter(({ name }) => name === FAQ_FRAGA).map(({ acceptedAnswer }) => acceptedAnswer.text), [FAQ_SVAR]);
+  assert.deepEqual(fragor.filter(({ name }) => name === LAGRING_FRAGA).map(({ acceptedAnswer }) => acceptedAnswer.text), [LAGRING_SVAR]);
+});
+
+// Användaren har inte visat regionerna hos Neon, Render och Resend, så EU nämns bara som
+// en möjlig plats utanför (ARKITEKTUR.md, "Etapp 1", "EU, två varianter").
+test('(TE1) ingen publik sida har kvar påståendena om EU, rättslig grund eller att uppgifter aldrig delas', async () => {
+  const sidor = await readAllPages();
+  assert.equal(sidor.length > (await readPublicPages()).length, true, 'artiklarna prövas inte');
+  for (const { file, html } of sidor) {
+    for (const text of [avkodaTecken(html), ...metaTexter(html), ...jsonLdStrangar(html)].map((del) => del.replace(/\s+/g, ' '))) {
+      for (const gammalt of ['inom eu', 'rättsliga grunden', 'delas inte med någon.', 'delas aldrig']) {
+        assert.equal(text.toLowerCase().includes(gammalt), false, `${file}: ${gammalt}`);
+      }
+    }
+  }
 });
 
 test('(TX1) ingen publik sida säger att appen saknar lösenord', async () => {

@@ -55,7 +55,7 @@ const TEXTER = [
     ['h3', 'Ingen bankkoppling behövs'],
     ['p', 'Du lägger in posterna själv. Appen ansluter aldrig till din bank.'],
     ['h3', 'Din data är bara din'],
-    ['p', 'Uppgifterna sparas inom EU och säljs eller delas aldrig. Du kan ladda ner allt du sparat, eller ta bort kontot med allt innehåll, när du vill.']
+    ['p', 'Uppgifterna säljs aldrig och används inte till reklam. Du kan ladda ner det du har lagt in, eller ta bort kontot med allt innehåll, när du vill.']
   ],
   [
     ['h2', 'Kom igång på en minut'],

@@ -246,12 +246,12 @@ const MAIN_COOKIES = `
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Cookies</h1>
-          <p>Senast uppdaterad: 19 november 2026.</p>
+          <p>Senast uppdaterad: 28 december 2026.</p>
           <p>En kaka (cookie) är en liten textfil som webbläsaren sparar åt en webbplats.</p>
 
           <h2>Kakan som används</h2>
-          <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den sätts när du loggar in och håller dig inloggad. Den är nödvändig för att inloggningen ska fungera och används inte till något annat.</p>
-          <p>Kakan gäller i 30 dagar från inloggningen och tas bort när du loggar ut.</p>
+          <p>Hem och Ekonomi använder bara en kaka, hemochekonomi_session. Den sätts när du loggar in, skapar ett konto eller byter lösenord eller e-postadress, och håller dig inloggad. Den är nödvändig för att inloggningen ska fungera och används inte till något annat.</p>
+          <p>Kakan gäller i 30 dagar från att den sattes och tas bort när du loggar ut.</p>
 
           <h2>Inga andra kakor</h2>
           <p>Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats. Därför finns det inga kakor att välja bort.</p>
