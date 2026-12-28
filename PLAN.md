@@ -1321,3 +1321,98 @@ L1 och L2 granskas tillsammans efter L2 (koordinatorns val 2026-12-28): koordina
 Specen granskades 2026-12-28, och de sju punkterna är rättade i `ARKITEKTUR.md`. Texterna i paket 8 skrivs som utkast medan paket 7 byggs, utanför projektet, och läggs in först när paket 7 är godkänt.
 
 Koordinatorns val 2026-12-28 efter granskningen av paket 7: rättelserna av paket 7, paket 8 (texter och bilder som utkast) och paket 9 byggs i var sin commit och granskas tillsammans, eftersom korten behöver de riktiga artiklarna för att gå att bedöma. Artikeln om budget heter `basta-sattet-att-budgetera`. Uppgiften om moms, tull och hanteringsavgift får stå i dollarartikeln, utan belopp och med länk till Tullverket (kontrollerad ordagrant mot tullverket.se samma dag).
+
+# Etapp 1: Förtroende och säkerhet (Del 5 i `UPPDRAG.md`)
+
+**Mål:** användaren kan radera sitt konto, hämta sin data, byta adress och logga ut överallt, och sajten har de skydd, säkerhetskopior och juridiska texter som Del 5 kräver innan den marknadsförs.
+
+**Läge:** förslag 2026-12-28. Inget byggs förrän användaren har godkänt planen. Inventeringen bygger på läsning av koden; inget test, ingen webbläsare och ingen driftmiljö har körts för den.
+
+## Inventering
+
+| Krav i `UPPDRAG.md` | Läget i dag | Återstår |
+|---|---|---|
+| Integritetspolicy | Finns, `src/web/integritet.html`: vad som sparas, varför, Neon, Render, Resend, "inom EU", säljs inte | Land i stället för bara "EU", Resends lagring och roll, loggar och säkerhetskopior. "Försvinner direkt ur databasen" är inte hela sanningen om Neon har kvar äldre versioner. Rättas efter paket 4–6. |
+| Cookies | Finns, `cookies.html`. En enda, nödvändig kaka. Ingen analys | Ingen banner behövs. Texten kontrolleras mot de nya flödena. |
+| Användarvillkor | Finns, `villkor.html` | Läses om. Ändras bara det som blir osant. |
+| Om oss | Finns inte. `/om` togs bort och namnet förbjöds på användarens begäran 2026-11-20 (del 12, (FOT16) och (FOT20)) | Användaren avgör, fråga 1. |
+| Kontakt | Finns, `kontakt.html`: `info@hemochekonomi.se`, svar inom en arbetsdag | Uppdraget är uppfyllt med adressen. Formulär bara om användaren vill, fråga 3. |
+| Radera mitt konto med e-postkod | Finns med lösenord (`deleteAccount` i `auth.js`, Mitt konto i `index.html`). Tar bort allt i en transaktion | Bekräftelse med kod. Ingen gräns finns i dag för fel lösenord här. |
+| Ladda ner min data | Finns, `/api/mig/export`, en JSON-fil med budgetens tabeller | Inloggningsförsök, sessioner och IP-adresser saknas i filen. Specen avgör om de ska med eller om policyn ska säga att de inte är med. |
+| Byt e-postadress | Finns inte | Kod till både gammal och ny adress. |
+| Logga ut från alla enheter | Finns inte som val. Nytt lösenord avslutar alla sessioner | Knapp i Mitt konto och en väg på servern. |
+| HTTPS, www och onrender | `www` omdirigerar till `https://hemochekonomi.se` (koordinatorn 2026-12-28). `server.js` omdirigerar aldrig. `APP_URL` krävs i drift | onrender-adressen är inte kontrollerad. Omdirigering dit byggs, utan att Renders hälsokontroll `/healthz` påverkas. |
+| Säkerhetshuvuden | `server.js`: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS i drift | CSP saknas på sidorna (finns bara på artikelbilderna). Inga `style=`, inga `<style>` och inga skript från andra finns i `src`, bara JSON-LD i sidan. Det talar för en strikt CSP, men den ska provas i webbläsare. |
+| Begränsa antal anrop | `auth.js`: inloggning, koder och Glömt lösenord, per adress och IP | De nya kodvägarna. Nyhetsbrev och formulär finns inte och får gräns när de byggs. Gränserna per IP bygger på första värdet i `X-Forwarded-For`; om en besökare kan förfalska det hos Render är inte prövat. |
+| Säkerhetskopior | `README.md` säger bara att man "kopierar hos Neon" | Dagliga kopior, en beskriven återställning och ett genomfört prov. |
+| `npm audit` vid varje bygge | Finns inte. `render.yaml` kör `npm ci` | Läggs i bygget. |
+| Felloggning | `mail.js` och `rates.js` loggar utan adress, kod och nyckel. `server.js` skriver däremot hela felobjektet vid ett oväntat fel, och ett databasfel kan innehålla en e-postadress. `api.js` svarar `500` på många ställen utan att logga något | En gemensam loggning som visar orsaken utan personuppgifter. |
+| Källa och datum på siffror | Finns för valutakursen | Inget nu. Skatt, CSN och liknande hör till etapp 3. |
+| "Inte finansiell rådgivning" | Finns i Räkna, `/raknare` och artiklarna | Inget, bara kontroll. |
+| Reklam märks | Det finns ingen reklam | Inget nu, hör till etapp 7. |
+
+Kvar från tidigare granskningar och med i etappen: Glömt lösenord kan avslöja om en adress har ett konto (`429`, `502`, svarstid), och tecknet U+0000 i adress eller lösenord ger `500` i stället för `400`. Månadsvyn på små mobiler vid mycket stora belopp hör till designetappen.
+
+## Lärdomar som gäller här
+
+- 2026-12-22, "en mutation öppnade användarens riktiga databas": varje körning har `APPDATA` i scratchpad och saknar `DATABASE_URL` och `RESEND_API_KEY`. Provet av återställning görs aldrig mot den riktiga databasen.
+- 2026-12-27, om gränserna i del 14: varje tak prövas för en IP-adress mot många adresser, för nekade begäranden, för osäkra utskick och för sista försöket.
+- 2026-11-29, om kontovillkor i SQL: varje ny sats prövas med två konton.
+- 2026-12-03 och 2026-12-22, om sena svar, kontobyte, dubbelklick och bakåtknappen: de prövas i de nya flödena i Mitt konto.
+- 2026-12-01, om "Befintliga tester som ändras": specen bygger listan på sökningar med utdatan inklistrad.
+- 2026-09-23 och 2026-11-20, om ändrade texter: gamla ord söks i `src`, `tests`, `README.md` och `ARKITEKTUR.md`, och ändrade policysidor får nytt datum.
+- 2026-08-18: ett kommando skrivs i `README.md` först när det har körts. Det gäller återställningen.
+- 2026-09-07 och 2026-11-19: nästa paket startar först när granskaren har godkänt det förra.
+
+## Arbetspaket
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 1 | **Spec.** Skriv etappen i `ARKITEKTUR.md`: huvuden, omdirigering, loggning, kontoflödena, gränser, eventuellt migreringssteg, säkerhetskopior, `npm audit`, texter och en kravlista med mutationer. | arkitekt, sedan granskare | Specen svarar på fel, utgången och förbrukad kod, uteblivet mejl, en ny adress som redan har konto, bara en av två koder angiven, två byten samtidigt och vad som händer med sessioner. En kod för ett ändamål kan inte användas för ett annat eller av ett annat konto. Ändrade tester och åldrade meningar är uppräknade. Användarens svar är införda, och obesvarade frågor spärrar bara sitt paket. Granskaren har godkänt. |
+| 2 | **Skydd på servern.** Bygg CSP, omdirigeringen till `APP_URL`, den säkra loggningen och `400` för U+0000. | byggare, sedan granskare | Test visar huvudena på sidor, API, bilder och fel, att en annan värd omdirigeras med sökvägen kvar, att `/healthz` svarar `200` och att ingen omdirigering kan styras till en främmande adress. Test framkallar databasfel och visar att loggen har orsaken men ingen adress, kod, nyckel eller belopp. Alla sidor, appen, nedladdningar och JSON-LD är provade i Chrome utan CSP-fel i konsolen. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 3 | **Glömt lösenord och IP-gränser.** Stäng läckan om vilka adresser som har konto. Pröva hur Render sätter `X-Forwarded-For` och rätta `clientIp` om det behövs. | byggare, sedan granskare | Svar och status är lika för en adress med och utan konto, också vid nådd gräns och misslyckat mejl, och svaret väntar inte på något som bara görs för ett konto som finns. IP-regeln bygger på Renders dokumentation med adressen angiven; provet i drift står i paket 8. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 4 | **Kontofunktioner på servern.** Bygg radering med kod, byte av e-postadress, utloggning överallt och det specen säger om nedladdningen. | byggare, sedan granskare | En radering lämnar noll rader för kontot i varje tabell och rör inte ett annat kontos rader. Adressen byts bara med båda koderna. Efter utloggning överallt ger varje gammal session `401`. Gränserna är prövade på båda sidor. En databas från förra versionen migreras med all data kvar. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 5 | **Mitt konto.** Bygg gränssnittet för de fyra funktionerna, i befintlig stil. | byggare, sedan granskare | Varje flöde är provat i Chrome på 390 och 1280 px, i ljust och mörkt läge och med tangentbord, med fel kod, ny kod, dubbelklick, omladdning, bakåtknapp och kontobyte. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Skärmbilder finns i scratchpad. Granskaren har godkänt. |
+| 6 | **Säkerhetskopior och `npm audit`.** Inför den lösning användaren valt i fråga 4, beskriv återställningen och lägg kontrollen av beroenden i bygget. | arkitekt (val), byggare, sedan granskare | En kopia av en provdatabas är återställd steg för steg enligt `README.md`, och antalet rader per tabell är lika före och efter. Var kopiorna ligger, hur länge de sparas och vem som kommer åt dem är nedskrivet. Bygget stoppas av en sårbarhet på den nivå specen anger, och `README.md` säger vad man gör då. Utdatan från `npm audit` är inklistrad. Granskaren har godkänt. |
+| 7 | **Sidorna.** Uppdatera integritetspolicyn, cookies, villkor, kontakt och eventuellt Om oss efter det som är byggt. | dokumentator (texter), byggare, sedan granskare | Varje mening är kontrollerad mot koden, leverantörens egen sida eller användarens svar, med källan i redovisningen. Land, lagringstid, kopior och leverantörer står på enkel svenska. Ändrade sidor har nytt datum. Finns Om oss är (FOT16) och (FOT20) ändrade i specen först. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 8 | **Avslut.** Granska etappen som helhet, uppdatera `README.md` och visa resultatet. | granskare, dokumentator | Tre `npm test` i rad ger `fail 0` och exit 0. Användaren har fått skärmbilder på dator och mobil, en lista över ändringarna, en anvisning för att prova varje funktion själv och sin egen att göra-lista. Användaren har svarat om push. Efter en push är huvudena, omdirigeringarna, ett riktigt kodmejl och IP-gränsen kontrollerade i drift, och utfallet står i `PLAN.md`. |
+
+## Det användaren själv behöver göra
+
+- **Före publicering:** bekräfta att ett riktigt mejl från Glömt lösenord på den publicerade sajten kommer fram. Villkoret gäller redan för den nuvarande grenen.
+- **Render:** kontrollera att `APP_URL` är `https://hemochekonomi.se`, att tjänstens region är Frankfurt och att byggkommandot uppdateras efter paket 6. Se om onrender-adressen kan stängas av i inställningarna.
+- **Neon:** läsa av projektets region, plan och hur långt tillbaka databasen kan återställas. Lägga in eventuella hemligheter för säkerhetskopiorna själv; de skrivs aldrig i chatten.
+- **Resend:** läsa av region, hur länge mejl sparas och hur många mejl planen tillåter. De nya funktionerna skickar fler mejl.
+- **DNS:** troligen inget, eftersom `www` redan omdirigerar.
+- **Inkorgen `info@hemochekonomi.se`:** bekräfta att den tar emot mejl och läses.
+
+## Frågor till användaren
+
+1. **Om oss.** Uppdraget vill visa vem som står bakom sajten, men du bad oss tidigare ta bort namnet överallt och sidan helt. Ska sidan (a) ha ett namn, och vilket, (b) berätta om sajten utan namn, eller (c) inte finnas? Spärrar bara Om oss i paket 7. Den som ansvarar för personuppgifter ska normalt kunna identifieras i en integritetspolicy, så svaret kan också påverka den.
+2. **Radera konto.** Tidigare valde du lösenord som bekräftelse, och uppdraget säger e-postkod. Ska det krävas (a) bara koden eller (b) både lösenord och kod? Spärrar den delen av paket 4 och 5.
+3. **Kontakt.** Räcker mejladressen, eller vill du ha ett formulär? Ett formulär kräver skydd mot skräppost och blir ett eget paket.
+4. **Säkerhetskopior.** Neons inbyggda återställning och dess gräns på gratisnivån måste kontrolleras först. Räcker den inte för dagliga kopior: vill du (a) betala för en högre nivå eller (b) ha en egen daglig kopia på en plats du väljer? Vi tar fram pris och alternativ innan du svarar. Spärrar paket 6 och meningen om kopior i paket 7.
+5. **Byta adress utan tillgång till den gamla.** Med kod till båda adresserna kan den som förlorat sin gamla e-post inte byta själv. Är det rätt, eller ska det finnas en väg via kontakt?
+6. **Kostnader.** Får något i etappen kosta pengar, och i så fall hur mycket per månad? Utan svar väljs bara gratis lösningar, och inget konto skapas utan att vi frågar.
+7. **Publicering.** Ska den nuvarande grenen (inloggning, startsida, Räkna och artiklar) publiceras före etapp 1, eller tillsammans med den? Vi föreslår före, så att varje publicering blir mindre.
+
+## Risker
+
+- **CSP kan tyst stoppa något i appen.** Den provas i webbläsare på varje sida, inte bara med tester.
+- **En felaktig omdirigering kan göra sajten onåbar eller få hälsokontrollen att falla.** `/healthz`, `www`, onrender och rätt adress har varsitt test, och paket 8 kontrollerar drift direkt efter push.
+- **Kontofunktionerna är beroende av mejl.** Slutar Resend fungera går det inte att radera konto eller byta adress. Appen ska säga det och hänvisa till kontakt.
+- **Koder för radering är känsligare än koder för nya konton.** En förväxling kan radera fel konto. Därför prövas ändamål och konto för varje kod.
+- **`npm audit` kan stoppa en viktig publicering** på grund av en ny sårbarhet som inte rör appen. Specen anger nivån och hur ett undantag dokumenteras.
+- **Säkerhetskopior är också personuppgifter.** De ska skyddas och rensas, och ett raderat konto finns kvar i dem tills de rensas. Policyn ska säga det.
+- **`X-Frame-Options: DENY` hindrar de inbäddade kalkylatorerna i etapp 7.** Det ändras då, bara för de sidorna.
+- **Texterna är inte juridisk granskning.** Vi kontrollerar att de stämmer med appen, inte att de uppfyller all lag.
+
+## Användarens svar 2026-12-28 (etapp 1)
+
+- Mejlet från Glömt lösenord på den publicerade sajten kom fram. Villkoret i del 14 är uppfyllt.
+- Om oss (fråga 1): ingen sida byggs.
+- Radera konto (fråga 2): både lösenord och kod från mejlet krävs.
+- Säkerhetskopior (fråga 4): användaren bestämmer senare. Paket 6:s del om kopior och meningen i policyn väntar; `npm audit` väntar inte.
+- Frågorna 3, 5 och 6 är obesvarade. Tills de besvaras gäller: mejladress utan formulär, ingen egen väg för den som förlorat sin gamla adress, och bara gratis lösningar.
+
+Kontrollerat av koordinatorn samma dag: `http://hemochekonomi.se` ger `301` till `https`. `https://hemochekonomi.onrender.com/` ger `404` med `no-server`, så den adressen används inte; tjänstens verkliga onrender-adress står hos Render. Neons gratisnivå kan återställa 6 timmar bakåt och har en manuell kopia men inga schemalagda (neon.com/docs/introduction/plans).
