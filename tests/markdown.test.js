@@ -135,6 +135,27 @@ test('(AR1) stjärnorna följer de två reglerna, och en ensam stjärna skrivs u
   assert.deepEqual(errorsOf('a\n*b\nc'), [`rad 2: ${STJARNA}`], 'raden är den där stjärnan står');
 });
 
+test('(AR1) mellanrummet i ett belopp och före enheten är hårt, och ordantalet är detsamma', () => {
+  for (const [text, vantad, ord] of [
+    ['kostar 6 000 kronor.', 'kostar 6\u00a0000\u00a0kronor.', 4],
+    ['196 715,14 kr och 1 000 000 kr', '196\u00a0715,14\u00a0kr och 1\u00a0000\u00a0000\u00a0kr', 8],
+    ['De 49 kronorna är 7 % eller 7 procent', 'De 49\u00a0kronorna är 7\u00a0% eller 7\u00a0procent', 8],
+    ['40 dollar 400 kronor', '40\u00a0dollar 400\u00a0kronor', 4],
+    ['**6 000** kr', '<strong>6\u00a0000</strong>\u00a0kr', 3],
+    ['bara 5\n000 och 5\nkr', 'bara 5\u00a0000 och 5\u00a0kr', 6],
+    ['[25 000 kr](/a)', '<a href="/a">25\u00a0000\u00a0kr</a>', 3],
+    ['år 2026 500 gånger, 5 0000, 5 00', 'år 2026 500 gånger, 5 0000, 5 00', 8],
+    ['5 krona, 5 procentenheter, 5 kr2, x kr', '5 krona, 5 procentenheter, 5 kr2, x kr', 8]
+  ]) {
+    assert.deepEqual([htmlOf(text), errorsOf(text)], [`<p>${vantad}</p>`, []], text);
+    assert.equal(renderMarkdown(text, 1).words, ord, text);
+  }
+  for (const [text, html] of [['## 6 000 kr', '<h2>6\u00a0000\u00a0kr</h2>'], ['- 6 000 kr', '<ul><li>6\u00a0000\u00a0kr</li></ul>']]) {
+    assert.equal(htmlOf(text), html);
+  }
+  assert.deepEqual(errorsOf('5\n000\nkr `'), ['rad 3: Tecknet ` stöds inte.'], 'raden räknas i filens text');
+});
+
 test('(AR1) words räknar den synliga texten utan länkmål och block', () => {
   const text = 'Tre ord \u2013 här, 5 % & [en länk](https://exempel.se/a/b)\n\n::: knapp\ntext: inte med\nhref: /app\n:::\n\n- **fe**t';
   assert.equal(renderMarkdown(text, 1).words, 7);
@@ -216,7 +237,8 @@ test('(AR2) en lång rad med specialtecken söks inte igenom en gång per tecken
 });
 
 test('(AR3) bara egna sidor, källor med https och kontaktadressen är tillåtna länkmål', () => {
-  for (const mal of ['javascript:alert`1`', 'JaVaScRiPt:x', ' javascript:x', 'java\tscript:x', '&#106;avascript:x', '%6aavascript:x',
+  for (const mal of ['javascript:alert`1`', 'javascript:alert`1`//https://x.se/', 'https://x.se/ javascript:x', '//ond/a', 'x/a',
+    'xmailto:info@hemochekonomi.se', 'JaVaScRiPt:x', ' javascript:x', 'java\tscript:x', '&#106;avascript:x', '%6aavascript:x',
     'data:text/html,x', 'vbscript:x', '//ond', '//ond.example', '/\\ond.example', '\\\\ond.example', 'http://exempel.se', 'https://a@b',
     'https://x" onclick="', "https://x.se/'", 'HTTPS://x.se', 'https:/x.se', 'https:x.se', '/Stor', '/x\n', '/ x', '', 'app', '#x',
     'mailto:nagon@exempel.se', 'mailto:info@hemochekonomi.se?bcc=x', 'https://x.se/å', 'https://x.se/<b>']) {

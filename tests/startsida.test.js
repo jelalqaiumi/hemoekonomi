@@ -167,6 +167,15 @@ test('(SS4) ikonernas runda yta läser --ikon-cirkel, som är hero-ytan i ljust 
   }
 });
 
+test('(AR12) räknarens listor har samma regler som dess textfält', async () => {
+  const regler = await landningsregler();
+  for (const egenskap of ['background', 'color', 'border', 'width', 'min-height', 'padding', 'border-radius', 'font']) {
+    const faltets = varden(regler, '.raknare-falt input', egenskap);
+    assert.notDeepEqual(faltets, [], egenskap);
+    assert.deepEqual(varden(regler, '.raknare-falt select', egenskap), faltets, egenskap);
+  }
+});
+
 const RORELSE = '@media (prefers-reduced-motion: no-preference)';
 
 test('(SS5) övergångar och lyft vid hovring finns bara när rörelse inte är avvald', async () => {

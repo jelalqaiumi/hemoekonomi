@@ -16,6 +16,10 @@ const BLOCK_OPEN = /^::: ([a-z]+)$/;
 const BLOCK_END = ':::';
 const WORD = /[\p{L}\p{N}]/u;
 
+// Mellanrummen som blir hårda: i 6 000, och mellan talet och enheten. Stjärnor får stå emellan.
+const DIGIT_GAP = /(?<=(?<!\d)\d{1,3})[ \n](?=\d{3}(?!\d))/g;
+const UNIT_GAP = /(?<=\d\*{0,2})[ \n](?=\*{0,2}(?:%|(?:kr|kronor|kronorna|dollar|procent)(?![\p{L}\p{N}])))/gu;
+
 // Rader som ser ut som Markdown men inte stöds: [mönster, fel], första träffen gäller.
 const UNSUPPORTED = Object.freeze([
   [/^\s/, 'Raden börjar med blanktecken. Bara en fortsättning på en punkt får göra det, med exakt två.'],
@@ -65,6 +69,13 @@ export function isAllowedTarget(target) {
 
 function errorAt(line, message) {
   return `rad ${line}: ${message}`;
+}
+
+// En i taget: push(...more) kastar när listan är mycket lång.
+export function addErrors(errors, more) {
+  for (const error of more) {
+    errors.push(error);
+  }
 }
 
 // Raderna nyckel: värde i filhuvudet och i ett block. Varje värde är { value, line }.
@@ -119,15 +130,16 @@ function isBlank(character) {
   return character === undefined || /\s/.test(character);
 }
 
-// Text med fet, kursiv och länkar. Raderna i text är skilda av \n, som blir ett blanksteg.
-// Svarar med HTML och den synliga texten.
-function renderInline(text, firstLine, errors) {
+// Text med fet, kursiv och länkar. Raderna i source är skilda av \n, som blir ett blanksteg.
+// Ett belopp delas aldrig mellan två rader på sidan. Svarar med HTML och den synliga texten.
+function renderInline(source, firstLine, errors) {
+  const text = source.replace(DIGIT_GAP, '\u00a0').replace(UNIT_GAP, '\u00a0');
   const html = [];
   const visible = [];
   const open = [];
   const nextBracket = forwardFinder(text, ']');
   const nextParenthesis = forwardFinder(text, ')');
-  const nextLineBreak = forwardFinder(text, '\n');
+  const nextLineBreak = forwardFinder(source, '\n');
   let line = firstLine;
   let position = 0;
 
@@ -317,7 +329,7 @@ export function renderMarkdown(text, firstLine) {
       return;
     }
     const { fields, errors: fieldErrors } = parseFields(lines.slice(index + 1, end), line + 1);
-    errors.push(...fieldErrors);
+    addErrors(errors, fieldErrors);
     body.push({ name, params: fields, line });
     index = end + 1;
   };

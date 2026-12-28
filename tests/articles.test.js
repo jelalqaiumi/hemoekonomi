@@ -257,13 +257,25 @@ test('(AR5) en trasig fil utelämnas och loggas en gång, och de andra visas', a
   assert.deepEqual(logg.slice(3), ['Artiklarna gick inte att läsa.']);
 });
 
+test('(AR5) en fil med 200 000 fel utelämnas som andra, var felen än står', async (t) => {
+  useEnv(t);
+  const logg = useLog(t);
+  const rader = 'x\n'.repeat(200000);
+  const dir = await katalog(t, {
+    'hel-a.md': kalla(), 'hel-b.md': kalla(), 'huvudet.md': `---\n${rader}---\ntext`,
+    'texten.md': kalla({}, '`'.repeat(200000)), 'blocket.md': kalla({}, `::: kurs\n${rader}:::`)
+  });
+  assert.deepEqual(slugs(await createArticleStore({ dir }).read()), ['hel-a', 'hel-b']);
+  assert.deepEqual(logg.map((rad) => rad.slice(0, rad.indexOf(' visas inte'))), ['blocket', 'huvudet', 'texten'].map((namn) => `Artikeln ${namn}.md`));
+});
+
 test('(AR5) ordningen är published fallande, order stigande och sedan slug', async (t) => {
   useEnv(t);
   const dir = await katalog(t, Object.fromEntries([
-    ['aldre', { published: '2026-12-01', order: '1' }], ['b-utan', {}], ['a-utan', {}], ['tio', { order: '10' }],
+    ['aldre', { published: '2026-12-01', order: '1' }], ['b-utan', {}], ['a-utan', { updated: '2026-12-29' }], ['uppdaterad', { published: '2026-12-02', updated: '2026-12-30' }], ['tio', { order: '10' }],
     ['tva', { order: '2' }], ['nyast', { published: '2026-12-28', order: '99' }]
   ].map(([slug, andringar]) => [`${slug}.md`, kalla(andringar)])));
-  assert.deepEqual(slugs(await createArticleStore({ dir }).read()), ['nyast', 'tva', 'tio', 'a-utan', 'b-utan', 'aldre']);
+  assert.deepEqual(slugs(await createArticleStore({ dir }).read()), ['nyast', 'tva', 'tio', 'a-utan', 'b-utan', 'uppdaterad', 'aldre']);
 });
 
 test('(AR5) i drift läses katalogen en gång per lager, annars vid varje anrop', async (t) => {
@@ -400,6 +412,7 @@ test('(AR6) mallens header, ikon och logga är de i integritet.html', async () =
     assert.notEqual(mellan(mall, fran, till), '', fran);
     assert.equal(mellan(mall, fran, till), mellan(integritet, fran, till), fran);
   }
+  assert.ok(mall.includes('<main id="innehall">\n'), 'mallens main');
   assert.deepEqual([...new Set(mall.match(/\{\{\w+\}\}/g))].sort(), [
     '{{BASE_URL}}', '{{BESKRIVNING}}', '{{INNEHALL}}', '{{JSONLD}}', '{{OGTYP}}', '{{SKRIPT}}', '{{SOKVAG}}', '{{TITEL}}', '{{YEAR}}'
   ]);
@@ -455,6 +468,7 @@ test('(AR7) bara exakta namn ur listan svarar, allt annat är 404 utan kropp', a
       ['nosniff', 'DENY', 'same-origin'], rawPath
     );
   }
+  assert.equal((await get('/artiklar/prov.svg')).headers['content-security-policy'], "default-src 'none'; style-src 'unsafe-inline'; sandbox");
   await fs.rm(path.join(dir, 'prov.svg'));
   assert.equal((await get('/artiklar/prov.svg')).status, 404, 'en bild som försvann');
 });
@@ -576,6 +590,7 @@ test('(AR10) en artikel utan blocket kurs öppnar inte databasen', async (t) => 
 test('(AR11) räkneexemplet är growthPlan och growthLines, färdigt i HTML', async () => {
   const html = renderArticlePage(await readTemplate(), provartikel('prov-allt', PROVARTIKEL_ALLT), { rate: null, today: PROVDAG });
   const ruta = html.slice(html.indexOf('id="artikel-exempel"'), html.indexOf('id="artikel-ranta"'));
+  assert.ok(html.includes('<div class="artikel-ruta" id="artikel-exempel">'), 'exemplet syns utan skript');
   const plan = growthPlan({ startOre: 10000000, monthlyOre: 0, rateHundredths: 700, years: 10 });
   assert.equal(plan.finalOre, 19671514);
   for (const text of ['Slutbelopp: <strong>196\u00a0715,14\u00a0kr</strong>', 'Eget insatt: 100\u00a0000,00\u00a0kr', 'Avkastning: 96\u00a0715,14\u00a0kr']) {

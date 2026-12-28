@@ -5,7 +5,7 @@ import { growthLines, growthPlan, validateGrowthDraft } from '../core/calc.js';
 import { isValidIsoDate, monthName, monthOfIsoDate } from '../core/dates.js';
 import { CURRENCIES, RATE_OLD_TEXT, exampleTexts, isOldRate, rateText } from '../core/exchange.js';
 import { formatSek } from '../core/money.js';
-import { escapeHtml, isAllowedTarget, parseFields, renderMarkdown } from './markdown.js';
+import { addErrors, escapeHtml, isAllowedTarget, parseFields, renderMarkdown } from './markdown.js';
 import { getArticleDir } from './paths.js';
 import { BASE_URL_PLACEHOLDER } from './seo.js';
 
@@ -141,7 +141,7 @@ export function parseArticle(slug, source, fileNames) {
   }
 
   const { fields, errors: fieldErrors } = parseFields(lines.slice(1, end), 2);
-  errors.push(...fieldErrors);
+  addErrors(errors, fieldErrors);
   const values = checkFields(fields, FRONT_MATTER, 1, errors);
   if (values.image !== undefined && !fileNames.includes(values.image)) {
     errors.push(errorAt(fields.get('image').line, `Bilden ${values.image} finns inte.`));
@@ -152,7 +152,7 @@ export function parseArticle(slug, source, fileNames) {
   }
 
   const markdown = renderMarkdown(lines.slice(end + 1).join('\n'), end + 2);
-  errors.push(...markdown.errors);
+  addErrors(errors, markdown.errors);
   const body = markdown.body.map((part) =>
     (typeof part === 'string' || !Object.hasOwn(BLOCK_FIELDS, part.name) ? part : checkBlock(part, errors)));
   const rate = findBlock(body, 'kurs');

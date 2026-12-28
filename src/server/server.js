@@ -163,6 +163,9 @@ async function serveStatic(req, res, pathname, today) {
   res.end(body);
 }
 
+// En SVG som öppnas för sig själv får inte köra skript eller hämta något.
+const ARTICLE_IMAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
 async function readArticleRate(article) {
   const currency = rateCurrency(article);
   if (currency === null) {
@@ -213,6 +216,7 @@ async function serveArticles(req, res, pathname, today, store) {
   }
   res.writeHead(200, {
     'Content-Type': IMAGE_TYPES[path.extname(illustrated.image).slice(1)],
+    'Content-Security-Policy': ARTICLE_IMAGE_POLICY,
     'Content-Length': image.length
   });
   res.end(image);
