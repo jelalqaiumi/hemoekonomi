@@ -36127,7 +36127,12 @@ börjar med år 1; år 0 är startbeloppet, som står i fältet:
   stället för att försvinna och komma tillbaka. Regeln gäller bara fältet i den senaste `input`-händelsen,
   och bara till nästa tecken eller `change`. Därefter prövas värdet som det står. En kurs som kommer
   under tiden ändrar inte det.
-- Ett fel visas bara när fältets värde efter `trim()` inte är tomt. Vid fel döljs och töms
+- **Ett belopp behövs.** Är texten `Fyll i ett startbelopp eller ett månadssparande.` det enda felet i
+  Ränta på ränta visas den under månadssparandet också när fältet är tomt.
+- **För låg amortering.** Texten som börjar `Då tar lånet mer än ` visas först när amorteringsfältet
+  har lämnats en gång (`change`), eftersom de första siffrorna i `5000` alltid är för låga. Därefter
+  visas den direkt, tills `clear()`. Resultatet är dolt under tiden, och övriga fel väntar inte.
+- Annars visas ett fel bara när fältets värde efter `trim()` inte är tomt. Vid fel döljs och töms
   resultatet. Felet för `calc-goal-date` visas dessutom först när årtalet är minst 1970,
   eftersom webbläsaren ger `0002-…` medan året skrivs.
 - `calc-loan-mode` visar blocket för det valda fältet och döljer det andra. Värdet i det dolda
@@ -36184,8 +36189,17 @@ Förklaringens rutor får klasser som börjar med `calc-key`, i samma två färg
 (slate) och samma par som FK156 (blå, mörkt). Tabellerna ligger i `div class="calc-table"` med
 `overflow-x: auto` och en skugga i högerkanten så länge tabellen fortsätter åt höger. Resultatets
 huvudtal har `--rubrik` och minst 1,625rem. Övriga
-mått är byggarens, med klasser som börjar med `calc-` och aldrig med `chart` eller `category`
+mått är byggarens (se också "Gäller hela appen" nedan), med klasser som börjar med `calc-` och aldrig med `chart` eller `category`
 ((KG4) läser dem). Ett stort belopp får brytas (`overflow-wrap: anywhere`) i stället för att vidga sidan.
+
+**Gäller hela appen** (rättelse efter granskningen av paket 4):
+
+- Varje ställe som visar en text användaren har skrivit får `overflow-wrap: anywhere`, satt på behållaren
+  och ärvd: korten och listorna i månaden, ringens förklaring, notiser, kategorilistan i Inställningar med
+  dialog och status, och kvittot i Räkna. Rapportens tabell rullar i stället i sitt kort. Text i
+  stapeldiagrammen kan inte brytas och klipps med `overflow-x: clip`.
+- En vald knapp i `.report-periods` har en egen regel för `:hover`, för rapporten och Räkna.
+- `input[type="date"]` har `color-scheme: light dark`.
 
 ### Befintliga tester som ändras
 
@@ -36205,7 +36219,7 @@ Faller ett annat test är det koden som ska rättas, eller frågan går till ark
 | 4 | `helpers/dom.js` | vyns alla element i `createDom`, byggda ur `index.html` med samma tolk som `createRaknareDom` och med fälten registrerade i sina formulär; `loadApp` läser `rakna.js`, byter `'/core/` som i `app.js`, gör en `data:`-adress och byter `'/rakna.js'` i `app.js`, som ska stå på exakt ett ställe |
 | 4 | `app.test.js` (KB1) | varje nytt id i en av de fyra listorna; `KB_DOLDA` får resultatrutorna och `calc-loan-amortization-field`; `KB_VYER` och listan över vyer i bakåtcachetestet får `calc-view` |
 | 4 | `app.test.js` (KV21), rad 6822 | `show-calc` bland knapparna |
-| 4 | `design.test.js`, `LAYOUT_RULES` | `#calc-view` i de tre selektorlistorna |
+| 4 | `design.test.js`, `LAYOUT_RULES` | `#calc-view` i de tre selektorlistorna; `overflow-x: clip;` i regeln för `#chart, #report-chart` |
 | 4 | `server.test.js`, efter raden för `/raknare.js` | samma rad för `/rakna.js` |
 
 ### Kravlista
@@ -36268,12 +36282,17 @@ databasen sätter `HEMOCHEKONOMI_DB_FILE=':memory:'`. Inget test anropar Riksban
 | (C6) paket 4 | diagrammets två linjer har `growthLines` och tabellen `growthPlan`; ett nytt resultat ersätter diagrammet | `{ class: 'calc-line-paid', points: lines.paid }` → `{ class: 'calc-line-paid', points: lines.value }` |
 | (C7) paket 4 | kursen: varje rad för `calc-currency-note`; båda riktningarna; `rateText` och konverteringen byts med valutan; ett fel vid andra öppningen lämnar den första kursen kvar; en ogiltig rad ritas inte; vald valuta behålls | `draft.direction)` → den omvända riktningen; `rates = [];` i en `else` till `if (list.length > 0) {` |
 | (C8) paket 4 | sent svar på kursen och på sparposten efter ett kontobyte, som `200`/`201`, som avvisat `fetch` och med kroppen fördröjd: inget skrivs, `onAdded` anropas inte, och konto B:s pågående anrop står kvar som pågående | `if (loadEpoch !== epoch()) {` och `if (submitEpoch !== epoch()) {` → `if (false) {`; var och en flyttad före `readJson` |
-| (C9) paket 4 | sparposten: exakt ett `POST` till rätt adress med rätt kropp; dubbelklick under väntan och ett klick efter `201` ger inget nytt; en ändring efter `201` tillåter ett nytt och tömmer kvittot; en ändring under väntan slår på knappen efter `201`; efter ett dygnsbyte (`bytDag`) skickas den visade planens månad; varje svar i tabellen, och `400` med fel bara för ett annat fält än `name`, som ger `error` ur kroppen i `#calc-goal-budget-error` och tomt vid namnfältet | `state.added = !state.changed;` → `… = false;` och → `… = true;`; ` \|\| state.pending \|\| state.added` → ` \|\| state.added` |
+| (C9) paket 4 | sparposten: exakt ett `POST` till rätt adress med rätt kropp; efter `201` hämtas både månaden och rapporten om; dubbelklick under väntan och ett klick efter `201` ger inget nytt; en ändring efter `201` tillåter ett nytt och tömmer kvittot; en ändring under väntan slår på knappen efter `201`; efter ett dygnsbyte (`bytDag`) skickas den visade planens månad; varje svar i tabellen, och `400` med fel bara för ett annat fält än `name`, som ger `error` ur kroppen i `#calc-goal-budget-error` och tomt vid namnfältet | `state.added = !state.changed;` → `… = false;` och → `… = true;`; ` \|\| state.pending \|\| state.added` → ` \|\| state.added`; i `app.js`: `void loadMonthAndReport();` → `void loadMonth();` |
 | (C10) paket 4 | `savingBudgetDraft` med `today` den 31:a, skickad med `POST` till en server med databas i minnet. Vyn körs aldrig mot en riktig server i test, eftersom `open()` då skulle nå Riksbanken: posten finns i varje månad från `startMonth` till `endMonth`, inte i månaden före eller efter, med rätt belopp, slag och kategori | `toMonth: plan.endMonth` borttaget i `calc.js` |
 | (C11) paket 4 | (KB1) med vyn: ifylld, resultat i alla fyra, kvitto och kurs; efter utloggning, `401`, Ta bort kontot och `pageshow` med `persisted: true` finns inget kvar, och Ränta på ränta är vald. Bilden av vyn är densamma som för den som just har loggat in | `calcView.clear();` borttaget; `form.reset();` i `liveForm` borttaget; `budgetForm.reset();` borttaget |
 | (C12) paket 4 | de fyra bindande CSS-reglerna finns exakt en gång, och `calc-line-paid` har `stroke-dasharray` | ` stroke-dasharray: 6 4;` borttaget |
 | (C13) paket 4 | ofärdiga tal: `139,`, `139.` och `139, ` ger inget fel och resultatet för 139; nästa tecken eller `change` ger felet, som står kvar när ett annat fält skrivs; andra fält visar sina fel under tiden; en kurs som kommer medan talet är ofärdigt visar inget fel | `input === typing && UNFINISHED_NUMBER` → `false && …` och → `UNFINISHED_NUMBER`; ` && field !== unfinished` borttaget; `typing = null;` i lyssnaren på `change` borttaget; `/[.,]\s*$/` → `/,\s*$/` |
 | (C14) paket 4 | `rakna.js` importerar bara `/core/calc.js`, `/core/exchange.js` och `/core/money.js` och nämner inte `todayIso`; ränta på ränta, lån och valuta fungerar utan `app.js`, var och en på en sida som bara har dess egna element | `import '/app.js';` tillagt; `createGrowthCalculator` läser `calc-goal-name` |
+| (C15) paket 4 | varje selektor i listan för långa namn har `overflow-wrap: anywhere`, och ingen regel tar tillbaka den | `#calc-goal-budget-done` borttagen ur listan; `.section-card,` borttagen ur listan |
+| (C16) paket 4 | varje regel för en vald knapp (`[aria-pressed="true"]`) med en egen yta gäller också vid hovring | regeln `.report-periods [aria-pressed="true"]:hover` borttagen; regeln för `.login-tabs` flyttad först i filen |
+| (C17) paket 4 | `input[type="date"]` har `color-scheme: light dark`, och ingen annan regel sätter det | `color-scheme: light dark;` borttaget; → `color-scheme: light;` |
+| (C18) paket 4 | raden om att ett belopp behövs: när bara den fattas, med tomt, `0` och `0,00`, men inte innan ränta och år är ifyllda eller när startbeloppet är fel | `showBlank: true` → `showBlank: false`; `result.errors.length === 1 && ` borttaget |
+| (C19) paket 4 | beskedet om mer än 200 år: inte under skrivandet, vid `change`, därefter direkt, och nollställt för nästa konto; andra fel väntar inte | `hasLeftAmortization \|\| ` → `true \|\| `; `field === amortizationField` → `true` och → `false`; `hasLeftAmortization = false;` i `clear` borttaget |
 
 **Byggaren kör dessutom.** Paket 3: en enda körning mot den riktiga adressen, med datum och de 16 valutorna
 inklistrade, och `INSERT … ON CONFLICT` med `changes` 1 och 0 i PGlite. Paket 4: vyn i Chrome på 320, 390, 820 och
@@ -36308,7 +36327,4 @@ i listan och ett värde större än sista årets. `durationText` saknar övre gr
 
 - Ofärdiga tal och kalkylatorerna utan `app.js` är koordinatorns tillägg; (C13) och (C14) prövar dem.
   Resultatet räknas på talet före tecknet, och kan därför aldrig gälla ett annat tal än det som står.
-- Den valda knappen har en egen regel för hovring, eftersom `button.secondary:hover` annars ger ljus
-  text på ljus yta. Rapportens periodknappar har samma fel och är inte ändrade här.
-- `#calc-goal-date` har `color-scheme: light dark`, så att kalenderikonen syns i mörkt läge.
-  `#goal-target-date` och `#deposit-date` i månadsvyn saknar det fortfarande.
+- Efter granskningen rättades sex saker i hela appen och i Räkna; de har (C9) och (C15)–(C19).

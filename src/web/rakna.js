@@ -40,6 +40,9 @@ const RATES_PATH = '/api/valutakurser';
 const FIRST_YEAR_WITH_ERROR = 1970;
 const UNFINISHED_NUMBER = /[.,]\s*$/;
 
+// Så börjar texten ur calc.js för en amortering som är för låg.
+const AMORTIZATION_TOO_LOW = 'Då tar lånet mer än ';
+
 function element(id) {
   return document.querySelector(`#${id}`);
 }
@@ -72,8 +75,9 @@ function tableRow(texts) {
 
 // Ett formulär som räknar om vid varje ändring. fields är textfälten i utkastet och
 // deras id:n, selects väljarna, som inte har någon felrad. update får utkastet och
-// svarar med felen.
-function liveForm(formId, { fields, selects = {} }, update) {
+// svarar med felen. Ett fel med showBlank visas också vid ett tomt fält. onChange får
+// fältet som lämnades.
+function liveForm(formId, { fields, selects = {}, onChange = () => {} }, update) {
   const form = element(formId);
   // Elementet som skrivs i just nu. Slutar dess värde på komma eller punkt är talet
   // inte färdigt: tecknet räknas inte, och fältet får inget fel förrän vid change.
@@ -82,7 +86,8 @@ function liveForm(formId, { fields, selects = {} }, update) {
   const showErrors = (draft, errors, unfinished) => {
     for (const [field, id] of Object.entries(fields)) {
       const error = errors.find((candidate) => candidate.field === field);
-      const visible = error !== undefined && field !== unfinished && draft[field].trim() !== '';
+      const visible = error !== undefined && field !== unfinished &&
+        (error.showBlank === true || draft[field].trim() !== '');
       element(`${id}-error`).textContent = visible ? error.message : '';
     }
   };
@@ -105,8 +110,9 @@ function liveForm(formId, { fields, selects = {} }, update) {
     typing = event.target;
     recalculate();
   });
-  form.addEventListener('change', () => {
+  form.addEventListener('change', (event) => {
     typing = null;
+    onChange(event.target);
     recalculate();
   });
   form.addEventListener('submit', (event) => {
@@ -173,7 +179,9 @@ export function createGrowthCalculator() {
     const result = validateGrowthDraft(draft);
     if (!result.ok) {
       clearResult();
-      return result.errors;
+      // Fattas bara ett belopp behöver användaren få veta det, också när fältet är tomt.
+      const [first] = result.errors;
+      return result.errors.length === 1 && first.field === 'monthlySek' ? [{ ...first, showBlank: true }] : result.errors;
     }
     const plan = growthPlan(result.value);
     setTexts({
@@ -204,6 +212,8 @@ export function createGrowthCalculator() {
 
 export function createLoanCalculator() {
   const modeField = element('calc-loan-mode');
+  const amortizationField = element('calc-loan-amortization');
+  let hasLeftAmortization = false;
 
   const showMode = () => {
     const isAmortization = modeField.value === 'amortization';
@@ -232,13 +242,17 @@ export function createLoanCalculator() {
       months: 'calc-loan-months',
       amortizationSek: 'calc-loan-amortization'
     },
-    selects: { mode: 'calc-loan-mode' }
+    selects: { mode: 'calc-loan-mode' },
+    onChange(field) {
+      hasLeftAmortization ||= field === amortizationField;
+    }
   }, (draft) => {
     showMode();
     const result = validateLoanCalcDraft(draft);
     if (!result.ok) {
       clearResult();
-      return result.errors;
+      // De första siffrorna i 5000 är alltid för låga: beskedet väntar tills fältet har lämnats.
+      return result.errors.filter(({ message }) => hasLeftAmortization || !message.startsWith(AMORTIZATION_TOO_LOW));
     }
     const plan = loanCalculation(result.value);
     setTexts({
@@ -264,6 +278,7 @@ export function createLoanCalculator() {
 
   return {
     clear() {
+      hasLeftAmortization = false;
       live.clear();
       modeField.value = 'term';
       showMode();

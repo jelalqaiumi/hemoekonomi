@@ -104,6 +104,11 @@ main {
   font: inherit;
 }
 
+/* Kalenderikonen följer färgläget. */
+input[type="date"] {
+  color-scheme: light dark;
+}
+
 .field input:focus,
 .field select:focus {
   outline: 2px solid var(--lank);
@@ -480,7 +485,6 @@ button:disabled:hover {
   flex: 1 1 7rem;
   min-width: 0;
   font-weight: 600;
-  overflow-wrap: break-word;
 }
 
 .item-category {
@@ -516,7 +520,6 @@ button:disabled:hover {
   flex: 1 1 7rem;
   min-width: 0;
   font-weight: 600;
-  overflow-wrap: break-word;
 }
 
 .budget-amount,
@@ -529,7 +532,6 @@ button:disabled:hover {
   flex: 1 1 7rem;
   min-width: 0;
   font-weight: 600;
-  overflow-wrap: break-word;
 }
 
 .bill-amount,
@@ -584,7 +586,6 @@ button.bill-mark-paid:hover {
 .goal-name {
   min-width: 0;
   font-weight: 600;
-  overflow-wrap: break-word;
 }
 
 .goal-saved,
@@ -807,6 +808,12 @@ button.goal-deposit:hover {
   color: var(--knapp-fylld-text);
 }
 
+/* Annars vinner button.secondary:hover, och texten blir ljus på ljus. På telefon
+   ligger hovringen kvar efter trycket. */
+.report-periods [aria-pressed="true"]:hover {
+  background: var(--knapp-fylld-yta-hover);
+}
+
 .report-table {
   width: 100%;
   border-collapse: collapse;
@@ -898,6 +905,7 @@ button.goal-deposit:hover {
 
 .section-cards {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -1192,10 +1200,12 @@ button.goal-deposit:hover {
   margin: 0 auto 0.75rem;
 }
 
-/* Stapeldiagrammens text växer också med bredden. */
+/* Stapeldiagrammens text växer också med bredden. Den kan inte brytas, så ett mycket
+   långt namn klipps i kanten. */
 #chart,
 #report-chart {
   max-width: 28rem;
+  overflow-x: clip;
 }
 
 /* Ändra och Ta bort står alltid tillsammans på en egen rad under posten. */
@@ -1289,6 +1299,20 @@ button.goal-deposit:hover {
   overflow: hidden;
 }
 
+/* Namn och texter som användaren har skrivit: ett långt ord bryts i stället för att
+   göra sidan bredare än skärmen. Rapportens tabell rullar i sidled och är inte med. */
+.section-card,
+.item-list,
+.ring-legend,
+.notice-list,
+#item-category-preview,
+#category-groups,
+#category-dialog-text,
+#category-settings-status,
+#calc-goal-budget-done {
+  overflow-wrap: anywhere;
+}
+
 /* Vyn Räkna (ARKITEKTUR.md del 16 A, "Vyn (paket 4)"). */
 .calc-tabs {
   display: grid;
@@ -1305,11 +1329,6 @@ button.goal-deposit:hover {
 /* Fokusramen syns också runt den mörka, valda knappen. */
 .calc-tabs button:focus-visible {
   outline-offset: 2px;
-}
-
-/* Utan den här regeln blir den valda knappens text ljus på ljus när pekaren står på den. */
-.calc-tabs [aria-pressed="true"]:hover {
-  background: var(--knapp-fylld-yta-hover);
 }
 
 .calc-columns {
@@ -1443,11 +1462,6 @@ button.goal-deposit:hover {
 .calc-table th,
 .calc-table td {
   white-space: nowrap;
-}
-
-/* Kalenderikonen följer färgläget. */
-#calc-goal-date {
-  color-scheme: light dark;
 }
 
 #calc-goal-budget-error:empty {

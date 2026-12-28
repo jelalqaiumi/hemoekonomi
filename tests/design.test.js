@@ -250,6 +250,7 @@ const LAYOUT_RULES = `
 #chart,
 #report-chart {
   max-width: 28rem;
+  overflow-x: clip;
 }
 
 .item:has(> .remove)::after {

@@ -486,6 +486,7 @@ const budgetdelen = (dom) => [
   ...texter(dom, 'calc-goal-name-error', 'calc-goal-budget-error', 'calc-goal-budget-done'), dom.falt('calc-goal-submit').disabled
 ];
 const manadsanrop = (startad) => startad.till('/api/manad/2026-12').length;
+const rapportanrop = (startad) => startad.till('/api/rapport/2026-12/12').length;
 
 test('(C8) konto A:s sena svar på sparposten skrivs inte, och konto B:s anrop står kvar som pågående', async (t) => {
   const kontobyte = async (t2, svara) => {
@@ -539,8 +540,10 @@ test('(C9) sparposten skickas exakt en gång, och knappen är avslagen tills nå
   assert.equal(till(MALLVAG).length, 1, 'ett dubbelklick skickar två poster');
   assert.deepEqual([till(MALLVAG)[0].method, JSON.parse(till(MALLVAG)[0].body)], ['POST', POSTKROPP]);
   const fore = manadsanrop(startad);
+  const rapporterFore = rapportanrop(startad);
   till(MALLVAG)[0].svara({ status: 201, json: {} });
   await flush();
+  assert.equal(rapportanrop(startad), rapporterFore + 1, 'rapporten hämtas inte om');
   assert.deepEqual(budgetdelen(dom), ['', '', KVITTO, true]);
   assert.equal(manadsanrop(startad), fore + 1, 'månaden hämtas inte om');
   assert.deepEqual(synliga(dom, VYER), ['calc-view']);
@@ -781,6 +784,92 @@ test('(C13) kursen som kommer medan talet är ofärdigt visar inget fel', async 
   await flush();
   assert.equal(text(dom, 'calc-currency-amount-error'), '');
   assert.equal(text(dom, 'calc-currency-value'), conversionText(1000, USD, 'from-sek'));
+});
+
+test('(C15) ett långt namn bryts överallt där det visas, och diagrammens text klipps', async () => {
+  const rules = readCssRules(stripCssComments(await fs.readFile(WEB('style.css'), 'utf8')));
+  const brutna = rules.filter(({ body, context }) => context.length === 0 && /(^|;)\s*overflow-wrap: anywhere;/.test(body))
+    .flatMap(({ selector }) => selector.split(',').map((del) => del.trim()));
+  for (const selektor of [
+    '.section-card', '.item-list', '.ring-legend', '.notice-list', '#item-category-preview', '#category-groups',
+    '#category-dialog-text', '#category-settings-status', '#calc-goal-budget-done', '#user-email'
+  ]) {
+    assert.equal(brutna.includes(selektor), true, `${selektor} bryter inte långa ord`);
+  }
+  assert.deepEqual(
+    rules.filter(({ body }) => /overflow-wrap|word-break/.test(body) && !/overflow-wrap: anywhere;/.test(body)).map(({ selector }) => selector),
+    [],
+    'en regel tar tillbaka brytningen'
+  );
+});
+
+test('(C16) varje vald knapp behåller sin yta vid hovring', async () => {
+  const rules = readCssRules(stripCssComments(await fs.readFile(WEB('style.css'), 'utf8')));
+  const valda = rules.filter(({ selector, body }) => /\[aria-pressed="true"\]$/.test(selector) && /background/.test(body));
+  assert.deepEqual(valda.map(({ selector }) => selector), ['.login-tabs button[aria-pressed="true"]', '.report-periods [aria-pressed="true"]']);
+  // Lika tung som button.secondary:hover, så den vinner genom att stå efter.
+  const plats = (selektor) => rules.findIndex(({ selector }) => selector === selektor);
+  assert.equal(plats('button.secondary:hover') !== -1 && plats('button.secondary:hover') < plats(valda[0].selector), true, valda[0].selector);
+  // Lättare än den, så den behöver en egen regel.
+  assert.deepEqual(
+    rules.filter(({ selector }) => selector === '.report-periods [aria-pressed="true"]:hover').map(({ body, context }) => [body, context]),
+    [['background: var(--knapp-fylld-yta-hover);', []]]
+  );
+});
+
+test('(C17) varje datumfält följer färgläget', async () => {
+  const css = stripCssComments(await fs.readFile(WEB('style.css'), 'utf8'));
+  assert.deepEqual(
+    readCssRules(css).filter(({ body }) => /color-scheme/.test(body)).map(({ selector, body, context }) => [selector, body, context]),
+    [['input[type="date"]', 'color-scheme: light dark;', []]]
+  );
+});
+
+test('(C18) fattas bara startbelopp och månadssparande står det vid fältet', async (t) => {
+  const BEHOVS = 'Fyll i ett startbelopp eller ett månadssparande.';
+  const { dom } = await startaVyn(t);
+  const raden = () => text(dom, 'calc-growth-monthly-error');
+  skriv(dom, { 'calc-growth-rate': '7' });
+  assert.equal(raden(), '', 'raden visas innan de övriga fälten är ifyllda');
+  skriv(dom, { 'calc-growth-years': '10' });
+  assert.equal(raden(), BEHOVS);
+  assert.deepEqual(resultat(dom, 'growth'), ['calc-growth-empty']);
+  for (const [start, manad] of [['0', ''], ['', '0'], ['0', '0,00']]) {
+    skriv(dom, { 'calc-growth-start': start, 'calc-growth-monthly': manad });
+    assert.equal(raden(), BEHOVS, `${start}/${manad}`);
+  }
+  skriv(dom, { 'calc-growth-monthly': '', 'calc-growth-start': 'x' });
+  assert.equal(raden(), '', 'raden visas när startbeloppet är fel ifyllt');
+  skriv(dom, { 'calc-growth-start': '100' });
+  assert.equal(raden(), '');
+  assert.deepEqual(resultat(dom, 'growth'), ['calc-growth-result']);
+});
+
+test('(C19) beskedet om mer än 200 år väntar tills amorteringsfältet har lämnats en gång', async (t) => {
+  const FOR_LAGT = 'Då tar lånet mer än 200 år att betala. Skriv minst 1\u00a0250,00\u00a0kr per månad.';
+  const { dom } = await startaVyn(t);
+  const raden = () => text(dom, 'calc-loan-amortization-error');
+  skriv(dom, { 'calc-loan-mode': 'amortization', 'calc-loan-amount': '3000000', 'calc-loan-rate': '3' });
+  lamna(dom, 'calc-loan-rate');
+  for (const del of ['5', '50', '500']) {
+    skriv(dom, { 'calc-loan-amortization': del });
+    assert.equal(raden(), '', del);
+    assert.deepEqual(resultat(dom, 'loan'), ['calc-loan-empty']);
+  }
+  skriv(dom, { 'calc-loan-amortization': '4000000' });
+  assert.equal(raden(), 'Amorteringen kan inte vara större än lånet.', 'andra fel väntar inte');
+  skriv(dom, { 'calc-loan-amortization': '500' });
+  lamna(dom, 'calc-loan-amortization');
+  assert.equal(raden(), FOR_LAGT);
+  skriv(dom, { 'calc-loan-amortization': '5000' });
+  assert.equal(raden(), '');
+  assert.deepEqual(resultat(dom, 'loan'), ['calc-loan-result']);
+  skriv(dom, { 'calc-loan-amortization': '50' });
+  assert.equal(raden(), FOR_LAGT, 'beskedet väntar igen fast fältet har lämnats');
+  dom.falt('log-out').utlos('click');
+  await flush();
+  skriv(dom, { 'calc-loan-mode': 'amortization', 'calc-loan-amount': '3000000', 'calc-loan-rate': '3', 'calc-loan-amortization': '5' });
+  assert.equal(raden(), '', 'nästa konto får beskedet direkt');
 });
 
 test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js och utan inloggning', async (t) => {

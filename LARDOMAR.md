@@ -6575,3 +6575,23 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `writeFailureLoggedAt = time;` → `writeFailureLoggedAt ??= time;` i `src/server/rates.js` gav `EXIT=0` med `tests/rates.test.js`. Efter den första timmen loggas då varje anrop igen. Koden är rätt.
 **Varför:** (B3) gör ett enda anrop efter en timme och slutar där.
 **Regel framåt:** Ett test av en gräns som börjar om ska också pröva perioden efter omstarten: ett anrop till, `11:00:01.000`, ska inte ge en tredje rad. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-28 — gränssnitt: rapportens valda periodknapp får vit text på nästan vit yta när man trycker på den
+**Vad gick fel:** Provat i Chrome i ljust läge: efter ett tryck på `3 mån` på 390 px, och vid hovring på dator, är texten `rgb(255, 255, 255)` på `rgb(238, 241, 247)`, ungefär 1,1:1. Texten går inte att läsa.
+**Varför:** `button.secondary:hover` väger tyngre än `.report-periods [aria-pressed="true"]` och byter bara bakgrunden. På telefon ligger hovringen kvar efter trycket.
+**Regel framåt:** En vald knapp ska ha en egen regel för `:hover` som sätter bakgrunden. Flytta regeln från `.calc-tabs` till `.report-periods [aria-pressed="true"]:hover`, som täcker båda. Ett test läser regeln, och mutationen som tar bort den ska ge `EXIT=1`.
+
+### 2026-12-28 — gränssnitt: kalenderikonen är svart på mörkblått i månadsvyns två datumfält
+**Vad gick fel:** Provat i Chrome i mörkt läge: ikonen i `#goal-target-date` är svart på `rgb(10, 60, 126)` och syns knappt. `#deposit-date` har samma stil. I Räkna är den vit.
+**Varför:** Bara `#calc-goal-date` har `color-scheme: light dark`.
+**Regel framåt:** Sätt `color-scheme: light dark` på `input[type="date"]` i stället för på ett id, så att nya datumfält också får det. Ett test läser regeln.
+
+### 2026-12-28 — gränssnitt: ett långt ord som namn gör sidan bredare än skärmen
+**Vad gick fel:** Provat i Chrome: 60 tecken utan mellanslag i `Vad sparar du till?` gör kvittot i Räkna så brett att sidan blir 984 px på en skärm på 320, och 1 596 på 1 280. Samma post gör månadsvyn 1 003 px bred på 320.
+**Varför:** `#calc-goal-budget-done` och postens rad i månaden saknar `overflow-wrap: anywhere`. Specen kräver bara att stora belopp får brytas.
+**Regel framåt:** Varje element som visar ett namn användaren skrivit ska ha `overflow-wrap: anywhere`. Prova med 60 `W` på 320 px och jämför `scrollWidth` med `clientWidth`, utan mobilemulering: med den växer `innerWidth` med sidan och felet syns inte.
+
+### 2026-12-28 — test: rapporten kan låta bli att hämtas om efter sparposten i Räkna utan att något test faller
+**Vad gick fel:** `void loadMonthAndReport();` → `void loadMonth();` i `onAdded` i `src/web/app.js` gav `EXIT=0` med `tests/rakna.test.js`. Rapporten visar då gamla summor. Koden är rätt.
+**Varför:** (C9) prövar att månaden hämtas om, men inte rapporten.
+**Regel framåt:** (C9) ska kräva både `GET /api/manad/…` och `GET /api/rapport/…` efter `201`. Mutationen ovan ska stå i kravlistan och ge `EXIT=1`.
