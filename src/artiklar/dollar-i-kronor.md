@@ -7,7 +7,6 @@ image: dollar-i-kronor.svg
 alt: Ett dollarmynt och ett kronmynt med pilar åt båda hållen mellan sig, framför sedlar och en jordglob.
 published: 2026-12-28
 order: 1
-draft: true
 ---
 En växelkurs är priset på ett lands pengar, räknat i ett annat lands pengar. Dollarkursen säger alltså hur många kronor en dollar kostar. Rutan nedan visar den kurs vi senast har hämtat från Riksbanken, med datum.
 

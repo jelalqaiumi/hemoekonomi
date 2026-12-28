@@ -7,7 +7,6 @@ image: basta-sattet-att-budgetera.svg
 alt: En lista på en skrivplatta med tre rader avbockade, en penna och mynt i tre högar.
 published: 2026-12-28
 order: 2
-draft: true
 ---
 En budget är en plan för dina pengar. Du skriver upp vad som kommer in, vad som ska betalas och vad du vill spara. Sedan ser du vad som är kvar. Det bästa sättet är det som du orkar hålla fast vid, så börja enkelt.
 

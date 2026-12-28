@@ -7,7 +7,6 @@ image: ranta-pa-ranta.svg
 alt: Fem mynthögar som blir högre från vänster till höger, med en stigande kurva över dem.
 published: 2026-12-28
 order: 3
-draft: true
 ---
 Ränta på ränta betyder att du får ränta på pengarna du satte in och också på räntan du redan har fått. I början märks det knappt. Efter många år kan det göra stor skillnad.
 
