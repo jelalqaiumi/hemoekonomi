@@ -37500,8 +37500,8 @@ Lösenord och koder sparas aldrig.
 | `401` | tillståndet tas bort, också ur `sessionStorage`, och `sessionExpired` som överallt |
 | `409` | se "Fel konto i en gammal flik" |
 
-Raderingens och bytets sista anrop och Logga ut överallt följer i stället "Ett avbrutet svar" för ett avvisat anrop och
-för `500` och högre. Ett avvisat anrop om en kod har sin egen text där.
+Raderingens och bytets sista anrop och Logga ut överallt följer i stället "Ett avbrutet svar" för ett avvisat anrop,
+för `401` och för `500` och högre, och bytet också för `410`. Ett avvisat anrop om en kod har sin egen text där.
 
 **Tillståndet vid `401`** tas bort i `sessionExpired` och i `loadMe`, så att varken adress eller token ligger kvar för
 nästa person vid datorn. Priset är att den som loggats ut mitt i ett byte börjar om. `showLoginView` tar inte bort
@@ -37610,6 +37610,19 @@ detsamma. Mejlet med koden namnger kontots riktiga adress.
 det `500` eller högre, eller går kroppen i bytets `200` inte att läsa (`email` är ingen text), kan ändringen vara
 gjord. Innan något visas frågar sidan `askAccount()`: ett eget `fetch('/api/mig')`, aldrig genom `sendWithSession`,
 som skulle vänta på sig själv. Knapparna är avslagna tills det svarat. `accountEpoch` prövas igen efteråt.
+
+**Webbläsaren kan skicka om anropet själv** (beslut 2026-12-28, efter granskarens prov i Chrome). Bryts anslutningen
+när servern redan har svarat skickar Chrome samma anrop igen, och sidan ser bara det andra svaret:
+
+- **`401` på något av de tre** räknas därför som ett avbrutet svar: sidan frågar och följer tabellen, också när steget
+  har ändrats. Svarar frågan `401` visas texterna i den raden. Pris: den vars inloggning gick ut i lugn och ro läser
+  också att anslutningen bröts. `401` på de två begärandena om kod ger inloggningsvyn som förut.
+- **`410` på bytet** (den nya kakan hann fram, och koden är redan använd): sidan frågar. Samma `id` och en annan adress
+  än `#account-email` ger det som `200` på bytet ger. Annat `id` och `401` följer tabellen. I övriga fall gäller raden `410` i
+  händelsetabellen, med serverns text. `410` på raderingen frågar inget: svaret kräver att kontot finns kvar.
+- **Appen skickar aldrig om något av de tre.** De går genom `sendJson`, inte `sendWithSession`, så omtaget efter `401`
+  gäller dem inte. En hämtning som väntar enligt "`401` medan kakan byts" väntar tills också frågan är besvarad, och
+  tas om bara om användaren fortfarande är inloggad på samma konto.
 
 | Svar på frågan | Radering | Byte | Logga ut överallt |
 |---|---|---|---|
@@ -37850,7 +37863,7 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | (FK1) p5 | `api.test.js` | Berits kaka med Annas id: varje inloggad väg, läst ur källan som i (OW1), ger `409` med texten, och ingen rad i någon tabell har ändrats (också `login_attempts` och `mail_requests`), inget mejl. Utan huvud: de fem ger `409`, övriga svarar som i dag. Rätt id, också efter ett adressbyte: som i dag. Fel id utan session: `401`. Logga ut med fel id: `204`. `GET /api/mig` ger `email` och `id` | jämförelsen borttagen; kravet på huvud borttaget för vart och ett av de fem; kravet satt på alla vägar; jämförelsen efter kroppen (för stor kropp med fel id ger `409`, inte `413`) |
 | (FK2) p5 | `account-view.test.js`, `rakna.test.js` | varje anrop i källan genom `sendWithSession` och de fem bär id:t; `/api/mig` och inloggningen gör det inte. `409` på en hämtning, en ny post, ett tak, en insättning, en kategori, CSV, exporten, sparposten i Räkna och vart och ett av de fem: inget av A syns, B:s månad visas med texten, tillståndet är borta ur `sessionStorage`. Två `409` samtidigt: ett `GET /api/mig`. `409` och sedan `401`: inloggningsvyn. Omtaget efter `401` bär det första id:t. Exporten: filnamn, innehåll, `401`, `500`, avvisat och kontobyte under väntan | huvudet borttaget i `sendWithSession` och i `sendJson`; id:t läst först vid omtaget; `409` borttaget ur `sessionExpired`; `accountId` kvar efter utloggning; texten skriven före `loadMe` |
 | (FK3) p5 | `raknare.test.js` | `/api/mig` först och sedan månaden, båda anropen med id. `401` på `/api/mig`: inget mer anrop. `409` på månaden och på sparandet. `pageshow` med ett annat id i svaret: månaden hämtas med det nya id:t | huvudet borttaget, per anrop; `/api/mig` hämtas inte på nytt efter `pageshow` |
-| (AS1) p5 | `account-view.test.js` | varje ruta i tabellen "Ett avbrutet svar", ordagrant, för avvisat, `500` och `503` med HTML; bytets `200` med oläsbar kropp; kontobyte medan frågan väntar; knapparna avslagna till dess. Ordet `borttaget.` visas som besked bara efter `204`. Avvisad begäran om kod: egen text, ingen fråga | frågan borttagen; gränsen `>= 500` borttagen; `401` → `Kontot är borttaget.`; jämförelsen av `id` borttagen; jämförelsen av adressen borttagen; frågan genom `sendWithSession` (väntar på sig själv; testet kapplöper mot `RESPONSE_TIMEOUT_MS`) |
+| (AS1) p5 | `account-view.test.js` | varje ruta i tabellen "Ett avbrutet svar", ordagrant, för avvisat, `500` och `503` med HTML; bytets `200` med oläsbar kropp; kontobyte medan frågan väntar; knapparna avslagna till dess. Ordet `borttaget.` visas som besked bara efter `204`. Avvisad begäran om kod: egen text, ingen fråga. `401` på vart och ett av de tre, också när Mitt konto har öppnats igen: en fråga, och vid `401` på den texten i raden, vid `200` med ny adress det bytta läget; anropet skickas en enda gång. En hämtning med `401` samtidigt tas inte om, och texten står kvar. `401` på begäran om kod: ingen fråga. `410` på bytet: ny adress i svaret ger det bytta läget, samma adress, `500` och avvisad fråga ger serverns text i steg 1. `410` på raderingen: ingen fråga | `401` borttaget ur villkoret; `401` tillagt för begäran om kod; frågan vid `410` borttagen; frågan vid `410` också på raderingen; frågan borttagen; gränsen `>= 500` borttagen; `401` → `Kontot är borttaget.`; jämförelsen av `id` borttagen; jämförelsen av adressen borttagen; frågan genom `sendWithSession` (väntar på sig själv; testet kapplöper mot `RESPONSE_TIMEOUT_MS`) |
 | (AV1) p5 | `design.test.js` och `account-view.test.js` | reglerna under "Avstånden" ordagrant med kaskadspärren; felraden efter knapparna i alla fyra korten. I Chrome på 320, 390 och 1280 px: mätta avstånd 1 rem och 1,75 rem, och knappen på samma plats före och efter varje fel i kortets felrad | varje deklaration borttagen; felraden före knappen |
 | (TS1) p5 | `account-view.test.js` | ett `401` i varje vy, vid start och på vart och ett av de fem anropen tar bort `hemochekonomi_konto`; `pageshow` för samma konto behåller steget | borttagningen i `sessionExpired` och i `loadMe`, en i taget; borttagningen flyttad till `showLoginView` |
 | (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket; en sträng i `via`; `ENOLOCK`, tom utdata och ett okänt fel ger `1` | `high` borttaget; `until` omvänt; nätfel → `1`; mönstret för nätfel → allt utan `auditReportVersion` |
@@ -38052,6 +38065,7 @@ inloggningsvyn fast bytet lyckades. Provat i Chrome av byggaren. Regeln står un
 - **Kontots id i ett huvud på varje inloggat anrop**, i stället för adressen på fem vägar. Skäl: samma fel fanns i hela appen, och en jämförelse i `sessionOrNull` täcker också vägar som läggs till senare. (ja, 2026-12-28 om den gamla fliken)
 - **Fliken byter till det inloggade kontot vid `409`**, och det påbörjade går förlorat med besked. Skäl: ett formulär med det ena kontots uppgifter ska inte ligga över det andra kontots. (nej)
 - **Ett avbrutet svar följs av en fråga till servern.** (ja, 2026-12-28 om det tappade svaret)
+- **`401` på de tre anropen, och `410` på bytet, räknas som avbrutna svar.** Skäl: webbläsaren kan ha skickat om ett anrop som lyckades. (ja, 2026-12-28 om det omskickade anropet)
 - **Ett `401` tömmer inte kakan.** Skäl: ett sent svar raderade annars en ny, giltig kaka. (nej)
 - **Alla knappar i Mitt konto avslagna under ett anrop.** Skäl: två av anropen byter eller tar bort kakan. (nej)
 - **Loggens gräns ligger i minnet.** (ja, 2026-12-28 om loggen när cachen inte går att skriva)
