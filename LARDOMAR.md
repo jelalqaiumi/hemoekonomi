@@ -6630,3 +6630,14 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** I skissen hade `finish` läst kontot när bytet blev klart. Länken sparades efteråt, gick till den gamla adressen och satte ett nytt lösenord på kontot med den nya adressen.
 **Varför:** Jobbet efter svaret läser kontot och skriver länken i två steg, och bytet stänger bara länkar som redan finns.
 **Regel framåt:** Ett jobb som skriver en behörighet efter svaret låser `users`-raden (`WHERE email = ? FOR UPDATE`) i samma transaktion som det skriver raden. Den som förbrukar en länk eller kod kräver att `UPDATE … AND used_at IS NULL` ändrade en rad. (GL2) ska byta adress medan `finish` hålls och kräva att ingen länk skickas.
+
+
+### 2026-12-28 — gränssnitt: Spara tar inte om nästa post fylls i medan den förra hämtas om
+**Vad gick fel:** Provat i Chrome på 390 px, lika i `origin/main`: formuläret stängs direkt efter `201`, men `#item-submit` är avslagen i ungefär en sekund till. Den som öppnar formuläret och klickar på Spara under tiden får inget svar, och inget `POST` skickas. Det var det som fällde provskriptets steg "inkomst". Med 2,5 sekunders väntan gick 20 av 20.
+**Varför:** `submitForm` väntar på `reloadAfterItemChange()` (månaden, rapporten och räkningarna) innan `finally` slår på knappen och nollställer `submitInProgress`. `submitGoal`, `submitDeposit` och `submitBudget` bör läsas för samma form.
+**Regel framåt:** Spärren mot dubbelklick gäller anropet som sparar, inte omhämtningen efter det. Slå på knappen och nollställ flaggan när svaret är läst och formuläret stängt, före omhämtningen. Ett test ska hålla omhämtningen, öppna formuläret igen, skicka och kräva ett andra `POST`. Dubbelklick på samma post ska fortfarande ge ett enda. Mutationen som flyttar tillbaka raden ska ge `EXIT=1`.
+
+### 2026-12-28 — test: check-deps kan sluta stoppa bygget utan att något test faller
+**Vad gick fel:** `process.exitCode = code;` → `process.exitCode = 0;` i `scripts/check-deps.js` gav `EXIT=0` med `tests/check-deps.test.js`, och det gjorde också `'ETIMEDOUT' ? null` → `? ''`. Med den första går varje allvarlig sårbarhet igenom. Koden är rätt: `lodash@4.17.15` gav `EXIT=1` med npm 10.
+**Varför:** Testerna anropar bara `judgeAudit`. Ingen kör skriptet som ett program.
+**Regel framåt:** Ett skript som ska stoppa ett bygge prövas som en process. Starta `scripts/check-deps.js` med `npm_execpath` pekad på en liten fil som skriver ut `audit-sarbar.json` respektive `audit-ren.json`, och kräv exitkod `1` och `0`. Den första mutationen ska ge `EXIT=1`. Tidsgränsen prövas genom att den går att skicka in, eller skrivs upp som oprövad.

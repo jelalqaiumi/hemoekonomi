@@ -1418,3 +1418,5 @@ Kvar från tidigare granskningar och med i etappen: Glömt lösenord kan avslöj
 Kontrollerat av koordinatorn samma dag: `http://hemochekonomi.se` ger `301` till `https`. `https://hemochekonomi.onrender.com/` ger `404` med `no-server`, så den adressen används inte; tjänstens verkliga onrender-adress står hos Render. Neons gratisnivå kan återställa 6 timmar bakåt och har en manuell kopia men inga schemalagda (neon.com/docs/introduction/plans).
 
 **Godkänt av användaren 2026-12-28:** planen för etapp 1. Del 14, 15 och 16 publicerades på hemochekonomi.se samma dag, och artiklarna efter användarens godkännande. Etapp 1 byggs på grenen `etapp-1-sakerhet`. Migreringar byggs från schemaversion 6, som nu är den publicerade.
+
+Koordinatorns val 2026-12-28 efter granskningen av paket 2 och 6: paket 2 är godkänt. Rättelserna av `check-deps` och av knappen Spara, som var avslagen under omhämtningen, byggs i en egen commit. Paket 3 och 4 (servern) delar tabeller och låsordning, byggs i var sin commit och granskas tillsammans. Svarar npm med 429 eller 5xx räknas det som att npm inte svarade: bygget går vidare med en tydlig rad i loggen.
