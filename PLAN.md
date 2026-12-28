@@ -1281,3 +1281,17 @@ Krav på del B: ungefär 500–900 ord per artikel, enkel svenska, korta stycken
 
 1. Kan du skicka bilden av artikelkorten igen? Den kom inte fram. Den spärrar paket 9, men inget i del A.
 2. Vill du att del A publiceras för sig när du har sett och godkänt den, eller ska allt vänta tills artiklarna är klara? Det avgör bara när vi frågar om push.
+
+## Kö efter del 16: utbyggnaden i `UPPDRAG.md` (användarens uppdrag 2026-12-28)
+
+Användaren har bett oss göra klart del 16 först och sedan fortsätta med `UPPDRAG.md`, en etapp i taget. Varje etapp börjar med en plan som användaren godkänner och slutar med skärmbilder före driftsättning.
+
+Det som redan påverkar del 16:
+
+- Ränta på ränta, lån och valuta ska senare också finnas som öppna sidor. Kärnfunktionerna och vyns kod i del 16 A byggs så att de går att använda utan inloggning. Sparmål kräver inloggning.
+- Artikelkorten är beskrivna i ord: tre i rad, ett per rad på mobil, stor bild med rundade hörn, kategoribricka, rubrik, två rader ingress, "Läs mer →", lätt lyft och skugga vid hovring. Paket 9 kan därför byggas utan bilden.
+
+Frågor som ställs innan den etapp de gäller:
+
+- Uppdraget säger "Inget grönt" och också "grönt om plus" för Kvar att leva på.
+- Export till Excel, PDF-checklistor och helmet kan kräva nya beroenden.
