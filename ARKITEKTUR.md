@@ -17768,7 +17768,7 @@ och flyttar utskicket till `src/server/mail.js`.
 | `SESSION_TTL_MS` | 30 dygn |
 | Lösenordshash | `scrypt`, 64 byte nyckel, 16 byte salt per användare |
 | Inloggningsförsök | högst 10 misslyckade per e-postadress och 50 per IP-adress på 15 minuter, sedan `429` |
-| Länk för nytt lösenord | gäller 1 timme; högst 3 per e-postadress och 10 per IP-adress och timme |
+| Länk för nytt lösenord | gäller 1 timme; taken ändrade i etapp 1, `RESET_LIMITS` |
 | Rensning | rader i `login_attempts` och `password_resets` äldre än 30 dygn tas bort |
 
 Sessionstoken och återställningstoken sparas bara som sha256. Jämförelsen av
@@ -17782,27 +17782,29 @@ konto.
 | `POST /api/auth/registrera` `{ email, password }` | ändrad i del 14: mejlar en kod och svarar `202`. Före del 14: `201` och sessionscookie; `400` med `fieldErrors`; `409` när adressen redan hade ett konto |
 | `POST /api/auth/logga-in` `{ email, password }` | `204` och sessionscookie; `400`; `401` med `Fel e-postadress eller lösenord.`; `429` |
 | `POST /api/auth/logga-ut` | `204` |
-| `POST /api/auth/glomt-losenord` `{ email }` | `202`; `400`; `429`; `502` när mejlet inte gick att skicka |
+| `POST /api/auth/glomt-losenord` `{ email }` | `202`; `400`; `429`. Ändrad i etapp 1: lika för alla adresser, och `502` borttaget |
 | `POST /api/auth/nytt-losenord` `{ token, password }` | `204`, alla andra sessioner återkallas och en ny skapas; `400` |
 | `GET /api/mig` | `200 { email }`; `401` |
-| `DELETE /api/mig` `{ password }` | `204`, kontot och allt som hör till det tas bort; `400`; `401` |
+| `DELETE /api/mig` `{ token, code }` | ändrad i etapp 1, före den `{ password }`. `204`, kontot och allt som hör till det tas bort; `400`; `401`; `410` |
 | `GET /api/mig/export` | `200`, en JSON-fil med användarens egna rader i varje tabell, utan hashar och token |
 
 Länken i mejlet är `${APP_URL}/app?aterstall=<token>`. I drift måste `APP_URL`
 vara satt; annars svarar glömt lösenord `500` med `MESSAGES.missingAppUrl` i
 stället för att skicka en länk till fel adress. Mejlet skickas med Resend när
 `RESEND_API_KEY` och `RESEND_FROM` är satta. Utan nyckel skrivs länken i serverloggen
-i utveckling, och i drift svarar vägen `502`.
+i utveckling. I drift syns ett misslyckat mejl bara i loggen (etapp 1).
 
 ### Servern
 
 - `HOST` är `0.0.0.0` när `NODE_ENV=production`, annars `127.0.0.1`.
 - `GET /healthz` svarar `200` med `ok`, för Renders hälsokontroll.
 - Varje svar har säkerhetshuvudena `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: same-origin` och `X-Frame-Options: DENY`.
+  `Referrer-Policy: same-origin` och `X-Frame-Options: DENY`. Etapp 1 lägger till
+  `Content-Security-Policy` och `Permissions-Policy`.
 - `SIGTERM` stänger servern och databasen innan processen avslutas.
 - `TRUST_PROXY=1` gör att klientens IP-adress läses ur `X-Forwarded-For`, vilket
-  behövs bakom Renders proxy för att gränsen per IP-adress ska fungera.
+  behövs bakom Renders proxy för att gränsen per IP-adress ska fungera. Fler
+  värden och provet i drift: etapp 1, "Klientens IP-adress".
 - `/integritet` serverar integritetspolicyn.
 
 ### Miljövariabler i drift
@@ -17973,7 +17975,8 @@ inte. Raden `APP_URL=` i `.env.example` ändras från `APP_URL=https://din-doman
 orörd (den ändras i del 14): en avsändare på den egna domänen kräver att domänen är verifierad hos
 Resend, och det är inget del 11 beslutar. Att `www.hemochekonomi.se` och
 `hemochekonomi.onrender.com` omdirigeras till apex eller bara pekar ut den via
-canonical är en sak för Render och DNS, inte för koden. README (paket 8) skriver
+canonical är en sak för Render och DNS, inte för koden (ändrat i etapp 1: koden
+omdirigerar `.onrender.com` i drift). README (paket 8) skriver
 anvisningen: lägg till `hemochekonomi.se` som egen domän i Render, sätt
 `APP_URL=https://hemochekonomi.se`, och kontrollera med `curl -I` att
 `https://www.hemochekonomi.se/` svarar med en omdirigering till
@@ -19007,6 +19010,7 @@ innehåller attributet `name="description"`.
 - **`www` och `onrender.com`.** Om Render inte omdirigerar `www` till apex finns
   två adresser med samma innehåll; canonical pekar ut apex, så Google väljer rätt,
   men omdirigeringen är bättre. Det är en inställning hos Render, inte kod.
+  Ändrat i etapp 1: `canonical-host.js` omdirigerar `.onrender.com` i drift.
 - **Läge C i drift.** Kan inte uppstå med `npm start`, eftersom servern då inte
   startar. Det kostar att en felstavad `APP_URL` tar ned tjänsten vid nästa
   driftsättning, och det är valt: det märks direkt i stället för i Googles index.
@@ -35048,7 +35052,7 @@ här är kört av arkitekten.
    när koden stämmer.
 3. Befintliga konton och lösenord fungerar oförändrade, utan kod. Migreringen tar inte bort
    något.
-4. Ta bort konto bekräftas med lösenordet.
+4. Ta bort konto bekräftas med lösenordet. (Ersatt i etapp 1: lösenordet och en kod från mejlet.)
 5. Miljövariablerna heter exakt `RESEND_API_KEY` och `RESEND_FROM`
    (`noreply@hemochekonomi.se`).
 6. Ingen push utan användarens ja, och först när hen har fått ett riktigt mejl från den
@@ -35082,9 +35086,8 @@ som ingen får veta. Ett befintligt konto ändras aldrig: `ON CONFLICT DO NOTHIN
 spärren. I `main` svarade registreringen `409` med `Det finns redan ett konto …`; den texten
 och koden tas bort.
 
-**Känd risk, oförändrad från `main`:** Glömt lösenord kan fortfarande avslöja att en adress
-har ett konto, genom `429` efter tre begäranden, `502` och svarstiden. Det rättas inte här,
-eftersom beslut 1 lämnar vägen som den är.
+**Risk som del 14 lämnade kvar, rättas i etapp 1:** Glömt lösenord kunde avslöja att en adress
+hade ett konto, genom `429` efter tre begäranden, `502` och svarstiden.
 
 ### Filer
 
@@ -35279,7 +35282,7 @@ Inloggningen med lösenord påverkas aldrig. Risken är godtagen av koordinatorn
 | `POST /api/auth/registrera` `{ email, password }` | `handleRegister` | `202 { token }`, med `uncertain: true` när Resend inte svarade, aldrig `Set-Cookie`; `400` med `fieldErrors` på `email` eller `password`; `429`; `502` |
 | `POST /api/auth/ny-kod` `{ token }` | `handleResendCode` | `202` som ovan; `410`; `429`; `502` |
 | `POST /api/auth/bekrafta` `{ token, code }` | `handleConfirmCode` | `204` och sessionscookie; `400` med `fieldErrors` på `code`; `410` |
-| `logga-in`, `logga-ut`, `glomt-losenord`, `nytt-losenord`, `GET` och `DELETE /api/mig` | som i `main` | som i `main` |
+| `logga-in`, `logga-ut`, `glomt-losenord`, `nytt-losenord`, `GET` och `DELETE /api/mig` | som i `main` | som i `main`; `glomt-losenord` och `DELETE /api/mig` ändras i etapp 1 |
 
 `registrera` och `ny-kod` läser först `publicBaseUrl(req)`; är den `null` blir svaret `500`
 med `MESSAGES.missingAppUrl`, för varje adress. `bekrafta` skickar `todayIso()`. En kropp som
@@ -36874,3 +36877,655 @@ Därefter läser användaren artiklarna lokalt. Att ta bort `draft` är en egen 
 - Inga tabeller i Markdown — ingen av de tre artiklarna behöver en egen; `rantaexempel` ger sin. (nej)
 - Sidfotens länk tas bort när servern saknar artiklar — samma byte som för platshållaren, och ingen fil ändras. (koordinatorns val 2026-12-28)
 - Meningarna i del 11, 12, 15 och 16 A som den här delen ändrar skrevs om 2026-12-28, före bygget, och är märkta med del 16 B där de inte är ordagranna block. (ja, 2026-12-22 om blocken i del 12)
+
+## Etapp 1: förtroende och säkerhet [användarens uppdrag 2026-12-28]
+
+Gäller före allt ovan där de säger emot varandra. Paketnumren är de i `PLAN.md` under "Etapp 1".
+Utgångsläget är den publicerade koden med schemaversion 6. Arkitekten har läst koden men inte
+kört något. Varje text i kodstil mot användaren är bindande ordagrant.
+
+### Beslut
+
+1. Ingen sida Om oss, och inget kontaktformulär. (användaren; formuläret: förval tills svar finns)
+2. Radera konto kräver lösenordet **och** en kod från mejlet. (användaren)
+3. Byta adress kräver en kod från den gamla **och** en från den nya. Den som inte når sin gamla
+   adress hänvisas till `info@hemochekonomi.se`. (uppdraget, koordinatorn)
+4. Inget nytt beroende, ingen ny tjänst, ingen kostnad.
+5. **Öppet:** säkerhetskopior. Inget i den här delen bygger på svaret.
+
+### Teknikval och filer
+
+| Val | Varför | Vad vi valde bort |
+|-----|--------|-------------------|
+| CSP som svarshuvud från `server.js` | standard, gäller också fel och API | `<meta>` per sida; `helmet` |
+| Bakgrundsjobb i processen | svaret väntar inte på mejlet, inget beroende | en kö i databasen: ett missat mejl begärs om av användaren |
+| `npm audit` genom ett eget skript | skiljer en sårbarhet från ett nätfel | `npm audit` rakt av: bygget faller när npm:s tjänst är nere |
+
+| Fil | Paket | Ansvar |
+|-----|-------|--------|
+| `src/server/log.js` (ny) | 2 | varje felrad utan personuppgifter. Äger `safeName`, som `mail.js` och `rates.js` importerar härifrån |
+| `src/server/canonical-host.js` (ny) | 2 | omdirigeringen till `APP_URL` |
+| `src/server/background.js` (ny) | 3 | jobb efter svaret |
+| `src/server/migration-account-codes.js` (ny) | 3 | steg 7, `ACCOUNT_CODES_STEP` |
+| `src/server/account.js` (ny) | 4 | radera, byta adress, logga ut överallt. Importerar ur `auth.js`, aldrig tvärtom. `deleteAccount` flyttar hit |
+| `scripts/check-deps.js`, `audit-undantag.json` (nya) | 6 | kontrollen av beroenden |
+
+### Säkerhetshuvuden (paket 2)
+
+`setSecurityHeaders` sätter dessa på **varje** svar, också 308, 400, 404 och 500. HSTS är oförändrat.
+
+| Huvud | Värde |
+|-------|-------|
+| `Content-Security-Policy`, förvalet | `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
+| samma, svar med `HTML_TYPE` | `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()` |
+| `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` | som i dag |
+
+Konstanterna heter `DEFAULT_POLICY` och `PAGE_POLICY`. Sidorna skickar `PAGE_POLICY` i `writeHead`,
+på båda ställena som skriver `HTML_TYPE`. Artikelbildernas `ARTICLE_IMAGE_POLICY` är oförändrad.
+
+**Varför det räcker.** Sökning i `src` 2026-12-28 efter `style=`, `<style`, `.style`, `cssText`,
+`innerHTML`, `eval(`, `new Function`, `on…="`, `data:`, `@import`, `@font-face` och `<iframe`: inga
+träffar. Enda `url(` är `bilder/hero.png`. Alla skript är egna moduler, och `fetch` i webbläsaren går
+bara till `/api/`. Därför behövs varken `unsafe-inline`, nonce eller hash.
+
+- **SVG från JavaScript** sätter presentationsattribut (`x`, `class`), inte `style`. CSP rör dem inte.
+- **JSON-LD** (`application/ld+json`) är ett datablock, inte ett skript, och körs aldrig. Enligt
+  HTML-standarden prövas det inte mot `script-src`. Byggaren bekräftar det i Chrome.
+- **Nedladdningar.** `blob:`-länken för CSV och länken till `/api/mig/export` styrs inte av någon
+  regel ovan. `sandbox` sätts inte i förvalet, eftersom det kan stoppa nedladdningar.
+- **`form-action 'none'`.** Varje formulär skickas av JavaScript. Regeln hindrar också webbläsaren
+  från att lägga en adress eller ett lösenord i webbadressen före skriptet (lärdomen 2026-12-27).
+- `upgrade-insecure-requests` används inte: det stör lokalt på `http`, och HSTS räcker i drift.
+
+### En enda adress (paket 2)
+
+```js
+export function redirectTarget(req, url)   // null, eller den fullständiga adressen
+```
+
+`url` är det `URL`-objekt `handleRequest` redan har byggt. `null`, alltså ingen omdirigering, när
+något av detta gäller:
+
+1. `isProduction()` är falskt, eller `publicBaseUrl(req)` är `null`.
+2. `url.pathname` är `/healthz`. Renders hälsokontroll skickar den egna domänen när en sådan är
+   verifierad (render.com/docs/health-checks, läst av koordinatorn 2026-12-28), annars subdomänen.
+3. Anropets `Host`, i gemener och utan port, slutar **inte** på `.onrender.com`. Varje annan värd lämnas
+   ifred, också en okänd och en som saknas. (koordinatorns beslut 2026-12-28)
+4. Samma värde är värdnamnet i `APP_URL`. Då kan ingen slinga uppstå.
+
+Annars `` `${base}${url.pathname}${url.search}` ``. Värden kommer alltid ur `APP_URL`, aldrig ur
+anropet. `//ond.example/x` och `http://ond.example/x` på förfrågningsraden blir därför
+`<APP_URL>/x`. En `pathname` som inte börjar med `/` ger `400` före allt annat i `handleRequest`:
+annars blir `x:.ond.example` till `https://hemochekonomi.se.ond.example`.
+
+Svaret är `308` med `Location` och tom kropp, för **varje** metod och före API:t. Kroppen läses inte
+och inget utförs på fel adress. `308` valdes före `301`, eftersom metoden då bevaras.
+
+`www` och `http` omdirigeras av Render och rörs inte.
+
+Användaren kan i stället stänga subdomänen i Render (**Settings → Custom Domains → Render Subdomain:
+Disabled**). Då svarar den `404`. Det är valfritt och beskrivs i README.
+
+### Kroppens storlek (paket 2, koordinatorns beslut 2026-12-28)
+
+`MAX_BODY_BYTES` i `api.js` är `100000`. Exakt så många byte godtas. `readBody` är den enda vägen som
+läser en kropp, så gränsen gäller alla:
+
+- `Content-Length` över gränsen: avvisas innan något läses.
+- Annars räknas byten medan de kommer, också utan `Content-Length` (chunked). När summan går över
+  gränsen slängs det lästa, lyssnarna tas bort och `req` pausas.
+
+`readBody` avvisar då med ett eget fel, `BodyTooLargeError`. Det fångas på **ett** ställe,
+i `handleApiRequest`, som svarar `413` med `{ error: 'Anropet är för stort.' }` och `Connection: close`.
+Resten läses aldrig in; anslutningen stängs när svaret är skickat. Felet loggas inte. En väg som kräver
+inloggning svarar `401` före `413`, eftersom sessionen prövas före kroppen.
+
+### Loggning (paket 2)
+
+```js
+export function safeName(value)                                          // flyttad från mail.js
+export function routeLabel(method, pathname)                             // 'POST /api/mallar/*/*'
+export function errorLabel(error)                                        // 'DatabaseError, 23505, months.js:300'
+export function logError(where, error, { now = nowIso() } = {})          // en rad med console.error, kastar aldrig
+```
+
+Raden: `` `Fel: ${where} (${errorLabel(error)}).` ``
+
+- **`errorLabel`:** `safeName(error?.name)`; koden `safeName(error?.cause?.code ?? error?.code)` om
+  någon finns; platsen, om någon finns. Platsen är den första stackraden som matchar
+  `/[\\/]src[\\/](?:server|core)[\\/]([a-z0-9-]+\.js):(\d+):\d+\)?$/` och inte är `db.js`, annars
+  den första i `db.js`. Bara filnamnet och radnumret skrivs.
+- **Aldrig:** `message`, `detail`, `where`, `hint`, `parameters`, hela stacken, frågedelen, kroppen,
+  huvuden eller IP-adressen. En sådan text kan bära en adress eller ett belopp.
+- **`routeLabel`:** ett segment står kvar bara om det finns i `KNOWN_SEGMENTS`, en fryst lista över de
+  fasta orden i vägarna i `api.js` och `STATIC_ROUTES` samt `artiklar`. Allt annat blir `*`. Metoden
+  går genom `safeName`.
+- **Gränsen:** högst 20 rader per 60 sekunder och process, och samma rad en gång per period. När
+  nästa period börjar skrivs först `` `Fel: ${n} rader till skrevs inte ut.` `` om något hölls inne.
+  En klocka som gått bakåt börjar en ny period. Gränsen ligger i minnet, så den gäller också när
+  databasen är nere.
+
+**Var den används**
+
+| Ställe | Ändring |
+|--------|---------|
+| `api.js`, varje `sendJson(res, 500, { error: error.message })` | `sendFailure(res, error)`: loggar och svarar `500`. Texten är `error.message` bara för ett `DatabaseError`, vars texter är fasta. Annars `Ett oväntat fel inträffade. Försök igen.` |
+| `handleApiRequest` | sparar `routeLabel(req.method, pathname)` i en modullokal `WeakMap` med `res` som nyckel, så att ingen hanterares signatur ändras |
+| `months.js`, `countingStartMissing` | kastas som `DatabaseError`, så att texten fortfarande visas |
+| `server.js`, `sendUnexpectedError` | `logError` i stället för hela felobjektet |
+| `server.js`, ett `ServerStartError` med texten `databaseFailed` | efter texten skrivs `` `Orsak: ${errorLabel(error.cause)}.` `` |
+| `db.js`, `pool.on('error', …)` | `logError('databasen', error)` |
+
+`mail.js` och `rates.js` behåller sina egna rader.
+
+### U+0000 (paket 2)
+
+PostgreSQL kan inte spara tecknet och svarar med ett fel, som i dag blir `500`. Felet finns i adressen
+och i varje fält som sparas som text: postens namn, kommentar och OCR, sparmålets namn, kategorins
+namn och `postKey`/`goalId`. **En enda spärr, i `parseBody`:** `JSON.parse` får en återanropsfunktion
+som kastar när ett strängvärde innehåller `'\u0000'`. Kroppen blir då `UNPARSABLE`, och svaret `400`
+med `Kunde inte tolka anropet.`. Ingen kan skriva tecknet i ett formulär, så texten per fält behövs
+inte. Vägen kan inte bära tecknet, eftersom `%00` aldrig avkodas.
+
+### Klientens IP-adress (paket 3)
+
+I dag läser `clientIp` det **första** värdet i `X-Forwarded-For`. Lägger Render till adressen sist i en
+lista som besökaren själv kan börja, går det första värdet att förfalska och gränserna per IP att gå
+förbi. Regeln tål båda fallen:
+
+| `TRUST_PROXY` | Adressen |
+|---|---|
+| inte satt | `req.socket.remoteAddress` |
+| `1` | det första värdet, som i dag |
+| `sista:<n>`, n 1 till 5 | värde nummer n räknat från slutet |
+| något annat | servern startar inte: `TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.` |
+
+Är värdet ingen IP-adress (`net.isIP`) eller listan för kort används `remoteAddress`. Förvalet i
+`render.yaml` ändras **inte** förrän provet är gjort: med fel n delar alla besökare en adress, och då
+stänger gränserna ute alla.
+
+Renders dokumentation beskriver inte huvudet (koordinatorn, 2026-12-28), så bara ett prov kan avgöra.
+
+**Provet i drift**, som användaren gör efter push:
+
+1. Läs den egna adressen: `curl.exe https://api.ipify.org`.
+2. `curl.exe -X POST https://hemochekonomi.se/api/auth/logga-in -H "Content-Type: application/json" -H "X-Forwarded-For: 203.0.113.99" -d "{\"email\":\"prov@example.com\",\"password\":\"x\"}"`
+3. I Neon: `SELECT request_ip FROM login_attempts WHERE email = 'prov@example.com' ORDER BY created_at DESC LIMIT 1`.
+4. Den egna adressen: behåll `1`. `203.0.113.99`: sätt `sista:1`, vänta på omstarten och gör om 2 och
+   3. Fortsätt med `sista:2` och så vidare tills raden visar den egna adressen, både med och utan
+   huvudet i steg 2.
+
+**Känd gräns:** den som har ett helt IPv6-nät byter adress fritt. Gränserna per adress gäller ändå.
+
+### Migreringssteg 7 (paket 3, båda tabellerna)
+
+Rör ingen befintlig tabell. `SCHEMA_VERSION` blir 7.
+
+```sql
+CREATE TABLE reset_requests (
+  id          TEXT PRIMARY KEY,
+  email       TEXT NOT NULL,
+  request_ip  TEXT NOT NULL,
+  created_at  TEXT COLLATE "C" NOT NULL
+);
+CREATE INDEX idx_reset_requests_email ON reset_requests (email, created_at);
+CREATE INDEX idx_reset_requests_ip ON reset_requests (request_ip, created_at);
+CREATE TABLE account_codes (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose        TEXT NOT NULL CHECK (purpose IN ('delete', 'email')),
+  token_hash     TEXT NOT NULL UNIQUE,
+  code_hash      TEXT NOT NULL,
+  new_email      TEXT,
+  new_code_hash  TEXT,
+  attempts       INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  request_ip     TEXT NOT NULL,
+  created_at     TEXT COLLATE "C" NOT NULL,
+  expires_at     TEXT COLLATE "C" NOT NULL,
+  used_at        TEXT COLLATE "C",
+  CHECK ((purpose = 'email') = (new_email IS NOT NULL)),
+  CHECK ((new_email IS NULL) = (new_code_hash IS NULL))
+);
+CREATE INDEX idx_account_codes_user ON account_codes (user_id, created_at);
+CREATE INDEX idx_account_codes_new_email ON account_codes (new_email, created_at);
+CREATE INDEX idx_account_codes_ip ON account_codes (request_ip, created_at);
+```
+
+`login_codes` återanvänds inte: raderna där saknar konto och kräver en lösenordshash.
+
+### Glömt lösenord (paket 3)
+
+**Läckorna i dag:** `429` räknas bara på konton som finns, `502` kommer bara för dem, och bara de
+väntar på mejlet. `requestPasswordReset` gör i stället, lika för varje giltig adress:
+
+1. Fel form: `400`, som i dag.
+2. En `transaction`: `pg_advisory_xact_lock(1406)` som första sats, rensning av rader i
+   `reset_requests` äldre än ett dygn, räkning mot `RESET_LIMITS`, och en rad. Nått tak: `429` med
+   `tooManyResets` och ingen rad.
+3. Svaret är `{ status: 202, finish }`. Hanteraren skickar `202` och kör sedan
+   `runInBackground('glomt-losenord', result.finish)`.
+
+`finish` gör allt som beror på kontot: läser det, skriver raden i `password_resets` och skickar
+mejlet. Ingen rad om kontot saknas. `'failed'` tar bort raden igen; `'unknown'` låter den stå. Därför
+svarar `sendResetMail` med samma tre utfall som de andra mejlen, inte med sant eller falskt.
+
+`RESET_LIMITS` är `{ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, emailDay: 20, ipHour: 10, ipDay: 20 }`
+och ersätter `RESET_WINDOW_MS`, `RESET_MAX_PER_EMAIL` och `RESET_MAX_PER_IP`. Räkningen delas med
+koderna: `codeLimitReached` blir `limitReached(db, table, limits, { email, ip, now })`, där `table`
+bara är en konstant i koden.
+
+- En IP-adress får iväg högst 20 mejl om dygnet, oavsett hur många adresser den prövar.
+- Den kan inte ensam fylla en adress tak. Timtaket kräver två IP-adresser och dygnstaket fyra. Ägaren
+  har då redan fått lika många länkar.
+- En nekad begäran räknas inte. En räknas också när mejlet misslyckas, eftersom utfallet inte är känt
+  när svaret går. Det syns i loggen, inte på sidan.
+
+**`background.js`:**
+
+```js
+export function runInBackground(label, job)   // kör job() efter svaret; ett kast loggas med logError
+export function backgroundIdle()              // uppfylls när inget jobb pågår
+```
+
+**När processen avslutas:** `shutdown` väntar på `server.close`, sedan `backgroundIdle()`, sedan
+`closeDatabase()`. Den hårda gränsen höjs från 10 till 15 sekunder, så att ett mejl med sin tidsgräns
+på 10 hinner klart. Dör processen hårt går mejlet förlorat, och användaren begär en ny länk. Sidan
+säger redan `Om adressen har ett konto …`.
+
+`resetPassword` markerar dessutom kontots oanvända `account_codes` som använda.
+
+### Kontots koder: `src/server/account.js` (paket 4)
+
+```js
+export const ACCOUNT_CODE_LIMITS = Object.freeze({
+  userHour: 5, userDay: 10, newEmailHour: 3, newEmailDay: 6, ipHour: 10, ipDay: 20 });
+export async function requestDeleteCode(db, { userId, password, ip, now, makeId, makeToken, makeCode, send })
+export async function deleteAccount(db, { userId, token, code, now })
+export async function requestEmailChange(db, { userId, email, ip, now, makeId, makeToken, makeCode, sendOld, sendNew, sendTaken })
+export async function confirmEmailChange(db, { userId, token, oldCode, newCode, now, makeId, makeToken })
+export async function logOutEverywhere(db, { userId, now })
+```
+
+**Bindningen.** Kodens hash är sha256 av `` `${purpose}:${userId}:${token}:${code}` ``, för den nya
+adressens kod med `purpose` `email-new`. Varje uppslag har
+`token_hash = ? AND user_id = ? AND purpose = ?`. `userId` kommer ur sessionen, aldrig ur kroppen. En
+kod för ett ändamål eller konto kan därför varken hittas eller stämma för ett annat, och en kod ur
+`login_codes` gäller aldrig här. Giltighetstid, fem försök och formen är som i del 14.
+
+**Begäran**, gemensamt: låset `pg_advisory_xact_lock(1407)` först i en `transaction`, rensning av
+rader äldre än ett dygn, räkning mot taken (per konto för båda ändamålen tillsammans), en rad. Nått tak: `429`
+`tooManyCodes`. Mejlen skickas efter transaktionen. `'failed'` för något mejl: raden tas bort och
+svaret är `502`. `'unknown'`: `202` med `uncertain: true`. Annars `202 { token }`. En äldre kod gäller
+tills den går ut, så att en misslyckad ny begäran inte låser ute någon.
+
+**`requestDeleteCode`** prövar först lösenordet, med inloggningens spärr: `countFailures` för kontots
+adress och IP (`429`, `tooManyPasswords`), och ett fel sparas med `recordAttempt` och ger `400`
+`wrongPassword` på fältet `password`. Raden är beviset på lösenordet; steg två frågar inte igen.
+
+**`requestEmailChange`:** ogiltig adress `400` `invalidEmail`, den egna adressen `400` `sameEmail`,
+båda på fältet `email`. Koden till den gamla adressen skickas alltid. Den nya får `sendNew` om den
+saknar konto, annars `sendTaken`. Raden, antalet mejl och svaret är desamma, och koden till en
+upptagen adress får ingen veta. Mejlen skickas samtidigt.
+
+**Bekräftelsen**, gemensamt och i den här ordningen:
+
+1. Tokenet har fel form: `410`. En kod som inte är sex siffror: `400` `codeFormat` på sitt fält, utan
+   att ett försök räknas. För bytet prövas båda fälten, och en tom kod är fel form.
+2. Försöket räknas utanför transaktionen: `UPDATE account_codes SET attempts = attempts + 1` med
+   bindningen ovan, `attempts < ?`, `expires_at > ?` och `used_at IS NULL`, med `RETURNING`. Noll
+   rader: saknas eller använd `410` `accountCodeGone`; utgången `400` `accountCodeExpired`; annars
+   `400` `accountCodeExhausted`.
+3. Båda koderna jämförs alltid, med `timingSafeEqual`. Fel: `400` `codeWrong` på varje fält som är
+   fel, eller `accountCodeExhausted` utan fält när det var det femte försöket. Rätt på det femte godtas.
+4. En `transaction`: `SELECT email FROM users WHERE id = ? FOR UPDATE`, sedan
+   `UPDATE account_codes SET used_at = ? WHERE id = ? AND used_at IS NULL`. Noll rader: `410`.
+
+Fel med fält skickas som `errors`, en lista, och `sendAuthError` gör den till `fieldErrors`.
+
+**`deleteAccount`** tar i samma transaktion bort adressens rader i `login_attempts`, `login_codes` och
+`reset_requests` och sedan `users`-raden, som tar med sig resten.
+
+**`confirmEmailChange`** gör i samma transaktion:
+
+- byter `users.email`. Har adressen fått ett konto under tiden ger databasen `23505`; då rullas allt
+  tillbaka och svaret är `410`. Andra fel kastas vidare.
+- markerar alla kontots oanvända `account_codes` och `password_resets` som använda. En öppen länk i den
+  gamla inkorgen, eller ett andra byte som väntar, gäller därmed inte längre.
+- tar bort den gamla adressens rader i `login_attempts`, `login_codes` och `reset_requests`.
+- återkallar varje session och skapar en ny.
+
+Svaret är `{ status: 200, email, previousEmail, token }`. Hanteraren svarar och skickar sedan beskedet
+till den gamla adressen med `runInBackground('epost-bytt', …)`.
+
+**`logOutEverywhere`** återkallar varje session, också den som frågar. Inget lösenord krävs: den som
+har en session kan bara göra mindre skada med den här knappen, inte mer.
+
+| Väg | Hanterare | Svar |
+|-----|-----------|------|
+| `POST /api/mig/radera-kod` `{ password }` | `handleRequestDeleteCode` | `202 { token }`, ev. `uncertain`; `400`; `401`; `429`; `502` |
+| `DELETE /api/mig` `{ token, code }` | `handleDeleteAccount` | `204` och tömd kaka; `400`; `401`; `410` |
+| `POST /api/mig/epost-kod` `{ email }` | `handleRequestEmailChange` | som radera-kod |
+| `PUT /api/mig/epost` `{ token, oldCode, newCode }` | `handleChangeEmail` | `200 { email }` och ny kaka; `400`; `401`; `410` |
+| `POST /api/mig/logga-ut-alla` | `handleLogOutEverywhere` | `204` och tömd kaka; `401` |
+
+Sessionen prövas före kroppen. Fel metod ger `405`. Ett fel lösenord ger `400`, aldrig `401`, som
+gränssnittet läser som utloggad. `SameSite=Lax` på kakan hindrar en annan webbplats från att skicka dem.
+
+Nya texter: `sameEmail` `Det är redan din adress.`; `tooManyPasswords`
+`För många felaktiga lösenord. Vänta en kvart och försök igen.`; `accountCodeExpired`
+`Tiden har gått ut. Klicka på Börja om.`; `accountCodeExhausted`
+`För många felaktiga försök. Klicka på Börja om.`; `accountCodeGone`
+`Koden gäller inte längre. Börja om.`; `accountMailFailed`
+`Det gick inte att skicka mejlet. Försök igen om en stund. Har du fått en kod gäller den inte.`
+
+**Exporten** får `account` (`{ created_at }`), `sessions` (`created_at, expires_at, revoked_at`) och
+`login_attempts` (`created_at, succeeded, request_ip`, för kontots adress). `request_ip` är `null` för
+misslyckade försök: de kan vara någon annans, och då är adressen den personens uppgift. Hashar och
+token är aldrig med. Begäranden om koder och länkar är inte med, eftersom de rensas; policyn säger det.
+
+### Mejlen (paket 4)
+
+`sendDeleteCodeMail(email, code)`, `sendOldEmailCodeMail(email, code)`, `sendNewEmailCodeMail(email, code)`,
+`sendNewEmailTakenMail(email)` och `sendEmailChangedMail(email)` går genom `sendMail`, med samma
+inställningar, utfall och loggrader som i del 14. Lokalt utan nyckel skrivs terminalraden.
+
+| Mejl | Ämne | Terminalrad |
+|------|------|-------------|
+| radera | `Kod för att ta bort ditt konto i Hem och Ekonomi` | `Kod för att ta bort kontot <adress>: <kod>` |
+| gamla adressen | `Kod för att byta e-postadress i Hem och Ekonomi` | `Kod till den gamla adressen <adress>: <kod>` |
+| nya adressen | `Bekräfta din nya e-postadress i Hem och Ekonomi` | `Kod till den nya adressen <adress>: <kod>` |
+| upptagen | `Adressen har redan ett konto i Hem och Ekonomi` | `Adressen <adress> har redan ett konto, så bytet går inte att göra.` |
+| bytt | `Din e-postadress i Hem och Ekonomi har bytts` | `Adressen till kontot har bytts. Besked till <adress>.` |
+
+Varje text börjar med `Hej!` och en tom rad. Styckena skiljs åt av en tom rad.
+
+- **radera:** `Din kod för att ta bort ditt konto i Hem och Ekonomi är:` / `<kod>` /
+  `Skriv in den under Mitt konto. Den gäller i 15 minuter. När du bekräftar tas kontot och allt du har sparat bort för gott.` /
+  `Har du inte bett om det kan någon annan ditt lösenord. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.`
+- **gamla adressen:** `Någon (förhoppningsvis du) vill byta e-postadress för ditt konto i Hem och Ekonomi. Koden från den här adressen är:` /
+  `<kod>` / `Skriv in den under Mitt konto, tillsammans med koden som har skickats till den nya adressen. Den gäller i 15 minuter.` /
+  `Har du inte bett om det är någon annan inloggad på ditt konto. Lämna inte ut koden. Välj ett nytt lösenord med Glömt lösenordet? på inloggningssidan, så loggas alla ut.`
+- **nya adressen:** `Någon (förhoppningsvis du) vill använda den här adressen för sitt konto i Hem och Ekonomi. Koden från den här adressen är:` /
+  `<kod>` / `Skriv in den under Mitt konto, tillsammans med koden som har skickats till den gamla adressen. Den gäller i 15 minuter.` /
+  `Var det inte du kan du strunta i det här mejlet. Lämna inte ut koden till någon.`
+- **upptagen:** `Någon (förhoppningsvis du) har försökt byta till den här adressen för ett konto i Hem och Ekonomi. Adressen har redan ett eget konto, så bytet går inte att göra.` /
+  `Var det du kan du logga in på det andra kontot, eller välja en annan adress. Var det inte du kan du strunta i det här mejlet.`
+- **bytt:** `E-postadressen för ditt konto i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.` /
+  `Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.`
+
+Mejlet om bytet nämner inte den nya adressen. Var bytet ett intrång får offret hjälp genom kontakten.
+
+### Mitt konto (paket 5)
+
+Korten i `#account-view`, i ordning: Inloggad som (som i dag), Byt e-postadress, Inloggade enheter,
+Dina uppgifter (som i dag) och Ta bort kontot. Uppmärkningen är bindande ordagrant:
+
+```html
+        <div class="card" id="email-card">
+          <h3>Byt e-postadress</h3>
+          <p class="lead" id="email-note">Vi mejlar en kod till din nuvarande adress och en till den nya. Adressen byts när du har skrivit in båda.</p>
+          <form id="email-form" novalidate>
+            <div class="field" id="email-new-field">
+              <label for="email-new">Ny e-postadress</label>
+              <input id="email-new" name="email" type="email" inputmode="email" autocomplete="email" />
+              <p class="field-error" id="email-new-error" role="alert"></p>
+            </div>
+            <div id="email-codes" hidden>
+              <div class="field">
+                <label for="email-old-code">Kod från din nuvarande adress</label>
+                <input id="email-old-code" name="oldCode" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="field-error" id="email-old-code-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="email-new-code">Kod från den nya adressen</label>
+                <input id="email-new-code" name="newCode" type="text" inputmode="numeric" autocomplete="off" />
+                <p class="field-error" id="email-new-code-error" role="alert"></p>
+              </div>
+            </div>
+            <p class="form-error" id="email-error" role="alert"></p>
+            <button type="submit" class="primary" id="email-submit">Skicka koder</button>
+            <button type="button" class="secondary" id="email-restart" hidden>Börja om</button>
+          </form>
+          <p class="lead" id="email-status" role="status"></p>
+          <p class="field-hint">Kommer du inte åt din nuvarande e-post? Skriv till info@hemochekonomi.se.</p>
+        </div>
+
+        <div class="card">
+          <h3>Inloggade enheter</h3>
+          <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
+          <p class="form-error" id="logout-all-error" role="alert"></p>
+          <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
+        </div>
+```
+
+I Ta bort kontot får `#delete-password` ett omslag och följs av kodfältet:
+
+```html
+          <form id="delete-form" novalidate>
+            <div class="field" id="delete-password-field">
+              <label for="delete-password">Ditt lösenord</label>
+              <input id="delete-password" name="password" type="password" autocomplete="current-password" />
+            </div>
+            <div class="field" id="delete-code-field" hidden>
+              <label for="delete-code">Kod från mejlet</label>
+              <input id="delete-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
+            </div>
+            <p class="lead" id="delete-note" role="status"></p>
+            <p class="form-error" id="delete-error" role="alert"></p>
+            <button type="submit" class="danger" id="delete-submit">Skicka kod</button>
+            <button type="button" class="secondary" id="delete-restart" hidden>Börja om</button>
+          </form>
+```
+
+`style.css`: `overflow-wrap: anywhere` på `#account-email`, `#email-note`, `#email-status` och
+`#delete-note`, och `margin-left: 0` på `#logout-all`. I övrigt befintliga klasser och inga nya färger.
+
+| Steg | Synligt | Knapp | Text |
+|------|---------|-------|------|
+| byt 1 | `#email-new-field` | `Skicka koder` | `#email-note` som ovan |
+| byt 2 | `#email-codes`, `#email-restart` | `Byt adress` | `#email-note`: `Vi har skickat ett mejl till din nuvarande adress och ett till <ny>. Skriv in koderna. De gäller i 15 minuter. Titta också i skräpposten.` |
+| radera 1 | `#delete-password-field` | `Skicka kod` | `#delete-note` tom |
+| radera 2 | `#delete-code-field`, `#delete-restart` | `Ta bort kontot` | `#delete-note`: `Vi har skickat en kod till <adress>. Den gäller i 15 minuter. När du klickar på Ta bort kontot försvinner allt för gott.` |
+
+Vid `uncertain` står i stället `Mejltjänsten svarade inte, så vi vet inte om mejlet har skickats. Kommer det inom några minuter skriver du in koden här. Annars klickar du på Börja om.`
+
+**Tillståndet** är `pendingAccount`, `null` eller `{ account, purpose, token, newEmail }`, där
+`account` är den inloggade adressen. Bara ett flöde i taget: ett `202` ersätter det andra, som går till
+steg 1. Det sparas i `sessionStorage` under `hemochekonomi_konto`, med samma `try`/`catch` och prövning
+av formen som `readStoredLogin`, eftersom en telefon ofta laddar om fliken när man läser mejlet.
+Lösenord och koder sparas aldrig.
+
+| Händelse | Vad som sker |
+|----------|--------------|
+| Mitt konto öppnas | fälten, felen och `#email-status` töms. Finns ett sparat steg för samma adress visas det. Är adressen en annan tas det bort |
+| `202` | tillståndet sparas, steg 2, fokus på `#email-old-code` eller `#delete-code` |
+| Börja om | tillståndet tas bort, steg 1, fokus på `#email-new` eller `#delete-password`. Inget anrop |
+| `410` | som Börja om, med serverns text |
+| `400` med `fieldErrors` | texterna vid sina fält; i Ta bort kontot i `#delete-error`. Fälten och steget står kvar |
+| annat fel, avvisat `fetch` | texten i `#email-error` eller `#delete-error`; allt står kvar |
+| `200` på bytet | tillståndet tas bort, `renderUser(email)`, steg 1, `#email-status`: `Adressen är bytt till <ny>. Du är utloggad på alla andra enheter.` och fokus på `#email-new` |
+| `204` på raderingen | tillståndet tas bort, `showLoginView()`, `Kontot är borttaget.` i `#login-note` |
+| `204` på Logga ut från alla enheter | tillståndet tas bort, `showLoginView()`, `Du är utloggad från alla enheter.` i `#login-note` |
+| `401` | `sessionExpired`, som överallt |
+
+- **Felen töms först när svaret kommer**, så att knapparna inte flyttas under ett dubbelklick
+  (lärdomen 2026-12-27).
+- **Dubbelklick.** Formulärets båda knappar är avslagna medan dess anrop väntar, och `submit` gör inget
+  då. `#logout-all` likaså.
+- **Sena svar.** Varje anrop minns `accountEpoch` och `accountStep` före `fetch`. `accountStep` ökar när
+  steget ändras, också för det andra flödet, och när Mitt konto öppnas. Kontrollen görs när kroppen är
+  läst, också för ett avvisat anrop. Har kontot ändrats skrivs inget. Har bara steget ändrats skrivs
+  inget, utom vid `200` på bytet (`renderUser` och borttaget tillstånd) och `204`, som alltid utförs.
+- **Kontobyte.** `clearAccountView` tömmer fälten och texterna, sätter båda stegen till 1 och
+  `pendingAccount` till `null` i minnet. `sessionStorage` rensas av `logOut` och av händelserna ovan.
+- **Bakåtknappen.** `pageshow` med `persisted: true` gör som i dag. Steget finns då kvar i
+  `sessionStorage` och visas när Mitt konto öppnas av samma konto.
+
+### Kontrollen av beroenden (paket 6)
+
+`package.json`: `"check-deps": "node scripts/check-deps.js"`. `render.yaml`:
+`buildCommand: npm ci && npm run check-deps`.
+
+Skriptet kör `process.execPath` med `[process.env.npm_execpath, 'audit', '--json', '--omit=dev']` och
+60 sekunders tidsgräns, och skickar utdatan till
+`judgeAudit(text, exceptions, today)` → `{ code, lines }`:
+
+| Utdata | Utfall |
+|--------|--------|
+| inte JSON, eller utan `auditReportVersion`, eller tidsgränsen | `0`, `Beroendena kunde inte kontrolleras: npm svarade inte. Bygget fortsätter.` |
+| `auditReportVersion` är inte `2` | `1`, `npm audit har ett nytt format. Uppdatera scripts/check-deps.js.` |
+| ett råd med `high` eller `critical` utan giltigt undantag | `1`, en rad per råd: `<paket>: <allvar>, <url>` |
+| annars | `0`, `Inga allvarliga kända sårbarheter i beroendena.` |
+
+Råden är objekten i `via` för varje paket i `vulnerabilities`, en gång per `url`. Lägre nivåer stoppar
+inte. `audit-undantag.json` är en lista av `{ "url", "reason", "until" }`, tom från början.
+Undantaget gäller till och med `until`, högst 90 dagar fram; en post med fel form ger `1`. Undantaget
+skrivs i en egen commit med skälet.
+
+**Exitkoden används inte**, eftersom ett nätfel också ger `1`. Kört av koordinatorn 2026-12-28 med npm
+för Node 24; testet använder båda utskrifterna ordagrant:
+
+- Utan sårbarheter, `EXIT=0`: `{"auditReportVersion":2,"vulnerabilities":{},"metadata":{"vulnerabilities":{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0},"dependencies":{"prod":15,"dev":0,"optional":1,"peer":0,"peerOptional":0,"total":15}}}`
+- Nätfel, `EXIT=1`: `{"message":"request to http://127.0.0.1:9/-/npm/v1/security/advisories/bulk failed, reason: connect ECONNREFUSED 127.0.0.1:9","error":{"summary":"","detail":""}}`
+
+Utdata **med** en sårbarhet har ingen kört, så formen på `via` är arkitektens läsning. Byggaren kör
+`npm audit --json` på ett tomt projekt i scratchpad med ett gammalt paket som har ett känt råd, och
+använder den utskriften i testet innan `judgeAudit` skrivs.
+
+**Render.** Faller bygget ligger den förra versionen kvar. `render.yaml` styr bara en tjänst som är
+skapad som Blueprint. Är den skapad för hand ändrar användaren själv **Settings → Build Command** till
+raden ovan. En ny sårbarhet syns först vid nästa bygge.
+
+### Sidorna (paket 7)
+
+`integritet.html`, med nytt datum:
+
+| Var | Ny text |
+|-----|---------|
+| punkt 1 | `Din e-postadress, så att du kan logga in och få mejl om kontot: koder, länken om du glömmer lösenordet och besked om adressen byts.` |
+| punkten om inloggningsförsök, tillägg sist | `Vi sparar också när du loggade in och hur länge inloggningen gäller.` |
+| ny punkt sist | `Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl och rensas när ett dygn har gått, nästa gång någon begär ett nytt lösenord. En hash av själva länken rensas efter 30 dagar.` |
+| ny punkt efter den | `Varje begäran om att ta bort kontot eller byta adress: tidpunkten, IP-adressen, hashar av koderna och den nya adressen. Den rensas när ett dygn har gått, nästa gång någon begär en sådan kod.` |
+| `Var sparas de?`, hela stycket | `Databasen ligger hos Neon och servern hos Render, som driftar dem åt tjänsten. Mejlen med koder, länkar och besked om kontot skickas genom Resend. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` |
+| `Kakor`, sista stycket, tillägg sist | `På samma sätt minns webbläsaren ett påbörjat byte av adress eller borttagning av kontot tills det är klart, du loggar ut eller fliken stängs.` |
+| `Hur länge sparas de?` | `Så länge du har ett konto. Tar du bort kontot tas alla dina uppgifter bort ur databasen direkt. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge finns de kvar där.` |
+| `Dina rättigheter`, punkt 1 | `Du kan ladda ner allt du har sparat under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med, eftersom de rensas.` |
+| samma, ny punkt | `Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.` |
+
+**EU, ett påstående utan belägg.** Policyn säger i dag "i datacenter inom EU" om **både** databasen och
+servern. `render.yaml` anger `region: frankfurt`, men filen styr bara en tjänst skapad som Blueprint.
+Renders förval är Oregon, och regionen går inte att ändra efteråt. README ber användaren välja Frankfurt
+hos Neon, men ingen har läst av vad som valdes. Därför står EU inte i stycket ovan.
+
+Användaren läser av regionen hos båda före paket 7. Sedan gäller:
+
+| Avläst | Ändring |
+|--------|---------|
+| båda inom EU | stycket börjar `Databasen ligger hos Neon och servern hos Render, som driftar dem åt tjänsten i datacenter inom EU.` |
+| bara databasen inom EU | stycket börjar `Databasen ligger hos Neon i ett datacenter inom EU. Servern ligger hos Render i <land>, så uppgifterna passerar där när du använder appen.` |
+| databasen utanför EU, eller inte avläst | stycket som i tabellen ovan, och EU tas bort på de övriga ställena |
+
+De övriga ställena gäller bara databasen: `landning.html` (JSON-LD, frågan och kortet Din data är bara
+din) och `vanliga-fragor.html`. Utan EU blir texten `I en databas hos vår leverantör Neon, krypterat på vägen dit.`
+respektive `Uppgifterna säljs eller delas aldrig.`; `startsida.test.js` rad 58 följer med.
+
+**Övriga öppna uppgifter:** hur länge Neon kan återställa databasen, vad Renders logg sparar om besökare,
+och var och hur länge Resend lagrar mejlen. Renders loggar sparas 7 dagar på Hobby
+(render.com/docs/logging, läst av koordinatorn 2026-12-28).
+
+`villkor.html`, `cookies.html`, `tillganglighet.html` och `kontakt.html` lästes 2026-12-28 och är
+fortfarande sanna. De ändras inte och behåller sina datum.
+
+`README.md`: "Mitt konto" (de fyra funktionerna), "Glömt lösenord" (en misslyckad sändning syns bara i
+loggen), "Om mejlet inte kommer" (de nya terminalraderna och raderna som börjar med `Fel: `), "När databasen
+uppgraderas" (version 7), `TRUST_PROXY`, `npm run check-deps` och undantagen, byggkommandot, provet av
+IP-adressen, onrender-adressen (omdirigeras) och raden **Byte av e-postadress** under "Inte byggt", som tas bort.
+
+### Befintliga tester som ändras
+
+Sökningar 2026-12-28 i `tests`: `'production'`, `'ond\.example'`,
+`deleteAccount|requestPasswordReset|glomt-losenord|delete-|sendResetMail|clientIp`,
+`SCHEMA_VERSION|version: 6|TABELLER`, `SESSION_HANDLERS`, `statusCode, 500`. Byggaren kör om dem i
+varje paket.
+
+| Paket | Fil | Ändring |
+|-------|-----|---------|
+| 2 | `seo`, `seo-sidor` och `articles` med `ond.example` i drift | ingen ändring: värden slutar inte på `.onrender.com` |
+| 2 | `server.test.js` rad 380, huvudena; S2 och S3 | de nya huvudena; loggraden i stället för felobjektet |
+| 2 | `month-api`, `category-api` | `countingStartMissing` är ett `DatabaseError`; samma svar |
+| 3 | `auth.test.js`, testen av `requestPasswordReset` och `clientIp` | `finish` körs i testet; `502` utgår |
+| 3 | `api.test.js`, glömt lösenord och "i drift används `APP_URL`" | väntar på `backgroundIdle()`; `202` i stället för `502` |
+| 3 | `mail.test.js` | `sendResetMail` svarar med tre utfall |
+| 3 | `db.test.js`, `db-migrations.test.js`, `login-code-migration.test.js`, `rates.test.js` | version 7, det nya steget och de två tabellerna |
+| 4 | `auth.test.js` (LC8) och 401 för `deleteAccount` | skrivs om enligt (KO2); koden begärs först |
+| 4 | `api.test.js`: exporten, `DELETE /api/mig`, otolkbar kropp, `405` | de nya vägarna läggs till |
+| 4 | `ownership.test.js` | de nya hanterarna i (OW1); borttagningen med kod; `account_codes` undantas från "Anna saknar rader" eller får en rad |
+| 5 | `helpers/dom.js`, `login.test.js` (Mitt konto och Ta bort kontot), `sidor.test.js` `BORTTAGNINGSFALTET` | den nya uppmärkningen och två steg |
+| 5 | `app.test.js`: (RG14) `deleteAccountRequest`, (KB1) alla fyra listorna och bytet Ta bort kontot; `rakna.test.js` samma byte | de nya id:na; borttagningen startar i steg 2 |
+| 7 | `sidor.test.js` `PUBLIKA_TEXTER` | texterna och datumet |
+
+### Kravlista
+
+Varje mutation körs en i taget i en kopia, mot varje testfil som importerar den ändrade filen direkt
+eller indirekt, och ska ge `EXIT=1` med punktens egen kryssrad. Uttryck i kodstil ska ge `1` med
+`grep -c -F` i den byggda filen; annars förlängs de. Överlever en mutation lämnas den till arkitekten.
+Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen `RESEND_API_KEY`.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|------------|
+| (SK1) p2 | `server.test.js` | huvudena ordagrant på `/`, `/app`, `/raknare`, en artikel, `/app.js`, en bild, `/api/mig`, `/healthz`, 404, 400 och 500. Artikelbilden behåller sin egen CSP | `PAGE_POLICY` borttagen ur vart och ett av de två `writeHead`; `form-action 'none'` borttaget; `Permissions-Policy` borttaget |
+| (SK2) p2 | `sidor.test.js` | ingen `.html`, `.js` eller `.svg` under `src`, funnen rekursivt, har `style=`, `<style`, `.style`, `cssText`, ett `on…`-attribut, `javascript:` eller ett `<script` utan `src` som inte är `application/ld+json`. Skiftlägesokänsligt | en fil med vart och ett, också `STYLE =` och `<body onload=…>` |
+| (SK3) p2 | `canonical-host.test.js` | varje rad i reglerna: utanför drift, utan `APP_URL`, `/healthz`, `x.onrender.com` med versaler och `:443`. `null` för `hemochekonomi.se`, `www`, `ond.example`, `xonrender.com`, `x.onrender.com.ond.example`, saknad `Host` och en `APP_URL` som själv är `x.onrender.com`. Sökväg och fråga kvar ordagrant, också `%2f` och `å` | varje led borttaget; `.onrender.com` → `onrender.com`; `endsWith` → `includes`; gemenerna och portborttagningen, en i taget; `url.search` borttaget |
+| (KS1) p2 | `api.test.js`, och `server.test.js` över `net.Socket` | 100000 byte godtas och 100001 ger `413`, med `Content-Length` och chunked, och med tecken på flera byte. För stor `Content-Length` avvisas utan att en byte av kroppen har skickats. En chunked kropp som aldrig tar slut får `413`. Inget sparas eller loggas, och nästa anrop får svar. Utan session: `401` | gränsen ±1; kontrollen av `Content-Length` borttagen; räkningen borttagen; byte → tecken; `413` → `400` |
+| (SK4) p2 | `server.test.js`, råa rader över `net.Socket` | med `Host: x.onrender.com` i drift: `308` för `GET`, `HEAD`, `POST /api/auth/logga-in` (ingen rad i `login_attempts`) och `/robots.txt`; `/healthz` ger `200`. Med `Host: exempel.test` och `ond.example` ger samma anrop inget `308`. `//ond.example/x` och `http://ond.example/x` stannar på `APP_URL`. `pathname` utan `/` ger `400` (prövas också direkt mot funktionen som kontrollerar den, om parsern stoppar raden) | omdirigeringen flyttad efter API:t; kontrollen av `/` borttagen; `308` → `302` |
+| (LO1) p2 | `log.test.js` | ett verkligt databasfel med adress, kod, token, nyckel och belopp (öre, kronor med punkt, `formatSek`) i `message`, `detail` och SQL-parametrar: raden har namn, SQLSTATE och fil, och inget av värdena. `cause` saknas, felet är en sträng, `null` eller har en `message` som ser ut som en stackrad | `safeName(` borttaget; `error.message` tillagt; `db.js`-regeln borttagen |
+| (LO2) p2 | samma | varje väg i `api.js`, läst ur källan, ger en etikett utan `*` för sina fasta ord. Id:n, adresser, månader och okända ord blir `*` | segmentet släpps igenom |
+| (LO3) p2 | samma | rad 20 och 21, samma rad två gånger, nästa period och perioden efter den, summeringsraden, klockan bakåt | `20` ±1; periodens start satt med `??=`; dubblettkontrollen borttagen |
+| (LO4) p2 | `api.test.js` | ett fel per hanterare ger en rad. Ett `TypeError` ger den allmänna texten. `sendJson(res, 500, { error: error.message })` finns inte i `api.js` | `logError` borttaget; villkoret på `DatabaseError` → `true` |
+| (NU1) p2 | `api.test.js` | tecknet i varje fält ovan, i adress och lösenord och i ett objekt inuti ett annat: `400`, inget sparat, ingen loggrad | kontrollen borttagen |
+| (IP1) p3 | `auth.test.js` | varje rad i tabellen, en lista med en och tre adresser, IPv6, skräp och för kort lista. `start` avvisar `sista:0`, `sista:6` och `ja` | `sista:` räknat från början; `net.isIP` borttaget; ±1 |
+| (GL1) p3 | `auth.test.js` | adress med och utan konto ger samma svar och samma satser fram till svaret (inspelade), för första begäran, varje tak och ett mejl som ger vart och ett av utfallen. `send` anropas först i `finish` | `users` läst före svaret; `send` väntas in före svaret; taket räknat bara för konton |
+| (GL2) p3 | samma | varje tak på båda sidor, låset först, nekad begäran sparas inte, en IP mot tre adresser, rensningen på gränsen. `'failed'` tar bort länken, `'unknown'` gör det inte | varje tak ±1; låset borttaget; `'failed'` → `!== 'sent'` |
+| (GL3) p3 | `background.test.js`, `api.test.js` | `202` har kommit innan ett hållet mejl släpps. Ett kast loggas och når inte processen. `backgroundIdle` väntar på två jobb, också ett som startar under väntan | `catch` borttaget; jobbet inte bokfört |
+| (MG1) p3 | `account-code-migration.test.js` | tom databas och version 2 till 6 får samma schema; version 6 med två konton och en rad i varje tabell: varje rad oförändrad, sessionen gäller. Varje `CHECK` prövas. Kastar steget står version 6 kvar | en `DELETE` i steget; varje `CHECK` borttagen; steget borttaget ur listan |
+| (KO1) p4 | `account.test.js` | bindningen: en kod för `delete` mot bytet och tvärtom, Annas token med Berits session, en registreringskod och de två bytskoderna i varandras fält. Alla nekas, och inget ändras | `purpose = ?` och `user_id = ?` → `(… OR TRUE)`, en i taget och per sats; `purpose` borttaget ur hashen |
+| (KO2) p4 | samma | radera: fel lösenord räknas och ger `429` efter tio; rätt utan kod, fel kod, femte försöket, utgången på gränsen, använd, parallella anrop. Efteråt noll rader för kontot och adressen i **varje** tabell (ur `information_schema`), och Berits rader orörda. Ett nytt lösenord gör koden ogiltig | `recordAttempt` borttaget; `attempts < ?` → `<=`; `expires_at > ?` → `>=`; varje `DELETE` borttagen och utan villkor |
+| (KO3) p4 | samma | byta: en rätt och en fel kod, åt båda hållen, och en tom. Båda rätt: ny adress loggar in med samma lösenord, den gamla ger `401`, andra sessioner är döda, den nya gäller, länken i gamla inkorgen ger `400` | varje jämförelse borttagen; varje sats i transaktionen borttagen, en i taget |
+| (KO4) p4 | samma | upptagen adress: samma svar och samma antal mejl för alla tre utfallen, `sendTaken` och ingen annan. Adressen blir upptagen mellan begäran och bekräftelse: `410`, allt orört. Två byten på samma konto parallellt: ett `200` och ett `410`. Två konton till samma adress: ett vinner | grenen för upptagen → `409`; `23505` kastat vidare; `used_at` för övriga rader borttaget |
+| (KO5) p4 | samma | varje tak på båda sidor, båda ändamålen räknade ihop, låset först, mejlen utanför transaktionen | varje tak ±1; låset borttaget |
+| (KO6) p4 | `api.test.js` | hela flödena med terminalraderna, statuskoder, `fieldErrors`, kakorna, `401` före kroppen, beskedet till gamla adressen först efter svaret, `request_ip`. Logga ut överallt: varje session ger `401`, Berits gäller | varje `catch`; kakan borttagen; `ip` borttaget; `user_id = ?` → `(… OR TRUE)` |
+| (KO7) p4 | samma | exporten: de tre nya nycklarna, `request_ip` bara för lyckade försök, inget av Berits, inga hashar eller token | villkoret på `succeeded` borttaget; `email = ?` → `(… OR TRUE)` |
+| (ML5) p4 | `mail.test.js` | de fem mejlen: ämne, text, terminalrad, tre utfall, och att loggen saknar adress och kod | två ämnen omkastade; två texter omkastade |
+| (MK1) p5 | `account-view.test.js` | uppmärkningen ordagrant, båda stegen, varje rad i händelsetabellen, `uncertain`, anropens kroppar, fokus | varje `hidden`-rad, `focus()` och borttagning av tillståndet |
+| (MK2) p5 | samma | omladdning i steg 2 för båda flödena; annat konto; skräp i `sessionStorage` och en som kastar. Lösenord och koder står aldrig där | jämförelsen av `account` borttagen; lösenordet sparat |
+| (MK3) p5 | samma | dubbelklick ger ett anrop; båda knapparna avslagna; felen står kvar tills svaret kommit | varje `disabled`; felen tömda före `fetch` |
+| (MK4) p5 | samma | sena svar för varje anrop, också avvisade och med hållen kropp: efter kontobyte, efter att Mitt konto öppnats igen och efter att det andra flödet startat | varje kontroll borttagen, flyttad före kroppen och efter den avvisade grenen |
+| (MK5) p5 | `app.test.js` | (KB1) med steg 2 öppet i båda flödena, för utloggning, `401`, raderat konto, utloggad överallt och `pageshow` | varje ny rad i `clearAccountView` |
+| (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket | `high` borttaget; `until` omvänt; nätfel → `1` |
+| (NA2) p6 | samma | `render.yaml` har byggkommandot, `package.json` skriptet och inga nya beroenden | byggkommandot utan `check-deps` |
+| (TE1) p7 | `sidor.test.js` | varje ny text i policyn, datumet, och att `direkt ur databasen.` inte avslutar en mening | varje text tillbaka |
+
+**Det testerna inte kan pröva:** att en webbläsare godtar CSP, `Host` och `X-Forwarded-For` hos Render,
+svarstiden i sig, låsens väntan i PostgreSQL, avslutningen vid `SIGTERM` (Windows), och Resend.
+**I Chrome**, med tom konsol: varje sida, appen med alla vyer, båda räknarna, en artikel, CSV- och
+JSON-nedladdningen, ljust och mörkt, 320, 390 och 1280 px. En inklistrad `<script>` och `style=` i en
+kopia av en sida ska stoppas.
+
+### Meningar i tidigare delar
+
+Märkta 2026-12-28 med hänvisning hit: del 10 (vägarna, taket för länkar, huvudena, `TRUST_PROXY`),
+del 11 (omdirigeringen) och del 14 (beslut 4, den kända risken och vägtabellen).
+
+### Beslutslogg
+
+- **En egen tabell för begäranden om nytt lösenord.** Skäl: taket kan bara räknas lika för alla om också okända adresser räknas. (ja, 2026-12-27 om gränserna i del 14)
+- **Kontouppslaget sker efter svaret.** Skäl: då finns inget i svaret som kan skilja, inte heller tiden. Pris: ett misslyckat mejl syns bara i loggen. (nej)
+- **Bytet av adress kräver inte lösenordet.** Skäl: uppdraget säger två koder, och koden till den gamla adressen skyddar redan mot en lånad session. (ja, 2026-11-23 om att inte vidga svar)
+- **Börja om i stället för Skicka ny kod.** Skäl: en väg mindre, och lösenordet behöver inte sparas. (nej)
+- **Koderna i en egen tabell med ändamål och konto i både sats och hash.** Skäl: en förväxling kan radera fel konto; två spärrar. (ja, 2026-11-29 om kontovillkor)
+- **`TRUST_PROXY=1` behåller sin betydelse tills provet är gjort.** Skäl: ett fel värde stänger ute alla. (nej)
+- **Loggens gräns ligger i minnet.** (ja, 2026-12-28 om loggen när cachen inte går att skriva)
+- **Bara `.onrender.com` omdirigeras**, inte varje främmande `Host`. Skäl: ingen risk för en slinga, oavsett vad Render skickar. (koordinatorn 2026-12-28)
+- **Kroppen begränsas till 100000 byte.** Den var obegränsad, så ett anrop kunde fylla minnet. (koordinatorn 2026-12-28)
+- **Skärmbilder visas för användaren före publicering.** (användaren, återgivet av koordinatorn 2026-12-28)
