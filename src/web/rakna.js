@@ -1,0 +1,528 @@
+import {
+  durationText,
+  growthLines,
+  growthPlan,
+  loanCalculation,
+  savingAddedText,
+  savingBudgetDraft,
+  savingPeriodText,
+  savingPlan,
+  validateGrowthDraft,
+  validateLoanCalcDraft,
+  validateSavingDraft
+} from '/core/calc.js';
+import {
+  CURRENCIES,
+  checkCurrencyAmount,
+  conversionText,
+  isExchangeRate,
+  isOldRate,
+  rateText
+} from '/core/exchange.js';
+import { formatSek } from '/core/money.js';
+
+// Vyn Räkna (ARKITEKTUR.md, del 16 A, "Vyn (paket 4)"). Kalkylatorerna för ränta på
+// ränta, lån och valuta behöver varken inloggning eller något ur app.js, så att de
+// kan användas på öppna sidor. createCalcView lägger till det som hör till kontot.
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const MONTHS_PER_YEAR = 12;
+const CHART_TITLE = 'Insatt belopp och totalt värde per år';
+const MONTHLY_LABEL_TERM = 'Kostnad per månad';
+const MONTHLY_LABEL_AMORTIZATION = 'Kostnad första månaden';
+const GOAL_REACHED = 'Du har redan sparat så mycket som målet.';
+const RATES_LOADING = 'Hämtar valutakurserna.';
+const RATES_MISSING = 'Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.';
+const RATE_OLD = 'Kursen är gammal och kan ha ändrats mycket sedan dess.';
+const RATES_PATH = '/api/valutakurser';
+
+// Webbläsaren ger år som 0002 medan årtalet skrivs i datumfältet.
+const FIRST_YEAR_WITH_ERROR = 1970;
+const UNFINISHED_NUMBER = /[.,]\s*$/;
+
+function element(id) {
+  return document.querySelector(`#${id}`);
+}
+
+function svgElement(name, attributes) {
+  const node = document.createElementNS(SVG_NAMESPACE, name);
+  for (const [attribute, value] of Object.entries(attributes)) {
+    node.setAttribute(attribute, value);
+  }
+  return node;
+}
+
+async function readJson(response) {
+  try {
+    return (await response.json()) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function tableRow(texts) {
+  const row = document.createElement('tr');
+  for (const text of texts) {
+    const cell = document.createElement('td');
+    cell.textContent = text;
+    row.append(cell);
+  }
+  return row;
+}
+
+// Ett formulär som räknar om vid varje ändring. fields är textfälten i utkastet och
+// deras id:n, selects väljarna, som inte har någon felrad. update får utkastet och
+// svarar med felen.
+function liveForm(formId, { fields, selects = {} }, update) {
+  const form = element(formId);
+  // Elementet som skrivs i just nu. Slutar dess värde på komma eller punkt är talet
+  // inte färdigt: tecknet räknas inte, och fältet får inget fel förrän vid change.
+  let typing = null;
+
+  const showErrors = (draft, errors, unfinished) => {
+    for (const [field, id] of Object.entries(fields)) {
+      const error = errors.find((candidate) => candidate.field === field);
+      const visible = error !== undefined && field !== unfinished && draft[field].trim() !== '';
+      element(`${id}-error`).textContent = visible ? error.message : '';
+    }
+  };
+
+  const recalculate = () => {
+    const draft = {};
+    let unfinished = null;
+    for (const [field, id] of Object.entries({ ...fields, ...selects })) {
+      const input = element(id);
+      draft[field] = input.value;
+      if (input === typing && UNFINISHED_NUMBER.test(input.value)) {
+        draft[field] = input.value.replace(UNFINISHED_NUMBER, '');
+        unfinished = field;
+      }
+    }
+    showErrors(draft, update(draft), unfinished);
+  };
+
+  form.addEventListener('input', (event) => {
+    typing = event.target;
+    recalculate();
+  });
+  form.addEventListener('change', () => {
+    typing = null;
+    recalculate();
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+  });
+
+  return {
+    form,
+    recalculate,
+    clear() {
+      typing = null;
+      form.reset();
+      showErrors({}, [], null);
+    }
+  };
+}
+
+// Resultatrutan och tomtexten: precis en av dem syns. Tabellen år för år, som bara
+// två av kalkylatorerna har, syns med resultatet.
+function showResult(part, visible) {
+  element(`calc-${part}-result`).hidden = !visible;
+  element(`calc-${part}-empty`).hidden = visible;
+  const details = element(`calc-${part}-details`);
+  if (details !== null) {
+    details.hidden = !visible;
+  }
+}
+
+function setTexts(texts) {
+  for (const [id, text] of Object.entries(texts)) {
+    element(id).textContent = text;
+  }
+}
+
+export function createGrowthCalculator() {
+  const clearResult = () => {
+    showResult('growth', false);
+    setTexts({ 'calc-growth-final': '', 'calc-growth-paid': '', 'calc-growth-return': '', 'calc-growth-end': '' });
+    element('calc-growth-chart').replaceChildren();
+    element('calc-growth-rows').replaceChildren();
+  };
+
+  const chart = (points) => {
+    const svg = svgElement('svg', { viewBox: '0 0 120 60', role: 'img', class: 'calc-lines' });
+    const title = svgElement('title', {});
+    title.textContent = CHART_TITLE;
+    const lines = growthLines(points);
+    svg.append(
+      title,
+      svgElement('polyline', { class: 'calc-line-paid', points: lines.paid }),
+      svgElement('polyline', { class: 'calc-line-value', points: lines.value })
+    );
+    return svg;
+  };
+
+  const live = liveForm('calc-growth-form', {
+    fields: {
+      startSek: 'calc-growth-start',
+      monthlySek: 'calc-growth-monthly',
+      ratePercent: 'calc-growth-rate',
+      years: 'calc-growth-years'
+    }
+  }, (draft) => {
+    const result = validateGrowthDraft(draft);
+    if (!result.ok) {
+      clearResult();
+      return result.errors;
+    }
+    const plan = growthPlan(result.value);
+    setTexts({
+      'calc-growth-final': formatSek(plan.finalOre),
+      'calc-growth-paid': formatSek(plan.paidOre),
+      'calc-growth-return': formatSek(plan.returnOre),
+      'calc-growth-end': `Om ${durationText(MONTHS_PER_YEAR * result.value.years)}`
+    });
+    element('calc-growth-chart').replaceChildren(chart(plan.points));
+    // Punkten för år 0 är startbeloppet, som står i fältet.
+    element('calc-growth-rows').replaceChildren(...plan.points.slice(1).map((point) => tableRow([
+      String(point.year),
+      formatSek(point.paidOre),
+      formatSek(point.valueOre - point.paidOre),
+      formatSek(point.valueOre)
+    ])));
+    showResult('growth', true);
+    return [];
+  });
+
+  return {
+    clear() {
+      live.clear();
+      clearResult();
+    }
+  };
+}
+
+export function createLoanCalculator() {
+  const modeField = element('calc-loan-mode');
+
+  const showMode = () => {
+    const isAmortization = modeField.value === 'amortization';
+    element('calc-loan-months-field').hidden = isAmortization;
+    element('calc-loan-amortization-field').hidden = !isAmortization;
+    element('calc-loan-monthly-label').textContent = isAmortization ? MONTHLY_LABEL_AMORTIZATION : MONTHLY_LABEL_TERM;
+  };
+
+  const clearResult = () => {
+    showResult('loan', false);
+    setTexts({
+      'calc-loan-monthly': '',
+      'calc-loan-interest': '',
+      'calc-loan-amortized': '',
+      'calc-loan-last': '',
+      'calc-loan-total-interest': '',
+      'calc-loan-time': ''
+    });
+    element('calc-loan-rows').replaceChildren();
+  };
+
+  const live = liveForm('calc-loan-form', {
+    fields: {
+      loanSek: 'calc-loan-amount',
+      ratePercent: 'calc-loan-rate',
+      months: 'calc-loan-months',
+      amortizationSek: 'calc-loan-amortization'
+    },
+    selects: { mode: 'calc-loan-mode' }
+  }, (draft) => {
+    showMode();
+    const result = validateLoanCalcDraft(draft);
+    if (!result.ok) {
+      clearResult();
+      return result.errors;
+    }
+    const plan = loanCalculation(result.value);
+    setTexts({
+      'calc-loan-monthly': formatSek(plan.firstPaymentOre),
+      'calc-loan-interest': formatSek(plan.firstInterestOre),
+      'calc-loan-amortized': formatSek(plan.firstAmortizationOre),
+      'calc-loan-last': plan.lastPaymentOre === plan.firstPaymentOre
+        ? ''
+        : `Sista månaden är kostnaden ${formatSek(plan.lastPaymentOre)}.`,
+      'calc-loan-total-interest': formatSek(plan.totalInterestOre),
+      'calc-loan-time': durationText(plan.months)
+    });
+    element('calc-loan-rows').replaceChildren(...plan.years.map((year) => tableRow([
+      String(year.year),
+      formatSek(year.paymentOre),
+      formatSek(year.interestOre),
+      formatSek(year.amortizationOre),
+      formatSek(year.balanceOre)
+    ])));
+    showResult('loan', true);
+    return [];
+  });
+
+  return {
+    clear() {
+      live.clear();
+      modeField.value = 'term';
+      showMode();
+      clearResult();
+    }
+  };
+}
+
+// today ger dagens datum. epoch ökas av den som byter konto: ett svar från före en
+// ökning skrivs inte. En öppen sida har inget konto och utelämnar den.
+export function createCurrencyCalculator({ today, epoch = () => 0 }) {
+  const codeField = element('calc-currency-code');
+  const directionField = element('calc-currency-direction');
+  let rates = [];
+  let pending = 0;
+  let failed = false;
+
+  const chosenRate = () => rates.find((rate) => rate.currency === codeField.value);
+
+  const clearResult = () => {
+    showResult('currency', false);
+    element('calc-currency-value').textContent = '';
+  };
+
+  const noteText = () => {
+    const rate = chosenRate();
+    if (rate !== undefined) {
+      return isOldRate(rate.date, today()) ? RATE_OLD : '';
+    }
+    if (pending > 0) {
+      return RATES_LOADING;
+    }
+    return failed ? RATES_MISSING : '';
+  };
+
+  const showRate = () => {
+    const rate = chosenRate();
+    element('calc-currency-rate').textContent = rate === undefined ? '' : rateText(rate);
+    element('calc-currency-note').textContent = noteText();
+  };
+
+  const live = liveForm('calc-currency-form', {
+    fields: { amount: 'calc-currency-amount' },
+    selects: { direction: 'calc-currency-direction', currency: 'calc-currency-code' }
+  }, (draft) => {
+    showRate();
+    const amount = checkCurrencyAmount(draft.amount);
+    const rate = chosenRate();
+    if (amount.message !== undefined || rate === undefined) {
+      clearResult();
+    } else {
+      element('calc-currency-value').textContent = conversionText(amount.value, rate, draft.direction);
+      showResult('currency', true);
+    }
+    return amount.message === undefined ? [] : [{ field: 'amount', message: amount.message }];
+  });
+
+  const setRates = (list) => {
+    const chosen = codeField.value;
+    rates = list;
+    codeField.replaceChildren(...rates.map(({ currency }) => {
+      const option = document.createElement('option');
+      option.value = currency;
+      option.textContent = `${currency} \u2013 ${CURRENCIES.find(({ code }) => code === currency).name}`;
+      return option;
+    }));
+    codeField.value = rates.some(({ currency }) => currency === chosen) ? chosen : (rates[0]?.currency ?? '');
+  };
+
+  return {
+    async load() {
+      const loadEpoch = epoch();
+      pending += 1;
+      showRate();
+      let response = null;
+      try {
+        response = await fetch(RATES_PATH);
+      } catch {
+        // Noteras; skrivs först efter kontrollen av kontot nedan.
+      }
+      const body = response === null ? {} : await readJson(response);
+      if (loadEpoch !== epoch()) {
+        return;
+      }
+      pending -= 1;
+      const list = response?.status === 200 && Array.isArray(body.rates) ? body.rates.filter(isExchangeRate) : [];
+      failed = list.length === 0;
+      if (list.length > 0) {
+        setRates(list);
+      }
+      live.recalculate();
+    },
+    clear() {
+      live.clear();
+      directionField.value = 'from-sek';
+      setRates([]);
+      pending = 0;
+      failed = false;
+      clearResult();
+      showRate();
+    }
+  };
+}
+
+function createGoalCalculator({ generalText, sessionExpired, epoch, today, onAdded }) {
+  const budgetForm = element('calc-goal-budget-form');
+  const nameField = element('calc-goal-name');
+  const submitButton = element('calc-goal-submit');
+  // added: posten är tillagd och inget fält har ändrats sedan den skickades.
+  const state = { plan: null, pending: false, changed: false, added: false };
+
+  const isBlocked = () => state.plan === null || state.plan.perMonthOre < 1 || state.pending || state.added;
+
+  const showButton = () => {
+    submitButton.disabled = isBlocked();
+  };
+
+  const showMessages = ({ name = '', error = '', done = '' }) => {
+    setTexts({ 'calc-goal-name-error': name, 'calc-goal-budget-error': error, 'calc-goal-budget-done': done });
+  };
+
+  const clearResult = () => {
+    showResult('goal', false);
+    setTexts({ 'calc-goal-monthly': '', 'calc-goal-period': '' });
+  };
+
+  const live = liveForm('calc-goal-form', {
+    fields: { targetSek: 'calc-goal-target', targetDate: 'calc-goal-date', startSek: 'calc-goal-start' }
+  }, (draft) => {
+    const result = validateSavingDraft(draft, today());
+    state.plan = result.ok ? savingPlan(result.value) : null;
+    showButton();
+    if (!result.ok) {
+      clearResult();
+      return Number(draft.targetDate.slice(0, 4)) < FIRST_YEAR_WITH_ERROR
+        ? result.errors.filter(({ field }) => field !== 'targetDate')
+        : result.errors;
+    }
+    const { plan } = state;
+    const isReached = plan.leftOre === 0;
+    setTexts({
+      'calc-goal-monthly': formatSek(plan.perMonthOre),
+      'calc-goal-period': isReached
+        ? GOAL_REACHED
+        : `${durationText(plan.months)}, ${savingPeriodText(plan.startMonth, plan.endMonth)}.`
+    });
+    budgetForm.hidden = isReached;
+    showResult('goal', true);
+    return [];
+  });
+
+  // En ändring gör posten till en ny post, och beskeden gäller den förra.
+  const allowNew = () => {
+    state.changed = true;
+    state.added = false;
+    showMessages({});
+    showButton();
+  };
+
+  const submit = async () => {
+    if (isBlocked()) {
+      return;
+    }
+    const { plan } = state;
+    const draft = savingBudgetDraft({ name: nameField.value, plan });
+    if (!draft.ok) {
+      showMessages({ name: draft.errors[0].message });
+      return;
+    }
+    const submitEpoch = epoch();
+    state.pending = true;
+    state.changed = false;
+    showMessages({});
+    showButton();
+
+    const { month, body: post } = draft.value;
+    let response = null;
+    try {
+      response = await fetch(`/api/mallar/${month}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(post)
+      });
+    } catch {
+      // Noteras; skrivs först efter kontrollen av kontot nedan.
+    }
+    const body = response === null ? {} : await readJson(response);
+    if (submitEpoch !== epoch()) {
+      return;
+    }
+    state.pending = false;
+    if (response !== null && sessionExpired(response)) {
+      return;
+    }
+    if (response?.status === 201) {
+      state.added = !state.changed;
+      showMessages({ done: savingAddedText(post.name, plan) });
+      showButton();
+      onAdded();
+      return;
+    }
+    const fieldErrors = response?.status === 400 && Array.isArray(body.fieldErrors) ? body.fieldErrors : [];
+    const nameError = fieldErrors.find(({ field }) => field === 'name');
+    showMessages(nameError === undefined ? { error: generalText(body) } : { name: nameError.message });
+    showButton();
+  };
+
+  live.form.addEventListener('input', allowNew);
+  budgetForm.addEventListener('input', allowNew);
+  budgetForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void submit();
+  });
+  showButton();
+
+  return {
+    clear() {
+      live.clear();
+      budgetForm.reset();
+      budgetForm.hidden = false;
+      Object.assign(state, { plan: null, pending: false, changed: false, added: false });
+      clearResult();
+      showMessages({});
+      showButton();
+    }
+  };
+}
+
+const PARTS = Object.freeze(['growth', 'loan', 'goal', 'currency']);
+
+export function createCalcView({ generalText, sessionExpired, epoch, today, onAdded }) {
+  const currency = createCurrencyCalculator({ today, epoch });
+  const calculators = [
+    createGrowthCalculator(),
+    createLoanCalculator(),
+    createGoalCalculator({ generalText, sessionExpired, epoch, today, onAdded }),
+    currency
+  ];
+
+  const showPart = (chosen) => {
+    for (const part of PARTS) {
+      element(`calc-${part}`).hidden = part !== chosen;
+      element(`calc-show-${part}`).setAttribute('aria-pressed', String(part === chosen));
+    }
+  };
+
+  for (const part of PARTS) {
+    element(`calc-show-${part}`).addEventListener('click', () => {
+      showPart(part);
+    });
+  }
+
+  return {
+    open: () => currency.load(),
+    clear() {
+      for (const calculator of calculators) {
+        calculator.clear();
+      }
+      showPart('growth');
+    }
+  };
+}

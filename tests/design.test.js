@@ -188,7 +188,8 @@ const LAYOUT_RULES = `
 
 #overview-view,
 #account-view,
-#settings-view {
+#settings-view,
+#calc-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
@@ -358,7 +359,8 @@ const LAYOUT_RULES = `
 #month-view,
 #overview-view,
 #account-view,
-#settings-view {
+#settings-view,
+#calc-view {
   animation: vy-in 0.25s ease-out;
 }
 
@@ -376,7 +378,8 @@ button:active {
   #month-view,
   #overview-view,
   #account-view,
-  #settings-view {
+  #settings-view,
+  #calc-view {
     animation: none;
   }
 

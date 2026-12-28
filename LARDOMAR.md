@@ -6570,3 +6570,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome: mellan `204` på koden och svaret på `GET /api/mig` går båda knapparna att klicka. `returnToRegister` och `resendCode` i `src/web/app.js` läser då `pendingLogin`, som är `null`, och kastar `TypeError`. Kontot påverkas inte och månaden öppnas som vanligt, men klicket gör ingenting.
 **Varför:** `setPendingLogin(null)` körs medan kodsteget fortfarande syns, och bara `#login-submit` är avslagen under väntan.
 **Regel framåt:** När ett tillstånd nollställs medan dess knappar syns ska knapparna vara avslagna eller lyssnaren sluta direkt när tillståndet är `null`. Lägg till ett fall i (KG14-5) som håller `GET /api/mig` efter `204`, klickar på båda och kräver att inget kastas.
+
+### 2026-12-28 — test: gränsen för loggraden om cachen kan sluta gälla efter en timme utan att något test faller
+**Vad gick fel:** `writeFailureLoggedAt = time;` → `writeFailureLoggedAt ??= time;` i `src/server/rates.js` gav `EXIT=0` med `tests/rates.test.js`. Efter den första timmen loggas då varje anrop igen. Koden är rätt.
+**Varför:** (B3) gör ett enda anrop efter en timme och slutar där.
+**Regel framåt:** Ett test av en gräns som börjar om ska också pröva perioden efter omstarten: ett anrop till, `11:00:01.000`, ska inte ge en tredje rad. Mutationen ovan ska ge `EXIT=1`.

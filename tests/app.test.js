@@ -6798,7 +6798,7 @@ test('(KV21) #show-settings tömmer #month-error, ger ett GET och skriver den gl
 });
 
 test('(KV21) varje annan vy döljer #settings-view', async (t) => {
-  for (const knapp of ['show-overview', 'show-account', 'back-from-settings', 'log-out']) {
+  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'back-from-settings', 'log-out']) {
     await t.test(`(KV21) ${knapp}`, async (t2) => {
       const { dom } = await oppnaInstallningar(t2, {
         listor: () => listsvar(),
@@ -8433,19 +8433,32 @@ const KB_TEXT = Object.freeze([
   'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
   'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
-  'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target'
+  'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
+  'calc-growth-start-error', 'calc-growth-monthly-error', 'calc-growth-rate-error', 'calc-growth-years-error',
+  'calc-growth-final', 'calc-growth-paid', 'calc-growth-return', 'calc-growth-end',
+  'calc-loan-amount-error', 'calc-loan-rate-error', 'calc-loan-months-error', 'calc-loan-amortization-error',
+  'calc-loan-monthly-label', 'calc-loan-monthly', 'calc-loan-interest', 'calc-loan-amortized', 'calc-loan-last',
+  'calc-loan-total-interest', 'calc-loan-time',
+  'calc-goal-target-error', 'calc-goal-date-error', 'calc-goal-start-error', 'calc-goal-name-error',
+  'calc-goal-monthly', 'calc-goal-period', 'calc-goal-budget-error', 'calc-goal-budget-done',
+  'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
   'cards-income', 'cards-fixed', 'cards-variable', 'cards-savings', 'bill-list', 'budget-list', 'goal-list',
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
-  'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target'
+  'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
+  'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
   'item-interval', 'item-to-month', 'item-due-date', 'item-remind-days', 'item-bill-reference',
   'budget-category', 'budget-amount', 'goal-name', 'goal-target', 'goal-target-date',
-  'deposit-amount', 'deposit-date', 'delete-password'
+  'deposit-amount', 'deposit-date', 'delete-password',
+  'calc-growth-start', 'calc-growth-monthly', 'calc-growth-rate', 'calc-growth-years',
+  'calc-loan-amount', 'calc-loan-rate', 'calc-loan-mode', 'calc-loan-months', 'calc-loan-amortization',
+  'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
+  'calc-currency-amount', 'calc-currency-direction', 'calc-currency-code'
 ]);
 const KB_FASTA = Object.freeze([
   'login-view', 'login-title', 'login-intro', 'login-tabs', 'tab-login', 'tab-register', 'login-form', 'login-email-field',
@@ -8463,11 +8476,18 @@ const KB_FASTA = Object.freeze([
   'overview-view', 'back-to-month', 'overview-bills',
   'account-view', 'back-from-account', 'account-export', 'delete-form', 'delete-submit',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',
-  'category-dialog-confirm', 'category-dialog-cancel'
+  'category-dialog-confirm', 'category-dialog-cancel',
+  'show-calc', 'calc-view', 'back-from-calc', 'calc-show-growth', 'calc-show-loan', 'calc-show-goal', 'calc-show-currency',
+  'calc-growth', 'calc-growth-form', 'calc-growth-empty', 'calc-growth-result', 'calc-growth-details',
+  'calc-loan', 'calc-loan-form', 'calc-loan-empty', 'calc-loan-result', 'calc-loan-details', 'calc-loan-months-field', 'calc-loan-amortization-field',
+  'calc-goal', 'calc-goal-form', 'calc-goal-empty', 'calc-goal-result', 'calc-goal-budget-form', 'calc-goal-submit',
+  'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
-  'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog'
+  'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
+  'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
+  'calc-growth-details', 'calc-loan-details'
 ]);
 
 // Var en text står i dokumentet: i ett element med id eller en av dess ättlingar,
@@ -8659,7 +8679,7 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
   krav('efter 403');
 });
 
-const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'settings-view']);
+const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'settings-view']);
 
 function synligaVyer(dom) {
   return KB_VYER.filter((id) => !dom.falt(id).hidden);
@@ -8670,7 +8690,8 @@ test('(KB1) en sida ur bakåtcachen visar inget av konto A efter en utloggning, 
     ['month-view', () => {}],
     ['overview-view', (dom) => dom.falt('show-overview').utlos('click')],
     ['settings-view', (dom) => dom.falt('show-settings').utlos('click')],
-    ['account-view', (dom) => dom.falt('show-account').utlos('click')]
+    ['account-view', (dom) => dom.falt('show-account').utlos('click')],
+    ['calc-view', (dom) => dom.falt('show-calc').utlos('click')]
   ]) {
     await t.test(vy, async (t2) => {
       const { dom, anrop, kategorianrop, notisanrop, window, lage, krav } = await startaKontoA(t2);

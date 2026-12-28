@@ -46,6 +46,7 @@ import {
 } from '/core/percent.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
+import { createCalcView } from '/rakna.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
@@ -293,6 +294,10 @@ const DELETE_PASSWORD = document.querySelector('#delete-password');
 const DELETE_ERROR = document.querySelector('#delete-error');
 const DELETE_SUBMIT = document.querySelector('#delete-submit');
 
+const CALC_VIEW = document.querySelector('#calc-view');
+const SHOW_CALC = document.querySelector('#show-calc');
+const BACK_FROM_CALC = document.querySelector('#back-from-calc');
+
 const SETTINGS_VIEW = document.querySelector('#settings-view');
 const SHOW_SETTINGS = document.querySelector('#show-settings');
 const BACK_FROM_SETTINGS = document.querySelector('#back-from-settings');
@@ -306,6 +311,8 @@ const ERROR_TARGET = document.querySelector('#error-target');
 const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm');
 const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
 const CATEGORY_GROUPS = document.querySelector('#category-groups');
+
+const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, SETTINGS_VIEW]);
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
@@ -434,6 +441,9 @@ let reminderClosed = false;
 // Ökas vid varje kontobyte; ett svar som kommer efter en ökning hör till ett
 // tidigare konto och skrivs inte (spec 9, "Svar för ett tidigare konto skrivs inte").
 let accountEpoch = 0;
+// Ökas vid varje byte av vy; den som väntar på ett svar innan den byter vy låter
+// bli om användaren har gått någon annanstans under tiden (del 16 A).
+let viewStep = 0;
 // Sant när inloggningsvyn visas och inget svar på GET /api/mig väntas.
 let signedOut = false;
 // Ökas vid varje hämtning av månaden respektive rapporten: bara svaret på den
@@ -507,14 +517,17 @@ function fillOptions(selectId, labels) {
   }
 }
 
+function showView(view) {
+  viewStep += 1;
+  for (const candidate of VIEWS) {
+    candidate.hidden = candidate !== view;
+  }
+}
+
 function showLoginView() {
   accountEpoch += 1;
   signedOut = true;
-  LOGIN_VIEW.hidden = false;
-  MONTH_VIEW.hidden = true;
-  OVERVIEW_VIEW.hidden = true;
-  ACCOUNT_VIEW.hidden = true;
-  SETTINGS_VIEW.hidden = true;
+  showView(LOGIN_VIEW);
   clearAccountView();
   pendingLogin = readStoredLogin();
   if (resetToken !== null) {
@@ -569,6 +582,7 @@ function clearAccountView() {
   ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
   GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren();
   clearReport(); clearOverview(); clearSettings();
+  calcView.clear();
   renderUser(''); categories = [];
   DELETE_PASSWORD.value = ''; DELETE_ERROR.textContent = '';
   LOGIN_EMAIL.value = '';
@@ -682,36 +696,20 @@ function showLoginErrors(body) {
 }
 
 function showMonthView() {
-  LOGIN_VIEW.hidden = true;
-  MONTH_VIEW.hidden = false;
-  OVERVIEW_VIEW.hidden = true;
-  ACCOUNT_VIEW.hidden = true;
-  SETTINGS_VIEW.hidden = true;
+  showView(MONTH_VIEW);
 }
 
 function showOverviewView() {
-  LOGIN_VIEW.hidden = true;
-  MONTH_VIEW.hidden = true;
-  OVERVIEW_VIEW.hidden = false;
-  ACCOUNT_VIEW.hidden = true;
-  SETTINGS_VIEW.hidden = true;
+  showView(OVERVIEW_VIEW);
   renderOverviewBills();
 }
 
 function showSettingsView() {
-  LOGIN_VIEW.hidden = true;
-  MONTH_VIEW.hidden = true;
-  OVERVIEW_VIEW.hidden = true;
-  ACCOUNT_VIEW.hidden = true;
-  SETTINGS_VIEW.hidden = false;
+  showView(SETTINGS_VIEW);
 }
 
 function showAccountView() {
-  LOGIN_VIEW.hidden = true;
-  MONTH_VIEW.hidden = true;
-  OVERVIEW_VIEW.hidden = true;
-  ACCOUNT_VIEW.hidden = false;
-  SETTINGS_VIEW.hidden = true;
+  showView(ACCOUNT_VIEW);
   DELETE_PASSWORD.value = '';
   DELETE_ERROR.textContent = '';
 }
@@ -2977,6 +2975,7 @@ function renderOverview(body) {
 
 async function showOverview(button) {
   const overviewEpoch = accountEpoch;
+  const overviewStep = viewStep;
   button.disabled = true;
   try {
     let response = null;
@@ -2991,12 +2990,17 @@ async function showOverview(button) {
       return;
     }
 
-    if (response === null) {
-      MONTH_ERROR.textContent = GENERAL_ERROR;
+    if (response !== null && sessionExpired(response)) {
       return;
     }
 
-    if (sessionExpired(response)) {
+    // Användaren har gått till en annan vy medan svaret väntade.
+    if (overviewStep !== viewStep) {
+      return;
+    }
+
+    if (response === null) {
+      MONTH_ERROR.textContent = GENERAL_ERROR;
       return;
     }
 
@@ -3061,6 +3065,16 @@ async function loadMe() {
     LOGIN_ERROR.textContent = generalText(body);
   }
 }
+
+const calcView = createCalcView({
+  generalText,
+  sessionExpired,
+  epoch: () => accountEpoch,
+  today: todayIso,
+  onAdded: () => {
+    void loadMonthAndReport();
+  }
+});
 
 fillOptions('#item-interval', INTERVAL_LABELS);
 
@@ -3158,6 +3172,19 @@ SHOW_ACCOUNT.addEventListener('click', () => {
 
 BACK_FROM_ACCOUNT.addEventListener('click', () => {
   showMonthView();
+});
+
+SHOW_CALC.addEventListener('click', () => {
+  MONTH_ERROR.textContent = '';
+  showView(CALC_VIEW);
+  // Den klickade knappen döljs, så fokus flyttas till vyns första knapp.
+  BACK_FROM_CALC.focus();
+  void calcView.open();
+});
+
+BACK_FROM_CALC.addEventListener('click', () => {
+  showMonthView();
+  SHOW_CALC.focus();
 });
 
 SHOW_SETTINGS.addEventListener('click', () => {

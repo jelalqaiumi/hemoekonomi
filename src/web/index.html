@@ -68,6 +68,7 @@
           </div>
           <span id="user-email"></span>
           <button type="button" class="secondary" id="show-overview">Översikt</button>
+          <button type="button" class="secondary" id="show-calc">Räkna</button>
           <button type="button" class="secondary" id="show-account">Mitt konto</button>
           <button type="button" class="secondary" id="show-settings">Inställningar</button>
           <button type="button" class="secondary" id="log-out">Logga ut</button>
@@ -475,6 +476,258 @@
             <button type="submit" class="danger" id="delete-submit">Ta bort kontot</button>
           </form>
         </div>
+      </section>
+
+      <section id="calc-view" hidden>
+        <div class="card overview-head">
+          <h2>Räkna</h2>
+          <button type="button" id="back-from-calc">Tillbaka till månaden</button>
+        </div>
+
+        <div class="card">
+          <div class="report-periods calc-tabs">
+            <button type="button" class="secondary" id="calc-show-growth" aria-pressed="true">Ränta på ränta</button>
+            <button type="button" class="secondary" id="calc-show-loan" aria-pressed="false">Lån</button>
+            <button type="button" class="secondary" id="calc-show-goal" aria-pressed="false">Sparmål</button>
+            <button type="button" class="secondary" id="calc-show-currency" aria-pressed="false">Valuta</button>
+          </div>
+        </div>
+
+        <section class="card" id="calc-growth">
+          <h3>Ränta på ränta</h3>
+          <div class="calc-columns">
+            <div>
+              <form id="calc-growth-form" novalidate>
+                <div class="field">
+                  <label for="calc-growth-start">Startbelopp (kr)</label>
+                  <input id="calc-growth-start" name="startSek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-growth-start-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-growth-monthly">Sparande per månad (kr)</label>
+                  <input id="calc-growth-monthly" name="monthlySek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-growth-monthly-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-growth-rate">Årlig avkastning (%)</label>
+                  <input id="calc-growth-rate" name="ratePercent" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-growth-rate-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-growth-years">Antal år</label>
+                  <input id="calc-growth-years" name="years" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-growth-years-error" role="alert"></p>
+                </div>
+              </form>
+            </div>
+            <div class="calc-outcome">
+              <p class="empty-state" id="calc-growth-empty">Fyll i fälten så visas resultatet här.</p>
+              <div class="calc-result" id="calc-growth-result" hidden>
+                <p class="summary-row calc-main">
+                  <span class="summary-label">Slutbelopp</span>
+                  <span class="summary-amount" id="calc-growth-final"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Eget insatt</span>
+                  <span class="summary-amount" id="calc-growth-paid"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Avkastning</span>
+                  <span class="summary-amount" id="calc-growth-return"></span>
+                </p>
+                <div class="calc-graph">
+                  <p class="calc-legend"><span class="calc-key calc-key-value"></span>Totalt värde <span class="calc-key calc-key-paid"></span>Insatt</p>
+                  <div id="calc-growth-chart"></div>
+                  <p class="calc-axis"><span>Idag</span><span id="calc-growth-end"></span></p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <details class="calc-details" id="calc-growth-details" hidden>
+            <summary>Visa år för år</summary>
+            <div class="calc-table">
+              <table class="overview-table">
+                <thead>
+                  <tr><th scope="col">År</th><th scope="col">Insatt</th><th scope="col">Avkastning</th><th scope="col">Totalt</th></tr>
+                </thead>
+                <tbody id="calc-growth-rows"></tbody>
+              </table>
+            </div>
+          </details>
+          <div class="calc-how">
+            <h4>Så räknar vi</h4>
+            <p>Avkastningen är den effektiva årsräntan, alltså vad pengarna växer på ett helt år. Den läggs till varje månad och ger sedan egen avkastning. Månadssparandet sätts in i slutet av varje månad. Vi räknar inte med skatt, avgifter eller inflation, och verklig avkastning går både upp och ner.</p>
+          </div>
+        </section>
+
+        <section class="card" id="calc-loan" hidden>
+          <h3>Lån och amortering</h3>
+          <div class="calc-columns">
+            <div>
+              <form id="calc-loan-form" novalidate>
+                <div class="field">
+                  <label for="calc-loan-amount">Lånebelopp (kr)</label>
+                  <input id="calc-loan-amount" name="loanSek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-loan-amount-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-loan-rate">Ränta (%)</label>
+                  <input id="calc-loan-rate" name="ratePercent" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-loan-rate-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-loan-mode">Räkna med</label>
+                  <select id="calc-loan-mode" name="mode">
+                    <option value="term">Löptid</option>
+                    <option value="amortization">Amortering per månad</option>
+                  </select>
+                </div>
+                <div class="field" id="calc-loan-months-field">
+                  <label for="calc-loan-months">Löptid (månader)</label>
+                  <input id="calc-loan-months" name="months" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-hint">360 månader är 30 år.</p>
+                  <p class="field-error" id="calc-loan-months-error" role="alert"></p>
+                </div>
+                <div class="field" id="calc-loan-amortization-field" hidden>
+                  <label for="calc-loan-amortization">Amortering per månad (kr)</label>
+                  <input id="calc-loan-amortization" name="amortizationSek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-loan-amortization-error" role="alert"></p>
+                </div>
+              </form>
+            </div>
+            <div class="calc-outcome">
+              <p class="empty-state" id="calc-loan-empty">Fyll i fälten så visas resultatet här.</p>
+              <div class="calc-result" id="calc-loan-result" hidden>
+                <p class="summary-row calc-main">
+                  <span class="summary-label" id="calc-loan-monthly-label">Kostnad per månad</span>
+                  <span class="summary-amount" id="calc-loan-monthly"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Varav ränta första månaden</span>
+                  <span class="summary-amount" id="calc-loan-interest"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Varav amortering första månaden</span>
+                  <span class="summary-amount" id="calc-loan-amortized"></span>
+                </p>
+                <p class="calc-note" id="calc-loan-last"></p>
+                <p class="summary-row">
+                  <span class="summary-label">Ränta totalt</span>
+                  <span class="summary-amount" id="calc-loan-total-interest"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Tid</span>
+                  <span class="summary-amount" id="calc-loan-time"></span>
+                </p>
+              </div>
+            </div>
+          </div>
+          <details class="calc-details" id="calc-loan-details" hidden>
+            <summary>Visa plan per år</summary>
+            <div class="calc-table">
+              <table class="overview-table">
+                <thead>
+                  <tr><th scope="col">År</th><th scope="col">Betalat</th><th scope="col">Ränta</th><th scope="col">Amortering</th><th scope="col">Skuld kvar</th></tr>
+                </thead>
+                <tbody id="calc-loan-rows"></tbody>
+              </table>
+            </div>
+          </details>
+          <div class="calc-how">
+            <h4>Så räknar vi</h4>
+            <p>Med löptid betalar du lika mycket varje månad, och räntan är en mindre del för varje månad. Med amortering per månad betalar du av lika mycket varje månad, så kostnaden sjunker när skulden minskar. Räntan är densamma hela tiden, och avgifter och ränteavdrag är inte med.</p>
+          </div>
+        </section>
+
+        <section class="card" id="calc-goal" hidden>
+          <h3>Sparmål</h3>
+          <div class="calc-columns">
+            <div>
+              <form id="calc-goal-form" novalidate>
+                <div class="field">
+                  <label for="calc-goal-target">Mål (kr)</label>
+                  <input id="calc-goal-target" name="targetSek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-goal-target-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-goal-date">När ska du ha sparat klart?</label>
+                  <input id="calc-goal-date" name="targetDate" type="date" autocomplete="off" />
+                  <p class="field-error" id="calc-goal-date-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-goal-start">Redan sparat (kr, valfritt)</label>
+                  <input id="calc-goal-start" name="startSek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-goal-start-error" role="alert"></p>
+                </div>
+              </form>
+            </div>
+            <div class="calc-outcome">
+              <p class="empty-state" id="calc-goal-empty">Fyll i fälten så visas resultatet här.</p>
+              <div class="calc-result" id="calc-goal-result" hidden>
+                <p class="summary-row calc-main">
+                  <span class="summary-label">Spara per månad</span>
+                  <span class="summary-amount" id="calc-goal-monthly"></span>
+                </p>
+                <p class="calc-note" id="calc-goal-period"></p>
+                <form id="calc-goal-budget-form" novalidate>
+                  <div class="field">
+                    <label for="calc-goal-name">Vad sparar du till? (valfritt)</label>
+                    <input id="calc-goal-name" name="name" type="text" autocomplete="off" />
+                    <p class="field-error" id="calc-goal-name-error" role="alert"></p>
+                  </div>
+                  <p class="form-error" id="calc-goal-budget-error" role="alert"></p>
+                  <button type="submit" class="primary" id="calc-goal-submit">Lägg till som sparande i min budget</button>
+                  <p class="lead" id="calc-goal-budget-done" role="status"></p>
+                </form>
+              </div>
+            </div>
+          </div>
+          <div class="calc-how">
+            <h4>Så räknar vi</h4>
+            <p>Vi delar det som fattas med antalet månader, från och med den här månaden till och med månaden för ditt datum. Beloppet avrundas uppåt så att pengarna räcker. Ränta är inte med.</p>
+          </div>
+        </section>
+
+        <section class="card" id="calc-currency" hidden>
+          <h3>Valuta</h3>
+          <div class="calc-columns">
+            <div>
+              <form id="calc-currency-form" novalidate>
+                <div class="field">
+                  <label for="calc-currency-amount">Belopp</label>
+                  <input id="calc-currency-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-currency-amount-error" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label for="calc-currency-direction">Räkna om</label>
+                  <select id="calc-currency-direction" name="direction">
+                    <option value="from-sek">Från svenska kronor</option>
+                    <option value="to-sek">Till svenska kronor</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="calc-currency-code">Valuta</label>
+                  <select id="calc-currency-code" name="currency"></select>
+                </div>
+              </form>
+              <p class="calc-rate" id="calc-currency-rate"></p>
+              <p class="calc-rate" id="calc-currency-note" role="status"></p>
+            </div>
+            <div class="calc-outcome">
+              <p class="empty-state" id="calc-currency-empty">Skriv ett belopp så räknas det om här.</p>
+              <div class="calc-result" id="calc-currency-result" hidden>
+                <p class="calc-conversion" id="calc-currency-value"></p>
+                <p class="calc-note">Omräkningen är gjord av Hem och Ekonomi och är ungefärlig. Banken och kortet använder en annan kurs.</p>
+              </div>
+            </div>
+          </div>
+          <div class="calc-how">
+            <h4>Så räknar vi</h4>
+            <p>Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.</p>
+          </div>
+        </section>
+
+        <p class="lead">Beräkningarna är förenklade och inte finansiell rådgivning.</p>
       </section>
 
       <section id="settings-view" hidden>

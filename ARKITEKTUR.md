@@ -36050,11 +36050,23 @@ const calcView = createCalcView({
 `createCalcView` svarar `{ open, clear }`. `clearAccountView` anropar `calcView.clear()`.
 `rakna.js` importerar bara ur `/core/`, aldrig `todayIso`, läser elementen med
 `document.querySelector('#…')` och har egna `svgElement` och `readJson`, som `raknare.js`.
-Ränta på ränta, lån och valuta byggs där som egna funktioner som inte behöver inloggning eller
-något ur `app.js`, så att de kan återanvändas på öppna sidor i en senare etapp (`UPPDRAG.md`,
-del 1); `createCalcView` lägger till det som hör till kontot, alltså epoken och sparposten.
+Ränta på ränta, lån och valuta är egna exporter som varken behöver inloggning eller något ur
+`app.js`, så att de kan återanvändas på öppna sidor i en senare etapp (`UPPDRAG.md`, del 1).
+Var och en läser bara element med sitt eget prefix, och ingenting läses när modulen importeras:
 
-**Uppmärkningen.** Under huvudet ett kort med `<div class="report-periods">` och knapparna,
+```js
+export function createGrowthCalculator()                    // { clear }
+export function createLoanCalculator()                      // { clear }
+export function createCurrencyCalculator({ today, epoch })  // { load, clear }; epoch är valfri
+export function createCalcView({ generalText, sessionExpired, epoch, today, onAdded })
+```
+
+`createCalcView` lägger till det som hör till kontot, alltså epoken och sparposten.
+
+**Fokus.** Klicket på `Räkna` döljer knappen som hade fokus, så fokus flyttas till
+`#back-from-calc`, och `Tillbaka till månaden` flyttar det till `#show-calc`.
+
+**Uppmärkningen.** Under huvudet ett kort med `<div class="report-periods calc-tabs">` och knapparna,
 `class="secondary"` och `aria-pressed`: `calc-show-growth` `Ränta på ränta` (vald från början),
 `calc-show-loan` `Lån`, `calc-show-goal` `Sparmål`, `calc-show-currency` `Valuta`. Varje
 kalkylator är `<section class="card" id="calc-<del>">` med `h3`, formulär, tomtext, resultat och
@@ -36073,7 +36085,10 @@ har `novalidate`. Id:na, med kolumnen `name` lika med fältet i utkastet:
 | `calc-currency-form`, h3 `Valuta` | `calc-currency-amount` `amount` `Belopp`; `calc-currency-direction` `direction` `Räkna om` (`select`: `from-sek` `Från svenska kronor`, `to-sek` `Till svenska kronor`; inget felfält); `calc-currency-code` `currency` `Valuta` (`select`, fylls av `rakna.js` med `<code> – <namn>`, strecket U+2013; inget felfält) |
 
 **Resultaten.** Rutan `calc-<del>-result` är `hidden` tills utkastet är giltigt; då döljs
-tomtexten `calc-<del>-empty`. Raderna är `summary-row` med etikett och ett `span` med id:
+tomtexten `calc-<del>-empty`. Raderna är `summary-row` med etikett och ett `span` med id. De två
+`details` står utanför rutan, under båda kolumnerna, så att tabellen får kortets hela bredd. De har
+id:t `calc-<del>-details` och är `hidden` på samma villkor som rutan. Tabellen `Visa år för år`
+börjar med år 1; år 0 är startbeloppet, som står i fältet:
 
 | Del | Tomtext | Innehåll |
 |-----|---------|----------|
@@ -36107,6 +36122,11 @@ tomtexten `calc-<del>-empty`. Raderna är `summary-row` med etikett och ett `spa
 
 - Varje formulär lyssnar på `input` och räknar om direkt. `submit` avbryts med
   `preventDefault` i alla formulär, annars hamnar beloppen i webbadressen.
+- **Ofärdiga tal.** Slutar värdet i fältet som skrivs i på komma eller punkt (`139,`) är talet inte
+  färdigt. Fältet får inget fel, och räkningen görs utan tecknet, så resultatet för `139` står kvar i
+  stället för att försvinna och komma tillbaka. Regeln gäller bara fältet i den senaste `input`-händelsen,
+  och bara till nästa tecken eller `change`. Därefter prövas värdet som det står. En kurs som kommer
+  under tiden ändrar inte det.
 - Ett fel visas bara när fältets värde efter `trim()` inte är tomt. Vid fel döljs och töms
   resultatet. Felet för `calc-goal-date` visas dessutom först när årtalet är minst 1970,
   eftersom webbläsaren ger `0002-…` medan året skrivs.
@@ -36137,8 +36157,8 @@ sedan dess, till `POST /api/mallar/<month>`.
 | `401` | `sessionExpired` visar inloggningen |
 | annat | `generalText(body)` i `#calc-goal-budget-error`; `generalText({})` när `fetch` avvisas |
 
-`input` i något av de två formulären sätter `changed` och, om posten är tillagd, `added` till falskt
-och tömmer kvittot. Har epoken ändrats när svaret kommer görs ingenting alls, inte heller med
+`input` i något av de två formulären sätter `changed`, sätter `added` till falskt och tömmer kvittot
+och de två felen vid sparposten, som gällde det förra försöket. `change` räknas inte som en ändring. Har epoken ändrats när svaret kommer görs ingenting alls, inte heller med
 `pending`, som `clear()` redan har nollställt.
 
 **`clear()`** kör `reset()` på alla fem formulär, tömmer varje fel, resultat, rad, diagram, kvitto,
@@ -36160,7 +36180,10 @@ och minskad rörelse). Nya regler, före kommentaren `/* Rörelse.`:
 ```
 
 Förklaringens rutor får klasser som börjar med `calc-key`, i samma två färger. Paren mot `--yta` finns redan i
-(FA1): FK24, FK60, FK129 och FK131. Tabellerna ligger i en `div` med `overflow-x: auto`. Övriga
+(FA1): FK24, FK60, FK129 och FK131. Resultatrutan har `--yta-mjuk`, där linjerna har FK130 och FK133
+(slate) och samma par som FK156 (blå, mörkt). Tabellerna ligger i `div class="calc-table"` med
+`overflow-x: auto` och en skugga i högerkanten så länge tabellen fortsätter åt höger. Resultatets
+huvudtal har `--rubrik` och minst 1,625rem. Övriga
 mått är byggarens, med klasser som börjar med `calc-` och aldrig med `chart` eller `category`
 ((KG4) läser dem). Ett stort belopp får brytas (`overflow-wrap: anywhere`) i stället för att vidga sidan.
 
@@ -36179,7 +36202,7 @@ Faller ett annat test är det koden som ska rättas, eller frågan går till ark
 | 3 | `category-migration.test.js`, `andraKörningen` | `EXCHANGE_RATES_STEP` före det påhittade steget, som får version `7`; `slice(0, 3)` blir `slice(0, 4)`; kommentaren säger version 6 |
 | 3 | `db.test.js`, `TABELLER` | `'exchange_rate_cache'` mellan `'category_settings'` och `'goal_counting_start'` |
 | 3 | `ownership.test.js`, `SESSION_HANDLERS` | `'GET handleReadExchangeRates'`; kommentaren hänvisar också till `tests/rates.test.js` |
-| 4 | `helpers/dom.js` | vyns alla element i `createDom`, med fälten registrerade i sina formulär; `loadApp` läser `rakna.js`, byter `'/core/` som i `app.js`, gör en `data:`-adress och byter `'/rakna.js'` i `app.js`, som ska stå på exakt ett ställe |
+| 4 | `helpers/dom.js` | vyns alla element i `createDom`, byggda ur `index.html` med samma tolk som `createRaknareDom` och med fälten registrerade i sina formulär; `loadApp` läser `rakna.js`, byter `'/core/` som i `app.js`, gör en `data:`-adress och byter `'/rakna.js'` i `app.js`, som ska stå på exakt ett ställe |
 | 4 | `app.test.js` (KB1) | varje nytt id i en av de fyra listorna; `KB_DOLDA` får resultatrutorna och `calc-loan-amortization-field`; `KB_VYER` och listan över vyer i bakåtcachetestet får `calc-view` |
 | 4 | `app.test.js` (KV21), rad 6822 | `show-calc` bland knapparna |
 | 4 | `design.test.js`, `LAYOUT_RULES` | `#calc-view` i de tre selektorlistorna |
@@ -36231,24 +36254,26 @@ databasen sätter `HEMOCHEKONOMI_DB_FILE=':memory:'`. Inget test anropar Riksban
 | (A11) paket 2 | omräkningarna mot facit och mot `BigInt` vid taken; texterna med escaper; `checkCurrencyAmount` har ingen text med `0 kr.` eller `99 kr.`; `isOldRate` för 10 och 11 dagar; `formatCurrency` för 999999999000 och kast för 999999999001; `conversionText` för 9 999 999,99 kr till HUF med kursen 3060 slutar på `326\u00a0797\u00a0385,29\u00a0HUF` | `FORMAT_MAX_HUNDREDTHS = 999999999000;` → `… = 999999999;`; `> RATE_MAX_AGE_DAYS;` → `>= RATE_MAX_AGE_DAYS;`; `divideRoundHalfUp(amountOre * RATE_SCALE, rateE5)` → `divideRoundHalfUp(amountOre * rateE5, RATE_SCALE)` |
 | (B1) paket 3 | steg 6: ny databas, version 2 och version 5 får samma schema; data i varje tabell i version 5 är oförändrad; versionen är 6; ett steg som kastar lämnar version 5 | en extra sats `DELETE FROM sessions` i steget; raden `CHECK ((rates IS NULL) = (fetched_at IS NULL))` borttagen med kommatecknet före |
 | (B2) paket 3 | `parseRiksbankRates`: en lista med de levande serierna, `SEKATSPMI`, `SEKETT` och okända; datum i morgon, 10 och 11 dagar gammalt; dubblett med olika datum och med samma; saknad USD, saknad EUR, saknad PLN; `value` som text, `null`, `0` och sex decimaler; ingen lista | ` || age > RATE_MAX_AGE_DAYS` borttaget; `['USD', 'EUR']` → `['EUR']`; `` `SEK${code}PMI` `` → `` `SEK${code}` ``; `row.date > latest.date` → `row.date >= latest.date` |
-| (B3) paket 3 | `fetchRiksbankRates` med utbytt `fetch`: adressen, en signal och `Accept`; varje rad i tabellen över `reason`; loggen innehåller aldrig `error.message`; en kropp på exakt `RATES_MAX_BYTES` läses, och en byte till avbryter strömmen; en cache som inte går att skriva ger en loggrad på 20 anrop i följd och en till efter en timme | `signal:` borttaget; `!== 200` → `=== 500`; `size > RATES_MAX_BYTES` → `false`; `< RETRY_PAUSE_MS` → `< 0` |
+| (B3) paket 3 | `fetchRiksbankRates` med utbytt `fetch`: adressen, en signal och `Accept`; varje rad i tabellen över `reason`; loggen innehåller aldrig `error.message`; en kropp på exakt `RATES_MAX_BYTES` läses, och en byte till avbryter strömmen; en cache som inte går att skriva ger en loggrad på 20 anrop i följd, en till efter en timme och ingen vid `11:00:01.000` | `signal:` borttaget; `!== 200` → `=== 500`; `size > RATES_MAX_BYTES` → `false`; `< RETRY_PAUSE_MS` → `< 0`; `writeFailureLoggedAt = time;` → `writeFailureLoggedAt ??= time;` |
 | (B4) paket 3 | `readExchangeRates` med räknad `fetchRates`: första anropet hämtar; 20 samtidiga ger en hämtning och samma svar; samma dygn, också efter `closeDatabase` och en ny öppning av samma katalog, ger ingen; nästa dygn ger en; `23:59:59.999Z` och `00:00:00.000Z` med mer än en timme emellan försöken. Eget fall för dygnsvillkoret, som steg 1 annars hinner före: satsen, exporterad som `SQL_CLAIM_ATTEMPT`, körs direkt mot en rad med `fetched_at` samma dygn och ett försök äldre än en timme och ändrar 0 rader; med `fetched_at` dygnet före ändrar den 1. Ett anrop samma dygn eller under pausen kostar en databasfråga, men ett som kommer medan en hämtning pågår väntar på den, också om dess läsning blir klar efteråt | `isPaused(row.attempted_at, now)` → `false`; `joined === null && inFlight === null` → `true`, → `inFlight === null` och → `joined === null`; `inFlight ??=` → `inFlight =`; `left(exchange_rate_cache.fetched_at, 10) <> ?` → `(left(exchange_rate_cache.fetched_at, 10) <> ? OR TRUE)` |
 | (B5) paket 3 | fel: svaret är gamla cachen, eller tom lista; nytt försök efter 59:59,999 nej och 60:00,000 ja; klockan tillbaka 60,000 s ger inget försök och 60,001 s ett; ett misslyckande rör inte `rates`; en `fetchRates` som kastar ger cachen som svar och loggraden `oväntat fel (<namn>).`; därefter lyckas nästa försök (`inFlight` är nollställd) | `attempted_at <= ?` → `< ?`; `exchange_rate_cache.attempted_at > ?` → `(exchange_rate_cache.attempted_at > ? AND FALSE)`; `.finally(…)` med `inFlight = null;` borttaget |
 | (B6) paket 3 | två hämtningar mot samma databas från var sin modulinstans (importen med en frågesträng): en tar försöket, den andra svarar cachen; samma sak när båda har läst raden före försöket och den andras `now` är 5 ms äldre; i en process hämtar inte heller ett 5 ms äldre anrop vars läsning blir klar efter ett snabbt 429 | `.changes === 1;` → `.changes >= 0;`; `CLOCK_MARGIN_MS = 60000;` → `… = 0;`; `[now, today, pauseStart, clockLimit]` → `[now, today, pauseStart, now]` |
 | (B7) paket 3 | vägen: `200` utan cookie, kroppen med `deepEqual`, tom lista, `405` för `POST`, `HEAD` och `PATCH`, `500` utan tabellen, trasig JSON och en ogiltig rad i cachen; kroppen har inga andra fält än `source` och `rates` | `rates.filter(isExchangeRate)` → `rates`; i blocket `if (pathname === EXCHANGE_RATES_PATH) {` i `api.js`: `req.method === 'GET'` → `req.method !== 'POST'` |
 | (B8) paket 3 | (OW1) passerar med vägen i `SESSION_HANDLERS` | `await handleReadExchangeRates(` → `handleReadExchangeRates(` |
-| (C1) paket 4 | uppmärkningen: menyknappen på sin plats, vyns och varje fälts hela taggar, etiketterna, de fyra förklaringarna och ansvarstexten ordagrant i `index.html` | ansvarstexten borttagen; `role="alert"` borttaget på ett felfält |
-| (C2) paket 4 | vyn visas och döljs mot varje annan vy; `Tillbaka` visar månaden; utloggad är både knappens och räknevyns sektion dold. Ett svar från Översikt (`200`, `500` och avvisat `fetch`) som kommer sedan användaren gått till Räkna, Mitt konto eller Inställningar, eller till Räkna och tillbaka, byter inte vy och skriver inget; ett `401` visar inloggningen | `calc-view` borttagen ur listan i `showView`; kontrollen av `viewStep` i `showOverview` → `if (false) {` |
-| (C3) paket 4 | knapparna byter kalkylator, `aria-pressed` stämmer, och ifyllda värden står kvar | `aria-pressed` ändras inte |
-| (C4) paket 4 | varje kalkylator: ett `input` ger resultat utan knapp; en andra ändring ger nya tal och nya rader (inte fler); ett fel döljer resultatet; tomt fält ger inget fel; `calc-goal-date` med `0002-06-01` och `1969-12-31` ger varken fel eller resultat, `1970-01-01` ger felet; `submit` avbryts i alla fem | årsgränsen 1970 borttagen; `replaceChildren` → `append` för `calc-growth-rows` och `calc-loan-rows`; villkoret för tomt fält borttaget |
-| (C5) paket 4 | låneläget: blocken, etiketten, `calc-loan-last` tom och ifylld; värdet i det dolda fältet räknas inte | `hidden` sätts inte på löptidsblocket |
-| (C6) paket 4 | diagrammets två linjer har `growthLines` och tabellen `growthPlan`; ett nytt resultat ersätter diagrammet | `points` för de två linjerna i omvänd ordning |
-| (C7) paket 4 | kursen: varje rad för `calc-currency-note`; båda riktningarna; `rateText` och konverteringen byts med valutan; ett fel vid andra öppningen lämnar den första kursen kvar; en ogiltig rad ritas inte; vald valuta behålls | direktion omvänd; felgrenen tömmer kurserna |
-| (C8) paket 4 | sent svar på kursen och på sparposten efter ett kontobyte, som `200`/`201`, som avvisat `fetch` och med kroppen fördröjd: inget skrivs, `onAdded` anropas inte, och konto B:s pågående anrop står kvar som pågående | vardera epokkontrollen → `if (false) {`; kontrollen flyttad före `readJson` |
-| (C9) paket 4 | sparposten: exakt ett `POST` till rätt adress med rätt kropp; dubbelklick under väntan och ett klick efter `201` ger inget nytt; en ändring efter `201` tillåter ett nytt och tömmer kvittot; en ändring under väntan slår på knappen efter `201`; efter ett dygnsbyte (`bytDag`) skickas den visade planens månad; varje svar i tabellen, och `400` med fel bara för ett annat fält än `name`, som ger `error` ur kroppen i `#calc-goal-budget-error` och tomt vid namnfältet | `added` sätts inte; `pending` prövas inte; `changed` sätts inte |
-| (C10) paket 4 | `savingBudgetDraft` med `today` den 31:a, skickad direkt till `handleApiRequest` med databas i minnet. Vyn körs aldrig mot en riktig server i test, eftersom `open()` då skulle nå Riksbanken: posten finns i varje månad från `startMonth` till `endMonth`, inte i månaden före eller efter, med rätt belopp, slag och kategori | `toMonth` borttagen ur kroppen |
-| (C11) paket 4 | (KB1) med vyn: ifylld, resultat i alla fyra, kvitto och kurs; efter utloggning, `401`, Ta bort kontot och `pageshow` med `persisted: true` finns inget kvar, och Ränta på ränta är vald | `calcView.clear();` borttaget; `reset()` borttaget för ett formulär i taget |
-| (C12) paket 4 | de fyra bindande CSS-reglerna finns exakt en gång, och `calc-line-paid` har `stroke-dasharray` | `stroke-dasharray` borttaget |
+| (C1) paket 4 | uppmärkningen: menyknappen på sin plats, vyns och varje fälts hela taggar, etiketterna, de fyra förklaringarna och ansvarstexten ordagrant i `index.html` | raden med ansvarstexten borttagen; `id="calc-loan-rate-error" role="alert"` utan `role` |
+| (C2) paket 4 | vyn visas och döljs mot varje annan vy; `Tillbaka` visar månaden; utloggad är både knappens och räknevyns sektion dold. Ett svar från Översikt (`200`, `500` och avvisat `fetch`) som kommer sedan användaren gått till Räkna, Mitt konto eller Inställningar, eller till Räkna och tillbaka, byter inte vy och skriver inget; ett `401` visar inloggningen | `ACCOUNT_VIEW, CALC_VIEW, SETTINGS_VIEW]` → `ACCOUNT_VIEW, SETTINGS_VIEW]`; `if (overviewStep !== viewStep) {` → `if (false) {` |
+| (C3) paket 4 | knapparna byter kalkylator, `aria-pressed` stämmer, och ifyllda värden står kvar | raden med `setAttribute('aria-pressed', String(part === chosen))` borttagen |
+| (C4) paket 4 | varje kalkylator: ett `input` ger resultat utan knapp; en andra ändring ger nya tal och nya rader (inte fler); ett fel döljer resultatet; tomt fält ger inget fel; `calc-goal-date` med `0002-06-01` och `1969-12-31` ger varken fel eller resultat, `1970-01-01` ger felet; `submit` avbryts i alla fem | `Number(draft.targetDate.slice(0, 4)) < FIRST_YEAR_WITH_ERROR` → `false`; `element('calc-growth-rows').replaceChildren(...` → `….append(...`; ` && draft[field].trim() !== ''` borttaget |
+| (C5) paket 4 | låneläget: blocken, etiketten, `calc-loan-last` tom och ifylld; värdet i det dolda fältet räknas inte | `element('calc-loan-months-field').hidden = isAmortization;` → `… = false;`; `element('calc-loan-rows').replaceChildren(...` → `….append(...` |
+| (C6) paket 4 | diagrammets två linjer har `growthLines` och tabellen `growthPlan`; ett nytt resultat ersätter diagrammet | `{ class: 'calc-line-paid', points: lines.paid }` → `{ class: 'calc-line-paid', points: lines.value }` |
+| (C7) paket 4 | kursen: varje rad för `calc-currency-note`; båda riktningarna; `rateText` och konverteringen byts med valutan; ett fel vid andra öppningen lämnar den första kursen kvar; en ogiltig rad ritas inte; vald valuta behålls | `draft.direction)` → den omvända riktningen; `rates = [];` i en `else` till `if (list.length > 0) {` |
+| (C8) paket 4 | sent svar på kursen och på sparposten efter ett kontobyte, som `200`/`201`, som avvisat `fetch` och med kroppen fördröjd: inget skrivs, `onAdded` anropas inte, och konto B:s pågående anrop står kvar som pågående | `if (loadEpoch !== epoch()) {` och `if (submitEpoch !== epoch()) {` → `if (false) {`; var och en flyttad före `readJson` |
+| (C9) paket 4 | sparposten: exakt ett `POST` till rätt adress med rätt kropp; dubbelklick under väntan och ett klick efter `201` ger inget nytt; en ändring efter `201` tillåter ett nytt och tömmer kvittot; en ändring under väntan slår på knappen efter `201`; efter ett dygnsbyte (`bytDag`) skickas den visade planens månad; varje svar i tabellen, och `400` med fel bara för ett annat fält än `name`, som ger `error` ur kroppen i `#calc-goal-budget-error` och tomt vid namnfältet | `state.added = !state.changed;` → `… = false;` och → `… = true;`; ` \|\| state.pending \|\| state.added` → ` \|\| state.added` |
+| (C10) paket 4 | `savingBudgetDraft` med `today` den 31:a, skickad med `POST` till en server med databas i minnet. Vyn körs aldrig mot en riktig server i test, eftersom `open()` då skulle nå Riksbanken: posten finns i varje månad från `startMonth` till `endMonth`, inte i månaden före eller efter, med rätt belopp, slag och kategori | `toMonth: plan.endMonth` borttaget i `calc.js` |
+| (C11) paket 4 | (KB1) med vyn: ifylld, resultat i alla fyra, kvitto och kurs; efter utloggning, `401`, Ta bort kontot och `pageshow` med `persisted: true` finns inget kvar, och Ränta på ränta är vald. Bilden av vyn är densamma som för den som just har loggat in | `calcView.clear();` borttaget; `form.reset();` i `liveForm` borttaget; `budgetForm.reset();` borttaget |
+| (C12) paket 4 | de fyra bindande CSS-reglerna finns exakt en gång, och `calc-line-paid` har `stroke-dasharray` | ` stroke-dasharray: 6 4;` borttaget |
+| (C13) paket 4 | ofärdiga tal: `139,`, `139.` och `139, ` ger inget fel och resultatet för 139; nästa tecken eller `change` ger felet, som står kvar när ett annat fält skrivs; andra fält visar sina fel under tiden; en kurs som kommer medan talet är ofärdigt visar inget fel | `input === typing && UNFINISHED_NUMBER` → `false && …` och → `UNFINISHED_NUMBER`; ` && field !== unfinished` borttaget; `typing = null;` i lyssnaren på `change` borttaget; `/[.,]\s*$/` → `/,\s*$/` |
+| (C14) paket 4 | `rakna.js` importerar bara `/core/calc.js`, `/core/exchange.js` och `/core/money.js` och nämner inte `todayIso`; ränta på ränta, lån och valuta fungerar utan `app.js`, var och en på en sida som bara har dess egna element | `import '/app.js';` tillagt; `createGrowthCalculator` läser `calc-goal-name` |
 
 **Byggaren kör dessutom.** Paket 3: en enda körning mot den riktiga adressen, med datum och de 16 valutorna
 inklistrade, och `INSERT … ON CONFLICT` med `changes` 1 och 0 i PGlite. Paket 4: vyn i Chrome på 320, 390, 820 och
@@ -36278,3 +36303,12 @@ kastar `RangeError` om `today` är ogiltigt. `growthLines` kastar för en trasig
 i listan och ett värde större än sista årets. `durationText` saknar övre gräns och
 `savingPlan` nedre gräns för årtalet; valideringen släpper inte fram sådana värden. Fler än
 15 nollor i ett valfritt belopp ger vägledningstexten.
+
+### Avgjort i paket 4 (byggaren 2026-12-28)
+
+- Ofärdiga tal och kalkylatorerna utan `app.js` är koordinatorns tillägg; (C13) och (C14) prövar dem.
+  Resultatet räknas på talet före tecknet, och kan därför aldrig gälla ett annat tal än det som står.
+- Den valda knappen har en egen regel för hovring, eftersom `button.secondary:hover` annars ger ljus
+  text på ljus yta. Rapportens periodknappar har samma fel och är inte ändrade här.
+- `#calc-goal-date` har `color-scheme: light dark`, så att kalenderikonen syns i mörkt läge.
+  `#goal-target-date` och `#deposit-date` i månadsvyn saknar det fortfarande.

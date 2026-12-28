@@ -10,6 +10,8 @@ import { setFrozenDay, snapshotFrozenDay } from './frozen-dates.js';
 const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url));
 const ICONS_SPECIFIER = "'/ikoner.js'";
 const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.url).href}'`;
+const RAKNA_SPECIFIER = "'/rakna.js'";
+const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
 const INDEX_PATH = fileURLToPath(new URL('../../src/web/index.html', import.meta.url));
@@ -500,6 +502,9 @@ export function createDom() {
     kort
   );
 
+  monthView.append(skapa('button', 'show-calc', { type: 'button', className: 'secondary', textContent: 'Räkna' }));
+  const calcView = elementsFromHtml(calcViewHtml(), registry);
+
   const klick = [];
 
   const document = {
@@ -533,6 +538,7 @@ export function createDom() {
     monthView,
     overviewView,
     settingsView,
+    calcView,
     ids: [...registry.keys()].sort(),
     falt: (id) => registry.get(id),
     faltfel: (field) => registry.get(`error-${field}`).textContent,
@@ -671,6 +677,15 @@ export function createSessionStorage(sparat = {}) {
   };
 }
 
+// rakna.js som en egen modul med /core/ ompekat, också för en sida utan app.js.
+export async function raknaUrl() {
+  const kalla = await fs.readFile(RAKNA_PATH, 'utf8');
+  const medCore = kalla.replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
+  assert.notEqual(medCore, kalla, `src/web/rakna.js importerar inget under ${CORE_SPECIFIER}…`);
+  const kod = `${medCore}\n// ${randomUUID()}\n`;
+  return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
+}
+
 export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage() }) {
   if (appLaddad) {
     throw new Error(
@@ -701,7 +716,11 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
   assert.equal(antalIkoner, 1, `src/web/app.js ska importera ${ICONS_SPECIFIER} på exakt ett ställe, hittade ${antalIkoner}`);
   const medIkoner = medCore.replaceAll(ICONS_SPECIFIER, ICONS_FILE_SPECIFIER);
 
-  const omskriven = `${medIkoner.replaceAll(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
+  const antalRakna = medIkoner.split(RAKNA_SPECIFIER).length - 1;
+  assert.equal(antalRakna, 1, `src/web/app.js ska importera ${RAKNA_SPECIFIER} på exakt ett ställe, hittade ${antalRakna}`);
+  const medRakna = medIkoner.replace(RAKNA_SPECIFIER, `'${await raknaUrl()}'`);
+
+  const omskriven = `${medRakna.replaceAll(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
 
   const tidigareDocument = globalThis.document;
   const tidigareFetch = globalThis.fetch;
@@ -747,17 +766,15 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
   return { modul, bytDag: setFrozenDay, historik };
 }
 
-// Elementen i <main> på /raknare (ARKITEKTUR.md del 13, spec delsteg 6). De byggs
-// ur raknare.html, så att tagg, klass, typ, attribut och text alltid är filens.
-export function createRaknareDom() {
-  const html = readFileSync(RAKNARE_HTML_PATH, 'utf8');
-  const main = html.slice(html.indexOf('<main '), html.indexOf('</main>'));
-  const registry = new Map();
+// Elementen i en bit HTML, byggda ur filen, så att tagg, klass, typ, attribut och text
+// alltid är filens. Varje id registreras, och varje fält i sitt formulär. Svarar med
+// det första elementet.
+function elementsFromHtml(html, registry) {
   const rot = new FakeElement('body');
   const oppna = [rot];
   let form = null;
 
-  for (const [, slut, tagName, attribut, text] of main.matchAll(/<(\/?)([a-z0-9]+)\b([^>]*)>([^<]*)/g)) {
+  for (const [, slut, tagName, attribut, text] of html.matchAll(/<(\/?)([a-z0-9]+)\b([^>]*)>([^<]*)/g)) {
     if (slut === '/') {
       oppna.pop();
       continue;
@@ -784,12 +801,35 @@ export function createRaknareDom() {
     if (tagName === 'form') {
       form = element;
     }
-    if (tagName === 'input') {
+    if (tagName === 'input' || tagName === 'select') {
       form.registrera(element.getAttribute('name'), element);
-    } else {
+    }
+    if (tagName === 'option') {
+      // Som i webbläsaren har väljaren sitt första alternativ från början.
+      element.value = element.getAttribute('value');
+      const select = oppna.at(-1);
+      select.value = select.children.length === 1 ? element.value : select.value;
+    }
+    if (tagName !== 'input') {
       oppna.push(element);
     }
   }
+  return rot.children[0];
+}
+
+// Vyn Räkna ur index.html (ARKITEKTUR.md del 16 A).
+export function calcViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section id="calc-view"'), html.indexOf('<section id="settings-view"'));
+}
+
+// Elementen i <main> på /raknare (ARKITEKTUR.md del 13, spec delsteg 6). De byggs
+// ur raknare.html, så att tagg, klass, typ, attribut och text alltid är filens.
+export function createRaknareDom() {
+  const html = readFileSync(RAKNARE_HTML_PATH, 'utf8');
+  const main = html.slice(html.indexOf('<main '), html.indexOf('</main>'));
+  const registry = new Map();
+  elementsFromHtml(main, registry);
 
   const document = {
     querySelector(selector) {

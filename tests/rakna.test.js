@@ -1,0 +1,820 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import {
+  growthLines,
+  growthPlan,
+  loanCalculation,
+  savingAddedText,
+  savingBudgetDraft,
+  savingPlan,
+  validateSavingDraft
+} from '../src/core/calc.js';
+import { nowIso } from '../src/core/dates.js';
+import { conversionText, rateText } from '../src/core/exchange.js';
+import { formatSek } from '../src/core/money.js';
+import { closeDatabase, getDatabase } from '../src/server/db.js';
+import { createServer } from '../src/server/server.js';
+import { signIn } from './helpers/account.js';
+import { calcViewHtml, createDom, createFetch, flush, loadApp, oppningstagg, raknaUrl } from './helpers/dom.js';
+import { readCssRules, stripCssComments } from './helpers/tema.js';
+
+// Vyn Räkna: ARKITEKTUR.md del 16 A, (C1)–(C13). (C11) står i tests/app.test.js,
+// (KB1), och här för en vy som är ifylld genom formulären.
+
+const WEB = (name) => fileURLToPath(new URL(`../src/web/${name}`, import.meta.url));
+const IDAG = '2026-12-28';
+const KURSVAG = '/api/valutakurser';
+const MALLVAG = '/api/mallar/2026-12';
+const NATFEL = 'Det gick inte att nå appens server. Försök igen.';
+const MIG = Object.freeze({ status: 200, json: { email: 'nils@example.se' } });
+const UTLOGGAD = Object.freeze({ status: 401, json: { error: 'Du är inte inloggad.' } });
+const MANADEN = Object.freeze({
+  status: 200, json: { items: [], totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }, budgets: [] }
+});
+const USD = Object.freeze({ currency: 'USD', rateE5: 1051086, date: '2026-12-23' });
+const EUR = Object.freeze({ currency: 'EUR', rateE5: 1099450, date: '2026-12-23' });
+const HUF = Object.freeze({ currency: 'HUF', rateE5: 2828, date: '2026-12-17' });
+const kurser = (...rates) => ({ status: 200, json: { source: 'Sveriges riksbank', rates } });
+const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'settings-view'];
+const DELAR = ['growth', 'loan', 'goal', 'currency'];
+
+// svar har svaret, eller en funktion som ger det, per väg; null håller anropet kvar.
+async function starta(t, svar = {}, { idag = IDAG } = {}) {
+  const dom = createDom();
+  const { fetch, anrop } = createFetch((anropet) => {
+    const [, ratt] = Object.entries({
+      '/api/mig': MIG,
+      '/api/auth/': { status: 204 },
+      '/api/manad/': MANADEN,
+      '/api/rakningar/': { status: 200, json: { bills: [], reminders: [] } },
+      '/api/sparmal/': { status: 200, json: { goals: [] } },
+      '/api/rapport/': { status: 200, json: { months: [], rows: [], largest: null } },
+      '/api/mallar/': { status: 201, json: {} },
+      '/api/oversikt/': { status: 200, json: { months: [], savedThisYear: 0 } },
+      [KURSVAG]: kurser(USD, EUR, HUF),
+      ...svar
+    }).sort(([a], [b]) => b.length - a.length).find(([vag]) => anropet.url.startsWith(vag));
+    return typeof ratt === 'function' ? ratt(anropet) : ratt;
+  });
+  const { bytDag } = await loadApp(t, { document: dom.document, fetch, idag });
+  await flush();
+  return { dom, anrop, bytDag, window: globalThis.window, till: (vag) => anrop.filter(({ url }) => url === vag) };
+}
+
+async function startaVyn(t, svar, val) {
+  const startad = await starta(t, svar, val);
+  startad.dom.falt('show-calc').utlos('click');
+  await flush();
+  return startad;
+}
+
+function formularet(dom, id) {
+  return DELAR.map((del) => dom.falt(`calc-${del}-form`)).concat(dom.falt('calc-goal-budget-form'))
+    .find((form) => form.attlingar().includes(dom.falt(id)));
+}
+
+// Ett tecken i taget märks inte i attrappen: värdet sätts och input utlöses på formuläret.
+function skriv(dom, varden) {
+  for (const [id, value] of Object.entries(varden)) {
+    dom.falt(id).value = value;
+    formularet(dom, id).utlos('input', { target: dom.falt(id) });
+  }
+}
+
+function lamna(dom, id) {
+  formularet(dom, id).utlos('change', { target: dom.falt(id) });
+}
+
+const text = (dom, id) => dom.falt(id).textContent;
+const texter = (dom, ...id) => id.map((ett) => text(dom, ett));
+const celler = (dom, id) => dom.rader(id).map((rad) => rad.children.map((cell) => cell.textContent));
+const synliga = (dom, id) => id.filter((ett) => !dom.falt(ett).hidden);
+const resultat = (dom, del) => synliga(dom, [`calc-${del}-empty`, `calc-${del}-result`]);
+const skicka = (dom) => dom.falt('calc-goal-budget-form').utlos('submit', { preventDefault() {} });
+
+const TILLVAXT = Object.freeze({
+  'calc-growth-start': '100000', 'calc-growth-monthly': '1000', 'calc-growth-rate': '7', 'calc-growth-years': '3'
+});
+const LANET = Object.freeze({ 'calc-loan-amount': '1200', 'calc-loan-rate': '12', 'calc-loan-months': '24' });
+const MALET = Object.freeze({ 'calc-goal-target': '10000', 'calc-goal-date': '2027-06-01' });
+const MALPLAN = Object.freeze({ startMonth: '2026-12', endMonth: '2027-06', months: 7, leftOre: 1000000, perMonthOre: 142858 });
+
+test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter och texter ordagrant', async () => {
+  const html = (await fs.readFile(WEB('index.html'), 'utf8')).replace(/\r\n/g, '\n');
+  assert.match(html, new RegExp([
+    '<button type="button" class="secondary" id="show-overview">Översikt</button>',
+    '<button type="button" class="secondary" id="show-calc">Räkna</button>',
+    '<button type="button" class="secondary" id="show-account">Mitt konto</button>'
+  ].join('\\s*')));
+  const ordning = ['account-view', 'calc-view', 'settings-view'].map((id) => html.indexOf(`<section id="${id}" hidden>`));
+  assert.deepEqual([...ordning].sort((a, b) => a - b), ordning);
+  assert.equal(ordning.includes(-1), false);
+
+  const vyn = calcViewHtml().replace(/\s*\n\s*/g, '\n');
+  const finns = (del) => assert.equal(vyn.split(del).length - 1, 1, `finns inte exakt en gång: ${del}`);
+  finns('<h2>Räkna</h2>\n<button type="button" id="back-from-calc">Tillbaka till månaden</button>');
+  for (const [del, etikett, vald] of [
+    ['growth', 'Ränta på ränta', true], ['loan', 'Lån', false], ['goal', 'Sparmål', false], ['currency', 'Valuta', false]
+  ]) {
+    finns(`<button type="button" class="secondary" id="calc-show-${del}" aria-pressed="${vald}">${etikett}</button>`);
+    finns(`<form id="calc-${del}-form" novalidate>`);
+  }
+  for (const [del, rubrik, dold] of [
+    ['growth', 'Ränta på ränta', ''], ['loan', 'Lån och amortering', ' hidden'], ['goal', 'Sparmål', ' hidden'], ['currency', 'Valuta', ' hidden']
+  ]) {
+    finns(`<section class="card" id="calc-${del}"${dold}>\n<h3>${rubrik}</h3>`);
+  }
+  const tal = 'type="text" inputmode="decimal"';
+  for (const [id, name, etikett, typ = tal] of [
+    ['calc-growth-start', 'startSek', 'Startbelopp (kr)'],
+    ['calc-growth-monthly', 'monthlySek', 'Sparande per månad (kr)'],
+    ['calc-growth-rate', 'ratePercent', 'Årlig avkastning (%)'],
+    ['calc-growth-years', 'years', 'Antal år'],
+    ['calc-loan-amount', 'loanSek', 'Lånebelopp (kr)'],
+    ['calc-loan-rate', 'ratePercent', 'Ränta (%)'],
+    ['calc-loan-months', 'months', 'Löptid (månader)'],
+    ['calc-loan-amortization', 'amortizationSek', 'Amortering per månad (kr)'],
+    ['calc-goal-target', 'targetSek', 'Mål (kr)'],
+    ['calc-goal-date', 'targetDate', 'När ska du ha sparat klart?', 'type="date"'],
+    ['calc-goal-start', 'startSek', 'Redan sparat (kr, valfritt)'],
+    ['calc-goal-name', 'name', 'Vad sparar du till? (valfritt)', 'type="text"'],
+    ['calc-currency-amount', 'amount', 'Belopp']
+  ]) {
+    const tips = id === 'calc-loan-months' ? '<p class="field-hint">360 månader är 30 år.</p>\n' : '';
+    finns(`<label for="${id}">${etikett}</label>\n<input id="${id}" name="${name}" ${typ} autocomplete="off" />\n${tips}<p class="field-error" id="${id}-error" role="alert"></p>`);
+  }
+  finns('<label for="calc-loan-mode">Räkna med</label>\n<select id="calc-loan-mode" name="mode">\n<option value="term">Löptid</option>\n<option value="amortization">Amortering per månad</option>\n</select>');
+  finns('<label for="calc-currency-direction">Räkna om</label>\n<select id="calc-currency-direction" name="direction">\n<option value="from-sek">Från svenska kronor</option>\n<option value="to-sek">Till svenska kronor</option>\n</select>');
+  finns('<label for="calc-currency-code">Valuta</label>\n<select id="calc-currency-code" name="currency"></select>');
+  finns('<p class="form-error" id="calc-goal-budget-error" role="alert"></p>');
+  finns('<button type="submit" class="primary" id="calc-goal-submit">Lägg till som sparande i min budget</button>');
+  finns('<p class="lead" id="calc-goal-budget-done" role="status"></p>');
+  finns('Omräkningen är gjord av Hem och Ekonomi och är ungefärlig. Banken och kortet använder en annan kurs.');
+
+  assert.deepEqual([...vyn.matchAll(/<h4>Så räknar vi<\/h4>\n<p>([^<]+)<\/p>/g)].map((traff) => traff[1]), [
+    'Avkastningen är den effektiva årsräntan, alltså vad pengarna växer på ett helt år. Den läggs till varje månad och ger sedan egen avkastning. Månadssparandet sätts in i slutet av varje månad. Vi räknar inte med skatt, avgifter eller inflation, och verklig avkastning går både upp och ner.',
+    'Med löptid betalar du lika mycket varje månad, och räntan är en mindre del för varje månad. Med amortering per månad betalar du av lika mycket varje månad, så kostnaden sjunker när skulden minskar. Räntan är densamma hela tiden, och avgifter och ränteavdrag är inte med.',
+    'Vi delar det som fattas med antalet månader, från och med den här månaden till och med månaden för ditt datum. Beloppet avrundas uppåt så att pengarna räcker. Ränta är inte med.',
+    'Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.'
+  ]);
+  assert.match(vyn, /<\/section>\n<p class="lead">Beräkningarna är förenklade och inte finansiell rådgivning\.<\/p>\n<\/section>\n$/);
+  for (const huvud of [
+    ['År', 'Insatt', 'Avkastning', 'Totalt'],
+    ['År', 'Betalat', 'Ränta', 'Amortering', 'Skuld kvar']
+  ]) {
+    finns(`<tr>${huvud.map((namn) => `<th scope="col">${namn}</th>`).join('')}</tr>`);
+  }
+});
+
+test('(C2) vyn visas och döljs mot varje annan vy, och utloggad är knappen och vyn dolda', async (t) => {
+  const { dom } = await starta(t);
+  assert.deepEqual(synliga(dom, VYER), ['month-view']);
+  dom.falt('month-error').textContent = 'ett gammalt fel';
+  dom.falt('show-calc').utlos('click');
+  assert.deepEqual(synliga(dom, VYER), ['calc-view']);
+  assert.equal(text(dom, 'month-error'), '');
+  assert.equal(dom.falt('back-from-calc').fokusanrop, 1, 'fokus flyttas inte in i vyn');
+  dom.falt('back-from-calc').utlos('click');
+  assert.deepEqual(synliga(dom, VYER), ['month-view']);
+  assert.equal(dom.falt('show-calc').fokusanrop, 1, 'fokus flyttas inte tillbaka');
+  for (const [knapp, vy] of [['show-overview', 'overview-view'], ['show-account', 'account-view'], ['show-settings', 'settings-view'], ['log-out', 'login-view']]) {
+    dom.falt('show-calc').utlos('click');
+    assert.deepEqual(synliga(dom, VYER), ['calc-view'], knapp);
+    dom.falt(knapp).utlos('click');
+    await flush();
+    assert.deepEqual(synliga(dom, VYER), [vy], knapp);
+  }
+  assert.equal(dom.monthView.attlingar().includes(dom.falt('show-calc')), true, 'knappen står inte i den dolda månadsvyn');
+});
+
+test('(C2) ett sent svar från Översikt byter inte vy och skriver inget', async (t) => {
+  for (const [vagen, klick, vy] of [
+    ['Räkna', ['show-calc'], 'calc-view'],
+    ['Mitt konto', ['show-account'], 'account-view'],
+    ['Inställningar', ['show-settings'], 'settings-view'],
+    ['Räkna och tillbaka', ['show-calc', 'back-from-calc'], 'month-view']
+  ]) {
+    for (const [namn, svara] of [
+      ['200', (anropet) => anropet.svara({ status: 200, json: { months: [], savedThisYear: 100 } })],
+      ['500', (anropet) => anropet.svara({ status: 500, json: { error: 'Översiktens fel.' } })],
+      ['avvisat', (anropet) => anropet.kasta(new TypeError('Failed to fetch'))]
+    ]) {
+      await t.test(`(C2) ${vagen}, ${namn}`, async (t2) => {
+        const { dom, till } = await starta(t2, { '/api/oversikt/': null });
+        dom.falt('show-overview').utlos('click');
+        klick.forEach((id) => dom.falt(id).utlos('click'));
+        svara(till('/api/oversikt/2026-12')[0]);
+        await flush();
+        assert.deepEqual(synliga(dom, VYER), [vy]);
+        assert.deepEqual(texter(dom, 'month-error', 'overview-label', 'overview-saved'), ['', '', '']);
+        assert.equal(dom.falt('show-overview').disabled, false);
+      });
+    }
+  }
+  await t.test('(C2) 401 visar inloggningen', async (t2) => {
+    const { dom, till } = await starta(t2, { '/api/oversikt/': null });
+    dom.falt('show-overview').utlos('click');
+    dom.falt('show-calc').utlos('click');
+    till('/api/oversikt/2026-12')[0].svara(UTLOGGAD);
+    await flush();
+    assert.deepEqual(synliga(dom, VYER), ['login-view']);
+  });
+});
+
+test('(C3) knapparna byter kalkylator, och det ifyllda står kvar', async (t) => {
+  const { dom, anrop } = await startaVyn(t);
+  const krav = (vald) => {
+    assert.deepEqual(synliga(dom, DELAR.map((del) => `calc-${del}`)), [`calc-${vald}`]);
+    assert.deepEqual(
+      DELAR.filter((del) => dom.falt(`calc-show-${del}`).getAttribute('aria-pressed') === 'true'), [vald], 'aria-pressed'
+    );
+  };
+  krav('growth');
+  skriv(dom, TILLVAXT);
+  const slut = text(dom, 'calc-growth-final');
+  const fore = anrop.length;
+  for (const del of ['loan', 'goal', 'currency', 'growth']) {
+    dom.falt(`calc-show-${del}`).utlos('click');
+    krav(del);
+  }
+  assert.deepEqual(Object.keys(TILLVAXT).map((id) => dom.falt(id).value), Object.values(TILLVAXT));
+  assert.equal(text(dom, 'calc-growth-final'), slut);
+  assert.equal(anrop.length, fore, 'knapparna hämtar något');
+});
+
+test('(C4) ränta på ränta räknas om vid varje ändring, och ett fel döljer och tömmer resultatet', async (t) => {
+  const { dom } = await startaVyn(t);
+  assert.deepEqual(resultat(dom, 'growth'), ['calc-growth-empty']);
+  skriv(dom, TILLVAXT);
+  const krav = (value) => {
+    const plan = growthPlan(value);
+    assert.deepEqual(resultat(dom, 'growth'), ['calc-growth-result']);
+    assert.equal(dom.falt('calc-growth-details').hidden, false);
+    assert.deepEqual(
+      texter(dom, 'calc-growth-final', 'calc-growth-paid', 'calc-growth-return'),
+      [plan.finalOre, plan.paidOre, plan.returnOre].map(formatSek)
+    );
+    assert.deepEqual(celler(dom, 'calc-growth-rows'), plan.points.slice(1).map((punkt) => [
+      String(punkt.year), ...[punkt.paidOre, punkt.valueOre - punkt.paidOre, punkt.valueOre].map(formatSek)
+    ]));
+  };
+  krav({ startOre: 10000000, monthlyOre: 100000, rateHundredths: 700, years: 3 });
+  assert.equal(text(dom, 'calc-growth-end'), 'Om 3 år');
+  skriv(dom, { 'calc-growth-years': '2' });
+  krav({ startOre: 10000000, monthlyOre: 100000, rateHundredths: 700, years: 2 });
+  skriv(dom, { 'calc-growth-rate': '21' });
+  assert.equal(text(dom, 'calc-growth-rate-error'), 'Avkastningen får vara högst 20 procent.');
+  assert.deepEqual(resultat(dom, 'growth'), ['calc-growth-empty']);
+  assert.equal(dom.falt('calc-growth-details').hidden, true);
+  assert.deepEqual(texter(dom, 'calc-growth-final', 'calc-growth-paid', 'calc-growth-return', 'calc-growth-end'), ['', '', '', '']);
+  assert.deepEqual([dom.rader('calc-growth-rows').length, dom.rader('calc-growth-chart').length], [0, 0]);
+  skriv(dom, { 'calc-growth-rate': ' ' });
+  assert.equal(text(dom, 'calc-growth-rate-error'), '', 'ett tomt fält ger ett fel');
+  assert.deepEqual(resultat(dom, 'growth'), ['calc-growth-empty']);
+});
+
+test('(C4) sparmålet: resultatet, redan nått, och felet för datumet från årtalet 1970', async (t) => {
+  const { dom } = await startaVyn(t);
+  skriv(dom, MALET);
+  assert.deepEqual(resultat(dom, 'goal'), ['calc-goal-result']);
+  assert.deepEqual(texter(dom, 'calc-goal-monthly', 'calc-goal-period'), [
+    '1\u00a0428,58\u00a0kr', '7 månader, från och med december 2026 till och med juni 2027.'
+  ]);
+  skriv(dom, { 'calc-goal-date': IDAG });
+  assert.equal(text(dom, 'calc-goal-period'), '1 månad, december 2026.');
+  assert.equal(dom.falt('calc-goal-budget-form').hidden, false);
+  skriv(dom, { 'calc-goal-start': '10000' });
+  assert.deepEqual(texter(dom, 'calc-goal-monthly', 'calc-goal-period'), ['0,00\u00a0kr', 'Du har redan sparat så mycket som målet.']);
+  assert.equal(dom.falt('calc-goal-budget-form').hidden, true);
+  assert.equal(dom.falt('calc-goal-submit').disabled, true);
+  for (const [datum, fel] of [
+    ['0002-06-01', ''], ['1969-12-31', ''], ['1970-01-01', 'Datumet har passerat. Välj dagens datum eller ett senare.'], ['', '']
+  ]) {
+    skriv(dom, { 'calc-goal-date': datum });
+    assert.equal(text(dom, 'calc-goal-date-error'), fel, datum);
+    assert.deepEqual(resultat(dom, 'goal'), ['calc-goal-empty'], datum);
+    assert.deepEqual(texter(dom, 'calc-goal-monthly', 'calc-goal-period'), ['', ''], datum);
+  }
+});
+
+test('(C4) submit avbryts i alla fem formulären', async (t) => {
+  const { dom, anrop } = await startaVyn(t);
+  const fore = anrop.length;
+  for (const id of [...DELAR.map((del) => `calc-${del}-form`), 'calc-goal-budget-form']) {
+    let avbrutna = 0;
+    dom.falt(id).utlos('submit', { preventDefault() { avbrutna += 1; } });
+    assert.equal(avbrutna > 0, true, id);
+  }
+  await flush();
+  assert.equal(anrop.length, fore);
+});
+
+test('(C5) lånet med löptid och med amortering: blocken, etiketten, raderna och det dolda fältet', async (t) => {
+  const { dom } = await startaVyn(t);
+  const krav = (value, etikett, sista, tid) => {
+    const plan = loanCalculation(value);
+    assert.deepEqual(resultat(dom, 'loan'), ['calc-loan-result']);
+    assert.deepEqual(
+      texter(dom, 'calc-loan-monthly-label', 'calc-loan-monthly', 'calc-loan-interest', 'calc-loan-amortized', 'calc-loan-total-interest', 'calc-loan-last', 'calc-loan-time'),
+      [etikett, ...[plan.firstPaymentOre, plan.firstInterestOre, plan.firstAmortizationOre, plan.totalInterestOre].map(formatSek), sista, tid]
+    );
+    assert.deepEqual(celler(dom, 'calc-loan-rows'), plan.years.map((ar) => [
+      String(ar.year), ...[ar.paymentOre, ar.interestOre, ar.amortizationOre, ar.balanceOre].map(formatSek)
+    ]));
+  };
+  const blocken = () => synliga(dom, ['calc-loan-months-field', 'calc-loan-amortization-field']);
+  assert.deepEqual(blocken(), ['calc-loan-months-field']);
+
+  skriv(dom, { ...LANET, 'calc-loan-rate': '0', 'calc-loan-amortization': 'skräp' });
+  krav({ loanOre: 120000, rateHundredths: 0, months: 24 }, 'Kostnad per månad', '', '2 år');
+  assert.equal(text(dom, 'calc-loan-amortization-error'), '', 'det dolda fältet räknas');
+  skriv(dom, { 'calc-loan-rate': '12', 'calc-loan-amortization': '100' });
+
+  skriv(dom, { 'calc-loan-mode': 'amortization' });
+  assert.deepEqual(blocken(), ['calc-loan-amortization-field']);
+  krav({ loanOre: 120000, rateHundredths: 1200, amortizationOre: 10000 }, 'Kostnad första månaden', 'Sista månaden är kostnaden 101,00\u00a0kr.', '1 år');
+  assert.equal(dom.falt('calc-loan-months').value, '24');
+  skriv(dom, { 'calc-loan-amortization': '1201' });
+  assert.equal(text(dom, 'calc-loan-amortization-error'), 'Amorteringen kan inte vara större än lånet.');
+  assert.deepEqual([resultat(dom, 'loan'), dom.falt('calc-loan-details').hidden, dom.rader('calc-loan-rows').length], [['calc-loan-empty'], true, 0]);
+  skriv(dom, { 'calc-loan-mode': 'term', 'calc-loan-rate': '0' });
+  krav({ loanOre: 120000, rateHundredths: 0, months: 24 }, 'Kostnad per månad', '', '2 år');
+  assert.equal(text(dom, 'calc-loan-amortization-error'), '');
+});
+
+test('(C6) diagrammet har de två linjerna och ersätts av nästa resultat', async (t) => {
+  const { dom } = await startaVyn(t);
+  skriv(dom, TILLVAXT);
+  for (const years of [3, 5]) {
+    skriv(dom, { 'calc-growth-years': String(years) });
+    const linjer = growthLines(growthPlan({ startOre: 10000000, monthlyOre: 100000, rateHundredths: 700, years }).points);
+    const barn = dom.rader('calc-growth-chart');
+    assert.equal(barn.length, 1);
+    assert.equal(oppningstagg(barn[0]), '<svg viewBox="0 0 120 60" role="img" class="calc-lines">');
+    assert.deepEqual([barn[0].children[0].tagName, barn[0].children[0].textContent], ['title', 'Insatt belopp och totalt värde per år']);
+    assert.deepEqual(barn[0].children.slice(1).map(oppningstagg), [
+      `<polyline class="calc-line-paid" points="${linjer.paid}">`,
+      `<polyline class="calc-line-value" points="${linjer.value}">`
+    ]);
+  }
+});
+
+const KURSRADER = ['calc-currency-rate', 'calc-currency-note'];
+const SAKNAS = 'Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.';
+
+test('(C7) kursen hämtas när vyn öppnas, och varje läge har sin rad', async (t) => {
+  const { dom, till } = await startaVyn(t, { [KURSVAG]: null });
+  assert.equal(till(KURSVAG).length, 1);
+  assert.deepEqual(texter(dom, ...KURSRADER), ['', 'Hämtar valutakurserna.']);
+  skriv(dom, { 'calc-currency-amount': '1000' });
+  assert.deepEqual(resultat(dom, 'currency'), ['calc-currency-empty']);
+  const HITTEPA = { currency: 'XXX', rateE5: 100000, date: '2026-12-23' };
+  till(KURSVAG)[0].svara(kurser(HITTEPA, USD, EUR, HUF));
+  await flush();
+  assert.deepEqual(dom.rader('calc-currency-code').map((val) => [val.value, val.textContent]), [
+    ['USD', 'USD \u2013 amerikanska dollar'], ['EUR', 'EUR \u2013 euro'], ['HUF', 'HUF \u2013 ungerska forint']
+  ]);
+  assert.equal(dom.falt('calc-currency-code').value, 'USD');
+  assert.deepEqual(resultat(dom, 'currency'), ['calc-currency-result'], 'beloppet från före kursen räknas inte om');
+  assert.deepEqual(texter(dom, 'calc-currency-value', ...KURSRADER), [conversionText(100000, USD, 'from-sek'), rateText(USD), '']);
+  skriv(dom, { 'calc-currency-direction': 'to-sek' });
+  assert.equal(text(dom, 'calc-currency-value'), conversionText(100000, USD, 'to-sek'));
+  skriv(dom, { 'calc-currency-code': 'HUF' });
+  assert.deepEqual(texter(dom, 'calc-currency-value', ...KURSRADER), [
+    conversionText(100000, HUF, 'to-sek'), rateText(HUF), 'Kursen är gammal och kan ha ändrats mycket sedan dess.'
+  ]);
+  skriv(dom, { 'calc-currency-amount': '-1' });
+  assert.equal(text(dom, 'calc-currency-amount-error'), 'Beloppet måste vara större än 0.');
+  assert.deepEqual([resultat(dom, 'currency'), text(dom, 'calc-currency-value')], [['calc-currency-empty'], '']);
+});
+
+test('(C7) ett fel vid nästa öppning lämnar kursen kvar, och vald valuta behålls när den finns', async (t) => {
+  let svaret = kurser(USD, EUR);
+  const { dom, till } = await startaVyn(t, { [KURSVAG]: () => svaret });
+  skriv(dom, { 'calc-currency-code': 'EUR', 'calc-currency-amount': '10' });
+  const fore = texter(dom, 'calc-currency-value', ...KURSRADER);
+  const oppna = async (nasta) => {
+    svaret = nasta;
+    dom.falt('back-from-calc').utlos('click');
+    dom.falt('show-calc').utlos('click');
+    await flush();
+  };
+  for (const nasta of [new TypeError('Failed to fetch'), { ...kurser({ ...EUR, rateE5: 1200000 }), status: 500 }, kurser(), { status: 200, json: null }]) {
+    await oppna(nasta);
+    assert.deepEqual(texter(dom, 'calc-currency-value', ...KURSRADER), fore);
+  }
+  assert.equal(till(KURSVAG).length, 5);
+  await oppna(kurser(USD, { ...EUR, rateE5: 1200000 }));
+  assert.equal(dom.falt('calc-currency-code').value, 'EUR');
+  assert.equal(text(dom, 'calc-currency-value'), conversionText(1000, { ...EUR, rateE5: 1200000 }, 'from-sek'));
+  await oppna(kurser(USD));
+  assert.equal(dom.falt('calc-currency-code').value, 'USD');
+});
+
+test('(C7) utan någon kurs visas beskedet, och nästa öppning försöker igen', async (t) => {
+  for (const [namn, forsta] of [['avvisat', new TypeError('Failed to fetch')], ['500', { status: 500, json: {} }], ['tom lista', kurser()]]) {
+    await t.test(`(C7) ${namn}`, async (t2) => {
+      let svaret = forsta;
+      const { dom } = await startaVyn(t2, { [KURSVAG]: () => svaret });
+      assert.deepEqual(texter(dom, ...KURSRADER), ['', SAKNAS]);
+      svaret = kurser(USD);
+      dom.falt('back-from-calc').utlos('click');
+      dom.falt('show-calc').utlos('click');
+      await flush();
+      assert.deepEqual(texter(dom, ...KURSRADER), [rateText(USD), '']);
+    });
+  }
+});
+
+// Konto A loggar ut och konto B loggar in genom formuläret, och öppnar vyn.
+async function bytKonto(dom) {
+  dom.falt('log-out').utlos('click');
+  await flush();
+  dom.falt('login-email').value = 'berit@example.se';
+  dom.falt('login-password').value = 'ett långt lösenord';
+  dom.falt('login-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  dom.falt('show-calc').utlos('click');
+  await flush();
+}
+
+// Tre sätt för konto A:s svar att komma efter bytet. fordrojd har kroppen kvar.
+const SENA = Object.freeze({
+  svar: (anropet, svaret) => anropet.svara(svaret),
+  avvisat: (anropet) => anropet.kasta(new TypeError('Failed to fetch'))
+});
+
+test('(C8) konto A:s sena kurs skrivs inte, och konto B:s hämtning står kvar som pågående', async (t) => {
+  for (const [namn, sent] of Object.entries(SENA)) {
+    await t.test(`(C8) ${namn}`, async (t2) => {
+      const { dom, till } = await startaVyn(t2, { [KURSVAG]: null });
+      await bytKonto(dom);
+      assert.equal(till(KURSVAG).length, 2);
+      sent(till(KURSVAG)[0], kurser(EUR));
+      await flush();
+      assert.deepEqual(texter(dom, ...KURSRADER), ['', 'Hämtar valutakurserna.']);
+      assert.equal(dom.rader('calc-currency-code').length, 0);
+      skriv(dom, { 'calc-currency-amount': '10' });
+      assert.equal(text(dom, 'calc-currency-note'), 'Hämtar valutakurserna.', 'konto B:s hämtning räknas inte som pågående');
+      till(KURSVAG)[1].svara(kurser(USD));
+      await flush();
+      assert.deepEqual(texter(dom, ...KURSRADER), [rateText(USD), '']);
+    });
+  }
+  await t.test('(C8) kroppen fördröjd', async (t2) => {
+    const { dom, till } = await startaVyn(t2, { [KURSVAG]: null });
+    let kropp;
+    till(KURSVAG)[0].svara({ status: 200, json: new Promise((resolve) => { kropp = resolve; }) });
+    await flush();
+    await bytKonto(dom);
+    kropp(kurser(EUR).json);
+    await flush();
+    assert.deepEqual(texter(dom, ...KURSRADER), ['', 'Hämtar valutakurserna.']);
+    assert.equal(dom.rader('calc-currency-code').length, 0);
+  });
+});
+
+const POSTKROPP = Object.freeze({
+  kind: 'saving', name: 'Resa', amountSek: 1428.58, category: 'other_savings', interval: 'monthly', toMonth: '2027-06'
+});
+const KVITTO = 'Resa lades till som sparande i din budget: 1\u00a0428,58\u00a0kr i månaden från och med december 2026 till och med juni 2027.';
+const budgetdelen = (dom) => [
+  ...texter(dom, 'calc-goal-name-error', 'calc-goal-budget-error', 'calc-goal-budget-done'), dom.falt('calc-goal-submit').disabled
+];
+const manadsanrop = (startad) => startad.till('/api/manad/2026-12').length;
+
+test('(C8) konto A:s sena svar på sparposten skrivs inte, och konto B:s anrop står kvar som pågående', async (t) => {
+  const kontobyte = async (t2, svara) => {
+    const startad = await startaVyn(t2, { '/api/mallar/': null });
+    const { dom, till } = startad;
+    skriv(dom, { ...MALET, 'calc-goal-name': 'Resa' });
+    skicka(dom);
+    await svara.fore?.(till(MALLVAG)[0]);
+    await bytKonto(dom);
+    skriv(dom, { ...MALET, 'calc-goal-name': 'Bil' });
+    skicka(dom);
+    assert.equal(till(MALLVAG).length, 2);
+    const fore = manadsanrop(startad);
+    svara.efter(till(MALLVAG)[0]);
+    await flush();
+    assert.deepEqual(budgetdelen(dom), ['', '', '', true]);
+    skicka(dom);
+    assert.equal(till(MALLVAG).length, 2, 'konto B:s anrop räknas inte som pågående');
+    assert.equal(manadsanrop(startad), fore, 'onAdded anropades för konto A');
+    assert.deepEqual(synliga(dom, VYER), ['calc-view']);
+    till(MALLVAG)[1].svara({ status: 201, json: {} });
+    await flush();
+    assert.equal(text(dom, 'calc-goal-budget-done'), KVITTO.replace('Resa', 'Bil'));
+  };
+  await t.test('(C8) 201', (t2) => kontobyte(t2, { efter: (a) => a.svara({ status: 201, json: {} }) }));
+  await t.test('(C8) 401', (t2) => kontobyte(t2, { efter: (a) => a.svara(UTLOGGAD) }));
+  await t.test('(C8) avvisat', (t2) => kontobyte(t2, { efter: (a) => a.kasta(new TypeError('Failed to fetch')) }));
+  await t.test('(C8) kroppen fördröjd', (t2) => {
+    let kropp;
+    return kontobyte(t2, {
+      fore: async (a) => {
+        a.svara({ status: 201, json: new Promise((resolve) => { kropp = resolve; }) });
+        await flush();
+      },
+      efter: () => kropp({})
+    });
+  });
+});
+
+test('(C9) sparposten skickas exakt en gång, och knappen är avslagen tills något ändras', async (t) => {
+  const startad = await startaVyn(t, { '/api/mallar/': null });
+  const { dom, till } = startad;
+  assert.equal(dom.falt('calc-goal-submit').disabled, true, 'knappen är påslagen utan plan');
+  skicka(dom);
+  assert.equal(till(MALLVAG).length, 0);
+  skriv(dom, { ...MALET, 'calc-goal-name': 'Resa' });
+  assert.equal(dom.falt('calc-goal-submit').disabled, false);
+  skicka(dom);
+  assert.equal(dom.falt('calc-goal-submit').disabled, true, 'knappen är påslagen under väntan');
+  skicka(dom);
+  assert.equal(till(MALLVAG).length, 1, 'ett dubbelklick skickar två poster');
+  assert.deepEqual([till(MALLVAG)[0].method, JSON.parse(till(MALLVAG)[0].body)], ['POST', POSTKROPP]);
+  const fore = manadsanrop(startad);
+  till(MALLVAG)[0].svara({ status: 201, json: {} });
+  await flush();
+  assert.deepEqual(budgetdelen(dom), ['', '', KVITTO, true]);
+  assert.equal(manadsanrop(startad), fore + 1, 'månaden hämtas inte om');
+  assert.deepEqual(synliga(dom, VYER), ['calc-view']);
+  skicka(dom);
+  assert.equal(till(MALLVAG).length, 1, 'ett klick efter 201 skickar posten igen');
+  lamna(dom, 'calc-goal-target');
+  assert.deepEqual(budgetdelen(dom), ['', '', KVITTO, true], 'att lämna ett fält räknas som en ändring');
+
+  for (const andring of [{ 'calc-goal-name': 'Bil' }, { 'calc-goal-target': '20000' }]) {
+    skriv(dom, andring);
+    assert.deepEqual(budgetdelen(dom), ['', '', '', false]);
+    skicka(dom);
+    till(MALLVAG).at(-1).svara({ status: 201, json: {} });
+    await flush();
+    assert.equal(dom.falt('calc-goal-submit').disabled, true);
+  }
+  assert.equal(till(MALLVAG).length, 3);
+  assert.deepEqual(JSON.parse(till(MALLVAG)[2].body), { ...POSTKROPP, name: 'Bil', amountSek: 2857.15 });
+});
+
+test('(C9) en ändring under väntan slår på knappen efter 201', async (t) => {
+  for (const andring of [{ 'calc-goal-name': 'Bil' }, { 'calc-goal-target': '20000' }]) {
+    await t.test(`(C9) ${Object.keys(andring)[0]}`, async (t2) => {
+      const { dom, till } = await startaVyn(t2, { '/api/mallar/': null });
+      skriv(dom, { ...MALET, 'calc-goal-name': 'Resa' });
+      skicka(dom);
+      skriv(dom, andring);
+      assert.equal(dom.falt('calc-goal-submit').disabled, true);
+      till(MALLVAG)[0].svara({ status: 201, json: {} });
+      await flush();
+      assert.deepEqual(budgetdelen(dom), ['', '', KVITTO, false]);
+    });
+  }
+});
+
+test('(C9) efter ett dygnsbyte skickas planen som visas', async (t) => {
+  const { dom, till, bytDag } = await startaVyn(t, {}, { idag: '2026-12-31' });
+  skriv(dom, MALET);
+  bytDag('2027-01-01');
+  skicka(dom);
+  await flush();
+  assert.equal(till(MALLVAG).length, 1);
+  assert.deepEqual(JSON.parse(till(MALLVAG)[0].body), { ...POSTKROPP, name: 'Sparande till mål' });
+  assert.equal(text(dom, 'calc-goal-budget-done'), savingAddedText('Sparande till mål', MALPLAN));
+});
+
+test('(C9) varje annat svar har sin text, och posten går att skicka igen', async (t) => {
+  const FALTFEL = (field) => ({ status: 400, json: { error: 'Något är fel ifyllt.', fieldErrors: [{ field, message: 'Fältets text.' }] } });
+  for (const [namn, svaret, vantat] of [
+    ['400 för namnet', FALTFEL('name'), ['Fältets text.', '', '', false]],
+    ['400 för ett annat fält', FALTFEL('toMonth'), ['', 'Något är fel ifyllt.', '', false]],
+    ['500 med fel för namnet', { ...FALTFEL('name'), status: 500 }, ['', 'Något är fel ifyllt.', '', false]],
+    ['403', { status: 403, json: { error: 'Nej.' } }, ['', 'Nej.', '', false]],
+    ['500 utan JSON', { status: 500 }, ['', NATFEL, '', false]],
+    ['avvisat', new TypeError('Failed to fetch'), ['', NATFEL, '', false]]
+  ]) {
+    await t.test(`(C9) ${namn}`, async (t2) => {
+      let nasta = svaret;
+      const startad = await startaVyn(t2, { '/api/mallar/': () => nasta });
+      const { dom, till } = startad;
+      skriv(dom, { ...MALET, 'calc-goal-name': 'Resa' });
+      const fore = manadsanrop(startad);
+      skicka(dom);
+      await flush();
+      assert.deepEqual(budgetdelen(dom), vantat);
+      assert.equal(manadsanrop(startad), fore);
+      nasta = { status: 201, json: {} };
+      skicka(dom);
+      await flush();
+      assert.equal(till(MALLVAG).length, 2);
+      assert.deepEqual(budgetdelen(dom), ['', '', KVITTO, true]);
+    });
+  }
+  await t.test('(C9) 401', async (t2) => {
+    const { dom } = await startaVyn(t2, { '/api/mallar/': UTLOGGAD });
+    skriv(dom, MALET);
+    skicka(dom);
+    await flush();
+    assert.deepEqual(synliga(dom, VYER), ['login-view']);
+  });
+  await t.test('(C9) ett för långt namn skickas inte', async (t2) => {
+    const { dom, till } = await startaVyn(t2);
+    skriv(dom, { ...MALET, 'calc-goal-name': 'a'.repeat(61) });
+    skicka(dom);
+    assert.deepEqual(budgetdelen(dom), ['Namnet får vara högst 60 tecken.', '', '', false]);
+    assert.equal(till(MALLVAG).length, 0);
+    skriv(dom, { 'calc-goal-name': 'a' });
+    assert.equal(text(dom, 'calc-goal-name-error'), '', 'felet står kvar när namnet ändras');
+  });
+});
+
+const MILJO = { HEMOCHEKONOMI_DB_FILE: ':memory:', DATABASE_URL: undefined, APP_URL: undefined, NODE_ENV: undefined };
+
+function sattMiljo(varden) {
+  for (const [name, value] of Object.entries(varden)) {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
+}
+
+test('(C10) sparposten från den 31:a finns i varje månad till och med målmånaden, men inte före eller efter', async (t) => {
+  const tidigare = Object.fromEntries(Object.keys(MILJO).map((name) => [name, process.env[name]]));
+  sattMiljo(MILJO);
+  const server = createServer();
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => { server.close(resolve); });
+    await closeDatabase();
+    sattMiljo(tidigare);
+  });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const { cookie } = await signIn(getDatabase(), { email: 'anna@example.se', now: nowIso() });
+  const anropa = (method, path, body) => new Promise((resolve, reject) => {
+    const headers = { 'Content-Type': 'application/json', Cookie: cookie };
+    const req = http.request({ host: '127.0.0.1', port: server.address().port, method, path, agent: false, headers }, (res) => {
+      let svar = '';
+      res.setEncoding('utf8');
+      res.on('data', (del) => { svar += del; });
+      res.on('end', () => resolve({ status: res.statusCode, text: svar }));
+    });
+    req.on('error', reject);
+    req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+
+  const plan = savingPlan(validateSavingDraft({ targetSek: '3000', targetDate: '2027-02-28', startSek: '' }, '2026-12-31').value);
+  const { month, body } = savingBudgetDraft({ name: 'Resa', plan }).value;
+  const skapad = await anropa('POST', `/api/mallar/${month}`, body);
+  assert.equal(skapad.status, 201, skapad.text);
+  const poster = {};
+  for (const manad of ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03']) {
+    const svar = await anropa('GET', `/api/manad/${manad}`);
+    assert.equal(svar.status, 200, svar.text);
+    poster[manad] = JSON.parse(svar.text).items.map(({ kind, name, amountOre, category }) => [kind, name, amountOre, category]);
+  }
+  const RESAN = [['saving', 'Resa', 100000, 'other_savings']];
+  assert.deepEqual(poster, { '2026-11': [], '2026-12': RESAN, '2027-01': RESAN, '2027-02': RESAN, '2027-03': [] });
+});
+
+test('(C11) en ifylld vy är som ny efter utloggning, 401, Ta bort kontot och bakåtcachen', async (t) => {
+  const bild = (dom) => dom.ids.filter((id) => id.startsWith('calc-')).map((id) => {
+    const { textContent, value, hidden, disabled, children } = dom.falt(id);
+    const knapp = id.startsWith('calc-show-') ? dom.falt(id).getAttribute('aria-pressed') : null;
+    return [id, textContent, value, hidden, disabled, children.length, knapp];
+  });
+  let ny;
+  await t.test('(C11) facit: vyn för den som just har loggat in', async (t2) => {
+    const { dom } = await starta(t2);
+    ny = bild(dom);
+  });
+  for (const [namn, byt] of [
+    ['Logga ut', ({ dom }) => dom.falt('log-out').utlos('click')],
+    ['401', ({ dom }) => dom.falt('month-next').utlos('click')],
+    ['Ta bort kontot', ({ dom }) => dom.falt('delete-form').utlos('submit', { preventDefault() {} })],
+    ['bakåtcachen', ({ window }) => window.utlos('pageshow', { persisted: true })]
+  ]) {
+    await t.test(`(C11) ${namn}`, async (t2) => {
+      const startad = await startaVyn(t2, {
+        '/api/manad/2027-01': UTLOGGAD, '/api/mig': (anropet) => (anropet.method === 'DELETE' ? { status: 204 } : MIG)
+      });
+      const { dom } = startad;
+      skriv(dom, { ...TILLVAXT, ...LANET, 'calc-loan-mode': 'amortization', 'calc-loan-amortization': '100' });
+      skriv(dom, { ...MALET, 'calc-goal-start': '1', 'calc-goal-name': 'Resa', 'calc-currency-amount': '10', 'calc-currency-direction': 'to-sek', 'calc-currency-code': 'EUR' });
+      skicka(dom);
+      await flush();
+      for (const del of DELAR) {
+        assert.deepEqual(resultat(dom, del), [`calc-${del}-result`]);
+      }
+      assert.notEqual(text(dom, 'calc-goal-budget-done'), '');
+      dom.falt('calc-show-currency').utlos('click');
+      byt(startad);
+      if (namn !== 'bakåtcachen') {
+        await flush();
+        assert.deepEqual(synliga(dom, VYER), ['login-view']);
+      }
+      assert.deepEqual(bild(dom), ny);
+      await flush();
+    });
+  }
+});
+
+test('(C12) diagrammets regler och regeln mot vågrät rullning finns exakt en gång i style.css', async () => {
+  const rules = readCssRules(stripCssComments(await fs.readFile(WEB('style.css'), 'utf8')));
+  for (const [selektor, kropp] of [
+    ['.calc-lines', 'display: block; width: 100%; height: auto; overflow: visible;'],
+    ['.calc-line-paid, .calc-line-value', 'fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke;'],
+    ['.calc-line-paid', 'stroke: var(--kategori-slate); stroke-dasharray: 6 4;'],
+    ['.calc-line-value', 'stroke: var(--ikon-bla);']
+  ]) {
+    const traffar = rules.filter(({ selector }) => selector.replace(/\s+/g, ' ') === selektor);
+    assert.deepEqual(traffar.map(({ body, context }) => [body.replace(/\s+/g, ' '), context]), [[kropp, []]], selektor);
+  }
+  const tabellen = rules.filter(({ selector }) => selector === '.calc-table');
+  assert.equal(tabellen.length, 1);
+  assert.match(tabellen[0].body, /overflow-x: auto;/);
+});
+
+test('(C13) ett tal som slutar på komma eller punkt ger inget fel förrän fältet lämnas', async (t) => {
+  const FEL = 'Beloppet måste vara ett tal.';
+  const LEDNING = 'Skriv beloppet med siffror, utan mellanslag och utan kr. Till exempel 12000 eller 139,50.';
+  const { dom } = await startaVyn(t);
+  skriv(dom, { ...TILLVAXT, 'calc-growth-start': '139' });
+  const for139 = texter(dom, 'calc-growth-final', 'calc-growth-paid');
+  for (const varde of ['139,', '139.', '139, ']) {
+    skriv(dom, { 'calc-growth-start': varde });
+    assert.equal(text(dom, 'calc-growth-start-error'), '', varde);
+    assert.deepEqual([resultat(dom, 'growth'), texter(dom, 'calc-growth-final', 'calc-growth-paid')], [['calc-growth-result'], for139], varde);
+  }
+  skriv(dom, { 'calc-growth-start': '139,5' });
+  assert.notDeepEqual(texter(dom, 'calc-growth-final', 'calc-growth-paid'), for139);
+  skriv(dom, { 'calc-growth-start': '139,x' });
+  assert.equal(text(dom, 'calc-growth-start-error'), FEL, 'nästa tecken ger inte felet');
+  skriv(dom, { 'calc-growth-start': '139,' });
+  assert.equal(text(dom, 'calc-growth-start-error'), '');
+  lamna(dom, 'calc-growth-start');
+  assert.equal(text(dom, 'calc-growth-start-error'), LEDNING, 'change ger inte felet');
+  assert.deepEqual(resultat(dom, 'growth'), ['calc-growth-empty']);
+  skriv(dom, { 'calc-growth-years': '4' });
+  assert.equal(text(dom, 'calc-growth-start-error'), LEDNING, 'felet försvinner när ett annat fält skrivs');
+
+  // Andra fält visar sina fel medan ett tal är ofärdigt.
+  skriv(dom, { 'calc-growth-start': '139', 'calc-growth-rate': '21', 'calc-growth-years': '4,' });
+  assert.deepEqual(
+    texter(dom, 'calc-growth-years-error', 'calc-growth-rate-error'), ['', 'Avkastningen får vara högst 20 procent.']
+  );
+  skriv(dom, { 'calc-loan-amount': '0,' });
+  assert.equal(text(dom, 'calc-loan-amount-error'), '');
+  lamna(dom, 'calc-loan-amount');
+  assert.equal(text(dom, 'calc-loan-amount-error'), LEDNING);
+});
+
+test('(C13) kursen som kommer medan talet är ofärdigt visar inget fel', async (t) => {
+  const { dom, till } = await startaVyn(t, { [KURSVAG]: null });
+  skriv(dom, { 'calc-currency-amount': '10,' });
+  till(KURSVAG)[0].svara(kurser(USD));
+  await flush();
+  assert.equal(text(dom, 'calc-currency-amount-error'), '');
+  assert.equal(text(dom, 'calc-currency-value'), conversionText(1000, USD, 'from-sek'));
+});
+
+test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js och utan inloggning', async (t) => {
+  const kalla = (await fs.readFile(WEB('rakna.js'), 'utf8')).replace(/\r\n/g, '\n');
+  const importer = [...kalla.matchAll(/\bfrom\s*(['"])(.*?)\1/g)].map((traff) => traff[2]);
+  assert.deepEqual(importer, ['/core/calc.js', '/core/exchange.js', '/core/money.js']);
+  assert.equal(/\bimport\s*[('"]/.test(kalla), false);
+  assert.equal(kalla.includes('todayIso'), false);
+
+  const tidigare = { document: globalThis.document, fetch: globalThis.fetch };
+  t.after(() => { Object.assign(globalThis, tidigare); });
+  const dom = createDom();
+  const bara = (tillatna) => {
+    globalThis.document = {
+      ...dom.document,
+      querySelector: (selektor) => (tillatna.some((del) => selektor.startsWith(`#calc-${del}-`)) ? dom.document.querySelector(selektor) : null)
+    };
+  };
+  const { fetch, anrop } = createFetch(() => kurser(USD));
+  globalThis.fetch = fetch;
+  const modul = await import(await raknaUrl());
+
+  bara(['growth']);
+  assert.doesNotThrow(() => modul.createGrowthCalculator(), 'kalkylatorn läser element utanför sig själv');
+  skriv(dom, TILLVAXT);
+  assert.notEqual(text(dom, 'calc-growth-final'), '');
+  bara(['loan']);
+  modul.createLoanCalculator();
+  skriv(dom, LANET);
+  assert.notEqual(text(dom, 'calc-loan-monthly'), '');
+  assert.equal(anrop.length, 0);
+  bara(['currency']);
+  await modul.createCurrencyCalculator({ today: () => IDAG }).load();
+  skriv(dom, { 'calc-currency-amount': '1000' });
+  assert.equal(text(dom, 'calc-currency-value'), conversionText(100000, USD, 'from-sek'));
+  assert.deepEqual(anrop.map(({ url }) => url), [KURSVAG]);
+});

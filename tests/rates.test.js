@@ -515,6 +515,8 @@ test('(B3) en cache som inte går att skriva ger en loggrad per timme, hur mång
   assert.deepEqual(rader, [rad], 'strax före en timme');
   await egen.readExchangeRates(db, { now: klockan('11:00:00.000'), fetchRates });
   assert.deepEqual(rader, [rad, rad], 'en timme senare');
+  await egen.readExchangeRates(db, { now: klockan('11:00:01.000'), fetchRates });
+  assert.deepEqual(rader, [rad, rad], 'strax efter den andra raden');
   assert.deepEqual(dagar, []);
 });
 
