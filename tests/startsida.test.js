@@ -173,6 +173,13 @@ test('(AR16) ytorna runt artiklarna byter vid vågorna, med och utan artiklar', 
     [['@media (min-width: 700px)']],
     'tre kort i rad'
   );
+  // Hela kortet är klickbart: länkens ::after fyller kortet, som är det närmaste med en position.
+  for (const [selektor, egenskap, vantat] of [
+    ['.artikel-kort', 'position', ['relative']], ['.artikel-kort a', 'position', []], ['.artikel-kort-text', 'position', []],
+    ['.artikel-kort a::after', 'content', ["''"]], ['.artikel-kort a::after', 'position', ['absolute']], ['.artikel-kort a::after', 'inset', ['0']]
+  ]) {
+    assert.deepEqual(varden(regler, selektor, egenskap), vantat, `${selektor}: ${egenskap}`);
+  }
   // Kortet lyfts vid hovring, och bara när rörelse inte är avvald, som korten i varfor.
   const rorelse = (kort) => regler
     .filter((regel) => delar(regel.selector).some((del) => del === kort || del === `${kort}:hover`))

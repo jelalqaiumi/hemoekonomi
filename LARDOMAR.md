@@ -6615,3 +6615,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** En artikelfil med 150 000 fel fick `parseArticle` att kasta `Maximum call stack size exceeded` (120 000 gick bra). Då startar inte servern, fast specen säger att en trasig fil bara utelämnas.
 **Varför:** `errors.push(...markdown.errors)` skickar varje fel som ett eget argument, och `readArticleFile` fångar bara fel från läsningen.
 **Regel framåt:** Sprid aldrig en lista av okänd längd i ett anrop, använd `concat` eller en loop. (AR5) ska ha en sådan fil bland två hela.
+
+### 2026-12-28 — test: bara rubriken i artikelkortet kan bli klickbar utan att något test faller
+**Vad gick fel:** `.artikel-kort a::after {` → `.artikel-kort b::after {` i `src/web/landning.css` gav `EXIT=0` med `articles`, `startsida`, `design` och `tema`. Då öppnar ett klick på bilden ingenting. Koden är rätt, provad i Chrome.
+**Varför:** Specen kräver att hela kortet går att klicka på, men kravlistan har ingen punkt för regeln.
+**Regel framåt:** (AR16) ska kräva regeln med `position: absolute` och `inset: 0`, och `position: relative` på `.artikel-kort`. Mutationen ovan ska ge `EXIT=1`.
