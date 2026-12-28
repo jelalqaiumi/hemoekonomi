@@ -37133,14 +37133,17 @@ länk kan alltså aldrig gälla i en gammal inkorg. Ingen rad och inget mejl om 
 tar bort raden igen; `'unknown'` låter den stå. Därför svarar `sendResetMail` med samma tre utfall som
 de andra mejlen, inte med sant eller falskt.
 
-`RESET_LIMITS` är `{ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, emailDay: 20, ipHour: 10, ipDay: 20 }`
+`RESET_LIMITS` är `{ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, ipHour: 10, ipDay: 20 }`
 och ersätter `RESET_WINDOW_MS`, `RESET_MAX_PER_EMAIL` och `RESET_MAX_PER_IP`. Räkningen delas med
 koderna: `codeLimitReached` blir en funktion där tabellen och villkoret på `purpose` är konstanter i
 koden. Raderna för `delete` och `email` räknas inte här, så att de aldrig kan stoppa en återställning.
 
 - En IP-adress får iväg högst 20 mejl om dygnet, oavsett hur många adresser den prövar.
-- Den kan inte ensam fylla en adress tak. Timtaket kräver två IP-adresser och dygnstaket fyra. Ägaren
-  har då redan fått lika många länkar.
+- Den kan inte ensam fylla en adress tak; timtaket kräver två. Något dygnstak per adress finns **inte**:
+  granskarens prov visade att fyra IP-adresser då höll ägaren utestängd hela nästa dygn.
+- En länk gäller lika länge som timtaket räknar, en timme. Är taket fullt har ägaren alltså nyss fått
+  minst en länk som fortfarande gäller, om mejlen kom fram. Priset är fler mejl till offret: högst 24 per
+  dygn från fyra IP-adresser, och aldrig fler än 6 i timmen.
 - En nekad begäran räknas inte. En räknas också när mejlet misslyckas, eftersom utfallet inte är känt
   när svaret går. Det syns i loggen, inte på sidan.
 
@@ -37198,8 +37201,9 @@ svaret är `502`. Raden i `mail_requests` står kvar, eftersom det andra mejlet 
 så att en misslyckad ny begäran inte låser ute någon.
 
 **En stulen session** kan fylla kontots tak, så att ägaren inte kan radera eller byta adress förrän
-taket har gått ut, som längst ett dygn. Ägaren kan ändå alltid stoppa det: Logga ut från alla enheter
-kräver ingen kod, och ett nytt lösenord har egna tak och återkallar alla sessioner och koder. Mejlen
+taket har gått ut, som längst ett dygn. Ägaren stoppar det med Logga ut från alla enheter, som inte
+kräver någon kod, eller med ett nytt lösenord, som återkallar alla sessioner och koder. Glömt lösenord
+har egna tak, och är timtaket fullt gäller en länk som redan har skickats. Mejlen
 säger det. Taken görs inte per session, eftersom tjuven då bara loggar in igen.
 
 **`requestDeleteCode`** prövar först lösenordet, med inloggningens spärr: `countFailures` för kontots
@@ -37224,8 +37228,17 @@ upptagen adress får ingen veta. Mejlen skickas samtidigt.
 4. En `transaction`: låset 1406, `SELECT email FROM users WHERE id = ? FOR UPDATE`, sedan
    `UPDATE account_codes SET used_at = ? WHERE id = ? AND used_at IS NULL`. Noll rader: `410`.
 
-**Låsordningen** är överallt 1406 (där `mail_requests` rörs), sedan `users`, sedan övriga rader. Annars
-kan två anrop vänta på varandra.
+**Låsordningen** är 1406, sedan `users` med `FOR UPDATE`, sedan övriga rader. Annars kan två anrop vänta
+på varandra. Den gäller begäran om kod, radering och byte. `resetPassword`, `finish`, `logIn` och
+`logOutEverywhere` rör inte `mail_requests` och börjar med `users`. `requestPasswordReset` tar bara 1406
+före svaret. **Undantaget** är bekräftelsen av en registreringskod: den låser sin rad i `login_codes` och
+skriver sedan i `users`. Därför körs `forgetAddress` alltid **före** det som ändrar eller tar bort
+`users`-raden.
+
+**`logIn` (paket 4)** skapar sessionen i en `transaction`: `SELECT id FROM users WHERE id = ? AND email = ?
+AND password_hash = ? FOR UPDATE`, med adressen och den hash som lösenordet prövades mot, och sedan
+sessionen. Ingen rad: `401` `wrongCredentials` och ingen session. Annars överlever en inloggning med det
+gamla lösenordet ett samtidigt byte. Lösenordet prövas före transaktionen, som i dag.
 
 Fel med fält skickas som `errors`, en lista, och `sendAuthError` gör den till `fieldErrors`.
 
@@ -37234,19 +37247,19 @@ rader i `mail_requests` och tar bort `users`-raden, som tar med sig resten. Kvar
 till nästa begäran efter det, är tider och IP-adresser och den **nya** adressen i en begäran om byte.
 De behövs för taken och går inte att koppla till ett konto.
 
-**`confirmEmailChange`** gör i samma transaktion:
+**`confirmEmailChange`** gör i samma transaktion, i den här ordningen:
 
+- kör `forgetAddress` för den gamla adressen. `account_ref` står kvar, så att taket per konto gäller.
 - byter `users.email`. Har adressen fått ett konto under tiden ger databasen `23505`; då rullas allt
   tillbaka och svaret är `410`. Andra fel kastas vidare.
 - markerar alla kontots oanvända `account_codes` och `password_resets` som använda. En öppen länk i den
   gamla inkorgen, eller ett andra byte som väntar, gäller därmed inte längre.
-- kör `forgetAddress` för den gamla adressen. `account_ref` står kvar, så att taket per konto gäller.
 - återkallar varje session och skapar en ny.
 
 Svaret är `{ status: 200, email, previousEmail, token }`. Hanteraren svarar och skickar sedan beskedet
 till den gamla adressen med `runInBackground('epost-bytt', …)`.
 
-**`logOutEverywhere`** återkallar varje session, också den som frågar. Inget lösenord krävs: den som
+**`logOutEverywhere`** låser `users` och återkallar varje session, också den som frågar. Inget lösenord krävs: den som
 har en session kan bara göra mindre skada med den här knappen, inte mer.
 
 | Väg | Hanterare | Svar |
@@ -37516,6 +37529,7 @@ varje paket.
 | 3 | `category-migration.test.js` (KD5) och varje annat test som jämför tabellerna efter alla steg | de två nya tabellerna |
 | 3 | `ownership.test.js` | `account_codes` och `mail_requests` undantas från "Anna saknar rader", med `password_resets` |
 | 4 | `auth.test.js` (LC8) och 401 för `deleteAccount` | skrivs om enligt (KO2); koden begärs först |
+| 4 | testen som anropar `logIn` (`auth`, `login-code-migration`, `helpers/account.js`) | ingen ändring väntad: signatur och svar är desamma (läsning, inte kört) |
 | 4 | `api.test.js`: exporten, `DELETE /api/mig`, otolkbar kropp, `405` | de nya vägarna läggs till |
 | 4 | `ownership.test.js` | de nya hanterarna i (OW1); borttagningen med kod; undantaget för `account_codes` ersätts av en rad för Anna |
 | 5 | `helpers/dom.js`, `login.test.js` (Mitt konto och Ta bort kontot), `sidor.test.js` `BORTTAGNINGSFALTET` | den nya uppmärkningen och två steg |
@@ -37543,12 +37557,13 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | (NU1) p2 | `api.test.js` | tecknet i varje fält ovan, i adress och lösenord och i ett objekt inuti ett annat: `400`, inget sparat, ingen loggrad | kontrollen borttagen |
 | (IP1) p3 | `auth.test.js` | varje rad i tabellen, en lista med en och tre adresser, IPv6, skräp, för kort lista, 45 och 46 tecken och `fe80::1%x`. `start` avvisar `sista:0`, `sista:6` och `ja` | `sista:` räknat från början; `net.isIP`, längden och `%`, en i taget; ±1 |
 | (GL1) p3 | `auth.test.js` | adress med och utan konto ger samma svar och samma satser fram till svaret (inspelade), för första begäran, varje tak och ett mejl som ger vart och ett av utfallen. `send` anropas först i `finish` | `users` läst före svaret; `send` väntas in före svaret; taket räknat bara för konton |
-| (GL2) p3 | samma | varje tak på båda sidor, låset först, nekad begäran sparas inte, en IP mot tre adresser, rensningen på gränsen. `'failed'` tar bort länken, `'unknown'` gör det inte. Adressen byts (direkt i databasen) medan `finish` hålls: ingen länk och inget mejl. `finish` och `resetPassword` låser `users` före sina skrivningar (inspelade satser). Samma länk två gånger parallellt: ett `204` och ett `400`. Rader för `delete` och `email` påverkar inte taken | varje tak ±1; låset borttaget; `'failed'` → `!== 'sent'`; varje `FOR UPDATE`; kontot läst före `finish`; kravet på en ändrad rad; villkoret på `purpose` |
+| (GL2) p3 | samma | varje tak på båda sidor, låset först, nekad begäran sparas inte, en IP mot tre adresser, rensningen på gränsen. `'failed'` tar bort länken, `'unknown'` gör det inte. Adressen byts (direkt i databasen) medan `finish` hålls: ingen länk och inget mejl. `finish` och `resetPassword` låser `users` före sina skrivningar (inspelade satser). Samma länk två gånger parallellt: ett `204` och ett `400`. Rader för `delete` och `email` påverkar inte taken. Fyra IP-adresser begär länkar till Anna så ofta de får under två dygn: varje gång Anna nekas finns en länk till henne som `resetPassword` godtar | varje tak ±1; låset borttaget; `'failed'` → `!== 'sent'`; varje `FOR UPDATE`; ett dygnstak på 20 per adress infört; kontot läst före `finish`; kravet på en ändrad rad; villkoret på `purpose` |
 | (GL3) p3 | `background.test.js`, `api.test.js` | `202` har kommit innan ett hållet mejl släpps. Ett kast loggas och når inte processen. `backgroundIdle` väntar på två jobb, också ett som startar under väntan | `catch` borttaget; jobbet inte bokfört |
 | (MG1) p3 | `account-code-migration.test.js` | tom databas och version 2 till 6 får samma schema; version 6 med två konton och en rad i varje tabell: varje rad oförändrad, sessionen gäller. Varje `CHECK` prövas. Kastar steget står version 6 kvar | en `DELETE` i steget; varje `CHECK` borttagen; steget borttaget ur listan |
 | (KO1) p4 | `account.test.js` | bindningen: en kod för `delete` mot bytet och tvärtom, Annas token med Berits session, en registreringskod och de två bytskoderna i varandras fält. Alla nekas, och inget ändras. De sparade hasharna är sha256, räknad i testet, av strängen ordagrant (`delete:u-anna:<token>:123456` och motsvarande för `email` och `email-new`) | `purpose = ?` och `user_id = ?` → `(… OR TRUE)`, en i taget och per sats; `purpose`, `userId` och `token` borttagna ur hashen, en i taget |
 | (KO2) p4 | samma | radera: fel lösenord räknas och ger `429` efter tio; rätt utan kod, fel kod, femte försöket, utgången på gränsen, använd, parallella anrop. Efteråt finns varken kontots id eller adress i någon kolumn i **någon** tabell (ur `information_schema`), utom adressen i `mail_requests` med `purpose` `email` och i ett annat kontos `account_codes.new_email`, och Berits rader är orörda. Ett nytt lösenord gör koden ogiltig, också när det byts mellan lösenordsprövningen och transaktionen | `recordAttempt` borttaget; `attempts < ?` → `<=`; `expires_at > ?` → `>=`; varje sats i `forgetAddress` och `deleteAccount` borttagen och utan villkor; jämförelsen av hashen borttagen |
-| (KO3) p4 | samma | byta: en rätt och en fel kod, åt båda hållen, och en tom. Båda rätt: ny adress loggar in med samma lösenord, den gamla ger `401`, andra sessioner är döda, den nya gäller, länken i gamla inkorgen ger `400` | varje jämförelse borttagen; varje sats i transaktionen borttagen, en i taget |
+| (KO3) p4 | samma | byta: en rätt och en fel kod, åt båda hållen, och en tom. Båda rätt: ny adress loggar in med samma lösenord, den gamla ger `401`, andra sessioner är döda, den nya gäller, länken i gamla inkorgen ger `400`. Satsernas ordning, inspelad: 1406, `users` låst, koden märkt, `forgetAddress`, `UPDATE users`, resten | varje jämförelse borttagen; varje sats i transaktionen borttagen, en i taget; `forgetAddress` efter `UPDATE users` |
+| (KO8) p4 | `auth.test.js` | `logIn`: lösenordet, och i ett eget fall adressen, byts mellan prövningen och transaktionen (genom ett objekt som omsluter `db`): `401` och ingen ny session. Utan byte: `204`. `users` låses före sessionen | `password_hash = ?` → `(… OR TRUE)`; `email = ?` → `(… OR TRUE)`; `FOR UPDATE` borttaget |
 | (KO4) p4 | samma | upptagen adress: samma svar och samma antal mejl för alla tre utfallen, `sendTaken` och ingen annan. Adressen blir upptagen mellan begäran och bekräftelse: `410`, allt orört. Två byten på samma konto parallellt: ett `200` och ett `410`. Två konton till samma adress: ett vinner | grenen för upptagen → `409`; `23505` kastat vidare; `used_at` för övriga rader borttaget |
 | (KO5) p4 | samma | varje tak på båda sidor, båda ändamålen räknade ihop, låset först, mejlen utanför transaktionen. Konton skapas, begär byte till samma offer och raderas, om och om igen från samma IP och från olika: offret får aldrig fler mejl än taket, låsordningen är den angivna (inspelade satser), och taket per IP gäller också för registreringar. Ett fullt kontotak hindrar varken Logga ut överallt eller Glömt lösenord | varje tak ±1; låset borttaget; `mail_requests` och `login_codes` raderade i stället för avidentifierade |
 | (KO6) p4 | `api.test.js` | hela flödena med terminalraderna, statuskoder, `fieldErrors`, kakorna, `401` före kroppen, beskedet till gamla adressen först efter svaret, `request_ip`. Logga ut överallt: varje session ger `401`, Berits gäller | varje `catch`; kakan borttagen; `ip` borttaget; `user_id = ?` → `(… OR TRUE)` |
