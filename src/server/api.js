@@ -2,6 +2,7 @@ import { findCategory, validateNewCategory } from '../core/category.js';
 import { toCsv } from '../core/csv.js';
 import { isValidIsoDate, isValidIsoMonth, monthOfIsoDate, nowIso, shiftMonth, todayIso } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
+import { RATE_SOURCE } from '../core/exchange.js';
 import { validateDepositDraft, validateGoalDraft } from '../core/goal.js';
 import {
   checkBillMonth,
@@ -46,6 +47,7 @@ import {
   updateMonthItem
 } from './months.js';
 import { markNoticeShown, readNotices } from './notices.js';
+import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
 
@@ -95,6 +97,8 @@ const GOAL_DEPOSIT_SEGMENT = 'insattning';
 const REPORT_PATH_PREFIX = '/api/rapport/';
 const REPORT_CSV_SEGMENT = 'csv';
 const REPORT_COUNT_PATTERN = /^(0|[1-9][0-9]*)$/;
+
+const EXCHANGE_RATES_PATH = '/api/valutakurser';
 
 const CATEGORIES_PATH = '/api/kategorier';
 const CATEGORY_PATH_PREFIX = '/api/kategorier/';
@@ -528,8 +532,29 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
     return true;
   }
 
+  if (pathname === EXCHANGE_RATES_PATH) {
+    if (req.method === 'GET') {
+      await handleReadExchangeRates(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
   sendJson(res, 404, { error: MESSAGES.unknownPath });
   return true;
+}
+
+// Utan session: kurserna hör inte till något konto.
+async function handleReadExchangeRates(req, res, now) {
+  let rates;
+  try {
+    rates = await readExchangeRates(getDatabase(), { now });
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  sendJson(res, 200, { source: RATE_SOURCE, rates });
 }
 
 async function sessionOrNull(req, res, now) {

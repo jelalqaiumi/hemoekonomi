@@ -6,6 +6,7 @@ import { isValidIsoDate, nowIso, todayIso } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
 import { BILLS_STEP } from './migration-bills.js';
 import { CATEGORIES_STEP } from './migration-categories.js';
+import { EXCHANGE_RATES_STEP } from './migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from './migration-login-codes.js';
 import { getDatabaseFilePath } from './paths.js';
 import { DATE_CHECK, MONTH_CHECK } from './sql-checks.js';
@@ -17,7 +18,7 @@ const FIRST_STEP_VERSION = 3;
 // Stegen efter SCHEMA_SQL, i stigande ordning. Varje steg är
 // Object.freeze({ version, up }), där up(query, context) kör en SQL-sats per
 // anrop av query.
-export const MIGRATION_STEPS = Object.freeze([CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP]);
+export const MIGRATION_STEPS = Object.freeze([CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP]);
 
 export const SCHEMA_VERSION =
   MIGRATION_STEPS.length === 0 ? BASE_SCHEMA_VERSION : MIGRATION_STEPS.at(-1).version;

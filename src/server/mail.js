@@ -47,7 +47,7 @@ export function mailSettings(env = process.env) {
   return { message: FROM_INVALID };
 }
 
-function safeName(value) {
+export function safeName(value) {
   return typeof value === 'string' && ERROR_NAME_PATTERN.test(value) ? value : UNKNOWN_ERROR;
 }
 

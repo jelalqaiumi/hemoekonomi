@@ -18,6 +18,7 @@ import {
 } from '../src/server/db.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
+import { EXCHANGE_RATES_STEP } from '../src/server/migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { insertVersion2User } from './helpers/sql.js';
 
@@ -174,10 +175,10 @@ const INGEN_RAKNING = Object.freeze({ is_bill: 0, remind_days: null, bill_refere
 const BORTTAGNA = Object.freeze(['login_attempts', 'password_resets']);
 const KVARVARANDE = Object.freeze(DATATABELLER.filter((tabell) => !BORTTAGNA.includes(tabell)));
 
-test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 5', async (t) => {
+test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 6', async (t) => {
   const { target, före } = await version2MedData(t);
   await medDatabas(target, { ...TYST, today: '2026-11-20' }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 5 }]);
+    assert.deepEqual(await version(db), [{ version: 6 }]);
     for (const tabell of BORTTAGNA) {
       assert.equal(await tabellFinns(db, tabell), false, tabell);
     }
@@ -246,18 +247,19 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
-test('(d) SCHEMA_VERSION är 5, MIGRATION_STEPS är fryst med kategoristeget, räkningssteget och steget för engångskoder och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 5);
-  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP]);
+test('(d) SCHEMA_VERSION är 6, MIGRATION_STEPS är fryst med kategoristeget, räkningssteget, steget för engångskoder och steget för valutakurserna och klarar spärrarna', async () => {
+  assert.equal(SCHEMA_VERSION, 6);
+  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP]);
   assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
   assert.equal(MIGRATION_STEPS[1], BILLS_STEP);
   assert.equal(MIGRATION_STEPS[2], LOGIN_CODES_STEP);
+  assert.equal(MIGRATION_STEPS[3], EXCHANGE_RATES_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 5 }]);
+    assert.deepEqual(await version(db), [{ version: 6 }]);
   });
   await medDatabas(MEMORY_PATH, { steps: MIGRATION_STEPS }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 5 }]);
+    assert.deepEqual(await version(db), [{ version: 6 }]);
   });
 });
 

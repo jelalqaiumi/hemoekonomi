@@ -30,11 +30,12 @@ const NOTICE_NOT_FOUND = 'Notisen finns inte.';
 const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
 
 // Vägarna utan data som hör till ett konto i adressen eller svaret. De prövas i
-// tests/api.test.js och tests/auth.test.js.
+// tests/api.test.js, tests/auth.test.js och tests/rates.test.js.
 const SESSION_HANDLERS = Object.freeze([
   'POST handleRequestCode',
   'POST handleLogin',
-  'POST handleLogout'
+  'POST handleLogout',
+  'GET handleReadExchangeRates'
 ]);
 
 class MockResponse {
