@@ -1416,3 +1416,5 @@ Kvar från tidigare granskningar och med i etappen: Glömt lösenord kan avslöj
 - Frågorna 3, 5 och 6 är obesvarade. Tills de besvaras gäller: mejladress utan formulär, ingen egen väg för den som förlorat sin gamla adress, och bara gratis lösningar.
 
 Kontrollerat av koordinatorn samma dag: `http://hemochekonomi.se` ger `301` till `https`. `https://hemochekonomi.onrender.com/` ger `404` med `no-server`, så den adressen används inte; tjänstens verkliga onrender-adress står hos Render. Neons gratisnivå kan återställa 6 timmar bakåt och har en manuell kopia men inga schemalagda (neon.com/docs/introduction/plans).
+
+**Godkänt av användaren 2026-12-28:** planen för etapp 1. Del 14, 15 och 16 publicerades på hemochekonomi.se samma dag, och artiklarna efter användarens godkännande. Etapp 1 byggs på grenen `etapp-1-sakerhet`. Migreringar byggs från schemaversion 6, som nu är den publicerade.
