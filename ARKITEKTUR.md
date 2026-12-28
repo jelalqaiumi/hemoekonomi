@@ -37176,7 +37176,8 @@ säger redan `Om adressen har ett konto …`.
 
 ```js
 export const ACCOUNT_CODE_LIMITS = Object.freeze({
-  userHour: 5, userDay: 10, newEmailHour: 3, newEmailDay: 6, ipHour: 10, ipDay: 20 });
+  userHour: 5, userDay: 10, ipHour: 10, ipDay: 20,
+  newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailAndIpDay: 6, newEmailHour: 6 });
 export async function requestDeleteCode(db, { userId, password, ip, now, makeId, makeToken, makeCode, send })
 export async function deleteAccount(db, { userId, token, code, now })
 export async function requestEmailChange(db, { userId, email, ip, now, makeId, makeToken, makeCode, sendOld, sendNew, sendTaken })
@@ -37195,8 +37196,8 @@ kod för ett ändamål eller konto kan därför varken hittas eller stämma för
 1. låset `pg_advisory_xact_lock(1406)` som första sats, samma som för Glömt lösenord
 2. `SELECT email, password_hash FROM users WHERE id = ? FOR UPDATE`. Saknas kontot: `401`. Har adressen
    eller, vid radering, lösenordets hash ändrats sedan den lästes: `410` `accountCodeGone`
-3. rensning av rader äldre än ett dygn i `mail_requests` och `account_codes`, och räkning i `mail_requests`: per `account_ref` och per IP för `delete` och `email` tillsammans, och per
-   ny adress för `email`. Nått tak: `429` `tooManyCodes`
+3. rensning av rader äldre än ett dygn i `mail_requests` och `account_codes`, och räkning i `mail_requests`: per `account_ref` och per IP för `delete` och `email` tillsammans, och för
+   `email` per ny adress och konto, per ny adress och IP och per ny adress. Nått tak: `429` `tooManyCodes`
 4. en rad i `mail_requests` och en i `account_codes`.
 
 Mejlen skickas efter transaktionen. `'failed'` för något mejl: raden i `account_codes` tas bort och
@@ -37210,9 +37211,17 @@ kräver någon kod, eller med ett nytt lösenord, som återkallar alla sessioner
 har egna tak, och är timtaket fullt gäller en länk som redan har skickats. Mejlen
 säger det. Taken görs inte per session, eftersom tjuven då bara loggar in igen.
 
-**`requestDeleteCode`** prövar först lösenordet, med inloggningens spärr: `countFailures` för kontots
-adress och IP (`429`, `tooManyPasswords`), och ett fel sparas med `recordAttempt` och ger `400`
-`wrongPassword` på fältet `password`. Raden är beviset på lösenordet; steg två frågar inte igen.
+**Taken för den nya adressen** (rättat 2026-12-28, byggs före paket 5) har samma tal som `RESET_LIMITS`,
+och något dygnstak per adress finns inte heller här. Ett konto når högst 3 begäranden i timmen och 6 om
+dygnet till samma adress, också från många IP-adresser. En IP-adress når lika många, också med många
+konton och också om de raderas, eftersom raden behåller sin IP-adress. Ingen fyller alltså adressens tak
+ensam. **Det som återstår:** den som har två konton **och** två IP-adresser kan stänga en adress i en
+timme. Ett helt dygn kräver minst 24 av vardera. Offret får då högst 6 mejl i timmen. Ägaren av adressen
+kan ändå logga in, begära nytt lösenord och skapa konto, eftersom de vägarna har egna tak.
+
+**`requestDeleteCode`** prövar först lösenordet, med inloggningens spärr för kontots adress och IP
+(`reserveAttempt` nedan; `429`, `tooManyPasswords`). Ett fel ger `400` `wrongPassword` på fältet
+`password`. Raden i `account_codes` är beviset på lösenordet; steg två frågar inte igen.
 
 **`requestEmailChange`:** ogiltig adress `400` `invalidEmail`, den egna adressen `400` `sameEmail`,
 båda på fältet `email`. Koden till den gamla adressen skickas alltid. Den nya får `sendNew` om den
@@ -37243,6 +37252,35 @@ skriver sedan i `users`. Därför körs `forgetAddress` alltid **före** det som
 AND password_hash = ? FOR UPDATE`, med adressen och den hash som lösenordet prövades mot, och sedan
 sessionen. Ingen rad: `401` `wrongCredentials` och ingen session. Annars överlever en inloggning med det
 gamla lösenordet ett samtidigt byte. Lösenordet prövas före transaktionen, som i dag.
+
+**Tio fel lösenord, också samtidigt** (rättat 2026-12-28, byggs före paket 5). `countFailures` och
+`recordAttempt` ersätts av en export i `auth.js`:
+
+```js
+export async function reserveAttempt(db, { email, ip, now, makeId })   // radens id, eller null när ett tak är nått
+```
+
+1. En egen, kort `transaction`: `SELECT pg_advisory_xact_lock(?)` med 1407 som första sats, räkningen
+   per adress (10) och per IP (50) de senaste 15 minuterna med `limitReached`, och en rad i
+   `login_attempts` med `succeeded = 0`. Nått tak: ingen rad, `null`, och anroparen svarar `429`.
+2. Efter den, i egna satser: rensningen av rader äldre än 30 dagar, som i dag.
+3. Kontot läses och lösenordet prövas. Då hålls varken lås eller transaktion.
+4. **Fel:** raden står kvar. **Rätt i `logIn`:** sista satsen i sessionens transaktion är
+   `UPDATE login_attempts SET succeeded = 1 WHERE id = ?`. **Rätt i `requestDeleteCode`:** raden tas bort
+   före `issueAccountCode`, eftersom det inte var någon inloggning.
+
+- **Låsordningen:** 1407 tas ensamt och är släppt innan något annat lås tas. Uppdateringen i `logIn` sker
+  efter `users`, i samma ordning som `forgetAddress`.
+- **Ett avbrutet försök** (processen dör, databasen svarar inte, sessionen kan inte sparas) räknas som fel
+  i 15 minuter. Detsamma gäller när kontot ändrades under inloggningen, och svaret blev `401`.
+- **Ägaren** får lika många försök som i dag, och nekade försök räknas fortfarande inte. Den enda
+  skillnaden är att ett rätt lösenord upptar en plats medan det prövas, någon tiondels sekund.
+- **Adress utan konto:** samma steg och svar. Den påhittade hashen blir 64 slumpade byte från start i
+  stället för att räknas ut vid första anropet, så att också det tar en enda scrypt.
+- **Andra vägar:** sökt efter `passwordMatches` 2026-12-28; bara dessa två prövar ett lösenord. Byte av
+  lösenord i inloggat läge finns inte, `resetPassword` prövar en länk och bytet av adress två koder.
+  Koderna räknas redan före jämförelsen.
+- **Schemat räcker.** Steg 7 ändras inte.
 
 Fel med fält skickas som `errors`, en lista, och `sendAuthError` gör den till `fieldErrors`.
 
@@ -37352,7 +37390,7 @@ Dina uppgifter (som i dag) och Ta bort kontot. Uppmärkningen är bindande ordag
             <button type="submit" class="primary" id="email-submit">Skicka koder</button>
             <button type="button" class="secondary" id="email-restart" hidden>Börja om</button>
           </form>
-          <p class="lead" id="email-status" role="status"></p>
+          <p class="lead" id="email-status" role="status" tabindex="-1"></p>
           <p class="field-hint">Kommer du inte åt din nuvarande e-post? Skriv till info@hemochekonomi.se.</p>
         </div>
 
@@ -37384,7 +37422,11 @@ I Ta bort kontot får `#delete-password` ett omslag och följs av kodfältet:
 ```
 
 `style.css`: `overflow-wrap: anywhere` på `#account-email`, `#email-note`, `#email-status` och
-`#delete-note`, och `margin-left: 0` på `#logout-all`. I övrigt befintliga klasser och inga nya färger.
+`#delete-note`; `margin-left: 0` på `#logout-all`, `#email-restart` och `#delete-restart`; och
+`margin: 0 0.5rem 0.5rem 0` på `#email-submit` och `#delete-submit`, så att Börja om hamnar rakt under när
+knapparna inte får plats bredvid varandra. I övrigt befintliga klasser och inga nya färger. På 320 px, med
+en adress på 254 tecken utan bindestreck och efter ett fel i varje steg, ska `scrollWidth` vara lika med
+`clientWidth` (prövas i Chrome utan mobilemulering).
 
 | Steg | Synligt | Knapp | Text |
 |------|---------|-------|------|
@@ -37393,33 +37435,44 @@ I Ta bort kontot får `#delete-password` ett omslag och följs av kodfältet:
 | radera 1 | `#delete-password-field` | `Skicka kod` | `#delete-note` tom |
 | radera 2 | `#delete-code-field`, `#delete-restart` | `Ta bort kontot` | `#delete-note`: `Vi har skickat en kod till <adress>. Den gäller i 15 minuter. När du klickar på Ta bort kontot försvinner allt för gott.` |
 
-Vid `uncertain` står i stället `Mejltjänsten svarade inte, så vi vet inte om mejlet har skickats. Kommer det inom några minuter skriver du in koden här. Annars klickar du på Börja om.`
+Vid `uncertain` står i stället, i radera 2: `Mejltjänsten svarade inte, så vi vet inte om mejlet har skickats. Kommer det inom några minuter skriver du in koden här. Annars klickar du på Börja om.`
+Och i byt 2: `Mejltjänsten svarade inte, så vi vet inte om båda mejlen har skickats. Kommer de inom några minuter skriver du in koderna här. Annars klickar du på Börja om.`
 
-**Tillståndet** är `pendingAccount`, `null` eller `{ account, purpose, token, newEmail }`, där
-`account` är den inloggade adressen. Bara ett flöde i taget: ett `202` ersätter det andra, som går till
+`<ny>` i steg 2 är det användaren skrev, trimmat. Efter bytet är det `email` ur svaret.
+
+**Tillståndet** är `pendingAccount`, `null` eller `{ account, purpose, token, newEmail, uncertain }`, där
+`account` är den inloggade adressen (`#account-email`), `purpose` är `delete` eller `email` och `newEmail`
+är `null` för `delete`. `uncertain` är med så att texten är sann också efter en omladdning. Bara ett flöde i taget: ett `202` ersätter det andra, som går till
 steg 1. Det sparas i `sessionStorage` under `hemochekonomi_konto`, med samma `try`/`catch` och prövning
 av formen som `readStoredLogin`, eftersom en telefon ofta laddar om fliken när man läser mejlet.
 Lösenord och koder sparas aldrig.
 
 | Händelse | Vad som sker |
 |----------|--------------|
-| Mitt konto öppnas | fälten, felen och `#email-status` töms. Finns ett sparat steg för samma adress visas det. Är adressen en annan tas det bort |
-| `202` | tillståndet sparas, steg 2, fokus på `#email-old-code` eller `#delete-code` |
-| Börja om | tillståndet tas bort, steg 1, fokus på `#email-new` eller `#delete-password`. Inget anrop |
-| `410` | som Börja om, med serverns text |
-| `400` med `fieldErrors` | texterna vid sina fält; i Ta bort kontot i `#delete-error`. Fälten och steget står kvar |
-| annat fel, avvisat `fetch` | texten i `#email-error` eller `#delete-error`; allt står kvar |
-| `200` på bytet | tillståndet tas bort, `renderUser(email)`, steg 1, `#email-status`: `Adressen är bytt till <ny>. Du är utloggad på alla andra enheter.` och fokus på `#email-new` |
-| `204` på raderingen | tillståndet tas bort, `showLoginView()`, `Kontot är borttaget.` i `#login-note` |
-| `204` på Logga ut från alla enheter | tillståndet tas bort, `showLoginView()`, `Du är utloggad från alla enheter.` i `#login-note` |
+| Mitt konto öppnas | fälten, felen, `#delete-note` och `#email-status` töms. Finns ett sparat steg för samma adress visas det, annars steg 1 i båda korten. Är adressen en annan tas det bort. Fokus på `#back-from-account`; Tillbaka ger fokus på `#show-account` |
+| `202` | tillståndet sparas, kortets fält, fel och `#email-status` töms, steg 2, fokus på `#email-old-code` eller `#delete-code` |
+| Börja om | tillståndet tas bort, kortets fält och fel töms, steg 1, fokus på `#email-new` eller `#delete-password`. Inget anrop |
+| `410` | som Börja om, med serverns text i `#email-error` eller `#delete-error`. Kan komma också i steg 1 |
+| `400` med `fieldErrors` | `email` → `#email-new-error`, `oldCode` → `#email-old-code-error`, `newCode` → `#email-new-code-error`; `password` och `code` → `#delete-error`. Fälten och steget står kvar, fokus på det första fältet med fel |
+| `400` utan `fieldErrors` (tiden slut, för många försök, otolkbart), `413`, `429`, `500`, `502`, avvisat `fetch` | `generalText`, eller `GENERAL_ERROR` för ett avvisat anrop, i `#email-error` eller `#delete-error`. Fälten och steget står kvar, fokus på stegets första fält |
+| `200` på bytet | tillståndet tas bort, `renderUser(email)`, fält och fel töms, steg 1, `#email-status`: `Adressen är bytt till <ny>. Du är utloggad på alla andra enheter.` och fokus på `#email-status`, så att inget tangentbord täcker texten på en telefon |
+| `204` på raderingen | tillståndet tas bort, `showLoginView()`, `Kontot är borttaget.` i `#login-note`, fokus på `#login-email` |
+| `204` på Logga ut från alla enheter | tillståndet tas bort, `showLoginView()`, `Du är utloggad från alla enheter.` i `#login-note`, fokus på `#login-email` |
+| fel på Logga ut från alla enheter | texten i `#logout-all-error`, fokus på `#logout-all` när den är på igen |
 | `401` | `sessionExpired`, som överallt |
+
+Tabellen täcker varje svar i `account.js` och `api.js` (läst 2026-12-28 mot den byggda servern: vägar,
+kroppar, fältnamn och texter stämmer).
 
 - **Felen töms först när svaret kommer**, så att knapparna inte flyttas under ett dubbelklick
   (lärdomen 2026-12-27).
-- **Dubbelklick.** Formulärets båda knappar är avslagna medan dess anrop väntar, och `submit` gör inget
-  då. `#logout-all` likaså.
+- **Dubbelklick, och ett anrop i taget.** Medan något av de fem anropen väntar är `#email-submit`,
+  `#email-restart`, `#delete-submit`, `#delete-restart`, `#logout-all` och `#log-out` avslagna, och `submit`
+  gör inget. Skäl: bytet och Logga ut överallt gör den gamla kakan ogiltig, så ett anrop bredvid skulle få
+  `401` och logga ut användaren, och ett svar med en ny kaka efter Logga ut skulle logga in igen. De slås på
+  när svaret är behandlat, före `focus()`, också när svaret inte skrivs.
 - **Sena svar.** Varje anrop minns `accountEpoch` och `accountStep` före `fetch`. `accountStep` ökar när
-  steget ändras, också för det andra flödet, och när Mitt konto öppnas. Kontrollen görs när kroppen är
+  steget ändras och när Mitt konto öppnas. Kontrollen görs när kroppen är
   läst, också för ett avvisat anrop. Har kontot ändrats skrivs inget. Har bara steget ändrats skrivs
   inget, utom vid `200` på bytet (`renderUser` och borttaget tillstånd) och `204`, som alltid utförs.
 - **Kontobyte.** `clearAccountView` tömmer fälten och texterna, sätter båda stegen till 1 och
@@ -37513,8 +37566,22 @@ fortfarande sanna. De ändras inte och behåller sina datum.
 
 `README.md`: "Mitt konto" (de fyra funktionerna), "Glömt lösenord" (en misslyckad sändning syns bara i
 loggen), "Om mejlet inte kommer" (de nya terminalraderna och raderna som börjar med `Fel: `), "När databasen
-uppgraderas" (version 7), `TRUST_PROXY`, `npm run check-deps` och undantagen, byggkommandot, provet av
+uppgraderas" (version 7, och att en äldre version av appen inte startar mot den), `TRUST_PROXY`, `npm run check-deps` och undantagen, byggkommandot, provet av
 IP-adressen, onrender-adressen (omdirigeras) och raden **Byte av e-postadress** under "Inte byggt", som tas bort.
+
+### Om publiceringen går fel (paket 8)
+
+Den publicerade koden känner databasversion 6 och vägrar starta mot 7 (`migrate`, `stored > highest`). Så snart
+den nya versionen har startat en gång fungerar **Rollback** i Render därför inte. Den gamla processen kan
+fortsätta svara tills den startas om, och sedan är sajten nere.
+
+1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka ändringen, men som
+   behåller `migration-account-codes.js` och steget i `MIGRATION_STEPS`. Ingen data går förlorad.
+2. **Neons återställning**, bara om data är skadad: till en tidpunkt före publiceringen, inom 6 timmar på
+   gratisnivån, och **därefter** Rollback i Render. Allt som någon har sparat efter tidpunkten försvinner,
+   också nya konton. Användaren beslutar. Startar den nya koden igen före Rollback körs steg 7 på nytt.
+
+Tidpunkten strax före push skrivs upp i UTC. Publiceringen görs när någon kan följa sajten i 6 timmar.
 
 ### Befintliga tester som ändras
 
@@ -37539,6 +37606,8 @@ varje paket.
 | 4 | testen som anropar `logIn` (`auth`, `login-code-migration`, `helpers/account.js`) | ingen ändring väntad: signatur och svar är desamma (läsning, inte kört) |
 | 4 | `api.test.js`: exporten, `DELETE /api/mig`, otolkbar kropp, `405` | de nya vägarna läggs till |
 | 4 | `ownership.test.js` | de nya hanterarna i (OW1); borttagningen med kod; undantaget för `account_codes` ersätts av en rad för Anna |
+| 5 | `auth.test.js` (KO8) | bytet görs i den **andra** transaktionen, och satserna läses från den; `UPDATE login_attempts` står sist |
+| 5 | `account.test.js` (KO5) | `LIMIT_CASES`: de nya taken, `newEmailHour` 6 med minst två konton, `newEmailDay` utgår. Testet med nio raderade konton: 6 mejl från en IP, 9 från många. Taken ordagrant |
 | 5 | `helpers/dom.js`, `login.test.js` (Mitt konto och Ta bort kontot), `sidor.test.js` `BORTTAGNINGSFALTET` | den nya uppmärkningen och två steg |
 | 5 | `app.test.js`: (RG14) `deleteAccountRequest`, (KB1) alla fyra listorna och bytet Ta bort kontot; `rakna.test.js` samma byte | de nya id:na; borttagningen startar i steg 2 |
 | 7 | `sidor.test.js` `PUBLIKA_TEXTER` | texterna och datumet |
@@ -37568,18 +37637,19 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | (GL3) p3 | `background.test.js`, `api.test.js` | `202` har kommit innan ett hållet mejl släpps. Ett kast loggas och når inte processen. `backgroundIdle` väntar på två jobb, också ett som startar under väntan | `catch` borttaget; jobbet inte bokfört |
 | (MG1) p3 | `account-code-migration.test.js` | tom databas och version 2 till 6 får samma schema; version 6 med två konton och en rad i varje tabell: varje rad oförändrad, sessionen gäller. Varje `CHECK` prövas. Kastar steget står version 6 kvar | en `DELETE` i steget; varje `CHECK` borttagen; steget borttaget ur listan |
 | (KO1) p4 | `account.test.js` | bindningen: en kod för `delete` mot bytet och tvärtom, Annas token med Berits session, en registreringskod och de två bytskoderna i varandras fält. Alla nekas, och inget ändras. De sparade hasharna är sha256, räknad i testet, av strängen ordagrant (`delete:u-anna:<token>:123456` och motsvarande för `email` och `email-new`) | `purpose = ?` och `user_id = ?` → `(… OR TRUE)`, en i taget och per sats; `purpose`, `userId` och `token` borttagna ur hashen, en i taget |
-| (KO2) p4 | samma | radera: fel lösenord räknas och ger `429` efter tio; rätt utan kod, fel kod, femte försöket, utgången på gränsen, använd, parallella anrop. Efteråt finns varken kontots id eller adress i någon kolumn i **någon** tabell (ur `information_schema`), utom adressen i `mail_requests` med `purpose` `email` och i ett annat kontos `account_codes.new_email`, och Berits rader är orörda. Ett nytt lösenord gör koden ogiltig, också när det byts mellan lösenordsprövningen och transaktionen | `recordAttempt` borttaget; `attempts < ?` → `<=`; `expires_at > ?` → `>=`; varje sats i `forgetAddress` och `deleteAccount` borttagen och utan villkor; jämförelsen av hashen borttagen |
+| (KO2) p4 | samma | radera: fel lösenord räknas och ger `429` efter tio; rätt utan kod, fel kod, femte försöket, utgången på gränsen, använd, parallella anrop. Efteråt finns varken kontots id eller adress i någon kolumn i **någon** tabell (ur `information_schema`), utom adressen i `mail_requests` med `purpose` `email` och i ett annat kontos `account_codes.new_email`, och Berits rader är orörda. Ett nytt lösenord gör koden ogiltig, också när det byts mellan lösenordsprövningen och transaktionen | `reserveAttempt` borttaget; `attempts < ?` → `<=`; `expires_at > ?` → `>=`; varje sats i `forgetAddress` och `deleteAccount` borttagen och utan villkor; jämförelsen av hashen borttagen |
 | (KO3) p4 | samma | byta: en rätt och en fel kod, åt båda hållen, och en tom. Båda rätt: ny adress loggar in med samma lösenord, den gamla ger `401`, andra sessioner är döda, den nya gäller, länken i gamla inkorgen ger `400`. Satsernas ordning, inspelad: 1406, `users` låst, koden märkt, `forgetAddress`, `UPDATE users`, resten | varje jämförelse borttagen; varje sats i transaktionen borttagen, en i taget; `forgetAddress` efter `UPDATE users` |
 | (KO8) p4 | `auth.test.js` | `logIn`: lösenordet, och i ett eget fall adressen, byts mellan prövningen och transaktionen (genom ett objekt som omsluter `db`): `401` och ingen ny session. Utan byte: `204`. `users` låses före sessionen | `password_hash = ?` → `(… OR TRUE)`; `email = ?` → `(… OR TRUE)`; `FOR UPDATE` borttaget |
-| (KO4) p4 | samma | upptagen adress: samma svar och samma antal mejl för alla tre utfallen, `sendTaken` och ingen annan. Adressen blir upptagen mellan begäran och bekräftelse: `410`, allt orört. Två byten på samma konto parallellt: ett `200` och ett `410`. Två konton till samma adress: ett vinner | grenen för upptagen → `409`; `23505` kastat vidare; `used_at` för övriga rader borttaget |
-| (KO5) p4 | samma | varje tak på båda sidor, båda ändamålen räknade ihop, låset först, mejlen utanför transaktionen. Konton skapas, begär byte till samma offer och raderas, om och om igen från samma IP och från olika: offret får aldrig fler mejl än taket, låsordningen är den angivna (inspelade satser), och taket per IP gäller också för registreringar. Ett fullt kontotak hindrar varken Logga ut överallt eller Glömt lösenord | varje tak ±1; låset borttaget; `mail_requests` och `login_codes` raderade i stället för avidentifierade |
+| (FF1) p5 | `auth.test.js`, `account.test.js` | båda vägarna, och `logIn` också för en adress utan konto: 30 fel samtidigt ger exakt tio svar om fel lösenord, tjugo `429` och tio rader. 60 fel samtidigt mot olika adresser från en IP: 50 prövas. Tio rätta samtidigt godtas alla, och ett elfte efteråt också. Nio fel och sedan rätt godtas. Läsningen av kontot kastar: raden står kvar och räknas. Satserna, inspelade: `BEGIN`, låset, räkningen, raden, `COMMIT` och först därefter kontot. Med och utan konto är satserna desamma vid fel lösenord. Efter `202` på radera-kod finns ingen rad | `reserveAttempt` flyttat efter prövningen, per väg; transaktionen borttagen; låset borttaget; båda taken ±1; `succeeded = 0` borttaget ur räkningen; märkningen som lyckad borttagen; borttagningen av raden borttagen |
+| (KO4) p4 | `account.test.js` | upptagen adress: samma svar och samma antal mejl för alla tre utfallen, `sendTaken` och ingen annan. Adressen blir upptagen mellan begäran och bekräftelse: `410`, allt orört. Två byten på samma konto parallellt: ett `200` och ett `410`. Två konton till samma adress: ett vinner | grenen för upptagen → `409`; `23505` kastat vidare; `used_at` för övriga rader borttaget |
+| (KO5) p4 | samma | varje tak på båda sidor, båda ändamålen räknade ihop, låset först, mejlen utanför transaktionen. Konton skapas, begär byte till samma offer och raderas, om och om igen från samma IP och från olika: från samma IP får offret aldrig fler än 6 mejl om dygnet, från olika aldrig fler än 6 i timmen. Ett konto fyller sitt tak mot en adress från olika IP: nästa begäran ger `429`, och Berit når samma adress. Tre konton gör samma sak från **en** IP: Berit från en annan IP når adressen, ett fjärde konto från samma IP gör det inte. Låsordningen är den angivna (inspelade satser), och taket per IP gäller också för registreringar. Ett fullt kontotak hindrar varken Logga ut överallt eller Glömt lösenord | varje tak ±1; varje rad i takens lista borttagen, en i taget; låset borttaget; `mail_requests` och `login_codes` raderade i stället för avidentifierade |
 | (KO6) p4 | `api.test.js` | hela flödena med terminalraderna, statuskoder, `fieldErrors`, kakorna, `401` före kroppen, beskedet till gamla adressen först efter svaret, `request_ip`. Logga ut överallt: varje session ger `401`, Berits gäller | varje `catch`; kakan borttagen; `ip` borttaget; `user_id = ?` → `(… OR TRUE)` |
 | (KO7) p4 | samma | exporten: de tre nya nycklarna, `request_ip` bara för lyckade försök, inget av Berits, inga hashar eller token | villkoret på `succeeded` borttaget; `email = ?` → `(… OR TRUE)` |
 | (ML5) p4 | `mail.test.js` | de fem mejlen: ämne, text, terminalrad, tre utfall, och att loggen saknar adress och kod | två ämnen omkastade; två texter omkastade |
 | (MK1) p5 | `account-view.test.js` | uppmärkningen ordagrant, båda stegen, varje rad i händelsetabellen, `uncertain`, anropens kroppar, fokus | varje `hidden`-rad, `focus()` och borttagning av tillståndet |
 | (MK2) p5 | samma | omladdning i steg 2 för båda flödena; annat konto; skräp i `sessionStorage` och en som kastar. Lösenord och koder står aldrig där | jämförelsen av `account` borttagen; lösenordet sparat |
-| (MK3) p5 | samma | dubbelklick ger ett anrop; båda knapparna avslagna; felen står kvar tills svaret kommit | varje `disabled`; felen tömda före `fetch` |
-| (MK4) p5 | samma | sena svar för varje anrop, också avvisade och med hållen kropp: efter kontobyte, efter att Mitt konto öppnats igen och efter att det andra flödet startat | varje kontroll borttagen, flyttad före kroppen och efter den avvisade grenen |
+| (MK3) p5 | samma | dubbelklick ger ett anrop; under vart och ett av de fem anropen är alla sex knapparna avslagna, och de är på igen efter varje sorts svar; felen står kvar tills svaret kommit | varje `disabled`; felen tömda före `fetch` |
+| (MK4) p5 | samma | sena svar för varje anrop, också avvisade och med hållen kropp: efter kontobyte (genom `pageshow`) och efter att Mitt konto öppnats igen. Då skrivs inget, utom för `200` på bytet och `204`, som utförs när bara steget ändrats | varje kontroll borttagen, flyttad före kroppen och efter den avvisade grenen |
 | (MK5) p5 | `app.test.js` | (KB1) med steg 2 öppet i båda flödena, för utloggning, `401`, raderat konto, utloggad överallt och `pageshow` | varje ny rad i `clearAccountView` |
 | (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket; en sträng i `via`; `ENOLOCK`, tom utdata och ett okänt fel ger `1` | `high` borttaget; `until` omvänt; nätfel → `1`; mönstret för nätfel → allt utan `auditReportVersion` |
 | (NA2) p6 | samma | `render.yaml` har byggkommandot, `package.json` skriptet och inga nya beroenden | byggkommandot utan `check-deps` |
@@ -37682,8 +37752,8 @@ Det här valde byggaren där specen hade hål:
 - **Försvinner kontot under bekräftelsen** är koden också borta, och svaret är `410`.
 - **`23505`** översätts bara vid `UPDATE users`. En krock någon annanstans i transaktionen kastas vidare.
 - **Exporten:** `sessions` ligger i `EXPORT_TABLES`; `account` och `login_attempts` läses för sig.
-- **`logIn`** sparar försöket före transaktionen, som i dag. Byts lösenordet precis då finns alltså ett
-  lyckat försök utan session.
+- **`logIn`** sparade försöket före transaktionen. Det ersätts av `reserveAttempt`, där ett försök utan
+  session aldrig räknas som lyckat.
 
 **Gränssnittet före paket 5.** Dagens Ta bort konto skickar bara `{ password }`. Servern svarar `410` med
 `Koden gäller inte längre. Börja om.`, formuläret visar texten och inget raderas. Inget kraschar, men kontot
@@ -37721,6 +37791,9 @@ ett dubbelt anrop. Månadsbytets knapp är avslagen medan månaden hämtas, som 
 - **Börja om i stället för Skicka ny kod.** Skäl: en väg mindre, och lösenordet behöver inte sparas. (nej)
 - **Koderna i en egen tabell med ändamål och konto i både sats och hash.** Skäl: en förväxling kan radera fel konto; två spärrar. (ja, 2026-11-29 om kontovillkor)
 - **`TRUST_PROXY=1` behåller sin betydelse tills provet är gjort.** Skäl: ett fel värde stänger ute alla. (nej)
+- **Ett enda lås, 1407, för alla lösenordsförsök**, inte ett per adress. Skäl: taket per IP räknar över alla adresser, och låset hålls bara medan raden skrivs. (ja, 2026-12-28 om samtidiga försök)
+- **Inget dygnstak per ny adress.** Skäl: få angripare kunde annars stänga adressen ett helt dygn. Pris: ett offer kan få fler mejl från den som har många konton och IP-adresser, högst 6 i timmen. (ja, 2026-12-28 om bytet till en viss adress)
+- **Alla knappar i Mitt konto avslagna under ett anrop.** Skäl: två av anropen byter eller tar bort kakan. (nej)
 - **Loggens gräns ligger i minnet.** (ja, 2026-12-28 om loggen när cachen inte går att skriva)
 - **Bara `.onrender.com` omdirigeras**, inte varje främmande `Host`. Skäl: ingen risk för en slinga, oavsett vad Render skickar. (koordinatorn 2026-12-28)
 - **Kroppen begränsas till 100000 byte.** Den var obegränsad, så ett anrop kunde fylla minnet. (koordinatorn 2026-12-28)
