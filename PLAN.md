@@ -1319,3 +1319,5 @@ L1 och L2 granskas tillsammans efter L2 (koordinatorns val 2026-12-28): koordina
 ### Tillägg om del 16 B (koordinatorn 2026-12-28)
 
 Specen granskades 2026-12-28, och de sju punkterna är rättade i `ARKITEKTUR.md`. Texterna i paket 8 skrivs som utkast medan paket 7 byggs, utanför projektet, och läggs in först när paket 7 är godkänt.
+
+Koordinatorns val 2026-12-28 efter granskningen av paket 7: rättelserna av paket 7, paket 8 (texter och bilder som utkast) och paket 9 byggs i var sin commit och granskas tillsammans, eftersom korten behöver de riktiga artiklarna för att gå att bedöma. Artikeln om budget heter `basta-sattet-att-budgetera`. Uppgiften om moms, tull och hanteringsavgift får stå i dollarartikeln, utan belopp och med länk till Tullverket (kontrollerad ordagrant mot tullverket.se samma dag).

@@ -6600,3 +6600,18 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `hasLeftAmortization ||= field === amortizationField` → `hasLeftAmortization = field === …` i `src/web/rakna.js` gav `EXIT=0` med `tests/rakna.test.js` och `tests/design.test.js`. Då försvinner beskedet när man lämnar till exempel lånebeloppet, och rutan är tom utan förklaring. Koden är rätt.
 **Varför:** (C19) lämnar bara räntan före amorteringen, aldrig ett annat fält efter den.
 **Regel framåt:** (C19) ska lämna amorteringen med `500`, sedan lämna lånebeloppet och kräva att beskedet står kvar. Mutationen ovan ska stå i kravlistan och ge `EXIT=1`.
+
+### 2026-12-28 — test: länkfiltret för källor kan tappa ^ och släppa igenom javascript: utan att något test faller
+**Vad gick fel:** `/^https:` → `/https:` i `SOURCE_PAGE` i `src/server/markdown.js` gav `EXIT=0` med `tests/markdown.test.js`. Då blir ``[a](javascript:alert`1`//https://x.se/)`` en länk som kör skript. Koden är rätt.
+**Varför:** Inget av de förbjudna målen i (AR3) innehåller en godkänd adress längre in.
+**Regel framåt:** (AR3) ska ha målet ovan. Varje mönster som godkänner något ska prövas med ett godkänt värde som har något otillåtet före och efter sig.
+
+### 2026-12-28 — artiklar: belopp i löptexten delas mellan två rader
+**Vad gick fel:** Provat i Chrome med de tre utkasten: `6 000 kronor` blir `6` sist på en rad och `000 kronor` på nästa, på 820 och 1280 px. På 320 och 390 px händer det i alla tre artiklarna.
+**Varför:** Texterna har vanliga mellanslag, och ingen regel i del 16 B säger något om belopp i Markdown.
+**Regel framåt:** Tolken byter mellanslaget mellan siffergrupper, och mellan ett tal och `kr`, `kronor` eller `%`, mot U+00A0. Skribenten ska inte skriva osynliga tecken själv. Arkitekten skriver regeln, och (AR1) prövar den.
+
+### 2026-12-28 — artiklar: en fil med mycket många fel stoppar hela servern
+**Vad gick fel:** En artikelfil med 150 000 fel fick `parseArticle` att kasta `Maximum call stack size exceeded` (120 000 gick bra). Då startar inte servern, fast specen säger att en trasig fil bara utelämnas.
+**Varför:** `errors.push(...markdown.errors)` skickar varje fel som ett eget argument, och `readArticleFile` fångar bara fel från läsningen.
+**Regel framåt:** Sprid aldrig en lista av okänd längd i ett anrop, använd `concat` eller en loop. (AR5) ska ha en sådan fil bland två hela.
