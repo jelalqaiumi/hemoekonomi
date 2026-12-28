@@ -6534,3 +6534,14 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome mot en lokal server: när formuläret skickas direkt när `/app` visas, innan skriptet har laddats, hämtar webbläsaren `/app?email=<adressen>&code=`. Ingen kod skickas, fältet töms och inget fel visas. Adressen kan hamna i driftens åtkomstloggar.
 **Varför:** Formuläret syns i `index.html` före skriptet och saknar `method`, så webbläsaren skickar det själv med GET. DOM-attrappen har alltid skriptet laddat och kan inte se det.
 **Regel framåt:** Ett formulär som bara fungerar med skript ska inte gå att skicka före skriptet. Sätt `disabled` på `#login-submit` i `index.html` och slå på knappen i `app.js` när lyssnaren finns. Arkitekten skriver det i del 14, med ett test som läser uppmärkningen.
+
+### 2026-12-28 — test: tre mutationer i del 16 A prövar inte villkoret de står på
+**Vad gick fel:** (B4) byter dygnsvillkoret i SQL-satsen mot `TRUE` och (B5) stryker `attempted_at > ?`. Provat i PGlite: båda ger `bind message supplies 4 parameters, but prepared statement "" requires 3`, så testet faller av ett trasigt anrop. Dygnsvillkoret kan dessutom inte avgöra något i (B4), eftersom steg 1 redan svarar cachen samma dygn. (A1) muterar minustecknet i nollmönstret men räknar inte upp strängen `'-0'`.
+**Varför:** Mutationerna skrevs utan att köras och utan att stegen före villkoret lästes.
+**Regel framåt:** En mutation i SQL ska behålla antalet parametrar, till exempel `(<villkoret> OR TRUE)`. Ange en indata där bara det villkoret avgör, annars står det under "Det testerna inte kan pröva".
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-28 — valuta: specen säger inte vilka belopp formatCurrency ska godta
+**Vad gick fel:** Del 16 A säger att varje export kastar utanför valideringens gränser, och beloppsgränsen är 999 999 999 hundradelar. Högsta giltiga belopp blir mer än så efter omräkning: 9 999 999,99 kr är cirka 3,3e10 hundradelar forint (kurs 0,0306) och 999999999000 vid den lägsta kursen. Med samma gräns i `formatCurrency` kastar vyn mitt i inmatningen.
+**Varför:** Gränsen skrevs för indata, inte för resultatet som visas.
+**Regel framåt:** En funktion som skriver ut ett uträknat värde får sin gräns ur det största möjliga resultatet. Skriv talet i specen och pröva det i (A11).
