@@ -1208,3 +1208,5 @@ Ingen push utan användarens ja. Eftersom ett nytt konto kräver ett mejl ska an
 |---|---------|-------|----------|
 | L1 | Spec: skriv om del 14 efter beslutet. | arkitekt | Varje väg, text, test och åldrad mening är uppräknad. |
 | L2 | Bygg server och gränssnitt, rätta de publika texterna och README. | byggare, sedan granskare | En databas i version 4 med konton och lösenord migreras och ägaren loggar in med samma lösenord. Inget konto skapas utan rätt kod. `npm test` ger `fail 0`. Flödena är provade i Chrome på mobil och dator. Granskaren har godkänt. |
+
+L1 och L2 granskas tillsammans efter L2 (koordinatorns val 2026-12-28): koordinatorn har läst specens säkerhetsdel, och konstruktionen bygger på redan granskad kod i `main` och del 14.
