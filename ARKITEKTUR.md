@@ -3567,7 +3567,8 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   Den nya tabellen har exakt en rad per träff för
   `grep -rn "_TIMEOUT_MS\s*=" tests`, alltså en rad per deklarerad konstant:
   `CHILD_START_TIMEOUT_MS` i `tests/public-url.test.js`, `CHILD_START_TIMEOUT_MS`
-  i `tests/server.test.js`, `RESPONSE_TIMEOUT_MS` i `tests/server.test.js` och, sedan
+  i `tests/server.test.js`, `RESPONSE_TIMEOUT_MS` i `tests/server.test.js`, `CHILD_START_TIMEOUT_MS`
+  i `tests/check-deps.test.js` (etapp 1) och, sedan
   del 14, `RESPONSE_TIMEOUT_MS` i `tests/auth.test.js`.
   Varje träff för
   `grep -rn "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now" tests`
@@ -3581,6 +3582,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1`. (c) `AbortSignal.timeout` kapplöpt mot barnets `close`, i testet `en databas som inte går att öppna ger orsaken på en egen rad, utan databasens adress` (etapp 1) | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `hangGuard()`, kapplöpt med `Promise.race` i hjälpfunktionen `rawLineResponse` (som de råa förfrågningsraderna använder), i testet `rad S3: …` och i testet `start på en upptagen port avvisas …` | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer`, och `once('error', reject)` i `start`: utan dem kommer inget svar på sockeln respektive inget avslut av löftet |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i hjälpfunktionen `sendBytes`, som (KS1) och (SK4) i etapp 1 använder, kapplöpt mot att servern stänger anslutningen när kroppen aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
+  | `tests/check-deps.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `timeout` i `spawnSync` runt `scripts/check-deps.js`, etapp 1 | att skriptet avslutas när npm har svarat. Spärren kan inte påverka ett prov som blir av, eftersom npm-attrappen svarar direkt. `HANGING_NPM_MS` i samma fil är ingen spärr utan det prövade värdet: tidsgränsen skickas in i `runAudit` |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()` och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
 
@@ -37434,7 +37436,7 @@ Skriptet kör `process.execPath` med `[process.env.npm_execpath, 'audit', '--jso
 
 | Utdata | Utfall |
 |--------|--------|
-| tidsgränsen, eller ett objekt utan `auditReportVersion` vars `message` matchar `/^request to \S+ failed, reason: /` | `0`, `Beroendena kunde inte kontrolleras: npm svarade inte. Bygget fortsätter.` |
+| tidsgränsen, eller ett objekt utan `auditReportVersion` vars `message` matchar `/^(?:request to \S+ failed, reason: |(?:429|5\d\d) .*- POST https?:\/\/)/` | `0`, `Beroendena kunde inte kontrolleras: npm svarade inte. Bygget fortsätter.` |
 | allt annat utan `auditReportVersion`, också det som inte är JSON och `ENOLOCK` (låsfilen saknas) | `1`, `Beroendena kunde inte kontrolleras: npm audit gav ett okänt svar.` |
 | `auditReportVersion` är inte `2` | `1`, `npm audit har ett nytt format. Uppdatera scripts/check-deps.js.` |
 | ett råd med `high` eller `critical` utan giltigt undantag | `1`, en rad per råd: `<paket>: <allvar>, <url>` |
@@ -37457,8 +37459,11 @@ för Node 24; testet använder båda utskrifterna ordagrant:
   med bland annat `name`, `url` och `severity`. Paketets egen `severity` är den högsta av rådens.
   Byggaren lägger utskriften, avkortad, och en för `ENOLOCK` under `tests/helpers/` innan koden skrivs.
 
-Ett `5xx` från npm har ingen kört. Formen är okänd och stoppar därför bygget; den förra versionen ligger
-kvar, och man försöker igen. Ser någon ett sådant svar läggs formen till här först.
+Ett `429` eller `5xx` räknas som att npm inte svarade (koordinatorn 2026-12-28), så att ett avbrott hos npm
+inte stoppar en rättelse. Kört samma dag med npm 10 och 11 mot en lokal attrapp; `message` är likadan i
+båda: `503 Service Unavailable - POST <adress>`, `429 Too Many Requests - POST <adress> - slow down` och
+`500 Internal Server Error - POST <adress> - x`. `403` (`403 Forbidden - POST <adress>`) och ett svar som
+inte går att läsa (`invalid json response body at …`) stoppar fortfarande.
 
 **Render.** Faller bygget ligger den förra versionen kvar. `render.yaml` styr bara en tjänst som är
 skapad som Blueprint. Är den skapad för hand ändrar användaren själv **Settings → Build Command** till
@@ -37633,7 +37638,30 @@ projekt med `lodash` 4.17.4: en rad per råd, `EXIT=1`.
 
 **Mutationernas uttryck:** `STOPPING = Object.freeze(['high', 'critical'])`, `until >= today`,
 `      ? outcome(0, MESSAGES.noAnswer)` och
-`typeof report.message === 'string' && NETWORK_FAILURE.test(report.message)`.
+`typeof report.message === 'string' && NO_ANSWER.test(report.message)`.
+
+**Rättat 2026-12-28.** `runAudit(timeout = AUDIT_TIMEOUT_MS)` är en export, så att testet kan skicka in en kort
+tidsgräns. Testet startar skriptet som en process med `npm_execpath` pekad på `tests/helpers/npm-attrapp.js`
+och kräver exitkoden. Mutationer: `process.exitCode = code` → `= 0`, `'ETIMEDOUT' ? null` → `? ''`,
+`(?:429|5\d\d)` → `5\d\d`, → `429` och → `(?:4\d\d|5\d\d)`.
+
+### Byggt: rättelserna i gränssnittet [2026-12-28]
+
+Ett formulär som sparar en post (`submitForm`, `submitBudget`, `submitGoal` och `submitDeposit` i `app.js`) slår
+på sin knapp och släpper sin spärr när svaret är läst och formuläret stängt, **före** omhämtningen. Annars
+ignoreras nästa klick på Spara i ungefär en sekund. Dubbelklick ger fortfarande ett anrop: spärren gäller
+tills formuläret är stängt. Omhämtningen ligger efter `finally`, så att den förra sparningen inte släpper
+spärren för nästa.
+
+Två omhämtningar kan därmed pågå samtidigt. `loadBills` och `loadGoals` bär därför ett löpnummer, som
+`loadMonth` och `loadReport`, och bara svaret på den senaste skrivs.
+
+Tester: (SP1) och (SP2) i `app.test.js`. Mutationer: omhämtningen flyttad in i `try`, en per formulär;
+`billsRequest !== latestBillsRequest` och `goalsRequest !== latestGoalsRequest` borttagna.
+
+Knapparna på en postrad (`sendChange`) och bekräftelsen i kategoridialogen är kvar avslagna tills vyn är
+ritad om: den raden respektive dialogen försvinner med omhämtningen, och ett andra klick på samma rad vore
+ett dubbelt anrop. Månadsbytets knapp är avslagen medan månaden hämtas, som förut.
 
 ### Beslutslogg
 

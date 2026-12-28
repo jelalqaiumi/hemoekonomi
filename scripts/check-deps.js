@@ -15,7 +15,8 @@ const EXCEPTION_MAX_DAYS = 90;
 const EXCEPTION_FIELDS = 'reason,until,url';
 const SEVERITIES = Object.freeze(['info', 'low', 'moderate', 'high', 'critical']);
 const STOPPING = Object.freeze(['high', 'critical']);
-const NETWORK_FAILURE = /^request to \S+ failed, reason: /;
+// npm fick inget svar, eller ett svar om att tjänsten inte kan svara just nu (429 och 5xx).
+const NO_ANSWER = /^(?:request to \S+ failed, reason: |(?:429|5\d\d) .*- POST https?:\/\/)/;
 
 const MESSAGES = Object.freeze({
   clean: 'Inga allvarliga kända sårbarheter i beroendena.',
@@ -90,7 +91,7 @@ export function judgeAudit(text, exceptions, today) {
     return outcome(1, MESSAGES.unknownAnswer);
   }
   if (!Object.hasOwn(report, 'auditReportVersion')) {
-    return typeof report.message === 'string' && NETWORK_FAILURE.test(report.message)
+    return typeof report.message === 'string' && NO_ANSWER.test(report.message)
       ? outcome(0, MESSAGES.noAnswer)
       : outcome(1, MESSAGES.unknownAnswer);
   }
@@ -105,10 +106,11 @@ export function judgeAudit(text, exceptions, today) {
     : outcome(0, MESSAGES.clean);
 }
 
-function runAudit() {
+// null när tidsgränsen nåddes.
+export function runAudit(timeout = AUDIT_TIMEOUT_MS) {
   const result = spawnSync(process.execPath, [String(process.env.npm_execpath), 'audit', '--json', '--omit=dev'], {
     encoding: 'utf8',
-    timeout: AUDIT_TIMEOUT_MS,
+    timeout,
     maxBuffer: MAX_OUTPUT_BYTES
   });
   return result.error?.code === 'ETIMEDOUT' ? null : String(result.stdout);

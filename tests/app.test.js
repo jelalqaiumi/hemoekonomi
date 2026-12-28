@@ -3797,6 +3797,135 @@ test('(RG14) ett sent avvisat fetch för konto A skriver inget i konto B:s sessi
   }
 });
 
+const medBuffert = () => sparmalssvar([BUFFERT]);
+
+// Varje formulär som sparar en post: knappen är på igen så snart svaret är läst och
+// formuläret stängt, också medan vyn hämtas om (Etapp 1, "Byggt: rättelserna").
+test('(SP1) nästa post går att spara medan omhämtningen efter den förra pågår, och ett dubbelklick ger ett anrop', async (t) => {
+  const FORMULAR = [
+    {
+      namn: 'post', knapp: 'item-submit', kort: 'item-form-card', metod: 'POST', url: MANADSVAG, status: 201,
+      oppna: (dom) => {
+        dom.falt('add-fixed').utlos('click');
+        fyllFormularet(dom);
+      },
+      skicka: skickaFormularet
+    },
+    {
+      namn: 'budgettak', knapp: 'budget-submit', kort: 'budget-form', metod: 'PUT', url: `/api/budget/${MANAD}`, status: 200,
+      oppna: (dom) => {
+        dom.falt('add-budget').utlos('click');
+        dom.falt('budget-category').value = 'housing';
+        dom.falt('budget-amount').value = '9000';
+      },
+      skicka: skickaBudgetformularet
+    },
+    {
+      namn: 'sparmål', knapp: 'goal-submit', kort: 'goal-form', metod: 'POST', url: '/api/sparmal', status: 201,
+      oppna: (dom) => {
+        dom.falt('add-goal').utlos('click');
+        dom.falt('goal-name').value = 'Pension';
+        dom.falt('goal-target').value = '100000';
+      },
+      skicka: (dom) => dom.falt('goal-form').utlos('submit', { preventDefault: () => undefined })
+    },
+    {
+      namn: 'insättning', knapp: 'deposit-submit', kort: 'deposit-form', metod: 'POST', url: '/api/sparmal/', status: 201,
+      oppna: (dom) => {
+        knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+        dom.falt('deposit-amount').value = '2500';
+        dom.falt('deposit-date').value = FRYST_IDAG;
+      },
+      skicka: (dom) => dom.falt('deposit-form').utlos('submit', { preventDefault: () => undefined })
+    }
+  ];
+
+  for (const { namn, knapp: knappId, kort, metod, url, status, oppna, skicka } of FORMULAR) {
+    await t.test(namn, async (t2) => {
+      const lage = { sparat: false };
+      const start = planInloggad(() => manadssvar([]), () => null, () => RAKNINGAR_TOM, medBuffert);
+      const { dom, anrop } = await starta(t2, (anropet, index) => (lage.sparat ? null : start(anropet, index)));
+      const sparningar = () => anrop.filter((anropet) => anropet.method === metod && anropet.url.startsWith(url));
+
+      oppna(dom);
+      skicka(dom);
+      skicka(dom);
+      await flush();
+      assert.equal(sparningar().length, 1, 'ett dubbelklick gav två anrop');
+      assert.equal(dom.falt(knappId).disabled, true, 'knappen var på medan sparningen väntade');
+
+      lage.sparat = true;
+      sparningar()[0].svara({ status, json: {} });
+      await flush();
+      assert.equal(dom.falt(kort).hidden, true);
+      const omhamtning = anrop.at(-1);
+      assert.deepEqual([omhamtning.method, omhamtning.svara !== null], ['GET', true], 'omhämtningen hölls inte');
+      assert.equal(dom.falt(knappId).disabled, false, 'knappen är avslagen under omhämtningen');
+
+      oppna(dom);
+      skicka(dom);
+      await flush();
+      assert.equal(sparningar().length, 2, 'nästa post sparades inte under omhämtningen');
+
+      // Den förra omhämtningen blir klar medan den andra sparningen väntar.
+      lage.sparat = false;
+      omhamtning.svara(omhamtning.url.startsWith(SPARMALSVAG_PREFIX) ? medBuffert() : manadssvar([]));
+      await flush();
+      assert.equal(dom.falt(knappId).disabled, true, 'den förra sparningen slog på knappen för den andra');
+      skicka(dom);
+      await flush();
+      assert.equal(sparningar().length, 2, 'ett dubbelklick på nästa post gav två anrop');
+    });
+  }
+});
+
+test('(SP2) ett äldre svar på räkningarna eller sparmålen skriver inte över ett nyare', async (t) => {
+  const FALL = [
+    {
+      namn: 'räkningar', prefix: RAKNINGSVAG_PREFIX,
+      spara: (dom) => {
+        dom.falt('add-fixed').utlos('click');
+        fyllFormularet(dom);
+        skickaFormularet(dom);
+      },
+      nytt: rakningssvar(KORTETS_RAKNINGAR, PAMINNELSER), gammalt: RAKNINGAR_TOM, rader: (dom) => dom.falt('bill-list').children.length
+    },
+    {
+      namn: 'sparmål', prefix: SPARMALSVAG_PREFIX,
+      spara: (dom) => {
+        dom.falt('add-goal').utlos('click');
+        dom.falt('goal-name').value = 'Pension';
+        dom.falt('goal-target').value = '100000';
+        dom.falt('goal-form').utlos('submit', { preventDefault: () => undefined });
+      },
+      nytt: medBuffert(), gammalt: SPARMAL_TOM, rader: (dom) => sparmalsrader(dom).length
+    }
+  ];
+  for (const { namn, prefix, spara, nytt, gammalt, rader } of FALL) {
+    await t.test(namn, async (t2) => {
+      const lage = { hall: false };
+      const start = planInloggad(() => manadssvar([]), () => ({ status: 201, json: {} }));
+      const { dom, anrop } = await starta(t2, (anropet, index) => (
+        lage.hall && anropet.method === 'GET' && anropet.url.startsWith(prefix) ? null : start(anropet, index)
+      ));
+      lage.hall = true;
+      for (let i = 0; i < 2; i += 1) {
+        spara(dom);
+        await flush();
+      }
+      const hallna = anrop.filter((anropet) => anropet.svara !== null);
+      assert.equal(hallna.length, 2);
+      hallna[1].svara(nytt);
+      await flush();
+      const antal = rader(dom);
+      assert.equal(antal > 0, true);
+      hallna[0].svara(gammalt);
+      await flush();
+      assert.equal(rader(dom), antal);
+    });
+  }
+});
+
 test('knappen Markera som betald är låst tills svaret kommit, så att två snabba klick inte ger två betalningar', async (t) => {
   const bill = rakning(HYRA_NYCKEL, 'Hyra', 1250000, '2026-09-18', 2, 'paminnelse', { interval: 'monthly' });
   const { dom, anrop } = await starta(

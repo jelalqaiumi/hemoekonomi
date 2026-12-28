@@ -452,6 +452,8 @@ let signedOut = false;
 // senaste skrivs, så att ett äldre svar inte hamnar under en annan månads rubrik.
 let latestMonthRequest = 0;
 let latestReportRequest = 0;
+let latestGoalsRequest = 0;
+let latestBillsRequest = 0;
 
 let goalSubmitInProgress = false;
 let depositSubmitInProgress = false;
@@ -1520,6 +1522,8 @@ function showCard(card) {
 
 async function loadGoals() {
   const goalsEpoch = accountEpoch;
+  latestGoalsRequest += 1;
+  const goalsRequest = latestGoalsRequest;
   let response = null;
   try {
     response = await fetch(`/api/sparmal/${TODAY}`);
@@ -1528,7 +1532,7 @@ async function loadGoals() {
   }
   const body = response === null ? null : await readJson(response);
 
-  if (goalsEpoch !== accountEpoch) {
+  if (goalsEpoch !== accountEpoch || goalsRequest !== latestGoalsRequest) {
     return;
   }
 
@@ -1740,21 +1744,22 @@ async function submitGoal(button) {
       return;
     }
 
-    if (response.status === 201) {
-      closeGoalForm();
-      await loadGoals();
-      return;
-    }
-
     if (sessionExpired(response)) {
       return;
     }
 
-    GOAL_FORM_ERROR.textContent = generalText(answer);
+    if (response.status !== 201) {
+      GOAL_FORM_ERROR.textContent = generalText(answer);
+      return;
+    }
+
+    closeGoalForm();
   } finally {
     button.disabled = false;
     goalSubmitInProgress = false;
   }
+  // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
+  await loadGoals();
 }
 
 function openDepositForm(goalId) {
@@ -1801,21 +1806,22 @@ async function submitDeposit(button) {
       return;
     }
 
-    if (response.status === 201) {
-      closeDepositForm();
-      await reloadAfterDeposit();
-      return;
-    }
-
     if (sessionExpired(response)) {
       return;
     }
 
-    DEPOSIT_FORM_ERROR.textContent = generalText(answer);
+    if (response.status !== 201) {
+      DEPOSIT_FORM_ERROR.textContent = generalText(answer);
+      return;
+    }
+
+    closeDepositForm();
   } finally {
     button.disabled = false;
     depositSubmitInProgress = false;
   }
+  // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
+  await reloadAfterDeposit();
 }
 
 // Tömmer allt som hör till en månad, så att inga tal står under en annan månads
@@ -2337,6 +2343,8 @@ async function loadMonth() {
 
 async function loadBills() {
   const billsEpoch = accountEpoch;
+  latestBillsRequest += 1;
+  const billsRequest = latestBillsRequest;
   let response = null;
   try {
     response = await fetch(`/api/rakningar/${TODAY}`);
@@ -2345,7 +2353,7 @@ async function loadBills() {
   }
   const body = response === null ? null : await readJson(response);
 
-  if (billsEpoch !== accountEpoch) {
+  if (billsEpoch !== accountEpoch || billsRequest !== latestBillsRequest) {
     return;
   }
 
@@ -2592,21 +2600,22 @@ async function submitForm(button) {
       return;
     }
 
-    if (response.status === okStatus) {
-      closeForm();
-      await reloadAfterItemChange();
-      return;
-    }
-
     if (sessionExpired(response)) {
       return;
     }
 
-    showFormErrors(answer);
+    if (response.status !== okStatus) {
+      showFormErrors(answer);
+      return;
+    }
+
+    closeForm();
   } finally {
     button.disabled = false;
     submitInProgress = false;
   }
+  // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
+  await reloadAfterItemChange();
 }
 
 function openBudgetForm() {
@@ -2652,21 +2661,22 @@ async function submitBudget(button) {
       return;
     }
 
-    if (response.status === 200) {
-      closeBudgetForm();
-      await loadMonthAndReport();
-      return;
-    }
-
     if (sessionExpired(response)) {
       return;
     }
 
-    BUDGET_FORM_ERROR.textContent = generalText(answer);
+    if (response.status !== 200) {
+      BUDGET_FORM_ERROR.textContent = generalText(answer);
+      return;
+    }
+
+    closeBudgetForm();
   } finally {
     button.disabled = false;
     budgetSubmitInProgress = false;
   }
+  // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
+  await loadMonthAndReport();
 }
 
 async function sendChange(button, { url, method, body, okStatus, reload = reloadAfterItemChange }) {

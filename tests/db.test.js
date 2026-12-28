@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+
+import pg from 'pg';
 
 import { INTERVALS } from '../src/core/entry.js';
 import { ITEM_KINDS } from '../src/core/item.js';
@@ -267,4 +270,40 @@ test('en anslutningssträng till en server som inte svarar ger openFailed', asyn
     () => openDatabase('postgresql://u:p@127.0.0.1:1/db'),
     (error) => error instanceof DatabaseError && error.message === DATABASE_MESSAGES.openFailed
   );
+});
+
+// En vilande anslutning som bryts ger en händelse på poolen. Utan lyssnare
+// stoppar den processen.
+test('ett fel på poolen loggas utan felets text och når inte processen', async (t) => {
+  const pools = [];
+  const { Pool } = pg;
+  t.after(() => {
+    pg.Pool = Pool;
+  });
+  pg.Pool = class extends EventEmitter {
+    constructor() {
+      super();
+      pools.push(this);
+    }
+
+    async connect() {
+      throw new Error('avstängd');
+    }
+
+    async query() {
+      throw new Error('avstängd');
+    }
+
+    async end() {}
+  };
+  const rader = t.mock.method(console, 'error', () => undefined);
+  await assert.rejects(() => openDatabase('postgresql://u:p@exempel.test/db'));
+  assert.equal(pools.length, 1);
+  rader.mock.resetCalls();
+  pools[0].emit('error', Object.assign(new Error('hemlig@example.se'), { code: '57P01' }));
+  assert.equal(rader.mock.callCount(), 1);
+  const [rad] = rader.mock.calls[0].arguments;
+  assert.match(rad, /databasen/);
+  assert.match(rad, /57P01/);
+  assert.equal(rad.includes('hemlig'), false);
 });

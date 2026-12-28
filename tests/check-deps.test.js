@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-import { judgeAudit } from '../scripts/check-deps.js';
+import { judgeAudit, runAudit } from '../scripts/check-deps.js';
 
 // ARKITEKTUR.md, "Etapp 1", "Kontrollen av beroenden". Filerna under helpers är
 // verkliga utskrifter från npm audit --json --omit=dev; audit-sarbar.json är avkortad.
@@ -20,6 +22,10 @@ const URLS = Object.freeze({
   lodashCritical: 'https://github.com/advisories/GHSA-jf85-cpcp-j695',
   minimist: 'https://github.com/advisories/GHSA-xvch-5gv4-984h'
 });
+
+// Hängningsspärren för en startad process, och tidsgränsen som skickas in i provet av den.
+const CHILD_START_TIMEOUT_MS = 30000;
+const HANGING_NPM_MS = 500;
 
 const read = (name) => fs.readFile(new URL(name, import.meta.url), 'utf8');
 const helper = (name) => read(`./helpers/audit-${name}.json`);
@@ -42,11 +48,55 @@ test('(NA1) inga sårbarheter, nätfel och nådd tidsgräns ger 0', async () => 
   assert.deepEqual(judgeAudit(null, [], TODAY), NO_ANSWER);
 });
 
+// Orden är npm 10:s och npm 11:s egna, hämtade mot en lokal attrapp som svarade så.
+test('(NA1) 429 och 5xx räknas som att npm inte svarade', () => {
+  for (const message of [
+    '503 Service Unavailable - POST https://exempel.test/-/npm/v1/security/advisories/bulk',
+    '429 Too Many Requests - POST https://exempel.test/-/npm/v1/security/advisories/bulk - slow down',
+    '500 Internal Server Error - POST https://exempel.test/-/npm/v1/security/advisories/bulk - x'
+  ]) {
+    assert.deepEqual(judgeAudit(JSON.stringify({ message }), [], TODAY), NO_ANSWER, message);
+  }
+});
+
+test('(NA1) skriptet startat som process ger judgeAudits kod som exitkod', () => {
+  const npm = fileURLToPath(new URL('./helpers/npm-attrapp.js', import.meta.url));
+  const script = fileURLToPath(new URL('../scripts/check-deps.js', import.meta.url));
+  const run = (svar) => {
+    const { status, stdout } = spawnSync(process.execPath, [script], {
+      encoding: 'utf8', timeout: CHILD_START_TIMEOUT_MS, env: { ...process.env, npm_execpath: npm, NPM_ATTRAPP: svar }
+    });
+    return { code: status, first: stdout.split('\n')[0] };
+  };
+  assert.deepEqual(run('sarbar'), { code: 1, first: `lodash: high, ${URLS.lodashHigh}` });
+  assert.deepEqual(run('ren'), { code: 0, first: CLEAN.lines[0] });
+  assert.deepEqual(run('natfel'), { code: 0, first: NO_ANSWER.lines[0] });
+});
+
+test('(NA1) ett npm som aldrig svarar avbryts vid tidsgränsen och ger null', (t) => {
+  const { npm_execpath: before } = process.env;
+  t.after(() => {
+    delete process.env.NPM_ATTRAPP;
+    delete process.env.npm_execpath;
+    if (before !== undefined) {
+      process.env.npm_execpath = before;
+    }
+  });
+  process.env.npm_execpath = fileURLToPath(new URL('./helpers/npm-attrapp.js', import.meta.url));
+  process.env.NPM_ATTRAPP = 'hanger';
+  assert.equal(runAudit(HANGING_NPM_MS), null);
+});
+
 test('(NA1) ENOLOCK, tom utdata och varje annat okänt svar ger 1', async () => {
   for (const text of [
     await helper('enolock'), '', 'npm error', '[]', 'null', '{}', '"request to x failed, reason: y"',
     JSON.stringify({ message: 'Invalid response: request to x failed, reason: y' }),
-    JSON.stringify({ message: '503 Service Unavailable' }), JSON.stringify({ message: 5 })
+    JSON.stringify({ message: 5 }), ...[
+      '403 Forbidden - POST https://exempel.test/bulk', '404 Not Found - POST https://exempel.test/bulk',
+      '428 X - POST https://exempel.test/bulk', '4290 X - POST https://exempel.test/bulk', '503 Service Unavailable',
+      'x 503 Service Unavailable - POST https://exempel.test/bulk',
+      'invalid json response body at https://exempel.test/bulk reason: Unexpected token'
+    ].map((message) => JSON.stringify({ message }))
   ]) {
     assert.deepEqual(judgeAudit(text, [], TODAY), UNKNOWN, text);
   }
