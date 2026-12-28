@@ -1190,3 +1190,94 @@ Specen står i `ARKITEKTUR.md`, "Del 15: startsidan under hero". Vid skillnad g�
 |-------|-------|---------|----------|
 | 1. Bygg | byggare | Bygg sektionerna, skärmbilderna, stilen och sidfoten på alla publika sidor, ändra testerna som specen räknar upp, skriv `tests/startsida.test.js` och rätta `README.md`. | `npm test` ger `fail 0` och exit 0. Varje mutation i kravlistan har gett `EXIT=1`. Skärmbilder av `/` på 390, 820 och 1280 px i ljust och mörkt läge finns i scratchpad. Hero, sidhuvudet och `<head>` är oförändrade enligt `git diff`. |
 | 2. Granskning | granskare | Granska paket 1 mot specen: texterna mot vad appen gör, skärmbilderna mot alt-texterna och utan e-postadress, kontrasten, tangentbordet och minskad rörelse. Skriv bekräftade fel i `LARDOMAR.md`. | Skriftligt godkännande. Användaren har sett skärmbilderna för dator och mobil innan grenen slås ihop med `main`, eftersom `main` driftsätts. |
+
+
+# Del 16: Räkna i appen och artiklar på startsidan
+
+**Mål:** inloggade får vyn Räkna med kalkylatorer för ränta på ränta, lån, sparmål och valuta, och startsidan får sektionen Populära artiklar med egna artiklar som är lätta att utöka.
+
+## Användarens uppdrag 2026-12-28 (del 16)
+
+Allmänt: följ det blå färgschemat och befintlig design. Rör inte startsidans sidhuvud eller hero. Del A byggs med tester före del B, och resultatet visas för användaren efter varje del.
+
+**Del A, Räkna.** Nytt menyval "Räkna" i appen, bara för inloggade, med flikar eller kort för varje kalkylator:
+
+1. **Ränta på ränta:** startbelopp, månadssparande, årlig avkastning (%), antal år. Visar slutbelopp, eget insatt och avkastning, och ett diagram över tid med insatt kapital mot totalt värde.
+2. **Lån och amortering:** lånebelopp, ränta (%), löptid eller amortering per månad. Visar månadskostnad (ränta och amortering), total räntekostnad och en enkel amorteringsplan per år.
+3. **Sparmål:** mål (kr), datum, eventuell startsumma. Visar vad som behöver sparas per månad. Knapp: "Lägg till som sparande i min budget".
+4. **Valutaomräknare:** SEK mot USD, EUR och övriga vanliga valutor, med aktuell kurs ur samma källa som del B.
+
+Krav på del A: resultaten uppdateras direkt när en siffra ändras. Belopp i svenskt format (1 234,56 kr). Beräkningarna ligger i egna funktioner med tester. Varje kalkylator har en kort förklaring, "Så räknar vi", och den lilla texten "Beräkningarna är förenklade och inte finansiell rådgivning." visas.
+
+**Del B, artiklar.** Egna texter på svenska, ingen kopierad text. Varje artikel har en egen sida, till exempel `/artiklar/dollar-i-kronor`, och ett kort i "Populära artiklar" på startsidan. Kortet har bild, kategoribricka, rubrik, två rader ingress och "Läs mer →". Länken "Se alla artiklar →" står längst upp till höger i sektionen.
+
+1. **"Hur mycket är en dollar i svenska kronor?"** (VALUTA): dagens kurs USD/SEK hämtad automatiskt från en öppen och tillförlitlig källa, helst Riksbanken, uppdaterad högst en gång per dag, med datum och källa. En liten omräknare i artikeln. Vad som påverkar kursen och vad det betyder för hushållet (resor, näthandel, fonder).
+2. **"Bästa sättet att budgetera – så får du kontroll"** (BUDGET): steg för steg om inkomster, fasta utgifter, rörliga utgifter, sparande först och uppföljning varje månad. Avslutas med knappen "Testa i appen – gratis".
+3. **"Hur fungerar ränta på ränta-effekten?"** (SPARA): ett enkelt räkneexempel och ett diagram, och "Räkna själv" som länk till kalkylatorn eller en enklare version i artikeln.
+
+Krav på del B: ungefär 500–900 ord per artikel, enkel svenska, korta stycken och mellanrubriker. Egna illustrationer eller fria bilder, med fotograf om licensen kräver det. Unik titel, metabeskrivning och plats i sitemap. Lätt att lägga till fler artiklar, till exempel Markdown-filer i en mapp. Användaren läser artiklarna innan de publiceras.
+
+## Koordinatorns val (meddelas användaren)
+
+- Egna SVG-illustrationer, inga foton. Inga nya beroenden: en egen liten Markdown-tolk för det artiklarna behöver.
+- Kursen (hämtning, cache och väg) byggs i del A och återanvänds i del B.
+- Lånekalkylatorn återanvänder `src/core/loan.js` där det går: löptid ger annuitet, amortering per månad ger rak amortering. Den publika sidan `/raknare` ändras inte.
+- Sparmålsknappen skapar en återkommande sparpost från innevarande månad till målmånaden.
+- Artikel 3 får både en enkel räknare och en länk till Räkna i appen.
+- Ingen push utan användarens ja, eftersom `main` driftsätts på Render.
+
+## Det vi vet i dag
+
+- Koordinatorns anrop 2026-12-28 till `https://api.riksbank.se/swea/v1/Observations/Latest/SEKUSDPMI` gav `200` utan nyckel, med `{"date":"2026-12-23","value":10.51086}`. `Observations/Latest/ByGroup/130` gav alla valutor i ett anrop, i kronor per en enhet, men också nedlagda serier med gamla datum (`SEKATSPMI` från 2002). Helgdagar saknar kurs.
+- `loan.js` godtar högst 9 999 999,99 kr och 360 månader, och har bara annuitet. En låg rak amortering på ett stort lån tar längre tid än så.
+- De publika sidorna och sitemapen räknas upp med namn i `STATIC_ROUTES`, `INDEXED_PATHS` och `PUBLIC_PAGES` i testerna. `tests/sidfot.test.js` (FOT6) tillåter ett körbart skript bara på `/raknare`.
+- `/tillganglighet` säger att alla sidor om tjänsten utom räknaren fungerar utan JavaScript. En räknare i en artikel kan göra det osant.
+
+## Lärdomar som gäller här (del 16)
+
+- 2026-12-22, "en mutation öppnade användarens riktiga databas": varje körning har `APPDATA` pekad till scratchpad och saknar `DATABASE_URL` och `RESEND_API_KEY`. Inget test anropar Riksbanken.
+- 2026-08-23 och 2026-09-02, om flyttal och `-0`: facittabeller och gränser körs innan de skrivs som bindande, och ingen funktion i `src/core/` returnerar `NaN` eller `-0`.
+- 2026-11-23, om beloppsformatet: det appen visar ska gå att skriva in eller ge en text som förklarar skillnaden.
+- 2026-12-03 och 2026-12-22, om kontobyte, sena svar, bakåtknappen och dubbelklick: de prövas i Räkna, och sparmålsknappen får inte skapa två lika poster.
+- 2026-12-01, om "Befintliga tester som ändras": specen bygger listan på sökningar, med utdatan inklistrad.
+- 2026-10-14 och 2026-12-22, om spärrar som bara ser en stavning: de skrivs efter rollen och prövas med flera stavningar. Det gäller skript, grönt och tokener på de nya sidorna.
+- 2026-10-12, om löften på startsidan: varje mening om appen i artiklarna och på korten kontrolleras mot koden.
+- 2026-09-07 och 2026-11-19, om paketordningen: nästa paket startar först när granskaren har godkänt det förra.
+
+## Arbetspaket (del 16)
+
+### Del A: Räkna
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 1 | **Spec A.** Skriv "Del 16 A" i `ARKITEKTUR.md`: kalkylatorernas regler, gränser, avrundning och texter, vyn, kursens hämtning och cache, sparposten och en kravlista med mutationer. | arkitekt, sedan granskare | Specen har svar för tomma och ogiltiga fält, noll procent, målmånad som är passerad eller innevarande, redan uppnått mål, amortering som överskrider `loan.js` gränser, saknad eller gammal kurs, nedlagda serier, omstart av servern samma dag och Riksbanken som inte svarar. Den säger vilka valutor som visas och vilken kategori sparposten får. Riksbankens villkor och anropsgränser är lästa, med adressen angiven. Facittabellerna är körda, med utdatan inklistrad. Granskaren har godkänt. |
+| 2 | **Kärnfunktioner.** Bygg beräkningarna för ränta på ränta, rak amortering, plan per år, sparande per månad och valutaomräkning i `src/core/`. | byggare, sedan granskare | Varje export har direkta tester mot specens facit och på båda sidor om varje gräns, och varje mutation ger `EXIT=1`. Testerna för `loan.js` och `/raknare` passerar oförändrade. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 3 | **Valutakurs på servern.** Bygg hämtningen från Riksbanken, cachen och vägen som gränssnittet läser. | byggare, sedan granskare | Test med ett utbytt `fetch` visar att många anrop samma dag, också samtidiga, ger högst en uppdatering, att datum och källa följer med och att nedlagda serier inte visas. Fel status, trasigt svar, inget svar och helgdag ger det specen säger. Varje mutation ger `EXIT=1`. En körning mot den riktiga källan är inklistrad i redovisningen. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 4 | **Vyn Räkna.** Bygg menyvalet, vyn med kalkylatorerna, diagrammet, amorteringsplanen, förklaringarna och sparmålsknappen. | byggare, sedan granskare | Kravlistans gränssnittspunkter har test och varje mutation ger `EXIT=1`. Resultaten ändras vid varje inmatning utan knapptryck. Utloggad syns varken menyvalet eller vyn. Sparmålsknappen ger exakt en sparpost med rätt belopp, första månad och sista månad, också vid dubbelklick. Kontobyte och bakåtknappen visar inget från förra kontot. Vyn är provad i Chrome på 390, 820 och 1280 px, i ljust och mörkt läge och med tangentbord, och skärmbilderna finns i scratchpad. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 5 | **Avslut av del A.** Granska del A som helhet, uppdatera `README.md` och visa resultatet för användaren. | granskare, dokumentator | Tre `npm test` i rad ger `fail 0` och exit 0. `README.md` beskriver Räkna, kursens källa och hur ofta den uppdateras. Granskaren har godkänt slutläget. Användaren har sett skärmbilder på dator och mobil, och svaret står i `PLAN.md`. |
+
+### Del B: artiklarna
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 6 | **Spec B.** Skriv "Del 16 B" i `ARKITEKTUR.md`: artikelfilernas format, Markdown-delmängden, sidorna, `/artiklar`, SEO, skript på artikelsidor, illustrationerna, sektionen på startsidan och kravlistan. | arkitekt, sedan granskare | Specen visar steg för steg hur en ny artikel läggs till och vilka filer som då ändras. Den säger hur otillåten Markdown, HTML i texten, dubbla adresser och okända adresser hanteras, vad artikel 1 visar utan kurs och vad räknarna visar utan JavaScript. Befintliga tester och meningar på andra sidor som ändras är uppräknade. Kortens utseende bygger på användarens bild, eller står som öppet och spärrar paket 9. Granskaren har godkänt. |
+| 7 | **Artikelmotor och sidor.** Bygg tolken, artikelsidorna, listan `/artiklar`, SEO och räknarna i artiklarna, med provtexter. | byggare, sedan granskare | Ett test lägger till en artikelfil och visar att sidan, listan och sitemapen får den utan annan kodändring. Titel och metabeskrivning är unika för varje sida. HTML och skript i en artikelfil körs aldrig. En okänd artikel ger `404`. Artikel 1 visar kurs, datum och källa ur samma cache som Räkna. Varje mutation ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 8 | **Texter och illustrationer.** Skriv artiklarna och rita en SVG till var och en. Ta bort provtexterna. | dokumentator (texter), byggare (illustrationer), sedan granskare | Varje artikel har 500–900 ord enligt en räkning som är inklistrad, och alla innehållspunkter i uppdraget. Källor för sakuppgifter om valuta står i redovisningen. Räkneexemplet ger samma tal som kärnfunktionen. Granskaren har kontrollerat varje mening om appen mot koden och sökt på utvalda meningar för att utesluta kopierad text. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 9 | **Korten på startsidan.** Bygg "Populära artiklar" med korten och länken till alla artiklar. Startar när användarens bild finns. | byggare, sedan granskare | Varje kort har de delar uppdraget räknar upp, och varje länk ger `200`. Sidhuvudet och hero är oförändrade enligt `git diff`. Skärmbilder på 390, 820 och 1280 px i ljust och mörkt läge är jämförda med användarens bild. Varje mutation ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 10 | **Slutgranskning och användarens genomläsning.** Granska del 16 som helhet, uppdatera `README.md` med hur en artikel läggs till och ge användaren artiklarna att läsa. | granskare, dokumentator | Tre `npm test` i rad ger `fail 0` och exit 0. Granskaren har godkänt slutläget. Användaren har läst och godkänt varje artikel, och eventuella ändringar är införda och granskade. Användaren har sett startsidan på dator och mobil och har fått frågan om push. |
+
+## Risker (del 16)
+
+- **Grenen ligger ovanpå del 14 och 15.** En push av del 16 publicerar också dem, så villkoret om provmejlet i del 14 måste vara uppfyllt först.
+- **Artiklarna publiceras i samma stund som `main` pushas.** Därför sker ingen push av del B före användarens genomläsning.
+- **Riksbanken kan ligga nere, ändra svaret eller begränsa anropen.** Det prövas i paket 3, och sidan ska fungera utan ny kurs.
+- **En cache som bara finns i minnet försvinner vid omstart.** Då kan kursen hämtas flera gånger samma dag. Spec A avgör frågan, och ett eventuellt migreringssteg ska stå där.
+- **Kursen är en dagskurs, inte bankens eller kortets kurs.** Texten vid omräknaren säger det, så att användaren inte räknar med fel belopp.
+- **En egen Markdown-tolk kan släppa igenom HTML.** Den prövas med flera stavningar i paket 7.
+- **Ändringar av de publika sidorna fäller många befintliga tester.** Specen räknar upp dem i förväg.
+- **Kortens bild kommer sent.** Bara paket 9 väntar på den.
+
+## Öppna frågor till användaren (del 16)
+
+1. Kan du skicka bilden av artikelkorten igen? Den kom inte fram. Den spärrar paket 9, men inget i del A.
+2. Vill du att del A publiceras för sig när du har sett och godkänt den, eller ska allt vänta tills artiklarna är klara? Det avgör bara när vi frågar om push.
