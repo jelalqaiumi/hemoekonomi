@@ -62,7 +62,7 @@
             <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li>
             <li>Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, sparmål, egna kategorier, kommentarer och OCR-nummer.</li>
             <li>Inloggningsförsök med e-postadress, IP-adress och tidpunkt, också om adressen saknar konto, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar, nästa gång någon försöker logga in.</li>
-            <li>När du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.</li>
+            <li>När kontot skapades, när du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.</li>
             <li>Varje begäran om en kod för ett nytt konto, också om kontot aldrig blir klart: e-postadressen, IP-adressen, tidpunkten och hashar av koden och lösenordet. De behövs för att skapa kontot och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>
             <li>Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl. Den rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto. Har du ett konto sparas också en hash av länken, tidpunkten och IP-adressen i minst 30 dagar, tills nästa gång någon försöker logga in.</li>
             <li>Varje begäran om att ta bort kontot eller byta e-postadress: e-postadressen, IP-adressen, tidpunkten och hashar av koderna. Den rensas när ett dygn har gått, nästa gång någon gör en sådan begäran.</li>

@@ -626,7 +626,6 @@ Titta på de här ställena, i den här ordningen:
    | `Mejlet skickades inte: RESEND_FROM är ingen giltig avsändare.` | Skriv bara adressen, `noreply@hemochekonomi.se`. |
    | `Mejlet skickades inte: Resend svarade <nummer> (<felnamn>).` | Resend sa nej. Läs hela förklaringen under **Logs** i Resend. Kontrollera att nyckeln finns kvar, att domänen är verifierad och att kvoten för antal mejl inte är slut. |
    | `Oklart om mejlet skickades: inget svar från Resend (<felnamn>).` | Resend svarade inte inom 10 sekunder eller gick inte att nå. Försök igen om en stund. |
-
    | `Fel: <väg> (<feltyp>, <plats i koden>).` | Något gick fel i appen eller i databasen. Raden säger vilket anrop det gällde och var i koden det hände, aldrig vad användaren skrev. `Fel: <n> rader till skrevs inte ut.` betyder att samma fel kom många gånger. |
 
    När mejlet skickas som det ska skrivs ingen rad. **På nätet** innehåller loggen

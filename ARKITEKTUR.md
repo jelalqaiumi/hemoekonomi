@@ -37690,7 +37690,7 @@ Lästa mot koden 2026-12-28, efter paket 5. Texterna är ordagranna, och byggare
 2. `Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.` (oförändrad)
 3. `Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, sparmål, egna kategorier, kommentarer och OCR-nummer.`
 4. `Inloggningsförsök med e-postadress, IP-adress och tidpunkt, också om adressen saknar konto, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar, nästa gång någon försöker logga in.`
-5. `När du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.`
+5. `När kontot skapades, när du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.`
 6. punkten om en kod för ett nytt konto, oförändrad.
 7. `Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl. Den rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto. Har du ett konto sparas också en hash av länken, tidpunkten och IP-adressen i minst 30 dagar, tills nästa gång någon försöker logga in.`
 8. `Varje begäran om att ta bort kontot eller byta e-postadress: e-postadressen, IP-adressen, tidpunkten och hashar av koderna. Den rensas när ett dygn har gått, nästa gång någon gör en sådan begäran.`

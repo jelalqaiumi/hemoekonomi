@@ -6671,3 +6671,18 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Samma proxy bröt svaret på `POST /api/manad/2026-12`. Chrome skickade om anropet, servern svarade `201` två gånger och posten stod två gånger i månaden. Det gäller också den publicerade koden, som skickar samma anrop utan något id.
 **Varför:** Servern kan inte se att två likadana anrop är samma klick.
 **Regel framåt:** Ett anrop som skapar något bär ett slumpat id från sidan, och servern skapar högst en rad per id och konto. Test: samma anrop två gånger ger en rad.
+
+### 2026-12-28 — README: en rad i tabellen över Renders logg visas som rå text
+**Vad gick fel:** Raden `Fel: <väg> (<feltyp>, <plats i koden>).` under "Om mejlet inte kommer" i `README.md` står efter en tom rad. Tabellen slutar vid den tomma raden, så raden visas som text med lodstreck.
+**Varför:** Raden lades till efter tabellen och lästes bara som källtext. Samma fel som posten 2026-12-01 om stycket mitt i tabellen "Landningssidan och sidfoten".
+**Regel framåt:** Ta bort den tomma raden. Efter en ändring i en tabell: sök efter en rad som börjar med `|` direkt efter en tom rad och inte följs av `|---`.
+
+### 2026-12-28 — gränssnitt: "Koden gäller inte längre" visas fast adressen är bytt, när också kontrollfrågan misslyckas
+**Vad gick fel:** Provat i Chrome genom en proxy: bytet gick igenom, det omskickade anropet gav `410` och `GET /api/mig` gav `503`. Sidan skrev `Koden gäller inte längre. Börja om.` med den gamla adressen kvar. Efter en omladdning syntes den nya adressen. Kräver två fel i följd och skadar inga uppgifter.
+**Varför:** Vid `410` används samma `show` både när adressen är oförändrad och när den är okänd.
+**Regel framåt:** Vid `410` visas kodens text bara när `GET /api/mig` har visat att adressen är oförändrad. Annars visas texten för okänt utfall. (AS1), som i dag låser kodens text när svaret saknar en ny adress, ändras så att `410` följt av `503` ger texten för okänt utfall.
+
+### 2026-12-28 — drift: ett felskrivet DATABASE_URL gör att servern startar och sparar på Renders tillfälliga disk
+**Vad gick fel:** Med `NODE_ENV=production` och `DATABASE_URL=påhittat` startade servern som vanligt, utan varning, och skapade en lokal databas i katalogen `påhittat`. På Render försvinner den vid nästa omstart, med alla konton som skapats. Samma sak gäller när variabeln saknas. Så var det också i `origin/main`.
+**Varför:** Allt som inte börjar med `postgres://` eller `postgresql://` räknas som en lokal katalog, också i drift.
+**Regel framåt:** När `NODE_ENV` är `production` ska servern vägra starta om `DATABASE_URL` saknas eller inte börjar med `postgres://` eller `postgresql://`, med en egen rad på stderr som inte visar värdet. Ett test startar servern med båda fallen och kräver exitkod 1.
