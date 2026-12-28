@@ -3053,9 +3053,10 @@ async function askAccount() {
   return { status: response.status, body: await readJson(response) };
 }
 
-// Ändringen kan vara gjord fast svaret inte kom fram.
+// Ändringen kan vara gjord fast svaret inte kom fram. Bryts anslutningen efter svaret skickar
+// webbläsaren själv om anropet, och den nya kakan eller koden är då redan förbrukad (401).
 function isInterrupted({ status, body }) {
-  return status === null || status >= 500 || (status === 200 && typeof body.email !== 'string');
+  return status === null || status === 401 || status >= 500 || (status === 200 && typeof body.email !== 'string');
 }
 
 // Svaret på frågan efter ett avbrutet anrop (ARKITEKTUR.md, "Etapp 1", "Ett avbrutet svar").
@@ -3094,12 +3095,15 @@ async function sendAccountRequest(method, url, body, handle, interrupted = null)
     if (requestEpoch !== accountEpoch) {
       return;
     }
-    if (interrupted !== null && isInterrupted(answer)) {
+    // Ett 410 på bytet kan bero på samma sak: koden användes av det första anropet.
+    const isUsedCode = answer.status === 410 && interrupted?.changed !== undefined;
+    if (interrupted !== null && (isInterrupted(answer) || isUsedCode)) {
       const current = await askAccount();
       if (requestEpoch !== accountEpoch) {
         return;
       }
-      focused = showInterrupted(current, requestStep !== accountStep, interrupted);
+      const texts = isUsedCode ? { ...interrupted, show: () => handle(answer, false) } : interrupted;
+      focused = showInterrupted(current, requestStep !== accountStep, texts);
     } else {
       const stepChanged = requestStep !== accountStep;
       // Adressen är bytt, kontot borta eller sessionerna återkallade: det gäller också

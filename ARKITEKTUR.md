@@ -38049,6 +38049,13 @@ inloggningsvyn fast bytet lyckades. Provat i Chrome av byggaren. Regeln står un
 `isInterrupted(answer)` i `app.js`; `shown === undefined ? requireAccount : shown !== guard.session.userId` och
 `requireAccount: true` i `api.js`; `'X-Account': accountId` i `raknare.js`.
 
+### Byggt: paket 7 och omskickade anrop [2026-12-28]
+
+Sidorna har förvalet utan EU-påstående. (TE1) söker de gamla
+påståendena på alla publika sidor och artiklar, också i metataggar och JSON-LD. Vid `410` på bytet öppnas Mitt konto
+i steg 1 medan sidan frågar; har användaren lämnat steget visas inte serverns text. Prövat i Chrome genom en proxy som
+bryter anslutningen efter serverns svar: webbläsaren skickade om alla tre anropen själv.
+
 ### Beslutslogg
 
 - **En egen tabell för alla mejltak, utan koppling till kontot.** Skäl: okända adresser måste räknas som andra, och ett raderat konto får inte nollställa taken. Pris: tid och IP-adress står kvar i ett dygn, och policyn säger det. (ja, 2026-12-27 om gränserna i del 14)

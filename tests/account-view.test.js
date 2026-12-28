@@ -512,14 +512,17 @@ const REQUESTS = Object.freeze([
 
 for (const { name, storage, send, good, error } of REQUESTS) {
   test(`(MK1) ${name}: 401 ger inloggningsvyn`, async (t) => {
+    // De tre anropen som ändrar kontot frågar först; texterna prövas i (AS1).
+    const isFinal = good.status !== 202;
     const page = await open(t, { storage: storage() });
+    page.state.me = () => ({ status: 401, json: { error: 'Du är inte inloggad.' } });
     send(page);
     await flush();
     await answer(page, { status: 401, json: { error: 'Du är inte inloggad.' } });
     assert.deepEqual(visibleView(page), ['login-view']);
     assert.deepEqual(picture(page), START);
-    assert.equal(page.dom.falt('login-note').textContent, '');
-    assert.equal(page.asked(), 1);
+    assert.equal(page.dom.falt('login-note').textContent !== '', isFinal);
+    assert.equal(page.asked(), isFinal ? 2 : 1);
     // (TS1): steget ligger inte kvar för nästa person vid datorn.
     assert.equal(pendingIn(page.storage), null);
   });
@@ -1285,6 +1288,7 @@ test('(FK2) omtaget efter ett 401 bär kontot från det första försöket', asy
 // (AS1) ett avbrutet svar
 // ---------------------------------------------------------------------------
 
+const USED_CODE = Object.freeze({ status: 410, json: { error: GONE } });
 const OTHER_NOW = `Du är nu inloggad som ${BERIT}. Anslutningen bröts, så vi vet inte om ändringen av det förra kontot gjordes.`;
 const FINALS = Object.freeze({
   radering: {
@@ -1306,7 +1310,7 @@ const FINALS = Object.freeze({
     unknown: 'Anslutningen bröts, så vi vet inte om du loggades ut. Kontrollera anslutningen och ladda om sidan.'
   }
 });
-const BROKEN = Object.freeze({ avvisat: REJECTED, 500: { status: 500, json: { error: 'Serverns text.' } }, '503 med HTML': { status: 503 } });
+const BROKEN = Object.freeze({ avvisat: REJECTED, 500: { status: 500, json: { error: 'Serverns text.' } }, '503 med HTML': { status: 503 }, 401: { status: 401, json: { error: 'Du är inte inloggad.' } } });
 
 for (const [name, final] of Object.entries(FINALS)) {
   const broken = name === 'byte' ? { ...BROKEN, '200 utan läsbar kropp': { status: 200 }, '200 utan adress': { status: 200, json: {} } } : BROKEN;
@@ -1362,6 +1366,31 @@ for (const [name, final] of Object.entries(FINALS)) {
     assert.equal(allTexts(page.dom).includes(NILS), false);
   });
 
+  test(`(AS1) ${name}: ett 401 när webbläsaren skickat om anropet, också när Mitt konto har öppnats igen eller en hämtning väntar`, async (t) => {
+    for (const reopened of [false, true]) {
+      await t.test(String(reopened), async (t2) => {
+        const page = await openHolding(t2, MONTH, { storage: stored(FLOWS[final.flow].pending) });
+        nextMonth(page);
+        page.dom.falt('show-account').utlos('click');
+        await flush();
+        final.send(page);
+        await flush();
+        const call = page.calls().at(-1);
+        const sentCalls = page.calls().length;
+        await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[0]);
+        if (reopened) {
+          page.dom.falt('show-account').utlos('click');
+        }
+        page.state.me = () => null;
+        await answer(page, UNAUTHORIZED, call);
+        assert.deepEqual([page.asked(), visibleView(page), page.to('GET', MONTH).length], [2, ['account-view'], 1]);
+        await answer(page, UNAUTHORIZED, page.to('GET', '/api/mig').at(-1));
+        assert.deepEqual([visibleView(page), text(page, 'login-note')], [['login-view'], final.gone]);
+        assert.deepEqual([page.to('GET', MONTH).length, page.calls().length], [1, sentCalls]);
+      });
+    }
+  });
+
   test(`(AS1) ${name}: går frågan inte heller fram säger sidan att den inte vet`, async (t) => {
     for (const [what, reply] of Object.entries({
       avvisad: REJECTED, 500: { status: 500, json: { error: 'x', email: NILS, id: NILS_ID } }, '200 utan läsbar kropp': { status: 200 }, '200 utan id': { status: 200, json: { email: NILS } }
@@ -1400,8 +1429,8 @@ for (const [name, final] of Object.entries(FINALS)) {
 }
 
 test('(AS1) är adressen bytt fast svaret kom bort visas det som efter ett 200', async (t) => {
-  for (const reopened of [false, true]) {
-    await t.test(String(reopened), async (t2) => {
+  for (const [reopened, reply] of [false, true].flatMap((value) => [REJECTED, UNAUTHORIZED, USED_CODE].map((lost) => [value, lost]))) {
+    await t.test(`${reply.status ?? 'avvisat'}, ${reopened}`, async (t2) => {
       const page = await open(t2, { storage: stored(FLOWS.email.pending) });
       changeEmail(page);
       await flush();
@@ -1409,12 +1438,63 @@ test('(AS1) är adressen bytt fast svaret kom bort visas det som efter ett 200',
       if (reopened) {
         page.dom.falt('show-account').utlos('click');
       }
-      await answer(page, REJECTED);
+      await answer(page, reply);
       assert.deepEqual(picture(page), { ...START, notes: [EMAIL_NOTE, '', reopened ? '' : EMAIL_CHANGED] });
       assert.deepEqual([text(page, 'user-email'), text(page, 'account-email')], [NEW, NEW]);
       // Mitt konto öppnades igen medan knapparna var avslagna; då flyttas fokus inte.
       assert.deepEqual(lastFocus(page), reopened ? ['back-from-account', true] : ['email-status', false]);
       assert.equal(pendingIn(page.storage), null);
+    });
+  }
+});
+
+test('(AS1) 410 på bytet: utan en ny adress i svaret står serverns text i steg 1', async (t) => {
+  for (const [name, reply] of [['samma adress', { status: 200, json: { email: NILS, id: NILS_ID } }], ['500', { status: 500 }], ['avvisad', REJECTED]]) {
+    for (const reopened of [false, true]) {
+      await t.test(`${name}, ${reopened}`, async (t2) => {
+        const page = await open(t2, { storage: stored(FLOWS.email.pending) });
+        page.state.me = () => null;
+        await confirm(page, FLOWS.email, USED_CODE);
+        assert.deepEqual(picture(page), { ...EMAIL_STEP, values: FLOWS.email.codes, disabled: BUTTONS });
+        if (reopened) {
+          page.dom.falt('show-account').utlos('click');
+        }
+        await answer(page, reply, page.to('GET', '/api/mig').at(-1));
+        assert.deepEqual(picture(page), reopened ? EMAIL_STEP : { ...START, errors: { 'email-error': GONE } });
+      });
+    }
+  }
+});
+
+test('(AS1) 410 på bytet: ett annat konto och ett 401 på frågan följer tabellen', async (t) => {
+  for (const [name, reply, view, note, error] of [
+    ['annat konto', { status: 200, json: { email: BERIT, id: BERIT_ID } }, 'month-view', '', OTHER_NOW],
+    ['401', UNAUTHORIZED, 'login-view', FINALS.byte.gone, '']
+  ]) {
+    await t.test(name, async (t2) => {
+      const page = await open(t2, { storage: stored(FLOWS.email.pending) });
+      page.state.me = () => null;
+      await confirm(page, FLOWS.email, USED_CODE);
+      const question = page.to('GET', '/api/mig').at(-1);
+      Object.assign(page.state, { account: BERIT, id: BERIT_ID, me: undefined });
+      await answer(page, reply, question);
+      assert.deepEqual([visibleView(page), text(page, 'login-note'), text(page, 'month-error')], [[view], note, error]);
+    });
+  }
+});
+
+test('(AS1) 410 på raderingen och 401 på en begäran om kod frågar inget', async (t) => {
+  await t.test('410 på raderingen', async (t2) => {
+    const page = await open(t2, { storage: stored(FLOWS.delete.pending) });
+    await confirm(page, FLOWS.delete, USED_CODE);
+    assert.equal(page.asked(), 1);
+    assert.deepEqual(picture(page), { ...START, errors: { 'delete-error': GONE } });
+  });
+  for (const flow of Object.values(FLOWS)) {
+    await t.test(flow.form, async (t2) => {
+      const page = await open(t2);
+      await ask(page, flow, UNAUTHORIZED);
+      assert.deepEqual([page.asked(), visibleView(page), text(page, 'login-note')], [1, ['login-view'], '']);
     });
   }
 });
