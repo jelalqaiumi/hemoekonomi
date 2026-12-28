@@ -6595,3 +6595,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `void loadMonthAndReport();` → `void loadMonth();` i `onAdded` i `src/web/app.js` gav `EXIT=0` med `tests/rakna.test.js`. Rapporten visar då gamla summor. Koden är rätt.
 **Varför:** (C9) prövar att månaden hämtas om, men inte rapporten.
 **Regel framåt:** (C9) ska kräva både `GET /api/manad/…` och `GET /api/rapport/…` efter `201`. Mutationen ovan ska stå i kravlistan och ge `EXIT=1`.
+
+### 2026-12-28 — test: beskedet om mer än 200 år kan försvinna när ett annat fält lämnas utan att något test faller
+**Vad gick fel:** `hasLeftAmortization ||= field === amortizationField` → `hasLeftAmortization = field === …` i `src/web/rakna.js` gav `EXIT=0` med `tests/rakna.test.js` och `tests/design.test.js`. Då försvinner beskedet när man lämnar till exempel lånebeloppet, och rutan är tom utan förklaring. Koden är rätt.
+**Varför:** (C19) lämnar bara räntan före amorteringen, aldrig ett annat fält efter den.
+**Regel framåt:** (C19) ska lämna amorteringen med `500`, sedan lämna lånebeloppet och kräva att beskedet står kvar. Mutationen ovan ska stå i kravlistan och ge `EXIT=1`.

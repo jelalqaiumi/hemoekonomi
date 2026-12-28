@@ -5,7 +5,8 @@ och lösenord och för sedan in månadens inkomster, utgifter och sparande. Appe
 visar vad som blir kvar att leva på, hur stor del av inkomsterna som är
 spenderad, hur mycket som återstår av budgeten per kategori, vilka räkningar som
 snart förfaller, hur dina sparmål går och en rapport över flera månader som går
-att ladda ned som CSV. Det finns också en räknare för lån och avbetalning, som
+att ladda ned som CSV. I vyn Räkna finns kalkylatorer för ränta på ränta, lån,
+sparmål och valuta. Det finns också en öppen räknare för lån och avbetalning, som
 fungerar utan konto.
 
 Allt är gratis och alla funktioner ingår. Det finns inga planer och ingen
@@ -38,6 +39,7 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - [Sparmål](#sparmål)
 - [Rapport och CSV-export](#rapport-och-csv-export)
 - [Översikt över tolv månader](#översikt-över-tolv-månader)
+- [Räkna](#räkna)
 - [Så skriver du ett belopp](#så-skriver-du-ett-belopp)
 - [Var dina uppgifter sparas](#var-dina-uppgifter-sparas)
 - [Miljövariabler](#miljövariabler)
@@ -249,6 +251,11 @@ utan en annan enhet.
 Räknaren finns på `/raknare`, och länken **Räknare** står i sidfoten på varje
 sida om tjänsten. Du behöver inget konto. Den visar vad ett lån eller en
 avbetalning kostar per månad och totalt.
+
+Det här är inte samma sak som [Räkna](#räkna) i appen, som kräver att du är
+inloggad. Räknaren här tar med kontantinsats och avgifter och visar den effektiva
+räntan. Lånekalkylatorn i Räkna gör inte det, men kan räkna med en fast
+amortering per månad.
 
 Sidan har två likadana kalkyler, **Lån A** och **Lån B**, så att du kan jämföra
 två erbjudanden. Du kan använda bara den ena.
@@ -762,6 +769,125 @@ sparande och kvar för varje månad. **Tillbaka till månaden** tar dig tillbaka
 
 ---
 
+## Räkna
+
+Knappen **Räkna** i sidomenyn öppnar fyra kalkylatorer. Du väljer en i taget med
+knapparna överst: **Ränta på ränta**, **Lån**, **Sparmål** och **Valuta**.
+Resultatet räknas om medan du skriver, och det du har skrivit står kvar när du
+byter kalkylator. Belopp skriver du som i
+[resten av appen](#så-skriver-du-ett-belopp), högst 9999999,99.
+
+**Beräkningarna är förenklade och är inte finansiell rådgivning.** Under varje
+kalkylator står hur den räknar, i rutan **Så räknar vi**.
+
+### Ränta på ränta
+
+Visar hur ett sparande växer.
+
+| Fält | Vad du skriver |
+|---|---|
+| **Startbelopp (kr)** | Valfritt om du fyller i ett månadssparande. |
+| **Sparande per månad (kr)** | Valfritt om du fyller i ett startbelopp. |
+| **Årlig avkastning (%)** | 0 till 20, med högst två decimaler. |
+| **Antal år** | 1 till 60 hela år. |
+
+Du får se **Slutbelopp**, **Eget insatt** och **Avkastning**, ett diagram och en
+tabell under **Visa år för år**. Månadssparandet räknas som insatt i slutet av
+varje månad. Skatt, avgifter och inflation är inte med.
+
+**Prova med ett exempel.** Skriv `100000` som startbelopp, `7` som avkastning och
+`1` som antal år. **Slutbelopp** ska bli `107 000,00 kr`.
+
+### Lån
+
+| Fält | Vad du skriver |
+|---|---|
+| **Lånebelopp (kr)** | Till exempel `2000000`. |
+| **Ränta (%)** | 0 till 50 per år, med högst två decimaler. |
+| **Räkna med** | **Löptid** eller **Amortering per månad**. |
+| **Löptid (månader)** | 1 till 360 hela månader. Du betalar lika mycket varje månad. |
+| **Amortering per månad (kr)** | Högst hela lånet, och så mycket att lånet är betalt inom 200 år. Kostnaden sjunker när skulden minskar. |
+
+Bara ett av de två sista fälten visas, beroende på vad du väljer i **Räkna med**.
+
+Du får se kostnaden per månad (med amortering: kostnaden första månaden), hur
+mycket av den första månaden som är ränta och amortering, räntan totalt och hur
+lång tid lånet tar. **Visa plan per år** visar betalat, ränta, amortering och
+kvarvarande skuld år för år. År 1 är de tolv första betalningarna, inte ett
+kalenderår. Avgifter och ränteavdrag är inte med.
+
+### Sparmål
+
+Visar hur mycket du behöver spara i månaden. Fyll i **Mål (kr)**, **När ska du ha
+sparat klart?** (från och med i dag, senast 2099-12-31) och, om du vill, **Redan
+sparat (kr, valfritt)**.
+
+Det som fattas delas på antalet månader. **Den här månaden och månaden för ditt
+datum räknas båda med.** Beloppet avrundas uppåt till hela ören, så att pengarna
+räcker. Ränta är inte med.
+
+**Lägg till som sparande i min budget** skapar en återkommande sparpost, en gång i
+månaden från och med den här månaden till och med månaden för ditt datum. Den får
+kategorin **Övrigt sparande** och namnet du skriver i **Vad sparar du till?**, eller
+`Sparande till mål` om fältet är tomt. Du hittar den under **Sparande** i
+månadsvyn och kan ändra eller ta bort den där. När posten är tillagd är knappen
+avslagen tills du ändrar något, så att den inte läggs till två gånger av misstag.
+
+Knappen skapar inget mål i kortet [Sparmål](#sparmål). Sätter du in samma pengar
+på ett sådant mål räknas de två gånger i månadens sparande.
+
+### Valuta
+
+Skriv ett **Belopp**, välj **Från svenska kronor** eller **Till svenska kronor**
+och välj valuta. Under fälten står kursen, varifrån den kommer och vilket datum
+den gäller, till exempel:
+
+```
+1 USD = 10,51086 kr. Källa: Sveriges riksbank, 23 december 2026.
+```
+
+Resultatet är ungefärligt. Kursen är en mittkurs, och banken och kortet använder
+en annan kurs.
+
+- **Kursen hämtas från Riksbanken högst en gång per dygn** och sparas i appens
+  databas. Dygnet räknas i UTC. Hämtningen görs av servern, när någon öppnar
+  Räkna. Din webbläsare kontaktar aldrig Riksbanken, och inget om dig eller det du
+  skriver skickas dit.
+- **Svarar Riksbanken inte** används den senast sparade kursen, med sitt eget
+  datum. Är den äldre än tio dagar står
+  `Kursen är gammal och kan ha ändrats mycket sedan dess.`
+- **Finns ingen sparad kurs** står
+  `Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.`
+  De andra kalkylatorerna fungerar ändå.
+- Servern försöker igen tidigast en timme efter ett misslyckat försök, när någon
+  öppnar Räkna.
+
+### För dig som driver eller utvecklar appen
+
+- **Ingen nyckel och ingen miljövariabel behövs** för valutakurserna. Servern måste
+  kunna nå `https://api.riksbank.se`, också när du kör appen på din egen dator.
+- Går en hämtning fel skrivs en rad i terminalen, eller i Renders logg, som börjar
+  med `Valutakurserna hämtades inte:` följt av orsaken. Servern väntar högst fyra
+  sekunder på Riksbanken.
+- `GET /api/valutakurser` svarar utan inloggning med källan och de sparade
+  kurserna. Vyn använder samma väg, och ett anrop hämtar nya kurser när det är dags,
+  aldrig oftare än gränserna ovan. Listan är tom när ingen kurs finns. `rateE5` är kronor för en enhet av
+  valutan gånger 100 000:
+
+  ```
+  {"source":"Sveriges riksbank","rates":[{"currency":"USD","rateE5":1051086,"date":"2026-12-23"}]}
+  ```
+
+| Fil | Innehåll |
+|---|---|
+| `src/core/calc.js` | Beräkningarna för ränta på ränta, lån och sparmål. |
+| `src/core/exchange.js` | Listan över valutor, omräkningen och kurstexten. |
+| `src/server/rates.js` | Hämtningen från Riksbanken och den sparade kursen. |
+| `src/server/migration-exchange-rates.js` | Tabellen för kursen, databasversion 6. |
+| `src/web/rakna.js` | Vyn i webbläsaren. Förväxla den inte med `raknare.js`, som hör till `/raknare`. |
+
+---
+
 ## Så skriver du ett belopp
 
 Det här är den vanligaste fällan i appen.
@@ -821,14 +947,14 @@ HEMOCHEKONOMI_DB_FILE=/tmp/prov npm start
 ```
 
 **På nätet** ligger allt i PostgreSQL-databasen som `DATABASE_URL` pekar på.
-Varje rad hör till ett konto, och den som är inloggad ser bara sina egna
-uppgifter.
+Allt du sparar hör till ditt konto, och den som är inloggad ser bara sina egna
+uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 ### När databasen uppgraderas
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 5.
+något. Den här versionen använder databasversion 6.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -836,10 +962,11 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 - **Version 4** gör räkningarna till vanliga utgifter i månadens budget.
 - **Version 5** lägger till en tabell för koderna till nya konton och ändrar inget
   annat. Alla konton och lösenord fungerar som förut.
+- **Version 6** lägger till en tabell för valutakurserna och ändrar inget annat.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 skriver ingen
-rad. Den som hade ett tak
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 och 6
+skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
 servern startar inte.
@@ -1127,8 +1254,8 @@ Kontrollera adressen. En okänd väg under `/api/` svarar i stället `404` med
 Lokalt: kontrollera att terminalen med `npm start` fortfarande kör.
 
 **Beloppen räknas i hela ören.** Summorna räknas aldrig på kronor med decimaler.
-Lånekalkylen räknar månadsbetalningen med decimaler och avrundar den till hela
-ören.
+Två kalkyler räknar med decimaler på vägen och avrundar till hela ören: den fasta
+månadsbetalningen för ett lån och värdet i Ränta på ränta.
 
 ---
 
@@ -1141,7 +1268,8 @@ Lånekalkylen räknar månadsbetalningen med decimaler och avrundar den till hel
 - **Ångra en betald räkning.** Det finns ingen knapp för det.
 - **Byte av e-postadress.** Vill du byta adress: ladda ner dina uppgifter, ta
   bort kontot och skapa ett nytt.
-- **Andra valutor än SEK.**
+- **Andra valutor än SEK i budgeten.** Valutaräknaren i [Räkna](#räkna) räknar bara
+  om ett belopp och sparar inget.
 
 ---
 
