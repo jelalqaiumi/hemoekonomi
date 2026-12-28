@@ -37669,48 +37669,90 @@ raden ovan. En ny sårbarhet syns först vid nästa bygge.
 
 ### Sidorna (paket 7)
 
-`integritet.html`, med nytt datum:
+Lästa mot koden 2026-12-28, efter paket 5. Texterna är ordagranna, och byggaren väljer inget själv.
+
+**`integritet.html`, `Vilka uppgifter sparas?`**, hela listan i den här ordningen:
+
+1. `Din e-postadress, så att du kan logga in och få mejl om kontot: koder, länken om du glömmer lösenordet och besked om adressen byts.`
+2. `Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.` (oförändrad)
+3. `Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, sparmål, egna kategorier, kommentarer och OCR-nummer.`
+4. `Inloggningsförsök med e-postadress, IP-adress och tidpunkt, också om adressen saknar konto, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar, nästa gång någon försöker logga in.`
+5. `När du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.`
+6. punkten om en kod för ett nytt konto, oförändrad.
+7. `Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl. Den rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto. Har du ett konto sparas också en hash av länken, tidpunkten och IP-adressen i minst 30 dagar, tills nästa gång någon försöker logga in.`
+8. `Varje begäran om att ta bort kontot eller byta e-postadress: e-postadressen, IP-adressen, tidpunkten och hashar av koderna. Den rensas när ett dygn har gått, nästa gång någon gör en sådan begäran.`
+
+**De övriga avsnitten:**
 
 | Var | Ny text |
 |-----|---------|
-| punkt 1 | `Din e-postadress, så att du kan logga in och få mejl om kontot: koder, länken om du glömmer lösenordet och besked om adressen byts.` |
-| punkten om inloggningsförsök, tillägg sist | `Vi sparar också när du loggade in och hur länge inloggningen gäller.` |
-| ny punkt sist | `Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl och rensas när ett dygn har gått, nästa gång någon begär ett nytt lösenord. En hash av själva länken rensas efter 30 dagar.` |
-| ny punkt efter den | `Varje begäran om att ta bort kontot eller byta adress: tidpunkten, IP-adressen, hashar av koderna och den nya adressen. Den rensas när ett dygn har gått, nästa gång någon begär en kod eller ett nytt lösenord.` |
-| `Var sparas de?`, hela stycket | `Databasen ligger hos Neon och servern hos Render, som driftar dem åt tjänsten. Mejlen med koder, länkar och besked om kontot skickas genom Resend. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` |
-| `Kakor`, sista stycket, tillägg sist | `På samma sätt minns webbläsaren ett påbörjat byte av adress eller borttagning av kontot tills det är klart, du loggar ut eller fliken stängs.` |
-| `Hur länge sparas de?` | `Så länge du har ett konto. Tar du bort kontot tas kontot och allt du har sparat bort ur databasen direkt. Kvar i ungefär ett dygn är tidpunkten och IP-adressen för de koder och länkar du har begärt, och en ny adress om du har begärt ett byte, för att stoppa den som skickar många mejl. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge finns de kvar där.` |
-| `Dina rättigheter`, punkt 1 | `Du kan ladda ner allt du har sparat under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med, eftersom de rensas.` |
-| samma, ny punkt | `Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.` |
+| `Varför sparas de?`, hela stycket | `För att appen ska fungera: du har ett konto, och appen visar det du har lagt in. Inloggningsförsök och begäranden sparas för att skydda kontona. Uppgifterna används inte till reklam, säljs inte och delas inte med någon för deras egna syften.` |
+| `Var sparas de?` | förvalet eller EU-varianten nedan |
+| `Kakor`, sista stycket, tillägg sist | `På samma sätt minns webbläsaren ett påbörjat byte av adress eller en påbörjad borttagning av kontot tills det är klart, du loggar ut eller fliken stängs.` |
+| `Hur länge sparas de?`, hela stycket | `Så länge du har ett konto, om inget annat står ovan. Tar du bort kontot tas kontot och allt du har lagt in bort ur databasen direkt. IP-adressen och tidpunkten för de koder och länkar du har begärt finns kvar i minst ett dygn, tills de rensas, och likaså den nya adressen om du har begärt ett byte. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge kan dina uppgifter finnas kvar där.` |
+| `Dina rättigheter`, punkt 1 | `Du kan ladda ner allt du har lagt in under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med.` |
+| samma, punkt 2 | `Du kan ändra eller ta bort inkomster, utgifter, sparande, räkningar och egna kategorier i appen, och ändra budgettak. Sparmål och insättningar går inte att ändra eller ta bort där än. Skriv till oss om du vill få dem rättade eller borttagna.` |
+| samma, ny punkt efter den | `Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.` |
 
-**EU, ett påstående utan belägg.** Policyn säger i dag "i datacenter inom EU" om **både** databasen och
-servern. `render.yaml` anger `region: frankfurt`, men filen styr bara en tjänst skapad som Blueprint.
-Renders förval är Oregon, och regionen går inte att ändra efteråt. README ber användaren välja Frankfurt
-hos Neon, men ingen har läst av vad som valdes. Därför står EU inte i stycket ovan.
+Meningen om **rättslig grund** stryks: ingen har bedömt den, och den stämmer inte för skyddet mot gissningar.
+Policyn saknar då rättslig grund och vem som är personuppgiftsansvarig. Båda ska normalt stå där och är
+frågor till användaren. Kontots id och `X-Account` är inga nya uppgifter och nämns inte.
 
-Användaren läser av regionen hos båda före paket 7. Sedan gäller:
+**EU, två varianter.** I dag står "inom EU" i policyn, i `landning.html` på tre ställen (JSON-LD, frågan och
+kortet) och i `vanliga-fragor.html`, utan belägg. `render.yaml` anger `region: frankfurt` men styr bara en
+tjänst skapad som Blueprint, och Renders förval är Oregon. **Förvalet byggs** om användaren inte har svarat.
 
-| Avläst | Ändring |
-|--------|---------|
-| båda inom EU | stycket börjar `Databasen ligger hos Neon och servern hos Render, som driftar dem åt tjänsten i datacenter inom EU.` |
-| bara databasen inom EU | stycket börjar `Databasen ligger hos Neon i ett datacenter inom EU. Servern ligger hos Render i <land>, så uppgifterna passerar där när du använder appen.` |
-| databasen utanför EU, eller inte avläst | stycket som i tabellen ovan, och EU tas bort på de övriga ställena |
+| Ställe | Förval | EU-variant |
+|--------|--------|------------|
+| `Var sparas de?` | `Databasen ligger hos Neon och servern hos Render. Mejlen om kontot skickas genom Resend. De behandlar uppgifterna för att tjänsten ska fungera, och det kan ske utanför EU, till exempel i USA. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` | `Databasen ligger hos Neon och servern hos Render, i datacenter inom EU. Mejlen om kontot skickas genom Resend och lagras inom EU. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` |
+| frågan `Var sparas mina uppgifter?`, i `landning.html`, JSON-LD och `vanliga-fragor.html` | `I en databas hos vår leverantör Neon, krypterat på vägen dit. Uppgifterna om din ekonomi säljs aldrig och delas inte med någon för deras egna syften. Läs mer i integritetspolicyn.` | samma, men början är `I en databas hos vår leverantör Neon, inom EU, krypterat på vägen dit.` |
+| kortet `Din data är bara din` | `Uppgifterna säljs aldrig och används inte till reklam. Du kan ladda ner det du har lagt in, eller ta bort kontot med allt innehåll, när du vill.` | samma, men början är `Uppgifterna sparas inom EU, säljs aldrig och används inte till reklam.` |
 
-De övriga ställena gäller bara databasen: `landning.html` (JSON-LD, frågan och kortet Din data är bara
-din) och `vanliga-fragor.html`. Utan EU blir texten `I en databas hos vår leverantör Neon, krypterat på vägen dit.`
-respektive `Uppgifterna säljs eller delas aldrig.`; `startsida.test.js` rad 58 följer med.
+EU-varianten används på alla ställen eller inget, och bara när användaren har visat **alla tre**: regionen på
+databasen hos Neon, regionen på webbtjänsten hos Render, och var Resend **lagrar** mejlen. Regionen på
+domänen i Resend räcker inte: den säger varifrån mejlen skickas. Saknas ett av dem byggs förvalet.
+Länken till policyn står kvar i svaret som i dag.
 
-**Övriga öppna uppgifter:** hur länge Neon kan återställa databasen, vad Renders logg sparar om besökare,
-och var och hur länge Resend lagrar mejlen. Renders loggar sparas 7 dagar på Hobby
-(render.com/docs/logging, läst av koordinatorn 2026-12-28).
+**`cookies.html`** stämmer inte helt: kakan sätts också när kontot skapas och när lösenord eller adress byts.
 
-`villkor.html`, `cookies.html`, `tillganglighet.html` och `kontakt.html` lästes 2026-12-28 och är
-fortfarande sanna. De ändras inte och behåller sina datum.
+| Nu | Ny text |
+|----|---------|
+| `Den sätts när du loggar in och håller dig inloggad.` | `Den sätts när du loggar in, skapar ett konto eller byter lösenord eller e-postadress, och håller dig inloggad.` |
+| `Kakan gäller i 30 dagar från inloggningen och tas bort när du loggar ut.` | `Kakan gäller i 30 dagar från att den sattes och tas bort när du loggar ut.` |
 
-`README.md`: "Mitt konto" (de fyra funktionerna), "Glömt lösenord" (en misslyckad sändning syns bara i
-loggen), "Om mejlet inte kommer" (de nya terminalraderna och raderna som börjar med `Fel: `), "När databasen
-uppgraderas" (version 7, och att en äldre version av appen inte startar mot den), `TRUST_PROXY`, `npm run check-deps` och undantagen, byggkommandot, provet av
-IP-adressen, onrender-adressen (omdirigeras) och raden **Byte av e-postadress** under "Inte byggt", som tas bort.
+**Oförändrade sidor:** `villkor.html`, `tillganglighet.html` och `kontakt.html` stämmer och behåller sina
+datum. Provet av Mitt konto med tangentbord gäller inte hela appen, så meningen i `tillganglighet.html` står kvar.
+
+**Datumet.** `integritet.html` och `cookies.html` får publiceringsdagens datum i svensk tid, som
+`Senast uppdaterad: <dag> <månad> <år>.` utan inledande nolla. Byggaren skriver byggdagens datum i paket 7.
+I paket 8, efter användarens ja och före push, jämförs det med dagens datum. Skiljer de sig rättas datumet i
+de två sidorna, i `PUBLIKA_TEXTER` (`sidor.test.js`, raden under `integritet.html`), i `MAIN_COOKIES`
+(`sidfot.test.js`) och i blocket och tabellraden för `/cookies` i del 12, i en egen commit, och `npm test`
+körs om. Datumet i `villkor.html` och `tillganglighet.html` rörs inte. Datumet räknas aldrig ut av koden.
+
+**Samma ändring i dokumentet:** del 12:s block och tabellrader för `/cookies`, del 11:s JSON-LD med frågan och
+del 15:s rad `Din data är bara din`. Byggaren söker på varje gammal text i `src`, `tests`, `README.md` och
+`ARKITEKTUR.md` före och efter; kvar får bara stå rader i det här avsnittet.
+
+**`README.md`:**
+
+| Avsnitt | Ändring |
+|---------|---------|
+| "Glömt lösenord" | tillägg: svaret är detsamma också när mejlet inte gick att skicka, och felet syns bara i loggen |
+| "Om mejlet inte kommer" | raderna som börjar med `Fel: `, och att meningen om att loggen saknar koder och adresser gäller nätet, inte terminalen |
+| "Mitt konto" | knappen till JSON-filen med det du lagt in och dina inloggningar; byta adress med en kod till vardera adressen; logga ut från alla enheter; ta bort kontot med lösenord **och** kod. "bekräftar med ditt lösenord" stryks |
+| "När databasen uppgraderas" | databasversion 7, raden **Version 7** (två tabeller för mejlgränser och koder, ändrar inget annat, skriver ingen rad), och att den förra versionen inte startar mot databasen |
+| "Miljövariabler" | `RESEND_API_KEY`: också koderna i Mitt konto. `TRUST_PROXY`: `1` eller `sista:1` till `sista:5`; andra värden stoppar starten |
+| "Databasen hos Neon" | rådet om Frankfurt står kvar; `så att uppgifterna ligger inom EU` → `så att databasen ligger inom EU` |
+| "Webbtjänsten hos Render" | välj **Frankfurt (EU Central)** när tjänsten skapas för hand. Förvalet är Oregon, och regionen går inte att ändra efteråt |
+| "Inte byggt" | raden **Byte av e-postadress** tas bort. **Påminnelser utanför appen** räknar upp mejlen om kontot i stället för "bara". Ny rad: ändra eller ta bort sparmål och insättningar |
+| antal och kommandon | `npm run check-deps`, undantagen, byggkommandot och provet av IP-adressen enligt paket 6 och 8 |
+
+**Frågor till användaren:** (1) regionerna och Resends lagring, ovan; (2) vem som är personuppgiftsansvarig
+och får stå i policyn, eftersom användaren inte vill ha sitt namn på sajten; (3) den rättsliga grunden, helst
+prövad av någon kunnig; (4) om biträdesavtalen med Neon, Render och Resend är godkända, och vilket skydd de ger
+utanför EU; (5) hur länge Neon kan återställa databasen och Resend sparar mejlen. Policyn påstår inget om dem.
+Renders loggar sparas 7 dagar på Hobby (render.com/docs/logging, läst av koordinatorn 2026-12-28).
 
 ### Om publiceringen går fel (paket 8)
 
@@ -37760,7 +37802,9 @@ varje paket.
 | 5 | `login.test.js`, `account-export` som länk | knappen |
 | 5 | `account-view.test.js` | felradens plats; `500` och avvisat på de tre sista anropen; `401` tar bort tillståndet |
 | 5 | `mail.test.js` (ML5) | adressen i tre texter |
-| 7 | `sidor.test.js` `PUBLIKA_TEXTER` | texterna och datumet |
+| 7 | `sidor.test.js` `PUBLIKA_TEXTER`, `integritet.html` | texterna och datumet |
+| 7 | `sidfot.test.js` `MAIN_COOKIES` | de två meningarna och datumet. (FOT7) ändras inte: dess två meningar står kvar i policyn |
+| 7 | `startsida.test.js` rad 58 | kortets text. (SEO14) och (FOT19) ändras inte: de jämför sidorna med varandra |
 
 ### Kravlista
 
@@ -37805,13 +37849,13 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | (SE2) p5 | `account-view.test.js` | månaden hämtas och bytet skickas; `401` kommer före och efter `200`: samma anrop en gång till, månaden visas, ingen inloggningsvy. Samma för rapporten, räkningarna och notiserna, och för ett anrop som skickades **under** bytet. En ny post och sparposten i Räkna: två `POST` med samma kropp, formuläret öppet tills `201`. Bytet avvisas: `askAccount` svarar `200`, omtag; den svarar `401`, inloggningsvyn och inget omtag. Bytet ger `400`: omtaget ger `401`, inloggningsvyn. `401` utan kontoanrop, och efter ett som var färdigt innan hämtningen skickades: inget omtag, inloggningsvyn. Två `401` ger aldrig ett tredje anrop. `pageshow` med ett annat konto under väntan: inget omtag. Raderat konto och Logga ut överallt med ett tidigare `401`: beskedet visas. Källan: `fetch(` finns i `app.js` bara i `sendWithSession`, `sendJson`, `askAccount` och `logOut`, och i `rakna.js` bara för kursen | väntan borttagen; omtaget borttaget; `accountRequests` jämförs inte; ökningen flyttad ut ur `finally`; kontrollen av kontot borttagen; omtaget i en slinga; `init` utelämnad i omtaget; löftet uppfyllt före `handle` |
 | (FK1) p5 | `api.test.js` | Berits kaka med Annas id: varje inloggad väg, läst ur källan som i (OW1), ger `409` med texten, och ingen rad i någon tabell har ändrats (också `login_attempts` och `mail_requests`), inget mejl. Utan huvud: de fem ger `409`, övriga svarar som i dag. Rätt id, också efter ett adressbyte: som i dag. Fel id utan session: `401`. Logga ut med fel id: `204`. `GET /api/mig` ger `email` och `id` | jämförelsen borttagen; kravet på huvud borttaget för vart och ett av de fem; kravet satt på alla vägar; jämförelsen efter kroppen (för stor kropp med fel id ger `409`, inte `413`) |
 | (FK2) p5 | `account-view.test.js`, `rakna.test.js` | varje anrop i källan genom `sendWithSession` och de fem bär id:t; `/api/mig` och inloggningen gör det inte. `409` på en hämtning, en ny post, ett tak, en insättning, en kategori, CSV, exporten, sparposten i Räkna och vart och ett av de fem: inget av A syns, B:s månad visas med texten, tillståndet är borta ur `sessionStorage`. Två `409` samtidigt: ett `GET /api/mig`. `409` och sedan `401`: inloggningsvyn. Omtaget efter `401` bär det första id:t. Exporten: filnamn, innehåll, `401`, `500`, avvisat och kontobyte under väntan | huvudet borttaget i `sendWithSession` och i `sendJson`; id:t läst först vid omtaget; `409` borttaget ur `sessionExpired`; `accountId` kvar efter utloggning; texten skriven före `loadMe` |
-| (FK3) p5 | `raknare.test.js` | `/api/mig` först och sedan månaden, båda anropen med id. `401` på `/api/mig`: inget mer anrop. `409` på månaden och på sparandet. `pageshow` hämtar nytt id | huvudet borttaget, per anrop; id:t kvar efter `pageshow` |
+| (FK3) p5 | `raknare.test.js` | `/api/mig` först och sedan månaden, båda anropen med id. `401` på `/api/mig`: inget mer anrop. `409` på månaden och på sparandet. `pageshow` med ett annat id i svaret: månaden hämtas med det nya id:t | huvudet borttaget, per anrop; `/api/mig` hämtas inte på nytt efter `pageshow` |
 | (AS1) p5 | `account-view.test.js` | varje ruta i tabellen "Ett avbrutet svar", ordagrant, för avvisat, `500` och `503` med HTML; bytets `200` med oläsbar kropp; kontobyte medan frågan väntar; knapparna avslagna till dess. Ordet `borttaget.` visas som besked bara efter `204`. Avvisad begäran om kod: egen text, ingen fråga | frågan borttagen; gränsen `>= 500` borttagen; `401` → `Kontot är borttaget.`; jämförelsen av `id` borttagen; jämförelsen av adressen borttagen; frågan genom `sendWithSession` (väntar på sig själv; testet kapplöper mot `RESPONSE_TIMEOUT_MS`) |
 | (AV1) p5 | `design.test.js` och `account-view.test.js` | reglerna under "Avstånden" ordagrant med kaskadspärren; felraden efter knapparna i alla fyra korten. I Chrome på 320, 390 och 1280 px: mätta avstånd 1 rem och 1,75 rem, och knappen på samma plats före och efter varje fel i kortets felrad | varje deklaration borttagen; felraden före knappen |
 | (TS1) p5 | `account-view.test.js` | ett `401` i varje vy, vid start och på vart och ett av de fem anropen tar bort `hemochekonomi_konto`; `pageshow` för samma konto behåller steget | borttagningen i `sessionExpired` och i `loadMe`, en i taget; borttagningen flyttad till `showLoginView` |
 | (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket; en sträng i `via`; `ENOLOCK`, tom utdata och ett okänt fel ger `1` | `high` borttaget; `until` omvänt; nätfel → `1`; mönstret för nätfel → allt utan `auditReportVersion` |
 | (NA2) p6 | samma | `render.yaml` har byggkommandot, `package.json` skriptet och inga nya beroenden | byggkommandot utan `check-deps` |
-| (TE1) p7 | `sidor.test.js` | varje ny text i policyn, datumet, och att `direkt ur databasen.` inte avslutar en mening | varje text tillbaka |
+| (TE1) p7 | `sidor.test.js` | varje ny text i policyn och datumet; svaret på `Var sparas mina uppgifter?` ordagrant på båda sidorna och i JSON-LD. Med förvalet: ingen publik sida har `inom EU`, `rättsliga grunden` eller `delas inte med någon.` i den avkodade texten eller i JSON-LD. Med EU-varianten utgår bara kravet om `inom EU` | varje text tillbaka, en i taget; `inom EU` bara i JSON-LD |
 
 **Det testerna inte kan pröva:** att en webbläsare godtar CSP, `Host` och `X-Forwarded-For` hos Render,
 svarstiden i sig, låsens väntan i PostgreSQL, avslutningen vid `SIGTERM` (Windows), och Resend.
@@ -37985,8 +38029,8 @@ inloggningsvyn fast bytet lyckades. Provat i Chrome av byggaren. Regeln står un
   används inte längre men står kvar: de är bindande i (FR2).
 - **Bröts anslutningen efter att adressen bytts** når den nya kakan ofta inte webbläsaren. Då blir utfallet raden
   `401`, inte raden med den nya adressen.
-- **`raknare.js`:** mutationen "id:t kvar efter `pageshow`" kan inte fällas. Delarna är dolda tills ett nytt id har hämtats,
-  och det skriver över det gamla.
+- **`raknare.js`:** att id:t står kvar efter `pageshow` går inte att pröva: delarna är dolda tills ett nytt id har
+  hämtats, och det skriver över det gamla. (FK3) prövar i stället att id:t hämtas på nytt.
 
 **Mutationernas uttryck:** `await accountRequest;`, `sendRequests === accountRequests`, `...accountHeaders()` och
 `isInterrupted(answer)` i `app.js`; `shown === undefined ? requireAccount : shown !== guard.session.userId` och
@@ -38000,6 +38044,8 @@ inloggningsvyn fast bytet lyckades. Provat i Chrome av byggaren. Regeln står un
 - **Börja om i stället för Skicka ny kod.** Skäl: en väg mindre, och lösenordet behöver inte sparas. (nej)
 - **Koderna i en egen tabell med ändamål och konto i både sats och hash.** Skäl: en förväxling kan radera fel konto; två spärrar. (ja, 2026-11-29 om kontovillkor)
 - **`TRUST_PROXY=1` behåller sin betydelse tills provet är gjort.** Skäl: ett fel värde stänger ute alla. (nej)
+- **Policyn säger att uppgifter kan behandlas utanför EU tills motsatsen är visad.** Skäl: regionerna är inte avlästa, och ett fel åt andra hållet är ett falskt löfte. Bara två varianter, så att ingen sida säger emot en annan. (nej)
+- **Rättslig grund stryks i stället för att gissas.** Pris: policyn är ofullständig tills användaren har svarat. (nej)
 - **Ett enda lås, 1407, för alla lösenordsförsök**, inte ett per adress. Skäl: taket per IP räknar över alla adresser, och låset hålls bara medan raden skrivs. (ja, 2026-12-28 om samtidiga försök)
 - **Inget dygnstak per ny adress.** Skäl: få angripare kunde annars stänga adressen ett helt dygn. Pris: ett offer kan få fler mejl från den som har många konton och IP-adresser, högst 6 i timmen. (ja, 2026-12-28 om bytet till en viss adress)
 - **Ett `401` prövas om bara när ett kontoanrop har pågått samtidigt**, inte varje gång. Skäl: en vanlig utloggning ska inte kosta ett extra anrop. Pris: en annan flik skyddas inte. (nej)
