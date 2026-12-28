@@ -6565,3 +6565,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `row.date > latest.date` → `>=` i `src/server/rates.js` gav `EXIT=0` med `tests/rates.test.js`. Koordinatorns avgörande finns inte i del 16 A.
 **Varför:** (B2) prövar dubbletter bara med olika datum.
 **Regel framåt:** Skriv regeln i "Tolkningen" och ge (B2) två giltiga rader med samma datum och olika värden. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-28 — gränssnitt: Tillbaka och Skicka ny kod kastar fel när koden just har godtagits
+**Vad gick fel:** Provat i Chrome: mellan `204` på koden och svaret på `GET /api/mig` går båda knapparna att klicka. `returnToRegister` och `resendCode` i `src/web/app.js` läser då `pendingLogin`, som är `null`, och kastar `TypeError`. Kontot påverkas inte och månaden öppnas som vanligt, men klicket gör ingenting.
+**Varför:** `setPendingLogin(null)` körs medan kodsteget fortfarande syns, och bara `#login-submit` är avslagen under väntan.
+**Regel framåt:** När ett tillstånd nollställs medan dess knappar syns ska knapparna vara avslagna eller lyssnaren sluta direkt när tillståndet är `null`. Lägg till ett fall i (KG14-5) som håller `GET /api/mig` efter `204`, klickar på båda och kräver att inget kastas.

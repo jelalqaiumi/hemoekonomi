@@ -63,9 +63,15 @@ const RING_END_OVERLAP = 10;
 const RECURRING_MARK = '\u21bb';
 const RECURRING_TITLE = 'Återkommande varje månad';
 const LOGIN_MODES = Object.freeze({
-  email: { title: 'Logga in eller skapa konto', submit: 'Skicka kod' },
-  code: { title: 'Skriv in koden', submit: 'Logga in' }
+  login: { title: 'Logga in', submit: 'Logga in', passwordLabel: 'Lösenord', autocomplete: 'current-password' },
+  register: { title: 'Skapa konto', submit: 'Skicka kod', passwordLabel: 'Välj ett lösenord', autocomplete: 'new-password' },
+  code: { title: 'Skriv in koden', submit: 'Skapa konto', passwordLabel: 'Lösenord', autocomplete: 'current-password' },
+  forgot: { title: 'Glömt lösenord', submit: 'Skicka länk', passwordLabel: 'Lösenord', autocomplete: 'current-password' },
+  reset: { title: 'Välj ett nytt lösenord', submit: 'Spara nytt lösenord', passwordLabel: 'Nytt lösenord', autocomplete: 'new-password' }
 });
+const RESET_SENT_TEXT = 'Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.';
+const RESET_PARAM = 'aterstall';
+const REGISTER_PARAM = 'registrera';
 const PENDING_LOGIN_KEY = 'hemochekonomi_inloggning';
 
 const BUDGET_LEFT_PREFIX = 'kvar ';
@@ -170,19 +176,29 @@ const OVERVIEW_BAR_NEGATIVE = 'overview-bar overview-bar-negative';
 
 const LOGIN_VIEW = document.querySelector('#login-view');
 const LOGIN_TITLE = document.querySelector('#login-title');
+const LOGIN_TABS = document.querySelector('#login-tabs');
+const TAB_LOGIN = document.querySelector('#tab-login');
+const TAB_REGISTER = document.querySelector('#tab-register');
 const LOGIN_INTRO = document.querySelector('#login-intro');
 const LOGIN_FORM = document.querySelector('#login-form');
 const LOGIN_EMAIL_FIELD = document.querySelector('#login-email-field');
 const LOGIN_EMAIL = document.querySelector('#login-email');
+const LOGIN_PASSWORD_FIELD = document.querySelector('#login-password-field');
+const LOGIN_PASSWORD_LABEL = document.querySelector('#login-password-label');
+const LOGIN_PASSWORD = document.querySelector('#login-password');
+const PASSWORD_HINT = document.querySelector('#password-hint');
 const LOGIN_CODE_FIELD = document.querySelector('#login-code-field');
 const LOGIN_CODE = document.querySelector('#login-code');
 const LOGIN_SUBMIT = document.querySelector('#login-submit');
+const FORGOT_LINK = document.querySelector('#forgot-link');
+const BACK_TO_LOGIN = document.querySelector('#back-to-login');
 const RESEND_CODE = document.querySelector('#resend-code');
 const CHANGE_EMAIL = document.querySelector('#change-email');
 const LOGIN_NOTE = document.querySelector('#login-note');
 const LOGIN_ERROR = document.querySelector('#login-error');
 const LOGIN_FIELD_ERRORS = Object.freeze({
   email: document.querySelector('#error-email'),
+  password: document.querySelector('#error-password'),
   code: document.querySelector('#error-code')
 });
 
@@ -273,7 +289,7 @@ const SHOW_ACCOUNT = document.querySelector('#show-account');
 const BACK_FROM_ACCOUNT = document.querySelector('#back-from-account');
 const ACCOUNT_EMAIL = document.querySelector('#account-email');
 const DELETE_FORM = document.querySelector('#delete-form');
-const DELETE_EMAIL = document.querySelector('#delete-email');
+const DELETE_PASSWORD = document.querySelector('#delete-password');
 const DELETE_ERROR = document.querySelector('#delete-error');
 const DELETE_SUBMIT = document.querySelector('#delete-submit');
 
@@ -390,10 +406,13 @@ const TODAY = todayIso();
 let currentMonth = monthOfIsoDate(TODAY);
 // Månaden vars uppgifter månadsvyn visar.
 let shownMonth = null;
-let loginMode = 'email';
-// Den begärda koden, { token, email } eller null (ARKITEKTUR.md del 14, "Gränssnittet").
+let loginMode = 'login';
+let resetToken = null;
+let startInRegister = false;
+// Koden som väntar på att skrivas in, { token, email } eller null (ARKITEKTUR.md del 14,
+// "Gränssnittet").
 let pendingLogin = null;
-// Ökas när läget eller den begärda koden ändras: ett svar som kommer efteråt skrivs inte.
+// Ökas när läget eller den väntande koden ändras: ett svar som kommer efteråt skrivs inte.
 let loginStep = 0;
 let editingId = null;
 let formKind = null;
@@ -498,7 +517,16 @@ function showLoginView() {
   SETTINGS_VIEW.hidden = true;
   clearAccountView();
   pendingLogin = readStoredLogin();
-  setLoginMode(pendingLogin === null ? 'email' : 'code');
+  if (resetToken !== null) {
+    setLoginMode('reset');
+  } else if (pendingLogin !== null) {
+    setLoginMode('code');
+  } else if (startInRegister) {
+    startInRegister = false;
+    setLoginMode('register');
+  } else {
+    setLoginMode('login');
+  }
 }
 
 // Allt som bär kontots uppgifter töms på ett ställe vid ett kontobyte
@@ -542,7 +570,7 @@ function clearAccountView() {
   GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren();
   clearReport(); clearOverview(); clearSettings();
   renderUser(''); categories = [];
-  DELETE_EMAIL.value = ''; DELETE_ERROR.textContent = '';
+  DELETE_PASSWORD.value = ''; DELETE_ERROR.textContent = '';
   LOGIN_EMAIL.value = '';
 }
 
@@ -576,16 +604,28 @@ function setPendingLogin(login) {
 function setLoginMode(mode) {
   loginStep += 1;
   loginMode = mode;
-  LOGIN_TITLE.textContent = LOGIN_MODES[mode].title;
-  LOGIN_SUBMIT.textContent = LOGIN_MODES[mode].submit;
-  LOGIN_INTRO.hidden = mode !== 'email';
-  LOGIN_EMAIL_FIELD.hidden = mode !== 'email';
+  const texts = LOGIN_MODES[mode];
+  LOGIN_TITLE.textContent = texts.title;
+  LOGIN_SUBMIT.textContent = texts.submit;
+  LOGIN_PASSWORD_LABEL.textContent = texts.passwordLabel;
+  LOGIN_PASSWORD.setAttribute('autocomplete', texts.autocomplete);
+  LOGIN_PASSWORD.value = '';
+  LOGIN_CODE.value = '';
+  LOGIN_TABS.hidden = mode !== 'login' && mode !== 'register';
+  TAB_LOGIN.setAttribute('aria-pressed', String(mode === 'login'));
+  TAB_REGISTER.setAttribute('aria-pressed', String(mode === 'register'));
+  LOGIN_INTRO.hidden = mode !== 'register';
+  LOGIN_EMAIL_FIELD.hidden = mode === 'reset' || mode === 'code';
+  LOGIN_PASSWORD_FIELD.hidden = mode === 'forgot' || mode === 'code';
   LOGIN_CODE_FIELD.hidden = mode !== 'code';
+  PASSWORD_HINT.hidden = !(mode === 'register' || mode === 'reset');
+  FORGOT_LINK.hidden = mode !== 'login';
+  BACK_TO_LOGIN.hidden = !(mode === 'forgot' || mode === 'reset');
   RESEND_CODE.hidden = mode !== 'code';
   CHANGE_EMAIL.hidden = mode !== 'code';
-  LOGIN_CODE.value = '';
+  // Texten säger mejl och inte kod: den som redan har ett konto får ett annat mejl.
   LOGIN_NOTE.textContent = mode === 'code'
-    ? `Vi har skickat en kod till ${pendingLogin.email}. Den gäller i 15 minuter. Titta också i skräpposten.`
+    ? `Vi har skickat ett mejl till ${pendingLogin.email}. Skriv in koden som står där. Den gäller i 15 minuter. Titta också i skräpposten.`
     : '';
   clearLoginErrors();
 }
@@ -594,17 +634,21 @@ function openCodeStep(login, { uncertain, resent }) {
   setPendingLogin(login);
   setLoginMode('code');
   if (uncertain) {
-    LOGIN_NOTE.textContent = `Mejltjänsten svarade inte, så vi vet inte om koden till ${login.email} har skickats. Kommer den inom några minuter skriver du in den här. Annars klickar du på Skicka ny kod.`;
+    LOGIN_NOTE.textContent = `Mejltjänsten svarade inte, så vi vet inte om mejlet till ${login.email} har skickats. Kommer det inom några minuter skriver du in koden här. Annars klickar du på Skicka ny kod.`;
   } else if (resent) {
-    LOGIN_NOTE.textContent = `Vi har skickat en ny kod till ${login.email}. Skriv in den nya koden.`;
+    LOGIN_NOTE.textContent = `Vi har skickat ett nytt mejl till ${login.email}. Skriv in koden som står i det nya mejlet.`;
   }
   LOGIN_CODE.focus();
 }
 
-function returnToEmailStep() {
+function returnToRegister() {
+  // Koden har just godtagits, och månaden är på väg.
+  if (pendingLogin === null) {
+    return;
+  }
   const { email } = pendingLogin;
   setPendingLogin(null);
-  setLoginMode('email');
+  setLoginMode('register');
   LOGIN_EMAIL.value = email;
   LOGIN_EMAIL.focus();
 }
@@ -668,7 +712,7 @@ function showAccountView() {
   OVERVIEW_VIEW.hidden = true;
   ACCOUNT_VIEW.hidden = false;
   SETTINGS_VIEW.hidden = true;
-  DELETE_EMAIL.value = '';
+  DELETE_PASSWORD.value = '';
   DELETE_ERROR.textContent = '';
 }
 
@@ -2688,49 +2732,59 @@ async function postLogin(url, body) {
   return { status: response.status, body: await readJson(response) };
 }
 
-async function requestCode() {
-  const email = LOGIN_EMAIL.value.trim();
-  const requestCodeStep = loginStep;
-  const answer = await postLogin('/api/auth/kod', { email });
-  if (requestCodeStep !== loginStep) {
-    return;
-  }
-  if (answer.status === 202) {
-    openCodeStep({ token: answer.body.token, email }, { uncertain: answer.body.uncertain === true, resent: false });
-    return;
-  }
-  showLoginErrors(answer.body);
-}
+async function sendLogin(mode) {
+  const email = LOGIN_EMAIL.value;
+  const password = LOGIN_PASSWORD.value;
+  const request = {
+    login: { url: '/api/auth/logga-in', body: { email, password } },
+    register: { url: '/api/auth/registrera', body: { email, password } },
+    code: { url: '/api/auth/bekrafta', body: { token: pendingLogin?.token, code: LOGIN_CODE.value } },
+    forgot: { url: '/api/auth/glomt-losenord', body: { email } },
+    reset: { url: '/api/auth/nytt-losenord', body: { token: resetToken, password } }
+  }[mode];
 
-async function sendCode() {
-  const sendCodeStep = loginStep;
-  const answer = await postLogin('/api/auth/logga-in', { token: pendingLogin.token, code: LOGIN_CODE.value });
-  // Kakan är satt, så månaden laddas också när steget har ändrats.
+  const sendLoginStep = loginStep;
+  const answer = await postLogin(request.url, request.body);
+  // Kakan är satt, så månaden laddas också när läget har ändrats.
   if (answer.status === 204) {
-    setPendingLogin(null);
+    LOGIN_PASSWORD.value = '';
+    if (mode === 'code') {
+      setPendingLogin(null);
+    }
+    if (mode === 'reset') {
+      resetToken = null;
+      history.replaceState(null, '', '/app');
+    }
     await loadMe();
     return;
   }
-  if (sendCodeStep !== loginStep) {
+  if (sendLoginStep !== loginStep) {
     return;
   }
-  if (answer.status === 410) {
-    returnToEmailStep();
+  if (mode === 'register' && answer.status === 202) {
+    openCodeStep({ token: answer.body.token, email: email.trim() }, { uncertain: answer.body.uncertain === true, resent: false });
+    return;
+  }
+  if (mode === 'forgot' && answer.status === 202) {
+    LOGIN_NOTE.textContent = RESET_SENT_TEXT;
+    return;
+  }
+  if (mode === 'code' && answer.status === 410) {
+    returnToRegister();
   }
   showLoginErrors(answer.body);
 }
 
 async function submitLogin() {
+  const mode = loginMode;
   clearLoginErrors();
+  if (mode !== 'code') {
+    LOGIN_NOTE.textContent = '';
+  }
   loginSubmitInProgress = true;
   updateLoginButtons();
   try {
-    if (loginMode === 'code') {
-      await sendCode();
-    } else {
-      LOGIN_NOTE.textContent = '';
-      await requestCode();
-    }
+    await sendLogin(mode);
   } finally {
     loginSubmitInProgress = false;
     updateLoginButtons();
@@ -2738,18 +2792,25 @@ async function submitLogin() {
 }
 
 async function resendCode() {
-  const { email } = pendingLogin;
+  // Som i returnToRegister: utan ett väntande steg finns ingen kod att byta ut.
+  if (pendingLogin === null) {
+    return;
+  }
+  const { token, email } = pendingLogin;
   const resendCodeStep = loginStep;
   resendInProgress = true;
   updateLoginButtons();
   try {
-    const answer = await postLogin('/api/auth/kod', { email });
+    const answer = await postLogin('/api/auth/ny-kod', { token });
     if (resendCodeStep !== loginStep) {
       return;
     }
     if (answer.status === 202) {
       openCodeStep({ token: answer.body.token, email }, { uncertain: answer.body.uncertain === true, resent: true });
       return;
+    }
+    if (answer.status === 410) {
+      returnToRegister();
     }
     clearLoginErrors();
     LOGIN_ERROR.textContent = generalText(answer.body);
@@ -2769,7 +2830,7 @@ async function deleteAccountRequest(button) {
       response = await fetch('/api/mig', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: DELETE_EMAIL.value })
+        body: JSON.stringify({ password: DELETE_PASSWORD.value })
       });
     } catch {
       // Noteras; skrivs först efter kontrollen av kontot nedan.
@@ -2973,6 +3034,10 @@ async function loadMe() {
 
   if (response.status === 200) {
     setPendingLogin(null);
+    startInRegister = false;
+    if (location.search !== '') {
+      history.replaceState(null, '', '/app');
+    }
     renderUser(body.email);
     showMonthView();
     await loadCategories();
@@ -3023,12 +3088,32 @@ RECURRING_CHECKBOX.addEventListener('change', () => {
   setRecurring(RECURRING_CHECKBOX.checked);
 });
 
+TAB_LOGIN.addEventListener('click', () => {
+  setLoginMode('login');
+});
+
+TAB_REGISTER.addEventListener('click', () => {
+  setLoginMode('register');
+});
+
+FORGOT_LINK.addEventListener('click', () => {
+  setLoginMode('forgot');
+  LOGIN_EMAIL.focus();
+});
+
+BACK_TO_LOGIN.addEventListener('click', () => {
+  resetToken = null;
+  history.replaceState(null, '', '/app');
+  setLoginMode('login');
+  LOGIN_EMAIL.focus();
+});
+
 RESEND_CODE.addEventListener('click', () => {
   void resendCode();
 });
 
 CHANGE_EMAIL.addEventListener('click', () => {
-  returnToEmailStep();
+  returnToRegister();
 });
 
 LOGIN_FORM.addEventListener('submit', (event) => {
@@ -3039,7 +3124,7 @@ LOGIN_FORM.addEventListener('submit', (event) => {
   void submitLogin();
 });
 // Knappen är avslagen i index.html tills lyssnaren finns, så att webbläsaren aldrig
-// skickar formuläret själv och lägger adressen i webbadressen.
+// skickar formuläret själv och lägger adressen och lösenordet i webbadressen.
 updateLoginButtons();
 
 let deleteInProgress = false;
@@ -3187,23 +3272,29 @@ FORM.addEventListener('submit', (event) => {
   void submitForm(SUBMIT_BUTTON);
 });
 
-// ?registrera i länkarna från de publika sidorna och gamla återställningslänkar
-// visar den vanliga inloggningen.
-if (location.search !== '') {
-  history.replaceState(null, '', '/app');
+{
+  const params = new URLSearchParams(location.search);
+  const token = params.get(RESET_PARAM);
+  if (typeof token === 'string' && token !== '') {
+    resetToken = token;
+  }
+  startInRegister = params.has(REGISTER_PARAM);
 }
 
-// Bakåtcachen visar sidan som den var, också efter en utloggning (ARKITEKTUR.md del 14,
-// "Gränssnittet"). Bara ett kodsteg som fortfarande gäller står kvar som det var.
+// Bakåtcachen visar sidan som den var, också efter en utloggning (spec delsteg 4, (KB1)(d)).
 window.addEventListener('pageshow', (event) => {
   if (!event.persisted) {
     return;
   }
-  if (signedOut && loginMode === 'code' && readStoredLogin()?.token === pendingLogin?.token) {
+  if (signedOut && (loginMode !== 'code' || readStoredLogin()?.token === pendingLogin?.token)) {
     return;
   }
   showLoginView();
   void loadMe();
 });
 
-await loadMe();
+if (resetToken !== null) {
+  showLoginView();
+} else {
+  await loadMe();
+}

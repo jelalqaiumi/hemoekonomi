@@ -18,7 +18,7 @@ import { EXCHANGE_RATES_STEP } from '../src/server/migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { readMonth } from '../src/server/months.js';
-import { insertVersion2User } from './helpers/sql.js';
+import { insertUser } from './helpers/sql.js';
 
 // tests/category-migration.test.js: (KD1)-(KD7) i ARKITEKTUR.md del 13, spec
 // delsteg 1, mot en tillfällig PGlite-katalog med today och now inskickade och
@@ -90,7 +90,7 @@ async function ögonblicksbild(db) {
 }
 
 async function konto(db, id) {
-  await insertVersion2User(db, id, `${id}@example.se`, NU);
+  await insertUser(db, id, `${id}@example.se`, NU);
 }
 
 async function mall(db, { id, userId, kind, category, amountOre }) {

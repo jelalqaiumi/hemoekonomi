@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
 import { removeCategory } from '../src/server/categories.js';
 import { closeDatabase, getDatabase, readRows, write } from '../src/server/db.js';
-import { signIn } from './helpers/account.js';
+import { TEST_PASSWORD, signIn } from './helpers/account.js';
 
 // Det samlade ägartestet (PLAN.md del 13, paket 36): varje väg i API:t prövas
 // med konto B:s session mot konto A:s id:n och nycklar. Konto A:s rader jämförs
@@ -32,9 +32,13 @@ const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
 // Vägarna utan data som hör till ett konto i adressen eller svaret. De prövas i
 // tests/api.test.js, tests/auth.test.js och tests/rates.test.js.
 const SESSION_HANDLERS = Object.freeze([
-  'POST handleRequestCode',
+  'POST handleRegister',
+  'POST handleResendCode',
+  'POST handleConfirmCode',
   'POST handleLogin',
   'POST handleLogout',
+  'POST handleForgotPassword',
+  'POST handleResetPassword',
   'GET handleReadExchangeRates'
 ]);
 
@@ -344,7 +348,7 @@ function methodOf(route) {
 }
 
 test('(OW1) varje väg i handleApiRequest finns i ägartestet', async () => {
-  const source = await fs.readFile(new URL('../src/server/api.js', import.meta.url), 'utf8');
+  const source = (await fs.readFile(new URL('../src/server/api.js', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   const start = source.indexOf('export async function handleApiRequest(');
   const body = source.slice(start, source.indexOf('\n}\n', start));
   const routes = [...body.matchAll(/req\.method === '([A-Z]+)'\) \{\s*await (\w+)\(/g)].map((match) => `${match[1]} ${match[2]}`);
@@ -405,7 +409,7 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
   const beritBefore = await snapshot(db, tables, berit.userId);
-  for (const table of tables.filter((name) => name !== 'bills')) {
+  for (const table of tables.filter((name) => !['bills', 'password_resets'].includes(name))) {
     assert.notEqual(annaBefore[table].length, 0, `Anna saknar rader i ${table}`);
   }
 
@@ -507,7 +511,7 @@ test('DELETE /api/mig tar bort bara det egna kontot', async (t) => {
   const berit = await createAccount(api, BERIT);
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
-  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, body: { email: berit.email } }), 204);
+  await ok(call('DELETE', '/api/mig', { cookie: berit.cookie, body: { password: TEST_PASSWORD } }), 204);
   assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore);
   for (const [table, rows] of Object.entries(await snapshot(db, tables, berit.userId))) {
     assert.equal(rows.length, 0, table);

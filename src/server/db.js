@@ -34,14 +34,12 @@ export class DatabaseError extends Error {
 
 export const DATABASE_MESSAGES = Object.freeze({
   openFailed: 'Databasen kunde inte öppnas. Kontakta den som driftar appen.',
+  passwordsMissing: 'Databasen kommer från en testversion av appen där lösenorden var borttagna, och den går inte att använda. Flytta undan databaskatalogen och starta igen, så skapas en ny.',
   readFailed: 'Det gick inte att läsa dina uppgifter. Försök igen.',
   writeFailed: 'Det gick inte att spara. Försök igen.',
   constraintFailed: 'Uppgifterna kunde inte sparas: något värde är ogiltigt.'
 });
 
-// Version 2 av schemat, fryst. Körs bara i en ny databas; därefter är stegen de
-// enda som ändrar schemat. Steg 5 tar bort lösenordskolumnerna i users och
-// tabellerna login_attempts och password_resets.
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
@@ -275,11 +273,10 @@ class Database {
 }
 
 async function migrate(engine, { steps, today, now, log }) {
-  const { found } = (await engine.query("SELECT to_regclass('schema_version') IS NOT NULL AS found", [])).rows[0];
-  const rows = found ? (await engine.query('SELECT version FROM schema_version', [])).rows : [];
+  await engine.exec(SCHEMA_SQL);
+  const rows = (await engine.query('SELECT version FROM schema_version', [])).rows;
   let stored;
   if (rows.length === 0) {
-    await engine.exec(SCHEMA_SQL);
     await engine.query('INSERT INTO schema_version (version) VALUES ($1)', [BASE_SCHEMA_VERSION]);
     stored = BASE_SCHEMA_VERSION;
   } else {
@@ -290,6 +287,14 @@ async function migrate(engine, { steps, today, now, log }) {
     throw new DatabaseError(DATABASE_MESSAGES.openFailed, {
       cause: new Error(`databasen har schemaversion ${stored}, koden känner högst ${highest}`)
     });
+  }
+  const passwordColumns = (await engine.query(
+    `SELECT column_name FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'password_hash'`,
+    []
+  )).rows;
+  if (passwordColumns.length === 0) {
+    throw new DatabaseError(DATABASE_MESSAGES.passwordsMissing);
   }
   for (const step of steps) {
     // Raderna från context.log skrivs först när stegets transaktion har gått igenom.

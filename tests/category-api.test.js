@@ -6,10 +6,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { resolveCategories } from '../src/core/category.js';
-import { NOT_LOGGED_IN_MESSAGE, logIn, requestCode } from '../src/server/auth.js';
+import { NOT_LOGGED_IN_MESSAGE, confirmRegistration, requestCode } from '../src/server/auth.js';
 import { DATABASE_MESSAGES, DatabaseError, closeDatabase, exec, getDatabase } from '../src/server/db.js';
 import { addCategory, changeCategory, removeCategory } from '../src/server/categories.js';
-import { signIn } from './helpers/account.js';
+import { TEST_PASSWORD, signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 
 // tests/category-api.test.js, paket 5-delen: (KA1)-(KA7) i ARKITEKTUR.md del 13,
@@ -335,6 +335,7 @@ async function begärKod(db) {
   let kod = null;
   const { token } = await requestCode(db, {
     email: EPOST,
+    password: TEST_PASSWORD,
     now: NU,
     send: async (_, skickad) => {
       kod = skickad;
@@ -344,9 +345,9 @@ async function begärKod(db) {
   return { token, code: kod };
 }
 
-test('(KA6) den första inloggningen skriver startmånaden ur det inskickade today, i samma transaktion som kontot', async (t) => {
+test('(KA6) det nya kontot får startmånaden ur det inskickade today, i samma transaktion som kontot', async (t) => {
   const { db } = await apiDatabase(t);
-  const svar = await logIn(db, { ...(await begärKod(db)), now: NU, today: '2026-03-31' });
+  const svar = await confirmRegistration(db, { ...(await begärKod(db)), now: NU, today: '2026-03-31' });
   assert.equal(svar.status, 204);
   assert.deepEqual(
     await prepare(db, 'SELECT from_month, created_at FROM goal_counting_start WHERE user_id = ?').all(await userId(db, EPOST)),
@@ -354,27 +355,27 @@ test('(KA6) den första inloggningen skriver startmånaden ur det inskickade tod
   );
 });
 
-test('(KA6) logIn med ett ogiltigt today kastar spärrens text och skriver inget konto', async (t) => {
+test('(KA6) confirmRegistration med ett ogiltigt today kastar spärrens text och skriver inget konto', async (t) => {
   const { db } = await apiDatabase(t);
   const uppgifter = await begärKod(db);
   const fall = [['2026-02-30', '"2026-02-30"'], [undefined, '"undefined"'], ['2026-03', '"2026-03"'], [null, '"null"']];
   for (const [today, visat] of fall) {
     await assert.rejects(
-      () => logIn(db, { ...uppgifter, now: NU, today }),
-      { name: 'RangeError', message: `logIn kräver today på formen ÅÅÅÅ-MM-DD, fick ${visat}.` },
+      () => confirmRegistration(db, { ...uppgifter, now: NU, today }),
+      { name: 'RangeError', message: `confirmRegistration kräver today på formen ÅÅÅÅ-MM-DD, fick ${visat}.` },
       String(today)
     );
   }
   // Utan nyckeln today finns inget förval: spärren slår till med samma text.
   await assert.rejects(
-    () => logIn(db, { ...uppgifter, now: NU }),
-    { name: 'RangeError', message: 'logIn kräver today på formen ÅÅÅÅ-MM-DD, fick "undefined".' }
+    () => confirmRegistration(db, { ...uppgifter, now: NU }),
+    { name: 'RangeError', message: 'confirmRegistration kräver today på formen ÅÅÅÅ-MM-DD, fick "undefined".' }
   );
   assert.equal(await antal(db, 'users'), 0);
   assert.equal(await antal(db, 'goal_counting_start'), 0);
 });
 
-test('(KA6) en första inloggning genom API:t ger 204 och skriver raden i goal_counting_start', async (t) => {
+test('(KA6) ett nytt konto genom API:t ger 204 och skriver raden i goal_counting_start', async (t) => {
   const { db, call } = await apiDatabase(t);
   for (const namn of ['RESEND_API_KEY', 'RESEND_FROM', 'NODE_ENV']) {
     const tidigare = process.env[namn];
@@ -387,12 +388,12 @@ test('(KA6) en första inloggning genom API:t ger 204 och skriver raden i goal_c
   }
   const rader = [];
   const log = t.mock.method(console, 'log', (...delar) => rader.push(delar.join(' ')));
-  const begäran = await call('POST', '/api/auth/kod', { body: { email: EPOST } });
+  const begäran = await call('POST', '/api/auth/registrera', { body: { email: EPOST, password: TEST_PASSWORD } });
   log.mock.restore();
   assert.equal(begäran.res.statusCode, 202, begäran.res.text);
-  const inledning = `Inloggningskod till ${EPOST}: `;
+  const inledning = `Kod för nytt konto till ${EPOST}: `;
   const code = rader.find((rad) => rad.startsWith(inledning)).slice(inledning.length);
-  const { res } = await call('POST', '/api/auth/logga-in', { body: { token: begäran.res.body.token, code } });
+  const { res } = await call('POST', '/api/auth/bekrafta', { body: { token: begäran.res.body.token, code } });
   assert.equal(res.statusCode, 204, res.text);
   const startrader = await prepare(db, 'SELECT from_month, created_at FROM goal_counting_start WHERE user_id = ?').all(await userId(db, EPOST));
   assert.equal(startrader.length, 1);

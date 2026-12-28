@@ -721,6 +721,14 @@ test('asStartError: tabellens fyra rader, ett anrop per rad', () => {
   assert.equal(rad0.message, 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.');
   assert.equal(rad0.cause, dbFel);
 
+  const testversion = new DatabaseError(
+    'Databasen kommer från en testversion av appen där lösenorden var borttagna, och den går inte att använda. Flytta undan databaskatalogen och starta igen, så skapas en ny.'
+  );
+  const radTestversion = asStartError(port, testversion);
+  assert.ok(radTestversion instanceof ServerStartError);
+  assert.equal(radTestversion.message, testversion.message);
+  assert.equal(radTestversion.cause, testversion);
+
   const rader = [
     ['EADDRINUSE', upptagenText(port)],
     ['EACCES', `Port ${port} gick inte att öppna: åtkomst nekades. Sätt PORT till ett annat portnummer.`],

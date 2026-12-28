@@ -1,14 +1,30 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 
 import { isValidIsoDate, monthOfIsoDate } from '../core/dates.js';
 import { readRows, transaction, write } from './db.js';
 import { isProduction } from './env.js';
-import { sendCodeMail } from './mail.js';
+import { sendAccountExistsMail, sendCodeMail, sendResetMail } from './mail.js';
 
+const scrypt = promisify(crypto.scrypt);
+
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 200;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SCRYPT_KEYLEN = 64;
+export const SALT_BYTES = 16;
 export const TOKEN_BYTES = 32;
 
-// Engångskoden (ARKITEKTUR.md del 14, "Inloggningen i auth.js").
+export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+export const LOGIN_MAX_FAILURES_PER_EMAIL = 10;
+export const LOGIN_MAX_FAILURES_PER_IP = 50;
+
+export const RESET_TTL_MS = 60 * 60 * 1000;
+export const RESET_WINDOW_MS = 60 * 60 * 1000;
+export const RESET_MAX_PER_EMAIL = 3;
+export const RESET_MAX_PER_IP = 10;
+
+// Koden för ett nytt konto (ARKITEKTUR.md del 14, "Servern: auth.js").
 export const CODE_TTL_MS = 15 * 60 * 1000;
 export const CODE_MAX_ATTEMPTS = 5;
 export const CODE_RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -20,7 +36,7 @@ const CODE_LENGTH = 6;
 const CODE_PATTERN = /^[0-9]{6}$/;
 const CODE_INPUT_MAX_LENGTH = 50;
 const TOKEN_INPUT_MAX_LENGTH = 200;
-// Ett fast tal, bara för det rådgivande låset i requestCode.
+// Ett fast tal, bara för det rådgivande låset i issueCode.
 const CODE_LOCK_KEY = 1405;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -30,14 +46,21 @@ const MS_PER_SECOND = 1000;
 
 export const AUTH_MESSAGES = Object.freeze({
   invalidEmail: 'Ange en giltig e-postadress.',
+  passwordMissing: 'Ange ett lösenord.',
+  passwordTooShort: `Lösenordet måste vara minst ${PASSWORD_MIN_LENGTH} tecken.`,
+  passwordTooLong: `Lösenordet får vara högst ${PASSWORD_MAX_LENGTH} tecken.`,
+  wrongCredentials: 'Fel e-postadress eller lösenord.',
+  tooManyLoginAttempts: 'För många misslyckade inloggningar. Vänta en kvart och försök igen.',
+  tooManyResets: 'För många begäranden om nytt lösenord. Försök igen om en stund.',
+  invalidResetLink: 'Länken är ogiltig eller har gått ut. Begär en ny länk.',
+  wrongPassword: 'Lösenordet stämmer inte.',
   codeFormat: 'Koden består av sex siffror.',
   codeWrong: 'Fel kod. Kontrollera koden i mejlet och försök igen.',
   codeExpired: 'Koden har gått ut. Klicka på Skicka ny kod.',
   codeExhausted: 'För många felaktiga försök. Klicka på Skicka ny kod och använd den nya koden.',
-  codeGone: 'Koden gäller inte längre. Skriv din e-postadress för att få en ny.',
+  codeGone: 'Koden gäller inte längre. Skapa kontot igen, eller logga in om du redan har ett.',
   tooManyCodes: 'För många koder har skickats. Vänta en stund och försök igen.',
-  mailSendFailed: 'Det gick inte att skicka mejlet. Försök igen om en stund.',
-  wrongEmail: 'Adressen stämmer inte med kontots e-postadress.'
+  mailSendFailed: 'Det gick inte att skicka mejlet. Försök igen om en stund.'
 });
 
 export const NOT_LOGGED_IN_MESSAGE = 'Du är inte inloggad.';
@@ -49,6 +72,9 @@ export const UNKNOWN_IP = 'okänd';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const EMAIL_MAX_LENGTH = 254;
 
+const DUMMY_SALT = crypto.randomBytes(SALT_BYTES).toString('hex');
+let dummyHash = null;
+
 export function normalizeEmail(raw) {
   if (typeof raw !== 'string') {
     return '';
@@ -58,6 +84,37 @@ export function normalizeEmail(raw) {
 
 export function isValidEmail(email) {
   return typeof email === 'string' && email.length <= EMAIL_MAX_LENGTH && EMAIL_PATTERN.test(email);
+}
+
+export function checkPassword(password) {
+  if (typeof password !== 'string' || password === '') {
+    return AUTH_MESSAGES.passwordMissing;
+  }
+  if (password.length > 2 * PASSWORD_MAX_LENGTH) {
+    return AUTH_MESSAGES.passwordTooLong;
+  }
+  const length = [...password].length;
+  if (length < PASSWORD_MIN_LENGTH) {
+    return AUTH_MESSAGES.passwordTooShort;
+  }
+  if (length > PASSWORD_MAX_LENGTH) {
+    return AUTH_MESSAGES.passwordTooLong;
+  }
+  return null;
+}
+
+async function hashPassword(password, saltHex) {
+  const key = await scrypt(password.normalize('NFC'), Buffer.from(saltHex, 'hex'), SCRYPT_KEYLEN);
+  return key.toString('hex');
+}
+
+async function passwordMatches(password, row) {
+  const stored = Buffer.from(row.password_hash, 'hex');
+  if (stored.length !== SCRYPT_KEYLEN) {
+    return false;
+  }
+  const candidate = Buffer.from(await hashPassword(password, row.password_salt), 'hex');
+  return crypto.timingSafeEqual(stored, candidate);
 }
 
 function hashToken(token) {
@@ -86,10 +143,19 @@ function shiftIso(now, ms) {
   return new Date(base + ms).toISOString();
 }
 
+async function findUserByEmail(db, email) {
+  const rows = await readRows(
+    db,
+    'SELECT id, email, password_hash, password_salt FROM users WHERE email = ?',
+    [email]
+  );
+  return rows.length === 0 ? null : rows[0];
+}
+
 async function findUserById(db, userId) {
   const rows = await readRows(
     db,
-    'SELECT id, email FROM users WHERE id = ?',
+    'SELECT id, email, password_hash, password_salt FROM users WHERE id = ?',
     [userId]
   );
   return rows.length === 0 ? null : rows[0];
@@ -104,6 +170,29 @@ async function createSession(db, userId, now, makeId, makeToken) {
     [makeId(), userId, hashToken(token), now, shiftIso(now, SESSION_TTL_MS)]
   );
   return token;
+}
+
+async function countFailures(db, column, value, since) {
+  const rows = await readRows(
+    db,
+    `SELECT COUNT(*) AS antal FROM login_attempts
+      WHERE ${column} = ? AND succeeded = 0 AND created_at >= ?`,
+    [value, since]
+  );
+  return rows[0].antal;
+}
+
+export const ATTEMPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function recordAttempt(db, { email, ip, now, succeeded, makeId }) {
+  const cutoff = shiftIso(now, -ATTEMPT_RETENTION_MS);
+  await write(db, 'DELETE FROM login_attempts WHERE created_at < ?', [cutoff]);
+  await write(db, 'DELETE FROM password_resets WHERE created_at < ?', [cutoff]);
+  await write(
+    db,
+    'INSERT INTO login_attempts (id, email, request_ip, created_at, succeeded) VALUES (?, ?, ?, ?, ?)',
+    [makeId(), email, ip, now, succeeded ? 1 : 0]
+  );
 }
 
 // Taken för begäranden om kod. Värdena till sql fylls på i ordningen [email, ip].
@@ -130,21 +219,9 @@ async function codeLimitReached(db, email, ip, now) {
   return false;
 }
 
-// Läser aldrig users, så varken svaret eller svarstiden avslöjar om adressen
-// har ett konto.
-export async function requestCode(db, {
-  email: rawEmail,
-  ip = UNKNOWN_IP,
-  now,
-  makeId = () => crypto.randomUUID(),
-  makeToken = generateToken,
-  makeCode = generateCode,
-  send = sendCodeMail
-}) {
-  const email = normalizeEmail(rawEmail);
-  if (!isValidEmail(email)) {
-    return { status: 400, message: AUTH_MESSAGES.invalidEmail, field: 'email' };
-  }
+// Sparar en kodrad och mejlar koden. Stegen är desamma för en adress med och
+// utan konto; bara mejlet skiljer dem åt.
+async function issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeToken, makeCode, send, sendExists }) {
   const id = makeId();
   const token = makeToken();
   const code = makeCode();
@@ -158,9 +235,9 @@ export async function requestCode(db, {
     }
     await write(
       db,
-      `INSERT INTO login_codes (id, token_hash, email, request_ip, code_hash, attempts, created_at, expires_at, used_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL)`,
-      [id, hashToken(token), email, ip, hashCode(token, code), now, shiftIso(now, CODE_TTL_MS)]
+      `INSERT INTO login_codes (id, token_hash, email, request_ip, code_hash, password_hash, password_salt, attempts, created_at, expires_at, used_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL)`,
+      [id, hashToken(token), email, ip, hashCode(token, code), hash, salt, now, shiftIso(now, CODE_TTL_MS)]
     );
     return true;
   });
@@ -168,7 +245,8 @@ export async function requestCode(db, {
     return { status: 429, message: AUTH_MESSAGES.tooManyCodes };
   }
 
-  const outcome = await send(email, code);
+  const user = await findUserByEmail(db, email);
+  const outcome = user === null ? await send(email, code) : await sendExists(email, `${appUrl}/app`);
   if (outcome === 'failed') {
     await write(db, 'DELETE FROM login_codes WHERE id = ?', [id]);
     return { status: 502, message: AUTH_MESSAGES.mailSendFailed };
@@ -179,15 +257,69 @@ export async function requestCode(db, {
   return { status: 202, token };
 }
 
+export async function requestCode(db, {
+  email: rawEmail,
+  password,
+  ip = UNKNOWN_IP,
+  now,
+  appUrl,
+  makeId = () => crypto.randomUUID(),
+  makeToken = generateToken,
+  makeCode = generateCode,
+  makeSalt = () => crypto.randomBytes(SALT_BYTES).toString('hex'),
+  send = sendCodeMail,
+  sendExists = sendAccountExistsMail
+}) {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return { status: 400, message: AUTH_MESSAGES.invalidEmail, field: 'email' };
+  }
+  const passwordError = checkPassword(password);
+  if (passwordError !== null) {
+    return { status: 400, message: passwordError, field: 'password' };
+  }
+  // Hashas alltid, också när adressen har ett konto, så att svarstiden inte
+  // avslöjar det.
+  const salt = makeSalt();
+  const hash = await hashPassword(password, salt);
+  return issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeToken, makeCode, send, sendExists });
+}
+
 function codeError(message) {
   return { status: 400, message, field: 'code' };
 }
 
 const CODE_GONE = Object.freeze({ status: 410, message: AUTH_MESSAGES.codeGone });
 
-// Kastas i transaktionen i logIn när kontot togs bort samtidigt, så att
-// ingenting av den sparas. Når aldrig anroparen.
-const ACCOUNT_GONE = new Error('kontot togs bort under inloggningen');
+function isCodeToken(token) {
+  return typeof token === 'string' && token !== '' && token.length <= TOKEN_INPUT_MAX_LENGTH;
+}
+
+export async function resendCode(db, {
+  token,
+  ip = UNKNOWN_IP,
+  now,
+  appUrl,
+  makeId = () => crypto.randomUUID(),
+  makeToken = generateToken,
+  makeCode = generateCode,
+  send = sendCodeMail,
+  sendExists = sendAccountExistsMail
+}) {
+  if (!isCodeToken(token)) {
+    return CODE_GONE;
+  }
+  const rows = await readRows(
+    db,
+    'SELECT email, password_hash, password_salt, used_at FROM login_codes WHERE token_hash = ?',
+    [hashToken(token)]
+  );
+  if (rows.length === 0 || rows[0].used_at !== null) {
+    return CODE_GONE;
+  }
+  const { email, password_hash: hash, password_salt: salt } = rows[0];
+  return issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeToken, makeCode, send, sendExists });
+}
 
 function normalizeCode(raw) {
   if (typeof raw !== 'string' || raw.length > CODE_INPUT_MAX_LENGTH) {
@@ -197,7 +329,7 @@ function normalizeCode(raw) {
   return CODE_PATTERN.test(code) ? code : null;
 }
 
-export async function logIn(db, {
+export async function confirmRegistration(db, {
   token,
   code: rawCode,
   now,
@@ -208,9 +340,9 @@ export async function logIn(db, {
   // today krävs och har inget förval: api.js skickar todayIso(), det enda
   // stället där det nya kontots klocka läses.
   if (!isValidIsoDate(today)) {
-    throw new RangeError(`logIn kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".`);
+    throw new RangeError(`confirmRegistration kräver today på formen ÅÅÅÅ-MM-DD, fick "${String(today)}".`);
   }
-  if (typeof token !== 'string' || token === '' || token.length > TOKEN_INPUT_MAX_LENGTH) {
+  if (!isCodeToken(token)) {
     return CODE_GONE;
   }
   const code = normalizeCode(rawCode);
@@ -225,7 +357,7 @@ export async function logIn(db, {
     db,
     `UPDATE login_codes SET attempts = attempts + 1
       WHERE token_hash = ? AND attempts < ? AND expires_at > ? AND used_at IS NULL
-      RETURNING id, email, code_hash, attempts`,
+      RETURNING id, email, code_hash, password_hash, password_salt, attempts`,
     [tokenHash, CODE_MAX_ATTEMPTS, now]
   );
   if (counted.length === 0) {
@@ -242,45 +374,181 @@ export async function logIn(db, {
   }
 
   return transaction(db, async () => {
-    const used = await write(db, 'UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', [now, row.id]);
+    const used = await write(
+      db,
+      "UPDATE login_codes SET used_at = ?, password_hash = '', password_salt = '' WHERE id = ? AND used_at IS NULL",
+      [now, row.id]
+    );
     if (used.changes === 0) {
       return CODE_GONE;
     }
-    const newUserId = makeId();
+    const userId = makeId();
     const created = await write(
       db,
-      'INSERT INTO users (id, email, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING',
-      [newUserId, row.email, now]
+      `INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (email) DO NOTHING`,
+      [userId, row.email, row.password_hash, row.password_salt, now]
     );
-    if (created.changes > 0) {
-      await write(
-        db,
-        'INSERT INTO goal_counting_start (user_id, from_month, created_at) VALUES (?, ?, ?)',
-        [newUserId, monthOfIsoDate(today), now]
-      );
-    }
-    const users = await readRows(db, 'SELECT id FROM users WHERE email = ?', [row.email]);
-    if (users.length === 0) {
-      throw ACCOUNT_GONE;
-    }
-    return { status: 204, token: await createSession(db, users[0].id, now, makeId, makeToken) };
-  }).catch((error) => {
-    if (error === ACCOUNT_GONE) {
+    if (created.changes === 0) {
       return CODE_GONE;
     }
-    throw error;
+    await write(
+      db,
+      'INSERT INTO goal_counting_start (user_id, from_month, created_at) VALUES (?, ?, ?)',
+      [userId, monthOfIsoDate(today), now]
+    );
+    return { status: 204, token: await createSession(db, userId, now, makeId, makeToken) };
   });
 }
 
-export async function deleteAccount(db, { userId, email }) {
+export async function logIn(db, {
+  email: rawEmail,
+  password,
+  ip = UNKNOWN_IP,
+  now,
+  makeId = () => crypto.randomUUID(),
+  makeToken = generateToken
+}) {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return { status: 400, message: AUTH_MESSAGES.invalidEmail };
+  }
+  if (typeof password !== 'string' || password === '') {
+    return { status: 400, message: AUTH_MESSAGES.passwordMissing };
+  }
+  if (password.length > 2 * PASSWORD_MAX_LENGTH) {
+    return { status: 401, message: AUTH_MESSAGES.wrongCredentials };
+  }
+
+  const since = shiftIso(now, -LOGIN_WINDOW_MS);
+  if (
+    (await countFailures(db, 'email', email, since)) >= LOGIN_MAX_FAILURES_PER_EMAIL ||
+    (await countFailures(db, 'request_ip', ip, since)) >= LOGIN_MAX_FAILURES_PER_IP
+  ) {
+    return { status: 429, message: AUTH_MESSAGES.tooManyLoginAttempts };
+  }
+
+  const user = await findUserByEmail(db, email);
+  let ok;
+  if (user === null) {
+    if (dummyHash === null) {
+      dummyHash = await hashPassword('ingen-sådan-användare', DUMMY_SALT);
+    }
+    await passwordMatches(password, { password_hash: dummyHash, password_salt: DUMMY_SALT });
+    ok = false;
+  } else {
+    ok = await passwordMatches(password, user);
+  }
+
+  await recordAttempt(db, { email, ip, now, succeeded: ok, makeId });
+  if (!ok) {
+    return { status: 401, message: AUTH_MESSAGES.wrongCredentials };
+  }
+  const token = await createSession(db, user.id, now, makeId, makeToken);
+  return { status: 204, token };
+}
+
+export async function requestPasswordReset(db, {
+  email: rawEmail,
+  ip = UNKNOWN_IP,
+  now,
+  appUrl,
+  makeId = () => crypto.randomUUID(),
+  makeToken = generateToken,
+  send = sendResetMail
+}) {
+  const email = normalizeEmail(rawEmail);
+  if (!isValidEmail(email)) {
+    return { status: 400, message: AUTH_MESSAGES.invalidEmail };
+  }
+
+  const since = shiftIso(now, -RESET_WINDOW_MS);
+  const perIp = (await readRows(
+    db,
+    'SELECT COUNT(*) AS antal FROM password_resets WHERE request_ip = ? AND created_at >= ?',
+    [ip, since]
+  ))[0].antal;
+  if (perIp >= RESET_MAX_PER_IP) {
+    return { status: 429, message: AUTH_MESSAGES.tooManyResets };
+  }
+
+  const user = await findUserByEmail(db, email);
+  if (user === null) {
+    return { status: 202 };
+  }
+  const perUser = (await readRows(
+    db,
+    'SELECT COUNT(*) AS antal FROM password_resets WHERE user_id = ? AND created_at >= ?',
+    [user.id, since]
+  ))[0].antal;
+  if (perUser >= RESET_MAX_PER_EMAIL) {
+    return { status: 429, message: AUTH_MESSAGES.tooManyResets };
+  }
+
+  const token = makeToken();
+  await write(
+    db,
+    `INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at, used_at, request_ip)
+     VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+    [makeId(), user.id, hashToken(token), now, shiftIso(now, RESET_TTL_MS), ip]
+  );
+  const link = `${appUrl}/app?aterstall=${token}`;
+  const sent = await send(user.email, link);
+  if (!sent) {
+    return { status: 502, message: AUTH_MESSAGES.mailSendFailed };
+  }
+  return { status: 202 };
+}
+
+export async function resetPassword(db, {
+  token,
+  password,
+  now,
+  makeId = () => crypto.randomUUID(),
+  makeToken = generateToken,
+  makeSalt = () => crypto.randomBytes(SALT_BYTES).toString('hex')
+}) {
+  if (typeof token !== 'string' || token === '' || token.length > 200) {
+    return { status: 400, message: AUTH_MESSAGES.invalidResetLink, field: 'token' };
+  }
+  const passwordError = checkPassword(password);
+  if (passwordError !== null) {
+    return { status: 400, message: passwordError, field: 'password' };
+  }
+  const salt = makeSalt();
+  const hash = await hashPassword(password, salt);
+
+  return transaction(db, async () => {
+    const rows = await readRows(
+      db,
+      'SELECT id, user_id, expires_at, used_at FROM password_resets WHERE token_hash = ?',
+      [hashToken(token)]
+    );
+    if (rows.length === 0 || rows[0].used_at !== null || rows[0].expires_at <= now) {
+      return { status: 400, message: AUTH_MESSAGES.invalidResetLink, field: 'token' };
+    }
+    const reset = rows[0];
+    await write(db, 'UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, reset.user_id]);
+    await write(db, 'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [hash, salt, reset.user_id]);
+    await write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now, reset.user_id]);
+    const sessionToken = await createSession(db, reset.user_id, now, makeId, makeToken);
+    return { status: 204, token: sessionToken };
+  });
+}
+
+export async function deleteAccount(db, { userId, password }) {
   const user = await findUserById(db, userId);
   if (user === null) {
     return { status: 401, message: NOT_LOGGED_IN_MESSAGE };
   }
-  if (normalizeEmail(email) !== user.email) {
-    return { status: 400, message: AUTH_MESSAGES.wrongEmail };
+  if (typeof password !== 'string' || password === '' || password.length > 2 * PASSWORD_MAX_LENGTH) {
+    return { status: 400, message: AUTH_MESSAGES.wrongPassword };
+  }
+  if (!(await passwordMatches(password, user))) {
+    return { status: 400, message: AUTH_MESSAGES.wrongPassword };
   }
   await transaction(db, async () => {
+    await write(db, 'DELETE FROM login_attempts WHERE email = ?', [user.email]);
     await write(db, 'DELETE FROM login_codes WHERE email = ?', [user.email]);
     await write(db, 'DELETE FROM users WHERE id = ?', [userId]);
   });

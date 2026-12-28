@@ -1295,3 +1295,23 @@ Frågor som ställs innan den etapp de gäller:
 
 - Uppdraget säger "Inget grönt" och också "grönt om plus" för Kvar att leva på.
 - Export till Excel, PDF-checklistor och helmet kan kräva nya beroenden.
+
+## Ändrat beslut om del 14 (användaren, 2026-12-28)
+
+Användarens ord: "Lösenord ska finnas kvar, man ska kunna logga in med lösenord" och "man loggar in med lösenord men när man skapar ett konto förstagången får man en kod till sin mejl för att bekräfta att mailen tillhör en själv".
+
+Det ersätter beslut 1, 3 och 4 i del 14:
+
+1. Inloggning sker med e-post och lösenord, som i den publicerade appen (`main`). Glömt lösenord finns kvar. Ingen loggar in med en kod.
+2. Ett nytt konto kräver en sexsiffrig kod som mejlas. Kontot och sessionen skapas först när koden stämmer.
+3. Befintliga konton och deras lösenord fungerar oförändrade och behöver ingen kod. Migreringen tar inte bort något. Steg 5 är aldrig publicerat och får skrivas om.
+4. Ta bort konto bekräftas med lösenordet, som i `main`.
+
+Ingen push utan användarens ja. Eftersom ett nytt konto kräver ett mejl ska användaren först ha fått ett riktigt mejl från den publicerade appen.
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| L1 | Spec: skriv om del 14 efter beslutet. | arkitekt | Varje väg, text, test och åldrad mening är uppräknad. |
+| L2 | Bygg server och gränssnitt, rätta de publika texterna och README. | byggare, sedan granskare | En databas i version 4 med konton och lösenord migreras och ägaren loggar in med samma lösenord. Inget konto skapas utan rätt kod. `npm test` ger `fail 0`. Flödena är provade i Chrome på mobil och dator. Granskaren har godkänt. |
+
+L1 och L2 granskas tillsammans efter L2 (koordinatorns val 2026-12-28): koordinatorn har läst specens säkerhetsdel, och konstruktionen bygger på redan granskad kod i `main` och del 14.

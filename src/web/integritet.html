@@ -48,7 +48,7 @@
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Integritetspolicy</h1>
-          <p>Senast uppdaterad: 27 december 2026.</p>
+          <p>Senast uppdaterad: 28 december 2026.</p>
 
           <h2>Kontakt</h2>
           <p>
@@ -58,9 +58,11 @@
 
           <h2>Vilka uppgifter sparas?</h2>
           <ul>
-            <li>Din e-postadress, så att du kan få en kod och logga in.</li>
+            <li>Din e-postadress, så att du kan logga in, få koden när du skapar kontot och få en länk om du glömmer lösenordet.</li>
+            <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li>
             <li>Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar och sparmål.</li>
-            <li>Varje begäran om en kod, också från den som inte har ett konto: e-postadressen, IP-adressen, tidpunkten och en hash av koden. De behövs för att pröva koden och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>
+            <li>Inloggningsförsök med IP-adress och tidpunkt, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar.</li>
+            <li>Varje begäran om en kod för ett nytt konto, också om kontot aldrig blir klart: e-postadressen, IP-adressen, tidpunkten och hashar av koden och lösenordet. De behövs för att skapa kontot och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>
           </ul>
 
           <h2>Varför sparas de?</h2>
@@ -75,8 +77,8 @@
           <p>
             Databasen och servern ligger hos leverantörer som driftar dem åt
             tjänsten, i datacenter inom EU: databasen hos Neon och servern hos
-            Render. Mejlen med koden skickas genom Resend. All
-            trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).
+            Render. Mejlen med koder och länkar för nytt lösenord skickas genom
+            Resend. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).
           </p>
 
           <h2>Kakor</h2>
@@ -86,9 +88,10 @@
             annat. Inga kakor för statistik eller reklam används.
           </p>
           <p>
-            Medan du väntar på koden minns webbläsaren din e-postadress och en
-            tillfällig nyckel i den öppna fliken. De tas bort när du har loggat in,
-            när du går tillbaka eller när fliken stängs.
+            Medan du väntar på koden för ett nytt konto minns webbläsaren din
+            e-postadress och en tillfällig nyckel i den öppna fliken, men aldrig
+            lösenordet. De tas bort när kontot är skapat, när du går tillbaka eller
+            när fliken stängs.
           </p>
 
           <h2>Hur länge sparas de?</h2>

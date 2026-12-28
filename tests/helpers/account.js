@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 
 import { todayIso } from '../../src/core/dates.js';
-import { logIn, requestCode, sessionCookie } from '../../src/server/auth.js';
+import { confirmRegistration, logIn, requestCode, sessionCookie } from '../../src/server/auth.js';
+import { readRows } from '../../src/server/db.js';
+
+export const TEST_PASSWORD = 'ett-langt-losenord';
 
 let ipCounter = 0;
 
@@ -12,11 +15,22 @@ function nextIp() {
 }
 
 // Det gemensamma sättet att få ett inloggat konto (ARKITEKTUR.md del 14). Finns
-// kontot loggas det in, annars skapas det. Rör varken fetch, console eller miljön.
-export async function signIn(db, { email, now, today = todayIso(), ip = nextIp() }) {
+// kontot loggas det in, annars skapas det med en kod. Rör varken fetch, console
+// eller miljön.
+export async function signIn(db, { email, now, today = todayIso(), ip = nextIp(), password = TEST_PASSWORD }) {
+  const users = await readRows(db, 'SELECT id FROM users WHERE email = ?', [email.trim().toLowerCase()]);
+  const signedIn = users.length > 0
+    ? await logIn(db, { email, password, ip, now })
+    : await createAccount(db, { email, password, ip, now, today });
+  assert.equal(signedIn.status, 204, JSON.stringify(signedIn));
+  return { token: signedIn.token, cookie: sessionCookie(signedIn.token).split(';')[0] };
+}
+
+async function createAccount(db, { email, password, ip, now, today }) {
   let code = null;
   const requested = await requestCode(db, {
     email,
+    password,
     ip,
     now,
     send: async (_, sentCode) => {
@@ -25,7 +39,5 @@ export async function signIn(db, { email, now, today = todayIso(), ip = nextIp()
     }
   });
   assert.equal(requested.status, 202, JSON.stringify(requested));
-  const loggedIn = await logIn(db, { token: requested.token, code, now, today });
-  assert.equal(loggedIn.status, 204, JSON.stringify(loggedIn));
-  return { token: loggedIn.token, cookie: sessionCookie(loggedIn.token).split(';')[0] };
+  return confirmRegistration(db, { token: requested.token, code, now, today });
 }
