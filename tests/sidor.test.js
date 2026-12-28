@@ -60,8 +60,13 @@ test('(RG11) landningssidan har meningen om Markera som betald exakt en gång oc
 });
 
 // ARKITEKTUR.md del 14, "Uppmärkningen, bindande ordagrant".
-const INLOGGNINGEN = `        <h2 id="login-title">Logga in eller skapa konto</h2>
-        <p class="lead" id="login-intro">Skriv din e-postadress, så mejlar vi en kod. Har du inget konto skapas det när du skriver in koden.</p>
+const INLOGGNINGEN = `        <h2 id="login-title">Logga in</h2>
+
+        <div class="login-tabs" id="login-tabs">
+          <button type="button" class="secondary" id="tab-login" aria-pressed="true">Logga in</button>
+          <button type="button" class="secondary" id="tab-register" aria-pressed="false">Skapa konto</button>
+        </div>
+        <p class="lead" id="login-intro" hidden>Vi mejlar en kod till adressen. Kontot skapas när du har skrivit in koden.</p>
 
         <form id="login-form" novalidate>
           <div class="field" id="login-email-field">
@@ -69,28 +74,35 @@ const INLOGGNINGEN = `        <h2 id="login-title">Logga in eller skapa konto</h
             <input id="login-email" name="email" type="email" inputmode="email" autocomplete="email" />
             <p class="field-error" id="error-email" role="alert"></p>
           </div>
+          <div class="field" id="login-password-field">
+            <label for="login-password" id="login-password-label">Lösenord</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" />
+            <p class="field-hint" id="password-hint" hidden>Minst 10 tecken. En mening med flera ord är lätt att minnas och svår att gissa.</p>
+            <p class="field-error" id="error-password" role="alert"></p>
+          </div>
           <div class="field" id="login-code-field" hidden>
             <label for="login-code">Kod från mejlet</label>
             <input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
             <p class="field-error" id="error-code" role="alert"></p>
           </div>
-          <button type="submit" class="primary" id="login-submit" disabled>Skicka kod</button>
+          <button type="submit" class="primary" id="login-submit" disabled>Logga in</button>
+          <button type="button" class="link-button" id="forgot-link">Glömt lösenordet?</button>
+          <button type="button" class="link-button" id="back-to-login" hidden>Tillbaka till inloggningen</button>
           <button type="button" class="link-button" id="resend-code" hidden>Skicka ny kod</button>
           <button type="button" class="link-button" id="change-email" hidden>Tillbaka och ändra adressen</button>
         </form>
 `;
-const BORTTAGNINGSFALTET = `              <label for="delete-email">Skriv din e-postadress för att bekräfta</label>
-              <input id="delete-email" name="email" type="email" inputmode="email" autocomplete="off" />
+const BORTTAGNINGSFALTET = `              <label for="delete-password">Ditt lösenord</label>
+              <input id="delete-password" name="password" type="password" autocomplete="current-password" />
 `;
 
-test('(KG14-7) appens sida har inloggningen och fältet för borttagningen ordagrant och inget lösenordsfält', async () => {
+test('(KG14-7) appens sida har inloggningen och fältet för borttagningen ordagrant', async () => {
   const html = (await fs.readFile(`${WEB}index.html`, 'utf8')).replaceAll('\r\n', '\n');
   assert.equal(html.includes('/demo/'), false);
   assert.equal(html.split(INLOGGNINGEN).length - 1, 1, 'inloggningsformuläret');
   assert.equal(html.split(BORTTAGNINGSFALTET).length - 1, 1, 'fältet för borttagningen');
   assert.equal(html.split('<p class="lead" id="login-note" role="status"></p>').length - 1, 1, 'beskedet om koden');
   assert.equal(html.split('<p class="form-error" id="login-error" role="alert"></p>').length - 1, 1, 'felraden');
-  assert.equal(/type\s*=\s*["']?password/i.test(html), false, 'ett lösenordsfält');
   assert.equal(html.includes('href="/integritet"'), true);
 });
 
@@ -100,10 +112,10 @@ test('(KG14-7) felraden för koden har plats för tre rader på smal skärm, så
   assert.deepEqual(regler.map(({ context, body }) => [context.join(' '), body.trim()]), [['@media (max-width: 39.99rem)', 'min-height: 4.5em;']]);
 });
 
-// (TX1): texterna i tabellen "Publika texter" (ARKITEKTUR.md del 14), med blanktecken ihopslagna.
-const FAQ_FRAGA = 'Behöver jag ett lösenord?';
+// (TX1): texterna under "Texterna" (ARKITEKTUR.md del 14), med blanktecken ihopslagna.
+const FAQ_FRAGA = 'Vad händer om jag glömmer lösenordet?';
 const FAQ_SVAR =
-  'Nej. Du skriver din e-postadress och får en sexsiffrig kod i ett mejl. När du har skrivit in koden är du inloggad i 30 dagar på den enheten.';
+  'Klicka på Glömt lösenordet? under inloggningen. Du får en länk till din e-postadress och väljer ett nytt lösenord.';
 const PUBLIKA_TEXTER = Object.freeze({
   'landning.html': [
     `<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`,
@@ -112,19 +124,19 @@ const PUBLIKA_TEXTER = Object.freeze({
   ],
   'vanliga-fragor.html': [`<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`],
   'villkor.html': [
-    '<p>Senast uppdaterad: 27 december 2026.</p>',
-    '<p>Du skapar ett konto med din e-postadress och loggar in med en kod som mejlas dit. Du ansvarar för att ingen annan kommer åt dina koder och för det du lägger in i appen.</p>'
+    '<p>Senast uppdaterad: 28 december 2026.</p>',
+    '<p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>'
   ],
   'integritet.html': [
-    '<p>Senast uppdaterad: 27 december 2026.</p>',
-    '<h2>Vilka uppgifter sparas?</h2> <ul> <li>Din e-postadress, så att du kan få en kod och logga in.</li> <li>Det du själv lägger in:',
-    '<li>Varje begäran om en kod, också från den som inte har ett konto: e-postadressen, IP-adressen, tidpunkten och en hash av koden. De behövs för att pröva koden och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>',
-    'Mejlen med koden skickas genom Resend.',
-    '<p> Medan du väntar på koden minns webbläsaren din e-postadress och en tillfällig nyckel i den öppna fliken. De tas bort när du har loggat in, när du går tillbaka eller när fliken stängs. </p> <h2>Hur länge sparas de?</h2>'
+    '<p>Senast uppdaterad: 28 december 2026.</p>',
+    '<h2>Vilka uppgifter sparas?</h2> <ul> <li>Din e-postadress, så att du kan logga in, få koden när du skapar kontot och få en länk om du glömmer lösenordet.</li> <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li> <li>Det du själv lägger in:',
+    '<li>Inloggningsförsök med IP-adress och tidpunkt, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar.</li> <li>Varje begäran om en kod för ett nytt konto, också om kontot aldrig blir klart: e-postadressen, IP-adressen, tidpunkten och hashar av koden och lösenordet. De behövs för att skapa kontot och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>',
+    'Mejlen med koder och länkar för nytt lösenord skickas genom Resend.',
+    '<p> Medan du väntar på koden för ett nytt konto minns webbläsaren din e-postadress och en tillfällig nyckel i den öppna fliken, men aldrig lösenordet. De tas bort när kontot är skapat, när du går tillbaka eller när fliken stängs. </p> <h2>Hur länge sparas de?</h2>'
   ]
 });
 
-test('(TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-LD och på båda sidorna', async () => {
+test('(TX1) de publika sidorna har texterna om lösenordet och koden, med samma FAQ-svar i JSON-LD och på båda sidorna', async () => {
   for (const [fil, texter] of Object.entries(PUBLIKA_TEXTER)) {
     const html = (await fs.readFile(`${WEB}${fil}`, 'utf8')).replace(/\s+/g, ' ');
     for (const text of texter) {
@@ -137,10 +149,9 @@ test('(TX1) de publika sidorna har texterna om koden, med samma FAQ-svar i JSON-
   assert.deepEqual(fragor.filter(({ name }) => name === FAQ_FRAGA).map(({ acceptedAnswer }) => acceptedAnswer.text), [FAQ_SVAR]);
 });
 
-test('(TX1) lösenord nämns på de publika sidorna bara i FAQ-frågan', async () => {
+test('(TX1) ingen publik sida säger att appen saknar lösenord', async () => {
   for (const { file, html } of await readPublicPages()) {
-    const utanFragan = avkodaTecken(html).replaceAll(FAQ_FRAGA, '');
-    assert.equal(/lösenord/i.exec(utanFragan), null, file);
+    assert.equal(avkodaTecken(html).replace(/\s+/g, ' ').includes('Behöver jag ett lösenord'), false, file);
   }
 });
 

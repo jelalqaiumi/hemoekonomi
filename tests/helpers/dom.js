@@ -154,10 +154,22 @@ export function createDom() {
   };
 
   const loginView = skapa('section', 'login-view');
+  const loginTabs = skapa('div', 'login-tabs', { className: 'login-tabs' });
+  loginTabs.append(
+    skapa('button', 'tab-login', { type: 'button', className: 'secondary', textContent: 'Logga in' }),
+    skapa('button', 'tab-register', { type: 'button', className: 'secondary', textContent: 'Skapa konto' })
+  );
   const loginForm = new FakeForm('login-form');
   registry.set('login-form', loginForm);
   const emailField = skapa('div', 'login-email-field', { className: 'field' });
   emailField.append(skapa('input', 'login-email', { type: 'email' }), skapa('p', 'error-email', { className: 'field-error' }));
+  const passwordField = skapa('div', 'login-password-field', { className: 'field' });
+  passwordField.append(
+    skapa('label', 'login-password-label', { textContent: 'Lösenord' }),
+    skapa('input', 'login-password', { type: 'password' }),
+    skapa('p', 'password-hint', { className: 'field-hint', hidden: true }),
+    skapa('p', 'error-password', { className: 'field-error' })
+  );
   const codeField = skapa('div', 'login-code-field', { className: 'field', hidden: true });
   codeField.append(
     skapa('input', 'login-code', { type: 'text' }),
@@ -165,14 +177,18 @@ export function createDom() {
   );
   loginForm.append(
     emailField,
+    passwordField,
     codeField,
-    skapa('button', 'login-submit', { type: 'submit', className: 'primary', textContent: 'Skicka kod', disabled: true }),
+    skapa('button', 'login-submit', { type: 'submit', className: 'primary', textContent: 'Logga in', disabled: true }),
+    skapa('button', 'forgot-link', { type: 'button', className: 'link-button', textContent: 'Glömt lösenordet?' }),
+    skapa('button', 'back-to-login', { type: 'button', className: 'link-button', hidden: true }),
     skapa('button', 'resend-code', { type: 'button', className: 'link-button', textContent: 'Skicka ny kod', hidden: true }),
     skapa('button', 'change-email', { type: 'button', className: 'link-button', textContent: 'Tillbaka och ändra adressen', hidden: true })
   );
   loginView.append(
-    skapa('h2', 'login-title', { textContent: 'Logga in eller skapa konto' }),
-    skapa('p', 'login-intro', { className: 'lead' }),
+    skapa('h2', 'login-title', { textContent: 'Logga in' }),
+    loginTabs,
+    skapa('p', 'login-intro', { className: 'lead', hidden: true }),
     loginForm,
     skapa('p', 'login-note', { className: 'lead' }),
     skapa('p', 'login-error', { className: 'form-error' })
@@ -448,7 +464,7 @@ export function createDom() {
   const deleteForm = new FakeForm('delete-form');
   registry.set('delete-form', deleteForm);
   deleteForm.append(
-    skapa('input', 'delete-email', { type: 'email' }),
+    skapa('input', 'delete-password', { type: 'password' }),
     skapa('p', 'delete-error', { className: 'form-error' }),
     skapa('button', 'delete-submit', { type: 'submit', className: 'danger', textContent: 'Ta bort kontot' })
   );

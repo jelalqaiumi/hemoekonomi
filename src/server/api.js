@@ -15,12 +15,16 @@ import { reportCsvRows, reportFileName } from '../core/report-csv.js';
 import {
   clearedSessionCookie,
   clientIp,
+  confirmRegistration,
   deleteAccount,
   logIn,
   logOut,
   readSessionToken,
   requestCode,
+  requestPasswordReset,
   requireSession,
+  resendCode,
+  resetPassword,
   sessionCookie
 } from './auth.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
@@ -46,6 +50,7 @@ import {
   updateMonthItem
 } from './months.js';
 import { markNoticeShown, readNotices } from './notices.js';
+import { publicBaseUrl } from './public-url.js';
 import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
 
@@ -65,6 +70,7 @@ const MESSAGES = Object.freeze({
   categoryNotFound: 'Kategorin finns inte.',
   standardCategoryRemoval: 'Standardkategorier kan inte tas bort, bara döljas.',
   permanentCategoryRemoval: 'Den här kategorin kan varken tas bort eller döljas.',
+  missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
 });
 
@@ -106,7 +112,11 @@ const NOTICE_SHOWN_SEGMENT = 'visad';
 const SAVING_OVERLAP_PATH = '/api/sparvarning';
 const SAVING_OVERLAP_POST_KEY = /^(series|item):[^\s]+$/;
 
-const AUTH_CODE_PATH = '/api/auth/kod';
+const AUTH_REGISTER_PATH = '/api/auth/registrera';
+const AUTH_RESEND_PATH = '/api/auth/ny-kod';
+const AUTH_CONFIRM_PATH = '/api/auth/bekrafta';
+const AUTH_FORGOT_PATH = '/api/auth/glomt-losenord';
+const AUTH_RESET_PATH = '/api/auth/nytt-losenord';
 const EXPORT_PATH = '/api/mig/export';
 const AUTH_LOGIN_PATH = '/api/auth/logga-in';
 const AUTH_LOGOUT_PATH = '/api/auth/logga-ut';
@@ -258,9 +268,27 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
     return false;
   }
 
-  if (pathname === AUTH_CODE_PATH) {
+  if (pathname === AUTH_REGISTER_PATH) {
     if (req.method === 'POST') {
-      await handleRequestCode(req, res, now);
+      await handleRegister(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === AUTH_RESEND_PATH) {
+    if (req.method === 'POST') {
+      await handleResendCode(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === AUTH_CONFIRM_PATH) {
+    if (req.method === 'POST') {
+      await handleConfirmCode(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -279,6 +307,24 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
   if (pathname === AUTH_LOGOUT_PATH) {
     if (req.method === 'POST') {
       await handleLogout(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === AUTH_FORGOT_PATH) {
+    if (req.method === 'POST') {
+      await handleForgotPassword(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === AUTH_RESET_PATH) {
+    if (req.method === 'POST') {
+      await handleResetPassword(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1353,7 +1399,57 @@ function sendAuthError(res, result) {
   sendJson(res, result.status, body);
 }
 
-async function handleRequestCode(req, res, now) {
+function sendCodeResult(res, result) {
+  if (result.status !== 202) {
+    sendAuthError(res, result);
+    return;
+  }
+  sendJson(res, 202, result.uncertain === true ? { token: result.token, uncertain: true } : { token: result.token });
+}
+
+async function handleRegister(req, res, now) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const appUrl = publicBaseUrl(req);
+  if (appUrl === null) {
+    sendJson(res, 500, { error: MESSAGES.missingAppUrl });
+    return;
+  }
+  let result;
+  try {
+    result = await requestCode(getDatabase(), { email: body.email, password: body.password, ip: clientIp(req), now, appUrl });
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  sendCodeResult(res, result);
+}
+
+async function handleResendCode(req, res, now) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const appUrl = publicBaseUrl(req);
+  if (appUrl === null) {
+    sendJson(res, 500, { error: MESSAGES.missingAppUrl });
+    return;
+  }
+  let result;
+  try {
+    result = await resendCode(getDatabase(), { token: body.token, ip: clientIp(req), now, appUrl });
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  sendCodeResult(res, result);
+}
+
+async function handleConfirmCode(req, res, now) {
   const body = parseBody(await readBody(req));
   if (!isPlainObject(body)) {
     sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
@@ -1361,16 +1457,17 @@ async function handleRequestCode(req, res, now) {
   }
   let result;
   try {
-    result = await requestCode(getDatabase(), { email: body.email, ip: clientIp(req), now });
+    result = await confirmRegistration(getDatabase(), { token: body.token, code: body.code, now, today: todayIso() });
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
-  if (result.status !== 202) {
+  if (result.status !== 204) {
     sendAuthError(res, result);
     return;
   }
-  sendJson(res, 202, result.uncertain === true ? { token: result.token, uncertain: true } : { token: result.token });
+  res.writeHead(204, { 'Set-Cookie': sessionCookie(result.token) });
+  res.end();
 }
 
 async function handleLogin(req, res, now) {
@@ -1381,13 +1478,13 @@ async function handleLogin(req, res, now) {
   }
   let result;
   try {
-    result = await logIn(getDatabase(), { token: body.token, code: body.code, now, today: todayIso() });
+    result = await logIn(getDatabase(), { email: body.email, password: body.password, ip: clientIp(req), now });
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;
   }
   if (result.status !== 204) {
-    sendAuthError(res, result);
+    sendJson(res, result.status, { error: result.message });
     return;
   }
   res.writeHead(204, { 'Set-Cookie': sessionCookie(result.token) });
@@ -1402,6 +1499,53 @@ async function handleLogout(req, res, now) {
     return;
   }
   res.writeHead(204, { 'Set-Cookie': clearedSessionCookie() });
+  res.end();
+}
+
+async function handleForgotPassword(req, res, now) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const url = publicBaseUrl(req);
+  if (url === null) {
+    sendJson(res, 500, { error: MESSAGES.missingAppUrl });
+    return;
+  }
+  let result;
+  try {
+    result = await requestPasswordReset(getDatabase(), { email: body.email, ip: clientIp(req), now, appUrl: url });
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  if (result.status !== 202) {
+    sendJson(res, result.status, { error: result.message });
+    return;
+  }
+  res.writeHead(202);
+  res.end();
+}
+
+async function handleResetPassword(req, res, now) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await resetPassword(getDatabase(), { token: body.token, password: body.password, now });
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+    return;
+  }
+  if (result.status !== 204) {
+    sendAuthError(res, result);
+    return;
+  }
+  res.writeHead(204, { 'Set-Cookie': sessionCookie(result.token) });
   res.end();
 }
 
@@ -1425,7 +1569,7 @@ async function handleDeleteAccount(req, res, now) {
   }
   let result;
   try {
-    result = await deleteAccount(getDatabase(), { userId: session.userId, email: body.email });
+    result = await deleteAccount(getDatabase(), { userId: session.userId, password: body.password });
   } catch (error) {
     sendJson(res, 500, { error: error.message });
     return;

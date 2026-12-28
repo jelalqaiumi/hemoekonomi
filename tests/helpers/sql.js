@@ -31,11 +31,6 @@ export function prepare(db, text) {
 }
 
 export async function insertUser(db, id, email, createdAt) {
-  await write(db, 'INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)', [id, email, createdAt]);
-}
-
-// Ett konto i en databas i version 2 till 4, där users har lösenordskolumnerna.
-export async function insertVersion2User(db, id, email, createdAt) {
   await write(
     db,
     "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, '', '', ?)",

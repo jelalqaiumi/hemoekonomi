@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { MAIL_TIMEOUT_MS, mailSettings, sendCodeMail } from '../src/server/mail.js';
+import { MAIL_TIMEOUT_MS, mailSettings, sendAccountExistsMail, sendCodeMail, sendResetMail } from '../src/server/mail.js';
 
-// ARKITEKTUR.md del 14, "Utskicket" och (ML1)-(ML4). Inget test skickar något:
+// ARKITEKTUR.md del 14, "Mejlen: src/server/mail.js" och (ML1)-(ML4). Inget test skickar något:
 // globalThis.fetch är alltid utbytt.
 
 const EPOST = 'anna@example.se';
@@ -17,15 +17,65 @@ const FEL_NYCKEL = 'RESEND_API_KEY innehåller otillåtna tecken.';
 const SAKNAR_AVSANDARE = 'RESEND_FROM saknas.';
 const FEL_AVSANDARE = 'RESEND_FROM är ingen giltig avsändare.';
 
-const TEXT = `Hej!
+const LANK = 'https://exempel.test/app?aterstall=hemligt-token';
 
-Din kod för att logga in i Hem och Ekonomi är:
+// De tre mejlen: funktionen, argumentet, ämnet, texten och terminalraden.
+const MEJL = [
+  {
+    namn: 'koden',
+    skicka: sendCodeMail,
+    del: KOD,
+    ämne: 'Din kod till Hem och Ekonomi',
+    rad: `Kod för nytt konto till ${EPOST}: ${KOD}`,
+    text: `Hej!
 
-482913
+Din kod för att skapa ett konto i Hem och Ekonomi är:
 
-Skriv in den på sidan där du bad om koden. Den gäller i 15 minuter och kan bara användas en gång. Har du inget konto skapas det när du skriver in koden.
+${KOD}
 
-Har du inte bett om koden kan du strunta i det här mejlet. Lämna inte ut koden till någon.`;
+Skriv in den på sidan där du skapar kontot. Den gäller i 15 minuter och kan bara användas en gång.
+
+Har du inte försökt skapa ett konto kan du strunta i det här mejlet. Inget konto skapas utan koden. Lämna inte ut den till någon.`
+  },
+  {
+    namn: 'kontot finns',
+    skicka: sendAccountExistsMail,
+    del: LANK,
+    ämne: 'Du har redan ett konto i Hem och Ekonomi',
+    rad: `Adressen ${EPOST} har redan ett konto. Logga in: ${LANK}`,
+    text: `Hej!
+
+Någon (förhoppningsvis du) har försökt skapa ett konto med din e-postadress. Du har redan ett konto, så inget nytt har skapats och ditt lösenord är oförändrat.
+
+Logga in här:
+
+${LANK}
+
+Har du glömt lösenordet klickar du på Glömt lösenordet? på samma sida.
+
+Var det inte du kan du strunta i det här mejlet.`
+  },
+  {
+    namn: 'nytt lösenord',
+    skicka: sendResetMail,
+    del: LANK,
+    ämne: 'Nytt lösenord till Hem och Ekonomi',
+    rad: `Länk för nytt lösenord till ${EPOST}: ${LANK}`,
+    text: `Hej!
+
+Någon (förhoppningsvis du) har bett om ett nytt lösenord till Hem och Ekonomi.
+Öppna länken nedan för att välja ett nytt lösenord. Länken gäller i en timme.
+
+${LANK}
+
+Har du inte bett om det kan du strunta i det här mejlet. Ditt lösenord är oförändrat.`
+  }
+];
+
+// Utfallet som sendResetMail ger: true bara när mejlet har gått iväg.
+function väntat(mejl, utfall) {
+  return mejl.skicka === sendResetMail ? utfall === 'sent' : utfall;
+}
 
 function inställningar(key, from = AVSANDARE) {
   return mailSettings({ RESEND_API_KEY: key, RESEND_FROM: from });
@@ -77,10 +127,10 @@ test('(ML1) en avsändare som inte är en adress eller ett namn med en adress av
 
 const MILJO = ['RESEND_API_KEY', 'RESEND_FROM', 'NODE_ENV'];
 
-// Kör sendCodeMail med utbytt fetch, console och miljö. svara(url, init) är
+// Kör ett av mejlen, förvalt koden, med utbytt fetch, console och miljö. svara(url, init) är
 // det Resend gör; utan svara får inget anrop göras.
 async function skicka(t, val = {}) {
-  const { key, from, drift, svara } = { key: NYCKEL, from: AVSANDARE, drift: true, svara: null, ...val };
+  const { key, from, drift, svara, mejl } = { key: NYCKEL, from: AVSANDARE, drift: true, svara: null, mejl: MEJL[0], ...val };
   const miljö = { RESEND_API_KEY: key, RESEND_FROM: from, NODE_ENV: drift ? 'production' : undefined };
   for (const namn of MILJO) {
     const tidigare = process.env[namn];
@@ -102,7 +152,7 @@ async function skicka(t, val = {}) {
     t.mock.method(console, 'log', (...delar) => ut.push(delar.join(' ')))
   ];
   try {
-    return { svar: await sendCodeMail(EPOST, KOD), anrop, fel, ut };
+    return { svar: await mejl.skicka(EPOST, mejl.del), anrop, fel, ut };
   } finally {
     for (const mock of mockar) {
       mock.mock.restore();
@@ -132,24 +182,27 @@ function kravInget(rader, hemligt) {
 
 test('(ML2) anropet till Resend har avsändaren ur RESEND_FROM, mottagaren, ämnet, texten, nyckeln och en tidsgräns', async (t) => {
   const signal = new AbortController().signal;
-  const gränser = [];
+  let gränser = [];
   t.mock.method(AbortSignal, 'timeout', (ms) => {
     gränser.push(ms);
     return signal;
   });
-  const { svar, anrop, fel, ut } = await skicka(t, { key: ` ${NYCKEL}\n`, svara: resend(200, { id: 'x' }) });
-  assert.equal(svar, 'sent');
-  assert.deepEqual([fel, ut], [[], []]);
-  assert.equal(anrop.length, 1);
-  const [{ url, init }] = anrop;
-  assert.equal(url, 'https://api.resend.com/emails');
-  assert.equal(init.method, 'POST');
-  assert.deepEqual(init.headers, { Authorization: `Bearer ${NYCKEL}`, 'Content-Type': 'application/json' });
-  assert.deepEqual(JSON.parse(init.body), {
-    from: VISAD_AVSANDARE, to: [EPOST], subject: 'Din kod till Hem och Ekonomi', text: TEXT
-  });
-  assert.equal(init.signal, signal);
-  assert.deepEqual(gränser, [10000]);
+  for (const mejl of MEJL) {
+    gränser = [];
+    const { svar, anrop, fel, ut } = await skicka(t, { key: ` ${NYCKEL}\n`, svara: resend(200, { id: 'x' }), mejl });
+    assert.equal(svar, väntat(mejl, 'sent'), mejl.namn);
+    assert.deepEqual([fel, ut], [[], []]);
+    assert.equal(anrop.length, 1);
+    const [{ url, init }] = anrop;
+    assert.equal(url, 'https://api.resend.com/emails');
+    assert.equal(init.method, 'POST');
+    assert.deepEqual(init.headers, { Authorization: `Bearer ${NYCKEL}`, 'Content-Type': 'application/json' });
+    assert.deepEqual(JSON.parse(init.body), {
+      from: VISAD_AVSANDARE, to: [EPOST], subject: mejl.ämne, text: mejl.text
+    });
+    assert.equal(init.signal, signal);
+    assert.deepEqual(gränser, [10000]);
+  }
   assert.equal(MAIL_TIMEOUT_MS, 10000);
 });
 
@@ -179,7 +232,7 @@ test('(ML3) rad 2-5: fel i inställningarna ger failed utan fetch, med loggraden
     const { svar, anrop, fel, ut } = await skicka(t, val);
     assert.equal(svar, 'failed', text);
     assert.equal(anrop.length, 0, text);
-    assert.deepEqual(fel, [`Mejlet med koden skickades inte: ${text}`]);
+    assert.deepEqual(fel, [`Mejlet skickades inte: ${text}`]);
     assert.deepEqual(ut, []);
     kravInget(fel, [EPOST, KOD, NYCKEL, 're_hem', 'hemlig avsändare']);
   }
@@ -199,7 +252,7 @@ test('(ML3) rad 6: inget svar från Resend ger unknown, med felets kod eller nam
     const { svar, anrop, fel, ut } = await skicka(t, { svara: async () => { throw error; } });
     assert.equal(svar, 'unknown', namn);
     assert.equal(anrop.length, 1);
-    assert.deepEqual(fel, [`Oklart om mejlet med koden skickades: inget svar från Resend (${namn}).`]);
+    assert.deepEqual(fel, [`Oklart om mejlet skickades: inget svar från Resend (${namn}).`]);
     assert.deepEqual(ut, []);
     kravInget(fel, [EPOST, KOD, NYCKEL]);
   }
@@ -218,7 +271,7 @@ test('(ML3) rad 7: ett felsvar ger failed med status och felnamn, aldrig Resends
   ]) {
     const { svar, fel, ut } = await skicka(t, { svara: resend(status, body) });
     assert.equal(svar, 'failed', String(status));
-    assert.deepEqual(fel, [`Mejlet med koden skickades inte: Resend svarade ${status} (${namn}).`]);
+    assert.deepEqual(fel, [`Mejlet skickades inte: Resend svarade ${status} (${namn}).`]);
     assert.deepEqual(ut, []);
     kravInget(fel, [EPOST, KOD, NYCKEL]);
   }
@@ -238,16 +291,36 @@ test('(ML3) rad 7: ett felsvar vars kropp aldrig kommer avbryts av tidsgränsen 
     })
   });
   assert.equal(svar, 'failed');
-  assert.deepEqual(fel, ['Mejlet med koden skickades inte: Resend svarade 503 (okänt fel).']);
+  assert.deepEqual(fel, ['Mejlet skickades inte: Resend svarade 503 (okänt fel).']);
 });
 
-test('(ML4) utan nyckel utanför drift skrivs koden i terminalen, utan fetch', async (t) => {
-  for (const key of [undefined, ' ']) {
-    const { svar, anrop, fel, ut } = await skicka(t, { key, drift: false });
-    assert.equal(svar, 'sent');
-    assert.equal(anrop.length, 0);
-    assert.deepEqual(ut, [`Inloggningskod till ${EPOST}: ${KOD}`]);
-    assert.deepEqual(fel, []);
+test('(ML3) varje mejl: fel, inget svar och felsvar ger rätt utfall, och loggen saknar adress, kod och länk', async (t) => {
+  for (const mejl of MEJL) {
+    const hemligt = `${NYCKEL} ${EPOST} ${mejl.del}`;
+    for (const [val, utfall, rad] of [
+      [{ from: 'hemlig avsändare' }, 'failed', `Mejlet skickades inte: ${FEL_AVSANDARE}`],
+      [{ key: undefined }, 'failed', `Mejlet skickades inte: ${SAKNAR_NYCKEL}`],
+      [{ svara: async () => { throw new TypeError(hemligt); } }, 'unknown', 'Oklart om mejlet skickades: inget svar från Resend (TypeError).'],
+      [{ svara: resend(422, { name: 'validation_error', message: hemligt }) }, 'failed', 'Mejlet skickades inte: Resend svarade 422 (validation_error).']
+    ]) {
+      const { svar, fel, ut } = await skicka(t, { ...val, mejl });
+      assert.equal(svar, väntat(mejl, utfall), `${mejl.namn}: ${rad}`);
+      assert.deepEqual(fel, [rad], mejl.namn);
+      assert.deepEqual(ut, [], mejl.namn);
+      kravInget(fel, [EPOST, mejl.del, 'hemligt-token', NYCKEL]);
+    }
+  }
+});
+
+test('(ML4) utan nyckel utanför drift skrivs mejlets rad i terminalen, utan fetch', async (t) => {
+  for (const mejl of MEJL) {
+    for (const key of [undefined, ' ']) {
+      const { svar, anrop, fel, ut } = await skicka(t, { key, drift: false, mejl });
+      assert.equal(svar, väntat(mejl, 'sent'), mejl.namn);
+      assert.equal(anrop.length, 0);
+      assert.deepEqual(ut, [mejl.rad]);
+      assert.deepEqual(fel, []);
+    }
   }
   // En trasig nyckel är inte en saknad nyckel.
   const trasig = await skicka(t, { key: 're å', drift: false });

@@ -5,14 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { authenticate } from '../src/server/auth.js';
+import { authenticate, logIn } from '../src/server/auth.js';
 import { DATABASE_MESSAGES, DatabaseError, openDatabase, readRows, write } from '../src/server/db.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { readMonth } from '../src/server/months.js';
-import { signIn } from './helpers/account.js';
-import { insertVersion2User } from './helpers/sql.js';
+import { ServerStartError, asStartError } from '../src/server/server.js';
 
 // ARKITEKTUR.md del 14, "Migreringssteg 5", (MI1) och (MI2).
 
@@ -21,7 +20,8 @@ const IDAG = '2026-12-27';
 const MANAD = '2026-12';
 const TYST = Object.freeze({ log: () => {}, today: IDAG, now: NU });
 const TILL_VERSION_4 = Object.freeze([CATEGORIES_STEP, BILLS_STEP]);
-const BORTTAGNA = Object.freeze(['login_attempts', 'password_resets']);
+const LOSENORD = 'ett gammalt lösenord';
+const TESTVERSION = 'Databasen kommer från en testversion av appen där lösenorden var borttagna, och den går inte att använda. Flytta undan databaskatalogen och starta igen, så skapas en ny.';
 
 async function nyKatalog(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hemochekonomi-kod-'));
@@ -79,10 +79,10 @@ test('(MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema,
   const mål = await nyKatalog(t);
   const facit = await medDatabas(mål, {}, schemat);
   assert.deepEqual(facit.version, [{ version: 5 }]);
-  for (const tabell of BORTTAGNA) {
-    assert.equal(facit.tabeller.includes(tabell), false, tabell);
+  for (const tabell of ['login_attempts', 'password_resets', 'login_codes']) {
+    assert.equal(facit.tabeller.includes(tabell), true, tabell);
   }
-  assert.deepEqual(facit.kolumner.filter((k) => k.table_name === 'users').map((k) => k.column_name), ['created_at', 'email', 'id']);
+  assert.deepEqual(facit.kolumner.filter((k) => k.table_name === 'users').map((k) => k.column_name), ['created_at', 'email', 'id', 'password_hash', 'password_salt']);
   assert.deepEqual(facit.kolumner.filter((k) => k.table_name === 'login_codes').map((k) => [k.column_name, k.data_type, k.collation_name, k.is_nullable]), [
     ['attempts', 'integer', null, 'NO'],
     ['code_hash', 'text', null, 'NO'],
@@ -90,6 +90,8 @@ test('(MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema,
     ['email', 'text', null, 'NO'],
     ['expires_at', 'text', 'C', 'NO'],
     ['id', 'text', null, 'NO'],
+    ['password_hash', 'text', null, 'NO'],
+    ['password_salt', 'text', null, 'NO'],
     ['request_ip', 'text', null, 'NO'],
     ['token_hash', 'text', null, 'NO'],
     ['used_at', 'text', 'C', 'YES']
@@ -109,7 +111,7 @@ test('(MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema,
     const target = await nyKatalog(t);
     await medDatabas(target, { steps }, async (db) => {
       assert.deepEqual(await readRows(db, 'SELECT version FROM schema_version'), [{ version }]);
-      assert.equal((await tabeller(db)).includes('password_resets'), true);
+      assert.equal((await tabeller(db)).includes('login_codes'), false);
     });
     assert.deepEqual(await medDatabas(target, {}, schemat), facit, `från version ${version}`);
     assert.deepEqual(await medDatabas(target, {}, schemat), facit, `från version ${version}, en andra öppning`);
@@ -129,14 +131,48 @@ test('(MI1) finns schema_version men saknar rad byggs schemat från början', as
   assert.deepEqual(await medDatabas(target, {}, schemat), facit);
 });
 
+test('(MI1) en databas i version 5 utan lösenordskolumnerna vägras med ett tydligt besked, och inget i den ändras', async (t) => {
+  const target = await nyKatalog(t);
+  const före = await medDatabas(target, {}, async (db) => {
+    await write(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES ('u-a', 'anna@example.se', 'h', 's', ?)", [NU]);
+    await write(db, "INSERT INTO goals (id, user_id, name, target_ore, created_at) VALUES ('go', 'u-a', 'Resa', 100, ?)", [NU]);
+    await write(db, 'ALTER TABLE users DROP COLUMN password_hash, DROP COLUMN password_salt');
+    return allaRader(db, await tabeller(db));
+  });
+  const fel = await openDatabase(target, TYST).then(
+    (db) => db.close().then(() => null),
+    (error) => error
+  );
+  assert.ok(fel instanceof DatabaseError, 'felet är DatabaseError');
+  assert.equal(fel.message, TESTVERSION);
+  assert.equal(fel.message, DATABASE_MESSAGES.passwordsMissing);
+  const startfel = asStartError(3000, fel);
+  assert.ok(startfel instanceof ServerStartError);
+  assert.equal(startfel.message, TESTVERSION);
+
+  // Läs databasen direkt: ingen väg i appen öppnar den.
+  const { PGlite } = await import('@electric-sql/pglite');
+  const pg = await PGlite.create(target);
+  try {
+    const db = { run: async (sql, params) => pg.query(sql.replace('?', '$1'), params) };
+    assert.deepEqual(await allaRader(db, Object.keys(före)), före);
+  } finally {
+    await pg.close();
+  }
+});
+
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
 // En databas i version 4 med två konton, en session som gäller, en återkallad
 // och minst en rad i varje tabell. Anna har alla posterna.
 async function fyllVersion4(db) {
   const skriv = (sql, ...params) => write(db, sql, params);
-  await insertVersion2User(db, 'u-a', 'anna@example.se', NU);
-  await insertVersion2User(db, 'u-b', 'berit@example.se', NU);
+  // Hashen görs här och inte med auth.js, så att en ändrad hashning skulle synas.
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(LOSENORD, salt, 64).toString('hex');
+  for (const [id, email] of [['u-a', 'anna@example.se'], ['u-b', 'berit@example.se']]) {
+    await skriv('INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?)', id, email, hash, salt.toString('hex'), NU);
+  }
   await skriv("INSERT INTO login_attempts (id, email, request_ip, created_at, succeeded) VALUES ('la', 'anna@example.se', 'ip', ?, 1)", NU);
   await skriv("INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at, request_ip) VALUES ('pr', 'u-a', 'h', ?, ?, 'ip')", NU, NU);
   for (const [id, hash, återkallad] of [['s-1', sha('gäller'), null], ['s-2', sha('återkallad'), NU]]) {
@@ -187,19 +223,18 @@ async function version4MedData(t) {
   return { target, före };
 }
 
-test('(MI2) version 4 med data: bara lösenorden, återställningarna och försöken försvinner, och kontot når sina poster med en kod', async (t) => {
+test('(MI2) version 4 med data: varje rad är oförändrad, sessionen gäller och ägaren loggar in med samma lösenord', async (t) => {
   const { target, före } = await version4MedData(t);
-  const kvar = Object.keys(före).filter((tabell) => !BORTTAGNA.includes(tabell));
-  const väntat = Object.fromEntries(kvar.map((tabell) => [tabell, före[tabell]]));
-  väntat.users = före.users.map(({ password_hash: _hash, password_salt: _salt, ...rad }) => rad);
   await medDatabas(target, {}, async (db) => {
-    assert.deepEqual(await allaRader(db, kvar), väntat);
+    assert.deepEqual(await allaRader(db, Object.keys(före)), före);
     assert.deepEqual(await readRows(db, 'SELECT * FROM login_codes'), []);
 
     assert.deepEqual(await authenticate(db, { token: 'gäller', now: NU }), { userId: 'u-a', email: 'anna@example.se' });
     assert.equal(await authenticate(db, { token: 'återkallad', now: NU }), null);
 
-    const { token } = await signIn(db, { email: 'Anna@example.se', now: NU, today: IDAG });
+    assert.equal((await logIn(db, { email: 'anna@example.se', password: 'fel lösenord här', now: NU })).status, 401);
+    const { status, token } = await logIn(db, { email: 'Anna@example.se', password: LOSENORD, now: NU });
+    assert.equal(status, 204);
     const { userId } = await authenticate(db, { token, now: NU });
     assert.equal(userId, 'u-a');
     const namn = (await readMonth(userId, MANAD, { db })).items.map((post) => post.name).sort();
@@ -208,7 +243,7 @@ test('(MI2) version 4 med data: bara lösenorden, återställningarna och förs�
   });
 });
 
-test('(MI2) kastar steget står version 4 kvar med lösenordskolumnerna och alla rader', async (t) => {
+test('(MI2) kastar steget står version 4 kvar med alla rader', async (t) => {
   const { target, före } = await version4MedData(t);
   const avbrott = new Error('steg 5 avbröts');
   const trasigt = Object.freeze({

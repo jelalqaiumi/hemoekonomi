@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { todayIso } from '../core/dates.js';
 import { UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
-import { closeDatabase, getDatabase } from './db.js';
+import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
 import { getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
@@ -236,7 +236,8 @@ export class ServerStartError extends Error {
 
 export function asStartError(port, error) {
   if (error?.name === 'DatabaseError') {
-    return new ServerStartError(START_MESSAGES.databaseFailed, { cause: error });
+    const message = error.message === DATABASE_MESSAGES.passwordsMissing ? error.message : START_MESSAGES.databaseFailed;
+    return new ServerStartError(message, { cause: error });
   }
   if (error?.code === 'EADDRINUSE') {
     return new ServerStartError(START_MESSAGES.addressInUse(port), { cause: error });
