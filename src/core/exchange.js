@@ -8,6 +8,7 @@ import { divideRoundHalfUp, formatSek, sekToOre } from './money.js';
 
 export const RATE_SOURCE = 'Sveriges riksbank';
 export const RATE_MAX_AGE_DAYS = 10;
+export const RATE_OLD_TEXT = 'Kursen är gammal och kan ha ändrats mycket sedan dess.';
 
 function currency(code, name) {
   return Object.freeze({ code, name });
@@ -115,6 +116,13 @@ export function conversionText(amount, rate, direction) {
     return `${formatSek(amount)} är ungefär ${formatCurrency(fromSek(amount, rate.rateE5), rate.currency)}`;
   }
   return `${formatCurrency(amount, rate.currency)} är ungefär ${formatSek(toSek(amount, rate.rateE5))}`;
+}
+
+const EXAMPLE_AMOUNTS = Object.freeze([100, 1000, 10000, 100000]);
+
+// Vad 1, 10, 100 och 1000 enheter är i kronor.
+export function exampleTexts(rate) {
+  return EXAMPLE_AMOUNTS.map((amount) => conversionText(amount, rate, 'to-sek'));
 }
 
 export function rateText(rate) {

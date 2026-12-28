@@ -13,6 +13,7 @@ const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.
 const RAKNA_SPECIFIER = "'/rakna.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
+const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
 const INDEX_PATH = fileURLToPath(new URL('../../src/web/index.html', import.meta.url));
 const CORE_DIR = new URL('../../src/core/', import.meta.url).href;
@@ -22,6 +23,7 @@ const FROZEN_DAY_SPECIFIER = `'${new URL('./frozen-dates.js', import.meta.url).h
 
 let appLaddad = false;
 let raknareLaddad = false;
+let artikelLaddad = false;
 
 function forvaldCreateObjectURL() {
   throw new Error('createObjectURL anropades utan attrapp');
@@ -696,6 +698,10 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
     throw new Error('loadApp: en instans av src/web/raknare.js lever redan och delar globalThis och laddarens dag.');
   }
 
+  if (artikelLaddad) {
+    throw new Error('loadApp: en instans av src/web/artikel.js lever redan och delar globalThis och laddarens dag.');
+  }
+
   const kalla = await fs.readFile(APP_PATH, 'utf8');
   const antal = kalla.split(CORE_SPECIFIER).length - 1;
   assert.notEqual(
@@ -769,6 +775,9 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
 // Elementen i en bit HTML, byggda ur filen, så att tagg, klass, typ, attribut och text
 // alltid är filens. Varje id registreras, och varje fält i sitt formulär. Svarar med
 // det första elementet.
+// Taggar utan sluttagg. En tagg som slutar med /> har inte heller någon.
+const TOMMA_TAGGAR = Object.freeze(['img', 'input']);
+
 function elementsFromHtml(html, registry) {
   const rot = new FakeElement('body');
   const oppna = [rot];
@@ -810,7 +819,7 @@ function elementsFromHtml(html, registry) {
       const select = oppna.at(-1);
       select.value = select.children.length === 1 ? element.value : select.value;
     }
-    if (tagName !== 'input') {
+    if (!TOMMA_TAGGAR.includes(tagName) && !attribut.endsWith('/')) {
       oppna.push(element);
     }
   }
@@ -826,7 +835,15 @@ export function calcViewHtml() {
 // Elementen i <main> på /raknare (ARKITEKTUR.md del 13, spec delsteg 6). De byggs
 // ur raknare.html, så att tagg, klass, typ, attribut och text alltid är filens.
 export function createRaknareDom() {
-  const html = readFileSync(RAKNARE_HTML_PATH, 'utf8');
+  return createMainDom(readFileSync(RAKNARE_HTML_PATH, 'utf8'));
+}
+
+// Elementen i <main> på en renderad artikelsida (ARKITEKTUR.md del 16 B).
+export function createArtikelDom(html) {
+  return createMainDom(html);
+}
+
+function createMainDom(html) {
   const main = html.slice(html.indexOf('<main '), html.indexOf('</main>'));
   const registry = new Map();
   elementsFromHtml(main, registry);
@@ -853,6 +870,10 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
   }
   if (appLaddad) {
     throw new Error('loadRaknare: en instans av src/web/app.js lever redan och delar globalThis och laddarens dag.');
+  }
+
+  if (artikelLaddad) {
+    throw new Error('loadRaknare: en instans av src/web/artikel.js lever redan och delar globalThis och laddarens dag.');
   }
 
   const kalla = await fs.readFile(RAKNARE_PATH, 'utf8');
@@ -882,5 +903,30 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
   setFrozenDay(idag);
 
   const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
+  return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
+}
+
+export async function loadArtikel(t, { document, window, fetch, idag }) {
+  if (artikelLaddad || appLaddad || raknareLaddad) {
+    throw new Error('loadArtikel: en instans av artikel.js, app.js eller raknare.js lever redan och delar globalThis och laddarens dag.');
+  }
+
+  const medCore = (await fs.readFile(ARTIKEL_PATH, 'utf8')).replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
+  for (const [vad, specifier] of [['/core/dates.js', CORE_DAY_SPECIFIER], ['/rakna.js', RAKNA_SPECIFIER]]) {
+    assert.equal(medCore.split(specifier).length - 1, 1, `src/web/artikel.js ska importera ${vad} på exakt ett ställe`);
+  }
+
+  const tidigare = { document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch };
+  const aterstallDag = snapshotFrozenDay();
+  t.after(() => {
+    artikelLaddad = false;
+    Object.assign(globalThis, tidigare);
+    aterstallDag();
+  });
+  artikelLaddad = true;
+  Object.assign(globalThis, { document, window, fetch });
+  setFrozenDay(idag);
+
+  const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER).replace(RAKNA_SPECIFIER, `'${await raknaUrl()}'`)}\n// ${randomUUID()}\n`;
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }

@@ -794,12 +794,14 @@ a:hover {
 
 @media (prefers-reduced-motion: no-preference) {
   .fordel,
-  .varfor-kort {
+  .varfor-kort,
+  .artikel-kort {
     transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
 
   .fordel:hover,
-  .varfor-kort:hover {
+  .varfor-kort:hover,
+  .artikel-kort:hover {
     transform: translateY(-0.3rem);
     box-shadow: var(--skugga-upphojd);
   }
@@ -807,12 +809,14 @@ a:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .fordel,
-  .varfor-kort {
+  .varfor-kort,
+  .artikel-kort {
     transition: none;
   }
 
   .fordel:hover,
-  .varfor-kort:hover {
+  .varfor-kort:hover,
+  .artikel-kort:hover {
     transform: none;
   }
 }
@@ -1114,13 +1118,15 @@ a:hover {
   font-weight: 600;
 }
 
-.raknare-falt input {
+.raknare-falt input,
+.raknare-falt select {
   background: var(--yta);
   color: var(--text);
   border: 1px solid var(--text-svag);
 }
 
-.raknare-falt input {
+.raknare-falt input,
+.raknare-falt select {
   width: 100%;
   min-height: var(--traffyta);
   padding: 0.5rem 0.75rem;
@@ -1248,6 +1254,311 @@ a:hover {
 @media (min-width: 960px) {
   .raknare-jamforelse {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.artikel .block {
+  padding-top: 2.5rem;
+  padding-bottom: 4rem;
+}
+
+.artikel h1,
+.artikel h2,
+.artikel h3 {
+  overflow-wrap: break-word;
+}
+
+.artikel h1 {
+  margin-bottom: 1rem;
+}
+
+.artikel-utkast {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-liten);
+  background: var(--yta);
+  font-weight: 600;
+}
+
+.artikel-bricka {
+  display: inline-block;
+  margin-bottom: 1rem;
+  padding: 0.2rem 0.75rem;
+  border-radius: var(--radie-knapp);
+  background: var(--knapp-guld-yta);
+  color: var(--knapp-guld-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.artikel-ingress {
+  margin-bottom: 0.75rem;
+  font-size: 1.2rem;
+  color: var(--text-svag);
+}
+
+.artikel-datum {
+  font-size: 0.9rem;
+  color: var(--text-svag);
+}
+
+.artikel-bild {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 1.5rem 0 2rem;
+  border-radius: var(--radie-kort);
+}
+
+.artikel-text {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+
+.artikel-text > p,
+.artikel-text > ul,
+.artikel-text > ol {
+  max-width: 40rem;
+  margin: 0 0 1.25rem;
+}
+
+.artikel-text > ul,
+.artikel-text > ol {
+  padding-left: 1.5rem;
+}
+
+.artikel-text > ul li,
+.artikel-text > ol li {
+  margin-bottom: 0.5rem;
+}
+
+.artikel-text > h2 {
+  margin: 2.75rem 0 0.75rem;
+  font-size: 1.5rem;
+}
+
+.artikel-text > h3 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+.artikel-text .artikel-knapp {
+  margin: 2.5rem 0;
+}
+
+.artikel-ansvar {
+  margin: 2.5rem 0 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--kant);
+  font-size: 0.9rem;
+  color: var(--text-svag);
+}
+
+.artikel-ruta {
+  margin: 2rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-kort);
+  background: var(--yta);
+  box-shadow: var(--skugga-kort);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.artikel-ruta h2 {
+  margin-bottom: 1rem;
+  font-size: 1.35rem;
+}
+
+.artikel-ruta h3 {
+  margin-top: 1.5rem;
+}
+
+.artikel-ruta > :last-child {
+  margin-bottom: 0;
+}
+
+.artikel-ruta .raknare-form,
+.artikel-ruta .raknare-resultat {
+  padding: 0;
+}
+
+.artikel-ruta .raknare-tal {
+  margin-bottom: 0.5rem;
+}
+
+.artikel-kurs-text {
+  font-weight: 600;
+}
+
+.artikel-kurs-lista,
+.artikel-summor {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.artikel-kurs-lista:empty,
+.artikel-not:empty {
+  display: none;
+}
+
+.artikel-kurs-lista li,
+.artikel-summor li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
+.artikel-summor strong {
+  font-size: 1.35rem;
+}
+
+.artikel-not {
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--text-svag);
+}
+
+.artikel-axel {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-svag);
+}
+
+.artikel-nyckel-varde {
+  background: var(--ikon-bla);
+}
+
+.artikel-nyckel-insatt {
+  background: var(--kategori-slate);
+}
+
+.calc-lines {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.calc-line-paid,
+.calc-line-value {
+  fill: none;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.calc-line-paid {
+  stroke: var(--kategori-slate);
+  stroke-dasharray: 6 4;
+}
+
+.calc-line-value {
+  stroke: var(--ikon-bla);
+}
+
+.artikel-lista {
+  display: grid;
+  gap: 1.5rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artikel-kort {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-kort);
+  background: var(--yta);
+  box-shadow: var(--skugga-kort);
+}
+
+.artikel-kort:focus-within {
+  outline: 3px solid var(--lank);
+  outline-offset: 2px;
+}
+
+.artikel-kort-bild {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.artikel-kort-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1.25rem;
+}
+
+.artikel-kort .artikel-bricka {
+  margin-bottom: 0.75rem;
+}
+
+.artikel-kort h2,
+.artikel-kort h3 {
+  max-width: 100%;
+  font-size: 1.25rem;
+  overflow-wrap: break-word;
+}
+
+.artikel-kort a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.artikel-kort a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.artikel-kort-ingress {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-svag);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.artikel-kort-mer {
+  margin: auto 0 0;
+  color: var(--lank);
+  font-weight: 600;
+}
+
+@media (min-width: 600px) {
+  .artikel-ruta .raknare-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.25rem;
+  }
+}
+
+@media (min-width: 840px) {
+  .artikel .block {
+    padding-top: 3.5rem;
+  }
+
+  .artikel h1 {
+    font-size: 2.5rem;
+  }
+
+  .artikel-ruta {
+    padding: 1.75rem;
+  }
+
+  .artikel-lista {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

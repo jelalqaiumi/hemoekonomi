@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { INDEXED_PATHS, sitemapXml } from '../src/server/seo.js';
 import { createServer } from '../src/server/server.js';
-import { APP_PAGE, PUBLIC_PAGES, readPublicPages, synligText, utanSeoMarkorer } from './helpers/sidor.js';
+import { APP_PAGE, PUBLIC_PAGES, readAllPages, readPublicPages, synligText, utanSeoMarkorer } from './helpers/sidor.js';
 import { attributeMap, contrast, parseHex, readThemes, resolveToken, stripCssComments } from './helpers/tema.js';
 
 // ARKITEKTUR.md del 12, (FOT4)-(FOT9).
@@ -299,13 +299,13 @@ const MAIN_TILLGANGLIGHET = `
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Tillgänglighet</h1>
-          <p>Senast uppdaterad: 22 december 2026.</p>
+          <p>Senast uppdaterad: 28 december 2026.</p>
           <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
 
           <h2>Det här är prövat</h2>
           <ul>
             <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
-            <li>Startsidan och sidorna om tjänsten, utom räknaren, fungerar utan JavaScript. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
             <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
           </ul>
 
@@ -562,7 +562,7 @@ test('(FOT4) INDEXED_PATHS är sökvägarna i PUBLIC_PAGES', () => {
 });
 
 test('(FOT5) sidfoten står ordagrant och sist på varje publik sida, och inte på appens sida', async () => {
-  for (const { file, html } of await readPublicPages()) {
+  for (const { file, html } of await readAllPages()) {
     assert.equal(html.match(/<footer\b/gi)?.length ?? 0, 1, `${file}: <footer förekommer inte exakt en gång`);
     const start = html.indexOf('<footer class="sidfot">');
     assert.notEqual(start, -1, `${file}: har ingen <footer class="sidfot">`);
@@ -591,19 +591,29 @@ const FORBJUDET_INNEHALL = [
   /tillsyn/i,
   /tillstånd/i,
   /app\s*store|google\s*play/i,
-  /\b\d{3}\s?\d{2}\s+[a-zåäö]+/i,
+  // (?!kr): valutakursen 10,51086 kr är ingen postadress (del 16 B).
+  /\b\d{3}\s?\d{2}\s+(?!kr\b)[a-zåäö]+/i,
   /[a-zåäö]*(gatan|vägen|gränd|torget|backen)\s+\d/i,
   /stjärn|betyg|recension|omdöme/i,
   /[\u2605\u2606]/
 ];
 
-test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarens eget', async () => {
-  for (const { file, html } of await readPublicPages()) {
+test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarens och artiklarnas eget', async () => {
+  for (const { file, path: sokvag, html } of await readAllPages()) {
     const text = synligText(html);
     for (const monster of FORBJUDET_INNEHALL) {
       assert.equal(monster.test(text), false, `${file}: ${monster} i "${text.match(monster)?.[0]}"`);
     }
-    assert.equal(/<select\b/i.test(html), false, `${file}: har ett <select (en landsväljare)`);
+    // Artikelsidorna börjar med /artiklar; räknarna där har två väljare och ett skript.
+    const harRaknare = sokvag.startsWith('/artiklar/') && html.includes('<form class="raknare-form"');
+    for (const [tag] of html.matchAll(/<select\b[^>]*>/gi)) {
+      const id = attributeMap(tag).get('id');
+      assert.equal(
+        harRaknare && ['calc-currency-code', 'calc-currency-direction'].includes(id),
+        true,
+        `${file}: har ett <select (en landsväljare)`
+      );
+    }
     for (const [tag] of html.matchAll(/<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi)) {
       const utanVarden = tag.replace(/"[^"]*"|'[^']*'/g, ' ');
       assert.equal(/[\s\/]on[a-z]+\s*=/i.test(utanVarden), false, `${file}: ${tag} har ett händelseattribut`);
@@ -624,7 +634,9 @@ test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skrip
       );
       continue;
     }
-    for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
+    const artikelskript = '<script type="module" src="/artikel.js"></script>';
+    assert.equal(occurrences(html, artikelskript), harRaknare ? 1 : 0, `${file}: artikelns skript`);
+    for (const [tag] of html.replace(artikelskript, '').matchAll(/<script\b[^>]*>/gi)) {
       const attribut = attributeMap(tag);
       assert.equal((attribut.get('type') ?? '').toLowerCase(), 'application/ld+json', `${file}: ${tag} är inget JSON-LD`);
       assert.equal(attribut.has('src'), false, `${file}: ${tag} har src`);
@@ -822,13 +834,22 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   });
   const { port } = server.address();
 
-  const sidor = await readPublicPages();
+  const sidor = await readAllPages();
+  // Servern har inte provartiklarna.
+  const provadresser = new Set(sidor.filter((sida) => sida.path.startsWith('/artiklar/prov-')).map((sida) => sida.path));
   const landningIdn = idn(sidor.find((sida) => sida.file === 'landning.html').html, 'landning.html');
   for (const { file, html } of sidor) {
     const egnaIdn = idn(html, file);
-    for (const [tag] of utanSeoMarkorer(html, file).matchAll(/<a\b[^>]*>/gi)) {
+    const utan = utanSeoMarkorer(html, file);
+    const textStart = utan.indexOf('<div class="artikel-text">');
+    const textSlut = utan.indexOf('<p class="artikel-ansvar">');
+    for (const { 0: tag, index } of utan.matchAll(/<a\b[^>]*>/gi)) {
       const href = attributeMap(tag).get('href');
-      if (href === undefined) {
+      if (href === undefined || provadresser.has(href)) {
+        continue;
+      }
+      // En källa: bara i en artikels text, och aldrig hämtad av testet.
+      if (href.startsWith('https://') && textStart !== -1 && index > textStart && index < textSlut) {
         continue;
       }
       assert.equal(/^http/i.test(href), false, `${file}: ${href} börjar med http`);

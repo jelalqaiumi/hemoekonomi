@@ -13,7 +13,7 @@ import {
   resolveToken,
   stripCssComments
 } from './helpers/tema.js';
-import { APP_PAGE, readPublicPages } from './helpers/sidor.js';
+import { APP_PAGE, readAllPages } from './helpers/sidor.js';
 import { CATEGORY_COLORS } from '../src/core/category.js';
 
 const TEMA_PATH = fileURLToPath(new URL('../src/web/tema.css', import.meta.url));
@@ -355,10 +355,10 @@ test('(FA5) varje sv-klass i landning.html har en egen regel med fill eller stro
   assert.deepEqual([...words].sort(), SV_CLASSES, 'landning.html använder inte exakt de väntade sv-klasserna');
 });
 
-// ARKITEKTUR.md del 12, (FOT10): de publika sidorna väljs med readPublicPages,
+// ARKITEKTUR.md del 12, (FOT10): de publika sidorna väljs med readAllPages,
 // som kräver att varje HTML-fil i src/web står i listan.
 async function pages() {
-  const publika = (await readPublicPages()).map(({ file, html }) => [file, html, ['/tema.css', '/landning.css']]);
+  const publika = (await readAllPages()).map(({ file, html }) => [file, html, ['/tema.css', '/landning.css']]);
   const app = await fs.readFile(path.join(WEB_DIR, APP_PAGE), 'utf8');
   return [...publika, [APP_PAGE, app, ['/tema.css', '/style.css']]];
 }

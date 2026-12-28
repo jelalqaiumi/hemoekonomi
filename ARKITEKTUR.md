@@ -36568,15 +36568,17 @@ behåller den när kurserna kommer.
 // src/server/markdown.js
 export function escapeHtml(text)
 export function isAllowedTarget(target)
-export function parseFields(lines, firstLine)      // { fields: Map, errors }; huvudet och blocken
+export function parseFields(lines, firstLine)      // { fields: Map, errors }; huvudet och blocken. Varje värde är { value, line }
 export function renderMarkdown(text, firstLine)    // { body, words, errors }
 
 // src/server/articles.js
 export const ARTICLES_PATH = '/artiklar';
 export function parseArticle(slug, source, fileNames)  // { article } eller { errors }
   // article: { slug, title, description, category, ingress, image, alt, published, updated, order, draft, body, words }
-export function createArticleStore({ dir = getArticleDir() } = {})  // { read() }
+export function createArticleStore({ dir = getArticleDir() } = {})  // { dir, read() }
+export function articlePath(article)                    // '/artiklar/<slug>'
 export function articlePaths(articles)                  // till sitemapen
+export function rateCurrency(article)                   // valutan i blocket kurs, eller null
 export function renderArticlePage(template, article, { rate, today })  // {{BASE_URL}} och {{YEAR}} kvar
 export function renderArticleList(template, articles)                 // samma
 export function renderPopularArticles(articles)                       // paket 9; '' utan artiklar
@@ -36808,18 +36810,18 @@ Inget test anropar Riksbanken; `readCachedExchangeRates` har ingen hämtning, s�
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
 | (AR1) paket 7 | tolken: varje rad i syntaxtabellen, nästling, fortsatt punkt, tomrad mellan punkter, CRLF; varje felfall i listan och i de två styckena "bestämt", med rätt radnummer. För stjärnorna: `a * b`, `** fet**`, `**fet **`, `***x***`, `**a *b* c**`, `*a **b** c*`, `**a *b** c*`, en öppen följd vid styckets slut. `words` för en text med tankstreck, länk, siffror och block | `/[\p{L}\p{N}]/u` → `/\S/`; radnumret utan `firstLine`; kravet på icke-blankt före en stängande följd borttaget; kravet på en tom rad före en lista borttaget |
-| (AR2) paket 7 | HTML i text, rubrik, punkt, fetstil, länktext, länkmål, varje nyckel i huvudet och `knapp`: `<script>alert(1)</script>`, `<SCRIPT/src=x>`, `<img src=x onerror=alert(1)>`, `<svg/onload=…>`, `</p><script>`, `<!-- -->`, `"><b>`, `' onclick='`, `&lt;script&gt;`, `<\nscript>`, `<ScRiPt`. Varje svar från `renderMarkdown` har bara taggarna i listan och bara `href`, också när `errors` inte är tom. `{{BASE_URL}}` och `{{YEAR}}` i filen är fel | `.replace(/</g, '&lt;')` borttaget; `.replace(/"/g, '&quot;')` borttaget; länktexten utan `escapeHtml` |
-| (AR3) paket 7 | länkmål: `javascript:`, `JaVaScRiPt:`, ` javascript:`, `java\tscript:`, `&#106;avascript:`, `%6aavascript:`, `data:text/html,…`, `vbscript:`, `//ond` (som bara `(?!\/)` stoppar), `//ond.example`, `/\ond.example`, `http://…`, `https://a@b`, `https://x" onclick="` ger fel och ingen `<a`; de tre tillåtna formerna ger en, och `https://exempel.se/?a=1&b=2` får `&amp;` i `href` | `(?!\/)` borttaget; `isAllowedTarget(target)` → `true`; målet escapat före prövningen, så att källan med `&` avvisas |
+| (AR2) paket 7 | HTML i text, rubrik, punkt, fetstil, länktext, länkmål, varje nyckel i huvudet och `knapp`: `<script>alert(1)</script>`, `<SCRIPT/src=x>`, `<img src=x onerror=alert(1)>`, `<svg/onload=…>`, `</p><script>`, `<!-- -->`, `"><b>`, `' onclick='`, `&lt;script&gt;`, `<\nscript>`, `<ScRiPt`. Varje svar från `renderMarkdown` har bara taggarna i listan och bara `href`, också när `errors` inte är tom. `{{BASE_URL}}` och `{{YEAR}}` i filen är fel | `.replace(/</g, '&lt;')` borttaget; `.replace(/"/g, '&quot;')` borttaget; länktexten utan `escapeHtml`; `if (found !== -1 && found < from) {` → `if (true) {` |
+| (AR3) paket 7 | länkmål: `javascript:`, `JaVaScRiPt:`, ` javascript:`, `java\tscript:`, `&#106;avascript:`, `%6aavascript:`, `data:text/html,…`, `vbscript:`, `//ond` (som bara `(?!\/)` stoppar), `//ond.example`, `/\ond.example`, `http://…`, `https://a@b`, `https://x" onclick="` ger fel och ingen `<a`; de tre tillåtna formerna ger en, och `https://exempel.se/?a=1&b=2` får `&amp;` i `href` | `(?!\/)` borttaget; `if (isAllowedTarget(target)) {` → `if (true) {`; målet escapat före prövningen, så att källan med `&` avvisas |
 | (AR4) paket 7 | `parseArticle`: varje krav i tabellen på båda sidor om sin gräns, med emoji i en längd; `order` 0, 1, 99, 100 och `01`; saknad, okänd och dubbel nyckel; `draft: false`; bild som saknas; `kurs` utan `valutaraknare` och med en annan valuta; flera fel på en gång | `updated < published` → `false`; kontrollen av okänd nyckel borttagen; kravet på samma valuta borttaget |
-| (AR5) paket 7 | inläsningen: en trasig fil bland två hela ger de två och en loggrad, inte en till vid nästa läsning; en katalog `x.md` ger `Filen gick inte att läsa.`; en fil med byten `0xE5` ensam ger `Filen är inte sparad som UTF-8.`; en BOM godtas; en katalog som saknas ger tom lista; sorteringen med lika datum, med och utan `order`; i drift läses katalogen en gång, annars syns en ändrad fil direkt. `start()` läser lagret före `listen`, och servern läser inte katalogen igen i drift | `production && article.draft` → `false`; `fatal: true` → `fatal: false`; jämförelsen av `order` borttagen; `{ articles }` borttaget ur `start()` |
-| (AR6) paket 7 | **en ny fil räcker:** samma server utanför drift, en `.md` och en bild läggs i katalogen: sidan, listan, sitemapen och (paket 9) kortet får den. Titel, beskrivning, canonical, varje `og:`, `X-Robots-Tag` och JSON-LD (`deepEqual`) i läge A, B och C. Titel och beskrivning är unika bland alla publika sidor. `</script>` och `$&` i en titel. I `mall.html` är texten mellan `<body>` och `<main` densamma som i `integritet.html`, liksom ikonlänken och sidfotens logga | `.replace(/</g, '\\u003c')` borttaget; `articlePaths(` i sitemapen → `[]`; i en kopia: `width="428"` ändrat i mallens header |
+| (AR5) paket 7 | inläsningen: en trasig fil bland två hela ger de två och en loggrad, inte en till vid nästa läsning; en katalog `x.md` ger `Filen gick inte att läsa.`; en fil med byten `0xE5` ensam ger `Filen är inte sparad som UTF-8.`; en BOM godtas; en katalog som saknas ger tom lista; sorteringen med lika datum, med och utan `order`; i drift läses katalogen en gång, annars syns en ändrad fil direkt. `start()` läser lagret före `listen`, och servern läser inte katalogen igen i drift | `fatal: true` → `fatal: false`; jämförelsen av `order` borttagen; `createRequestHandler(todayIso, { articles })` → `createRequestHandler(todayIso)` |
+| (AR6) paket 7 | **en ny fil räcker:** samma server utanför drift, en `.md` och en bild läggs i katalogen: sidan, listan, sitemapen och (paket 9) kortet får den. Titel, beskrivning, canonical, varje `og:`, `X-Robots-Tag` och JSON-LD (`deepEqual`) i läge A, B och C. Titel och beskrivning är unika bland alla publika sidor. `</script>` och `$&` i en titel. I `mall.html` är texten mellan `<body>` och `<main` densamma som i `integritet.html`, liksom ikonlänken och sidfotens logga | `.replace(/</g, '\\u003c')` borttaget; `articlePaths(await articles.read())` → `[]`; i en kopia: `width="428"` ändrat i mallens header |
 | (AR7) paket 7 | vägarna: varje rad i tabellen; `/artiklar/../server/paths.js`, `/artiklar/%2e%2e/server/paths.js`, `/artiklar/..%2fmall`, `mall.html`, `mall`, `Dollar-I-Kronor`, `<slug>.md`, `<slug>/`, `constructor`, `__proto__` och en bild som ingen artikel har: `404` utan kropp. `/artiklar/%2e%2e/` ger startsidan, `200`. Säkerhetshuvudena | uppslaget `article.slug === name` → `article.slug.startsWith(name)` |
-| (AR8) paket 7 | utkast i drift: sidan och bilden `404`, inte i listan, sitemapen eller korten; lokalt `200`, märkt, `noindex`, aldrig i sitemapen | `!article.draft` i `articlePaths` borttaget; `noindex` för utkast borttaget |
+| (AR8) paket 7 | utkast i drift: sidan och bilden `404`, inte i listan, sitemapen eller korten; lokalt `200`, märkt, `noindex`, aldrig i sitemapen | `production && article.draft` → `false`; `!article.draft` i `articlePaths` borttaget; `noindex` för utkast borttaget |
 | (AR9) paket 7, 8 | varje fil i `src/artiklar` är giltig och har 500–900 ord. Paket 8: de tre artiklarna finns med tabellens block och i dess ordning, artikel 2 slutar med knappen, belopp med ören i artikel 3 finns i blocket, och ingen kurs med decimaler står i artikel 1 | i en kopia: `description` kortad till 60 tecken; ett belopp ändrat med ett öre |
 | (AR10) paket 7 | `kurs`: ur cachen med rätt text, lista och not vid 10 och 11 dagar; tom cache, saknad valuta och en databas utan tabellen ger `200` med ersättningstexten; `globalThis.fetch` utbytt mot en som kastar anropas noll gånger; en artikel utan blocket frågar inte databasen. `exampleTexts` för 1051086 (läst): `10,51`, `105,11`, `1\u00a0051,09` och `10\u00a0510,86` kr | `readCachedExchangeRates(` → `readExchangeRates(` i `server.js`; `isOldRate(rate.date, today)` → `false` |
 | (AR11) paket 7 | `rantaexempel`: talen, punkterna, förklaringen och tabellen är `growthPlan` och `growthLines`, allt i `#artikel-exempel`; facit 19671514 öre; rätt ansvarstext en gång på varje artikel, med och utan ett räknande block | de två linjernas punkter ombytta; valet av ansvarstext → alltid den första |
 | (AR12) paket 7 | `artikel.js` i DOM-attrappen, med elementen ur den renderade sidan: räknarna är `hidden` före skriptet och visas efter; valutan är blockets och riktningen `to-sek`; ny kurs skriver om blocket, också ersättningstexten, och `500`, avvisat `fetch` och en lista utan valutan lämnar serverns text; bara räntan, bara valutan; importerna; `submit` avbryts. Varje `id`, `name` och etikett i räknarna, och de två styckena under `Så räknar vi`, finns lika i `index.html` | `hidden` i serverns block borttaget; `onRates(list);` borttaget; villkoret på `data-currency` → `true` |
-| (AR13) paket 7 | `/app?rakna`: inloggad visas Räkna direkt, med månaden laddad bakom; utloggad visas inloggningen och Räkna efter lösenordet och efter kodsteget; efter utloggning och en ny inloggning visas månaden; `/app` visar månaden | `startInCalc = false;` borttaget; `params.has('rakna')` → `false` |
+| (AR13) paket 7 | `/app?rakna`: inloggad visas Räkna direkt, med månaden laddad bakom; utloggad visas inloggningen och Räkna efter lösenordet och efter kodsteget; efter utloggning och en ny inloggning visas månaden; `/app` visar månaden | `startInCalc = false;` i `loadMe` borttaget; `params.has('rakna')` → `false` |
 | (AR14) paket 8 | varje SVG i `src/artiklar`: kraven ovan, och varje tillåten hexkod finns i `tema.css` | i en kopia: `<text>`, `href=`, `fill="#2e7d32"` |
 | (AR15) paket 9 | `/` med fyra artiklar har de tre nyaste, mellan `visning` och `varfor`, med kortets alla delar och länken till listan; med en artikel ett kort; utan ingen sektion och inget `{{`; varje länk och bild ger `200`; allt före och efter platshållaren är filen på disk | `slice(0, 3)` → `slice(0, 4)`; sorteringen omvänd |
 | (AR16) paket 9 | ytorna: `.artiklar`, `.overgang-tillbaka`, `.varfor` och `.visning + .varfor`; `.artikel-kort` står i alla fyra selektorerna för rörelse | `.visning + .varfor` borttagen; `.artikel-kort:hover` borttagen ur `reduce` |
@@ -36841,6 +36843,16 @@ sökmotorer visar dem.
 - **9:** platshållaren, sektionen och ytorna på startsidan, sidfotens länk, (AR15) och (AR16).
 
 Därefter läser användaren artiklarna lokalt. Att ta bort `draft` är en egen commit efter godkännandet.
+
+### Byggt i paket 7, valen där specen var öppen
+
+- `#` först på en rad utan att vara en rubrik (`#tagg`), `1.` utan text och en stjärna i en länktext är fel.
+- En rad med ett eget fel ger inte också felet för en tom rad.
+- Finns bara utkast visas de lokalt i listan, som då har `noindex` och inte står i sitemapen.
+- En bild som försvinner från disken ger `404`.
+- Från 600 px står räknarens fält två i bredd. Räntans linjer har samma förklaring i räknaren som i exemplet.
+- Facit märkt "läst" kördes 2026-12-28 före testerna och stämde: `exampleTexts`, 19671514 öre och adressmönstret.
+- Att tolken är linjär prövas genom att räkna lästa tecken, eftersom inget test mäter tid.
 
 ### Beslutslogg
 

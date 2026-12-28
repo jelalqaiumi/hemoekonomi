@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { APP_PAGE, UPPHOVSNAMN, avkodaTecken, readPublicPages, synligText } from './helpers/sidor.js';
+import { APP_PAGE, UPPHOVSNAMN, avkodaTecken, readAllPages, readArticlePages, readPublicPages, synligText } from './helpers/sidor.js';
 import { attributeMap, readCssRules, stripCssComments } from './helpers/tema.js';
 
 const WEB = fileURLToPath(new URL('../src/web/', import.meta.url));
@@ -35,6 +35,18 @@ for (const fil of SIDOR) {
     }
   });
 }
+
+// ARKITEKTUR.md del 16 B: artikelsidorna prövas med samma mönster, också de texter
+// som bara en sökmotor ser.
+test('artikelsidorna lovar inget som inte finns', async () => {
+  for (const { file, html } of await readArticlePages()) {
+    for (const text of [synligText(html), ...metaTexter(html), ...jsonLdStrangar(html)]) {
+      for (const mönster of FORBJUDET) {
+        assert.equal(mönster.test(text), false, `${file}: ${mönster} i "${text.match(mönster)?.[0]}"`);
+      }
+    }
+  }
+});
 
 test('landningssidan säger att appen är gratis och länkar till integritetspolicyn', async () => {
   const html = await fs.readFile(`${WEB}landning.html`, 'utf8');
@@ -288,7 +300,7 @@ async function gaIgenomProjekt(rot) {
 }
 
 test('(FOT16) upphovspersonens namn står ingenstans', async () => {
-  for (const { file, html } of await readPublicPages()) {
+  for (const { file, html } of await readAllPages()) {
     assert.equal(traffarNamnet(avkodaTecken(html)), false, `${file}: namnet står i filen efter avkodning`);
     assert.equal(traffarNamnet(synligText(html)), false, `${file}: namnet står i den synliga texten`);
   }

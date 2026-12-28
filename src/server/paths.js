@@ -30,6 +30,10 @@ export function getCoreDir() {
   return path.join(SRC_DIR, 'core');
 }
 
+export function getArticleDir() {
+  return path.join(SRC_DIR, 'artiklar');
+}
+
 export function getImageDir() {
   return path.join(SRC_DIR, 'web', 'bilder');
 }

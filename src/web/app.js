@@ -416,6 +416,8 @@ let shownMonth = null;
 let loginMode = 'login';
 let resetToken = null;
 let startInRegister = false;
+// Länken Räkna själv i artiklarna. Flaggan överlever inloggningen (del 16 B).
+let startInCalc = false;
 // Koden som väntar på att skrivas in, { token, email } eller null (ARKITEKTUR.md del 14,
 // "Gränssnittet").
 let pendingLogin = null;
@@ -702,6 +704,14 @@ function showMonthView() {
 function showOverviewView() {
   showView(OVERVIEW_VIEW);
   renderOverviewBills();
+}
+
+function showCalcView() {
+  MONTH_ERROR.textContent = '';
+  showView(CALC_VIEW);
+  // Den klickade knappen döljs, så fokus flyttas till vyns första knapp.
+  BACK_FROM_CALC.focus();
+  void calcView.open();
 }
 
 function showSettingsView() {
@@ -3044,6 +3054,10 @@ async function loadMe() {
     }
     renderUser(body.email);
     showMonthView();
+    if (startInCalc) {
+      startInCalc = false;
+      showCalcView();
+    }
     await loadCategories();
     if (loadMeEpoch !== accountEpoch) {
       return;
@@ -3175,11 +3189,7 @@ BACK_FROM_ACCOUNT.addEventListener('click', () => {
 });
 
 SHOW_CALC.addEventListener('click', () => {
-  MONTH_ERROR.textContent = '';
-  showView(CALC_VIEW);
-  // Den klickade knappen döljs, så fokus flyttas till vyns första knapp.
-  BACK_FROM_CALC.focus();
-  void calcView.open();
+  showCalcView();
 });
 
 BACK_FROM_CALC.addEventListener('click', () => {
@@ -3306,6 +3316,7 @@ FORM.addEventListener('submit', (event) => {
     resetToken = token;
   }
   startInRegister = params.has(REGISTER_PARAM);
+  startInCalc = params.has('rakna');
 }
 
 // Bakåtcachen visar sidan som den var, också efter en utloggning (spec delsteg 4, (KB1)(d)).

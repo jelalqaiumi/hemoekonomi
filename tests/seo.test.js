@@ -4,6 +4,7 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { articlePaths, createArticleStore } from '../src/server/articles.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
@@ -88,6 +89,11 @@ function request(port, rawPath, host) {
   });
 }
 
+// Sitemapen med artiklarna i src/artiklar (del 16 B).
+async function vantadSitemap(base) {
+  return sitemapXml(base, articlePaths(await createArticleStore().read()));
+}
+
 async function useSeoServer(t, values, handler = undefined) {
   useEnv(t, {
     HEMOCHEKONOMI_DB_FILE: ':memory:',
@@ -118,7 +124,7 @@ test('(SEO6) läge A: i drift med APP_URL läses aldrig Host', async (t) => {
   const robots = await request(port, '/robots.txt', 'ond.example');
   assertSeoText(robots, ROBOTS_TYPE, robotsTxt(B), 'läge A /robots.txt');
   const sitemap = await request(port, '/sitemap.xml', 'ond.example');
-  assertSeoText(sitemap, SITEMAP_TYPE, sitemapXml(B), 'läge A /sitemap.xml');
+  assertSeoText(sitemap, SITEMAP_TYPE, await vantadSitemap(B), 'läge A /sitemap.xml');
   assert.equal(robots.body.includes('ond.example'), false);
   assert.equal(sitemap.body.includes('ond.example'), false);
 });
@@ -128,7 +134,7 @@ test('(SEO6) läge B: utan APP_URL utanför drift blir basadressen Host', async 
   const base = `http://127.0.0.1:${port}`;
   const host = `127.0.0.1:${port}`;
   assertSeoText(await request(port, '/robots.txt', host), ROBOTS_TYPE, robotsTxt(base), 'läge B /robots.txt');
-  assertSeoText(await request(port, '/sitemap.xml', host), SITEMAP_TYPE, sitemapXml(base), 'läge B /sitemap.xml');
+  assertSeoText(await request(port, '/sitemap.xml', host), SITEMAP_TYPE, await vantadSitemap(base), 'läge B /sitemap.xml');
 });
 
 test('(SEO6) läge C: utan basadress saknar robots.txt Sitemap-raden och sitemap.xml ger 404, tills APP_URL sätts', async (t) => {
@@ -141,7 +147,7 @@ test('(SEO6) läge C: utan basadress saknar robots.txt Sitemap-raden och sitemap
 
   process.env.APP_URL = B;
   const efter = await request(port, '/sitemap.xml', 'ond.example');
-  assertSeoText(efter, SITEMAP_TYPE, sitemapXml(B), 'samma server efter att APP_URL satts');
+  assertSeoText(efter, SITEMAP_TYPE, await vantadSitemap(B), 'samma server efter att APP_URL satts');
 });
 
 const RENDER_PAGE_MESSAGE = 'renderPage kräver exakt ett SEO-block och platshållaren bara inuti det.';

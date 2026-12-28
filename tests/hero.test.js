@@ -14,7 +14,7 @@ import {
   shift,
   stripComments
 } from './helpers/tema.js';
-import { readPublicPages } from './helpers/sidor.js';
+import { readAllPages } from './helpers/sidor.js';
 
 const IMAGE_PATH = fileURLToPath(new URL('../src/web/bilder/hero.png', import.meta.url));
 const TEMA_PATH = fileURLToPath(new URL('../src/web/tema.css', import.meta.url));
@@ -349,8 +349,8 @@ test('(H12) landning.css har bilden utan slöja, och texten kan inte hamna på b
   );
 
   // ARKITEKTUR.md del 12, (FOT10): krav 1 och 5 gäller varje publik sida ur
-  // readPublicPages, med sidans egen canonical.
-  const publikaSidor = await readPublicPages();
+  // readAllPages, också artiklarna, med sidans egen canonical.
+  const publikaSidor = await readAllPages();
   for (const { file, path: sokvag, html: sida } of publikaSidor) {
     const sidaUtanKommentarer = sida.replace(/<!--[\s\S]*?-->/g, '');
     const vantadCanonical = `{{BASE_URL}}${sokvag}`;

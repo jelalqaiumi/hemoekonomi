@@ -175,6 +175,11 @@ async function refresh(db, now, fetchRates) {
   }
 }
 
+// Kurserna som de är sparade. Hämtar och skriver aldrig, så en sida väntar inte på Riksbanken.
+export async function readCachedExchangeRates(db) {
+  return cachedRates((await readRows(db, SQL_READ_CACHE))[0]);
+}
+
 let inFlight = null;
 
 export async function readExchangeRates(db, { now, fetchRates = fetchRiksbankRates }) {
@@ -191,5 +196,5 @@ export async function readExchangeRates(db, { now, fetchRates = fetchRiksbankRat
     inFlight = null;
   });
   await inFlight;
-  return cachedRates((await readRows(db, SQL_READ_CACHE))[0]);
+  return readCachedExchangeRates(db);
 }

@@ -13,6 +13,7 @@ import {
 } from '/core/calc.js';
 import {
   CURRENCIES,
+  RATE_OLD_TEXT,
   checkCurrencyAmount,
   conversionText,
   isExchangeRate,
@@ -33,7 +34,6 @@ const MONTHLY_LABEL_AMORTIZATION = 'Kostnad första månaden';
 const GOAL_REACHED = 'Du har redan sparat så mycket som målet.';
 const RATES_LOADING = 'Hämtar valutakurserna.';
 const RATES_MISSING = 'Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.';
-const RATE_OLD = 'Kursen är gammal och kan ha ändrats mycket sedan dess.';
 const RATES_PATH = '/api/valutakurser';
 
 // Webbläsaren ger år som 0002 medan årtalet skrivs i datumfältet.
@@ -288,8 +288,9 @@ export function createLoanCalculator() {
 }
 
 // today ger dagens datum. epoch ökas av den som byter konto: ett svar från före en
-// ökning skrivs inte. En öppen sida har inget konto och utelämnar den.
-export function createCurrencyCalculator({ today, epoch = () => 0 }) {
+// ökning skrivs inte. En öppen sida har inget konto och utelämnar den. onRates får
+// kurserna när de har hämtats.
+export function createCurrencyCalculator({ today, epoch = () => 0, onRates = () => {} }) {
   const codeField = element('calc-currency-code');
   const directionField = element('calc-currency-direction');
   let rates = [];
@@ -306,7 +307,7 @@ export function createCurrencyCalculator({ today, epoch = () => 0 }) {
   const noteText = () => {
     const rate = chosenRate();
     if (rate !== undefined) {
-      return isOldRate(rate.date, today()) ? RATE_OLD : '';
+      return isOldRate(rate.date, today()) ? RATE_OLD_TEXT : '';
     }
     if (pending > 0) {
       return RATES_LOADING;
@@ -368,6 +369,7 @@ export function createCurrencyCalculator({ today, epoch = () => 0 }) {
       failed = list.length === 0;
       if (list.length > 0) {
         setRates(list);
+        onRates(list);
       }
       live.recalculate();
     },

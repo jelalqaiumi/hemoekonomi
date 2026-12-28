@@ -52,11 +52,12 @@ export function renderPage(html, baseUrl, year) {
   return page.split(YEAR_PLACEHOLDER).join(year);
 }
 
-export function sitemapXml(baseUrl) {
+// extraPaths är artiklarnas sökvägar (del 16 B), sist.
+export function sitemapXml(baseUrl, extraPaths = []) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...INDEXED_PATHS.map((path) => `  <url><loc>${baseUrl}${path}</loc></url>`),
+    ...[...INDEXED_PATHS, ...extraPaths].map((path) => `  <url><loc>${baseUrl}${path}</loc></url>`),
     '</urlset>'
   ];
   return lines.map((line) => `${line}\n`).join('');

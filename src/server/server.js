@@ -5,9 +5,18 @@ import { fileURLToPath } from 'node:url';
 
 import { todayIso } from '../core/dates.js';
 import { UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
+import {
+  ARTICLES_PATH,
+  articlePaths,
+  createArticleStore,
+  rateCurrency,
+  renderArticleList,
+  renderArticlePage
+} from './articles.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
-import { getCoreDir, getImageDir, getWebDir } from './paths.js';
+import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
+import { readCachedExchangeRates } from './rates.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
 
 const DEFAULT_PORT = 3000;
@@ -53,7 +62,8 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/app.js': { file: 'app.js', type: JS_TYPE },
   '/ikoner.js': { file: 'ikoner.js', type: JS_TYPE },
   '/raknare.js': { file: 'raknare.js', type: JS_TYPE },
-  '/rakna.js': { file: 'rakna.js', type: JS_TYPE }
+  '/rakna.js': { file: 'rakna.js', type: JS_TYPE },
+  '/artikel.js': { file: 'artikel.js', type: JS_TYPE }
 }));
 
 const CORE_PREFIX = '/core/';
@@ -153,7 +163,63 @@ async function serveStatic(req, res, pathname, today) {
   res.end(body);
 }
 
-async function handleRequest(req, res, today) {
+async function readArticleRate(article) {
+  const currency = rateCurrency(article);
+  if (currency === null) {
+    return null;
+  }
+  try {
+    const rates = await readCachedExchangeRates(await getDatabase());
+    return rates.find((rate) => rate.currency === currency) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Svarar med true när sökvägen hör till artiklarna (ARKITEKTUR.md del 16 B, "Vägarna").
+// Namnet i sökvägen jämförs bara med listan och blir aldrig en del av en filsökväg.
+async function serveArticles(req, res, pathname, today, store) {
+  if (pathname !== ARTICLES_PATH && !pathname.startsWith(`${ARTICLES_PATH}/`)) {
+    return false;
+  }
+  const articles = await store.read();
+  const sendArticlePage = async (render, indexed) => {
+    const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
+    const html = renderPage(render(template), publicBaseUrl(req), today().slice(0, 4));
+    res.writeHead(200, {
+      'Content-Type': HTML_TYPE,
+      'Content-Length': Buffer.byteLength(html),
+      ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
+    });
+    res.end(html);
+  };
+
+  if (pathname === ARTICLES_PATH) {
+    await sendArticlePage((template) => renderArticleList(template, articles), articlePaths(articles).length > 0);
+    return true;
+  }
+  const name = pathname.slice(ARTICLES_PATH.length + 1);
+  const article = articles.find((article) => article.slug === name);
+  if (article !== undefined) {
+    const rate = await readArticleRate(article);
+    await sendArticlePage((template) => renderArticlePage(template, article, { rate, today: today() }), !article.draft);
+    return true;
+  }
+  const illustrated = articles.find((article) => article.image === name);
+  const image = illustrated === undefined ? null : await readOrNull(path.join(store.dir, illustrated.image));
+  if (image === null) {
+    sendNotFound(res);
+    return true;
+  }
+  res.writeHead(200, {
+    'Content-Type': IMAGE_TYPES[path.extname(illustrated.image).slice(1)],
+    'Content-Length': image.length
+  });
+  res.end(image);
+  return true;
+}
+
+async function handleRequest(req, res, today, articles) {
   let pathname;
   try {
     ({ pathname } = new URL(req.url, 'http://127.0.0.1'));
@@ -179,11 +245,15 @@ async function handleRequest(req, res, today) {
       sendNotFound(res);
       return;
     }
-    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base));
+    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, articlePaths(await articles.read())));
     return;
   }
 
   if (await handleApiRequest(req, res, pathname)) {
+    return;
+  }
+
+  if (await serveArticles(req, res, pathname, today, articles)) {
     return;
   }
 
@@ -201,8 +271,8 @@ function setSecurityHeaders(res) {
 
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,
 // beslut 2), så att klockan bara läses i todayIso och ett test kan injicera den.
-export function createRequestHandler(today = todayIso) {
-  return (req, res) => handleRequest(req, res, today);
+export function createRequestHandler(today = todayIso, { articles = createArticleStore() } = {}) {
+  return (req, res) => handleRequest(req, res, today, articles);
 }
 
 export function createServer(handler = createRequestHandler()) {
@@ -255,7 +325,10 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   }
   try {
     await getDatabase();
-    const server = createServer();
+    // Läses före listen, så att en trasig artikel syns i startloggen.
+    const articles = createArticleStore();
+    await articles.read();
+    const server = createServer(createRequestHandler(todayIso, { articles }));
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, resolve);

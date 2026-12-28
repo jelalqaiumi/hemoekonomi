@@ -3,6 +3,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { articlePath, createArticleStore, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
+import { getArticleDir } from '../../src/server/paths.js';
+
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
 // med en rekursiv sökning i src/web, och listan nedan måste stämma med den, så
 // att en ny HTML-fil inte kan hamna utanför spärrarna.
@@ -34,6 +37,100 @@ export async function readPublicPages() {
     pages.push({ file, path: pagePath, html: await fs.readFile(path.join(WEB_DIR, file), 'utf8') });
   }
   return pages;
+}
+
+// Två provartiklar (ARKITEKTUR.md del 16 B): en med varje block och en utan.
+const HUVUD = `---
+title: TITEL
+description: En provartikel som bara finns i testerna och som har allt ett filhuvud kan ha, i rätt längd.
+category: VALUTA
+ingress: En provartikel som bara finns i testerna, med en ingress i rätt längd.
+image: prov.svg
+alt: Två mynt med pilar mellan sig.
+published: 2026-12-27
+`;
+
+export const PROVARTIKEL_ALLT = `${HUVUD.replace('TITEL', 'Provartikeln med alla block')}updated: 2026-12-28
+order: 1
+---
+Ett stycke med **fet** och *kursiv* text.
+
+## Kursen
+
+::: kurs
+currency: USD
+:::
+
+::: valutaraknare
+currency: USD
+:::
+
+- en punkt med [en källa](https://www.riksbank.se/sv/?a=1&b=2)
+- en punkt till
+
+### Sparandet
+
+1. först
+2. sedan
+
+::: rantaexempel
+start: 100000
+monthly: 0
+rate: 7
+years: 10
+:::
+
+::: rantaraknare
+:::
+
+[Räkna själv i appen](/app?rakna)
+
+::: knapp
+text: Testa i appen \u2013 gratis
+href: /app?registrera
+:::
+`;
+
+export const PROVARTIKEL_UTAN = `${HUVUD.replace('TITEL', 'Provartikeln utan block')}---
+Ett stycke med [frågor](/vanliga-fragor).
+`;
+
+export const PROVKURS = Object.freeze({ currency: 'USD', rateE5: 1051086, date: '2026-12-23' });
+export const PROVDAG = '2026-12-28';
+
+export function provartikel(slug, source) {
+  const { article, errors } = parseArticle(slug, source, ['prov.svg']);
+  assert.equal(errors, undefined, `${slug}: ${errors}`);
+  return article;
+}
+
+export function readTemplate() {
+  return fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
+}
+
+// Listan och varje artikelsida, med {{BASE_URL}} och {{YEAR}} kvar som i filerna i
+// src/web. En artikel med blocket kurs ges både utan och med kurs. prov säger att
+// artikeln inte finns på servern.
+export async function readArticlePages() {
+  const template = await readTemplate();
+  const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
+  const egna = await createArticleStore().read();
+  const pages = [{ file: '/artiklar', path: '/artiklar', html: renderArticleList(template, [...prov, ...egna]) }];
+  for (const article of [...prov, ...egna]) {
+    const currency = rateCurrency(article);
+    for (const rate of currency === null ? [null] : [null, { ...PROVKURS, currency }]) {
+      pages.push({
+        file: `${articlePath(article)}${rate === null ? '' : ' med kurs'}`,
+        path: articlePath(article),
+        html: renderArticlePage(template, article, { rate, today: PROVDAG })
+      });
+    }
+  }
+  return pages;
+}
+
+export async function readAllPages() {
+  return [...await readPublicPages(), ...await readArticlePages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara
