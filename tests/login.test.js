@@ -784,6 +784,27 @@ test('(KG14-5) ett sent 204 efter Tillbaka öppnar månaden', async (t) => {
   assert.equal(steget(lager), null);
 });
 
+for (const [knapp, id] of [['Tillbaka', 'change-email'], ['Skicka ny kod', 'resend-code']]) {
+  test(`(KG14-5) ${knapp} mellan 204 på koden och svaret på GET /api/mig gör ingenting, och månaden öppnas`, async (t) => {
+    const { dom, anrop, lager, lage } = await startaKodsteg(t);
+    dom.falt('login-code').value = '123456';
+    skicka(dom);
+    lage.mig = null;
+    await svara(sista(anrop, BEKRAFTA), { status: 204 });
+    const vantande = sista(anrop, '/api/mig');
+    const antal = anrop.length;
+    dom.falt(id).utlos('click');
+    // Ett fel i den asynkrona lyssnaren fäller testet först efter ett makrovarv.
+    await ettMakrovarv();
+    assert.equal(anrop.length, antal, 'klicket gjorde ett anrop');
+    assert.equal(dom.falt('login-title').textContent, 'Skriv in koden');
+    assert.equal(steget(lager), null);
+    await svara(vantande, MIG_200);
+    assert.equal(dom.falt('month-view').hidden, false);
+    assert.equal(dom.falt('login-view').hidden, true);
+  });
+}
+
 test('(KG14-5) en ny kod som kommer efter ett 410 på den gamla öppnar inte kodsteget och skriver inget fel', async (t) => {
   for (const [namn, status, json] of [['202', 202, { token: 'token-tva' }], ['502', 502, { error: 'Det gick inte att skicka mejlet.' }]]) {
     for (const hallKroppen of [false, true]) {

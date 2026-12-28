@@ -642,6 +642,10 @@ function openCodeStep(login, { uncertain, resent }) {
 }
 
 function returnToRegister() {
+  // Koden har just godtagits, och månaden är på väg.
+  if (pendingLogin === null) {
+    return;
+  }
   const { email } = pendingLogin;
   setPendingLogin(null);
   setLoginMode('register');
@@ -2788,6 +2792,10 @@ async function submitLogin() {
 }
 
 async function resendCode() {
+  // Som i returnToRegister: utan ett väntande steg finns ingen kod att byta ut.
+  if (pendingLogin === null) {
+    return;
+  }
   const { token, email } = pendingLogin;
   const resendCodeStep = loginStep;
   resendInProgress = true;

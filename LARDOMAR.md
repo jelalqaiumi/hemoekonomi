@@ -6534,3 +6534,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome mot en lokal server: när formuläret skickas direkt när `/app` visas, innan skriptet har laddats, hämtar webbläsaren `/app?email=<adressen>&code=`. Ingen kod skickas, fältet töms och inget fel visas. Adressen kan hamna i driftens åtkomstloggar.
 **Varför:** Formuläret syns i `index.html` före skriptet och saknar `method`, så webbläsaren skickar det själv med GET. DOM-attrappen har alltid skriptet laddat och kan inte se det.
 **Regel framåt:** Ett formulär som bara fungerar med skript ska inte gå att skicka före skriptet. Sätt `disabled` på `#login-submit` i `index.html` och slå på knappen i `app.js` när lyssnaren finns. Arkitekten skriver det i del 14, med ett test som läser uppmärkningen.
+
+### 2026-12-28 — gränssnitt: Tillbaka och Skicka ny kod kastar fel när koden just har godtagits
+**Vad gick fel:** Provat i Chrome: mellan `204` på koden och svaret på `GET /api/mig` går båda knapparna att klicka. `returnToRegister` och `resendCode` i `src/web/app.js` läser då `pendingLogin`, som är `null`, och kastar `TypeError`. Kontot påverkas inte och månaden öppnas som vanligt, men klicket gör ingenting.
+**Varför:** `setPendingLogin(null)` körs medan kodsteget fortfarande syns, och bara `#login-submit` är avslagen under väntan.
+**Regel framåt:** När ett tillstånd nollställs medan dess knappar syns ska knapparna vara avslagna eller lyssnaren sluta direkt när tillståndet är `null`. Lägg till ett fall i (KG14-5) som håller `GET /api/mig` efter `204`, klickar på båda och kräver att inget kastas.
