@@ -302,6 +302,8 @@ const EMAIL_RESTART = document.querySelector('#email-restart');
 const EMAIL_STATUS = document.querySelector('#email-status');
 const LOGOUT_ALL = document.querySelector('#logout-all');
 const LOGOUT_ALL_ERROR = document.querySelector('#logout-all-error');
+const ACCOUNT_EXPORT = document.querySelector('#account-export');
+const ACCOUNT_EXPORT_ERROR = document.querySelector('#account-export-error');
 const DELETE_FORM = document.querySelector('#delete-form');
 const DELETE_PASSWORD_FIELD = document.querySelector('#delete-password-field');
 const DELETE_PASSWORD = document.querySelector('#delete-password');
@@ -472,6 +474,12 @@ let pendingAccount = null;
 // Ökas när steget i Mitt konto ändras och när vyn öppnas, som loginStep.
 let accountStep = 0;
 let accountRequestInProgress = false;
+// Löftet för anropet i Mitt konto som pågår, eller null, och hur många som är färdiga
+// ("401 medan kakan byts").
+let accountRequest = null;
+let accountRequests = 0;
+// Kontot som sidan visar, ur GET /api/mig; skickas i X-Account.
+let accountId = null;
 let editingId = null;
 let formKind = null;
 let formMode = MODE_NEW;
@@ -636,7 +644,7 @@ function clearAccountView() {
   GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren();
   clearReport(); clearOverview(); clearSettings();
   calcView.clear();
-  renderUser(''); categories = [];
+  renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
 }
@@ -820,6 +828,7 @@ function clearAccountCards() {
   clearAccountCard('delete');
   EMAIL_STATUS.textContent = '';
   LOGOUT_ALL_ERROR.textContent = '';
+  ACCOUNT_EXPORT_ERROR.textContent = '';
 }
 
 function emailNoteText({ newEmail, uncertain }) {
@@ -866,10 +875,47 @@ function showAccountView() {
   BACK_FROM_ACCOUNT.focus();
 }
 
+function accountHeaders() {
+  return accountId === null ? {} : { 'X-Account': accountId };
+}
+
+// Som fetch, för varje anrop som kräver inloggning (ARKITEKTUR.md, "Etapp 1", "401 medan
+// kakan byts"). Bytet av adress gör den gamla kakan ogiltig, så ett 401 kan bero på det:
+// då väntas anropet i Mitt konto in, och samma anrop skickas en gång till.
+async function sendWithSession(url, init = {}) {
+  const sendEpoch = accountEpoch;
+  const sendRequests = accountRequests;
+  const request = { ...init, headers: { ...init.headers, ...accountHeaders() } };
+  const response = await fetch(url, request);
+  if (response.status !== 401) {
+    return response;
+  }
+  await accountRequest;
+  if (sendEpoch !== accountEpoch || sendRequests === accountRequests) {
+    return response;
+  }
+  return fetch(url, request);
+}
+
+// Kakan hör till ett annat konto än det sidan visar: loadMe tömmer allt och laddar det kontot.
+async function switchAccount(messageFor) {
+  setPendingAccount(null);
+  if (await loadMe()) {
+    MONTH_ERROR.textContent = messageFor(USER_EMAIL.textContent);
+  }
+}
+
+// Sant när svaret visar att sidans konto inte är inloggat längre (401) eller att någon
+// annan är det (409).
 function sessionExpired(response) {
+  if (response.status === 409) {
+    void switchAccount((email) => `Den här fliken visade ett annat konto. Du är inloggad som ${email}, och det kontot visas nu. Det du höll på med sparades inte.`);
+    return true;
+  }
   if (response.status !== 401) {
     return false;
   }
+  setPendingAccount(null);
   showLoginView();
   return true;
 }
@@ -1666,7 +1712,7 @@ async function loadGoals() {
   const goalsRequest = latestGoalsRequest;
   let response = null;
   try {
-    response = await fetch(`/api/sparmal/${TODAY}`);
+    response = await sendWithSession(`/api/sparmal/${TODAY}`);
   } catch {
     // Noteras; skrivs först efter kontrollen av kontot nedan.
   }
@@ -1737,7 +1783,7 @@ async function loadReport(count = reportCount) {
   const reportEpoch = accountEpoch;
   let response = null;
   try {
-    response = await fetch(`/api/rapport/${currentMonth}/${count}`);
+    response = await sendWithSession(`/api/rapport/${currentMonth}/${count}`);
   } catch {
     // Noteras; skrivs först efter kontrollen av kontot nedan.
   }
@@ -1785,13 +1831,14 @@ async function changeReportPeriod(count, button) {
   }
 }
 
-async function downloadReport(button) {
-  const downloadReportEpoch = accountEpoch;
+// CSV-filen och exporten: en länk kan inte bära X-Account, så filen hämtas och sparas härifrån.
+async function downloadFile(button, url, fileName, errorElement) {
+  const downloadEpoch = accountEpoch;
   button.disabled = true;
   try {
     let response = null;
     try {
-      response = await fetch(`/api/rapport/${reportMonth}/${reportCount}/csv`);
+      response = await sendWithSession(url);
     } catch {
       // Noteras; skrivs först efter kontrollen av kontot nedan.
     }
@@ -1807,12 +1854,12 @@ async function downloadReport(button) {
       }
     }
 
-    if (downloadReportEpoch !== accountEpoch) {
+    if (downloadEpoch !== accountEpoch) {
       return;
     }
 
     if (response === null) {
-      REPORT_ERROR.textContent = GENERAL_ERROR;
+      errorElement.textContent = GENERAL_ERROR;
       return;
     }
 
@@ -1821,23 +1868,27 @@ async function downloadReport(button) {
     }
 
     if (response.status !== 200) {
-      REPORT_ERROR.textContent = generalText(body);
+      errorElement.textContent = generalText(body);
       return;
     }
 
     if (blob === null) {
-      REPORT_ERROR.textContent = GENERAL_ERROR;
+      errorElement.textContent = GENERAL_ERROR;
       return;
     }
 
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = reportFileName(reportMonth);
+    link.download = fileName;
     link.click();
-    REPORT_ERROR.textContent = '';
+    errorElement.textContent = '';
   } finally {
     button.disabled = false;
   }
+}
+
+async function downloadReport(button) {
+  await downloadFile(button, `/api/rapport/${reportMonth}/${reportCount}/csv`, reportFileName(reportMonth), REPORT_ERROR);
 }
 
 function openGoalForm() {
@@ -1861,7 +1912,7 @@ async function submitGoal(button) {
   try {
     let response = null;
     try {
-      response = await fetch('/api/sparmal', {
+      response = await sendWithSession('/api/sparmal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1924,7 +1975,7 @@ async function submitDeposit(button) {
   try {
     let response = null;
     try {
-      response = await fetch(`/api/sparmal/${depositGoalId}/insattning`, {
+      response = await sendWithSession(`/api/sparmal/${depositGoalId}/insattning`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1998,7 +2049,7 @@ async function loadCategories() {
   const categoriesEpoch = accountEpoch;
   let response = null;
   try {
-    response = await fetch('/api/kategorier');
+    response = await sendWithSession('/api/kategorier');
   } catch {
     // Noteras; skrivs först efter kontrollen av kontot nedan.
   }
@@ -2178,7 +2229,7 @@ function openCategoryForm(type, category) {
 async function sendCategoryRequest(url, method, body) {
   clearSettingsMessages();
   try {
-    return await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return await sendWithSession(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
     return null;
   }
@@ -2412,7 +2463,7 @@ async function loadNotices() {
 
   let response = null;
   try {
-    response = await fetch('/api/notiser');
+    response = await sendWithSession('/api/notiser');
   } catch {
     // Noteras; ett fel visar ingen text.
   }
@@ -2437,7 +2488,7 @@ async function loadNotices() {
       return;
     }
     try {
-      await fetch(`/api/notiser/${notice.kind}/visad`, { method: 'POST' });
+      await sendWithSession(`/api/notiser/${notice.kind}/visad`, { method: 'POST' });
     } catch {
       // Ett misslyckat anrop ändrar ingenting i vyn.
     }
@@ -2453,7 +2504,7 @@ async function loadMonth() {
 
   let response = null;
   try {
-    response = await fetch(`/api/manad/${currentMonth}`);
+    response = await sendWithSession(`/api/manad/${currentMonth}`);
   } catch {
     // Noteras; skrivs först efter kontrollen av kontot nedan.
   }
@@ -2487,7 +2538,7 @@ async function loadBills() {
   const billsRequest = latestBillsRequest;
   let response = null;
   try {
-    response = await fetch(`/api/rakningar/${TODAY}`);
+    response = await sendWithSession(`/api/rakningar/${TODAY}`);
   } catch {
     // Noteras; skrivs först efter kontrollen av kontot nedan.
   }
@@ -2721,7 +2772,7 @@ async function submitForm(button) {
   try {
     let response = null;
     try {
-      response = await fetch(url, {
+      response = await sendWithSession(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -2779,7 +2830,7 @@ async function submitBudget(button) {
   try {
     let response = null;
     try {
-      response = await fetch(`/api/budget/${currentMonth}`, {
+      response = await sendWithSession(`/api/budget/${currentMonth}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2825,7 +2876,7 @@ async function sendChange(button, { url, method, body, okStatus, reload = reload
   try {
     let response = null;
     try {
-      response = await fetch(
+      response = await sendWithSession(
         url,
         body === null
           ? { method }
@@ -2877,12 +2928,12 @@ async function logOut(button) {
 }
 
 // Status och kropp; ett avvisat anrop saknar båda och får den allmänna texten.
-async function sendJson(method, url, body) {
+async function sendJson(method, url, body, headers = {}) {
   let response;
   try {
     response = await fetch(url, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body)
     });
   } catch {
@@ -2991,33 +3042,81 @@ function setAccountRequest(inProgress) {
   }
 }
 
+// Ett eget fetch: sendWithSession skulle vänta på anropet som frågan gäller.
+async function askAccount() {
+  let response;
+  try {
+    response = await fetch('/api/mig');
+  } catch {
+    return { status: null, body: {} };
+  }
+  return { status: response.status, body: await readJson(response) };
+}
+
+// Ändringen kan vara gjord fast svaret inte kom fram.
+function isInterrupted({ status, body }) {
+  return status === null || status >= 500 || (status === 200 && typeof body.email !== 'string');
+}
+
+// Svaret på frågan efter ett avbrutet anrop (ARKITEKTUR.md, "Etapp 1", "Ett avbrutet svar").
+function showInterrupted({ status, body }, stepChanged, { unchanged, signedOut: signedOutText, unknown, changed, show }) {
+  if (status === 401) {
+    return leaveAccount(signedOutText);
+  }
+  const isKnown = status === 200 && typeof body.id === 'string' && typeof body.email === 'string';
+  if (isKnown && body.id !== accountId) {
+    void switchAccount((email) => `Du är nu inloggad som ${email}. Anslutningen bröts, så vi vet inte om ändringen av det förra kontot gjordes.`);
+    return null;
+  }
+  if (isKnown && changed !== undefined && body.email !== ACCOUNT_EMAIL.textContent) {
+    return changed(body.email, stepChanged);
+  }
+  return stepChanged ? null : show(isKnown ? unchanged : unknown);
+}
+
 // Skickar ett av anropen i Mitt konto. handle skriver svaret och svarar med elementet som
-// ska få fokus; det får det när knapparna är på igen.
-async function sendAccountRequest(method, url, body, handle) {
+// ska få fokus; det får det när knapparna är på igen. interrupted har texterna för ett
+// anrop som ändrar kontot och vars svar inte kom fram.
+async function sendAccountRequest(method, url, body, handle, interrupted = null) {
   if (accountRequestInProgress) {
     return;
   }
   const requestEpoch = accountEpoch;
   const requestStep = accountStep;
   let focused = null;
+  let finish;
+  accountRequest = new Promise((resolve) => {
+    finish = resolve;
+  });
   setAccountRequest(true);
   try {
-    const answer = await sendJson(method, url, body);
+    const answer = await sendJson(method, url, body, accountHeaders());
     if (requestEpoch !== accountEpoch) {
       return;
     }
-    const stepChanged = requestStep !== accountStep;
-    // Adressen är bytt, kontot borta eller sessionerna återkallade: det gäller också
-    // när vyn har öppnats igen.
-    if (stepChanged && answer.status !== 200 && answer.status !== 204) {
-      return;
+    if (interrupted !== null && isInterrupted(answer)) {
+      const current = await askAccount();
+      if (requestEpoch !== accountEpoch) {
+        return;
+      }
+      focused = showInterrupted(current, requestStep !== accountStep, interrupted);
+    } else {
+      const stepChanged = requestStep !== accountStep;
+      // Adressen är bytt, kontot borta eller sessionerna återkallade: det gäller också
+      // när vyn har öppnats igen.
+      if (stepChanged && answer.status !== 200 && answer.status !== 204) {
+        return;
+      }
+      if (sessionExpired(answer)) {
+        return;
+      }
+      focused = handle(answer, stepChanged);
     }
-    if (sessionExpired(answer)) {
-      return;
-    }
-    focused = handle(answer, stepChanged);
   } finally {
     setAccountRequest(false);
+    accountRequests += 1;
+    accountRequest = null;
+    finish();
   }
   focused?.focus();
 }
@@ -3043,7 +3142,18 @@ function openAccountCode(purpose, { token, uncertain }, newEmail) {
   return ACCOUNT_CARDS[purpose].code;
 }
 
+// En text i kortets felrad; steget och fälten står kvar.
+function showAccountError(purpose, text) {
+  const card = ACCOUNT_CARDS[purpose];
+  clearAccountErrors(card);
+  card.error.textContent = text;
+  return pendingAccount?.purpose === purpose ? card.code : card.start;
+}
+
 function showAccountErrors(purpose, answer) {
+  if (answer.status === null) {
+    return showAccountError(purpose, 'Anslutningen bröts. Har du fått ett mejl gäller koden i det inte. Försök igen.');
+  }
   if (answer.status === 410) {
     const start = restartAccountCard(purpose);
     ACCOUNT_CARDS[purpose].error.textContent = generalText(answer.body);
@@ -3060,11 +3170,7 @@ function showAccountErrors(purpose, answer) {
       first ??= field.input;
     }
   }
-  if (first !== null) {
-    return first;
-  }
-  card.error.textContent = generalText(answer.body);
-  return pendingAccount?.purpose === purpose ? card.code : card.start;
+  return first ?? showAccountError(purpose, generalText(answer.body));
 }
 
 function leaveAccount(note) {
@@ -3074,6 +3180,16 @@ function leaveAccount(note) {
   return LOGIN_EMAIL;
 }
 
+function showNewEmail(email, stepChanged) {
+  renderUser(email);
+  restartAccountCard('email');
+  if (stepChanged) {
+    return null;
+  }
+  EMAIL_STATUS.textContent = `Adressen är bytt till ${email}. Du är utloggad på alla andra enheter.`;
+  return EMAIL_STATUS;
+}
+
 function submitEmail() {
   if (pendingAccount?.purpose !== 'email') {
     const email = EMAIL_NEW.value;
@@ -3081,18 +3197,16 @@ function submitEmail() {
       answer.status === 202 ? openAccountCode('email', answer.body, email.trim()) : showAccountErrors('email', answer)
     ));
   }
-  const codes = { token: pendingAccount.token, oldCode: EMAIL_OLD_CODE.value, newCode: EMAIL_NEW_CODE.value };
-  return sendAccountRequest('PUT', '/api/mig/epost', codes, (answer, stepChanged) => {
-    if (answer.status !== 200) {
-      return showAccountErrors('email', answer);
-    }
-    renderUser(answer.body.email);
-    restartAccountCard('email');
-    if (stepChanged) {
-      return null;
-    }
-    EMAIL_STATUS.textContent = `Adressen är bytt till ${answer.body.email}. Du är utloggad på alla andra enheter.`;
-    return EMAIL_STATUS;
+  const { token, newEmail } = pendingAccount;
+  const codes = { token, oldCode: EMAIL_OLD_CODE.value, newCode: EMAIL_NEW_CODE.value };
+  return sendAccountRequest('PUT', '/api/mig/epost', codes, (answer, stepChanged) => (
+    answer.status === 200 ? showNewEmail(answer.body.email, stepChanged) : showAccountErrors('email', answer)
+  ), {
+    unchanged: 'Anslutningen bröts. Adressen var inte bytt när vi kontrollerade. Försök igen.',
+    signedOut: `Anslutningen bröts och du är inte inloggad längre. Adressen kan vara bytt. Logga in med ${newEmail}, eller med ${ACCOUNT_EMAIL.textContent} om det inte går.`,
+    unknown: 'Anslutningen bröts, så vi vet inte om adressen byttes. Kontrollera anslutningen och ladda om sidan.',
+    changed: showNewEmail,
+    show: (text) => showAccountError('email', text)
   });
 }
 
@@ -3104,16 +3218,27 @@ function submitDelete() {
   }
   return sendAccountRequest('DELETE', '/api/mig', { token: pendingAccount.token, code: DELETE_CODE.value }, (answer) => (
     answer.status === 204 ? leaveAccount('Kontot är borttaget.') : showAccountErrors('delete', answer)
-  ));
+  ), {
+    unchanged: 'Anslutningen bröts. Kontot fanns kvar när vi kontrollerade. Försök igen.',
+    signedOut: `Anslutningen bröts och du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med ${ACCOUNT_EMAIL.textContent} finns det kvar.`,
+    unknown: 'Anslutningen bröts, så vi vet inte om kontot togs bort. Kontrollera anslutningen och ladda om sidan.',
+    show: (text) => showAccountError('delete', text)
+  });
+}
+
+function showLogoutAllError(text) {
+  LOGOUT_ALL_ERROR.textContent = text;
+  return LOGOUT_ALL;
 }
 
 function logOutEverywhere() {
-  return sendAccountRequest('POST', '/api/mig/logga-ut-alla', {}, (answer) => {
-    if (answer.status === 204) {
-      return leaveAccount('Du är utloggad från alla enheter.');
-    }
-    LOGOUT_ALL_ERROR.textContent = generalText(answer.body);
-    return LOGOUT_ALL;
+  return sendAccountRequest('POST', '/api/mig/logga-ut-alla', {}, (answer) => (
+    answer.status === 204 ? leaveAccount('Du är utloggad från alla enheter.') : showLogoutAllError(generalText(answer.body))
+  ), {
+    unchanged: 'Anslutningen bröts. Du var fortfarande inloggad när vi kontrollerade. Försök igen.',
+    signedOut: 'Anslutningen bröts och du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.',
+    unknown: 'Anslutningen bröts, så vi vet inte om du loggades ut. Kontrollera anslutningen och ladda om sidan.',
+    show: showLogoutAllError
   });
 }
 
@@ -3242,7 +3367,7 @@ async function showOverview(button) {
   try {
     let response = null;
     try {
-      response = await fetch(`/api/oversikt/${currentMonth}`);
+      response = await sendWithSession(`/api/oversikt/${currentMonth}`);
     } catch {
       // Noteras; skrivs först efter kontrollen av kontot nedan.
     }
@@ -3279,23 +3404,29 @@ async function showOverview(button) {
   }
 }
 
+// Svarar sant när kontots månad visas. Inloggningsvyn syns medan den första frågan väntar,
+// så någon kan logga in som ett annat konto innan svaret kommit: då gäller inget av det förra.
 async function loadMe() {
+  if (accountId !== null) {
+    showLoginView();
+  }
+  accountEpoch += 1;
   const loadMeEpoch = accountEpoch;
   signedOut = false;
   let response = null;
   try {
-    response = await fetch('/api/mig');
+    response = await sendWithSession('/api/mig');
   } catch {
     // Noteras; skrivs först efter kontrollen av kontot nedan.
   }
   const body = response === null ? null : await readJson(response);
   if (loadMeEpoch < accountEpoch) {
-    return;
+    return false;
   }
   if (response === null) {
     showLoginView();
     LOGIN_ERROR.textContent = GENERAL_ERROR;
-    return;
+    return false;
   }
 
   if (response.status === 200) {
@@ -3304,6 +3435,7 @@ async function loadMe() {
     if (location.search !== '') {
       history.replaceState(null, '', '/app');
     }
+    accountId = typeof body.id === 'string' ? body.id : null;
     renderUser(body.email);
     showMonthView();
     if (startInCalc) {
@@ -3312,29 +3444,33 @@ async function loadMe() {
     }
     await loadCategories();
     if (loadMeEpoch !== accountEpoch) {
-      return;
+      return false;
     }
     fillBudgetCategories();
     await loadMonth();
     if (accountEpoch !== loadMeEpoch) {
-      return;
+      return false;
     }
     void loadNotices();
     void loadBills();
     void loadGoals();
     void loadReport();
-    return;
+    return true;
   }
 
   showLoginView();
-  if (response.status !== 401) {
+  if (response.status === 401) {
+    setPendingAccount(null);
+  } else {
     LOGIN_ERROR.textContent = generalText(body);
   }
+  return false;
 }
 
 const calcView = createCalcView({
   generalText,
   sessionExpired,
+  send: sendWithSession,
   epoch: () => accountEpoch,
   today: todayIso,
   onAdded: () => {
@@ -3427,6 +3563,10 @@ DELETE_RESTART.addEventListener('click', () => {
 
 LOGOUT_ALL.addEventListener('click', () => {
   void logOutEverywhere();
+});
+
+ACCOUNT_EXPORT.addEventListener('click', () => {
+  void downloadFile(ACCOUNT_EXPORT, '/api/mig/export', 'hem-och-ekonomi.json', ACCOUNT_EXPORT_ERROR);
 });
 
 LOG_OUT.addEventListener('click', () => {

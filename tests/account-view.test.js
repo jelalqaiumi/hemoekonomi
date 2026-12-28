@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { accountViewHtml, createDom, createFetch, createSessionStorage, flush, loadApp } from './helpers/dom.js';
+import { resolveCategories } from '../src/core/category.js';
+import { accountViewHtml, createDom, createFetch, createSessionStorage, flush, KATEGORIER_200, loadApp, NOTISER_TOMMA } from './helpers/dom.js';
 
-// Mitt konto (ARKITEKTUR.md, "Etapp 1", "Mitt konto"), (MK1)-(MK4). Kontobytet, (MK5), prövas i app.test.js.
+// Mitt konto (ARKITEKTUR.md, "Etapp 1", "Mitt konto"), (MK1)-(MK4), (SE2), (FK2), (AS1), (AV1) och (TS1). Kontobytet, (MK5), prövas i app.test.js.
 const TODAY = '2026-12-28';
 const KEY = 'hemochekonomi_konto';
 const NILS = 'nils@example.se';
+const BERIT = 'berit@example.se';
+const NILS_ID = 'konto-nils';
+const BERIT_ID = 'konto-berit';
 const NEW = 'ny@example.se';
 const PASSWORD = 'ett långt lösenord';
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
@@ -23,7 +27,7 @@ const DELETE_UNCERTAIN = 'Mejltjänsten svarade inte, så vi vet inte om mejlet 
 
 const BUTTONS = Object.freeze(['email-submit', 'email-restart', 'delete-submit', 'delete-restart', 'logout-all', 'log-out']);
 const FIELDS = Object.freeze(['email-new', 'email-old-code', 'email-new-code', 'delete-password', 'delete-code']);
-const ERRORS = Object.freeze(['email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'logout-all-error', 'delete-error']);
+const ERRORS = Object.freeze(['email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'logout-all-error', 'account-export-error', 'delete-error']);
 const PARTS = Object.freeze(['email-new-field', 'email-codes', 'email-restart', 'delete-password-field', 'delete-code-field', 'delete-restart']);
 
 const FLOWS = Object.freeze({
@@ -37,6 +41,7 @@ const FLOWS = Object.freeze({
     codes: { 'email-old-code': '123456', 'email-new-code': '654321' },
     confirm: ['PUT', '/api/mig/epost', { token: 'token-1', oldCode: '123456', newCode: '654321' }],
     done: { status: 200, json: { email: NEW } },
+    kept: 'Anslutningen bröts. Adressen var inte bytt när vi kontrollerade. Försök igen.',
     pending: { account: NILS, purpose: 'email', token: 'token-1', newEmail: NEW, uncertain: false }
   }),
   delete: Object.freeze({
@@ -49,9 +54,11 @@ const FLOWS = Object.freeze({
     codes: { 'delete-code': '123456' },
     confirm: ['DELETE', '/api/mig', { token: 'token-1', code: '123456' }],
     done: { status: 204 },
+    kept: 'Anslutningen bröts. Kontot fanns kvar när vi kontrollerade. Försök igen.',
     pending: { account: NILS, purpose: 'delete', token: 'token-1', newEmail: null, uncertain: false }
   })
 });
+const LOGOUT_KEPT = 'Anslutningen bröts. Du var fortfarande inloggad när vi kontrollerade. Försök igen.';
 const LOG_OUT_ALL = Object.freeze(['POST', '/api/mig/logga-ut-alla', {}]);
 
 function stored(pending) {
@@ -62,13 +69,25 @@ function pendingIn(storage) {
   return storage.varden.has(KEY) ? JSON.parse(storage.varden.get(KEY)) : null;
 }
 
+function monthReply(incomeOre = 0) {
+  return { status: 200, json: { items: [], totals: { incomeOre, expenseOre: 0, savingOre: 0, leftOre: incomeOre }, budgets: [] } };
+}
+
 // Sidan inloggad som account. Varje anrop i Mitt konto hålls, så att testet svarar på det.
-async function open(t, { storage = createSessionStorage(), account = NILS, view = true } = {}) {
+// me svarar på GET /api/mig, och route på varje annat anrop; undefined ger det vanliga svaret.
+async function open(t, {
+  storage = createSessionStorage(), account = NILS, view = true, me, route, categories = () => KATEGORIER_200, notices = () => NOTISER_TOMMA, createObjectURL
+} = {}) {
   const dom = createDom();
-  const state = { account };
-  const { fetch, anrop } = createFetch((call) => {
+  const state = { account, id: NILS_ID, me, route };
+  const { fetch, anrop, notisanrop, kategorianrop } = createFetch((call) => {
     if (call.url === '/api/mig' && call.method === 'GET') {
-      return { status: 200, json: { email: state.account } };
+      const own = state.me?.();
+      return own === undefined ? { status: 200, json: { email: state.account, id: state.id } } : own;
+    }
+    const own = state.route?.(call);
+    if (own !== undefined) {
+      return own;
     }
     if (call.url.startsWith('/api/mig')) {
       return null;
@@ -77,11 +96,14 @@ async function open(t, { storage = createSessionStorage(), account = NILS, view 
       return { status: 204 };
     }
     if (call.url.startsWith('/api/manad/')) {
-      return { status: 200, json: { items: [], totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }, budgets: [] } };
+      return monthReply();
+    }
+    if (call.method === 'GET') {
+      return { status: 200, json: { bills: [], reminders: [], goals: [], months: [], rows: [], largest: null } };
     }
     return { status: 500, json: {} };
-  });
-  await loadApp(t, { document: dom.document, fetch, idag: TODAY, sessionStorage: storage });
+  }, { kategorier: categories, notiser: notices });
+  await loadApp(t, { document: dom.document, fetch, idag: TODAY, sessionStorage: storage, ...(createObjectURL !== undefined && { createObjectURL }) });
   await flush();
   // Vart fokus gick, och om någon av knapparna då var avslagen.
   const focus = [];
@@ -90,6 +112,9 @@ async function open(t, { storage = createSessionStorage(), account = NILS, view 
   }
   const page = {
     dom, storage, state, focus,
+    all: () => [...anrop, ...notisanrop, ...kategorianrop],
+    to: (method, url) => [...anrop, ...notisanrop, ...kategorianrop].filter((call) => call.method === method && call.url.startsWith(url)),
+    asked: () => anrop.filter(({ url, method }) => url === '/api/mig' && method === 'GET').length,
     calls: () => anrop.filter(({ url, method }) => url.startsWith('/api/mig') && method !== 'GET'),
     submit: (flow) => dom.falt(flow.form).utlos('submit', { preventDefault() {} }),
     fill(values) {
@@ -202,9 +227,9 @@ const EMAIL_CARD = `        <div class="card" id="email-card">
                 <p class="field-error" id="email-new-code-error" role="alert"></p>
               </div>
             </div>
-            <p class="form-error" id="email-error" role="alert"></p>
             <button type="submit" class="primary" id="email-submit">Skicka koder</button>
             <button type="button" class="secondary" id="email-restart" hidden>Börja om</button>
+            <p class="form-error" id="email-error" role="alert"></p>
           </form>
           <p class="lead" id="email-status" role="status" tabindex="-1"></p>
           <p class="field-hint">Kommer du inte åt din nuvarande e-post? Skriv till info@hemochekonomi.se.</p>
@@ -213,8 +238,8 @@ const EMAIL_CARD = `        <div class="card" id="email-card">
         <div class="card">
           <h3>Inloggade enheter</h3>
           <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
-          <p class="form-error" id="logout-all-error" role="alert"></p>
           <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
+          <p class="form-error" id="logout-all-error" role="alert"></p>
         </div>
 `;
 const DELETE_FORM = `          <form id="delete-form" novalidate>
@@ -227,16 +252,20 @@ const DELETE_FORM = `          <form id="delete-form" novalidate>
               <input id="delete-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
             </div>
             <p class="lead" id="delete-note" role="status"></p>
-            <p class="form-error" id="delete-error" role="alert"></p>
             <button type="submit" class="danger" id="delete-submit">Skicka kod</button>
             <button type="button" class="secondary" id="delete-restart" hidden>Börja om</button>
+            <p class="form-error" id="delete-error" role="alert"></p>
           </form>
+`;
+const EXPORT_BUTTON = `          <button type="button" class="secondary" id="account-export">Ladda ner mina uppgifter</button>
+          <p class="form-error" id="account-export-error" role="alert"></p>
 `;
 
 test('(MK1) uppmärkningen är ordagrant den i specen, och korten står i ordning', () => {
   const html = accountViewHtml();
   assert.equal(html.split(EMAIL_CARD).length - 1, 1, 'Byt e-postadress och Inloggade enheter');
   assert.equal(html.split(DELETE_FORM).length - 1, 1, 'Ta bort kontot');
+  assert.equal(html.split(EXPORT_BUTTON).length - 1, 1, 'Dina uppgifter');
   assert.equal(html.indexOf('Inloggad som') < html.indexOf('<h3>'), true);
   assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map(([, title]) => title), [
     'Byt e-postadress', 'Inloggade enheter', 'Dina uppgifter', 'Ta bort kontot'
@@ -246,9 +275,9 @@ test('(MK1) uppmärkningen är ordagrant den i specen, och korten står i ordnin
 test('(MK1) style.css bryter långa adresser och lägger Börja om rakt under', async () => {
   const css = (await fs.readFile(new URL('../src/web/style.css', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   for (const rule of [
-    '#account-email,\n#email-note,\n#email-status,\n#delete-note {\n  overflow-wrap: anywhere;\n}',
+    '#login-note,\n#month-error,\n#account-email,\n#email-note,\n#email-status,\n#delete-note {\n  overflow-wrap: anywhere;\n}',
     '#account-email {\n  white-space: normal;\n}',
-    '#logout-all,\n#email-restart,\n#delete-restart {\n  margin-left: 0;\n}',
+    '#logout-all,\n#account-export,\n#email-restart,\n#delete-restart {\n  margin-left: 0;\n}',
     '#email-submit,\n#delete-submit {\n  margin: 0 0.5rem 0.5rem 0;\n}'
   ]) {
     assert.equal(css.split(rule).length - 1, 1, rule);
@@ -416,8 +445,10 @@ const GENERAL_REPLIES = Object.freeze([
   ...[400, 413, 429, 500, 502].map((status) => [String(status), { status, json: { error: `Text ${status}.` } }, `Text ${status}.`]),
   ['ett okänt fält', { status: 400, json: { error: 'Okänt.', fieldErrors: [{ field: 'annat', message: 'x' }] } }, 'Okänt.'],
   ['en kropp som inte är JSON', { status: 500 }, GENERAL_ERROR],
-  ['ett avvisat anrop', REJECTED, GENERAL_ERROR]
+  ['ett avvisat anrop', REJECTED, 'Anslutningen bröts. Har du fått ett mejl gäller koden i det inte. Försök igen.']
 ]);
+// Svaren som kan ha kommit bort efter att ändringen gjordes; då frågar sidan först (AS1).
+const isLost = (reply) => reply instanceof Error || reply.status >= 500;
 
 test('(MK1) varje annat fel står i kortets felrad, och fälten och steget är kvar', async (t) => {
   for (const [name, flow] of Object.entries(FLOWS)) {
@@ -430,7 +461,7 @@ test('(MK1) varje annat fel står i kortets felrad, och fälten och steget är k
         assert.deepEqual(lastFocus(page), [flow.start, false]);
         await ask(page, flow);
         await confirm(page, flow, reply);
-        assert.deepEqual(picture(page), { ...STEP[name], errors, values: flow.codes });
+        assert.deepEqual(picture(page), { ...STEP[name], errors: { [flow.error]: isLost(reply) ? flow.kept : message }, values: flow.codes });
         assert.deepEqual(lastFocus(page), [flow.code, false]);
         assert.deepEqual(pendingIn(page.storage), flow.pending);
       });
@@ -445,7 +476,7 @@ test('(MK1) Logga ut från alla enheter ger inloggningsvyn vid 204 och annars te
     await flush();
     assert.deepEqual(sent(page), LOG_OUT_ALL);
     await answer(page, reply);
-    assert.deepEqual(picture(page), { ...EMAIL_STEP, errors: { 'logout-all-error': message } });
+    assert.deepEqual(picture(page), { ...EMAIL_STEP, errors: { 'logout-all-error': isLost(reply) ? LOGOUT_KEPT : message } });
     assert.deepEqual(lastFocus(page), ['logout-all', false]);
   }
   page.dom.falt('logout-all').utlos('click');
@@ -488,6 +519,9 @@ for (const { name, storage, send, good, error } of REQUESTS) {
     assert.deepEqual(visibleView(page), ['login-view']);
     assert.deepEqual(picture(page), START);
     assert.equal(page.dom.falt('login-note').textContent, '');
+    assert.equal(page.asked(), 1);
+    // (TS1): steget ligger inte kvar för nästa person vid datorn.
+    assert.equal(pendingIn(page.storage), null);
   });
 
   test(`(MK3) ${name}: alla knappar är avslagna under anropet, ett dubbelklick ger ett anrop, och felet står kvar tills svaret kommer`, async (t) => {
@@ -641,7 +675,7 @@ for (const { name, storage, send, good } of REQUESTS) {
           if (held) {
             await answer(page, body.reply, call);
           }
-          page.state.account = 'berit@example.se';
+          Object.assign(page.state, { account: BERIT, id: BERIT_ID });
           globalThis.window.utlos('pageshow', { persisted: true });
           await flush();
           page.dom.falt('show-account').utlos('click');
@@ -718,5 +752,736 @@ test('(MK4) en borttagning och en utloggning överallt gäller också när Mitt 
       assert.equal(page.dom.falt('login-note').textContent, note);
       assert.equal(pendingIn(page.storage), null);
     });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// (SE2) ett 401 medan kakan byts
+// ---------------------------------------------------------------------------
+
+const UNAUTHORIZED = Object.freeze({ status: 401, json: { error: 'Du är inte inloggad.' } });
+const MONTH = '/api/manad/2027-01';
+const text = (page, id) => page.dom.falt(id).textContent;
+const isVisible = (page, id) => !page.dom.falt(id).hidden;
+
+function nextMonth(page) {
+  page.dom.falt('back-from-account').utlos('click');
+  page.dom.falt('month-next').utlos('click');
+}
+
+// Sidan med steg 2 i bytet framme, och varje anrop som börjar med url hållet.
+async function openHolding(t, url, options = {}) {
+  return open(t, {
+    storage: stored(FLOWS.email.pending),
+    route: (call) => (call.url.startsWith(url) ? null : undefined),
+    ...options
+  });
+}
+
+function changeEmail(page) {
+  page.dom.falt('show-account').utlos('click');
+  page.fill(FLOWS.email.codes);
+  page.submit(FLOWS.email);
+}
+
+const FETCHES = Object.freeze([
+  {
+    name: 'månaden', url: MONTH, reply: monthReply(1234500), start: nextMonth,
+    shown: (page) => text(page, 'total-income').includes('345,00')
+  },
+  { name: 'rapporten', url: '/api/rapport/', reply: { status: 200, json: { months: [], rows: [], largest: null } }, shown: (page) => isVisible(page, 'report-card') },
+  { name: 'räkningarna', url: '/api/rakningar/', reply: { status: 200, json: { bills: [], reminders: [] } }, shown: (page) => text(page, 'bill-empty') !== '' },
+  { name: 'sparmålen', url: '/api/sparmal/', reply: { status: 200, json: { goals: [] } }, shown: (page) => isVisible(page, 'goal-card') },
+  {
+    name: 'notiserna', url: '/api/notiser', reply: { status: 200, json: { notices: [{ kind: 'x', text: 'En notis.' }] } },
+    options: { notices: (call) => (call.method === 'GET' ? null : { status: 204 }) }, shown: (page) => isVisible(page, 'notice-card')
+  }
+]);
+
+for (const { name, url, reply, start = () => {}, options, shown } of FETCHES) {
+  test(`(SE2) ${name}: ett 401 under bytet av adress ger samma anrop en gång till och ingen inloggningsvy`, async (t) => {
+    for (const order of ['före svaret på bytet', 'efter svaret på bytet']) {
+      await t.test(order, async (t2) => {
+        const page = await openHolding(t2, url, options);
+        start(page);
+        await flush();
+        changeEmail(page);
+        await flush();
+        const [first] = page.to('GET', url);
+        assert.equal(shown(page), false);
+        if (order.startsWith('före')) {
+          await answer(page, UNAUTHORIZED, first);
+          assert.equal(page.to('GET', url).length, 1, 'omtaget väntade inte');
+          await answer(page, FLOWS.email.done);
+        } else {
+          await answer(page, FLOWS.email.done);
+          await answer(page, UNAUTHORIZED, first);
+        }
+        assert.deepEqual(visibleView(page), ['account-view']);
+        const calls = page.to('GET', url);
+        assert.deepEqual([calls.length, calls[1].url, calls[1].headers], [2, first.url, { 'X-Account': NILS_ID }]);
+        await answer(page, reply, calls[1]);
+        assert.equal(shown(page), true);
+        assert.deepEqual(visibleView(page), ['account-view']);
+        assert.equal(text(page, 'account-email'), NEW);
+      });
+    }
+  });
+}
+
+test('(SE2) ett anrop som skickades under bytet tas också om, och ett andra 401 ger inloggningsvyn utan ett tredje anrop', async (t) => {
+  const page = await openHolding(t, MONTH);
+  changeEmail(page);
+  await flush();
+  const put = page.calls().at(-1);
+  nextMonth(page);
+  await flush();
+  await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[0]);
+  await answer(page, FLOWS.email.done, put);
+  assert.equal(page.to('GET', MONTH).length, 2);
+  assert.deepEqual(visibleView(page), ['month-view']);
+  await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[1]);
+  assert.equal(page.to('GET', MONTH).length, 2);
+  assert.deepEqual(visibleView(page), ['login-view']);
+});
+
+test('(SE2) en ny post sparas med samma kropp, och formuläret är öppet tills den är sparad', async (t) => {
+  const page = await open(t, { storage: stored(FLOWS.email.pending), view: false, route: (call) => (call.method === 'POST' ? null : undefined) });
+  page.dom.falt('add-variable').utlos('click');
+  page.fill({ 'item-name': 'Mat', 'item-amount': '99', 'item-category': 'groceries' });
+  page.dom.form.utlos('submit', { preventDefault() {} });
+  await flush();
+  const [first] = page.to('POST', '/api/manad/');
+  changeEmail(page);
+  await flush();
+  await answer(page, UNAUTHORIZED, first);
+  await answer(page, FLOWS.email.done);
+  const [, second] = page.to('POST', '/api/manad/');
+  assert.deepEqual([second.url, second.body, second.headers], [first.url, first.body, first.headers]);
+  assert.deepEqual(first.headers, { 'Content-Type': 'application/json', 'X-Account': NILS_ID });
+  assert.equal(JSON.parse(first.body).name, 'Mat');
+  assert.deepEqual([isVisible(page, 'item-form-card'), page.dom.falt('item-name').value], [true, 'Mat']);
+  await answer(page, { status: 201, json: { item: {} } }, second);
+  assert.equal(isVisible(page, 'item-form-card'), false);
+  assert.equal(page.to('POST', '/api/manad/').length, 2);
+});
+
+function fillSaving(page) {
+  page.dom.falt('show-calc').utlos('click');
+  page.fill({ 'calc-goal-target': '10000', 'calc-goal-date': '2027-06-01', 'calc-goal-name': 'Resa' });
+  page.dom.falt('calc-goal-form').utlos('input', { target: page.dom.falt('calc-goal-date') });
+}
+const submitSaving = (page) => page.dom.falt('calc-goal-budget-form').utlos('submit', { preventDefault() {} });
+
+test('(SE2) sparposten i Räkna tas om med samma kropp', async (t) => {
+  const page = await openHolding(t, '/api/mallar/', { view: false });
+  fillSaving(page);
+  submitSaving(page);
+  await flush();
+  const [first] = page.to('POST', '/api/mallar/');
+  changeEmail(page);
+  await flush();
+  await answer(page, FLOWS.email.done);
+  await answer(page, UNAUTHORIZED, first);
+  const [, second] = page.to('POST', '/api/mallar/');
+  assert.deepEqual([second.url, second.body, second.headers], [first.url, first.body, first.headers]);
+  assert.equal(first.headers['X-Account'], NILS_ID);
+  await answer(page, { status: 201, json: {} }, second);
+  assert.notEqual(text(page, 'calc-goal-budget-done'), '');
+});
+
+test('(SE2) avvisas bytet frågar sidan först vad som hände, och tar om bara om användaren är inloggad', async (t) => {
+  for (const [name, reply, calls, view] of [
+    ['inloggad', { status: 200, json: { email: NILS, id: NILS_ID } }, 2, 'account-view'],
+    ['utloggad', UNAUTHORIZED, 1, 'login-view']
+  ]) {
+    await t.test(name, async (t2) => {
+      const page = await openHolding(t2, MONTH);
+      nextMonth(page);
+      await flush();
+      changeEmail(page);
+      await flush();
+      await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[0]);
+      page.state.me = () => null;
+      await answer(page, REJECTED);
+      assert.equal(page.to('GET', MONTH).length, 1, 'omtaget väntade inte på frågan');
+      await answer(page, reply, page.to('GET', '/api/mig').at(-1));
+      assert.equal(page.to('GET', MONTH).length, calls);
+      assert.deepEqual(visibleView(page), [view]);
+    });
+  }
+});
+
+test('(SE2) ett byte som ger 400 ger ett omtag och sedan inloggningsvyn, också när Mitt konto har öppnats igen', async (t) => {
+  for (const reopened of [false, true]) {
+    await t.test(String(reopened), async (t2) => {
+      const page = await openHolding(t2, MONTH);
+      nextMonth(page);
+      await flush();
+      changeEmail(page);
+      await flush();
+      const put = page.calls().at(-1);
+      await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[0]);
+      if (reopened) {
+        page.dom.falt('show-account').utlos('click');
+      }
+      await answer(page, { status: 400, json: { error: 'Fel kod.' } }, put);
+      assert.equal(page.to('GET', MONTH).length, 2);
+      await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[1]);
+      assert.equal(page.to('GET', MONTH).length, 2);
+      assert.deepEqual(visibleView(page), ['login-view']);
+    });
+  }
+});
+
+test('(SE2) ett 401 utan ett samtidigt anrop i Mitt konto ger inloggningsvyn direkt', async (t) => {
+  for (const [name, before] of [['inget anrop', async () => {}], ['ett som var färdigt', (page) => ask(page, FLOWS.delete, { status: 429, json: { error: 'Vänta.' } })]]) {
+    await t.test(name, async (t2) => {
+      const page = await openHolding(t2, MONTH);
+      await before(page);
+      nextMonth(page);
+      await flush();
+      await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[0]);
+      assert.equal(page.to('GET', MONTH).length, 1);
+      assert.deepEqual(visibleView(page), ['login-view']);
+    });
+  }
+});
+
+test('(SE2) ett kontobyte under väntan ger inget omtag', async (t) => {
+  const page = await openHolding(t, MONTH);
+  nextMonth(page);
+  await flush();
+  changeEmail(page);
+  await flush();
+  const put = page.calls().at(-1);
+  await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[0]);
+  Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  await answer(page, FLOWS.email.done, put);
+  assert.equal(page.to('GET', MONTH).length, 1);
+  assert.deepEqual([visibleView(page), text(page, 'user-email')], [['month-view'], BERIT]);
+});
+
+test('(SE2) beskedet efter Ta bort kontot och Logga ut överallt visas också när ett 401 kom före', async (t) => {
+  for (const [name, send, note] of [
+    ['radering', (page) => { page.fill(FLOWS.delete.codes); page.submit(FLOWS.delete); }, 'Kontot är borttaget.'],
+    ['utloggning', (page) => page.dom.falt('logout-all').utlos('click'), 'Du är utloggad från alla enheter.']
+  ]) {
+    await t.test(name, async (t2) => {
+      const page = await openHolding(t2, MONTH, { storage: stored(FLOWS.delete.pending) });
+      nextMonth(page);
+      await flush();
+      page.dom.falt('show-account').utlos('click');
+      send(page);
+      await flush();
+      const call = page.calls().at(-1);
+      await answer(page, UNAUTHORIZED, page.to('GET', MONTH)[0]);
+      assert.deepEqual(visibleView(page), ['account-view']);
+      await answer(page, { status: 204 }, call);
+      assert.deepEqual([visibleView(page), text(page, 'login-note')], [['login-view'], note]);
+      assert.equal(page.to('GET', MONTH).length, 1);
+    });
+  }
+});
+
+test('(SE2) varje fetch i app.js går genom sendWithSession, utom de undantagna, och i rakna.js hämtar bara kursen själv', async () => {
+  const source = async (name) => (await fs.readFile(new URL(`../src/web/${name}`, import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  const functionsWithFetch = (code) => [...new Set([...code.matchAll(/\bfetch\b(?=\()/g)].map(({ index }) => (
+    [...code.slice(0, index).matchAll(/^(?:export )?(?:async )?function (\w+)/gm)].at(-1)[1]
+  )))];
+  const strip = (code) => code.replace(/^\s*\/\/.*$/gm, '');
+  const app = strip(await source('app.js'));
+  assert.deepEqual(functionsWithFetch(app).sort(), ['askAccount', 'logOut', 'sendJson', 'sendWithSession']);
+  assert.equal([...app.matchAll(/\bfetch\b/g)].length, [...app.matchAll(/\bfetch\(/g)].length, 'fetch används utan att anropas');
+  assert.equal([...app.matchAll(/\bsendJson\(/g)].length, 3, 'sendJson används av något annat än inloggningen och Mitt konto');
+  const rakna = strip(await source('rakna.js'));
+  assert.deepEqual([...rakna.matchAll(/\bfetch\b.*/g)].map(([match]) => match), ['fetch(RATES_PATH);']);
+  assert.deepEqual([...strip(await source('artikel.js')).matchAll(/\bfetch\b/g)], []);
+});
+
+// ---------------------------------------------------------------------------
+// (FK2) fel konto i en gammal flik
+// ---------------------------------------------------------------------------
+
+const OTHER_ACCOUNT = Object.freeze({ status: 409, json: { error: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.' } });
+const SWITCHED = `Den här fliken visade ett annat konto. Du är inloggad som ${BERIT}, och det kontot visas nu. Det du höll på med sparades inte.`;
+const GYM = { ...resolveCategories([], []).find((category) => category.key === 'electricity'), key: 'egen-gym', name: 'Annas gym', standard: false };
+const GOAL = { id: 'mal-1', name: 'Annas resa', targetOre: 100000, targetDate: null, savedOre: 0, leftOre: 100000, reached: false, monthsLeft: null, perMonthOre: null };
+
+// Där sidan kan få ett 409: hur anropet skickas, och vilket det är.
+const SWITCHES = Object.freeze([
+  { name: 'en hämtning', call: ['GET', MONTH], send: (page) => page.dom.falt('month-next').utlos('click') },
+  {
+    name: 'en ny post', call: ['POST', '/api/manad/'], send: (page) => {
+      page.dom.falt('add-variable').utlos('click');
+      page.fill({ 'item-name': 'Annas mat', 'item-amount': '99', 'item-category': 'groceries' });
+      page.dom.form.utlos('submit', { preventDefault() {} });
+    }
+  },
+  {
+    name: 'ett tak', call: ['PUT', '/api/budget/'], send: (page) => {
+      page.dom.falt('add-budget').utlos('click');
+      page.fill({ 'budget-category': 'groceries', 'budget-amount': '9000' });
+      page.dom.falt('budget-form').utlos('submit', { preventDefault() {} });
+    }
+  },
+  {
+    name: 'ett sparmål', call: ['POST', '/api/sparmal'], send: (page) => {
+      page.dom.falt('add-goal').utlos('click');
+      page.fill({ 'goal-name': 'Annas resa', 'goal-target': '1000' });
+      page.dom.falt('goal-form').utlos('submit', { preventDefault() {} });
+    }
+  },
+  {
+    name: 'en insättning', call: ['POST', '/api/sparmal/mal-1/insattning'], send: (page) => {
+      page.dom.rader('goal-list')[0].attlingar().find(({ className }) => className === 'goal-deposit').utlos('click');
+      page.fill({ 'deposit-amount': '5', 'deposit-date': TODAY });
+      page.dom.falt('deposit-form').utlos('submit', { preventDefault() {} });
+    }
+  },
+  {
+    name: 'en kategori', call: ['PUT', '/api/kategorier/egen-gym'], send: async (page) => {
+      page.dom.falt('show-settings').utlos('click');
+      await flush();
+      const row = page.dom.falt('category-groups').attlingar().find((element) => element.className === 'category-row' && element.attlingar().some(({ textContent }) => textContent === GYM.name));
+      row.attlingar().find(({ className }) => className === 'category-toggle').utlos('click');
+    }
+  },
+  { name: 'CSV-filen', call: ['GET', '/api/rapport/'], send: (page) => page.dom.falt('report-download').utlos('click') },
+  {
+    name: 'exporten', call: ['GET', '/api/mig/export'], send: (page) => {
+      page.dom.falt('show-account').utlos('click');
+      page.dom.falt('account-export').utlos('click');
+    }
+  },
+  { name: 'sparposten i Räkna', call: ['POST', '/api/mallar/'], send: (page) => { fillSaving(page); submitSaving(page); } },
+  ...REQUESTS.map(({ name, send, storage }) => ({ name, storage, call: ['', '/api/mig'], send: (page) => { page.dom.falt('show-account').utlos('click'); send(page); } }))
+]);
+
+function allTexts(dom) {
+  return dom.ids.flatMap((id) => {
+    const root = dom.falt(id);
+    return [root, ...root.attlingar()].flatMap((element) => [element.textContent, String(element.value ?? '')]);
+  }).join('\n');
+}
+
+const goalsOf = (state) => ({ status: 200, json: { goals: state.id === NILS_ID ? [GOAL] : [] } });
+
+async function openForSwitch(t, storage = () => stored(FLOWS.delete.pending)) {
+  let page = null;
+  let held = false;
+  const route = (call) => {
+    if (held && !call.url.startsWith('/api/mig')) {
+      return null;
+    }
+    if (call.url.startsWith('/api/sparmal/')) {
+      return goalsOf(page?.state ?? { id: NILS_ID });
+    }
+    return call.url.startsWith('/api/manad/') && page?.state.id === BERIT_ID ? monthReply(7700) : undefined;
+  };
+  const categories = () => {
+    const custom = (page?.state.id ?? NILS_ID) === NILS_ID ? [GYM] : [];
+    const list = [...resolveCategories([], []), ...custom];
+    return { status: 200, json: { categories: list, usage: Object.fromEntries(list.map(({ key }) => [key, { posts: 0, budgetMonths: [] }])) } };
+  };
+  page = await open(t, { storage: storage(), view: false, route, categories });
+  return { page, hold: (value) => { held = value; } };
+}
+
+function heldCall(page, [method, url]) {
+  const call = page.all().filter((candidate) => candidate.svara !== null && candidate.url.startsWith(url) && (method === '' || candidate.method === method)).at(-1);
+  assert.notEqual(call, undefined, `${method} ${url} skickades inte`);
+  return call;
+}
+
+async function becomesBerit(page, hold, call) {
+  hold(false);
+  Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+  await answer(page, OTHER_ACCOUNT, call);
+}
+
+for (const { name, call, send, storage } of SWITCHES) {
+  test(`(FK2) ${name}: 409 byter till det inloggade kontot, och inget av det förra syns`, async (t) => {
+    const { page, hold } = await openForSwitch(t, storage);
+    hold(true);
+    await send(page);
+    await flush();
+    const held = heldCall(page, call);
+    assert.equal(held.headers['X-Account'], NILS_ID);
+    const asked = page.asked();
+    await becomesBerit(page, hold, held);
+    assert.deepEqual([visibleView(page), text(page, 'user-email'), text(page, 'month-error')], [['month-view'], BERIT, SWITCHED]);
+    assert.equal(text(page, 'total-income'), '77,00\u00a0kr');
+    assert.equal(page.asked(), asked + 1);
+    assert.equal(pendingIn(page.storage), null);
+    const texts = allTexts(page.dom);
+    for (const gone of [NILS, 'Annas']) {
+      assert.equal(texts.includes(gone), false, gone);
+    }
+    // Nästa anrop bär det nya kontots id.
+    page.dom.falt('month-next').utlos('click');
+    await flush();
+    assert.equal(page.to('GET', '/api/manad/').at(-1).headers['X-Account'], BERIT_ID);
+  });
+}
+
+test('(FK2) bara det första av två 409 byter konto, och ett 401 på frågan ger inloggningsvyn', async (t) => {
+  await t.test('två 409', async (t2) => {
+    const { page, hold } = await openForSwitch(t2);
+    hold(true);
+    page.dom.falt('month-next').utlos('click');
+    page.dom.falt('report-download').utlos('click');
+    await flush();
+    const [first, second] = [heldCall(page, ['GET', MONTH]), heldCall(page, ['GET', '/api/rapport/'])];
+    const asked = page.asked();
+    await becomesBerit(page, hold, first);
+    await answer(page, OTHER_ACCOUNT, second);
+    assert.equal(page.asked(), asked + 1);
+    assert.deepEqual([visibleView(page), text(page, 'month-error')], [['month-view'], SWITCHED]);
+  });
+  await t.test('409 och sedan 401', async (t2) => {
+    const { page, hold } = await openForSwitch(t2);
+    hold(true);
+    page.dom.falt('month-next').utlos('click');
+    await flush();
+    const held = heldCall(page, ['GET', MONTH]);
+    hold(false);
+    page.state.me = () => UNAUTHORIZED;
+    await answer(page, OTHER_ACCOUNT, held);
+    assert.deepEqual([visibleView(page), text(page, 'month-error')], [['login-view'], '']);
+    assert.equal(allTexts(page.dom).includes(NILS), false);
+  });
+});
+
+test('(FK2) texten om kontobytet står kvar när det nya kontots månad har kommit', async (t) => {
+  const { page, hold } = await openForSwitch(t);
+  hold(true);
+  page.dom.falt('month-next').utlos('click');
+  await flush();
+  const held = heldCall(page, ['GET', MONTH]);
+  Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+  await answer(page, OTHER_ACCOUNT, held);
+  assert.equal(text(page, 'month-error'), '');
+  hold(false);
+  await answer(page, monthReply(), heldCall(page, ['GET', '/api/manad/2026-12']));
+  assert.equal(text(page, 'month-error'), SWITCHED);
+});
+
+test('(FK2) frågan om kontot och inloggningen bär inget id, och efter en utloggning finns inget kvar', async (t) => {
+  const page = await open(t, { view: false });
+  assert.deepEqual(page.to('GET', '/api/mig')[0].headers, {});
+  assert.deepEqual([...page.to('GET', '/api/kategorier'), ...page.to('GET', '/api/notiser')].map(({ headers }) => headers), [{ 'X-Account': NILS_ID }, { 'X-Account': NILS_ID }]);
+  page.dom.falt('log-out').utlos('click');
+  await flush();
+  page.fill({ 'login-email': BERIT, 'login-password': PASSWORD });
+  Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+  page.dom.falt('login-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  assert.deepEqual(page.to('POST', '/api/auth/logga-in')[0].headers, { 'Content-Type': 'application/json' });
+  assert.deepEqual(page.to('GET', '/api/mig').at(-1).headers, {});
+  assert.equal(page.to('GET', '/api/manad/').at(-1).headers['X-Account'], BERIT_ID);
+});
+
+test('(FK2) den som loggar in medan frågan om det förra kontot väntar får sitt eget konto, oavsett ordning', async (t) => {
+  for (const order of ['frågan svarar före inloggningen', 'frågan svarar sist']) {
+    await t.test(order, async (t2) => {
+      const { page } = await openForSwitch(t2, () => createSessionStorage());
+      const { route } = page.state;
+      page.state.route = (call) => (call.url === '/api/auth/logga-in' ? null : route(call));
+      page.state.me = () => null;
+      globalThis.window.utlos('pageshow', { persisted: true });
+      await flush();
+      const question = page.to('GET', '/api/mig').at(-1);
+      page.fill({ 'login-email': BERIT, 'login-password': PASSWORD });
+      page.dom.falt('login-form').utlos('submit', { preventDefault() {} });
+      await flush();
+      const [login] = page.to('POST', '/api/auth/logga-in');
+      const nils = { status: 200, json: { email: NILS, id: NILS_ID } };
+      page.state.me = undefined;
+      if (order.includes('före')) {
+        await answer(page, nils, question);
+        assert.equal(text(page, 'user-email'), NILS);
+      }
+      Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+      await answer(page, { status: 204 }, login);
+      if (order.includes('sist')) {
+        await answer(page, nils, question);
+      }
+      assert.deepEqual(page.to('GET', '/api/mig').at(-1).headers, {});
+      assert.deepEqual([visibleView(page), text(page, 'user-email'), text(page, 'total-income'), text(page, 'login-error')], [['month-view'], BERIT, '77,00\u00a0kr', '']);
+      assert.equal(allTexts(page.dom).includes('Annas'), false);
+    });
+  }
+});
+
+test('(FK2) exporten sparas som en fil, och knappen är avslagen medan den hämtas', async (t) => {
+  const files = [];
+  const page = await open(t, { createObjectURL: (blob) => { files.push(blob); return 'blob:export'; } });
+  const button = page.dom.falt('account-export');
+  const file = new Blob(['{"account":{}}'], { type: 'application/json' });
+  const click = async (reply) => {
+    button.utlos('click');
+    await flush();
+    assert.equal(button.disabled, true);
+    const held = page.to('GET', '/api/mig/export').at(-1);
+    assert.equal(held.headers['X-Account'], NILS_ID);
+    await answer(page, reply, held);
+    assert.equal(button.disabled, false);
+  };
+  for (const [reply, message] of [
+    [{ status: 500, json: { error: 'Databasen svarar inte.' } }, 'Databasen svarar inte.'],
+    [REJECTED, GENERAL_ERROR],
+    [{ status: 200 }, GENERAL_ERROR]
+  ]) {
+    await click(reply);
+    assert.equal(text(page, 'account-export-error'), message);
+  }
+  assert.equal(files.length, 0);
+  await click({ status: 200, blob: file });
+  assert.deepEqual(files, [file]);
+  assert.deepEqual(page.dom.klick.map(({ href, download }) => [href, download]), [['blob:export', 'hem-och-ekonomi.json']]);
+  assert.equal(text(page, 'account-export-error'), '');
+  await click(UNAUTHORIZED);
+  assert.deepEqual(visibleView(page), ['login-view']);
+  assert.equal(files.length, 1);
+});
+
+test('(FK2) en export som blir klar efter ett kontobyte sparas inte', async (t) => {
+  for (const [name, reply] of [['filen', { status: 200, blob: new Blob(['A']) }], ['felet', { status: 500, json: { error: 'Annas fel.' } }], ['avvisat', REJECTED]]) {
+    await t.test(name, async (t2) => {
+      const page = await open(t2);
+      page.dom.falt('account-export').utlos('click');
+      await flush();
+      const held = page.to('GET', '/api/mig/export')[0];
+      Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+      globalThis.window.utlos('pageshow', { persisted: true });
+      await flush();
+      await answer(page, reply, held);
+      assert.deepEqual([page.dom.klick, text(page, 'account-export-error')], [[], '']);
+    });
+  }
+});
+
+test('(FK2) omtaget efter ett 401 bär kontot från det första försöket', async (t) => {
+  const page = await openHolding(t, MONTH);
+  nextMonth(page);
+  await flush();
+  changeEmail(page);
+  await flush();
+  const [first] = page.to('GET', MONTH);
+  await answer(page, UNAUTHORIZED, first);
+  Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+  await answer(page, FLOWS.email.done);
+  const [, second] = page.to('GET', MONTH);
+  assert.equal(second.headers['X-Account'], NILS_ID);
+  page.state.route = undefined;
+  await answer(page, OTHER_ACCOUNT, second);
+  assert.deepEqual([text(page, 'user-email'), text(page, 'month-error')], [BERIT, SWITCHED]);
+});
+
+// ---------------------------------------------------------------------------
+// (AS1) ett avbrutet svar
+// ---------------------------------------------------------------------------
+
+const OTHER_NOW = `Du är nu inloggad som ${BERIT}. Anslutningen bröts, så vi vet inte om ändringen av det förra kontot gjordes.`;
+const FINALS = Object.freeze({
+  radering: {
+    send: (page) => { page.fill(FLOWS.delete.codes); page.submit(FLOWS.delete); }, flow: 'delete', error: 'delete-error', focus: 'delete-code',
+    kept: FLOWS.delete.kept,
+    gone: `Anslutningen bröts och du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med ${NILS} finns det kvar.`,
+    unknown: 'Anslutningen bröts, så vi vet inte om kontot togs bort. Kontrollera anslutningen och ladda om sidan.'
+  },
+  byte: {
+    send: (page) => { page.fill(FLOWS.email.codes); page.submit(FLOWS.email); }, flow: 'email', error: 'email-error', focus: 'email-old-code',
+    kept: FLOWS.email.kept,
+    gone: `Anslutningen bröts och du är inte inloggad längre. Adressen kan vara bytt. Logga in med ${NEW}, eller med ${NILS} om det inte går.`,
+    unknown: 'Anslutningen bröts, så vi vet inte om adressen byttes. Kontrollera anslutningen och ladda om sidan.'
+  },
+  'logga ut överallt': {
+    send: (page) => page.dom.falt('logout-all').utlos('click'), flow: 'delete', error: 'logout-all-error', focus: 'logout-all',
+    kept: LOGOUT_KEPT,
+    gone: 'Anslutningen bröts och du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.',
+    unknown: 'Anslutningen bröts, så vi vet inte om du loggades ut. Kontrollera anslutningen och ladda om sidan.'
+  }
+});
+const BROKEN = Object.freeze({ avvisat: REJECTED, 500: { status: 500, json: { error: 'Serverns text.' } }, '503 med HTML': { status: 503 } });
+
+for (const [name, final] of Object.entries(FINALS)) {
+  const broken = name === 'byte' ? { ...BROKEN, '200 utan läsbar kropp': { status: 200 }, '200 utan adress': { status: 200, json: {} } } : BROKEN;
+  const values = name === 'logga ut överallt' ? {} : FLOWS[final.flow].codes;
+  // Sidan där anropet är skickat och svaret bortkommet, medan frågan om kontot väntar.
+  const interrupt = async (t, reply) => {
+    const page = await open(t, { storage: stored(FLOWS[final.flow].pending) });
+    final.send(page);
+    await flush();
+    const asked = page.asked();
+    page.state.me = () => null;
+    await answer(page, reply);
+    assert.equal(page.asked(), asked + 1, 'sidan frågade inte om kontot');
+    const question = page.to('GET', '/api/mig').at(-1);
+    assert.deepEqual(question.headers, {});
+    // Inget är sagt än, och inget annat går att skicka.
+    assert.deepEqual(picture(page), { ...STEP[final.flow], values, disabled: BUTTONS });
+    page.state.me = undefined;
+    return { page, question };
+  };
+
+  test(`(AS1) ${name}: är kontot kvar står det i felraden, och steget och fälten är kvar`, async (t) => {
+    for (const [what, reply] of Object.entries(broken)) {
+      await t.test(what, async (t2) => {
+        const { page, question } = await interrupt(t2, reply);
+        await answer(page, { status: 200, json: { email: NILS, id: NILS_ID } }, question);
+        assert.deepEqual(picture(page), { ...STEP[final.flow], values, errors: { [final.error]: final.kept } });
+        assert.deepEqual(lastFocus(page), [final.focus, false]);
+        assert.deepEqual(pendingIn(page.storage), FLOWS[final.flow].pending);
+      });
+    }
+  });
+
+  test(`(AS1) ${name}: 401 ger inloggningsvyn utan att påstå vad som hände`, async (t) => {
+    for (const [what, reply] of Object.entries(broken)) {
+      await t.test(what, async (t2) => {
+        const { page, question } = await interrupt(t2, reply);
+        await answer(page, UNAUTHORIZED, question);
+        assert.deepEqual([visibleView(page), text(page, 'login-note')], [['login-view'], final.gone]);
+        assert.deepEqual(lastFocus(page), ['login-email', false]);
+        assert.equal(pendingIn(page.storage), null);
+        assert.deepEqual(picture(page), START);
+      });
+    }
+  });
+
+  test(`(AS1) ${name}: ett annat konto visas med sin egen text`, async (t) => {
+    const { page, question } = await interrupt(t, REJECTED);
+    Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+    await answer(page, { status: 200, json: { email: BERIT, id: BERIT_ID } }, question);
+    assert.deepEqual([visibleView(page), text(page, 'user-email'), text(page, 'month-error')], [['month-view'], BERIT, OTHER_NOW]);
+    assert.equal(pendingIn(page.storage), null);
+    assert.equal(allTexts(page.dom).includes(NILS), false);
+  });
+
+  test(`(AS1) ${name}: går frågan inte heller fram säger sidan att den inte vet`, async (t) => {
+    for (const [what, reply] of Object.entries({
+      avvisad: REJECTED, 500: { status: 500, json: { error: 'x', email: NILS, id: NILS_ID } }, '200 utan läsbar kropp': { status: 200 }, '200 utan id': { status: 200, json: { email: NILS } }
+    })) {
+      await t.test(what, async (t2) => {
+        const { page, question } = await interrupt(t2, REJECTED);
+        await answer(page, reply, question);
+        assert.deepEqual(picture(page), { ...STEP[final.flow], values, errors: { [final.error]: final.unknown } });
+        assert.deepEqual(lastFocus(page), [final.focus, false]);
+        assert.deepEqual(pendingIn(page.storage), FLOWS[final.flow].pending);
+      });
+    }
+  });
+
+  test(`(AS1) ${name}: byts kontot medan frågan väntar skrivs inget`, async (t) => {
+    for (const reply of [UNAUTHORIZED, { status: 200, json: { email: NILS, id: NILS_ID } }, REJECTED]) {
+      await t.test(String(reply.status), async (t2) => {
+        const { page, question } = await interrupt(t2, REJECTED);
+        Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+        globalThis.window.utlos('pageshow', { persisted: true });
+        await flush();
+        await answer(page, reply, question);
+        assert.deepEqual([visibleView(page), text(page, 'user-email'), text(page, 'month-error'), text(page, 'login-note')], [['month-view'], BERIT, '', '']);
+        assert.deepEqual(picture(page), START);
+      });
+    }
+  });
+
+  test(`(AS1) ${name}: har Mitt konto öppnats igen skrivs ingen text i kortet`, async (t) => {
+    const { page, question } = await interrupt(t, REJECTED);
+    page.dom.falt('show-account').utlos('click');
+    await answer(page, { status: 200, json: { email: NILS, id: NILS_ID } }, question);
+    assert.deepEqual(picture(page), STEP[final.flow]);
+    assert.deepEqual(lastFocus(page)[0], 'back-from-account');
+  });
+}
+
+test('(AS1) är adressen bytt fast svaret kom bort visas det som efter ett 200', async (t) => {
+  for (const reopened of [false, true]) {
+    await t.test(String(reopened), async (t2) => {
+      const page = await open(t2, { storage: stored(FLOWS.email.pending) });
+      changeEmail(page);
+      await flush();
+      page.state.account = NEW;
+      if (reopened) {
+        page.dom.falt('show-account').utlos('click');
+      }
+      await answer(page, REJECTED);
+      assert.deepEqual(picture(page), { ...START, notes: [EMAIL_NOTE, '', reopened ? '' : EMAIL_CHANGED] });
+      assert.deepEqual([text(page, 'user-email'), text(page, 'account-email')], [NEW, NEW]);
+      // Mitt konto öppnades igen medan knapparna var avslagna; då flyttas fokus inte.
+      assert.deepEqual(lastFocus(page), reopened ? ['back-from-account', true] : ['email-status', false]);
+      assert.equal(pendingIn(page.storage), null);
+    });
+  }
+});
+
+test('(AS1) en avvisad begäran om kod frågar inget', async (t) => {
+  for (const flow of Object.values(FLOWS)) {
+    await t.test(flow.form, async (t2) => {
+      const page = await open(t2);
+      await ask(page, flow, REJECTED);
+      assert.equal(page.asked(), 1);
+      assert.equal(text(page, flow.error), 'Anslutningen bröts. Har du fått ett mejl gäller koden i det inte. Försök igen.');
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// (TS1) steget efter ett 401, och (AV1) felradens plats
+// ---------------------------------------------------------------------------
+
+test('(TS1) ett 401 tar bort det sparade steget, i varje vy och när sidan öppnas', async (t) => {
+  const views = {
+    månaden: (page) => page.dom.falt('month-next').utlos('click'),
+    översikten: (page) => page.dom.falt('show-overview').utlos('click'),
+    räkna: (page) => { fillSaving(page); submitSaving(page); },
+    inställningar: async (page) => {
+      page.dom.falt('show-settings').utlos('click');
+      await flush();
+      page.dom.falt('category-groups').attlingar().find(({ className }) => className === 'category-toggle').utlos('click');
+    },
+    'mitt konto': (page) => {
+      page.dom.falt('show-account').utlos('click');
+      page.dom.falt('account-export').utlos('click');
+    }
+  };
+  for (const [name, send] of Object.entries(views)) {
+    await t.test(name, async (t2) => {
+      const page = await open(t2, { storage: stored(FLOWS.email.pending), view: false });
+      page.state.route = (call) => (call.url === '/api/mig/export' || !call.url.startsWith('/api/mig') ? UNAUTHORIZED : undefined);
+      await send(page);
+      await flush();
+      assert.deepEqual(visibleView(page), ['login-view']);
+      assert.equal(pendingIn(page.storage), null);
+    });
+  }
+  await t.test('när sidan öppnas', async (t2) => {
+    const page = await open(t2, { storage: stored(FLOWS.email.pending), view: false, me: () => UNAUTHORIZED });
+    assert.deepEqual([visibleView(page), pendingIn(page.storage)], [['login-view'], null]);
+  });
+  await t.test('inte när frågan misslyckas', async (t2) => {
+    const page = await open(t2, { storage: stored(FLOWS.email.pending), view: false, me: () => REJECTED });
+    assert.deepEqual([visibleView(page), pendingIn(page.storage)], [['login-view'], FLOWS.email.pending]);
+  });
+});
+
+test('(TS1) bakåtknappen behåller steget för samma konto', async (t) => {
+  const page = await open(t, { storage: stored(FLOWS.email.pending), view: false });
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  page.dom.falt('show-account').utlos('click');
+  assert.deepEqual(picture(page), EMAIL_STEP);
+});
+
+test('(AV1) kortets felrad står efter knapparna i alla fyra korten', () => {
+  const html = accountViewHtml();
+  for (const [button, error] of [['email-restart', 'email-error'], ['logout-all', 'logout-all-error'], ['account-export', 'account-export-error'], ['delete-restart', 'delete-error']]) {
+    const between = html.slice(html.indexOf(`id="${button}"`), html.indexOf(`id="${error}"`));
+    assert.equal(between.length > 0 && !between.includes('<h3>'), true, error);
+    assert.equal(html.slice(html.indexOf(`id="${error}"`)).split('</div>')[0].includes('<button'), false, error);
   }
 });

@@ -22,7 +22,7 @@ const SKICKAD = `Vi har skickat ett mejl till ${ADRESS}. Skriv in koden som stå
 const NY_SKICKAD = `Vi har skickat ett nytt mejl till ${ADRESS}. Skriv in koden som står i det nya mejlet.`;
 const OSAKERT = `Mejltjänsten svarade inte, så vi vet inte om mejlet till ${ADRESS} har skickats. Kommer det inom några minuter skriver du in koden här. Annars klickar du på Skicka ny kod.`;
 const MIG_401 = Object.freeze({ status: 401, json: { error: 'Du är inte inloggad.' } });
-const MIG_200 = Object.freeze({ status: 200, json: { email: ADRESS } });
+const MIG_200 = Object.freeze({ status: 200, json: { email: ADRESS, id: 'konto-nils' } });
 const TOM_MANAD = Object.freeze({
   status: 200,
   json: { items: [], totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }, budgets: [] }
@@ -894,13 +894,12 @@ test('(KG14-5) ett sent 204 på Logga in öppnar månaden också efter ett byte 
   assert.equal(dom.falt('login-password').value, '');
 });
 
-test('Mitt konto visar adressen, exportlänken och Tillbaka byter till månaden', async (t) => {
+test('Mitt konto visar adressen och Tillbaka byter till månaden', async (t) => {
   const { dom } = await starta(t, inloggadeHamtningar);
   assert.equal(dom.falt('show-account').utlos('click'), true);
   assert.equal(dom.falt('account-view').hidden, false);
   assert.equal(dom.falt('month-view').hidden, true);
   assert.equal(dom.falt('account-email').textContent, 'nils@example.se');
-  assert.equal(dom.falt('account-export').href, '/api/mig/export');
   dom.falt('back-from-account').utlos('click');
   assert.equal(dom.falt('account-view').hidden, true);
   assert.equal(dom.falt('month-view').hidden, false);

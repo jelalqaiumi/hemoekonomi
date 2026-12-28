@@ -30,7 +30,7 @@ const IDAG = '2026-12-28';
 const KURSVAG = '/api/valutakurser';
 const MALLVAG = '/api/mallar/2026-12';
 const NATFEL = 'Det gick inte att nå appens server. Försök igen.';
-const MIG = Object.freeze({ status: 200, json: { email: 'nils@example.se' } });
+const MIG = Object.freeze({ status: 200, json: { email: 'nils@example.se', id: 'konto-nils' } });
 const UTLOGGAD = Object.freeze({ status: 401, json: { error: 'Du är inte inloggad.' } });
 const MANADEN = Object.freeze({
   status: 200, json: { items: [], totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }, budgets: [] }

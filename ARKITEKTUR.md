@@ -37971,6 +37971,27 @@ inloggningsvyn fast bytet lyckades. Provat i Chrome av byggaren. Regeln står un
 **Mutationernas uttryck:** raderna i `renderAccountSteps`, `focused?.focus();`, `requestEpoch !== accountEpoch` och
 `stepChanged && answer.status !== 200 && answer.status !== 204` i `app.js`.
 
+### Byggt: fel konto, avbrutna svar och avstånd [2026-12-28]
+
+- **`loadMe`** börjar med `showLoginView()` när `accountId` inte är `null`, ökar alltid `accountEpoch` och svarar sant
+  när månaden visas. Skäl, provat i Chrome: inloggningsvyn syns medan den första frågan väntar. Loggade någon in som
+  ett annat konto innan svaret kom skickades nästa `GET /api/mig` med det förra kontots `X-Account` och fick `409`.
+  `sessionExpired` går därför genom `switchAccount`, som tar bort tillståndet och anropar `loadMe`.
+- **Ett `200` på `DELETE /api/mig` eller `logga-ut-alla`** utan `email` räknas också som ett avbrutet svar.
+- **Har Mitt konto öppnats igen medan frågan väntade** skrivs ingen text i kortet. Ett byte som är gjort, ett `401` och
+  ett annat konto får effekt ändå.
+- **CSV-filen och exporten** går genom samma funktion, `downloadFile`.
+- **`#login-note`** bryter långa ord, eftersom dess texter nu har adresser. Reglerna för `a.button-link` i `style.css`
+  används inte längre men står kvar: de är bindande i (FR2).
+- **Bröts anslutningen efter att adressen bytts** når den nya kakan ofta inte webbläsaren. Då blir utfallet raden
+  `401`, inte raden med den nya adressen.
+- **`raknare.js`:** mutationen "id:t kvar efter `pageshow`" kan inte fällas. Delarna är dolda tills ett nytt id har hämtats,
+  och det skriver över det gamla.
+
+**Mutationernas uttryck:** `await accountRequest;`, `sendRequests === accountRequests`, `...accountHeaders()` och
+`isInterrupted(answer)` i `app.js`; `shown === undefined ? requireAccount : shown !== guard.session.userId` och
+`requireAccount: true` i `api.js`; `'X-Account': accountId` i `raknare.js`.
+
 ### Beslutslogg
 
 - **En egen tabell för alla mejltak, utan koppling till kontot.** Skäl: okända adresser måste räknas som andra, och ett raderat konto får inte nollställa taken. Pris: tid och IP-adress står kvar i ett dygn, och policyn säger det. (ja, 2026-12-27 om gränserna i del 14)

@@ -25,6 +25,10 @@ let currentMonth = null;
 // Ökas när sidan återställs ur bakåtcachen; ett svar från tiden före skrivs inte.
 let pageEpoch = 0;
 
+// Kontot som delarna för budgeten gäller; skickas i X-Account, så att inget hämtas från
+// eller sparas hos någon som har loggat in i en annan flik.
+let accountId = null;
+
 function columnElement(prefix, suffix) {
   return document.querySelector(`#${prefix}${suffix}`);
 }
@@ -170,7 +174,13 @@ async function loadIncome() {
   currentMonth = monthOfIsoDate(todayIso());
   let response;
   try {
-    response = await fetch(`/api/manad/${currentMonth}`);
+    const me = await fetch('/api/mig');
+    const id = me.status === 200 ? (await readJson(me))?.id : null;
+    if (incomeEpoch !== pageEpoch || typeof id !== 'string') {
+      return;
+    }
+    accountId = id;
+    response = await fetch(`/api/manad/${currentMonth}`, { headers: { 'X-Account': accountId } });
   } catch {
     return;
   }
@@ -216,7 +226,7 @@ async function postBudget({ month, endMonth, body }) {
   try {
     const response = await fetch(`/api/mallar/${month}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Account': accountId },
       body: JSON.stringify(body)
     });
     return response.status === 201
@@ -300,6 +310,7 @@ window.addEventListener('pageshow', (event) => {
   }
   pageEpoch += 1;
   incomeOre = null;
+  accountId = null;
   LOAN_PREFIXES.forEach(clearMember);
   void loadIncome();
 });

@@ -1310,6 +1310,8 @@ button.goal-deposit:hover {
 #category-dialog-text,
 #category-settings-status,
 #calc-goal-budget-done,
+#login-note,
+#month-error,
 #account-email,
 #email-note,
 #email-status,
@@ -1324,6 +1326,7 @@ button.goal-deposit:hover {
 
 /* Mitt konto: Börja om hamnar rakt under när knapparna inte får plats bredvid varandra. */
 #logout-all,
+#account-export,
 #email-restart,
 #delete-restart {
   margin-left: 0;
@@ -1332,6 +1335,32 @@ button.goal-deposit:hover {
 #email-submit,
 #delete-submit {
   margin: 0 0.5rem 0.5rem 0;
+}
+
+/* Avstånden i Mitt konto: felraden står efter knapparna, så en feltext aldrig flyttar dem. */
+#account-view .lead + form,
+#account-view .lead + button {
+  margin-top: 1rem;
+}
+
+#email-new-field,
+#email-codes .field {
+  margin-bottom: 0.25rem;
+}
+
+#email-error,
+#delete-error,
+#logout-all-error,
+#account-export-error {
+  margin: 0.5rem 0 0;
+  min-height: 0;
+}
+
+#email-error:empty,
+#delete-error:empty,
+#logout-all-error:empty,
+#account-export-error:empty {
+  margin: 0;
 }
 
 /* Vyn Räkna (ARKITEKTUR.md del 16 A, "Vyn (paket 4)"). */

@@ -629,6 +629,51 @@ test('(MB3) felradens två regler finns exakt en gång var utanför varje at-blo
   assertRulesOnce(await readRules('style.css'), readCssRules(ERROR_RULES));
 });
 
+// (AV1): avstånden i Mitt konto (ARKITEKTUR.md, "Etapp 1", "Avstånden"). Felradens plats
+// prövas i tests/account-view.test.js.
+const ACCOUNT_RULES = `
+#logout-all,
+#account-export,
+#email-restart,
+#delete-restart {
+  margin-left: 0;
+}
+
+#email-submit,
+#delete-submit {
+  margin: 0 0.5rem 0.5rem 0;
+}
+
+#account-view .lead + form,
+#account-view .lead + button {
+  margin-top: 1rem;
+}
+
+#email-new-field,
+#email-codes .field {
+  margin-bottom: 0.25rem;
+}
+
+#email-error,
+#delete-error,
+#logout-all-error,
+#account-export-error {
+  margin: 0.5rem 0 0;
+  min-height: 0;
+}
+
+#email-error:empty,
+#delete-error:empty,
+#logout-all-error:empty,
+#account-export-error:empty {
+  margin: 0;
+}
+`;
+
+test('(AV1) reglerna för avstånden i Mitt konto finns exakt en gång och skrivs inte över', async () => {
+  assertRulesOnce(await readRules('style.css'), readCssRules(ACCOUNT_RULES));
+});
+
 test('(FR4) app.js och index.html har ingen rörelse utanför stilmallen', async () => {
   for (const name of ['app.js', 'index.html']) {
     const text = (await readWeb(name)).toLowerCase();

@@ -479,9 +479,9 @@
                 <p class="field-error" id="email-new-code-error" role="alert"></p>
               </div>
             </div>
-            <p class="form-error" id="email-error" role="alert"></p>
             <button type="submit" class="primary" id="email-submit">Skicka koder</button>
             <button type="button" class="secondary" id="email-restart" hidden>Börja om</button>
+            <p class="form-error" id="email-error" role="alert"></p>
           </form>
           <p class="lead" id="email-status" role="status" tabindex="-1"></p>
           <p class="field-hint">Kommer du inte åt din nuvarande e-post? Skriv till info@hemochekonomi.se.</p>
@@ -490,14 +490,15 @@
         <div class="card">
           <h3>Inloggade enheter</h3>
           <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
-          <p class="form-error" id="logout-all-error" role="alert"></p>
           <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
+          <p class="form-error" id="logout-all-error" role="alert"></p>
         </div>
 
         <div class="card">
           <h3>Dina uppgifter</h3>
           <p class="lead">Ladda ner allt du har sparat som en fil.</p>
-          <a class="button-link" id="account-export" href="/api/mig/export" download="hem-och-ekonomi.json">Ladda ner mina uppgifter</a>
+          <button type="button" class="secondary" id="account-export">Ladda ner mina uppgifter</button>
+          <p class="form-error" id="account-export-error" role="alert"></p>
         </div>
 
         <div class="card">
@@ -513,9 +514,9 @@
               <input id="delete-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" />
             </div>
             <p class="lead" id="delete-note" role="status"></p>
-            <p class="form-error" id="delete-error" role="alert"></p>
             <button type="submit" class="danger" id="delete-submit">Skicka kod</button>
             <button type="button" class="secondary" id="delete-restart" hidden>Börja om</button>
+            <p class="form-error" id="delete-error" role="alert"></p>
           </form>
         </div>
       </section>

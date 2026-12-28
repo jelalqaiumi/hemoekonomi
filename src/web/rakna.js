@@ -385,7 +385,7 @@ export function createCurrencyCalculator({ today, epoch = () => 0, onRates = () 
   };
 }
 
-function createGoalCalculator({ generalText, sessionExpired, epoch, today, onAdded }) {
+function createGoalCalculator({ generalText, sessionExpired, send, epoch, today, onAdded }) {
   const budgetForm = element('calc-goal-budget-form');
   const nameField = element('calc-goal-name');
   const submitButton = element('calc-goal-submit');
@@ -459,7 +459,7 @@ function createGoalCalculator({ generalText, sessionExpired, epoch, today, onAdd
     const { month, body: post } = draft.value;
     let response = null;
     try {
-      response = await fetch(`/api/mallar/${month}`, {
+      response = await send(`/api/mallar/${month}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(post)
@@ -511,12 +511,12 @@ function createGoalCalculator({ generalText, sessionExpired, epoch, today, onAdd
 
 const PARTS = Object.freeze(['growth', 'loan', 'goal', 'currency']);
 
-export function createCalcView({ generalText, sessionExpired, epoch, today, onAdded }) {
+export function createCalcView({ generalText, sessionExpired, send, epoch, today, onAdded }) {
   const currency = createCurrencyCalculator({ today, epoch });
   const calculators = [
     createGrowthCalculator(),
     createLoanCalculator(),
-    createGoalCalculator({ generalText, sessionExpired, epoch, today, onAdded }),
+    createGoalCalculator({ generalText, sessionExpired, send, epoch, today, onAdded }),
     currency
   ];
 

@@ -52,7 +52,7 @@ const DECEMBER = '2026-12';
 const JANUARI_NASTA_AR = '2027-01';
 const JANUARI_RUBRIK = 'Januari 2027';
 
-const MIG_200 = Object.freeze({ status: 200, json: { email: 'nils@example.se' } });
+const MIG_200 = Object.freeze({ status: 200, json: { email: 'nils@example.se', id: 'konto-nils' } });
 const MIG_401 = Object.freeze({ status: 401, json: { error: 'Du är inte inloggad.' } });
 
 // Standardlistan, som ett nytt konto har, och namnet för en nyckel i den.
@@ -8577,7 +8577,7 @@ const KB_TEXT = Object.freeze([
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
   'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
   'email-note', 'email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'email-status',
-  'logout-all-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
+  'logout-all-error', 'account-export-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
   'calc-growth-start-error', 'calc-growth-monthly-error', 'calc-growth-rate-error', 'calc-growth-years-error',
   'calc-growth-final', 'calc-growth-paid', 'calc-growth-return', 'calc-growth-end',
   'calc-loan-amount-error', 'calc-loan-rate-error', 'calc-loan-months-error', 'calc-loan-amortization-error',
@@ -8718,7 +8718,7 @@ test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter st
   }
 });
 
-const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se' } });
+const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se', id: 'konto-berit' } });
 
 // Konto A med uppgifter i varje del av sidan, öppna formulär och en öppen dialog.
 // Med lage.konto satt till något annat än 'A' hålls varje svar utom inloggningens;

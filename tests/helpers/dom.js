@@ -466,7 +466,6 @@ export function createDom() {
 
   // Vyn Mitt konto ur index.html (ARKITEKTUR.md, "Etapp 1", "Mitt konto").
   const accountView = elementsFromHtml(accountViewHtml(), registry);
-  registry.get('account-export').href = registry.get('account-export').getAttribute('href');
 
   // Vyn Inställningar med kortet Kategorier (del 13, paket 8).
   const settingsView = skapa('section', 'settings-view', { hidden: true });
@@ -592,6 +591,7 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
       url,
       method: init.method ?? 'GET',
       body: init.body,
+      headers: init.headers ?? {},
       svara: null,
       kasta: null
     };
