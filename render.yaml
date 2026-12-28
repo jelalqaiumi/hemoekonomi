@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: npm ci
+    buildCommand: npm ci && npm run check-deps
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:

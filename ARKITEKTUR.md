@@ -37598,6 +37598,28 @@ Det här valde byggaren där specen hade hål:
 `error instanceof DatabaseError ? error.message : UNEXPECTED_MESSAGE`; (NU1)
 `JSON.parse(text, rejectNullCharacter)`.
 
+### Byggt: kontrollen av beroenden [2026-12-28]
+
+Det här valde byggaren där specen hade hål:
+
+- **`audit-undantag.json` prövas först**, så en post med fel form ger alltid `1`, också när npm inte
+  svarar: `audit-undantag.json har fel form. Varje post ska ha url, reason och until, högst 90 dagar fram.`
+  En `until` längre fram än så är fel form. Ett utgånget undantag är giltigt men gäller inte.
+- **`text` är `null` när tidsgränsen nåddes.**
+- **Formatet är okänt**, med texten om nytt format, också när ett paket eller ett råd saknar ett fält
+  eller har en okänd nivå.
+- Körs skriptet utan `npm run` finns inget `npm_execpath`, och svaret är `1`.
+- Bara avsnitten om omdirigeringen, byggkommandot och kontrollen är införda i `README.md`. Resten hör till
+  paket 7.
+
+Kört mot projektets egen `package-lock.json` i en egen katalog samma dag: `Inga allvarliga kända
+sårbarheter i beroendena.`, `EXIT=0`. Mot en avstängd adress: `npm svarade inte`, `EXIT=0`. Mot ett
+projekt med `lodash` 4.17.4: en rad per råd, `EXIT=1`.
+
+**Mutationernas uttryck:** `STOPPING = Object.freeze(['high', 'critical'])`, `until >= today`,
+`      ? outcome(0, MESSAGES.noAnswer)` och
+`typeof report.message === 'string' && NETWORK_FAILURE.test(report.message)`.
+
 ### Beslutslogg
 
 - **En egen tabell för alla mejltak, utan koppling till kontot.** Skäl: okända adresser måste räknas som andra, och ett raderat konto får inte nollställa taken. Pris: tid och IP-adress står kvar i ett dygn, och policyn säger det. (ja, 2026-12-27 om gränserna i del 14)

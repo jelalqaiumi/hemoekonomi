@@ -156,6 +156,33 @@ Spärren gäller inte en databas på nätet. **Ha därför inte `DATABASE_URL` s
 terminalen när du kör testerna.** Den gäller inte heller egna skript som du
 startar utan `node --test`.
 
+### Kontrollera beroendena
+
+```
+npm run check-deps
+```
+
+Kommandot frågar npm om projektets beroenden har kända sårbarheter. Render kör det
+vid varje bygge, och en sårbarhet på nivån `high` eller `critical` stoppar bygget.
+Den förra versionen av appen ligger då kvar.
+
+| Rad | Vad du gör |
+|---|---|
+| `Inga allvarliga kända sårbarheter i beroendena.` | Ingenting. |
+| `<paket>: <allvar>, <adress>` | Öppna adressen och läs vad som gäller. Kör `npm update`, sedan `npm test`, och checka in `package-lock.json`. |
+| `Beroendena kunde inte kontrolleras: npm svarade inte. Bygget fortsätter.` | Ingenting. Kontrollen görs om vid nästa bygge. |
+| `Beroendena kunde inte kontrolleras: npm audit gav ett okänt svar.` | Försök igen om en stund. |
+| `npm audit har ett nytt format. Uppdatera scripts/check-deps.js.` | Skriptet måste ändras för den nya versionen av npm. |
+
+Finns ingen rättad version, och rör felet inte appen, kan du göra ett undantag i
+`audit-undantag.json`, i en egen commit:
+
+```
+[{ "url": "https://github.com/advisories/GHSA-…", "reason": "Varför felet inte rör appen.", "until": "2027-01-31" }]
+```
+
+`until` är sista dagen undantaget gäller och får ligga högst 90 dagar fram.
+
 ---
 
 ## Sidorna om tjänsten och sidfoten
@@ -1210,7 +1237,9 @@ Tabellerna skapas automatiskt första gången appen startar.
 
 1. Skapa ett konto på [render.com](https://render.com) och logga in med GitHub.
 2. Välj **New → Blueprint** och peka på ditt repo. Render läser `render.yaml` i
-   projektroten och skapar en gratis webbtjänst som kör `npm ci` och `npm start`.
+   projektroten och skapar en gratis webbtjänst som bygger med
+   `npm ci && npm run check-deps` och startar med `npm start`. Är tjänsten skapad
+   för hand skriver du själv in byggkommandot under **Settings → Build Command**.
 3. Render frågar efter de hemliga värdena. Fyll i `DATABASE_URL` från Neon och
    `APP_URL=https://hemochekonomi.se`. Är domänen inte kopplad än kan du
    tillfälligt sätta adressen tjänsten får, till exempel
@@ -1459,6 +1488,8 @@ tests/         Testsviten som npm test kör.
 | `ARKITEKTUR.md` | Bindande beslut: datamodell, felmeddelanden, avrundnings- och datumregler. |
 | `PLAN.md` | Arbetspaketen, del för del, med villkoren för när varje paket är klart. |
 | `render.yaml` | Uppsättningen av webbtjänsten hos Render. |
+| `scripts/check-deps.js` | Kontrollen av beroenden som `npm run check-deps` kör. |
+| `audit-undantag.json` | Undantagen från den kontrollen. |
 | `.env.example` | Mall för miljövariablerna i drift. |
 | `LARDOMAR.md` | Projektets minne: varje fel som gjorts och regeln som ska hindra att det görs om. |
 | `CLAUDE.md` | Projektreglerna för den som bygger vidare. |
