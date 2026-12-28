@@ -6641,3 +6641,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `process.exitCode = code;` → `process.exitCode = 0;` i `scripts/check-deps.js` gav `EXIT=0` med `tests/check-deps.test.js`, och det gjorde också `'ETIMEDOUT' ? null` → `? ''`. Med den första går varje allvarlig sårbarhet igenom. Koden är rätt: `lodash@4.17.15` gav `EXIT=1` med npm 10.
 **Varför:** Testerna anropar bara `judgeAudit`. Ingen kör skriptet som ett program.
 **Regel framåt:** Ett skript som ska stoppa ett bygge prövas som en process. Starta `scripts/check-deps.js` med `npm_execpath` pekad på en liten fil som skriver ut `audit-sarbar.json` respektive `audit-ren.json`, och kräv exitkod `1` och `0`. Den första mutationen ska ge `EXIT=1`. Tidsgränsen prövas genom att den går att skicka in, eller skrivs upp som oprövad.
+
+### 2026-12-28 — inloggning: tio fel per konto gäller inte när försöken skickas samtidigt
+**Vad gick fel:** 60 fel lösenord skickade på en gång prövades alla, både mot `POST /api/mig/radera-kod` (60 svar `400`, inget `429`) och mot `POST /api/auth/logga-in` (60 svar `401`). Inloggningen är lika i den publicerade koden.
+**Varför:** Antalet fel räknas före lösenordsprövningen, och försöket sparas efter den. Alla samtidiga anrop ser därför noll fel.
+**Regel framåt:** Räkna och spara försöket innan lösenordet prövas, i samma transaktion och med kontots eller adressens lås först, och märk raden som lyckad efteråt. Så gör redan koderna. Ett test ska skicka 30 fel samtidigt och kräva att högst tio prövas, för båda vägarna.
+
+### 2026-12-28 — konto: en främling kan ensam stoppa bytet till en viss adress
+**Vad gick fel:** Ett annat konto begärde byte till den adress Anna ville ha, tre gånger och sedan tre gånger till en timme senare. Annas eget byte gav `429` direkt och fortfarande två timmar senare. Det går att upprepa varje dygn.
+**Varför:** Taket för den nya adressen (3 i timmen, 6 om dygnet) räknas bara per adress. För Glömt lösenord finns ett lägre tak per adress och IP, så att en ensam inte kan fylla adressens tak.
+**Regel framåt:** Ett tak som skyddar en adress ska ha ett lägre tak per begärande konto och IP-adress under sig. (KO5) ska låta ett konto fylla sitt tak och kräva att ett annat konto fortfarande kan begära samma adress.
