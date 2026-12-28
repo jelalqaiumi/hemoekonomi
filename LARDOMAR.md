@@ -6651,3 +6651,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Ett annat konto begärde byte till den adress Anna ville ha, tre gånger och sedan tre gånger till en timme senare. Annas eget byte gav `429` direkt och fortfarande två timmar senare. Det går att upprepa varje dygn.
 **Varför:** Taket för den nya adressen (3 i timmen, 6 om dygnet) räknas bara per adress. För Glömt lösenord finns ett lägre tak per adress och IP, så att en ensam inte kan fylla adressens tak.
 **Regel framåt:** Ett tak som skyddar en adress ska ha ett lägre tak per begärande konto och IP-adress under sig. (KO5) ska låta ett konto fylla sitt tak och kräva att ett annat konto fortfarande kan begära samma adress.
+
+### 2026-12-28 — gränssnitt: en gammal flik visar ett konto och tar bort ett annat
+**Vad gick fel:** Provat i Chrome: flik 1 visade `tva@example.se`, och i samma webbläsare loggade `bert@example.se` in i en annan flik. Ta bort kontot i flik 1, med samma lösenord på båda kontona, skrev "Vi har skickat en kod till tva@example.se". Koden gick till bert, och när den skrevs in raderades berts konto. Fliken sade bara "Kontot är borttaget."
+**Varför:** Kakan delas av alla flikar, men adressen på sidan är den som gällde när sidan laddades. Anropen säger inte vilket konto användaren ser.
+**Regel framåt:** Ett anrop som tar bort eller ändrar kontot ska bära adressen som visas, och servern ska neka när den inte är sessionens, innan något mejl skickas. Mejlet om borttagning ska namnge kontots adress. Test: konto A visas, kakan byts till B, och radera-kod, epost-kod och logga-ut-alla nekas utan mejl.
+
+### 2026-12-28 — gränssnitt: tappas svaret på raderingen får användaren veta att servern inte nåddes
+**Vad gick fel:** Provat i Chrome: servern raderade kontot men svaret kom inte fram. Kortet sade "Det gick inte att nå appens server. Försök igen." Nästa klick visade inloggningsvyn utan någon förklaring, och adressen låg kvar i `sessionStorage`. Vid bytet av adress sade nästa klick "Koden gäller inte längre", fast adressen var bytt.
+**Varför:** Ett avbrutet anrop behandlas som om det aldrig nådde servern.
+**Regel framåt:** Efter ett avbrutet anrop som raderar eller byter adress frågar sidan `GET /api/mig` och säger vad som gäller. Går det inte heller ska texten säga att det är oklart om ändringen gjordes. Test: anropet utförs, svaret kastas bort, och texten får inte påstå att inget har hänt.
