@@ -1285,8 +1285,12 @@ Svaret ska ha statuskoden `301` eller `308` och raden
 `location: https://hemochekonomi.se/` (curl kan skriva `Location` med versal).
 Får du `200` i stället visas sidan på båda adresserna. Canonical-länken pekar då
 fortfarande ut adressen utan www för Google, men ställ ändå in omdirigeringen.
-Även `https://<din-tjänst>.onrender.com` kan fortsätta att svara. Där pekar
-canonical-länken på samma sätt ut `https://hemochekonomi.se`.
+
+Appen skickar själv vidare från `https://<din-tjänst>.onrender.com` till adressen i
+`APP_URL`, med sökvägen kvar. Bara `/healthz` svarar på båda adresserna, eftersom
+Render använder den som hälsokontroll. Du kan också stänga onrender-adressen helt
+under **Settings → Custom Domains → Render Subdomain: Disabled**. Då svarar den
+`404`.
 
 ---
 

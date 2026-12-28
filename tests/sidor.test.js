@@ -251,6 +251,46 @@ test('(SEO15) landning.html nämner ingen påminnelse, varken synligt, i meta-te
   }
 });
 
+// ARKITEKTUR.md, "Etapp 1", (SK2): inget i src behöver något som sidornas
+// Content-Security-Policy stoppar.
+const STOPPAS_AV_CSP = Object.freeze([
+  /\bstyle\s*=\s*["'{]/i, /<[a-z][^<>]*\sstyle\s*=/i, /<style\b/i, /\.style\b/i, /\bcssText\b/i,
+  /<[a-z][^<>]*\son[a-z]+\s*=/i, /javascript:/i
+]);
+
+function stoppasAvCsp(text) {
+  return STOPPAS_AV_CSP.some((monster) => monster.test(text))
+    || [...text.matchAll(/<script\b[^>]*>/gi)].some(([tagg]) => {
+      const attribut = attributeMap(tagg);
+      return !attribut.has('src') && (attribut.get('type') ?? '').toLowerCase() !== 'application/ld+json';
+    });
+}
+
+test('(SK2) ingen .html, .js eller .svg under src har inbäddad stil eller inbäddade skript', async () => {
+  for (const text of [
+    '<p style="color:red">', '<p STYLE = color:red>', '<style>p{}</style>', '<STYLE media="print">', 'rad.style.color = 1;',
+    'rad.style = 1;', 'x.cssText = 1;', '<body onload=x()>', '<img src="a" ONERROR = "x()">', '<a href="JavaScript:x()">',
+    '<script>x()</script>', '<SCRIPT type="module">x()</SCRIPT>', "const s = '<rect style=\"fill:red\"/>';"
+  ]) {
+    assert.equal(stoppasAvCsp(text), true, text);
+  }
+  for (const text of [
+    '<script type="application/ld+json">{}</script>', '<script type="module" src="/app.js"></script>', 'const once = 1; if (a < b && on === c) {}',
+    '<link rel="stylesheet" href="/style.css" />'
+  ]) {
+    assert.equal(stoppasAvCsp(text), false, text);
+  }
+  const { lasta } = await gaIgenomProjekt(path.join(ROT, 'src'));
+  const filer = lasta.filter(({ relativ }) => /\.(html|js|svg)$/i.test(relativ));
+  for (const fil of ['web/app.js', 'web/landning.html', 'artiklar/mall.html', 'core/chart.js']) {
+    assert.equal(filer.some(({ relativ }) => relativ === fil), true, `${fil} lästes inte`);
+  }
+  assert.equal(filer.some(({ relativ }) => relativ.endsWith('.svg')), true, 'ingen .svg lästes');
+  for (const { relativ, text } of filer) {
+    assert.equal(stoppasAvCsp(text), false, `${relativ} har något som sidornas CSP stoppar`);
+  }
+});
+
 // ARKITEKTUR.md del 12, tillägget 2026-11-20, (FOT16): upphovspersonens namn står
 // ingenstans. Mönstren står i tests/helpers/sidor.js, ett tecken per escape.
 const ROT = fileURLToPath(new URL('../', import.meta.url));

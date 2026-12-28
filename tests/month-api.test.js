@@ -194,7 +194,7 @@ test('(DS2) GET /api/manad/<månad> ger trend med sex månader, äldst först, o
   }
 });
 
-test('(DS2) ett fel i läsningen av en tidigare månad i trend ger 500 med felets text', async (t) => {
+test('(DS2) ett fel i läsningen av en tidigare månad i trend ger 500 med den allmänna texten och en loggrad', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaIn(db, call);
   const anna = await userId(db, EPOST);
@@ -206,9 +206,12 @@ test('(DS2) ett fel i läsningen av en tidigare månad i trend ger 500 med felet
   const text = await readMonth(anna, '2026-06', { db }).then(() => null, (error) => error.message);
   assert.equal(typeof text, 'string', 'läsningen av juni kastade inte');
 
+  const error = t.mock.method(console, 'error', () => {});
   const { res } = await call('GET', '/api/manad/2026-10', { cookie });
   assert.equal(res.statusCode, 500, res.text);
-  assert.deepEqual(res.body, { error: text });
+  assert.deepEqual(res.body, { error: 'Ett oväntat fel inträffade. Försök igen.' });
+  assert.equal(error.mock.callCount(), 1);
+  assert.match(error.mock.calls[0].arguments[0], /^Fel: GET \/api\/manad\/\* \(RangeError, schedule\.js:\d+\)\.$/);
 });
 
 test('(PS1) GET /api/manad/<månad> ger förra månadens summor som previousTotals, och null för 0000-01', async (t) => {
@@ -231,7 +234,7 @@ test('(PS1) GET /api/manad/<månad> ger förra månadens summor som previousTota
   assert.equal(forsta.body.previousTotals, null);
 });
 
-test('(PS1) ett fel i läsningen av förra månaden ger 500 med felets text, som ett fel i månaden', async (t) => {
+test('(PS1) ett fel i läsningen av förra månaden ger 500 med den allmänna texten, som ett fel i månaden', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaIn(db, call);
   const anna = await userId(db, EPOST);
@@ -244,9 +247,11 @@ test('(PS1) ett fel i läsningen av förra månaden ger 500 med felets text, som
   assert.equal(typeof text, 'string', 'läsningen av september kastade inte');
   await readMonth(anna, '2026-10', { db });
 
+  // Raden i loggen prövas i (DS2): samma rad skrivs bara en gång per minut.
+  t.mock.method(console, 'error', () => {});
   const { res } = await call('GET', '/api/manad/2026-10', { cookie });
   assert.equal(res.statusCode, 500, res.text);
-  assert.deepEqual(res.body, { error: text });
+  assert.deepEqual(res.body, { error: 'Ett oväntat fel inträffade. Försök igen.' });
 });
 
 test('GET /api/manad/<månad> ger 400 vid fel månadsformat, och når aldrig datalagret', async (t) => {

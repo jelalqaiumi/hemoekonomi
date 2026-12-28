@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { todayIso } from '../core/dates.js';
-import { UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
+import { UNEXPECTED_MESSAGE, UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
 import {
   ARTICLES_PATH,
   articlePaths,
@@ -14,7 +14,9 @@ import {
   renderArticleList,
   renderArticlePage
 } from './articles.js';
+import { redirectTarget } from './canonical-host.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
+import { errorLabel, logError, requestLabel } from './log.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
@@ -29,8 +31,6 @@ export function resolveHost(env = process.env) {
   return env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
 }
 
-const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
-
 const START_MESSAGES = Object.freeze({
   addressInUse: (port) => `Port ${port} är upptagen. Stäng programmet som använder porten, `
     + 'eller sätt PORT till ett annat portnummer och starta om Hem och Ekonomi.',
@@ -39,6 +39,12 @@ const START_MESSAGES = Object.freeze({
   missingAppUrl: 'APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.',
   unexpected: (port) => `Servern kunde inte startas på port ${port}.`
 });
+
+// Varje svar får DEFAULT_POLICY, och sidorna byter den mot PAGE_POLICY (ARKITEKTUR.md,
+// "Etapp 1", "Säkerhetshuvuden").
+const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()';
 
 const HTML_TYPE = 'text/html; charset=utf-8';
 const CSS_TYPE = 'text/css; charset=utf-8';
@@ -100,8 +106,8 @@ function sendJsonError(res, status, message) {
   res.end(text);
 }
 
-function sendUnexpectedError(res, error) {
-  console.error('Oväntat fel:', error);
+function sendUnexpectedError(req, res, error) {
+  logError(requestLabel(req), error);
   if (res.headersSent) {
     res.destroy();
     return;
@@ -151,6 +157,9 @@ async function serveStatic(req, res, pathname, today, store) {
     return;
   }
   const headers = { 'Content-Type': target.type };
+  if (target.type === HTML_TYPE) {
+    headers['Content-Security-Policy'] = PAGE_POLICY;
+  }
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
     const text = insertArticles(content.toString('utf8'), await store.read());
@@ -192,6 +201,7 @@ async function serveArticles(req, res, pathname, today, store) {
     const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
     res.writeHead(200, {
       'Content-Type': HTML_TYPE,
+      'Content-Security-Policy': PAGE_POLICY,
       'Content-Length': Buffer.byteLength(html),
       ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
     });
@@ -225,11 +235,24 @@ async function serveArticles(req, res, pathname, today, store) {
 }
 
 async function handleRequest(req, res, today, articles) {
-  let pathname;
+  let url;
   try {
-    ({ pathname } = new URL(req.url, 'http://127.0.0.1'));
+    url = new URL(req.url, 'http://127.0.0.1');
   } catch {
     sendJsonError(res, 400, UNPARSABLE_MESSAGE);
+    return;
+  }
+  const { pathname } = url;
+  // Utan snedstrecket skulle sökvägen bli en del av värdnamnet i omdirigeringen.
+  if (!pathname.startsWith('/')) {
+    sendJsonError(res, 400, UNPARSABLE_MESSAGE);
+    return;
+  }
+
+  const redirect = redirectTarget(req, url);
+  if (redirect !== null) {
+    res.writeHead(308, { Location: redirect, 'Content-Length': 0 });
+    res.end();
     return;
   }
 
@@ -266,6 +289,8 @@ async function handleRequest(req, res, today, articles) {
 }
 
 function setSecurityHeaders(res) {
+  res.setHeader('Content-Security-Policy', DEFAULT_POLICY);
+  res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
@@ -288,9 +313,9 @@ export function createServer(handler = createRequestHandler()) {
       if (typeof result?.then !== 'function') {
         throw new TypeError('hanteraren gav inget löfte');
       }
-      result.then(undefined, (error) => sendUnexpectedError(res, error));
+      result.then(undefined, (error) => sendUnexpectedError(req, res, error));
     } catch (error) {
-      sendUnexpectedError(res, error);
+      sendUnexpectedError(req, res, error);
     }
   });
 }
@@ -360,6 +385,9 @@ if (isDirectRun(process.argv[1], import.meta.url)) {
     process.once('SIGINT', shutdown);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
+    if (error.message === START_MESSAGES.databaseFailed) {
+      process.stderr.write(`Orsak: ${errorLabel(error.cause)}.\n`);
+    }
     process.exitCode = 1;
   }
 }

@@ -7,7 +7,7 @@ import { ITEM_KINDS, checkBillMonth } from '../core/item.js';
 import { savingOverlaps } from '../core/overlap.js';
 import { nextDueDate } from '../core/schedule.js';
 import { readCategories } from './categories.js';
-import { getDatabase, readRows, transaction, write } from './db.js';
+import { DatabaseError, getDatabase, readRows, transaction, write } from './db.js';
 
 const NAME_COLLATOR = new Intl.Collator('sv');
 
@@ -151,7 +151,7 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
   const categories = await readCategories(userId, { db });
   const countingStart = await readRows(db, SQL_COUNTING_START, [userId]);
   if (countingStart.length === 0) {
-    throw new Error(MONTH_MESSAGES.countingStartMissing);
+    throw new DatabaseError(MONTH_MESSAGES.countingStartMissing);
   }
 
   const overrideByTemplateId = new Map(overrides.map((row) => [row.template_id, row]));

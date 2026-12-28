@@ -30,8 +30,9 @@ import {
 } from './auth.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
 import { addCategory, changeCategory, readCategories, readCategoryUsage, removeCategory } from './categories.js';
-import { getDatabase, readRows } from './db.js';
+import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readGoals, removeGoal, updateGoal } from './goals.js';
+import { logError, routeLabel } from './log.js';
 import {
   OVERVIEW_MAX_MONTHS,
   OVERVIEW_MIN_MONTHS,
@@ -57,6 +58,7 @@ import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
 
 export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
+export const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
 
 const MESSAGES = Object.freeze({
   unknownPath: 'Okänd adress.',
@@ -72,6 +74,7 @@ const MESSAGES = Object.freeze({
   categoryNotFound: 'Kategorin finns inte.',
   standardCategoryRemoval: 'Standardkategorier kan inte tas bort, bara döljas.',
   permanentCategoryRemoval: 'Den här kategorin kan varken tas bort eller döljas.',
+  bodyTooLarge: 'Anropet är för stort.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
 });
@@ -128,13 +131,34 @@ const ME_PATH = '/api/mig';
 
 const UNPARSABLE = Symbol('unparsable');
 
-function sendJson(res, status, body) {
+// Exakt så många byte godtas (ARKITEKTUR.md, "Etapp 1", "Kroppens storlek").
+const MAX_BODY_BYTES = 100000;
+
+class BodyTooLargeError extends Error {
+  constructor() {
+    super(MESSAGES.bodyTooLarge);
+    this.name = 'BodyTooLargeError';
+  }
+}
+
+function sendJson(res, status, body, headers = {}) {
   const text = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(text)
+    'Content-Length': Buffer.byteLength(text),
+    ...headers
   });
   res.end(text);
+}
+
+// Anropets etikett i loggen, per svar.
+const routeLabels = new WeakMap();
+
+// Bara ett DatabaseError har en fast text som får visas. Andra fel kan bära ett
+// värde ur anropet eller databasen.
+function sendFailure(res, error) {
+  logError(routeLabels.get(res), error);
+  sendJson(res, 500, { error: error instanceof DatabaseError ? error.message : UNEXPECTED_MESSAGE });
 }
 
 function sendCsv(res, filename, text) {
@@ -146,19 +170,44 @@ function sendCsv(res, filename, text) {
   res.end(text);
 }
 
+// Den enda vägen som läser en kropp. Avvisas med BodyTooLargeError, som fångas i
+// handleApiRequest. Lyssnaren på error står kvar, så att ett avbrott aldrig kastar.
 function readBody(req) {
-  return new Promise((resolve) => {
+  if (Number(req.headers['content-length']) > MAX_BODY_BYTES) {
+    return Promise.reject(new BodyTooLargeError());
+  }
+  return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', (chunk) => {
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
+    let size = 0;
+    const onEnd = () => {
       resolve(Buffer.concat(chunks).toString('utf8'));
-    });
+    };
+    const onData = (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        chunks.length = 0;
+        req.off('data', onData);
+        req.off('end', onEnd);
+        req.pause();
+        reject(new BodyTooLargeError());
+        return;
+      }
+      chunks.push(chunk);
+    };
+    req.on('data', onData);
+    req.on('end', onEnd);
     req.on('error', () => {
       resolve(null);
     });
   });
+}
+
+// PostgreSQL kan inte spara U+0000. Ett strängvärde med tecknet gör kroppen otolkbar.
+function rejectNullCharacter(key, value) {
+  if (typeof value === 'string' && value.includes('\u0000')) {
+    throw new SyntaxError('U+0000');
+  }
+  return value;
 }
 
 function parseBody(text) {
@@ -166,7 +215,7 @@ function parseBody(text) {
     return UNPARSABLE;
   }
   try {
-    return JSON.parse(text);
+    return JSON.parse(text, rejectNullCharacter);
   } catch {
     return UNPARSABLE;
   }
@@ -271,7 +320,19 @@ export async function handleApiRequest(req, res, pathname, now = nowIso()) {
   if (pathname !== '/api' && !pathname.startsWith(API_PREFIX)) {
     return false;
   }
+  routeLabels.set(res, routeLabel(req.method, pathname));
+  try {
+    return await routeApiRequest(req, res, pathname, now);
+  } catch (error) {
+    if (!(error instanceof BodyTooLargeError)) {
+      throw error;
+    }
+    sendJson(res, 413, { error: error.message }, { Connection: 'close' });
+    return true;
+  }
+}
 
+async function routeApiRequest(req, res, pathname, now) {
   if (pathname === AUTH_REGISTER_PATH) {
     if (req.method === 'POST') {
       await handleRegister(req, res, now);
@@ -597,7 +658,7 @@ async function handleReadExchangeRates(req, res, now) {
   try {
     rates = await readExchangeRates(getDatabase(), { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { source: RATE_SOURCE, rates });
@@ -608,7 +669,7 @@ async function sessionOrNull(req, res, now) {
   try {
     guard = await requireSession(getDatabase(), { token: readSessionToken(req), now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return null;
   }
   if (guard.unauthorized === true) {
@@ -629,7 +690,7 @@ async function categoriesOrNull(res, userId) {
   try {
     return await readCategories(userId);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return null;
   }
 }
@@ -645,7 +706,7 @@ async function handleReadCategories(req, res, now) {
     categories = await readCategories(userId);
     usage = await readCategoryUsage(userId);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { categories, usage });
@@ -670,7 +731,7 @@ async function handleCreateCategory(req, res, now) {
   try {
     created = await addCategory(userId, result.value, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (created.status === 'invalid') {
@@ -715,7 +776,7 @@ async function handleChangeCategory(req, res, now, key) {
   try {
     result = await changeCategory(userId, key, change, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendCategoryResult(res, result);
@@ -740,7 +801,7 @@ async function handleRemoveCategory(req, res, now, key) {
   try {
     result = await removeCategory(userId, key, body.target, todayIso());
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (result.status === 'permanent') {
@@ -773,7 +834,7 @@ async function handleDismissSavingOverlap(req, res, now) {
   try {
     saved = await dismissSavingOverlap(userId, body.postKey, body.goalId, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!saved) {
@@ -793,7 +854,7 @@ async function handleReadNotices(req, res, now) {
   try {
     notices = await readNotices(userId);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { notices });
@@ -808,7 +869,7 @@ async function handleMarkNoticeShown(req, res, now, kind) {
   try {
     marked = await markNoticeShown(userId, kind, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!marked) {
@@ -836,7 +897,7 @@ async function handleReadMonth(req, res, now, month) {
     previous = month === FIRST_MONTH ? null : await readMonth(userId, shiftMonth(month, -1));
     earlier = await readEarlierTotals(userId, month);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, {
@@ -877,7 +938,7 @@ async function handleSetBudget(req, res, now, month) {
     await setBudget(session.userId, month, result.value.category, result.value.amountOre, { now });
     budgets = (await readMonth(session.userId, month)).budgets;
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { budgets });
@@ -896,7 +957,7 @@ async function handleDeleteBudget(req, res, now, month, category) {
   try {
     removed = await removeBudget(session.userId, month, category);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!removed) {
@@ -920,7 +981,7 @@ async function handleReadOverview(req, res, now, month) {
   try {
     result = await readOverview(userId, month, OVERVIEW_MONTHS);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { months: result.months, savedThisYear: result.savedThisYear });
@@ -943,7 +1004,7 @@ async function handleReadReport(req, res, now, report) {
   try {
     result = await readReport(session.userId, report.month, report.count);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (report.csv) {
@@ -966,7 +1027,7 @@ async function handleDeleteMonthItem(req, res, now, itemId) {
   try {
     removed = await removeMonthItem(userId, itemId);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!removed) {
@@ -1009,7 +1070,7 @@ async function handleCreateMonthItem(req, res, now, month) {
   try {
     item = await addMonthItem(userId, month, result.value, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 201, { item });
@@ -1041,7 +1102,7 @@ async function handleUpdateMonthItem(req, res, now, itemId) {
     if (sendRejection(res, error)) {
       return;
     }
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (item === null) {
@@ -1078,7 +1139,7 @@ async function handleCreateTemplate(req, res, now, month) {
   try {
     template = await addTemplate(userId, month, result.value, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 201, { template });
@@ -1117,7 +1178,7 @@ async function handleChangeTemplate(req, res, now, seriesId, month) {
     if (sendRejection(res, error)) {
       return;
     }
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (template === null) {
@@ -1140,7 +1201,7 @@ async function handleEndTemplate(req, res, now, seriesId, month) {
   try {
     ended = await endTemplate(userId, seriesId, month);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!ended) {
@@ -1176,7 +1237,7 @@ async function handleSetMonthOverride(req, res, now, templateId, month) {
       ? await skipMonth(userId, templateId, month, { now })
       : await setOverride(userId, templateId, month, result.value.amountOre, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!changed) {
@@ -1187,7 +1248,7 @@ async function handleSetMonthOverride(req, res, now, templateId, month) {
   try {
     result2 = await readMonth(userId, month);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { items: result2.items, totals: result2.totals, budgets: result2.budgets });
@@ -1249,7 +1310,7 @@ async function handleReadBills(req, res, now, today) {
     bills = await readUpcomingBills(userId, today);
     reminders = await collectReminders(userId, today);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { bills, reminders });
@@ -1264,7 +1325,7 @@ async function handleMarkOccurrencePaid(req, res, now, key) {
   try {
     marked = await markOccurrencePaid(userId, key, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!marked) {
@@ -1296,7 +1357,7 @@ async function handleReadGoals(req, res, now, today) {
   try {
     goals = await readGoals(session.userId, today);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 200, { goals });
@@ -1321,7 +1382,7 @@ async function handleCreateGoal(req, res, now) {
   try {
     goal = await addGoal(session.userId, result.value, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendJson(res, 201, { goal });
@@ -1346,7 +1407,7 @@ async function handleUpdateGoal(req, res, now, goalId) {
   try {
     goal = await updateGoal(session.userId, goalId, result.value);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (goal === null) {
@@ -1365,7 +1426,7 @@ async function handleDeleteGoal(req, res, now, goalId) {
   try {
     removed = await removeGoal(session.userId, goalId);
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (!removed) {
@@ -1395,7 +1456,7 @@ async function handleCreateDeposit(req, res, now, goalId) {
   try {
     deposit = await addDeposit(session.userId, goalId, result.value, { now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (deposit === null) {
@@ -1447,7 +1508,7 @@ async function handleRegister(req, res, now) {
   try {
     result = await requestCode(getDatabase(), { email: body.email, password: body.password, ip: clientIp(req), now, appUrl });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendCodeResult(res, result);
@@ -1468,7 +1529,7 @@ async function handleResendCode(req, res, now) {
   try {
     result = await resendCode(getDatabase(), { token: body.token, ip: clientIp(req), now, appUrl });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   sendCodeResult(res, result);
@@ -1484,7 +1545,7 @@ async function handleConfirmCode(req, res, now) {
   try {
     result = await confirmRegistration(getDatabase(), { token: body.token, code: body.code, now, today: todayIso() });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (result.status !== 204) {
@@ -1505,7 +1566,7 @@ async function handleLogin(req, res, now) {
   try {
     result = await logIn(getDatabase(), { email: body.email, password: body.password, ip: clientIp(req), now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (result.status !== 204) {
@@ -1520,7 +1581,7 @@ async function handleLogout(req, res, now) {
   try {
     await logOut(getDatabase(), { token: readSessionToken(req), now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   res.writeHead(204, { 'Set-Cookie': clearedSessionCookie() });
@@ -1542,7 +1603,7 @@ async function handleForgotPassword(req, res, now) {
   try {
     result = await requestPasswordReset(getDatabase(), { email: body.email, ip: clientIp(req), now, appUrl: url });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (result.status !== 202) {
@@ -1563,7 +1624,7 @@ async function handleResetPassword(req, res, now) {
   try {
     result = await resetPassword(getDatabase(), { token: body.token, password: body.password, now });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (result.status !== 204) {
@@ -1596,7 +1657,7 @@ async function handleDeleteAccount(req, res, now) {
   try {
     result = await deleteAccount(getDatabase(), { userId: session.userId, password: body.password });
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   if (result.status !== 204) {
@@ -1637,7 +1698,7 @@ async function handleExport(req, res, now) {
       data[table] = await readRows(getDatabase(), `SELECT ${columns} FROM ${table} WHERE user_id = ? ORDER BY ${orderBy}`, [session.userId]);
     }
   } catch (error) {
-    sendJson(res, 500, { error: error.message });
+    sendFailure(res, error);
     return;
   }
   const text = JSON.stringify(data, null, 2);

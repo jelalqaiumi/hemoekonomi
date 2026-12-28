@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, SESSION_COOKIE_NAME } from '../src/server/auth.js';
-import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase } from '../src/server/db.js';
+import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows } from '../src/server/db.js';
 import { addMonthItem } from '../src/server/months.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
@@ -48,7 +49,7 @@ class MockResponse {
   }
 }
 
-function makeRequest(method, body, { cookie, host } = {}) {
+function makeRequest(method, body, { cookie, host, length } = {}) {
   const req = new EventEmitter();
   req.method = method;
   req.headers = {};
@@ -58,9 +59,19 @@ function makeRequest(method, body, { cookie, host } = {}) {
   if (typeof host === 'string') {
     req.headers.host = host;
   }
+  if (length !== undefined) {
+    req.headers['content-length'] = String(length);
+  }
+  req.pause = () => {
+    req.paused = true;
+  };
   req.socket = { remoteAddress: IP };
   setImmediate(() => {
-    if (body !== undefined) {
+    if (Array.isArray(body)) {
+      for (const chunk of body) {
+        req.emit('data', chunk);
+      }
+    } else if (body !== undefined) {
       req.emit('data', Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8'));
     }
     req.emit('end');
@@ -92,10 +103,11 @@ async function riggning(t) {
   });
   return {
     db: getDatabase(),
-    async call(method, pathname, { body, cookie, host } = {}) {
+    async call(method, pathname, { body, cookie, host, length, now = NU } = {}) {
       const res = new MockResponse();
-      const handled = await handleApiRequest(makeRequest(method, body, { cookie, host }), res, pathname, NU);
-      return { handled, res };
+      const req = makeRequest(method, body, { cookie, host, length });
+      const handled = await handleApiRequest(req, res, pathname, now);
+      return { handled, res, req };
     }
   };
 }
@@ -524,4 +536,187 @@ test('en sökväg utanför /api hanteras inte', async (t) => {
   const { call } = await riggning(t);
   assert.equal((await call('GET', '/app')).handled, false);
   assert.equal((await call('GET', '/apix')).handled, false);
+});
+
+// ARKITEKTUR.md, "Etapp 1", (KS1), (LO4) och (NU1).
+const FOR_STORT = 'Anropet är för stort.';
+const ALLMANT = 'Ett oväntat fel inträffade. Försök igen.';
+const MAX_BYTE = 100000;
+
+// En giltig JSON-kropp på exakt size byte, utfylld med ett tecken på width byte.
+function kropp(size, char = 'x', width = 1) {
+  const tom = Buffer.byteLength(JSON.stringify({ email: EPOST, password: 'fel', pad: '' }));
+  const rest = size - tom;
+  const pad = char.repeat(Math.floor(rest / width)) + 'x'.repeat(rest % width);
+  const buffer = Buffer.from(JSON.stringify({ email: EPOST, password: 'fel', pad }), 'utf8');
+  assert.equal(buffer.length, size);
+  return buffer;
+}
+
+test('(KS1) 100000 byte godtas och 100001 ger 413, räknat i byte och utan att något sparas eller loggas', async (t) => {
+  const { db, call } = await riggning(t);
+  const error = t.mock.method(console, 'error', () => {});
+  for (const [char, width] of [['x', 1], ['å', 2], ['€', 3]]) {
+    const { res } = await call('POST', LOGGA_IN, { body: [kropp(MAX_BYTE, char, width)] });
+    assert.equal(res.statusCode, 401, char);
+  }
+  assert.equal((await prepare(db, 'SELECT id FROM login_attempts').all()).length, 3);
+
+  for (const [char, width] of [['x', 1], ['å', 2], ['€', 3]]) {
+    const hel = kropp(MAX_BYTE + 1, char, width);
+    const { res, req } = await call('POST', LOGGA_IN, { body: [hel.subarray(0, 60000), hel.subarray(60000)] });
+    assert.equal(res.statusCode, 413, char);
+    assert.deepEqual(res.body, { error: FOR_STORT });
+    assert.equal(res.headers.Connection, 'close');
+    assert.equal(req.paused, true);
+    assert.equal(req.listenerCount('data') + req.listenerCount('end'), 0, 'lyssnarna står kvar');
+  }
+  assert.equal((await prepare(db, 'SELECT id FROM login_attempts').all()).length, 3);
+  assert.equal(error.mock.callCount(), 0);
+});
+
+test('(KS1) Content-Length över gränsen avvisas utan att kroppen läses, och på gränsen läses den', async (t) => {
+  const { call } = await riggning(t);
+  const { res, req } = await call('POST', LOGGA_IN, { body: { email: EPOST, password: 'fel' }, length: MAX_BYTE + 1 });
+  assert.equal(res.statusCode, 413);
+  assert.equal(req.listenerCount('data'), 0);
+  assert.equal((await call('POST', LOGGA_IN, { body: [kropp(MAX_BYTE)], length: MAX_BYTE })).res.statusCode, 401);
+});
+
+test('(KS1) en väg som kräver inloggning svarar 401 före 413, och 413 med en session', async (t) => {
+  const { call } = await riggning(t);
+  const cookie = await registrera();
+  const stor = [kropp(MAX_BYTE + 1)];
+  assert.equal((await call('POST', '/api/kategorier', { body: stor })).res.statusCode, 401);
+  assert.equal((await call('POST', '/api/kategorier', { body: stor, cookie })).res.statusCode, 413);
+  assert.equal((await call('GET', '/api/mig', { cookie })).res.statusCode, 200);
+});
+
+test('(NU1) U+0000 i ett fält ger 400, inget sparas och inget loggas', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  const error = t.mock.method(console, 'error', () => {});
+  const post = { kind: 'expense', name: 'Mat', amountSek: '5', category: 'groceries' };
+  const mall = { kind: 'expense', name: 'El', amountSek: '5', category: 'electricity', interval: 'monthly', isBill: true, dueDate: '2026-11-20', remindDays: 3 };
+  const mål = { name: 'Resa', targetSek: '100', targetDate: null };
+  const goal = (await call('POST', '/api/sparmal', { cookie, body: mål })).res.body.goal;
+  assert.equal((await call('POST', '/api/mallar/2026-11', { cookie, body: { ...mall, billReference: '12' } })).res.statusCode, 201);
+  const tabeller = ['users', 'login_attempts', 'login_codes', 'password_resets', 'month_items', 'templates', 'goals', 'categories', 'saving_overlap_dismissals'];
+  const antal = async () => Promise.all(tabeller.map(async (tabell) => (await readRows(db, `SELECT * FROM ${tabell}`)).length));
+  const före = await antal();
+  const N = '\u0000';
+  for (const [method, väg, body] of [
+    ['POST', REGISTRERA, { email: `b${N}@example.se`, password: LOSENORD }],
+    ['POST', REGISTRERA, { email: 'berit@example.se', password: `${LOSENORD}${N}` }],
+    ['POST', LOGGA_IN, { email: `${EPOST}${N}`, password: LOSENORD }],
+    ['POST', LOGGA_IN, { email: EPOST, password: `${N}${LOSENORD}` }],
+    ['POST', '/api/auth/glomt-losenord', { email: `${N}${EPOST}` }],
+    ['POST', '/api/auth/nytt-losenord', { token: 'x', password: `${LOSENORD}${N}` }],
+    ['POST', '/api/manad/2026-11', { ...post, name: `Ma${N}t` }],
+    ['POST', '/api/manad/2026-11', { ...post, note: `hej${N}` }],
+    ['POST', '/api/mallar/2026-11', { ...mall, billReference: `1${N}2` }],
+    ['POST', '/api/sparmal', { ...mål, name: N }],
+    ['POST', '/api/kategorier', { name: `Gym${N}`, type: 'fixed', icon: 'car', color: 'blue' }],
+    ['POST', '/api/sparvarning', { postKey: `item:${N}`, goalId: goal.id }],
+    ['POST', '/api/sparvarning', { postKey: 'item:x', goalId: `${goal.id}${N}` }],
+    ['POST', '/api/manad/2026-11', { ...post, extra: { lista: [{ djupt: N }] } }]
+  ]) {
+    const { res } = await call(method, väg, { cookie, body });
+    assert.equal(res.statusCode, 400, `${väg} ${JSON.stringify(body)}: ${res.text}`);
+    assert.deepEqual(res.body, { error: OTOLKBART }, väg);
+  }
+  assert.deepEqual(await antal(), före);
+  assert.equal(error.mock.callCount(), 0);
+});
+
+// Varje väg med en kropp som når databasen. Alla tabeller utom users och sessions
+// tas bort, så att läsningen eller skrivningen efter inloggningen misslyckas.
+const POST = { kind: 'expense', name: 'Mat', amountSek: '5', category: 'groceries' };
+const MALL = { ...POST, interval: 'monthly' };
+const FELVÄGAR = [
+  ['handleRegister', 'POST', REGISTRERA, { email: 'berit@example.se', password: LOSENORD }],
+  ['handleResendCode', 'POST', NY_KOD, { token: 'x'.repeat(43) }],
+  ['handleConfirmCode', 'POST', BEKRAFTA, { token: 'x'.repeat(43), code: '123456' }],
+  ['handleLogin', 'POST', LOGGA_IN, { email: EPOST, password: LOSENORD }],
+  ['handleForgotPassword', 'POST', '/api/auth/glomt-losenord', { email: EPOST }],
+  ['handleResetPassword', 'POST', '/api/auth/nytt-losenord', { token: 'x'.repeat(43), password: LOSENORD }],
+  ['handleExport', 'GET', '/api/mig/export'],
+  ['handleDeleteAccount', 'DELETE', '/api/mig', { password: LOSENORD }],
+  ['handleReadCategories', 'GET', '/api/kategorier'],
+  ['handleCreateCategory', 'POST', '/api/kategorier', { name: 'Gym', type: 'fixed', icon: 'car', color: 'blue' }],
+  ['handleChangeCategory', 'PUT', '/api/kategorier/*', { name: 'Elen' }],
+  ['handleRemoveCategory', 'DELETE', '/api/kategorier/*', { target: 'mobile' }],
+  ['handleReadNotices', 'GET', '/api/notiser'],
+  ['handleDismissSavingOverlap', 'POST', '/api/sparvarning', { postKey: 'item:x', goalId: 'y' }],
+  ['handleMarkNoticeShown', 'POST', '/api/notiser/*/visad'],
+  ['handleMarkOccurrencePaid', 'POST', '/api/rakningar/*/betald', undefined, 'item:x'],
+  ['handleReadBills', 'GET', '/api/rakningar/*', undefined, '2026-11-20'],
+  ['handleCreateGoal', 'POST', '/api/sparmal', { name: 'Resa', targetSek: '100', targetDate: null }],
+  ['handleCreateDeposit', 'POST', '/api/sparmal/*/insattning', { amountSek: '5', madeOn: '2026-11-20' }],
+  ['handleReadGoals', 'GET', '/api/sparmal/*', undefined, '2026-11-20'],
+  ['handleUpdateGoal', 'PUT', '/api/sparmal/*', { name: 'Resa', targetSek: '100', targetDate: null }],
+  ['handleDeleteGoal', 'DELETE', '/api/sparmal/*'],
+  ['handleDeleteBudget', 'DELETE', '/api/budget/*/*'],
+  ['handleSetBudget', 'PUT', '/api/budget/*', { category: 'groceries', amountSek: '5' }],
+  ['handleReadMonth', 'GET', '/api/manad/*'],
+  ['handleCreateMonthItem', 'POST', '/api/manad/*', POST],
+  ['handleReadOverview', 'GET', '/api/oversikt/*'],
+  ['handleReadReport', 'GET', '/api/rapport/*/*', undefined, '2026-11', '12'],
+  ['handleCreateTemplate', 'POST', '/api/mallar/*', MALL],
+  ['handleChangeTemplate', 'PUT', '/api/mallar/*/*', MALL, 'x', '2026-11'],
+  ['handleEndTemplate', 'DELETE', '/api/mallar/*/*', undefined, 'x', '2026-11'],
+  ['handleSetMonthOverride', 'PUT', '/api/poster/*/manad/*', { amountSek: '5' }, 'x', '2026-11'],
+  ['handleUpdateMonthItem', 'PUT', '/api/poster/*', POST],
+  ['handleDeleteMonthItem', 'DELETE', '/api/poster/*'],
+  ['handleReadExchangeRates', 'GET', '/api/valutakurser'],
+  ['handleMe', 'GET', '/api/mig'],
+  ['handleLogout', 'POST', '/api/auth/logga-ut']
+];
+
+test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en rad i loggen', async (t) => {
+  const källa = (await fs.readFile(new URL('../src/server/api.js', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  const hanterare = [...källa.matchAll(/\{\n {6}await (handle\w+)\(/g)].map((match) => match[1]);
+  assert.deepEqual([...new Set(hanterare)].sort(), FELVÄGAR.map(([namn]) => namn).sort(), 'en hanterare saknar rad i FELVÄGAR');
+  assert.equal(/sendJson\(res, 500, \{ error: error\./.test(källa), false);
+
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  const tabeller = await readRows(db, "SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename NOT IN ('users', 'sessions')");
+  for (const { tablename } of tabeller) {
+    await exec(db, `DROP TABLE ${tablename} CASCADE`);
+  }
+  // En minut mellan anropen, så att loggens gräns inte håller inne någon rad.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const rader = [];
+  t.mock.method(console, 'error', (rad) => rader.push(rad));
+  for (const [namn, method, mönster, body, ...delar] of FELVÄGAR) {
+    if (namn === 'handleMe') {
+      await exec(db, 'DROP TABLE sessions CASCADE');
+    }
+    let kvar = delar.length > 0 ? delar : [mönster.startsWith('/api/kategorier/') ? 'electricity' : '2026-11', 'groceries'];
+    const väg = mönster.replaceAll('*', () => {
+      const [först, ...resten] = kvar;
+      kvar = resten;
+      return först;
+    });
+    t.mock.timers.tick(60000);
+    rader.length = 0;
+    const { res } = await call(method, väg, { cookie, body });
+    assert.equal(res.statusCode, 500, `${namn}: ${res.statusCode} ${res.text}`);
+    assert.equal(Object.values(DATABASE_MESSAGES).includes(res.body.error), true, `${namn}: ${res.text}`);
+    assert.equal(rader.length, 1, `${namn}: ${rader.join('\n')}`);
+    assert.equal(rader[0].startsWith(`Fel: ${method} ${mönster} (DatabaseError, 42P01, `), true, `${namn}: ${rader[0]}`);
+    assert.match(rader[0], /, [a-z-]+\.js:\d+\)\.$/, namn);
+  }
+});
+
+test('(LO4) ett fel som inte är ett DatabaseError ger den allmänna texten, och värdet i det loggas inte', async (t) => {
+  const { call } = await riggning(t);
+  const rader = [];
+  t.mock.method(console, 'error', (rad) => rader.push(rad));
+  const { res } = await call('POST', LOGGA_IN, { body: { email: EPOST, password: LOSENORD }, now: 'anna@example.se' });
+  assert.equal(res.statusCode, 500);
+  assert.deepEqual(res.body, { error: ALLMANT });
+  assert.equal(rader.length, 1);
+  assert.match(rader[0], /^Fel: POST \/api\/auth\/logga-in \(RangeError, auth\.js:\d+\)\.$/);
 });

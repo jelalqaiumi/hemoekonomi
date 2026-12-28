@@ -349,10 +349,10 @@ function methodOf(route) {
 
 test('(OW1) varje väg i handleApiRequest finns i ägartestet', async () => {
   const source = (await fs.readFile(new URL('../src/server/api.js', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
-  const start = source.indexOf('export async function handleApiRequest(');
+  const start = source.indexOf('async function routeApiRequest(');
   const body = source.slice(start, source.indexOf('\n}\n', start));
   const routes = [...body.matchAll(/req\.method === '([A-Z]+)'\) \{\s*await (\w+)\(/g)].map((match) => `${match[1]} ${match[2]}`);
-  const calls = [...body.matchAll(/\bhandle[A-Z]\w*\(/g)].length - 1;
+  const calls = [...body.matchAll(/\bhandle[A-Z]\w*\(/g)].length;
   assert.equal(routes.length, calls, 'en hanterare anropas utanför formen req.method === … { await handle…(');
   // En väg får inte svara själv i handleApiRequest, förbi hanteraren och dess session.
   assert.equal([...body.matchAll(/\bawait\b/g)].length, routes.length, 'handleApiRequest väntar på något annat än en hanterare');

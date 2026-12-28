@@ -3578,9 +3578,9 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
 
   | Testfil | Konstant | Väntan spärren bryter | Villkoret den skyddar |
   |---------|----------|-----------------------|-----------------------|
-  | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1` | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
+  | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1`. (c) `AbortSignal.timeout` kapplöpt mot barnets `close`, i testet `en databas som inte går att öppna ger orsaken på en egen rad, utan databasens adress` (etapp 1) | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `hangGuard()`, kapplöpt med `Promise.race` i hjälpfunktionen `rawLineResponse` (som de råa förfrågningsraderna använder), i testet `rad S3: …` och i testet `start på en upptagen port avvisas …` | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer`, och `once('error', reject)` i `start`: utan dem kommer inget svar på sockeln respektive inget avslut av löftet |
-  | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i (KS1), etapp 1, kapplöpt mot svaret på en kropp som aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
+  | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i hjälpfunktionen `sendBytes`, som (KS1) och (SK4) i etapp 1 använder, kapplöpt mot att servern stänger anslutningen när kroppen aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()` och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
 
@@ -37573,6 +37573,30 @@ kopia av en sida ska stoppas.
 
 Märkta 2026-12-28 med hänvisning hit: del 10 (vägarna, taket för länkar, huvudena, `TRUST_PROXY`),
 del 11 (omdirigeringen) och del 14 (beslut 4, den kända risken och vägtabellen).
+
+### Byggt: paket 2 [2026-12-28]
+
+Det här valde byggaren där specen hade hål:
+
+- **Vägarna i `api.js` står i `routeApiRequest`.** `handleApiRequest` sätter etiketten, anropar den och
+  fångar `BodyTooLargeError`. (OW1) i `ownership.test.js` läser därför `routeApiRequest`.
+- **Raden `Fel: <n> rader till skrevs inte ut.` räknas in i de 20**, och en rad som upprepas räknas i `<n>`.
+  Perioden börjar vid sitt första fel.
+- **En etikett har högst åtta segment**, så att en mycket lång sökväg inte fyller loggen.
+- **`errorLabel` klipper bort felets `message` ur stacken** innan den letar efter platsen. En `message` kan
+  ha en rad som ser ut som en stackrad.
+- **`Content-Length` på `413` och `308`:** båda har den, så att svaret alltid är avgränsat. Lyssnaren på
+  `error` står kvar när en för stor kropp avvisas, så att ett avbrott inte kan kasta.
+- **`UNEXPECTED_MESSAGE`** ägs av `api.js`, och `server.js` importerar den.
+
+**Mutationernas uttryck i den byggda koden**, där kravlistan bara beskriver dem i ord: (SK4)
+`if (!pathname.startsWith('/')) {` och `writeHead(308,`; (KS1) `MAX_BODY_BYTES = 100000`,
+`if (size > MAX_BODY_BYTES) {` och `size += chunk.length;`; (LO1) `^\s*at .*` och
+`places.find((match) => match[1] !== 'db.js') ?? places[0]`; (LO2)
+`KNOWN_SEGMENTS.includes(segment) ? segment : '*'`; (LO3) `MAX_ROWS_PER_PERIOD = 20`,
+`      periodStart = time;` och `written.has(row) || `; (LO4)
+`error instanceof DatabaseError ? error.message : UNEXPECTED_MESSAGE`; (NU1)
+`JSON.parse(text, rejectNullCharacter)`.
 
 ### Beslutslogg
 

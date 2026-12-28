@@ -2,7 +2,7 @@ import { daysBetween, isValidIsoDate } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
 import { CURRENCIES, RATE_MAX_AGE_DAYS, isExchangeRate, rateFromNumber } from '../core/exchange.js';
 import { readRows, write } from './db.js';
-import { safeName } from './mail.js';
+import { safeName } from './log.js';
 
 // Valutakurserna från Riksbanken och cachen i databasen (ARKITEKTUR.md del 16 A,
 // "Kursen på servern"). Högst en lyckad hämtning per dygn (UTC) och högst ett

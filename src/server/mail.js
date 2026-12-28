@@ -1,4 +1,5 @@
 import { isProduction } from './env.js';
+import { safeName } from './log.js';
 
 // Ägare av alla utskick (ARKITEKTUR.md del 14, "Mejlen: src/server/mail.js").
 // Loggen innehåller aldrig adress, kod, länk, nyckel, error.message eller
@@ -22,7 +23,6 @@ const UNKNOWN_ERROR = 'okänt fel';
 const KEY_PATTERN = /^[\x21\x23-\x26\x28-\x7E]+$/;
 const ADDRESS_PATTERN = /^[^\s"'<>@]+@[^\s"'<>@]+$/;
 const NAMED_ADDRESS_PATTERN = /^[^"'<>\x00-\x1F\x7F]+ <[^\s"'<>@]+@[^\s"'<>@]+>$/;
-const ERROR_NAME_PATTERN = /^[A-Za-z0-9_]{1,50}$/;
 
 function trimmed(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -47,10 +47,6 @@ export function mailSettings(env = process.env) {
     return { key, from };
   }
   return { message: FROM_INVALID };
-}
-
-export function safeName(value) {
-  return typeof value === 'string' && ERROR_NAME_PATTERN.test(value) ? value : UNKNOWN_ERROR;
 }
 
 function codeMailText(code) {

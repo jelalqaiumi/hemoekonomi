@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { isValidIsoDate, nowIso, todayIso } from '../core/dates.js';
 import { isPlainObject } from '../core/entry.js';
+import { logError } from './log.js';
 import { BILLS_STEP } from './migration-bills.js';
 import { CATEGORIES_STEP } from './migration-categories.js';
 import { EXCHANGE_RATES_STEP } from './migration-exchange-rates.js';
@@ -398,7 +399,7 @@ async function openPostgres(connectionString) {
     max: 5,
     ssl: local ? false : { rejectUnauthorized: true }
   });
-  pool.on('error', () => {});
+  pool.on('error', (error) => logError('databasen', error));
   const engine = {
     query: async (sql, params) => {
       const result = await pool.query(sql, params);

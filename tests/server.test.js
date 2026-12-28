@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createArticleStore, insertArticles } from '../src/server/articles.js';
-import { DatabaseError, closeDatabase } from '../src/server/db.js';
+import { DatabaseError, closeDatabase, getDatabase, readRows } from '../src/server/db.js';
 import {
   getCoreDir,
   getImageDir,
@@ -18,6 +18,7 @@ import {
 import {
   ServerStartError,
   asStartError,
+  createRequestHandler,
   createServer,
   isDirectRun,
   resolvePort,
@@ -373,10 +374,46 @@ test('GET /healthz svarar 200 ok för värdtjänstens hälsokontroll', async (t)
   assert.equal(res.body.toString('utf8'), 'ok');
 });
 
-test('varje svar bär säkerhetshuvudena', async (t) => {
-  const { port } = await useServer(t);
-  for (const väg of ['/', '/app', '/api/mig', '/finns-inte']) {
-    const res = await rawRequest(port, väg);
+// ARKITEKTUR.md, "Etapp 1", (SK1).
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const IMAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
+test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
+  await useTempDataFile(t);
+  const pages = createRequestHandler();
+  const server = createServer((req, res) => (req.url === '/kastar' ? Promise.reject(new Error('trasig')) : pages(req, res)));
+  t.after(() => closeServer(server));
+  await new Promise((resolve) => {
+    server.listen(0, HOST, resolve);
+  });
+  const { port } = server.address();
+  t.mock.method(console, 'error', () => {});
+  const articles = (await createArticleStore().read()).filter((article) => !article.draft);
+  assert.equal(articles.length > 0, true);
+  for (const [väg, status, policy, method] of [
+    ['/', 200, PAGE_POLICY],
+    ['/app', 200, PAGE_POLICY],
+    ['/raknare', 200, PAGE_POLICY],
+    ['/artiklar', 200, PAGE_POLICY],
+    [`/artiklar/${articles[0].slug}`, 200, PAGE_POLICY],
+    [`/artiklar/${articles[0].image}`, 200, IMAGE_POLICY],
+    ['/app.js', 200, DEFAULT_POLICY],
+    ['/bilder/hero.png', 200, DEFAULT_POLICY],
+    ['/api/mig', 401, DEFAULT_POLICY],
+    ['/healthz', 200, DEFAULT_POLICY],
+    ['/finns-inte', 404, DEFAULT_POLICY],
+    ['/api/auth/logga-in', 400, DEFAULT_POLICY, 'POST'],
+    ['/kastar', 500, DEFAULT_POLICY]
+  ]) {
+    const res = await rawRequest(port, väg, method);
+    assert.equal(res.status, status, väg);
+    assert.equal(res.headers['content-security-policy'], policy, väg);
+    assert.equal(
+      res.headers['permissions-policy'],
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()',
+      väg
+    );
     assert.equal(res.headers['x-content-type-options'], 'nosniff', väg);
     assert.equal(res.headers['x-frame-options'], 'DENY', väg);
     assert.equal(res.headers['referrer-policy'], 'same-origin', väg);
@@ -559,12 +596,12 @@ function hangGuard() {
   });
 }
 
-function sendRawLine(port, line) {
+function sendRawLine(port, line, host = HOST) {
   return new Promise((resolve) => {
     let fel = null;
     let text = '';
     const socket = net.connect(port, HOST, () => {
-      socket.write(`${line}\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`);
+      socket.write(`${line}\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
     });
     socket.setEncoding('utf8');
     socket.on('data', (chunk) => {
@@ -583,8 +620,8 @@ function kroppsinnehall(body) {
   return body === CHUNKAD_TOM_KROPP ? '' : body;
 }
 
-async function rawLineResponse(port, line) {
-  const utfall = await Promise.race([sendRawLine(port, line), hangGuard()]);
+async function rawLineResponse(port, line, host) {
+  const utfall = await Promise.race([sendRawLine(port, line, host), hangGuard()]);
   assert.notEqual(utfall, HANGDE, `inget svar kom på sockeln för förfrågningsraden ${line}`);
   const [huvuden, ...rest] = utfall.text.split('\r\n\r\n');
   const statusLine = huvuden.split('\r\n')[0];
@@ -658,9 +695,19 @@ test('OPTIONS * HTTP/1.1 ger 404 utan kropp och servern lever vidare', async (t)
 });
 
 test('rad S2: en hanterare som kastar ger 500 med svensk text, och nästa anrop besvaras', async (t) => {
-  for (const sort of ['sync', 'async']) {
+  const rader = [];
+  t.mock.method(console, 'error', (...delar) => rader.push(delar.join(' ')));
+  // Var sin sökväg, eftersom samma rad skrivs bara en gång per minut.
+  for (const [sort, namn, etikett] of [
+    ['sync', '/api/mallar/0b1e?x=anna@example.se', 'GET /api/mallar/*'],
+    ['async', '/api/anna@example.se', 'GET /api/*']
+  ]) {
     const port = await useHandlerServer(t, kastarForsta(sort));
-    const res = await rawLineResponse(port, 'GET /vad-som-helst HTTP/1.1');
+    rader.length = 0;
+    const res = await rawLineResponse(port, `GET ${namn} HTTP/1.1`);
+    assert.equal(rader.length, 1, sort);
+    assert.equal(rader[0].startsWith(`Fel: ${etikett} (Error, server.js:`), true, rader[0]);
+    assert.equal(rader[0].includes('anna') || rader[0].includes('trasig'), false, rader[0]);
     assert.equal(res.status, 500, `${sort}: ${res.statusLine}`);
     assert.equal(res.huvuden.includes('Content-Type: application/json; charset=utf-8'), true, sort);
     assert.deepEqual(JSON.parse(res.body), { error: 'Ett oväntat fel inträffade. Försök igen.' }, sort);
@@ -672,6 +719,7 @@ test('rad S2: en hanterare som kastar ger 500 med svensk text, och nästa anrop 
 });
 
 test('det brutna kontraktet: createServer(() => undefined) ger 500 med rad S2:s kropp på två anrop i rad', async (t) => {
+  t.mock.method(console, 'error', () => {});
   const port = await useHandlerServer(t, () => undefined);
   for (const nummer of [1, 2]) {
     const res = await rawLineResponse(port, 'GET /vad-som-helst HTTP/1.1');
@@ -691,6 +739,8 @@ test('det brutna kontraktet: createServer(() => undefined) ger 500 med rad S2:s 
 
 test('rad S3: en hanterare som kastar efter writeHead avbryter svaret utan att döda processen', async (t) => {
   let forsta = true;
+  const rader = [];
+  t.mock.method(console, 'error', (...delar) => rader.push(delar.join(' ')));
   const port = await useHandlerServer(t, async (req, res) => {
     if (forsta) {
       forsta = false;
@@ -701,9 +751,11 @@ test('rad S3: en hanterare som kastar efter writeHead avbryter svaret utan att d
     res.end();
   });
 
-  const utfall = await Promise.race([sendRawLine(port, 'GET /vad-som-helst HTTP/1.1'), hangGuard()]);
+  const utfall = await Promise.race([sendRawLine(port, 'GET /app HTTP/1.1'), hangGuard()]);
   assert.notEqual(utfall, HANGDE, 'sockeln gav varken ett svar eller en stängning');
   assert.equal(utfall.text, '', `klienten fick ${JSON.stringify(utfall.text)}`);
+  assert.equal(rader.length, 1);
+  assert.match(rader[0], /^Fel: GET \/app \(Error, server\.js:\d+\)\.$/);
 
   const efter = await rawLineResponse(port, 'GET /vad-som-helst HTTP/1.1');
   assert.equal(efter.status, 404, efter.statusLine);
@@ -846,4 +898,170 @@ test('node src/server/server.js mot en upptagen port skriver svensk text till st
   );
   assert.equal(stderr.includes('address already in use'), false, stderr);
   assert.equal(stderr.includes('Error:'), false, stderr);
+});
+
+// ARKITEKTUR.md, "Etapp 1", (SK4).
+const DRIFT = Object.freeze({ NODE_ENV: 'production', APP_URL: 'https://hemochekonomi.se' });
+const RENDER_HOST = 'x.onrender.com';
+
+function locationOf(res) {
+  return /^Location: (.*)$/im.exec(res.huvuden)?.[1] ?? null;
+}
+
+async function useProductionServer(t) {
+  await useTempDataFile(t, DRIFT);
+  const server = createServer();
+  t.after(() => closeServer(server));
+  await new Promise((resolve) => {
+    server.listen(0, HOST, resolve);
+  });
+  return server.address().port;
+}
+
+test('(SK4) i drift ger Renders subdomän 308 till APP_URL för varje metod, före API:t', async (t) => {
+  const port = await useProductionServer(t);
+  for (const [line, path] of [
+    ['GET /app?registrera HTTP/1.1', '/app?registrera'],
+    ['HEAD / HTTP/1.1', '/'],
+    ['GET /robots.txt HTTP/1.1', '/robots.txt'],
+    ['GET /finns-inte HTTP/1.1', '/finns-inte'],
+    ['GET //ond.example/x HTTP/1.1', '/x'],
+    ['GET http://ond.example/x HTTP/1.1', '/x']
+  ]) {
+    const res = await rawLineResponse(port, line, RENDER_HOST);
+    assert.equal(res.status, 308, `${line}: ${res.statusLine}`);
+    assert.equal(locationOf(res), `${DRIFT.APP_URL}${path}`, line);
+    assert.equal(res.body, '', line);
+    assert.match(res.huvuden, /^Strict-Transport-Security: /im);
+  }
+
+  const kropp = JSON.stringify({ email: 'anna@example.se', password: 'fel' });
+  const inloggning = `POST /api/auth/logga-in HTTP/1.1\r\nContent-Length: ${kropp.length}`;
+  const attempts = async () => (await readRows(getDatabase(), 'SELECT id FROM login_attempts')).length;
+  const skicka = (host) => sendBytes(port, [`${inloggning}\r\nHost: ${host}\r\nConnection: close\r\n\r\n${kropp}`]);
+  const nekad = await skicka(RENDER_HOST);
+  assert.equal(nekad.status, 308);
+  assert.equal(locationOf(nekad), `${DRIFT.APP_URL}/api/auth/logga-in`);
+  assert.equal(await attempts(), 0, 'anropet utfördes på fel adress');
+
+  const halsa = await rawLineResponse(port, 'GET /healthz HTTP/1.1', RENDER_HOST);
+  assert.equal(halsa.status, 200);
+
+  for (const host of ['exempel.test', 'ond.example', 'hemochekonomi.se']) {
+    for (const line of ['GET /app HTTP/1.1', 'HEAD / HTTP/1.1', 'GET /robots.txt HTTP/1.1', 'GET /healthz HTTP/1.1']) {
+      assert.equal((await rawLineResponse(port, line, host)).status, 200, `${host} ${line}`);
+    }
+  }
+  assert.equal((await skicka('ond.example')).status, 401);
+  assert.equal(await attempts(), 1);
+});
+
+test('(SK4) en sökväg utan snedstreck ger 400 och ingen omdirigering', async (t) => {
+  const port = await useProductionServer(t);
+  const svar = { headers: null };
+  const res = {
+    writeHead(status, headers) {
+      Object.assign(svar, { status, headers });
+    },
+    end(text) {
+      svar.text = text;
+    }
+  };
+  await createRequestHandler()({ method: 'GET', url: 'x:.ond.example', headers: { host: RENDER_HOST } }, res);
+  assert.equal(svar.status, 400);
+  assert.equal(svar.headers.Location, undefined);
+  assert.deepEqual(JSON.parse(svar.text), { error: 'Kunde inte tolka anropet.' });
+
+  const rad = await rawLineResponse(port, 'GET x:.ond.example HTTP/1.1', RENDER_HOST);
+  assert.equal(rad.status, 400, rad.statusLine);
+  assert.equal(locationOf(rad), null);
+});
+
+// ARKITEKTUR.md, "Etapp 1", (KS1). Skickar delarna och avslutar aldrig själv.
+// Svaret räknas när servern har stängt anslutningen.
+async function sendBytes(port, parts) {
+  let text = '';
+  let fel = null;
+  const socket = net.connect(port, HOST);
+  socket.setEncoding('utf8');
+  socket.on('data', (chunk) => {
+    text += chunk;
+  });
+  socket.on('error', (error) => {
+    fel = error;
+  });
+  const stangd = new Promise((resolve) => {
+    socket.on('close', () => resolve(true));
+  });
+  for (const part of parts) {
+    socket.write(part);
+  }
+  const utfall = await Promise.race([stangd, hangGuard()]);
+  socket.destroy();
+  assert.notEqual(utfall, HANGDE, 'servern varken svarade eller stängde anslutningen');
+  const [huvuden, ...rest] = text.split('\r\n\r\n');
+  return { huvuden, status: Number(huvuden.split(' ')[1]), body: rest.join('\r\n\r\n'), fel };
+}
+
+const INLOGGNING = 'POST /api/auth/logga-in HTTP/1.1\r\nHost: 127.0.0.1\r\n';
+
+function chunk(size) {
+  return `${size.toString(16)}\r\n${'x'.repeat(size)}\r\n`;
+}
+
+test('(KS1) en för stor kropp får 413 utan att läsas in, och nästa anrop får svar', async (t) => {
+  const { port } = await useServer(t);
+  const error = t.mock.method(console, 'error', () => {});
+  const forStor = (res) => {
+    assert.equal(res.status, 413, res.huvuden);
+    assert.match(res.huvuden, /^Connection: close$/im);
+    assert.deepEqual(JSON.parse(res.body), { error: 'Anropet är för stort.' });
+  };
+  await t.test('Content-Length över gränsen, utan en enda byte av kroppen', async () => {
+    forStor(await sendBytes(port, [`${INLOGGNING}Content-Length: 100001\r\n\r\n`]));
+  });
+  await t.test('en chunked kropp som stannar strax över gränsen', async () => {
+    forStor(await sendBytes(port, [`${INLOGGNING}Transfer-Encoding: chunked\r\n\r\n`, chunk(60000), chunk(40001)]));
+  });
+  await t.test('en chunked kropp på gränsen läses klart', async () => {
+    const res = await sendBytes(port, [`${INLOGGNING}Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n`, chunk(60000), chunk(40000), '0\r\n\r\n']);
+    assert.equal(res.status, 400);
+    assert.deepEqual(JSON.parse(res.body), { error: 'Kunde inte tolka anropet.' });
+  });
+  await t.test('5 MB utan paus ger 413 eller en stängd anslutning', async () => {
+    const res = await sendBytes(port, [`${INLOGGNING}Transfer-Encoding: chunked\r\n\r\n`, ...Array.from({ length: 80 }, () => chunk(65536))]);
+    if (res.fel === null || res.huvuden !== '') {
+      forStor(res);
+    } else {
+      assert.equal(['ECONNRESET', 'EPIPE', 'ECONNABORTED'].includes(res.fel.code), true, String(res.fel));
+    }
+  });
+  assert.equal((await rawRequest(port, '/healthz')).status, 200);
+  assert.equal(error.mock.callCount(), 0);
+});
+
+// ARKITEKTUR.md, "Etapp 1", "Loggning": orsaken till ett databasfel vid starten.
+test('en databas som inte går att öppna ger orsaken på en egen rad, utan databasens adress', async (t) => {
+  await useTempDataFile(t);
+  const child = spawn(process.execPath, [SERVER_PATH], {
+    env: { ...process.env, DATABASE_URL: 'postgresql://anna:hemligt@127.0.0.1:1/budget', PORT: '0' },
+    stdio: ['ignore', 'ignore', 'pipe']
+  });
+  t.after(() => {
+    child.kill('SIGKILL');
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+  const kod = await new Promise((resolve) => {
+    child.once('close', resolve);
+    AbortSignal.timeout(CHILD_START_TIMEOUT_MS).addEventListener('abort', () => resolve('timeout'), { once: true });
+  });
+  assert.equal(kod, 1, stderr);
+  const [text, orsak, ...rest] = stderr.split('\n');
+  assert.equal(text, 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.');
+  assert.match(orsak, /^Orsak: DatabaseError, ECONNREFUSED, db\.js:\d+\.$/);
+  assert.deepEqual(rest, ['']);
 });
