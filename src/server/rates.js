@@ -9,13 +9,16 @@ import { safeName } from './mail.js';
 // försök per timme, också med flera processer.
 export const RATES_URL = 'https://api.riksbank.se/swea/v1/Observations/Latest/ByGroup/130';
 export const RATES_TIMEOUT_MS = 4000;
+export const RATES_MAX_BYTES = 1000000;
 export const RETRY_PAUSE_MS = 3600000;
+// Så mycket äldre får ett samtidigt anrops now vara utan att klockan räknas som
+// tillbakaställd.
+export const CLOCK_MARGIN_MS = 60000;
 
 const REQUIRED_CURRENCIES = Object.freeze(['USD', 'EUR']);
-const CACHE_NOT_WRITTEN = 'cachen gick inte att skriva.';
 
-// Parametrar: now, dygnet, now minus RETRY_PAUSE_MS och now. Bara den som ändrar
-// en rad får hämta. Sista ledet gäller en klocka som har ställts tillbaka.
+// Parametrar: now, dygnet, now minus RETRY_PAUSE_MS och now plus
+// CLOCK_MARGIN_MS. Bara den som ändrar en rad får hämta. Sista ledet gäller en klocka som har ställts tillbaka.
 export const SQL_CLAIM_ATTEMPT = `
 INSERT INTO exchange_rate_cache (id, attempted_at) VALUES (1, ?)
 ON CONFLICT (id) DO UPDATE SET attempted_at = EXCLUDED.attempted_at
@@ -23,10 +26,24 @@ WHERE (exchange_rate_cache.fetched_at IS NULL OR left(exchange_rate_cache.fetche
   AND (exchange_rate_cache.attempted_at <= ? OR exchange_rate_cache.attempted_at > ?)`;
 
 const SQL_SAVE_RATES = 'UPDATE exchange_rate_cache SET rates = ?, fetched_at = ? WHERE id = 1';
-const SQL_READ_CACHE = 'SELECT rates, fetched_at FROM exchange_rate_cache WHERE id = 1';
+const SQL_READ_CACHE = 'SELECT rates, fetched_at, attempted_at FROM exchange_rate_cache WHERE id = 1';
 
 function dayOf(timestamp) {
   return timestamp.slice(0, 10);
+}
+
+function attemptLimits(now) {
+  const time = Date.parse(now);
+  return {
+    pauseStart: new Date(time - RETRY_PAUSE_MS).toISOString(),
+    clockLimit: new Date(time + CLOCK_MARGIN_MS).toISOString()
+  };
+}
+
+// Motsatsen till sista raden i SQL_CLAIM_ATTEMPT.
+function isPaused(attemptedAt, now) {
+  const { pauseStart, clockLimit } = attemptLimits(now);
+  return attemptedAt > pauseStart && attemptedAt <= clockLimit;
 }
 
 function errorName(error) {
@@ -62,6 +79,20 @@ export function parseRiksbankRates(body, today) {
   return rates;
 }
 
+// Kastar när kroppen är för stor. Loopen avbryter då strömmen.
+async function readJsonBody(response) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > RATES_MAX_BYTES) {
+      throw new RangeError('svaret är för stort');
+    }
+    chunks.push(chunk);
+  }
+  return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)));
+}
+
 export async function fetchRiksbankRates(today) {
   let response;
   try {
@@ -77,7 +108,7 @@ export async function fetchRiksbankRates(today) {
   }
   let body;
   try {
-    body = await response.json();
+    body = await readJsonBody(response);
   } catch {
     return { reason: 'svaret gick inte att läsa.' };
   }
@@ -99,15 +130,28 @@ function logNotFetched(reason) {
   console.error(`Valutakurserna hämtades inte: ${reason}`);
 }
 
+let writeFailureLoggedAt = null;
+
+// Pausen ligger i databasen, som här inte går att skriva. Därför har loggraden
+// en egen gräns i processen.
+function logCacheNotWritten(now) {
+  const time = Date.parse(now);
+  if (writeFailureLoggedAt !== null && Math.abs(time - writeFailureLoggedAt) < RETRY_PAUSE_MS) {
+    return;
+  }
+  writeFailureLoggedAt = time;
+  logNotFetched('cachen gick inte att skriva.');
+}
+
 // Kastar aldrig: ett misslyckande loggas, och den gamla raden står kvar.
 async function refresh(db, now, fetchRates) {
   const today = dayOf(now);
-  const pauseStart = new Date(Date.parse(now) - RETRY_PAUSE_MS).toISOString();
+  const { pauseStart, clockLimit } = attemptLimits(now);
   let claimed;
   try {
-    claimed = (await write(db, SQL_CLAIM_ATTEMPT, [now, today, pauseStart, now])).changes === 1;
+    claimed = (await write(db, SQL_CLAIM_ATTEMPT, [now, today, pauseStart, clockLimit])).changes === 1;
   } catch {
-    logNotFetched(CACHE_NOT_WRITTEN);
+    logCacheNotWritten(now);
     return;
   }
   if (!claimed) {
@@ -127,15 +171,20 @@ async function refresh(db, now, fetchRates) {
   try {
     await write(db, SQL_SAVE_RATES, [JSON.stringify(rates), now]);
   } catch {
-    logNotFetched(CACHE_NOT_WRITTEN);
+    logCacheNotWritten(now);
   }
 }
 
 let inFlight = null;
 
 export async function readExchangeRates(db, { now, fetchRates = fetchRiksbankRates }) {
+  // En hämtning som pågår när anropet kommer kan vara klar innan raden är läst.
+  const joined = inFlight;
   const [row] = await readRows(db, SQL_READ_CACHE);
   if (typeof row?.fetched_at === 'string' && dayOf(row.fetched_at) === dayOf(now)) {
+    return cachedRates(row);
+  }
+  if (row !== undefined && joined === null && inFlight === null && isPaused(row.attempted_at, now)) {
     return cachedRates(row);
   }
   inFlight ??= refresh(db, now, fetchRates).finally(() => {

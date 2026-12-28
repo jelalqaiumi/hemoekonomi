@@ -6550,3 +6550,18 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `toMonth: plan.endMonth` → `toMonth: plan.startMonth === plan.endMonth ? null : plan.endMonth` i `savingBudgetDraft` gav `EXIT=0` med `calc`- och `exchange`-testerna. Mallens validering godtar `null`, och då dras hela målbeloppet varje månad i all framtid. Koden är rätt; skyddet saknas.
 **Varför:** (A9) prövar utkastet bara för sju månader. Planen för en enda månad används bara till kvittot.
 **Regel framåt:** (A9) ska kräva hela `body` också för `EN_MANAD`, med `toMonth: '2026-12'`. Mutationen ovan ska stå i kravlistan och ge `EXIT=1`. En text och ett utkast som byggs ur samma plan prövas med samma planer.
+
+### 2026-12-28 — valutakurs: två processer kan båda hämta kursen när den enas now är några millisekunder äldre
+**Vad gick fel:** Process A tog försöket med `10:00:00.005`, process B kom efter med `10:00:00.000`. B:s sats såg ett försök "i framtiden", trodde att klockan ställts tillbaka och hämtade också. Samma sak hände i en process när Riksbanken svarade 429 snabbt och ett äldre anrop läste cachen långsamt. Båda gav 2 hämtningar.
+**Varför:** Sista ledet i `SQL_CLAIM_ATTEMPT` har ingen marginal, och (B6) ger båda processerna samma `now`.
+**Regel framåt:** Räkna klockan som tillbakaställd först när försöket ligger mer än en minut fram: skicka `now` plus 60 sekunder som sista parameter (provat: 1 hämtning, alla tester gröna). (B6) ska ha ett fall där den andra processens `now` är 5 ms äldre. Ändra specen först.
+
+### 2026-12-28 — loggning: går cachen inte att skriva loggas en rad per anrop från vem som helst
+**Vad gick fel:** 200 anrop till `readExchangeRates` med en databas som går att läsa men inte skriva gav 200 loggrader. Vägen kräver ingen inloggning, så en besökare kan fylla loggen.
+**Varför:** Pausen på en timme ligger i databasen, och just den skrivningen misslyckas.
+**Regel framåt:** En loggrad på en väg utan inloggning ska ha en gräns som inte beror på det som gått sönder: logga misslyckad skrivning av försöket högst en gång per `RETRY_PAUSE_MS` och process. Test: 20 anrop i följd ger en rad, och ett anrop en timme senare ger en till.
+
+### 2026-12-28 — test: att den första av två kurser med samma datum gäller står inte i specen och skyddas inte
+**Vad gick fel:** `row.date > latest.date` → `>=` i `src/server/rates.js` gav `EXIT=0` med `tests/rates.test.js`. Koordinatorns avgörande finns inte i del 16 A.
+**Varför:** (B2) prövar dubbletter bara med olika datum.
+**Regel framåt:** Skriv regeln i "Tolkningen" och ge (B2) två giltiga rader med samma datum och olika värden. Mutationen ovan ska ge `EXIT=1`.

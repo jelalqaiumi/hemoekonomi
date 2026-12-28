@@ -36276,37 +36276,44 @@ till något konto: ingen `user_id`, och den ingår inte i exporten. Inga andra t
 ```js
 export const RATES_URL = 'https://api.riksbank.se/swea/v1/Observations/Latest/ByGroup/130';
 export const RATES_TIMEOUT_MS = 4000;
+export const RATES_MAX_BYTES = 1000000;
 export const RETRY_PAUSE_MS = 3600000;
+export const CLOCK_MARGIN_MS = 60000;
 export const SQL_CLAIM_ATTEMPT                        // satsen i punkt 3 nedan
 export function parseRiksbankRates(body, today)       // [{ currency, rateE5, date }] eller null
-export async function fetchRiksbankRates(today)       // { rates } | { reason }, kastar aldrig
+export async function fetchRiksbankRates(today)       // { rates } | { reason }; kastar bara för ett ogiltigt today
 export async function readExchangeRates(db, { now, fetchRates = fetchRiksbankRates })  // lista, kan vara tom
 ```
 
 **Tolkningen.** `body` ska vara en lista. För varje valuta i `CURRENCIES` läses raderna med
 `seriesId` exakt `` `SEK${code}PMI` ``. En rad räknas när den är ett objekt, `rateFromNumber(value)`
 inte är `null`, datumet är giltigt, inte efter `today` och högst `RATE_MAX_AGE_DAYS` dagar
-gammalt. Så faller nedlagda serier bort. Finns flera sådana rader gäller den senaste. En valuta utan
+gammalt. Så faller nedlagda serier bort. Finns flera sådana rader gäller den senaste, och
+vid samma datum den första i listan. En valuta utan
 rad utelämnas. Saknas USD eller EUR är hela svaret ogiltigt: `null`, och den gamla
 cachen står kvar. Listan har ordningen i `CURRENCIES`.
 
 **Hämtningen.** `fetch(RATES_URL, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(RATES_TIMEOUT_MS) })`.
 `fetch` slås upp när funktionen anropas, så att ett test kan byta `globalThis.fetch`. Tidsgränsen
-omfattar kroppen. Varje misslyckande loggas av `readExchangeRates` med `console.error`,
+omfattar kroppen, som läses strömmat: är den större än `RATES_MAX_BYTES` avbryts läsningen.
+Varje misslyckande loggas av `readExchangeRates` med `console.error`,
 `` `Valutakurserna hämtades inte: ${reason}` ``, och `reason` är:
 
 | Fall | `reason` |
 |------|----------|
 | `fetch` avvisas, eller tidsgränsen nås före status | `inget svar från Riksbanken (<namn>).`, `<namn>` som i `mail.js`: `safeName(error?.cause?.code ?? error?.name)` |
 | status är inte 200 | `Riksbanken svarade <status>.` |
-| kroppen kommer inte fram eller är inte JSON | `svaret gick inte att läsa.` |
+| kroppen kommer inte fram, är större än `RATES_MAX_BYTES` eller är inte JSON | `svaret gick inte att läsa.` |
 | tolkningen gav `null` | `svaret saknar en giltig kurs för USD eller EUR.` |
 | databasen gick inte att skriva | `cachen gick inte att skriva.` |
 | `fetchRates` själv kastar | `oväntat fel (<namn>).`, `<namn>` som i första raden |
 
 **Regeln, i ordning.** Dygnet är UTC, `now.slice(0, 10)`, eftersom servern kör i UTC.
 
-1. Läs raden. Är `fetched_at` från samma dygn svaras cachen, utan anrop.
+1. Läs raden, också `attempted_at`. Är `fetched_at` från samma dygn svaras cachen, utan anrop.
+   Pågår ingen hämtning i processen, varken när anropet kom eller när raden är läst, och ligger
+   försöket inom pausen (satsens sista rad i punkt 3 är falsk) svaras också cachen direkt. Ett anrop
+   under pausen kostar alltså en databasfråga.
 2. Annars väntar anropet på en gemensam hämtning i processen: `inFlight ??= refresh(…)`,
    satt utan något `await` före tilldelningen, och nollställd i ett `finally`. Samtidiga
    anrop delar alltså samma hämtning.
@@ -36320,10 +36327,13 @@ WHERE (exchange_rate_cache.fetched_at IS NULL OR left(exchange_rate_cache.fetche
   AND (exchange_rate_cache.attempted_at <= ? OR exchange_rate_cache.attempted_at > ?)
 ```
 
-   Parametrarna är `now`, dygnet, `now` minus `RETRY_PAUSE_MS` och `now`. Sista ledet släpper
-   fram ett försök om klockan har ställts tillbaka.
+   Parametrarna är `now`, dygnet, `now` minus `RETRY_PAUSE_MS` och `now` plus `CLOCK_MARGIN_MS`.
+   Sista ledet släpper fram ett försök om klockan har ställts tillbaka mer än en minut. Marginalen
+   behövs för att ett samtidigt anrop kan ha ett `now` som är några millisekunder äldre.
 4. Vid framgång skrivs `rates` och `fetched_at` i en `UPDATE`. Vid fel står den gamla raden kvar,
    och nästa försök görs tidigast en timme efter det förra. `refresh` kastar aldrig.
+   Att cachen inte gick att skriva loggas högst en gång per `RETRY_PAUSE_MS` och process, eftersom
+   pausen annars ligger i just den databas som inte går att skriva.
 5. Läs raden igen och svara den. En `rates` som inte är JSON eller inte är en lista läses som en
    tom lista, och varje rad som inte är `isExchangeRate` utelämnas.
 
@@ -36543,11 +36553,11 @@ databasen sätter `HEMOCHEKONOMI_DB_FILE=':memory:'`. Inget test anropar Riksban
 | (A10) paket 2 | `CURRENCIES` ordagrant; `rateFromNumber` för `10.51086`, `0.0306`, `0.001`, `0.00099`, `40`, `40.00001`, `1.000001`, `0`, negativt; `isExchangeRate` med saknat, extra och fel fält | `< 1e-6` → `< 1`; `RATE_MIN_E5 = 100;` → `99` och `101`; `RATE_MAX_E5 = 4000000;` → `4000001` och `3999999` |
 | (A11) paket 2 | omräkningarna mot facit och mot `BigInt` vid taken; texterna med escaper; `checkCurrencyAmount` har ingen text med `0 kr.` eller `99 kr.`; `isOldRate` för 10 och 11 dagar; `formatCurrency` för 999999999000 och kast för 999999999001; `conversionText` för 9 999 999,99 kr till HUF med kursen 3060 slutar på `326\u00a0797\u00a0385,29\u00a0HUF` | `FORMAT_MAX_HUNDREDTHS = 999999999000;` → `… = 999999999;`; `> RATE_MAX_AGE_DAYS;` → `>= RATE_MAX_AGE_DAYS;`; `divideRoundHalfUp(amountOre * RATE_SCALE, rateE5)` → `divideRoundHalfUp(amountOre * rateE5, RATE_SCALE)` |
 | (B1) paket 3 | steg 6: ny databas, version 2 och version 5 får samma schema; data i varje tabell i version 5 är oförändrad; versionen är 6; ett steg som kastar lämnar version 5 | en extra sats `DELETE FROM sessions` i steget; raden `CHECK ((rates IS NULL) = (fetched_at IS NULL))` borttagen med kommatecknet före |
-| (B2) paket 3 | `parseRiksbankRates`: en lista med de levande serierna, `SEKATSPMI`, `SEKETT` och okända; datum i morgon, 10 och 11 dagar gammalt; dubblett; saknad USD, saknad EUR, saknad PLN; `value` som text, `null`, `0` och sex decimaler; ingen lista | ` || age > RATE_MAX_AGE_DAYS` borttaget; `['USD', 'EUR']` → `['EUR']`; `` `SEK${code}PMI` `` → `` `SEK${code}` `` |
-| (B3) paket 3 | `fetchRiksbankRates` med utbytt `fetch`: adressen, en signal och `Accept`; varje rad i tabellen över `reason`; loggen innehåller aldrig `error.message` | `signal:` borttaget; `!== 200` → `=== 500` |
-| (B4) paket 3 | `readExchangeRates` med räknad `fetchRates`: första anropet hämtar; 20 samtidiga ger en hämtning och samma svar; samma dygn, också efter `closeDatabase` och en ny öppning av samma katalog, ger ingen; nästa dygn ger en; `23:59:59.999Z` och `00:00:00.000Z` med mer än en timme emellan försöken. Eget fall för dygnsvillkoret, som steg 1 annars hinner före: satsen, exporterad som `SQL_CLAIM_ATTEMPT`, körs direkt mot en rad med `fetched_at` samma dygn och ett försök äldre än en timme och ändrar 0 rader; med `fetched_at` dygnet före ändrar den 1 | `inFlight ??=` → `inFlight =`; `left(exchange_rate_cache.fetched_at, 10) <> ?` → `(left(exchange_rate_cache.fetched_at, 10) <> ? OR TRUE)` |
-| (B5) paket 3 | fel: svaret är gamla cachen, eller tom lista; nytt försök efter 59:59,999 nej och 60:00,000 ja; klockan tillbaka ger ett försök; ett misslyckande rör inte `rates`; en `fetchRates` som kastar ger cachen som svar och loggraden `oväntat fel (<namn>).`; därefter lyckas nästa försök (`inFlight` är nollställd) | `attempted_at <= ?` → `< ?`; `exchange_rate_cache.attempted_at > ?` → `(exchange_rate_cache.attempted_at > ? AND FALSE)`; `.finally(…)` med `inFlight = null;` borttaget |
-| (B6) paket 3 | två hämtningar mot samma databas från var sin modulinstans (importen med en frågesträng): en tar försöket, den andra svarar cachen | `.changes === 1;` → `.changes >= 0;` |
+| (B2) paket 3 | `parseRiksbankRates`: en lista med de levande serierna, `SEKATSPMI`, `SEKETT` och okända; datum i morgon, 10 och 11 dagar gammalt; dubblett med olika datum och med samma; saknad USD, saknad EUR, saknad PLN; `value` som text, `null`, `0` och sex decimaler; ingen lista | ` || age > RATE_MAX_AGE_DAYS` borttaget; `['USD', 'EUR']` → `['EUR']`; `` `SEK${code}PMI` `` → `` `SEK${code}` ``; `row.date > latest.date` → `row.date >= latest.date` |
+| (B3) paket 3 | `fetchRiksbankRates` med utbytt `fetch`: adressen, en signal och `Accept`; varje rad i tabellen över `reason`; loggen innehåller aldrig `error.message`; en kropp på exakt `RATES_MAX_BYTES` läses, och en byte till avbryter strömmen; en cache som inte går att skriva ger en loggrad på 20 anrop i följd och en till efter en timme | `signal:` borttaget; `!== 200` → `=== 500`; `size > RATES_MAX_BYTES` → `false`; `< RETRY_PAUSE_MS` → `< 0` |
+| (B4) paket 3 | `readExchangeRates` med räknad `fetchRates`: första anropet hämtar; 20 samtidiga ger en hämtning och samma svar; samma dygn, också efter `closeDatabase` och en ny öppning av samma katalog, ger ingen; nästa dygn ger en; `23:59:59.999Z` och `00:00:00.000Z` med mer än en timme emellan försöken. Eget fall för dygnsvillkoret, som steg 1 annars hinner före: satsen, exporterad som `SQL_CLAIM_ATTEMPT`, körs direkt mot en rad med `fetched_at` samma dygn och ett försök äldre än en timme och ändrar 0 rader; med `fetched_at` dygnet före ändrar den 1. Ett anrop samma dygn eller under pausen kostar en databasfråga, men ett som kommer medan en hämtning pågår väntar på den, också om dess läsning blir klar efteråt | `isPaused(row.attempted_at, now)` → `false`; `joined === null && inFlight === null` → `true`, → `inFlight === null` och → `joined === null`; `inFlight ??=` → `inFlight =`; `left(exchange_rate_cache.fetched_at, 10) <> ?` → `(left(exchange_rate_cache.fetched_at, 10) <> ? OR TRUE)` |
+| (B5) paket 3 | fel: svaret är gamla cachen, eller tom lista; nytt försök efter 59:59,999 nej och 60:00,000 ja; klockan tillbaka 60,000 s ger inget försök och 60,001 s ett; ett misslyckande rör inte `rates`; en `fetchRates` som kastar ger cachen som svar och loggraden `oväntat fel (<namn>).`; därefter lyckas nästa försök (`inFlight` är nollställd) | `attempted_at <= ?` → `< ?`; `exchange_rate_cache.attempted_at > ?` → `(exchange_rate_cache.attempted_at > ? AND FALSE)`; `.finally(…)` med `inFlight = null;` borttaget |
+| (B6) paket 3 | två hämtningar mot samma databas från var sin modulinstans (importen med en frågesträng): en tar försöket, den andra svarar cachen; samma sak när båda har läst raden före försöket och den andras `now` är 5 ms äldre; i en process hämtar inte heller ett 5 ms äldre anrop vars läsning blir klar efter ett snabbt 429 | `.changes === 1;` → `.changes >= 0;`; `CLOCK_MARGIN_MS = 60000;` → `… = 0;`; `[now, today, pauseStart, clockLimit]` → `[now, today, pauseStart, now]` |
 | (B7) paket 3 | vägen: `200` utan cookie, kroppen med `deepEqual`, tom lista, `405` för `POST`, `HEAD` och `PATCH`, `500` utan tabellen, trasig JSON och en ogiltig rad i cachen; kroppen har inga andra fält än `source` och `rates` | `rates.filter(isExchangeRate)` → `rates`; i blocket `if (pathname === EXCHANGE_RATES_PATH) {` i `api.js`: `req.method === 'GET'` → `req.method !== 'POST'` |
 | (B8) paket 3 | (OW1) passerar med vägen i `SESSION_HANDLERS` | `await handleReadExchangeRates(` → `handleReadExchangeRates(` |
 | (C1) paket 4 | uppmärkningen: menyknappen på sin plats, vyns och varje fälts hela taggar, etiketterna, de fyra förklaringarna och ansvarstexten ordagrant i `index.html` | ansvarstexten borttagen; `role="alert"` borttaget på ett felfält |

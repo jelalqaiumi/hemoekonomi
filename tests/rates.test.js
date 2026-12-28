@@ -19,6 +19,8 @@ import {
 } from '../src/server/db.js';
 import { EXCHANGE_RATES_STEP } from '../src/server/migration-exchange-rates.js';
 import {
+  CLOCK_MARGIN_MS,
+  RATES_MAX_BYTES,
   RATES_TIMEOUT_MS,
   RATES_URL,
   RETRY_PAUSE_MS,
@@ -113,6 +115,35 @@ function hållen(t, svar = { rates: NYA }) {
       return svar;
     })
   };
+}
+
+// Databasen med en räkning av frågorna. Den första läsningen av cachen kan
+// hållas innan den körs (hållFråga) eller innan svaret lämnas ut (hållLäsning).
+function omslag(riktig, { hållFråga = null, hållLäsning = null } = {}) {
+  const frågor = [];
+  return {
+    frågor,
+    run: async (sql, params) => {
+      frågor.push(sql);
+      if (hållFråga !== null && frågor.length === 1) {
+        await hållFråga;
+      }
+      const svar = await riktig.run(sql, params);
+      if (hållLäsning !== null && frågor.length === 1) {
+        await hållLäsning;
+      }
+      return svar;
+    }
+  };
+}
+
+function löfte(t) {
+  let släpp;
+  const släppt = new Promise((resolve) => {
+    släpp = resolve;
+  });
+  t.after(släpp);
+  return { släpp, släppt };
 }
 
 function loggen(t) {
@@ -336,6 +367,12 @@ test('(B2) av flera rader för samma valuta gäller den senaste som är giltig, 
   }
 });
 
+test('(B2) av två giltiga rader med samma datum gäller den första', () => {
+  const [a, b] = [serie('PLN', 2.1), serie('PLN', 2.2)];
+  assert.equal(pln(a, b).rateE5, 210000);
+  assert.equal(pln(b, a).rateE5, 220000);
+});
+
 test('(B2) saknas USD eller EUR är svaret ogiltigt, och saknas en annan valuta utelämnas den', () => {
   for (const code of ['USD', 'EUR']) {
     assert.equal(parseRiksbankRates(utan(code), IDAG), null, code);
@@ -376,7 +413,8 @@ const MISSLYCKANDEN = Object.freeze([
   ['status 201', svara(201, LEVANDE), 'Riksbanken svarade 201.'],
   ['status 204', async () => new Response(null, { status: 204 }), 'Riksbanken svarade 204.'],
   ['kroppen är inte JSON', svara(200, `<html>${HEMLIGT}</html>`), 'svaret gick inte att läsa.'],
-  ['kroppen kommer inte fram', async () => ({ status: 200, json: async () => { throw new DOMException(HEMLIGT, 'TimeoutError'); } }), 'svaret gick inte att läsa.'],
+  ['kroppen kommer inte fram', async () => new Response(new ReadableStream({ pull: (kö) => kö.error(new DOMException(HEMLIGT, 'TimeoutError')) })), 'svaret gick inte att läsa.'],
+  ['kroppen saknas', async () => new Response(null, { status: 200 }), 'svaret gick inte att läsa.'],
   ['ingen kurs för USD', svara(200, utan('USD')), 'svaret saknar en giltig kurs för USD eller EUR.']
 ]);
 
@@ -418,21 +456,78 @@ test('(B3) varje misslyckande ger sin orsak, och loggen har bara den och aldrig 
   }
 });
 
+test('(B3) kroppen läses upp till taket, och en byte till avbryter strömmen', async (t) => {
+  assert.equal(RATES_MAX_BYTES, 1000000);
+  const text = JSON.stringify(LEVANDE);
+  let avbruten = 0;
+  const kropp = (storlek) => async () => {
+    const bytes = Buffer.from(text.padEnd(storlek));
+    const bitar = [bytes.subarray(0, 600000), bytes.subarray(600000)];
+    return new Response(new ReadableStream({
+      pull(kö) {
+        // Strömmen tar aldrig slut av sig själv om den är för stor.
+        if (bitar.length > 0) {
+          kö.enqueue(bitar.shift());
+        } else if (storlek <= RATES_MAX_BYTES) {
+          kö.close();
+        } else {
+          kö.error(new Error('läste vidare över taket'));
+        }
+      },
+      cancel() {
+        avbruten += 1;
+      }
+    }, { highWaterMark: 0 }));
+  };
+  const mock = t.mock.method(globalThis, 'fetch', kropp(RATES_MAX_BYTES));
+  assert.deepEqual(await fetchRiksbankRates(IDAG), { rates: parseRiksbankRates(LEVANDE, IDAG) });
+  assert.equal(avbruten, 0);
+  mock.mock.mockImplementation(kropp(RATES_MAX_BYTES + 1));
+  assert.deepEqual(await fetchRiksbankRates(IDAG), { reason: 'svaret gick inte att läsa.' });
+  assert.equal(avbruten, 1, 'strömmen avbröts inte');
+});
+
+// Databasen där varje sats som börjar på sats kastar.
+function trasigFör(riktig, sats) {
+  return {
+    run: async (sql, params) => {
+      if (sql.trimStart().startsWith(sats)) {
+        throw new Error(HEMLIGT);
+      }
+      return riktig.run(sql, params);
+    }
+  };
+}
+
+test('(B3) en cache som inte går att skriva ger en loggrad per timme, hur många anrop som än kommer', async (t) => {
+  const egen = await import('../src/server/rates.js?logg');
+  const riktig = await minne(t);
+  await sättCache(riktig);
+  const db = trasigFör(riktig, 'INSERT');
+  const rader = loggen(t);
+  const { dagar, fetchRates } = räknad();
+  const rad = 'Valutakurserna hämtades inte: cachen gick inte att skriva.';
+  for (let i = 0; i < 20; i += 1) {
+    await egen.readExchangeRates(db, { now: klockan(`10:00:${String(i).padStart(2, '0')}.000`), fetchRates });
+  }
+  assert.deepEqual(rader, [rad], '20 anrop i följd');
+  await egen.readExchangeRates(db, { now: klockan('10:59:59.999'), fetchRates });
+  assert.deepEqual(rader, [rad], 'strax före en timme');
+  await egen.readExchangeRates(db, { now: klockan('11:00:00.000'), fetchRates });
+  assert.deepEqual(rader, [rad, rad], 'en timme senare');
+  assert.deepEqual(dagar, []);
+});
+
 test('(B3) går cachen inte att skriva loggas det, och svaret är det som finns', async (t) => {
   for (const [sats, hämtningar] of [['INSERT', 0], ['UPDATE', 1]]) {
     const riktig = await minne(t);
     await sättCache(riktig);
-    const db = {
-      run: async (sql, params) => {
-        if (sql.trimStart().startsWith(sats)) {
-          throw new Error(HEMLIGT);
-        }
-        return riktig.run(sql, params);
-      }
-    };
+    const db = trasigFör(riktig, sats);
+    // En egen modulinstans, eftersom loggraden har en gräns per process.
+    const egen = await import(`../src/server/rates.js?sats=${sats}`);
     const rader = loggen(t);
     const { dagar, fetchRates } = räknad();
-    assert.deepEqual(await readExchangeRates(db, { now: NU, fetchRates }), GAMLA, sats);
+    assert.deepEqual(await egen.readExchangeRates(db, { now: NU, fetchRates }), GAMLA, sats);
     assert.equal(dagar.length, hämtningar, sats);
     assert.deepEqual(rader, ['Valutakurserna hämtades inte: cachen gick inte att skriva.'], sats);
     console.error.mock.restore();
@@ -499,6 +594,55 @@ async function delad(t, { katalog = false } = {}) {
   });
 }
 
+test('(B4) ett anrop samma dygn eller under pausen kostar en databasfråga', async (t) => {
+  const riktig = await minne(t);
+  const { dagar, fetchRates } = räknad();
+  for (const [namn, cache] of [['samma dygn', { fetchedAt: klockan('08:00:00.000') }], ['under pausen', { attemptedAt: klockan('09:30:00.000') }]]) {
+    await sättCache(riktig, cache);
+    const db = omslag(riktig);
+    assert.deepEqual(await readExchangeRates(db, { now: NU, fetchRates }), GAMLA, namn);
+    assert.equal(db.frågor.length, 1, namn);
+  }
+  assert.deepEqual(dagar, []);
+});
+
+test('(B4) ett anrop som kommer medan en hämtning pågår får dess svar, också om läsningen blir klar efteråt', async (t) => {
+  const riktig = await minne(t);
+  await sättCache(riktig);
+  const { fetchRates, startad, släpp } = hållen(t);
+  const första = readExchangeRates(riktig, { now: NU, fetchRates });
+  await Promise.race([startad, första]);
+  const läsning = löfte(t);
+  const snabbt = readExchangeRates(riktig, { now: NU, fetchRates });
+  const långsamt = readExchangeRates(omslag(riktig, { hållLäsning: läsning.släppt }), { now: NU, fetchRates });
+  for (let i = 0; i < 10; i += 1) {
+    await readRows(riktig, 'SELECT 1');
+  }
+  släpp();
+  assert.deepEqual(await första, NYA);
+  assert.deepEqual(await snabbt, NYA, 'läsningen klar före hämtningen');
+  läsning.släpp();
+  assert.deepEqual(await långsamt, NYA, 'läsningen klar efter hämtningen');
+});
+
+test('(B4) ett anrop vars läsning körs efter ett annat anrops försök väntar på den hämtningen', async (t) => {
+  const riktig = await minne(t);
+  await sättCache(riktig);
+  const { dagar, fetchRates, startad, släpp } = hållen(t);
+  const fråga = löfte(t);
+  const tidigt = readExchangeRates(omslag(riktig, { hållFråga: fråga.släppt }), { now: NU, fetchRates });
+  const andra = readExchangeRates(riktig, { now: NU, fetchRates });
+  await Promise.race([startad, andra]);
+  fråga.släpp();
+  for (let i = 0; i < 10; i += 1) {
+    await readRows(riktig, 'SELECT 1');
+  }
+  släpp();
+  assert.deepEqual(await tidigt, NYA);
+  assert.deepEqual(await andra, NYA);
+  assert.deepEqual(dagar, [IDAG]);
+});
+
 test('(B4) en omstart samma dygn hämtar inte igen', async (t) => {
   await delad(t, { katalog: true });
   const { dagar, fetchRates } = räknad();
@@ -542,8 +686,10 @@ test('(B5) efter ett misslyckande svaras den gamla cachen, och nästa försök g
     await kvar('10:00:00.000', 1, '10:00:00.000');
     await kvar('10:59:59.999', 1, '10:00:00.000');
     await kvar('11:00:00.000', 2, '11:00:00.000');
-    // Klockan har ställts tillbaka: försöket släpps fram.
-    await kvar('10:30:00.000', 3, '10:30:00.000');
+    // Klockan har ställts tillbaka: mer än en minut släpper fram försöket.
+    assert.equal(CLOCK_MARGIN_MS, 60000);
+    await kvar('10:59:00.000', 2, '11:00:00.000');
+    await kvar('10:58:59.999', 3, '10:58:59.999');
     console.error.mock.restore();
   }
 });
@@ -592,6 +738,33 @@ test('(B6) av två processer mot samma databas hämtar den ena, och den andra sv
   assert.deepEqual(ett.dagar, [IDAG]);
   assert.deepEqual(await andra.readExchangeRates(db, { now: NU, fetchRates: två.fetchRates }), NYA);
   assert.deepEqual(två.dagar, []);
+});
+
+test('(B6) har båda processerna läst raden före försöket hämtar bara den ena, också när den andras now är 5 ms äldre', async (t) => {
+  const andra = await import('../src/server/rates.js?process=3');
+  const db = await minne(t);
+  await sättCache(db);
+  const ett = räknad();
+  const två = räknad();
+  await Promise.all([
+    readExchangeRates(db, { now: klockan('10:00:00.005'), fetchRates: ett.fetchRates }),
+    andra.readExchangeRates(db, { now: NU, fetchRates: två.fetchRates })
+  ]);
+  assert.deepEqual([ett.dagar, två.dagar], [[IDAG], []]);
+});
+
+test('(B6) ett 5 ms äldre anrop vars läsning blir klar efter ett snabbt 429 hämtar inte igen', async (t) => {
+  const riktig = await minne(t);
+  await sättCache(riktig);
+  const rader = loggen(t);
+  const mock = t.mock.method(globalThis, 'fetch', svara(429, ''));
+  const läsning = löfte(t);
+  const äldre = readExchangeRates(omslag(riktig, { hållLäsning: läsning.släppt }), { now: NU });
+  assert.deepEqual(await readExchangeRates(riktig, { now: klockan('10:00:00.005') }), GAMLA);
+  läsning.släpp();
+  assert.deepEqual(await äldre, GAMLA);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.deepEqual(rader, ['Valutakurserna hämtades inte: Riksbanken svarade 429.']);
 });
 
 // (B7)
