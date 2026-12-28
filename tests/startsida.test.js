@@ -168,6 +168,11 @@ test('(AR16) ytorna runt artiklarna byter vid vågorna, med och utan artiklar', 
   ]) {
     assert.deepEqual(varden(regler, selektor, egenskap), vantat, `${selektor}: ${egenskap}`);
   }
+  assert.deepEqual(
+    regler.filter((regel) => regel.selector === '.artikel-lista' && regel.body.includes('grid-template-columns')).map(({ context }) => context),
+    [['@media (min-width: 700px)']],
+    'tre kort i rad'
+  );
   // Kortet lyfts vid hovring, och bara när rörelse inte är avvald, som korten i varfor.
   const rorelse = (kort) => regler
     .filter((regel) => delar(regel.selector).some((del) => del === kort || del === `${kort}:hover`))

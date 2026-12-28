@@ -1573,6 +1573,12 @@ a:hover {
   }
 }
 
+@media (min-width: 700px) {
+  .artikel-lista {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (min-width: 840px) {
   .artikel .block {
     padding-top: 3.5rem;
@@ -1584,10 +1590,6 @@ a:hover {
 
   .artikel-ruta {
     padding: 1.75rem;
-  }
-
-  .artikel-lista {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

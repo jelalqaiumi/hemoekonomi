@@ -36719,7 +36719,7 @@ tom lista. Filerna på disk har alltid raden.
 
 ### Stilen, bindande delar (måtten är byggarens)
 
-- Korten: ett per rad, tre i rad från 840 px. `var(--yta)`, `var(--radie-kort)`, `var(--skugga-kort)`,
+- Korten: ett per rad, tre i rad från 700 px, på startsidan och i `/artiklar`. `var(--yta)`, `var(--radie-kort)`, `var(--skugga-kort)`,
   bilden 16:9 med rundade hörn, ingressen klippt till två rader. `artiklar-huvud` har rubriken till
   vänster och länken till höger från 600 px, under varandra på mindre skärm. Rubriken är
   vänsterställd, med en regel som väger tyngre än `.block-luft h2`.
@@ -36831,7 +36831,7 @@ Inget test anropar Riksbanken; `readCachedExchangeRates` har ingen hämtning, s�
 | (AR13) paket 7 | `/app?rakna`: inloggad visas Räkna direkt, med månaden laddad bakom; utloggad visas inloggningen och Räkna efter lösenordet och efter kodsteget; efter utloggning och en ny inloggning visas månaden; `/app` visar månaden | `startInCalc = false;` i `loadMe` borttaget; `params.has('rakna')` → `false` |
 | (AR14) paket 8 | varje SVG i `src/artiklar`: kraven ovan, och varje tillåten hexkod finns i `tema.css` | i en kopia: `<text>`, `href=`, `fill="#2e7d32"` |
 | (AR15) paket 9 | `/` med fyra artiklar har de tre nyaste, mellan `visning` och `varfor`, med kortets alla delar och länken till listan; med en artikel ett kort; utan ingen sektion, inget `{{` och ingen länk i sidfoten på någon sida; varje länk och bild ger `200`; allt före och efter platshållaren är filen på disk | `POPULAR_COUNT = 3` → `4`; `if (articles.length === 0) {` → `if (false) {` i `insertArticles`; `.replace(FOOTER_LINK, '')` borttaget |
-| (AR16) paket 9 | ytorna: `.artiklar`, `.overgang-tillbaka`, `.varfor` och `.visning + .varfor`; `.artikel-kort` står i alla fyra selektorerna för rörelse | `.visning + .varfor` borttagen; `.artikel-kort:hover` borttagen ur `reduce`; `.overgang-tillbaka` med `--yta-mjuk` |
+| (AR16) paket 9 | ytorna: `.artiklar`, `.overgang-tillbaka`, `.varfor` och `.visning + .varfor`; `.artikel-kort` står i alla fyra selektorerna för rörelse | `.visning + .varfor` borttagen; `.artikel-kort:hover` borttagen ur `reduce`; `.overgang-tillbaka` med `--yta-mjuk`; `(min-width: 700px)` → `(min-width: 840px)` |
 
 **Byggaren kör dessutom.** Paket 7: sidorna i Chrome på 320, 390, 820 och 1280 px, ljust och mörkt,
 med JavaScript avstängt, bara med tangentbord, och räknarna mot en server med
