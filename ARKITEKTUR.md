@@ -3580,6 +3580,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   |---------|----------|-----------------------|-----------------------|
   | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1` | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `hangGuard()`, kapplöpt med `Promise.race` i hjälpfunktionen `rawLineResponse` (som de råa förfrågningsraderna använder), i testet `rad S3: …` och i testet `start på en upptagen port avvisas …` | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer`, och `once('error', reject)` i `start`: utan dem kommer inget svar på sockeln respektive inget avslut av löftet |
+  | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i (KS1), etapp 1, kapplöpt mot svaret på en kropp som aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()` och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
 
@@ -36956,7 +36957,8 @@ något av detta gäller:
 
 Annars `` `${base}${url.pathname}${url.search}` ``. Värden kommer alltid ur `APP_URL`, aldrig ur
 anropet. `//ond.example/x` och `http://ond.example/x` på förfrågningsraden blir därför
-`<APP_URL>/x`. En `pathname` som inte börjar med `/` ger `400` före allt annat i `handleRequest`:
+`<APP_URL>/x`. Sökvägen och frågan står som `URL` skriver dem: `å` blir `%C3%A5` och `%2f` är kvar som
+`%2f`. En `pathname` som inte börjar med `/` ger `400` före allt annat i `handleRequest`:
 annars blir `x:.ond.example` till `https://hemochekonomi.se.ond.example`.
 
 Svaret är `308` med `Location` och tom kropp, för **varje** metod och före API:t. Kroppen läses inte
@@ -36981,11 +36983,16 @@ i `handleApiRequest`, som svarar `413` med `{ error: 'Anropet är för stort.' }
 Resten läses aldrig in; anslutningen stängs när svaret är skickat. Felet loggas inte. En väg som kräver
 inloggning svarar `401` före `413`, eftersom sessionen prövas före kroppen.
 
+**Vad som lovas:** servern sparar aldrig mer än gränsen i minnet, utför inget och svarar på nästa anrop.
+En klient som fortsätter att skicka kan få `ECONNRESET` i stället för `413`, eftersom anslutningen
+stängs. Appen visar då sin allmänna feltext.
+
 ### Loggning (paket 2)
 
 ```js
 export function safeName(value)                                          // flyttad från mail.js
 export function routeLabel(method, pathname)                             // 'POST /api/mallar/*/*'
+export function requestLabel(req)                                        // routeLabel(req.method, req.url före första '?'), kastar aldrig
 export function errorLabel(error)                                        // 'DatabaseError, 23505, months.js:300'
 export function logError(where, error, { now = nowIso() } = {})          // en rad med console.error, kastar aldrig
 ```
@@ -36994,7 +37001,7 @@ Raden: `` `Fel: ${where} (${errorLabel(error)}).` ``
 
 - **`errorLabel`:** `safeName(error?.name)`; koden `safeName(error?.cause?.code ?? error?.code)` om
   någon finns; platsen, om någon finns. Platsen är den första stackraden som matchar
-  `/[\\/]src[\\/](?:server|core)[\\/]([a-z0-9-]+\.js):(\d+):\d+\)?$/` och inte är `db.js`, annars
+  `/^\s*at .*[\\/]src[\\/](?:server|core)[\\/]([a-z0-9-]+\.js):(\d+):\d+\)?$/` och inte är `db.js`, annars
   den första i `db.js`. Bara filnamnet och radnumret skrivs.
 - **Aldrig:** `message`, `detail`, `where`, `hint`, `parameters`, hela stacken, frågedelen, kroppen,
   huvuden eller IP-adressen. En sådan text kan bära en adress eller ett belopp.
@@ -37013,7 +37020,7 @@ Raden: `` `Fel: ${where} (${errorLabel(error)}).` ``
 | `api.js`, varje `sendJson(res, 500, { error: error.message })` | `sendFailure(res, error)`: loggar och svarar `500`. Texten är `error.message` bara för ett `DatabaseError`, vars texter är fasta. Annars `Ett oväntat fel inträffade. Försök igen.` |
 | `handleApiRequest` | sparar `routeLabel(req.method, pathname)` i en modullokal `WeakMap` med `res` som nyckel, så att ingen hanterares signatur ändras |
 | `months.js`, `countingStartMissing` | kastas som `DatabaseError`, så att texten fortfarande visas |
-| `server.js`, `sendUnexpectedError` | `logError` i stället för hela felobjektet |
+| `server.js`, `sendUnexpectedError(req, res, error)` | `logError(requestLabel(req), error)` i stället för hela felobjektet. `createServer` skickar med `req` i båda anropen |
 | `server.js`, ett `ServerStartError` med texten `databaseFailed` | efter texten skrivs `` `Orsak: ${errorLabel(error.cause)}.` `` |
 | `db.js`, `pool.on('error', …)` | `logError('databasen', error)` |
 
@@ -37041,7 +37048,8 @@ förbi. Regeln tål båda fallen:
 | `sista:<n>`, n 1 till 5 | värde nummer n räknat från slutet |
 | något annat | servern startar inte: `TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.` |
 
-Är värdet ingen IP-adress (`net.isIP`) eller listan för kort används `remoteAddress`. Förvalet i
+Värdet ska vara högst 45 tecken, sakna `%` och godkännas av `net.isIP`; `net.isIP` ensam godtar ett
+zon-id av vilken längd som helst. Annars, och när listan är för kort, används `remoteAddress`. Förvalet i
 `render.yaml` ändras **inte** förrän provet är gjort: med fel n delar alla besökare en adress, och då
 stänger gränserna ute alla.
 
@@ -37063,14 +37071,18 @@ Renders dokumentation beskriver inte huvudet (koordinatorn, 2026-12-28), så bar
 Rör ingen befintlig tabell. `SCHEMA_VERSION` blir 7.
 
 ```sql
-CREATE TABLE reset_requests (
-  id          TEXT PRIMARY KEY,
-  email       TEXT NOT NULL,
-  request_ip  TEXT NOT NULL,
-  created_at  TEXT COLLATE "C" NOT NULL
+CREATE TABLE mail_requests (
+  id           TEXT PRIMARY KEY,
+  purpose      TEXT NOT NULL CHECK (purpose IN ('reset', 'delete', 'email')),
+  account_ref  TEXT,
+  email        TEXT NOT NULL,
+  request_ip   TEXT NOT NULL,
+  created_at   TEXT COLLATE "C" NOT NULL,
+  CHECK (purpose <> 'reset' OR account_ref IS NULL)
 );
-CREATE INDEX idx_reset_requests_email ON reset_requests (email, created_at);
-CREATE INDEX idx_reset_requests_ip ON reset_requests (request_ip, created_at);
+CREATE INDEX idx_mail_requests_email ON mail_requests (email, created_at);
+CREATE INDEX idx_mail_requests_ip ON mail_requests (request_ip, created_at);
+CREATE INDEX idx_mail_requests_account ON mail_requests (account_ref, created_at);
 CREATE TABLE account_codes (
   id             TEXT PRIMARY KEY,
   user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -37080,7 +37092,6 @@ CREATE TABLE account_codes (
   new_email      TEXT,
   new_code_hash  TEXT,
   attempts       INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-  request_ip     TEXT NOT NULL,
   created_at     TEXT COLLATE "C" NOT NULL,
   expires_at     TEXT COLLATE "C" NOT NULL,
   used_at        TEXT COLLATE "C",
@@ -37088,9 +37099,18 @@ CREATE TABLE account_codes (
   CHECK ((new_email IS NULL) = (new_code_hash IS NULL))
 );
 CREATE INDEX idx_account_codes_user ON account_codes (user_id, created_at);
-CREATE INDEX idx_account_codes_new_email ON account_codes (new_email, created_at);
-CREATE INDEX idx_account_codes_ip ON account_codes (request_ip, created_at);
 ```
+
+**`mail_requests` bär alla nya mejltak** och har medvetet ingen `REFERENCES`. `email` är adressen taket
+skyddar: den angivna för `reset`, kontots egen för `delete`, den **nya** för `email`. `account_ref` är
+kontots id. Skäl: räknades taken i `account_codes` försvann de med kontot. Granskarens skiss gav 90 mejl
+till ett offer genom 30 raderade konton.
+
+**`forgetAddress(db, { email })`** i `auth.js` används när ett konto raderas eller byter adress. Den tar
+bort adressens rader i `login_attempts`. I `login_codes`, och i `mail_requests` för `reset` och `delete`,
+byts adressen mot `borttagen`; raden, tiden och IP-adressen står kvar tills rensningen efter ett dygn,
+så att taket per IP inte nollställs. I `login_codes` töms också lösenordets hash och salt och raden
+märks som använd. `borttagen` är ingen giltig adress och kan inte krocka.
 
 `login_codes` återanvänds inte: raderna där saknar konto och kräver en lösenordshash.
 
@@ -37101,19 +37121,22 @@ väntar på mejlet. `requestPasswordReset` gör i stället, lika för varje gilt
 
 1. Fel form: `400`, som i dag.
 2. En `transaction`: `pg_advisory_xact_lock(1406)` som första sats, rensning av rader i
-   `reset_requests` äldre än ett dygn, räkning mot `RESET_LIMITS`, och en rad. Nått tak: `429` med
+   `mail_requests` äldre än ett dygn, räkning av `reset` mot `RESET_LIMITS`, och en rad. Nått tak: `429` med
    `tooManyResets` och ingen rad.
 3. Svaret är `{ status: 202, finish }`. Hanteraren skickar `202` och kör sedan
    `runInBackground('glomt-losenord', result.finish)`.
 
-`finish` gör allt som beror på kontot: läser det, skriver raden i `password_resets` och skickar
-mejlet. Ingen rad om kontot saknas. `'failed'` tar bort raden igen; `'unknown'` låter den stå. Därför
-svarar `sendResetMail` med samma tre utfall som de andra mejlen, inte med sant eller falskt.
+`finish` gör allt som beror på kontot. I **en** `transaction`: `SELECT id FROM users WHERE email = ? FOR
+UPDATE` och raden i `password_resets`. Efter den skickas mejlet. Låset gör att ett samtidigt adressbyte
+antingen är klart, och då hittas inget konto, eller väntar, och då märker bytet länken som använd. En
+länk kan alltså aldrig gälla i en gammal inkorg. Ingen rad och inget mejl om kontot saknas. `'failed'`
+tar bort raden igen; `'unknown'` låter den stå. Därför svarar `sendResetMail` med samma tre utfall som
+de andra mejlen, inte med sant eller falskt.
 
 `RESET_LIMITS` är `{ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, emailDay: 20, ipHour: 10, ipDay: 20 }`
 och ersätter `RESET_WINDOW_MS`, `RESET_MAX_PER_EMAIL` och `RESET_MAX_PER_IP`. Räkningen delas med
-koderna: `codeLimitReached` blir `limitReached(db, table, limits, { email, ip, now })`, där `table`
-bara är en konstant i koden.
+koderna: `codeLimitReached` blir en funktion där tabellen och villkoret på `purpose` är konstanter i
+koden. Raderna för `delete` och `email` räknas inte här, så att de aldrig kan stoppa en återställning.
 
 - En IP-adress får iväg högst 20 mejl om dygnet, oavsett hur många adresser den prövar.
 - Den kan inte ensam fylla en adress tak. Timtaket kräver två IP-adresser och dygnstaket fyra. Ägaren
@@ -37133,7 +37156,14 @@ export function backgroundIdle()              // uppfylls när inget jobb pågå
 på 10 hinner klart. Dör processen hårt går mejlet förlorat, och användaren begär en ny länk. Sidan
 säger redan `Om adressen har ett konto …`.
 
-`resetPassword` markerar dessutom kontots oanvända `account_codes` som använda.
+**`resetPassword`** får i sin transaktion samma ordning som bytet av adress, annars kan de låsa varandra:
+
+1. Läs länkens `user_id` på `token_hash`. Ingen rad: `400` som i dag.
+2. `SELECT id FROM users WHERE id = ? FOR UPDATE`. Ingen rad: samma `400`.
+3. `UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?`
+   med `RETURNING id`. Inte exakt en rad: samma `400`, och inget annat skrivs.
+4. Kontots övriga länkar och oanvända `account_codes` märks som använda, lösenordet byts, sessionerna
+   återkallas och en ny skapas.
 
 ### Kontots koder: `src/server/account.js` (paket 4)
 
@@ -37153,11 +37183,24 @@ adressens kod med `purpose` `email-new`. Varje uppslag har
 kod för ett ändamål eller konto kan därför varken hittas eller stämma för ett annat, och en kod ur
 `login_codes` gäller aldrig här. Giltighetstid, fem försök och formen är som i del 14.
 
-**Begäran**, gemensamt: låset `pg_advisory_xact_lock(1407)` först i en `transaction`, rensning av
-rader äldre än ett dygn, räkning mot taken (per konto för båda ändamålen tillsammans), en rad. Nått tak: `429`
-`tooManyCodes`. Mejlen skickas efter transaktionen. `'failed'` för något mejl: raden tas bort och
-svaret är `502`. `'unknown'`: `202` med `uncertain: true`. Annars `202 { token }`. En äldre kod gäller
-tills den går ut, så att en misslyckad ny begäran inte låser ute någon.
+**Begäran**, gemensamt, i en `transaction`:
+
+1. låset `pg_advisory_xact_lock(1406)` som första sats, samma som för Glömt lösenord
+2. `SELECT email, password_hash FROM users WHERE id = ? FOR UPDATE`. Saknas kontot: `401`. Har adressen
+   eller, vid radering, lösenordets hash ändrats sedan den lästes: `410` `accountCodeGone`
+3. rensning av rader äldre än ett dygn i `mail_requests` och `account_codes`, och räkning i `mail_requests`: per `account_ref` och per IP för `delete` och `email` tillsammans, och per
+   ny adress för `email`. Nått tak: `429` `tooManyCodes`
+4. en rad i `mail_requests` och en i `account_codes`.
+
+Mejlen skickas efter transaktionen. `'failed'` för något mejl: raden i `account_codes` tas bort och
+svaret är `502`. Raden i `mail_requests` står kvar, eftersom det andra mejlet kan ha gått iväg.
+`'unknown'`: `202` med `uncertain: true`. Annars `202 { token }`. En äldre kod gäller tills den går ut,
+så att en misslyckad ny begäran inte låser ute någon.
+
+**En stulen session** kan fylla kontots tak, så att ägaren inte kan radera eller byta adress förrän
+taket har gått ut, som längst ett dygn. Ägaren kan ändå alltid stoppa det: Logga ut från alla enheter
+kräver ingen kod, och ett nytt lösenord har egna tak och återkallar alla sessioner och koder. Mejlen
+säger det. Taken görs inte per session, eftersom tjuven då bara loggar in igen.
 
 **`requestDeleteCode`** prövar först lösenordet, med inloggningens spärr: `countFailures` för kontots
 adress och IP (`429`, `tooManyPasswords`), och ett fel sparas med `recordAttempt` och ger `400`
@@ -37178,13 +37221,18 @@ upptagen adress får ingen veta. Mejlen skickas samtidigt.
    `400` `accountCodeExhausted`.
 3. Båda koderna jämförs alltid, med `timingSafeEqual`. Fel: `400` `codeWrong` på varje fält som är
    fel, eller `accountCodeExhausted` utan fält när det var det femte försöket. Rätt på det femte godtas.
-4. En `transaction`: `SELECT email FROM users WHERE id = ? FOR UPDATE`, sedan
+4. En `transaction`: låset 1406, `SELECT email FROM users WHERE id = ? FOR UPDATE`, sedan
    `UPDATE account_codes SET used_at = ? WHERE id = ? AND used_at IS NULL`. Noll rader: `410`.
+
+**Låsordningen** är överallt 1406 (där `mail_requests` rörs), sedan `users`, sedan övriga rader. Annars
+kan två anrop vänta på varandra.
 
 Fel med fält skickas som `errors`, en lista, och `sendAuthError` gör den till `fieldErrors`.
 
-**`deleteAccount`** tar i samma transaktion bort adressens rader i `login_attempts`, `login_codes` och
-`reset_requests` och sedan `users`-raden, som tar med sig resten.
+**`deleteAccount`** kör i samma transaktion `forgetAddress`, sätter `account_ref` till `NULL` på kontots
+rader i `mail_requests` och tar bort `users`-raden, som tar med sig resten. Kvar i högst ett dygn, eller
+till nästa begäran efter det, är tider och IP-adresser och den **nya** adressen i en begäran om byte.
+De behövs för taken och går inte att koppla till ett konto.
 
 **`confirmEmailChange`** gör i samma transaktion:
 
@@ -37192,7 +37240,7 @@ Fel med fält skickas som `errors`, en lista, och `sendAuthError` gör den till 
   tillbaka och svaret är `410`. Andra fel kastas vidare.
 - markerar alla kontots oanvända `account_codes` och `password_resets` som använda. En öppen länk i den
   gamla inkorgen, eller ett andra byte som väntar, gäller därmed inte längre.
-- tar bort den gamla adressens rader i `login_attempts`, `login_codes` och `reset_requests`.
+- kör `forgetAddress` för den gamla adressen. `account_ref` står kvar, så att taket per konto gäller.
 - återkallar varje session och skapar en ny.
 
 Svaret är `{ status: 200, email, previousEmail, token }`. Hanteraren svarar och skickar sedan beskedet
@@ -37373,13 +37421,16 @@ Skriptet kör `process.execPath` med `[process.env.npm_execpath, 'audit', '--jso
 
 | Utdata | Utfall |
 |--------|--------|
-| inte JSON, eller utan `auditReportVersion`, eller tidsgränsen | `0`, `Beroendena kunde inte kontrolleras: npm svarade inte. Bygget fortsätter.` |
+| tidsgränsen, eller ett objekt utan `auditReportVersion` vars `message` matchar `/^request to \S+ failed, reason: /` | `0`, `Beroendena kunde inte kontrolleras: npm svarade inte. Bygget fortsätter.` |
+| allt annat utan `auditReportVersion`, också det som inte är JSON och `ENOLOCK` (låsfilen saknas) | `1`, `Beroendena kunde inte kontrolleras: npm audit gav ett okänt svar.` |
 | `auditReportVersion` är inte `2` | `1`, `npm audit har ett nytt format. Uppdatera scripts/check-deps.js.` |
 | ett råd med `high` eller `critical` utan giltigt undantag | `1`, en rad per råd: `<paket>: <allvar>, <url>` |
 | annars | `0`, `Inga allvarliga kända sårbarheter i beroendena.` |
 
-Råden är objekten i `via` för varje paket i `vulnerabilities`, en gång per `url`. Lägre nivåer stoppar
-inte. `audit-undantag.json` är en lista av `{ "url", "reason", "until" }`, tom från början.
+Råden är **objekten** i `via` för varje paket i `vulnerabilities`, en gång per `url`, med rådets egen
+`severity` och `name`. En sträng i `via` är namnet på ett annat paket i listan och hoppas över; rådet
+räknas där. Har ett paket `high` eller `critical` men ger listan inget enda råd med de nivåerna är
+formatet okänt, `1`. Lägre nivåer stoppar inte. `audit-undantag.json` är en lista av `{ "url", "reason", "until" }`, tom från början.
 Undantaget gäller till och med `until`, högst 90 dagar fram; en post med fel form ger `1`. Undantaget
 skrivs i en egen commit med skälet.
 
@@ -37389,9 +37440,12 @@ för Node 24; testet använder båda utskrifterna ordagrant:
 - Utan sårbarheter, `EXIT=0`: `{"auditReportVersion":2,"vulnerabilities":{},"metadata":{"vulnerabilities":{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0},"dependencies":{"prod":15,"dev":0,"optional":1,"peer":0,"peerOptional":0,"total":15}}}`
 - Nätfel, `EXIT=1`: `{"message":"request to http://127.0.0.1:9/-/npm/v1/security/advisories/bulk failed, reason: connect ECONNREFUSED 127.0.0.1:9","error":{"summary":"","detail":""}}`
 
-Utdata **med** en sårbarhet har ingen kört, så formen på `via` är arkitektens läsning. Byggaren kör
-`npm audit --json` på ett tomt projekt i scratchpad med ett gammalt paket som har ett känt råd, och
-använder den utskriften i testet innan `judgeAudit` skrivs.
+- Med sårbarheter, kört av granskaren samma dag (`ge1\audit-sarbar.json` i scratchpad): `via` har objekt
+  med bland annat `name`, `url` och `severity`. Paketets egen `severity` är den högsta av rådens.
+  Byggaren lägger utskriften, avkortad, och en för `ENOLOCK` under `tests/helpers/` innan koden skrivs.
+
+Ett `5xx` från npm har ingen kört. Formen är okänd och stoppar därför bygget; den förra versionen ligger
+kvar, och man försöker igen. Ser någon ett sådant svar läggs formen till här först.
 
 **Render.** Faller bygget ligger den förra versionen kvar. `render.yaml` styr bara en tjänst som är
 skapad som Blueprint. Är den skapad för hand ändrar användaren själv **Settings → Build Command** till
@@ -37406,10 +37460,10 @@ raden ovan. En ny sårbarhet syns först vid nästa bygge.
 | punkt 1 | `Din e-postadress, så att du kan logga in och få mejl om kontot: koder, länken om du glömmer lösenordet och besked om adressen byts.` |
 | punkten om inloggningsförsök, tillägg sist | `Vi sparar också när du loggade in och hur länge inloggningen gäller.` |
 | ny punkt sist | `Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl och rensas när ett dygn har gått, nästa gång någon begär ett nytt lösenord. En hash av själva länken rensas efter 30 dagar.` |
-| ny punkt efter den | `Varje begäran om att ta bort kontot eller byta adress: tidpunkten, IP-adressen, hashar av koderna och den nya adressen. Den rensas när ett dygn har gått, nästa gång någon begär en sådan kod.` |
+| ny punkt efter den | `Varje begäran om att ta bort kontot eller byta adress: tidpunkten, IP-adressen, hashar av koderna och den nya adressen. Den rensas när ett dygn har gått, nästa gång någon begär en kod eller ett nytt lösenord.` |
 | `Var sparas de?`, hela stycket | `Databasen ligger hos Neon och servern hos Render, som driftar dem åt tjänsten. Mejlen med koder, länkar och besked om kontot skickas genom Resend. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS).` |
 | `Kakor`, sista stycket, tillägg sist | `På samma sätt minns webbläsaren ett påbörjat byte av adress eller borttagning av kontot tills det är klart, du loggar ut eller fliken stängs.` |
-| `Hur länge sparas de?` | `Så länge du har ett konto. Tar du bort kontot tas alla dina uppgifter bort ur databasen direkt. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge finns de kvar där.` |
+| `Hur länge sparas de?` | `Så länge du har ett konto. Tar du bort kontot tas kontot och allt du har sparat bort ur databasen direkt. Kvar i ungefär ett dygn är tidpunkten och IP-adressen för de koder och länkar du har begärt, och en ny adress om du har begärt ett byte, för att stoppa den som skickar många mejl. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge finns de kvar där.` |
 | `Dina rättigheter`, punkt 1 | `Du kan ladda ner allt du har sparat under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med, eftersom de rensas.` |
 | samma, ny punkt | `Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.` |
 
@@ -37454,13 +37508,16 @@ varje paket.
 | 2 | `seo`, `seo-sidor` och `articles` med `ond.example` i drift | ingen ändring: värden slutar inte på `.onrender.com` |
 | 2 | `server.test.js` rad 380, huvudena; S2 och S3 | de nya huvudena; loggraden i stället för felobjektet |
 | 2 | `month-api`, `category-api` | `countingStartMissing` är ett `DatabaseError`; samma svar |
+| 2 | `month-api.test.js`, (DS2) och (PS1) "ett fel i läsningen av …" | felet är ett `RangeError`, så svaret blir `Ett oväntat fel inträffade. Försök igen.` och loggen får en rad med `RangeError`. Att läsningen kastar prövas fortfarande |
 | 3 | `auth.test.js`, testen av `requestPasswordReset` och `clientIp` | `finish` körs i testet; `502` utgår |
 | 3 | `api.test.js`, glömt lösenord och "i drift används `APP_URL`" | väntar på `backgroundIdle()`; `202` i stället för `502` |
 | 3 | `mail.test.js` | `sendResetMail` svarar med tre utfall |
 | 3 | `db.test.js`, `db-migrations.test.js`, `login-code-migration.test.js`, `rates.test.js` | version 7, det nya steget och de två tabellerna |
+| 3 | `category-migration.test.js` (KD5) och varje annat test som jämför tabellerna efter alla steg | de två nya tabellerna |
+| 3 | `ownership.test.js` | `account_codes` och `mail_requests` undantas från "Anna saknar rader", med `password_resets` |
 | 4 | `auth.test.js` (LC8) och 401 för `deleteAccount` | skrivs om enligt (KO2); koden begärs först |
 | 4 | `api.test.js`: exporten, `DELETE /api/mig`, otolkbar kropp, `405` | de nya vägarna läggs till |
-| 4 | `ownership.test.js` | de nya hanterarna i (OW1); borttagningen med kod; `account_codes` undantas från "Anna saknar rader" eller får en rad |
+| 4 | `ownership.test.js` | de nya hanterarna i (OW1); borttagningen med kod; undantaget för `account_codes` ersätts av en rad för Anna |
 | 5 | `helpers/dom.js`, `login.test.js` (Mitt konto och Ta bort kontot), `sidor.test.js` `BORTTAGNINGSFALTET` | den nya uppmärkningen och två steg |
 | 5 | `app.test.js`: (RG14) `deleteAccountRequest`, (KB1) alla fyra listorna och bytet Ta bort kontot; `rakna.test.js` samma byte | de nya id:na; borttagningen startar i steg 2 |
 | 7 | `sidor.test.js` `PUBLIKA_TEXTER` | texterna och datumet |
@@ -37475,25 +37532,25 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | Punkt | Testfil | Prövar | Mutationer |
 |-------|---------|--------|------------|
 | (SK1) p2 | `server.test.js` | huvudena ordagrant på `/`, `/app`, `/raknare`, en artikel, `/app.js`, en bild, `/api/mig`, `/healthz`, 404, 400 och 500. Artikelbilden behåller sin egen CSP | `PAGE_POLICY` borttagen ur vart och ett av de två `writeHead`; `form-action 'none'` borttaget; `Permissions-Policy` borttaget |
-| (SK2) p2 | `sidor.test.js` | ingen `.html`, `.js` eller `.svg` under `src`, funnen rekursivt, har `style=`, `<style`, `.style`, `cssText`, ett `on…`-attribut, `javascript:` eller ett `<script` utan `src` som inte är `application/ld+json`. Skiftlägesokänsligt | en fil med vart och ett, också `STYLE =` och `<body onload=…>` |
-| (SK3) p2 | `canonical-host.test.js` | varje rad i reglerna: utanför drift, utan `APP_URL`, `/healthz`, `x.onrender.com` med versaler och `:443`. `null` för `hemochekonomi.se`, `www`, `ond.example`, `xonrender.com`, `x.onrender.com.ond.example`, saknad `Host` och en `APP_URL` som själv är `x.onrender.com`. Sökväg och fråga kvar ordagrant, också `%2f` och `å` | varje led borttaget; `.onrender.com` → `onrender.com`; `endsWith` → `includes`; gemenerna och portborttagningen, en i taget; `url.search` borttaget |
-| (KS1) p2 | `api.test.js`, och `server.test.js` över `net.Socket` | 100000 byte godtas och 100001 ger `413`, med `Content-Length` och chunked, och med tecken på flera byte. För stor `Content-Length` avvisas utan att en byte av kroppen har skickats. En chunked kropp som aldrig tar slut får `413`. Inget sparas eller loggas, och nästa anrop får svar. Utan session: `401` | gränsen ±1; kontrollen av `Content-Length` borttagen; räkningen borttagen; byte → tecken; `413` → `400` |
+| (SK2) p2 | `sidor.test.js` | ingen `.html`, `.js` eller `.svg` under `src`, funnen rekursivt, har `style=`, `<style`, `.style`, `cssText`, ett `on…=` inuti en tagg (`/<[a-z][^<>]*\son[a-z]+\s*=/i`, aldrig i löpande kod), `javascript:` eller ett `<script` utan `src` som inte är `application/ld+json`. Skiftlägesokänsligt | en fil med vart och ett, också `STYLE =` och `<body onload=…>` |
+| (SK3) p2 | `canonical-host.test.js` | varje rad i reglerna: utanför drift, utan `APP_URL`, `/healthz`, `x.onrender.com` med versaler och `:443`. `null` för `hemochekonomi.se`, `www`, `ond.example`, `xonrender.com`, `x.onrender.com.ond.example`, saknad `Host` och en `APP_URL` som själv är `x.onrender.com`. Sökväg och fråga kvar, `%2f` oförändrat och `å` som `%C3%A5` | varje led borttaget; `.onrender.com` → `onrender.com`; `endsWith` → `includes`; gemenerna och portborttagningen, en i taget; `url.search` borttaget |
+| (KS1) p2 | `api.test.js`, och `server.test.js` över `net.Socket` | 100000 byte godtas och 100001 ger `413`, med `Content-Length` och chunked, och med tecken på flera byte. För stor `Content-Length` avvisas utan att en byte av kroppen har skickats. En chunked kropp som stannar strax över gränsen utan att avslutas får `413`, med hängningsspärren `RESPONSE_TIMEOUT_MS`. En klient som skickar 5 MB utan paus får `413` eller `ECONNRESET`, båda godtas. Inget sparas eller loggas, och nästa anrop får svar. Utan session: `401` | gränsen ±1; kontrollen av `Content-Length` borttagen; räkningen borttagen; byte → tecken; `413` → `400` |
 | (SK4) p2 | `server.test.js`, råa rader över `net.Socket` | med `Host: x.onrender.com` i drift: `308` för `GET`, `HEAD`, `POST /api/auth/logga-in` (ingen rad i `login_attempts`) och `/robots.txt`; `/healthz` ger `200`. Med `Host: exempel.test` och `ond.example` ger samma anrop inget `308`. `//ond.example/x` och `http://ond.example/x` stannar på `APP_URL`. `pathname` utan `/` ger `400` (prövas också direkt mot funktionen som kontrollerar den, om parsern stoppar raden) | omdirigeringen flyttad efter API:t; kontrollen av `/` borttagen; `308` → `302` |
-| (LO1) p2 | `log.test.js` | ett verkligt databasfel med adress, kod, token, nyckel och belopp (öre, kronor med punkt, `formatSek`) i `message`, `detail` och SQL-parametrar: raden har namn, SQLSTATE och fil, och inget av värdena. `cause` saknas, felet är en sträng, `null` eller har en `message` som ser ut som en stackrad | `safeName(` borttaget; `error.message` tillagt; `db.js`-regeln borttagen |
+| (LO1) p2 | `log.test.js` | ett verkligt databasfel med adress, kod, token, nyckel och belopp (öre, kronor med punkt, `formatSek`) i `message`, `detail` och SQL-parametrar: raden har namn, SQLSTATE och fil, och inget av värdena. `cause` saknas, felet är en sträng, `null` eller har en `message` som ser ut som en sökväg i `src`. `sendUnexpectedError` loggar etiketten för anropet, också för `/api/mallar/<id>?x=<adress>` och `*` | `^\s*at ` borttaget; `safeName(` borttaget; `error.message` tillagt; `db.js`-regeln borttagen |
 | (LO2) p2 | samma | varje väg i `api.js`, läst ur källan, ger en etikett utan `*` för sina fasta ord. Id:n, adresser, månader och okända ord blir `*` | segmentet släpps igenom |
 | (LO3) p2 | samma | rad 20 och 21, samma rad två gånger, nästa period och perioden efter den, summeringsraden, klockan bakåt | `20` ±1; periodens start satt med `??=`; dubblettkontrollen borttagen |
 | (LO4) p2 | `api.test.js` | ett fel per hanterare ger en rad. Ett `TypeError` ger den allmänna texten. `sendJson(res, 500, { error: error.message })` finns inte i `api.js` | `logError` borttaget; villkoret på `DatabaseError` → `true` |
 | (NU1) p2 | `api.test.js` | tecknet i varje fält ovan, i adress och lösenord och i ett objekt inuti ett annat: `400`, inget sparat, ingen loggrad | kontrollen borttagen |
-| (IP1) p3 | `auth.test.js` | varje rad i tabellen, en lista med en och tre adresser, IPv6, skräp och för kort lista. `start` avvisar `sista:0`, `sista:6` och `ja` | `sista:` räknat från början; `net.isIP` borttaget; ±1 |
+| (IP1) p3 | `auth.test.js` | varje rad i tabellen, en lista med en och tre adresser, IPv6, skräp, för kort lista, 45 och 46 tecken och `fe80::1%x`. `start` avvisar `sista:0`, `sista:6` och `ja` | `sista:` räknat från början; `net.isIP`, längden och `%`, en i taget; ±1 |
 | (GL1) p3 | `auth.test.js` | adress med och utan konto ger samma svar och samma satser fram till svaret (inspelade), för första begäran, varje tak och ett mejl som ger vart och ett av utfallen. `send` anropas först i `finish` | `users` läst före svaret; `send` väntas in före svaret; taket räknat bara för konton |
-| (GL2) p3 | samma | varje tak på båda sidor, låset först, nekad begäran sparas inte, en IP mot tre adresser, rensningen på gränsen. `'failed'` tar bort länken, `'unknown'` gör det inte | varje tak ±1; låset borttaget; `'failed'` → `!== 'sent'` |
+| (GL2) p3 | samma | varje tak på båda sidor, låset först, nekad begäran sparas inte, en IP mot tre adresser, rensningen på gränsen. `'failed'` tar bort länken, `'unknown'` gör det inte. Adressen byts (direkt i databasen) medan `finish` hålls: ingen länk och inget mejl. `finish` och `resetPassword` låser `users` före sina skrivningar (inspelade satser). Samma länk två gånger parallellt: ett `204` och ett `400`. Rader för `delete` och `email` påverkar inte taken | varje tak ±1; låset borttaget; `'failed'` → `!== 'sent'`; varje `FOR UPDATE`; kontot läst före `finish`; kravet på en ändrad rad; villkoret på `purpose` |
 | (GL3) p3 | `background.test.js`, `api.test.js` | `202` har kommit innan ett hållet mejl släpps. Ett kast loggas och når inte processen. `backgroundIdle` väntar på två jobb, också ett som startar under väntan | `catch` borttaget; jobbet inte bokfört |
 | (MG1) p3 | `account-code-migration.test.js` | tom databas och version 2 till 6 får samma schema; version 6 med två konton och en rad i varje tabell: varje rad oförändrad, sessionen gäller. Varje `CHECK` prövas. Kastar steget står version 6 kvar | en `DELETE` i steget; varje `CHECK` borttagen; steget borttaget ur listan |
-| (KO1) p4 | `account.test.js` | bindningen: en kod för `delete` mot bytet och tvärtom, Annas token med Berits session, en registreringskod och de två bytskoderna i varandras fält. Alla nekas, och inget ändras | `purpose = ?` och `user_id = ?` → `(… OR TRUE)`, en i taget och per sats; `purpose` borttaget ur hashen |
-| (KO2) p4 | samma | radera: fel lösenord räknas och ger `429` efter tio; rätt utan kod, fel kod, femte försöket, utgången på gränsen, använd, parallella anrop. Efteråt noll rader för kontot och adressen i **varje** tabell (ur `information_schema`), och Berits rader orörda. Ett nytt lösenord gör koden ogiltig | `recordAttempt` borttaget; `attempts < ?` → `<=`; `expires_at > ?` → `>=`; varje `DELETE` borttagen och utan villkor |
+| (KO1) p4 | `account.test.js` | bindningen: en kod för `delete` mot bytet och tvärtom, Annas token med Berits session, en registreringskod och de två bytskoderna i varandras fält. Alla nekas, och inget ändras. De sparade hasharna är sha256, räknad i testet, av strängen ordagrant (`delete:u-anna:<token>:123456` och motsvarande för `email` och `email-new`) | `purpose = ?` och `user_id = ?` → `(… OR TRUE)`, en i taget och per sats; `purpose`, `userId` och `token` borttagna ur hashen, en i taget |
+| (KO2) p4 | samma | radera: fel lösenord räknas och ger `429` efter tio; rätt utan kod, fel kod, femte försöket, utgången på gränsen, använd, parallella anrop. Efteråt finns varken kontots id eller adress i någon kolumn i **någon** tabell (ur `information_schema`), utom adressen i `mail_requests` med `purpose` `email` och i ett annat kontos `account_codes.new_email`, och Berits rader är orörda. Ett nytt lösenord gör koden ogiltig, också när det byts mellan lösenordsprövningen och transaktionen | `recordAttempt` borttaget; `attempts < ?` → `<=`; `expires_at > ?` → `>=`; varje sats i `forgetAddress` och `deleteAccount` borttagen och utan villkor; jämförelsen av hashen borttagen |
 | (KO3) p4 | samma | byta: en rätt och en fel kod, åt båda hållen, och en tom. Båda rätt: ny adress loggar in med samma lösenord, den gamla ger `401`, andra sessioner är döda, den nya gäller, länken i gamla inkorgen ger `400` | varje jämförelse borttagen; varje sats i transaktionen borttagen, en i taget |
 | (KO4) p4 | samma | upptagen adress: samma svar och samma antal mejl för alla tre utfallen, `sendTaken` och ingen annan. Adressen blir upptagen mellan begäran och bekräftelse: `410`, allt orört. Två byten på samma konto parallellt: ett `200` och ett `410`. Två konton till samma adress: ett vinner | grenen för upptagen → `409`; `23505` kastat vidare; `used_at` för övriga rader borttaget |
-| (KO5) p4 | samma | varje tak på båda sidor, båda ändamålen räknade ihop, låset först, mejlen utanför transaktionen | varje tak ±1; låset borttaget |
+| (KO5) p4 | samma | varje tak på båda sidor, båda ändamålen räknade ihop, låset först, mejlen utanför transaktionen. Konton skapas, begär byte till samma offer och raderas, om och om igen från samma IP och från olika: offret får aldrig fler mejl än taket, låsordningen är den angivna (inspelade satser), och taket per IP gäller också för registreringar. Ett fullt kontotak hindrar varken Logga ut överallt eller Glömt lösenord | varje tak ±1; låset borttaget; `mail_requests` och `login_codes` raderade i stället för avidentifierade |
 | (KO6) p4 | `api.test.js` | hela flödena med terminalraderna, statuskoder, `fieldErrors`, kakorna, `401` före kroppen, beskedet till gamla adressen först efter svaret, `request_ip`. Logga ut överallt: varje session ger `401`, Berits gäller | varje `catch`; kakan borttagen; `ip` borttaget; `user_id = ?` → `(… OR TRUE)` |
 | (KO7) p4 | samma | exporten: de tre nya nycklarna, `request_ip` bara för lyckade försök, inget av Berits, inga hashar eller token | villkoret på `succeeded` borttaget; `email = ?` → `(… OR TRUE)` |
 | (ML5) p4 | `mail.test.js` | de fem mejlen: ämne, text, terminalrad, tre utfall, och att loggen saknar adress och kod | två ämnen omkastade; två texter omkastade |
@@ -37502,13 +37559,13 @@ Miljön är som i del 14: `APPDATA` i scratchpad, inget `DATABASE_URL` och ingen
 | (MK3) p5 | samma | dubbelklick ger ett anrop; båda knapparna avslagna; felen står kvar tills svaret kommit | varje `disabled`; felen tömda före `fetch` |
 | (MK4) p5 | samma | sena svar för varje anrop, också avvisade och med hållen kropp: efter kontobyte, efter att Mitt konto öppnats igen och efter att det andra flödet startat | varje kontroll borttagen, flyttad före kroppen och efter den avvisade grenen |
 | (MK5) p5 | `app.test.js` | (KB1) med steg 2 öppet i båda flödena, för utloggning, `401`, raderat konto, utloggad överallt och `pageshow` | varje ny rad i `clearAccountView` |
-| (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket | `high` borttaget; `until` omvänt; nätfel → `1` |
+| (NA1) p6 | `check-deps.test.js` | varje rad i tabellen med inklistrad verklig utdata; undantag på, dagen efter och 91 dagar; fel form; samma råd genom två paket; en sträng i `via`; `ENOLOCK`, tom utdata och ett okänt fel ger `1` | `high` borttaget; `until` omvänt; nätfel → `1`; mönstret för nätfel → allt utan `auditReportVersion` |
 | (NA2) p6 | samma | `render.yaml` har byggkommandot, `package.json` skriptet och inga nya beroenden | byggkommandot utan `check-deps` |
 | (TE1) p7 | `sidor.test.js` | varje ny text i policyn, datumet, och att `direkt ur databasen.` inte avslutar en mening | varje text tillbaka |
 
 **Det testerna inte kan pröva:** att en webbläsare godtar CSP, `Host` och `X-Forwarded-For` hos Render,
 svarstiden i sig, låsens väntan i PostgreSQL, avslutningen vid `SIGTERM` (Windows), och Resend.
-**I Chrome**, med tom konsol: varje sida, appen med alla vyer, båda räknarna, en artikel, CSV- och
+**I Chrome**, utan CSP-fel i konsolen: varje sida, appen med alla vyer, båda räknarna, en artikel, CSV- och
 JSON-nedladdningen, ljust och mörkt, 320, 390 och 1280 px. En inklistrad `<script>` och `style=` i en
 kopia av en sida ska stoppas.
 
@@ -37519,7 +37576,7 @@ del 11 (omdirigeringen) och del 14 (beslut 4, den kända risken och vägtabellen
 
 ### Beslutslogg
 
-- **En egen tabell för begäranden om nytt lösenord.** Skäl: taket kan bara räknas lika för alla om också okända adresser räknas. (ja, 2026-12-27 om gränserna i del 14)
+- **En egen tabell för alla mejltak, utan koppling till kontot.** Skäl: okända adresser måste räknas som andra, och ett raderat konto får inte nollställa taken. Pris: tid och IP-adress står kvar i ett dygn, och policyn säger det. (ja, 2026-12-27 om gränserna i del 14)
 - **Kontouppslaget sker efter svaret.** Skäl: då finns inget i svaret som kan skilja, inte heller tiden. Pris: ett misslyckat mejl syns bara i loggen. (nej)
 - **Bytet av adress kräver inte lösenordet.** Skäl: uppdraget säger två koder, och koden till den gamla adressen skyddar redan mot en lånad session. (ja, 2026-11-23 om att inte vidga svar)
 - **Börja om i stället för Skicka ny kod.** Skäl: en väg mindre, och lösenordet behöver inte sparas. (nej)

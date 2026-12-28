@@ -6620,3 +6620,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `.artikel-kort a::after {` → `.artikel-kort b::after {` i `src/web/landning.css` gav `EXIT=0` med `articles`, `startsida`, `design` och `tema`. Då öppnar ett klick på bilden ingenting. Koden är rätt, provad i Chrome.
 **Varför:** Specen kräver att hela kortet går att klicka på, men kravlistan har ingen punkt för regeln.
 **Regel framåt:** (AR16) ska kräva regeln med `position: absolute` och `inset: 0`, och `position: relative` på `.artikel-kort`. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-28 — konto: taket för mejl nollställs när kontot raderas
+**Vad gick fel:** I skissen av spec Etapp 1 skickade en IP-adress 90 kodmejl till samma främmande adress inom en timme, fast taket är 3 i timmen och 6 om dygnet. Varje konto begärde adressbyte tre gånger, raderades och ersattes av ett nytt.
+**Varför:** Taken räknas på rader i `account_codes`, som försvinner med kontot (`ON DELETE CASCADE`). Räkningen per ny adress och per IP hör inte till kontot.
+**Regel framåt:** Rader som ett tak räknas på får inte tas bort av den som begränsas. Räkna i en egen tabell utan koppling till kontot. (KO5) ska radera kontot mellan två begäranden och kräva att taken för den nya adressen och IP-adressen står kvar.
+
+### 2026-12-28 — inloggning: en återställningslänk till den gamla adressen kan gälla efter adressbytet
+**Vad gick fel:** I skissen hade `finish` läst kontot när bytet blev klart. Länken sparades efteråt, gick till den gamla adressen och satte ett nytt lösenord på kontot med den nya adressen.
+**Varför:** Jobbet efter svaret läser kontot och skriver länken i två steg, och bytet stänger bara länkar som redan finns.
+**Regel framåt:** Ett jobb som skriver en behörighet efter svaret låser `users`-raden (`WHERE email = ? FOR UPDATE`) i samma transaktion som det skriver raden. Den som förbrukar en länk eller kod kräver att `UPDATE … AND used_at IS NULL` ändrade en rad. (GL2) ska byta adress medan `finish` hålls och kräva att ingen länk skickas.
