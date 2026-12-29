@@ -361,7 +361,14 @@ test('(E4-10) bolånet: varje läge, varje fält till rätt nyckel, tabellen och
   ]));
   assert.deepEqual(rader(dom, 'calc-mortgage-rows').map(([ranta, , , kvar]) => [ranta, kvar])[1], ['5,00\u00a0%', '\u22121\u00a0500,00\u00a0kr']);
 
-  skriv({ 'calc-mortgage-income': '45000', 'calc-mortgage-expenses': '20000', 'calc-mortgage-down': '30000' });
+  // Lånet stannar vid gränsen för amortering, så pengar blir över: exakt 100 kr, och ett öre mindre.
+  const BANKEN = 'Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.';
+  for (const [inkomst, kvar, text] of [['19475', '100,00\u00a0kr', BANKEN], ['19474,99', '99,99\u00a0kr', GRANSEN]]) {
+    skriv({ 'calc-mortgage-income': inkomst, 'calc-mortgage-expenses': '15000', 'calc-mortgage-fee': '', 'calc-mortgage-down': '450000' });
+    assert.deepEqual([rader(dom, 'calc-mortgage-rows')[0][3], ...texter(dom, 'calc-mortgage-limit')], [kvar, text], inkomst);
+  }
+
+  skriv({ 'calc-mortgage-income': '45000', 'calc-mortgage-expenses': '20000', 'calc-mortgage-fee': '3000', 'calc-mortgage-down': '30000' });
   assert.deepEqual(texter(dom, 'calc-mortgage-limit'), ['Kontantinsatsen sätter gränsen.']);
   skriv({ 'calc-mortgage-expenses': '42000' });
   assert.deepEqual(lage(dom, 'mortgage'), ['Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.', {}]);

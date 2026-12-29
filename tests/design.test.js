@@ -737,6 +737,17 @@ test('(E2-21) menyn på startsidan har sitt avstånd, bryter inga ord och visas 
   assert.deepEqual(varden('.meny-smal', 'display'), [[bred, 'none']]);
 });
 
+// (E2-22): panelen har sex rader, och regeln räcker förbi den (ARKITEKTUR.md, "Rättelse 2026-12-29").
+test('(E2-22) sidan stannar under den öppna menypanelen när en sektion väljs', async () => {
+  const rules = (await readRules('landning.css')).filter(({ selector }) => selector === 'html:has(.meny-smal[open])');
+  assert.deepEqual(rules.map(({ context, body }) => [context, declarations(body).map(({ property, value }) => [property, value])]), [
+    [['@media (min-height: 480px) and (max-width: 839.98px)'], [['scroll-padding-top', 'calc(7 * var(--traffyta) + 3rem)']]]
+  ]);
+  const html = await fs.readFile(path.join(WEB_PATH, 'landning.html'), 'utf8');
+  const panel = /<nav class="meny-panel"[\s\S]*?<\/nav>/.exec(html)[0];
+  assert.equal(panel.match(/<a /g).length, 6);
+});
+
 // Månadsvyn på 320 px med det nya typsnittet (ARKITEKTUR.md, "Etapp 2, paket 2.3", "I Chrome").
 const NARROW_RULES = `
 @media (max-width: 22.49rem) {

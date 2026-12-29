@@ -38562,6 +38562,23 @@ högst 200 000 byte. De två första alt-texterna är oförändrade; visar en bi
 - **Om oss** saknas enligt användarens beslut 2026-12-28.
 - Hero, titel, meta, JSON-LD och sitemap.
 
+### Rättelse 2026-12-29: den öppna menyn täcker inte sektionen man väljer
+
+Panelen i `.meny-smal` kan bara stängas av sin egen knapp, och startsidan har inget skript. I stället stannar sidan längre upp när panelen är
+öppen, så att sektionens rubrik hamnar under den. Reglerna står direkt efter den för `prefers-reduced-motion`:
+
+```css
+@media (min-height: 480px) and (max-width: 839.98px) {
+  html:has(.meny-smal[open]) {
+    scroll-padding-top: calc(7 * var(--traffyta) + 3rem);
+  }
+}
+```
+
+- Panelen slutar 340 px ner: sidhuvudet och sex rader. Värdet är 356 px, och räknas om när menyn får en rad till.
+- På en skärm som är lägre än 480 px hade rubriken hamnat utanför, så där gäller det gamla värdet.
+- (E2-22) i `design.test.js` prövar regeln ordagrant och att panelen har sex länkar. Mutation: `7 *` → `2 *`.
+
 ### Befintliga tester som ändras i paket 2.4
 
 | Test | Ändring |
@@ -39363,6 +39380,8 @@ Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Läm
   Rader: `Högsta pris innan pengarna tar slut` `-price`, direkt därefter i listan noten `-limit`, `Varav lån` `-loan`, `Lånets del av priset` `-share`, `Kostnad per månad med avgiften` `-cost`, `Varav amortering` `-amortization`,
   `Ungefärligt ränteavdrag per månad` `-relief`. Not `-limit`: `Kontantinsatsen sätter gränsen.` eller
   `Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.`
+  Första meningen, till och med `i månaden.`, visas bara när `rows[0].leftOre` är under 100 kr. Annars står bara den om banken: vid gränserna för amortering kan
+  flera hundra kronor bli över, och då säger tabellen emot texten (rättat 2026-12-29).
   Not `-blank`, efter raderna: `Du har inte skrivit någon avgift eller drift, så den räknas som noll.` när fältet är tomt, annars tom. Tabellen `-rows` visas alltid med resultatet
   (inget `details`): `Ränta`, `Räntekostnad`, `Hela kostnaden`, `Kvar`, per månad. Under den: `Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.`
   Så räknar vi: `Vi söker det högsta pris där allt som blir kvar av inkomsten räcker till ränta och amortering. Lånet får vara högst 90 procent av priset. Är det över 70 procent amorterar du minst 2 procent av lånet per år, och över 50 procent minst 1 procent. Tabellen visar samma lån om räntan stiger med 1, 2 och 3 procentenheter. Ränteavdraget är räknat för en person och är inte med i kostnaden. Banken gör en egen prövning och kan säga nej eller låna ut mindre. Lagfart, pantbrev och flytt är inte med.`

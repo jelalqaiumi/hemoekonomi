@@ -24,6 +24,13 @@ html {
   }
 }
 
+/* Den öppna menypanelen slutar 340 px ner och kan inte stängas utan skript. */
+@media (min-height: 480px) and (max-width: 839.98px) {
+  html:has(.meny-smal[open]) {
+    scroll-padding-top: calc(7 * var(--traffyta) + 3rem);
+  }
+}
+
 body {
   margin: 0;
   font-family: var(--typsnitt);
