@@ -38343,7 +38343,7 @@ det. Överlever en mutation lämnas den till arkitekten. `APPDATA` ligger i scra
 | (E2-3) | `respond.test.js` (ny) | `chooseEncoding`: saknas, tom, `gzip`, `br`, `gzip, deflate, br`, `br;q=0, gzip`, `gzip;q=0`, `*`, versaler, `xbr`. `matchesEtag`: lika, stark form av samma värde, lista, `*`, fel värde, saknas | `q=0` räknas som ja; `br` och `gzip` byter plats; listan läses som ett enda värde |
 | (E2-4) | `server.test.js` | cachetabellen, en adress per slag på varje rad, också 308, 400, 404 och 500. `200` två gånger ger samma `ETag`. `If-None-Match` ger `304` utan kropp för `GET` och `HEAD`, `200` för `POST` och fel värde. `304` har samma `Content-Security-Policy`, `X-Robots-Tag`, `Vary` och `Cache-Control` som `200`, prövat på `/app`, `/`, en artikel och `/style.css` | `'no-store'` → `'no-cache'`; raden borttagen; `304` utan `headers`; villkoret på metoden borttaget |
 | (E2-5) | `articles.test.js` | en ny artikelfil på samma server ger `/` och `/artiklar` en ny `ETag`, och den gamla ger `200` | `ETag` räknad på filen i stället för på det som skickas |
-| (E2-6) | `server.test.js` | med `br` och med `gzip` är den uppackade kroppen lika den okomprimerade och `Content-Length` lika antalet skickade byte, för en sida, en stilmall, ett skript, en SVG och en artikel. PNG, WebP och `woff2` har inget `Content-Encoding` | `image/svg+xml` borttaget ur listan; `Vary` borttaget; `Content-Length` på den okomprimerade kroppen |
+| (E2-6) | `server.test.js` | med `br` och med `gzip` är den uppackade kroppen lika den okomprimerade och `Content-Length` lika antalet skickade byte och lika för `HEAD`, för en sida, en stilmall, ett skript, en SVG och en artikel. PNG, WebP och `woff2` har inget `Content-Encoding` | `image/svg+xml` borttaget ur listan; `Vary` borttaget; `Content-Length` på den okomprimerade kroppen |
 | (E2-7) | `api.test.js` | varje inloggad `GET`-väg, läst ur källan som i (FK1), och `/api/valutakurser` med `Accept-Encoding: br, gzip`: inget `Content-Encoding`, `no-store`. `node:zlib` importeras bara i `respond.js` | svaret från `/api/mig` genom `sendCacheable` |
 | (E2-8) | `ikoner.test.js` | de sju ikonerna i `landning.html`: klass, `viewBox` och formerna lika `ICON_DRAWINGS` enligt tabellen | två ritningar byter plats; `viewBox="0 0 32 32"` på en |
 | (E2-9) | `tema.test.js` | inget på de publika sidorna är grönt: `landning.css` läser inte `--positiv`, `--typ-income`, `--kategori-green` eller `--kategori-teal` (`--kategori-slate`, som är grå, används där) | `.block-ingress` får `color: var(--positiv);` |
@@ -38503,7 +38503,9 @@ Sökt 2026-12-29 i `tests` efter `\+ Lägg till annan|\+ Sätt tak`, `summary-ro
 **I Chrome**, utan mobilemulering för bredden: Månadsvyn, Översikt, Räkna, Mitt konto, Inställningar och inloggningen på
 320, 390, 820 och 1280 px, ljust och mörkt, med hovring och bara med tangentbord. Varje formulär öppnas från sin knapp
 på 320 px: fältet, etiketten och rubriken syns. 9 999 999,99 kr i varje kort och ett namn med 60 `W`:
-`scrollWidth` är lika med `clientWidth`.
+`scrollWidth` är lika med `clientWidth`. Kravet gäller med det nya
+typsnittet från paket 2.2, som är bredare: månadsväljaren med varje månads namn och raderna i `#trend-summary` ryms
+också på 320 px, och knappen `Nästa` ligger inne i kortet.
 
 ## Etapp 2, paket 2.4: startsidan
 
