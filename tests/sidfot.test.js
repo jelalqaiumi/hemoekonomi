@@ -837,7 +837,7 @@ function idn(html, file) {
 test('(E3-13) bara samlingssidan och lånesidan länkar till /raknare', async () => {
   const sidor = await readAllPages();
   assert.deepEqual(
-    sidor.filter(({ html }) => html.includes('href="/raknare"')).map(({ path: sokvag }) => sokvag),
+    [...new Set(sidor.filter(({ html }) => html.includes('href="/raknare"')).map(({ path: sokvag }) => sokvag))],
     ['/rakna', '/rakna/lan']
   );
 });

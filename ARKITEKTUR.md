@@ -39619,7 +39619,7 @@ const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; i
 
 ### Koden att kopiera
 
-`renderCalculatorPage(template, pathname, { baseUrl = null } = {})`. Har räknaren `embed` och `baseUrl` finns, står före
+`renderCalculatorPage(template, pathname, today, { baseUrl = null } = {})`. Har räknaren `embed` och `baseUrl` finns, står före
 `Fler räknare`:
 
 ```html
@@ -39635,7 +39635,7 @@ const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; i
 ```
 
 `.inbaddad-kod` i `landning.css` har `overflow-x: auto;` och `user-select: all;`, så att ett klick markerar allt. Ingen kopieringsknapp
-och inget nytt skript. Utan `baseUrl` (läge C) visas inget. Länken har vårt namn och inga sökord, eftersom sökmotorer räknar
+och inget nytt skript. `.artikel .block > .raknare-plan` har `background-image: none;`: skuggan för breda tabeller blir annars ett ljust band. Utan `baseUrl` (läge C) visas inget. Länken har vårt namn och inga sökord, eftersom sökmotorer räknar
 sökordsrika länkar i inbäddat innehåll som skräp.
 
 ### Testerna

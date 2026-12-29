@@ -1620,6 +1620,28 @@ a:hover {
   }
 }
 
+.inbaddad {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+/* Rutan med koden står direkt på sidans bakgrund, där tabellernas skugga blir ett ljust band. */
+.artikel .block > .raknare-plan {
+  margin-bottom: 1.5rem;
+  background-image: none;
+}
+
+.inbaddad-kod {
+  overflow-x: auto;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-liten);
+  background: var(--yta);
+  font-size: 0.85rem;
+  user-select: all;
+}
+
 [hidden] {
   display: none;
 }

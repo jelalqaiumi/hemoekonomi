@@ -17,6 +17,7 @@ import {
   getImageDir,
   getWebDir
 } from '../src/server/paths.js';
+import { INDEXED_PATHS } from '../src/server/seo.js';
 import {
   ServerStartError,
   asStartError,
@@ -389,6 +390,7 @@ test('GET /healthz svarar 200 ok för värdtjänstens hälsokontroll', async (t)
 });
 
 // ARKITEKTUR.md, "Etapp 1", (SK1).
+const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *";
 const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const IMAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
@@ -411,6 +413,7 @@ test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
     ['/raknare', 200, PAGE_POLICY],
     ['/rakna', 200, PAGE_POLICY],
     ['/rakna/lan', 200, PAGE_POLICY],
+    ['/badda-in/lan', 200, EMBED_POLICY],
     ['/artiklar', 200, PAGE_POLICY],
     [`/artiklar/${articles[0].slug}`, 200, PAGE_POLICY],
     [`/artiklar/${articles[0].image}`, 200, IMAGE_POLICY],
@@ -431,8 +434,20 @@ test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
       väg
     );
     assert.equal(res.headers['x-content-type-options'], 'nosniff', väg);
-    assert.equal(res.headers['x-frame-options'], 'DENY', väg);
+    assert.equal(res.headers['x-frame-options'], policy === EMBED_POLICY ? undefined : 'DENY', väg);
     assert.equal(res.headers['referrer-policy'], 'same-origin', väg);
+  }
+});
+
+test('(E7-7) ingen annan sida än de inbäddade räknarna får visas i en ram', async (t) => {
+  const { port } = await useServer(t);
+  const { slug } = await publishedArticle();
+  for (const väg of [
+    ...INDEXED_PATHS, '/app', ...CALCULATOR_PATHS, '/artiklar', `/artiklar/${slug}`, '/app.js', '/sitemap.xml', '/api/mig', '/finns-inte'
+  ]) {
+    const { headers } = await rawRequest(port, väg);
+    assert.equal(headers['x-frame-options'], 'DENY', väg);
+    assert.match(headers['content-security-policy'], /; frame-ancestors 'none'$/, väg);
   }
 });
 

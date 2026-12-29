@@ -133,7 +133,9 @@ export async function readArticlePages() {
 // Samlingssidan och varje räknare under /rakna (ARKITEKTUR.md, "Etapp 3").
 export async function readCalculatorPages() {
   const template = await readTemplate();
-  return CALCULATOR_PATHS.map((sokvag) => ({ file: sokvag, path: sokvag, html: renderCalculatorPage(template, sokvag, PROVDAG) }));
+  const utseenden = [['', undefined], [' med koden att bädda in', { baseUrl: 'https://exempel.test' }]];
+  return CALCULATOR_PATHS.flatMap((sokvag) => utseenden.map(([namn, alternativ]) =>
+    ({ file: `${sokvag}${namn}`, path: sokvag, html: renderCalculatorPage(template, sokvag, PROVDAG, alternativ) })));
 }
 
 export async function readAllPages() {

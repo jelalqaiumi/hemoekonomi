@@ -6,6 +6,7 @@ import { ROTRUT_KEYS } from '../core/rotrut.js';
 import { STUDENT_KEYS } from '../core/student-loan.js';
 import { WAGE_KEYS } from '../core/wage.js';
 import { valuesYear, yearNoteText, yearSources, yearlyValues } from '../core/yearly-values.js';
+import { escapeHtml } from './markdown.js';
 import { BASE_URL_PLACEHOLDER, PUBLISHER, SITE_NAME, fillTemplate, jsonLdScript, pageShare, shareTags } from './seo.js';
 
 // De öppna räknarna under /rakna (ARKITEKTUR.md, "Etapp 3"): listan, sidorna och räknarnas
@@ -13,6 +14,7 @@ import { BASE_URL_PLACEHOLDER, PUBLISHER, SITE_NAME, fillTemplate, jsonLdScript,
 // kalkylatorerna i index.html, eftersom båda styrs av rakna.js.
 
 export const CALCULATIONS_PATH = '/rakna';
+const EMBED_PATH = '/badda-in';
 export const CALCULATION_NOTE = 'Beräkningarna är förenklade och inte finansiell rådgivning.';
 export const CONVERSION_NOTE =
   'Omräkningen är gjord av Hem och Ekonomi och är ungefärlig. Banken och kortet använder en annan kurs.';
@@ -26,12 +28,14 @@ export const STUDENT_PAGE = 'https://www.csn.se/betala-tillbaka/betala-tillbaka-
 export const RUT_PAGE =
   'https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html';
 
+// embed: räknaren kan visas på andras sidor. Valutan kan det inte, eftersom den hämtar kursen.
 function calculator(key, path, texts) {
   return Object.freeze({ key, path: `${CALCULATIONS_PATH}/${path}`, ...texts });
 }
 
 export const CALCULATORS = Object.freeze([
   calculator('growth', 'ranta-pa-ranta', {
+    embed: true,
     title: 'Ränta på ränta: räkna på ditt sparande',
     heading: 'Ränta på ränta',
     description: 'Räkna ut vad ett startbelopp och ett månadssparande kan växa till med ränta på ränta. Se beloppet år för år i diagram och tabell.',
@@ -39,6 +43,7 @@ export const CALCULATORS = Object.freeze([
     ingress: 'Skriv in vad du har, vad du sparar varje månad och vilken avkastning du räknar med.'
   }),
   calculator('loan', 'lan', {
+    embed: true,
     title: 'Räkna på lån och amortering',
     heading: 'Lån och amortering',
     description: 'Räkna ut vad ett lån kostar per månad med löptid eller fast amortering, hur mycket räntan blir totalt och hur skulden minskar år för år.',
@@ -53,6 +58,7 @@ export const CALCULATORS = Object.freeze([
     ingress: 'Omräkningen använder den senaste kursen vi har hämtat från Sveriges riksbank.'
   }),
   calculator('electricity', 'elkostnad', {
+    embed: true,
     title: 'Elkostnad: fast eller rörligt elavtal',
     heading: 'Vad kostar elen?',
     description: 'Räkna ut vad elen kostar per månad och år, och jämför ett fast och ett rörligt elavtal med din egen förbrukning och dina egna priser.',
@@ -60,6 +66,7 @@ export const CALCULATORS = Object.freeze([
     ingress: 'Skriv in din förbrukning och priserna från dina avtal. Det räcker med ett avtal.'
   }),
   calculator('car', 'bilkostnad', {
+    embed: true,
     title: 'Vad kostar bilen per mil?',
     heading: 'Vad kostar bilen?',
     description: 'Räkna ut vad bilen kostar per mil, per månad och per år med bränsle, försäkring, skatt, värdeminskning och ränta på billånet.',
@@ -67,6 +74,7 @@ export const CALCULATORS = Object.freeze([
     ingress: 'Skriv in det du vet om bilen. Kostnader du lämnar tomma räknas som noll.'
   }),
   calculator('wage', 'lon-efter-skatt', {
+    embed: true,
     title: 'Lön efter skatt per kommun',
     heading: 'Lön efter skatt',
     description: 'Räkna ut lönen efter skatt för din kommun, med skatten i kronor och procent. Bygger på Skatteverkets skattetabeller.',
@@ -74,6 +82,7 @@ export const CALCULATORS = Object.freeze([
     ingress: 'Skriv in lönen och välj kommun, så ser du ungefär vad som dras och vad du får ut.'
   }),
   calculator('mortgage', 'bolan', {
+    embed: true,
     title: 'Bolånekalkyl: vad har du råd med?',
     heading: 'Vad har du råd att köpa?',
     description: 'Räkna ut hur dyr bostad inkomsten och kontantinsatsen räcker till, och vad månadskostnaden blir om räntan stiger.',
@@ -81,6 +90,7 @@ export const CALCULATORS = Object.freeze([
     ingress: 'Skriv in inkomsten, utgifterna och kontantinsatsen, så ser du ett räkneexempel och vad som händer om räntan stiger.'
   }),
   calculator('rotrut', 'rot-och-rut', {
+    embed: true,
     title: 'Räkna ut rotavdrag och rutavdrag',
     heading: 'Rotavdrag och rutavdrag',
     description: 'Räkna ut avdraget för rot och rut och vad du betalar själv, med procenten och taken från Skatteverket.',
@@ -88,6 +98,7 @@ export const CALCULATORS = Object.freeze([
     ingress: 'Skriv in arbetskostnaden från offerten eller fakturan, med moms.'
   }),
   calculator('student', 'csn', {
+    embed: true,
     title: 'CSN: räkna på återbetalningen',
     heading: 'Återbetalning av studielån',
     description: 'Räkna ut ungefär hur mycket du betalar tillbaka på studielånet per år, med din skuld och ålder. Gäller lån från 2022.',
@@ -97,6 +108,12 @@ export const CALCULATORS = Object.freeze([
 ]);
 
 export const CALCULATOR_PATHS = Object.freeze([CALCULATIONS_PATH, ...CALCULATORS.map(({ path }) => path)]);
+
+function embedPath({ path }) {
+  return path.replace(CALCULATIONS_PATH, EMBED_PATH);
+}
+
+export const EMBED_PATHS = Object.freeze(CALCULATORS.filter(({ embed }) => embed).map(embedPath));
 
 function currencyOption(currency) {
   const { code, name } = CURRENCIES.find((entry) => entry.code === currency);
@@ -438,18 +455,43 @@ const BODIES = Object.freeze({
 const LOAN_COMPARISON =
   `<p>Vill du jämföra två lån, med avgifter och effektiv ränta? <a href="${LOAN_COMPARISON_PATH}">Öppna räknaren för lån och avbetalning</a>.</p>\n`;
 
-function calculatorContent({ key, heading, ingress }, today) {
+// Räknaren, likadan på sin egen sida och inbäddad.
+function pageBox(key, today) {
   const box = RULES_BODIES[key] === undefined
     ? calculatorBox('rakna-ruta', 'Din beräkning', BODIES[key](), ` data-rakna="${key}"`)
     : rulesBox(key, today);
+  return `${box}
+<noscript><p>Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>`;
+}
+
+const RESPONSIBILITY = `<p class="artikel-ansvar">${CALCULATION_NOTE}</p>`;
+
+// Koden som andra klistrar in på sin sida. Länken har vårt namn och inga sökord.
+function embedCode(page, baseUrl) {
+  return `<iframe src="${baseUrl}${embedPath(page)}" title="${escapeHtml(page.heading)}, räknare från ${SITE_NAME}" width="100%" height="700" loading="lazy"></iframe>
+<p>Räknare från <a href="${baseUrl}${page.path}">${SITE_NAME}</a></p>`;
+}
+
+function embedSection(page, baseUrl) {
+  if (!page.embed || baseUrl === null) {
+    return '';
+  }
+  return `<details class="raknare-plan"><summary>Visa räknaren på din egen webbplats</summary>
+<p class="artikel-not">Kopiera koden och klistra in den på din sida. Räknaren är gratis, sätter inga kakor och sparar inte det som skrivs in.</p>
+<pre class="inbaddad-kod" tabindex="0"><code>${escapeHtml(embedCode(page, baseUrl))}</code></pre>
+</details>
+`;
+}
+
+function calculatorContent(page, today, baseUrl) {
+  const { key, heading, ingress } = page;
   return `<article class="artikel">
 <div class="block block-smal">
 <h1>${heading}</h1>
 <p class="artikel-ingress">${ingress}</p>
-${box}
-<noscript><p>Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>
-${key === 'loan' ? LOAN_COMPARISON : ''}<p class="artikel-ansvar">${CALCULATION_NOTE}</p>
-<p><a href="${CALCULATIONS_PATH}">Fler räknare</a></p>
+${pageBox(key, today)}
+${key === 'loan' ? LOAN_COMPARISON : ''}${RESPONSIBILITY}
+${embedSection(page, baseUrl)}<p><a href="${CALCULATIONS_PATH}">Fler räknare</a></p>
 </div>
 </article>`;
 }
@@ -502,8 +544,8 @@ function calculatorJsonLd({ path, heading, description }) {
 }
 
 // Sidan för en av CALCULATOR_PATHS, ur artiklarnas sidmall. Annars null. today är dagens
-// datum, som avgör vilket års värden sidan använder.
-export function renderCalculatorPage(template, pathname, today) {
+// datum, som avgör vilket års värden sidan använder. Utan baseUrl visas ingen kod att bädda in.
+export function renderCalculatorPage(template, pathname, today, { baseUrl = null } = {}) {
   const isList = pathname === CALCULATIONS_PATH;
   const page = isList
     ? { heading: LIST_HEADING, title: LIST_TITLE, description: LIST_DESCRIPTION }
@@ -519,6 +561,21 @@ export function renderCalculatorPage(template, pathname, today) {
     OGTYP: 'website',
     DELNING: shareTags(pageShare(pathname, page.heading)),
     JSONLD: isList ? '' : calculatorJsonLd(page),
-    INNEHALL: isList ? listContent() : calculatorContent(page, today)
+    INNEHALL: isList ? listContent() : calculatorContent(page, today, baseUrl)
+  });
+}
+
+// Sidan för en av EMBED_PATHS, ur inbaddad.html. Annars null.
+export function renderEmbedPage(template, pathname, today) {
+  const page = CALCULATORS.find((entry) => entry.embed && embedPath(entry) === pathname);
+  if (page === undefined) {
+    return null;
+  }
+  return fillTemplate(template, {
+    TITEL: `${page.title} | ${SITE_NAME}`,
+    INNEHALL: `<h1>${page.heading}</h1>
+${pageBox(page.key, today)}
+${RESPONSIBILITY}
+<p class="artikel-not">Räknaren kommer från <a href="${page.path}">${SITE_NAME}</a>.</p>`
   });
 }

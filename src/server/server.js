@@ -16,7 +16,7 @@ import {
 } from './articles.js';
 import { isTrustProxyValid } from './auth.js';
 import { backgroundIdle } from './background.js';
-import { CALCULATOR_PATHS, renderCalculatorPage } from './calculators.js';
+import { CALCULATOR_PATHS, EMBED_PATHS, renderCalculatorPage, renderEmbedPage } from './calculators.js';
 import { redirectTarget } from './canonical-host.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from './db.js';
 import { isProduction } from './env.js';
@@ -54,6 +54,8 @@ const SHUTDOWN_LIMIT_MS = 15000;
 // "Etapp 1", "Säkerhetshuvuden").
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// En inbäddad räknare får visas på andras sidor. Utan connect-src kan den inte anropa något.
+const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *";
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()';
 
 const HTML_TYPE = 'text/html; charset=utf-8';
@@ -219,7 +221,23 @@ async function serveCalculators(req, res, pathname, today, store) {
   if (!CALCULATOR_PATHS.includes(pathname)) {
     return false;
   }
-  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname, today()));
+  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname, today(), { baseUrl: publicBaseUrl(req) }));
+  return true;
+}
+
+// Svarar med true när sökvägen är exakt en av de inbäddade räknarnas. Skyddet mot ramar
+// släpps först då. Sidan läser varken kakan eller databasen.
+async function serveEmbeds(req, res, pathname, today) {
+  if (!EMBED_PATHS.includes(pathname)) {
+    return false;
+  }
+  const template = await fs.readFile(path.join(getArticleDir(), 'inbaddad.html'), 'utf8');
+  res.removeHeader('X-Frame-Options');
+  await sendCacheable(req, res, renderEmbedPage(template, pathname, today()), {
+    'Content-Type': HTML_TYPE,
+    'Content-Security-Policy': EMBED_POLICY,
+    'X-Robots-Tag': 'noindex'
+  });
   return true;
 }
 
@@ -304,6 +322,10 @@ async function handleRequest(req, res, today, articles) {
   }
 
   if (await serveCalculators(req, res, pathname, today, articles)) {
+    return;
+  }
+
+  if (await serveEmbeds(req, res, pathname, today)) {
     return;
   }
 
