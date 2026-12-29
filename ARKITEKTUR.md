@@ -38467,3 +38467,410 @@ Etapp 2 ändrar samtidigt `app.js` och `style.css` i en annan kopia. Slås de ih
 - **Sju dygn.** Skäl: omskick sker inom sekunder, men en flik kan stå öppen över en helg. Raden innehåller inga uppgifter i klartext. (nej)
 - **`404` vid borttagning räknas som klart bara för de tre nya.** Skäl: samma fel finns för poster, men deras beteende är låst i tester och hör inte till paketet. (ja, 2026-12-28 om det omskickade anropet)
 - **Bekräftelse för mål, insättningar och tak, men inte för engångsposter.** Skäl: ett borttaget mål ändrar tidigare månader. Engångsposterna ändras inte här. (nej)
+
+## Etapp 5: mål, avtal och kalender, paket 5.3 till 5.6 [planen 2026-12-29]
+
+Bygger på paket 5.1 och 5.2 ovan. Reglerna i Etapp 2, paket 2.3, gäller för summeringskort, tomma lägen och
+fokus. Arkitekten har läst koden men inte kört något; facit nedan är räknat för hand. Texter i kodstil mot
+användaren är bindande ordagrant. Inget nytt beroende. **Förval** är arkitektens val där uppdraget är öppet.
+
+### Paketen
+
+| Paket | Innehåll | Databas |
+|-------|----------|---------|
+| 5.3 | beräknad månad när ett sparmål nås | ingen ändring |
+| 5.4 | bindningstid, prishistorik, vyn Avtal | steg 9 |
+| 5.5a | fliken Abonnemang | steg 10 |
+| 5.5b | fliken Tänk om | ingen ändring |
+| 5.6 | vyn Kalender | ingen ändring |
+
+De byggs i den ordningen och granskas var för sig. Har en annan etapp tagit ett stegnummer används nästa
+lediga, och numren här och i testerna skrivs om i samma paket.
+
+### Gemensamt för de nya vyerna (5.4 till 5.6)
+
+- Menyn, mellan Översikt och Räkna: `Kalender` (`#show-calendar`, från 5.6) och därefter `Avtal`
+  (`#show-contracts`, från 5.4). Vyerna är `#calendar-view` och `#contracts-view`, med `.overview-head`
+  och knappen `Tillbaka till månaden` som i de andra vyerna. De läggs i `VIEWS`.
+- Avtal har flikar i samma form som Räkna (`.report-periods.calc-tabs`, `aria-pressed`): `Abonnemang`,
+  `Tänk om`, `Prishistorik`. I 5.4 finns bara Prishistorik och ingen flikrad. Från 5.5a öppnas Abonnemang först.
+- Koden ligger i `src/web/avtal.js` och `src/web/kalender.js` och följer `createCalcView` i `rakna.js`:
+
+```js
+export function createContractsView(deps)   // { open(), clear() }
+export function createCalendarView(deps)    // { open(month), clear() }
+// deps: { send, sessionExpired, epoch, today, generalText, categories, badge }
+// send är sendWithSession, epoch() ger accountEpoch, today är todayIso, categories() ger kontots lista
+```
+
+- `open` hämtar alltid på nytt. Ett svar skrivs bara om både `epoch()` och vyns eget löpnummer är
+  oförändrade när kroppen är läst, också för ett avvisat anrop. Vyn är tom medan den väntar.
+- Ett fel visas i vyns egen felrad (`form-error`, `role="alert"`): serverns text, eller `GENERAL_ERROR`.
+- `clear()` tömmer varje element, felraden, kryssen och vald månad, ökar löpnumret och flyttar inte fokus.
+  Den anropas i `clearAccountView`.
+- Klassnamnen får inte innehålla `chart` eller `category`. Inga nya färger. Namn får `overflow-wrap: anywhere`.
+- `STATIC_ROUTES` får en rad per ny fil. `KNOWN_SEGMENTS` får `avtal`, `avtal.js`, `anvandning`, `kalender`
+  och `kalender.js` i det paket som inför dem.
+- Vägarna har `401`, `409`, `405` och `500` som andra inloggade vägar. Fel dag eller månad ger `400` med
+  `MESSAGES.invalidToday` respektive `MESSAGES.invalidMonth`.
+
+### 5.3 Sparmål med beräknad månad
+
+Stapeln och procenten finns. Allt räknas på sidan ur `deposits` i `GET /api/sparmal/<dag>` (5.2). Ingen ny
+väg. Saknas `deposits` räknas det som en tom lista.
+
+```js
+// src/core/goal.js
+export const FORECAST_WINDOW_MONTHS = 6;
+export const FORECAST_MAX_MONTHS = 1200;
+// deposits: [{ amountOre, madeOn }]. Ger { state: 'reached' | 'few' | 'stalled' | 'far' }
+// eller { state: 'month', month, paceOre, late }.
+export function goalForecast(goal, deposits, today)
+export function goalForecastText(forecast)   // '' för 'reached'
+```
+
+Kedjan, första träff vinner. `M` är dagens månad.
+
+1. `savedOre >= targetOre` ger `reached`.
+2. Fönstret är från den senare av `shiftMonth(M, -5)` och månaden för den första insättningen, till och med
+   `M`. Bara insättningar till och med i dag räknas. Uttag räknas med minus. `n` är antalet månader i
+   fönstret, också de utan insättning, och `net` är summan.
+3. Färre än två olika månader i fönstret med minst en rad med plusbelopp ger `few`.
+4. `net <= 0` ger `stalled`.
+5. `k = Math.floor((leftOre * n + net - 1) / net)`, alltså uppåt till hel månad. `k > 1200` ger `far`.
+6. Annars `month = shiftMonth(M, k)`, `paceOre = divideRoundHalfUp(net, n)` och `late` när `month` är efter
+   månaden för `targetDate`. `late` är `false` utan slutdatum.
+
+| Läge | Text |
+|------|------|
+| `month` | `` `I din takt, ${formatSek(paceOre)} i månaden, når du målet i ${monthLabel(month).toLowerCase()}.` `` |
+| `month` och `late` | samma, följt av `` ` Det är efter ditt slutdatum.` `` |
+| `few` | `När du har satt in pengar i två olika månader det senaste halvåret räknar vi ut när målet nås.` |
+| `stalled` | `Med takten det senaste halvåret nås inte målet.` |
+| `far` | `Med takten det senaste halvåret tar det mer än 100 år att nå målet.` |
+
+Facit: mål 2 000 000 öre, tre insättningar på 200 000 öre den 5 oktober, november och december 2026, i dag
+2026-12-29: `n = 3`, `net = 600000`, `k = 7`, `month = '2027-07'`, `paceOre = 200000`.
+
+Texten står i `<p class="goal-forecast">`, sist bland målradens uppgifter och före knapparna, i full bredd.
+Stycket ritas inte för `reached`. **Förval:** månaden visas och inte en dag, eftersom en dag ser säkrare ut
+än den är. Fönstret är sex månader.
+
+### 5.4 Bindningstid och prishistorik
+
+**Prishistoriken finns redan.** "Från och med" i `PUT /api/mallar/<serie>/<månad>` avslutar den gamla raden i
+`templates` och lägger en ny. Gamla belopp ligger alltså kvar, också för befintliga poster, och ingen ny
+tabell behövs. Följder, som är förval:
+
+- En ändring i samma månad som versionen började är en rättelse och ger ingen historik.
+- "Bara denna månad" (`overrides`) är inte ett nytt pris och räknas inte.
+
+**Steg 9**, `src/server/migration-binding.js`, `BINDING_STEP`, sist i `MIGRATION_STEPS`:
+
+```sql
+ALTER TABLE templates ADD COLUMN binding_until TEXT COLLATE "C"
+ALTER TABLE templates ADD CONSTRAINT templates_binding_check
+  CHECK (binding_until IS NULL OR (kind = 'expense' AND binding_until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+```
+
+Mönstret skrivs med `DATE_CHECK`. Befintliga rader får `NULL`, som betyder att inget är ifyllt.
+**Förval:** fältet finns på återkommande utgifter, inte på engångsposter.
+
+**Validering** i `validateTemplateDraft`, fältet `bindingUntil`, sist i kedjan:
+
+| Indata | Utfall |
+|--------|--------|
+| nyckeln saknas eller är `undefined` | nyckeln finns inte i `value`. Dagens `value` och `content_hash` är oförändrade |
+| `null`, `''`, bara blanktecken | `null` |
+| ett datum, men `kind` är inte `expense` | `Bindningstid kan bara anges för utgifter.` |
+| inte ett giltigt datum | `Bindningstiden måste anges som ÅÅÅÅ-MM-DD.` |
+| giltigt datum, också ett som har passerat | datumet |
+
+**Servern.** Kolumnen läggs i `SQL_TEMPLATES`, `SQL_INSERT_TEMPLATE`, `SQL_TEMPLATE_BY_ID`,
+`SQL_TEMPLATE_VERSION_FOR_MONTH`, `SQL_UPDATE_TEMPLATE_IN_PLACE` och `toTemplate`. I `changeTemplateFrom`
+behåller en saknad nyckel versionens värde, så att en äldre flik inte raderar det; blir posten något annat
+än en utgift skrivs `null`. Posterna i `readMonth` får `bindingUntil`, `null` för engångsposter och insättningar.
+Satserna i `bills.js` och `goals.js` ändras inte.
+
+**Formuläret.** I `#recurring-fields`, efter `item-to-month`:
+`<label for="item-binding-until">Bindningstid till (valfritt)</label>`, `<input type="date" id="item-binding-until">` och
+`#error-bindingUntil`. Fältet är dolt och skickas som `null` när posten inte är en utgift. Det skickas alltid
+av den nya sidan för återkommande poster. Raden i månaden visar `` `Bunden till ${datum}` `` när datumet är i
+dag eller senare, annars `` `Bindningstiden gick ut ${datum}` ``, i `<span class="item-binding">`.
+
+**Vägen** `GET /api/avtal/<dag>`, hanteraren `handleReadContracts`, i nya `src/server/contracts.js`
+(`readContracts(userId, today, { db })`), med en sats:
+
+```sql
+SELECT series_id, kind, name, amount_ore, category, interval, from_month, to_month, binding_until
+  FROM templates WHERE user_id = ? ORDER BY series_id, from_month
+```
+
+```js
+200 { contracts: [{ seriesId, kind, name, category, amountOre, interval, endMonth, bindingUntil,
+                    history: [{ fromMonth, amountOre, interval }] }] }
+
+// src/core/contract.js (ny)
+export function contractsFromVersions(versions, month)   // listan ovan
+export function yearlyAmountOre(amountOre, interval)     // amountOre * PAYMENTS_PER_YEAR[interval]
+export function priceChange(history, month)              // { direction: 'up'|'down'|'same', tenths, sinceMonth }
+export function priceChangeText(name, change)
+```
+
+- En serie är med när en version gäller i dagens månad (`from_month <= M` och `to_month` tom eller `>= M`).
+  Den versionen ger namn, belopp, kategori, intervall, `endMonth` (`to_month` för seriens sista version) och
+  bindningstid.
+- `history` är alla versioner, äldst först, också kommande. Versioner i följd med samma belopp och samma
+  intervall slås ihop till den första. Listan sorteras på namn med `Intl.Collator('sv')`, sedan `seriesId`.
+- `priceChange` jämför årsbeloppet i den första raden med den sista raden där `fromMonth <= month`.
+  `tenths = percentTenths(Math.abs(nytt - gammalt), gammalt)`. Kommande priser räknas inte in.
+
+| Läge | Text |
+|------|------|
+| dyrare | `` `${namn} har gått upp ${formatPercent(tenths)} sedan ${monthLabel(sinceMonth).toLowerCase()}.` `` |
+| billigare | samma med `gått ner` |
+| lika | `` `${namn} kostar lika mycket som i ${månad}.` `` |
+
+Facit: 100 000 öre månadsvis från `2025-01` och 118 000 från `2026-12` ger `up`, `180` och
+`Elavtalet har gått upp 18,0\u00a0% sedan januari 2025.`
+
+**Fliken Prishistorik.** Rubrik `Prishistorik`, ingress `Så har priset ändrats på dina återkommande poster.`
+Varje serie med minst två rader i `history` får ett `<li>` med texten ovan, när det finns två rader till och
+med `M`, och en lista med `` `${monthLabel(fromMonth)}: ${formatSek(amountOre)}, ${INTERVAL_LABELS[interval].toLowerCase()}` ``.
+En kommande rad inleds med `Kommande, `. Tomt läge:
+`Inga prisändringar ännu. När du ändrar beloppet på en återkommande post från och med en viss månad sparas det gamla här.`
+
+### 5.5a Abonnemang
+
+**Vad som är ett abonnemang (förval):** återkommande utgifter i kategorierna `subscription`, `mobile` och
+`internet`. Nycklarna står i `SUBSCRIPTION_CATEGORIES` i `core/contract.js`. Vyn räknar upp kategoriernas
+namn ur kontots lista, eftersom de kan ha bytts. Dagens pris gäller; undantag för en månad räknas inte.
+
+```js
+export function subscriptionTotals(contracts)  // { yearOre, monthOre }
+export function cancelText(bindingUntil, today)
+export function needsUsageAnswer(contract, today)
+export function sameQuarter(a, b)              // två datum, kalenderkvartal
+```
+
+`yearOre` är summan av årsbeloppen. `monthOre = divideRoundHalfUp(yearOre, 12)`, räknat ur årssumman och inte
+ur avrundade rader. Raden visar `` `${formatSek(år)} per år` `` och `approxMonthlyText`, eller beloppet per
+månad när intervallet är månadsvis.
+
+| Bindningstid | Text |
+|--------------|------|
+| i dag eller senare | `` `Bunden till ${datum}. Kan sägas upp så att det slutar då.` `` |
+| har passerat | `` `Bindningstiden gick ut ${datum}. Kan sägas upp nu.` `` |
+| inte ifylld | `Ingen bindningstid ifylld. Kan sägas upp nu om avtalet inte är bundet.` |
+
+**Kvartalsfrågan.** `needsUsageAnswer` är `true` när inget svar finns från samma kalenderkvartal och serien
+började före kvartalet. Då visas `Har du använt den här?` med knapparna `Ja` och `Nej`. Annars visas svaret
+från kvartalet och knappen `Ändra svaret`, som visar frågan igen.
+
+| Svar | Text |
+|------|------|
+| ja | `Du har svarat att du använder den.` |
+| nej | `` `Du använder den inte. Säger du upp den sparar du ${formatSek(år)} per år.` `` |
+| nej och bunden i dag | samma, följt av `` ` Det gäller efter bindningstiden.` `` |
+
+**Steg 10**, `src/server/migration-subscription-checks.js`, `SUBSCRIPTION_CHECKS_STEP`. Bara det senaste
+svaret sparas:
+
+```sql
+CREATE TABLE subscription_checks (
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  series_id   TEXT NOT NULL,
+  used        SMALLINT NOT NULL CHECK (used IN (0, 1)),
+  answered_on TEXT COLLATE "C" NOT NULL CHECK (answered_on ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  created_at  TEXT COLLATE "C" NOT NULL,
+  PRIMARY KEY (user_id, series_id)
+)
+```
+
+`GET /api/avtal/<dag>` får `usage: { used: true|false, answeredOn } | null` per serie, ur
+`SELECT series_id, used, answered_on FROM subscription_checks WHERE user_id = ?`.
+
+`PUT /api/avtal/<serie>/anvandning`, `handleSetUsage`, kropp `{ used, today }`: `204`, eller `400` med
+`UNPARSABLE_MESSAGE` när `used` inte är boolesk och `MESSAGES.invalidToday` för fel dag, eller
+`404 { error: MESSAGES.entryNotFound }`. Samma anrop två gånger ger samma rad, så `X-Save-Id` behövs inte.
+
+```sql
+INSERT INTO subscription_checks (user_id, series_id, used, answered_on, created_at)
+SELECT t.user_id, t.series_id, ?::smallint, ?, ? FROM templates t
+ WHERE t.user_id = ? AND t.series_id = ? AND t.kind = 'expense' LIMIT 1
+    ON CONFLICT (user_id, series_id)
+    DO UPDATE SET used = excluded.used, answered_on = excluded.answered_on, created_at = excluded.created_at
+```
+
+Noll ändrade rader ger `404`. `endTemplate` kör sist i sin transaktion:
+
+```sql
+DELETE FROM subscription_checks WHERE user_id = ? AND series_id = ?
+   AND NOT EXISTS (SELECT 1 FROM templates WHERE user_id = ? AND series_id = ?)
+```
+
+**Fliken.** Rubrik `Abonnemang`, ingress `` `Återkommande utgifter i ${namnen}.` `` (namnen med `, ` och
+`och` före det sista). Kort: `Per år` och `Per månad`. Under dem
+`Uppsägningstiden står i ditt avtal och kommer utöver bindningstiden.` Efter ett svar hämtas vyn om, och
+fokus går till radens `Ändra svaret`, bara om det är kvar i raden eller på `body`. Tomt läge, utan kort:
+`` `Inga abonnemang ännu. Lägg till en återkommande utgift i ${namnen med eller} så visas den här.` ``
+
+### 5.5b Tänk om
+
+Ingen ny väg och inget sparas. Alla `contracts` är med: inkomster, utgifter och sparande, i tre listor med
+rubrikerna `Inkomster`, `Utgifter` och `Sparande`, och en kryssruta per rad, ikryssad från början. Listor
+utan rader ritas inte.
+
+```js
+export function whatIfTotals(contracts, offSeriesIds)
+// { yearOre, monthOre, fiveYearsOre, changeYearOre, changeMonthOre, changeFiveYearsOre }
+```
+
+`yearOre` är årsbeloppen för inkomster minus utgifter minus sparande, för rader som är på.
+`monthOre = divideRoundHalfUp(yearOre, 12)` och `fiveYearsOre = 5 * yearOre`. Skillnaderna räknas likadant
+på årsskillnaden mot alla rader på: `changeYearOre`, dess tolftedel och fem gånger. Varje värde går genom
+`normalizeZero`. Fem år räknas utan ränta och prisökningar.
+
+- Rubrik `Tänk om`. Ingress
+  `Kryssa ur det du funderar på att ta bort och se vad som blir kvar. Inget ändras i din budget.`
+- Kort: `Kvar per månad`, `Kvar per år`, `Kvar på 5 år`. Under beloppet, bara när något är urkryssat:
+  `` `${formatSek(skillnad)} mot i dag` ``, med `+` före ett plusvärde. Kortens ruta har `aria-live="polite"`.
+- Under korten: `Räknat på dagens återkommande poster. Engångsposter, insättningar på sparmål och ändringar för en enda månad är inte med.`
+- Knappen `Slå på alla igen` är av när allt är på. Kryssen finns bara i minnet: de nollställs när vyn öppnas
+  och i `clear()`, men inte när fliken byts. En ny hämtning efter ett svar i Abonnemang behåller dem.
+- Tomt läge, utan kort: `Inga återkommande poster ännu. Lägg till en i månaden så kan du prova här.`
+
+### 5.6 Kalender
+
+`GET /api/kalender/<månad>`, `handleReadCalendar`, i nya `src/server/calendar.js`
+(`readCalendar(userId, month, { db })`). Den läser månaden och de elva följande med `readMonth`, som
+`readOverview` gör, så undantag, hoppade månader och betalningar följer med. Månader efter `9999-12` utelämnas.
+
+```js
+200 { month,
+      items: [{ id, name, category, amountOre, dueDate, isBill, interval, paid }],
+      months: [{ month, amountOre, irregular: [name] }] }
+
+// src/core/calendar.js (ny)
+export function calendarItems(items)           // utgifter som är räkning eller återkommande
+export function calendarGrid(month)            // veckor med sju platser, null utanför månaden, måndag först
+export function heavyMonths(months)            // månaderna som är tunga
+```
+
+- **Datumet.** `readMonth` ger alla återkommande poster ett `dueDate`, men bara för en räkning är det
+  användarens. `dueDate` är därför `null` när `isBill` är `false`. `paid` är `paidAt !== null`.
+- `amountOre` per månad är summan av `calendarItems`. `irregular` är namnen på dem vars `interval` inte är
+  `monthly`, också engångsräkningar, i samma ordning som `items`.
+- Veckodagen är `daysBetween('2000-01-03', datum)` modulo 7, normaliserat till 0 till 6. 2000-01-03 är en måndag.
+- **Tung månad (förval):** mer än 25 procent över snittet av de visade månaderna:
+  `4 * antal * amountOre > 5 * summan`. Bara heltal.
+
+Facit: december 2026 börjar på en tisdag, har en tom plats först och 5 veckor. Elva månader på 100 000 öre
+och en på 300 000 gör bara den sista tung. Tolv lika ger ingen.
+
+**Vyn.** Rubrik `Kalender`, egen månadsväljare med samma knappar och namn som i månaden, och start i den månad
+som visas. Månaden i översikten ändras inte. Uppifrån:
+
+1. Kortet `Räkningar och fasta kostnader i månaden` med summan av `items`.
+2. En `<table>` med `Mån`, `Tis`, `Ons`, `Tors`, `Fre`, `Lör`, `Sön`. Rutan har dagens nummer och, när
+   något förfaller, antalet i `<span class="calendar-count" aria-hidden="true">` och
+   `<span class="visually-hidden">` med `, 1 räkning` eller `` `, ${antal} räkningar` ``. Dagens datum har `aria-current="date"`.
+3. Listan `Räkningar per dag`, i datumordning: datumet, namnet, beloppet och `Betald`, `Förfallen` (obetald
+   och före i dag) eller inget. En räkning vars `dueDate` ligger i en annan månad står först i listan och
+   inte i tabellen. Tomt: `Inga räkningar i månaden.`
+4. Listan `Utan förfallodag`, med återkommande utgifter som inte är räkningar, och texten
+   `Gör posten till en räkning för att få den i kalendern.` Döljs när den är tom.
+5. `Tolv månader framåt`: en rad per månad med namn och summa. En tung månad får texten `Tung månad` och
+   `` `Utöver det vanliga: ${irregular.join(', ')}.` `` när listan inte är tom. Finns ingen tung månad:
+   `Ingen månad sticker ut.`
+
+Finns varken poster eller belopp i någon månad visas i stället för allt under väljaren:
+`Inga räkningar ännu. Lägg till en räkning i månaden så visas den här.` Kalendern är bara till för att läsa.
+
+### Export, integritetspolicy och README
+
+| Paket | Ändring |
+|-------|---------|
+| 5.3, 5.5b, 5.6 | exporten och policyn ändras inte, eftersom inget nytt sparas |
+| 5.4 | `EXPORT_TABLES`, raden `templates`: `binding_until` sist |
+| 5.5a | `EXPORT_TABLES`: `['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id']` |
+
+`integritet.html`, punkten som börjar `Det du själv lägger in`, med ny datumrad varje gång:
+
+- 5.4: `Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, bindningstider, sparmål, egna kategorier, kommentarer och OCR-nummer. När du ändrar beloppet på en återkommande post från en viss månad sparas det gamla beloppet.`
+- 5.5a: samma, följt av `Svarar du på om du använder ett abonnemang sparas ditt senaste svar och dagen du svarade.`
+
+`README.md` (dokumentatorn): databasversion 9 respektive 10, de nya filerna, och ett kort avsnitt per vy.
+
+### Kravlista
+
+Samma regler som i kravlistan för 5.1 och 5.2: en mutation i taget i en kopia, `EXIT=1` med punktens egen
+kryssrad, `APPDATA` i scratchpad och inget `DATABASE_URL`. `U` är `user_id = ?` → `(user_id = ? OR 1 = 1)`.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (MA1) `tests/goal.test.js` | facit; varje läge; exakt jämn delning; 1200 och 1201 månader; insättning i morgon räknas inte; sjätte månaden bakåt räknas men inte den sjunde; tom månad i mitten räknas i `n`; uttag; slutdatum samma månad är inte sent | `+ net - 1` bort; `-5` → `-6`; `<=` i dag bort; `net <= 0` → `< 0`; `> 1200` → `>=`; `late` med `>=`; kravet på två månader bort |
+| (MA2) `tests/app.test.js` | texten i målraden för varje läge, inget stycke när målet är nått, saknad `deposits`, omräknad efter en insättning | stycket ritas inte; ritas för `reached` |
+| (BT1) `tests/binding-migration.test.js` | tom databas och version 2 till 8 ger samma schema i version 9; befintliga rader oförändrade med `NULL`; fel datum och bindningstid på en inkomst avvisas; ett steg som kastar lämnar version 8 | varje led i `CHECK`, var för sig |
+| (BT2) `tests/item.test.js` | varje rad i valideringstabellen, och att `value` utan nyckeln är oförändrat | nyckeln sätts till `null` när den saknas; villkoret på `kind` bort |
+| (BT3) `tests/months.test.js` | skapa, ändra på plats och ny version bär värdet; saknad nyckel behåller; `null` tömmer; byte till sparande tömmer; `readMonth` och exporten har det | kolumnen bort ur varje sats, var för sig; behållandet bort |
+| (BT4) `tests/contract.test.js` | facit; ner, lika och byte av intervall; hopslagning; kommande pris räknas inte; avslutad och ännu inte börjad serie utelämnas; slutmånaden är med; ordningen | `<= month` bort; hopslagningen bort; `>= M` → `> M`; årsbeloppet → beloppet |
+| (BT5) `tests/contracts-api.test.js` | svaret, tomt konto, fel dag, `401`, `405`; undantag för en månad syns inte; rättelse samma månad ger en rad | dagen prövas inte |
+| (BT6) `tests/app.test.js` | fältet visas bara för återkommande utgift, fylls i, skickas, töms med `''`, serverns fel vid fältet; radens två texter, med i dag som gräns | fältet skickas inte; `>=` → `>` |
+| (AB1) `tests/contract.test.js` | summorna, där avrundade rader ger ett annat tal; bara de tre kategorierna och bara utgifter; `cancelText`, med i dag som gräns; kvartal över årsskifte, serien började samma kvartal, svar förra kvartalet | månaden summeras ur rader; en kategori bort, var för sig; `kind` bort; året ur `sameQuarter`; villkoret på start bort |
+| (AB2) `tests/subscription-migration.test.js` | som (BT1) för version 10, villkoren, och att raderna försvinner med kontot | varje `CHECK`; `ON DELETE CASCADE` bort |
+| (AB3) `tests/contracts-api.test.js` | `PUT` två gånger ger en rad; ändrat svar; `400`, `404`, inkomstserie; avslutad serie med tidigare version behåller svaret, utan versioner raderas det | `DO UPDATE` → `DO NOTHING`; `kind = 'expense'` bort; `NOT EXISTS`-ledet bort; hela `DELETE` bort |
+| (AB4) `tests/ownership.test.js` | båda kontona har serien `SHARED_SERIES` med olika svar; Berits läsning, svar och avslut rör inte Annas; Annas serie ger `404` | `U` i `SELECT` ur `templates` och ur `subscription_checks`, i `INSERT … SELECT`, i `DELETE` och i dess underfråga, var för sig |
+| (TO1) `tests/contract.test.js` | summorna och skillnaderna, minus kvar, allt av, sparande dras av, aldrig `-0`, avrundning av minusbelopp | sparandet dras inte av; `5` → `4`; skillnaden ur avrundade tal; `normalizeZero` bort |
+| (KL1) `tests/calendar.test.js` | facit; februari med 4 och med 5 veckor; måndag och söndag som första dag; exakt 25 procent är inte tung; inga pengar ger ingen tung | ankardatumet en dag fel; `>` → `>=`; normaliseringen bort |
+| (KL2) `tests/calendar-api.test.js` | återkommande utan räkning får `null`; hoppad månad, ändrat belopp, betald, kvartal och år; inkomster, sparande och vanliga engångsutgifter är inte med; `2026-12` ger tolv månader och `9999-12` en; tomt konto, `400`, `401`, `405` | `isBill`-villkoret på datumet bort; varje led i `calendarItems` |
+| (KL3) `tests/ownership.test.js` | `/api/avtal/<dag>` (från 5.4) och `/api/kalender/<månad>` i `READ_ROUTES`: Berits svar är lika med och utan Annas data | från 5.4: `U` i satsen i `contracts.js`. 5.6: `U` i `SQL_TEMPLATES` och `SQL_MONTH_ITEMS`, var för sig, med kalenderns väg i utskriften |
+| (VY1) `tests/contracts-view.test.js`, `tests/calendar-view.test.js` | varje text, tomt läge och kort; ett anrop per öppning; `500` och avvisat `fetch`; det äldre av två svar skrivs inte, också när det är ett fel; `401` ger inloggningsvyn; kryssen nollställs; månadsbyte; fokus | löpnumret bort, per vy; felraden töms inte; kryssen nollställs inte |
+| (VY2) `tests/app.test.js`, (KB1) | konto A har öppnat vyerna, med urkryssad rad och vald månad: inget finns kvar för konto B, och ett sent svar för A skrivs inte | `clear()` bort, per vy; `epoch` bort, per vy |
+
+**Det testerna inte kan pröva:** layouten, att tabellen läses rätt av en skärmläsare, och tiden för tolv
+`readMonth` mot databasen i drift.
+
+### Befintliga tester som ändras
+
+Funna med sökningar efter versionsnummer, `deepEqual` på poster och mallar, `VIEWS`, menyns knappar,
+`READ_ROUTES`, `FELVÄGAR` och policyns ord. Inget annat befintligt test ändras utan att arkitekten tillfrågas.
+
+| Fil | Paket | Ändring |
+|-----|-------|---------|
+| `db-migrations`, `login-code-migration`, `rates`, `account-code-migration`, `save-request-migration` | 5.4, 5.5a | versionen där de förvalda stegen körs, och steget sist i (d); `templates` med `binding_until` `null` i jämförelser med äldre rader |
+| `category-migration` rad 420 till 428 | 5.4, 5.5a | steget läggs till, det extra steget och `slice` räknas upp ett |
+| `db` rad 38 | 5.5a | tabellen `subscription_checks` |
+| `months` rad 300 till 325 och 487 till 489, `month-api` rad 480 till 500 | 5.4 | nyckeln `bindingUntil` |
+| `api` rad 547, (RS16) | 5.4 | `binding_until: null` |
+| `api`, `FELVÄGAR` och exportens tabeller | 5.4 till 5.6 | en rad per ny hanterare, och den nya tabellen |
+| `app`, kroppen för återkommande poster (rad 1075, 1195, 1246, 1328, 2124, 2194, 2493 med omgivning) | 5.4 | `bindingUntil`, bara där posten är återkommande |
+| `app` rad 8610 till 8626, 8853 till 8865, 6944; `rakna` rad 42, 107 till 113, 184, 196 till 199; `account-view` rad 1520 | 5.4, 5.6 | menyns ordning och listorna över vyer |
+| `helpers/dom.js` | 5.4 till 5.6 | de nya id:na och webbmodulerna |
+| `design` rad 191, 363, 382 | 5.4, 5.6 | de nya vyerna i selektorlistorna med `#calc-view` |
+| `server` rad 214 till 216 | 5.4, 5.6 | de nya filerna |
+| `ownership` | 5.4 till 5.6 | `READ_ROUTES`, `attacks`, `sharedKeyWrites`; `createAccount` svarar på kvartalsfrågan, annars faller kravet på en rad per tabell |
+| `sidor` rad 151 till 161 | 5.4, 5.5a | policyns punkt och datum |
+
+Radnumren gäller före 5.1. Målradens tester i `app` ska inte behöva ändras, eftersom stycket är nytt; faller
+något av dem för att det räknar radens alla barn läggs `goal-forecast` till där.
+
+### Körs av byggaren eller granskaren
+
+1. Varje facit ovan, innan testet skrivs. Skiljer det sig lämnas det till arkitekten.
+2. Steg 9 och 10 mot en kopia av en databas i version 8 med data, i PGlite och i en riktig PostgreSQL om en
+   sådan finns. Annars redovisas det som oprövat.
+3. Tiden för `GET /api/kalender/<månad>` med 100 återkommande poster. Över en sekund lämnas till arkitekten.
+4. Chrome på 320, 390, 820 och 1280 px, ljust och mörkt, med tangentbord, namn på 60 `W` och 9 999 999,99 kr:
+   båda vyerna, varje flik, tomma lägen och kalenderns tabell. Sidan får inte bli bredare än skärmen.
+
+### Beslutslogg, paket 5.3 till 5.6
+
+- **Prishistoriken läses ur `templates`, ingen ny tabell.** Skäl: versionerna finns redan, så även gamla ändringar syns. En andra kopia hade kunnat säga emot. (nej)
+- **Ett enda svar för hela vyn Avtal.** Skäl: tre flikar med samma poster kan inte visa olika tal. (nej)
+- **Saknad `bindingUntil` behåller värdet.** Skäl: en flik öppnad före uppdateringen får inte radera det. (nej)
+- **Abonnemang avgörs av kategorin.** Skäl: ett kryss per post kräver att användaren går igenom allt en gång till. Pris: egna kategorier kommer inte med. (nej)
+- **Bara det senaste svaret på kvartalsfrågan sparas.** Skäl: inget visar äldre svar, och mindre sparas om användaren. (nej)
+- **Frågan ställs i vyn, inte som notis eller mejl.** Skäl: mejlen hör till 5.7 och 5.8. (nej)
+- **Kalendern skiljer på räkningar och poster utan egen förfallodag.** Skäl: den första i månaden är appens påhitt för de senare. (nej)
+- **Löpnummer och `epoch` i varje vy.** (ja, 2026-12-22 om sena svar för en annan månad och 2026-12-03 om kontobyte)
