@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { durationText, growthPlan, loanCalculation } from '../src/core/calc.js';
+import { growthPlan, loanCalculation } from '../src/core/calc.js';
 import { carCost } from '../src/core/car.js';
 import { comparisonText, electricityCost, electricityText } from '../src/core/electricity.js';
 import { RATE_OLD_TEXT, conversionText, rateText } from '../src/core/exchange.js';
