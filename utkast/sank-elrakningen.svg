@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+<rect width="800" height="450" fill="#a3c6f2"/>
+<g transform="translate(690 40) scale(0.8)">
+<path d="M0 40C-22 40 -22 10 2 12C4 -14 44 -16 50 6C74 -2 86 40 58 40Z" fill="#eef1f7"/>
+</g>
+<g transform="translate(300 40) scale(0.7)">
+<path d="M0 40C-22 40 -22 10 2 12C4 -14 44 -16 50 6C74 -2 86 40 58 40Z" fill="#eef1f7"/>
+</g>
+<path d="M0 352C150 306 290 330 420 348C560 368 680 330 800 316V450H0Z" fill="#8fc2f2"/>
+<path d="M0 392C160 362 300 376 430 390C570 404 690 384 800 366V450H0Z" fill="#d6deec"/>
+<ellipse cx="166" cy="392" rx="70" ry="13" fill="#8fc2f2"/>
+<ellipse cx="392" cy="402" rx="120" ry="13" fill="#8fc2f2"/>
+<ellipse cx="682" cy="404" rx="92" ry="13" fill="#8fc2f2"/>
+<path d="M58 158L32 158M72 104L50 91M112 64L99 42M166 50L166 24M220 64L233 42M260 104L282 91M274 158L300 158" fill="none" stroke="#feed7e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M166 74C116 74 82 110 82 156C82 196 112 216 124 256C126 266 130 270 138 270H194C202 270 206 266 208 256C220 216 250 196 250 156C250 110 216 74 166 74Z" fill="#feed7e"/>
+<path d="M108 150C110 122 128 104 152 100" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M148 268V206L130 178M184 268V206L202 178M148 206H184" fill="none" stroke="#e3a21a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="128" y="274" width="76" height="22" rx="8" fill="#0b2c63"/>
+<rect x="132" y="300" width="68" height="20" rx="8" fill="#014085"/>
+<rect x="138" y="324" width="56" height="20" rx="8" fill="#0b2c63"/>
+<path d="M150 348H182L174 360H158Z" fill="#0b2c63"/>
+<g transform="translate(-18 0)">
+<rect x="316" y="380" width="16" height="24" rx="4" fill="#0b2c63"/>
+<rect x="470" y="380" width="16" height="24" rx="4" fill="#0b2c63"/>
+<rect x="300" y="214" width="28" height="172" rx="12" fill="#ffffff"/>
+<rect x="306" y="226" width="7" height="148" rx="3" fill="#d6deec"/>
+<rect x="334" y="214" width="28" height="172" rx="12" fill="#ffffff"/>
+<rect x="340" y="226" width="7" height="148" rx="3" fill="#d6deec"/>
+<rect x="368" y="214" width="28" height="172" rx="12" fill="#ffffff"/>
+<rect x="374" y="226" width="7" height="148" rx="3" fill="#d6deec"/>
+<rect x="402" y="214" width="28" height="172" rx="12" fill="#ffffff"/>
+<rect x="408" y="226" width="7" height="148" rx="3" fill="#d6deec"/>
+<rect x="436" y="214" width="28" height="172" rx="12" fill="#ffffff"/>
+<rect x="442" y="226" width="7" height="148" rx="3" fill="#d6deec"/>
+<rect x="470" y="214" width="28" height="172" rx="12" fill="#ffffff"/>
+<rect x="476" y="226" width="7" height="148" rx="3" fill="#d6deec"/>
+<rect x="296" y="232" width="206" height="12" rx="4" fill="#eef1f7"/>
+<rect x="296" y="352" width="206" height="12" rx="4" fill="#eef1f7"/>
+<rect x="500" y="342" width="26" height="14" rx="4" fill="#0b2c63"/>
+<rect x="522" y="326" width="40" height="44" rx="9" fill="#014085"/>
+<rect x="530" y="336" width="6" height="24" rx="3" fill="#8fc2f2"/>
+<rect x="542" y="336" width="6" height="24" rx="3" fill="#8fc2f2"/>
+<path d="M340 190C326 172 354 160 340 140M400 190C386 172 414 160 400 140M460 190C446 172 474 160 460 140" fill="none" stroke="#eef1f7" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(682 232) rotate(5)">
+<path d="M-84 -146H84V150L63 136L42 150L21 136L0 150L-21 136L-42 150L-63 136L-84 150Z" fill="#ffffff"/>
+<rect x="-62" y="-122" width="84" height="15" rx="7" fill="#014085"/>
+<rect x="-62" y="-92" width="124" height="10" rx="5" fill="#d6deec"/>
+<rect x="-62" y="-72" width="100" height="10" rx="5" fill="#d6deec"/>
+<path d="M-56 -34L-18 0L8 -18L52 40" fill="none" stroke="#0b2c63" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M54 4L54 42L16 42" fill="none" stroke="#0b2c63" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="-62" y="74" width="56" height="14" rx="7" fill="#8fc2f2"/>
+<rect x="14" y="68" width="48" height="26" rx="8" fill="#e3a21a"/>
+</g>
+</svg>

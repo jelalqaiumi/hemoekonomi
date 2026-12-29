@@ -4,13 +4,14 @@ description: En buffert gör en trasig tvättmaskin till ett mindre problem. Så
 category: SPARA
 ingress: Sparade pengar för det oväntade ger lugn. Så kommer du igång, även med en liten summa.
 image: skapa-en-buffert.svg
-alt: Ett paraply som skyddar en hög med mynt mot regn.
+alt: Ett paraply som skyddar tre högar med mynt mot regn.
 published: 2026-12-29
+order: 3
 draft: true
 ---
-En buffert är pengar som du har sparat för det du inte kan planera. Kylen går sönder, bilen behöver lagas eller tanden börjar värka. Med en buffert betalar du och går vidare. Utan den kan samma sak bli ett dyrt lån.
+En [buffert](/ordlista/buffert) är pengar som du har sparat för det du inte kan planera. Kylen går sönder, bilen behöver lagas eller tanden börjar värka. Med en buffert betalar du och går vidare. Utan den kan samma sak bli ett dyrt lån.
 
-Många saknar en. När Finansinspektionen undersökte svenskarnas sparande hade varannan person mindre än 10 000 kr på sparkonto. Siffrorna kommer från åren 2020 till 2023, och [rapporten](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/) kom 2025. Börjar du från noll är du alltså inte ensam.
+Många saknar en. Enligt en [rapport från 2025](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/) har varannan person mindre än 10 000 kr på sparkonto. Siffrorna kommer från åren 2020 till 2023. Börjar du från noll är du alltså inte ensam.
 
 ## Hur stor ska bufferten vara?
 
@@ -70,7 +71,7 @@ Julklappar, bilskatt och årsavgifter är inte oväntade, även om de känns så
 
 ## Gör så här i appen
 
-I Hem och Ekonomi kan du skapa ett sparmål som heter Buffert, med ett belopp och ett slutdatum. Appen visar hur mycket du behöver spara i månaden och hur långt du har kommit. När du har satt in pengar på sparkontot skriver du in det på målet, för appen är inte kopplad till din bank.
+I Hem och Ekonomi kan du skapa ett sparmål som heter Buffert, med ett belopp och ett slutdatum. Appen visar hur mycket du behöver spara i månaden och hur långt du har kommit. Vill du prova olika belopp först finns kalkylatorn Sparmål under [Räkna i appen](/app?rakna). När du har satt in pengar på sparkontot skriver du in det på målet, för appen är inte kopplad till din bank.
 
 ::: knapp
 text: Skapa ditt sparmål gratis

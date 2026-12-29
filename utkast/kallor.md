@@ -35,9 +35,9 @@ Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som samma
 | Budget- och skuldrådgivning i alla kommuner, gratis | https://www.konsumentverket.se/ekonomi/orolig-for-ekonomin/ (sammanfattad) |
 | 1 150 000 kr | https://konsumenternasbankochfinansbyra.se/sparande--pension/sparande/sparkonton/insattningsgaranti |
 | Saras 20 300 kr, 60 900 kr, 31 månader, 20 månader | Saras siffror ur artikeln om budget, eget skript |
-| Tumregeln 3–6 månader i UPPDRAG.md | Ingen källa hittad hos Konsumentverket eller Finansinspektionen. Står inte i artikeln som ett råd |
+| Tumregeln 3–6 månader (står i texten till buffertkalkylatorn i `ARKITEKTUR.md`) | Ingen källa hittad hos Konsumentverket eller Finansinspektionen. Står inte i artikeln som ett råd |
 
-## checklista-deklaration
+## infor-deklarationen
 
 | Påstående | Källa |
 |---|---|
@@ -48,7 +48,7 @@ Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som samma
 | Ungefär 30 % skatteeffekt av reseavdraget, inget avdrag för möbler, mobil och vanligt bredband | https://www.skatteverket.se/privat/deklaration/avdragforprivatpersoner.106.3684199413c956649b550c5.html |
 | Övriga utgifter över 5 000 kr | https://www.skatteverket.se/privat/skatter/arbeteochinkomst/avdragforprivatpersoner/ao.4.5fc8c94513259a4ba1d800042837.html |
 | Lån utan säkerhet: inget avdrag 2026, hälften 2025 | https://www.skatteverket.se/privat/deklaration/avdragforprivatpersoner/avdragforranteutgifter.106.1b39a64a1919eabb488b87.html |
-| Ränteavdrag 30 % upp till 100 000 kr | https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html . Sidan gäller 2027. Att samma procent gällde 2026 är inte kontrollerat |
+| Ränteavdrag 30 % upp till 100 000 kr | https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html . Sidan gäller 2027. Samma procent står för 2026 på https://www.skatteverket.se/privat/skatter/beloppochprocent/2026.4.1522bf3f19aea8075ba21.html (läst) |
 | Gåvor: 25 %, högst 3 000 kr, minst 2 000 kr om året och 200 kr per gång | https://www.skatteverket.se/privat/skatter/arbeteochinkomst/avdragforprivatpersoner/g.4.5fc8c94513259a4ba1d800042768.html |
 | Fackavgift ger inget avdrag | https://www.skatteverket.se/privat/skatter/arbeteochinkomst/avdragforprivatpersoner/f.4.5fc8c94513259a4ba1d800042857.html |
 | ISK 300 000 kr skattefritt 2026 | https://www.skatteverket.se/investeringssparkonto |
@@ -57,7 +57,7 @@ Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som samma
 | Kvarskatt, ungefär 90 dagar | https://www.skatteverket.se/privat/deklaration/betalakvarskatt.4.12815e4f14a62bc048f106ca.html |
 | 31 500, 16 500, 4 950 och 18 000 kr | Exempel, eget skript |
 
-## vad-kostar-ett-barn
+## kostnad-for-barn
 
 | Påstående | Källa |
 |---|---|
@@ -80,7 +80,7 @@ Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som samma
 | Företaget får inte kräva telefonsamtal | samma sidor hos Konsumentverket |
 | Stoppat autogiro är inte uppsägning | https://konsumenternasbankochfinansbyra.se/lan--betalningar/betalningar/autogiro |
 | 14 dagars ångerrätt, ångerfunktion på webbplatsen, betalt för använd tid | https://www.konsumentverket.se/varor-och-tjanster/angerratt-abonnemang-tv-mobil-internet/ (sammanfattad) |
-| Ångerrätten gäller inte förlängning | https://www.konsumentverket.se/fragor-och-svar/2944351/kan-jag-angra-fornyelse-pa-en-prenumeration/ (bara sökresultatet lästes) |
+| Ångerrätten gäller inte förlängning | https://www.konsumentverket.se/fragor-och-svar/2944351/kan-jag-angra-fornyelse-pa-en-prenumeration/ (sammanfattad) |
 | Telekområdgivarna gratis | https://www.konsumentverket.se/varor-och-tjanster/bindningstid-och-uppsagningstid/ (sammanfattad) |
 | 666, 7 992, 418 och 5 016 kr | Påhittat exempel, eget skript |
 | Råd utan källa: kommunens konsumentvägledare | Allmän kännedom, ingen sida läst |
@@ -98,17 +98,54 @@ Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som samma
 
 ## ordlista
 
-Källan står vid varje ord. Utöver sidorna ovan:
+Källan är länkad i texten för varje ord med en siffra eller regel. Ett ord utan rad här bygger på samma sidor som artiklarna ovan.
+
+| Fil och påstående | Källa |
+|---|---|
+| amortering, belaningsgrad, bolanetak, kontantinsats: 90 och 80 %, 2 % över 70 %, 1 % över 50 %, nytt värde tidigast efter fem år, undantag för ny bostad | Lag (2026:226), 4, 5, 7, 10 och 13 §§, https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2026226-om-begransning-av-bostadskrediter_sfs-2026-226/ (läst ordagrant). Ersätter länken till FI, eftersom testet (FOT6) förbjuder myndighetens namn på sidorna |
+| annuitetslan: rak amortering | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/amortering |
+| annuitetslan: 1 887, 417 och 8 kr. effektiv-ranta: 10,3 och 8,3 % | Påhittade lån, räknade med `loanPlan` i `src/core/loan.js` (188712, 41667 och 783 öre; 1029 och 830 hundradels procent) |
+| effektiv-ranta: definitionen | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/ranta-och-avgifter |
+| kalp: vad som räknas med, högre ränta, troligt avslag vid minus | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/kreditprovning-och-kreditupplysning |
+| grundavdrag: högre från det år du fyller 68, från 2027. skattetabell: folkbokförd 1 november året före, flera arbetsgivare | https://www.skatteverket.se/privat/skatter/arbeteochinkomst/skattetabeller.4.18e1b10334ebe8bc80005221.html |
+| skattetabell: numret ligger nära skattesatsen | Skatteförfarandeförordningen 13 kap. 5 § och SKV 433 avsnitt 7.3, citerade i `varden/varden.md` |
+| prisbasbelopp: 59 600 kr, påverkar grundavdrag och deklarationsplikt. ranteavdrag: 30 och 21 % | https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html |
+| prisbasbelopp: 15 % är 8 940 kr, lägsta årsbelopp till CSN 2027 | https://www.csn.se/om-csn/aktuellt/nyhetsflode/2026-12-03-rantan-pa-studielan-2027-beslutad.html |
+| prisbasbelopp: gränsen för vad en student får tjäna | Studiestödslagen 3 kap. 17 §, citerad i `varden/varden.md` |
+| isk, schablonintakt, statslaneranta: 300 000 kr, 3,88 %, 1,164 %, 2,88 % den 30 november 2026 | https://www.skatteverket.se/investeringssparkonto (läst ordagrant) |
+| schablonintakt: 15 520, 11 640, 3 880 och 1 164 kr | 400 000 × 3,88 %, 300 000 × 3,88 %, skillnaden, och 30 % av den |
+| inflation: målet 2 % | https://www.riksbank.se/sv/penningpolitik/inflationsmalet/ |
+| statslaneranta: bestäms varje torsdag | https://www.riksgalden.se/var-verksamhet/statslanerantan/ |
+| insattningsgaranti: gränsen gäller sedan 2026 | https://www.riksgalden.se/en/press-and-publications/press-releases-and-news/press-releases/2025/maximum-deposit-guarantee-amount-changed-to-sek-1150000/ (bara sökresultatet lästes) |
+| ranta-pa-ranta: 11 025, 16 289 och 26 533 kr | 10 000 × 1,05 upphöjt till 2, 10 och 20 |
+| effektavgift: kravet togs bort i juni 2026 | https://ei.se/konsument/el/elnatsavgiften-och-elnatsreglering/effektavgifter |
+
+## checklistor
 
 | Påstående | Källa |
 |---|---|
-| Amorteringskrav och bolånetak från 1 april 2026 | https://www.fi.se/sv/publicerat/nyheter/2026/fi-upphaver-foreskrifter-och-allmanna-rad-om-bolan--lag-tar-over/ och varden.md |
-| Annuitet och rak amortering | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/amortering |
-| Effektiv ränta | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/ranta-och-avgifter |
-| KALP | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/kreditprovning-och-kreditupplysning |
-| Kontantinsats minst 10 % | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/bolan |
-| Grundavdrag, prisbasbelopp 59 600 kr | https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html |
-| Inflationsmålet 2 % | https://www.riksbank.se/sv/penningpolitik/inflationsmalet/ |
-| Statslåneräntan bestäms varje torsdag | https://www.riksgalden.se/var-verksamhet/statslanerantan/ |
-| Insättningsgarantins belopp sedan 1 januari 2026 | https://www.riksgalden.se/en/press-and-publications/press-releases-and-news/press-releases/2025/maximum-deposit-guarantee-amount-changed-to-sek-1150000/ (bara sökresultatet lästes) |
-| Appens funktioner | README.md i projektet |
+| flytt: hyresrätten upphör vid ett månadsskifte tidigast tre månader efter uppsägningen | Jordabalken 12 kap. 5 §, https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/jordabalk-1970994_sfs-1970-994/ (läst ordagrant). Att hyresgästen kan ha rätt till kortare tid i vissa fall står inte i listan |
+| flytt: flytthjälp är rutarbete | https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html |
+| flytt: inget rutavdrag för material, utrustning och resor | Inkomstskattelagen 67 kap. 18 §, citerad i `varden/varden.md` |
+| flytt: elnätsavtalet en månad före, elavtalet oftast 14 dagar före, båda ska tecknas på nytt | https://www.energimarknadsbyran.se/el/dina-elavtal-och-kostnader/elhandelsavtalet/ska-du-flytta-eller-teckna-ett-nytt-elavtal/inga-eller-avsluta-avtal/utflyttning/ och .../inflyttning/ |
+| flytt, forsta-lagenheten: flyttanmälan gratis, senast en vecka efter | https://www.skatteverket.se/privat/folkbokforing/flyttanmalan.4.76a43be412206334b89800018531.html |
+| flytt: eftersändning kostar | https://www.skatteverket.se/privat/folkbokforing/flyttanmalan/safardupostentillrattadress.4.3810a01c150939e893f18d65.html |
+| forsta-lagenheten: bostadsbidrag under 29 år med låg inkomst | https://www.forsakringskassan.se/privatperson/studerande/bostadsbidrag-till-unga-under-29-ar . Inkomstgränsen 86 720 kr är utelämnad, eftersom sidan inte säger vilket år den gäller |
+| forsta-lagenheten: betala inget i förskott | https://polisen.se/utsatt-for-brott/polisanmalan/bedragerier/bedragerier/annonsbedrageri/ |
+| forsta-lagenheten: anvisat avtal ofta dyrare | https://ei.se/konsument/el/elavtal/olika-avtalstyper |
+| Hemförsäkring behövs i hyresrätt. infor-bolanet: bostadsrättstillägg, ibland genom föreningen | https://www.konsumenternas.se/forsakringar/boendeforsakringar/hemforsakringar/vad-ingar/ och https://www.konsumenternas.se/forsakringar/boendeforsakringar/bostadsrattsforsakringar/vad-ingar/ |
+| infor-bolanet: 10 %, 2 % och 1 % | Lag (2026:226), som i ordlistan |
+| infor-bolanet: lånelöfte och minst sju dagars betänketid | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/bolan |
+| infor-bolanet: lagfart 1,5 % plus 825 kr, pantbrev 2 % plus 375 kr | https://www.lantmateriet.se/sv/fastighet-och-mark/kopa-aga-salja-eller-ge-bort/Stampelskatt-och-avgifter/ . Sidan anger inget år. "Gäller 2026" betyder att den lästes 2026-12-29. Läs igen 2027 |
+| infor-bolanet: årsredovisning, renoveringar, besiktning, köparens ansvar | https://www.konsumentverket.se/varor-och-tjanster/kopa-bostadsratt-tips/ och https://www.konsumentverket.se/varor-och-tjanster/kopa-hus-tips/ (sammanfattade) |
+| Övriga punkter | Praktiska råd utan siffror eller regler, ingen källa |
+
+## spartips
+
+| Fil och påstående | Källa |
+|---|---|
+| 03: avdrag för resor skriver du in själv | https://www.skatteverket.se/privat/skatter/bilochtrafik/avdragforresortillochfranarbetet.4.3810a01c150939e893f25603.html |
+| 07: dubbelt så länge i 4 grader som i 8 | https://www.livsmedelsverket.se/om-oss/press/pressmeddelanden/med-fyra-grader-i-kylen-kan-vi-minska-matsvinnet/ (2025, läst ordagrant) |
+| 10: en grad är ungefär 5 % av uppvärmningen | https://www.energimyndigheten.se/effektiv-energianvandning/hushall/spara-energi-enkla-tips/ |
+| 11: lägsta priset de senaste 30 dagarna | Prisinformationslagen 7 a §, https://data.riksdagen.se/dokument/sfs-2004-347.text (läst ordagrant). Undantag finns för varor som snabbt blir dåliga och för pris som sänkts stegvis |
+| Övriga | Råd utan siffror eller regler, ingen källa |

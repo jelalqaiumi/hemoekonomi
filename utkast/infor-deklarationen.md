@@ -1,11 +1,12 @@
 ---
-title: Checklista inför deklarationen 2027
+title: Checklista inför deklarationen
 description: Gå igenom deklarationen steg för steg: vad du ska kontrollera, vilka avdrag som ofta glöms och vad som är nytt när du deklarerar för 2026.
 category: SKATT
 ingress: Mycket är redan ifyllt, men inte allt. Med listan ser du vad du ska kontrollera själv.
-image: checklista-deklaration.svg
+image: infor-deklarationen.svg
 alt: En blankett med fyra avbockade rutor, en penna och en kalender.
 published: 2026-12-29
+order: 4
 draft: true
 ---
 I deklarationen 2027 redovisar du det du tjänade under 2026. Skatteverket har redan fyllt i mycket. Men det är du som ansvarar för att uppgifterna stämmer, och de flesta avdrag för jobbet måste du skriva in själv. Bocka av listan i lugn och ro.
@@ -34,7 +35,7 @@ Titta på [Skatteverkets sida med datum](https://www.skatteverket.se/privat/dekl
 - Har du haft flera arbetsgivare? Är alla med?
 - Finns pension, sjukpenning och föräldrapenning med?
 - Är räntan på bolånet rätt fördelad om ni är två som äger bostaden?
-- Stämmer ROT- och RUT-avdragen med de fakturor du har betalat?
+- Stämmer ROT- och RUT-avdragen med de fakturor du har betalat? Räkna efter med [räknaren för rot och rut](/rakna/rot-och-rut).
 
 ## Avdrag att tänka på
 
@@ -50,7 +51,7 @@ Skriv in hela kostnaden i deklarationen. Skatteverket räknar själv bort de fö
 
 **Andra kostnader för jobbet.** Du får avdrag för den del som är över 5 000 kr. Det gäller sådant som behövs för att du ska kunna göra ditt arbete. Skrivbord, mobiltelefon och vanligt bredband hemma ger oftast inget avdrag.
 
-**Räntor.** Ränta på bolån ger rätt till avdrag. Har du betalat 60 000 kr i ränta och inte har några andra inkomster av kapital sänks skatten med 18 000 kr, alltså 30 procent. Banken har oftast skickat in uppgiften redan.
+**Räntor.** Ränta på bolån ger rätt till [ränteavdrag](/ordlista/ranteavdrag). Har du betalat 60 000 kr i ränta och inte har några andra inkomster av kapital sänks skatten med 18 000 kr, alltså 30 procent. Banken har oftast skickat in uppgiften redan.
 
 **Lån utan säkerhet.** Även det här är nytt. För 2026 får du inget avdrag alls för ränta på till exempel privatlån och kreditkort. För 2025 fick du avdrag för hälften. Läs mer om [avdrag för ränta](https://www.skatteverket.se/privat/deklaration/avdragforprivatpersoner/avdragforranteutgifter.106.1b39a64a1919eabb488b87.html).
 

@@ -3,9 +3,10 @@ title: Vad kostar det att ha barn?
 description: Se vad ett barn kan kosta i månaden 2027 efter ålder, vad förskolan kostar som mest och vilka pengar familjen får. Med källor och räkneexempel.
 category: FAMILJ
 ingress: Mat, kläder, fritid och förskola. Här är beräknade kostnader för olika åldrar, och stödet du kan få.
-image: vad-kostar-ett-barn.svg
+image: kostnad-for-barn.svg
 alt: En barnvagn, en ryggsäck och en fotboll bredvid tre högar med mynt.
 published: 2026-12-29
+order: 5
 draft: true
 ---
 Vad ett barn kostar beror på åldern, var ni bor och hur ni lever. Det finns inget rätt svar. Men det går att få en bra uppfattning, så att ni kan planera.
@@ -78,7 +79,7 @@ Kvar att betala blir 4 719 kr i månaden. En större bostad, bil och semester ä
 
 ## Planera innan barnet kommer
 
-Prova att leva på den lägre inkomsten i ett par månader medan ni fortfarande får full lön. Då ser ni om budgeten håller, och pengarna som blir över kan bli en buffert.
+Prova att leva på den lägre inkomsten i ett par månader medan ni fortfarande får full lön. Då ser ni om budgeten håller, och pengarna som blir över kan bli en [buffert](/ordlista/buffert).
 
 I Hem och Ekonomi finns kategorierna Barnbidrag och Barn från början. Ni kan också skapa egna, till exempel Förskola, och sätta ett tak för varje kategori. Varje konto är en person, så välj vem av er som för in familjens siffror.
 

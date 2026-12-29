@@ -6,6 +6,7 @@ ingress: Det ena är tryggt, det andra kan växa mer men också minska. Tiden av
 image: isk-eller-sparkonto.svg
 alt: En spargris och en växande kurva på var sin sida av en balansvåg.
 published: 2026-12-29
+order: 2
 draft: true
 ---
 Ett sparkonto och ett ISK låter som två sorters konton för samma sak. Men de används till olika saker. På sparkontot ligger pengarna stilla och får ränta. På ett ISK köper du oftast fonder eller aktier, och då kan värdet gå både upp och ner.
@@ -22,7 +23,7 @@ Nackdelen är att räntan kan vara lägre än prisökningarna i samhället. Då 
 
 ## Så fungerar ett ISK
 
-ISK betyder investeringssparkonto. Kontot är ett slags låda där du kan lägga fonder, aktier och andra värdepapper. Det är innehållet i lådan som avgör risken, inte kontot i sig.
+[ISK](/ordlista/isk) betyder investeringssparkonto. Kontot är ett slags låda där du kan lägga fonder, aktier och andra värdepapper. Det är innehållet i lådan som avgör risken, inte kontot i sig.
 
 Du betalar ingen skatt när du säljer med vinst. I stället betalar du en liten skatt varje år på värdet av sparandet. Den kallas schablonskatt. Du behöver inte räkna ut något själv, för uppgiften finns redan ifylld i deklarationen.
 
@@ -45,7 +46,7 @@ I verkligheten räknar Skatteverket med värdet vid början av varje kvartal och
 
 **Hur skulle en nedgång kännas?** Tänk dig att 50 000 kr blir 35 000 kr på några månader. Skulle du kunna låta pengarna ligga kvar? Om svaret är nej passar det bättre att ha mer på sparkontot.
 
-**Har du en buffert?** Finansinspektionen råder dig att bygga upp en buffert innan du börjar spara långsiktigt i fonder och aktier. Bufferten ska vara lätt att komma åt och ligga på ett konto med insättningsgaranti, skriver [myndigheten](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/).
+**Har du en buffert?** Bygg upp den innan du börjar spara långsiktigt i fonder och aktier. Bufferten ska vara lätt att komma åt och ligga på ett konto med insättningsgaranti. Det rådet ger också myndigheten bakom en [rapport om svenskarnas sparande](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/) från 2025.
 
 ## Du behöver inte välja bara det ena
 
@@ -66,7 +67,7 @@ Då behöver du inte sälja fonder i en dålig period bara för att bilen går s
 
 ## Räkna på ditt sparande
 
-Vill du se vad tiden betyder? I artikeln om [ränta på ränta](/artiklar/ranta-pa-ranta) finns ett exempel och en räknare. Tänk på att den räknar med samma avkastning varje år, och så jämnt går det inte i verkligheten. Skatt och avgifter är inte heller med.
+Vill du se vad tiden betyder? Prova [räknaren för ränta på ränta](/rakna/ranta-pa-ranta), eller läs [artikeln med ett färdigt exempel](/artiklar/ranta-pa-ranta). Tänk på att räknaren räknar med samma avkastning varje år, och så jämnt går det inte i verkligheten. Skatt och avgifter är inte heller med.
 
 I Hem och Ekonomi kan du lägga in ditt sparande varje månad, till exempel i kategorierna Buffert och Pension & fonder. Appen är inte kopplad till din bank, så den visar vad du sparar och inte vad fonderna är värda.
 

@@ -6,6 +6,7 @@ ingress: Små summor varje månad blir stora på ett år. Så hittar du det du i
 image: sag-upp-abonnemang.svg
 alt: En kalender med återkommande betalningar där två av raderna är överstrukna.
 published: 2026-12-29
+order: 6
 draft: true
 ---
 Ett abonnemang är lätt att starta och lätt att glömma. Pengarna dras av sig själva, och ingen frågar om du fortfarande använder tjänsten. Därför kan en genomgång en gång om året ge mer än man tror.

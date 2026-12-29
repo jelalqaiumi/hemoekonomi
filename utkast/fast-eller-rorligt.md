@@ -1,11 +1,12 @@
 ---
 title: Fast eller rörligt elavtal och bolån
 description: Fast pris ger trygghet, rörligt ger frihet. Se vad skillnaden betyder för elavtalet och bolånet, vad det kostar att ändra sig och hur du räknar själv.
-category: BOLÅN
+category: BOENDE
 ingress: Valet handlar mindre om att gissa framtiden och mer om vilka svängningar din ekonomi klarar.
 image: fast-eller-rorligt.svg
-alt: En rak linje och en vågig linje bredvid ett hus och en elstolpe.
+alt: En skylt med en rak och en vågig linje, mellan ett hus och en elstolpe.
 published: 2026-12-29
+order: 7
 draft: true
 ---
 Ska du ha fast eller rörligt? Frågan kommer både när du väljer elavtal och när du har bolån. Ingen vet säkert vad som blir billigast. Men du kan ta reda på vad som passar din ekonomi.
@@ -55,7 +56,7 @@ Vill du betala tillbaka lånet innan bindningstiden är slut kan banken ta betal
 
 Ett lån på 2 000 000 kr med 3 procents ränta kostar 60 000 kr om året i ränta, alltså 5 000 kr i månaden. Stiger räntan till 4 procent blir det 6 667 kr i månaden. Det är 1 667 kr mer, före ränteavdraget. Är halva lånet bundet blir ökningen ungefär 833 kr i stället. Räntorna är påhittade.
 
-Ränteavdraget sänker skatten med 30 procent av räntan, upp till 100 000 kr per person och år 2027, enligt [Skatteverket](https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html). Amorteringen är inte med i exemplet.
+Ränteavdraget sänker skatten med 30 procent av räntan, upp till 100 000 kr per person och år 2027, enligt [Skatteverket](https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html). [Amorteringen](/ordlista/amortering), alltså det du betalar av på lånet, är inte med i exemplet.
 
 ## Fyra frågor innan du väljer
 
@@ -68,7 +69,9 @@ Du behöver inte göra samma val för el och bolån. En bunden ränta och ett r�
 
 ## Räkna på det
 
-Med [räknaren för lån](/raknare) kan du jämföra två räntor bredvid varandra. Den är till för lån med lika stora betalningar och högst 30 år, så använd den för att se skillnaden och inte för att få fram bankens exakta belopp.
+I [räknaren för elkostnad](/rakna/elkostnad) skriver du in din förbrukning och priserna från två avtal. Då ser du vad de kostar per månad och år. Det rörliga priset ändras hela tiden, så prova både ett lågt och ett högt pris.
+
+[Räknaren för bolån](/rakna/bolan) visar vad månaden kostar med din ränta, och vad som händer om räntan stiger med en, två eller tre procentenheter.
 
 I Hem och Ekonomi kan du sedan prova hur månaden ser ut. Ändra beloppet för räntan eller elen och se vad som blir kvar att leva på. Skriv också in dagen då avtalet eller bindningstiden löper ut, till exempel i en kalender. Då hinner du jämföra i lugn och ro.
 

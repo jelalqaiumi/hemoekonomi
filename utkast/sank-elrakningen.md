@@ -1,11 +1,12 @@
 ---
 title: Så sänker du din elräkning
 description: Elräkningen har två delar: elnätet och elen. Se vad du kan påverka, vilka vanor som sparar mest och hur du räknar ut vad de är värda i kronor.
-category: EL
+category: BOENDE
 ingress: Börja med värmen och varmvattnet, och titta sedan på avtalet. Så hittar du det som går att sänka.
 image: sank-elrakningen.svg
 alt: En glödlampa, ett element med termostat och en räkning med en pil som pekar nedåt.
 published: 2026-12-29
+order: 1
 draft: true
 ---
 Elräkningen känns ofta svår att göra något åt. En del av den kan du verkligen inte ändra. Men resten beror på hur mycket el du använder och vilket avtal du har. Här går vi igenom delarna en i taget.
@@ -52,7 +53,7 @@ Välj två eller tre saker att börja med. När de har blivit en vana tar du nä
 
 Har du aldrig valt ett elavtal har du troligen fått ett anvisat avtal. Det är ofta dyrare än andra, och du kan byta när du vill. Uppsägningstiden får vara högst 14 dagar, enligt [Energimarknadsinspektionen](https://ei.se/konsument/el/elavtal/olika-avtalstyper).
 
-Samma myndighet har en gratis jämförelse, [Elpriskollen](https://elpriskollen.se/). Jämför hela kostnaden, alltså både priset per kWh, påslaget och den fasta avgiften. Har du ett avtal med fast pris kan det kosta att bryta det i förtid, så läs villkoren först.
+Samma myndighet har en gratis jämförelse, [Elpriskollen](https://elpriskollen.se/). Jämför hela kostnaden, alltså både priset per kWh, påslaget och den fasta avgiften. Vill du se vad två avtal kostar med din egen förbrukning kan du [räkna på elkostnaden](/rakna/elkostnad). Har du ett avtal med fast pris kan det kosta att bryta det i förtid, så läs villkoren först.
 
 ## Kan du flytta elen till en billigare tid?
 
