@@ -917,7 +917,7 @@ test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js 
 
 test('(ID9) sparposten behåller sitt id tills det är känt att den sparades', async (t) => {
   const svaren = [];
-  const { dom, till } = await startaVyn(t, { '/api/mallar/': () => svaren.shift() });
+  const { dom, anrop, till } = await startaVyn(t, { '/api/mallar/': () => svaren.shift() });
   const spara = async (namn, svar) => {
     svaren.push(svar);
     skriv(dom, { 'calc-goal-name': namn });
@@ -934,8 +934,11 @@ test('(ID9) sparposten behåller sitt id tills det är känt att den sparades', 
   }
   assert.equal(new Set(id).size, 1, id.join());
   for (const status of [422, 410]) {
+    const fore = anrop.length;
     id.push(await spara(`Resa ${status}`, { status, json: { error: `Text ${status}.` } }));
     assert.deepEqual(budgetdelen(dom), ['', `Text ${status}.`, '', false]);
+    // Det som redan är sparat syns i månaden och rapporten.
+    assert.deepEqual(anrop.slice(fore).filter(({ method = 'GET' }) => method === 'GET').map(({ url }) => url.split('/')[2]), ['manad', 'rapport']);
   }
   id.push(await spara('Sista', new TypeError('Failed to fetch')));
   assert.equal(new Set(id).size, 4, id.join());

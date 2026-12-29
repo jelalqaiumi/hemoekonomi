@@ -517,10 +517,11 @@ let formMonth = null;
 let formOpener = null;
 let formAdd = null;
 let openQuestion = null;
-let submitInProgress = false;
+// Öppningen av formuläret för en post; se formOpening.
+let itemOpening = formOpening();
 let loginSubmitInProgress = false;
 let resendInProgress = false;
-let budgetSubmitInProgress = false;
+let budgetOpening = formOpening();
 // Påminnelserna ur den senaste hämtningen av räkningarna, som markeringen i vyn
 // Översikt läser (spec 9, "Markeringen i vyn Översikt"), och om användaren har
 // stängt påminnelsen i månadsvyn sedan inloggningen.
@@ -541,8 +542,8 @@ let latestReportRequest = 0;
 let latestGoalsRequest = 0;
 let latestBillsRequest = 0;
 
-let goalSubmitInProgress = false;
-let depositSubmitInProgress = false;
+let goalOpening = formOpening();
+let depositOpening = formOpening();
 let depositGoalId = null;
 // Det formulären ändrar, null för nytt.
 let editedGoalId = null;
@@ -550,11 +551,6 @@ let editedDepositId = null;
 // Målet vars insättningar visas, och raderna i kortet som har en sådan lista.
 let openDepositsGoalId = null;
 let depositLists = [];
-// Id:t för sparningen i vart och ett av formulären. Det behålls så länge det är okänt
-// om sparningen gick igenom, så att samma sak inte sparas två gånger.
-let formSaveId = null;
-let goalSaveId = null;
-let depositSaveId = null;
 let goalOpener = null;
 let depositOpener = null;
 let monthOnlyLayout = false;
@@ -567,6 +563,8 @@ let dialogAction = null;
 let removalCategory = null;
 // Felraderna i det formulär som är öppet i vyn, per fält.
 let categoryFormErrors = {};
+// Öppningen av kategoriformuläret, eller null. form, type och key säger var det står.
+let categoryOpening = null;
 
 function fieldErrorElement(field) {
   return document.querySelector(`#error-${field}`);
@@ -665,6 +663,7 @@ function clearOverview() {
 }
 
 function clearSettings() {
+  categoryOpening = null;
   CATEGORY_GROUPS.replaceChildren();
   SETTINGS_STATUS.textContent = '';
   SETTINGS_ERROR.textContent = '';
@@ -960,6 +959,13 @@ function sessionExpired(response) {
   setPendingAccount(null);
   showLoginView();
   return true;
+}
+
+// Varje öppning av ett formulär har ett eget objekt. Ett svar stänger eller ändrar bara
+// formuläret när öppningen är den som skickades. saveId är id:t för sparningen. Det behålls
+// så länge det är okänt om sparningen gick igenom, så att samma sak inte sparas två gånger.
+function formOpening(saveId = null) {
+  return { saveId, pending: false };
 }
 
 function saveHeaders(saveId) {
@@ -2143,7 +2149,8 @@ function focusOpener(opener, add) {
 // goal är målet som ändras, eller null för ett nytt.
 function openGoalForm(opener, goal = null) {
   goalOpener = opener;
-  goalSaveId = crypto.randomUUID();
+  goalOpening = formOpening(crypto.randomUUID());
+  GOAL_SUBMIT.disabled = false;
   editedGoalId = goal === null ? null : goal.id;
   GOAL_FORM.reset();
   if (goal !== null) {
@@ -2159,6 +2166,8 @@ function openGoalForm(opener, goal = null) {
 
 // Flyttar aldrig fokus: den stängs också vid ett kontobyte.
 function closeGoalForm() {
+  goalOpening = formOpening();
+  GOAL_SUBMIT.disabled = false;
   editedGoalId = null;
   GOAL_SUBMIT.textContent = SAVE_LABEL;
   GOAL_FORM.hidden = true;
@@ -2168,17 +2177,19 @@ function closeGoalForm() {
 
 async function submitGoal(button) {
   const submitGoalEpoch = accountEpoch;
+  const opening = goalOpening;
+  let lateText = null;
   const isNew = editedGoalId === null;
   GOAL_FORM_ERROR.textContent = '';
 
   button.disabled = true;
-  goalSubmitInProgress = true;
+  opening.pending = true;
   try {
     let response = null;
     try {
       response = await sendWithSession(isNew ? '/api/sparmal' : `/api/sparmal/${editedGoalId}`, {
         method: isNew ? 'POST' : 'PUT',
-        headers: isNew ? saveHeaders(goalSaveId) : { 'Content-Type': 'application/json' },
+        headers: isNew ? saveHeaders(opening.saveId) : { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: GOAL_NAME_FIELD.value,
           targetSek: GOAL_TARGET_FIELD.value,
@@ -2194,8 +2205,10 @@ async function submitGoal(button) {
       return;
     }
 
+    const isOpen = opening === goalOpening;
+    const errorElement = isOpen ? GOAL_FORM_ERROR : MONTH_ERROR;
     if (response === null) {
-      GOAL_FORM_ERROR.textContent = GENERAL_ERROR;
+      errorElement.textContent = GENERAL_ERROR;
       return;
     }
 
@@ -2204,30 +2217,32 @@ async function submitGoal(button) {
     }
 
     if (response.status !== (isNew ? 201 : 200)) {
-      GOAL_FORM_ERROR.textContent = generalText(answer);
+      errorElement.textContent = generalText(answer);
       if (!isSaveIdSpent(response)) {
         return;
       }
-      goalSaveId = crypto.randomUUID();
-    } else {
+      opening.saveId = crypto.randomUUID();
+      if (!isOpen) { lateText = generalText(answer); }
+    } else if (isOpen) {
       const moveFocus = isFocusFree(GOAL_FORM);
       closeGoalForm();
       if (moveFocus) { ADD_GOAL.focus(); }
     }
   } finally {
-    button.disabled = false;
-    goalSubmitInProgress = false;
+    opening.pending = false;
+    if (opening === goalOpening) { button.disabled = false; }
   }
   // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
   // Månaden visar målets namn, så ett ändrat mål hämtar också om den.
-  await (isNew ? loadGoals() : reloadAfterDeposit());
+  await reloadKeepingText(isNew ? loadGoals : reloadAfterDeposit, lateText);
 }
 
 // deposit är insättningen som ändras, eller null för en ny.
 function openDepositForm(goalId, opener, deposit = null) {
   depositGoalId = goalId;
   depositOpener = opener;
-  depositSaveId = crypto.randomUUID();
+  depositOpening = formOpening(crypto.randomUUID());
+  DEPOSIT_SUBMIT.disabled = false;
   editedDepositId = deposit === null ? null : deposit.id;
   DEPOSIT_FORM.reset();
   if (deposit !== null) {
@@ -2242,6 +2257,8 @@ function openDepositForm(goalId, opener, deposit = null) {
 
 // Flyttar aldrig fokus: den stängs också vid ett kontobyte.
 function closeDepositForm() {
+  depositOpening = formOpening();
+  DEPOSIT_SUBMIT.disabled = false;
   depositGoalId = null;
   editedDepositId = null;
   DEPOSIT_SUBMIT.textContent = SAVE_LABEL;
@@ -2252,17 +2269,19 @@ function closeDepositForm() {
 
 async function submitDeposit(button) {
   const submitDepositEpoch = accountEpoch;
+  const opening = depositOpening;
+  let lateText = null;
   const isNew = editedDepositId === null;
   DEPOSIT_FORM_ERROR.textContent = '';
 
   button.disabled = true;
-  depositSubmitInProgress = true;
+  opening.pending = true;
   try {
     let response = null;
     try {
       response = await sendWithSession(isNew ? `/api/sparmal/${depositGoalId}/insattning` : `/api/insattningar/${editedDepositId}`, {
         method: isNew ? 'POST' : 'PUT',
-        headers: isNew ? saveHeaders(depositSaveId) : { 'Content-Type': 'application/json' },
+        headers: isNew ? saveHeaders(opening.saveId) : { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amountSek: DEPOSIT_AMOUNT_FIELD.value,
           madeOn: DEPOSIT_DATE_FIELD.value
@@ -2277,8 +2296,10 @@ async function submitDeposit(button) {
       return;
     }
 
+    const isOpen = opening === depositOpening;
+    const errorElement = isOpen ? DEPOSIT_FORM_ERROR : MONTH_ERROR;
     if (response === null) {
-      DEPOSIT_FORM_ERROR.textContent = GENERAL_ERROR;
+      errorElement.textContent = GENERAL_ERROR;
       return;
     }
 
@@ -2287,22 +2308,23 @@ async function submitDeposit(button) {
     }
 
     if (response.status !== (isNew ? 201 : 200)) {
-      DEPOSIT_FORM_ERROR.textContent = generalText(answer);
+      errorElement.textContent = generalText(answer);
       if (!isSaveIdSpent(response)) {
         return;
       }
-      depositSaveId = crypto.randomUUID();
-    } else {
+      opening.saveId = crypto.randomUUID();
+      if (!isOpen) { lateText = generalText(answer); }
+    } else if (isOpen) {
       const moveFocus = isFocusFree(DEPOSIT_FORM);
       closeDepositForm();
       if (moveFocus) { ADD_GOAL.focus(); }
     }
   } finally {
-    button.disabled = false;
-    depositSubmitInProgress = false;
+    opening.pending = false;
+    if (opening === depositOpening) { button.disabled = false; }
   }
   // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
-  await reloadAfterDeposit();
+  await reloadKeepingText(reloadAfterDeposit, lateText);
 }
 
 // Tömmer allt som hör till en månad, så att inga tal står under en annan månads
@@ -2422,6 +2444,7 @@ function categoryRow(category) {
 // Grupperna ur categories, utan anrop. Svaret ger varje grupps delar och
 // raderna per nyckel, så att ett formulär kan sättas in i dem.
 function renderCategoryGroups() {
+  categoryOpening = null;
   const groups = new Map();
   const rows = new Map();
   const sections = CATEGORY_TYPES.map((type) => {
@@ -2476,7 +2499,7 @@ function formField(field, control) {
 // Formuläret för att skapa (category === null) och ändra. Att öppna ritar
 // först om grupperna, så att högst ett formulär är öppet.
 function openCategoryForm(type, category) {
-  const { groups, rows } = renderCategoryGroups();
+  const parts = renderCategoryGroups();
 
   const name = document.createElement('input');
   name.name = 'name';
@@ -2498,22 +2521,43 @@ function openCategoryForm(type, category) {
   const cancel = actionButton('secondary', CANCEL_LABEL, () => {
     renderCategoryGroups();
   });
-  const saveId = crypto.randomUUID();
+  const opening = { ...formOpening(crypto.randomUUID()), form, type, key: category === null ? null : category.key };
   form.append(formField('name', name), formField('icon', icon), formField('color', color), submit, cancel);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (opening.pending) {
+      return;
+    }
     const fields = { name: name.value, icon: icon.value, color: color.value };
     const request = category === null
-      ? { url: '/api/kategorier', method: 'POST', headers: saveHeaders(saveId), body: { ...fields, type }, okStatus: 201 }
+      ? { url: '/api/kategorier', method: 'POST', headers: saveHeaders(opening.saveId), body: { ...fields, type }, okStatus: 201 }
       : { url: `/api/kategorier/${category.key}`, method: 'PUT', body: fields, okStatus: 200 };
-    void submitCategoryForm(submit, request);
+    void submitCategoryForm(submit, opening, request);
   });
+  placeCategoryForm(parts, opening);
+}
 
-  if (category === null) {
-    const { section, heading, list, add } = groups.get(type);
-    section.replaceChildren(heading, list, form, add);
+// Ett formulär för en kategori som inte längre finns i listan stängs.
+function placeCategoryForm({ groups, rows }, opening) {
+  if (opening.key === null) {
+    const { section, heading, list, add } = groups.get(opening.type);
+    section.replaceChildren(heading, list, opening.form, add);
+  } else if (rows.has(opening.key)) {
+    rows.get(opening.key).replaceChildren(opening.form);
   } else {
-    rows.get(category.key).replaceChildren(form);
+    return;
+  }
+  categoryOpening = opening;
+}
+
+// Ritar om grupperna med det öppna formuläret kvar. Elementet flyttas och tappar då fokus.
+function renderGroupsKeepingForm() {
+  const opening = categoryOpening;
+  const focused = document.activeElement;
+  const parts = renderCategoryGroups();
+  if (opening !== null) {
+    placeCategoryForm(parts, opening);
+    if (categoryOpening === opening && opening.form.contains(focused)) { focused.focus(); }
   }
 }
 
@@ -2526,8 +2570,9 @@ async function sendCategoryRequest(url, method, body, headers = { 'Content-Type'
   }
 }
 
-async function submitCategoryForm(button, { url, method, headers, body, okStatus }) {
+async function submitCategoryForm(button, opening, { url, method, headers, body, okStatus }) {
   const submitCategoryFormEpoch = accountEpoch;
+  opening.pending = true;
   button.disabled = true;
   try {
     const response = await sendCategoryRequest(url, method, body, headers);
@@ -2535,13 +2580,14 @@ async function submitCategoryForm(button, { url, method, headers, body, okStatus
     if (submitCategoryFormEpoch !== accountEpoch) {
       return;
     }
+    const isOpen = opening === categoryOpening;
     if (response === null) {
       SETTINGS_ERROR.textContent = GENERAL_ERROR;
       return;
     }
     if (response.status === okStatus) {
-      renderCategoryGroups();
-      await refreshSettings();
+      if (isOpen) { renderCategoryGroups(); }
+      await refreshSettings({ keepForm: !isOpen });
       return;
     }
     if (sessionExpired(response)) {
@@ -2549,13 +2595,13 @@ async function submitCategoryForm(button, { url, method, headers, body, okStatus
     }
     if (response.status === 404 || isSaveIdSpent(response)) {
       hideCategoryDialog();
-      renderCategoryGroups();
-      if (await refreshSettings()) {
+      if (isOpen) { renderCategoryGroups(); }
+      if (await refreshSettings({ keepForm: !isOpen })) {
         SETTINGS_ERROR.textContent = generalText(answer);
       }
       return;
     }
-    if (response.status === 400 && Array.isArray(answer.fieldErrors)) {
+    if (isOpen && response.status === 400 && Array.isArray(answer.fieldErrors)) {
       for (const fieldError of answer.fieldErrors) {
         categoryFormErrors[fieldError.field].textContent = fieldError.message;
       }
@@ -2563,6 +2609,7 @@ async function submitCategoryForm(button, { url, method, headers, body, okStatus
     }
     SETTINGS_ERROR.textContent = generalText(answer);
   } finally {
+    opening.pending = false;
     button.disabled = false;
   }
 }
@@ -2704,14 +2751,15 @@ async function sendRemoval(category, body, button) {
 
 // Hämtningen i vyn. Grupperna står kvar tills svaret har kommit, och statusen
 // rörs aldrig. Svaret är true exakt vid 200.
-async function refreshSettings() {
+// keepForm: ett svar på ett formulär som inte längre är öppet rör inte det som är öppet nu.
+async function refreshSettings({ keepForm = false } = {}) {
   const settingsEpoch = accountEpoch;
   const result = await loadCategories();
   if (settingsEpoch !== accountEpoch) {
     return false;
   }
   if (result === null) {
-    CATEGORY_GROUPS.replaceChildren();
+    if (!keepForm) { CATEGORY_GROUPS.replaceChildren(); }
     hideCategoryDialog();
     SETTINGS_ERROR.textContent = GENERAL_ERROR;
     return false;
@@ -2720,14 +2768,18 @@ async function refreshSettings() {
     return false;
   }
   if (result.response.status !== 200) {
-    CATEGORY_GROUPS.replaceChildren();
+    if (!keepForm) { CATEGORY_GROUPS.replaceChildren(); }
     hideCategoryDialog();
     SETTINGS_ERROR.textContent = generalText(result.body);
     return false;
   }
   SETTINGS_ERROR.textContent = '';
   hideCategoryDialog();
-  renderCategoryGroups();
+  if (keepForm) {
+    renderGroupsKeepingForm();
+  } else {
+    renderCategoryGroups();
+  }
   return true;
 }
 
@@ -2959,7 +3011,8 @@ function openForm(kind, item, mode, { opener, add = opener, title = EDIT_TITLE, 
   editingId = item === null ? null : item.id;
   formSeriesId = item === null ? null : item.seriesId;
   formMonth = currentMonth;
-  formSaveId = crypto.randomUUID();
+  itemOpening = formOpening(crypto.randomUUID());
+  SUBMIT_BUTTON.disabled = false;
 
   FORM.reset();
   fillItemCategories(kind, item, type);
@@ -2987,6 +3040,8 @@ function openForm(kind, item, mode, { opener, add = opener, title = EDIT_TITLE, 
 }
 
 function closeForm() {
+  itemOpening = formOpening();
+  SUBMIT_BUTTON.disabled = false;
   FORM_CARD.hidden = true;
   FORM.reset();
   setRecurring(false);
@@ -3057,20 +3112,32 @@ function formRequest() {
   return { url: `/api/manad/${newItemMonth(draft)}`, method: 'POST', body: draft, okStatus: 201 };
 }
 
+// Omhämtningen tömmer månadens felrad. Texten är felet från ett formulär som inte längre
+// är öppet, eller null.
+async function reloadKeepingText(reload, text) {
+  const reloadEpoch = accountEpoch;
+  await reload();
+  if (text !== null && reloadEpoch === accountEpoch) {
+    MONTH_ERROR.textContent = text;
+  }
+}
+
 async function submitForm(button) {
   const submitFormEpoch = accountEpoch;
+  const opening = itemOpening;
+  let lateText = null;
   clearFormErrors();
 
   const { url, method, body, okStatus } = formRequest();
 
   button.disabled = true;
-  submitInProgress = true;
+  opening.pending = true;
   try {
     let response = null;
     try {
       response = await sendWithSession(url, {
         method,
-        headers: method === 'POST' ? saveHeaders(formSaveId) : { 'Content-Type': 'application/json' },
+        headers: method === 'POST' ? saveHeaders(opening.saveId) : { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
     } catch {
@@ -3082,8 +3149,9 @@ async function submitForm(button) {
       return;
     }
 
+    const isOpen = opening === itemOpening;
     if (response === null) {
-      FORM_ERROR.textContent = GENERAL_ERROR;
+      (isOpen ? FORM_ERROR : MONTH_ERROR).textContent = GENERAL_ERROR;
       return;
     }
 
@@ -3092,25 +3160,32 @@ async function submitForm(button) {
     }
 
     if (response.status !== okStatus) {
-      showFormErrors(answer);
+      if (isOpen) {
+        showFormErrors(answer);
+      } else {
+        lateText = generalText(answer);
+        MONTH_ERROR.textContent = lateText;
+      }
       if (!isSaveIdSpent(response)) {
         return;
       }
-      formSaveId = crypto.randomUUID();
-    } else {
+      opening.saveId = crypto.randomUUID();
+    } else if (isOpen) {
       const moveFocus = isFocusFree(FORM);
       closeForm();
       if (moveFocus) { formAdd.focus(); }
     }
   } finally {
-    button.disabled = false;
-    submitInProgress = false;
+    opening.pending = false;
+    if (opening === itemOpening) { button.disabled = false; }
   }
   // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
-  await reloadAfterItemChange();
+  await reloadKeepingText(reloadAfterItemChange, lateText);
 }
 
 function openBudgetForm() {
+  budgetOpening = formOpening();
+  BUDGET_SUBMIT.disabled = false;
   BUDGET_FORM.reset();
   BUDGET_FORM_ERROR.textContent = '';
   BUDGET_FORM.hidden = false;
@@ -3118,6 +3193,8 @@ function openBudgetForm() {
 }
 
 function closeBudgetForm() {
+  budgetOpening = formOpening();
+  BUDGET_SUBMIT.disabled = false;
   BUDGET_FORM.hidden = true;
   BUDGET_FORM.reset();
   BUDGET_FORM_ERROR.textContent = '';
@@ -3125,10 +3202,11 @@ function closeBudgetForm() {
 
 async function submitBudget(button) {
   const submitBudgetEpoch = accountEpoch;
+  const opening = budgetOpening;
   BUDGET_FORM_ERROR.textContent = '';
 
   button.disabled = true;
-  budgetSubmitInProgress = true;
+  opening.pending = true;
   try {
     let response = null;
     try {
@@ -3149,8 +3227,10 @@ async function submitBudget(button) {
       return;
     }
 
+    const isOpen = opening === budgetOpening;
+    const errorElement = isOpen ? BUDGET_FORM_ERROR : MONTH_ERROR;
     if (response === null) {
-      BUDGET_FORM_ERROR.textContent = GENERAL_ERROR;
+      errorElement.textContent = GENERAL_ERROR;
       return;
     }
 
@@ -3159,16 +3239,18 @@ async function submitBudget(button) {
     }
 
     if (response.status !== 200) {
-      BUDGET_FORM_ERROR.textContent = generalText(answer);
+      errorElement.textContent = generalText(answer);
       return;
     }
 
-    const moveFocus = isFocusFree(BUDGET_FORM);
-    closeBudgetForm();
-    if (moveFocus) { ADD_BUDGET.focus(); }
+    if (isOpen) {
+      const moveFocus = isFocusFree(BUDGET_FORM);
+      closeBudgetForm();
+      if (moveFocus) { ADD_BUDGET.focus(); }
+    }
   } finally {
-    button.disabled = false;
-    budgetSubmitInProgress = false;
+    opening.pending = false;
+    if (opening === budgetOpening) { button.disabled = false; }
   }
   // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
   await loadMonthAndReport();
@@ -3992,7 +4074,7 @@ REPORT_DOWNLOAD.addEventListener('click', () => {
 
 GOAL_FORM.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (goalSubmitInProgress) {
+  if (goalOpening.pending) {
     return;
   }
   void submitGoal(GOAL_SUBMIT);
@@ -4005,7 +4087,7 @@ DEPOSIT_CANCEL.addEventListener('click', () => {
 
 DEPOSIT_FORM.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (depositSubmitInProgress) {
+  if (depositOpening.pending) {
     return;
   }
   void submitDeposit(DEPOSIT_SUBMIT);
@@ -4013,7 +4095,7 @@ DEPOSIT_FORM.addEventListener('submit', (event) => {
 
 BUDGET_FORM.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (budgetSubmitInProgress) {
+  if (budgetOpening.pending) {
     return;
   }
   void submitBudget(BUDGET_SUBMIT);
@@ -4021,7 +4103,7 @@ BUDGET_FORM.addEventListener('submit', (event) => {
 
 FORM.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (submitInProgress) {
+  if (itemOpening.pending) {
     return;
   }
   void submitForm(SUBMIT_BUTTON);

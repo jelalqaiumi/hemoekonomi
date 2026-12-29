@@ -38314,6 +38314,21 @@ sparningen gick igenom** (avvisat `fetch`, `5xx`), och vid `400`, `401` och omta
   samma omhämtning som efter `201` körs när knappen är på igen. I kategoriformuläret går de samma väg som
   `404` i `submitCategoryForm`. I räknarna visas texten i felraden för budgeten.
 - Avbryt och ett nytt formulär ger ett nytt id, också efter ett avbrutet svar. Det är godtaget.
+- I Räkna hämtas månaden och rapporten om också efter `422` och `410`, som efter `201`, så att posten som redan är
+  sparad syns. Texten står kvar. `/raknare` visar ingen lista med poster och hämtar inget.
+
+**Öppningar av formulären** (koordinatorns val efter granskningen 2026-12-29). Gäller `submitForm`, `submitGoal`,
+`submitDeposit`, `submitBudget` och kategoriformuläret:
+
+- Varje öppning och varje stängning ger formuläret ett nytt objekt, `{ saveId, pending }`. När svaret kommer jämförs
+  objektet som skickades med det som gäller nu.
+- Samma öppning: som i den här specen i övrigt.
+- En annan öppning, eller stängt: formuläret, dess knapp, feltext och fokus rörs inte. Listorna hämtas om efter en
+  lyckad sparning, `422` och `410`. Ett fel skrivs i `#month-error`, för kategorierna i `#category-settings-error`,
+  och står kvar efter omhämtningen.
+- Spärren mot dubbelklick (`pending`) hör till öppningen, så ett nyöppnat formulär går att skicka direkt.
+- Kategoriformuläret står inne i listan som ritas om. Är ett annat formulär öppet när svaret kommer flyttas det med,
+  och får tillbaka fokus.
 
 ### Vägar för insättningar (5.2)
 
@@ -38391,10 +38406,11 @@ nollställs id:t och knappen blir `Spara`. `404` visas som andra fel i formulär
 | Händelse | Fokus till |
 |----------|------------|
 | mål- eller insättningsformuläret öppnas, också för nytt | `#goal-name` respektive `#deposit-amount` |
-| de stängs av `Avbryt` eller en lyckad sparning | `#add-goal` |
+| de stängs av `Avbryt` | knappen som öppnade formuläret, annars `#add-goal` (Etapp 2, paket 2.3) |
+| en lyckad sparning, före omhämtningen | `#add-goal`, om fokus är kvar i formuläret eller på `body` |
 | frågan öppnas | `Avbryt` i frågan |
 | `Avbryt` i frågan | knappen `Ta bort` som öppnade den |
-| borttagningen är klar, före omhämtningen | `#add-goal`, för ett tak `#add-budget` |
+| borttagningen är klar, före omhämtningen | `#add-goal`, för ett tak `#add-budget`, om fokus är kvar i frågan eller på `body` |
 
 `clearAccountView` flyttar aldrig fokus: fokus sätts i lyssnarna, inte i `closeGoalForm` och `closeDepositForm`.
 
@@ -38410,7 +38426,16 @@ Sist bland reglerna för `.goal`. Inga nya färger. Klassnamnen får inte inneh�
 .deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }
 .goal-name, .question-text { overflow-wrap: anywhere; }
 .question-text { min-width: 0; }
+.goal > .goal-saved { white-space: normal; }
+.goal:has(> .remove)::after { content: none; }
+.goal > .edit, .goal > .remove, .goal > .item-question { order: 0; }
+.goal > .edit { justify-self: start; }
+.goal > .remove { justify-self: end; }
+.goal > button.goal-toggle { margin-left: 0; }
 ```
+
+De sex sista ligger efter de allmänna reglerna för `.item > .remove`, så att sparmålets knappar står före
+insättningarna, i samma ordning som med tangentbordet.
 
 Döljs något av `.goal-deposits` eller `.item-question` med `hidden` räcker den befintliga `[hidden]`-regeln.
 
@@ -38441,16 +38466,17 @@ Varje mutation körs för sig i en kopia och ska ge `EXIT=1` med punktens egen k
 | (ID6) samma fil, med inspelade satser | låset är transaktionens första sats; en rad på exakt sju dygn känns igen, en millisekund äldre rensas; ett annat kontos gamla rad står kvar | låset sist; `<` → `<=`; `U` i `DELETE` |
 | (ID7) samma fil | utan id ger samma anrop två gånger ändå en rad: betald serie, betald engångspost, tak, undantag, sparvarning och en ny version av en serie | `ON CONFLICT (month_item_id) DO NOTHING` bort; `ON CONFLICT (user_id, series_id, month) DO NOTHING` bort |
 | (ID8) `tests/ownership.test.js` | båda kontona använder **samma** id:n. Berit med Annas id och Annas innehåll får `201` och en egen rad. En rad i `save_requests` för Berit som pekar på Annas rad ger `410` på alla fem, utan Annas uppgifter i svaret | `U` i `SELECT` ur `save_requests`; `U` i var och en av de fem läsningarna per id |
-| (ID9) `tests/app.test.js`, `rakna.test.js`, `raknare.test.js` | för varje formulär: avvisat `fetch` och `500` följt av Spara skickar samma id, också efter ett ändrat fält; `201`, `422` och `410` ger nytt id nästa gång; två sparningar efter varandra har olika id; `PUT` saknar huvudet; efter `422` syns texten, formuläret är öppet och listan hämtas om | id:t skapas i `submit…`; nollställningen efter `422` bort; efter `410` bort; huvudet bort; omhämtningen efter `422` bort |
+| (ID9) `tests/app.test.js`, `rakna.test.js`, `raknare.test.js` | för varje formulär: avvisat `fetch` och `500` följt av Spara skickar samma id, också efter ett ändrat fält; `201`, `422` och `410` ger nytt id nästa gång; två sparningar efter varandra har olika id; `PUT` saknar huvudet; efter `422` syns texten, formuläret är öppet och listan hämtas om, i Räkna månaden och rapporten | id:t skapas i `submit…`; nollställningen efter `422` bort; efter `410` bort; huvudet bort; omhämtningen efter `422` bort, var för sig i formulären och i Räkna |
 | (KN1) `tests/goals.test.js` | `deposits` per mål, nyast först, lika dag avgjord av `created_at`; `updateDeposit` och `removeDeposit` ändrar `savedOre` och bara sin rad; okänt id ger `null` och `false` | `DESC` bort, var för sig; `made_on = ?` bort |
 | (KN2) `tests/goal-api.test.js` | de två vägarna enligt tabellen, med uttag, 0 kr, fel datum, trasig kropp, `404` och `405`; månadens sparande före och efter | valideringen bort; `404` → `204` |
 | (KN3) `tests/ownership.test.js` | rader i `attacks` för `PUT` och `DELETE` med Annas insättning; läsningen av målen | `U` i `UPDATE`, `DELETE` och listan |
 | (KN4) `tests/goals.test.js` | ett borttaget mål tar bort sina insättningar och undantag, sänker sparandet i en tidigare månad och lämnar ett annat måls insättning | `REFERENCES goals(id) ON DELETE CASCADE` → `REFERENCES goals(id)` i `goal_deposits` och i `saving_overlap_dismissals`, var för sig, i kopian |
 | (KN5) `tests/app.test.js` | frågorna ordagrant för 0, 1 och 2 insättningar, uttag och tak; inget anrop före bekräftelsen; `Avbryt`; anropen och omhämtningarna i ordning; `404` ger omhämtning och tom `#month-error`; `500` visar texten | anrop direkt vid `Ta bort`; `404` räknas inte som klart; `404` räknas som klart också i `removeItem`; taket använder månaden vid klicket |
-| (KN6) samma fil | ändra fyller i, skickar `PUT` och stänger; därefter `+ Nytt sparmål` och `+ Sätt in` skickar `POST` med tomma fält och `Spara`; formuläret stängs när dess mål eller insättning tas bort, och bara då | id:t nollställs inte vid stängning; villkoret för vems formulär det är, var för sig; `reloadAfterDeposit` → `loadGoals` efter ändrat mål |
+| (KN6) samma fil | ändra fyller i, skickar `PUT` och stänger; därefter `+ Nytt sparmål` och `+ Sätt in` skickar `POST` med tomma fält och `Spara`; formuläret stängs när dess mål eller insättning tas bort, och bara då | id:t nollställs varken vid stängning eller när ett nytt formulär öppnas (var för sig ger de samma utfall); villkoret för vems formulär det är, var för sig; `reloadAfterDeposit` → `loadGoals` efter ändrat mål |
 | (KN7) samma fil | listan öppen efter en omhämtning, högst en öppen, `aria-expanded`, knappen saknas utan insättningar, `aria-label` på varje ny knapp | `openDepositsGoalId` läses inte vid ritning; `aria-expanded` fast |
 | (KN8) samma fil, `fokusanrop` | varje rad i fokustabellen, och inget fokus vid utloggning | en per rad |
 | (KN9) samma fil, i (KB1) | konto A har en insättning med eget belopp, öppen lista och öppet formulär i ändra-läge; inget finns kvar för konto B, och knappen heter `Spara` | `openDepositsGoalId` nollställs inte |
+| (KN11) `tests/app.test.js` | per formulär, med hållet svar: formuläret som öppnats efteråt står orört efter ett lyckat svar, `400`, `500`, `422` och ett avvisat anrop, felet syns utanför, listorna hämtas om, det nya går att skicka, också medan det förra väntar | jämförelsen med öppningen bort, en per formulär; `keepForm` bort |
 | (KN10) `tests/design.test.js` | reglerna under "Stil", ordagrant och utan en senare regel som skriver över dem | `overflow-wrap` bort; `grid-column` bort |
 
 **Det testerna inte kan pröva:** att låset hindrar två verkligt samtidiga anrop (PGlite kör en transaktion i
@@ -38472,6 +38498,7 @@ textens ord i `tests`. Inget annat befintligt test får ändras utan att arkitek
 | `account-view` rad 864, `raknare` rad 864 | huvudet `X-Save-Id`, prövat mot `SAVE_ID_PATTERN` i stället för ett fast värde. Jämförelsen mellan första anropet och omtaget är oförändrad |
 | `account-view`, `SWITCHES` | en borttagen insättning |
 | `sidor` rad 151 till 161 | policyns punkter och datum |
+| `goals` | (KN1) och (KN4), och nyckeln `deposits` i svaret från `readGoals` |
 
 ### Körs av byggaren eller granskaren
 

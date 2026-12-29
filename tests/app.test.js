@@ -10066,3 +10066,148 @@ test('(MA2) målraden visar månaden målet nås i varje läge, och inget stycke
   await sattIn(dom);
   assert.deepEqual(stycken(), { Få: [I_TAKT] });
 });
+
+// (KN11) ett svar rör bara den öppning av formuläret som skickades (ARKITEKTUR.md, "Etapp 5",
+// "Öppningar av formulären"). forsta och andra öppnar och fyller i.
+const fyll = (dom, varden) => {
+  for (const [id, varde] of Object.entries(varden)) {
+    dom.falt(id).value = varde;
+  }
+};
+const FORMULARSKYDD = Object.freeze({
+  'en post': {
+    form: 'item-form', kort: 'item-form-card', fel: 'item-form-error', spara: 'item-submit', status: 201, falt: 'item-name', hamtar: MANADSVAG,
+    forsta: (dom) => { klicka(dom.falt('add-variable')); fyllFormularet(dom, { name: 'Ett', amountSek: '10', category: 'groceries' }); },
+    andra: (dom) => { klicka(dom.falt('add-income')); fyllFormularet(dom, { name: 'Två', amountSek: '20', category: 'salary' }); }
+  },
+  'ett sparmål': {
+    form: 'goal-form', kort: 'goal-form', fel: 'goal-form-error', spara: 'goal-submit', status: 201, falt: 'goal-name', hamtar: SPARMALSVAG,
+    forsta: (dom) => { klicka(dom.falt('add-goal')); fyll(dom, { 'goal-name': 'Ett', 'goal-target': '10' }); },
+    andra: (dom) => { klicka(knapp(sparmalsrader(dom)[1], 'edit')); fyll(dom, { 'goal-name': 'Två' }); }
+  },
+  'en insättning': {
+    form: 'deposit-form', kort: 'deposit-form', fel: 'deposit-form-error', spara: 'deposit-submit', status: 201, falt: 'deposit-amount', hamtar: MANADSVAG,
+    forsta: (dom) => { klicka(knapp(sparmalsrader(dom)[0], 'goal-deposit')); fyll(dom, { 'deposit-amount': '1', 'deposit-date': FRYST_IDAG }); },
+    andra: (dom) => {
+      const lista = sparmalsrader(dom)[1].children.find(({ className }) => className === 'goal-deposits');
+      klicka(knapp(lista.children[0], 'edit'));
+      fyll(dom, { 'deposit-amount': 'Två' });
+    }
+  },
+  'ett tak': {
+    form: 'budget-form', kort: 'budget-form', fel: 'budget-form-error', spara: 'budget-submit', status: 200, falt: 'budget-amount', hamtar: MANADSVAG,
+    forsta: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'groceries', 'budget-amount': '1' }); },
+    andra: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'home', 'budget-amount': 'Två' }); }
+  }
+});
+
+for (const [namn, { form, kort, fel, spara, status, falt, hamtar, forsta, andra }] of Object.entries(FORMULARSKYDD)) {
+  for (const [utfall, svaret, feltext, hamtas] of [
+    ['lyckat', { status, json: {} }, '', true],
+    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Trasigt.', false],
+    ['avvisat', null, GENERAL_ERROR, false],
+    ['422', { status: 422, json: { error: REDAN_SPARAT } }, REDAN_SPARAT, true]
+  ].filter(([utfallet]) => utfallet !== '422' || form !== 'budget-form')) {
+    test(`(KN11) ${namn}: ett ${utfall} svar på en tidigare sparning rör inte formuläret som är öppet nu`, async (t) => {
+      const { dom, anrop } = await startaFokus(t);
+      const skickade = () => anrop.filter(({ method }) => method !== 'GET');
+      const skickaIn = async () => {
+        dom.falt(form).utlos('submit', { preventDefault() {} });
+        await flush();
+      };
+      const oppet = () => [dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt(falt).value, dom.falt(spara).disabled];
+
+      forsta(dom);
+      await skickaIn();
+      await skickaIn();
+      assert.equal(skickade().length, 1, 'dubbelklicket skickade två');
+      assert.equal(dom.falt(spara).disabled, true);
+      andra(dom);
+      dom.falt(falt).focus();
+      assert.deepEqual(oppet(), [false, '', 'Två', false]);
+
+      const fore = anrop.length;
+      const [ett] = skickade();
+      if (svaret === null) { ett.kasta(new TypeError('Failed to fetch')); } else { ett.svara(svaret); }
+      await flush();
+      assert.deepEqual(oppet(), [false, '', 'Två', false]);
+      kravFokus(() => dom.document.activeElement, dom.falt(falt));
+      assert.equal(dom.falt('month-error').textContent, feltext);
+      assert.equal(anrop.slice(fore).some(({ url }) => url === hamtar), hamtas, 'omhämtningen');
+
+      await skickaIn();
+      assert.equal(skickade().length, 2, 'det öppna formuläret gick inte att skicka');
+      const idn = skickade().map(({ headers }) => headers['X-Save-Id']).filter((id) => id !== undefined);
+      assert.equal(new Set(idn).size, idn.length);
+      skickade()[1].svara({ status: skickade()[1].method === 'POST' ? 201 : 200, json: {} });
+      await flush();
+      assert.equal(dom.falt(kort).hidden, true);
+    });
+  }
+
+  test(`(KN11) ${namn}: det nya formuläret går att skicka medan det förra väntar, och ett stängt öppnas inte`, async (t) => {
+    const { dom, anrop } = await startaFokus(t);
+    const skickade = () => anrop.filter(({ method }) => method !== 'GET');
+    const skickaIn = async () => {
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+    };
+    forsta(dom);
+    await skickaIn();
+    andra(dom);
+    await skickaIn();
+    assert.equal(skickade().length, 2);
+    skickade()[0].svara({ status, json: {} });
+    await flush();
+    await skickaIn();
+    assert.deepEqual([skickade().length, dom.falt(spara).disabled, dom.falt(kort).hidden], [2, true, false], 'det första svaret släppte spärren');
+    klicka(dom.falt(AVBRYT[form]));
+    skickade()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
+    await flush();
+    assert.deepEqual([dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt('month-error').textContent], [true, '', 'Trasigt.']);
+  });
+}
+
+test('(KN11) kategoriformuläret: ett svar på en tidigare sparning rör inte formuläret som är öppet nu', async (t) => {
+  for (const [utfall, svaret, feltext, hamtas] of [
+    ['lyckat', { status: 201, json: {} }, '', true],
+    ['400', { status: 400, json: { error: 'Namnet är taget.', fieldErrors: [{ field: 'name', message: 'Namnet är taget.' }] } }, 'Namnet är taget.', false],
+    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Trasigt.', false],
+    ['avvisat', null, GENERAL_ERROR, false],
+    ['422', { status: 422, json: { error: REDAN_SPARAT } }, REDAN_SPARAT, true]
+  ]) {
+    await t.test(utfall, async (t2) => {
+      const { dom, anrop, kategorianrop } = await oppnaInstallningar(t2, { listor: () => listsvar() });
+      const oppna = (grupp, namnet) => {
+        klicka(grupperna(dom)[grupp].children.at(-1));
+        const [form] = formularen(dom);
+        faltet(form, 'name').control.value = namnet;
+        return form;
+      };
+      const skickade = () => anrop.filter(({ method }) => method !== 'GET');
+      const forsta = oppna(1, 'Ett');
+      skicka(forsta);
+      skicka(forsta);
+      await flush();
+      assert.equal(skickade().length, 1, 'dubbelklicket skickade två');
+      const andra = oppna(2, 'Två');
+      const { control, fel } = faltet(andra, 'name');
+      control.focus();
+      const fore = kategorianrop.length;
+      if (svaret === null) { skickade()[0].kasta(new TypeError('Failed to fetch')); } else { skickade()[0].svara(svaret); }
+      await flush();
+      assert.deepEqual([formularen(dom).length, formularen(dom)[0] === andra, control.value, fel.textContent], [1, true, 'Två', '']);
+      kravFokus(() => dom.document.activeElement, control);
+      // En webbläsare tar bort fokus när elementet flyttas; attrappen gör det inte.
+      assert.equal(control.fokusanrop, hamtas ? 2 : 1, 'fokus gavs inte tillbaka');
+      assert.equal(dom.falt('category-settings-error').textContent, feltext);
+      assert.equal(kategorianrop.length - fore, hamtas ? 1 : 0, 'omhämtningen');
+      skicka(andra);
+      await flush();
+      assert.equal(skickade().length, 2);
+      skickade()[1].svara({ status: 201, json: {} });
+      await flush();
+      assert.deepEqual(formularen(dom), []);
+    });
+  }
+});

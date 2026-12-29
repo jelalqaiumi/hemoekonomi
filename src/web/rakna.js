@@ -491,6 +491,8 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
     const nameError = fieldErrors.find(({ field }) => field === 'name');
     showMessages(nameError === undefined ? { error: generalText(body) } : { name: nameError.message });
     showButton();
+    // Ett tidigare försök är redan sparat, eller sparat och borttaget: visa det som finns.
+    if ([410, 422].includes(response?.status)) { onAdded(); }
   };
 
   live.form.addEventListener('input', allowNew);
