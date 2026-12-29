@@ -300,13 +300,13 @@ const MAIN_TILLGANGLIGHET = `
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Tillgänglighet</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 29 december 2026.</p>
           <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
 
           <h2>Det här är prövat</h2>
           <ul>
             <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
-            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
             <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
           </ul>
 
@@ -599,21 +599,21 @@ const FORBJUDET_INNEHALL = [
   /[\u2605\u2606]/
 ];
 
-test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarens och artiklarnas eget', async () => {
+test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarnas och artiklarnas eget', async () => {
   for (const { file, path: sokvag, html } of await readAllPages()) {
     const text = synligText(html);
     for (const monster of FORBJUDET_INNEHALL) {
       assert.equal(monster.test(text), false, `${file}: ${monster} i "${text.match(monster)?.[0]}"`);
     }
     // Artikelsidorna börjar med /artiklar; räknarna där har två väljare och ett skript.
+    // Räknarna under /rakna/ har var sitt skript, och två av dem har väljare.
     const harRaknare = sokvag.startsWith('/artiklar/') && html.includes('<form class="raknare-form"');
+    const arRaknare = sokvag.startsWith('/rakna/');
+    const valutans = ['calc-currency-code', 'calc-currency-direction'];
+    const valjare = { '/rakna/lan': ['calc-loan-mode'], '/rakna/valuta': valutans }[sokvag] ?? (harRaknare ? valutans : []);
     for (const [tag] of html.matchAll(/<select\b[^>]*>/gi)) {
       const id = attributeMap(tag).get('id');
-      assert.equal(
-        harRaknare && ['calc-currency-code', 'calc-currency-direction'].includes(id),
-        true,
-        `${file}: har ett <select (en landsväljare)`
-      );
+      assert.equal(valjare.includes(id), true, `${file}: har ett <select (en landsväljare)`);
     }
     for (const [tag] of html.matchAll(/<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi)) {
       const utanVarden = tag.replace(/"[^"]*"|'[^']*'/g, ' ');
@@ -637,7 +637,9 @@ test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skrip
     }
     const artikelskript = '<script type="module" src="/artikel.js"></script>';
     assert.equal(occurrences(html, artikelskript), harRaknare ? 1 : 0, `${file}: artikelns skript`);
-    for (const [tag] of html.replace(artikelskript, '').matchAll(/<script\b[^>]*>/gi)) {
+    const raknarskript = '<script type="module" src="/raknesida.js"></script>';
+    assert.equal(occurrences(html, raknarskript), arRaknare ? 1 : 0, `${file}: räknarens skript`);
+    for (const [tag] of html.replace(artikelskript, '').replace(raknarskript, '').matchAll(/<script\b[^>]*>/gi)) {
       const attribut = attributeMap(tag);
       assert.equal((attribut.get('type') ?? '').toLowerCase(), 'application/ld+json', `${file}: ${tag} är inget JSON-LD`);
       assert.equal(attribut.has('src'), false, `${file}: ${tag} har src`);

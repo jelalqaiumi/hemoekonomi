@@ -16,6 +16,7 @@ import {
 } from './articles.js';
 import { isTrustProxyValid } from './auth.js';
 import { backgroundIdle } from './background.js';
+import { CALCULATOR_PATHS, renderCalculatorPage } from './calculators.js';
 import { redirectTarget } from './canonical-host.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
 import { errorLabel, logError, requestLabel } from './log.js';
@@ -76,7 +77,8 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/ikoner.js': { file: 'ikoner.js', type: JS_TYPE },
   '/raknare.js': { file: 'raknare.js', type: JS_TYPE },
   '/rakna.js': { file: 'rakna.js', type: JS_TYPE },
-  '/artikel.js': { file: 'artikel.js', type: JS_TYPE }
+  '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
+  '/raknesida.js': { file: 'raknesida.js', type: JS_TYPE }
 }));
 
 const CORE_PREFIX = '/core/';
@@ -195,6 +197,28 @@ async function readArticleRate(article) {
   }
 }
 
+// Skickar en sida byggd ur sidmallen, för artiklarna och räknarna. render får mallen.
+async function sendTemplatePage(req, res, { today, articles, indexed = true }, render) {
+  const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
+  const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
+  res.writeHead(200, {
+    'Content-Type': HTML_TYPE,
+    'Content-Security-Policy': PAGE_POLICY,
+    'Content-Length': Buffer.byteLength(html),
+    ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
+  });
+  res.end(html);
+}
+
+// Svarar med true när sökvägen är exakt en av räknarnas (ARKITEKTUR.md, "Etapp 3").
+async function serveCalculators(req, res, pathname, today, store) {
+  if (!CALCULATOR_PATHS.includes(pathname)) {
+    return false;
+  }
+  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname));
+  return true;
+}
+
 // Svarar med true när sökvägen hör till artiklarna (ARKITEKTUR.md del 16 B, "Vägarna").
 // Namnet i sökvägen jämförs bara med listan och blir aldrig en del av en filsökväg.
 async function serveArticles(req, res, pathname, today, store) {
@@ -202,27 +226,17 @@ async function serveArticles(req, res, pathname, today, store) {
     return false;
   }
   const articles = await store.read();
-  const sendArticlePage = async (render, indexed) => {
-    const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
-    const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
-    res.writeHead(200, {
-      'Content-Type': HTML_TYPE,
-      'Content-Security-Policy': PAGE_POLICY,
-      'Content-Length': Buffer.byteLength(html),
-      ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
-    });
-    res.end(html);
-  };
-
   if (pathname === ARTICLES_PATH) {
-    await sendArticlePage((template) => renderArticleList(template, articles), articlePaths(articles).length > 0);
+    const indexed = articlePaths(articles).length > 0;
+    await sendTemplatePage(req, res, { today, articles, indexed }, (template) => renderArticleList(template, articles));
     return true;
   }
   const name = pathname.slice(ARTICLES_PATH.length + 1);
   const article = articles.find((article) => article.slug === name);
   if (article !== undefined) {
     const rate = await readArticleRate(article);
-    await sendArticlePage((template) => renderArticlePage(template, article, { rate, today: today() }), !article.draft);
+    await sendTemplatePage(req, res, { today, articles, indexed: !article.draft }, (template) =>
+      renderArticlePage(template, article, { rate, today: today() }));
     return true;
   }
   const illustrated = articles.find((article) => article.image === name);
@@ -279,11 +293,15 @@ async function handleRequest(req, res, today, articles) {
       sendNotFound(res);
       return;
     }
-    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, articlePaths(await articles.read())));
+    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [...CALCULATOR_PATHS, ...articlePaths(await articles.read())]));
     return;
   }
 
   if (await handleApiRequest(req, res, pathname)) {
+    return;
+  }
+
+  if (await serveCalculators(req, res, pathname, today, articles)) {
     return;
   }
 
