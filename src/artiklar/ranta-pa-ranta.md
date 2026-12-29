@@ -6,6 +6,7 @@ ingress: När pengarna du har tjänat också börjar växa går det fortare för
 image: ranta-pa-ranta.svg
 alt: Fem mynthögar som blir högre från vänster till höger, med en stigande kurva över dem.
 published: 2026-12-28
+updated: 2026-12-29
 order: 3
 ---
 Ränta på ränta betyder att du får ränta på pengarna du satte in och också på räntan du redan har fått. I början märks det knappt. Efter många år kan det göra stor skillnad.
@@ -63,8 +64,8 @@ Fundera därför på när du behöver pengarna. Det som ska användas snart hinn
 
 Ränta på ränta kan arbeta emot dig. Om ränta på en skuld inte betalas utan läggs till skulden, får du nästa gång betala ränta på ett större belopp. Då växer skulden på samma sätt som sparandet gör i exemplet.
 
-## Fortsätt i appen
+## Räkna vidare
 
-I appens del Räkna finns samma räknare, och även räknare för lån, sparmål och valuta. För ett sparmål skriver du hur mycket du vill ha och till vilket datum. Då ser du hur mycket du behöver spara per månad, och du kan lägga in det i din budget.
+[Räkna på ditt eget sparande](/rakna/ranta-pa-ranta). Räknaren är gratis och kräver inget konto.
 
-[Räkna själv i appen](/app?rakna). Det är gratis, men du behöver ett konto.
+I appens del Räkna finns också en räknare för sparmål. Där skriver du hur mycket du vill ha och till vilket datum. Då ser du hur mycket du behöver spara per månad, och du kan lägga in det i din budget. För den behöver du ett konto.

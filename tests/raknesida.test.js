@@ -171,6 +171,7 @@ const BIL = {
   'calc-car-tax': '1200', 'calc-car-depreciation': '18000', 'calc-car-other': '4000'
 };
 const BIL_TOM = 'Fyll i körsträckan och dina kostnader så visas resultatet här.';
+const RATTA = 'Rätta fältet som är markerat ovan.';
 
 // Vad som syns: resultatet eller tomraden, och texten vid varje fält som har ett fel.
 function lage(dom, del) {
@@ -201,7 +202,7 @@ test('(E3-11) elen: varje läge, båda avtalen och varje fält till rätt nyckel
   assert.deepEqual(texter(dom, 'calc-electricity-comparison'), [comparisonText(costs)]);
 
   skriv({ 'calc-electricity-usage': 'x' });
-  assert.deepEqual(lage(dom, 'electricity'), [EL_TOM, { usage: 'Förbrukningen måste vara ett helt antal kWh, till exempel 5000.' }]);
+  assert.deepEqual(lage(dom, 'electricity'), [RATTA, { usage: 'Förbrukningen måste vara ett helt antal kWh, till exempel 5000.' }]);
   assert.deepEqual([avtal(), texter(dom, 'calc-electricity-comparison')], [[], ['']], 'resultatet står kvar');
   skriv({ 'calc-electricity-usage': '' });
   assert.deepEqual(lage(dom, 'electricity'), ['Förbrukningen måste vara ett helt antal kWh, till exempel 5000.', {}], 'ett tomt fält får inget fel');
@@ -210,6 +211,9 @@ test('(E3-11) elen: varje läge, båda avtalen och varje fält till rätt nyckel
   assert.deepEqual([lage(dom, 'electricity'), avtal(), texter(dom, 'calc-electricity-comparison')], [['resultat', {}], [electricityText('Fast avtal', costs.fixed)], ['']]);
   skriv({ ...EL, 'calc-electricity-fixed-price': '', 'calc-electricity-fixed-fee': '' });
   assert.deepEqual(avtal(), [electricityText('Rörligt avtal', costs.variable)]);
+  // Allt som behövs är ifyllt, men en frivillig avgift är fel.
+  skriv({ 'calc-electricity-fixed-fee': '49 kronor' });
+  assert.deepEqual(lage(dom, 'electricity'), [RATTA, { 'fixed-fee': 'Beloppet måste vara ett tal.' }]);
 });
 
 test('(E3-11) bilen: varje läge, delarna och varje fält till rätt nyckel', async (t) => {
@@ -235,7 +239,7 @@ test('(E3-11) bilen: varje läge, delarna och varje fält till rätt nyckel', as
   assert.deepEqual(rader(dom, 'calc-car-rows'), kostnad.parts.map(({ label, ore }) => [label, formatSek(ore)]));
 
   skriv({ 'calc-car-tax': '-1' });
-  assert.deepEqual(lage(dom, 'car'), [BIL_TOM, { tax: 'Beloppet måste vara större än 0 kr.' }]);
+  assert.deepEqual(lage(dom, 'car'), [RATTA, { tax: 'Beloppet måste vara större än 0 kr.' }]);
   assert.deepEqual([summor(), rader(dom, 'calc-car-rows'), dom.falt('calc-car-details').hidden], [['', '', ''], [], true], 'resultatet står kvar');
 });
 
@@ -246,14 +250,14 @@ test('(E3-11) ett halvskrivet tal får inget fel förrän fältet lämnas', asyn
   assert.deepEqual(lage(dom, 'car'), ['resultat', {}]);
   assert.equal(rader(dom, 'calc-car-rows').some(([namn]) => namn === 'Drivmedel'), false);
   skriv({ 'calc-car-consumption': '0,' }, 'change');
-  assert.deepEqual(lage(dom, 'car'), [BIL_TOM, { consumption: 'Förbrukningen måste vara ett tal, till exempel 0,65.' }]);
+  assert.deepEqual(lage(dom, 'car'), [RATTA, { consumption: 'Förbrukningen måste vara ett tal, till exempel 0,65.' }]);
   skriv({ 'calc-car-consumption': '0,6' });
   assert.deepEqual(lage(dom, 'car'), ['resultat', {}]);
 });
 
 // Etiketterna, tomtexterna och förklaringen, ordagrant ur specen.
 test('(E3-11) el- och bilsidans fält och texter', () => {
-  const falt = (html) => [...html.matchAll(/<label for="([^"]*)">([^<]*)<\/label>\n  <input id="([^"]*)" name="([^"]*)" type="text" inputmode="decimal" autocomplete="off" \/>\n  <p class="raknare-fel" id="([^"]*)-error" role="alert"><\/p>/g)]
+  const falt = (html) => [...html.matchAll(/<label for="([^"]*)">([^<]*)<\/label>\n  <input id="([^"]*)" name="([^"]*)" type="text" inputmode="decimal" autocomplete="off" \/>(?:\n  <p class="artikel-not">[^<]*<\/p>)?\n  <p class="raknare-fel" id="([^"]*)-error" role="alert"><\/p>/g)]
     .map(([, etikettFor, etikett, id, namn, fel]) => {
       assert.deepEqual([etikettFor, fel], [id, id]);
       return [id, namn, etikett];
@@ -280,10 +284,12 @@ test('(E3-11) el- och bilsidans fält och texter', () => {
     [el, [
       '<form class="raknare-form" id="calc-electricity-form" novalidate autocomplete="off">',
       '<p class="artikel-not">Skriv priserna med moms. 1,25 kr är 125 öre.</p>',
+      'name="variablePrice" type="text" inputmode="decimal" autocomplete="off" />\n  <p class="artikel-not">Räkna in elbolagets påslag, inte bara spotpriset.</p>\n',
       '<p class="artikel-not">Kostnaden för ett år är förbrukningen gånger elpriset, plus tolv månadsavgifter. Kostnaden per månad är året delat med tolv. Ett rörligt pris ändras hela tiden, så skriv ett snitt från dina fakturor. Elnätet och energiskatten är inte med, eftersom de kostar lika mycket vilket elavtal du än har. Alla priser är de du själv skriver in.</p>'
     ]],
     [bil, [
       '<form class="raknare-form" id="calc-car-form" novalidate autocomplete="off">',
+      'name="consumption" type="text" inputmode="decimal" autocomplete="off" />\n  <p class="artikel-not">6,5 liter per 100 km är 0,65 liter per mil.</p>\n',
       '<p class="artikel-not">Övrigt är till exempel service, däck, besiktning och parkering.</p>',
       '<li>Per mil: <strong id="calc-car-per-mil"></strong></li>', '<li>Per månad: <span id="calc-car-month"></span></li>', '<li>Per år: <span id="calc-car-year"></span></li>',
       '<summary>Visa vad som kostar</summary>', '<th scope="col">Kostnad</th><th scope="col">Per år</th>',

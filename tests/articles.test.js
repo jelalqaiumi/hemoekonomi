@@ -606,7 +606,8 @@ test('(AR9) de tre första artiklarna har rubrikerna, blocken och bara tal som b
   const belopp = texten(ranta).match(/\d[\d\u00a0]*,\d+\u00a0kr/g);
   assert.ok(belopp.includes('196\u00a0715,14\u00a0kr'));
   assert.deepEqual(belopp.filter((tal) => !visade.includes(tal)), []);
-  assert.ok(texten(ranta).includes('<a href="/app?rakna">Räkna själv i appen</a>'));
+  assert.ok(texten(ranta).includes('<a href="/rakna/ranta-pa-ranta">Räkna på ditt eget sparande</a>. Räknaren är gratis och kräver inget konto.'));
+  assert.equal(texten(ranta).includes('/app?rakna'), false);
 });
 
 test('(AR14) varje SVG har rätt mått, bara tillåtna element och färger, och ingen text eller referens', async () => {

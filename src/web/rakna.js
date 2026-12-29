@@ -37,6 +37,7 @@ const GOAL_REACHED = 'Du har redan sparat så mycket som målet.';
 const RATES_LOADING = 'Hämtar valutakurserna.';
 const RATES_MISSING = 'Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.';
 const RATES_PATH = '/api/valutakurser';
+const FIX_FIELD = 'Rätta fältet som är markerat ovan.';
 
 // Webbläsaren ger år som 0002 medan årtalet skrivs i datumfältet.
 const FIRST_YEAR_WITH_ERROR = 1970;
@@ -389,9 +390,12 @@ export function createCurrencyCalculator({ today, epoch = () => 0, onRates = () 
 
 // Texten där resultatet ska stå: emptyText, eller det enda som fattas när någon har börjat
 // fylla i. Ett fel som inte hör till ett enda fält, till exempel cost, räknas som något
-// som fattas.
+// som fattas. Ett ifyllt fält med fel har sin egen text, och då hjälper det inte att fylla i mer.
 function missingText(draft, errors, emptyText) {
   const isBlank = (value) => value === undefined || value.trim() === '';
+  if (errors.some(({ field }) => !isBlank(draft[field]))) {
+    return FIX_FIELD;
+  }
   const [first] = errors;
   const isOnlyMissing = errors.length === 1 && isBlank(draft[first.field]) && !Object.values(draft).every(isBlank);
   return isOnlyMissing ? first.message : emptyText;

@@ -174,4 +174,7 @@ test('(E3-7) landning.css har luften under korten och låter bilens kostnader br
   const css = (await fs.readFile(path.join(getWebDir(), 'landning.css'), 'utf8')).replaceAll('\r\n', '\n');
   assert.ok(css.includes('\n.artikel-lista + p {\n  margin-top: 1.5rem;\n}\n'));
   assert.ok(css.includes('\n#calc-car-details th:first-child,\n#calc-car-details td:first-child {\n  text-align: left;\n  white-space: normal;\n}\n'));
+  // Förbrukningen har en egen rad, så att priset och avgiften för samma avtal står bredvid varandra.
+  const bred = css.slice(css.indexOf('\n@media (min-width: 600px) {'), css.indexOf('\n@media (min-width: 700px) {'));
+  assert.ok(bred.includes('\n  #calc-electricity-form .raknare-falt:first-child {\n    grid-column: 1 / -1;\n  }\n'));
 });

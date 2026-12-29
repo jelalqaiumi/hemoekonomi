@@ -169,7 +169,9 @@ export function electricityBody() {
 ${textField('calc-electricity-usage', 'usageKwh', 'Förbrukning per år (kWh)')}
 ${textField('calc-electricity-fixed-price', 'fixedPrice', 'Fast avtal: pris (öre per kWh)')}
 ${textField('calc-electricity-fixed-fee', 'fixedFeeSek', 'Fast avtal: avgift per månad (kr)')}
-${textField('calc-electricity-variable-price', 'variablePrice', 'Rörligt avtal: pris (öre per kWh)')}
+${textField('calc-electricity-variable-price', 'variablePrice', 'Rörligt avtal: pris (öre per kWh)', {
+    hint: '\n  <p class="artikel-not">Räkna in elbolagets påslag, inte bara spotpriset.</p>'
+  })}
 ${textField('calc-electricity-variable-fee', 'variableFeeSek', 'Rörligt avtal: avgift per månad (kr)')}
 </form>
 <p class="artikel-not">Skriv priserna med moms. 1,25 kr är 125 öre.</p>
@@ -185,7 +187,9 @@ ${textField('calc-electricity-variable-fee', 'variableFeeSek', 'Rörligt avtal: 
 export function carBody() {
   return `<form class="raknare-form" id="calc-car-form" novalidate autocomplete="off">
 ${textField('calc-car-mil', 'mil', 'Körsträcka per år (mil)')}
-${textField('calc-car-consumption', 'consumption', 'Förbrukning per mil (liter eller kWh)')}
+${textField('calc-car-consumption', 'consumption', 'Förbrukning per mil (liter eller kWh)', {
+    hint: '\n  <p class="artikel-not">6,5 liter per 100 km är 0,65 liter per mil.</p>'
+  })}
 ${textField('calc-car-fuel-price', 'fuelPrice', 'Pris per liter eller kWh (kr)')}
 ${textField('calc-car-insurance', 'insuranceSek', 'Försäkring per månad (kr)')}
 ${textField('calc-car-interest', 'interestSek', 'Ränta och avgifter på billånet per månad (kr)')}

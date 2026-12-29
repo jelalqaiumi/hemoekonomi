@@ -36747,7 +36747,7 @@ tom lista. Filerna på disk har alltid raden.
 |-----|--------|------------------|
 | `dollar-i-kronor.md` | VALUTA, 1 | `kurs` och `valutaraknare` med `USD`, båda före andra `h2`. Vad som påverkar kursen; resor, näthandel, fonder |
 | `basta-sattet-att-budgetera.md` | BUDGET, 2 | fem steg: inkomster, fasta utgifter, rörliga utgifter, spara först, följ upp varje månad. Sist `knapp` med `Testa i appen – gratis` (U+2013) och `/app?registrera` |
-| `ranta-pa-ranta.md` | SPARA, 3 | `rantaexempel` med start 100000, 0 per månad, 7 %, 10 år (slutbelopp `196\u00a0715,14\u00a0kr`, facit i del 16 A), `rantaraknare` och länken `[Räkna själv i appen](/app?rakna)` med orden att det kräver ett konto |
+| `ranta-pa-ranta.md` | SPARA, 3 | `rantaexempel` med start 100000, 0 per månad, 7 %, 10 år (slutbelopp `196\u00a0715,14\u00a0kr`, facit i del 16 A), `rantaraknare` och länken till räknaren (ändrad i etapp 3, omgång 1: `/rakna/ranta-pa-ranta`, utan konto) |
 
 Rubrikerna är uppdragets, ordagrant, och de tre har samma `published`. Tills användaren har godkänt
 texterna har filerna `draft: true`.
@@ -38388,6 +38388,13 @@ och `Så räknar vi` som `index.html`; lånets tips är `artikel-not`. Lånets r
 Varje fält har `<id>-error`. Under formuläret, som `artikel-not`: el `Skriv priserna med moms. 1,25 kr är 125 öre.`, bil
 `Övrigt är till exempel service, däck, besiktning och parkering.`
 
+**Efter granskningen 2026-12-29 (koordinatorns val).** Två fält har en rad som alltid syns under fältet, som `artikel-not`:
+`calc-car-consumption` `6,5 liter per 100 km är 0,65 liter per mil.` och `calc-electricity-variable-price`
+`Räkna in elbolagets påslag, inte bara spotpriset.` Från 600 px har elens förbrukning en egen rad, så att priset och avgiften för samma
+avtal står bredvid varandra (`#calc-electricity-form .raknare-falt:first-child` med `grid-column: 1 / -1`). Artikeln
+`ranta-pa-ranta` länkar till `/rakna/ranta-pa-ranta`, som inte kräver konto, och säger att räknaren för sparmål gör det. (E3-7),
+(E3-11) och (AR9) prövar dem.
+
 - **El:** `calc-electricity-empty` (`Fyll i förbrukningen och minst ett elpris så visas resultatet här.`),
   `calc-electricity-result` med `<ul class="artikel-summor" id="calc-electricity-rows">`, en `li` per avtal ur `electricityText`
   (`Fast avtal`, `Rörligt avtal`), och `<p class="artikel-kurs-text" id="calc-electricity-comparison">`.
@@ -38406,7 +38413,7 @@ Varje fält har `<id>-error`. Under formuläret, som `artikel-not`: el `Skriv pr
 |---|---|
 | tomt formulär, eller flera fält som fattas | tomtexten. Tomma fält får inget fel |
 | exakt ett fel kvar, i ett tomt fält eller i `price` eller `cost` (bara el och bil) | felets text i tomraden i stället för tomtexten |
-| ett fel i ett ifyllt fält | texten vid fältet; resultatet döljs och töms |
+| ett fel i ett ifyllt fält | texten vid fältet; resultatet döljs och töms. El, bil och räknarna i omgång 2 har `Rätta fältet som är markerat ovan.` i tomraden, eftersom tomtexten annars ber om fält som redan är ifyllda |
 | giltigt | resultatet. Räknas om vid varje ändring |
 | talet slutar på komma eller punkt | inget fel förrän fältet lämnas, genom `liveForm` |
 

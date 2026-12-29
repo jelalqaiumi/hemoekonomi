@@ -1581,6 +1581,10 @@ a:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 1.25rem;
   }
+
+  #calc-electricity-form .raknare-falt:first-child {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (min-width: 700px) {
