@@ -17,7 +17,8 @@ import {
 import { isTrustProxyValid } from './auth.js';
 import { backgroundIdle } from './background.js';
 import { redirectTarget } from './canonical-host.js';
-import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
+import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from './db.js';
+import { isProduction } from './env.js';
 import { errorLabel, logError, requestLabel } from './log.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
@@ -41,6 +42,7 @@ const START_MESSAGES = Object.freeze({
   databaseFailed: 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.',
   missingAppUrl: 'APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.',
   invalidTrustProxy: 'TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.',
+  invalidDatabaseUrl: 'DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som börjar med postgresql:// i små bokstäver, utan citattecken, och starta om.',
   unexpected: (port) => `Servern kunde inte startas på port ${port}.`
 });
 
@@ -362,6 +364,10 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   }
   if (!isTrustProxyValid()) {
     throw new ServerStartError(START_MESSAGES.invalidTrustProxy);
+  }
+  // En lokal databas i drift försvinner när servern startar om.
+  if (isProduction() && !hasPostgresUrl()) {
+    throw new ServerStartError(START_MESSAGES.invalidDatabaseUrl);
   }
   try {
     await getDatabase();

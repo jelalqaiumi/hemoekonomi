@@ -57,9 +57,9 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - **Node.js 22.5 eller senare.** Kontrollera med `node --version`.
 - En webbläsare.
 
-Du behöver **ingen databasserver** för att köra appen på din egen dator. Utan
-`DATABASE_URL` använder appen PGlite, en PostgreSQL som körs inuti Node och
-sparar i en katalog på disken. På nätet används en riktig PostgreSQL hos Neon.
+Du behöver **ingen databasserver** för att köra appen på din egen dator. Där,
+utan `DATABASE_URL`, använder appen PGlite, en PostgreSQL som körs inuti Node och
+sparar i en katalog på disken. På nätet krävs en riktig PostgreSQL, här hos Neon.
 
 ---
 
@@ -1204,12 +1204,12 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 |---|---|
 | `PORT` | Porten servern lyssnar på. Förval `3000`. Render sätter den själv. |
 | `HOST` | Nätverksadressen servern lyssnar på. Förval `127.0.0.1` lokalt, alltså bara din egen dator, och `0.0.0.0` när `NODE_ENV` är `production`. Behöver normalt inte sättas. |
-| `DATABASE_URL` | Anslutningssträngen till PostgreSQL (Neon). Satt: appen sparar där. Inte satt: appen sparar lokalt. |
-| `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. |
+| `DATABASE_URL` | Adressen till PostgreSQL-databasen (Neon). **Krävs i drift** och måste börja med `postgres://` eller `postgresql://` i små bokstäver, annars startar servern inte, se nedan. Inte satt lokalt: appen sparar på din egen dator. |
+| `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. Används inte i drift. |
 | `APP_URL` | Appens publika adress: `https://`, domänen och inget mer. I drift `https://hemochekonomi.se`, utan snedstreck på slutet och utan sökväg. Den styr länkarna i mejlen och alla absoluta adresser som sökmotorer och delningskort läser: canonical-länken, Open Graph och `twitter:card`, den strukturerade datan (JSON-LD), raden `Sitemap:` i `/robots.txt` och adresserna i `/sitemap.xml`. **Krävs i drift**, se nedan. |
 | `RESEND_API_KEY` | Nyckeln till Resend, som mejlar koden för ett nytt konto, länken för nytt lösenord och koderna i Mitt konto. **Krävs i drift** för nya konton, Glömt lösenord, byte av e-postadress och borttagning av kontot. Utan den kan den som redan har ett konto fortfarande logga in. Inte satt lokalt: koderna och länken skrivs i terminalen i stället. |
 | `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
-| `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
+| `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. Kräver giltiga värden i `APP_URL` och `DATABASE_URL`. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
 
 ### När `APP_URL` saknas eller är fel
@@ -1232,6 +1232,19 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 - **Lokalt, med ett `APP_URL` som inte går att tolka,** startar servern inte
   heller, med samma rad som ovan. Lokalt godtas `http://` i `APP_URL`.
 
+### När `DATABASE_URL` saknas eller är fel
+
+I drift (`NODE_ENV=production`) startar servern inte utan en adress till
+PostgreSQL. Den skriver den här raden på stderr och avslutas med exitkod 1:
+
+```
+DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som börjar med postgresql:// i små bokstäver, utan citattecken, och starta om.
+```
+
+Kopiera adressen från Neon igen enligt [Databasen hos Neon](#1-databasen-hos-neon),
+klistra in bara den som `DATABASE_URL` och starta om. Servern visar ett fel i
+taget, så är `APP_URL` också fel står raden om den först.
+
 ---
 
 ## Lägga ut appen på nätet
@@ -1247,7 +1260,8 @@ uppladdat, och om du vill ha en egen adress en domän (den kostar oftast runt
    inom EU.
 2. Öppna **Connect** och kopiera anslutningssträngen. Den börjar med
    `postgresql://` och slutar med `?sslmode=require`. Det är din
-   `DATABASE_URL`.
+   `DATABASE_URL`. Visar Neon ett helt kommando kopierar du bara adressen, utan
+   `psql` framför och utan citattecken runt.
 
 Tabellerna skapas automatiskt första gången appen startar.
 
@@ -1274,10 +1288,14 @@ Tabellerna skapas automatiskt första gången appen startar.
    med `ok`. Render använder samma adress som hälsokontroll (`healthCheckPath`
    i `render.yaml`).
 
-Saknas `APP_URL` eller är den fel startar servern inte, och då svarar
-`/healthz` aldrig. Driftsättningen misslyckas, och i Renders logg står raden
-`APP_URL saknas eller är ingen giltig adress. …`, se
-[När `APP_URL` saknas eller är fel](#när-app_url-saknas-eller-är-fel).
+Saknas `APP_URL` eller `DATABASE_URL`, eller är någon av dem fel, startar servern
+inte, och då svarar `/healthz` aldrig. Driftsättningen misslyckas, och i Renders
+logg står en av de här raderna:
+
+- `APP_URL saknas eller är ingen giltig adress. …`, se
+  [När `APP_URL` saknas eller är fel](#när-app_url-saknas-eller-är-fel).
+- `DATABASE_URL saknas eller har fel form. …`, se
+  [När `DATABASE_URL` saknas eller är fel](#när-database_url-saknas-eller-är-fel).
 
 Gratistjänsten somnar efter en stund utan besökare och vaknar vid nästa
 besök, vilket kan ta en halv minut. Dina uppgifter påverkas inte, eftersom de

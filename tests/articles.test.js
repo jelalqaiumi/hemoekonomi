@@ -293,6 +293,9 @@ test('(AR5) i drift läses katalogen en gång per lager, annars vid varje anrop'
 
 test('(AR5) start() läser artiklarna före listen, och servern läser inte katalogen igen i drift', async (t) => {
   useEnv(t, { NODE_ENV: 'production', APP_URL: B });
+  // start() kräver en PostgreSQL-adress i drift, men använder den databas som redan är öppen.
+  await getDatabase();
+  process.env.DATABASE_URL = 'postgresql://anna:hemligt@127.0.0.1:1/budget';
   const handelser = [];
   const { readdir } = fs;
   const { listen } = http.Server.prototype;

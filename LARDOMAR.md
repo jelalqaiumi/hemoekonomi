@@ -6696,3 +6696,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `encoding === null ? body` → `encoding === null || req.method === 'HEAD' ? body` i `src/server/respond.js` gav `EXIT=0` med `tests/server.test.js` och `tests/respond.test.js`. Svaret har då `Content-Encoding: br` och fel `Content-Length`. Koden är rätt.
 **Varför:** (E2-4) och (E2-6) jämför längden bara för `GET`; `HEAD` prövas utan `Accept-Encoding`.
 **Regel framåt:** (E2-6) ska kräva att `HEAD` med `br` och `gzip` har samma `Content-Length`, `Content-Encoding` och `ETag` som `GET`. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-29 — README: tabellen säger att appen sparar lokalt när DATABASE_URL saknas, men i drift startar den inte
+**Vad gick fel:** Raden `DATABASE_URL` under "Miljövariabler" i `README.md` säger "Inte satt: appen sparar lokalt." utan undantag. Med `NODE_ENV=production` avslutas servern nu med exitkod 1 och texten `DATABASE_URL saknas eller har fel form. …`, provat som process. Texten står inte i README, och avsnittet om Render nämner bara `APP_URL` som orsak till att servern inte startar.
+**Varför:** Specen räknar upp koden och testerna som ändras, men inte README. Samma grundorsak som posten 2026-09-23 om beloppstexten.
+**Regel framåt:** Skriv i raden att variabeln krävs i drift, och lägg in felraden och vad man gör åt den bredvid den för `APP_URL`. En spec som lägger till ett startfel räknar upp raderna i README som ändras, efter `grep -n "<variabeln>" README.md`.
