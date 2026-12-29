@@ -106,6 +106,8 @@ test('(LO2) id:n, adresser, månader, okända ord och frågan blir * eller utel�
   assert.equal(routeLabel('POST', '/api/mallar/0b1e-22/2026-12'), 'POST /api/mallar/*/*');
   assert.equal(routeLabel('PUT', '/api/poster/x/manad/2026-12'), 'PUT /api/poster/*/manad/*');
   assert.equal(routeLabel('GET', '/anna@example.se/API/constructor'), 'GET /*/*/*');
+  assert.equal(routeLabel('GET', '/typsnitt/OFL.txt'), 'GET /typsnitt/OFL.txt');
+  assert.equal(routeLabel('GET', '/typsnitt/plus-jakarta-sans.woff2'), 'GET /typsnitt/plus-jakarta-sans.woff2');
   assert.equal(routeLabel('GET /anna', '/app'), 'okänt fel /app');
   assert.equal(routeLabel('GET', '/a'.repeat(5000)), `GET ${'/*'.repeat(8)}`);
   assert.equal(requestLabel({ method: 'GET', url: '/api/mallar/x?adress=anna@example.se/app' }), 'GET /api/mallar/*');

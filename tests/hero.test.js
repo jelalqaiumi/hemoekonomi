@@ -15,8 +15,10 @@ import {
   stripComments
 } from './helpers/tema.js';
 import { readAllPages } from './helpers/sidor.js';
+import { webpSize } from './helpers/webp.js';
 
 const IMAGE_PATH = fileURLToPath(new URL('../src/web/bilder/hero.png', import.meta.url));
+const WEBP_PATH = fileURLToPath(new URL('../src/web/bilder/hero.webp', import.meta.url));
 const TEMA_PATH = fileURLToPath(new URL('../src/web/tema.css', import.meta.url));
 const LANDNING_CSS_PATH = fileURLToPath(new URL('../src/web/landning.css', import.meta.url));
 const LANDNING_HTML_PATH = fileURLToPath(new URL('../src/web/landning.html', import.meta.url));
@@ -49,6 +51,15 @@ test('(H10) hero-bilden är en PNG på 1920 x 1080 och högst 400 000 byte', asy
     'IEND',
     'filen slutar inte med IEND'
   );
+});
+
+// ARKITEKTUR.md, "Etapp 2, paket 2.2", "Bilderna". Att varje bildpunkt är lika
+// hero.png mättes i Chrome; testet låser att filen är förlustfri.
+test('(H10) hero.webp är en förlustfri WebP på 1920 x 1080 och mindre än hero.png', async () => {
+  const buffer = await fs.readFile(WEBP_PATH);
+  assert.deepEqual(webpSize(buffer, 'hero.webp'), [1920, 1080]);
+  assert.equal(buffer.includes('VP8L'), true, 'hero.webp är inte förlustfri');
+  assert.ok(buffer.length < (await fs.readFile(IMAGE_PATH)).length, `hero.webp är ${buffer.length} byte`);
 });
 
 const HERO_TOKENS = [
@@ -265,7 +276,7 @@ test('(H12) landning.css har bilden utan slöja, och texten kan inte hamna på b
     '.hero',
     [
       'background-color: var(--hero-yta);',
-      'background-image: url("bilder/hero.png");',
+      'background-image: url("bilder/hero.webp");',
       'background-repeat: no-repeat;',
       'background-size: 100% auto;',
       'color: var(--hero-text);'
@@ -430,7 +441,7 @@ const HERO_RULES = [
   [
     '',
     '.hero',
-    'position: relative; --vag-hojd: max(1.5rem, 5vw); background-color: var(--hero-yta); background-image: url("bilder/hero.png"); background-repeat: no-repeat; background-size: 100% auto; background-position: center bottom var(--vag-hojd); padding-bottom: calc(56.25% + var(--vag-hojd)); color: var(--hero-text);'
+    'position: relative; --vag-hojd: max(1.5rem, 5vw); background-color: var(--hero-yta); background-image: url("bilder/hero.webp"); background-repeat: no-repeat; background-size: 100% auto; background-position: center bottom var(--vag-hojd); padding-bottom: calc(56.25% + var(--vag-hojd)); color: var(--hero-text);'
   ],
   ['', '.hero :focus-visible', 'outline-color: var(--hero-fokus);'],
   [

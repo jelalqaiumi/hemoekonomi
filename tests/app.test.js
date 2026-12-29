@@ -288,6 +288,7 @@ test('(43) ett negativt leftOre ger left-negative och noll ger left-positive', a
   assert.equal(dom.falt('total-left').textContent, formatSek(-500000));
   assert.equal(dom.falt('total-left').className.includes('left-negative'), true, dom.falt('total-left').className);
   assert.equal(dom.falt('total-left').className.includes('left-positive'), false);
+  assert.equal(dom.falt('total-left-state').textContent, 'Du ligger på minus.');
 
   assert.equal(dom.falt('month-next').utlos('click'), true);
   await flush();
@@ -295,6 +296,21 @@ test('(43) ett negativt leftOre ger left-negative och noll ger left-positive', a
   assert.equal(dom.falt('total-left').textContent, formatSek(0));
   assert.equal(dom.falt('total-left').className.includes('left-positive'), true, dom.falt('total-left').className);
   assert.equal(dom.falt('total-left').className.includes('left-negative'), false);
+  assert.equal(dom.falt('total-left-state').textContent, 'Det går jämnt ut.');
+});
+
+test('(43), (E2-12) texten under Kvar att leva på följer beloppet på öret och töms medan en ny månad hämtas', async (t) => {
+  const kvar = (leftOre) => manadssvar([], { ...NOLLOR, leftOre });
+  const svar = ikoordning([kvar(1), kvar(-1), kvar(0), null]);
+  const { dom } = await starta(t, planInloggad(svar));
+  const lage = () => dom.falt('total-left-state').textContent;
+  const texter = [lage()];
+  for (let i = 0; i < 3; i += 1) {
+    dom.falt('month-next').utlos('click');
+    await flush();
+    texter.push(lage());
+  }
+  assert.deepEqual(texter, ['Du ligger på plus.', 'Du ligger på minus.', 'Det går jämnt ut.', '']);
 });
 
 test('(44) varje tom lista visar sin egen text med månadens namn i gemener', async (t) => {
@@ -1958,7 +1974,7 @@ test('(79) ett överdraget tak får left-negative, ett med pengar kvar left-posi
   );
 });
 
-test('+ Sätt tak sparar taket med PUT och ritar om kortet ur en hämtning', async (t) => {
+test('+ Nytt budgettak sparar taket med PUT och ritar om kortet ur en hämtning', async (t) => {
   const svar = ikoordning([
     manadssvar([], NOLLOR, []),
     manadssvar([], NOLLOR, BUDGETRADER)
@@ -2930,25 +2946,48 @@ test('(RG9) markeringen står ordagrant i vyn Översikt, efter rubrikens kort oc
   assert.deepEqual(rader.slice(rubriken + 1, markeringen), ['</div>', ''], 'markeringen står inte direkt efter rubrikens kort');
   assert.deepEqual(rader.slice(markeringen + MARKERINGEN_HTML.length, markeringen + MARKERINGEN_HTML.length + 2), [
     '',
-    '<div class="card summary">'
+    '<div class="summary-cards">'
   ]);
 
   const manadsvyn = rader.indexOf('<section id="month-view" hidden>');
   assert.equal(manadsvyn !== -1 && manadsvyn < oversikten, true);
   const iManadsvyn = rader.slice(manadsvyn, oversikten);
   assert.equal(iManadsvyn.some((rad) => rad.includes('overview-bills')), false, 'markeringen står i månadsvyn');
-  const summering = iManadsvyn.indexOf('<div class="card summary">');
-  assert.deepEqual(
-    iManadsvyn.slice(summering, summering + 18).filter((rad) => rad.startsWith('<p ') || rad.startsWith('<div ')),
-    [
-      '<div class="card summary">',
-      '<p class="summary-row">',
-      '<p class="summary-row">',
-      '<p class="summary-row">',
-      '<p class="summary-row summary-left">'
-    ],
-    'månadsvyns summering har fått ett nytt element'
-  );
+});
+
+const summeringskort = (etikett, id) => [
+  '<p class="card summary-card">',
+  `<span class="summary-label">${etikett}</span>`,
+  `<span class="summary-amount" id="${id}"></span>`,
+  '</p>'
+];
+const MANADENS_KORT_HTML = Object.freeze([
+  '<div class="summary-cards">',
+  '<p class="card summary-card summary-main">',
+  '<span class="summary-label">Kvar att leva på</span>',
+  '<span class="summary-amount" id="total-left"></span>',
+  '<span class="summary-state" id="total-left-state"></span>',
+  '</p>',
+  ...summeringskort('Inkomster', 'total-income'),
+  ...summeringskort('Utgifter', 'total-expense'),
+  ...summeringskort('Sparande', 'total-saving'),
+  '</div>'
+]);
+const OVERSIKTENS_KORT_HTML = Object.freeze([
+  '<div class="summary-cards">',
+  ...summeringskort('Sparat hittills i år', 'overview-saved'),
+  ...summeringskort('Snitt kvar per månad', 'overview-average'),
+  ...summeringskort('Bästa månaden', 'overview-best'),
+  '</div>'
+]);
+
+test('(E2-12) summeringskorten står ordagrant i månadsvyn och i Översikt', async () => {
+  const rader = await indexrader();
+  const oversikten = rader.indexOf('<section id="overview-view" hidden>');
+  const manadens = blocketStar(rader, MANADENS_KORT_HTML);
+  assert.equal(manadens > rader.indexOf('<section id="month-view" hidden>') && manadens < oversikten, true);
+  assert.equal(blocketStar(rader, OVERSIKTENS_KORT_HTML) > oversikten, true);
+  assert.equal(rader.filter((rad) => rad === '<div class="summary-cards">').length, 2);
 });
 
 test('(RG9) markeringen följer den senaste hämtningen och visningen av Översikt hämtar ingenting', async (t) => {
@@ -7167,7 +7206,7 @@ test('(KV20) ett 401 på formuläret, Dölj och Ta bort visar inloggningsvyn', a
   }
 });
 
-// Paket 16: sektionerna, korten och "+ Lägg till annan" (ARKITEKTUR.md del 13,
+// Paket 16: sektionerna, korten och knapparna "+ Ny" (ARKITEKTUR.md del 13,
 // spec 13, "Gränssnittet (paket 16)" och "Kravlista för paket 16").
 const KIND_BY_TYPE = Object.freeze({ income: 'income', fixed: 'expense', variable: 'expense', savings: 'saving' });
 const STYLE_PATH = fileURLToPath(new URL('../src/web/style.css', import.meta.url));
@@ -7175,12 +7214,15 @@ const TEST_PATH = fileURLToPath(import.meta.url);
 const BORTTAGNA_ID = Object.freeze([
   'add-expense', 'add-saving', 'income-list', 'expense-list', 'saving-list', 'income-empty', 'expense-empty', 'saving-empty'
 ]);
-const GAMLA_KNAPPTEXTER = Object.freeze(['+ Ny inkomst', '+ Ny utgift', '+ Nytt sparande']);
+const GAMLA_KNAPPTEXTER = Object.freeze(['+ Lägg till annan', '+ Sätt tak']);
+const KNAPPTEXTER = Object.freeze({
+  income: '+ Ny inkomst', fixed: '+ Ny fast kostnad', variable: '+ Ny utgift', savings: '+ Nytt sparande'
+});
 
 function sektionsblock(typ) {
   return `<section class="card type-section" id="section-${typ}">`
     + `<h3>${CATEGORY_TYPE_LABELS[typ]}</h3>`
-    + `<button type="button" class="add" id="add-${typ}">+ Lägg till annan</button>`
+    + `<button type="button" class="add" id="add-${typ}">${KNAPPTEXTER[typ]}</button>`
     + `<div class="section-cards" id="cards-${typ}"></div>`
     + `<p class="empty-state" id="empty-${typ}"></p>`
     + '</section>';
@@ -7229,7 +7271,7 @@ test('(RV1) index.html har en sektion per typ i CATEGORY_TYPES-ordning och inget
   }
 });
 
-test('(RV2) + Lägg till annan erbjuder bara sektionens synliga kategorier utan Sparmål och skickar sektionens slag', async (t) => {
+test('(RV2) + Ny-knappen erbjuder bara sektionens synliga kategorier utan Sparmål och skickar sektionens slag', async (t) => {
   const installningar = [
     { key: 'maintenance', hidden: true, name: null, icon: null, color: null },
     { key: 'electricity', hidden: true, name: null, icon: null, color: null },
@@ -7467,9 +7509,8 @@ function kravIfylltKort(dom) {
 test('(PV1) kortet Spenderat och sparat står ordagrant i index.html mellan summeringen och formuläret', async () => {
   const rader = await indexrader();
   const kortet = blocketStar(rader, PROCENTKORTET_HTML);
-  const summeringen = rader.findIndex((rad) => rad.includes('id="total-left"'));
-  assert.notEqual(summeringen, -1);
-  assert.deepEqual(rader.slice(summeringen + 1, kortet), ['</p>', '</div>', ''], 'kortet står inte direkt efter summeringskortet');
+  const summeringen = blocketStar(rader, MANADENS_KORT_HTML);
+  assert.deepEqual(rader.slice(summeringen + MANADENS_KORT_HTML.length, kortet), [''], 'kortet står inte direkt efter summeringskorten');
   assert.deepEqual(
     rader.slice(kortet + PROCENTKORTET_HTML.length, kortet + PROCENTKORTET_HTML.length + 2),
     ['', '<section class="card" id="item-form-card" hidden>'],
@@ -8448,11 +8489,13 @@ function manadsvyn(dom) {
   return {
     summor: ['total-income', 'total-expense', 'total-saving', 'total-left'].map((id) => dom.falt(id).textContent),
     kvarklass: dom.falt('total-left').className,
+    kvarlage: dom.falt('total-left-state').textContent,
     kort: CATEGORY_TYPES.map((typ) => dom.falt(`cards-${typ}`).children.map((kortet) => texten(kortet))),
     tomtexter: CATEGORY_TYPES.map((typ) => dom.falt(`empty-${typ}`).textContent),
     staplar: staplarna(dom),
     stapeltext: dom.falt('chart-empty').textContent,
     budget: budgetrader(dom).map(texten),
+    budgettext: dom.falt('budget-empty').textContent,
     ring: ringen(dom),
     trend: trendkortet(dom),
     procent: procentkortet(dom)
@@ -8462,11 +8505,13 @@ function manadsvyn(dom) {
 const MANADSVYN_TOM = Object.freeze({
   summor: ['', '', '', ''],
   kvarklass: 'summary-amount',
+  kvarlage: '',
   kort: [[], [], [], []],
   tomtexter: ['', '', '', ''],
   staplar: [],
   stapeltext: '',
   budget: [],
+  budgettext: '',
   ring: RING_TOM,
   trend: TREND_TOMT,
   procent: PROCENT_TOMT
@@ -8568,11 +8613,11 @@ test('(MB1) ett kontobyte tömmer varje område', async (t) => {
 const KB_TEXT = Object.freeze([
   'error-email', 'error-password', 'error-code', 'login-note', 'login-error', 'user-email', 'account-email',
   'month-label', 'month-error', 'categories-error', 'reminder-text',
-  'total-income', 'total-expense', 'total-saving', 'total-left',
+  'total-income', 'total-expense', 'total-saving', 'total-left', 'total-left-state',
   'percent-spent', 'percent-spent-amount', 'percent-saved', 'percent-saved-amount', 'percent-planned', 'percent-change', 'percent-note',
   'month-only-note', 'item-form-error', 'error-name', 'error-amountSek', 'error-category', 'error-occurredOn', 'error-note',
   'error-interval', 'error-toMonth', 'error-isBill', 'error-remindDays', 'error-billReference', 'error-dueDate',
-  'empty-income', 'empty-fixed', 'empty-variable', 'empty-savings', 'bill-empty',
+  'empty-income', 'empty-fixed', 'empty-variable', 'empty-savings', 'bill-empty', 'budget-empty', 'goal-empty',
   'budget-form-error', 'goal-form-error', 'deposit-form-error',
   'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
@@ -8610,7 +8655,7 @@ const KB_FASTA = Object.freeze([
   'login-password-field', 'login-password-label', 'password-hint', 'login-code-field', 'login-submit', 'forgot-link', 'back-to-login', 'resend-code', 'change-email',
   'month-view', 'show-overview', 'show-account', 'show-settings', 'log-out', 'month-prev', 'month-next',
   'notice-card', 'notice-close', 'reminder-card', 'reminder-close', 'percent-card', 'percent-spent-icon', 'percent-saved-icon',
-  'item-form-card', 'item-form', 'name-field', 'category-field', 'single-fields', 'item-occurred-on-label',
+  'item-form-card', 'item-form-title', 'item-form', 'name-field', 'category-field', 'single-fields', 'item-occurred-on-label',
   'recurring-field', 'item-recurring', 'recurring-fields', 'bill-field', 'item-is-bill', 'bill-fields', 'due-date-field',
   'item-submit', 'item-cancel',
   'section-income', 'add-income', 'section-fixed', 'add-fixed', 'section-variable', 'add-variable', 'section-savings', 'add-savings',
@@ -9575,8 +9620,9 @@ test('(KN6) ett formulär stängs när dess mål eller insättning tas bort, och
     ['insättning 1 i Resa', 'deposit-form', ['Resa', 'insättning 1']]
   ]) {
     for (const [namn, hamta] of Object.entries(taBort)) {
-      dom.falt('goal-cancel').utlos('click');
-      dom.falt('deposit-cancel').utlos('click');
+      for (const id of ['goal', 'deposit']) {
+        if (!dom.falt(`${id}-form`).hidden) { dom.falt(`${id}-cancel`).utlos('click'); }
+      }
       oppna[oppnat]();
       const raden = hamta();
       knapp(raden, 'remove').utlos('click');
@@ -9625,13 +9671,14 @@ test('(KN7) insättningarnas lista: högst en är öppen, och den är öppen ock
 });
 
 test('(KN8) fokus följer formulären, frågan och borttagningen, och flyttas inte vid utloggning', async (t) => {
-  const { dom, anrop, lage, insattningar, rad, takrad, efter, skicka } = await startaMalen(t);
+  const { dom, anrop, lage, insattningar, rad, takrad, vaxel, efter, skicka } = await startaMalen(t);
   const prototyp = Object.getPrototypeOf(dom.falt('add-goal'));
   const { focus } = prototyp;
   t.after(() => { prototyp.focus = focus; });
   let fokus = [];
   prototyp.focus = function logga() {
     fokus.push([this, anrop.at(-1)?.method]);
+    focus.call(this);
   };
   // Elementen som fick fokus, och metoden på det senaste anropet då.
   const efterat = async (handling) => {
@@ -9640,27 +9687,44 @@ test('(KN8) fokus följer formulären, frågan och borttagningen, och flyttas in
     return fokus;
   };
   const till = (id, metod = 'GET') => [[dom.falt(id), metod]];
+  // Jämför utan att skriva ut elementen: ett fel skulle annars skriva ut hela sidan.
+  const krav = (fick, facit, namn) => {
+    const lika = fick.length === facit.length && fick.every(([element, metod], i) => element === facit[i][0] && metod === facit[i][1]);
+    assert.equal(lika, true, `${namn}: ${fick.map(([{ id, className }, metod]) => `${id || className} ${metod}`).join(', ')}`);
+  };
 
-  assert.deepEqual(await efterat(() => dom.falt('add-goal').utlos('click')), till('goal-name'));
-  assert.deepEqual(await efterat(() => dom.falt('goal-cancel').utlos('click')), till('add-goal'));
-  assert.deepEqual(await efterat(() => knapp(rad('Resa'), 'edit').utlos('click')), till('goal-name'));
+  krav(await efterat(() => dom.falt('add-goal').utlos('click')), till('goal-name'), 'nytt mål');
+  krav(await efterat(() => dom.falt('goal-cancel').utlos('click')), till('add-goal'), 'Avbryt i nytt mål');
   lage.svar = { status: 200, json: {} };
-  assert.deepEqual(await efterat(() => skicka('goal-form')), till('add-goal', 'PUT'));
-  assert.deepEqual(await efterat(() => knapp(rad('Resa'), 'goal-deposit').utlos('click')), till('deposit-amount'));
-  assert.deepEqual(await efterat(() => dom.falt('deposit-cancel').utlos('click')), till('add-goal'));
-  assert.deepEqual(await efterat(() => knapp(insattningar('Resa').children[0], 'edit').utlos('click')), till('deposit-amount'));
-  assert.deepEqual(await efterat(() => skicka('deposit-form')), till('add-goal', 'PUT'));
+  for (const [namn, hamta, falt, formular] of [
+    ['mål', () => knapp(rad('Resa'), 'edit'), 'goal-name', 'goal'],
+    ['+ Sätt in', () => knapp(rad('Resa'), 'goal-deposit'), 'deposit-amount', 'deposit'],
+    ['insättning', () => knapp(insattningar('Bil').children[0], 'edit'), 'deposit-amount', 'deposit']
+  ]) {
+    const oppnare = hamta();
+    if (namn === 'insättning') { vaxel('Bil').utlos('click'); }
+    krav(await efterat(() => oppnare.utlos('click')), till(falt), namn);
+    krav(await efterat(() => dom.falt(`${formular}-cancel`).utlos('click')), [[oppnare, 'GET']], `Avbryt, ${namn}`);
+    if (namn !== '+ Sätt in') {
+      oppnare.utlos('click');
+      krav(await efterat(() => skicka(`${formular}-form`)), till('add-goal', 'PUT'), `sparat, ${namn}`);
+    }
+  }
 
   lage.svar = { status: 204 };
   for (const [hamta, mal] of [[() => rad('Bil'), 'add-goal'], [() => insattningar('Resa').children[0], 'add-goal'], [takrad, 'add-budget']]) {
     const raden = hamta();
     const taBort = knapp(raden, 'remove');
+    const bekrafta = () => knapp(ruta(raden), 'danger confirm-remove').utlos('click');
     const oppnad = await efterat(() => taBort.utlos('click'));
     const avbryt = knapp(ruta(raden), 'secondary confirm-cancel');
-    assert.deepEqual(oppnad, [[avbryt, 'GET']]);
-    assert.deepEqual(await efterat(() => avbryt.utlos('click')), [[taBort, 'GET']]);
+    krav(oppnad, [[avbryt, 'GET']], 'frågan');
+    krav(await efterat(() => avbryt.utlos('click')), [[taBort, 'GET']], 'Avbryt i frågan');
     taBort.utlos('click');
-    assert.deepEqual(await efterat(() => knapp(ruta(raden), 'danger confirm-remove').utlos('click')), till(mal, 'DELETE'));
+    // Den som har gått vidare medan borttagningen väntar störs inte.
+    krav(await efterat(() => { bekrafta(); dom.falt('month-next').focus(); }), till('month-next', 'DELETE'), 'gått vidare');
+    dom.document.body.fokus = dom.document.body;
+    krav(await efterat(bekrafta), till(mal, 'DELETE'), 'borttaget');
   }
 
   dom.falt('add-goal').utlos('click');
@@ -9678,4 +9742,280 @@ test('(KN9) listan är stängd och knapparna heter Spara när någon loggar in i
   await loggaUtOchIn(dom);
   assert.deepEqual([insattningar('Resa').hidden, vaxel('Resa').getAttribute('aria-expanded')], [true, 'false']);
   assert.deepEqual(['goal-submit', 'deposit-submit'].map((id) => dom.falt(id).textContent), ['Spara', 'Spara']);
+});
+
+// Etapp 2, paket 2.3 (ARKITEKTUR.md): formulärens rubriker, plats och fokus, och tomma lägen.
+const FOKUSPOSTER = Object.freeze([
+  post('a1111111-1111-4111-8111-111111111111', 'income', 'Lön', 3000000, 'salary'),
+  post('a2222222-2222-4222-8222-222222222222', 'expense', 'Bio', 25000, 'groceries'),
+  mallpost()
+]);
+const radenMed = (dom, namn) => ['income', 'expense'].flatMap((slag) => dom.poster(slag))
+  .find((rad) => celltext(rad, 'item-name') === namn);
+
+function klicka(element) {
+  assert.equal(element.utlos('click'), true);
+  return element;
+}
+
+function valjMall(dom, val) {
+  klicka(knapp(radenMed(dom, 'Hyra'), 'edit'));
+  return klicka(knapp(fragan(radenMed(dom, 'Hyra')), val));
+}
+
+// Varje sätt att öppna ett formulär: hur, fältet som får fokus, reservknappen, formuläret,
+// statusen för en lyckad sparning och rubriken.
+const OPPNINGAR = Object.freeze({
+  ...Object.fromEntries([
+    ['add-income', 'Ny inkomst'], ['add-fixed', 'Ny fast kostnad'], ['add-variable', 'Ny utgift'],
+    ['add-savings', 'Nytt sparande'], ['add-bill', 'Ny räkning']
+  ].map(([id, rubrik]) => [id, { oppna: (dom) => klicka(dom.falt(id)), falt: 'item-name', reserv: id, formular: 'item-form', status: 201, rubrik }])),
+  'Ändra en inkomst': {
+    oppna: (dom) => klicka(knapp(radenMed(dom, 'Lön'), 'edit')), falt: 'item-name', reserv: 'add-income', formular: 'item-form', status: 200, rubrik: 'Ändra post'
+  },
+  'Ändra en rörlig utgift': {
+    oppna: (dom) => klicka(knapp(radenMed(dom, 'Bio'), 'edit')), falt: 'item-name', reserv: 'add-variable', formular: 'item-form', status: 200, rubrik: 'Ändra post'
+  },
+  'Bara månaden': {
+    oppna: (dom) => valjMall(dom, 'scope-month'), falt: 'item-amount', reserv: 'add-fixed', formular: 'item-form', status: 200, rubrik: 'Ändra post'
+  },
+  'Från och med månaden': {
+    oppna: (dom) => valjMall(dom, 'scope-forward'), falt: 'item-name', reserv: 'add-fixed', formular: 'item-form', status: 200, rubrik: 'Ändra post'
+  },
+  'add-budget': { oppna: (dom) => klicka(dom.falt('add-budget')), falt: 'budget-category', reserv: 'add-budget', formular: 'budget-form', status: 200 },
+  'add-goal': { oppna: (dom) => klicka(dom.falt('add-goal')), falt: 'goal-name', reserv: 'add-goal', formular: 'goal-form', status: 201 },
+  '+ Sätt in': {
+    oppna: (dom) => klicka(knapp(sparmalsrader(dom)[0], 'goal-deposit')), falt: 'deposit-amount', reserv: 'add-goal', formular: 'deposit-form', status: 201
+  },
+  'Ändra ett sparmål': {
+    oppna: (dom) => klicka(knapp(sparmalsrader(dom)[1], 'edit')), falt: 'goal-name', reserv: 'add-goal', formular: 'goal-form', status: 200
+  },
+  'Ändra en insättning': {
+    oppna: (dom) => {
+      const raden = sparmalsrader(dom)[1];
+      const lista = raden.children.find(({ className }) => className === 'goal-deposits');
+      if (lista.hidden) { klicka(knapp(raden, 'secondary goal-toggle')); }
+      return klicka(knapp(lista.children[0], 'edit'));
+    },
+    falt: 'deposit-amount', reserv: 'add-goal', formular: 'deposit-form', status: 200
+  }
+});
+const SPARKNAPP = Object.freeze({ 'item-form': 'item-submit', 'budget-form': 'budget-submit', 'goal-form': 'goal-submit', 'deposit-form': 'deposit-submit' });
+const AVBRYT = Object.freeze({ 'item-form': 'item-cancel', 'budget-form': 'budget-cancel', 'goal-form': 'goal-cancel', 'deposit-form': 'deposit-cancel' });
+
+// Jämför utan assert.equal på elementen: ett fel skulle annars skriva ut hela sidan.
+function kravFokus(fokus, element) {
+  const { id, className, tagName } = fokus();
+  assert.equal(fokus() === element, true, `fokus är på ${id || className || tagName}`);
+}
+
+// Med hallHamtningar hålls varje hämtning av månaden och sparmålen efter den första, och
+// varje anrop som sparar väntar på testet.
+async function startaFokus(t, { hallHamtningar = false } = {}) {
+  const forst = (svar) => {
+    let antal = 0;
+    return () => {
+      antal += 1;
+      return hallHamtningar && antal > 1 ? null : svar;
+    };
+  };
+  const sida = await starta(t, planInloggad(
+    forst(manadssvar(FOKUSPOSTER)),
+    (anropet) => (anropet.url === '/api/auth/logga-ut' ? { status: 204 } : null),
+    () => RAKNINGAR_TOM,
+    forst(sparmalssvar([INSATTNINGSMAL, BILMAL]))
+  ));
+  await flush();
+  const { dom } = sida;
+  return {
+    ...sida,
+    fokus: () => dom.document.activeElement,
+    skicka: async (formular) => {
+      dom.falt(formular).utlos('submit', { preventDefault() {} });
+      await flush();
+      const sparandet = sida.anrop.at(-1);
+      assert.notEqual(sparandet.method, 'GET', 'inget anrop sparar');
+      return sparandet;
+    }
+  };
+}
+
+for (const [namn, { oppna, falt, reserv, formular, status, rubrik }] of Object.entries(OPPNINGAR)) {
+  test(`(E2-14) ${namn}: fältet får fokus i klicket, också när formuläret öppnas igen`, async (t) => {
+    const { dom, fokus } = await startaFokus(t);
+    oppna(dom);
+    kravFokus(fokus, dom.falt(falt));
+    dom.falt('month-next').focus();
+    oppna(dom);
+    kravFokus(fokus, dom.falt(falt));
+  });
+
+  if (rubrik !== undefined) {
+    test(`(E2-13) ${namn}: formulärets rubrik, också efter ett annat sätt att öppna det`, async (t) => {
+      const { dom } = await startaFokus(t);
+      oppna(dom);
+      assert.equal(dom.falt('item-form-title').textContent, rubrik);
+      klicka(dom.falt(reserv === 'add-income' ? 'add-savings' : 'add-income'));
+      assert.notEqual(dom.falt('item-form-title').textContent, rubrik);
+      oppna(dom);
+      assert.equal(dom.falt('item-form-title').textContent, rubrik);
+    });
+  }
+
+  test(`(E2-15) ${namn}: Avbryt lämnar tillbaka fokus till knappen, eller till reservknappen när raden är ombyggd`, async (t) => {
+    const { dom, fokus } = await startaFokus(t);
+    const oppnare = oppna(dom);
+    klicka(dom.falt(AVBRYT[formular]));
+    kravFokus(fokus, oppnare);
+
+    oppna(dom);
+    for (const id of [...CATEGORY_TYPES.map((typ) => `cards-${typ}`), 'goal-list']) {
+      dom.falt(id).replaceChildren();
+    }
+    klicka(dom.falt(AVBRYT[formular]));
+    kravFokus(fokus, dom.falt(reserv));
+  });
+
+  for (const [plats, stall] of [['i fältet', falt], ['på Spara', SPARKNAPP[formular]]]) {
+    test(`(E2-15) ${namn}: sparat med fokus ${plats} ger + Ny fokus före omhämtningen`, async (t) => {
+      const { dom, fokus, skicka, anrop } = await startaFokus(t, { hallHamtningar: true });
+      oppna(dom);
+      dom.falt(stall).focus();
+      const sparandet = await skicka(formular);
+      sparandet.svara({ status, json: {} });
+      await flush();
+      assert.equal(anrop.at(-1).method, 'GET', 'omhämtningen har inte börjat');
+      kravFokus(fokus, dom.falt(reserv));
+    });
+  }
+
+  test(`(E2-15) ${namn}: den som har gått vidare när svaret kommer behåller sitt fokus`, async (t) => {
+    const { dom, fokus, skicka } = await startaFokus(t);
+    oppna(dom);
+    const sparandet = await skicka(formular);
+    dom.falt('month-next').focus();
+    sparandet.svara({ status, json: {} });
+    await flush();
+    kravFokus(fokus, dom.falt('month-next'));
+  });
+
+  test(`(E2-15) ${namn}: ett fel, ett månadsbyte och en utloggning flyttar inte fokus`, async (t) => {
+    const { dom, fokus, skicka } = await startaFokus(t);
+    const flyttar = () => dom.ids.filter((id) => id !== 'login-email').map((id) => dom.falt(id).fokusanrop);
+    oppna(dom);
+    const fore = flyttar();
+    for (const svaret of [{ status: 400, json: { error: 'Fel.' } }, { status: 500, json: { error: 'Fel.' } }, null]) {
+      const sparandet = await skicka(formular);
+      if (svaret === null) {
+        sparandet.kasta(new TypeError('Failed to fetch'));
+      } else {
+        sparandet.svara(svaret);
+      }
+      await flush();
+      kravFokus(fokus, dom.falt(falt));
+    }
+    klicka(dom.falt('month-next'));
+    await flush();
+    assert.deepEqual(flyttar(), fore);
+    klicka(dom.falt('log-out'));
+    await flush();
+    assert.equal(dom.falt('login-view').hidden, false);
+    assert.deepEqual(flyttar(), fore);
+    assert.equal([dom.document.body, dom.falt('login-email')].includes(fokus()), true);
+  });
+}
+
+test('(E2-15) Avbryt ger reservknappen fokus när valknappen har dolts av en annan rads fråga', async (t) => {
+  const { dom, fokus } = await startaFokus(t);
+  const valet = valjMall(dom, 'scope-month');
+  fragan(radenMed(dom, 'Hyra')).hidden = true;
+  klicka(dom.falt('item-cancel'));
+  assert.equal(valet.isConnected, true);
+  kravFokus(fokus, dom.falt('add-fixed'));
+});
+
+test('(E2-13) index.html har rubriken först i formulärets kort och knappens nya text', async () => {
+  const rader = await indexrader();
+  blocketStar(rader, [
+    '<section class="card" id="item-form-card" hidden>',
+    '<h3 id="item-form-title"></h3>',
+    '<form id="item-form" aria-labelledby="item-form-title" novalidate>'
+  ]);
+  for (const [id, text] of [
+    ...CATEGORY_TYPES.map((typ) => [`add-${typ}`, KNAPPTEXTER[typ]]),
+    ['add-bill', '+ Ny räkning'], ['add-budget', '+ Nytt budgettak'], ['add-goal', '+ Nytt sparmål']
+  ]) {
+    assert.equal(rader.includes(`<button type="button" class="add" id="${id}">${text}</button>`), true, id);
+  }
+});
+
+const TOMT_BUDGETKORT = 'Inget budgettak i september ännu - lägg till ditt första.';
+const TOMT_SPARMALSKORT = 'Inga sparmål ännu - lägg till ditt första.';
+
+test('(E2-16) budgetens tomtext följer listan och töms medan en ny månad hämtas', async (t) => {
+  const { dom, anrop } = await starta(t, planInloggad(ikoordning([
+    manadssvar([]), manadssvar([], NOLLOR, BUDGETRADER), manadssvar([]), null
+  ])));
+  const text = () => dom.falt('budget-empty').textContent;
+  const bytManad = async (id) => {
+    klicka(dom.falt(id));
+    await flush();
+  };
+  assert.equal(text(), TOMT_BUDGETKORT);
+  await bytManad('month-next');
+  assert.equal(text(), '');
+  await bytManad('month-prev');
+  assert.equal(text(), TOMT_BUDGETKORT);
+  await bytManad('month-next');
+  assert.equal(text(), '');
+  halletAnrop(anrop, 'GET', OKTOBERVAG).svara({ status: 500, json: { error: 'Fel.' } });
+  await flush();
+  assert.equal(text(), '');
+});
+
+test('(E2-16) budgetens tomtext försvinner när det första taket är sparat', async (t) => {
+  const { dom } = await starta(t, planInloggad(
+    ikoordning([manadssvar([]), manadssvar([], NOLLOR, BUDGETRADER)]),
+    () => ({ status: 200, json: { budgets: BUDGETRADER } })
+  ));
+  assert.equal(dom.falt('budget-empty').textContent, TOMT_BUDGETKORT);
+  klicka(dom.falt('add-budget'));
+  skickaBudgetformularet(dom);
+  await flush();
+  assert.equal(dom.falt('budget-empty').textContent, '');
+});
+
+test('(E2-16) sparmålens tomtext skrivs när svaret har kommit och försvinner efter det första målet', async (t) => {
+  const { dom, anrop } = await starta(t, planInloggad(
+    () => manadssvar([]),
+    () => ({ status: 201, json: {} }),
+    () => RAKNINGAR_TOM,
+    ikoordning([null, sparmalssvar([INSATTNINGSMAL])])
+  ));
+  await flush();
+  assert.equal(dom.falt('goal-empty').textContent, '', 'före svaret');
+  halletAnrop(anrop, 'GET', SPARMALSVAG_PREFIX).svara(SPARMAL_TOM);
+  await flush();
+  assert.equal(dom.falt('goal-empty').textContent, TOMT_SPARMALSKORT);
+  klicka(dom.falt('add-goal'));
+  dom.falt('goal-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  assert.equal(dom.falt('goal-empty').textContent, '');
+});
+
+test('(E2-16) sparmålens tomtext skrivs inte vid ett fel', async (t) => {
+  const { dom } = await starta(t, planInloggad(
+    () => manadssvar([]), () => null, () => RAKNINGAR_TOM, () => ({ status: 500, json: { error: 'Fel.' } })
+  ));
+  await flush();
+  assert.equal(dom.falt('goal-empty').textContent, '');
+});
+
+test('(E2-16) båda tomtexterna är borta efter en utloggning', async (t) => {
+  const { dom } = await starta(t, planTvaKonton(null));
+  await flush();
+  assert.deepEqual([dom.falt('budget-empty').textContent, dom.falt('goal-empty').textContent], [TOMT_BUDGETKORT, TOMT_SPARMALSKORT]);
+  klicka(dom.falt('log-out'));
+  await flush();
+  assert.deepEqual([dom.falt('budget-empty').textContent, dom.falt('goal-empty').textContent], ['', '']);
 });

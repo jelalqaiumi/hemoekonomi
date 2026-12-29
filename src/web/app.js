@@ -93,6 +93,14 @@ const [BILL_PAID, BILL_OVERDUE] = BILL_STATUSES;
 const SAVE_LABEL = 'Spara';
 const SAVE_CHANGE_LABEL = 'Spara ändring';
 const EDIT_LABEL = 'Ändra';
+const EDIT_TITLE = 'Ändra post';
+const NEW_BILL_TITLE = 'Ny räkning';
+const NEW_ITEM_TITLES = Object.freeze({
+  income: 'Ny inkomst',
+  fixed: 'Ny fast kostnad',
+  variable: 'Ny utgift',
+  savings: 'Nytt sparande'
+});
 const REMOVE_LABEL = 'Ta bort';
 
 const UNKNOWN_CATEGORY = 'Okänd kategori';
@@ -149,6 +157,20 @@ const SECTION_EMPTY_TEXTS = Object.freeze({
   variable: (month) => `Inga rörliga utgifter i ${month} ännu - lägg till din första.`,
   savings: (month) => `Inget sparande i ${month} ännu - lägg till ditt första.`
 });
+
+const GOAL_EMPTY_TEXT = 'Inga sparmål ännu - lägg till ditt första.';
+
+function budgetEmptyText(month) {
+  return `Inget budgettak i ${month} ännu - lägg till ditt första.`;
+}
+
+// Texten under Kvar att leva på, så att plus och minus skiljer sig också utan färg.
+function leftStateText(leftOre) {
+  if (leftOre > 0) {
+    return 'Du ligger på plus.';
+  }
+  return leftOre < 0 ? 'Du ligger på minus.' : 'Det går jämnt ut.';
+}
 
 // Kortet Spenderat och sparat och procenten på korten (ARKITEKTUR.md del 13,
 // spec delsteg 4, "Gränssnittet (paket 25)").
@@ -223,7 +245,8 @@ const TOTAL_INCOME = document.querySelector('#total-income');
 const TOTAL_EXPENSE = document.querySelector('#total-expense');
 const TOTAL_SAVING = document.querySelector('#total-saving');
 const TOTAL_LEFT = document.querySelector('#total-left');
-const TOTAL_ELEMENTS = Object.freeze([TOTAL_INCOME, TOTAL_EXPENSE, TOTAL_SAVING, TOTAL_LEFT]);
+const TOTAL_LEFT_STATE = document.querySelector('#total-left-state');
+const TOTAL_ELEMENTS = Object.freeze([TOTAL_INCOME, TOTAL_EXPENSE, TOTAL_SAVING, TOTAL_LEFT, TOTAL_LEFT_STATE]);
 
 const PERCENT_CARD = document.querySelector('#percent-card');
 const PERCENT_SPENT_ICON = document.querySelector('#percent-spent-icon');
@@ -361,6 +384,7 @@ const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
+const FORM_TITLE = document.querySelector('#item-form-title');
 const FORM_ERROR = document.querySelector('#item-form-error');
 const SUBMIT_BUTTON = document.querySelector('#item-submit');
 const CANCEL_BUTTON = document.querySelector('#item-cancel');
@@ -389,6 +413,7 @@ const OCCURRED_ON_LABEL = document.querySelector('#item-occurred-on-label');
 const NOTE_FIELD = document.querySelector('#item-note');
 
 const BUDGET_LIST = document.querySelector('#budget-list');
+const BUDGET_EMPTY = document.querySelector('#budget-empty');
 const ADD_BUDGET = document.querySelector('#add-budget');
 const BUDGET_FORM = document.querySelector('#budget-form');
 const BUDGET_CATEGORY_FIELD = document.querySelector('#budget-category');
@@ -405,6 +430,7 @@ const BILL_EMPTY = document.querySelector('#bill-empty');
 
 const GOAL_CARD = document.querySelector('#goal-card');
 const GOAL_LIST = document.querySelector('#goal-list');
+const GOAL_EMPTY = document.querySelector('#goal-empty');
 const ADD_GOAL = document.querySelector('#add-goal');
 const GOAL_FORM = document.querySelector('#goal-form');
 const GOAL_NAME_FIELD = document.querySelector('#goal-name');
@@ -487,6 +513,9 @@ let formSeriesId = null;
 // Månaden formuläret öppnades i: en ändring av en mall gäller den, också om
 // användaren byter månad med formuläret öppet.
 let formMonth = null;
+// Knappen som öppnade formuläret, och + Ny-knappen som får fokus när raden är borta.
+let formOpener = null;
+let formAdd = null;
 let openQuestion = null;
 let submitInProgress = false;
 let loginSubmitInProgress = false;
@@ -526,6 +555,8 @@ let depositLists = [];
 let formSaveId = null;
 let goalSaveId = null;
 let depositSaveId = null;
+let goalOpener = null;
+let depositOpener = null;
 let monthOnlyLayout = false;
 let reportCount = REPORT_DEFAULT_PERIOD;
 let reportMonth = null;
@@ -652,7 +683,7 @@ function clearAccountView() {
   latestReminders = []; renderOverviewBills();
   closeForm(); closeBudgetForm(); closeGoalForm(); closeDepositForm();
   ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
-  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren(); openDepositsGoalId = null; depositLists = [];
+  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren(); GOAL_EMPTY.textContent = ''; openDepositsGoalId = null; depositLists = [];
   clearReport(); clearOverview(); clearSettings();
   calcView.clear();
   renderUser(''); categories = []; accountId = null;
@@ -1126,7 +1157,8 @@ function occurrenceKey(item) {
   return item.recurring === true ? `series:${item.seriesId}:${currentMonth}` : `item:${item.id}`;
 }
 
-function renderItem(item, overlap) {
+// add är + Ny-knappen i sektionen där raden står.
+function renderItem(item, overlap, add) {
   const row = document.createElement('li');
   row.className = 'item';
 
@@ -1169,8 +1201,8 @@ function renderItem(item, overlap) {
     );
   } else if (item.recurring !== true) {
     row.append(
-      actionButton('edit', EDIT_LABEL, () => {
-        openForm(item.kind, item, MODE_ITEM);
+      actionButton('edit', EDIT_LABEL, (button) => {
+        openForm(item.kind, item, MODE_ITEM, { opener: button, add });
       }),
       actionButton('remove', REMOVE_LABEL, (button) => {
         removeItem(item, question, button);
@@ -1183,11 +1215,11 @@ function renderItem(item, overlap) {
     row.append(
       actionButton('edit', EDIT_LABEL, () => {
         showQuestion(question, EDIT_QUESTION, [
-          ['scope-month', onlyMonthLabel(currentMonth), () => {
-            openForm(item.kind, item, MODE_MONTH);
+          ['scope-month', onlyMonthLabel(currentMonth), (choice) => {
+            openForm(item.kind, item, MODE_MONTH, { opener: choice, add });
           }],
-          ['scope-forward', fromMonthLabel(currentMonth), () => {
-            openForm(item.kind, item, MODE_SERIES);
+          ['scope-forward', fromMonthLabel(currentMonth), (choice) => {
+            openForm(item.kind, item, MODE_SERIES, { opener: choice, add });
           }]
         ]);
       }),
@@ -1243,6 +1275,7 @@ function renderTotals(totals) {
   const left = oreFromResponse(totals.leftOre);
   TOTAL_LEFT.textContent = formatSek(left);
   TOTAL_LEFT.className = left < 0 ? 'summary-amount left-negative' : 'summary-amount left-positive';
+  TOTAL_LEFT_STATE.textContent = leftStateText(left);
 }
 
 function plannedText(plannedOre, plannedTenths) {
@@ -1305,14 +1338,14 @@ function clearPercent() {
 // Ett kort per kategori i sektionen, med kategorins märke som titel och dess
 // poster i listan (ARKITEKTUR.md del 13, spec 13, användarens beslut 54). Har
 // månaden inkomster står kortets andel av dem under titeln (beslut 58 till 60).
-function sectionCard(card, overlapByItemId, incomeOre) {
+function sectionCard(card, overlapByItemId, incomeOre, add) {
   const article = document.createElement('article');
   const category = findCategory(categories, card.key);
   article.className = `section-card category-color-${category === null ? 'slate' : category.color}`;
   const title = badgeCell('section-card-title', card.key, 'h4');
   const list = document.createElement('ul');
   list.className = 'item-list';
-  list.append(...card.items.map((item) => renderItem(item, overlapByItemId.get(item.id))));
+  list.append(...card.items.map((item) => renderItem(item, overlapByItemId.get(item.id), add)));
   const tenths = categoryPercentTenths(card.items.map((item) => oreFromResponse(item.amountOre)), incomeOre);
   article.append(title, ...(tenths === null ? [] : [cell('section-card-percent', `${formatPercent(tenths)}${CATEGORY_PERCENT_SUFFIX}`, 'p')]), list);
   return article;
@@ -1324,7 +1357,8 @@ function renderLists(items, overlaps, incomeOre) {
   for (const section of itemSections(items, categories)) {
     const cardsElement = document.querySelector(`#cards-${section.type}`);
     const emptyElement = document.querySelector(`#empty-${section.type}`);
-    cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));
+    const add = document.querySelector(`#add-${section.type}`);
+    cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre, add)));
     emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';
   }
 }
@@ -1588,7 +1622,9 @@ function budgetRow(line) {
           okStatus: 204,
           reload: loadMonthAndReport,
           isMissingDone: true,
-          onDone: () => ADD_BUDGET.focus()
+          onDone: () => {
+            if (isFocusFree(question)) { ADD_BUDGET.focus(); }
+          }
         });
       });
     }),
@@ -1599,6 +1635,7 @@ function budgetRow(line) {
 
 function renderBudgets(budgets) {
   BUDGET_LIST.replaceChildren(...budgets.map(budgetRow));
+  BUDGET_EMPTY.textContent = budgets.length === 0 ? budgetEmptyText(monthName(currentMonth)) : '';
 }
 
 function daysFromResponse(value) {
@@ -1759,7 +1796,7 @@ function depositRemovalText({ amountOre, madeOn }) {
     : `Ta bort insättningen på ${formatSek(amountOre)} från ${madeOn}?`;
 }
 
-function removeGoal(goal, button) {
+function removeGoal(goal, question, button) {
   void sendChange(button, {
     url: `/api/sparmal/${goal.id}`,
     method: 'DELETE',
@@ -1768,18 +1805,19 @@ function removeGoal(goal, button) {
     reload: reloadAfterDeposit,
     isMissingDone: true,
     onDone: () => {
+      const moveFocus = isFocusFree(question);
       if (editedGoalId === goal.id) {
         closeGoalForm();
       }
       if (depositGoalId === goal.id) {
         closeDepositForm();
       }
-      ADD_GOAL.focus();
+      if (moveFocus) { ADD_GOAL.focus(); }
     }
   });
 }
 
-function removeDeposit(deposit, button) {
+function removeDeposit(deposit, question, button) {
   void sendChange(button, {
     url: `/api/insattningar/${deposit.id}`,
     method: 'DELETE',
@@ -1788,10 +1826,11 @@ function removeDeposit(deposit, button) {
     reload: reloadAfterDeposit,
     isMissingDone: true,
     onDone: () => {
+      const moveFocus = isFocusFree(question);
       if (editedDepositId === deposit.id) {
         closeDepositForm();
       }
-      ADD_GOAL.focus();
+      if (moveFocus) { ADD_GOAL.focus(); }
     }
   });
 }
@@ -1803,12 +1842,12 @@ function depositRow(goalId, deposit) {
   row.append(
     cell('deposit-date', deposit.madeOn),
     cell('deposit-amount', formatSek(oreFromResponse(deposit.amountOre))),
-    describedButton('edit', EDIT_LABEL, `Ändra insättningen ${deposit.madeOn}`, () => {
-      openDepositForm(goalId, deposit);
+    describedButton('edit', EDIT_LABEL, `Ändra insättningen ${deposit.madeOn}`, (button) => {
+      openDepositForm(goalId, button, deposit);
     }),
     describedButton('remove', REMOVE_LABEL, `Ta bort insättningen ${deposit.madeOn}`, (opener) => {
       askRemoval(question, opener, depositRemovalText(deposit), (button) => {
-        removeDeposit(deposit, button);
+        removeDeposit(deposit, question, button);
       });
     }),
     question
@@ -1855,15 +1894,15 @@ function goalRow(goal) {
     cell('goal-percent', goalPercentText(percent)),
     cell('goal-left', goalLeftText(goal)),
     cell('goal-note', goalNoteText(goal.status)),
-    actionButton('goal-deposit', GOAL_DEPOSIT_LABEL, () => {
-      openDepositForm(goal.id);
+    actionButton('goal-deposit', GOAL_DEPOSIT_LABEL, (button) => {
+      openDepositForm(goal.id, button);
     }),
-    describedButton('edit', EDIT_LABEL, `Ändra sparmålet ${goal.name}`, () => {
-      openGoalForm(goal);
+    describedButton('edit', EDIT_LABEL, `Ändra sparmålet ${goal.name}`, (button) => {
+      openGoalForm(button, goal);
     }),
     describedButton('remove', REMOVE_LABEL, `Ta bort sparmålet ${goal.name}`, (opener) => {
       askRemoval(question, opener, goalRemovalText(goal.name, deposits.length), (button) => {
-        removeGoal(goal, button);
+        removeGoal(goal, question, button);
       });
     }),
     ...depositElements(goal, deposits),
@@ -1876,6 +1915,7 @@ function renderGoals(goals) {
   depositLists = [];
   GOAL_LIST.replaceChildren(...goals.map(goalRow));
   updateDepositLists();
+  GOAL_EMPTY.textContent = goals.length === 0 ? GOAL_EMPTY_TEXT : '';
 }
 
 function showCard(card) {
@@ -2067,8 +2107,24 @@ async function downloadReport(button) {
   await downloadFile(button, `/api/rapport/${reportMonth}/${reportCount}/csv`, reportFileName(reportMonth), REPORT_ERROR);
 }
 
+// Sant när den som sparade inte har gått vidare till något annat. En knapp som stängs
+// av medan svaret väntar lämnar fokus på body.
+function isFocusFree(form) {
+  const focused = document.activeElement;
+  return focused === null || focused === document.body || form.contains(focused);
+}
+
+// Knappen som öppnade formuläret kan ha byggts bort eller dolts medan det var öppet.
+function focusOpener(opener, add) {
+  opener.focus();
+  if (document.activeElement !== opener) {
+    add.focus();
+  }
+}
+
 // goal är målet som ändras, eller null för ett nytt.
-function openGoalForm(goal = null) {
+function openGoalForm(opener, goal = null) {
+  goalOpener = opener;
   goalSaveId = crypto.randomUUID();
   editedGoalId = goal === null ? null : goal.id;
   GOAL_FORM.reset();
@@ -2136,8 +2192,9 @@ async function submitGoal(button) {
       }
       goalSaveId = crypto.randomUUID();
     } else {
+      const moveFocus = isFocusFree(GOAL_FORM);
       closeGoalForm();
-      ADD_GOAL.focus();
+      if (moveFocus) { ADD_GOAL.focus(); }
     }
   } finally {
     button.disabled = false;
@@ -2149,8 +2206,9 @@ async function submitGoal(button) {
 }
 
 // deposit är insättningen som ändras, eller null för en ny.
-function openDepositForm(goalId, deposit = null) {
+function openDepositForm(goalId, opener, deposit = null) {
   depositGoalId = goalId;
+  depositOpener = opener;
   depositSaveId = crypto.randomUUID();
   editedDepositId = deposit === null ? null : deposit.id;
   DEPOSIT_FORM.reset();
@@ -2217,8 +2275,9 @@ async function submitDeposit(button) {
       }
       depositSaveId = crypto.randomUUID();
     } else {
+      const moveFocus = isFocusFree(DEPOSIT_FORM);
       closeDepositForm();
-      ADD_GOAL.focus();
+      if (moveFocus) { ADD_GOAL.focus(); }
     }
   } finally {
     button.disabled = false;
@@ -2239,7 +2298,7 @@ function clearMonthView() {
     document.querySelector(`#empty-${type}`).textContent = '';
   }
   CHART.replaceChildren(); CHART_EMPTY.textContent = '';
-  BUDGET_LIST.replaceChildren();
+  BUDGET_LIST.replaceChildren(); BUDGET_EMPTY.textContent = '';
   clearRing(); clearTrend(); clearPercent();
 }
 
@@ -2872,8 +2931,11 @@ function setMonthOnlyLayout(monthOnly) {
   MONTH_ONLY_NOTE.textContent = monthOnly ? monthOnlyNoteText(currentMonth) : '';
 }
 
-function openForm(kind, item, mode, type = null) {
+function openForm(kind, item, mode, { opener, add = opener, title = EDIT_TITLE, type = null }) {
   clearFormErrors();
+  formOpener = opener;
+  formAdd = add;
+  FORM_TITLE.textContent = title;
   formKind = kind;
   formMode = mode;
   editingId = item === null ? null : item.id;
@@ -2903,6 +2965,7 @@ function openForm(kind, item, mode, type = null) {
 
   SUBMIT_BUTTON.textContent = mode === MODE_NEW ? SAVE_LABEL : SAVE_CHANGE_LABEL;
   FORM_CARD.hidden = false;
+  (mode === MODE_MONTH ? FORM.elements.amountSek : FORM.elements.name).focus();
 }
 
 function closeForm() {
@@ -3017,7 +3080,9 @@ async function submitForm(button) {
       }
       formSaveId = crypto.randomUUID();
     } else {
+      const moveFocus = isFocusFree(FORM);
       closeForm();
+      if (moveFocus) { formAdd.focus(); }
     }
   } finally {
     button.disabled = false;
@@ -3031,6 +3096,7 @@ function openBudgetForm() {
   BUDGET_FORM.reset();
   BUDGET_FORM_ERROR.textContent = '';
   BUDGET_FORM.hidden = false;
+  BUDGET_CATEGORY_FIELD.focus();
 }
 
 function closeBudgetForm() {
@@ -3079,7 +3145,9 @@ async function submitBudget(button) {
       return;
     }
 
+    const moveFocus = isFocusFree(BUDGET_FORM);
     closeBudgetForm();
+    if (moveFocus) { ADD_BUDGET.focus(); }
   } finally {
     button.disabled = false;
     budgetSubmitInProgress = false;
@@ -3800,6 +3868,7 @@ LOG_OUT.addEventListener('click', () => {
 
 CANCEL_BUTTON.addEventListener('click', () => {
   closeForm();
+  focusOpener(formOpener, formAdd);
 });
 
 SHOW_OVERVIEW.addEventListener('click', () => {
@@ -3865,7 +3934,7 @@ MONTH_NEXT.addEventListener('click', () => {
 for (const type of CATEGORY_TYPES) {
   const add = document.querySelector(`#add-${type}`);
   add.addEventListener('click', () => {
-    openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, type);
+    openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, { opener: add, title: NEW_ITEM_TITLES[type], type });
   });
 }
 
@@ -3875,21 +3944,22 @@ ADD_BUDGET.addEventListener('click', () => {
 
 BUDGET_CANCEL.addEventListener('click', () => {
   closeBudgetForm();
+  ADD_BUDGET.focus();
 });
 
 ADD_BILL.addEventListener('click', () => {
-  openForm(EXPENSE, null, MODE_NEW);
+  openForm(EXPENSE, null, MODE_NEW, { opener: ADD_BILL, title: NEW_BILL_TITLE });
   IS_BILL_CHECKBOX.checked = true;
   updateBillFields();
 });
 
 ADD_GOAL.addEventListener('click', () => {
-  openGoalForm();
+  openGoalForm(ADD_GOAL);
 });
 
 GOAL_CANCEL.addEventListener('click', () => {
   closeGoalForm();
-  ADD_GOAL.focus();
+  focusOpener(goalOpener, ADD_GOAL);
 });
 
 for (const [count, button] of REPORT_PERIOD_BUTTONS) {
@@ -3912,7 +3982,7 @@ GOAL_FORM.addEventListener('submit', (event) => {
 
 DEPOSIT_CANCEL.addEventListener('click', () => {
   closeDepositForm();
-  ADD_GOAL.focus();
+  focusOpener(depositOpener, ADD_GOAL);
 });
 
 DEPOSIT_FORM.addEventListener('submit', (event) => {

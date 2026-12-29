@@ -73,6 +73,28 @@ test('(KG5) iconElement kastar RangeError för en okänd ikonnyckel, också en s
   }
 });
 
+// ARKITEKTUR.md, "Etapp 2, paket 2.2", "Ikonerna".
+const STARTSIDANS_IKONER = [
+  ['Budget som håller', 'coins'],
+  ['Räkningar i tid', 'receipt'],
+  ['Sparmål som syns', 'target'],
+  ['Hela året på en gång', 'chart-up'],
+  ['Gratis', 'tag'],
+  ['Ingen bankkoppling behövs', 'bank'],
+  ['Din data är bara din', 'shield']
+];
+
+test('(E2-8) startsidans sju ikoner är appens ritningar, i rätt kort', async () => {
+  const html = await fs.readFile(new URL('../src/web/landning.html', import.meta.url), 'utf8');
+  const ikoner = [...html.matchAll(/(<svg class="ikon[ "][^>]*>)([\s\S]*?)<\/svg>[\s\S]*?<h3>([^<]*)<\/h3>/g)]
+    .map(([, tagg, former, rubrik]) => [rubrik, tagg, former.split('\n').map((rad) => rad.trim()).filter((rad) => rad !== '')]);
+  assert.deepEqual(ikoner, STARTSIDANS_IKONER.map(([rubrik, key]) => [
+    rubrik,
+    '<svg class="ikon sv-linje-bla" viewBox="0 0 24 24" aria-hidden="true" focusable="false">',
+    ICON_DRAWINGS[key].map(([name, attributes]) => `<${name} ${Object.entries(attributes).map(([attribute, value]) => `${attribute}="${value}"`).join(' ')} />`)
+  ]));
+});
+
 function get(port, rawPath) {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, method: 'GET', path: rawPath, agent: false }, (res) => {

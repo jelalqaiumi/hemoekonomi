@@ -9094,6 +9094,8 @@ inte blir genomgående ljus. `--yta-mjuk` var en svag grön ton fram till del 9 
 Lucide och Phosphor är beroenden, och projektet har noll. En ikon är fem till
 femton rader SVG.
 
+(Ändrat av etapp 2, "Typsnittet": den här stacken gäller bara sidhuvudet och hero.)
+
 **Typsnittet** är systemets egna, med en stack som börjar i `Inter` och
 `Plus Jakarta Sans` och faller tillbaka på `system-ui`. Ingen `@import` från
 Google Fonts: det är en extern begäran vid varje sidvisning, och den som besöker
@@ -10371,7 +10373,7 @@ Boende     9 000,00 kr    kvar -300,00 kr
 ```
 
 Kvar-beloppet bär `left-positive` eller `left-negative`, samma klasser som
-summeringen redan använder. En knapp `+ Sätt tak` öppnar ett litet formulär med
+summeringen redan använder. En knapp `+ Sätt tak` (etapp 2: `+ Nytt budgettak`) öppnar ett litet formulär med
 kategori och belopp.
 
 **I postformuläret** tillkommer `Datum` (valfritt) och `Kommentar` (valfritt).
@@ -13116,6 +13118,9 @@ körningen visar, lämnas paketet tillbaka till arkitekten innan det redovisas
 ## Del 7: ny hero-bild utan slöja [användarens beslut 2026-10-13]
 
 Del 7 ersätter del 6 i sin helhet. Där de två skiljer sig gäller del 7.
+
+**Ändrat av etapp 2, "Bilderna":** `landning.css` hämtar `bilder/hero.webp`, en förlustfri kopia av `hero.png`,
+och servern godtar `webp`. `hero.png` är kvar som förlaga och delningsbild.
 
 **Användarens beslut 2026-10-13**, markerade med [användaren] nedan:
 
@@ -16259,6 +16264,9 @@ täcker skuggorna, radierna och måtten. Allt annat fäller testet.
 
 ### Paletten (bindande) [del 9]
 
+**Ändrat av etapp 2:** `--positiv` är grön i appen, `--ikon-guld` är borttagen, `--guld-ljus` används bara av artiklarnas illustrationer, och
+formen på typsnittsstacken gäller också `--typsnitt-rund`.
+
 **Loggans toner**, lästa ur svg-filernas `fill`-attribut (körning 1):
 
 | Token | Värde | I loggan |
@@ -16297,6 +16305,9 @@ måtten och `--logga-platta`. `--bla-marin` byter värde från `#022d68` till
 och alla hero-tokener som läser `--bla-marin` värde.
 
 #### Inkomster (`--positiv`)
+
+**Upphävt av etapp 2, "Färgerna i appen":** `--positiv` är grön, och Kvar att leva på får en text som säger
+plus eller minus.
 
 `--positiv` är `#0069b7` i det ljusa läget och `#7cc0ff` i det mörka. Båda når
 4,5:1 och inte bara 3:1 (rad 49, 50, 111 och 112). Skälet är att
@@ -18102,7 +18113,8 @@ identiteten; därför byter paket 6 varje förekomst av titeln och beskrivningen
 och JSON-LD:ns `description`.
 
 **Beslut 7. Cache och huvuden.** `/robots.txt` och `/sitemap.xml` får
-`Cache-Control: public, max-age=3600`. HTML-sidorna får inget nytt cachehuvud
+`Cache-Control: public, max-age=3600`. (Resten av meningen är upphävd av etapp 2, "Cache och komprimering".)
+HTML-sidorna får inget nytt cachehuvud
 (oförändrat). `sitemap.xml` får varken `lastmod`, `changefreq` eller `priority`:
 `lastmod` skulle kräva en klocka eller en filtid, Google bortser från ett `lastmod`
 som inte följer verkliga ändringar och från de två andra helt. `X-Robots-Tag`
@@ -19256,6 +19268,8 @@ länken `Till startsidan` i `integritet.html` och raden
 - `README.md`: rättas i paket 6 (dokumentator).
 
 ### Sidfoten, ordagrant [godkänd av användaren 2026-11-19]
+
+**Etapp 2, paket 2.4:** länken `Räknare` till `/raknare` heter `Räkna`. Resten av blocket är oförändrat.
 
 Hela elementet, med fyra mellanslags indrag före `<footer`. Det står sist i
 `<body>`, direkt före `</body>`, i varje publik fil. Det första stycket under
@@ -29215,6 +29229,9 @@ ställdes. Inga frågor i spec 9 står öppna.
 
 ### Spec delsteg 2: "+ Lägg till annan" [paket 13, gäller paket 14, 15 och 16]
 
+**Ändrat av etapp 2, "Knapparna":** knapparna har en text per sektion i stället för `+ Lägg till annan`. Det de gör
+är detsamma.
+
 Bygger på användarens beslut 14, 53, 54, 55 och 56. Paket 14 bygger kärnan, paket
 15 utgår (se "API"), och paket 16 bygger gränssnittet.
 
@@ -34066,6 +34083,9 @@ regel, ingen text och inget test i specen.
 
 ### Spec delsteg 7: färgglad design [paket 33, gäller paket 34 och 35]
 
+**Ändrat av etapp 2, "Färgerna i appen":** `--rubrik`, `--band-fran` och `--band-till` är blå i stället för lila, med
+nya mätvärden för FK134–FK137 och FK146–FK149. Sektionernas och kategoriernas färger gäller som förut.
+
 Bygger på grundspecen, "Färgerna (bindande)" i spec delsteg 1, kortvyn i spec
 delsteg 2 (paket 16) och kortet Spenderat och sparat (paket 25). Användarens
 beslut 6 (grönt tillåts) och 7 (ljust och mörkt läge finns kvar, båda blir
@@ -35572,6 +35592,10 @@ externa filer och inget skript. Där del 4, 11, 12 eller 13 säger något annat 
 sektionerna under hero gäller den här delen. Frågan och
 svaret om lösenordet, också i JSON-LD, ägs av del 14 ("Publika texter").
 
+**Ändrat av etapp 2:** ikonerna är appens ritningar i en färg (stilavsnittets krav på sju `sv-`-klasser och guld som
+accent, och (SS4) för `--ikon-grabla`, gäller inte), skärmbilderna är WebP och tre, sektion 3 har en ny ingress och
+en rad om kalkylatorerna, och menyn har Artiklar och Räkna.
+
 ### Sektionerna, uppifrån och ned
 
 | Nr | `<section>` | Yta | Innehåll |
@@ -36633,7 +36657,8 @@ artikeln. Därför behövs inget filter för `..`, `%2f` eller versaler, men (AR
 `new URL` löser upp `..` och `%2e%2e` innan vägen väljs, så `/artiklar/%2e%2e/` är startsidan.
 
 Sidan går genom `renderPage` med basadress och år och får samma säkerhetshuvuden,
-`Content-Type` och `Content-Length` som övriga sidor. Inget `Cache-Control`, som för dem.
+`Content-Type` och `Content-Length` som övriga sidor. Inget `Cache-Control`, som för dem (upphävt av etapp 2,
+"Cache och komprimering").
 Har artikeln blocket `kurs` läses `readCachedExchangeRates(getDatabase())` i `try`/`catch`; ett fel
 ger sidan utan kurs. Andra artiklar rör inte databasen.
 
@@ -36918,6 +36943,7 @@ kört något. Varje text i kodstil mot användaren är bindande ordagrant.
 ### Säkerhetshuvuden (paket 2)
 
 `setSecurityHeaders` sätter dessa på **varje** svar, också 308, 400, 404 och 500. HSTS är oförändrat.
+Etapp 2 lägger till `font-src 'self'` i `PAGE_POLICY` och `Cache-Control: no-store` som förval.
 
 | Huvud | Värde |
 |-------|-------|
@@ -38874,3 +38900,405 @@ något av dem för att det räknar radens alla barn läggs `goal-forecast` till 
 - **Frågan ställs i vyn, inte som notis eller mejl.** Skäl: mejlen hör till 5.7 och 5.8. (nej)
 - **Kalendern skiljer på räkningar och poster utan egen förfallodag.** Skäl: den första i månaden är appens påhitt för de senare. (nej)
 - **Löpnummer och `epoch` i varje vy.** (ja, 2026-12-22 om sena svar för en annan månad och 2026-12-03 om kontobyte)
+
+## Etapp 2: design [användarens uppdrag 2026-12-29]
+
+Gäller före allt ovan där de säger emot varandra. Paketnumren är de i `PLAN.md` under "Etapp 2". Texter i kodstil
+mot användaren är bindande ordagrant; mått som inte står här är byggarens. Arkitekten har läst koden 2026-12-29 men
+inte kört något. Tal som är körda av koordinatorn är märkta så.
+
+### Beslut och förval
+
+1. Etapp 2 till 8 byggs i ordning, utan klartecken emellan. Det är inget ja till publicering. (användaren)
+2. Grönt används i appen för plus och inkomster, aldrig på de publika sidorna. (förval F1)
+3. Rubriker och band är blå. Kategoriernas och sektionernas egna färger är oförändrade. (förval F2)
+4. Sidhuvud och hero behåller typsnitt och utseende. Det nya typsnittet används under vågen, på övriga publika
+   sidor och i appen. (förval F3)
+5. Inget nytt beroende och ingen fil från en tredje part vid sidvisning.
+
+### Teknikval och filer
+
+| Val | Varför | Vad vi valde bort |
+|-----|--------|-------------------|
+| Plus Jakarta Sans, en variabel `woff2` på egen server | rundat, har å, ä och ö i latin-filen, en fil för alla vikter | Google Fonts: tredje part. Paketet som beroende: bara en fil behövs |
+| `no-cache` och svag `ETag` på allt som inte är API | en ny version når varje besökare vid nästa hämtning, och en oförändrad fil kostar bara ett `304` | versionerade adresser: varje sida och varje `import` måste skrivas om vid leverans |
+| Brotli, annars gzip, med `node:zlib` | ingår i Node | ett bibliotek; färdigkomprimerade filer (ett byggsteg) |
+| WebP, gjord med webbläsarens canvas utanför projektet | inget verktyg i projektet | `<picture>` med PNG som reserv: varje webbläsare med stöd för sidans CSS läser WebP |
+
+| Fil | Paket | Ansvar |
+|-----|-------|--------|
+| `src/server/respond.js` (ny) | 2.2 | cachehuvuden, `ETag`, `304` och komprimering. Den enda fil som importerar `node:zlib` |
+| `src/web/typsnitt/plus-jakarta-sans.woff2`, `src/web/typsnitt/OFL.txt` (nya) | 2.2 | typsnittet och licensen |
+| `src/web/bilder/hero.webp`, `app-manad.webp`, `app-kategorier.webp` (nya) | 2.2 | sidornas bilder. `app-manad.png` och `app-kategorier.png` tas bort; `hero.png` är kvar |
+| `src/web/bilder/app-rakna.webp` (ny) | 2.4 | bilden av Räkna |
+
+## Etapp 2, paket 2.2: grunden
+
+### Typsnittet
+
+Filen är `files/plus-jakarta-sans-latin-wght-normal.woff2` ur npm-paketet `@fontsource-variable/plus-jakarta-sans`
+6.0.1, kopierad byte för byte (27 704 byte, mätt av koordinatorn). `OFL.txt` är paketets `LICENSE`, byte för byte:
+"Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)", SIL Open Font
+License 1.1. Villkor 2 kräver att licensen följer med, därför har den en egen adress. Något reserverat namn anges inte.
+
+- `STATIC_ROUTES` får `/typsnitt/plus-jakarta-sans.woff2` (`font/woff2`) och `/typsnitt/OFL.txt`
+  (`text/plain; charset=utf-8`). Ingen katalog öppnas. `KNOWN_SEGMENTS` i `log.js` får `typsnitt` och de två namnen.
+- `PAGE_POLICY` får `font-src 'self'; ` direkt efter `img-src 'self'; `. `DEFAULT_POLICY` ändras inte.
+- Först i både `landning.css` och `style.css` står, med en kommentar som anger licensen och `/typsnitt/OFL.txt`:
+
+```css
+@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("typsnitt/plus-jakarta-sans.woff2") format("woff2");
+}
+```
+
+- Ny token i det ljusa `:root` i `tema.css`: `--typsnitt-rund: 'Plus Jakarta Sans Variable', system-ui,
+  -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;`. `--typsnitt` ändras inte. Familjen har ett
+  eget namn, så att `--typsnitt` aldrig träffar den nya filen och hero ser likadan ut.
+- `.block` i `landning.css` och `body` i `style.css` får `font-family: var(--typsnitt-rund);`. `body` i
+  `landning.css` behåller `var(--typsnitt)`. `.block` står i varje sektion under hero, i sidfoten, på artiklarna och på
+  `/raknare`, men inte i sidhuvudet eller hero.
+- Typsnittet förladdas inte: (H12) tillåter bara `icon`, `stylesheet` och `canonical`, och hero ovanför behöver det inte.
+
+### Cache och komprimering
+
+```js
+export function etagOf(body)                 // `W/"<base64url av sha256>"` av den okomprimerade kroppen
+export function matchesEtag(header, etag)    // If-None-Match: lista, `*`, svag jämförelse
+export function chooseEncoding(header)       // 'br', 'gzip' eller null
+export async function sendCacheable(req, res, body, headers)   // skriver hela svaret, 200 eller 304
+```
+
+| Svar | `Cache-Control` | `ETag` | Komprimeras |
+|---|---|---|---|
+| filerna i `STATIC_ROUTES`, `/core/`, `/bilder/`, artiklarna, artikellistan och artikelbilderna | `no-cache` | ja | bara `text/html`, `text/css`, `text/javascript` och `image/svg+xml` |
+| `/robots.txt`, `/sitemap.xml` | som förut, `public, max-age=3600` | nej | nej |
+| allt annat: `/api/…`, `/healthz`, 308, 400, 404, 500 | `no-store` | nej | aldrig |
+
+- `setSecurityHeaders` sätter `res.setHeader('Cache-Control', 'no-store');` på varje svar. De andra raderna byter det.
+  En väg som glöms bort blir därför aldrig sparad.
+- `/app` är ett tomt skal utan kontouppgifter och får `no-cache` som övriga sidor.
+- **`ETag` räknas på det som skickas**, efter `renderPage` och `insertArticles`, så att en ny artikel, ett nytt år
+  eller en annan basadress ger ett nytt värde. Den är svag, eftersom samma värde gäller komprimerat och okomprimerat.
+- **`304`** ges för `GET` och `HEAD` när `If-None-Match` stämmer, annars aldrig. Svaret har tom kropp och samma
+  `ETag`, `Cache-Control`, `Vary`, `Content-Security-Policy` och `X-Robots-Tag` som `200`. Webbläsaren får uppdatera
+  den sparade sidans huvuden ur ett `304`; med förvalets CSP kunde sidan annars bli utan stil och skript.
+- **`Content-Length`** är längden på det som skickas. Typerna som komprimeras har alltid `Vary: Accept-Encoding`.
+- **Valet:** `br` före `gzip`. Bara ett namn som står i huvudet räknas, `q=0` betyder nej, och `*` ger inget. Brotli
+  har kvalitet 5; förvalet 11 är för långsamt per anrop. Komprimeringen är asynkron och sparas inte.
+- **API-svar komprimeras aldrig.** Ett svar med hemliga uppgifter vars komprimerade längd går att mäta kan läcka
+  dem (BREACH). `api.js` ändras inte.
+
+### Bilderna
+
+- `IMAGE_FILE_PATTERN` är `/^[a-z0-9-]+\.(png|svg|webp)$/`, och `IMAGE_TYPES` får `webp: 'image/webp'`. Artiklarnas
+  `IMAGE_PATTERN` ändras inte; det hör till etapp 4.
+- **`hero.webp`** är en förlustfri kopia av `hero.png`, 1920 × 1080, och används bara av `.hero` i `landning.css`:
+  `background-image: url("bilder/hero.webp");`. Inget annat i hero ändras. Alla `og:image` pekar kvar på `hero.png`.
+  **Stoppvillkor:** noll avvikande bildpunkter mot `hero.png` när båda ritas i Chrome, och en mindre fil än
+  279 561 byte. Uppfylls inte båda stannar `hero.png` i CSS, och paketet lämnas till arkitekten för den raden.
+- **Skärmbilderna** görs om till WebP, 1200 × 800, var och en mindre än sin PNG (60 370 och 58 026 byte, mätta av
+  koordinatorn). Byggaren väljer kvalitet; texten i bilden ska vara lika läsbar vid 100 %. Bara `src` ändras i
+  uppmärkningen.
+- Skriptet som gör bilderna ligger i scratchpad, inte i projektet. Storlekarna före och efter redovisas.
+
+### Ikonerna
+
+Startsidans sju ikoner byts mot appens ritningar i `ICON_DRAWINGS` (`ikoner.js`), så att båda har samma familj:
+24-ruta, en färg, linje 2 och runda ändar. Formerna, attributen och ordningen är desamma som i ritningen. `ikoner.js`
+och (KG5) ändras inte.
+
+`<svg class="ikon sv-linje-bla" viewBox="0 0 24 24" aria-hidden="true" focusable="false">`
+
+| Kort | Ritning | Kort | Ritning |
+|---|---|---|---|
+| Budget som håller | `coins` | Gratis | `tag` |
+| Räkningar i tid | `receipt` | Ingen bankkoppling behövs | `bank` |
+| Sparmål som syns | `target` | Din data är bara din | `shield` |
+| Hela året på en gång | `chart-up` | | |
+
+- `.ikon` är 2rem i stället för 2,5rem, så att linjen inte blir tjockare än i dag.
+- Bara `sv-linje-bla` och `sv-linje-text` (menyikonen) finns kvar. Reglerna för de fem andra tas bort, och med dem
+  tokenen `--ikon-guld`. `--guld-ljus` är kvar: artiklarnas illustrationer använder tonen, och (AR14) läser den. `--ikon-grabla` används av
+  `.item-recurring` och `--guld-grafik` av staplar och ramar; de är kvar.
+
+### Befintliga tester som ändras i paket 2.2
+
+Sökt 2026-12-29 i `tests` efter `hero\.png`, `app-manad|app-kategorier`, `cache-control`, `sv-(fyll|linje)`,
+`--ikon-guld|--guld-ljus` och `FONT_STACK`. Inget test använder `fetch` eller skickar `Accept-Encoding`, så
+längderna i `assertFileServed` gäller som förut.
+
+| Test | Ändring |
+|---|---|
+| (SK1) `server.test.js` | `PAGE_POLICY` med `font-src 'self'` |
+| (H6), (H7), (H9), sonderna i `server.test.js` | listan får `app-kategorier.webp`, `app-manad.webp`, `hero.png` och `hero.webp`. (H9) kräver `typsnitt/plus-jakarta-sans.woff2` och `bilder/hero.webp`, i den ordningen. En sond `hero.WEBP` ger 404 |
+| (H10), (H12), (H13) `hero.test.js` | `url("bilder/hero.webp")` i regeln. (H10) står kvar för `hero.png` och får samma mått för `hero.webp` |
+| (FA1) `tema.test.js` | FK33, FK67, FK71, FK155 och FK157 tas bort |
+| (FA2), (FA5), (KG4) K7 `tema.test.js` | stacken för `--typsnitt-rund`; `SV_CLASSES` är de två; `@font-face` först i listan över at-regler |
+| (L2) `logga.test.js`, (SS2) `startsida.test.js` | de nya filnamnen; måtten läses ur WebP med en hjälpfunktion i `tests/helpers/` |
+| `articles.test.js`, (AR6) med `cache-control` | `no-cache` i stället för `undefined` |
+
+`seo.test.js`, `seo-sidor.test.js` och `sidor.test.js` väntas inte ändras: `hero.png`, robots och sitemap är som förut.
+
+### Kravlista, paket 2.2
+
+För alla tre paketen: den första mutationen på varje rad är obligatorisk, de andra är förslag. Den körs i en kopia,
+mot varje testfil som läser den ändrade filen, och ska ge `EXIT=1` med punktens egen kryssrad. Ankaret ska ge `1` med `grep -c -F` i den byggda filen; annars förlängs
+det. Överlever en mutation lämnas den till arkitekten. `APPDATA` ligger i scratchpad, och `DATABASE_URL` och
+`RESEND_API_KEY` är borttagna.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E2-1) | `server.test.js` | typsnittet: `font/woff2`, `wOF2` först, byte för byte lika filen. `OFL.txt` börjar med upphovsraden. `/typsnitt/`, `/typsnitt/x.woff2` och `/typsnitt/OFL.TXT` ger 404 | `font/woff2` → `text/plain` |
+| (E2-2) | `tema.test.js` | `@font-face` ordagrant i båda stilmallarna. `font-family` i `landning.css` står bara i `@font-face`, `body` (`--typsnitt`) och `.block` (`--typsnitt-rund`); i `style.css` läser `body` `--typsnitt-rund`. `--typsnitt` är oförändrad | `font-display: swap` → `block`; `font-family: var(--typsnitt);` i `landning.css` → `var(--typsnitt-rund)`; familjenamnet i `--typsnitt-rund` utan ` Variable` |
+| (E2-3) | `respond.test.js` (ny) | `chooseEncoding`: saknas, tom, `gzip`, `br`, `gzip, deflate, br`, `br;q=0, gzip`, `gzip;q=0`, `*`, versaler, `xbr`. `matchesEtag`: lika, stark form av samma värde, lista, `*`, fel värde, saknas | `q=0` räknas som ja; `br` och `gzip` byter plats; listan läses som ett enda värde |
+| (E2-4) | `server.test.js` | cachetabellen, en adress per slag på varje rad, också 308, 400, 404 och 500. `200` två gånger ger samma `ETag`. `If-None-Match` ger `304` utan kropp för `GET` och `HEAD`, `200` för `POST` och fel värde. `304` har samma `Content-Security-Policy`, `X-Robots-Tag`, `Vary` och `Cache-Control` som `200`, prövat på `/app`, `/`, en artikel och `/style.css` | `'no-store'` → `'no-cache'`; raden borttagen; `304` utan `headers`; villkoret på metoden borttaget |
+| (E2-5) | `articles.test.js` | en ny artikelfil på samma server ger `/` och `/artiklar` en ny `ETag`, och den gamla ger `200` | `ETag` räknad på filen i stället för på det som skickas |
+| (E2-6) | `server.test.js` | med `br` och med `gzip` är den uppackade kroppen lika den okomprimerade och `Content-Length` lika antalet skickade byte och lika för `HEAD`, för en sida, en stilmall, ett skript, en SVG och en artikel. PNG, WebP och `woff2` har inget `Content-Encoding` | `image/svg+xml` borttaget ur listan; `Vary` borttaget; `Content-Length` på den okomprimerade kroppen |
+| (E2-7) | `api.test.js` | varje inloggad `GET`-väg, läst ur källan som i (FK1), och `/api/valutakurser` med `Accept-Encoding: br, gzip`: inget `Content-Encoding`, `no-store`. `node:zlib` importeras bara i `respond.js` | svaret från `/api/mig` genom `sendCacheable` |
+| (E2-8) | `ikoner.test.js` | de sju ikonerna i `landning.html`: klass, `viewBox` och formerna lika `ICON_DRAWINGS` enligt tabellen | två ritningar byter plats; `viewBox="0 0 32 32"` på en |
+| (E2-9) | `tema.test.js` | inget på de publika sidorna är grönt: `landning.css` läser inte `--positiv`, `--typ-income`, `--kategori-green` eller `--kategori-teal` (`--kategori-slate`, som är grå, används där) | `.block-ingress` får `color: var(--positiv);` |
+
+**I Chrome:** inga CSP-fel; hero och sidhuvud på 390 och 1280 px, ljust och mörkt, före och efter i samma storlek;
+en ändrad stilmall syns efter en vanlig omladdning. Efter publicering kontrolleras att Renders nät behåller `ETag` och
+komprimeringen.
+
+## Etapp 2, paket 2.3: den inloggade delen
+
+### Färgerna i appen
+
+| Token | Ljust `:root` | Mörkt `:root` |
+|---|---|---|
+| `--rubrik` | `var(--bla-marin)` | `#bcdcfa` |
+| `--band-fran` | `var(--bla-primar)` | - |
+| `--band-till` | `var(--bla-ljus)` | - |
+| `--positiv` | `var(--kategori-green)` | - (den mörka raden tas bort) |
+
+`--band-text`, `--negativ` och `--typ-…` ändras inte, inte heller reglerna som läser tokenerna. `--positiv` färgar därmed också
+kolumnen Kvar, budgetraderna, översiktens plusstaplar och delen Sparat grönt; alla har dessutom text eller minustecken.
+
+**Färgparen**, körda av koordinatorn 2026-12-29. Samma formel som (FA1). `uppmätt` är talet i raden som redan finns:
+
+| Rad | Läge | Förgrund | Bakgrund | Krav | Uppmätt |
+|---|---|---|---|---|---|
+| FK134 | ljust | `--rubrik` `#0b2c63` | `--yta` `#ffffff` | 4,5 | `13,51` |
+| FK135 | ljust | `--rubrik` `#0b2c63` | `--bakgrund` `#f7f5ef` | 4,5 | `12,39` |
+| FK136 | mörkt | `--rubrik` `#bcdcfa` | `--yta` `#0a3c7e` | 4,5 | `7,53` |
+| FK137 | mörkt | `--rubrik` `#bcdcfa` | `--bakgrund` `#0b2c63` | 4,5 | `9,49` |
+| FK146, FK148 | båda | `--band-text` `#ffffff` | `--band-fran` `#014085` | 4,5 | `10,13` |
+| FK147, FK149 | båda | `--band-text` `#ffffff` | `--band-till` `#0069b7` | 4,5 | `5,67` |
+| FK11 | ljust | `--positiv` `#2e7d32` | `--yta` `#ffffff` | 4,5 | `5,13` (FK89) |
+| FK12 | ljust | `--positiv` `#2e7d32` | `--bakgrund` `#f7f5ef` | 4,5 | `4,70` |
+| FK46 | mörkt | `--positiv` `#81c784` | `--yta` `#0a3c7e` | 4,5 | `5,32` (FK91) |
+| FK47 | mörkt | `--positiv` `#81c784` | `--bakgrund` `#0b2c63` | 4,5 | `6,71` |
+
+Når ett par inte kravet lämnas det till arkitekten; ingen annan ton väljs av byggaren.
+
+### Summeringskorten
+
+`<div class="card summary">` med sina fyra rader ersätts, på samma plats, av:
+
+```html
+<div class="summary-cards">
+  <p class="card summary-card summary-main">
+    <span class="summary-label">Kvar att leva på</span>
+    <span class="summary-amount" id="total-left"></span>
+    <span class="summary-state" id="total-left-state"></span>
+  </p>
+  <p class="card summary-card">
+    <span class="summary-label">Inkomster</span>
+    <span class="summary-amount" id="total-income"></span>
+  </p>
+  <p class="card summary-card">
+    <span class="summary-label">Utgifter</span>
+    <span class="summary-amount" id="total-expense"></span>
+  </p>
+  <p class="card summary-card">
+    <span class="summary-label">Sparande</span>
+    <span class="summary-amount" id="total-saving"></span>
+  </p>
+</div>
+```
+
+- `renderTotals` skriver `#total-left-state` ur samma tal som beloppet: över noll `Du ligger på plus.`, under noll
+  `Du ligger på minus.`, noll `Det går jämnt ut.`. `clearMonthView` tömmer den. Klassen på `#total-left` är som förut.
+- `.summary-main` går över hela bredden (`grid-column: 1 / -1;`) och har det största beloppet på sidan. `.summary-cards`
+  är ett `grid` med `repeat(auto-fit, minmax(min(100%, 13rem), 1fr))`, utan egen `@media`.
+- `.summary-card .summary-amount` har `white-space: normal;` och `overflow-wrap: anywhere;`, så att ett stort belopp
+  aldrig gör sidan bredare än skärmen.
+- Översiktens tre rader (`#overview-saved`, `#overview-average`, `#overview-best`) får samma `summary-cards` och
+  `summary-card`, utan `summary-main` och utan färg: minustecknet räcker, och bästa månaden har ett namn i beloppet.
+- `.summary-row` är kvar för de andra korten. `.summary-left` och regler som ingen längre använder tas bort.
+
+### Knapparna
+
+| Knapp | Text | Rubrik i formuläret |
+|---|---|---|
+| `#add-income` | `+ Ny inkomst` | `Ny inkomst` |
+| `#add-fixed` | `+ Ny fast kostnad` | `Ny fast kostnad` |
+| `#add-variable` | `+ Ny utgift` | `Ny utgift` |
+| `#add-savings` | `+ Nytt sparande` | `Nytt sparande` |
+| `#add-bill` | `+ Ny räkning` (oförändrad) | `Ny räkning` |
+| `#add-budget` | `+ Nytt budgettak` | - |
+| `#add-goal` | `+ Nytt sparmål` (oförändrad) | - |
+
+`+ Ny kategori` är oförändrad. `+ Sätt in` behålls: den lägger pengar på ett mål som finns och skapar inget nytt i
+listan. Rubriken är `<h3 id="item-form-title"></h3>` först i `#item-form-card`, och för varje ändring `Ändra post`.
+Formuläret har `aria-labelledby="item-form-title"`.
+
+### Formulärens plats och fokus
+
+Formulären ligger kvar där de är. Det som saknas på en telefon är att sidan följer med dit, och det gör den när
+fältet får fokus. `scrollIntoView` är fortfarande förbjudet ((FR4)). Fälten i formulären i `.month-content` får
+`scroll-margin-block: 7rem;`, så att rubriken och etiketten syns.
+
+**När ett formulär öppnas** får det första synliga fältet fokus, i klickets egen händelse: `#item-name`, för
+`Bara <månad>` `#item-amount`, `#budget-category`, `#goal-name` och `#deposit-amount`. Gäller också Ändra och
+`+ Sätt in`, och när samma formulär öppnas igen.
+
+**När det stängs:**
+
+| Händelse | Fokus |
+|---|---|
+| Avbryt | knappen som öppnade formuläret. Finns den inte kvar i sidan: reservknappen |
+| Sparat, öppnat med en `+ Ny`-knapp | samma knapp |
+| Sparat, öppnat med Ändra eller `+ Sätt in` | reservknappen, eftersom raden byggs om |
+| Fel, utloggning, kontobyte, månadsbyte | flyttas inte av det här |
+
+Reservknappen är `+ Ny`-knappen i sektionen där raden stod, och för `+ Sätt in` `#add-goal`. För en återkommande post
+är knappen som öppnade formuläret valknappen (`Bara <månad>` eller `Från och med <månad>`), inte Ändra.
+
+- Efter sparning flyttas fokus när formuläret har stängts, **före** omhämtningen, och bara om fokus då var kvar i
+  formuläret eller på `body`. Den som redan har gått vidare störs inte.
+- Fokus flyttas i händelserna, aldrig i `closeForm` och de andra stängningarna: `clearAccountView` anropar dem.
+- Regeln att nästa post går att spara direkt ("Byggt: rättelserna i gränssnittet") gäller oförändrad.
+
+### Tomma lägen
+
+- `<p class="empty-state" id="budget-empty"></p>` efter `#budget-list`: `` `Inget budgettak i ${monthName(månaden)} ännu - lägg till ditt första.` ``
+- `<p class="empty-state" id="goal-empty"></p>` efter `#goal-list`: `Inga sparmål ännu - lägg till ditt första.`
+
+Texterna skrivs av `renderBudgets` och `renderGoals`, alltså först när ett svar har kommit, och är tomma när listan har
+rader. `clearMonthView` tömmer `#budget-empty` och `clearAccountView` båda.
+
+### Befintliga tester som ändras i paket 2.3
+
+Sökt 2026-12-29 i `tests` efter `\+ Lägg till annan|\+ Sätt tak`, `summary-row|summary-left|card summary`,
+`--positiv|--rubrik|--band-` och `total-left|add-(income|bill|goal|budget)`.
+
+| Test | Ändring |
+|---|---|
+| (FA1) `tema.test.js` | de uppmätta talen för raderna i tabellen ovan |
+| (FD2) `TOKENS` i `design.test.js` | de tre första raderna i färgtabellen. `COLOR_RULES` ändras inte |
+| (RV1), (RV2) `app.test.js` | de nya knapptexterna. `GAMLA_KNAPPTEXTER` blir `+ Lägg till annan` och `+ Sätt tak`: `+ Ny inkomst`, `+ Ny utgift` och `+ Nytt sparande` är tillåtna igen |
+| `+ Sätt tak sparar taket …` `app.test.js` | namnet |
+| (RG9) `app.test.js` rad 2923–2951 | den nya uppmärkningen i båda vyerna |
+| (PV1) `app.test.js` | procentkortet står direkt efter `summary-cards` och före `#item-form-card` |
+| (43) `app.test.js` | får texten i `#total-left-state` för plus, minus och noll |
+| (KB1) `app.test.js`, listorna över tömda element | `#total-left-state`, `#budget-empty`, `#goal-empty` |
+| `helpers/dom.js` | de fyra nya id:na och knapptexterna. `focus()` sätter också `document.activeElement`; `contains` och `isConnected` läggs till |
+
+### Kravlista, paket 2.3
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E2-10) | `design.test.js` | färgtabellen, och att `--positiv` inte står i det mörka blocket | `--band-till: var(--bla-ljus);` → `#6a1b9a`; `--positiv: #7cc0ff;` tillbaka i det mörka |
+| (E2-11) | `design.test.js` | `.summary-cards`, `.summary-main` och `.summary-card .summary-amount` ordagrant enligt ovan, med kaskadspärren; `.summary-main`s belopp är störst av `.summary-amount` | `white-space: normal;` borttaget; `grid-column: 1 / -1;` borttaget |
+| (E2-12) | `app.test.js` | uppmärkningen ordagrant i båda vyerna. Texten för 1, -1 och 0 öre, och tom vid månadsbyte medan svaret väntar | gränsen `> 0` → `>= 0`; texterna för plus och minus byter plats; tömningen borttagen |
+| (E2-13) | `app.test.js` | varje knapps text, och rubriken för varje sätt att öppna formuläret, också Ändra efter en ny post | rubriken skrivs inte vid ändring; två texter byter plats |
+| (E2-14) | `app.test.js` | fokus vid öppning för varje rad och varje läge i `openForm`; `#item-amount` för en månad | `focus()` borttaget, ett per formulär; `#item-name` också i månadsläget |
+| (E2-15) | `app.test.js` | varje rad i tabellen för stängning, per formulär. Omhämtningen hålls: fokus är redan flyttat. Fokus på en annan knapp när svaret kommer: rörs inte. Raden ombyggd före Avbryt: reservknappen. Fel svar: inget. Utloggning med öppet formulär: `#login-email` eller inget, aldrig en `+ Ny`-knapp | flytten efter omhämtningen; villkoret på `activeElement` borttaget; reservknappen borttagen; flytten i `closeForm` |
+| (E2-16) | `app.test.js` | tomtexterna för tom lista, efter första posten, före svaret, vid fel, månadsbyte och kontobyte | varje tömning och varje `else` borttagen |
+| (E2-17) | `design.test.js` | `scroll-margin-block: 7rem;` på fälten, och ingen `scrollIntoView` | värdet `0` |
+
+**I Chrome**, utan mobilemulering för bredden: Månadsvyn, Översikt, Räkna, Mitt konto, Inställningar och inloggningen på
+320, 390, 820 och 1280 px, ljust och mörkt, med hovring och bara med tangentbord. Varje formulär öppnas från sin knapp
+på 320 px: fältet, etiketten och rubriken syns. 9 999 999,99 kr i varje kort och ett namn med 60 `W`:
+`scrollWidth` är lika med `clientWidth`. Kravet gäller med det nya
+typsnittet från paket 2.2, som är bredare: månadsväljaren med varje månads namn och raderna i `#trend-summary` ryms
+också på 320 px, och knappen `Nästa` ligger inne i kortet.
+
+## Etapp 2, paket 2.4: startsidan
+
+### Menyn
+
+Båda menyerna i `landning.html` har, i den ordningen: `Funktioner` (`#funktioner`), `Pris` (`#priser`), `Artiklar`
+(`/artiklar`), `Räkna` (`/raknare`) och `FAQ` (`#faq`); den smala har därefter `Logga in` som förut. Formen är
+`<a href="/artiklar">Artiklar</a>`. `Räkna` leder till `/raknare` tills etapp 3 har en egen samlingssida. Övriga publika sidor
+har ingen meny i sidhuvudet och får ingen ((FOT13)).
+
+- `.meny-bred` får `gap: clamp(0.75rem, 2vw, 1.5rem);`, och `.meny-bred a` `white-space: nowrap;`. Brytpunkten 840 px
+  är oförändrad. Räknat får menyn plats med ungefär 35 px till godo vid 840 px; det är inte provat. Får den inte
+  plats lämnas brytpunkten till arkitekten.
+- Finns ingen artikel tar `insertArticles` bort också menyernas två länkar, som sidfotens.
+
+### Skärmbilderna och raden om kalkylatorerna
+
+Sektion 3 får ingressen `Skärmbilder från appen, med påhittade uppgifter.` och en tredje rad, med texten till vänster som
+den första:
+
+- `h3`: `Räkna på sparande, lån och valuta`
+- `p`: `I appen räknar du på ränta på ränta, lån, sparmål och valuta. Två lån kan du jämföra utan konto.`
+- `p`: `<a href="/raknare">Jämför två lån</a>`
+
+```html
+<img class="visning-bild" src="/bilder/app-rakna.webp" alt="Appens räknare för ränta på ränta, med exempeluppgifter för startbelopp, sparande per månad, årlig avkastning och antal år." width="1200" height="800" loading="lazy" decoding="async" />
+```
+
+De tre bilderna tas i den färdiga appen från paket 2.3, enligt del 15 "Skärmbilderna": samma exempelposter, ljust läge
+och utan sidomeny och e-postadress. `app-manad.webp` visar summeringskorten och Spenderat och sparat.
+`app-rakna.webp` visar fliken Ränta på ränta med 10 000 kr, 500 kr i månaden, 5 % och 10 år. Alla är WebP, 1200 × 800 och
+högst 200 000 byte. De två första alt-texterna är oförändrade; visar en bild något annat tas den om.
+
+### Sidfoten
+
+`<li><a href="/raknare">Räknare</a></li>` blir `<li><a href="/raknare">Räkna</a></li>` i varje fil i `PUBLIC_PAGES` och i
+`src/artiklar/mall.html`. Sidan `/raknare` heter som förut.
+
+### Det som inte ändras
+
+- **Ingen ny våg.** Vågor finns under hero och runt artiklarna, och varannan sektion har en egen yta.
+- **Om oss** saknas enligt användarens beslut 2026-12-28.
+- Hero, titel, meta, JSON-LD och sitemap.
+
+### Befintliga tester som ändras i paket 2.4
+
+| Test | Ändring |
+|---|---|
+| (FOT5) `sidfot.test.js`, `SIDFOT` | `Räkna` |
+| (SS1), (SS2) `startsida.test.js` | ingressen, den tredje radens texter och bilden |
+| (L2) `logga.test.js`, (H7) `server.test.js` | `app-rakna.webp` |
+| (AR15) `articles.test.js`, utan artiklar | också menyernas länkar är borta |
+
+### Kravlista, paket 2.4
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E2-18) | `startsida.test.js` | båda menyernas länkar, text och adress i ordning. Varje adress ger `200`, och varje `#` finns som `id` på sidan | `Räkna` borttaget ur den smala; `/raknare` → `/rakna` i den breda |
+| (E2-19) | `articles.test.js` | utan artiklar står `href="/artiklar"` ingenstans på någon publik sida, med artiklar i båda menyerna och sidfoten | borttagningen gäller bara den första träffen |
+| (E2-20) | `startsida.test.js` | den tredje raden och länken i den, och att varannan rad är omvänd | `visning-rad-omvand` på den tredje; länkens adress → `/app` |
+| (E2-21) | `design.test.js` | `gap` och `white-space` i menyn, och brytpunkten 840 px | `white-space: nowrap;` borttaget |
+
+**I Chrome:** menyn på varje bredd från 320 till 1280 px i steg om 20, och på 839, 840 och 841. Startsidan på 390, 820 och
+1280 px, ljust och mörkt. `git diff` visar ingen ändring i hero utöver paket 2.2.
+
+`README.md`, som dokumentatorn ändrar i paket 2.5: knapptexterna, `Räkna` i sidfoten, bildformaten, typsnittet med
+licens, cachetiden och färgbeskrivningen av appen.
+
+### Beslutslogg, etapp 2
+
+- **`no-cache` med `ETag` i stället för långa cachetider.** Pris: ett litet anrop per fil vid varje besök. (nej)
+- **`no-store` som förval på varje svar.** Skäl: en ny väg med kontouppgifter ska vara säker utan att någon minns det. (ja, 2026-11-25 om att inget av ett annat kontos uppgifter får visas)
+- **`304` bär sidans egen CSP.** Skäl: förvalet är strängare än sidans. (nej)
+- **Hero blir WebP bara om varje bildpunkt är densamma.** Skäl: hero får inte ändras. (ja, 2026-10-13 om mätningen av hero)
+- **Startsidan får appens ritningar, inte tvärtom.** Skäl: sju ikoner i en fil mot 26 som är låsta av tester. Pris: guldaccenten i ikonerna försvinner. (ja, 2026-12-27 om tokener utan användare)
+- **Familjen har ett eget namn.** Skäl: `--typsnitt` nämner redan Plus Jakarta Sans, och hero hade annars bytt utseende. (nej)
+- **Formuläret flyttas inte in i sektionerna.** Skäl: fokus löser problemet, och ett formulär delas av fem knappar. (nej)
+- **Fokus efter sparning går till `+ Ny`.** Skäl: nästa post är det vanligaste nästa steget. (ja, 2026-12-28 om nästa post)
+- **En text för plus och minus, inte bara minustecknet.** Skäl: skillnaden ska synas utan färg. (nej)
+- **Brytpunkten i sidhuvudet behålls och avståndet krymper.** Skäl: i sidhuvudet får bara de två valen tillkomma. (nej)
+- **Listorna över ändrade tester bygger på sökningar.** (ja, 2026-12-01 och 2026-12-03)
