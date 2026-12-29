@@ -847,6 +847,9 @@
         <div class="card overview-head">
           <h2>Avtal</h2>
           <button type="button" id="back-from-contracts">Tillbaka till månaden</button>
+        </div>
+
+        <div class="card">
           <div class="report-periods calc-tabs">
             <button type="button" class="secondary" id="contracts-show-subscriptions" aria-pressed="true">Abonnemang</button>
             <button type="button" class="secondary" id="contracts-show-whatif" aria-pressed="false">Tänk om</button>
@@ -874,7 +877,9 @@
               </p>
             </div>
             <p class="contracts-note">Uppsägningstiden står i ditt avtal och kommer utöver bindningstiden.</p>
-            <ul class="card contract-list" id="subscription-list"></ul>
+            <div class="card">
+              <ul class="contract-list" id="subscription-list"></ul>
+            </div>
           </div>
         </section>
 
