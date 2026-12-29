@@ -6686,3 +6686,18 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Med `NODE_ENV=production` och `DATABASE_URL=påhittat` startade servern som vanligt, utan varning, och skapade en lokal databas i katalogen `påhittat`. På Render försvinner den vid nästa omstart, med alla konton som skapats. Samma sak gäller när variabeln saknas. Så var det också i `origin/main`.
 **Varför:** Allt som inte börjar med `postgres://` eller `postgresql://` räknas som en lokal katalog, också i drift.
 **Regel framåt:** När `NODE_ENV` är `production` ska servern vägra starta om `DATABASE_URL` saknas eller inte börjar med `postgres://` eller `postgresql://`, med en egen rad på stderr som inte visar värdet. Ett test startar servern med båda fallen och kräver exitkod 1.
+
+### 2026-12-29 — räknare: 6,5 i bilens förbrukning ger tio gånger för hög kostnad utan varning
+**Vad gick fel:** Provat i Chrome: 1500 mil, `6,5` och 18,49 kr ger `120,19 kr` per mil och `180 277,50 kr` per år. Bilens data och färddator anger ofta liter per 100 km, och då är rätt värde `0,65`. Exemplet `0,65` syns bara i felet för något som inte är ett tal.
+**Varför:** Gränsen är 100 per mil, så värdet godtas. Elpriset fick en rad om enheten (`1,25 kr är 125 öre.`), men inte förbrukningen.
+**Regel framåt:** Ett fält vars värde ofta anges i en annan enhet ska ha ett synligt omräkningsexempel. Lägg till under bilens formulär: `6,5 liter per 100 km är 0,65 liter per mil.` Arkitekten skriver texten först.
+
+### 2026-12-29 — räknare: tomraden ber om fält som redan är ifyllda
+**Vad gick fel:** Provat i Chrome: förbrukning `5000`, rörligt pris `98` och fast avgift `49 kr` ger rätt fel vid avgiften, men under formuläret står `Fyll i förbrukningen och minst ett elpris så visas resultatet här.` Bilen gör samma sak med 1500 mil och skatten `-5`.
+**Varför:** `missingText` i `src/web/rakna.js` ger tomtexten i varje läge utom när exakt en sak fattas, också när hindret är ett fel i ett ifyllt fält.
+**Regel framåt:** Lägestabellen ska ha en egen text i tomraden för "ett fel i ett ifyllt fält", till exempel `Rätta felet ovan så visas resultatet här.` (E3-11) ska pröva texten i det läget för el och bil.
+
+### 2026-12-29 — gränssnitt: bakåt från elkostnad och bilkostnad visar månaden, inte Räkna
+**Vad gick fel:** Provat i Chrome, inloggad: Räkna, länken `elkostnad` och bakåt. Månaden visas, och det som var ifyllt i Räkna är borta. Så är det både från `/app?rakna` och från knappen Räkna.
+**Varför:** Adressen är alltid `/app`, och `pageshow` ritar om kontot från början. Länkarna är de första i Räkna som lämnar appen, och specen säger inget om vägen tillbaka.
+**Regel framåt:** En länk som lämnar en vy i appen ska prövas med bakåtknappen. Arkitekten väljer hur: antingen öppnas Räkna igen när sidan återställs, både ur bakåtcachen och vid en ny laddning, eller så ligger appen kvar när länken öppnas. Ett test ska pröva `pageshow` med `persisted: true` från vyn Räkna.
