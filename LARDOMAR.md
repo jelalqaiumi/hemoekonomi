@@ -6701,3 +6701,23 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome, inloggad: Räkna, länken `elkostnad` och bakåt. Månaden visas, och det som var ifyllt i Räkna är borta. Så är det både från `/app?rakna` och från knappen Räkna.
 **Varför:** Adressen är alltid `/app`, och `pageshow` ritar om kontot från början. Länkarna är de första i Räkna som lämnar appen, och specen säger inget om vägen tillbaka.
 **Regel framåt:** En länk som lämnar en vy i appen ska prövas med bakåtknappen. Arkitekten väljer hur: antingen öppnas Räkna igen när sidan återställs, både ur bakåtcachen och vid en ny laddning, eller så ligger appen kvar när länken öppnas. Ett test ska pröva `pageshow` med `persisted: true` från vyn Räkna.
+
+### 2026-12-29 — gränssnitt: det bredare typsnittet skjuter ut Nästa ur månadskortet och gör sidan bredare än skärmen på 320 px
+**Vad gick fel:** Provat i Chrome på 320 px med vanliga belopp, samma data före och efter paket 2.2: knappen `Nästa` sticker ut 11 px ur månadskortet i december och november och 17 px i september (före: 0). Månadsvyn är 22 px bredare än skärmen (före: 2), på grund av raderna i `#trend-summary`. Med 9 999 999,99 kr är den 54 px för bred på 320 (före: 35) och 6 px på 390 (före: 0).
+**Varför:** Plus Jakarta Sans är bredare än systemtypsnittet, och `body` i `style.css` byter det i hela appen. Kontrollen i Chrome mätte startsidan och den utloggade `/app`, aldrig den inloggade vyn med belopp.
+**Regel framåt:** Ett byte av typsnitt mäts i den inloggade appen med data, på 320 och 390 px, mot versionen före: `scrollWidth` lika med `clientWidth` för sidan och varje kort. Här ska `.month-picker` och `#trend-summary .summary-row` få bryta eller krympa.
+
+### 2026-12-29 — test: HEAD kan ge den okomprimerade längden utan att något test faller
+**Vad gick fel:** `encoding === null ? body` → `encoding === null || req.method === 'HEAD' ? body` i `src/server/respond.js` gav `EXIT=0` med `tests/server.test.js` och `tests/respond.test.js`. Svaret har då `Content-Encoding: br` och fel `Content-Length`. Koden är rätt.
+**Varför:** (E2-4) och (E2-6) jämför längden bara för `GET`; `HEAD` prövas utan `Accept-Encoding`.
+**Regel framåt:** (E2-6) ska kräva att `HEAD` med `br` och `gzip` har samma `Content-Length`, `Content-Encoding` och `ETag` som `GET`. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-29 — README: tabellen säger att appen sparar lokalt när DATABASE_URL saknas, men i drift startar den inte
+**Vad gick fel:** Raden `DATABASE_URL` under "Miljövariabler" i `README.md` säger "Inte satt: appen sparar lokalt." utan undantag. Med `NODE_ENV=production` avslutas servern nu med exitkod 1 och texten `DATABASE_URL saknas eller har fel form. …`, provat som process. Texten står inte i README, och avsnittet om Render nämner bara `APP_URL` som orsak till att servern inte startar.
+**Varför:** Specen räknar upp koden och testerna som ändras, men inte README. Samma grundorsak som posten 2026-09-23 om beloppstexten.
+**Regel framåt:** Skriv i raden att variabeln krävs i drift, och lägg in felraden och vad man gör åt den bredvid den för `APP_URL`. En spec som lägger till ett startfel räknar upp raderna i README som ändras, efter `grep -n "<variabeln>" README.md`.
+
+### 2026-12-29 — gränssnitt: den smala menyn ligger kvar öppen över sektionen man just valt, och täcker mer sedan den fick sex rader
+**Vad gick fel:** Provat i Chrome på 320, 390 och 820 px, med och utan JavaScript: efter ett klick på `Funktioner`, `Pris` eller `FAQ` rullar sidan till rätt sektion, men panelen är fortfarande öppen. På 390 px täcker den slutet av rubriken `Fyra saker appen gör` och hela rubriken på det första kortet. Panelen slutade vid 252 px före paket 2.4 och slutar nu vid 340 px. Att den ligger kvar är äldre än paketet.
+**Varför:** `<details>` stängs bara av sin egen knapp, och en länk till samma sida laddar inte om något. Kravet i Chrome gällde menyns bredd, inte vad som syns efter ett klick.
+**Regel framåt:** En meny på samma sida prövas genom att klicka på varje `#`-länk och jämföra panelens ruta med sektionens rubrik. Arkitekten avgör om panelen ska stängas (kräver skript, som startsidan saknar) eller om `scroll-padding-top` ska räcka förbi en öppen panel, till exempel med `html:has(.meny-smal[open])`. Beslutet skrivs i `ARKITEKTUR.md`.

@@ -94,22 +94,23 @@
             <button type="button" class="secondary" id="reminder-close">Stäng</button>
           </div>
 
-          <div class="card summary">
-            <p class="summary-row">
+          <div class="summary-cards">
+            <p class="card summary-card summary-main">
+              <span class="summary-label">Kvar att leva på</span>
+              <span class="summary-amount" id="total-left"></span>
+              <span class="summary-state" id="total-left-state"></span>
+            </p>
+            <p class="card summary-card">
               <span class="summary-label">Inkomster</span>
               <span class="summary-amount" id="total-income"></span>
             </p>
-            <p class="summary-row">
+            <p class="card summary-card">
               <span class="summary-label">Utgifter</span>
               <span class="summary-amount" id="total-expense"></span>
             </p>
-            <p class="summary-row">
+            <p class="card summary-card">
               <span class="summary-label">Sparande</span>
               <span class="summary-amount" id="total-saving"></span>
-            </p>
-            <p class="summary-row summary-left">
-              <span class="summary-label">Kvar att leva på</span>
-              <span class="summary-amount" id="total-left"></span>
             </p>
           </div>
 
@@ -136,7 +137,8 @@
           </section>
 
           <section class="card" id="item-form-card" hidden>
-            <form id="item-form" novalidate>
+            <h3 id="item-form-title"></h3>
+            <form id="item-form" aria-labelledby="item-form-title" novalidate>
               <p class="lead" id="month-only-note" hidden></p>
 
               <div class="field" id="name-field">
@@ -230,28 +232,28 @@
           <div class="lists">
             <section class="card type-section" id="section-income">
               <h3>Inkomst</h3>
-              <button type="button" class="add" id="add-income">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-income">+ Ny inkomst</button>
               <div class="section-cards" id="cards-income"></div>
               <p class="empty-state" id="empty-income"></p>
             </section>
 
             <section class="card type-section" id="section-fixed">
               <h3>Fast kostnad</h3>
-              <button type="button" class="add" id="add-fixed">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-fixed">+ Ny fast kostnad</button>
               <div class="section-cards" id="cards-fixed"></div>
               <p class="empty-state" id="empty-fixed"></p>
             </section>
 
             <section class="card type-section" id="section-variable">
               <h3>Rörlig utgift</h3>
-              <button type="button" class="add" id="add-variable">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-variable">+ Ny utgift</button>
               <div class="section-cards" id="cards-variable"></div>
               <p class="empty-state" id="empty-variable"></p>
             </section>
 
             <section class="card type-section" id="section-savings">
               <h3>Sparande</h3>
-              <button type="button" class="add" id="add-savings">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-savings">+ Nytt sparande</button>
               <div class="section-cards" id="cards-savings"></div>
               <p class="empty-state" id="empty-savings"></p>
             </section>
@@ -266,7 +268,7 @@
 
           <section class="card" id="budget-card">
             <h3>Budget</h3>
-            <button type="button" class="add" id="add-budget">+ Sätt tak</button>
+            <button type="button" class="add" id="add-budget">+ Nytt budgettak</button>
 
             <form id="budget-form" novalidate hidden>
               <div class="field">
@@ -286,6 +288,7 @@
             </form>
 
             <ul id="budget-list" class="item-list"></ul>
+            <p class="empty-state" id="budget-empty"></p>
           </section>
 
           <section class="card" id="goal-card" hidden>
@@ -332,6 +335,7 @@
             </form>
 
             <ul id="goal-list" class="item-list"></ul>
+            <p class="empty-state" id="goal-empty"></p>
           </section>
 
           <section class="card" id="report-card" hidden>
@@ -408,16 +412,16 @@
           <p class="overview-bills-text" id="overview-bills-text"></p>
         </div>
 
-        <div class="card summary">
-          <p class="summary-row">
+        <div class="summary-cards">
+          <p class="card summary-card">
             <span class="summary-label">Sparat hittills i år</span>
             <span class="summary-amount" id="overview-saved"></span>
           </p>
-          <p class="summary-row">
+          <p class="card summary-card">
             <span class="summary-label">Snitt kvar per månad</span>
             <span class="summary-amount" id="overview-average"></span>
           </p>
-          <p class="summary-row">
+          <p class="card summary-card">
             <span class="summary-label">Bästa månaden</span>
             <span class="summary-amount" id="overview-best"></span>
           </p>
