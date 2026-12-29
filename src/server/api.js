@@ -31,6 +31,7 @@ import {
 import { runInBackground } from './background.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
 import { addCategory, changeCategory, readCategories, readCategory, readCategoryUsage, removeCategory } from './categories.js';
+import { readContracts } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
@@ -116,6 +117,8 @@ const GOALS_PATH = '/api/sparmal';
 const GOAL_PATH_PREFIX = '/api/sparmal/';
 const GOAL_DEPOSIT_SEGMENT = 'insattning';
 const DEPOSIT_PATH_PREFIX = '/api/insattningar/';
+
+const CONTRACT_PATH_PREFIX = '/api/avtal/';
 
 const REPORT_PATH_PREFIX = '/api/rapport/';
 const REPORT_CSV_SEGMENT = 'csv';
@@ -599,6 +602,16 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteDeposit(req, res, now, depositId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const contractDay = segmentAfter(pathname, CONTRACT_PATH_PREFIX);
+  if (contractDay !== null) {
+    if (req.method === 'GET') {
+      await handleReadContracts(req, res, now, contractDay);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1479,6 +1492,25 @@ async function handleReadGoals(req, res, now, today) {
   sendJson(res, 200, { goals });
 }
 
+async function handleReadContracts(req, res, now, today) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoDate(today)) {
+    sendJson(res, 400, { error: MESSAGES.invalidToday });
+    return;
+  }
+  let contracts;
+  try {
+    contracts = await readContracts(userId, today);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { contracts });
+}
+
 async function handleCreateGoal(req, res, now, pathname) {
   const session = await goalSessionOrNull(req, res, now);
   if (session === null) {
@@ -1910,7 +1942,7 @@ async function handleDeleteAccount(req, res, now) {
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och
 // en rad per konto.
 const EXPORT_TABLES = Object.freeze([
-  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference', 'created_at, id'],
+  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference, binding_until', 'created_at, id'],
   ['month_items', 'id, month, kind, name, amount_ore, category, occurred_on, note, created_at, source, is_bill, remind_days, bill_reference, original_due_on', 'created_at, id'],
   ['overrides', 'id, template_id, month, amount_ore, skipped, created_at', 'created_at, id'],
   ['budgets', 'id, month, category, amount_ore, created_at', 'created_at, id'],

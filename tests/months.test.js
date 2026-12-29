@@ -319,7 +319,8 @@ test('addMonthItem skapar posten och svarar med den', async () => {
     billReference: null,
     originalDueOn: null,
     paidAt: null,
-    startDate: null
+    startDate: null,
+    bindingUntil: null
   });
   assert.deepEqual(await namesIn(db, ANNA, '2026-10'), ['Tandläkare']);
   assert.deepEqual(await namesIn(db, ANNA, '2026-11'), []);
@@ -489,7 +490,8 @@ test('M11: en mall skapad i oktober syns i oktober, november och december', asyn
     toMonth: null,
     isBill: false,
     remindDays: null,
-    billReference: null
+    billReference: null,
+    bindingUntil: null
   });
   for (const month of ['2026-10', '2026-11', '2026-12']) {
     assert.deepEqual(await namesIn(db, ANNA, month), ['Hyra'], month);
@@ -1464,5 +1466,33 @@ test('(DS1) readEarlierTotals utelämnar månader före 0000-01, går över års
     name: 'RangeError',
     message: 'firstDayOfMonth kräver en månad på formen ÅÅÅÅ-MM, fick "2026-13".'
   });
+  db.close();
+});
+
+// (BT3) ARKITEKTUR.md, "5.4 Bindningstid och prishistorik".
+test('(BT3) bindningstiden följer med när mallen skapas, ändras på plats och får en ny version', async () => {
+  const db = await freshDatabase();
+  let id = 0;
+  const val = { db, now: NOW, makeId: () => `t-${id += 1}` };
+  const EL = { kind: 'expense', name: 'El', amountOre: 100000, category: 'electricity', interval: 'monthly', toMonth: null };
+  const skapad = await addTemplate(ANNA, '2026-10', { ...EL, bindingUntil: '2027-05-31' }, val);
+  assert.equal(skapad.bindingUntil, '2027-05-31');
+  const bindning = async (month) => (await readMonth(ANNA, month, { db })).items.map((item) => item.bindingUntil);
+  assert.deepEqual(await bindning('2026-10'), ['2027-05-31']);
+
+  // På plats: utan nyckeln behålls värdet, med null töms det.
+  const byt = async (month, ändringar) => (await changeTemplateFrom(ANNA, skapad.seriesId, month, { ...EL, ...ändringar }, val)).bindingUntil;
+  assert.equal(await byt('2026-10', { amountOre: 90000 }), '2027-05-31');
+  assert.equal(await byt('2026-10', { bindingUntil: null }), null);
+  assert.equal(await byt('2026-10', { bindingUntil: '2028-01-31' }), '2028-01-31');
+  // En ny version: utan nyckeln följer värdet med, och den gamla behåller sitt.
+  assert.equal(await byt('2026-12', { amountOre: 118000 }), '2028-01-31');
+  assert.equal(await byt('2027-02', { bindingUntil: '2029-01-31' }), '2029-01-31');
+  assert.deepEqual([await bindning('2026-11'), await bindning('2027-01'), await bindning('2027-02')], [['2028-01-31'], ['2028-01-31'], ['2029-01-31']]);
+  // Ett byte till sparande tömmer, i en ny version och på plats.
+  const spara = { kind: 'saving', category: 'buffer' };
+  assert.equal(await byt('2027-03', spara), null);
+  assert.equal(await byt('2027-02', spara), null);
+  assert.deepEqual(await bindning('2027-02'), [null]);
   db.close();
 });

@@ -980,8 +980,42 @@ button.goal-deposit:hover {
   font-size: 1rem;
 }
 
+.item-binding {
+  color: var(--text-svag);
+}
+
 .item-approx {
   color: var(--text-svag);
+}
+
+/* Vyn Avtal. */
+.contract-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contract-row {
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
+.contract-row:last-child {
+  border-bottom: none;
+}
+
+.contract-text {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.price-history {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-svag);
+  font-variant-numeric: tabular-nums;
 }
 
 .percent-figures {
@@ -1194,6 +1228,7 @@ button.goal-deposit:hover {
 #overview-view,
 #account-view,
 #settings-view,
+#contracts-view,
 #calc-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1659,6 +1694,7 @@ button.goal-deposit:hover {
 #overview-view,
 #account-view,
 #settings-view,
+#contracts-view,
 #calc-view {
   animation: vy-in 0.25s ease-out;
 }
@@ -1678,6 +1714,7 @@ button:active {
   #overview-view,
   #account-view,
   #settings-view,
+  #contracts-view,
   #calc-view {
     animation: none;
   }

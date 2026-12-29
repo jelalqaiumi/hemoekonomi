@@ -1090,6 +1090,7 @@ test('(64) en ny post med kryssrutan kryssad skapas som en mall med sina sex fä
     category: 'housing',
     interval: 'quarterly',
     toMonth: '',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -1099,6 +1100,53 @@ test('(64) en ny post med kryssrutan kryssad skapas som en mall med sina sex fä
   assert.equal(dom.falt('item-form-card').hidden, true);
   assert.equal(dom.falt('item-recurring').checked, false);
   assert.equal(dom.falt('recurring-fields').hidden, true);
+});
+
+// (BT6) ARKITEKTUR.md, "5.4 Bindningstid och prishistorik". I dag är FRYST_IDAG.
+test('(BT6) bindningstiden visas bara för en återkommande utgift, skickas ordagrant och är null för andra slag', async (t) => {
+  const { dom, anrop } = await starta(t, planInloggad(() => manadssvar([]), () => ({ status: 201, json: { template: null } })));
+  const spara = async (knappen, värde) => {
+    dom.falt(knappen).utlos('click');
+    assert.equal(dom.falt('item-binding-until').value, '', 'förra värdet står kvar');
+    assert.equal(dom.falt('binding-field').hidden, !['add-fixed', 'add-variable'].includes(knappen), knappen);
+    fyllFormularet(dom, { category: dom.falt('item-category').children[0].value });
+    kryssaAterkommande(dom, true);
+    dom.falt('item-binding-until').value = värde;
+    skickaFormularet(dom);
+    await flush();
+    return kropp(anrop.filter(({ method }) => method === 'POST').at(-1)).bindingUntil;
+  };
+  assert.equal(await spara('add-fixed', '2027-12-31'), '2027-12-31');
+  assert.equal(await spara('add-variable', ''), '');
+  assert.equal(await spara('add-income', '2027-12-31'), null);
+  assert.equal(await spara('add-savings', '2027-12-31'), null);
+});
+
+test('(BT6) Från och med fyller i bindningstiden, ett tömt fält skickas tomt och serverns fel visas vid fältet', async (t) => {
+  const FEL = 'Bindningstiden måste anges som ÅÅÅÅ-MM-DD.';
+  const { dom, anrop } = await starta(t, planInloggad(
+    () => manadssvar([mallpost({ bindingUntil: '2027-05-31' })]),
+    () => ({ status: 400, json: { error: FEL, fieldErrors: [{ field: 'bindingUntil', message: FEL }] } })
+  ));
+  knapp(dom.poster('expense')[0], 'edit').utlos('click');
+  valen(dom.poster('expense')[0])[1].utlos('click');
+  assert.equal(dom.falt('item-binding-until').value, '2027-05-31');
+  dom.falt('item-binding-until').value = '';
+  skickaFormularet(dom);
+  await flush();
+  assert.equal(kropp(anrop[5]).bindingUntil, '');
+  assert.equal(dom.faltfel('bindingUntil'), FEL);
+  assert.equal(dom.falt('item-form-error').textContent, '');
+});
+
+test('(BT6) raden visar om bindningen gäller eller har gått ut, med i dag som sista dagen', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => manadssvar([
+    ['2026-09-17'], ['2026-09-16'], ['2026-09-15'], [null], [undefined]
+  ].map(([bindingUntil], i) => mallpost({ id: `${i}${MALL_ID.slice(1)}`, bindingUntil })))));
+  assert.deepEqual(
+    dom.poster('expense').map((rad) => rad.attlingar().filter(({ className }) => className === 'item-binding').map(({ textContent }) => textContent)),
+    [['Bunden till 2026-09-17'], ['Bunden till 2026-09-16'], ['Bindningstiden gick ut 2026-09-15'], [], []]
+  );
 });
 
 test('ett 400 från mallvägen visar fältfelen vid interval och toMonth', async (t) => {
@@ -1259,6 +1307,7 @@ test('(67) Ändra: Bara månaden går till postens månadsväg, Från och med m�
     category: 'housing',
     interval: 'quarterly',
     toMonth: '2027-03',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -1341,6 +1390,7 @@ test('(71) en beloppsändring från och med månaden behåller intervallet', asy
     category: 'housing',
     interval: 'quarterly',
     toMonth: '2027-06',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -2209,6 +2259,7 @@ test('en mall skickas utan Datum och Kommentar, också när fälten har värden'
     category: 'housing',
     interval: 'monthly',
     toMonth: '',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -2508,6 +2559,7 @@ test('(RG3) en ny mall med växeln på skickar dueDate', async (t) => {
     category: 'internet',
     interval: 'monthly',
     toMonth: '',
+    bindingUntil: '',
     isBill: true,
     remindDays: '3',
     billReference: '',
@@ -6981,7 +7033,7 @@ test('(KV21) #show-settings tömmer #month-error, ger ett GET och skriver den gl
 });
 
 test('(KV21) varje annan vy döljer #settings-view', async (t) => {
-  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'back-from-settings', 'log-out']) {
+  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'show-contracts', 'back-from-settings', 'log-out']) {
     await t.test(`(KV21) ${knapp}`, async (t2) => {
       const { dom } = await oppnaInstallningar(t2, {
         listor: () => listsvar(),
@@ -8616,7 +8668,7 @@ const KB_TEXT = Object.freeze([
   'total-income', 'total-expense', 'total-saving', 'total-left', 'total-left-state',
   'percent-spent', 'percent-spent-amount', 'percent-saved', 'percent-saved-amount', 'percent-planned', 'percent-change', 'percent-note',
   'month-only-note', 'item-form-error', 'error-name', 'error-amountSek', 'error-category', 'error-occurredOn', 'error-note',
-  'error-interval', 'error-toMonth', 'error-isBill', 'error-remindDays', 'error-billReference', 'error-dueDate',
+  'error-interval', 'error-toMonth', 'error-bindingUntil', 'error-isBill', 'error-remindDays', 'error-billReference', 'error-dueDate',
   'empty-income', 'empty-fixed', 'empty-variable', 'empty-savings', 'bill-empty', 'budget-empty', 'goal-empty',
   'budget-form-error', 'goal-form-error', 'deposit-form-error',
   'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
@@ -8631,18 +8683,20 @@ const KB_TEXT = Object.freeze([
   'calc-loan-total-interest', 'calc-loan-time',
   'calc-goal-target-error', 'calc-goal-date-error', 'calc-goal-start-error', 'calc-goal-name-error',
   'calc-goal-monthly', 'calc-goal-period', 'calc-goal-budget-error', 'calc-goal-budget-done',
-  'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note'
+  'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note',
+  'contracts-error', 'price-empty'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
   'cards-income', 'cards-fixed', 'cards-variable', 'cards-savings', 'bill-list', 'budget-list', 'goal-list',
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
   'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
-  'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code'
+  'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
+  'price-list'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
-  'item-interval', 'item-to-month', 'item-due-date', 'item-remind-days', 'item-bill-reference',
+  'item-interval', 'item-to-month', 'item-binding-until', 'item-due-date', 'item-remind-days', 'item-bill-reference',
   'budget-category', 'budget-amount', 'goal-name', 'goal-target', 'goal-target-date',
   'deposit-amount', 'deposit-date', 'email-new', 'email-old-code', 'email-new-code', 'delete-password', 'delete-code',
   'calc-growth-start', 'calc-growth-monthly', 'calc-growth-rate', 'calc-growth-years',
@@ -8656,7 +8710,7 @@ const KB_FASTA = Object.freeze([
   'month-view', 'show-overview', 'show-account', 'show-settings', 'log-out', 'month-prev', 'month-next',
   'notice-card', 'notice-close', 'reminder-card', 'reminder-close', 'percent-card', 'percent-spent-icon', 'percent-saved-icon',
   'item-form-card', 'item-form-title', 'item-form', 'name-field', 'category-field', 'single-fields', 'item-occurred-on-label',
-  'recurring-field', 'item-recurring', 'recurring-fields', 'bill-field', 'item-is-bill', 'bill-fields', 'due-date-field',
+  'recurring-field', 'item-recurring', 'recurring-fields', 'binding-field', 'bill-field', 'item-is-bill', 'bill-fields', 'due-date-field',
   'item-submit', 'item-cancel',
   'section-income', 'add-income', 'section-fixed', 'add-fixed', 'section-variable', 'add-variable', 'section-savings', 'add-savings',
   'bill-card', 'add-bill', 'budget-card', 'add-budget', 'budget-form', 'budget-submit', 'budget-cancel',
@@ -8673,7 +8727,8 @@ const KB_FASTA = Object.freeze([
   'calc-growth', 'calc-growth-form', 'calc-growth-empty', 'calc-growth-result', 'calc-growth-details',
   'calc-loan', 'calc-loan-form', 'calc-loan-empty', 'calc-loan-result', 'calc-loan-details', 'calc-loan-months-field', 'calc-loan-amortization-field',
   'calc-goal', 'calc-goal-form', 'calc-goal-empty', 'calc-goal-result', 'calc-goal-budget-form', 'calc-goal-submit',
-  'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result'
+  'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result',
+  'show-contracts', 'contracts-view', 'back-from-contracts', 'contracts-prices'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
@@ -8766,6 +8821,14 @@ test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter st
 
 const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se', id: 'konto-berit' } });
 
+// En serie i svaret från GET /api/avtal/<dag>, med ett pris per månad från januari 2026.
+function avtalsrad(name, belopp) {
+  return {
+    seriesId: SERIE_ID, kind: 'expense', name, category: 'electricity', amountOre: belopp.at(-1), interval: 'monthly',
+    endMonth: null, bindingUntil: null, history: belopp.map((amountOre, i) => ({ fromMonth: `2026-0${i + 1}`, amountOre, interval: 'monthly' }))
+  };
+}
+
 // Konto A med uppgifter i varje del av sidan, öppna formulär och en öppen dialog.
 // Med lage.konto satt till något annat än 'A' hålls varje svar utom inloggningens;
 // lage.mig är svaret på GET /api/mig.
@@ -8798,7 +8861,8 @@ async function startaKontoA(t) {
       deposits: [{ id: 'ins-a', amountOre: 343400, madeOn: '2026-09-04' }]
     })]),
     rapport: rapportsvar([rapportrad('expense', 'egen-katt', [191900, 191900, 191900], [null, null, null], 0)]),
-    notiser: notissvar([{ kind: 'bills_counted', text: 'Notisen till Nils.' }])
+    notiser: notissvar([{ kind: 'bills_counted', text: 'Notisen till Nils.' }]),
+    avtal: { status: 200, json: { contracts: [avtalsrad('Elavtal Nord', [44100, 45500])] } }
   };
   const IFYLLT = Object.freeze({
     'item-name': 'Ändrat namn', 'item-amount': '20202', 'item-note': 'Anteckning ett', 'budget-amount': '21212',
@@ -8806,8 +8870,8 @@ async function startaKontoA(t) {
     'email-old-code': '445566', 'email-new-code': '665544', 'delete-code': '778899', 'login-email': 'nils@example.se', 'login-code': '918273'
   });
   const EGNA = Object.freeze([
-    'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.',
-    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, SPARAT_I_AR].map((ore) => formatSek(ore)),
+    'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.', 'Elavtal Nord',
+    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
@@ -8826,7 +8890,7 @@ async function startaKontoA(t) {
       return null;
     }
     const [, svaret] = [
-      ['/api/manad/', A.manad], [RAKNINGSVAG_PREFIX, A.rakningar], [SPARMALSVAG_PREFIX, A.sparmal], [RAPPORTVAG_PREFIX, A.rapport], ['/api/oversikt/', OVERSIKTSSVAR]
+      ['/api/manad/', A.manad], [RAKNINGSVAG_PREFIX, A.rakningar], [SPARMALSVAG_PREFIX, A.sparmal], [RAPPORTVAG_PREFIX, A.rapport], ['/api/oversikt/', OVERSIKTSSVAR], ['/api/avtal/', A.avtal]
     ].find(([vag]) => anropet.url.startsWith(vag));
     return svaret;
   }, FRYST_IDAG, {
@@ -8842,6 +8906,9 @@ async function startaKontoA(t) {
   dom.falt('back-from-account').utlos('click');
   await oppnaOversikten(dom);
   dom.falt('back-to-month').utlos('click');
+  dom.falt('show-contracts').utlos('click');
+  await flush();
+  dom.falt('back-from-contracts').utlos('click');
   dom.falt('show-settings').utlos('click');
   await flush();
   knappIRaden(radenFor(dom, 'Kattgymmet'), 'remove').utlos('click');
@@ -8901,7 +8968,7 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
   krav('efter 403');
 });
 
-const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'settings-view']);
+const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'contracts-view', 'settings-view']);
 
 function synligaVyer(dom) {
   return KB_VYER.filter((id) => !dom.falt(id).hidden);
@@ -8913,7 +8980,8 @@ test('(KB1) en sida ur bakåtcachen visar inget av konto A efter en utloggning, 
     ['overview-view', (dom) => dom.falt('show-overview').utlos('click')],
     ['settings-view', (dom) => dom.falt('show-settings').utlos('click')],
     ['account-view', (dom) => dom.falt('show-account').utlos('click')],
-    ['calc-view', (dom) => dom.falt('show-calc').utlos('click')]
+    ['calc-view', (dom) => dom.falt('show-calc').utlos('click')],
+    ['contracts-view', (dom) => dom.falt('show-contracts').utlos('click')]
   ]) {
     await t.test(vy, async (t2) => {
       const { dom, anrop, kategorianrop, notisanrop, window, lage, krav } = await startaKontoA(t2);

@@ -536,8 +536,8 @@ test('(RS16) exporten har räkningskolumnerna i templates och month_items och ta
   const anna = (await prepare(db, 'SELECT id FROM users WHERE email = ?').get(EPOST)).id;
   await prepare(db, `INSERT INTO templates
       (id, user_id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, created_at,
-       is_bill, remind_days, bill_reference)
-      VALUES ('t-el', ?, 's-el', 'expense', 'El', 85000, 'electricity', 'monthly', '2026-10-15', '2026-10', ?, 1, 5, 'OCR 1')`).run(anna, NU);
+       is_bill, remind_days, bill_reference, binding_until)
+      VALUES ('t-el', ?, 's-el', 'expense', 'El', 85000, 'electricity', 'monthly', '2026-10-15', '2026-10', ?, 1, 5, 'OCR 1', '2027-10-31')`).run(anna, NU);
   await prepare(db, `INSERT INTO month_items
       (id, user_id, month, kind, name, amount_ore, category, created_at, occurred_on, is_bill, remind_days,
        bill_reference, original_due_on)
@@ -549,7 +549,7 @@ test('(RS16) exporten har räkningskolumnerna i templates och month_items och ta
   assert.deepEqual(data.templates, [{
     id: 't-el', series_id: 's-el', kind: 'expense', name: 'El', amount_ore: 85000, category: 'electricity',
     interval: 'monthly', start_date: '2026-10-15', from_month: '2026-10', to_month: null, created_at: NU,
-    is_bill: 1, remind_days: 5, bill_reference: 'OCR 1'
+    is_bill: 1, remind_days: 5, bill_reference: 'OCR 1', binding_until: '2027-10-31'
   }]);
   assert.deepEqual(data.month_items, [{
     id: 'm-tand', month: '2026-10', kind: 'expense', name: 'Tand', amount_ore: 95000, category: 'other_variable',
@@ -1001,6 +1001,7 @@ const FELVÄGAR = [
   ['handleMarkNoticeShown', 'POST', '/api/notiser/*/visad'],
   ['handleMarkOccurrencePaid', 'POST', '/api/rakningar/*/betald', undefined, 'item:x'],
   ['handleReadBills', 'GET', '/api/rakningar/*', undefined, '2026-11-20'],
+  ['handleReadContracts', 'GET', '/api/avtal/*', undefined, '2026-11-20'],
   ['handleCreateGoal', 'POST', '/api/sparmal', { name: 'Resa', targetSek: '100', targetDate: null }],
   ['handleCreateDeposit', 'POST', '/api/sparmal/*/insattning', { amountSek: '5', madeOn: '2026-11-20' }],
   ['handleUpdateDeposit', 'PUT', '/api/insattningar/*', { amountSek: '5', madeOn: '2026-11-20' }],

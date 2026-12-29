@@ -68,6 +68,7 @@
           </div>
           <span id="user-email"></span>
           <button type="button" class="secondary" id="show-overview">Översikt</button>
+          <button type="button" class="secondary" id="show-contracts">Avtal</button>
           <button type="button" class="secondary" id="show-calc">Räkna</button>
           <button type="button" class="secondary" id="show-account">Mitt konto</button>
           <button type="button" class="secondary" id="show-settings">Inställningar</button>
@@ -192,6 +193,12 @@
                   <label for="item-to-month">Till och med</label>
                   <input id="item-to-month" name="toMonth" type="text" inputmode="numeric" autocomplete="off" />
                   <p class="field-error" id="error-toMonth" role="alert"></p>
+                </div>
+
+                <div class="field" id="binding-field">
+                  <label for="item-binding-until">Bindningstid till (valfritt)</label>
+                  <input type="date" id="item-binding-until" name="bindingUntil" />
+                  <p class="field-error" id="error-bindingUntil" role="alert"></p>
                 </div>
               </div>
 
@@ -775,6 +782,22 @@
         </section>
 
         <p class="lead">Beräkningarna är förenklade och inte finansiell rådgivning.</p>
+      </section>
+
+      <section id="contracts-view" hidden>
+        <div class="card overview-head">
+          <h2>Avtal</h2>
+          <button type="button" id="back-from-contracts">Tillbaka till månaden</button>
+        </div>
+
+        <p class="form-error" id="contracts-error" role="alert"></p>
+
+        <section class="card" id="contracts-prices">
+          <h3>Prishistorik</h3>
+          <p class="lead">Så har priset ändrats på dina återkommande poster.</p>
+          <ul class="contract-list" id="price-list"></ul>
+          <p class="empty-state" id="price-empty"></p>
+        </section>
       </section>
 
       <section id="settings-view" hidden>

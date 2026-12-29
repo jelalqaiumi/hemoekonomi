@@ -1,0 +1,104 @@
+import { PAYMENTS_PER_YEAR } from './cost.js';
+import { compareMonths, isValidIsoMonth, monthLabel } from './dates.js';
+import { formatPercent, percentTenths } from './percent.js';
+
+// Vyn Avtal (ARKITEKTUR.md, "Etapp 5: mål, avtal och kalender"). En serie är en
+// återkommande post med alla sina versioner i templates.
+
+const NAME_COLLATOR = new Intl.Collator('sv');
+
+export function yearlyAmountOre(amountOre, interval) {
+  if (!Number.isSafeInteger(amountOre) || amountOre <= 0) {
+    throw new RangeError('yearlyAmountOre kräver ett belopp i öre som är ett säkert heltal större än 0.');
+  }
+  if (!Object.hasOwn(PAYMENTS_PER_YEAR, interval)) {
+    throw new RangeError(`yearlyAmountOre kräver ett känt interval, fick "${String(interval)}".`);
+  }
+  const yearOre = amountOre * PAYMENTS_PER_YEAR[interval];
+  if (!Number.isSafeInteger(yearOre)) {
+    throw new RangeError('yearlyAmountOre kräver att årsbeloppet är ett säkert heltal.');
+  }
+  return yearOre;
+}
+
+// Serierna som har en version i month. versions är alla versioner av alla serier,
+// i valfri ordning: { seriesId, kind, name, category, amountOre, interval, fromMonth,
+// toMonth, bindingUntil }.
+export function contractsFromVersions(versions, month) {
+  if (!Array.isArray(versions)) {
+    throw new RangeError('contractsFromVersions kräver versionerna som en lista.');
+  }
+  if (!isValidIsoMonth(month)) {
+    throw new RangeError(`contractsFromVersions kräver en månad på formen ÅÅÅÅ-MM, fick "${String(month)}".`);
+  }
+  const series = new Map();
+  for (const version of versions) {
+    series.set(version.seriesId, [...(series.get(version.seriesId) ?? []), version]);
+  }
+  const contracts = [];
+  for (const [seriesId, unsorted] of series) {
+    const sorted = unsorted.sort((a, b) => compareMonths(a.fromMonth, b.fromMonth));
+    const current = sorted.find(({ fromMonth, toMonth }) => (
+      compareMonths(fromMonth, month) <= 0 && (toMonth === null || compareMonths(toMonth, month) >= 0)
+    ));
+    if (current === undefined) {
+      continue;
+    }
+    contracts.push({
+      seriesId,
+      kind: current.kind,
+      name: current.name,
+      category: current.category,
+      amountOre: current.amountOre,
+      interval: current.interval,
+      endMonth: sorted.at(-1).toMonth,
+      bindingUntil: current.bindingUntil,
+      history: priceHistory(sorted)
+    });
+  }
+  return contracts.sort(compareContracts);
+}
+
+// Versioner i följd med samma belopp och intervall är samma pris.
+function priceHistory(versions) {
+  const history = [];
+  for (const { fromMonth, amountOre, interval } of versions) {
+    const last = history.at(-1);
+    if (last === undefined || last.amountOre !== amountOre || last.interval !== interval) {
+      history.push({ fromMonth, amountOre, interval });
+    }
+  }
+  return history;
+}
+
+function compareContracts(a, b) {
+  const nameOrder = NAME_COLLATOR.compare(a.name, b.name);
+  if (nameOrder !== 0) {
+    return nameOrder;
+  }
+  return a.seriesId < b.seriesId ? -1 : 1;
+}
+
+// Årspriset i month mot det första. Kommande priser räknas inte in.
+export function priceChange(history, month) {
+  const current = history.findLast(({ fromMonth }) => compareMonths(fromMonth, month) <= 0);
+  if (current === undefined) {
+    throw new RangeError(`priceChange kräver ett pris till och med månaden, fick "${String(month)}".`);
+  }
+  const [first] = history;
+  const firstOre = yearlyAmountOre(first.amountOre, first.interval);
+  const differenceOre = yearlyAmountOre(current.amountOre, current.interval) - firstOre;
+  return {
+    direction: differenceOre === 0 ? 'same' : differenceOre > 0 ? 'up' : 'down',
+    tenths: percentTenths(Math.abs(differenceOre), firstOre),
+    sinceMonth: first.fromMonth
+  };
+}
+
+export function priceChangeText(name, { direction, tenths, sinceMonth }) {
+  const month = monthLabel(sinceMonth).toLowerCase();
+  if (direction === 'same') {
+    return `${name} kostar lika mycket som i ${month}.`;
+  }
+  return `${name} har gått ${direction === 'up' ? 'upp' : 'ner'} ${formatPercent(tenths)} sedan ${month}.`;
+}

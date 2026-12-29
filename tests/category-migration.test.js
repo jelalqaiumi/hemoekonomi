@@ -11,7 +11,7 @@ import { migratedCategoryKey } from '../src/core/category.js';
 import { monthOfIsoDate, shiftMonth } from '../src/core/dates.js';
 import { formatSek } from '../src/core/money.js';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
-import { closeDatabase, getDatabase, openDatabase, readRows, write } from '../src/server/db.js';
+import { MIGRATION_STEPS, closeDatabase, getDatabase, openDatabase, readRows, write } from '../src/server/db.js';
 import { readGoals } from '../src/server/goals.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
 import { ACCOUNT_CODES_STEP } from '../src/server/migration-account-codes.js';
@@ -19,6 +19,7 @@ import { EXCHANGE_RATES_STEP } from '../src/server/migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { SAVE_REQUESTS_STEP } from '../src/server/migration-save-requests.js';
+import { BINDING_STEP } from '../src/server/migration-binding.js';
 import { readMonth } from '../src/server/months.js';
 import { insertUser } from './helpers/sql.js';
 
@@ -420,9 +421,9 @@ test('(KD5) notisen om Övrigt: ett konto med tak på other får en, ett med tak
 
   // Ett tak på den gamla nyckeln som skrivs utanför API:t efter den första
   // körningen: den andra körningen flyttar det, men ger ingen andra notis.
-  // medApi öppnade med de förvalda stegen, så databasen är redan i version 8.
-  const andraKörningen = [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, Object.freeze({ version: 9, up: CATEGORIES_STEP.up })];
-  await medDatabas(target, { ...TYST, steps: andraKörningen.slice(0, 6) }, async (db) => {
+  // medApi öppnade med de förvalda stegen, så databasen är redan i version 9.
+  const andraKörningen = [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, Object.freeze({ version: 10, up: CATEGORIES_STEP.up })];
+  await medDatabas(target, { ...TYST, steps: andraKörningen.slice(0, 7) }, async (db) => {
     await tak(db, { id: 'b-5', userId: MED_OVRIGT, month: '2026-12', category: 'other', amountOre: 720000 });
   });
   await medDatabas(target, { steps: andraKörningen, today: ANDRA_IDAG, now: NU, log: () => {} }, async () => {});
@@ -586,7 +587,7 @@ test('(KD6) summorna är lika före och efter steget för ett konto utan insätt
     return summor;
   });
   await migrera(target);
-  await medDatabas(target, { ...TYST, steps: [CATEGORIES_STEP, BILLS_STEP], today: IDAG, now: NU }, async (db) => {
+  await medDatabas(target, { ...TYST, steps: MIGRATION_STEPS, today: IDAG, now: NU }, async (db) => {
     for (const month of månader) {
       assert.deepEqual((await readMonth(KONTO, month, { db })).totals, före[month], month);
     }

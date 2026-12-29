@@ -46,6 +46,7 @@ import {
 } from '/core/percent.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
+import { createContractsView } from '/avtal.js';
 import { createCalcView } from '/rakna.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
@@ -365,6 +366,9 @@ const ACCOUNT_CARDS = Object.freeze({
 const CALC_VIEW = document.querySelector('#calc-view');
 const SHOW_CALC = document.querySelector('#show-calc');
 const BACK_FROM_CALC = document.querySelector('#back-from-calc');
+const CONTRACTS_VIEW = document.querySelector('#contracts-view');
+const SHOW_CONTRACTS = document.querySelector('#show-contracts');
+const BACK_FROM_CONTRACTS = document.querySelector('#back-from-contracts');
 
 const SETTINGS_VIEW = document.querySelector('#settings-view');
 const SHOW_SETTINGS = document.querySelector('#show-settings');
@@ -380,7 +384,7 @@ const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm
 const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
 const CATEGORY_GROUPS = document.querySelector('#category-groups');
 
-const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, SETTINGS_VIEW]);
+const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
@@ -393,6 +397,8 @@ const RECURRING_CHECKBOX = document.querySelector('#item-recurring');
 const RECURRING_FIELDS = document.querySelector('#recurring-fields');
 const INTERVAL_FIELD = document.querySelector('#item-interval');
 const TO_MONTH_FIELD = document.querySelector('#item-to-month');
+const BINDING_FIELD_BLOCK = document.querySelector('#binding-field');
+const BINDING_FIELD = document.querySelector('#item-binding-until');
 
 const BILL_FIELD_BLOCK = document.querySelector('#bill-field');
 const IS_BILL_CHECKBOX = document.querySelector('#item-is-bill');
@@ -469,6 +475,7 @@ const FORM_FIELDS = [
   'note',
   'interval',
   'toMonth',
+  'bindingUntil',
   'isBill',
   'remindDays',
   'billReference',
@@ -684,7 +691,7 @@ function clearAccountView() {
   ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
   GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren(); GOAL_EMPTY.textContent = ''; openDepositsGoalId = null; depositLists = [];
   clearReport(); clearOverview(); clearSettings();
-  calcView.clear();
+  calcView.clear(); contractsView.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -843,6 +850,14 @@ function showCalcView() {
   // Den klickade knappen döljs, så fokus flyttas till vyns första knapp.
   BACK_FROM_CALC.focus();
   void calcView.open();
+}
+
+// Vyerna som hämtar allt på nytt när de öppnas.
+function openView(view, backButton, open) {
+  MONTH_ERROR.textContent = '';
+  showView(view);
+  backButton.focus();
+  void open();
 }
 
 function showSettingsView() {
@@ -1163,6 +1178,10 @@ function occurrenceKey(item) {
   return item.recurring === true ? `series:${item.seriesId}:${currentMonth}` : `item:${item.id}`;
 }
 
+function bindingText(bindingUntil) {
+  return bindingUntil >= TODAY ? `Bunden till ${bindingUntil}` : `Bindningstiden gick ut ${bindingUntil}`;
+}
+
 // add är + Ny-knappen i sektionen där raden står.
 function renderItem(item, overlap, add) {
   const row = document.createElement('li');
@@ -1175,6 +1194,7 @@ function renderItem(item, overlap, add) {
   );
   const approx = item.interval === null ? null : approxMonthlyText(oreFromResponse(item.amountOre), item.interval);
   if (approx !== null) { row.append(cell('item-approx', approx)); }
+  if (isValidIsoDate(item.bindingUntil)) { row.append(cell('item-binding', bindingText(item.bindingUntil))); }
 
   if (item.isBill === true) {
     const status = billStatus({ dueDate: item.dueDate, remindDays: item.remindDays, paidAt: item.paidAt }, TODAY);
@@ -3022,6 +3042,7 @@ function openForm(kind, item, mode, { opener, add = opener, title = EDIT_TITLE, 
     FORM.elements.category.value = item.category;
     INTERVAL_FIELD.value = item.interval === null ? '' : item.interval;
     TO_MONTH_FIELD.value = item.toMonth === null ? '' : item.toMonth;
+    BINDING_FIELD.value = item.bindingUntil ?? '';
     OCCURRED_ON_FIELD.value = typeof item.occurredOn === 'string' ? item.occurredOn : '';
     NOTE_FIELD.value = typeof item.note === 'string' ? item.note : '';
     BILL_REFERENCE_FIELD.value = item.billReference ?? '';
@@ -3031,6 +3052,7 @@ function openForm(kind, item, mode, { opener, add = opener, title = EDIT_TITLE, 
   REMIND_DAYS_FIELD.value = String((item === null ? null : item.remindDays) ?? REMIND_DAYS_DEFAULT);
 
   updateCategoryPreview();
+  BINDING_FIELD_BLOCK.hidden = kind !== EXPENSE;
   setRecurring(mode === MODE_SERIES);
   setMonthOnlyLayout(mode === MODE_MONTH);
 
@@ -3075,6 +3097,7 @@ function templateDraft() {
     ...sharedDraft(),
     interval: INTERVAL_FIELD.value,
     toMonth: TO_MONTH_FIELD.value,
+    bindingUntil: formKind === EXPENSE ? BINDING_FIELD.value : null,
     ...billDraft(),
     dueDate: DUE_DATE_FIELD.value
   };
@@ -3871,6 +3894,14 @@ const calcView = createCalcView({
   }
 });
 
+const contractsView = createContractsView({
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  today: todayIso
+});
+
 fillOptions('#item-interval', INTERVAL_LABELS);
 
 REMIND_DAYS_FIELD.setAttribute('min', String(REMIND_DAYS_MIN));
@@ -3992,6 +4023,15 @@ SHOW_CALC.addEventListener('click', () => {
 BACK_FROM_CALC.addEventListener('click', () => {
   showMonthView();
   SHOW_CALC.focus();
+});
+
+SHOW_CONTRACTS.addEventListener('click', () => {
+  openView(CONTRACTS_VIEW, BACK_FROM_CONTRACTS, contractsView.open);
+});
+
+BACK_FROM_CONTRACTS.addEventListener('click', () => {
+  showMonthView();
+  SHOW_CONTRACTS.focus();
 });
 
 SHOW_SETTINGS.addEventListener('click', () => {
