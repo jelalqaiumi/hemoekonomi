@@ -720,6 +720,34 @@ test('(E2-11) beloppet i .summary-main är störst av alla .summary-amount', asy
   }
 });
 
+// Månadsvyn på 320 px med det nya typsnittet (ARKITEKTUR.md, "Etapp 2, paket 2.3", "I Chrome").
+const NARROW_RULES = `
+@media (max-width: 22.49rem) {
+  .month-picker {
+    flex-wrap: wrap;
+  }
+
+  .month-picker h2 {
+    order: -1;
+    min-width: 100%;
+  }
+}
+
+#trend-summary .summary-amount {
+  white-space: normal;
+}
+
+.percent-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 1rem;
+}
+`;
+
+test('(E2-11) månadsväljaren, dyraste månaden och andelarna ryms på 320 px', async () => {
+  assertRulesOnce(await readRules('style.css'), readCssRules(NARROW_RULES));
+});
+
 test('(E2-17) fälten i månadsvyns formulär har plats för etiketten ovanför när de får fokus', async () => {
   const rules = await readRules('style.css');
   const margin = rules.filter(({ body }) => /scroll-(margin|padding)/.test(body));

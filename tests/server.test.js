@@ -534,6 +534,12 @@ test('(E2-6) br och gzip ger samma innehåll med rätt längd, och bara text och
       assert.equal(res.headers.etag, plain.headers.etag, väg);
       assert.equal(res.body.length < plain.body.length, true, `${encoding} ${väg}`);
       assert.equal(unpack(res.body).equals(plain.body), true, `${encoding} ${väg}`);
+      const head = await rawRequest(port, väg, 'HEAD', { 'Accept-Encoding': encoding });
+      assert.deepEqual(
+        [head.headers['content-encoding'], head.headers['content-length'], head.body.length],
+        [encoding, res.headers['content-length'], 0],
+        `HEAD ${encoding} ${väg}`
+      );
     }
   }
   for (const väg of ['/bilder/hero.png', '/bilder/hero.webp', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt']) {

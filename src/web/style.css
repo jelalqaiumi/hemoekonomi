@@ -968,7 +968,7 @@ button.goal-deposit:hover {
 
 .percent-figures {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: 1rem;
 }
 
@@ -986,7 +986,7 @@ button.goal-deposit:hover {
   font-size: 2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .percent-amount,
@@ -1232,6 +1232,23 @@ button.goal-deposit:hover {
   #budget-card {
     flex: 0 0 calc(50% - 0.75rem);
   }
+}
+
+/* Månadens namn får en egen rad ovanför knapparna när de tre inte ryms bredvid varandra. */
+@media (max-width: 22.49rem) {
+  .month-picker {
+    flex-wrap: wrap;
+  }
+
+  .month-picker h2 {
+    order: -1;
+    min-width: 100%;
+  }
+}
+
+/* Dyraste månaden har både namn och belopp och bryts mellan dem. */
+#trend-summary .summary-amount {
+  white-space: normal;
 }
 
 /* Diagrammet växer i höjd med bredden, så bredden begränsas. */

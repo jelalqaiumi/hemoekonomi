@@ -552,6 +552,7 @@ test('(KG4) kaskaden i style.css: .chart-bar står före färgklasserna, och --c
       '@media (min-width: 52rem)',
       '@media (max-width: 39.99rem)',
       '@media (min-width: 80rem)',
+      '@media (max-width: 22.49rem)',
       '@keyframes vy-in',
       '@media (prefers-reduced-motion: reduce)'
     ],
