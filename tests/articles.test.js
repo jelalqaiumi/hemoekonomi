@@ -21,6 +21,7 @@ import { getArticleDir, getWebDir } from '../src/server/paths.js';
 import { readCachedExchangeRates } from '../src/server/rates.js';
 import { renderPage, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer, start } from '../src/server/server.js';
+import { TOMMA_LAGER } from './helpers/innehall.js';
 import { assertShareImage } from './helpers/png.js';
 import {
   PROVARTIKEL_ALLT, PROVARTIKEL_UTAN, PUBLIC_PAGES, PROVDAG, PROVKURS, provartikel, readAllPages, readTemplate
@@ -114,7 +115,7 @@ function stang(server) {
 async function starta(t, filer, { env = {}, idag = PROVDAG } = {}) {
   useEnv(t, env);
   const dir = await katalog(t, filer);
-  const server = createServer(createRequestHandler(() => idag, { articles: createArticleStore({ dir }) }));
+  const server = createServer(createRequestHandler(() => idag, { ...TOMMA_LAGER, articles: createArticleStore({ dir }) }));
   t.after(() => stang(server));
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const { port } = server.address();

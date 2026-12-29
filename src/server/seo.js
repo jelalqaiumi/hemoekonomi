@@ -69,6 +69,11 @@ export function jsonLdScript(data) {
   return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
+// En länk på en egen rad, från [sökväg, text].
+export function linkRow([href, text]) {
+  return `<p><a href="${href}">${text}</a></p>`;
+}
+
 const HERO_SHARE = Object.freeze({
   path: '/bilder/hero.png',
   width: 1920,

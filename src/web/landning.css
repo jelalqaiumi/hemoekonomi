@@ -1488,6 +1488,17 @@ a:hover {
   list-style: none;
 }
 
+.artikel-text-lista {
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artikel-text-lista li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
 .artikel-lista + p {
   margin-top: 1.5rem;
 }

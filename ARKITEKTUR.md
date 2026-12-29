@@ -39677,7 +39677,8 @@ att något svar eller någon loggrad för artiklarna ändras:
 export function lengthCheck(min, max); export function patternCheck(pattern, message);
 export function checkFields(fields, rules, line, errors);
 // Huvudet mellan ---, slugens form, fälten mot rules och brödtexten. errors är tom när allt är rätt.
-export function parseContent(slug, source, rules)      // { values, fields, body, words, errors }
+// checkHead(values, fields, errors) lägger till huvudets egna fel, före textens.
+export function parseContent(slug, source, rules, checkHead)   // { values, fields, body, words, errors }
 // parse(slug, source, fileNames) svarar { item } eller { errors }. Drift: en läsning, utan utkast. Annars en per anrop.
 export function createContentStore({ dir, parse, compare, readFailed, broken })   // { dir, read() }
 ```
@@ -39703,6 +39704,7 @@ export const GLOSSARY_PATH = '/ordlista';
 export function createGlossaryStore({ dir } = {});
 export function glossaryPaths(words);                        // [] utan publicerade ord
 export function renderGlossaryPage(template, pathname, words)   // { html, indexed } | null
+export function parseWord(slug, source);                       // för testerna, som parseArticle
 ```
 
 | Adress | Svar |
@@ -39710,6 +39712,7 @@ export function renderGlossaryPage(template, pathname, words)   // { html, index
 | `/ordlista` | `h1` `Ordlista`, ingressen `Ord om privatekonomi, förklarade på enkel svenska.` och `<ul class="artikel-text-lista">` i ordning efter `localeCompare(…, 'sv')`, med `<li><a href="…">Ordet</a>: beskrivningen</li>`. Utan ord: `404` |
 | `/ordlista/<slug>` | sidan nedan. Okänt ord: `404` |
 
+- Ett utkast står i listan med ` (Utkast)` sist på raden. Det syns bara utanför drift.
 - Första bokstaven blir versal i rubriker och listan. Titel: `Vad betyder <word>?` respektive `Ordlista om privatekonomi`, med tillägget.
   Listans beskrivning: `Ordlista med vanliga ord om lån, sparande, skatt och budget, förklarade på enkel svenska. Gratis att läsa och utan konto.`
 - Sidan har artikelns uppmärkning: `article.artikel`, `h1`, `div.artikel-text`, `p.artikel-ansvar` med
@@ -39725,7 +39728,7 @@ export function renderGlossaryPage(template, pathname, words)   // { html, index
 ### Länkarna
 
 - **Från artiklar** skrivs de som vanlig Markdown: `[amortering](/ordlista/amortering)`. Tolken godtar dem redan.
-- **Från räknare:** `CALCULATORS` får `words`, en lista med slugar, och `renderCalculatorPage` får `words` (de ord som finns). Före
+- **Från räknare:** `CALCULATORS` får `words`, en lista med slugar, och `renderCalculatorPage` får `words` (de ord som finns) i sitt sista argument. Före
   `Fler räknare`: `<p>Ord att känna till: <a href="/ordlista/amortering">amortering</a>, …</p>`. Ett ord som inte finns utelämnas; finns inget
   utelämnas raden. De inbäddade sidorna har den inte.
 - `loan`: `amortering`, `annuitetslan`, `effektiv-ranta`. `growth`: `ranta-pa-ranta`, `isk`. `mortgage`: `kalp`, `kontantinsats`,
@@ -39745,7 +39748,7 @@ export function renderGlossaryPage(template, pathname, words)   // { html, index
 | (E8-5) | `lankar.test.js` (ny) | server i drift med projektets egna filer: varje egen `href` och `src` på varje adress i sitemapen ger `200`. Med en provkatalog där en publicerad artikel länkar till ett utkast redovisas den länken | servern startas utanför drift |
 | (E8-6) | `seo.test.js` | sitemapens ordning med och utan ord | `glossaryPaths` borttaget |
 
-Ändras: `articles.test.js` och `markdown.test.js` inte alls (samma svar och texter); `seo.test.js` `vantadSitemap`; `articles.test.js`, de fyra
+Ändras: `markdown.test.js` inte alls (samma svar och texter); `sidfot.test.js` (E3-13) och (FOT14), eftersom orden länkar till `/raknare` och provordet inte finns på servern; `log.test.js` (LO2); `seo.test.js` `vantadSitemap`; `articles.test.js`, de fyra
 jämförelserna med `sitemapXml(`, och (AR7), som får tomma lager för det nya innehållet; `raknesida.test.js` (E3-10) om ordraden läses där.
 
 ## Etapp 8, paket 8.2: checklistorna

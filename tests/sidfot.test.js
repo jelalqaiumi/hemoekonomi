@@ -834,8 +834,8 @@ function idn(html, file) {
   return ut;
 }
 
-test('(E3-13) bara samlingssidan och lånesidan länkar till /raknare', async () => {
-  const sidor = await readAllPages();
+test('(E3-13) bara samlingssidan, lånesidan och texterna i ordlistan länkar till /raknare', async () => {
+  const sidor = (await readAllPages()).filter(({ path: sokvag }) => !sokvag.startsWith('/ordlista/'));
   assert.deepEqual(
     [...new Set(sidor.filter(({ html }) => html.includes('href="/raknare"')).map(({ path: sokvag }) => sokvag))],
     ['/rakna', '/rakna/lan']
@@ -855,8 +855,8 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   const { port } = server.address();
 
   const sidor = await readAllPages();
-  // Servern har inte provartiklarna.
-  const provadresser = new Set(sidor.filter((sida) => sida.path.startsWith('/artiklar/prov-')).map((sida) => sida.path));
+  // Servern har inte provtexterna.
+  const provadresser = new Set(sidor.filter((sida) => /^\/(artiklar|ordlista|checklistor)\/prov-/.test(sida.path)).map((sida) => sida.path));
   const landningIdn = idn(sidor.find((sida) => sida.file === 'landning.html').html, 'landning.html');
   // Räknarnas källor: bara adresser som värdena har, sidan om rutavdraget och CSN:s räknare.
   const kallor = new Set([...YEARLY_VALUES, ...MUNICIPALITY_TAX].map(({ url }) => url).concat(RUT_PAGE, STUDENT_PAGE));

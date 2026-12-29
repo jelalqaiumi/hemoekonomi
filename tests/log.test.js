@@ -97,7 +97,7 @@ test('(LO2) routeLabel: varje fast ord i api.js och server.js står kvar', async
   const words = [...api.matchAll(/_SEGMENT = '([^']+)'/g)].map((match) => match[1]);
   const pages = [...(await read('server.js')).matchAll(/^ {2}'(\/[^']*)': \{ file:/gm)].map((match) => match[1]);
   assert.equal(paths.length >= 25 && words.length >= 5 && pages.length >= 17, true, `${paths.length} ${words.length} ${pages.length}`);
-  for (const path of [...paths, ...words.map((word) => `/api/${word}`), ...pages, '/artiklar', '/rakna', '/badda-in']) {
+  for (const path of [...paths, ...words.map((word) => `/api/${word}`), ...pages, '/artiklar', '/rakna', '/badda-in', '/ordlista']) {
     assert.equal(routeLabel('GET', path), `GET ${path}`);
   }
 });

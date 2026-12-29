@@ -20,6 +20,7 @@ import { CALCULATOR_PATHS, EMBED_PATHS, renderCalculatorPage, renderEmbedPage } 
 import { redirectTarget } from './canonical-host.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from './db.js';
 import { isProduction } from './env.js';
+import { GLOSSARY_LINK, GLOSSARY_PATH, createGlossaryStore, glossaryPaths, renderGlossaryPage } from './glossary.js';
 import { errorLabel, logError, requestLabel } from './log.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
@@ -167,7 +168,7 @@ async function readOrNull(filePath) {
   }
 }
 
-async function serveStatic(req, res, pathname, today, store) {
+async function serveStatic(req, res, pathname, today, stores) {
   const target = resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
@@ -180,7 +181,7 @@ async function serveStatic(req, res, pathname, today, store) {
   }
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
-    const text = insertArticles(content.toString('utf8'), await store.read());
+    const text = insertArticles(content.toString('utf8'), await stores.articles.read());
     body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
@@ -205,23 +206,30 @@ async function readArticleRate(article) {
   }
 }
 
-// Skickar en sida byggd ur sidmallen, för artiklarna och räknarna. render får mallen.
-async function sendTemplatePage(req, res, { today, articles, indexed = true }, render) {
-  const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
-  const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
+// Skickar en sida byggd ur sidmallen. render får mallen och svarar { html, indexed }, eller
+// null när sidan inte finns.
+async function sendTemplatePage(req, res, today, stores, render) {
+  const page = render(await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8'));
+  if (page === null) {
+    sendNotFound(res);
+    return;
+  }
+  const html = renderPage(insertArticles(page.html, await stores.articles.read()), publicBaseUrl(req), today().slice(0, 4));
   await sendCacheable(req, res, html, {
     'Content-Type': HTML_TYPE,
     'Content-Security-Policy': PAGE_POLICY,
-    ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
+    ...(page.indexed ? {} : { 'X-Robots-Tag': 'noindex' })
   });
 }
 
 // Svarar med true när sökvägen är exakt en av räknarnas (ARKITEKTUR.md, "Etapp 3").
-async function serveCalculators(req, res, pathname, today, store) {
+async function serveCalculators(req, res, pathname, today, stores) {
   if (!CALCULATOR_PATHS.includes(pathname)) {
     return false;
   }
-  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname, today(), { baseUrl: publicBaseUrl(req) }));
+  const words = await stores.glossary.read();
+  await sendTemplatePage(req, res, today, stores, (template) => (
+    { html: renderCalculatorPage(template, pathname, today(), { baseUrl: publicBaseUrl(req), words }), indexed: true }));
   return true;
 }
 
@@ -241,28 +249,39 @@ async function serveEmbeds(req, res, pathname, today) {
   return true;
 }
 
+// Svarar med true när sökvägen hör till ordlistan. Sökvägen jämförs bara med orden som finns.
+async function serveGlossary(req, res, pathname, today, stores) {
+  if (pathname !== GLOSSARY_PATH && !pathname.startsWith(`${GLOSSARY_PATH}/`)) {
+    return false;
+  }
+  const words = await stores.glossary.read();
+  await sendTemplatePage(req, res, today, stores, (template) => renderGlossaryPage(template, pathname, words));
+  return true;
+}
+
 // Svarar med true när sökvägen hör till artiklarna (ARKITEKTUR.md del 16 B, "Vägarna").
 // Namnet i sökvägen jämförs bara med listan och blir aldrig en del av en filsökväg.
-async function serveArticles(req, res, pathname, today, store) {
+async function serveArticles(req, res, pathname, today, stores) {
   if (pathname !== ARTICLES_PATH && !pathname.startsWith(`${ARTICLES_PATH}/`)) {
     return false;
   }
-  const articles = await store.read();
+  const articles = await stores.articles.read();
   if (pathname === ARTICLES_PATH) {
-    const indexed = articlePaths(articles).length > 0;
-    await sendTemplatePage(req, res, { today, articles, indexed }, (template) => renderArticleList(template, articles));
+    const links = (await stores.glossary.read()).length > 0 ? [GLOSSARY_LINK] : [];
+    await sendTemplatePage(req, res, today, stores, (template) => (
+      { html: renderArticleList(template, articles, links), indexed: articlePaths(articles).length > 0 }));
     return true;
   }
   const name = pathname.slice(ARTICLES_PATH.length + 1);
   const article = articles.find((article) => article.slug === name);
   if (article !== undefined) {
     const rate = await readArticleRate(article);
-    await sendTemplatePage(req, res, { today, articles, indexed: !article.draft }, (template) =>
-      renderArticlePage(template, article, { rate, today: today() }));
+    await sendTemplatePage(req, res, today, stores, (template) => (
+      { html: renderArticlePage(template, article, { rate, today: today() }), indexed: !article.draft }));
     return true;
   }
   const fileName = articles.flatMap(({ image, share }) => [image, share]).find((image) => image === name);
-  const image = fileName === undefined ? null : await readOrNull(path.join(store.dir, fileName));
+  const image = fileName === undefined ? null : await readOrNull(path.join(stores.articles.dir, fileName));
   if (image === null) {
     sendNotFound(res);
     return true;
@@ -274,7 +293,7 @@ async function serveArticles(req, res, pathname, today, store) {
   return true;
 }
 
-async function handleRequest(req, res, today, articles) {
+async function handleRequest(req, res, today, stores) {
   let url;
   try {
     url = new URL(req.url, 'http://127.0.0.1');
@@ -313,7 +332,11 @@ async function handleRequest(req, res, today, articles) {
       sendNotFound(res);
       return;
     }
-    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [...CALCULATOR_PATHS, ...articlePaths(await articles.read())]));
+    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [
+      ...CALCULATOR_PATHS,
+      ...articlePaths(await stores.articles.read()),
+      ...glossaryPaths(await stores.glossary.read())
+    ]));
     return;
   }
 
@@ -321,7 +344,7 @@ async function handleRequest(req, res, today, articles) {
     return;
   }
 
-  if (await serveCalculators(req, res, pathname, today, articles)) {
+  if (await serveCalculators(req, res, pathname, today, stores)) {
     return;
   }
 
@@ -329,11 +352,15 @@ async function handleRequest(req, res, today, articles) {
     return;
   }
 
-  if (await serveArticles(req, res, pathname, today, articles)) {
+  if (await serveArticles(req, res, pathname, today, stores)) {
     return;
   }
 
-  await serveStatic(req, res, pathname, today, articles);
+  if (await serveGlossary(req, res, pathname, today, stores)) {
+    return;
+  }
+
+  await serveStatic(req, res, pathname, today, stores);
 }
 
 function setSecurityHeaders(res) {
@@ -349,10 +376,16 @@ function setSecurityHeaders(res) {
   }
 }
 
+function createStores() {
+  return { articles: createArticleStore(), glossary: createGlossaryStore() };
+}
+
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,
 // beslut 2), så att klockan bara läses i todayIso och ett test kan injicera den.
-export function createRequestHandler(today = todayIso, { articles = createArticleStore() } = {}) {
-  return (req, res) => handleRequest(req, res, today, articles);
+// stores är innehållet som ska användas i stället för projektets egna filer.
+export function createRequestHandler(today = todayIso, stores = {}) {
+  const all = { ...createStores(), ...stores };
+  return (req, res) => handleRequest(req, res, today, all);
 }
 
 export function createServer(handler = createRequestHandler()) {
@@ -412,10 +445,10 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   }
   try {
     await getDatabase();
-    // Läses före listen, så att en trasig artikel syns i startloggen.
-    const articles = createArticleStore();
-    await articles.read();
-    const server = createServer(createRequestHandler(todayIso, { articles }));
+    // Läses före listen, så att en trasig fil syns i startloggen.
+    const stores = createStores();
+    await Promise.all(Object.values(stores).map((store) => store.read()));
+    const server = createServer(createRequestHandler(todayIso, stores));
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, resolve);

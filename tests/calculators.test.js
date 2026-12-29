@@ -13,6 +13,7 @@ import { WAGE_KEYS } from '../src/core/wage.js';
 import { yearSources } from '../src/core/yearly-values.js';
 import { CALCULATION_NOTE, CALCULATORS, CALCULATOR_PATHS, EMBED_PATHS, renderCalculatorPage } from '../src/server/calculators.js';
 import { closeDatabase } from '../src/server/db.js';
+import { createGlossaryStore } from '../src/server/glossary.js';
 import { getWebDir } from '../src/server/paths.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
 import { assertShareImage } from './helpers/png.js';
@@ -255,6 +256,20 @@ ${koden(body)[0]}
   assert.equal((await get('/rakna')).body.includes('badda-in'), false);
   delete process.env.APP_URL;
   assert.equal((await get('/rakna/lan')).body.includes('badda-in'), false, 'läge C');
+});
+
+test('(E8-4) räknarens sida länkar till de ord som finns, och varje ord i listan har en fil', async () => {
+  const template = await readTemplate();
+  const alla = await createGlossaryStore().read();
+  const sidan = (sokvag, words) => renderCalculatorPage(template, sokvag, IDAG, { words });
+  const LAN = [['amortering', 'amortering'], ['annuitetslan', 'annuitetslån'], ['effektiv-ranta', 'effektiv ränta']];
+  const raden = (ord) => `<p>Ord att känna till: ${ord.map(([slug, word]) => `<a href="/ordlista/${slug}">${word}</a>`).join(', ')}</p>\n<p><a href="/rakna">Fler räknare</a></p>`;
+  assert.ok(sidan('/rakna/lan', alla).includes(raden(LAN)));
+  assert.ok(sidan('/rakna/lan', alla.filter(({ slug }) => slug === 'annuitetslan')).includes(raden([LAN[1]])));
+  assert.equal(sidan('/rakna/lan', alla.filter(({ slug }) => slug === 'isk')).includes('Ord att känna till'), false);
+  assert.equal(sidan('/rakna/elkostnad', alla).includes('Ord att känna till'), false);
+  assert.deepEqual(CALCULATORS.flatMap(({ words }) => words).filter((slug) => !alla.some((ord) => ord.slug === slug)), []);
+  assert.deepEqual(CALCULATORS.map(({ words }) => words.length), [2, 3, 0, 0, 0, 1, 4, 0, 1]);
 });
 
 test('(E3-6) andra sökvägar än exakt sidornas ger 404 utan kropp', async (t) => {

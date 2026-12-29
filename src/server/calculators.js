@@ -6,8 +6,9 @@ import { ROTRUT_KEYS } from '../core/rotrut.js';
 import { STUDENT_KEYS } from '../core/student-loan.js';
 import { WAGE_KEYS } from '../core/wage.js';
 import { valuesYear, yearNoteText, yearSources, yearlyValues } from '../core/yearly-values.js';
+import { GLOSSARY_LINK, wordPath } from './glossary.js';
 import { escapeHtml } from './markdown.js';
-import { BASE_URL_PLACEHOLDER, PUBLISHER, SITE_NAME, fillTemplate, jsonLdScript, pageShare, shareTags } from './seo.js';
+import { BASE_URL_PLACEHOLDER, PUBLISHER, SITE_NAME, fillTemplate, jsonLdScript, linkRow, pageShare, shareTags } from './seo.js';
 
 // De öppna räknarna under /rakna (ARKITEKTUR.md, "Etapp 3"): listan, sidorna och räknarnas
 // HTML, som artiklarna också använder. Räknarna har samma id, namn och texter som
@@ -29,13 +30,15 @@ export const RUT_PAGE =
   'https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html';
 
 // embed: räknaren kan visas på andras sidor. Valutan kan det inte, eftersom den hämtar kursen.
+// words: ord ur ordlistan som sidan länkar till, när de finns.
 function calculator(key, path, texts) {
-  return Object.freeze({ key, path: `${CALCULATIONS_PATH}/${path}`, ...texts });
+  return Object.freeze({ key, path: `${CALCULATIONS_PATH}/${path}`, words: [], ...texts });
 }
 
 export const CALCULATORS = Object.freeze([
   calculator('growth', 'ranta-pa-ranta', {
     embed: true,
+    words: ['ranta-pa-ranta', 'isk'],
     title: 'Ränta på ränta: räkna på ditt sparande',
     heading: 'Ränta på ränta',
     description: 'Räkna ut vad ett startbelopp och ett månadssparande kan växa till med ränta på ränta. Se beloppet år för år i diagram och tabell.',
@@ -44,6 +47,7 @@ export const CALCULATORS = Object.freeze([
   }),
   calculator('loan', 'lan', {
     embed: true,
+    words: ['amortering', 'annuitetslan', 'effektiv-ranta'],
     title: 'Räkna på lån och amortering',
     heading: 'Lån och amortering',
     description: 'Räkna ut vad ett lån kostar per månad med löptid eller fast amortering, hur mycket räntan blir totalt och hur skulden minskar år för år.',
@@ -75,6 +79,7 @@ export const CALCULATORS = Object.freeze([
   }),
   calculator('wage', 'lon-efter-skatt', {
     embed: true,
+    words: ['skattetabell'],
     title: 'Lön efter skatt per kommun',
     heading: 'Lön efter skatt',
     description: 'Räkna ut lönen efter skatt för din kommun, med skatten i kronor och procent. Bygger på Skatteverkets skattetabeller.',
@@ -83,6 +88,7 @@ export const CALCULATORS = Object.freeze([
   }),
   calculator('mortgage', 'bolan', {
     embed: true,
+    words: ['kalp', 'kontantinsats', 'belaningsgrad', 'ranteavdrag'],
     title: 'Bolånekalkyl: vad har du råd med?',
     heading: 'Vad har du råd att köpa?',
     description: 'Räkna ut hur dyr bostad inkomsten och kontantinsatsen räcker till, och vad månadskostnaden blir om räntan stiger.',
@@ -99,6 +105,7 @@ export const CALCULATORS = Object.freeze([
   }),
   calculator('student', 'csn', {
     embed: true,
+    words: ['prisbasbelopp'],
     title: 'CSN: räkna på återbetalningen',
     heading: 'Återbetalning av studielån',
     description: 'Räkna ut ungefär hur mycket du betalar tillbaka på studielånet per år, med din skuld och ålder. Gäller lån från 2022.',
@@ -483,7 +490,15 @@ function embedSection(page, baseUrl) {
 `;
 }
 
-function calculatorContent(page, today, baseUrl) {
+function wordLinks({ words: slugs }, words) {
+  const found = slugs.map((slug) => words.find((entry) => entry.slug === slug)).filter((entry) => entry !== undefined);
+  if (found.length === 0) {
+    return '';
+  }
+  return `<p>Ord att känna till: ${found.map((entry) => `<a href="${wordPath(entry)}">${escapeHtml(entry.word)}</a>`).join(', ')}</p>\n`;
+}
+
+function calculatorContent(page, today, { baseUrl, words }) {
   const { key, heading, ingress } = page;
   return `<article class="artikel">
 <div class="block block-smal">
@@ -491,7 +506,7 @@ function calculatorContent(page, today, baseUrl) {
 <p class="artikel-ingress">${ingress}</p>
 ${pageBox(key, today)}
 ${key === 'loan' ? LOAN_COMPARISON : ''}${RESPONSIBILITY}
-${embedSection(page, baseUrl)}<p><a href="${CALCULATIONS_PATH}">Fler räknare</a></p>
+${embedSection(page, baseUrl)}${wordLinks(page, words)}<p><a href="${CALCULATIONS_PATH}">Fler räknare</a></p>
 </div>
 </article>`;
 }
@@ -506,7 +521,7 @@ function calculatorCard(path, heading, text) {
 </li>`;
 }
 
-function listContent() {
+function listContent(words) {
   const cards = CALCULATORS.flatMap(({ key, path, heading, card }) => [
     calculatorCard(path, heading, card),
     ...(key === 'loan'
@@ -521,7 +536,7 @@ function listContent() {
 ${cards.join('\n')}
 </ul>
 <p>Har du ett konto kan du också räkna ut vad du behöver spara till ett mål, <a href="/app?rakna">i appen</a>.</p>
-<p class="artikel-ansvar">${CALCULATION_NOTE}</p>
+<p class="artikel-ansvar">${CALCULATION_NOTE}</p>${words.length > 0 ? `\n${linkRow(GLOSSARY_LINK)}` : ''}
 </div>
 </section>`;
 }
@@ -544,8 +559,8 @@ function calculatorJsonLd({ path, heading, description }) {
 }
 
 // Sidan för en av CALCULATOR_PATHS, ur artiklarnas sidmall. Annars null. today är dagens
-// datum, som avgör vilket års värden sidan använder. Utan baseUrl visas ingen kod att bädda in.
-export function renderCalculatorPage(template, pathname, today, { baseUrl = null } = {}) {
+// datum, som avgör vilket års värden sidan använder. Utan baseUrl visas ingen kod att bädda in. words är orden i ordlistan.
+export function renderCalculatorPage(template, pathname, today, { baseUrl = null, words = [] } = {}) {
   const isList = pathname === CALCULATIONS_PATH;
   const page = isList
     ? { heading: LIST_HEADING, title: LIST_TITLE, description: LIST_DESCRIPTION }
@@ -561,7 +576,7 @@ export function renderCalculatorPage(template, pathname, today, { baseUrl = null
     OGTYP: 'website',
     DELNING: shareTags(pageShare(pathname, page.heading)),
     JSONLD: isList ? '' : calculatorJsonLd(page),
-    INNEHALL: isList ? listContent() : calculatorContent(page, today, baseUrl)
+    INNEHALL: isList ? listContent(words) : calculatorContent(page, today, { baseUrl, words })
   });
 }
 

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
 import { CALCULATOR_PATHS, renderCalculatorPage } from '../../src/server/calculators.js';
+import { GLOSSARY_LINK, createGlossaryStore, parseWord, renderGlossaryPage, wordPath } from '../../src/server/glossary.js';
 import { getArticleDir } from '../../src/server/paths.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
@@ -116,7 +117,7 @@ export async function readArticlePages() {
   const template = await readTemplate();
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const egna = await createArticleStore().read();
-  const pages = [{ file: '/artiklar', path: '/artiklar', html: renderArticleList(template, [...prov, ...egna]) }];
+  const pages = [{ file: '/artiklar', path: '/artiklar', html: renderArticleList(template, [...prov, ...egna], [GLOSSARY_LINK]) }];
   for (const article of [...prov, ...egna]) {
     const currency = rateCurrency(article);
     for (const rate of currency === null ? [null] : [null, { ...PROVKURS, currency }]) {
@@ -133,9 +134,19 @@ export async function readArticlePages() {
 // Samlingssidan och varje räknare under /rakna (ARKITEKTUR.md, "Etapp 3").
 export async function readCalculatorPages() {
   const template = await readTemplate();
-  const utseenden = [['', undefined], [' med koden att bädda in', { baseUrl: 'https://exempel.test' }]];
+  const words = await createGlossaryStore().read();
+  const utseenden = [['', undefined], [' med ord och koden att bädda in', { baseUrl: 'https://exempel.test', words }]];
   return CALCULATOR_PATHS.flatMap((sokvag) => utseenden.map(([namn, alternativ]) =>
     ({ file: `${sokvag}${namn}`, path: sokvag, html: renderCalculatorPage(template, sokvag, PROVDAG, alternativ) })));
+}
+
+// Listan och varje ord i src/ordlista, och ett provord som är publicerat.
+export async function readGlossaryPages() {
+  const template = await readTemplate();
+  const { item } = parseWord('prov-ord', `---\nword: provordet\ndescription: Ett provord som bara finns i testerna, med en beskrivning i rätt längd.\n---\n${'ord '.repeat(60)}`);
+  const words = [item, ...await createGlossaryStore().read()];
+  return ['/ordlista', ...words.map(wordPath)].map((sokvag) =>
+    ({ file: sokvag, path: sokvag, html: renderGlossaryPage(template, sokvag, words).html }));
 }
 
 export async function readAllPages() {
@@ -143,7 +154,7 @@ export async function readAllPages() {
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
   const medKort = { ...landning, file: 'landning.html med kort', html: insertArticles(landning.html, prov) };
-  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages()];
+  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara
