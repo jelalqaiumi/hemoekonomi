@@ -19645,13 +19645,13 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Tillgänglighet</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 29 december 2026.</p>
           <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
 
           <h2>Det här är prövat</h2>
           <ul>
             <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
-            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
             <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
           </ul>
 
@@ -19707,10 +19707,10 @@ påstående om appen står med "inget påstående".
 | `/villkor` | `Frågor tas emot på …, och vi svarar inom en arbetsdag.` | ett svar inom en arbetsdag | inget i koden; ett löfte om en människas svar, användarens beslut 2026-11-20 och samma löfte som på `/kontakt` |
 | `/villkor` | `Tjänsten kan ändras eller läggas ned, och villkoren kan ändras. …` | inget löfte | inget |
 | `/villkor` | `Hur dina personuppgifter hanteras står i integritetspolicyn.` | länken | prövas av (FOT14) |
-| `/tillganglighet` | `Senast uppdaterad: 28 december 2026.` | inget påstående om appen | inget (datumet ändrat i del 16 B, paket 7) |
+| `/tillganglighet` | `Senast uppdaterad: 29 december 2026.` | inget påstående om appen | inget (datumet ändrat i "Etapp 3", paket 2) |
 | `/tillganglighet` | `Hem och Ekonomi ska gå att använda för så många som möjligt. …` | en avsikt, inget prövat påstående | inget |
 | `/tillganglighet` | `Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.` | automatiska kontrastprov | `const CONTRAST_ROWS = [` i `tests/tema.test.js`, raderna med krav `4.5` i båda lägena; testfallet `(FA1) varje rad i kontrasttabellen …`; (H11) för texten mot hero-bilden. Påståendet gäller paren i tabellen, inte varje tänkbart par |
-| `/tillganglighet` | `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna.` | varje publik sida utom räknaren och artiklar med en räknare saknar körbart skript, och artiklarnas text, kurs och räkneexempel står i HTML | (FOT6) i dess form efter del 16 B, paket 7; (AR10)–(AR12) |
+| `/tillganglighet` | `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna.` | varje publik sida utom räknarna och artiklar med en räknare saknar körbart skript, och artiklarnas text, kurs och räkneexempel står i HTML | (FOT6) i dess form efter "Etapp 3", paket 2; (AR10)–(AR12) |
 | `/tillganglighet` | `Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.` | `<details>` | `<details class="meny-smal">` och `<details class="fraga">` i `src/web/landning.html`; `<details class="sidfot-kakor">` i sidfoten |
 | `/tillganglighet` | `Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse …` | systemets inställningar | `@media (prefers-color-scheme: dark)` i `src/web/tema.css`; `@media (prefers-reduced-motion: reduce)` i `src/web/landning.css` |
 | `/tillganglighet` | `Sidorna och appen har inte granskats mot … WCAG, och vi påstår inte att de uppfyller den.` | frånvaro av granskning | användarens beslut 5 |
@@ -38332,7 +38332,20 @@ och ansvarstexten. Kortet är `artikel-kort` utan bild, med `h2`, `artikel-kort-
 `<p class="artikel-kort-mer" aria-hidden="true">Räkna &#8594;</p>`. `/raknare` står efter lånet, med
 `Jämför två lån` och `Kostnad per månad, totalt och effektiv ränta.`
 
-Ny CSS behövs inte. Visar provet i Chrome något annat läggs regeln i `landning.css` och skrivs in här först.
+Provet i Chrome 2026-12-29 visade att två regler behövs i `landning.css`. Texten under korten på `/rakna` låg tätt intill dem, och på 320 px
+klipptes beloppen i bilens tabell, eftersom den längsta kostnaden inte bröts. `(E3-7)` prövar reglerna.
+
+```css
+.artikel-lista + p {
+  margin-top: 1.5rem;
+}
+
+#calc-car-details th:first-child,
+#calc-car-details td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+```
 
 | Sida | `title` | `description` |
 |---|---|---|

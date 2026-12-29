@@ -881,7 +881,7 @@ test('(C19) beskedet om mer än 200 år väntar tills amorteringsfältet har lä
 test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js och utan inloggning', async (t) => {
   const kalla = (await fs.readFile(WEB('rakna.js'), 'utf8')).replace(/\r\n/g, '\n');
   const importer = [...kalla.matchAll(/\bfrom\s*(['"])(.*?)\1/g)].map((traff) => traff[2]);
-  assert.deepEqual(importer, ['/core/calc.js', '/core/exchange.js', '/core/money.js']);
+  assert.deepEqual(importer, ['/core/calc.js', '/core/car.js', '/core/electricity.js', '/core/exchange.js', '/core/money.js']);
   assert.equal(/\bimport\s*[('"]/.test(kalla), false);
   assert.equal(kalla.includes('todayIso'), false);
 
@@ -912,4 +912,14 @@ test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js 
   skriv(dom, { 'calc-currency-amount': '1000' });
   assert.equal(text(dom, 'calc-currency-value'), conversionText(100000, USD, 'from-sek'));
   assert.deepEqual(anrop.map(({ url }) => url), [KURSVAG]);
+});
+
+test('(E3-12) appen länkar till räknarna som bara finns som öppna sidor', async () => {
+  const vyn = calcViewHtml().replace(/\r\n/g, '\n');
+  const flikar = vyn.slice(vyn.indexOf('<div class="report-periods calc-tabs">'), vyn.indexOf('<section class="card" id="calc-growth"'));
+  assert.ok(flikar.includes(
+    '</div>\n          <p class="lead">Fler räknare: <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>\n'
+  ));
+  const css = (await fs.readFile(WEB('style.css'), 'utf8')).replace(/\r\n/g, '\n');
+  assert.ok(css.includes('.login-privacy a,\n#calc-view a {\n  color: var(--lank);\n}'));
 });

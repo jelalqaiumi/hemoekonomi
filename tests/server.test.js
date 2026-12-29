@@ -215,6 +215,7 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/raknare.js', path.join(getWebDir(), 'raknare.js'), JS_TYPE);
   await assertFileServed(port, '/rakna.js', path.join(getWebDir(), 'rakna.js'), JS_TYPE);
   await assertFileServed(port, '/artikel.js', path.join(getWebDir(), 'artikel.js'), JS_TYPE);
+  await assertFileServed(port, '/raknesida.js', path.join(getWebDir(), 'raknesida.js'), JS_TYPE);
   // ARKITEKTUR.md del 12, (FOT11): varje publik sida.
   for (const [file, sokvag] of PUBLIC_PAGES) {
     await assertPageServed(port, sokvag, path.join(getWebDir(), file));
@@ -395,6 +396,8 @@ test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
     ['/', 200, PAGE_POLICY],
     ['/app', 200, PAGE_POLICY],
     ['/raknare', 200, PAGE_POLICY],
+    ['/rakna', 200, PAGE_POLICY],
+    ['/rakna/lan', 200, PAGE_POLICY],
     ['/artiklar', 200, PAGE_POLICY],
     [`/artiklar/${articles[0].slug}`, 200, PAGE_POLICY],
     [`/artiklar/${articles[0].image}`, 200, IMAGE_POLICY],

@@ -1,5 +1,6 @@
 import { daysBetween, isValidIsoDate, monthName, monthOfIsoDate } from './dates.js';
 import { checkAmountSek, isPlainObject } from './entry.js';
+import { assertValid, isWholeWithin } from './fields.js';
 import { divideRoundHalfUp, formatSek, sekToOre } from './money.js';
 
 // Valutorna, omräkningen och kurstexterna (ARKITEKTUR.md, del 16 A). En kurs är
@@ -40,16 +41,6 @@ const RATE_MAX_E5 = 4000000;
 const AMOUNT_MAX_HUNDREDTHS = 999999999;
 // Det största fromSek kan ge: beloppstaket vid den lägsta kursen.
 const FORMAT_MAX_HUNDREDTHS = 999999999000;
-
-function assertValid(valid, name) {
-  if (!valid) {
-    throw new RangeError(`${name} kräver validerad indata.`);
-  }
-}
-
-function isWholeWithin(value, min, max) {
-  return Number.isSafeInteger(value) && value >= min && value <= max;
-}
 
 function isAmount(value) {
   return isWholeWithin(value, 0, AMOUNT_MAX_HUNDREDTHS);

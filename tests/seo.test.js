@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { articlePaths, createArticleStore } from '../src/server/articles.js';
+import { CALCULATOR_PATHS } from '../src/server/calculators.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
@@ -89,9 +90,9 @@ function request(port, rawPath, host) {
   });
 }
 
-// Sitemapen med artiklarna i src/artiklar (del 16 B).
+// Sitemapen med räknarna och därefter artiklarna i src/artiklar.
 async function vantadSitemap(base) {
-  return sitemapXml(base, articlePaths(await createArticleStore().read()));
+  return sitemapXml(base, [...CALCULATOR_PATHS, ...articlePaths(await createArticleStore().read())]);
 }
 
 async function useSeoServer(t, values, handler = undefined) {
@@ -327,4 +328,23 @@ test('(SEO9) index.html har inget SEO-block, ingen canonical och inga delningsta
   }
   assert.deepEqual(canonicalHrefs(html), [], 'index.html har en canonical i den råa texten');
   assert.deepEqual(canonicalHrefs(html.replace(/<!--[\s\S]*?-->/g, '')), [], 'index.html har en canonical');
+});
+
+test('(E3-8) sitemapen har räknarna efter de fasta sidorna och före artiklarna, också utan artiklar', async (t) => {
+  const vagar = async (port) => {
+    const { body } = await request(port, '/sitemap.xml', `127.0.0.1:${port}`);
+    return [...body.matchAll(/<loc>http:\/\/127\.0\.0\.1:\d+([^<]*)<\/loc>/g)].map((traff) => traff[1]);
+  };
+  const raknare = ['/rakna', '/rakna/ranta-pa-ranta', '/rakna/lan', '/rakna/valuta', '/rakna/elkostnad', '/rakna/bilkostnad'];
+  await t.test('med artiklar', async (t2) => {
+    const artiklar = articlePaths(await createArticleStore().read());
+    assert.ok(artiklar.length > 1);
+    const port = await useSeoServer(t2, { NODE_ENV: undefined, APP_URL: undefined });
+    assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare, ...artiklar]);
+  });
+  await t.test('utan artiklar', async (t2) => {
+    const utan = createRequestHandler(undefined, { articles: { dir: '', read: async () => [] } });
+    const port = await useSeoServer(t2, { NODE_ENV: undefined, APP_URL: undefined }, utan);
+    assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare]);
+  });
 });
