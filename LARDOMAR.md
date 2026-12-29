@@ -6696,3 +6696,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `encoding === null ? body` → `encoding === null || req.method === 'HEAD' ? body` i `src/server/respond.js` gav `EXIT=0` med `tests/server.test.js` och `tests/respond.test.js`. Svaret har då `Content-Encoding: br` och fel `Content-Length`. Koden är rätt.
 **Varför:** (E2-4) och (E2-6) jämför längden bara för `GET`; `HEAD` prövas utan `Accept-Encoding`.
 **Regel framåt:** (E2-6) ska kräva att `HEAD` med `br` och `gzip` har samma `Content-Length`, `Content-Encoding` och `ETag` som `GET`. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-29 — gränssnitt: ett svar på en tidigare sparning stänger ett annat formulär, och ändringen försvinner utan besked
+**Vad gick fel:** Provat i Chrome med ett svar som dröjde 1,2 sekunder: ett nytt sparmål sparades, `Ändra` öppnades på `Resa`, namnet skrevs om och Spara trycktes. Formuläret stängdes som efter en lyckad sparning, men målet heter fortfarande `Resa` och inget `PUT` skickades. Samma sak hände när en insättning sparades och `Ändra` öppnades på en annan.
+**Varför:** `submitGoal` och `submitDeposit` stänger det formulär som är öppet när svaret kommer, inte det som skickades. Bara kontot jämförs. `submitForm` är skriven på samma sätt, men är inte provad.
+**Regel framåt:** Varje öppning av ett formulär får ett eget nummer, till exempel id:t för sparningen. Svaret stänger formuläret, skriver fel och byter id bara när numret är detsamma, och knappen är på för det nya formuläret. Test: håll svaret, öppna Ändra på ett annat mål, släpp svaret och kräv att det skrivna står kvar och går att spara. Samma prov för insättningar och poster.
+
+### 2026-12-29 — gränssnitt: efter "redan sparat" i Räkna saknas posten i månaden tills sidan laddas om
+**Vad gick fel:** Provat i Chrome: sparposten sparades men svaret blev `500`, beloppet ändrades och nästa klick gav `422` med texten att förra försöket är sparat och kan ändras i appen. Månaden visade varken posten eller dess belopp förrän sidan laddades om. Knappen är på, så nästa klick lägger till posten en gång till.
+**Varför:** `onAdded` anropas bara efter `201`. Specen säger att listan hämtas om efter `422` och `410` i de tre formulären, men nämner bara texten för Räkna.
+**Regel framåt:** Ett svar som säger att något redan är sparat eller borttaget hämtar om den vy som visar det. I Räkna hämtas månaden och rapporten om också efter `422` och `410`. (ID9) ska kräva det, och mutationen som tar bort omhämtningen ska ge `EXIT=1`. Ändra specen först.
