@@ -38494,3 +38494,438 @@ Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, 
 - **El och bil finns bara som öppna sidor, och appen länkar dit.** Skäl: samma räknare i två uppsättningar HTML. Pris: man lämnar appen men är kvar inloggad. (nej)
 - **Filen med årsvärden byggs först när den har en användare.** (ja, 2026-09-07 om en export utan anropare)
 - **Ingen JSON-LD för räknarna.** Den hör till etapp 7. (nej)
+
+## Etapp 3: öppna räknare, omgång 2 [användarens uppdrag 2026-12-28, Del 1]
+
+Omfattar 3.2, 3.3 och 3.5 i `PLAN.md`: lön efter skatt, bolån, rot och rut, återbetalning till CSN och buffert. Bygger på
+omgång 1: sidmallen, `fields.js`, `raknesida.js` och lägestabellen gäller här också. Byggs när omgång 1 är inflätad.
+Inga nya beroenden. Tal märkta **okört** är räknade för hand; inget i avsnittet är kört av arkitekten.
+Underlaget är `varden.md` med citat och `kommunalskatt.csv`, lästa 2026-12-29. Det checkas inte in.
+
+### Adresser och filer
+
+| Adress | `key` | h1 |
+|---|---|---|
+| `/rakna/lon-efter-skatt` | `wage` | `Lön efter skatt` |
+| `/rakna/bolan` | `mortgage` | `Vad har du råd att köpa?` |
+| `/rakna/rot-och-rut` | `rotrut` | `Rotavdrag och rutavdrag` |
+| `/rakna/csn` | `student` | `Återbetalning av studielån` |
+
+De står i den ordningen sist i `CALCULATORS`. Bufferten har ingen egen adress, bara en flik i appens Räkna.
+
+| Fil | Ansvar |
+|---|---|
+| `src/core/yearly-values.js` (ny) | årsvärdena, valet av år och källorna |
+| `src/core/municipalities.js` (ny) | skattesatsen per kommun och år |
+| `src/core/wage.js`, `mortgage.js`, `rotrut.js`, `student-loan.js`, `buffer.js` (nya) | en räknare var |
+| `src/web/rakneregler.js` (ny) | `createWageCalculator`, `createMortgageCalculator`, `createRotRutCalculator`, `createStudentLoanCalculator` |
+| `src/web/rakna.js` | exporterar `element`, `liveForm`, `showResult`, `setTexts` och `tableRow`; bufferten läggs till |
+| `src/web/raknesida.js` | importerar också `/rakneregler.js` och `/core/yearly-values.js` |
+| `src/server/calculators.js`, `server.js`, `log.js` | sidorna; `/rakneregler.js` i `STATIC_ROUTES` och `KNOWN_SEGMENTS` |
+
+**Vad webbläsaren laddar.** `rakna.js` importerar inget av årsvärdena, så artiklarna och appen laddar dem inte.
+`municipalities.js` importeras bara av servern och testerna. Servern skriver kommunerna som `<option>` på lönesidan, så
+listan (290 rader) skickas en gång, bara där.
+
+### Årsvärdena
+
+`yearlyValue` i omgång 1 utgår och ersätts av funktionerna nedan. Skäl: en räknare får aldrig blanda två års värden, och
+2026-12-29 finns bara värden för 2027. Raderna får dessutom fältet `page`, sidans namn, och `unit` får `thousandths`
+(tusendels procent). Övriga krav på raderna gäller.
+
+```js
+export const YEARLY_VALUES;                       // frusna rader { key, year, value, unit, source, page, url, checked }
+// Året som används: bara år där alla keys finns, och som finns i otherYears när den ges.
+// today:s år, annars det senaste tidigare, annars det tidigaste senare. Inget år: RangeError.
+export function valuesYear(keys, today, otherYears = null)
+export function yearlyValues(keys, year)          // { key: value }; saknas en: RangeError
+export function yearSources(keys, year)           // [{ source, page, url, checked }], en per url, i nycklarnas ordning
+export function yearNoteText(year, today)
+```
+
+| Läge | `yearNoteText` |
+|---|---|
+| samma år | `Värdena gäller 2027.` |
+| värdena gäller nästa år | `Värdena gäller från den 1 januari 2027.` |
+| året har passerat | `Vi har inte lagt in värdena för 2028 ännu. Räknaren använder värdena för 2027, så svaret kan vara fel.` |
+
+**Servern väljer året**, en gång per anrop med sin `today`, och skriver `data-ar="2027"` på `#rakna-ruta`. `raknesida.js` läser
+`yearlyValues(<nycklar>, Number(<data-ar>))` och ger dem till räknaren. Webbläsarens klocka används inte. Kärnmodulerna
+importerar aldrig `yearly-values.js`; de exporterar sina nycklar (`WAGE_KEYS`, `MORTGAGE_KEYS`, `ROTRUT_KEYS`, `STUDENT_KEYS`) och
+tar emot värdena som argumentet `rules`.
+
+Alla rader har `year` 2027 och `checked` `2026-12-29`.
+
+| `key` | `unit` | `value` | Källa |
+|---|---|---|---|
+| `prisbasbelopp` | `ore` | `5960000` | BoP |
+| `inkomstbasbelopp` | `ore` | `8660000` | BoP |
+| `skiktgrans` | `ore` | `66030000` | BoP |
+| `grundavdrag` | `hundredths` | `{ grans1: 9900, grans2: 27200, grans3: 31100, grans4: 78800, lagt: 4230, hogt: 7700, hogInkomst: 2930, okning: 2000, minskning: 1000 }` | SKV433 |
+| `jobbskatteavdrag` | `hundredths` | `{ grans1: 9100, grans2: 32400, grans3: 80800, okning1: 3874, niva2: 18130, okning2: 2510, hogst: 30270 }` | SKV433 |
+| `skattesatser` | `hundredths` | `{ statlig: 2000, trossamfund: 116, pensionsavgift: 700, pensionstak: 80700, publicService: 100, publicServiceTak: 14200, forvarv: 75 }` | SKV433 |
+| `forvarvsreduktion` | `ore` | `{ fran: 4000000, hogst: 150000 }` | SKV433 |
+| `bolaneregler` | `hundredths` | `{ tak: 9000, gransHog: 7000, gransLag: 5000, amorteringHog: 200, amorteringLag: 100 }` | LBB |
+| `ranteavdrag` | `hundredths` | `{ lag: 3000, hog: 2100 }` | BoP |
+| `ranteavdrag-grans` | `ore` | `10000000` | BoP |
+| `rot-rut` | `hundredths` | `{ rot: 3000, rut: 5000 }` | ROT |
+| `rot-rut-tak` | `ore` | `{ rot: 5000000, tillsammans: 7500000 }` | ROT |
+| `studielan-ranta` | `thousandths` | `2002` | CSN |
+| `studielan-tid` | `count` | `{ ar: 25, sistaAlder: 64 }` | SSL |
+| `studielan-regler` | `hundredths` | `{ okning: 200, lagst: 1500 }` | SSL |
+| `studielan-avgift` | `ore` | `15000` | CSN |
+
+| Kortnamn | `source` | `page` | `url` |
+|---|---|---|---|
+| BoP | `Skatteverket` | `Belopp och procent 2027` | `https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html` |
+| SKV433 | `Skatteverket` | `Teknisk beskrivning för skattetabeller 2027` | `https://www.skatteverket.se/download/18.57256371a2661eba5b44a/1797273848289/teknisk-beskrivning-skv-433-2027-utgava-37.pdf` |
+| KOMMUN | `Skatteverket` | `Kommunala skattesatser 2027` | `https://www.skatteverket.se/download/18.57256371a2661eba5bf8/1797249657009/Kommunala%20skattesatser%202027.xlsx` |
+| LBB | `Riksdagen` | `Lag om begränsning av bostadskrediter` | `https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2026226_sfs-2026-226/` |
+| ROT | `Skatteverket` | `Så fungerar rotavdraget` | `https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrotavdraget.4.5947400c11f47f7f9dd80004014.html` |
+| CSN | `CSN` | `Räntan på studielån 2027` | `https://www.csn.se/om-csn/aktuellt/nyhetsflode/2026-12-03-rantan-pa-studielan-2027-beslutad.html` |
+| SSL | `Riksdagen` | `Studiestödslagen` | `https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/studiestodslag-19991395_sfs-1999-1395/` |
+
+Rutprocenten står på Skatteverkets sida om rutavdraget; `rot-rut` får därför en andra länk i texten Så räknar vi (nedan).
+
+### Kommunerna
+
+```js
+export const MUNICIPALITY_TAX;      // frusen lista av { year, source, page, url, checked, rows }
+                                    // rows: ['0331', 'Heby', 34503]: kod, namn, summan i tusendels procent
+export function taxTableFor(thousandths)          // skattetabellens nummer
+```
+
+Summan är `summa_exkl_kyrkoavgift_procent` i csv-filen: kommun, region och begravningsavgift. Namnen skrivs med versal först i varje
+ord och efter bindestreck, resten gemener (`Upplands Väsby`, `Dals-Ed`). Filen har kommunkodens ordning; servern sorterar på
+namnet med `localeCompare(…, 'sv')`. Byggaren gör filen med ett skript i scratchpad och redovisar att alla 290 rader är lika med csv-filen,
+också kolumnen `skattetabell_utan_kyrkoavgift` mot `taxTableFor`.
+
+**Regeln** (skatteförfarandeförordningen 13 kap. 5 §): "Är öretalet över femtio" gäller närmaste högre tabell, annars den lägre.
+
+```js
+taxTableFor(t) = Math.floor(t / 1000) + (t % 1000 > 500 ? 1 : 0)
+```
+
+`34500` ger 34 och `34501` ger 35. Heby och Oskarshamn (`34503`, alltså 50,3 öre) får tabell 35. Regeln säger inte om tiondelar av ett öre
+räknas; vi läser det som över femtio. Den som har en annan tabell på lönebeskedet skriver den i fältet Skattetabell.
+
+### Lön efter skatt: `wage.js`
+
+```js
+export const WAGE_KEYS = ['prisbasbelopp', 'inkomstbasbelopp', 'skiktgrans', 'grundavdrag', 'jobbskatteavdrag', 'skattesatser', 'forvarvsreduktion'];
+export const WAGE_MAX_ORE = 100000000;            // 1 000 000 kr
+export const WAGE_MIN_TABLE = 29; export const WAGE_MAX_TABLE = 42;   // tabellerna som formeln är prövad mot
+export function validateWageDraft({ salarySek, municipality, table })  // value: { salaryOre, table }
+export function monthlyDeduction(salaryKr, table, rules)               // avdraget i hela kronor
+export function wageAfterTax(value, rules)
+//   { netOre, taxOre, taxTenths, yearNetOre, yearTaxOre }
+```
+
+`municipality` är värdet på kommunens `<option>`, `<kod>-<tabell>` (`0331-35`), och prövas mot `/^\d{4}-(\d{2})$/`. Är `table` ifylld gäller den
+i stället för kommunen. Fel, i ordning: `salarySek`, `municipality`, `table`.
+
+| Fel | Text |
+|---|---|
+| lönen | texterna ur `checkAmountOre`, och över taket `Räknaren klarar löner upp till 1\u00a0000\u00a0000 kr i månaden.` |
+| `table` tom och ingen giltig kommun (fältet `municipality`, utan ruta) | `Välj din kommun, eller skriv din skattetabell.` |
+| `table` | `Skattetabellen måste vara ett heltal, till exempel 33.` / `Räknaren har skattetabell 29 till 42.` (för låg och för hög) |
+
+**`monthlyDeduction`** är det preliminära avdraget i Skatteverkets månadstabell, kolumn 1. Allt räknas i heltal. `P` är prisbasbeloppet i
+kronor, och en procentsats `p` i hundradelar gånger `P` ger tiotusendels kronor. `ga` och `ja` är `grundavdrag` och `jobbskatteavdrag`.
+
+```js
+upper = salaryKr <= 2100 ? 2100 : salaryKr <= 20000 ? ceil(salaryKr / 100) * 100 : ceil(salaryKr / 200) * 200
+ai  = floor(upper * 12 / 100) * 100;  A = ai * 10000
+G   = A <= ga.grans1*P ? ga.lagt*P
+    : A <= ga.grans2*P ? ga.lagt*P + ga.okning * (A - ga.grans1*P) / 10000
+    : A <= ga.grans3*P ? ga.hogt*P
+    : A <= ga.grans4*P ? ga.hogt*P - ga.minskning * (A - ga.grans3*P) / 10000
+    : ga.hogInkomst*P
+GA  = min(ai, ceil(G / 1000000) * 100)
+BFI = ai - GA
+KI  = table * 100 - trossamfund
+statlig   = max(0, BFI - skiktgrans) * statlig% / 10000
+kommunal  = floor(BFI * KI / 10000)
+begravning = floor(BFI * trossamfund / 10000)
+pension   = A < ga.lagt*P ? 0 : divideRoundHalfUp(min(ai, pensionstak * IBB / 10000) * pensionsavgift, 1000000) * 100
+U   = A <= ja.grans1*P ? A
+    : A <= ja.grans2*P ? ja.grans1*P + ja.okning1 * (A - ja.grans1*P) / 10000
+    : A <= ja.grans3*P ? ja.niva2*P + ja.okning2 * (A - ja.grans2*P) / 10000
+    : ja.hogst*P
+kvar  = kommunal - max(0, min(pension, statlig + kommunal) - statlig)       // pensionsreduktionen tas först av den statliga
+JSA   = min(kvar, max(0, floor((U - GA*10000) * KI / 100000000)))
+forv  = min(kvar - JSA, 1500, max(0, floor((BFI - 40000) * forvarv / 10000)))
+ps    = floor(min(BFI, publicServiceTak * IBB / 10000) * publicService / 10000)
+year  = statlig + kommunal - min(pension, statlig + kommunal) - JSA - forv + begravning + pension + ps
+salaryKr <= 80000: floor(year / 12)
+annars:            floor(salaryKr * divideRoundHalfUp(year * 100, ai) / 100)
+```
+
+40000 och 1500 är `forvarvsreduktion` i kronor. Intervallen 2100, 100, 200 och 80000 är tabellens uppställning och står som namngivna
+konstanter i modulen. SKV 433:s tröskel på 200 kr för statlig skatt och dess avrundning nedåt vid jämna 50 kr för pensionsavgiften
+utelämnas: inget intervall i tabellerna når dem. Procentsatsen gånger lönen avrundas nedåt till hel krona; den regeln är vår, tabellen
+anger bara procenten.
+
+`wageAfterTax`: `salaryKr` är lönen utan ören. `taxOre = 100 * avdraget`, `netOre = salaryOre - taxOre`,
+`taxTenths = divideRoundHalfUp(taxOre * 1000, salaryOre)`, och året är tolv gånger månaden.
+
+Facit ur tabellen: 35000 kr och tabell 33 ger skatt 7127, 27873 kvar, `20,4\u00a0%`, och per år 334476 och 85524.
+62000 och 34: 17206. 80000 och 34: 26926. 100000 och 33 (37 procent): 37000. 2100 och 33: 0.
+
+### Bolån: `mortgage.js`
+
+```js
+export const MORTGAGE_KEYS = ['bolaneregler', 'ranteavdrag', 'ranteavdrag-grans'];
+export const MORTGAGE_MAX_RATE_HUNDREDTHS = 2000;
+export function validateMortgageDraft({ incomeSek, expensesSek, feeSek, downPaymentSek, ratePercent })
+//   value: { roomOre, feeOre, downPaymentOre, rateHundredths }
+export function mortgagePlan(value, rules)        // null när inget lån ryms
+//   { priceOre, loanOre, loanTenths, limitedBy: 'downPayment' | 'cost', reliefOre, amortizationOre, rows }
+//   rows: fyra { rateHundredths, interestOre, costOre, leftOre }, för räntan och +1, +2 och +3 procentenheter
+```
+
+`roomOre` = inkomst - utgifter - avgift. Utgifter och avgift är valfria. Är alla fält giltiga men `roomOre < 1`: fältet `room` (utan ruta),
+`Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.` Räntans texter:
+`Räntan måste vara ett tal, till exempel 4,5.` / `Räntan kan inte vara negativ.` / `Räntan får vara högst 20 procent.` / `Räntan får ha högst två decimaler.`
+
+`K` är kontantinsatsen, `R` rummet, `r` räntan. Lånet är det största av tre, ett per amorteringskrav, eftersom ett lägre krav ibland ger ett större lån:
+
+```js
+kandidat(gräns, a) = min(floor(K * gräns / (10000 - gräns)), r + a === 0 ? Infinity : floor(R * 120000 / (r + a)))
+L = max(kandidat(gransLag, 0), kandidat(gransHog, amorteringLag), kandidat(tak, amorteringHog))
+L = floor(L / 100000) * 100000                    // hela tusental kronor; 0 ger null
+ränta(L, r)  = divideRoundHalfUp(L * r, 120000)
+a            = L * 10000 > gransHog * (L + K) ? amorteringHog : L * 10000 > gransLag * (L + K) ? amorteringLag : 0
+amortering   = floor((L * a + 119999) / 120000)   // uppåt
+```
+
+- Går ränta plus amortering över `R` på grund av avrundningen sänks lånet med 100000 öre. `priceOre = L + K`.
+- `costOre` = ränta + amortering + avgift och `leftOre = R - ränta - amortering`; den får bli negativ. Amorteringen är lika i alla rader.
+- `limitedBy` är `downPayment` när `L` är taket för `gräns = tak` nedrundat till tusental, annars `cost`.
+- `loanTenths = divideRoundHalfUp(L * 1000, L + K)`.
+- `reliefOre`: årsräntan `floor(L * r / 10000)`; `lag` på delen till och med gränsen och `hog` på resten, summan delad med 12, nedåt.
+
+**Exempel (okört),** inkomst / utgifter / avgift / kontantinsats / ränta:
+
+| Indata (kr) | Lån | Pris | Gräns | Amortering | Kvar per rad |
+|---|---|---|---|---|---|
+| 45000 / 20000 / 4000 / 300000 / 3,5 | 2 700 000 | 3 000 000 | `downPayment` | 4500 | 8625, 6375, 4125, 1875 |
+| 30000 / 18000 / 3000 / 500000 / 4 | 1 800 000 | 2 300 000 | `cost` | 3000 | 0, -1500, -3000, -4500 |
+| 5000 / 0 / 0 / 500000 / 4 | 1 166 000 | 1 666 000 | `cost` | 971,67 | 141,66 på första raden |
+
+Första raden ger `reliefOre` 236250. Den tredje når 70 procent: med det högre kravet blir lånet bara 1 000 000.
+
+### Rot och rut: `rotrut.js`
+
+```js
+export const ROTRUT_KEYS = ['rot-rut', 'rot-rut-tak'];
+export function validateRotRutDraft({ kind, laborSek, otherSek, usedRotSek, usedRutSek }, rules)
+//   value: { kind: 'rot' | 'rut', laborOre, otherOre, usedRotOre, usedRutOre }
+export function rotRutPlan(value, rules)          // { deductionOre, fullDeductionOre, payOre, roomOre }
+```
+
+```js
+fullDeductionOre = floor(laborOre * procent / 1000000) * 100               // hel krona, nedåt
+gemensamt = max(0, tillsammans - usedRotOre - usedRutOre)
+roomOre   = kind === 'rot' ? min(gemensamt, max(0, rot - usedRotOre)) : gemensamt
+deductionOre = min(fullDeductionOre, roomOre);  payOre = laborOre + otherOre - deductionOre
+```
+
+Alla utom arbetskostnaden är valfria. Okänd `kind` räknas som `rot`. `usedRotSek` över rottaket: `Rotavdraget är högst 50\u00a0000,00\u00a0kr per person och år.`
+Tillsammans över taket, vid `usedRutSek`: `Rot och rut är tillsammans högst 75\u00a0000,00\u00a0kr per person och år.` Beloppen kommer ur `rules` genom `formatSek`.
+
+**Exempel (okört, kr):** rot 100000 och övrigt 20000: avdrag 30000, betala 90000. Rot 200000: 60000 blir 50000. Rut 200000: 100000 blir 75000.
+Rot 100000 med 40000 rot och 30000 rut använt: 5000.
+
+### CSN: `student-loan.js`
+
+```js
+export const STUDENT_KEYS = ['prisbasbelopp', 'studielan-ranta', 'studielan-tid', 'studielan-regler', 'studielan-avgift'];
+export function validateStudentDraft({ debtSek, age }, rules)   // value: { debtOre, age }
+export function studentLoanPlan(value, rules)     // { yearOre, feeOre, monthOre, years, kind: 'normal' | 'lowest' | 'all' }
+```
+
+```js
+years  = min(ar, sistaAlder - age + 1)            // åldern man fyller under värdenas år
+minOre = divideRoundHalfUp(prisbasbelopp * lagst, 10000)                    // 894000
+x = r === g ? S * (1 + r) / years : S * (r - g) / (1 - ((1 + g) / (1 + r)) ** years)
+```
+
+- `S < minOre`: `kind` `all`, `yearOre = S`, `years` 1. Annars är `yearOre` `x` avrundat till närmaste tiotal kronor. Blir det under `minOre` används
+  `minOre` och `kind` `lowest`, och `years` är `null`, eftersom lånet då är betalt tidigare.
+- `monthOre = divideRoundHalfUp(yearOre + feeOre, 12)`.
+- Ålder: `Åldern måste vara ett heltal.` / `Räknaren gäller från 18 år.` / `Räknaren gäller till och med det år du fyller 64.` (64 ur `rules`.)
+- Formeln är härledd ur studiestödslagen 4 kap. 8 § och är inte CSN:s egen. Mot CSN:s exempel (207000 kr, 14 år, 15202 kr) ger den 15084 kr.
+
+**Exempel (okört):** 207000 kr och 51 år: 14 år, 15080 kr, 1269,17 per månad. 300000 och 30 år: 25 år, 12240. 100000 och 30 år: `lowest`, 8940.
+5000: `all`. 64 år ger ett år och 207000 ger 211140 (211144,14).
+
+### Bufferten: `buffer.js` och fliken i appen
+
+```js
+export function expenseAverage(months, currentMonth)   // { averageOre, from, to, isCurrent } | null
+export function validateBufferDraft({ savedSek })      // value: { savedOre }, tomt är 0
+export function bufferPlan({ averageOre, savedOre })   // { lowOre, highOre, leftLowOre, leftHighOre, coverTenths }
+```
+
+- `months` är svaret från den befintliga vägen `GET /api/oversikt/<innevarande månad>`, tolv `{ month, expenseOre }`. Inget ändras på servern.
+- Snittet är för de avslutade månaderna, från och med den första med utgifter. Finns ingen sådan används innevarande månad, med `isCurrent`.
+  `averageOre = divideRoundHalfUp(summan, antalet månader)`; under 1 ger `null`. Månader utan utgifter mitt i räknas med.
+- `lowOre` och `highOre` är 3 och 6 gånger snittet, kvar är aldrig under 0, `coverTenths = floor(savedOre * 10 / averageOre)`.
+- **Exempel (okört, öre):** oktober 2000000, november 2200001 och december (innevarande) 500000 ger snittet 2100001. Sparat 5000000 ger
+  kvar 1300003 och 7600006, och `coverTenths` 23.
+
+Fliken är den femte knappen, `calc-show-buffer`, `Buffert`, och kortet `calc-buffer` står sist före ansvarstexten. `createBufferCalculator({ generalText,
+sessionExpired, send, epoch, today })` i `rakna.js` svarar med `{ load, clear }`. Hämtningen görs när knappen trycks, inte när vyn öppnas.
+
+| Läge | Vad som syns |
+|---|---|
+| väntar | `calc-buffer-empty` med `Hämtar dina utgifter.` |
+| inga utgifter | `Lägg in dina utgifter i månaden först, så räknar vi ut bufferten här.` |
+| annat svar, avvisat eller trasig kropp | texten ur `generalText`. Nästa tryck försöker igen |
+| `401` | `sessionExpired`, som sparmålet |
+| klart | resultatet, som räknas om när Redan sparat ändras |
+| svar från ett tidigare konto, eller från ett äldre tryck | skrivs inte. Kontot genom `epoch`, trycket genom ett löpnummer |
+
+Fältet `calc-buffer-saved` (`savedSek`), `Redan sparat till buffert (kr, valfritt)`. Raderna: `Snitt per månad` `calc-buffer-average`,
+`Buffert för 3 månader` `-low`, `Buffert för 6 månader` `-high`, `Kvar till 3 månader` `-left-low`, `Kvar till 6 månader` `-left-high`,
+`Pengarna räcker i` `-cover` (`2,3 månader`). Noten `calc-buffer-period`: `` `Snitt för ${savingPeriodText(from, to)}.` `` eller, för
+innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
+`Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.`
+
+Länkraden från omgång 1 blir `Fler räknare: <lön efter skatt>, <bolån>, <rot och rut>, <studielån>, <elkostnad> och <bilkostnad>.`, alla länkar.
+
+### Sidornas texter
+
+Rutan (`#rakna-ruta`) börjar, efter `h2`, med `<p class="artikel-not" id="rakna-ar">` och `yearNoteText`. Den slutar med Så räknar vi följt av
+`<p class="artikel-not">Källor:</p><ul class="artikel-summor" id="rakna-kallor">`, en rad per källa:
+`<li><a href="<url>"><source>: <page></a>, läst <checked>.</li>`. För lönen står kommunernas källa sist. Texter med tal ur årsvärdena
+byggs av dem på servern, så att de aldrig säger emot räkningen.
+
+| Sida | `title` | `description` |
+|---|---|---|
+| `wage` | `Lön efter skatt per kommun` | `Räkna ut lönen efter skatt för din kommun, med skatten i kronor och procent. Bygger på Skatteverkets skattetabeller.` |
+| `mortgage` | `Bolånekalkyl: vad har du råd med?` | `Räkna ut hur dyr bostad inkomsten och kontantinsatsen räcker till, och vad månadskostnaden blir om räntan stiger.` |
+| `rotrut` | `Räkna ut rotavdrag och rutavdrag` | `Räkna ut avdraget för rot och rut och vad du betalar själv, med procenten och taken från Skatteverket.` |
+| `student` | `CSN: räkna på återbetalningen` | `Räkna ut ungefär hur mycket du betalar tillbaka på studielånet per år, med din skuld och ålder. Gäller lån från 2022.` |
+
+| Sida | `card` | `ingress` |
+|---|---|---|
+| `wage` | `Vad du får ut per månad och år.` | `Skriv in lönen och välj kommun, så ser du ungefär vad som dras och vad du får ut.` |
+| `mortgage` | `Hur dyr bostad pengarna räcker till.` | `Skriv in inkomsten, utgifterna och kontantinsatsen, så ser du ett räkneexempel och vad som händer om räntan stiger.` |
+| `rotrut` | `Avdraget och vad du betalar själv.` | `Skriv in arbetskostnaden från offerten eller fakturan, med moms.` |
+| `student` | `Ungefär vad du betalar per år.` | `Skriv in studieskulden och din ålder. Svaret är ungefärligt.` |
+
+Samlingssidans beskrivning blir `Räkna på lön efter skatt, bolån, rot och rut, studielån, ränta på ränta, elavtal och vad bilen kostar. Gratis och utan konto.`
+
+| id | `name` | Etikett |
+|---|---|---|
+| `calc-wage-salary` | `salarySek` | `Lön före skatt per månad (kr)` |
+| `calc-wage-municipality` | `municipality` | `Kommun`, `<select>` med `Välj kommun` (tomt värde) först |
+| `calc-wage-table` | `table` | `Skattetabell (valfritt)` |
+| `calc-mortgage-income` | `incomeSek` | `Hushållets inkomst efter skatt per månad (kr)` |
+| `calc-mortgage-expenses` | `expensesSek` | `Andra utgifter per månad (kr)` |
+| `calc-mortgage-fee` | `feeSek` | `Avgift eller drift för bostaden per månad (kr)` |
+| `calc-mortgage-down` | `downPaymentSek` | `Kontantinsats (kr)` |
+| `calc-mortgage-rate` | `ratePercent` | `Ränta (%)` |
+| `calc-rotrut-kind` | `kind` | `Avdrag`, `<select>`: `rot` `Rot, till exempel renovering`, `rut` `Rut, till exempel städning` |
+| `calc-rotrut-labor` | `laborSek` | `Arbetskostnad med moms (kr)` |
+| `calc-rotrut-other` | `otherSek` | `Material, resor och annat med moms (kr, valfritt)` |
+| `calc-rotrut-used-rot` | `usedRotSek` | `Rotavdrag du redan har fått i år (kr, valfritt)` |
+| `calc-rotrut-used-rut` | `usedRutSek` | `Rutavdrag du redan har fått i år (kr, valfritt)` |
+| `calc-student-debt` | `debtSek` | `Studieskuld (kr)` |
+| `calc-student-age` | `age` | `` `Ålder du fyller ${year}` `` |
+
+Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Lämna tomt så väljer vi tabellen för kommunen, utan avgift till Svenska kyrkan eller ett annat trossamfund.`
+
+**Resultaten** följer omgång 1: `calc-<key>-empty`, `calc-<key>-result` med `artikel-summor` och första raden i `strong`.
+
+- **wage.** Tomt: `Fyll i lönen och välj kommun så visas resultatet här.` Rader: `Lön efter skatt per månad` `-net`, `Skatt per månad` `-tax`, `Skatt i procent` `-percent`,
+  `Lön efter skatt per år` `-year-net`, `Skatt per år` `-year-tax`, `Skattetabell` `-used-table`.
+  Så räknar vi: `Räknaren visar det preliminära skatteavdraget enligt Skatteverkets skattetabell, kolumn 1. Det är vad en arbetsgivare normalt drar från månadslönen för den som inte har fyllt 67 år när året börjar. Året är tolv likadana månader. Kommunala avdrag, förmåner, semestertillägg och andra inkomster är inte med. Den slutliga skatten räknas ut i deklarationen och kan skilja sig. Är du medlem i Svenska kyrkan eller ett annat trossamfund kan du ha en högre skattetabell.`
+- **mortgage.** Tomt: `Fyll i inkomsten, kontantinsatsen och räntan så visas resultatet här.` `null`: `Det som blir kvar räcker inte till ett lån med de här uppgifterna.` i tomraden.
+  Rader: `Högsta pris i exemplet` `-price`, `Varav lån` `-loan`, `Lånets del av priset` `-share`, `Kostnad per månad med avgiften` `-cost`, `Varav amortering` `-amortization`,
+  `Ungefärligt ränteavdrag per månad` `-relief`. Not `-limit`: `Kontantinsatsen sätter gränsen.` eller `Månadskostnaden sätter gränsen.` Tabellen `-rows` visas alltid med resultatet
+  (inget `details`): `Ränta`, `Räntekostnad`, `Hela kostnaden`, `Kvar`, per månad. Under den: `Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.`
+  Så räknar vi: `Vi söker det högsta pris där allt som blir kvar av inkomsten räcker till ränta och amortering. Lånet får vara högst 90 procent av priset. Är det över 70 procent amorterar du minst 2 procent av lånet per år, och över 50 procent minst 1 procent. Tabellen visar samma lån om räntan stiger med 1, 2 och 3 procentenheter. Ränteavdraget är räknat för en person och är inte med i kostnaden. Banken gör en egen prövning och kan säga nej eller låna ut mindre. Lagfart, pantbrev och flytt är inte med.`
+- **rotrut.** Tomt: `Fyll i arbetskostnaden så visas resultatet här.` Rader: `Du betalar` `-pay`, `Avdrag` `-deduction`, `Kvar av avdraget i år` `-left` (`roomOre - deductionOre`). Not `-limit`: när
+  `deductionOre < fullDeductionOre` `` `Avdraget stannar vid taket. Utan taket hade det varit ${formatSek(fullDeductionOre)}.` ``, annars tom.
+  Så räknar vi: `Rotavdraget är 30 procent och rutavdraget 50 procent av arbetskostnaden med moms. Material, resor och utrustning ger inget avdrag. Tillsammans är avdragen högst 75 000 kr per person och år, och rot högst 50 000 kr. Delar ni på arbetet har var och en sitt eget tak. Du måste ha tillräckligt med skatt att dra av från. Dagen du betalar fakturan avgör vilket år avdraget hör till.`
+  Därefter `Läs mer om <a href="https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html">rutavdraget hos Skatteverket</a>.`
+- **student.** Tomt: `Fyll i skulden och åldern så visas resultatet här.` Rader: `Ungefär per år` `-year`, `Avgift till CSN per år` `-fee`, `Ungefär per månad med avgiften` `-month`,
+  `Tid` `-time` (`durationText(12 * years)`; för `lowest` `kortare än 25 år`, ur `rules`). Not `-note`: `lowest` `Det är det lägsta årsbeloppet.`, `all` `Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.`, annars tom.
+  Så räknar vi: `Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på 25 år, eller till och med det år du fyller 64, och beloppet ökar med 2 procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, och har du låg inkomst kan du ansöka om att betala mindre.`
+
+Lägena följer tabellen i omgång 1. De fel som visas i tomraden när de är ensamma är här också `municipality` och `room`.
+
+### Paketen
+
+1. **Värdena och lönen:** `yearly-values.js`, `municipalities.js`, `wage.js`.
+2. **Bolån, rot och rut, CSN och buffert** i kärnan.
+3. **De fyra sidorna.**
+4. **Bufferten i appen** och länkraden.
+
+Rad 3.5 är klar efter paket 4. Dokumentatorn för in räknarna och hur årsvärdena uppdateras (ny rad per nyckel, ny lista med kommuner, `checked`, facit för lönen) i `README.md`.
+
+### Testerna
+
+Som i omgång 1: en mutation i taget, i en kopia, `EXIT=1` med punktens kryssrad. Exemplen märkta okört körs först; stämmer något inte lämnas det till arkitekten.
+**Facit för lönen** är `tests/helpers/skattetabell-2027.json`, `[tabell, från, till, kolumn 1]`, uttaget med skript ur Skatteverkets data
+(`30B` och `30%`) för tabell 29, 34 och 42 och aldrig uträknat med vår kod. Raderna är de vars "till" är:
+
+| Gräns | "till", före och efter |
+|---|---|
+| ingen skatt | 2100, 2200 |
+| jobbskatteavdraget | 4500, 4600; 16000, 16100; 40000, 40200 |
+| grundavdraget | 4900, 5000; 13500, 13600; 15400, 15500; 39000, 39200 |
+| förvärvsreduktionen | 5500, 5600; 23000, 23200 |
+| public service | 14000, 14100 |
+| intervallens bredd | 20000, 20200 |
+| statlig skatt | 56400, 56600 |
+| pensionsavgiftens tak | 58200, 58400 |
+| procent | 80000, och de fem första och den sista raden under 1000000 i `30%` |
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E4-1) p1 | `yearly-values.test.js` | varje rad mot kraven på fälten, `key` och `year` unika, varje värde fryst; `valuesYear` med provrader: i år, tidigare, bara senare, en nyckel som saknas ett år, `otherYears`, inget år; de tre texterna; en källa per url | varje led i ordningen borttaget; kravet på alla nycklar borttaget; `otherYears` läses inte |
+| (E4-2) p1 | `municipalities.test.js` | 290 rader, unika koder och namn, Stockholm 30580, Tranås 34055, Gotland 33893, lägst Österåker 29173, högst Dorotea 35943; `taxTableFor` för 34000, 34500, 34501, 34999; Heby och Oskarshamn 35, Vingåker (34493) 34 | `> 500` till `>= 500` och till `> 503`; en sats ändrad |
+| (E4-3) p1 | `wage.test.js` | varje rad i facit, på både "från" och "till"; `rules` med ett annat prisbasbelopp ger ett annat svar | varje jämförelse mot en gräns bytt till nästa tabellrad; `ceil` till `floor` i `upper` och `GA`; varje `floor` till avrundning; varje `min` borttaget; en siffra i varje årsvärde |
+| (E4-4) p1 | samma | feltabellen, tabellen före kommunen, 2100 och 2101, 80000 och 80001, ören i lönen, taket, exemplen i `wageAfterTax` | tabellens företräde borttaget; ören tas med i `salaryKr`; året gånger 11 |
+| (E4-5) p2 | `mortgage.test.js` | exemplen, räntan 0, belåning exakt 50, 70 och 90 procent, sänkningen vid avrundning (byggaren söker en indata), `null`, `room`, ränteavdrag på båda sidor om gränsen | varje kandidat borttagen; varje `>` till `>=`; sänkningen borttagen; `amortering` nedåt; `hog` till `lag` |
+| (E4-6) p2 | `rotrut.test.js` | exemplen, taken exakt och en krona över, avrundningen till krona, feltexterna | varje `min` borttaget; `rot` till `rut` i procenten; `max(0, …)` borttaget |
+| (E4-7) p2 | `student-loan.test.js` | exemplen, ålder 17, 18, 40, 41, 64, 65, ett öre under `minOre`, `r === g`; att betalningar som ökar med 2 procent nollar skulden (räknas i testet) | `+ 1` i `years` borttaget; `minOre` borttaget; grenen `r === g` borttagen; tecknet i `r - g` |
+| (E4-8) p2 | `buffer.test.js` | exemplet, bara innevarande månad, tom månad mitt i och före, inga utgifter, 1 öre på elva månader, sparat mer än målet | innevarande månad räknas med; tomma månader före räknas med; `max(0, …)` borttaget |
+| (E4-9) p3 | `calculators.test.js` | sidorna som (E3-6) och (E3-7). Med `today` 2026-12-29, 2027-01-01 och 2028-01-01: `data-ar` och årstexten. Källorna med länk och dag. Kommunernas 290 val i svensk ordning (Ystad före Åre före Älmhult före Öckerö). Ingen annan sida har dem | servern läser `todayIso` i stället för sin `today`; sorteringen borttagen; källorna borttagna |
+| (E4-10) p3 | `raknesida.test.js` | varje räknare: lägena, varje fält till rätt nyckel, resultatet mot kärnan, tömt efter fel, `null`, noterna; `data-ar` styr värdena; inget `fetch` | två fält omkastade; resultatet inte tömt; året hårdkodat |
+| (E4-11) p3 | samma | `artikel.js`, `rakna.js` och `app.js` når inte `yearly-values.js`, och ingen fil i `src/web` når `municipalities.js`, prövat genom att följa importerna | importen tillagd i `rakna.js` |
+| (E4-12) p4 | `rakna.test.js` | fliken: varje läge i tabellen, hämtning vid tryck och inte vid öppning, kontobyte, två tryck där det äldre svaret kommer sist, tömning vid utloggning | en per läge; `epoch` borttaget; löpnumret borttaget; `clear` borttaget |
+
+**Bara en körning avgör:** exemplen ovan; formeln mot alla 6720 rader (byggaren kör den med Skatteverkets hela fil före paket 1:s redovisning); och i Chrome på 320, 390, 820
+och 1280 px: kommunväljaren på mobil, bolånetabellen på 320 px, långa etiketter, den femte fliken och att källänkarna ger `200`.
+
+### Befintliga tester som ändras
+
+Sökt 2026-12-29 i `tests` efter `calc-show-`, `calc-growth`, `DELAR`, `/api/oversikt`, `<select`, `https://` och importer av `src/core`. Testerna från omgång 1 är inte byggda i
+den här kopian; byggaren kör om sökningarna efter inflätningen.
+
+| Paket | Fil | Ändring |
+|---|---|---|
+| 3 | `sidfot.test.js` (FOT6) | `calc-wage-municipality` godtas på `/rakna/lon-efter-skatt` och `calc-rotrut-kind` på `/rakna/rot-och-rut`, ingen annanstans |
+| 3 | `sidfot.test.js` (FOT14) | `https://` godtas också på sidor under `/rakna/`, före ansvarstexten, och bara när adressen står i `YEARLY_VALUES`, `MUNICIPALITY_TAX` eller är sidan om rutavdraget |
+| 3 | `raknesida.test.js` (E3-9), `calculators.test.js`, `server.test.js` | importerna är fyra; de nya raderna; `/rakneregler.js` |
+| 3 | `account-view.test.js` (SE2) | `rakneregler.js` har inget `fetch` |
+| 4 | `rakna.test.js` | `DELAR`, (C1), (C3), (C4) och (C11) får bufferten; importlistan i (C14) får `/core/buffer.js`; länkraden i (E3-12) |
+| 4 | `app.test.js` (KB1) | de nya id:na i `KB_TEXT`-listan, `KB_VARDE`, `KB_FASTA` och `KB_DOLDA` |
+| - | `category-imports.test.js` (KM19) | ingen ändring, men läser de nya kärnfilerna: ordet `process` får inte stå där |
+
+### Beslutslogg
+
+- **Lönen visar tabellens avdrag, inte den slutliga skatten.** Det är vad som dras, och det enda som är prövat mot Skatteverket. (koordinatorn 2026-12-29)
+- **Fältet Skattetabell läggs till.** Skäl: medlemmar i ett trossamfund har ofta en högre tabell, och Heby och Oskarshamn ligger på gränsen. Utan fältet får de fel svar. (nej)
+- **Åldern frågas inte för lönen, fast uppdraget nämner den.** Bara kolumn 1 är prövad. Sidan säger vem den gäller. Meddelas användaren. (ja, 2026-11-23 om att inte tolka i det tysta)
+- **Värden för ett kommande år används med en egen text.** Omgång 1 sade "aldrig en senare". Då hade sidorna inte fungerat före årsskiftet. (nej)
+- **Servern väljer året.** Skäl: kommunerna och årsvärdena kan annars komma från olika år. (nej)
+- **"Vad man har råd med" är det högsta pris där allt som blir kvar går åt.** Vi hittar inte på någon bankränta eller marginal; tabellen visar vad en högre ränta gör. Meddelas användaren. (ja, 2026-11-23)
+- **Ingen statlig tröskel på 200 kr och ingen avrundning nedåt vid jämna 50 kr.** Ingen indata når dem. (ja, 2026-12-21 om en prövning som ingen indata når)
+- **Bufferten använder översiktens väg.** Skäl: tolv månader finns redan där. Den hämtas först när fliken trycks, eftersom svaret läser många månader. (nej)
+- **CSN:s fribelopp och bidrag är inte med.** Uppdraget gäller återbetalningen. (nej)
