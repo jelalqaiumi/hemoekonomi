@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { isValidIsoDate } from '../src/core/dates.js';
+import { MORTGAGE_KEYS } from '../src/core/mortgage.js';
+import { ROTRUT_KEYS } from '../src/core/rotrut.js';
+import { STUDENT_KEYS } from '../src/core/student-loan.js';
 import { WAGE_KEYS } from '../src/core/wage.js';
 import { YEARLY_VALUES, valuesYear, yearNoteText, yearSources, yearlyValues } from '../src/core/yearly-values.js';
 
@@ -76,7 +79,7 @@ test('(E4-1) året är årets, annars det senaste tidigare, annars det tidigaste
   assert.throws(() => valuesYear(['a', 'c'], '2028-06-01', null, PROV), { name: 'RangeError', message: 'Inget år har alla årsvärden: a, c.' });
   assert.throws(() => valuesYear(['a'], '2028-06-01', [2026], PROV), RangeError);
   assert.throws(() => valuesYear(['a'], '2028', null, PROV), RangeError);
-  for (const keys of [WAGE_KEYS]) {
+  for (const keys of [WAGE_KEYS, MORTGAGE_KEYS, ROTRUT_KEYS, STUDENT_KEYS]) {
     for (const today of ['2026-12-29', '2027-01-01', '2028-01-01']) {
       assert.equal(valuesYear(keys, today), 2027);
     }
@@ -94,6 +97,7 @@ test('(E4-1) en källa per adress, i nycklarnas ordning', () => {
     { source: 'S', page: 'Sida c', url: 'https://x.se/b', checked: '2026-01-02' },
     { source: 'S', page: 'Sida a', url: 'https://x.se/a', checked: '2026-01-02' }
   ]);
+  assert.deepEqual(yearSources(STUDENT_KEYS, 2027).map(({ page }) => page), ['Belopp och procent 2027', 'Räntan på studielån 2027', 'Studiestödslagen']);
 });
 
 test('(E4-1) texten säger om värdena gäller i år, nästa år eller har passerat', () => {
