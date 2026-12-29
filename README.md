@@ -719,7 +719,8 @@ kategorin motsvarar, till exempel `12,5 % av inkomsterna`.
 
 Varje sektion har en egen knapp som öppnar formuläret för en ny post:
 **+ Ny inkomst**, **+ Ny fast kostnad**, **+ Ny utgift** och **+ Nytt sparande**.
-Formuläret har samma namn som rubrik, till exempel `Ny utgift`, och markören står
+Rubriken säger också vilken månad posten sparas i, till exempel `Ny utgift i januari`,
+och följer med om du byter månad innan du sparar. Markören står
 redan i första fältet:
 
 | Fält | Vad du skriver |

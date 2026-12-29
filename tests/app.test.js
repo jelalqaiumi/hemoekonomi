@@ -1720,6 +1720,8 @@ test('(75) de tre talen kommer ur svaret, och snittet avrundas av money.js', asy
 
   assert.equal(dom.falt('overview-average').textContent, formatSek(divideRoundHalfUp(SUMMA_LEFT, 12)));
   assert.equal(dom.falt('overview-average').textContent, formatSek(SNITT_LEFT));
+  // (E2-23)
+  assert.deepEqual(['overview-saved', 'overview-average'].map((id) => dom.falt(id).getAttribute('data-long')), ['false', 'false']);
   assert.notEqual(formatSek(SNITT_LEFT), formatSek(Math.floor(SUMMA_LEFT / 12)));
 
   assert.equal(dom.falt('overview-best').textContent, monthLabel('2026-09'));
@@ -9767,8 +9769,9 @@ function valjMall(dom, val) {
 // statusen för en lyckad sparning och rubriken.
 const OPPNINGAR = Object.freeze({
   ...Object.fromEntries([
-    ['add-income', 'Ny inkomst'], ['add-fixed', 'Ny fast kostnad'], ['add-variable', 'Ny utgift'],
-    ['add-savings', 'Nytt sparande'], ['add-bill', 'Ny räkning']
+    ['add-income', 'Ny inkomst i september'], ['add-fixed', 'Ny fast kostnad i september'],
+    ['add-variable', 'Ny utgift i september'], ['add-savings', 'Nytt sparande i september'],
+    ['add-bill', 'Ny räkning i september']
   ].map(([id, rubrik]) => [id, { oppna: (dom) => klicka(dom.falt(id)), falt: 'item-name', reserv: id, formular: 'item-form', status: 201, rubrik }])),
   'Ändra en inkomst': {
     oppna: (dom) => klicka(knapp(radenMed(dom, 'Lön'), 'edit')), falt: 'item-name', reserv: 'add-income', formular: 'item-form', status: 200, rubrik: 'Ändra post'
@@ -9899,6 +9902,25 @@ for (const [namn, { oppna, falt, reserv, formular, status, rubrik }] of Object.e
     kravFokus(fokus, dom.falt('month-next'));
   });
 
+  test(`(E2-15) ${namn}: den som har gjort något annat medan svaret väntar får inget nytt fokus`, async (t) => {
+    const gor = Object.fromEntries(['pointerdown', 'keydown', 'wheel', 'touchmove'].map((typ) => [typ, () => window.utlos(typ)]));
+    for (const [vad, handling] of Object.entries({ ...gor, månadsbyte: (dom) => klicka(dom.falt('month-next')) })) {
+      await t.test(vad, async (t2) => {
+        const { dom, skicka } = await startaFokus(t2);
+        oppna(dom);
+        // Det som sker före sparningen räknas inte.
+        window.utlos('pointerdown');
+        const sparandet = await skicka(formular);
+        const fore = dom.falt(reserv).fokusanrop;
+        handling(dom);
+        sparandet.svara({ status, json: {} });
+        await flush();
+        assert.equal(dom.falt(formular === 'item-form' ? 'item-form-card' : formular).hidden, true, 'formuläret stängdes inte');
+        assert.equal(dom.falt(reserv).fokusanrop, fore, 'fokus flyttades');
+      });
+    }
+  });
+
   test(`(E2-15) ${namn}: ett fel, ett månadsbyte och en utloggning flyttar inte fokus`, async (t) => {
     const { dom, fokus, skicka } = await startaFokus(t);
     const flyttar = () => dom.ids.filter((id) => id !== 'login-email').map((id) => dom.falt(id).fokusanrop);
@@ -9924,6 +9946,106 @@ for (const [namn, { oppna, falt, reserv, formular, status, rubrik }] of Object.e
     assert.equal([dom.document.body, dom.falt('login-email')].includes(fokus()), true);
   });
 }
+
+test('(E2-15) fokus går till knappen som användes senast, inte till den första', async (t) => {
+  const { dom, fokus, skicka } = await startaFokus(t);
+  for (const id of ['add-income', 'add-variable']) {
+    klicka(dom.falt(id));
+    const sparandet = await skicka('item-form');
+    sparandet.svara({ status: 201, json: {} });
+    await flush();
+    kravFokus(fokus, dom.falt(id));
+  }
+  for (const rad of sparmalsrader(dom)) {
+    const sattInKnapp = klicka(knapp(rad, 'goal-deposit'));
+    klicka(dom.falt('deposit-cancel'));
+    kravFokus(fokus, sattInKnapp);
+  }
+});
+
+test('(E2-15) en borttagning flyttar fokus bara om användaren inte har gjort något annat', async (t) => {
+  for (const annat of [false, true]) {
+    await t.test(String(annat), async (t2) => {
+      const { dom, anrop } = await startaFokus(t2);
+      const rad = sparmalsrader(dom)[0];
+      klicka(knapp(rad, 'remove'));
+      klicka(knapp(fragan(rad), 'danger confirm-remove'));
+      await flush();
+      const fore = dom.falt('add-goal').fokusanrop;
+      if (annat) { window.utlos('wheel'); }
+      anrop.at(-1).svara({ status: 204 });
+      await flush();
+      assert.equal(dom.falt('add-goal').fokusanrop, annat ? fore : fore + 1);
+    });
+  }
+});
+
+test('(E2-22) det andra klicket i ett dubbelklick öppnar inget formulär och ingen fråga', async (t) => {
+  const KNAPPAR = {
+    ...Object.fromEntries([...CATEGORY_TYPES.map((typ) => `add-${typ}`), 'add-bill'].map((id) => [id, ['item-form-card', (dom) => dom.falt(id)]])),
+    'add-budget': ['budget-form', (dom) => dom.falt('add-budget')],
+    'add-goal': ['goal-form', (dom) => dom.falt('add-goal')],
+    'Ändra en post': ['item-form-card', (dom) => knapp(radenMed(dom, 'Bio'), 'edit')],
+    'Ändra ett mål': ['goal-form', (dom) => knapp(sparmalsrader(dom)[1], 'edit')],
+    '+ Sätt in': ['deposit-form', (dom) => knapp(sparmalsrader(dom)[0], 'goal-deposit')]
+  };
+  for (const [namn, [kort, hitta]] of Object.entries(KNAPPAR)) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await startaFokus(t2);
+      for (const [detail, dolt] of [[2, true], [3, true], [1, false]]) {
+        hitta(dom).utlos('click', { detail });
+        assert.equal(dom.falt(kort).hidden, dolt, String(detail));
+      }
+      dom.falt(kort).hidden = true;
+      hitta(dom).utlos('click', { detail: 0 });
+      assert.equal(dom.falt(kort).hidden, false, 'tangentbordet');
+    });
+  }
+  await t.test('Ta bort', async (t2) => {
+    const { dom, anrop } = await startaFokus(t2);
+    const fore = anrop.length;
+    knapp(radenMed(dom, 'Bio'), 'remove').utlos('click', { detail: 2 });
+    const rad = sparmalsrader(dom)[0];
+    knapp(rad, 'remove').utlos('click', { detail: 2 });
+    assert.deepEqual([anrop.length, fragan(rad).hidden], [fore, true]);
+    knapp(rad, 'remove').utlos('click', { detail: 1 });
+    assert.equal(fragan(rad).hidden, false);
+  });
+});
+
+test('(E2-24) rubriken säger månaden en ny post sparas i, också efter ett månadsbyte', async (t) => {
+  const { dom } = await startaFokus(t);
+  const rubriken = () => dom.falt('item-form-title').textContent;
+  const andra = (id, egenskaper) => {
+    Object.assign(dom.falt(id), egenskaper);
+    dom.falt(id).utlos(id === 'item-occurred-on' ? 'input' : 'change');
+  };
+  klicka(dom.falt('add-variable'));
+  klicka(dom.falt('month-next'));
+  assert.equal(rubriken(), 'Ny utgift i oktober');
+  andra('item-occurred-on', { value: '2027-03-05' });
+  assert.equal(rubriken(), 'Ny utgift i oktober');
+  // En räkning som gäller en gång sparas i månaden den förfaller.
+  andra('item-is-bill', { checked: true });
+  assert.equal(rubriken(), 'Ny utgift i mars');
+  andra('item-occurred-on', { value: '2027-04-05' });
+  assert.equal(rubriken(), 'Ny utgift i april');
+  andra('item-recurring', { checked: true });
+  assert.equal(rubriken(), 'Ny utgift i oktober');
+  await flush();
+  klicka(knapp(radenMed(dom, 'Bio'), 'edit'));
+  klicka(dom.falt('month-prev'));
+  assert.equal(rubriken(), 'Ändra post');
+});
+
+test('(E2-23) ett långt belopp i summeringskorten är märkt, i båda vyerna', async (t) => {
+  const TOTALER = { incomeOre: 99999999, expenseOre: 100000000, savingOre: 0, leftOre: -99999999 };
+  const { dom } = await starta(t, planInloggad(() => manadssvar([], TOTALER)));
+  assert.deepEqual(
+    ['total-income', 'total-expense', 'total-saving', 'total-left'].map((id) => [dom.falt(id).textContent.length, dom.falt(id).getAttribute('data-long')]),
+    [[13, 'false'], [15, 'true'], [7, 'false'], [14, 'true']]
+  );
+});
 
 test('(E2-15) Avbryt ger reservknappen fokus när valknappen har dolts av en annan rads fråga', async (t) => {
   const { dom, fokus } = await startaFokus(t);
@@ -9971,6 +10093,13 @@ test('(E2-16) budgetens tomtext följer listan och töms medan en ny månad häm
   halletAnrop(anrop, 'GET', OKTOBERVAG).svara({ status: 500, json: { error: 'Fel.' } });
   await flush();
   assert.equal(text(), '');
+});
+
+test('(E2-16) budgetens tomtext har den visade månadens namn', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => manadssvar([])));
+  klicka(dom.falt('month-next'));
+  await flush();
+  assert.equal(dom.falt('budget-empty').textContent, 'Inget budgettak i oktober ännu - lägg till ditt första.');
 });
 
 test('(E2-16) budgetens tomtext försvinner när det första taket är sparat', async (t) => {

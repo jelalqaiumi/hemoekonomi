@@ -39158,7 +39158,10 @@ Når ett par inte kravet lämnas det till arkitekten; ingen annan ton väljs av 
   efter `.summary-card`, har `flex-basis: 100%;` och därmed en egen rad, och har det största beloppet på sidan.
   (Ändrat 2026-12-29: rutnätet med `auto-fit` lämnade en tom kolumn till höger på 1280 px.)
 - `.summary-card .summary-amount` har `white-space: normal;` och `overflow-wrap: anywhere;`, så att ett stort belopp
-  aldrig gör sidan bredare än skärmen.
+  aldrig gör sidan bredare än skärmen. Det är sista utvägen: upp till 9 999 999,99 kr, också med minus, står beloppet på
+  en rad på varje bredd från 320 px. (Ändrat 2026-12-29.) `.summary-card` har `container-type: inline-size;`, och
+  `setCardAmount` sätter `data-long` till `true` på beloppet när texten har fler än 13 tecken, i båda vyerna. Med
+  `[data-long="true"]` är storleken `min(<den vanliga>, 10cqi)`. Kortare belopp har alltid full storlek.
 - Översiktens tre rader (`#overview-saved`, `#overview-average`, `#overview-best`) får samma `summary-cards` och
   `summary-card`, utan `summary-main` och utan färg: minustecknet räcker, och bästa månaden har ett namn i beloppet.
 - `.summary-row` är kvar för de andra korten och har `flex-wrap: wrap;`, och `#trend-summary .summary-amount` har
@@ -39172,6 +39175,8 @@ Byggt 2026-12-29, eftersom Plus Jakarta Sans är bredare än det gamla typsnitte
   `@media (max-width: 22.49rem)` med `flex-wrap: wrap;` på `.month-picker` och `order: -1;` och `min-width: 100%;` på
   `.month-picker h2`.
 - (KG4) K7 har `@media (max-width: 22.49rem)` direkt efter `@media (min-width: 80rem)`.
+- Under 40rem har `.goal > .goal-name` och `.goal > .goal-saved` `grid-column: 1 / -1;`, i blocket
+  `@media (max-width: 39.99rem)` som redan finns: namnet står på egen rad ovanför beloppet. (2026-12-29)
 - `.percent-figures` har `grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));`, så att andelarna
   bryts i stället för att göra kortet bredare.
 
@@ -39190,6 +39195,15 @@ Byggt 2026-12-29, eftersom Plus Jakarta Sans är bredare än det gamla typsnitte
 `+ Ny kategori` är oförändrad. `+ Sätt in` behålls: den lägger pengar på ett mål som finns och skapar inget nytt i
 listan. Rubriken är `<h3 id="item-form-title"></h3>` först i `#item-form-card`, och för varje ändring `Ändra post`.
 Formuläret har `aria-labelledby="item-form-title"`.
+
+**Månaden i rubriken** (koordinatorns val 2026-12-29). För en ny post står månaden den sparas i efter texten i tabellen:
+`Ny utgift i januari`. Rubriken skrivs om när månaden byts med formuläret öppet. En räkning som gäller en gång sparas i
+månaden den förfaller (beslut 20), så för den följer rubriken också förfallodagen och de två kryssrutorna. `Ändra post`
+får ingen månad: en ändring gäller posten, eller månaden formuläret öppnades i, inte den som visas.
+
+**Dubbelklick** (koordinatorns val 2026-12-29). Knapparna i tabellen, och varje knapp som `actionButton` bygger (Ändra,
+Ta bort, `+ Sätt in`, valen och knapparna i frågorna), bortser från ett klick med `event.detail > 1`. Sidan flyttar sig när
+formuläret stängs, så det andra klicket på Spara kan träffa en annan knapp. Ett klick med tangentbordet har `detail` 0.
 
 ### Formulärens plats och fokus
 
@@ -39215,6 +39229,10 @@ Reservknappen är `+ Ny`-knappen i sektionen där raden stod, och för `+ Sätt 
 
 - Efter sparning flyttas fokus när formuläret har stängts, **före** omhämtningen, och bara om fokus då var kvar i
   formuläret eller på `body`. Den som redan har gått vidare störs inte.
+- (Koordinatorns val 2026-12-29.) Har användaren tryckt, använt en tangent, rullat eller bytt månad efter att det skickades
+  flyttas fokus inte alls, och sidan rullar inte. `userStep` ökas av `pointerdown`, `keydown`, `wheel` och `touchmove` på
+  `window` och av `changeMonth`, och jämförs med värdet när anropet skickades. Klicket eller Enter som skickar kommer före
+  `submit` och räknas därför inte. Det andra klicket i ett dubbelklick räknas. Gäller också borttagningarna i `sendChange`.
 - Fokus flyttas i händelserna, aldrig i `closeForm` och de andra stängningarna: `clearAccountView` anropar dem.
 - Regeln att nästa post går att spara direkt ("Byggt: rättelserna i gränssnittet") gäller oförändrad.
 
@@ -39249,12 +39267,15 @@ Sökt 2026-12-29 i `tests` efter `\+ Lägg till annan|\+ Sätt tak`, `summary-ro
 | Punkt | Testfil | Prövar | Mutationer |
 |---|---|---|---|
 | (E2-10) | `design.test.js` | färgtabellen, och att `--positiv` inte står i det mörka blocket | `--band-till: var(--bla-ljus);` → `#6a1b9a`; `--positiv: #7cc0ff;` tillbaka i det mörka |
-| (E2-11) | `design.test.js` | `.summary-cards`, `.summary-card`, `.summary-main` och `.summary-card .summary-amount` ordagrant enligt ovan, med kaskadspärren; `.summary-main` står efter `.summary-card`; `.summary-main`s belopp är störst av `.summary-amount`; reglerna för smal skärm | `white-space: normal;` borttaget; `flex-basis: 100%;` borttaget; `flex: 1 1 13rem;` → `flex: 0 1 13rem;` |
+| (E2-11) | `design.test.js` | `.summary-cards`, `.summary-card`, `.summary-main` och `.summary-card .summary-amount` ordagrant enligt ovan, med kaskadspärren; färgen `var(--text-svag)` på `.summary-state`; `.summary-main` står efter `.summary-card`; `.summary-main`s belopp är störst av `.summary-amount`; reglerna för smal skärm | `white-space: normal;` borttaget; `flex-basis: 100%;` borttaget; `flex: 1 1 13rem;` → `flex: 0 1 13rem;` |
 | (E2-12) | `app.test.js` | uppmärkningen ordagrant i båda vyerna. Texten för 1, -1 och 0 öre, och tom vid månadsbyte medan svaret väntar | gränsen `> 0` → `>= 0`; texterna för plus och minus byter plats; tömningen borttagen |
 | (E2-13) | `app.test.js` | varje knapps text, och rubriken för varje sätt att öppna formuläret, också Ändra efter en ny post | rubriken skrivs inte vid ändring; två texter byter plats |
 | (E2-14) | `app.test.js` | fokus vid öppning för varje rad och varje läge i `openForm`; `#item-amount` för en månad | `focus()` borttaget, ett per formulär; `#item-name` också i månadsläget |
-| (E2-15) | `app.test.js` | varje rad i tabellen för stängning, per formulär. Omhämtningen hålls: fokus är redan flyttat. Fokus på en annan knapp när svaret kommer: rörs inte. Raden ombyggd före Avbryt: reservknappen. Fel svar: inget. Utloggning med öppet formulär: `#login-email` eller inget, aldrig en `+ Ny`-knapp | flytten efter omhämtningen; villkoret på `activeElement` borttaget; reservknappen borttagen; flytten i `closeForm` |
-| (E2-16) | `app.test.js` | tomtexterna för tom lista, efter första posten, före svaret, vid fel, månadsbyte och kontobyte | varje tömning och varje `else` borttagen |
+| (E2-15) | `app.test.js` | varje rad i tabellen för stängning, per formulär. Omhämtningen hålls: fokus är redan flyttat. Fokus på en annan knapp när svaret kommer: rörs inte. Raden ombyggd före Avbryt: reservknappen. Två olika öppnare efter varandra. `pointerdown`, `keydown`, `wheel`, `touchmove` och ett månadsbyte under väntan, också vid en borttagning: inget. Fel svar: inget. Utloggning med öppet formulär: `#login-email` eller inget, aldrig en `+ Ny`-knapp | flytten efter omhämtningen; villkoret på `activeElement` borttaget; reservknappen borttagen; flytten i `closeForm`; `sentStep !== userStep` → `false`; en händelse i taget borttagen; `userStep += 1` borttaget ur `changeMonth`; `formAdd` och `depositOpener` med `??=` |
+| (E2-16) | `app.test.js` | tomtexterna för tom lista, också i en annan månad än dagens, efter första posten, före svaret, vid fel, månadsbyte och kontobyte | varje tömning och varje `else` borttagen; `monthName(currentMonth)` → månaden ur `TODAY` |
+| (E2-22) | `app.test.js` | `detail` 2 öppnar inget och frågar inget, för varje `+ Ny`-knapp, Ändra, Ta bort och `+ Sätt in`; `detail` 0 och 1 gör det | `event.detail > 1` → `false`; `> 1` → `> 0`; `onSingleClick` → `addEventListener` för `ADD_BILL` |
+| (E2-23) | `app.test.js`, `design.test.js` | `data-long` för 13 och 14 tecken i båda vyerna; reglerna för långa belopp och för sparmålets namn | `> 13` → `> 14`; `container-type` borttaget; `10cqi` → `20cqi`; `grid-column` borttaget |
+| (E2-24) | `app.test.js` | rubrikens månad vid öppning, månadsbyte, förfallodag och kryssrutorna, och `Ändra post` utan månad | `updateFormTitle()` borttaget ur `changeMonth` och ur `updateBillFields`; lyssnaren på datumet borttagen |
 | (E2-17) | `design.test.js` | `scroll-margin-block: 7rem;` på fälten, och ingen `scrollIntoView` | värdet `0` |
 
 **I Chrome**, utan mobilemulering för bredden: Månadsvyn, Översikt, Räkna, Mitt konto, Inställningar och inloggningen på
@@ -39338,6 +39359,8 @@ licens, cachetiden och färgbeskrivningen av appen.
 - **Hero blir WebP bara om varje bildpunkt är densamma.** Skäl: hero får inte ändras. (ja, 2026-10-13 om mätningen av hero)
 - **Startsidan får appens ritningar, inte tvärtom.** Skäl: sju ikoner i en fil mot 26 som är låsta av tester. Pris: guldaccenten i ikonerna försvinner. (ja, 2026-12-27 om tokener utan användare)
 - **Familjen har ett eget namn.** Skäl: `--typsnitt` nämner redan Plus Jakarta Sans, och hero hade annars bytt utseende. (nej)
+- **Ett dubbelklick på Spara lämnar fokus på `body`.** Skäl: det andra klicket är ett tryck efter att det skickades, och sidan ska inte röra sig under pekaren. (ja, 2026-12-29 om dubbelklick)
+- **Bara långa belopp blir mindre.** Skäl: med enbart kortets bredd krymper också korta belopp på en telefon, från 32 till 23 px. (nej)
 - **Formuläret flyttas inte in i sektionerna.** Skäl: fokus löser problemet, och ett formulär delas av fem knappar. (nej)
 - **Fokus efter sparning går till `+ Ny`.** Skäl: nästa post är det vanligaste nästa steget. (ja, 2026-12-28 om nästa post)
 - **En text för plus och minus, inte bara minustecknet.** Skäl: skillnaden ska synas utan färg. (nej)

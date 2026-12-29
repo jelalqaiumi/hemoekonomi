@@ -450,8 +450,10 @@ button:disabled:hover {
   gap: 1rem;
 }
 
-/* Korten växer, så att varje rad fylls på varje bredd. */
+/* Korten växer, så att varje rad fylls på varje bredd. Ett långt belopp följer
+   kortets bredd (cqi), så att 9 999 999,99 kr får plats på en rad; bara större bryts. */
 .summary-card {
+  container-type: inline-size;
   display: grid;
   flex: 1 1 13rem;
   gap: 0.25rem;
@@ -477,6 +479,14 @@ button:disabled:hover {
 
 .summary-main .summary-amount {
   font-size: clamp(2rem, 1.4rem + 3vw, 3rem);
+}
+
+.summary-card .summary-amount[data-long="true"] {
+  font-size: min(1.5rem, 10cqi);
+}
+
+.summary-main .summary-amount[data-long="true"] {
+  font-size: min(clamp(2rem, 1.4rem + 3vw, 3rem), 10cqi);
 }
 
 .summary-state {
@@ -1229,6 +1239,12 @@ button.goal-deposit:hover {
 
   .month-picker button {
     padding: 0.5rem 0.75rem;
+  }
+
+  /* Namnet på sparmålet får hela raden, och beloppet står under. */
+  .goal > .goal-name,
+  .goal > .goal-saved {
+    grid-column: 1 / -1;
   }
 }
 

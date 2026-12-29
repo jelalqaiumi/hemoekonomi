@@ -516,6 +516,8 @@ let formMonth = null;
 // Knappen som öppnade formuläret, och + Ny-knappen som får fokus när raden är borta.
 let formOpener = null;
 let formAdd = null;
+// Rubriken utan månad; se updateFormTitle.
+let formTitle = '';
 let openQuestion = null;
 // Öppningen av formuläret för en post; se formOpening.
 let itemOpening = formOpening();
@@ -541,6 +543,9 @@ let latestMonthRequest = 0;
 let latestReportRequest = 0;
 let latestGoalsRequest = 0;
 let latestBillsRequest = 0;
+// Ökas när användaren trycker, skriver, rullar eller byter månad: då flyttar ett svar på en
+// tidigare sparning inte fokus. Klicket eller Enter som skickar kommer före submit.
+let userStep = 0;
 
 let goalOpening = formOpening();
 let depositOpening = formOpening();
@@ -991,12 +996,23 @@ function cell(className, text, tagName = 'span') {
   return element;
 }
 
+// Bortser från det andra klicket i ett dubbelklick: sidan kan ha flyttat sig efter det första,
+// så att det träffar en annan knapp. Ett klick med tangentbordet har detail 0.
+function onSingleClick(button, listener) {
+  button.addEventListener('click', (event) => {
+    if (event.detail > 1) {
+      return;
+    }
+    listener();
+  });
+}
+
 function actionButton(className, label, onClick) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = className;
   button.textContent = label;
-  button.addEventListener('click', () => {
+  onSingleClick(button, () => {
     onClick(button);
   });
   return button;
@@ -1273,13 +1289,20 @@ function askRemoval(question, opener, text, onConfirm) {
   question.children[question.children.length - 1].focus();
 }
 
+// Beloppet i ett summeringskort. Ett långt följer kortets bredd (style.css), i stället för
+// att brytas; 999 999,99 kr är 13 tecken och ryms i full storlek på 320 px.
+function setCardAmount(element, text) {
+  element.textContent = text;
+  element.setAttribute('data-long', String(text.length > 13));
+}
+
 function renderTotals(totals) {
-  TOTAL_INCOME.textContent = formatSek(oreFromResponse(totals.incomeOre));
-  TOTAL_EXPENSE.textContent = formatSek(oreFromResponse(totals.expenseOre));
-  TOTAL_SAVING.textContent = formatSek(oreFromResponse(totals.savingOre));
+  setCardAmount(TOTAL_INCOME, formatSek(oreFromResponse(totals.incomeOre)));
+  setCardAmount(TOTAL_EXPENSE, formatSek(oreFromResponse(totals.expenseOre)));
+  setCardAmount(TOTAL_SAVING, formatSek(oreFromResponse(totals.savingOre)));
 
   const left = oreFromResponse(totals.leftOre);
-  TOTAL_LEFT.textContent = formatSek(left);
+  setCardAmount(TOTAL_LEFT, formatSek(left));
   TOTAL_LEFT.className = left < 0 ? 'summary-amount left-negative' : 'summary-amount left-positive';
   TOTAL_LEFT_STATE.textContent = leftStateText(left);
 }
@@ -1628,8 +1651,8 @@ function budgetRow(line) {
           okStatus: 204,
           reload: loadMonthAndReport,
           isMissingDone: true,
-          onDone: () => {
-            if (isFocusFree(question)) { ADD_BUDGET.focus(); }
+          onDone: (sentStep) => {
+            if (isFocusFree(question, sentStep)) { ADD_BUDGET.focus(); }
           }
         });
       });
@@ -1827,8 +1850,8 @@ function removeGoal(goal, question, button) {
     okStatus: 204,
     reload: reloadAfterDeposit,
     isMissingDone: true,
-    onDone: () => {
-      const moveFocus = isFocusFree(question);
+    onDone: (sentStep) => {
+      const moveFocus = isFocusFree(question, sentStep);
       if (editedGoalId === goal.id) {
         closeGoalForm();
       }
@@ -1848,8 +1871,8 @@ function removeDeposit(deposit, question, button) {
     okStatus: 204,
     reload: reloadAfterDeposit,
     isMissingDone: true,
-    onDone: () => {
-      const moveFocus = isFocusFree(question);
+    onDone: (sentStep) => {
+      const moveFocus = isFocusFree(question, sentStep);
       if (editedDepositId === deposit.id) {
         closeDepositForm();
       }
@@ -2132,8 +2155,11 @@ async function downloadReport(button) {
 }
 
 // Sant när den som sparade inte har gått vidare till något annat. En knapp som stängs
-// av medan svaret väntar lämnar fokus på body.
-function isFocusFree(form) {
+// av medan svaret väntar lämnar fokus på body. sentStep är userStep när det skickades.
+function isFocusFree(form, sentStep) {
+  if (sentStep !== userStep) {
+    return false;
+  }
   const focused = document.activeElement;
   return focused === null || focused === document.body || form.contains(focused);
 }
@@ -2178,6 +2204,7 @@ function closeGoalForm() {
 async function submitGoal(button) {
   const submitGoalEpoch = accountEpoch;
   const opening = goalOpening;
+  const sentStep = userStep;
   let lateText = null;
   const isNew = editedGoalId === null;
   GOAL_FORM_ERROR.textContent = '';
@@ -2224,7 +2251,7 @@ async function submitGoal(button) {
       opening.saveId = crypto.randomUUID();
       if (!isOpen) { lateText = generalText(answer); }
     } else if (isOpen) {
-      const moveFocus = isFocusFree(GOAL_FORM);
+      const moveFocus = isFocusFree(GOAL_FORM, sentStep);
       closeGoalForm();
       if (moveFocus) { ADD_GOAL.focus(); }
     }
@@ -2270,6 +2297,7 @@ function closeDepositForm() {
 async function submitDeposit(button) {
   const submitDepositEpoch = accountEpoch;
   const opening = depositOpening;
+  const sentStep = userStep;
   let lateText = null;
   const isNew = editedDepositId === null;
   DEPOSIT_FORM_ERROR.textContent = '';
@@ -2315,7 +2343,7 @@ async function submitDeposit(button) {
       opening.saveId = crypto.randomUUID();
       if (!isOpen) { lateText = generalText(answer); }
     } else if (isOpen) {
-      const moveFocus = isFocusFree(DEPOSIT_FORM);
+      const moveFocus = isFocusFree(DEPOSIT_FORM, sentStep);
       closeDepositForm();
       if (moveFocus) { ADD_GOAL.focus(); }
     }
@@ -2963,6 +2991,8 @@ function payBill(occurrenceId, button) {
 
 async function changeMonth(month, button) {
   currentMonth = month;
+  userStep += 1;
+  updateFormTitle();
   button.disabled = true;
   try {
     await loadMonthAndReport();
@@ -2985,6 +3015,13 @@ function updateBillFields() {
   BILL_FIELDS.hidden = !fieldsShown;
   DUE_DATE_FIELD_BLOCK.hidden = !(fieldsShown && RECURRING_CHECKBOX.checked);
   OCCURRED_ON_LABEL.textContent = fieldsShown && !RECURRING_CHECKBOX.checked ? DUE_DATE_LABEL : DATE_LABEL;
+  updateFormTitle();
+}
+
+// En ny post får månaden den sparas i.
+function updateFormTitle() {
+  const month = RECURRING_CHECKBOX.checked ? currentMonth : newItemMonth(itemDraft());
+  FORM_TITLE.textContent = formMode === MODE_NEW ? `${formTitle} i ${monthName(month)}` : formTitle;
 }
 
 function updateSingleFields() {
@@ -3005,7 +3042,7 @@ function openForm(kind, item, mode, { opener, add = opener, title = EDIT_TITLE, 
   clearFormErrors();
   formOpener = opener;
   formAdd = add;
-  FORM_TITLE.textContent = title;
+  formTitle = title;
   formKind = kind;
   formMode = mode;
   editingId = item === null ? null : item.id;
@@ -3125,6 +3162,7 @@ async function reloadKeepingText(reload, text) {
 async function submitForm(button) {
   const submitFormEpoch = accountEpoch;
   const opening = itemOpening;
+  const sentStep = userStep;
   let lateText = null;
   clearFormErrors();
 
@@ -3171,7 +3209,7 @@ async function submitForm(button) {
       }
       opening.saveId = crypto.randomUUID();
     } else if (isOpen) {
-      const moveFocus = isFocusFree(FORM);
+      const moveFocus = isFocusFree(FORM, sentStep);
       closeForm();
       if (moveFocus) { formAdd.focus(); }
     }
@@ -3203,6 +3241,7 @@ function closeBudgetForm() {
 async function submitBudget(button) {
   const submitBudgetEpoch = accountEpoch;
   const opening = budgetOpening;
+  const sentStep = userStep;
   BUDGET_FORM_ERROR.textContent = '';
 
   button.disabled = true;
@@ -3244,7 +3283,7 @@ async function submitBudget(button) {
     }
 
     if (isOpen) {
-      const moveFocus = isFocusFree(BUDGET_FORM);
+      const moveFocus = isFocusFree(BUDGET_FORM, sentStep);
       closeBudgetForm();
       if (moveFocus) { ADD_BUDGET.focus(); }
     }
@@ -3260,6 +3299,7 @@ async function submitBudget(button) {
 // borttagning som lyckades. onDone körs när ändringen är klar, före omhämtningen.
 async function sendChange(button, { url, method, body, okStatus, reload = reloadAfterItemChange, isMissingDone = false, onDone = () => {} }) {
   const sendChangeEpoch = accountEpoch;
+  const sentStep = userStep;
   button.disabled = true;
   try {
     let response = null;
@@ -3285,7 +3325,7 @@ async function sendChange(button, { url, method, body, okStatus, reload = reload
     }
 
     if (response.status === okStatus || (isMissingDone && response.status === 404)) {
-      onDone();
+      onDone(sentStep);
       await reload();
       return;
     }
@@ -3675,8 +3715,8 @@ function averageLeftOre(months) {
 }
 
 function renderOverviewTotals(months, savedThisYear) {
-  OVERVIEW_SAVED.textContent = formatSek(oreFromResponse(savedThisYear));
-  OVERVIEW_AVERAGE.textContent = formatSek(averageLeftOre(months));
+  setCardAmount(OVERVIEW_SAVED, formatSek(oreFromResponse(savedThisYear)));
+  setCardAmount(OVERVIEW_AVERAGE, formatSek(averageLeftOre(months)));
   const best = bestMonth(months);
   OVERVIEW_BEST.textContent = best === null ? '' : monthLabel(best.month);
 }
@@ -3893,6 +3933,8 @@ IS_BILL_CHECKBOX.addEventListener('change', () => {
   updateBillFields();
 });
 
+OCCURRED_ON_FIELD.addEventListener('input', updateFormTitle);
+
 RECURRING_CHECKBOX.addEventListener('change', () => {
   setRecurring(RECURRING_CHECKBOX.checked);
 });
@@ -4033,12 +4075,12 @@ MONTH_NEXT.addEventListener('click', () => {
 
 for (const type of CATEGORY_TYPES) {
   const add = document.querySelector(`#add-${type}`);
-  add.addEventListener('click', () => {
+  onSingleClick(add, () => {
     openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, { opener: add, title: NEW_ITEM_TITLES[type], type });
   });
 }
 
-ADD_BUDGET.addEventListener('click', () => {
+onSingleClick(ADD_BUDGET, () => {
   openBudgetForm();
 });
 
@@ -4047,13 +4089,13 @@ BUDGET_CANCEL.addEventListener('click', () => {
   ADD_BUDGET.focus();
 });
 
-ADD_BILL.addEventListener('click', () => {
+onSingleClick(ADD_BILL, () => {
   openForm(EXPENSE, null, MODE_NEW, { opener: ADD_BILL, title: NEW_BILL_TITLE });
   IS_BILL_CHECKBOX.checked = true;
   updateBillFields();
 });
 
-ADD_GOAL.addEventListener('click', () => {
+onSingleClick(ADD_GOAL, () => {
   openGoalForm(ADD_GOAL);
 });
 
@@ -4117,6 +4159,12 @@ FORM.addEventListener('submit', (event) => {
   }
   startInRegister = params.has(REGISTER_PARAM);
   startInCalc = params.has('rakna');
+}
+
+for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) {
+  window.addEventListener(type, () => {
+    userStep += 1;
+  }, { passive: true });
 }
 
 // Bakåtcachen visar sidan som den var, också efter en utloggning (spec delsteg 4, (KB1)(d)).

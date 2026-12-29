@@ -678,14 +678,17 @@ test('(AV1) reglerna för avstånden i Mitt konto finns exakt en gång och skriv
 // (E2-11): summeringskorten (ARKITEKTUR.md, "Etapp 2, paket 2.3", "Summeringskorten").
 const SUMMARY_DECLARATIONS = Object.freeze({
   '.summary-cards': ['display: flex', 'flex-wrap: wrap', 'gap: 1rem'],
-  '.summary-card': ['flex: 1 1 13rem', 'min-width: 0'],
+  '.summary-card': ['container-type: inline-size', 'flex: 1 1 13rem', 'min-width: 0'],
   '.summary-main': ['flex-basis: 100%'],
   '.summary-card .summary-amount': ['white-space: normal', 'overflow-wrap: anywhere'],
+  '.summary-card .summary-amount[data-long="true"]': ['font-size: min(1.5rem, 10cqi)'],
+  '.summary-main .summary-amount[data-long="true"]': ['font-size: min(clamp(2rem, 1.4rem + 3vw, 3rem), 10cqi)'],
+  '.summary-state': ['color: var(--text-svag)'],
   // Dyraste månaden i trendkortet får annars inte plats på 320 px.
   '.summary-row': ['flex-wrap: wrap']
 });
 
-test('(E2-11) summeringskorten har sina bindande deklarationer, och ingen regel skriver över dem', async () => {
+test('(E2-11), (E2-23) summeringskorten har sina bindande deklarationer, och ingen regel skriver över dem', async () => {
   const rules = await readRules('style.css');
   for (const [selector, expected] of Object.entries(SUMMARY_DECLARATIONS)) {
     const matching = rules.filter((rule) => splitTopLevel(rule.selector, ',').includes(selector));
@@ -711,7 +714,7 @@ function sizeRange(value) {
 
 test('(E2-11) beloppet i .summary-main är störst av alla .summary-amount', async () => {
   const sizes = (await readRules('style.css'))
-    .filter(({ selector }) => selector.includes('.summary-amount'))
+    .filter(({ selector }) => selector.includes('.summary-amount') && !selector.includes('[data-long'))
     .flatMap(({ selector, body }) => declarations(body)
       .filter(({ property }) => property === 'font-size')
       .map(({ value }) => [selector, ...sizeRange(value)]));
@@ -830,6 +833,7 @@ const GOAL_RULES = `
 .question-text { min-width: 0; }
 .goal { display: grid; grid-template-columns: minmax(6rem, 1fr) auto; align-items: center; gap: 0.3rem 0.75rem; }
 .goal > .goal-saved { white-space: normal; }
+@media (max-width: 39.99rem) { .goal > .goal-name, .goal > .goal-saved { grid-column: 1 / -1; } }
 .goal:has(> .remove)::after { content: none; }
 .goal > .edit, .goal > .remove, .goal > .item-question { order: 0; }
 .goal > .edit { justify-self: start; }
