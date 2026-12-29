@@ -78,7 +78,7 @@ async function schemat(db) {
 test('(MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till', async (t) => {
   const mål = await nyKatalog(t);
   const facit = await medDatabas(mål, {}, schemat);
-  assert.deepEqual(facit.version, [{ version: 10 }]);
+  assert.deepEqual(facit.version, [{ version: 11 }]);
   for (const tabell of ['login_attempts', 'password_resets', 'login_codes']) {
     assert.equal(facit.tabeller.includes(tabell), true, tabell);
   }

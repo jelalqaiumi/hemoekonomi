@@ -8686,7 +8686,8 @@ const KB_TEXT = Object.freeze([
   'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note',
   'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty',
   'whatif-empty', 'whatif-month', 'whatif-month-change', 'whatif-year', 'whatif-year-change', 'whatif-five', 'whatif-five-change',
-  'calendar-label', 'calendar-error', 'calendar-empty', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note'
+  'calendar-label', 'calendar-error', 'calendar-empty', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note',
+  'mail-status', 'mail-error'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8722,6 +8723,9 @@ const KB_FASTA = Object.freeze([
   'ring-table', 'trend-key', 'trend-table', 'trend-summary',
   'overview-view', 'back-to-month', 'overview-bills',
   'account-view', 'back-from-account', 'account-export',
+  // Frågan ur ett mejls länk hör till nyckeln i den, inte till kontot.
+  'unsubscribe-card', 'unsubscribe-question', 'unsubscribe-submit', 'unsubscribe-status', 'unsubscribe-error',
+  'mail-card', 'mail-form', 'mail-reminders', 'mail-report', 'mail-save',
   'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',

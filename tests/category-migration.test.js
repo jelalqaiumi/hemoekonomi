@@ -20,6 +20,7 @@ import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { SAVE_REQUESTS_STEP } from '../src/server/migration-save-requests.js';
 import { BINDING_STEP } from '../src/server/migration-binding.js';
+import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
 import { SUBSCRIPTION_CHECKS_STEP } from '../src/server/migration-subscription-checks.js';
 import { readMonth } from '../src/server/months.js';
 import { insertUser } from './helpers/sql.js';
@@ -422,9 +423,9 @@ test('(KD5) notisen om Övrigt: ett konto med tak på other får en, ett med tak
 
   // Ett tak på den gamla nyckeln som skrivs utanför API:t efter den första
   // körningen: den andra körningen flyttar det, men ger ingen andra notis.
-  // medApi öppnade med de förvalda stegen, så databasen är redan i version 10.
-  const andraKörningen = [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, Object.freeze({ version: 11, up: CATEGORIES_STEP.up })];
-  await medDatabas(target, { ...TYST, steps: andraKörningen.slice(0, 8) }, async (db) => {
+  // medApi öppnade med de förvalda stegen, så databasen är redan i version 11.
+  const andraKörningen = [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, MAILINGS_STEP, Object.freeze({ version: 12, up: CATEGORIES_STEP.up })];
+  await medDatabas(target, { ...TYST, steps: andraKörningen.slice(0, 9) }, async (db) => {
     await tak(db, { id: 'b-5', userId: MED_OVRIGT, month: '2026-12', category: 'other', amountOre: 720000 });
   });
   await medDatabas(target, { steps: andraKörningen, today: ANDRA_IDAG, now: NU, log: () => {} }, async () => {});
