@@ -10,6 +10,7 @@ import {
   priceChangeText,
   sameQuarter,
   subscriptionTotals,
+  whatIfTotals,
   yearlyAmountOre
 } from '../src/core/contract.js';
 
@@ -147,4 +148,32 @@ test('(AB1) needsUsageAnswer frågar en gång per kvartal, för serier som börj
   ]) {
     assert.equal(needsUsageAnswer(contract, today), facit, namn);
   }
+});
+
+// (TO1) "5.5b Tänk om".
+const post = (seriesId, kind, amountOre, interval = 'monthly') => ({ seriesId, kind, amountOre, interval });
+
+test('(TO1) facit: det som blir kvar och skillnaden mot i dag', () => {
+  const poster = [post('lön', 'income', 3000000), post('hyra', 'expense', 1000000), post('tv', 'expense', 99900, 'yearly'), post('spar', 'saving', 50000, 'quarterly')];
+  assert.deepEqual(whatIfTotals(poster, []), {
+    yearOre: 23700100, monthOre: 1975008, fiveYearsOre: 118500500, changeYearOre: 0, changeMonthOre: 0, changeFiveYearsOre: 0
+  });
+  assert.deepEqual(whatIfTotals(poster, new Set(['tv', 'spar', 'okänd'])), {
+    yearOre: 24000000, monthOre: 2000000, fiveYearsOre: 120000000, changeYearOre: 299900, changeMonthOre: 24992, changeFiveYearsOre: 1499500
+  });
+});
+
+test('(TO1) minus kvar, allt av, avrundning av minusbelopp och aldrig -0', () => {
+  const poster = [post('lön', 'income', 100, 'yearly'), post('hyra', 'expense', 118, 'yearly')];
+  // -18/12 = -1,5 avrundas uppåt till -1, och 118/12 = 9,83 till 10.
+  assert.deepEqual(whatIfTotals(poster, []), { yearOre: -18, monthOre: -1, fiveYearsOre: -90, changeYearOre: 0, changeMonthOre: 0, changeFiveYearsOre: 0 });
+  assert.deepEqual(whatIfTotals(poster, ['hyra']), { yearOre: 100, monthOre: 8, fiveYearsOre: 500, changeYearOre: 118, changeMonthOre: 10, changeFiveYearsOre: 590 });
+  for (const [namn, contracts, off] of [
+    ['allt av', poster, ['lön', 'hyra']], ['inga poster', [], []], ['några ören i minus', [post('a', 'expense', 1, 'yearly')], []], ['samma tillbaka', [post('a', 'expense', 1, 'yearly')], ['a']]
+  ]) {
+    for (const [fält, värde] of Object.entries(whatIfTotals(contracts, off))) {
+      assert.equal(Object.is(värde, -0), false, `${namn}: ${fält}`);
+    }
+  }
+  assert.deepEqual(whatIfTotals(poster, ['lön', 'hyra']), { yearOre: 0, monthOre: 0, fiveYearsOre: 0, changeYearOre: 18, changeMonthOre: 2, changeFiveYearsOre: 90 });
 });

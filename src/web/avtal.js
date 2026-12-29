@@ -9,6 +9,7 @@ import {
   priceChangeText,
   sameQuarter,
   subscriptionTotals,
+  whatIfTotals,
   yearlyAmountOre
 } from '/core/contract.js';
 import { approxMonthlyText } from '/core/cost.js';
@@ -19,11 +20,13 @@ import { formatSek } from '/core/money.js';
 // Vyn Avtal (ARKITEKTUR.md, "Etapp 5: mål, avtal och kalender"). Allt visas ur ett
 // enda svar, så att delarna inte kan visa olika tal.
 
-const PARTS = Object.freeze(['subscriptions', 'prices']);
+const PARTS = Object.freeze(['subscriptions', 'whatif', 'prices']);
 const JSON_HEADERS = Object.freeze({ 'Content-Type': 'application/json' });
 const QUESTION_TEXT = 'Har du använt den här?';
 const USED_TEXT = 'Du har svarat att du använder den.';
 const AFTER_BINDING_TEXT = ' Det gäller efter bindningstiden.';
+const KINDS = Object.freeze(['income', 'expense', 'saving']);
+const WHAT_IF_EMPTY_TEXT = 'Inga återkommande poster ännu. Lägg till en i månaden så kan du prova här.';
 const PRICE_EMPTY_TEXT = 'Inga prisändringar ännu. När du ändrar beloppet på en återkommande post från och med en viss månad sparas det gamla här.';
 const COMING_PREFIX = 'Kommande, ';
 
@@ -87,6 +90,9 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
   // Raderna där Ändra svaret visar frågan igen, och raderna vars svar sparas.
   const reopened = new Set();
   const saving = new Set();
+  // Tänk om: posterna i det senaste svaret och de urkryssade. Kryssen sparas inte.
+  let shown = [];
+  const off = new Set();
 
   const showPart = (chosen) => {
     for (const part of PARTS) {
@@ -152,6 +158,53 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     }));
   };
 
+  const renderWhatIfTotals = () => {
+    const isChanged = shown.some(({ seriesId }) => off.has(seriesId));
+    const totals = whatIfTotals(shown, off);
+    for (const [id, amountOre, changeOre] of [
+      ['month', totals.monthOre, totals.changeMonthOre],
+      ['year', totals.yearOre, totals.changeYearOre],
+      ['five', totals.fiveYearsOre, totals.changeFiveYearsOre]
+    ]) {
+      element(`whatif-${id}`).textContent = formatSek(amountOre);
+      element(`whatif-${id}-change`).textContent = isChanged ? `${changeOre > 0 ? '+' : ''}${formatSek(changeOre)} mot i dag` : '';
+    }
+    element('whatif-reset').disabled = !isChanged;
+  };
+
+  const whatIfRow = (contract) => {
+    const row = document.createElement('li');
+    row.className = 'contract-row whatif-row';
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !off.has(contract.seriesId);
+    box.addEventListener('change', () => {
+      if (box.checked) {
+        off.delete(contract.seriesId);
+      } else {
+        off.add(contract.seriesId);
+      }
+      renderWhatIfTotals();
+    });
+    const text = document.createElement('span');
+    text.append(textElement('span', 'contract-text', contract.name), textElement('span', '', costText(contract)));
+    label.append(box, text);
+    row.append(label);
+    return row;
+  };
+
+  const renderWhatIf = () => {
+    element('whatif-empty').textContent = shown.length === 0 ? WHAT_IF_EMPTY_TEXT : '';
+    element('whatif-result').hidden = shown.length === 0;
+    for (const kind of KINDS) {
+      const rows = shown.filter((contract) => contract.kind === kind);
+      element(`whatif-${kind}`).hidden = rows.length === 0;
+      element(`whatif-${kind}-list`).replaceChildren(...rows.map(whatIfRow));
+    }
+    renderWhatIfTotals();
+  };
+
   const renderPrices = (contracts) => {
     const month = monthOfIsoDate(day);
     const changed = contracts.filter(({ history }) => history.length >= 2);
@@ -164,10 +217,20 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     opening += 1;
     reopened.clear();
     saving.clear();
-    for (const id of ['contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty']) {
+    off.clear();
+    shown = [];
+    for (const id of [
+      'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'whatif-empty', 'price-empty',
+      ...['month', 'year', 'five'].flatMap((card) => [`whatif-${card}`, `whatif-${card}-change`])
+    ]) {
       element(id).textContent = '';
     }
     element('subscription-result').hidden = true;
+    element('whatif-result').hidden = true;
+    element('whatif-reset').disabled = true;
+    for (const kind of KINDS) {
+      element(`whatif-${kind}-list`).replaceChildren();
+    }
     element('subscription-list').replaceChildren();
     element('price-list').replaceChildren();
     showPart(PARTS[0]);
@@ -202,6 +265,8 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     beforeRender();
     element('contracts-error').textContent = errorText;
     renderSubscriptions(body.contracts);
+    shown = body.contracts;
+    renderWhatIf();
     renderPrices(body.contracts);
     return true;
   };
@@ -270,6 +335,13 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
       showPart(part);
     });
   }
+
+  // Knappen stängs av av sitt eget klick, så fokus går till den första rutan.
+  element('whatif-reset').addEventListener('click', () => {
+    off.clear();
+    renderWhatIf();
+    element('whatif-result').querySelector('input').focus();
+  });
 
   return {
     open() {

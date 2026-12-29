@@ -1,6 +1,6 @@
 import { MONTHS_PER_YEAR, PAYMENTS_PER_YEAR } from './cost.js';
 import { compareIsoDates, compareMonths, isValidIsoMonth, monthLabel, monthOfIsoDate } from './dates.js';
-import { divideRoundHalfUp } from './money.js';
+import { divideRoundHalfUp, normalizeZero } from './money.js';
 import { formatPercent, percentTenths } from './percent.js';
 
 // Vyn Avtal (ARKITEKTUR.md, "Etapp 5: mål, avtal och kalender"). En serie är en
@@ -9,6 +9,7 @@ import { formatPercent, percentTenths } from './percent.js';
 export const SUBSCRIPTION_CATEGORIES = Object.freeze(['subscription', 'mobile', 'internet']);
 
 const QUARTER_MONTHS = 3;
+const WHAT_IF_YEARS = 5;
 const NAME_COLLATOR = new Intl.Collator('sv');
 
 export function yearlyAmountOre(amountOre, interval) {
@@ -146,4 +147,23 @@ export function sameQuarter(a, b) {
 export function needsUsageAnswer({ history, usage }, today) {
   const isAnswered = usage !== null && sameQuarter(usage.answeredOn, today);
   return !isAnswered && compareMonths(history[0].fromMonth, quarterStart(today)) < 0;
+}
+
+// Vad som blir kvar med de urkryssade raderna borta, och skillnaden mot att ha alla på.
+// Fem år räknas utan ränta och prisökningar.
+export function whatIfTotals(contracts, offSeriesIds) {
+  const off = new Set(offSeriesIds);
+  const sumOre = (rows) => rows.reduce((sum, { kind, amountOre, interval }) => (
+    sum + (kind === 'income' ? 1 : -1) * yearlyAmountOre(amountOre, interval)
+  ), 0);
+  const yearOre = sumOre(contracts.filter(({ seriesId }) => !off.has(seriesId)));
+  const changeYearOre = yearOre - sumOre(contracts);
+  return {
+    yearOre: normalizeZero(yearOre),
+    monthOre: normalizeZero(divideRoundHalfUp(yearOre, MONTHS_PER_YEAR)),
+    fiveYearsOre: normalizeZero(WHAT_IF_YEARS * yearOre),
+    changeYearOre: normalizeZero(changeYearOre),
+    changeMonthOre: normalizeZero(divideRoundHalfUp(changeYearOre, MONTHS_PER_YEAR)),
+    changeFiveYearsOre: normalizeZero(WHAT_IF_YEARS * changeYearOre)
+  };
 }

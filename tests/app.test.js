@@ -8684,7 +8684,8 @@ const KB_TEXT = Object.freeze([
   'calc-goal-target-error', 'calc-goal-date-error', 'calc-goal-start-error', 'calc-goal-name-error',
   'calc-goal-monthly', 'calc-goal-period', 'calc-goal-budget-error', 'calc-goal-budget-done',
   'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note',
-  'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty'
+  'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty',
+  'whatif-empty', 'whatif-month', 'whatif-month-change', 'whatif-year', 'whatif-year-change', 'whatif-five', 'whatif-five-change'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8692,7 +8693,7 @@ const KB_BARN = Object.freeze([
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
   'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
-  'subscription-list', 'price-list'
+  'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
@@ -8729,13 +8730,14 @@ const KB_FASTA = Object.freeze([
   'calc-goal', 'calc-goal-form', 'calc-goal-empty', 'calc-goal-result', 'calc-goal-budget-form', 'calc-goal-submit',
   'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result',
   'show-contracts', 'contracts-view', 'back-from-contracts', 'contracts-prices',
-  'contracts-show-subscriptions', 'contracts-show-prices', 'contracts-subscriptions', 'subscription-result'
+  'contracts-show-subscriptions', 'contracts-show-prices', 'contracts-subscriptions', 'subscription-result',
+  'contracts-show-whatif', 'contracts-whatif', 'whatif-result', 'whatif-reset', 'whatif-income', 'whatif-expense', 'whatif-saving'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
   'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
-  'calc-growth-details', 'calc-loan-details', 'contracts-prices', 'subscription-result',
+  'calc-growth-details', 'calc-loan-details', 'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 
@@ -8909,6 +8911,9 @@ async function startaKontoA(t) {
   dom.falt('back-to-month').utlos('click');
   dom.falt('show-contracts').utlos('click');
   await flush();
+  const ruta = dom.falt('whatif-expense-list').attlingar().find(({ tagName }) => tagName === 'input');
+  ruta.checked = false;
+  ruta.utlos('change');
   dom.falt('back-from-contracts').utlos('click');
   dom.falt('show-settings').utlos('click');
   await flush();

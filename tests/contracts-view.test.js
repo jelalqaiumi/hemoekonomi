@@ -135,7 +135,7 @@ test('(VY1) utan abonnemang visas tomtexten utan kort, med standardnamnen', asyn
 
 test('(VY1) flikarna visar en del i taget, och varje öppning börjar i Abonnemang', async (t) => {
   const { dom, till } = await starta(t, lista(TV, EL));
-  const DELAR = ['subscriptions', 'prices'];
+  const DELAR = ['subscriptions', 'whatif', 'prices'];
   const lage = () => [DELAR.filter((del) => !dom.falt(`contracts-${del}`).hidden), DELAR.filter((del) => dom.falt(`contracts-show-${del}`).getAttribute('aria-pressed') === 'true')];
   await oppna(dom);
   for (const del of [...DELAR].reverse()) {
@@ -329,5 +329,76 @@ test('(VY2) ett sent svar för konto A skrivs inte efter utloggningen', async (t
       await flush();
       assert.deepEqual([fel(dom), priserna(dom)], ['', []]);
     });
+  }
+});
+
+// 5.5b.
+const LON = avtal('Lönen', [pris('2026-01', 3000000)], { kind: 'income', category: 'salary' });
+const korten = (dom) => ['month', 'year', 'five'].flatMap((id) => [`whatif-${id}`, `whatif-${id}-change`]).map((id) => dom.falt(id).textContent);
+const rutor = (dom, kind) => dom.falt(`whatif-${kind}-list`).attlingar().filter(({ tagName }) => tagName === 'input');
+const kryssa = (dom, kind, i, checked) => {
+  const ruta = rutor(dom, kind)[i];
+  ruta.checked = checked;
+  ruta.utlos('change');
+};
+
+test('(VY1) Tänk om räknar om korten när en rad kryssas ur, och knappen slår på alla igen', async (t) => {
+  const { dom, till } = await starta(t, lista(LON, TV, TELEFON));
+  await oppna(dom);
+  dom.falt('contracts-show-whatif').utlos('click');
+  const ALLA = ['29\u00a0787,75\u00a0kr', '', '357\u00a0453,00\u00a0kr', '', '1\u00a0787\u00a0265,00\u00a0kr', ''];
+  assert.deepEqual(korten(dom), ALLA);
+  assert.deepEqual(['income', 'expense', 'saving'].map((kind) => [dom.falt(`whatif-${kind}`).hidden, rutor(dom, kind).map(({ checked }) => checked)]), [[false, [true]], [false, [true, true]], [true, []]]);
+  assert.deepEqual(dom.falt('whatif-expense-list').children[0].attlingar().filter(({ children, tagName }) => tagName === 'span' && children.length === 0).map(({ textContent }) => textContent), [
+    'Tv-tjänsten', '1\u00a0548,00\u00a0kr per år, 129,00\u00a0kr/mån'
+  ]);
+  assert.equal(dom.falt('whatif-reset').disabled, true);
+
+  kryssa(dom, 'expense', 0, false);
+  assert.deepEqual(korten(dom), [
+    '29\u00a0916,75\u00a0kr', '+129,00\u00a0kr mot i dag', '359\u00a0001,00\u00a0kr', '+1\u00a0548,00\u00a0kr mot i dag', '1\u00a0795\u00a0005,00\u00a0kr', '+7\u00a0740,00\u00a0kr mot i dag'
+  ]);
+  kryssa(dom, 'income', 0, false);
+  assert.deepEqual(korten(dom).slice(0, 2), ['\u221283,25\u00a0kr', '\u221229\u00a0871,00\u00a0kr mot i dag']);
+  dom.falt('contracts-show-prices').utlos('click');
+  dom.falt('contracts-show-whatif').utlos('click');
+  assert.equal(rutor(dom, 'expense')[0].checked, false, 'flikbytet nollställde kryssen');
+  assert.equal(dom.falt('whatif-reset').utlos('click'), true);
+  assert.deepEqual([korten(dom), rutor(dom, 'expense')[0].checked, dom.falt('whatif-reset').disabled], [ALLA, true, true]);
+  assert.equal(dom.document.activeElement, rutor(dom, 'income')[0]);
+  kryssa(dom, 'expense', 0, false);
+  kryssa(dom, 'expense', 0, true);
+  assert.deepEqual(korten(dom), ALLA);
+  assert.equal(till().length, 1);
+});
+
+test('(VY1) kryssen står kvar efter ett svar i Abonnemang men nollställs när vyn öppnas', async (t) => {
+  const { dom, svaren } = await starta(t, lista(LON, TV));
+  await oppna(dom);
+  kryssa(dom, 'expense', 0, false);
+  knappen(dom, 'Ja').utlos('click');
+  svaren()[0].svara({ status: 204 });
+  await flush();
+  assert.deepEqual([rutor(dom, 'expense')[0].checked, korten(dom)[1]], [false, '+129,00\u00a0kr mot i dag']);
+  dom.falt('back-from-contracts').utlos('click');
+  await oppna(dom);
+  assert.deepEqual([rutor(dom, 'expense')[0].checked, korten(dom)[1]], [true, '']);
+});
+
+test('(VY1) Tänk om utan poster visar tomtexten utan kort, och uppmärkningen har specens texter', async (t) => {
+  const { dom } = await starta(t, lista());
+  await oppna(dom);
+  assert.deepEqual([dom.falt('whatif-empty').textContent, dom.falt('whatif-result').hidden], ['Inga återkommande poster ännu. Lägg till en i månaden så kan du prova här.', true]);
+  const html = contractsViewHtml().replace(/\s*\n\s*/g, '');
+  for (const del of [
+    '<h3>Tänk om</h3><p class="lead">Kryssa ur det du funderar på att ta bort och se vad som blir kvar. Inget ändras i din budget.</p>',
+    'aria-live="polite"><p class="card summary-card"><span class="summary-label">Kvar per månad</span>',
+    '<span class="summary-label">Kvar per år</span>', '<span class="summary-label">Kvar på 5 år</span>',
+    '>Räknat på dagens återkommande poster. Engångsposter, insättningar på sparmål och ändringar för en enda månad är inte med.</p>',
+    '<button type="button" class="secondary" id="whatif-reset" disabled>Slå på alla igen</button>',
+    '<h4>Inkomster</h4>', '<h4>Utgifter</h4>', '<h4>Sparande</h4>',
+    '>Abonnemang</button><button type="button" class="secondary" id="contracts-show-whatif" aria-pressed="false">Tänk om</button><button'
+  ]) {
+    assert.equal(html.split(del).length, 2, del);
   }
 });
