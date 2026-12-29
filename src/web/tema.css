@@ -11,7 +11,7 @@
   --guld-grafik: #a06e0e;
   --guld-ljus: #feed7e;
   --bakgrund: #f7f5ef;
-  --positiv: var(--bla-ljus);
+  --positiv: var(--kategori-green);
   --negativ: var(--fel-text);
   --fel-text: #a52020;
 
@@ -70,13 +70,13 @@
   --kategori-indigo: #3949ab;
   --kategori-brown: #795548;
   --kategori-slate: #546e7a;
-  --rubrik: #4527a0;
+  --rubrik: var(--bla-marin);
   --typ-income: var(--kategori-green);
   --typ-fixed: var(--kategori-blue);
   --typ-variable: var(--kategori-orange);
   --typ-savings: var(--kategori-purple);
-  --band-fran: #1f5fbf;
-  --band-till: #6a1b9a;
+  --band-fran: var(--bla-primar);
+  --band-till: var(--bla-ljus);
   --band-text: #ffffff;
 
   --skugga-kort: 0 1px 2px #0218400f, 0 8px 24px #02184014;
@@ -103,7 +103,6 @@
     --kant: #1a4e95;
     --lank: #8fc2f2;
     --lank-hover: #bcdcfa;
-    --positiv: #7cc0ff;
     --negativ: #ff9c9c;
     --fel-text: var(--negativ);
 
@@ -128,7 +127,7 @@
     --kategori-indigo: #9fa8ff;
     --kategori-brown: #d7a98c;
     --kategori-slate: #b0bec5;
-    --rubrik: #c5b6ff;
+    --rubrik: #bcdcfa;
     --typ-savings: #dcaee4;
 
     --skugga-kort: 0 1px 2px #00102c66, 0 8px 24px #00102c59;

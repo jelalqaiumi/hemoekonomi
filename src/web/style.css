@@ -115,6 +115,13 @@ input[type="date"] {
   outline-offset: 1px;
 }
 
+/* När ett fält får fokus rullar webbläsaren dit. Måttet ger plats för formulärets
+   rubrik och fältets etikett ovanför. */
+.month-content form input,
+.month-content form select {
+  scroll-margin-block: 7rem;
+}
+
 .field-error,
 .form-error {
   margin: 0.25rem 0 0;
@@ -412,9 +419,10 @@ button:disabled:hover {
 
 .summary-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0 0.75rem;
   margin: 0 0 0.5rem;
 }
 
@@ -427,19 +435,42 @@ button:disabled:hover {
   white-space: nowrap;
 }
 
-.summary-left {
-  margin: 0.75rem 0 0;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--kant);
+.summary-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
 }
 
-.summary-left .summary-label {
+.summary-card {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.summary-card .summary-amount {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.summary-main {
+  grid-column: 1 / -1;
+}
+
+.summary-main .summary-label {
   font-size: 1.1rem;
 }
 
-.summary-left .summary-amount {
-  font-size: 1.5rem;
-  font-weight: 700;
+.summary-main .summary-amount {
+  font-size: clamp(2rem, 1.4rem + 3vw, 3rem);
+}
+
+.summary-state {
+  min-height: 1.5em;
+  color: var(--text-svag);
 }
 
 .left-positive {
