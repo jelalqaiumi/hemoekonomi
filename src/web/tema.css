@@ -9,6 +9,7 @@
   --bla-ljus: #0069b7;
   --guld-mork: #cf961a;
   --guld-grafik: #a06e0e;
+  /* Artiklarnas illustrationer har tonen (src/artiklar). */
   --guld-ljus: #feed7e;
   --bakgrund: #f7f5ef;
   --positiv: var(--bla-ljus);
@@ -36,7 +37,6 @@
 
   --ikon-grabla: var(--gra-bla);
   --ikon-bla: var(--bla-primar);
-  --ikon-guld: var(--guld);
   --ikon-cirkel: var(--hero-yta);
   --ikon-bla-pa-mork: #8fc2f2;
 
@@ -91,6 +91,8 @@
 
   --typsnitt: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system,
     'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --typsnitt-rund: 'Plus Jakarta Sans Variable', system-ui, -apple-system,
+    'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -114,7 +116,6 @@
 
     --ikon-grabla: #c9d3e6;
     --ikon-bla: var(--ikon-bla-pa-mork);
-    --ikon-guld: var(--guld-ljus);
     --ikon-cirkel: var(--yta-mjuk);
     --guld-grafik: var(--guld);
 

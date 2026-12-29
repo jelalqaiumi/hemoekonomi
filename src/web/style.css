@@ -1,3 +1,12 @@
+/* Plus Jakarta Sans, SIL Open Font License 1.1. Licensen finns på /typsnitt/OFL.txt. */
+@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("typsnitt/plus-jakarta-sans.woff2") format("woff2");
+}
+
 * {
   box-sizing: border-box;
 }
@@ -11,7 +20,7 @@ body {
   padding: 0 1rem 3rem;
   background: var(--bakgrund);
   color: var(--text);
-  font-family: var(--typsnitt);
+  font-family: var(--typsnitt-rund);
   font-size: 16px;
   line-height: 1.5;
 }
