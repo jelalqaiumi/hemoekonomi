@@ -19303,7 +19303,7 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
-                <li><a href="/raknare">Räkna</a></li>
+                <li><a href="/rakna">Räkna</a></li>
                 <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>
@@ -33455,7 +33455,7 @@ gäller också med pekaren över knappen. Den har ingen egen färg och ger ingen
 
 #### Sidfoten och spärrarna (paket 31)
 
-**Sidfoten.** Raden `                <li><a href="/raknare">Räknare</a></li>`
+**Sidfoten** (sedan etapp 3 är raden `<li><a href="/rakna">Räkna</a></li>`). Raden `                <li><a href="/raknare">Räknare</a></li>`
 (sexton mellanslag) läggs direkt efter
 `                <li><a href="/#priser">Priser</a></li>` i varje publik
 HTML-fil och i konstanten `SIDFOT` i `tests/sidfot.test.js`. Sökningen
@@ -35594,7 +35594,7 @@ svaret om lösenordet, också i JSON-LD, ägs av del 14 ("Publika texter").
 
 **Ändrat av etapp 2:** ikonerna är appens ritningar i en färg (stilavsnittets krav på sju `sv-`-klasser och guld som
 accent, och (SS4) för `--ikon-grabla`, gäller inte), skärmbilderna är WebP och tre, sektion 3 har en ny ingress och
-en rad om kalkylatorerna, och menyn har Artiklar och Räkna.
+en rad om räknarna (texten ägs av etapp 3, "Startsidan och menyerna"), och menyn har Artiklar och Räkna.
 
 ### Sektionerna, uppifrån och ned
 
@@ -38527,8 +38527,8 @@ också på 320 px, och knappen `Nästa` ligger inne i kortet.
 ### Menyn
 
 Båda menyerna i `landning.html` har, i den ordningen: `Funktioner` (`#funktioner`), `Pris` (`#priser`), `Artiklar`
-(`/artiklar`), `Räkna` (`/raknare`) och `FAQ` (`#faq`); den smala har därefter `Logga in` som förut. Formen är
-`<a href="/artiklar">Artiklar</a>`. `Räkna` leder till `/raknare` tills etapp 3 har en egen samlingssida. Övriga publika sidor
+(`/artiklar`), `Räkna` (`/rakna`) och `FAQ` (`#faq`); den smala har därefter `Logga in` som förut. Formen är
+`<a href="/artiklar">Artiklar</a>`. `Räkna` ledde till `/raknare` tills etapp 3 fick samlingssidan. Övriga publika sidor
 har ingen meny i sidhuvudet och får ingen ((FOT13)).
 
 - `.meny-bred` får `gap: clamp(0.75rem, 2vw, 1.5rem);`, och `.meny-bred a` `white-space: nowrap;`. Brytpunkten 840 px
@@ -38540,9 +38540,7 @@ har ingen meny i sidhuvudet och får ingen ((FOT13)).
 Sektion 3 får ingressen `Skärmbilder från appen, med påhittade uppgifter.` och en tredje rad, med texten till vänster som
 den första:
 
-- `h3`: `Räkna på sparande, lån och valuta`
-- `p`: `I appen räknar du på ränta på ränta, lån, sparmål och valuta. Två lån kan du jämföra utan konto.`
-- `p`: `<a href="/raknare">Jämför två lån</a>`
+- rubriken, stycket och länken i etapp 3, "Startsidan och menyerna"
 
 ```html
 <img class="visning-bild" src="/bilder/app-rakna.webp" alt="Appens räknare för ränta på ränta, med exempeluppgifter för startbelopp, sparande per månad, årlig avkastning och antal år." width="1200" height="800" loading="lazy" decoding="async" />
@@ -38555,7 +38553,7 @@ högst 200 000 byte. De två första alt-texterna är oförändrade; visar en bi
 
 ### Sidfoten
 
-`<li><a href="/raknare">Räknare</a></li>` blir `<li><a href="/raknare">Räkna</a></li>` i varje fil i `PUBLIC_PAGES` och i
+`<li><a href="/raknare">Räknare</a></li>` blir `<li><a href="/rakna">Räkna</a></li>` (adressen ändrad av etapp 3) i varje fil i `PUBLIC_PAGES` och i
 `src/artiklar/mall.html`. Sidan `/raknare` heter som förut.
 
 ### Det som inte ändras
@@ -38577,7 +38575,7 @@ högst 200 000 byte. De två första alt-texterna är oförändrade; visar en bi
 
 | Punkt | Testfil | Prövar | Mutationer |
 |---|---|---|---|
-| (E2-18) | `startsida.test.js` | båda menyernas länkar, text och adress i ordning. Varje adress ger `200`, och varje `#` finns som `id` på sidan | `Räkna` borttaget ur den smala; `/raknare` → `/rakna` i den breda |
+| (E2-18) | `startsida.test.js` | båda menyernas länkar, text och adress i ordning. Varje adress ger `200`, och varje `#` finns som `id` på sidan | `Räkna` borttaget ur den smala; `/rakna` → `/raknare` i den breda |
 | (E2-19) | `articles.test.js` | utan artiklar står `href="/artiklar"` ingenstans på någon publik sida, med artiklar i båda menyerna och sidfoten | borttagningen gäller bara den första träffen |
 | (E2-20) | `startsida.test.js` | den tredje raden och länken i den, och att varannan rad är omvänd | `visning-rad-omvand` på den tredje; länkens adress → `/app` |
 | (E2-21) | `design.test.js` | `gap` och `white-space` i menyn, och brytpunkten 840 px | `white-space: nowrap;` borttaget |
@@ -38895,6 +38893,36 @@ Filen `src/core/yearly-values.js` byggs tillsammans med den första räknaren so
 En ny öppen räknare är därmed: en modul i `src/core`, en `create…` i `rakna.js`, en rad i `CALCULATORS`, en `…Body` och en rad i
 tabellen i `raknesida.js`.
 
+### Startsidan och menyerna
+
+`Räkna` i båda menyerna i `landning.html` och i sidfoten på varje publik sida och i `mall.html` leder till `/rakna`.
+Därifrån når man `/raknare` genom kortet och länken på `/rakna/lan`. Ingen annan sida länkar dit. Den tredje raden i
+sektion 3 på startsidan får texterna nedan; bilden är oförändrad. Sidans titel, meta och JSON-LD ändras inte.
+
+- `h3`: `Räkna på vardagens ekonomi`
+- `p`: `Ränta på ränta, lån, valuta, el, bil, lön efter skatt, bolån, rot och rut och studielån. Räknarna är gratis och kräver inget konto.`
+- `p`: `<a href="/rakna">Se alla räknare</a>`
+
+De vanliga frågorna nämner inte räknarna och ändras inte (sökt 2026-12-29 efter `räkn` i `vanliga-fragor.html` och `landning.html`).
+
+### Adressen medan Räkna är öppen i appen
+
+Bakåtknappen från en öppen räknare, och en omladdning, ska visa Räkna igen. Adressen bär därför vyn:
+
+| Händelse | Adressen |
+|---|---|
+| Räkna visas | `/app?rakna` |
+| en annan vy visas medan adressen är `/app?rakna`, också inloggningen efter en utloggning eller ett `401` | `/app` |
+| inloggningen visas medan Räkna väntar på att få öppnas (en ny laddning, eller sidan ur bakåtcachen) | oförändrad, så att en omladdning minns den |
+
+- Bara `history.replaceState`, och bara när adressen ska bli en annan. Inga nya steg i historiken, så bakåt lämnar appen som förut.
+- **Ny laddning:** som i dag. `?rakna` sätter `startInCalc`, och Räkna öppnas när `GET /api/mig` har gett `200`.
+- **Bakåtcachen:** `pageshow` med `persisted: true` läser `?rakna` ur adressen till `startInCalc` **innan** vyn töms. Resten är
+  oförändrat: kontots uppgifter töms och döljs synkront, inloggningsvyn visas, och `GET /api/mig` avgör. `200` öppnar Räkna,
+  `401` visar inloggningen, och Räkna öppnas efter den. Vid ett annat fel står adressen kvar.
+- Efter Logga ut är adressen `/app`, så nästa inloggning visar månaden ((AR13)).
+- Det som var ifyllt i kalkylatorerna finns inte kvar, eftersom allt som hör till kontot töms före kontrollen.
+
 ### Paketen
 
 1. **Kärnan:** `fields.js`, `electricity.js`, `car.js`.
@@ -38903,6 +38931,7 @@ tabellen i `raknesida.js`.
 4. **Menyn, efter att etapp 2 är inflätad:** varje `href="/raknare"` i sidhuvud och sidfot blir `/rakna`. Sökningen
    `grep -rn 'href="/raknare"' src tests` ger 2026-12-29 en rad per sida i `src/web`, en i `mall.html` och `SIDFOT` i
    `sidfot.test.js`. Kvar får bara länkarna på `/rakna` och `/rakna/lan` stå. Blocket i del 12 ändras samtidigt.
+   Texterna på startsidan och adressen i appen, enligt de två avsnitten ovan.
 
 Dokumentatorn för in adresserna och de två nya räknarna i `README.md` efter paket 3.
 
@@ -38925,6 +38954,8 @@ punktens kryssrad. Exemplen märkta okört körs först; ger koden ett annat sva
 | (E3-10) p2 | samma | lånesidan har samma id, namn, etiketter och texter som appen, prövat som (AR12) | en etikett ändrad |
 | (E3-11) p3 | samma | el och bil: varje rad i lägestabellen, resultatet och tabellen mot kärnan, tömt resultat efter ett fel, bara ett avtal, `0,` under skrivning, och att varje fält går till rätt nyckel (olika värde i varje) | texten i tomraden borttagen; resultatet inte tömt; två fält omkastade |
 | (E3-12) p3 | `rakna.test.js` | raden med länkarna i appen, ordagrant, och regeln i `style.css` | en adress ändrad; selektorn borttagen |
+| (E3-13) p4 | `startsida.test.js` (SS1), (E2-18), (E2-20); `sidfot.test.js` (FOT5) och (E3-13) | den tredje radens texter och länk, båda menyerna och sidfoten. `href="/raknare"` står bara på `/rakna` och `/rakna/lan` | stycket tillbaka; `/rakna` → `/raknare` i sidfoten i `mall.html`; länken på startsidan → `/raknare` |
+| (E3-14) p4 | `artikel.test.js` | adressen för varje rad i tabellen, och varje `replaceState`. Bakåtcachen från Räkna och från månaden, med `200`, `401` och ett avvisat svar: inget av kontots uppgifter syns före svaret, och Räkna är dold. Ny laddning. Inloggning efter `401`. Logga ut från Räkna | `startInCalc` läses inte i `pageshow`; adressen skrivs inte när Räkna visas; skrivs inte när den lämnas; `!startInCalc` borttaget i `showView` |
 
 **Bara en körning i Chrome avgör**, i ljust och mörkt läge på 320, 390, 820 och 1280 px: korten utan bild, `9999999,99` i varje
 beloppsfält på 320 px (jämför `scrollWidth` med `clientWidth`), väljarna efter bakåtknappen, tangentbordet, och att konsolen saknar CSP-fel.
@@ -38947,6 +38978,8 @@ Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, 
 | 2 | `account-view.test.js` (SE2) | `raknesida.js` har inget `fetch` |
 | 3 | `rakna.test.js` (C14) | importlistan i `rakna.js` får de två nya modulerna |
 | 4 | `sidfot.test.js` `SIDFOT`, och etapp 2:s test av menyn | `/rakna` |
+| 4 | `startsida.test.js` (SS1), (E2-20) | de nya texterna och länken |
+| 4 | `artikel.test.js` (AR13) | adressen är kvar på `/app?rakna` när Räkna öppnas direkt, och blir `/app` först när den lämnas |
 
 ### Beslutslogg
 
@@ -38956,6 +38989,7 @@ Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, 
 - **El och bil finns bara som öppna sidor, och appen länkar dit.** Skäl: samma räknare i två uppsättningar HTML. Pris: man lämnar appen men är kvar inloggad. (nej)
 - **Filen med årsvärden byggs först när den har en användare.** (ja, 2026-09-07 om en export utan anropare)
 - **Ingen JSON-LD för räknarna.** Den hör till etapp 7. (nej)
+- **Adressen bär vyn Räkna, inte `sessionStorage`.** Skäl: den följer med sidan i bakåtcachen, vid en omladdning och i historiken, och varje flik har sin egen. (ja, 2026-12-29 om bakåt från elkostnad)
 
 ## Etapp 3: öppna räknare, omgång 2 [användarens uppdrag 2026-12-28, Del 1]
 
@@ -39251,8 +39285,8 @@ sessionExpired, send, epoch, today })` i `rakna.js` svarar med `{ load, clear }`
 
 Fältet `calc-buffer-saved` (`savedSek`), `Redan sparat till buffert (kr, valfritt)`. Raderna: `Snitt per månad` `calc-buffer-average`,
 `Buffert för 3 månader` `-low`, `Buffert för 6 månader` `-high`, `Kvar till 3 månader` `-left-low`, `Kvar till 6 månader` `-left-high`,
-`Pengarna räcker i` `-cover` (`2,3 månader`). Noten `calc-buffer-period`: `` `Snitt för ${savingPeriodText(from, to)}.` `` eller, för
-innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
+`Pengarna räcker i` `-cover` (`2,3 månader`). Noten `calc-buffer-period`: för flera månader `` `Snitt ${savingPeriodText(from, to)}.` `` (`Snitt från och med oktober 2026 till och med november 2026.`),
+för en `` `Snitt för ${savingPeriodText(from, to)}.` `` (`Snitt för november 2026.`), och för innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
 `Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.`
 
 Länkraden från omgång 1 blir `Fler räknare: <lön efter skatt>, <bolån>, <rot och rut>, <studielån>, <elkostnad> och <bilkostnad>.`, alla länkar.
@@ -39363,7 +39397,7 @@ Som i omgång 1: en mutation i taget, i en kopia, `EXIT=1` med punktens kryssrad
 | (E4-9) p3 | `calculators.test.js` | sidorna som (E3-6) och (E3-7). Med `today` 2026-12-29, 2027-01-01 och 2028-01-01: `data-ar` och årstexten. Källorna med länk och dag. Kommunernas 290 val i svensk ordning (Ystad före Åre före Älmhult före Öckerö). Ingen annan sida har dem | servern läser `todayIso` i stället för sin `today`; sorteringen borttagen; källorna borttagna |
 | (E4-10) p3 | `raknesida.test.js` | varje räknare: lägena, varje fält till rätt nyckel, resultatet mot kärnan, tömt efter fel, `null`, noterna; `data-ar` styr värdena; inget `fetch` | två fält omkastade; resultatet inte tömt; året hårdkodat |
 | (E4-11) p3 | samma | `artikel.js`, `rakna.js` och `app.js` når inte `yearly-values.js`, och ingen fil i `src/web` når `municipalities.js`, prövat genom att följa importerna | importen tillagd i `rakna.js` |
-| (E4-12) p4 | `rakna.test.js` | fliken: varje läge i tabellen, hämtning vid tryck och inte vid öppning, kontobyte, två tryck där det äldre svaret kommer sist, tömning vid utloggning | en per läge; `epoch` borttaget; löpnumret borttaget; `clear` borttaget |
+| (E4-12) p4 | `rakna.test.js` | fliken: varje läge i tabellen, hämtning vid tryck och inte vid öppning, kontobyte, två tryck där det äldre svaret kommer sist, tömning vid utloggning. Noten för en månad och för flera | en per läge; `from === to` → `true` och → `false`; `epoch` borttaget; löpnumret borttaget; `clear` borttaget |
 
 **Bara en körning avgör:** exemplen ovan; formeln mot alla 6720 rader (byggaren kör den med Skatteverkets hela fil före paket 1:s redovisning); och i Chrome på 320, 390, 820
 och 1280 px: kommunväljaren på mobil, bolånetabellen på 320 px, långa etiketter, den femte fliken och att källänkarna ger `200`.

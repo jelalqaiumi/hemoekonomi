@@ -952,7 +952,7 @@ const visaBuffert = async (dom) => {
   await flush();
 };
 const SNITTET = ['resultat', '21\u00a0000,01\u00a0kr', '63\u00a0000,03\u00a0kr', '126\u00a0000,06\u00a0kr'];
-const PERIODEN = 'Snitt för från och med oktober 2026 till och med november 2026.';
+const PERIODEN = 'Snitt från och med oktober 2026 till och med november 2026.';
 
 test('(E4-12) bufferten hämtas när knappen trycks, inte när vyn öppnas, och räknas om när sparat ändras', async (t) => {
   const { dom, till } = await startaVyn(t, { '/api/oversikt/': utgifter(2000000, 2200001, 500000) });
@@ -973,6 +973,8 @@ test('(E4-12) bara innevarande månad, inga utgifter, väntan och varje fel', as
   for (const [namn, svaret, vantat] of [
     ['bara innevarande', utgifter(500000), ['resultat', '5\u00a0000,00\u00a0kr', '15\u00a0000,00\u00a0kr', '30\u00a0000,00\u00a0kr', '15\u00a0000,00\u00a0kr',
       '30\u00a0000,00\u00a0kr', '0,0 månader', 'Bygger bara på december 2026, som inte är slut än.']],
+    ['en avslutad månad', utgifter(300000, 500000), ['resultat', '3\u00a0000,00\u00a0kr', '9\u00a0000,00\u00a0kr', '18\u00a0000,00\u00a0kr', '9\u00a0000,00\u00a0kr',
+      '18\u00a0000,00\u00a0kr', '0,0 månader', 'Snitt för november 2026.']],
     ['inga utgifter', utgifter(), tom(INGA_UTGIFTER)],
     ['väntar', null, tom(HAMTAR)],
     ['500', { status: 500, json: { error: 'Översiktens fel.' } }, tom('Översiktens fel.')],

@@ -617,6 +617,7 @@ function createBufferCalculator({ generalText, sessionExpired, send, epoch, toda
   const showPlan = ({ averageOre, from, to, isCurrent }, savedOre) => {
     const plan = bufferPlan({ averageOre, savedOre });
     const period = savingPeriodText(from, to);
+    const average = from === to ? `Snitt för ${period}.` : `Snitt ${period}.`;
     setTexts({
       'calc-buffer-average': formatSek(averageOre),
       'calc-buffer-low': formatSek(plan.lowOre),
@@ -624,7 +625,7 @@ function createBufferCalculator({ generalText, sessionExpired, send, epoch, toda
       'calc-buffer-left-low': formatSek(plan.leftLowOre),
       'calc-buffer-left-high': formatSek(plan.leftHighOre),
       'calc-buffer-cover': `${Math.floor(plan.coverTenths / 10)},${plan.coverTenths % 10} månader`,
-      'calc-buffer-period': isCurrent ? `Bygger bara på ${period}, som inte är slut än.` : `Snitt för ${period}.`
+      'calc-buffer-period': isCurrent ? `Bygger bara på ${period}, som inte är slut än.` : average
     });
     showResult('buffer', true);
   };

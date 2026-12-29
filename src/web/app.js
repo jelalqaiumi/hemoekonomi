@@ -73,6 +73,8 @@ const LOGIN_MODES = Object.freeze({
 const RESET_SENT_TEXT = 'Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.';
 const RESET_PARAM = 'aterstall';
 const REGISTER_PARAM = 'registrera';
+const CALC_PARAM = 'rakna';
+const CALC_ADDRESS = `/app?${CALC_PARAM}`;
 const PENDING_LOGIN_KEY = 'hemochekonomi_inloggning';
 const PENDING_ACCOUNT_KEY = 'hemochekonomi_konto';
 
@@ -608,7 +610,24 @@ function fillOptions(selectId, labels) {
   }
 }
 
+function calcInAddress() {
+  return new URLSearchParams(location.search).has(CALC_PARAM);
+}
+
+// Adressen bär vyn Räkna, så att bakåtknappen och en omladdning visar den igen
+// (ARKITEKTUR.md, "Etapp 3", "Adressen medan Räkna är öppen i appen").
+function updateAddress(view) {
+  if (view === CALC_VIEW) {
+    if (!calcInAddress()) {
+      history.replaceState(null, '', CALC_ADDRESS);
+    }
+  } else if (calcInAddress() && !startInCalc) {
+    history.replaceState(null, '', '/app');
+  }
+}
+
 function showView(view) {
+  updateAddress(view);
   viewStep += 1;
   for (const candidate of VIEWS) {
     candidate.hidden = candidate !== view;
@@ -3502,7 +3521,7 @@ async function loadMe() {
   if (response.status === 200) {
     setPendingLogin(null);
     startInRegister = false;
-    if (location.search !== '') {
+    if (location.search !== '' && !startInCalc) {
       history.replaceState(null, '', '/app');
     }
     accountId = typeof body.id === 'string' ? body.id : null;
@@ -3793,7 +3812,7 @@ FORM.addEventListener('submit', (event) => {
     resetToken = token;
   }
   startInRegister = params.has(REGISTER_PARAM);
-  startInCalc = params.has('rakna');
+  startInCalc = calcInAddress();
 }
 
 // Bakåtcachen visar sidan som den var, också efter en utloggning (spec delsteg 4, (KB1)(d)).
@@ -3804,6 +3823,8 @@ window.addEventListener('pageshow', (event) => {
   if (signedOut && (loginMode !== 'code' || readStoredLogin()?.token === pendingLogin?.token)) {
     return;
   }
+  // Läses före showLoginView, som annars tar bort Räkna ur adressen.
+  startInCalc = calcInAddress();
   showLoginView();
   void loadMe();
 });

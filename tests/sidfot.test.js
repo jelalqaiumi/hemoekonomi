@@ -44,7 +44,7 @@ const SIDFOT = `
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
-                <li><a href="/raknare">Räkna</a></li>
+                <li><a href="/rakna">Räkna</a></li>
                 <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>
@@ -832,6 +832,14 @@ function idn(html, file) {
   }
   return ut;
 }
+
+test('(E3-13) bara samlingssidan och lånesidan länkar till /raknare', async () => {
+  const sidor = await readAllPages();
+  assert.deepEqual(
+    sidor.filter(({ html }) => html.includes('href="/raknare"')).map(({ path: sokvag }) => sokvag),
+    ['/rakna', '/rakna/lan']
+  );
+});
 
 test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   useEnv(t, { HEMOCHEKONOMI_DB_FILE: ':memory:', DATABASE_URL: undefined, NODE_ENV: undefined, APP_URL: undefined });
