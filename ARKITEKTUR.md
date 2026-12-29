@@ -38890,8 +38890,8 @@ Som i omgång 1: en mutation i taget, i en kopia, `EXIT=1` med punktens kryssrad
 |---|---|
 | ingen skatt | 2100, 2200 |
 | jobbskatteavdraget | 4500, 4600; 16000, 16100; 40000, 40200 |
-| grundavdraget | 4900, 5000; 13500, 13600; 15400, 15500; 39000, 39200 |
-| förvärvsreduktionen | 5500, 5600; 23000, 23200 |
+| grundavdraget | 4900, 5000; 13500, 13600; 15400, 15500; 39000, 39200, 39400 |
+| förvärvsreduktionen | 5500, 5600, 5700; 23000, 23200 |
 | public service | 14000, 14100 |
 | intervallens bredd | 20000, 20200 |
 | statlig skatt | 56400, 56600 |
@@ -38939,6 +38939,10 @@ den här kopian; byggaren kör om sökningarna efter inflätningen.
 - **Värden för ett kommande år används med en egen text.** Omgång 1 sade "aldrig en senare". Då hade sidorna inte fungerat före årsskiftet. (nej)
 - **Servern väljer året.** Skäl: kommunerna och årsvärdena kan annars komma från olika år. (nej)
 - **"Vad man har råd med" är det högsta pris där allt som blir kvar går åt.** Vi hittar inte på någon bankränta eller marginal; tabellen visar vad en högre ränta gör. Meddelas användaren. (ja, 2026-11-23)
+- **Lönen är körd 2026-12-29:** alla 6720 rader och procentraderna upp till 1 000 000 kr gav 0 avvikelser. Raderna 5700 och 39400 lades till i facit, eftersom mutationer av gränsen 78800 och av `kvar - JSA` annars överlevde. Villkoren nedan ändrar inte en enda rad i Skatteverkets tabeller med värdena för 2027 och står därför utan test: intervallet 1-2100, hundratalet i `ai`, taket för pensionsavgiften, `min` runt pensionsreduktionen, `statlig` i `kvar`, `min` och `max` i `JSA` och första grenen i `U`. Skäl: pensionsavgiften dras av helt, och jobbskatteavdraget kapas av den kommunala skatten. (ja, 2026-12-22 om likvärdiga mutationer)
+- **`valuesYear`, `yearlyValues` och `yearSources` tar raderna som ett sista argument** med `YEARLY_VALUES` som förval, så att testerna kan pröva andra år. (nej)
+- **`buffer.js` exporterar också `isExpenseMonths`,** så att vyn kan känna igen ett trasigt svar från översikten. (nej)
+- **Exemplen för bolån, rot, rut, CSN och buffert är körda 2026-12-29** mot en egen uträkning (genomsökning av lånet, halvering för CSN, `BigInt` för avdragen), utan avvikelser. (nej)
 - **Ingen statlig tröskel på 200 kr och ingen avrundning nedåt vid jämna 50 kr.** Ingen indata når dem. (ja, 2026-12-21 om en prövning som ingen indata når)
 - **Bufferten använder översiktens väg.** Skäl: tolv månader finns redan där. Den hämtas först när fliken trycks, eftersom svaret läser många månader. (nej)
 - **CSN:s fribelopp och bidrag är inte med.** Uppdraget gäller återbetalningen. (nej)
