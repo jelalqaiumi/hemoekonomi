@@ -13,13 +13,14 @@ const SRC_PATH = fileURLToPath(new URL('../src/', import.meta.url));
 const WEB_PATH = path.join(SRC_PATH, 'web');
 
 const TOKENS = [
-  ['--rubrik', '#4527a0', '#c5b6ff'],
+  ['--rubrik', 'var(--bla-marin)', '#bcdcfa'],
+  ['--positiv', 'var(--kategori-green)', undefined],
   ['--typ-income', 'var(--kategori-green)', undefined],
   ['--typ-fixed', 'var(--kategori-blue)', undefined],
   ['--typ-variable', 'var(--kategori-orange)', undefined],
   ['--typ-savings', 'var(--kategori-purple)', '#dcaee4'],
-  ['--band-fran', '#1f5fbf', undefined],
-  ['--band-till', '#6a1b9a', undefined],
+  ['--band-fran', 'var(--bla-primar)', undefined],
+  ['--band-till', 'var(--bla-ljus)', undefined],
   ['--band-text', '#ffffff', undefined]
 ];
 
@@ -189,6 +190,8 @@ const LAYOUT_RULES = `
 #overview-view,
 #account-view,
 #settings-view,
+#calendar-view,
+#contracts-view,
 #calc-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -361,6 +364,8 @@ const LAYOUT_RULES = `
 #overview-view,
 #account-view,
 #settings-view,
+#calendar-view,
+#contracts-view,
 #calc-view {
   animation: vy-in 0.25s ease-out;
 }
@@ -380,6 +385,8 @@ button:active {
   #overview-view,
   #account-view,
   #settings-view,
+  #calendar-view,
+  #contracts-view,
   #calc-view {
     animation: none;
   }
@@ -488,7 +495,7 @@ async function filesUnder(directory, extensions) {
     .sort();
 }
 
-test('(FD2) varje ny token har sitt värde i det ljusa läget, och i det mörka bara när tabellen har ett värde där', async () => {
+test('(FD2), (E2-10) varje ny token har sitt värde i det ljusa läget, och i det mörka bara när tabellen har ett värde där', async () => {
   const { lightTokens, darkOwn } = readThemes(await readWeb('tema.css'));
   for (const [name, light, dark] of TOKENS) {
     assert.deepEqual([lightTokens.get(name), darkOwn.get(name)], [light, dark], name);
@@ -674,7 +681,88 @@ test('(AV1) reglerna för avstånden i Mitt konto finns exakt en gång och skriv
   assertRulesOnce(await readRules('style.css'), readCssRules(ACCOUNT_RULES));
 });
 
-test('(FR4) app.js och index.html har ingen rörelse utanför stilmallen', async () => {
+// (E2-11): summeringskorten (ARKITEKTUR.md, "Etapp 2, paket 2.3", "Summeringskorten").
+const SUMMARY_DECLARATIONS = Object.freeze({
+  '.summary-cards': ['display: grid', 'grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr))'],
+  '.summary-main': ['grid-column: 1 / -1'],
+  '.summary-card .summary-amount': ['white-space: normal', 'overflow-wrap: anywhere'],
+  // Dyraste månaden i trendkortet får annars inte plats på 320 px.
+  '.summary-row': ['flex-wrap: wrap']
+});
+
+test('(E2-11) summeringskorten har sina bindande deklarationer, och ingen regel skriver över dem', async () => {
+  const rules = await readRules('style.css');
+  for (const [selector, expected] of Object.entries(SUMMARY_DECLARATIONS)) {
+    const matching = rules.filter((rule) => splitTopLevel(rule.selector, ',').includes(selector));
+    assert.equal(matching.length, 1, `${selector} finns inte i exakt en regel`);
+    assert.deepEqual([matching[0].selector, matching[0].context], [selector, []]);
+    const found = declarations(matching[0].body).map(({ property, value }) => `${property}: ${value}`);
+    for (const declaration of expected) {
+      assert.equal(found.filter((text) => text.startsWith(`${declaration.split(':')[0]}:`)).join(), declaration, selector);
+    }
+    assertNotOverridden(rules, { ...matching[0], body: expected.join('; ') });
+  }
+});
+
+// Storlekens minsta och största värde i rem. Ett värde utan clamp är sitt eget båda.
+function sizeRange(value) {
+  const numbers = [...value.matchAll(/([0-9.]+)rem/g)].map((match) => Number(match[1]));
+  assert.notEqual(numbers.length, 0, `storleken ${value} är inte i rem`);
+  return [numbers[0], numbers.at(-1)];
+}
+
+test('(E2-11) beloppet i .summary-main är störst av alla .summary-amount', async () => {
+  const sizes = (await readRules('style.css'))
+    .filter(({ selector }) => selector.includes('.summary-amount'))
+    .flatMap(({ selector, body }) => declarations(body)
+      .filter(({ property }) => property === 'font-size')
+      .map(({ value }) => [selector, ...sizeRange(value)]));
+  const main = sizes.filter(([selector]) => selector === '.summary-main .summary-amount');
+  assert.equal(main.length, 1);
+  const others = sizes.filter((size) => size !== main[0]);
+  assert.notEqual(others.length, 0);
+  for (const [selector, smallest, largest] of others) {
+    assert.ok(main[0][1] > smallest && main[0][2] > largest, `${selector} är lika stort eller större`);
+  }
+});
+
+// Månadsvyn på 320 px med det nya typsnittet (ARKITEKTUR.md, "Etapp 2, paket 2.3", "I Chrome").
+const NARROW_RULES = `
+@media (max-width: 22.49rem) {
+  .month-picker {
+    flex-wrap: wrap;
+  }
+
+  .month-picker h2 {
+    order: -1;
+    min-width: 100%;
+  }
+}
+
+#trend-summary .summary-amount {
+  white-space: normal;
+}
+
+.percent-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 1rem;
+}
+`;
+
+test('(E2-11) månadsväljaren, dyraste månaden och andelarna ryms på 320 px', async () => {
+  assertRulesOnce(await readRules('style.css'), readCssRules(NARROW_RULES));
+});
+
+test('(E2-17) fälten i månadsvyns formulär har plats för etiketten ovanför när de får fokus', async () => {
+  const rules = await readRules('style.css');
+  const margin = rules.filter(({ body }) => /scroll-(margin|padding)/.test(body));
+  assert.deepEqual(margin.map(({ selector, body, context }) => [splitTopLevel(selector, ','), declarations(body), context]), [
+    [['.month-content form input', '.month-content form select'], [{ property: 'scroll-margin-block', value: '7rem' }], []]
+  ]);
+});
+
+test('(FR4), (E2-17) app.js och index.html har ingen rörelse utanför stilmallen', async () => {
   for (const name of ['app.js', 'index.html']) {
     const text = (await readWeb(name)).toLowerCase();
     for (const forbidden of ['<animate', "'animate", '.animate(', 'scrollintoview']) {
@@ -717,5 +805,32 @@ test('(FR5) ingen regel i en stilmall tar bort fokusramen utan att ge en egen ra
     for (const rule of await readRules(name)) {
       assert.equal(removesFocusRing(rule), false, `${name}: ${ruleKey(rule)} tar bort fokusramen`);
     }
+  }
+});
+
+// (KN10): sparmålens rader (ARKITEKTUR.md, "Etapp 5", "Stil").
+const GOAL_RULES = `
+.goal > .goal-toggle, .goal > .goal-deposits, .goal > .item-question { grid-column: 1 / -1; }
+.goal > .goal-toggle { justify-self: start; }
+.goal-deposits { margin: 0; padding: 0; list-style: none; }
+.deposit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.35rem 0; }
+.deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }
+.goal-name, .question-text { overflow-wrap: anywhere; }
+.question-text { min-width: 0; }
+.goal { display: grid; grid-template-columns: minmax(6rem, 1fr) auto; align-items: center; gap: 0.3rem 0.75rem; }
+.goal > .goal-saved { white-space: normal; }
+.goal:has(> .remove)::after { content: none; }
+.goal > .edit, .goal > .remove, .goal > .item-question { order: 0; }
+.goal > .edit { justify-self: start; }
+.goal > .remove { justify-self: end; }
+.goal > button.goal-toggle { margin-left: 0; }
+`;
+
+test('(KN10) reglerna för insättningarna och frågan finns exakt en gång och skrivs inte över', async () => {
+  // .question-text har också en egen regel för färgen, så kroppen räknas med här.
+  const rules = await readRules('style.css');
+  for (const rule of readCssRules(GOAL_RULES)) {
+    assert.equal(rules.filter((other) => ruleKey(other) === ruleKey(rule) && other.body === rule.body).length, 1, `${ruleKey(rule)} finns inte exakt en gång`);
+    assertNotOverridden(rules, rule);
   }
 });

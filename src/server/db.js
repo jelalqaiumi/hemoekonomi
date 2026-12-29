@@ -10,6 +10,9 @@ import { BILLS_STEP } from './migration-bills.js';
 import { CATEGORIES_STEP } from './migration-categories.js';
 import { EXCHANGE_RATES_STEP } from './migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from './migration-login-codes.js';
+import { SAVE_REQUESTS_STEP } from './migration-save-requests.js';
+import { BINDING_STEP } from './migration-binding.js';
+import { SUBSCRIPTION_CHECKS_STEP } from './migration-subscription-checks.js';
 import { getDatabaseFilePath } from './paths.js';
 import { DATE_CHECK, MONTH_CHECK } from './sql-checks.js';
 
@@ -25,7 +28,10 @@ export const MIGRATION_STEPS = Object.freeze([
   BILLS_STEP,
   LOGIN_CODES_STEP,
   EXCHANGE_RATES_STEP,
-  ACCOUNT_CODES_STEP
+  ACCOUNT_CODES_STEP,
+  SAVE_REQUESTS_STEP,
+  BINDING_STEP,
+  SUBSCRIPTION_CHECKS_STEP
 ]);
 
 export const SCHEMA_VERSION =

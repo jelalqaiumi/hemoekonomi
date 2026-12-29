@@ -46,10 +46,47 @@ INSERT INTO goal_deposits
   (id, user_id, goal_id, amount_ore, made_on, created_at)
 VALUES (?, ?, ?, ?, ?, ?)`;
 
+const SQL_DEPOSITS = `
+SELECT id, goal_id, amount_ore, made_on
+  FROM goal_deposits
+ WHERE user_id = ?
+ ORDER BY made_on DESC, created_at DESC, id`;
+
+const SQL_UPDATE_DEPOSIT = `
+UPDATE goal_deposits
+   SET amount_ore = ?, made_on = ?
+ WHERE user_id = ?
+   AND id = ?`;
+
+const SQL_DELETE_DEPOSIT = `
+DELETE FROM goal_deposits
+ WHERE user_id = ?
+   AND id = ?`;
+
+const SQL_DEPOSIT_BY_ID = `
+SELECT id, goal_id, amount_ore, made_on
+  FROM goal_deposits
+ WHERE user_id = ?
+   AND id = ?`;
+
 export async function readGoals(userId, today, { db = getDatabase() } = {}) {
-  return (await readRows(db, SQL_GOALS, [userId]))
-    .map((row) => toGoalView(row, today))
+  const goals = await readRows(db, SQL_GOALS, [userId]);
+  const deposits = (await readRows(db, SQL_DEPOSITS, [userId])).map(toDeposit);
+  return goals
+    .map((row) => ({
+      ...toGoalView(row, today),
+      deposits: deposits.filter(({ goalId }) => goalId === row.id).map(({ id, amountOre, madeOn }) => ({ id, amountOre, madeOn }))
+    }))
     .sort(compareGoals);
+}
+
+export async function readGoal(userId, goalId, { db = getDatabase() } = {}) {
+  return await findGoal(db, userId, goalId);
+}
+
+export async function readDeposit(userId, depositId, { db = getDatabase() } = {}) {
+  const rows = await readRows(db, SQL_DEPOSIT_BY_ID, [userId, depositId]);
+  return rows.length === 0 ? null : toDeposit(rows[0]);
 }
 
 export async function addGoal(userId, draft, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
@@ -98,6 +135,15 @@ export async function addDeposit(userId, goalId, draft, { db = getDatabase(), no
   });
 }
 
+export async function updateDeposit(userId, depositId, draft, { db = getDatabase() } = {}) {
+  await write(db, SQL_UPDATE_DEPOSIT, [draft?.amountOre, draft?.madeOn, userId, depositId]);
+  return await readDeposit(userId, depositId, { db });
+}
+
+export async function removeDeposit(userId, depositId, { db = getDatabase() } = {}) {
+  return (await write(db, SQL_DELETE_DEPOSIT, [userId, depositId])).changes > 0;
+}
+
 const SQL_SAVING_SERIES = `
 SELECT 1
   FROM templates
@@ -143,6 +189,10 @@ export async function dismissSavingOverlap(userId, postKey, goalId, { db = getDa
 async function findGoal(db, userId, goalId) {
   const rows = await readRows(db, SQL_GOAL_BY_ID, [userId, goalId]);
   return rows.length === 0 ? null : toGoal(rows[0]);
+}
+
+function toDeposit(row) {
+  return { id: row.id, goalId: row.goal_id, amountOre: row.amount_ore, madeOn: row.made_on };
 }
 
 function toGoal(row) {

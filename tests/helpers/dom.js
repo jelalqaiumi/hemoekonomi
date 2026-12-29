@@ -12,6 +12,8 @@ const ICONS_SPECIFIER = "'/ikoner.js'";
 const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.url).href}'`;
 const RAKNA_SPECIFIER = "'/rakna.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
+// Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
@@ -30,6 +32,9 @@ function forvaldCreateObjectURL() {
 }
 
 class FakeElement {
+  // Privat, så att ett fel som skriver ut ett element inte följer med upp till hela sidan.
+  #parent = null;
+
   constructor(tagName, id = '') {
     this.tagName = tagName;
     this.id = id;
@@ -47,8 +52,33 @@ class FakeElement {
     this.fokusanrop = 0;
   }
 
+  // Som i webbläsaren tar bara ett element som syns i sidan och är påslaget fokus.
+  // fokusanrop räknar varje anrop.
   focus() {
     this.fokusanrop += 1;
+    if (this.kanHaFokus()) {
+      this.roten().fokus = this;
+    }
+  }
+
+  roten() {
+    return this.#parent === null ? this : this.#parent.roten();
+  }
+
+  get isConnected() {
+    return this.roten().arSidan === true;
+  }
+
+  dold() {
+    return this.hidden || (this.#parent !== null && this.#parent.dold());
+  }
+
+  kanHaFokus() {
+    return this.isConnected && !this.disabled && !this.dold();
+  }
+
+  contains(element) {
+    return element === this || (element.#parent !== null && this.contains(element.#parent));
   }
 
   setAttribute(name, value) {
@@ -59,12 +89,20 @@ class FakeElement {
     return this.attributes.has(name) ? this.attributes.get(name) : null;
   }
 
+  // En nod kan också vara en textsträng, som inte har någon förälder.
   append(...nodes) {
     this.children.push(...nodes);
+    for (const node of nodes.filter((child) => child instanceof FakeElement)) {
+      node.#parent = this;
+    }
   }
 
   replaceChildren(...nodes) {
-    this.children = [...nodes];
+    for (const child of this.children.filter((node) => node instanceof FakeElement)) {
+      child.#parent = null;
+    }
+    this.children = [];
+    this.append(...nodes);
   }
 
   addEventListener(type, listener) {
@@ -97,6 +135,9 @@ class FakeElement {
     if (selector.startsWith('#')) {
       const id = selector.slice(1);
       return this.attlingar().find((element) => element.id === id) ?? null;
+    }
+    if (/^[a-z]+$/.test(selector)) {
+      return this.attlingar().find((element) => element.tagName === selector) ?? null;
     }
     const attribut = /^([a-z]+)\[type="([a-z]+)"\]$/.exec(selector);
     if (attribut !== null) {
@@ -145,7 +186,12 @@ const ENGANGSFALT = Object.freeze([
 ]);
 
 // En sektion per typ i månadsvyn (ARKITEKTUR.md del 13, spec 13, paket 16).
-const SEKTIONER = Object.freeze(['income', 'fixed', 'variable', 'savings']);
+const SEKTIONER = Object.freeze({
+  income: '+ Ny inkomst',
+  fixed: '+ Ny fast kostnad',
+  variable: '+ Ny utgift',
+  savings: '+ Nytt sparande'
+});
 
 export function createDom() {
   const registry = new Map();
@@ -208,7 +254,8 @@ export function createDom() {
     skapa('span', 'total-income', { className: 'summary-amount' }),
     skapa('span', 'total-expense', { className: 'summary-amount' }),
     skapa('span', 'total-saving', { className: 'summary-amount' }),
-    skapa('span', 'total-left', { className: 'summary-amount' })
+    skapa('span', 'total-left', { className: 'summary-amount' }),
+    skapa('span', 'total-left-state', { className: 'summary-state' })
   );
 
   const noticeCard = skapa('div', 'notice-card', { className: 'card notice', hidden: true });
@@ -281,6 +328,11 @@ export function createDom() {
     recurringFields.append(falt, fel);
     form.registrera(name, falt);
   }
+  const bindingField = skapa('div', 'binding-field', { className: 'field' });
+  const bindingUntil = skapa('input', 'item-binding-until', { type: 'date' });
+  bindingField.append(bindingUntil, skapa('p', 'error-bindingUntil', { className: 'field-error' }));
+  form.registrera('bindingUntil', bindingUntil);
+  recurringFields.append(bindingField);
   form.append(recurringFields);
   const billField = skapa('div', 'bill-field', { className: 'field field-checkbox', hidden: true });
   const isBill = skapa('input', 'item-is-bill', { type: 'checkbox' });
@@ -308,13 +360,13 @@ export function createDom() {
     skapa('button', 'item-submit', { type: 'submit', textContent: 'Spara' }),
     skapa('button', 'item-cancel', { type: 'button', textContent: 'Avbryt' })
   );
-  formCard.append(form);
+  formCard.append(skapa('h3', 'item-form-title'), form);
   monthView.append(formCard);
 
-  for (const typ of SEKTIONER) {
+  for (const [typ, knapptext] of Object.entries(SEKTIONER)) {
     const sektion = skapa('section', `section-${typ}`, { className: 'card type-section' });
     sektion.append(
-      skapa('button', `add-${typ}`, { type: 'button', className: 'add', textContent: '+ Lägg till annan' }),
+      skapa('button', `add-${typ}`, { type: 'button', className: 'add', textContent: knapptext }),
       skapa('div', `cards-${typ}`, { className: 'section-cards' }),
       skapa('p', `empty-${typ}`, { className: 'empty-state' })
     );
@@ -352,9 +404,10 @@ export function createDom() {
     skapa('button', 'budget-cancel', { type: 'button', textContent: 'Avbryt' })
   );
   budgetCard.append(
-    skapa('button', 'add-budget', { type: 'button', className: 'add' }),
+    skapa('button', 'add-budget', { type: 'button', className: 'add', textContent: '+ Nytt budgettak' }),
     budgetForm,
-    skapa('ul', 'budget-list', { className: 'item-list' })
+    skapa('ul', 'budget-list', { className: 'item-list' }),
+    skapa('p', 'budget-empty', { className: 'empty-state' })
   );
   monthView.append(budgetCard);
 
@@ -398,7 +451,8 @@ export function createDom() {
     skapa('button', 'add-goal', { type: 'button', className: 'add', textContent: '+ Nytt sparmål' }),
     goalForm,
     depositForm,
-    skapa('ul', 'goal-list', { className: 'item-list' })
+    skapa('ul', 'goal-list', { className: 'item-list' }),
+    skapa('p', 'goal-empty', { className: 'empty-state' })
   );
   monthView.append(goalCard);
 
@@ -495,9 +549,27 @@ export function createDom() {
   monthView.append(skapa('button', 'show-calc', { type: 'button', className: 'secondary', textContent: 'Räkna' }));
   const calcView = elementsFromHtml(calcViewHtml(), registry);
 
+  monthView.append(skapa('button', 'show-calendar', { type: 'button', className: 'secondary', textContent: 'Kalender' }));
+  const calendarView = elementsFromHtml(calendarViewHtml(), registry);
+  monthView.append(skapa('button', 'show-contracts', { type: 'button', className: 'secondary', textContent: 'Avtal' }));
+  const contractsView = elementsFromHtml(contractsViewHtml(), registry);
+
   const klick = [];
 
+  // Sidan: elementet med fokus tappar det till body när det döljs, stängs av eller tas bort.
+  const body = new FakeElement('body');
+  body.arSidan = true;
+  body.fokus = body;
+  body.append(loginView, monthView, overviewView, accountView, calcView, calendarView, contractsView, settingsView);
+
   const document = {
+    body,
+    get activeElement() {
+      if (body.fokus !== body && !body.fokus.kanHaFokus()) {
+        body.fokus = body;
+      }
+      return body.fokus;
+    },
     querySelector(selector) {
       assert.equal(selector.startsWith('#'), true, `DOM-attrappen stöder inte selektorn ${selector}`);
       return registry.get(selector.slice(1)) ?? null;
@@ -670,9 +742,13 @@ export function createSessionStorage(sparat = {}) {
 
 // rakna.js som en egen modul med /core/ ompekat, också för en sida utan app.js.
 export async function raknaUrl() {
-  const kalla = await fs.readFile(RAKNA_PATH, 'utf8');
+  return moduleUrl(RAKNA_PATH);
+}
+
+async function moduleUrl(modulePath) {
+  const kalla = await fs.readFile(modulePath, 'utf8');
   const medCore = kalla.replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
-  assert.notEqual(medCore, kalla, `src/web/rakna.js importerar inget under ${CORE_SPECIFIER}…`);
+  assert.notEqual(medCore, kalla, `${modulePath} importerar inget under ${CORE_SPECIFIER}…`);
   const kod = `${medCore}\n// ${randomUUID()}\n`;
   return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
 }
@@ -713,7 +789,12 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
 
   const antalRakna = medIkoner.split(RAKNA_SPECIFIER).length - 1;
   assert.equal(antalRakna, 1, `src/web/app.js ska importera ${RAKNA_SPECIFIER} på exakt ett ställe, hittade ${antalRakna}`);
-  const medRakna = medIkoner.replace(RAKNA_SPECIFIER, `'${await raknaUrl()}'`);
+  let medRakna = medIkoner.replace(RAKNA_SPECIFIER, `'${await raknaUrl()}'`);
+  for (const name of VIEW_MODULES) {
+    const parts = medRakna.split(`'/${name}.js'`);
+    assert.equal(parts.length, 2, `src/web/app.js ska importera /${name}.js på exakt ett ställe`);
+    medRakna = parts.join(`'${await moduleUrl(fileURLToPath(new URL(`../../src/web/${name}.js`, import.meta.url)))}'`);
+  }
 
   const omskriven = `${medRakna.replaceAll(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
 
@@ -824,7 +905,19 @@ export function accountViewHtml() {
 // Vyn Räkna ur index.html (ARKITEKTUR.md del 16 A).
 export function calcViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8');
-  return html.slice(html.indexOf('<section id="calc-view"'), html.indexOf('<section id="settings-view"'));
+  return html.slice(html.indexOf('<section id="calc-view"'), html.indexOf('<section id="calendar-view"'));
+}
+
+// Vyn Avtal ur index.html ("Etapp 5: mål, avtal och kalender").
+export function contractsViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section id="contracts-view"'), html.indexOf('<section id="settings-view"'));
+}
+
+// Vyn Kalender ur index.html.
+export function calendarViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section id="calendar-view"'), html.indexOf('<section id="contracts-view"'));
 }
 
 // Elementen i <main> på /raknare (ARKITEKTUR.md del 13, spec delsteg 6). De byggs

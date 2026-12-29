@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { resolveCategories } from '../src/core/category.js';
+import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { accountViewHtml, createDom, createFetch, createSessionStorage, flush, KATEGORIER_200, loadApp, NOTISER_TOMMA } from './helpers/dom.js';
 
 // Mitt konto (ARKITEKTUR.md, "Etapp 1", "Mitt konto"), (MK1)-(MK4), (SE2), (FK2), (AS1), (AV1) och (TS1). Kontobytet, (MK5), prövas i app.test.js.
@@ -861,7 +862,9 @@ test('(SE2) en ny post sparas med samma kropp, och formuläret är öppet tills 
   await answer(page, FLOWS.email.done);
   const [, second] = page.to('POST', '/api/manad/');
   assert.deepEqual([second.url, second.body, second.headers], [first.url, first.body, first.headers]);
-  assert.deepEqual(first.headers, { 'Content-Type': 'application/json', 'X-Account': NILS_ID });
+  const { 'X-Save-Id': saveId, ...headers } = first.headers;
+  assert.deepEqual(headers, { 'Content-Type': 'application/json', 'X-Account': NILS_ID });
+  assert.match(saveId, SAVE_ID_PATTERN);
   assert.equal(JSON.parse(first.body).name, 'Mat');
   assert.deepEqual([isVisible(page, 'item-form-card'), page.dom.falt('item-name').value], [true, 'Mat']);
   await answer(page, { status: 201, json: { item: {} } }, second);
@@ -1011,7 +1014,7 @@ test('(SE2) varje fetch i app.js går genom sendWithSession, utom de undantagna,
 const OTHER_ACCOUNT = Object.freeze({ status: 409, json: { error: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.' } });
 const SWITCHED = `Den här fliken visade ett annat konto. Du är inloggad som ${BERIT}, och det kontot visas nu. Det du höll på med sparades inte.`;
 const GYM = { ...resolveCategories([], []).find((category) => category.key === 'electricity'), key: 'egen-gym', name: 'Annas gym', standard: false };
-const GOAL = { id: 'mal-1', name: 'Annas resa', targetOre: 100000, targetDate: null, savedOre: 0, leftOre: 100000, reached: false, monthsLeft: null, perMonthOre: null };
+const GOAL = { id: 'mal-1', name: 'Annas resa', targetOre: 100000, targetDate: null, savedOre: 0, leftOre: 100000, reached: false, monthsLeft: null, perMonthOre: null, deposits: [{ id: 'ins-1', amountOre: 500, madeOn: TODAY }] };
 
 // Där sidan kan få ett 409: hur anropet skickas, och vilket det är.
 const SWITCHES = Object.freeze([
@@ -1042,6 +1045,14 @@ const SWITCHES = Object.freeze([
       page.dom.rader('goal-list')[0].attlingar().find(({ className }) => className === 'goal-deposit').utlos('click');
       page.fill({ 'deposit-amount': '5', 'deposit-date': TODAY });
       page.dom.falt('deposit-form').utlos('submit', { preventDefault() {} });
+    }
+  },
+  {
+    name: 'en borttagen insättning', call: ['DELETE', '/api/insattningar/ins-1'], send: (page) => {
+      const row = page.dom.rader('goal-list')[0].attlingar().find(({ className }) => className === 'deposit-row');
+      for (const name of ['remove', 'danger confirm-remove']) {
+        row.attlingar().find(({ className }) => className === name).utlos('click');
+      }
     }
   },
   {

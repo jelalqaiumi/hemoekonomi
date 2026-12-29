@@ -14,7 +14,8 @@ const RING_END_OVERLAP = 10;
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const SESSION_ENDED = 'Du är inte inloggad längre. Logga in igen och försök på nytt.';
 
-const columnStates = new Map(LOAN_PREFIXES.map((prefix) => [prefix, { plan: null, months: null, pending: false, changed: false, added: false }]));
+// saveId: id:t för sparningen, som behålls så länge det är okänt om den gick igenom.
+const columnStates = new Map(LOAN_PREFIXES.map((prefix) => [prefix, { plan: null, months: null, pending: false, changed: false, added: false, saveId: null }]));
 
 // null tills den inloggades inkomst är hämtad; delarna för budgeten är dolda då.
 let incomeOre = null;
@@ -222,16 +223,17 @@ function budgetFailure(status, body) {
 }
 
 // En kropp som är null eller inte är JSON ger nätverkstexten, utom vid 401.
-async function postBudget({ month, endMonth, body }) {
+async function postBudget({ month, endMonth, body }, saveId) {
   try {
     const response = await fetch(`/api/mallar/${month}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Account': accountId },
+      headers: { 'Content-Type': 'application/json', 'X-Account': accountId, 'X-Save-Id': saveId },
       body: JSON.stringify(body)
     });
-    return response.status === 201
+    const messages = response.status === 201
       ? { done: budgetAddedText(body.name.trim(), month, endMonth) }
       : budgetFailure(response.status, await readJson(response));
+    return { ...messages, isSaveIdSpent: [201, 410, 422].includes(response.status) };
   } catch {
     return { error: GENERAL_ERROR };
   }
@@ -254,12 +256,16 @@ async function submitBudget(prefix, form) {
   }
   state.pending = true;
   state.changed = false;
+  state.saveId ??= crypto.randomUUID();
   renderMember(prefix);
   showBudgetMessages(prefix, {});
   const budgetEpoch = pageEpoch;
-  const messages = await postBudget(draft.value);
+  const messages = await postBudget(draft.value, state.saveId);
   if (budgetEpoch !== pageEpoch) {
     return;
+  }
+  if (messages.isSaveIdSpent) {
+    state.saveId = null;
   }
   showBudgetMessages(prefix, messages);
   state.pending = false;
@@ -282,7 +288,7 @@ function clearMember(prefix) {
   columnElement(prefix, 'budget-name').value = '';
   columnElement(prefix, 'budget-start').value = '';
   showBudgetMessages(prefix, {});
-  Object.assign(columnStates.get(prefix), { pending: false, added: false });
+  Object.assign(columnStates.get(prefix), { pending: false, added: false, saveId: null });
   renderMember(prefix);
 }
 

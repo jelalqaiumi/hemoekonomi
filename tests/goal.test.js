@@ -6,6 +6,10 @@ import {
   GOAL_STATUSES,
   PERCENT_FULL,
   PERCENT_MIN,
+  FORECAST_MAX_MONTHS,
+  FORECAST_WINDOW_MONTHS,
+  goalForecast,
+  goalForecastText,
   goalProgress,
   goalStatus,
   validateDepositDraft,
@@ -286,5 +290,79 @@ test('validateDepositDraft hanterar ett utkast som inte är ett objekt', () => {
     const resultat = validateDepositDraft(utkast);
     assert.equal(resultat.ok, false, String(utkast));
     assert.deepEqual(resultat.errors.map((fel) => fel.field), ['amountSek', 'madeOn'], String(utkast));
+  }
+});
+
+// (MA1) månaden målet nås (ARKITEKTUR.md, "5.3 Sparmål med beräknad månad"). Facit är räknat
+// av en oberoende uträkning med BigInt, månad för månad.
+const PROGNOSDAG = '2026-12-29';
+const insättning = (madeOn, amountOre = 200000) => ({ madeOn, amountOre });
+const TRE = ['2026-10-05', '2026-11-05', '2026-12-05'].map((dag) => insättning(dag));
+const prognosmål = (savedOre, targetOre = 2000000, targetDate = null) => ({ savedOre, targetOre, targetDate });
+
+test('(MA1) goalForecast ger månaden, takten och om det blir sent', () => {
+  assert.deepEqual([FORECAST_WINDOW_MONTHS, FORECAST_MAX_MONTHS], [6, 1200]);
+  const JULI = { state: 'month', month: '2027-07', paceOre: 200000, late: false };
+  for (const [namn, mål, insättningar, facit] of [
+    ['facit', prognosmål(600000), TRE, JULI],
+    ['exakt jämn delning', prognosmål(600000, 2000000 - 400000), TRE, { ...JULI, month: '2027-05' }],
+    ['ett öre till är en månad till', prognosmål(600000, 2000000 - 399999), TRE, { ...JULI, month: '2027-06' }],
+    ['i morgon räknas inte', prognosmål(600000), [...TRE, insättning('2026-12-30', 900000)], JULI],
+    ['i dag räknas', prognosmål(600000), [...TRE, insättning('2026-12-29', 600000)], { ...JULI, month: '2027-04', paceOre: 400000 }],
+    ['sjätte månaden bakåt räknas', prognosmål(600000), [insättning('2026-07-01'), ...TRE], { ...JULI, month: '2027-11', paceOre: 133333 }],
+    ['den sjunde räknas inte', prognosmål(600000), [insättning('2026-06-30', 900000), ...TRE], { ...JULI, month: '2028-02', paceOre: 100000 }],
+    ['tom månad i mitten', prognosmål(600000), [TRE[0], insättning('2026-12-05', 400000)], JULI],
+    ['uttag räknas med minus', prognosmål(600000), [...TRE, insättning('2026-12-06', -300000)], { ...JULI, month: '2028-02', paceOre: 100000 }],
+    ['slutdatum samma månad', prognosmål(600000, 2000000, '2027-07-01'), TRE, JULI],
+    ['slutdatum månaden före', prognosmål(600000, 2000000, '2027-06-30'), TRE, { ...JULI, late: true }]
+  ]) {
+    assert.deepEqual(goalForecast(mål, insättningar, PROGNOSDAG), facit, namn);
+    assert.deepEqual(goalForecast(mål, [...insättningar].reverse(), PROGNOSDAG), facit, `${namn}, omvänd ordning`);
+  }
+});
+
+test('(MA1) goalForecast skiljer på nått, för få, står still och mer än 100 år', () => {
+  const ETT_ÖRE = [insättning('2026-11-02', 1), insättning('2026-12-02', 1)];
+  for (const [namn, mål, insättningar, state] of [
+    ['nått, utan insättningar', prognosmål(2000000), [], 'reached'],
+    ['över målet', prognosmål(2000001), TRE, 'reached'],
+    ['ingen insättning', prognosmål(0), [], 'few'],
+    ['två i samma månad', prognosmål(400000), [insättning('2026-12-01'), insättning('2026-12-20')], 'few'],
+    ['ett uttag är ingen insättning', prognosmål(100000), [TRE[1], insättning('2026-12-05', -100000)], 'few'],
+    ['bara en i fönstret', prognosmål(400000), [insättning('2026-06-30'), TRE[2]], 'few'],
+    ['uttagen är lika stora', prognosmål(1), [...TRE, insättning('2026-12-06', -600000)], 'stalled'],
+    ['uttagen är större', prognosmål(-1), [...TRE, insättning('2026-12-06', -600001)], 'stalled'],
+    ['1200 månader', prognosmål(2, 1202), ETT_ÖRE, 'month'],
+    ['1201 månader', prognosmål(2, 1203), ETT_ÖRE, 'far']
+  ]) {
+    assert.equal(goalForecast(mål, insättningar, PROGNOSDAG).state, state, namn);
+  }
+  assert.equal(goalForecast(prognosmål(2, 1202), ETT_ÖRE, PROGNOSDAG).month, '2126-12');
+});
+
+test('(MA1) goalForecastText har en text per läge', () => {
+  const I_TAKT = 'I din takt, 2\u00a0000,00\u00a0kr i månaden, når du målet i juli 2027.';
+  const månad = { state: 'month', month: '2027-07', paceOre: 200000, late: false };
+  assert.equal(goalForecastText(månad), I_TAKT);
+  assert.equal(goalForecastText({ ...månad, late: true }), `${I_TAKT} Det är efter ditt slutdatum.`);
+  assert.deepEqual(['reached', 'few', 'stalled', 'far'].map((state) => goalForecastText({ state })), [
+    '',
+    'När du har satt in pengar i två olika månader det senaste halvåret räknar vi ut när målet nås.',
+    'Med takten det senaste halvåret nås inte målet.',
+    'Med takten det senaste halvåret tar det mer än 100 år att nå målet.'
+  ]);
+});
+
+test('(MA1) goalForecast kastar för ett mål, en lista eller en dag som inte stämmer', () => {
+  for (const [mål, insättningar, dag, text] of [
+    [null, TRE, PROGNOSDAG, 'goalForecast kräver ett sparmål som objekt.'],
+    [prognosmål(1.5), TRE, PROGNOSDAG, 'goalForecast kräver ett savedOre som ett säkert heltal, fick "1.5".'],
+    [prognosmål(0), TRE, '2026-02-30', 'goalForecast kräver ett dagens datum på formen ÅÅÅÅ-MM-DD, fick "2026-02-30".'],
+    [prognosmål(0), undefined, PROGNOSDAG, 'goalForecast kräver insättningarna som en lista.'],
+    ...[null, insättning('2026-12-05', 1.5), insättning('2026-02-30')].map((fel) => (
+      [prognosmål(0), [fel], PROGNOSDAG, 'goalForecast kräver att varje insättning har ett belopp i hela öre och ett datum.']
+    ))
+  ]) {
+    assert.throws(() => goalForecast(mål, insättningar, dag), new RangeError(text));
   }
 });

@@ -59,6 +59,12 @@ export async function readCategories(userId, { db = getDatabase() } = {}) {
   );
 }
 
+// Bara en egen kategori: en standardkategori har ingen rad att läsa igen.
+export async function readCategory(userId, categoryId, { db = getDatabase() } = {}) {
+  const categories = await readCategories(userId, { db });
+  return categories.find((category) => category.key === categoryId && !category.standard) ?? null;
+}
+
 export async function addCategory(userId, value, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
   return await transaction(db, async () => {
     await readRows(db, SQL_LOCK_USER, [userId]);

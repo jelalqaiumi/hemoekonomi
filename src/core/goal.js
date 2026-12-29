@@ -1,7 +1,7 @@
 import { MONTHS_PER_YEAR } from './cost.js';
-import { compareIsoDates, isValidIsoDate, parseIsoDate } from './dates.js';
+import { compareIsoDates, compareMonths, isValidIsoDate, monthLabel, monthOfIsoDate, parseIsoDate, shiftMonth } from './dates.js';
 import { AMOUNT_MAX_SEK, AMOUNT_PATTERN, checkAmountSek, checkName, isPlainObject } from './entry.js';
-import { ORE_PER_SEK, divideRoundHalfUp, normalizeZero, sekToOre } from './money.js';
+import { ORE_PER_SEK, divideRoundHalfUp, formatSek, normalizeZero, sekToOre } from './money.js';
 
 export const GOAL_STATUSES = Object.freeze(['klart', 'pagaende', 'forsenat']);
 
@@ -9,6 +9,10 @@ const [DONE, ONGOING, LATE] = GOAL_STATUSES;
 
 export const PERCENT_MIN = 0;
 export const PERCENT_FULL = 100;
+
+// Prognosen räknas på insättningarna i dagens månad och de fem före den.
+export const FORECAST_WINDOW_MONTHS = 6;
+export const FORECAST_MAX_MONTHS = 1200;
 
 const MESSAGES = Object.freeze({
   targetNotNumber: 'Målbeloppet måste vara ett tal.',
@@ -48,6 +52,67 @@ export function goalProgress(goal, today) {
     perMonthOre: monthsLeft === null ? null : perMonthOre(leftOre, monthsLeft),
     status
   };
+}
+
+// Månaden målet nås i den takt som insättningarna har haft, uttagen avdragna
+// (ARKITEKTUR.md, "5.3 Sparmål med beräknad månad"). Första träff vinner.
+export function goalForecast(goal, deposits, today) {
+  requireGoalFields('goalForecast', goal, today);
+  if (!Array.isArray(deposits)) {
+    throw new RangeError('goalForecast kräver insättningarna som en lista.');
+  }
+  for (const deposit of deposits) {
+    if (!isPlainObject(deposit) || !Number.isSafeInteger(deposit.amountOre) || !isValidIsoDate(deposit.madeOn)) {
+      throw new RangeError('goalForecast kräver att varje insättning har ett belopp i hela öre och ett datum.');
+    }
+  }
+  if (goal.savedOre >= goal.targetOre) {
+    return { state: 'reached' };
+  }
+
+  const month = monthOfIsoDate(today);
+  const made = deposits.filter(({ madeOn }) => compareIsoDates(madeOn, today) <= 0);
+  const first = made.map(({ madeOn }) => monthOfIsoDate(madeOn)).sort(compareMonths)[0] ?? month;
+  const windowStart = shiftMonth(month, 1 - FORECAST_WINDOW_MONTHS);
+  const from = compareMonths(first, windowStart) > 0 ? first : windowStart;
+  const inWindow = made.filter(({ madeOn }) => compareMonths(monthOfIsoDate(madeOn), from) >= 0);
+
+  const paidMonths = new Set(inWindow.filter(({ amountOre }) => amountOre > 0).map(({ madeOn }) => monthOfIsoDate(madeOn)));
+  if (paidMonths.size < 2) {
+    return { state: 'few' };
+  }
+  const netOre = inWindow.reduce((sum, { amountOre }) => sum + amountOre, 0);
+  if (netOre <= 0) {
+    return { state: 'stalled' };
+  }
+  const windowMonths = wholeMonthsUntil(`${from}-01`, today) + 1;
+  // Uppåt till hel månad.
+  const monthsLeft = Math.floor(((goal.targetOre - goal.savedOre) * windowMonths + netOre - 1) / netOre);
+  if (monthsLeft > FORECAST_MAX_MONTHS) {
+    return { state: 'far' };
+  }
+  const reachedIn = shiftMonth(month, monthsLeft);
+  return {
+    state: 'month',
+    month: reachedIn,
+    paceOre: divideRoundHalfUp(netOre, windowMonths),
+    late: goal.targetDate !== null && compareMonths(reachedIn, monthOfIsoDate(goal.targetDate)) > 0
+  };
+}
+
+const FORECAST_TEXTS = Object.freeze({
+  reached: '',
+  few: 'När du har satt in pengar i två olika månader det senaste halvåret räknar vi ut när målet nås.',
+  stalled: 'Med takten det senaste halvåret nås inte målet.',
+  far: 'Med takten det senaste halvåret tar det mer än 100 år att nå målet.'
+});
+
+export function goalForecastText(forecast) {
+  if (forecast.state !== 'month') {
+    return FORECAST_TEXTS[forecast.state];
+  }
+  const text = `I din takt, ${formatSek(forecast.paceOre)} i månaden, når du målet i ${monthLabel(forecast.month).toLowerCase()}.`;
+  return forecast.late ? `${text} Det är efter ditt slutdatum.` : text;
 }
 
 export function validateGoalDraft(draft) {

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 import { createArticleStore, insertArticles } from '../src/server/articles.js';
 import { DatabaseError, closeDatabase, getDatabase, readRows } from '../src/server/db.js';
@@ -33,12 +34,13 @@ const CSS_TYPE = 'text/css; charset=utf-8';
 const JS_TYPE = 'text/javascript; charset=utf-8';
 const JSON_TYPE = 'application/json; charset=utf-8';
 const PNG_TYPE = 'image/png';
+const WEBP_TYPE = 'image/webp';
 const SVG_TYPE = 'image/svg+xml';
 
-function rawRequest(port, rawPath, method = 'GET') {
+function rawRequest(port, rawPath, method = 'GET', headers = {}) {
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { host: HOST, port, method, path: rawPath, agent: false },
+      { host: HOST, port, method, path: rawPath, agent: false, headers },
       (res) => {
         const chunks = [];
         res.on('data', (chunk) => {
@@ -214,6 +216,8 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/ikoner.js', path.join(getWebDir(), 'ikoner.js'), JS_TYPE);
   await assertFileServed(port, '/raknare.js', path.join(getWebDir(), 'raknare.js'), JS_TYPE);
   await assertFileServed(port, '/rakna.js', path.join(getWebDir(), 'rakna.js'), JS_TYPE);
+  await assertFileServed(port, '/avtal.js', path.join(getWebDir(), 'avtal.js'), JS_TYPE);
+  await assertFileServed(port, '/kalender.js', path.join(getWebDir(), 'kalender.js'), JS_TYPE);
   await assertFileServed(port, '/artikel.js', path.join(getWebDir(), 'artikel.js'), JS_TYPE);
   // ARKITEKTUR.md del 12, (FOT11): varje publik sida.
   for (const [file, sokvag] of PUBLIC_PAGES) {
@@ -250,33 +254,36 @@ test('(H6) bilderna under /bilder/ ger 200 med sin egen Content-Type', async (t)
     SVG_TYPE
   );
   await assertFileServed(port, '/bilder/hero.png', path.join(getImageDir(), 'hero.png'), PNG_TYPE);
+  await assertFileServed(port, '/bilder/hero.webp', path.join(getImageDir(), 'hero.webp'), WEBP_TYPE);
 });
 
-test('(H9) landning.css pekar ut hero-bilden, och adressen ger image/png', async (t) => {
+test('(H9) landning.css pekar ut typsnittet och hero-bilden, och adresserna ger filerna', async (t) => {
   const css = await fs.readFile(path.join(getWebDir(), 'landning.css'), 'utf8');
   const urls = [...css.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi)].map((match) => match[2]);
-  assert.deepEqual(urls, ['bilder/hero.png'], `landning.css har url(): ${urls.join(', ')}`);
+  assert.deepEqual(urls, ['typsnitt/plus-jakarta-sans.woff2', 'bilder/hero.webp'], `landning.css har url(): ${urls.join(', ')}`);
   assert.equal(/image-set\s*\(/i.test(css), false, 'landning.css innehåller image-set(');
-  const pathname = new URL(urls[0], 'http://127.0.0.1/landning.css').pathname;
-  assert.equal(pathname, '/bilder/hero.png');
+  const pathnames = urls.map((url) => new URL(url, 'http://127.0.0.1/landning.css').pathname);
+  assert.deepEqual(pathnames, ['/typsnitt/plus-jakarta-sans.woff2', '/bilder/hero.webp']);
   const { port } = await useServer(t);
-  await assertFileServed(port, pathname, path.join(getImageDir(), 'hero.png'), PNG_TYPE);
+  await assertFileServed(port, pathnames[0], path.join(getWebDir(), 'typsnitt', 'plus-jakarta-sans.woff2'), 'font/woff2');
+  await assertFileServed(port, pathnames[1], path.join(getImageDir(), 'hero.webp'), WEBP_TYPE);
 });
 
-test('(H7) src/web/bilder har exakt loggorna, hero-bilden, app-kategorier.png och app-manad.png, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
+test('(H7) src/web/bilder har exakt loggorna, hero-bilden i två format och de två skärmbilderna, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
   const imageDir = getImageDir();
   const names = (await fs.readdir(imageDir)).sort();
   assert.deepEqual(names, [
-    'app-kategorier.png',
-    'app-manad.png',
+    'app-kategorier.webp',
+    'app-manad.webp',
     'hem-ekonomi-ikon.svg',
     'hem-ekonomi-logga-vit.svg',
     'hem-ekonomi-logga.svg',
-    'hero.png'
+    'hero.png',
+    'hero.webp'
   ]);
   const { port } = await useServer(t);
   for (const name of names) {
-    const type = name.endsWith('.svg') ? SVG_TYPE : PNG_TYPE;
+    const type = { svg: SVG_TYPE, png: PNG_TYPE, webp: WEBP_TYPE }[name.split('.')[1]];
     await assertFileServed(port, `/bilder/${name}`, path.join(imageDir, name), type);
   }
 });
@@ -301,6 +308,7 @@ test('sökvägsfiltret för /bilder/: en sökväg ut ur bildkatalogen ger 404 ut
     '/bilder/finns-inte.svg',
     '/bilder/hero.PNG',
     '/bilder/HERO.png',
+    '/bilder/hero.WEBP',
     '/bilder/hem-ekonomi-ikon.SVG',
     '/bilder/HEM-EKONOMI-IKON.svg',
     '/bilder/',
@@ -375,7 +383,7 @@ test('GET /healthz svarar 200 ok för värdtjänstens hälsokontroll', async (t)
 });
 
 // ARKITEKTUR.md, "Etapp 1", (SK1).
-const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const IMAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
@@ -417,6 +425,128 @@ test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
     assert.equal(res.headers['x-content-type-options'], 'nosniff', väg);
     assert.equal(res.headers['x-frame-options'], 'DENY', väg);
     assert.equal(res.headers['referrer-policy'], 'same-origin', väg);
+  }
+});
+
+// ARKITEKTUR.md, "Etapp 2, paket 2.2", (E2-1), (E2-4) och (E2-6).
+test('(E2-1) typsnittet och dess licens levereras byte för byte, och ingen katalog öppnas', async (t) => {
+  const { port } = await useServer(t);
+  const fontDir = path.join(getWebDir(), 'typsnitt');
+  await assertFileServed(port, '/typsnitt/plus-jakarta-sans.woff2', path.join(fontDir, 'plus-jakarta-sans.woff2'), 'font/woff2');
+  await assertFileServed(port, '/typsnitt/OFL.txt', path.join(fontDir, 'OFL.txt'), 'text/plain; charset=utf-8');
+  assert.equal((await rawRequest(port, '/typsnitt/plus-jakarta-sans.woff2')).body.toString('latin1', 0, 4), 'wOF2');
+  assert.equal(
+    (await rawRequest(port, '/typsnitt/OFL.txt')).body.toString('utf8').split(/\r?\n/)[0],
+    'Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)'
+  );
+  for (const rawPath of ['/typsnitt', '/typsnitt/', '/typsnitt/x.woff2', '/typsnitt/OFL.TXT', '/typsnitt/../app.js.map']) {
+    await assertStaticNotFound(port, rawPath);
+  }
+});
+
+async function publishedArticle() {
+  const article = (await createArticleStore().read()).find(({ draft }) => !draft);
+  assert.notEqual(article, undefined, 'ingen publicerad artikel');
+  return article;
+}
+
+test('(E2-4) filer och sidor har no-cache och ETag, robots och sitemap max-age, och allt annat no-store', async (t) => {
+  await useTempDataFile(t);
+  const pages = createRequestHandler();
+  const server = createServer((req, res) => (req.url === '/kastar' ? Promise.reject(new Error('trasig')) : pages(req, res)));
+  t.after(() => closeServer(server));
+  await new Promise((resolve) => {
+    server.listen(0, HOST, resolve);
+  });
+  const { port } = server.address();
+  t.mock.method(console, 'error', () => {});
+  const { slug, image } = await publishedArticle();
+  const compressed = (type) => /^text\/(html|css|javascript)|^image\/svg/.test(type);
+  for (const väg of [
+    '/', '/app', '/style.css', '/app.js', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt', '/core/entry.js',
+    '/bilder/hero.webp', '/bilder/hem-ekonomi-logga.svg', '/artiklar', `/artiklar/${slug}`, `/artiklar/${image}`
+  ]) {
+    const [first, second] = [await rawRequest(port, väg), await rawRequest(port, väg)];
+    assert.equal(first.status, 200, väg);
+    assert.equal(first.headers['cache-control'], 'no-cache', väg);
+    assert.match(first.headers.etag, /^W\/"[A-Za-z0-9_-]{43}"$/, väg);
+    assert.equal(second.headers.etag, first.headers.etag, väg);
+    assert.equal(first.headers.vary, compressed(first.headers['content-type']) ? 'Accept-Encoding' : undefined, väg);
+  }
+  for (const väg of ['/robots.txt', '/sitemap.xml']) {
+    const res = await rawRequest(port, väg, 'GET', { 'Accept-Encoding': 'br, gzip' });
+    assert.deepEqual(
+      [res.status, res.headers['cache-control'], res.headers.etag, res.headers['content-encoding']],
+      [200, 'public, max-age=3600', undefined, undefined],
+      väg
+    );
+  }
+  const assertNoStore = async (väg, status, method = 'GET', headers = {}) => {
+    const res = await rawRequest(port, väg, method, { 'Accept-Encoding': 'br, gzip', ...headers });
+    assert.equal(res.status, status, väg);
+    assert.deepEqual([res.headers['cache-control'], res.headers.etag, res.headers['content-encoding']], ['no-store', undefined, undefined], väg);
+  };
+  await assertNoStore('/healthz', 200);
+  await assertNoStore('/api/mig', 401);
+  await assertNoStore('/api/auth/logga-in', 400, 'POST');
+  await assertNoStore('/api/finns-inte', 404);
+  await assertNoStore('http://[v1.x]/', 400);
+  await assertNoStore('/finns-inte', 404);
+  await assertNoStore('/artiklar/finns-inte', 404);
+  await assertNoStore('/kastar', 500);
+  setEnvValues({ NODE_ENV: 'production', APP_URL: 'https://exempel.test' });
+  await assertNoStore('/app', 308, 'GET', { Host: 'hemochekonomi.onrender.com' });
+});
+
+test('(E2-4) If-None-Match ger 304 utan kropp för GET och HEAD, med samma huvuden som 200', async (t) => {
+  const { port } = await useServer(t);
+  const { slug } = await publishedArticle();
+  for (const väg of ['/app', '/', `/artiklar/${slug}`, '/style.css']) {
+    const full = await rawRequest(port, väg, 'GET', { 'Accept-Encoding': 'br' });
+    const { etag } = full.headers;
+    for (const method of ['GET', 'HEAD']) {
+      const res = await rawRequest(port, väg, method, { 'If-None-Match': etag, 'Accept-Encoding': 'br' });
+      assert.equal(res.status, 304, `${method} ${väg}`);
+      assert.equal(res.body.length, 0, `${method} ${väg}`);
+      for (const name of ['etag', 'content-security-policy', 'x-robots-tag', 'vary', 'cache-control']) {
+        assert.equal(res.headers[name], full.headers[name], `${method} ${väg}: ${name}`);
+      }
+      assert.equal(res.headers['content-encoding'], undefined, `${method} ${väg}`);
+    }
+    assert.equal((await rawRequest(port, väg, 'GET', { 'If-None-Match': 'W/"annat"' })).status, 200, väg);
+    assert.equal((await rawRequest(port, väg, 'POST', { 'If-None-Match': etag })).status, 200, `POST ${väg}`);
+  }
+  assert.equal((await rawRequest(port, '/app')).headers['x-robots-tag'], 'noindex');
+  const head = await rawRequest(port, '/style.css', 'HEAD');
+  assert.deepEqual([head.status, head.body.length], [200, 0]);
+});
+
+test('(E2-6) br och gzip ger samma innehåll med rätt längd, och bara text och SVG komprimeras', async (t) => {
+  const { port } = await useServer(t);
+  const { slug } = await publishedArticle();
+  for (const väg of ['/', '/style.css', '/app.js', '/bilder/hem-ekonomi-logga.svg', `/artiklar/${slug}`]) {
+    const plain = await rawRequest(port, väg);
+    assert.equal(plain.headers['content-encoding'], undefined, väg);
+    assert.equal(plain.headers['content-length'], String(plain.body.length), väg);
+    for (const [encoding, unpack] of [['br', brotliDecompressSync], ['gzip', gunzipSync]]) {
+      const res = await rawRequest(port, väg, 'GET', { 'Accept-Encoding': encoding });
+      assert.equal(res.headers['content-encoding'], encoding, väg);
+      assert.equal(res.headers['content-length'], String(res.body.length), `${encoding} ${väg}`);
+      assert.equal(res.headers.vary, 'Accept-Encoding', väg);
+      assert.equal(res.headers.etag, plain.headers.etag, väg);
+      assert.equal(res.body.length < plain.body.length, true, `${encoding} ${väg}`);
+      assert.equal(unpack(res.body).equals(plain.body), true, `${encoding} ${väg}`);
+      const head = await rawRequest(port, väg, 'HEAD', { 'Accept-Encoding': encoding });
+      assert.deepEqual(
+        [head.headers['content-encoding'], head.headers['content-length'], head.body.length],
+        [encoding, res.headers['content-length'], 0],
+        `HEAD ${encoding} ${väg}`
+      );
+    }
+  }
+  for (const väg of ['/bilder/hero.png', '/bilder/hero.webp', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt']) {
+    const res = await rawRequest(port, väg, 'GET', { 'Accept-Encoding': 'br, gzip' });
+    assert.deepEqual([res.status, res.headers['content-encoding'], res.headers.vary], [200, undefined, undefined], väg);
   }
 });
 

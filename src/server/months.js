@@ -13,7 +13,7 @@ const NAME_COLLATOR = new Intl.Collator('sv');
 
 const SQL_TEMPLATES = `
 SELECT id, series_id, kind, name, amount_ore, category, interval, start_date,
-       from_month, to_month, is_bill, remind_days, bill_reference
+       from_month, to_month, is_bill, remind_days, bill_reference, binding_until
   FROM templates
  WHERE user_id = ?
    AND from_month <= ?
@@ -133,7 +133,8 @@ const NO_BILL_FIELDS = Object.freeze({
   billReference: null,
   originalDueOn: null,
   paidAt: null,
-  startDate: null
+  startDate: null,
+  bindingUntil: null
 });
 
 export const OVERVIEW_MIN_MONTHS = 1;
@@ -188,7 +189,8 @@ export async function readMonth(userId, month, { db = getDatabase() } = {}) {
       billReference: template.bill_reference,
       originalDueOn: null,
       paidAt: paidAtBySeriesId.get(template.series_id) ?? null,
-      startDate: template.start_date
+      startDate: template.start_date,
+      bindingUntil: template.binding_until
     });
   }
 
@@ -363,6 +365,11 @@ export async function removeMonthItem(userId, itemId, { db = getDatabase() } = {
   return result.changes > 0;
 }
 
+export async function readMonthItem(userId, itemId, { db = getDatabase() } = {}) {
+  const row = await findMonthItem(db, userId, itemId);
+  return row === null ? null : toMonthItem(row);
+}
+
 async function findMonthItem(db, userId, itemId) {
   const rows = await readRows(db, SQL_MONTH_ITEM_BY_ID, [userId, itemId]);
   return rows.length === 0 ? null : rows[0];
@@ -389,7 +396,8 @@ function toMonthItem(row) {
     billReference: row.bill_reference,
     originalDueOn: row.original_due_on,
     paidAt: row.paid_at ?? null,
-    startDate: null
+    startDate: null,
+    bindingUntil: null
   };
 }
 
@@ -420,19 +428,19 @@ function requireMonth(functionName, month) {
 const SQL_INSERT_TEMPLATE = `
 INSERT INTO templates
   (id, user_id, series_id, kind, name, amount_ore, category, interval,
-   start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+   start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference, binding_until)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 const SQL_TEMPLATE_BY_ID = `
 SELECT id, series_id, kind, name, amount_ore, category, interval, start_date,
-       from_month, to_month, is_bill, remind_days, bill_reference
+       from_month, to_month, is_bill, remind_days, bill_reference, binding_until
   FROM templates
  WHERE user_id = ?
    AND id = ?`;
 
 const SQL_TEMPLATE_VERSION_FOR_MONTH = `
 SELECT id, series_id, kind, name, amount_ore, category, interval, start_date,
-       from_month, to_month, is_bill, remind_days, bill_reference
+       from_month, to_month, is_bill, remind_days, bill_reference, binding_until
   FROM templates
  WHERE user_id = ?
    AND series_id = ?
@@ -453,6 +461,13 @@ DELETE FROM templates
    AND series_id = ?
    AND from_month >= ?`;
 
+// Svaret på kvartalsfrågan försvinner med seriens sista version.
+const SQL_DELETE_UNUSED_CHECK = `
+DELETE FROM subscription_checks
+ WHERE user_id = ?
+   AND series_id = ?
+   AND NOT EXISTS (SELECT 1 FROM templates WHERE user_id = ? AND series_id = ?)`;
+
 const SQL_DELETE_TEMPLATES_FROM_EXCEPT = `
 DELETE FROM templates
  WHERE user_id = ?
@@ -463,7 +478,7 @@ DELETE FROM templates
 const SQL_UPDATE_TEMPLATE_IN_PLACE = `
 UPDATE templates
    SET kind = ?, name = ?, amount_ore = ?, category = ?, interval = ?, to_month = ?,
-       start_date = ?, is_bill = ?, remind_days = ?, bill_reference = ?
+       start_date = ?, is_bill = ?, remind_days = ?, bill_reference = ?, binding_until = ?
  WHERE user_id = ?
    AND id = ?`;
 
@@ -507,7 +522,8 @@ export async function addTemplate(userId, month, draft, { db = getDatabase(), no
     now,
     bill.isBill,
     bill.remindDays,
-    bill.billReference
+    bill.billReference,
+    draft?.bindingUntil ?? null
   ]);
   const row = await findTemplate(db, userId, id);
   return row === null ? null : toTemplate(row);
@@ -520,6 +536,7 @@ export async function endTemplate(userId, seriesId, month, { db = getDatabase() 
     const ended = await write(db, SQL_END_TEMPLATE_VERSION, [previous, userId, seriesId, month, month]);
     const removed = await write(db, SQL_DELETE_TEMPLATES_FROM, [userId, seriesId, month]);
     await write(db, SQL_DELETE_SERIES_PAYMENTS_FROM, [userId, seriesId, month]);
+    await write(db, SQL_DELETE_UNUSED_CHECK, [userId, seriesId, userId, seriesId]);
     return ended.changes + removed.changes > 0;
   });
 }
@@ -549,6 +566,10 @@ export async function changeTemplateFrom(userId, seriesId, month, draft, { db = 
       startDate = bill.isBill === 1 ? draft.dueDate : current.start_date;
     }
 
+    // Saknas nyckeln kommer kroppen från en äldre flik: bindningstiden står kvar.
+    const keptBinding = draft?.bindingUntil === undefined ? current.binding_until : draft.bindingUntil;
+    const bindingUntil = draft?.kind === 'expense' ? keptBinding : null;
+
     if (compareMonths(previous, current.from_month) < 0) {
       await write(db, SQL_DELETE_TEMPLATES_FROM_EXCEPT, [userId, seriesId, month, current.id]);
       await write(db, SQL_UPDATE_TEMPLATE_IN_PLACE, [
@@ -562,6 +583,7 @@ export async function changeTemplateFrom(userId, seriesId, month, draft, { db = 
         bill.isBill,
         bill.remindDays,
         bill.billReference,
+        bindingUntil,
         userId,
         current.id
       ]);
@@ -586,7 +608,8 @@ export async function changeTemplateFrom(userId, seriesId, month, draft, { db = 
       now,
       bill.isBill,
       bill.remindDays,
-      bill.billReference
+      bill.billReference,
+      bindingUntil
     ]);
     return id;
   });
@@ -626,6 +649,11 @@ export async function removeBudget(userId, month, category, { db = getDatabase()
   return result.changes > 0;
 }
 
+export async function readTemplate(userId, templateId, { db = getDatabase() } = {}) {
+  const row = await findTemplate(db, userId, templateId);
+  return row === null ? null : toTemplate(row);
+}
+
 async function findTemplate(db, userId, templateId) {
   const rows = await readRows(db, SQL_TEMPLATE_BY_ID, [userId, templateId]);
   return rows.length === 0 ? null : rows[0];
@@ -645,6 +673,7 @@ function toTemplate(row) {
     toMonth: row.to_month,
     isBill: row.is_bill === 1,
     remindDays: row.remind_days,
-    billReference: row.bill_reference
+    billReference: row.bill_reference,
+    bindingUntil: row.binding_until
   };
 }

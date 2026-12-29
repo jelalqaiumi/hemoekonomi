@@ -30,9 +30,11 @@ import {
 } from './auth.js';
 import { runInBackground } from './background.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
-import { addCategory, changeCategory, readCategories, readCategoryUsage, removeCategory } from './categories.js';
+import { addCategory, changeCategory, readCategories, readCategory, readCategoryUsage, removeCategory } from './categories.js';
+import { readCalendar } from './calendar.js';
+import { readContracts, setUsage } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
-import { addDeposit, addGoal, dismissSavingOverlap, readGoals, removeGoal, updateGoal } from './goals.js';
+import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
 import { sendEmailChangedMail } from './mail.js';
 import {
@@ -45,7 +47,9 @@ import {
   endTemplate,
   readEarlierTotals,
   readMonth,
+  readMonthItem,
   readOverview,
+  readTemplate,
   removeBudget,
   removeMonthItem,
   setBudget,
@@ -58,6 +62,7 @@ import { publicBaseUrl } from './public-url.js';
 import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
+import { SAVE_ID_PATTERN, saveOnce } from './save-requests.js';
 
 export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
 export const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
@@ -71,6 +76,7 @@ const MESSAGES = Object.freeze({
   billNotFound: 'Räkningen finns inte.',
   overdueItemLocked: 'En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den.',
   goalNotFound: 'Sparmålet finns inte.',
+  depositNotFound: 'Insättningen finns inte.',
   noticeNotFound: 'Notisen finns inte.',
   savingOverlapNotFound: 'Sparposten eller sparmålet finns inte.',
   categoryNotFound: 'Kategorin finns inte.',
@@ -80,6 +86,12 @@ const MESSAGES = Object.freeze({
   otherAccount: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
+});
+
+// Svaren när id:t från sidan redan är använt (ARKITEKTUR.md, "Etapp 5", "Id:t på servern").
+const SAVE_REJECTIONS = Object.freeze({
+  changed: { status: 422, error: 'Ditt förra försök är redan sparat, med det du skrev då. Ändra eller ta bort det i appen om det blev fel.' },
+  removed: { status: 410, error: 'Det du sparade har tagits bort. Spara igen om du vill lägga till det på nytt.' }
 });
 
 const API_PREFIX = '/api/';
@@ -105,6 +117,13 @@ const BILL_PAID_SEGMENT = 'betald';
 const GOALS_PATH = '/api/sparmal';
 const GOAL_PATH_PREFIX = '/api/sparmal/';
 const GOAL_DEPOSIT_SEGMENT = 'insattning';
+const DEPOSIT_PATH_PREFIX = '/api/insattningar/';
+
+const CONTRACT_PATH_PREFIX = '/api/avtal/';
+
+const USAGE_SEGMENT = 'anvandning';
+
+const CALENDAR_PATH_PREFIX = '/api/kalender/';
 
 const REPORT_PATH_PREFIX = '/api/rapport/';
 const REPORT_CSV_SEGMENT = 'csv';
@@ -284,6 +303,14 @@ function billPaidFromPath(pathname) {
     return null;
   }
   return parts[0];
+}
+
+function usageSeriesFromPath(pathname) {
+  if (!pathname.startsWith(CONTRACT_PATH_PREFIX)) {
+    return null;
+  }
+  const parts = pathname.slice(CONTRACT_PATH_PREFIX.length).split('/');
+  return parts.length === 2 && parts[0] !== '' && parts[1] === USAGE_SEGMENT ? parts[0] : null;
 }
 
 function goalDepositFromPath(pathname) {
@@ -467,7 +494,7 @@ async function routeApiRequest(req, res, pathname, now) {
       return true;
     }
     if (req.method === 'POST') {
-      await handleCreateCategory(req, res, now);
+      await handleCreateCategory(req, res, now, pathname);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -545,7 +572,7 @@ async function routeApiRequest(req, res, pathname, now) {
 
   if (pathname === GOALS_PATH) {
     if (req.method === 'POST') {
-      await handleCreateGoal(req, res, now);
+      await handleCreateGoal(req, res, now, pathname);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -555,7 +582,7 @@ async function routeApiRequest(req, res, pathname, now) {
   const depositGoalId = goalDepositFromPath(pathname);
   if (depositGoalId !== null) {
     if (req.method === 'POST') {
-      await handleCreateDeposit(req, res, now, depositGoalId);
+      await handleCreateDeposit(req, res, now, depositGoalId, pathname);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -574,6 +601,50 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteGoal(req, res, now, goalSegment);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const depositId = segmentAfter(pathname, DEPOSIT_PATH_PREFIX);
+  if (depositId !== null) {
+    if (req.method === 'PUT') {
+      await handleUpdateDeposit(req, res, now, depositId);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleDeleteDeposit(req, res, now, depositId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const calendarMonth = segmentAfter(pathname, CALENDAR_PATH_PREFIX);
+  if (calendarMonth !== null) {
+    if (req.method === 'GET') {
+      await handleReadCalendar(req, res, now, calendarMonth);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const usageSeriesId = usageSeriesFromPath(pathname);
+  if (usageSeriesId !== null) {
+    if (req.method === 'PUT') {
+      await handleSetUsage(req, res, now, usageSeriesId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const contractDay = segmentAfter(pathname, CONTRACT_PATH_PREFIX);
+  if (contractDay !== null) {
+    if (req.method === 'GET') {
+      await handleReadContracts(req, res, now, contractDay);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -607,7 +678,7 @@ async function routeApiRequest(req, res, pathname, now) {
       return true;
     }
     if (req.method === 'POST') {
-      await handleCreateMonthItem(req, res, now, month);
+      await handleCreateMonthItem(req, res, now, month, pathname);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -637,7 +708,7 @@ async function routeApiRequest(req, res, pathname, now) {
   const templateMonth = segmentAfter(pathname, TEMPLATE_PATH_PREFIX);
   if (templateMonth !== null) {
     if (req.method === 'POST') {
-      await handleCreateTemplate(req, res, now, templateMonth);
+      await handleCreateTemplate(req, res, now, templateMonth, pathname);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -735,6 +806,33 @@ async function sessionUserId(req, res, now) {
   return session === null ? null : session.userId;
 }
 
+// Skapar raden högst en gång per id från sidan. Svaret är { result }, eller null när
+// anropet redan är besvarat. Utan huvudet X-Save-Id skapas raden som vanligt.
+async function savedOrNull(req, res, { userId, pathname, value, now }, { create, find }) {
+  const saveId = req.headers['x-save-id'] ?? null;
+  if (saveId !== null && !SAVE_ID_PATTERN.test(saveId)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return null;
+  }
+  const db = getDatabase();
+  let saved;
+  try {
+    saved = await saveOnce(db, { userId, saveId, pathname, value, now }, {
+      create: () => create(db),
+      find: (id) => find(db, id)
+    });
+  } catch (error) {
+    sendFailure(res, error);
+    return null;
+  }
+  if (saved.rejected !== undefined) {
+    const { status, error } = SAVE_REJECTIONS[saved.rejected];
+    sendJson(res, status, { error });
+    return null;
+  }
+  return saved;
+}
+
 // Kontots kategorilista. Ett läsfel ger 500, som andra läsfel; svaret är då
 // null och anropet är redan besvarat.
 async function categoriesOrNull(res, userId) {
@@ -763,7 +861,7 @@ async function handleReadCategories(req, res, now) {
   sendJson(res, 200, { categories, usage });
 }
 
-async function handleCreateCategory(req, res, now) {
+async function handleCreateCategory(req, res, now, pathname) {
   const userId = await sessionUserId(req, res, now);
   if (userId === null) {
     return;
@@ -778,13 +876,20 @@ async function handleCreateCategory(req, res, now) {
     sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
     return;
   }
-  let created;
-  try {
-    created = await addCategory(userId, result.value, { now });
-  } catch (error) {
-    sendFailure(res, error);
+  const saved = await savedOrNull(req, res, { userId, pathname, value: result.value, now }, {
+    create: async (db) => {
+      const added = await addCategory(userId, result.value, { db, now });
+      return { id: added.status === 'created' ? added.category.key : null, result: added };
+    },
+    find: async (db, id) => {
+      const category = await readCategory(userId, id, { db });
+      return category === null ? null : { status: 'created', category };
+    }
+  });
+  if (saved === null) {
     return;
   }
+  const created = saved.result;
   if (created.status === 'invalid') {
     sendJson(res, 400, { error: created.errors[0].message, fieldErrors: created.errors });
     return;
@@ -1089,7 +1194,7 @@ async function handleDeleteMonthItem(req, res, now, itemId) {
   res.end();
 }
 
-async function handleCreateMonthItem(req, res, now, month) {
+async function handleCreateMonthItem(req, res, now, month, pathname) {
   const userId = await sessionUserId(req, res, now);
   if (userId === null) {
     return;
@@ -1117,14 +1222,17 @@ async function handleCreateMonthItem(req, res, now, month) {
     sendJson(res, 400, { error: monthError.message, fieldErrors: [monthError] });
     return;
   }
-  let item;
-  try {
-    item = await addMonthItem(userId, month, result.value, { now });
-  } catch (error) {
-    sendFailure(res, error);
+  const saved = await savedOrNull(req, res, { userId, pathname, value: result.value, now }, {
+    create: async (db) => {
+      const item = await addMonthItem(userId, month, result.value, { db, now });
+      return { id: item.id, result: item };
+    },
+    find: (db, id) => readMonthItem(userId, id, { db })
+  });
+  if (saved === null) {
     return;
   }
-  sendJson(res, 201, { item });
+  sendJson(res, 201, { item: saved.result });
 }
 
 async function handleUpdateMonthItem(req, res, now, itemId) {
@@ -1163,7 +1271,7 @@ async function handleUpdateMonthItem(req, res, now, itemId) {
   sendJson(res, 200, { item });
 }
 
-async function handleCreateTemplate(req, res, now, month) {
+async function handleCreateTemplate(req, res, now, month, pathname) {
   const userId = await sessionUserId(req, res, now);
   if (userId === null) {
     return;
@@ -1186,14 +1294,17 @@ async function handleCreateTemplate(req, res, now, month) {
     sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
     return;
   }
-  let template;
-  try {
-    template = await addTemplate(userId, month, result.value, { now });
-  } catch (error) {
-    sendFailure(res, error);
+  const saved = await savedOrNull(req, res, { userId, pathname, value: result.value, now }, {
+    create: async (db) => {
+      const template = await addTemplate(userId, month, result.value, { db, now });
+      return { id: template.id, result: template };
+    },
+    find: (db, id) => readTemplate(userId, id, { db })
+  });
+  if (saved === null) {
     return;
   }
-  sendJson(res, 201, { template });
+  sendJson(res, 201, { template: saved.result });
 }
 
 async function handleChangeTemplate(req, res, now, seriesId, month) {
@@ -1414,7 +1525,74 @@ async function handleReadGoals(req, res, now, today) {
   sendJson(res, 200, { goals });
 }
 
-async function handleCreateGoal(req, res, now) {
+async function handleReadContracts(req, res, now, today) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoDate(today)) {
+    sendJson(res, 400, { error: MESSAGES.invalidToday });
+    return;
+  }
+  let contracts;
+  try {
+    contracts = await readContracts(userId, today);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { contracts });
+}
+
+async function handleReadCalendar(req, res, now, month) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoMonth(month)) {
+    sendJson(res, 400, { error: MESSAGES.invalidMonth });
+    return;
+  }
+  let calendar;
+  try {
+    calendar = await readCalendar(userId, month);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, calendar);
+}
+
+async function handleSetUsage(req, res, now, seriesId) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (typeof body?.used !== 'boolean') {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  if (!isValidIsoDate(body.today)) {
+    sendJson(res, 400, { error: MESSAGES.invalidToday });
+    return;
+  }
+  let saved;
+  try {
+    saved = await setUsage(userId, seriesId, body.used, body.today, { now });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (!saved) {
+    sendJson(res, 404, { error: MESSAGES.entryNotFound });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+async function handleCreateGoal(req, res, now, pathname) {
   const session = await goalSessionOrNull(req, res, now);
   if (session === null) {
     return;
@@ -1429,14 +1607,17 @@ async function handleCreateGoal(req, res, now) {
     sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
     return;
   }
-  let goal;
-  try {
-    goal = await addGoal(session.userId, result.value, { now });
-  } catch (error) {
-    sendFailure(res, error);
+  const saved = await savedOrNull(req, res, { userId: session.userId, pathname, value: result.value, now }, {
+    create: async (db) => {
+      const goal = await addGoal(session.userId, result.value, { db, now });
+      return { id: goal.id, result: goal };
+    },
+    find: (db, id) => readGoal(session.userId, id, { db })
+  });
+  if (saved === null) {
     return;
   }
-  sendJson(res, 201, { goal });
+  sendJson(res, 201, { goal: saved.result });
 }
 
 async function handleUpdateGoal(req, res, now, goalId) {
@@ -1488,7 +1669,39 @@ async function handleDeleteGoal(req, res, now, goalId) {
   res.end();
 }
 
-async function handleCreateDeposit(req, res, now, goalId) {
+async function handleCreateDeposit(req, res, now, goalId, pathname) {
+  const session = await goalSessionOrNull(req, res, now);
+  if (session === null) {
+    return;
+  }
+  const draft = parseBody(await readBody(req));
+  if (draft === UNPARSABLE) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const result = validateDepositDraft(draft);
+  if (!result.ok) {
+    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
+    return;
+  }
+  const saved = await savedOrNull(req, res, { userId: session.userId, pathname, value: result.value, now }, {
+    create: async (db) => {
+      const deposit = await addDeposit(session.userId, goalId, result.value, { db, now });
+      return { id: deposit === null ? null : deposit.id, result: deposit };
+    },
+    find: (db, id) => readDeposit(session.userId, id, { db })
+  });
+  if (saved === null) {
+    return;
+  }
+  if (saved.result === null) {
+    sendJson(res, 404, { error: MESSAGES.goalNotFound });
+    return;
+  }
+  sendJson(res, 201, { deposit: saved.result });
+}
+
+async function handleUpdateDeposit(req, res, now, depositId) {
   const session = await goalSessionOrNull(req, res, now);
   if (session === null) {
     return;
@@ -1505,16 +1718,36 @@ async function handleCreateDeposit(req, res, now, goalId) {
   }
   let deposit;
   try {
-    deposit = await addDeposit(session.userId, goalId, result.value, { now });
+    deposit = await updateDeposit(session.userId, depositId, result.value);
   } catch (error) {
     sendFailure(res, error);
     return;
   }
   if (deposit === null) {
-    sendJson(res, 404, { error: MESSAGES.goalNotFound });
+    sendJson(res, 404, { error: MESSAGES.depositNotFound });
     return;
   }
-  sendJson(res, 201, { deposit });
+  sendJson(res, 200, { deposit });
+}
+
+async function handleDeleteDeposit(req, res, now, depositId) {
+  const session = await goalSessionOrNull(req, res, now);
+  if (session === null) {
+    return;
+  }
+  let removed;
+  try {
+    removed = await removeDeposit(session.userId, depositId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (!removed) {
+    sendJson(res, 404, { error: MESSAGES.depositNotFound });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
 }
 
 function sendAuthError(res, result) {
@@ -1790,7 +2023,7 @@ async function handleDeleteAccount(req, res, now) {
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och
 // en rad per konto.
 const EXPORT_TABLES = Object.freeze([
-  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference', 'created_at, id'],
+  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference, binding_until', 'created_at, id'],
   ['month_items', 'id, month, kind, name, amount_ore, category, occurred_on, note, created_at, source, is_bill, remind_days, bill_reference, original_due_on', 'created_at, id'],
   ['overrides', 'id, template_id, month, amount_ore, skipped, created_at', 'created_at, id'],
   ['budgets', 'id, month, category, amount_ore, created_at', 'created_at, id'],
@@ -1804,6 +2037,7 @@ const EXPORT_TABLES = Object.freeze([
   ['account_notices', 'kind, month, shown_at, created_at', 'created_at, id'],
   ['goal_counting_start', 'from_month, created_at', 'created_at'],
   ['saving_overlap_dismissals', 'post_key, goal_id, created_at', 'created_at, id'],
+  ['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 

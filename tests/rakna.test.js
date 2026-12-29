@@ -17,6 +17,7 @@ import { nowIso } from '../src/core/dates.js';
 import { conversionText, rateText } from '../src/core/exchange.js';
 import { formatSek } from '../src/core/money.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
+import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { createServer } from '../src/server/server.js';
 import { signIn } from './helpers/account.js';
 import { calcViewHtml, createDom, createFetch, flush, loadApp, oppningstagg, raknaUrl } from './helpers/dom.js';
@@ -39,7 +40,7 @@ const USD = Object.freeze({ currency: 'USD', rateE5: 1051086, date: '2026-12-23'
 const EUR = Object.freeze({ currency: 'EUR', rateE5: 1099450, date: '2026-12-23' });
 const HUF = Object.freeze({ currency: 'HUF', rateE5: 2828, date: '2026-12-17' });
 const kurser = (...rates) => ({ status: 200, json: { source: 'Sveriges riksbank', rates } });
-const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'settings-view'];
+const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view'];
 const DELAR = ['growth', 'loan', 'goal', 'currency'];
 
 // svar har svaret, eller en funktion som ger det, per väg; null håller anropet kvar.
@@ -107,10 +108,12 @@ test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter
   const html = (await fs.readFile(WEB('index.html'), 'utf8')).replace(/\r\n/g, '\n');
   assert.match(html, new RegExp([
     '<button type="button" class="secondary" id="show-overview">Översikt</button>',
+    '<button type="button" class="secondary" id="show-calendar">Kalender</button>',
+    '<button type="button" class="secondary" id="show-contracts">Avtal</button>',
     '<button type="button" class="secondary" id="show-calc">Räkna</button>',
     '<button type="button" class="secondary" id="show-account">Mitt konto</button>'
   ].join('\\s*')));
-  const ordning = ['account-view', 'calc-view', 'settings-view'].map((id) => html.indexOf(`<section id="${id}" hidden>`));
+  const ordning = ['account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view'].map((id) => html.indexOf(`<section id="${id}" hidden>`));
   assert.deepEqual([...ordning].sort((a, b) => a - b), ordning);
   assert.equal(ordning.includes(-1), false);
 
@@ -912,4 +915,38 @@ test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js 
   skriv(dom, { 'calc-currency-amount': '1000' });
   assert.equal(text(dom, 'calc-currency-value'), conversionText(100000, USD, 'from-sek'));
   assert.deepEqual(anrop.map(({ url }) => url), [KURSVAG]);
+});
+
+test('(ID9) sparposten behåller sitt id tills det är känt att den sparades', async (t) => {
+  const svaren = [];
+  const { dom, anrop, till } = await startaVyn(t, { '/api/mallar/': () => svaren.shift() });
+  const spara = async (namn, svar) => {
+    svaren.push(svar);
+    skriv(dom, { 'calc-goal-name': namn });
+    skicka(dom);
+    await flush();
+    const id = till(MALLVAG).at(-1).headers['X-Save-Id'];
+    assert.match(id, SAVE_ID_PATTERN);
+    return id;
+  };
+  skriv(dom, MALET);
+  const id = [];
+  for (const svar of [new TypeError('Failed to fetch'), { status: 500, json: {} }, { status: 400, json: { error: 'Fel.' } }, { status: 201, json: {} }]) {
+    id.push(await spara(`Resa ${id.length}`, svar));
+  }
+  assert.equal(new Set(id).size, 1, id.join());
+  for (const status of [422, 410]) {
+    const fore = anrop.length;
+    id.push(await spara(`Resa ${status}`, { status, json: { error: `Text ${status}.` } }));
+    assert.deepEqual(budgetdelen(dom), ['', `Text ${status}.`, '', false]);
+    // Det som redan är sparat syns i månaden och rapporten.
+    assert.deepEqual(anrop.slice(fore).filter(({ method = 'GET' }) => method === 'GET').map(({ url }) => url.split('/')[2]), ['manad', 'rapport']);
+  }
+  id.push(await spara('Sista', new TypeError('Failed to fetch')));
+  assert.equal(new Set(id).size, 4, id.join());
+  await bytKonto(dom);
+  skriv(dom, MALET);
+  id.push(await spara('Konto B', { status: 201, json: {} }));
+  assert.equal(new Set(id).size, 5, 'konto B fick konto A:s id');
+  assert.equal(till(MALLVAG).length, 8);
 });

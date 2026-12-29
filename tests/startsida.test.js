@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { attributeMap, readCssRules, readThemes, resolveToken, stripCssComments } from './helpers/tema.js';
+import { webpSize } from './helpers/webp.js';
 import { synligText } from './helpers/sidor.js';
 
 // ARKITEKTUR.md del 15, "Kravlista". (SS4) står i tests/tema.test.js som
@@ -102,16 +103,14 @@ test('(SS1) sektionerna under hero har rätt ordning, id och texter', async () =
   );
 });
 
-test('(SS2) skärmbilderna är PNG på 1200 x 800, högst 200 000 byte, och har samma mått i uppmärkningen', async () => {
+test('(SS2) skärmbilderna är WebP på 1200 x 800, högst 200 000 byte, och har samma mått i uppmärkningen', async () => {
   const visning = (await sektioner())[2].html;
   const bilder = [...visning.matchAll(/<img\b[^>]*>/gi)].map(([tagg]) => attributeMap(tagg));
-  assert.deepEqual(bilder.map((bild) => bild.get('src')), ['/bilder/app-manad.png', '/bilder/app-kategorier.png']);
+  assert.deepEqual(bilder.map((bild) => bild.get('src')), ['/bilder/app-manad.webp', '/bilder/app-kategorier.webp']);
   for (const bild of bilder) {
     const src = bild.get('src');
     const buffer = await fs.readFile(WEB(src.slice(1)));
-    assert.equal(buffer.toString('hex', 0, 8), '89504e470d0a1a0a', `${src}: PNG-signaturen`);
-    assert.equal(buffer.toString('latin1', 12, 16), 'IHDR', `${src}: första stycket`);
-    const matt = [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+    const matt = webpSize(buffer, src);
     assert.deepEqual(matt, [1200, 800], `${src}: måtten`);
     assert.ok(buffer.length <= 200000, `${src} är ${buffer.length} byte`);
     assert.deepEqual([bild.get('width'), bild.get('height')], matt.map(String), `${src}: width och height`);

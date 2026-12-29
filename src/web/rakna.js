@@ -390,7 +390,8 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
   const nameField = element('calc-goal-name');
   const submitButton = element('calc-goal-submit');
   // added: posten är tillagd och inget fält har ändrats sedan den skickades.
-  const state = { plan: null, pending: false, changed: false, added: false };
+  // saveId: id:t för sparningen, som behålls så länge det är okänt om den gick igenom.
+  const state = { plan: null, pending: false, changed: false, added: false, saveId: null };
 
   const isBlocked = () => state.plan === null || state.plan.perMonthOre < 1 || state.pending || state.added;
 
@@ -453,6 +454,7 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
     const submitEpoch = epoch();
     state.pending = true;
     state.changed = false;
+    state.saveId ??= crypto.randomUUID();
     showMessages({});
     showButton();
 
@@ -461,7 +463,7 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
     try {
       response = await send(`/api/mallar/${month}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Save-Id': state.saveId },
         body: JSON.stringify(post)
       });
     } catch {
@@ -475,6 +477,9 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
     if (response !== null && sessionExpired(response)) {
       return;
     }
+    if ([201, 410, 422].includes(response?.status)) {
+      state.saveId = null;
+    }
     if (response?.status === 201) {
       state.added = !state.changed;
       showMessages({ done: savingAddedText(post.name, plan) });
@@ -486,6 +491,8 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
     const nameError = fieldErrors.find(({ field }) => field === 'name');
     showMessages(nameError === undefined ? { error: generalText(body) } : { name: nameError.message });
     showButton();
+    // Ett tidigare försök är redan sparat, eller sparat och borttaget: visa det som finns.
+    if ([410, 422].includes(response?.status)) { onAdded(); }
   };
 
   live.form.addEventListener('input', allowNew);
@@ -501,7 +508,7 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
       live.clear();
       budgetForm.reset();
       budgetForm.hidden = false;
-      Object.assign(state, { plan: null, pending: false, changed: false, added: false });
+      Object.assign(state, { plan: null, pending: false, changed: false, added: false, saveId: null });
       clearResult();
       showMessages({});
       showButton();

@@ -1,3 +1,12 @@
+/* Plus Jakarta Sans, SIL Open Font License 1.1. Licensen finns på /typsnitt/OFL.txt. */
+@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("typsnitt/plus-jakarta-sans.woff2") format("woff2");
+}
+
 *,
 *::before,
 *::after {
@@ -83,6 +92,7 @@ a:hover {
 
 .block {
   max-width: var(--sidbredd);
+  font-family: var(--typsnitt-rund);
   margin: 0 auto;
   padding: 3rem 1rem;
 }
@@ -175,26 +185,12 @@ a:hover {
 }
 
 .ikon {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2rem;
+  height: 2rem;
   display: block;
 }
 
-.sv-fyll-grabla {
-  fill: var(--ikon-grabla);
-}
-
-.sv-fyll-bla {
-  fill: var(--ikon-bla);
-}
-
-.sv-fyll-guld {
-  fill: var(--ikon-guld);
-}
-
-.sv-linje-grabla,
 .sv-linje-bla,
-.sv-linje-guld,
 .sv-linje-text {
   fill: none;
   stroke-width: 2;
@@ -202,16 +198,8 @@ a:hover {
   stroke-linejoin: round;
 }
 
-.sv-linje-grabla {
-  stroke: var(--ikon-grabla);
-}
-
 .sv-linje-bla {
   stroke: var(--ikon-bla);
-}
-
-.sv-linje-guld {
-  stroke: var(--ikon-guld);
 }
 
 .sv-linje-text {
@@ -369,7 +357,7 @@ a:hover {
   position: relative;
   --vag-hojd: max(1.5rem, 5vw);
   background-color: var(--hero-yta);
-  background-image: url("bilder/hero.png");
+  background-image: url("bilder/hero.webp");
   background-repeat: no-repeat;
   background-size: 100% auto;
   background-position: center bottom var(--vag-hojd);
