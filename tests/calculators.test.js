@@ -15,6 +15,7 @@ import { CALCULATION_NOTE, CALCULATORS, CALCULATOR_PATHS, renderCalculatorPage }
 import { closeDatabase } from '../src/server/db.js';
 import { getWebDir } from '../src/server/paths.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
+import { assertShareImage } from './helpers/png.js';
 import { avkodaTecken, readTemplate, synligText } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
@@ -65,13 +66,19 @@ globalThis.fetch = async () => {
   throw new Error('testet får inte anropa fetch');
 };
 
+// Bara ett element får köra kod; JSON-LD är text.
+const korbara = (html) => [...html.matchAll(/<script\b.*?<\/script>/gs)].map(([tagg]) => tagg).filter((tagg) => !tagg.startsWith('<script type="application/ld+json">'));
+
 function hamta(port, rawPath) {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, path: rawPath, agent: false }, (res) => {
       const delar = [];
       res.on('data', (del) => delar.push(del));
       res.on('error', reject);
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(delar).toString('utf8') }));
+      res.on('end', () => {
+        const raw = Buffer.concat(delar);
+        resolve({ status: res.statusCode, headers: res.headers, raw, body: raw.toString('utf8') });
+      });
     });
     req.on('error', reject);
     req.end();
@@ -136,12 +143,48 @@ test('(E3-6) varje sida har sina huvuden, sin titel, sina taggar och sitt skript
     );
     assert.ok(body.includes(`<link rel="canonical" href="${bas}${sokvag}" />`), sokvag);
     assert.deepEqual([...body.matchAll(/<h1\b[^>]*>([^<]*)/g)].map((traff) => traff[1]), [rubrik], sokvag);
-    assert.deepEqual([...body.matchAll(/<script\b.*?<\/script>/gs)].map(([tagg]) => tagg), sokvag === '/rakna' ? [] : [SKRIPT], sokvag);
+    assert.deepEqual(korbara(body), sokvag === '/rakna' ? [] : [SKRIPT], sokvag);
     assert.equal(CALCULATION_NOTE, 'Beräkningarna är förenklade och inte finansiell rådgivning.');
     assert.equal(body.split(CALCULATION_NOTE).length - 1, 1, `${sokvag}: ansvarstexten`);
     assert.equal(body.includes('{{'), false, sokvag);
   }
   await assert.rejects(fs.access(databas), undefined, 'en sida öppnade databasen');
+});
+
+test('(E7-1) varje räknare har sitt JSON-LD i läge A och B, listan har inget, och läge C har inget', async (t) => {
+  const { bas, get } = await starta(t);
+  const kontrollera = async (adress) => {
+    for (const [sokvag, rubrik, , beskrivning] of SIDOR) {
+      const data = [...(await get(sokvag)).body.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map(([, text]) => JSON.parse(text));
+      assert.deepEqual(data, sokvag === '/rakna' || adress === null ? [] : [{
+        '@context': 'https://schema.org', '@type': 'WebApplication', name: rubrik, description: beskrivning, url: `${adress}${sokvag}`,
+        inLanguage: 'sv', applicationCategory: 'FinanceApplication', operatingSystem: 'Webbläsare',
+        browserRequirements: 'Kräver JavaScript.', isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'SEK' },
+        publisher: { '@type': 'Organization', name: 'Hem och Ekonomi', url: `${adress}/` }
+      }], `${adress} ${sokvag}`);
+    }
+  };
+  await kontrollera(bas);
+  process.env.NODE_ENV = 'production';
+  await kontrollera(null);
+  process.env.APP_URL = 'https://exempel.test';
+  await kontrollera('https://exempel.test');
+});
+
+test('(E7-4) varje sida har sin egen delningsbild, med måtten i taggarna', async (t) => {
+  const { bas, get } = await starta(t);
+  const bilder = [];
+  for (const [sokvag, rubrik] of SIDOR) {
+    const taggar = meta((await get(sokvag)).body);
+    const bild = taggar.get('og:image').slice(bas.length);
+    assert.equal(bild, `/bilder/delning-${sokvag.split('/').pop()}.png`);
+    assert.equal(taggar.get('og:image:alt'), `Rubriken ${rubrik} på ljusblå bakgrund, med loggan för Hem och Ekonomi.`);
+    const svar = await get(bild);
+    assertShareImage(taggar, svar, sokvag);
+    bilder.push(svar.raw.toString('base64'));
+  }
+  assert.equal(new Set(bilder).size, SIDOR.length, 'två sidor har samma bild');
 });
 
 test('(E3-6) andra sökvägar än exakt sidornas ger 404 utan kropp', async (t) => {

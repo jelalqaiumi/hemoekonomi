@@ -629,8 +629,9 @@ test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skrip
     }
     if (file === 'raknare.html') {
       const skript = [...html.matchAll(/<script\b[^>]*>/gi)];
-      assert.equal(skript.length, 1, `${file}: har ${skript.length} <script i stället för ett`);
-      const [{ 0: tag, index }] = skript;
+      assert.equal(skript.length, 2, `${file}: har ${skript.length} <script i stället för räknarens och ett JSON-LD`);
+      const [{ 0: tag, index }, { 0: ld }] = skript;
+      assert.deepEqual([...attributeMap(ld)], [['type', 'application/ld+json']], `${file}: ${ld} är inget JSON-LD`);
       assert.deepEqual(
         [...attributeMap(tag)].sort(),
         [['src', '/raknare.js'], ['type', 'module']],

@@ -5,6 +5,7 @@ category: VALUTA
 ingress: Se dollarkursen med datum och källa, och läs vad den betyder för resan, nätköpet och fonderna.
 image: dollar-i-kronor.svg
 alt: Ett dollarmynt och ett kronmynt med pilar åt båda hållen mellan sig, framför sedlar och en jordglob.
+share: dollar-i-kronor-delning.png
 published: 2026-12-28
 order: 1
 ---

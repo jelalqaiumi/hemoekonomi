@@ -243,14 +243,14 @@ async function serveArticles(req, res, pathname, today, store) {
       renderArticlePage(template, article, { rate, today: today() }));
     return true;
   }
-  const illustrated = articles.find((article) => article.image === name);
-  const image = illustrated === undefined ? null : await readOrNull(path.join(store.dir, illustrated.image));
+  const fileName = articles.flatMap(({ image, share }) => [image, share]).find((image) => image === name);
+  const image = fileName === undefined ? null : await readOrNull(path.join(store.dir, fileName));
   if (image === null) {
     sendNotFound(res);
     return true;
   }
   await sendCacheable(req, res, image, {
-    'Content-Type': IMAGE_TYPES[path.extname(illustrated.image).slice(1)],
+    'Content-Type': IMAGE_TYPES[path.extname(fileName).slice(1)],
     'Content-Security-Policy': ARTICLE_IMAGE_POLICY
   });
   return true;

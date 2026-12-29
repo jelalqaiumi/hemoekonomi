@@ -16,12 +16,13 @@ import {
 } from './calculators.js';
 import { addErrors, escapeHtml, isAllowedTarget, parseFields, renderMarkdown } from './markdown.js';
 import { getArticleDir } from './paths.js';
-import { BASE_URL_PLACEHOLDER, SITE_NAME, fillTemplate } from './seo.js';
+import { BASE_URL_PLACEHOLDER, PUBLISHER, SITE_NAME, fillTemplate, jsonLdScript, pageShare, shareTags } from './seo.js';
 
 // Artiklarna i src/artiklar: filhuvudet, inläsningen, blocken och sidorna
 // (ARKITEKTUR.md del 16 B). Texten tolkas av markdown.js.
 
 export const ARTICLES_PATH = '/artiklar';
+const LIST_HEADING = 'Artiklar';
 const LIST_TITLE = 'Artiklar om privatekonomi';
 const LIST_DESCRIPTION =
   'Artiklar på enkel svenska om budget, sparande och valuta, med räknare och räkneexempel. Gratis att läsa och utan konto.';
@@ -36,6 +37,7 @@ const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const SLUG_MAX_LENGTH = 60;
 const CATEGORY_PATTERN = /^[A-ZÅÄÖ]{2,20}$/;
 const IMAGE_PATTERN = /^[a-z0-9-]+\.(png|svg)$/;
+const SHARE_PATTERN = /^[a-z0-9-]+\.png$/;
 const ORDER_PATTERN = /^[1-9][0-9]?$/;
 const ARTICLE_SUFFIX = '.md';
 
@@ -71,6 +73,7 @@ const FRONT_MATTER = Object.freeze({
   ingress: { check: lengthCheck(40, 160) },
   image: { check: patternCheck(IMAGE_PATTERN, 'ska vara ett filnamn med a\u2013z, 0\u20139 och -, som slutar med .svg eller .png.') },
   alt: { check: lengthCheck(10, 200) },
+  share: { check: patternCheck(SHARE_PATTERN, 'ska vara ett filnamn med a\u2013z, 0\u20139 och -, som slutar med .png.'), optional: true },
   published: { check: dateCheck },
   updated: { check: dateCheck, optional: true },
   order: { check: patternCheck(ORDER_PATTERN, 'ska vara ett heltal mellan 1 och 99.'), optional: true },
@@ -153,8 +156,10 @@ export function parseArticle(slug, source, fileNames) {
   const { fields, errors: fieldErrors } = parseFields(lines.slice(1, end), 2);
   addErrors(errors, fieldErrors);
   const values = checkFields(fields, FRONT_MATTER, 1, errors);
-  if (values.image !== undefined && !fileNames.includes(values.image)) {
-    errors.push(errorAt(fields.get('image').line, `Bilden ${values.image} finns inte.`));
+  for (const key of ['image', 'share']) {
+    if (values[key] !== undefined && !fileNames.includes(values[key])) {
+      errors.push(errorAt(fields.get(key).line, `Bilden ${values[key]} finns inte.`));
+    }
   }
   const { published, updated = null } = values;
   if (published !== undefined && updated !== null && updated < published) {
@@ -183,6 +188,7 @@ export function parseArticle(slug, source, fileNames) {
       ingress: values.ingress,
       image: values.image,
       alt: values.alt,
+      share: values.share ?? null,
       published,
       updated,
       order: values.order === undefined ? null : Number(values.order),
@@ -355,22 +361,20 @@ function imageTag(article, className, attributes) {
 }
 
 function articleJsonLd(article) {
-  const publisher = { '@type': 'Organization', name: SITE_NAME, url: `${BASE_URL_PLACEHOLDER}/` };
-  const data = {
+  const images = [article.share, article.image].filter((name) => name !== null);
+  return jsonLdScript({
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: article.title,
     description: article.description,
-    image: [`${BASE_URL_PLACEHOLDER}${ARTICLES_PATH}/${article.image}`],
+    image: images.map((name) => `${BASE_URL_PLACEHOLDER}${ARTICLES_PATH}/${name}`),
     datePublished: article.published,
     dateModified: article.updated ?? article.published,
     inLanguage: 'sv',
     mainEntityOfPage: `${BASE_URL_PLACEHOLDER}${articlePath(article)}`,
-    author: publisher,
-    publisher
-  };
-  // < byts, så att </script> i en titel inte avslutar elementet.
-  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+    author: PUBLISHER,
+    publisher: PUBLISHER
+  });
 }
 
 // rate är kursen för blocket kurs, eller null. today är dagens datum.
@@ -398,6 +402,7 @@ ${parts.join('\n')}
     SKRIPT: hasBlock(article, SCRIPT_BLOCKS) ? '<script type="module" src="/artikel.js"></script>' : '',
     SOKVAG: articlePath(article),
     OGTYP: 'article',
+    DELNING: shareTags(article.share === null ? null : { path: `${ARTICLES_PATH}/${article.share}`, heading: article.title }),
     JSONLD: articleJsonLd(article),
     INNEHALL: content
   });
@@ -449,10 +454,11 @@ export function renderArticleList(template, articles) {
     SKRIPT: '',
     SOKVAG: ARTICLES_PATH,
     OGTYP: 'website',
+    DELNING: shareTags(pageShare(ARTICLES_PATH, LIST_HEADING)),
     JSONLD: '',
     INNEHALL: `<section class="artiklar-sida">
 <div class="block">
-<h1>Artiklar</h1>
+<h1>${LIST_HEADING}</h1>
 <p class="artikel-ingress">Om budget, sparande och valuta, på enkel svenska.</p>
 ${list}
 </div>

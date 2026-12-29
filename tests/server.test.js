@@ -270,13 +270,17 @@ test('(H9) landning.css pekar ut typsnittet och hero-bilden, och adresserna ger 
   await assertFileServed(port, pathnames[1], path.join(getImageDir(), 'hero.webp'), WEBP_TYPE);
 });
 
-test('(H7) src/web/bilder har exakt loggorna, hero-bilden i två format och de tre skärmbilderna, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
+test('(H7) src/web/bilder har exakt loggorna, hero-bilden i två format, skärmbilderna och delningsbilderna, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
   const imageDir = getImageDir();
   const names = (await fs.readdir(imageDir)).sort();
   assert.deepEqual(names, [
     'app-kategorier.webp',
     'app-manad.webp',
     'app-rakna.webp',
+    ...[
+      'artiklar', 'bilkostnad', 'bolan', 'csn', 'elkostnad', 'lan', 'lon-efter-skatt', 'rakna', 'raknare', 'ranta-pa-ranta',
+      'rot-och-rut', 'valuta'
+    ].map((name) => `delning-${name}.png`),
     'hem-ekonomi-ikon.svg',
     'hem-ekonomi-logga-vit.svg',
     'hem-ekonomi-logga.svg',

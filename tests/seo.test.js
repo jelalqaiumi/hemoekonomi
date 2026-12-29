@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { articlePaths, createArticleStore } from '../src/server/articles.js';
 import { CALCULATOR_PATHS } from '../src/server/calculators.js';
-import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from '../src/server/seo.js';
+import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, shareTags, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
@@ -149,6 +149,20 @@ test('(SEO6) läge C: utan basadress saknar robots.txt Sitemap-raden och sitemap
   process.env.APP_URL = B;
   const efter = await request(port, '/sitemap.xml', 'ond.example');
   assertSeoText(efter, SITEMAP_TYPE, await vantadSitemap(B), 'samma server efter att APP_URL satts');
+});
+
+test('(E7-3) shareTags ger raderna för hero-bilden tecken för tecken, och escapar sidans rubrik', async () => {
+  const sida = (await fs.readFile(WEB('villkor.html'), 'utf8')).replaceAll('\r\n', '\n');
+  const rader = sida.split('\n').filter((rad) => rad.includes('og:image'));
+  assert.equal(rader.length, 5);
+  assert.equal(`    ${shareTags(null)}`, rader.join('\n'));
+  assert.equal(shareTags({ path: '/bilder/x.png', heading: 'Så "här" <b> & så' }), [
+    '<meta property="og:image" content="{{BASE_URL}}/bilder/x.png" />',
+    '<meta property="og:image:type" content="image/png" />',
+    '<meta property="og:image:width" content="1200" />',
+    '<meta property="og:image:height" content="630" />',
+    '<meta property="og:image:alt" content="Rubriken Så &quot;här&quot; &lt;b&gt; &amp; så på ljusblå bakgrund, med loggan för Hem och Ekonomi." />'
+  ].join('\n    '));
 });
 
 const RENDER_PAGE_MESSAGE = 'renderPage kräver exakt ett SEO-block och platshållaren bara inuti det.';

@@ -5,6 +5,7 @@ category: SPARA
 ingress: När pengarna du har tjänat också börjar växa går det fortare för varje år. Så fungerar det.
 image: ranta-pa-ranta.svg
 alt: Fem mynthögar som blir högre från vänster till höger, med en stigande kurva över dem.
+share: ranta-pa-ranta-delning.png
 published: 2026-12-28
 updated: 2026-12-29
 order: 3

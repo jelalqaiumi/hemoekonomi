@@ -6,7 +6,7 @@ import { ROTRUT_KEYS } from '../core/rotrut.js';
 import { STUDENT_KEYS } from '../core/student-loan.js';
 import { WAGE_KEYS } from '../core/wage.js';
 import { valuesYear, yearNoteText, yearSources, yearlyValues } from '../core/yearly-values.js';
-import { SITE_NAME, fillTemplate } from './seo.js';
+import { BASE_URL_PLACEHOLDER, PUBLISHER, SITE_NAME, fillTemplate, jsonLdScript, pageShare, shareTags } from './seo.js';
 
 // De öppna räknarna under /rakna (ARKITEKTUR.md, "Etapp 3"): listan, sidorna och räknarnas
 // HTML, som artiklarna också använder. Räknarna har samma id, namn och texter som
@@ -17,6 +17,7 @@ export const CALCULATION_NOTE = 'Beräkningarna är förenklade och inte finansi
 export const CONVERSION_NOTE =
   'Omräkningen är gjord av Hem och Ekonomi och är ungefärlig. Banken och kortet använder en annan kurs.';
 
+const LIST_HEADING = 'Räkna';
 const LIST_TITLE = 'Ekonomiska räknare, gratis och utan konto';
 const LIST_DESCRIPTION =
   'Räkna på lön efter skatt, bolån, rot och rut, studielån, ränta på ränta, elavtal och vad bilen kostar. Gratis och utan konto.';
@@ -472,7 +473,7 @@ function listContent() {
   ]);
   return `<section class="artiklar-sida">
 <div class="block">
-<h1>Räkna</h1>
+<h1>${LIST_HEADING}</h1>
 <p class="artikel-ingress">Gratis räknare för sparande, lån och vardagens kostnader. Du behöver inget konto.</p>
 <ul class="artikel-lista">
 ${cards.join('\n')}
@@ -483,12 +484,29 @@ ${cards.join('\n')}
 </section>`;
 }
 
+function calculatorJsonLd({ path, heading, description }) {
+  return jsonLdScript({
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: heading,
+    description,
+    url: `${BASE_URL_PLACEHOLDER}${path}`,
+    inLanguage: 'sv',
+    applicationCategory: 'FinanceApplication',
+    operatingSystem: 'Webbläsare',
+    browserRequirements: 'Kräver JavaScript.',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'SEK' },
+    publisher: PUBLISHER
+  });
+}
+
 // Sidan för en av CALCULATOR_PATHS, ur artiklarnas sidmall. Annars null. today är dagens
 // datum, som avgör vilket års värden sidan använder.
 export function renderCalculatorPage(template, pathname, today) {
   const isList = pathname === CALCULATIONS_PATH;
   const page = isList
-    ? { title: LIST_TITLE, description: LIST_DESCRIPTION }
+    ? { heading: LIST_HEADING, title: LIST_TITLE, description: LIST_DESCRIPTION }
     : CALCULATORS.find(({ path }) => path === pathname);
   if (page === undefined) {
     return null;
@@ -499,7 +517,8 @@ export function renderCalculatorPage(template, pathname, today) {
     SKRIPT: isList ? '' : '<script type="module" src="/raknesida.js"></script>',
     SOKVAG: pathname,
     OGTYP: 'website',
-    JSONLD: '',
+    DELNING: shareTags(pageShare(pathname, page.heading)),
+    JSONLD: isList ? '' : calculatorJsonLd(page),
     INNEHALL: isList ? listContent() : calculatorContent(page, today)
   });
 }

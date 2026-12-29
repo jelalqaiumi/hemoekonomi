@@ -1,4 +1,6 @@
-// robots.txt, sitemap.xml och SEO-blocket i sidorna (ARKITEKTUR.md del 11).
+import { escapeHtml } from './markdown.js';
+
+// robots.txt, sitemap.xml, strukturerad data, delningsbilderna och SEO-blocket i sidorna (ARKITEKTUR.md del 11).
 // Basadressen kommer alltid från publicBaseUrl i public-url.js och skickas in som
 // argument.
 export const BASE_URL_PLACEHOLDER = '{{BASE_URL}}';
@@ -58,6 +60,43 @@ export function renderPage(html, baseUrl, year) {
 export function fillTemplate(template, values) {
   return template.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, name) =>
     (Object.hasOwn(values, name) ? values[name] : placeholder));
+}
+
+export const PUBLISHER = Object.freeze({ '@type': 'Organization', name: SITE_NAME, url: `${BASE_URL_PLACEHOLDER}/` });
+
+// < byts, så att </script> i en titel inte avslutar elementet.
+export function jsonLdScript(data) {
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+}
+
+const HERO_SHARE = Object.freeze({
+  path: '/bilder/hero.png',
+  width: 1920,
+  height: 1080,
+  alt: 'En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar.'
+});
+
+// Bilden som visas när sidan delas. share är { path, heading } för sidans egen bild, och
+// null ger hero-bilden.
+export function shareTags(share) {
+  const { path, width, height, alt } = share === null ? HERO_SHARE : {
+    path: share.path,
+    width: 1200,
+    height: 630,
+    alt: `Rubriken ${share.heading} på ljusblå bakgrund, med loggan för ${SITE_NAME}.`
+  };
+  return [
+    ['image', `${BASE_URL_PLACEHOLDER}${path}`],
+    ['image:type', 'image/png'],
+    ['image:width', width],
+    ['image:height', height],
+    ['image:alt', escapeHtml(alt)]
+  ].map(([name, value]) => `<meta property="og:${name}" content="${value}" />`).join('\n    ');
+}
+
+// Bilden för en av sidorna i src/web/bilder: delning-<sista ledet>.png.
+export function pageShare(pathname, heading) {
+  return { path: `/bilder/delning-${pathname.split('/').at(-1)}.png`, heading };
 }
 
 // extraPaths är sökvägarna till räknarna och sedan artiklarna, sist.
