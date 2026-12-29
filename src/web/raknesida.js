@@ -22,7 +22,10 @@ import {
 // och den visas först när lyssnarna finns. Servern väljer också året för värdena.
 const BOX = document.querySelector('#rakna-ruta');
 
-const withRules = (create, keys) => () => create(yearlyValues(keys, Number(BOX.getAttribute('data-ar'))));
+const withRules = (create, keys) => () => {
+  const year = Number(BOX.getAttribute('data-ar'));
+  return create(yearlyValues(keys, year), year);
+};
 
 const CREATORS = Object.freeze({
   growth: createGrowthCalculator,

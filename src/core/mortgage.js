@@ -1,5 +1,5 @@
 import { AMOUNT_MAX_SEK, isPlainObject } from './entry.js';
-import { assertValid, checkAmountOre, checkHundredths, checkOptionalAmountOre, collect, isWholeWithin } from './fields.js';
+import { assertValid, checkAmountOre, checkHundredths, checkOptionalAmountOre, collect, isBlank, isWholeWithin } from './fields.js';
 import { divideRoundHalfUp, sekToOre } from './money.js';
 
 // Hur stort bolån som ryms i hushållets ekonomi (ARKITEKTUR.md, "Etapp 3: öppna räknare,
@@ -16,6 +16,7 @@ const LOAN_STEP_ORE = 100000;
 const RATE_STEPS = Object.freeze([0, 100, 200, 300]);
 const AMOUNT_MAX_ORE = sekToOre(AMOUNT_MAX_SEK);
 
+const NO_EXPENSES = 'Fyll i dina andra utgifter, eller skriv 0.';
 const NO_ROOM = 'Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.';
 const RATE_TEXTS = Object.freeze({
   notNumber: 'Räntan måste vara ett tal, till exempel 4,5.',
@@ -24,11 +25,16 @@ const RATE_TEXTS = Object.freeze({
   decimals: 'Räntan får ha högst två decimaler.'
 });
 
+// Ett tomt fält som räknas som noll hade gett ett för högt pris.
+function checkExpenses(raw) {
+  return isBlank(raw) ? { message: NO_EXPENSES } : checkOptionalAmountOre(raw);
+}
+
 export function validateMortgageDraft(draft) {
   const source = isPlainObject(draft) ? draft : {};
   const result = collect([
     ['incomeSek', 'incomeOre', checkAmountOre(source.incomeSek)],
-    ['expensesSek', 'expensesOre', checkOptionalAmountOre(source.expensesSek)],
+    ['expensesSek', 'expensesOre', checkExpenses(source.expensesSek)],
     ['feeSek', 'feeOre', checkOptionalAmountOre(source.feeSek)],
     ['downPaymentSek', 'downPaymentOre', checkAmountOre(source.downPaymentSek)],
     ['ratePercent', 'rateHundredths', checkHundredths(source.ratePercent, {

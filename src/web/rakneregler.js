@@ -1,7 +1,7 @@
-import { durationText } from '/core/calc.js';
 import { formatRateHundredths } from '/core/loan.js';
 import { formatSek } from '/core/money.js';
 import { mortgagePlan, validateMortgageDraft } from '/core/mortgage.js';
+import { isBlank } from '/core/fields.js';
 import { formatPercent } from '/core/percent.js';
 import { rotRutPlan, validateRotRutDraft } from '/core/rotrut.js';
 import { studentLoanPlan, validateStudentDraft } from '/core/student-loan.js';
@@ -16,7 +16,9 @@ export { ROTRUT_KEYS } from '/core/rotrut.js';
 export { STUDENT_KEYS } from '/core/student-loan.js';
 export { WAGE_KEYS } from '/core/wage.js';
 
-const MONTHS_PER_YEAR = 12;
+const COST_LIMITS =
+  'Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.';
+const NO_HOUSING_FEE = 'Du har inte skrivit någon avgift eller drift, så den räknas som noll.';
 const NO_LOAN = 'Det som blir kvar räcker inte till ett lån med de här uppgifterna.';
 
 // Ett formulär med en rad per resultat. ids är resultatets element, och calculate får
@@ -78,8 +80,8 @@ export function createMortgageCalculator(rules) {
       downPaymentSek: 'calc-mortgage-down',
       ratePercent: 'calc-mortgage-rate'
     },
-    ids: ['price', 'loan', 'share', 'cost', 'amortization', 'relief', 'limit'],
-    ownTexts: ['room'],
+    ids: ['price', 'loan', 'share', 'cost', 'amortization', 'relief', 'limit', 'blank'],
+    ownTexts: ['expensesSek', 'room'],
     onClear: () => rows.replaceChildren()
   }, (draft) => {
     const result = validateMortgageDraft(draft);
@@ -104,7 +106,8 @@ export function createMortgageCalculator(rules) {
         cost: formatSek(plan.rows[0].costOre),
         amortization: formatSek(plan.amortizationOre),
         relief: formatSek(plan.reliefOre),
-        limit: plan.limitedBy === 'downPayment' ? 'Kontantinsatsen sätter gränsen.' : 'Månadskostnaden sätter gränsen.'
+        limit: plan.limitedBy === 'downPayment' ? 'Kontantinsatsen sätter gränsen.' : COST_LIMITS,
+        blank: isBlank(draft.feeSek) ? NO_HOUSING_FEE : ''
       }
     };
   });
@@ -145,12 +148,14 @@ const STUDENT_NOTES = Object.freeze({
   all: 'Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.'
 });
 
-export function createStudentLoanCalculator(rules) {
+// year är året som rules gäller.
+export function createStudentLoanCalculator(rules, year) {
   rulesForm('student', {
-    fields: { debtSek: 'calc-student-debt', age: 'calc-student-age' },
-    ids: ['year', 'fee', 'month', 'time', 'note']
+    fields: { debtSek: 'calc-student-debt', age: 'calc-student-age', firstYear: 'calc-student-first' },
+    ids: ['year', 'fee', 'month', 'time', 'note'],
+    ownTexts: ['left']
   }, (draft) => {
-    const result = validateStudentDraft(draft, rules);
+    const result = validateStudentDraft(draft, rules, year);
     if (!result.ok) {
       return result;
     }
@@ -160,9 +165,7 @@ export function createStudentLoanCalculator(rules) {
         year: formatSek(plan.yearOre),
         fee: formatSek(plan.feeOre),
         month: formatSek(plan.monthOre),
-        time: plan.kind === 'lowest'
-          ? `kortare än ${rules['studielan-tid'].ar} år`
-          : durationText(MONTHS_PER_YEAR * plan.years),
+        time: `Du har ${plan.years} år kvar att betala.`,
         note: STUDENT_NOTES[plan.kind]
       }
     };

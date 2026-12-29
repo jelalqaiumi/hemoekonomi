@@ -93,13 +93,21 @@ test('(E4-5) varje fel, i fältens ordning, och rummet bara när allt annat är 
   ]) {
     assert.deepEqual(fel({ ratePercent: raw }), [['ratePercent', message]], String(raw));
   }
-  assert.deepEqual(validateMortgageDraft(undefined).errors.map(({ field }) => field), ['incomeSek', 'downPaymentSek', 'ratePercent']);
+  assert.deepEqual(validateMortgageDraft(undefined).errors.map(({ field }) => field), ['incomeSek', 'expensesSek', 'downPaymentSek', 'ratePercent']);
+  for (const tomt of ['', ' ', undefined, null]) {
+    assert.deepEqual(fel({ expensesSek: tomt }), [['expensesSek', 'Fyll i dina andra utgifter, eller skriv 0.']], String(tomt));
+  }
+  // Granskarens fall gav förut ett pris på nästan 12 miljoner kronor.
+  assert.equal(validateMortgageDraft({ incomeSek: '45000', expensesSek: '', downPaymentSek: '2000000', ratePercent: '3,5' }).ok, false);
+  for (const noll of ['0', 0, '0,00']) {
+    assert.equal(validateMortgageDraft({ ...UTKAST, expensesSek: noll, feeSek: '' }).value.roomOre, 4500000, String(noll));
+  }
   assert.deepEqual(fel({ incomeSek: 'x', expensesSek: 'x', feeSek: '-1', downPaymentSek: '0', ratePercent: 'x' }).map(([field]) => field),
     ['incomeSek', 'expensesSek', 'feeSek', 'downPaymentSek', 'ratePercent']);
   assert.deepEqual(fel({ incomeSek: '24000' }), [['room', TOMT_RUM]]);
   assert.deepEqual(fel({ incomeSek: '24000', ratePercent: '' }).map(([field]) => field), ['ratePercent']);
   assert.equal(validateMortgageDraft({ ...UTKAST, incomeSek: '24000,01' }).value.roomOre, 1);
-  assert.deepEqual(validateMortgageDraft({ incomeSek: 1, downPaymentSek: 2, ratePercent: 20 }).value,
+  assert.deepEqual(validateMortgageDraft({ incomeSek: 1, expensesSek: 0, downPaymentSek: 2, ratePercent: 20 }).value,
     { roomOre: 100, feeOre: 0, downPaymentOre: 200, rateHundredths: 2000 });
 });
 

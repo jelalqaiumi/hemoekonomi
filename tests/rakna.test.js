@@ -1008,6 +1008,28 @@ test('(E4-12) bara innevarande månad, inga utgifter, väntan och varje fel', as
   });
 });
 
+test('(E4-12) utgifterna hämtas på nytt när vyn öppnas med Buffert vald, och det gamla snittet visas inte', async (t) => {
+  let svaret = utgifter();
+  const { dom, till } = await startaVyn(t, { '/api/oversikt/': () => svaret });
+  await visaBuffert(dom);
+  assert.deepEqual(bufferten(dom), tom(INGA_UTGIFTER));
+  const oppnaIgen = async () => {
+    dom.falt('back-from-calc').utlos('click');
+    dom.falt('show-calc').utlos('click');
+    await flush();
+  };
+  svaret = utgifter(300000, 0);
+  await oppnaIgen();
+  assert.equal(till(OVERSIKT).length, 2);
+  assert.equal(bufferten(dom)[1], '3\u00a0000,00\u00a0kr');
+  svaret = null;
+  await oppnaIgen();
+  assert.deepEqual(bufferten(dom), tom(HAMTAR), 'det gamla snittet står kvar');
+  dom.falt('calc-show-loan').utlos('click');
+  await oppnaIgen();
+  assert.equal(till(OVERSIKT).length, 3, 'hämtar fast en annan flik är vald');
+});
+
 test('(E4-12) det äldre trycket skrivs inte, hur det än slutar', async (t) => {
   for (const [namn, sent] of [
     ['200', (anropet) => anropet.svara(utgifter(100, 100))],

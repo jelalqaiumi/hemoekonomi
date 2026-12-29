@@ -708,7 +708,10 @@ export function createCalcView({ generalText, sessionExpired, send, epoch, today
     buffer
   ];
 
+  let isBufferChosen = false;
+
   const showPart = (chosen) => {
+    isBufferChosen = chosen === 'buffer';
     for (const part of PARTS) {
       element(`calc-${part}`).hidden = part !== chosen;
       element(`calc-show-${part}`).setAttribute('aria-pressed', String(part === chosen));
@@ -725,7 +728,10 @@ export function createCalcView({ generalText, sessionExpired, send, epoch, today
   });
 
   return {
-    open: () => currency.load(),
+    async open() {
+      // Utgifterna kan ha ändrats sedan vyn visades senast.
+      await Promise.all([currency.load(), ...(isBufferChosen ? [buffer.load()] : [])]);
+    },
     clear() {
       for (const calculator of calculators) {
         calculator.clear();

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { MUNICIPALITY_TAX } from '../src/core/municipalities.js';
 import { YEARLY_VALUES } from '../src/core/yearly-values.js';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
-import { RUT_PAGE } from '../src/server/calculators.js';
+import { RUT_PAGE, STUDENT_PAGE } from '../src/server/calculators.js';
 import { INDEXED_PATHS, sitemapXml } from '../src/server/seo.js';
 import { createServer } from '../src/server/server.js';
 import { APP_PAGE, PUBLIC_PAGES, readAllPages, readPublicPages, synligText, utanSeoMarkorer } from './helpers/sidor.js';
@@ -857,8 +857,8 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   // Servern har inte provartiklarna.
   const provadresser = new Set(sidor.filter((sida) => sida.path.startsWith('/artiklar/prov-')).map((sida) => sida.path));
   const landningIdn = idn(sidor.find((sida) => sida.file === 'landning.html').html, 'landning.html');
-  // Räknarnas källor: bara adresser som värdena har, och sidan om rutavdraget.
-  const kallor = new Set([...YEARLY_VALUES, ...MUNICIPALITY_TAX].map(({ url }) => url).concat(RUT_PAGE));
+  // Räknarnas källor: bara adresser som värdena har, sidan om rutavdraget och CSN:s räknare.
+  const kallor = new Set([...YEARLY_VALUES, ...MUNICIPALITY_TAX].map(({ url }) => url).concat(RUT_PAGE, STUDENT_PAGE));
   for (const { file, path: sokvag, html } of sidor) {
     const egnaIdn = idn(html, file);
     const utan = utanSeoMarkorer(html, file);

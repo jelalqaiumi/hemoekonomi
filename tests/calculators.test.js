@@ -232,7 +232,7 @@ test('(E4-9) källorna står sist i rutan, med länk och dagen de lästes', asyn
     const html = renderCalculatorPage(template, sokvag, IDAG);
     const rader = kallor.map(({ source, page, url, checked }) => `  <li><a href="${url}">${source}: ${page}</a>, läst ${checked}.</li>`);
     assert.ok(html.includes(`<p class="artikel-not">Källor:</p>\n<ul class="artikel-summor" id="rakna-kallor">\n${rader.join('\n')}\n</ul>\n</div>\n<noscript>`), sokvag);
-    assert.equal([...html.matchAll(/href="https:\/\//g)].length, kallor.length + (sokvag === '/rakna/rot-och-rut' ? 1 : 0), sokvag);
+    assert.equal([...html.matchAll(/href="https:\/\//g)].length, kallor.length + (['/rakna/rot-och-rut', '/rakna/csn'].includes(sokvag) ? 1 : 0), sokvag);
   }
 });
 
@@ -279,14 +279,15 @@ test('(E4-9) fälten och texterna på de fyra sidorna, med talen ur årsvärdena
     ['bolan', [
       ['calc-mortgage-income', 'incomeSek', 'Hushållets inkomst efter skatt per månad (kr)'],
       ['calc-mortgage-expenses', 'expensesSek', 'Andra utgifter per månad (kr)'],
-      ['calc-mortgage-fee', 'feeSek', 'Avgift eller drift för bostaden per månad (kr)'],
+      ['calc-mortgage-fee', 'feeSek', 'Avgift eller drift för bostaden per månad (kr, valfritt)'],
       ['calc-mortgage-down', 'downPaymentSek', 'Kontantinsats (kr)'],
       ['calc-mortgage-rate', 'ratePercent', 'Ränta (%)']
     ], [
       'Lånet får vara högst 90 procent av priset. Är det över 70 procent amorterar du minst 2 procent av lånet per år, och över 50 procent minst 1 procent.',
       'Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.',
       '<caption>Per månad</caption><thead><tr><th scope="col">Ränta</th><th scope="col">Räntekostnad</th><th scope="col">Hela kostnaden</th><th scope="col">Kvar</th></tr></thead>',
-      '<li>Högsta pris i exemplet: <strong id="calc-mortgage-price"></strong></li>', '<li>Varav lån: <span id="calc-mortgage-loan"></span></li>',
+      '<li>Högsta pris innan pengarna tar slut: <strong id="calc-mortgage-price"></strong></li>\n    <li class="artikel-not" id="calc-mortgage-limit"></li>\n',
+      '<p class="artikel-not" id="calc-mortgage-blank"></p>', '<li>Varav lån: <span id="calc-mortgage-loan"></span></li>',
       '<li>Lånets del av priset: <span id="calc-mortgage-share"></span></li>', '<li>Kostnad per månad med avgiften: <span id="calc-mortgage-cost"></span></li>',
       '<li>Varav amortering: <span id="calc-mortgage-amortization"></span></li>', '<li>Ungefärligt ränteavdrag per månad: <span id="calc-mortgage-relief"></span></li>'
     ]],
@@ -306,11 +307,14 @@ test('(E4-9) fälten och texterna på de fyra sidorna, med talen ur årsvärdena
     ]],
     ['csn', [
       ['calc-student-debt', 'debtSek', 'Studieskuld (kr)'],
-      ['calc-student-age', 'age', 'Ålder du fyller 2027']
+      ['calc-student-age', 'age', 'Ålder du fyller 2027'],
+      ['calc-student-first', 'firstYear', 'Första året du betalade tillbaka (valfritt)']
     ], [
       'De betalas tillbaka på 25 år, eller till och med det år du fyller 64, och beloppet ökar med 2 procent per år. CSN visar inte sin exakta formel,',
       '<li>Ungefär per år: <strong id="calc-student-year"></strong></li>', '<li>Avgift till CSN per år: <span id="calc-student-fee"></span></li>',
-      '<li>Ungefär per månad med avgiften: <span id="calc-student-month"></span></li>', '<li>Tid: <span id="calc-student-time"></span></li>'
+      '<li>Ungefär per månad med avgiften: <span id="calc-student-month"></span></li>', '<p id="calc-student-time"></p>',
+      '<p class="artikel-not">Lämna tomt om du börjar betala 2027.</p>', 'Är ett enda år kvar är beloppet hela skulden.',
+      '<a href="https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html">Räkna exakt hos CSN</a>'
     ]]
   ]) {
     const html = sidan(namn);

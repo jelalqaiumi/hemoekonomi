@@ -21,6 +21,7 @@ const LIST_TITLE = 'Ekonomiska räknare, gratis och utan konto';
 const LIST_DESCRIPTION =
   'Räkna på lön efter skatt, bolån, rot och rut, studielån, ränta på ränta, elavtal och vad bilen kostar. Gratis och utan konto.';
 const LOAN_COMPARISON_PATH = '/raknare';
+export const STUDENT_PAGE = 'https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html';
 export const RUT_PAGE =
   'https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html';
 
@@ -249,12 +250,17 @@ ${textField('calc-car-other', 'otherSek', 'Övrigt per år (kr)')}
 }
 
 // Resultatet som en rad per tal: [etikett, id]. Den första raden är svaret.
-function resultRows(part, rows) {
-  return `<ul class="artikel-summor">
-${rows.map(([label, id], i) => {
+// note är en egen rad direkt under den första.
+function resultRows(part, rows, note = null) {
+  const lines = rows.map(([label, id], i) => {
     const tag = i === 0 ? 'strong' : 'span';
     return `    <li>${label}: <${tag} id="calc-${part}-${id}"></${tag}></li>`;
-  }).join('\n')}
+  });
+  if (note !== null) {
+    lines.splice(1, 0, note);
+  }
+  return `<ul class="artikel-summor">
+${lines.join('\n')}
   </ul>`;
 }
 
@@ -312,21 +318,21 @@ function mortgageBody({ rules }) {
   return `<form class="raknare-form" id="calc-mortgage-form" novalidate autocomplete="off">
 ${textField('calc-mortgage-income', 'incomeSek', 'Hushållets inkomst efter skatt per månad (kr)')}
 ${textField('calc-mortgage-expenses', 'expensesSek', 'Andra utgifter per månad (kr)')}
-${textField('calc-mortgage-fee', 'feeSek', 'Avgift eller drift för bostaden per månad (kr)')}
+${textField('calc-mortgage-fee', 'feeSek', 'Avgift eller drift för bostaden per månad (kr, valfritt)')}
 ${textField('calc-mortgage-down', 'downPaymentSek', 'Kontantinsats (kr)')}
 ${textField('calc-mortgage-rate', 'ratePercent', 'Ränta (%)')}
 </form>
-<p class="raknare-tom" id="calc-mortgage-empty">Fyll i inkomsten, kontantinsatsen och räntan så visas resultatet här.</p>
+<p class="raknare-tom" id="calc-mortgage-empty">Fyll i inkomsten, andra utgifter, kontantinsatsen och räntan så visas resultatet här.</p>
 <div class="raknare-resultat" id="calc-mortgage-result" hidden>
   ${resultRows('mortgage', [
-    ['Högsta pris i exemplet', 'price'],
+    ['Högsta pris innan pengarna tar slut', 'price'],
     ['Varav lån', 'loan'],
     ['Lånets del av priset', 'share'],
     ['Kostnad per månad med avgiften', 'cost'],
     ['Varav amortering', 'amortization'],
     ['Ungefärligt ränteavdrag per månad', 'relief']
-  ])}
-  <p class="artikel-not" id="calc-mortgage-limit"></p>
+  ], '    <li class="artikel-not" id="calc-mortgage-limit"></li>')}
+  <p class="artikel-not" id="calc-mortgage-blank"></p>
   <div class="raknare-plan"><table class="raknare-tabell"><caption>Per månad</caption><thead><tr><th scope="col">Ränta</th><th scope="col">Räntekostnad</th><th scope="col">Hela kostnaden</th><th scope="col">Kvar</th></tr></thead><tbody id="calc-mortgage-rows"></tbody></table></div>
   <p class="artikel-not">Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.</p>
 </div>
@@ -365,19 +371,23 @@ function studentBody({ year, rules }) {
   return `<form class="raknare-form" id="calc-student-form" novalidate autocomplete="off">
 ${textField('calc-student-debt', 'debtSek', 'Studieskuld (kr)')}
 ${textField('calc-student-age', 'age', `Ålder du fyller ${year}`)}
+${textField('calc-student-first', 'firstYear', 'Första året du betalade tillbaka (valfritt)', {
+    hint: `\n  <p class="artikel-not">Lämna tomt om du börjar betala ${year}.</p>`
+  })}
 </form>
 <p class="raknare-tom" id="calc-student-empty">Fyll i skulden och åldern så visas resultatet här.</p>
 <div class="raknare-resultat" id="calc-student-result" hidden>
   ${resultRows('student', [
     ['Ungefär per år', 'year'],
     ['Avgift till CSN per år', 'fee'],
-    ['Ungefär per månad med avgiften', 'month'],
-    ['Tid', 'time']
+    ['Ungefär per månad med avgiften', 'month']
   ])}
+  <p id="calc-student-time"></p>
   <p class="artikel-not" id="calc-student-note"></p>
 </div>
 <h3>Så räknar vi</h3>
-<p class="artikel-not">Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på ${ar} år, eller till och med det år du fyller ${sistaAlder}, och beloppet ökar med ${percentText(rules['studielan-regler'].okning)} procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, och har du låg inkomst kan du ansöka om att betala mindre.</p>`;
+<p class="artikel-not">Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på ${ar} år, eller till och med det år du fyller ${sistaAlder}, och beloppet ökar med ${percentText(rules['studielan-regler'].okning)} procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Är ett enda år kvar är beloppet hela skulden. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, har du tagit nya lån sedan du började betala kan du ha en annan tid, och har du låg inkomst kan du ansöka om att betala mindre.</p>
+<p class="artikel-not"><a href="${STUDENT_PAGE}">Räkna exakt hos CSN</a></p>`;
 }
 
 // Räknarna som bygger på årets värden: nycklarna och sidans innehåll.

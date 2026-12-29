@@ -337,19 +337,25 @@ test('(E4-10) lönen: varje läge, tabellen före kommunen och resultatet mot k�
 
 test('(E4-10) bolånet: varje läge, varje fält till rätt nyckel, tabellen och null', async (t) => {
   const { dom, skriv } = await starta(t, 'bolan');
-  const TOM = 'Fyll i inkomsten, kontantinsatsen och räntan så visas resultatet här.';
-  const ID = ['price', 'loan', 'share', 'cost', 'amortization', 'relief', 'limit'].map((id) => `calc-mortgage-${id}`);
+  const TOM = 'Fyll i inkomsten, andra utgifter, kontantinsatsen och räntan så visas resultatet här.';
+  const ID = ['price', 'loan', 'share', 'cost', 'amortization', 'relief', 'limit', 'blank'].map((id) => `calc-mortgage-${id}`);
   const vantat = (draft) => mortgagePlan(validateMortgageDraft(draft).value, yearlyValues(MORTGAGE_KEYS, 2027));
-  const visat = (plan, limit) => [
+  const GRANSEN = 'Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.';
+  const visat = (plan, limit, blank = '') => [
     ...[plan.priceOre, plan.loanOre].map(formatSek), formatPercent(plan.loanTenths),
-    ...[plan.rows[0].costOre, plan.amortizationOre, plan.reliefOre].map(formatSek), limit
+    ...[plan.rows[0].costOre, plan.amortizationOre, plan.reliefOre].map(formatSek), limit, blank
   ];
   assert.deepEqual(lage(dom, 'mortgage'), [TOM, {}]);
   skriv({ 'calc-mortgage-income': '30000', 'calc-mortgage-rate': '4' });
   assert.deepEqual(lage(dom, 'mortgage'), [TOM, {}], 'kontantinsatsen fattas');
-  skriv({ 'calc-mortgage-expenses': '18000', 'calc-mortgage-fee': '3000', 'calc-mortgage-down': '500000' });
+  skriv({ 'calc-mortgage-down': '500000' });
+  assert.deepEqual(lage(dom, 'mortgage'), ['Fyll i dina andra utgifter, eller skriv 0.', {}]);
+  skriv({ 'calc-mortgage-expenses': '0' });
+  const utanAvgift = vantat({ incomeSek: 30000, expensesSek: 0, downPaymentSek: 500000, ratePercent: 4 });
+  assert.deepEqual(texter(dom, ...ID), visat(utanAvgift, 'Kontantinsatsen sätter gränsen.', 'Du har inte skrivit någon avgift eller drift, så den räknas som noll.'));
+  skriv({ 'calc-mortgage-expenses': '18000', 'calc-mortgage-fee': '3000' });
   const plan = vantat({ incomeSek: 30000, expensesSek: 18000, feeSek: 3000, downPaymentSek: 500000, ratePercent: 4 });
-  assert.deepEqual([lage(dom, 'mortgage'), texter(dom, ...ID)], [['resultat', {}], visat(plan, 'Månadskostnaden sätter gränsen.')]);
+  assert.deepEqual([lage(dom, 'mortgage'), texter(dom, ...ID)], [['resultat', {}], visat(plan, GRANSEN)]);
   assert.deepEqual(rader(dom, 'calc-mortgage-rows'), plan.rows.map((rad) => [
     formatRateHundredths(rad.rateHundredths), formatSek(rad.interestOre), formatSek(rad.costOre), formatSek(rad.leftOre)
   ]));
@@ -359,7 +365,7 @@ test('(E4-10) bolånet: varje läge, varje fält till rätt nyckel, tabellen och
   assert.deepEqual(texter(dom, 'calc-mortgage-limit'), ['Kontantinsatsen sätter gränsen.']);
   skriv({ 'calc-mortgage-expenses': '42000' });
   assert.deepEqual(lage(dom, 'mortgage'), ['Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.', {}]);
-  assert.deepEqual([texter(dom, ...ID), rader(dom, 'calc-mortgage-rows')], [Array(7).fill(''), []], 'resultatet står kvar');
+  assert.deepEqual([texter(dom, ...ID), rader(dom, 'calc-mortgage-rows')], [Array(8).fill(''), []], 'resultatet står kvar');
   skriv({ 'calc-mortgage-expenses': '41999,99' });
   assert.deepEqual(lage(dom, 'mortgage'), ['Det som blir kvar räcker inte till ett lån med de här uppgifterna.', {}]);
   skriv({ 'calc-mortgage-fee': 'x' });
@@ -396,16 +402,19 @@ test('(E4-10) studielånet: varje läge och de tre sorterna', async (t) => {
   assert.deepEqual(lage(dom, 'student'), [TOM, {}]);
   skriv({ 'calc-student-debt': '207000' });
   assert.deepEqual(lage(dom, 'student'), [TOM, {}], 'åldern fattas');
-  for (const [debtSek, age, tid, not] of [
-    ['207000', '51', durationText(168), ''],
-    ['100000', '30', 'kortare än 25 år', 'Det är det lägsta årsbeloppet.'],
-    ['5000', '30', '1 år', 'Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.']
+  for (const [debtSek, age, firstYear, ar, not] of [
+    ['207000', '51', '', 14, ''],
+    ['300000', '33', '2024', 22, ''],
+    ['100000', '30', '', 12, 'Det är det lägsta årsbeloppet.'],
+    ['5000', '30', '', 1, 'Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.']
   ]) {
-    skriv({ 'calc-student-debt': debtSek, 'calc-student-age': age });
-    const plan = studentLoanPlan(validateStudentDraft({ debtSek, age }, regler).value, regler);
-    assert.deepEqual([lage(dom, 'student'), visat()], [['resultat', {}], [...[plan.yearOre, plan.feeOre, plan.monthOre].map(formatSek), tid, not]]);
+    skriv({ 'calc-student-debt': debtSek, 'calc-student-age': age, 'calc-student-first': firstYear });
+    const plan = studentLoanPlan(validateStudentDraft({ debtSek, age, firstYear }, regler, 2027).value, regler);
+    assert.deepEqual([lage(dom, 'student'), visat()], [['resultat', {}], [...[plan.yearOre, plan.feeOre, plan.monthOre].map(formatSek), `Du har ${ar} år kvar att betala.`, not]]);
   }
-  skriv({ 'calc-student-age': '65' });
+  skriv({ 'calc-student-first': '2028' });
+  assert.deepEqual(lage(dom, 'student'), [RATTA, { first: 'Skriv ett år till och med 2027.' }]);
+  skriv({ 'calc-student-age': '65', 'calc-student-first': '' });
   assert.deepEqual([lage(dom, 'student'), visat()], [[RATTA, { age: 'Räknaren gäller till och med det år du fyller 64.' }], ['', '', '', '', '']]);
 });
 
