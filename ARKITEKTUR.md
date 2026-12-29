@@ -19303,7 +19303,7 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
-                <li><a href="/raknare">Räknare</a></li>
+                <li><a href="/raknare">Räkna</a></li>
                 <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>
@@ -38532,8 +38532,7 @@ Båda menyerna i `landning.html` har, i den ordningen: `Funktioner` (`#funktione
 har ingen meny i sidhuvudet och får ingen ((FOT13)).
 
 - `.meny-bred` får `gap: clamp(0.75rem, 2vw, 1.5rem);`, och `.meny-bred a` `white-space: nowrap;`. Brytpunkten 840 px
-  är oförändrad. Räknat får menyn plats med ungefär 35 px till godo vid 840 px; det är inte provat. Får den inte
-  plats lämnas brytpunkten till arkitekten.
+  är oförändrad. Mätt i Chrome 2026-12-29: vid 840 px är menyn 300 px bred, på en rad, med 89 px till knapparna.
 - Finns ingen artikel tar `insertArticles` bort också menyernas två länkar, som sidfotens.
 
 ### Skärmbilderna och raden om kalkylatorerna

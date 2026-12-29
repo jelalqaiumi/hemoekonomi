@@ -724,6 +724,19 @@ test('(E2-11) beloppet i .summary-main är störst av alla .summary-amount', asy
   }
 });
 
+// (E2-21): fem val ska rymmas i menyn från 840 px (ARKITEKTUR.md, "Etapp 2, paket 2.4", "Menyn").
+test('(E2-21) menyn på startsidan har sitt avstånd, bryter inga ord och visas från 840 px', async () => {
+  const rules = await readRules('landning.css');
+  const bred = ['@media (min-width: 840px)'];
+  const varden = (selector, property) => rules
+    .filter((rule) => splitTopLevel(rule.selector, ',').includes(selector))
+    .flatMap((rule) => declarations(rule.body).filter((d) => d.property === property).map((d) => [rule.context, d.value]));
+  assert.deepEqual(varden('.meny-bred', 'display'), [[[], 'none'], [bred, 'flex']]);
+  assert.deepEqual(varden('.meny-bred', 'gap'), [[bred, 'clamp(0.75rem, 2vw, 1.5rem)']]);
+  assert.deepEqual(varden('.meny-bred a', 'white-space'), [[bred, 'nowrap']]);
+  assert.deepEqual(varden('.meny-smal', 'display'), [[bred, 'none']]);
+});
+
 // Månadsvyn på 320 px med det nya typsnittet (ARKITEKTUR.md, "Etapp 2, paket 2.3", "I Chrome").
 const NARROW_RULES = `
 @media (max-width: 22.49rem) {
