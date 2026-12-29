@@ -41,7 +41,7 @@ const SIDFOT = `
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
-                <li><a href="/raknare">Räknare</a></li>
+                <li><a href="/raknare">Räkna</a></li>
                 <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>

@@ -6706,3 +6706,38 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome: sparposten sparades men svaret blev `500`, beloppet ändrades och nästa klick gav `422` med texten att förra försöket är sparat och kan ändras i appen. Månaden visade varken posten eller dess belopp förrän sidan laddades om. Knappen är på, så nästa klick lägger till posten en gång till.
 **Varför:** `onAdded` anropas bara efter `201`. Specen säger att listan hämtas om efter `422` och `410` i de tre formulären, men nämner bara texten för Räkna.
 **Regel framåt:** Ett svar som säger att något redan är sparat eller borttaget hämtar om den vy som visar det. I Räkna hämtas månaden och rapporten om också efter `422` och `410`. (ID9) ska kräva det, och mutationen som tar bort omhämtningen ska ge `EXIT=1`. Ändra specen först.
+
+### 2026-12-29 — README: tabellen säger att appen sparar lokalt när DATABASE_URL saknas, men i drift startar den inte
+**Vad gick fel:** Raden `DATABASE_URL` under "Miljövariabler" i `README.md` säger "Inte satt: appen sparar lokalt." utan undantag. Med `NODE_ENV=production` avslutas servern nu med exitkod 1 och texten `DATABASE_URL saknas eller har fel form. …`, provat som process. Texten står inte i README, och avsnittet om Render nämner bara `APP_URL` som orsak till att servern inte startar.
+**Varför:** Specen räknar upp koden och testerna som ändras, men inte README. Samma grundorsak som posten 2026-09-23 om beloppstexten.
+**Regel framåt:** Skriv i raden att variabeln krävs i drift, och lägg in felraden och vad man gör åt den bredvid den för `APP_URL`. En spec som lägger till ett startfel räknar upp raderna i README som ändras, efter `grep -n "<variabeln>" README.md`.
+
+### 2026-12-29 — gränssnitt: ett formulär som öppnas medan det förra sparas stängs, och det man skrivit försvinner
+**Vad gick fel:** Provat i Chrome på 390 px med 1,5 sekunders svarstid: Spara på en utgift, `+ Ny inkomst`, `Lön dec` och `25000`. När svaret kom stängdes formuläret, texten försvann och fokus hoppade till `+ Ny inkomst`. Samma sak efter Avbryt och `+ Ny fast kostnad`, och för två sparmål i rad. Stängningen fanns före paketet.
+**Varför:** `submitForm`, `submitGoal`, `submitBudget` och `submitDeposit` stänger formuläret som är öppet när svaret kommer, inte det som skickades.
+**Regel framåt:** Varje öppning och stängning ökar ett löpnummer. Svaret stänger formuläret, skriver fel och flyttar fokus bara när numret är detsamma som när det skickades. Omhämtningen görs alltid. Test per formulär: håll svaret, öppna igen, skriv, svara, och kräv att texten och fokus är kvar.
+
+### 2026-12-29 — gränssnitt: sidan hoppar när en sparning blir klar, fast användaren har bytt månad eller rullat vidare
+**Vad gick fel:** Provat i Chrome på 390 px: Spara och direkt `Nästa` gav ett hopp från 51 till 1 446 px när svaret kom, med fokus på `+ Ny utgift`. Den som rullat ner till 15 582 px drogs till 5 533.
+**Varför:** `isFocusFree` räknar `body` som ledigt. `changeMonth` stänger av knappen man klickade på, så fokus hamnar på `body`, och att rulla flyttar inte fokus alls.
+**Regel framåt:** Flytta inte fokus efter en sparning om månaden har bytts sedan den skickades, och använd `focus({ preventScroll: true })` när formuläret inte längre syns på skärmen. (E2-15) ska pröva månadsbytet med svaret hållet: attrappens `disabled` måste lämna fokus på `body`.
+
+### 2026-12-29 — gränssnitt: ett dubbelklick på Spara öppnar ett nytt formulär
+**Vad gick fel:** Provat i Chrome med 150 ms mellan klicken och olika lägen på skärmen: det andra klicket öppnade ett formulär 13 gånger av 60, mot 3 av 60 före paketet. När Spara stod mitt på skärmen träffade det `+ Ny`-knappen nästan varje gång. Posten sparas en gång.
+**Varför:** När fokus flyttas rullar webbläsaren knappen till mitten av skärmen, alltså in under pekaren.
+**Regel framåt:** Ett klick med `event.detail > 1` på `+ Ny`, Ändra och `+ Sätt in` gör ingenting när formuläret nyss stängdes av en sparning. Ett dubbelklick direkt på `+ Ny` ska fortfarande öppna formuläret. Prova i Chrome på 390 och 1280 px.
+
+### 2026-12-29 — gränssnitt: sparmålets namn står med en bokstav per rad på en liten telefon
+**Vad gick fel:** Provat i Chrome på 320 px med det nya typsnittet: `Buffert` med `25 000,50 kr av 100 000,00 kr` fick 4 px och 7 rader, `Semesterresa` 11 rader. Med 9 999 999,99 kr går beloppet dessutom utanför kortets innermarginal.
+**Varför:** `.goal` har `1fr auto`, och `.goal-saved` får inte brytas. Kontrollen av `scrollWidth` på sidan ser det inte.
+**Regel framåt:** Lägg beloppet på en egen rad när namnet får mindre än ungefär 8rem. Prova breddkravet med vanliga namn och belopp, och titta på varje kort, inte bara på sidans bredd.
+
+### 2026-12-29 — gränssnitt: "kr" delas mitt i ordet i summeringskorten
+**Vad gick fel:** Provat i Chrome: från 12 345 678,90 kr på 1280 px, och för 1 234 567,89 kr på 320 px i Kvar att leva på, bryts beloppet inuti talet eller mellan `k` och `r`.
+**Varför:** Beloppet har bara hårda blanksteg, så `overflow-wrap: anywhere` bryter var som helst.
+**Regel framåt:** Låt storleken på beloppet följa kortets bredd så att 9 999 999,99 kr får plats på en rad, och ha brytningen kvar bara som sista utväg. Prova på 320, 390, 820 och 1280 px.
+
+### 2026-12-29 — test: fyra fel i den inloggade delen kan smyga in utan att något test faller
+**Vad gick fel:** I `src/web/app.js` gav var och en `EXIT=0` med `tests/app.test.js`: `formAdd = add;` → `formAdd ??= add;` och `depositOpener = opener;` → `??=` (fokus går till den knapp som användes först), och `monthName(currentMonth)` → `monthName(TODAY.slice(0, 7))` i texten för tom budget. I `src/web/style.css` gav `color: var(--text-svag);` → `var(--kant)` i `.summary-state` `EXIT=0` med `design` och `tema`. Koden är rätt.
+**Varför:** Varje test öppnar formulären från en enda knapp och stannar i dagens månad.
+**Regel framåt:** (E2-15) ska öppna och stänga från två olika knappar i samma test, (E2-16) ska kräva månadens namn efter ett månadsbyte, och (E2-11) färgen i `.summary-state`. Mutationerna ovan ska ge `EXIT=1`.

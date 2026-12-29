@@ -531,13 +531,16 @@ async function openPgliteDirectory(dataDir) {
   return pgliteEngine(pglite);
 }
 
+// Samma mönster avgör vad som öppnas och vad start() godtar i drift.
+const POSTGRES_URL = /^postgres(ql)?:\/\//;
+
 export async function openDatabase(target, options = {}) {
   const migration = checkOpenArguments(target, options);
   let engine;
   try {
     if (target === MEMORY_PATH) {
       engine = await openMemory();
-    } else if (/^postgres(ql)?:\/\//.test(target)) {
+    } else if (POSTGRES_URL.test(target)) {
       engine = await openPostgres(target);
     } else {
       engine = await openPgliteDirectory(target);
@@ -591,12 +594,17 @@ export async function transaction(db, work) {
   return database.transaction(work);
 }
 
+function readDatabaseUrl(env) {
+  return typeof env.DATABASE_URL === 'string' ? env.DATABASE_URL.trim() : '';
+}
+
+export function hasPostgresUrl(env = process.env) {
+  return POSTGRES_URL.test(readDatabaseUrl(env));
+}
+
 export function resolveDatabaseTarget(env = process.env) {
-  const url = env.DATABASE_URL;
-  if (typeof url === 'string' && url.trim() !== '') {
-    return url.trim();
-  }
-  return getDatabaseFilePath();
+  const url = readDatabaseUrl(env);
+  return url === '' ? getDatabaseFilePath() : url;
 }
 
 let sharedDatabase = null;

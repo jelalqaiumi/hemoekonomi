@@ -160,6 +160,15 @@ const SKARMBILDER = [
     height: '800',
     loading: 'lazy',
     decoding: 'async'
+  },
+  {
+    class: 'visning-bild',
+    src: '/bilder/app-rakna.webp',
+    alt: 'Appens räknare för ränta på ränta, med exempeluppgifter för startbelopp, sparande per månad, årlig avkastning och antal år.',
+    width: '1200',
+    height: '800',
+    loading: 'lazy',
+    decoding: 'async'
   }
 ];
 

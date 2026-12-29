@@ -57,9 +57,9 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - **Node.js 22.5 eller senare.** Kontrollera med `node --version`.
 - En webbläsare.
 
-Du behöver **ingen databasserver** för att köra appen på din egen dator. Utan
-`DATABASE_URL` använder appen PGlite, en PostgreSQL som körs inuti Node och
-sparar i en katalog på disken. På nätet används en riktig PostgreSQL hos Neon.
+Du behöver **ingen databasserver** för att köra appen på din egen dator. Där,
+utan `DATABASE_URL`, använder appen PGlite, en PostgreSQL som körs inuti Node och
+sparar i en katalog på disken. På nätet krävs en riktig PostgreSQL, här hos Neon.
 
 ---
 
@@ -223,6 +223,35 @@ fråga eller ett svar måste du ändra den på båda sidorna. Testet `(FOT19)` i
 **Löftet om svar inom en arbetsdag** står på `/kontakt` och `/villkor`. Det är
 ett löfte om att en människa svarar på mejl, och inget i koden kan hålla det.
 
+### Landningssidans meny och bilder
+
+Menyn har länkarna **Funktioner**, **Pris**, **Artiklar**, **Räkna** och **FAQ**. På
+smala skärmar ligger de bakom menyknappen, tillsammans med **Logga in**. Artiklar går
+till `/artiklar` och Räkna till `/raknare`. De andra tre går till avsnitt på
+landningssidan. Bara landningssidan har menyn.
+
+Under **Så ser appen ut** står tre skärmbilder med påhittade uppgifter. Alla bilder
+ligger i `src/web/bilder/`:
+
+| Fil | Används till |
+|---|---|
+| `app-manad.webp`, `app-kategorier.webp`, `app-rakna.webp` | Skärmbilderna på landningssidan. |
+| `hero.webp` | Bilden överst på landningssidan. |
+| `hero.png` | Bilden i delningskorten. Den ska vara PNG och ha samma motiv som `hero.webp`. |
+
+**Så byter du en skärmbild:**
+
+1. Starta appen lokalt med ett tomt konto (se
+   [Var dina uppgifter sparas](#var-dina-uppgifter-sparas)) och lägg in påhittade
+   uppgifter.
+2. Ta bilden i ljust läge, utan sidomenyn och utan din e-postadress.
+3. Gör om den till WebP i ett bildprogram: 1200 × 800 bildpunkter och högst
+   200 000 byte. Projektet har inget eget verktyg för det.
+4. Spara den med samma filnamn i `src/web/bilder/`.
+5. Visar bilden andra uppgifter än förut: ändra `alt`-texten i `src/web/landning.html`.
+6. Kör `npm test`. Testet `(SS2)` i `tests/startsida.test.js` prövar format, mått och
+   storlek.
+
 ### Sidfoten
 
 Varje sida i tabellen ovan har samma sidfot. Appen på `/app` har ingen sidfot.
@@ -230,10 +259,10 @@ Sidfoten innehåller:
 
 - den vita loggan, en kort ingress och knappen **Skapa konto gratis**, som
   öppnar appen i läget Skapa konto (`/app?registrera`);
-- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Pris, Räknare,
+- tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Pris, Räkna,
   Artiklar), **Hjälp** (FAQ, Så fungerar det, Kontakt) och **Juridiskt** (Integritet,
   Cookies, Användarvillkor, Tillgänglighet). FAQ går till `/vanliga-fragor`,
-  Kontakt till `/kontakt`, Räknare till `/raknare` och Artiklar till `/artiklar`.
+  Kontakt till `/kontakt`, Räkna till `/raknare` och Artiklar till `/artiklar`.
   Funktioner, Så fungerar det och Pris går till avsnitten på landningssidan.
   Servern tar bort länken Artiklar när det inte finns någon artikel att visa;
 - rubriken **Om tjänsten** med två korta stycken;
@@ -282,9 +311,9 @@ utan en annan enhet.
 
 ## Räknaren för lån och avbetalning
 
-Räknaren finns på `/raknare`, och länken **Räknare** står i sidfoten på varje
-sida om tjänsten. Du behöver inget konto. Den visar vad ett lån eller en
-avbetalning kostar per månad och totalt.
+Räknaren finns på `/raknare`. Länken **Räkna** leder dit, från landningssidans meny
+och från sidfoten på varje sida om tjänsten. Du behöver inget konto. Den visar vad
+ett lån eller en avbetalning kostar per månad och totalt.
 
 Det här är inte samma sak som [Räkna](#räkna) i appen, som kräver att du är
 inloggad. Räknaren här tar med kontantinsats och avgifter och visar den effektiva
@@ -354,7 +383,7 @@ på tre ställen:
 - `/artiklar/<namn>` är själva artikeln, med bild, datum och ibland en räknare.
 
 Finns ingen publicerad artikel visar den publika sajten varken Populära artiklar
-eller länken Artiklar i sidfoten.
+eller länken Artiklar i menyn och sidfoten.
 
 ### Lägg till en artikel
 
@@ -669,14 +698,17 @@ månaden har hämtats. Går den inte att hämta står ett felmeddelande under
 månadsväljaren, och de delarna förblir tomma i stället för att visa en annan
 månads siffror.
 
-Direkt under väljaren står summeringen:
+Under väljaren står summeringen, ett kort per belopp:
 
-| Rad | Innehåll |
+| Kort | Innehåll |
 |---|---|
-| **Inkomster** | månadens inkomster |
-| **Utgifter** | månadens utgifter |
-| **Sparande** | månadens sparande |
-| **Kvar att leva på** | inkomster minus utgifter minus sparande. Kan vara negativt och visas då i varningsfärg. |
+| **Kvar att leva på** | Inkomster minus utgifter minus sparande. Står först och störst. Beloppet är grönt, eller rött när det är negativt. |
+| **Inkomster** | Månadens inkomster, i grönt. |
+| **Utgifter** | Månadens utgifter, i orange. |
+| **Sparande** | Månadens sparande, i lila. |
+
+Under **Kvar att leva på** står också `Du ligger på plus.`, `Du ligger på minus.` eller
+`Det går jämnt ut.`
 
 Under summeringen står kortet [Spenderat och sparat](#spenderat-och-sparat).
 
@@ -685,7 +717,10 @@ och **Sparande**. Varje sektion har ett kort per kategori som har poster i
 månaden. Har månaden inkomster visar kortet också hur stor del av inkomsterna
 kategorin motsvarar, till exempel `12,5 % av inkomsterna`.
 
-Knappen **+ Lägg till annan** i en sektion öppnar formuläret för en ny post där:
+Varje sektion har en egen knapp som öppnar formuläret för en ny post:
+**+ Ny inkomst**, **+ Ny fast kostnad**, **+ Ny utgift** och **+ Nytt sparande**.
+Formuläret har samma namn som rubrik, till exempel `Ny utgift`, och markören står
+redan i första fältet:
 
 | Fält | Vad du skriver |
 |---|---|
@@ -698,12 +733,16 @@ Knappen **+ Lägg till annan** i en sektion öppnar formuläret för en ny post 
 | **Räkning** | Kryssruta, bara för utgifter. Se [Räkningar och påminnelser](#räkningar-och-påminnelser). |
 
 Klicka **Spara**, eller **Avbryt** för att stänga formuläret utan att spara.
-Slaget (inkomst, utgift eller sparande) bestäms av vilken sektion du klickade i,
+Slaget (inkomst, utgift eller sparande) bestäms av vilken knapp du klickade på,
 och är inget fält.
 
+När en ny post är sparad stängs formuläret och knappen du öppnade det med är
+markerad igen. Tryck Enter för att lägga in nästa post direkt. Avbryt markerar också
+knappen du kom från. Formulären för budgettak och sparmål fungerar likadant.
+
 Varje post du har lagt in har knapparna **Ändra** och **Ta bort**. **Ta bort** på en
-engångspost tar bort den direkt, utan bekräftelsefråga. Vid ändring heter
-knappen **Spara ändring**.
+engångspost tar bort den direkt, utan bekräftelsefråga. Vid ändring är rubriken
+`Ändra post` och knappen heter **Spara ändring**.
 
 En tom sektion visar en egen text med månadens namn, till exempel
 `Inga fasta kostnader i oktober ännu - lägg till din första.`
@@ -727,7 +766,7 @@ i procent och i kronor:
 
 - **Spenderat** är månadens utgifter.
 - **Sparat** är allt som blir över när utgifterna är betalda, alltså inkomster
-  minus utgifter. Det är inte samma tal som raden **Sparande** i summeringen, som
+  minus utgifter. Det är inte samma tal som kortet **Sparande** i summeringen, som
   bara räknar det du själv har lagt in som sparande. Det beloppet står här efter
   `varav planerat sparande`.
 
@@ -833,7 +872,7 @@ taket blir det kvarvarande beloppet negativt och visas i varningsfärg.
 
 Bara **utgifter** räknas mot taket, inte inkomster eller sparande.
 
-Klicka **+ Sätt tak**, välj **Kategori**, skriv **Tak (kr)** och klicka
+Klicka **+ Nytt budgettak**, välj **Kategori**, skriv **Tak (kr)** och klicka
 **Spara**. Sätter du ett nytt tak för en kategori som redan har ett ersätts det
 gamla.
 
@@ -1204,12 +1243,12 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 |---|---|
 | `PORT` | Porten servern lyssnar på. Förval `3000`. Render sätter den själv. |
 | `HOST` | Nätverksadressen servern lyssnar på. Förval `127.0.0.1` lokalt, alltså bara din egen dator, och `0.0.0.0` när `NODE_ENV` är `production`. Behöver normalt inte sättas. |
-| `DATABASE_URL` | Anslutningssträngen till PostgreSQL (Neon). Satt: appen sparar där. Inte satt: appen sparar lokalt. |
-| `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. |
+| `DATABASE_URL` | Adressen till PostgreSQL-databasen (Neon). **Krävs i drift** och måste börja med `postgres://` eller `postgresql://` i små bokstäver, annars startar servern inte, se nedan. Inte satt lokalt: appen sparar på din egen dator. |
+| `HEMOCHEKONOMI_DB_FILE` | Katalog för den lokala databasen när `DATABASE_URL` inte är satt. Används inte i drift. |
 | `APP_URL` | Appens publika adress: `https://`, domänen och inget mer. I drift `https://hemochekonomi.se`, utan snedstreck på slutet och utan sökväg. Den styr länkarna i mejlen och alla absoluta adresser som sökmotorer och delningskort läser: canonical-länken, Open Graph och `twitter:card`, den strukturerade datan (JSON-LD), raden `Sitemap:` i `/robots.txt` och adresserna i `/sitemap.xml`. **Krävs i drift**, se nedan. |
 | `RESEND_API_KEY` | Nyckeln till Resend, som mejlar koden för ett nytt konto, länken för nytt lösenord och koderna i Mitt konto. **Krävs i drift** för nya konton, Glömt lösenord, byte av e-postadress och borttagning av kontot. Utan den kan den som redan har ett konto fortfarande logga in. Inte satt lokalt: koderna och länken skrivs i terminalen i stället. |
 | `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
-| `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
+| `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. Kräver giltiga värden i `APP_URL` och `DATABASE_URL`. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
 
 ### När `APP_URL` saknas eller är fel
@@ -1232,6 +1271,19 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 - **Lokalt, med ett `APP_URL` som inte går att tolka,** startar servern inte
   heller, med samma rad som ovan. Lokalt godtas `http://` i `APP_URL`.
 
+### När `DATABASE_URL` saknas eller är fel
+
+I drift (`NODE_ENV=production`) startar servern inte utan en adress till
+PostgreSQL. Den skriver den här raden på stderr och avslutas med exitkod 1:
+
+```
+DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som börjar med postgresql:// i små bokstäver, utan citattecken, och starta om.
+```
+
+Kopiera adressen från Neon igen enligt [Databasen hos Neon](#1-databasen-hos-neon),
+klistra in bara den som `DATABASE_URL` och starta om. Servern visar ett fel i
+taget, så är `APP_URL` också fel står raden om den först.
+
 ---
 
 ## Lägga ut appen på nätet
@@ -1247,7 +1299,8 @@ uppladdat, och om du vill ha en egen adress en domän (den kostar oftast runt
    inom EU.
 2. Öppna **Connect** och kopiera anslutningssträngen. Den börjar med
    `postgresql://` och slutar med `?sslmode=require`. Det är din
-   `DATABASE_URL`.
+   `DATABASE_URL`. Visar Neon ett helt kommando kopierar du bara adressen, utan
+   `psql` framför och utan citattecken runt.
 
 Tabellerna skapas automatiskt första gången appen startar.
 
@@ -1274,10 +1327,14 @@ Tabellerna skapas automatiskt första gången appen startar.
    med `ok`. Render använder samma adress som hälsokontroll (`healthCheckPath`
    i `render.yaml`).
 
-Saknas `APP_URL` eller är den fel startar servern inte, och då svarar
-`/healthz` aldrig. Driftsättningen misslyckas, och i Renders logg står raden
-`APP_URL saknas eller är ingen giltig adress. …`, se
-[När `APP_URL` saknas eller är fel](#när-app_url-saknas-eller-är-fel).
+Saknas `APP_URL` eller `DATABASE_URL`, eller är någon av dem fel, startar servern
+inte, och då svarar `/healthz` aldrig. Driftsättningen misslyckas, och i Renders
+logg står en av de här raderna:
+
+- `APP_URL saknas eller är ingen giltig adress. …`, se
+  [När `APP_URL` saknas eller är fel](#när-app_url-saknas-eller-är-fel).
+- `DATABASE_URL saknas eller har fel form. …`, se
+  [När `DATABASE_URL` saknas eller är fel](#när-database_url-saknas-eller-är-fel).
 
 Gratistjänsten somnar efter en stund utan besökare och vaknar vid nästa
 besök, vilket kan ta en halv minut. Dina uppgifter påverkas inte, eftersom de
@@ -1554,8 +1611,29 @@ tests/         Testsviten som npm test kör.
 | `ARKITEKTUR.md` | Bindande beslut: datamodell, felmeddelanden, avrundnings- och datumregler. |
 | `PLAN.md` | Arbetspaketen, del för del, med villkoren för när varje paket är klart. |
 | `render.yaml` | Uppsättningen av webbtjänsten hos Render. |
+| `src/server/respond.js` | Cache och komprimering för sidor, stilmallar, skript och bilder. |
+| `src/web/tema.css` | Färgerna och typsnitten, för både appen och de publika sidorna. |
+| `src/web/typsnitt/plus-jakarta-sans.woff2` | Typsnittet. |
+| `src/web/typsnitt/OFL.txt` | Typsnittets licens. Den måste följa med filen. |
+| `src/web/bilder/` | Loggan, skärmbilderna och bilden överst på landningssidan. |
 | `scripts/check-deps.js` | Kontrollen av beroenden som `npm run check-deps` kör. |
 | `audit-undantag.json` | Undantagen från den kontrollen. |
 | `.env.example` | Mall för miljövariablerna i drift. |
 | `LARDOMAR.md` | Projektets minne: varje fel som gjorts och regeln som ska hindra att det görs om. |
 | `CLAUDE.md` | Projektreglerna för den som bygger vidare. |
+
+### Typsnitt, cache och komprimering
+
+- **Typsnittet är Plus Jakarta Sans** och ligger på appens egen server, så inget hämtas
+  från Google eller någon annan. Licensen, SIL Open Font License 1.1, går att läsa på
+  `/typsnitt/OFL.txt`. De publika sidornas sidhuvud och texten överst på landningssidan
+  använder i stället ett typsnitt som redan finns på besökarens enhet.
+- **Sidor, stilmallar, skript, bilder och typsnittet** skickas med
+  `Cache-Control: no-cache` och en `ETag`. Webbläsaren frågar vid varje besök om filen
+  har ändrats och får `304` utan innehåll om den inte har det. En ny version syns
+  därför direkt efter en publicering. `/app` hör hit, eftersom sidan i sig inte
+  innehåller några uppgifter.
+- **Allt under `/api/`**, alltså alla kontouppgifter, skickas med `no-store` och sparas
+  aldrig av webbläsaren. Det är också förvalet för varje svar som inte har något annat.
+- **HTML, CSS, JavaScript och SVG komprimeras** med Brotli eller gzip. Svaren från
+  `/api/` komprimeras aldrig, eftersom längden då kan avslöja hemliga uppgifter.

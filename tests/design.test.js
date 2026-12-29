@@ -677,8 +677,9 @@ test('(AV1) reglerna för avstånden i Mitt konto finns exakt en gång och skriv
 
 // (E2-11): summeringskorten (ARKITEKTUR.md, "Etapp 2, paket 2.3", "Summeringskorten").
 const SUMMARY_DECLARATIONS = Object.freeze({
-  '.summary-cards': ['display: grid', 'grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr))'],
-  '.summary-main': ['grid-column: 1 / -1'],
+  '.summary-cards': ['display: flex', 'flex-wrap: wrap', 'gap: 1rem'],
+  '.summary-card': ['flex: 1 1 13rem', 'min-width: 0'],
+  '.summary-main': ['flex-basis: 100%'],
   '.summary-card .summary-amount': ['white-space: normal', 'overflow-wrap: anywhere'],
   // Dyraste månaden i trendkortet får annars inte plats på 320 px.
   '.summary-row': ['flex-wrap: wrap']
@@ -696,6 +697,9 @@ test('(E2-11) summeringskorten har sina bindande deklarationer, och ingen regel 
     }
     assertNotOverridden(rules, { ...matching[0], body: expected.join('; ') });
   }
+  // Samma vikt: flex-basis i .summary-main gäller bara när regeln står sist.
+  const position = (selector) => rules.findIndex((rule) => rule.selector === selector);
+  assert.ok(position('.summary-main') > position('.summary-card'), '.summary-main står före .summary-card');
 });
 
 // Storlekens minsta och största värde i rem. Ett värde utan clamp är sitt eget båda.
@@ -718,6 +722,19 @@ test('(E2-11) beloppet i .summary-main är störst av alla .summary-amount', asy
   for (const [selector, smallest, largest] of others) {
     assert.ok(main[0][1] > smallest && main[0][2] > largest, `${selector} är lika stort eller större`);
   }
+});
+
+// (E2-21): fem val ska rymmas i menyn från 840 px (ARKITEKTUR.md, "Etapp 2, paket 2.4", "Menyn").
+test('(E2-21) menyn på startsidan har sitt avstånd, bryter inga ord och visas från 840 px', async () => {
+  const rules = await readRules('landning.css');
+  const bred = ['@media (min-width: 840px)'];
+  const varden = (selector, property) => rules
+    .filter((rule) => splitTopLevel(rule.selector, ',').includes(selector))
+    .flatMap((rule) => declarations(rule.body).filter((d) => d.property === property).map((d) => [rule.context, d.value]));
+  assert.deepEqual(varden('.meny-bred', 'display'), [[[], 'none'], [bred, 'flex']]);
+  assert.deepEqual(varden('.meny-bred', 'gap'), [[bred, 'clamp(0.75rem, 2vw, 1.5rem)']]);
+  assert.deepEqual(varden('.meny-bred a', 'white-space'), [[bred, 'nowrap']]);
+  assert.deepEqual(varden('.meny-smal', 'display'), [[bred, 'none']]);
 });
 
 // Månadsvyn på 320 px med det nya typsnittet (ARKITEKTUR.md, "Etapp 2, paket 2.3", "I Chrome").

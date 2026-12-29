@@ -20,7 +20,8 @@ const LIST_DESCRIPTION =
 
 const POPULAR_PLACEHOLDER = '{{ARTIKLAR}}';
 const POPULAR_COUNT = 3;
-const FOOTER_LINK = '<li><a href="/artiklar">Artiklar</a></li>';
+const MENU_LINK = '<a href="/artiklar">Artiklar</a>';
+const FOOTER_LINK = `<li>${MENU_LINK}</li>`;
 
 const FRONT_MATTER_MARK = '---';
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -501,11 +502,11 @@ ${articles.map((article) => renderCard(article, 'h3')).join('\n')}
 </section>`;
 }
 
-// Korten på startsidan. Utan artiklar tas både sektionen och sidfotens länk bort, så att
-// ingen leds till en tom lista.
+// Korten på startsidan. Utan artiklar tas sektionen, menyernas länkar och sidfotens länk
+// bort, så att ingen leds till en tom lista.
 export function insertArticles(html, articles) {
   if (articles.length === 0) {
-    return html.replace(POPULAR_PLACEHOLDER, '').replace(FOOTER_LINK, '');
+    return html.replace(POPULAR_PLACEHOLDER, '').replace(FOOTER_LINK, '').replaceAll(MENU_LINK, '');
   }
   return html.replace(POPULAR_PLACEHOLDER, () => renderPopularArticles(articles.slice(0, POPULAR_COUNT)));
 }

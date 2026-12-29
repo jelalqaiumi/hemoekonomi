@@ -293,6 +293,9 @@ test('(AR5) i drift läses katalogen en gång per lager, annars vid varje anrop'
 
 test('(AR5) start() läser artiklarna före listen, och servern läser inte katalogen igen i drift', async (t) => {
   useEnv(t, { NODE_ENV: 'production', APP_URL: B });
+  // start() kräver en PostgreSQL-adress i drift, men använder den databas som redan är öppen.
+  await getDatabase();
+  process.env.DATABASE_URL = 'postgresql://anna:hemligt@127.0.0.1:1/budget';
   const handelser = [];
   const { readdir } = fs;
   const { listen } = http.Server.prototype;
@@ -523,7 +526,8 @@ test('(AR8) ett utkast syns lokalt, märkt och utan indexering, och ingenstans i
   assert.deepEqual(articlePaths([provartikel('u', kalla({ draft: 'true' }))]), [], 'bara utkast ger ingen lista i sitemapen');
 });
 
-const LANK = '<li><a href="/artiklar">Artiklar</a></li>';
+const MENYLANK = '<a href="/artiklar">Artiklar</a>';
+const LANK = `<li>${MENYLANK}</li>`;
 const landningsfilen = () => fs.readFile(path.join(getWebDir(), 'landning.html'), 'utf8');
 
 test('(AR15) startsidan har de tre nyaste korten mellan skärmbilderna och fördelarna', async (t) => {
@@ -562,17 +566,37 @@ test('(AR15) startsidan har de tre nyaste korten mellan skärmbilderna och förd
   }
 });
 
-test('(AR15) utan artiklar är sidorna som förut: ingen sektion och ingen länk i sidfoten', async (t) => {
+test('(AR15) utan artiklar är sidorna som förut: ingen sektion och ingen länk i menyerna eller sidfoten', async (t) => {
   const { get } = await starta(t, { 'en.md': kalla({ draft: 'true' }) });
   assert.equal((await get('/')).body.match(/<li class="artikel-kort">/g).length, 1, 'en artikel ger ett kort');
   assert.ok((await get('/kontakt')).body.includes(LANK));
   Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
   const { body } = await get('/');
-  assert.equal(body, (await landningsfilen()).replace('{{ARTIKLAR}}', '').replace(LANK, '').replaceAll('{{BASE_URL}}', B).replace('{{YEAR}}', '2026'));
+  assert.equal(body, (await landningsfilen()).replace('{{ARTIKLAR}}', '').replace(LANK, '').replaceAll(MENYLANK, '').replaceAll('{{BASE_URL}}', B).replace('{{YEAR}}', '2026'));
   assert.ok((await landningsfilen()).includes(LANK));
   for (const [, sokvag] of [...PUBLIC_PAGES, ['', '/artiklar']]) {
     const sida = await get(sokvag);
     assert.deepEqual([sida.status, sida.body.includes('href="/artiklar"'), sida.body.includes('{{')], [200, false, false], sokvag);
+  }
+});
+
+// Länkarna till /artiklar som står i menyerna och sidfoten: [i varje <nav>, i <footer>].
+function artikellankar(html) {
+  const antal = (del) => del.split('href="/artiklar"').length - 1;
+  const huvud = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  return [[...huvud.matchAll(/<nav\b[\s\S]*?<\/nav>/g)].map(([nav]) => antal(nav)), antal(html.slice(html.indexOf('<footer')))];
+}
+
+test('(E2-19) menyerna och sidfoten länkar till artiklarna bara när det finns en artikel', async (t) => {
+  const { get } = await starta(t, { 'en.md': kalla({ draft: 'true' }) });
+  const sidor = [...PUBLIC_PAGES.map(([, sokvag]) => sokvag), '/artiklar'];
+  for (const sokvag of sidor) {
+    assert.deepEqual(artikellankar((await get(sokvag)).body), [sokvag === '/' ? [1, 1] : [], 1], sokvag);
+  }
+  Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
+  for (const sokvag of sidor) {
+    const { status, body } = await get(sokvag);
+    assert.deepEqual([status, body.includes('href="/artiklar"')], [200, false], sokvag);
   }
 });
 

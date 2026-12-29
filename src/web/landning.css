@@ -328,11 +328,12 @@ a:hover {
 @media (min-width: 840px) {
   .meny-bred {
     display: flex;
-    gap: 1.5rem;
+    gap: clamp(0.75rem, 2vw, 1.5rem);
     margin-left: 2rem;
   }
 
   .meny-bred a {
+    white-space: nowrap;
     display: flex;
     align-items: center;
     min-height: var(--traffyta);
@@ -764,6 +765,9 @@ a:hover {
 
   .visning-rad-omvand {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .visning-rad + .visning-rad {
     margin-top: 5rem;
   }
 
