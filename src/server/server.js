@@ -22,6 +22,7 @@ import { errorLabel, logError, requestLabel } from './log.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
+import { sendCacheable } from './respond.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
 
 const DEFAULT_PORT = 3000;
@@ -49,13 +50,14 @@ const SHUTDOWN_LIMIT_MS = 15000;
 // Varje svar får DEFAULT_POLICY, och sidorna byter den mot PAGE_POLICY (ARKITEKTUR.md,
 // "Etapp 1", "Säkerhetshuvuden").
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()';
 
 const HTML_TYPE = 'text/html; charset=utf-8';
 const CSS_TYPE = 'text/css; charset=utf-8';
 const JS_TYPE = 'text/javascript; charset=utf-8';
-const ROBOTS_TYPE = 'text/plain; charset=utf-8';
+const TEXT_TYPE = 'text/plain; charset=utf-8';
+const FONT_TYPE = 'font/woff2';
 const SITEMAP_TYPE = 'application/xml; charset=utf-8';
 const SEO_CACHE_CONTROL = 'public, max-age=3600';
 
@@ -76,17 +78,20 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/ikoner.js': { file: 'ikoner.js', type: JS_TYPE },
   '/raknare.js': { file: 'raknare.js', type: JS_TYPE },
   '/rakna.js': { file: 'rakna.js', type: JS_TYPE },
-  '/artikel.js': { file: 'artikel.js', type: JS_TYPE }
+  '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
+  '/typsnitt/plus-jakarta-sans.woff2': { file: 'typsnitt/plus-jakarta-sans.woff2', type: FONT_TYPE },
+  '/typsnitt/OFL.txt': { file: 'typsnitt/OFL.txt', type: TEXT_TYPE }
 }));
 
 const CORE_PREFIX = '/core/';
 const CORE_FILE_PATTERN = /^[a-z0-9-]+\.js$/;
 
 const IMAGE_PREFIX = '/bilder/';
-const IMAGE_FILE_PATTERN = /^[a-z0-9-]+\.(png|svg)$/;
+const IMAGE_FILE_PATTERN = /^[a-z0-9-]+\.(png|svg|webp)$/;
 const IMAGE_TYPES = Object.freeze(Object.assign(Object.create(null), {
   png: 'image/png',
-  svg: 'image/svg+xml'
+  svg: 'image/svg+xml',
+  webp: 'image/webp'
 }));
 
 function sendNotFound(res) {
@@ -174,9 +179,7 @@ async function serveStatic(req, res, pathname, today, store) {
   if (NOINDEX_PATHS.includes(pathname)) {
     headers['X-Robots-Tag'] = 'noindex';
   }
-  headers['Content-Length'] = Buffer.byteLength(body);
-  res.writeHead(200, headers);
-  res.end(body);
+  await sendCacheable(req, res, body, headers);
 }
 
 // En SVG som öppnas för sig själv får inte köra skript eller hämta något.
@@ -205,13 +208,11 @@ async function serveArticles(req, res, pathname, today, store) {
   const sendArticlePage = async (render, indexed) => {
     const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
     const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
-    res.writeHead(200, {
+    await sendCacheable(req, res, html, {
       'Content-Type': HTML_TYPE,
       'Content-Security-Policy': PAGE_POLICY,
-      'Content-Length': Buffer.byteLength(html),
       ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
     });
-    res.end(html);
   };
 
   if (pathname === ARTICLES_PATH) {
@@ -231,12 +232,10 @@ async function serveArticles(req, res, pathname, today, store) {
     sendNotFound(res);
     return true;
   }
-  res.writeHead(200, {
+  await sendCacheable(req, res, image, {
     'Content-Type': IMAGE_TYPES[path.extname(illustrated.image).slice(1)],
-    'Content-Security-Policy': ARTICLE_IMAGE_POLICY,
-    'Content-Length': image.length
+    'Content-Security-Policy': ARTICLE_IMAGE_POLICY
   });
-  res.end(image);
   return true;
 }
 
@@ -269,7 +268,7 @@ async function handleRequest(req, res, today, articles) {
   }
 
   if (pathname === '/robots.txt') {
-    sendSeoText(res, ROBOTS_TYPE, robotsTxt(publicBaseUrl(req)));
+    sendSeoText(res, TEXT_TYPE, robotsTxt(publicBaseUrl(req)));
     return;
   }
 
@@ -295,6 +294,8 @@ async function handleRequest(req, res, today, articles) {
 }
 
 function setSecurityHeaders(res) {
+  // Förvalet: en väg som ingen har tänkt på blir aldrig sparad.
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Security-Policy', DEFAULT_POLICY);
   res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
   res.setHeader('X-Content-Type-Options', 'nosniff');

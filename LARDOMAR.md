@@ -6686,3 +6686,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Med `NODE_ENV=production` och `DATABASE_URL=påhittat` startade servern som vanligt, utan varning, och skapade en lokal databas i katalogen `påhittat`. På Render försvinner den vid nästa omstart, med alla konton som skapats. Samma sak gäller när variabeln saknas. Så var det också i `origin/main`.
 **Varför:** Allt som inte börjar med `postgres://` eller `postgresql://` räknas som en lokal katalog, också i drift.
 **Regel framåt:** När `NODE_ENV` är `production` ska servern vägra starta om `DATABASE_URL` saknas eller inte börjar med `postgres://` eller `postgresql://`, med en egen rad på stderr som inte visar värdet. Ett test startar servern med båda fallen och kräver exitkod 1.
+
+### 2026-12-29 — gränssnitt: det bredare typsnittet skjuter ut Nästa ur månadskortet och gör sidan bredare än skärmen på 320 px
+**Vad gick fel:** Provat i Chrome på 320 px med vanliga belopp, samma data före och efter paket 2.2: knappen `Nästa` sticker ut 11 px ur månadskortet i december och november och 17 px i september (före: 0). Månadsvyn är 22 px bredare än skärmen (före: 2), på grund av raderna i `#trend-summary`. Med 9 999 999,99 kr är den 54 px för bred på 320 (före: 35) och 6 px på 390 (före: 0).
+**Varför:** Plus Jakarta Sans är bredare än systemtypsnittet, och `body` i `style.css` byter det i hela appen. Kontrollen i Chrome mätte startsidan och den utloggade `/app`, aldrig den inloggade vyn med belopp.
+**Regel framåt:** Ett byte av typsnitt mäts i den inloggade appen med data, på 320 och 390 px, mot versionen före: `scrollWidth` lika med `clientWidth` för sidan och varje kort. Här ska `.month-picker` och `#trend-summary .summary-row` få bryta eller krympa.
+
+### 2026-12-29 — test: HEAD kan ge den okomprimerade längden utan att något test faller
+**Vad gick fel:** `encoding === null ? body` → `encoding === null || req.method === 'HEAD' ? body` i `src/server/respond.js` gav `EXIT=0` med `tests/server.test.js` och `tests/respond.test.js`. Svaret har då `Content-Encoding: br` och fel `Content-Length`. Koden är rätt.
+**Varför:** (E2-4) och (E2-6) jämför längden bara för `GET`; `HEAD` prövas utan `Accept-Encoding`.
+**Regel framåt:** (E2-6) ska kräva att `HEAD` med `br` och `gzip` har samma `Content-Length`, `Content-Encoding` och `ETag` som `GET`. Mutationen ovan ska ge `EXIT=1`.

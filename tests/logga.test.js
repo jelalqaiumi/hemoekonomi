@@ -145,7 +145,7 @@ function occurrences(text, part) {
 const SKARMBILDER = [
   {
     class: 'visning-bild',
-    src: '/bilder/app-manad.png',
+    src: '/bilder/app-manad.webp',
     alt: 'Appens månadsvy med exempeluppgifter: inkomster 34 000 kr, utgifter 17 399 kr, sparande 3 000 kr och 13 601 kr kvar att leva på.',
     width: '1200',
     height: '800',
@@ -154,7 +154,7 @@ const SKARMBILDER = [
   },
   {
     class: 'visning-bild',
-    src: '/bilder/app-kategorier.png',
+    src: '/bilder/app-kategorier.webp',
     alt: 'Kort per kategori under Fast kostnad och Rörlig utgift, med exempeluppgifter för hyra, el, bredband, mat och bensin.',
     width: '1200',
     height: '800',
