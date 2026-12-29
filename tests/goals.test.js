@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '../src/core/goal.js';
 import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, openDatabase } from '../src/server/db.js';
-import { addDeposit, addGoal, readGoals, removeGoal, updateGoal } from '../src/server/goals.js';
+import { addDeposit, addGoal, dismissSavingOverlap, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from '../src/server/goals.js';
+import { readMonth } from '../src/server/months.js';
 import { insertAccount, prepare } from './helpers/sql.js';
 
 const NU = '2026-10-08T18:03:00.000Z';
@@ -316,13 +317,13 @@ test('src/server/goals.js begär svensk kollation utskriven, inte körmiljöns s
   }
 });
 
-test('readGoals svarar med exakt de tio fälten i ARKITEKTUR.md', async (t) => {
+test('readGoals svarar med exakt fälten i ARKITEKTUR.md', async (t) => {
   const db = await freshDatabase();
   t.after(() => db.close());
   await skapa(db, 'g-buffert');
   await sattIn(db, 'g-buffert', 'd-1', 100000);
   assert.deepEqual(Object.keys(await enda(db)).sort(), [
-    'id', 'leftOre', 'monthsLeft', 'name', 'perMonthOre', 'percent', 'savedOre', 'status', 'targetDate', 'targetOre'
+    'deposits', 'id', 'leftOre', 'monthsLeft', 'name', 'perMonthOre', 'percent', 'savedOre', 'status', 'targetDate', 'targetOre'
   ]);
 });
 
@@ -348,4 +349,79 @@ test('updateGoal rör inte insättningarna', async (t) => {
   assert.equal(mål.savedOre, 500000, 'insättningen är kvar');
   assert.equal(mål.percent, 25);
   assert.equal(mål.leftOre, 1500000);
+});
+
+test('(KN1) readGoals ger varje mål sina egna insättningar, nyast först', async (t) => {
+  const db = await freshDatabase();
+  t.after(() => db.close());
+  await skapa(db, 'g-buffert');
+  await skapa(db, 'g-resa', { name: 'Resa' });
+  await skapa(db, 'g-tom', { name: 'Tomt' });
+  const rad = async (id, goalId, amountOre, madeOn, createdAt) => addDeposit(ANVANDARE, goalId, { amountOre, madeOn }, { db, now: createdAt, makeId: () => id });
+  await rad('d-a', 'g-buffert', 100, '2026-10-01', '2026-10-01T08:00:00.000Z');
+  await rad('d-b', 'g-buffert', 200, '2026-10-01', '2026-10-01T09:00:00.000Z');
+  await rad('d-c', 'g-buffert', -300, '2026-10-05', '2026-09-01T08:00:00.000Z');
+  await rad('d-d', 'g-resa', 400, '2026-10-02', NU);
+
+  const mål = await readGoals(ANVANDARE, IDAG, { db });
+  assert.deepEqual(Object.fromEntries(mål.map(({ id, deposits }) => [id, deposits])), {
+    'g-buffert': [
+      { id: 'd-c', amountOre: -300, madeOn: '2026-10-05' },
+      { id: 'd-b', amountOre: 200, madeOn: '2026-10-01' },
+      { id: 'd-a', amountOre: 100, madeOn: '2026-10-01' }
+    ],
+    'g-resa': [{ id: 'd-d', amountOre: 400, madeOn: '2026-10-02' }],
+    'g-tom': []
+  });
+});
+
+test('(KN1) updateDeposit och removeDeposit ändrar savedOre och bara sin egen rad', async (t) => {
+  const db = await freshDatabase();
+  t.after(() => db.close());
+  await skapa(db, 'g-buffert');
+  await sattIn(db, 'g-buffert', 'd-1', 1000);
+  await sattIn(db, 'g-buffert', 'd-2', 2000);
+
+  assert.deepEqual(
+    await updateDeposit(ANVANDARE, 'd-1', { amountOre: -500, madeOn: '2026-09-03' }, { db }),
+    { id: 'd-1', goalId: 'g-buffert', amountOre: -500, madeOn: '2026-09-03' }
+  );
+  let mål = await enda(db);
+  assert.equal(mål.savedOre, 1500);
+  assert.deepEqual(mål.deposits, [
+    { id: 'd-2', amountOre: 2000, madeOn: '2026-10-01' },
+    { id: 'd-1', amountOre: -500, madeOn: '2026-09-03' }
+  ]);
+
+  assert.equal(await updateDeposit(ANVANDARE, 'd-finns-inte', { amountOre: 1, madeOn: IDAG }, { db }), null);
+  assert.equal(await removeDeposit(ANVANDARE, 'd-finns-inte', { db }), false);
+  assert.equal((await enda(db)).savedOre, 1500);
+  assert.equal(await removeDeposit(ANVANDARE, 'd-1', { db }), true);
+  assert.equal(await removeDeposit(ANVANDARE, 'd-1', { db }), false);
+  mål = await enda(db);
+  assert.deepEqual([mål.savedOre, mål.deposits.map(({ id }) => id)], [2000, ['d-2']]);
+});
+
+test('(KN4) ett borttaget mål tar med sina insättningar och undantag, också ur en tidigare månads sparande', async (t) => {
+  const db = await openDatabase(MEMORY_PATH);
+  t.after(() => db.close());
+  await insertAccount(db, ANVANDARE, 'anna@example.se', NU, '2026-08');
+  await skapa(db, 'g-buffert');
+  await skapa(db, 'g-resa', { name: 'Resa' });
+  await sattIn(db, 'g-buffert', 'd-1', 1000, { madeOn: '2026-08-10' });
+  await sattIn(db, 'g-resa', 'd-2', 200, { madeOn: '2026-08-11' });
+  await prepare(
+    db,
+    "INSERT INTO month_items (id, user_id, month, kind, name, amount_ore, category, created_at) VALUES ('p-1', ?, '2026-08', 'saving', 'Spara', 1000, 'buffer', ?)"
+  ).run(ANVANDARE, NU);
+  for (const goalId of ['g-buffert', 'g-resa']) {
+    assert.equal(await dismissSavingOverlap(ANVANDARE, 'item:p-1', goalId, { db, now: NU }), true);
+  }
+  const sparande = async () => (await readMonth(ANVANDARE, '2026-08', { db })).totals.savingOre;
+  assert.equal(await sparande(), 2200);
+
+  assert.equal(await removeGoal(ANVANDARE, 'g-buffert', { db }), true);
+  assert.equal(await sparande(), 1200);
+  assert.deepEqual((await prepare(db, 'SELECT id FROM goal_deposits').all()), [{ id: 'd-2' }]);
+  assert.deepEqual((await prepare(db, 'SELECT goal_id FROM saving_overlap_dismissals').all()), [{ goal_id: 'g-resa' }]);
 });

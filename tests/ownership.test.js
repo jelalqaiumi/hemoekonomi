@@ -27,6 +27,7 @@ const ITEM_NOT_FOUND = 'Posten finns inte.';
 const CATEGORY_NOT_FOUND = 'Kategorin finns inte.';
 const BILL_NOT_FOUND = 'Räkningen finns inte.';
 const GOAL_NOT_FOUND = 'Sparmålet finns inte.';
+const DEPOSIT_NOT_FOUND = 'Insättningen finns inte.';
 const NOTICE_NOT_FOUND = 'Notisen finns inte.';
 const CODE_GONE = 'Koden gäller inte längre. Börja om.';
 const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
@@ -75,10 +76,10 @@ class MockResponse {
   }
 }
 
-function makeRequest(method, body, cookie, account) {
+function makeRequest(method, body, cookie, account, saveId) {
   const req = new EventEmitter();
   req.method = method;
-  req.headers = { ...(cookie !== undefined && { cookie }), ...(account !== undefined && { 'x-account': account }) };
+  req.headers = { ...(cookie !== undefined && { cookie }), ...(account !== undefined && { 'x-account': account }), ...(saveId !== undefined && { 'x-save-id': saveId }) };
   req.socket = { remoteAddress: '198.51.100.7' };
   setImmediate(() => {
     if (body !== undefined) {
@@ -109,9 +110,9 @@ async function openApi(t) {
   });
   return {
     db: getDatabase(),
-    async call(method, pathname, { body, cookie, account } = {}) {
+    async call(method, pathname, { body, cookie, account, saveId } = {}) {
       const res = new MockResponse();
-      assert.equal(await handleApiRequest(makeRequest(method, body, cookie, account), res, pathname, NOW), true);
+      assert.equal(await handleApiRequest(makeRequest(method, body, cookie, account, saveId), res, pathname, NOW), true);
       return res;
     }
   };
@@ -126,6 +127,11 @@ async function ok(promise, status) {
 function expense(account, category, extra = {}) {
   return { kind: 'expense', name: `${account.prefix} utgift`, amountSek: account.sek + 1, category, ...extra };
 }
+
+// Samma id:n för sparningarna i båda kontona, så att bara kontot skiljer dem åt.
+const SAVE_IDS = Object.freeze(Object.fromEntries(
+  ['category', 'bill', 'saving', 'itemBill', 'savingItem', 'goal', 'deposit'].map((name, index) => [name, `00000000-0000-4000-8000-00000000000${index}`])
+));
 
 const CODE = '123456';
 
@@ -147,35 +153,36 @@ async function createAccount(api, account) {
   const { db, call } = api;
   const { cookie } = await signIn(getDatabase(), { email: account.email, now: NOW });
   const post = async (path, body, status = 201) => ok(call('POST', path, { body, cookie }), status);
+  const save = async (name, path, body) => ok(call('POST', path, { body, cookie, saveId: SAVE_IDS[name] }), 201);
   const put = async (path, body) => ok(call('PUT', path, { body, cookie }), 200);
   const userId = (await readRows(db, 'SELECT id FROM users WHERE email = ?', [account.email]))[0].id;
   await write(db, 'UPDATE goal_counting_start SET from_month = ? WHERE user_id = ?', [COUNTING_START, userId]);
 
-  const custom = (await post('/api/kategorier', { name: `${account.prefix} garage`, type: 'fixed', icon: 'car', color: 'orange' })).category.key;
+  const custom = (await save('category', '/api/kategorier', { name: `${account.prefix} garage`, type: 'fixed', icon: 'car', color: 'orange' })).category.key;
   await put('/api/kategorier/electricity', { name: `${account.prefix} ström` });
 
-  const bill = (await post(`/api/mallar/${COUNTING_START}`, expense(account, 'electricity', {
+  const bill = (await save('bill', `/api/mallar/${COUNTING_START}`, expense(account, 'electricity', {
     interval: 'monthly', isBill: true, remindDays: 10, billReference: `${account.prefix} OCR`, dueDate: '2026-10-25'
   }))).template;
-  const saving = (await post(`/api/mallar/${COUNTING_START}`, {
+  const saving = (await save('saving', `/api/mallar/${COUNTING_START}`, {
     kind: 'saving', name: `${account.prefix} buffert`, amountSek: account.sek + 2, category: 'buffer', interval: 'monthly'
   })).template;
   await put(`/api/poster/${saving.id}/manad/2026-12`, { amountSek: account.sek + 3 });
   await put(`/api/poster/${bill.id}/manad/2026-12`, { skipped: true });
   await post(`/api/rakningar/series:${bill.seriesId}:2026-10/betald`, undefined, 204);
 
-  const itemBill = (await post(`/api/manad/${MONTH}`, expense(account, custom, {
+  const itemBill = (await save('itemBill', `/api/manad/${MONTH}`, expense(account, custom, {
     occurredOn: '2026-11-22', isBill: true, remindDays: 5, billReference: null, note: `${account.prefix} anteckning`
   }))).item;
-  const savingItem = (await post(`/api/manad/${MONTH}`, {
+  const savingItem = (await save('savingItem', `/api/manad/${MONTH}`, {
     kind: 'saving', name: `${account.prefix} sparpost`, amountSek: account.sek + 4, category: 'buffer'
   })).item;
 
   await put(`/api/budget/${MONTH}`, { category: 'electricity', amountSek: account.sek + 5 });
   await put(`/api/budget/${MONTH}`, { category: custom, amountSek: account.sek + 6 });
 
-  const goal = (await post('/api/sparmal', { name: `${account.prefix} resa`, targetSek: account.sek * 10, targetDate: '2027-06-01' })).goal;
-  await post(`/api/sparmal/${goal.id}/insattning`, { amountSek: account.sek + 7, madeOn: '2026-11-05' });
+  const goal = (await save('goal', '/api/sparmal', { name: `${account.prefix} resa`, targetSek: account.sek * 10, targetDate: '2027-06-01' })).goal;
+  const deposit = (await save('deposit', `/api/sparmal/${goal.id}/insattning`, { amountSek: account.sek + 7, madeOn: '2026-11-05' })).deposit;
   await post('/api/sparvarning', { postKey: `item:${savingItem.id}`, goalId: goal.id }, 204);
 
   await write(
@@ -198,7 +205,7 @@ async function createAccount(api, account) {
     [`log-${account.id}`, userId, account.sek, NOW]
   );
   const codes = await accountCodes(db, userId, account);
-  return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal };
+  return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal, deposit };
 }
 
 // Bara Anna har betalat serien som finns i båda kontona, har en senare version av
@@ -324,6 +331,8 @@ function attacks(anna, berit) {
     ['PUT handleUpdateGoal', (id) => [`/api/sparmal/${id}`, goal], anna.goal.id, 404, GOAL_NOT_FOUND],
     ['DELETE handleDeleteGoal', (id) => [`/api/sparmal/${id}`], anna.goal.id, 404, GOAL_NOT_FOUND],
     ['POST handleCreateDeposit', (id) => [`/api/sparmal/${id}/insattning`, { amountSek: 5, madeOn: TODAY }], anna.goal.id, 404, GOAL_NOT_FOUND],
+    ['PUT handleUpdateDeposit', (id) => [`/api/insattningar/${id}`, { amountSek: 5, madeOn: TODAY }], anna.deposit.id, 404, DEPOSIT_NOT_FOUND],
+    ['DELETE handleDeleteDeposit', (id) => [`/api/insattningar/${id}`], anna.deposit.id, 404, DEPOSIT_NOT_FOUND],
     ['PUT handleSetBudget', (id) => [`/api/budget/${MONTH}`, { category: id, amountSek: 5 }], anna.custom, 400, null],
     ['DELETE handleDeleteBudget', (id) => [`/api/budget/${MONTH}/${id}`], anna.custom, 404, ITEM_NOT_FOUND],
     ['DELETE handleDeleteBudget', (id) => [`/api/budget/${MONTH}/${id}`], 'mobile', 404, ITEM_NOT_FOUND],
@@ -380,7 +389,7 @@ test('(OW1) varje väg i handleApiRequest finns i ägartestet', async () => {
   assert.equal(/\bgetDatabase\s*\(/.test(body), false, 'handleApiRequest anropar getDatabase');
   assert.equal(/\breadRows\s*\(/.test(body), false, 'handleApiRequest anropar readRows');
 
-  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {}, codes: {} };
+  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {}, deposit: {}, codes: {} };
   const covered = new Set([
     ...SESSION_HANDLERS,
     ...READ_ROUTES.map(([route]) => route),
@@ -521,6 +530,54 @@ test('(OW2) konto A:s tak syns inte i konto B:s budgetNotice', async (t) => {
   );
   annaBefore = await snapshot(db, tables, anna.userId);
   assert.deepEqual(await removeCategory(berit.userId, second.category.key, 'mobile', '2026-12-20', { db }), removed);
+  assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore);
+});
+
+test('(ID8) samma id för en sparning i två konton: varje konto får sin egen rad och aldrig det andras', async (t) => {
+  const { db, call } = await openApi(t);
+  const accounts = {};
+  for (const account of [ANNA, BERIT]) {
+    const { cookie } = await signIn(getDatabase(), { email: account.email, now: NOW });
+    const [{ id }] = await readRows(db, 'SELECT id FROM users WHERE email = ?', [account.email]);
+    accounts[account.id] = { cookie, userId: id, answers: [] };
+  }
+  const { a: anna, b: berit } = accounts;
+  const item = expense(ANNA, 'electricity');
+  const routes = (goalId) => [
+    ['goal', '/api/sparmal', { name: 'Annas resa', targetSek: 10, targetDate: null }],
+    ['deposit', `/api/sparmal/${goalId}/insattning`, { amountSek: 7007, madeOn: TODAY }],
+    ['itemBill', `/api/manad/${MONTH}`, item],
+    ['bill', `/api/mallar/${MONTH}`, { ...item, interval: 'monthly' }],
+    ['category', '/api/kategorier', { name: 'Annas garage', type: 'fixed', icon: 'car', color: 'blue' }]
+  ];
+  const tables = await accountTables(db);
+  let annaBefore;
+  for (const account of [anna, berit]) {
+    for (let index = 0; index < 5; index += 1) {
+      const [name, path, body] = routes(account.answers[0]?.goal.id)[index];
+      const send = () => ok(call('POST', path, { body, cookie: account.cookie, saveId: SAVE_IDS[name] }), 201);
+      account.answers.push(await send());
+      assert.deepEqual(await send(), account.answers[index], name);
+    }
+    if (account === anna) {
+      annaBefore = await snapshot(db, tables, anna.userId);
+    }
+  }
+  assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore);
+  const rowIds = async (userId) => (await readRows(db, 'SELECT save_id, row_id FROM save_requests WHERE user_id = ? ORDER BY save_id', [userId]));
+  const [annas, berits] = [await rowIds(anna.userId), await rowIds(berit.userId)];
+  assert.deepEqual([annas.length, berits.length], [5, 5]);
+
+  // Rader som appen aldrig skriver: Berits id:n pekar på Annas rader.
+  for (const { save_id: saveId, row_id: rowId } of annas) {
+    assert.equal(berits.some((row) => row.row_id === rowId), false);
+    await write(db, 'UPDATE save_requests SET row_id = ? WHERE user_id = ? AND save_id = ?', [rowId, berit.userId, saveId]);
+  }
+  for (const [name, path, body] of routes(berit.answers[0].goal.id)) {
+    const res = await call('POST', path, { body, cookie: berit.cookie, saveId: SAVE_IDS[name] });
+    assert.equal(res.statusCode, 410, `${name}: ${res.text}`);
+    assert.deepEqual(res.body, { error: 'Det du sparade har tagits bort. Spara igen om du vill lägga till det på nytt.' }, name);
+  }
   assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore);
 });
 

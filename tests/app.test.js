@@ -12,6 +12,7 @@ import { GOAL_STATUSES } from '../src/core/goal.js';
 import { ITEM_KIND_LABELS } from '../src/core/item.js';
 import { reportFileName } from '../src/core/report-csv.js';
 import { OVERVIEW_MAX_MONTHS, OVERVIEW_MIN_MONTHS } from '../src/server/months.js';
+import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { ICON_DRAWINGS } from '../src/web/ikoner.js';
 import {
   KATEGORIER_200,
@@ -8748,7 +8749,8 @@ async function startaKontoA(t) {
       [rakning(FORFALLEN_ID, 'Tandläkare Ek', 815500, '2026-09-10', -6, 'forfallen')]
     ),
     sparmal: sparmalssvar([sparmal('g-a', 'Segelbåten', {
-      targetOre: 9171700, targetDate: null, savedOre: 181800, leftOre: 8989900, percent: 2, monthsLeft: null, perMonthOre: null, status: 'pagaende'
+      targetOre: 9171700, targetDate: null, savedOre: 181800, leftOre: 8989900, percent: 2, monthsLeft: null, perMonthOre: null, status: 'pagaende',
+      deposits: [{ id: 'ins-a', amountOre: 343400, madeOn: '2026-09-04' }]
     })]),
     rapport: rapportsvar([rapportrad('expense', 'egen-katt', [191900, 191900, 191900], [null, null, null], 0)]),
     notiser: notissvar([{ kind: 'bills_counted', text: 'Notisen till Nils.' }])
@@ -8760,7 +8762,7 @@ async function startaKontoA(t) {
   });
   const EGNA = Object.freeze([
     'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.',
-    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 191900, SPARAT_I_AR].map((ore) => formatSek(ore)),
+    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
@@ -8803,8 +8805,11 @@ async function startaKontoA(t) {
   await flush();
   knapp(dom.poster('expense')[0], 'edit').utlos('click');
   dom.falt('add-budget').utlos('click');
-  dom.falt('add-goal').utlos('click');
-  knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+  const [malet] = sparmalsrader(dom);
+  knapp(malet, 'secondary goal-toggle').utlos('click');
+  knapp(malet, 'edit').utlos('click');
+  knapp(malet.children.find(({ className }) => className === 'goal-deposits').children[0], 'edit').utlos('click');
+  assert.deepEqual(['goal-submit', 'deposit-submit'].map((id) => dom.falt(id).textContent), ['Spara ändring', 'Spara ändring']);
   for (const [id, varde] of Object.entries(IFYLLT)) {
     dom.falt(id).value = varde;
   }
@@ -8812,6 +8817,7 @@ async function startaKontoA(t) {
 
   const krav = (nar, formular = ['item-form-card', 'budget-form']) => {
     assert.deepEqual(EGNA.filter((text) => staellenMed(dom, text).length > 0), [], nar);
+    assert.deepEqual(['goal-submit', 'deposit-submit'].map((id) => dom.falt(id).textContent), ['Spara', 'Spara'], nar);
     for (const id of ['goal-card', 'report-card', 'goal-form', 'deposit-form', ...formular]) {
       assert.equal(dom.falt(id).hidden, true, `${nar}: #${id} är synligt`);
     }
@@ -9266,4 +9272,410 @@ test('(MB2) en ny post, en ny mall och ett budgettak sparas i den månad rubrike
       );
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// (ID9) id:t för en sparning (ARKITEKTUR.md, "Etapp 5", "Id:t på sidan")
+// ---------------------------------------------------------------------------
+
+const REDAN_SPARAT = 'Ditt förra försök är redan sparat, med det du skrev då. Ändra eller ta bort det i appen om det blev fel.';
+const BORTTAGET = 'Det du sparade har tagits bort. Spara igen om du vill lägga till det på nytt.';
+
+const nyPostFormular = (aterkommande) => ({
+  form: 'item-form', fel: 'item-form-error', kort: 'item-form-card', falt: 'item-amount', url: aterkommande ? `/api/mallar/${MANAD}` : MANADSVAG,
+  oppna(dom) {
+    dom.falt('add-variable').utlos('click');
+    fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+    dom.falt('item-recurring').checked = aterkommande;
+  }
+});
+const SPARFORMULAR = Object.freeze({
+  'en ny post': nyPostFormular(false),
+  'en ny återkommande post': nyPostFormular(true),
+  'ett sparmål': {
+    form: 'goal-form', fel: 'goal-form-error', kort: 'goal-form', falt: 'goal-target', url: '/api/sparmal',
+    oppna(dom) {
+      dom.falt('add-goal').utlos('click');
+      dom.falt('goal-name').value = 'Resa';
+      dom.falt('goal-target').value = '10';
+    }
+  },
+  'en insättning': {
+    form: 'deposit-form', fel: 'deposit-form-error', kort: 'deposit-form', falt: 'deposit-amount', url: `/api/sparmal/${BUFFERT.id}/insattning`,
+    oppna(dom) {
+      knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+      dom.falt('deposit-amount').value = '10';
+      dom.falt('deposit-date').value = FRYST_IDAG;
+    }
+  }
+});
+
+for (const [namn, { form, fel, kort, falt, url, oppna }] of Object.entries(SPARFORMULAR)) {
+  test(`(ID9) ${namn}: id:t behålls tills det är känt att sparningen gick igenom, och byts efter 201, 422 och 410`, async (t) => {
+    const svaren = [];
+    const { dom, anrop } = await starta(t, planInloggad(
+      () => manadssvar([]), () => svaren.shift(), () => RAKNINGAR_TOM, () => sparmalssvar([BUFFERT])
+    ));
+    const spara = async (svar) => {
+      svaren.push(svar);
+      const fore = anrop.length;
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+      const [post, ...omhamtningar] = anrop.slice(fore);
+      assert.deepEqual([post.method, post.url], ['POST', url]);
+      assert.match(post.headers['X-Save-Id'], SAVE_ID_PATTERN);
+      return { id: post.headers['X-Save-Id'], hamtade: omhamtningar.map((anropet) => anropet.url) };
+    };
+    const lage = () => [dom.falt(fel).textContent, dom.falt(kort).hidden, dom.falt(falt).value];
+    const SPARAD = { status: 201, json: {} };
+
+    oppna(dom);
+    const osakra = [await spara(new TypeError('Failed to fetch'))];
+    dom.falt(falt).value = '20';
+    osakra.push(await spara({ status: 500, json: { error: 'Trasigt.' } }));
+    osakra.push(await spara({ status: 400, json: { error: 'Fel belopp.' } }));
+    assert.deepEqual(osakra.map(({ hamtade }) => hamtade), [[], [], []]);
+    const sparad = await spara(SPARAD);
+    assert.deepEqual(osakra.map(({ id }) => id), Array(3).fill(sparad.id));
+    assert.notEqual(sparad.hamtade.length, 0);
+
+    oppna(dom);
+    const anvand = await spara({ status: 422, json: { error: REDAN_SPARAT } });
+    assert.deepEqual(lage(), [REDAN_SPARAT, false, '10']);
+    const borttagen = await spara({ status: 410, json: { error: BORTTAGET } });
+    assert.deepEqual(lage(), [BORTTAGET, false, '10']);
+    const sista = await spara(SPARAD);
+    assert.equal(dom.falt(kort).hidden, true);
+    assert.deepEqual([anvand.hamtade, borttagen.hamtade], [sparad.hamtade, sparad.hamtade]);
+    const id = [sparad, anvand, borttagen, sista].map((svar) => svar.id);
+    assert.equal(new Set(id).size, 4, id.join());
+  });
+}
+
+test('(ID9) kategoriformuläret har ett id per öppning, och 422 och 410 hämtar om listan med texten kvar', async (t) => {
+  const svaren = [];
+  const { dom, anrop, kategorianrop } = await oppnaInstallningar(t, { listor: () => listsvar(), ovrigt: () => svaren.shift() });
+  const oppna = () => {
+    const [, fast] = grupperna(dom);
+    fast.children.at(-1).utlos('click');
+    const [form] = formularen(dom);
+    faltet(form, 'name').control.value = 'Parkering';
+    return form;
+  };
+  const spara = async (form, svar) => {
+    svaren.push(svar);
+    skicka(form);
+    await flush();
+    const { method, url, headers } = anrop.at(-1);
+    assert.deepEqual([method, url], ['POST', '/api/kategorier']);
+    assert.match(headers['X-Save-Id'], SAVE_ID_PATTERN);
+    return headers['X-Save-Id'];
+  };
+  const form = oppna();
+  const id = [];
+  for (const svar of [new TypeError('Failed to fetch'), { status: 500, json: { error: 'Trasigt.' } }, { status: 400, json: { error: 'Fel.', fieldErrors: [] } }, { status: 201, json: {} }]) {
+    id.push(await spara(form, svar));
+    faltet(form, 'name').control.value += 'x';
+  }
+  assert.equal(new Set(id).size, 1, id.join());
+  assert.deepEqual(formularen(dom), []);
+  for (const [status, error] of [[422, REDAN_SPARAT], [410, BORTTAGET]]) {
+    const fore = kategorianrop.length;
+    id.push(await spara(oppna(), { status, json: { error } }));
+    assert.equal(kategorianrop.length, fore + 1, String(status));
+    assert.deepEqual(formularen(dom), []);
+    assert.equal(dom.falt('category-settings-error').textContent, error);
+  }
+  assert.equal(new Set(id).size, 3, id.join());
+});
+
+test('(ID9) bara sparningar av något nytt bär ett id', async (t) => {
+  const enPost = post('11111111-1111-4111-8111-111111111111', 'expense', 'Mat', 1000, 'groceries');
+  const { dom, anrop } = await starta(t, planInloggad(() => manadssvar([enPost]), () => ({ status: 200, json: {} })));
+  knapp(dom.poster('expense')[0], 'edit').utlos('click');
+  skickaFormularet(dom);
+  await flush();
+  dom.falt('add-budget').utlos('click');
+  dom.falt('budget-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  knapp(dom.poster('expense')[0], 'remove').utlos('click');
+  await flush();
+  assert.deepEqual(anrop.filter(({ method }) => method !== 'GET').map(({ method }) => method), ['PUT', 'PUT', 'DELETE']);
+  assert.equal(anrop.some(({ headers }) => 'X-Save-Id' in headers), false);
+});
+
+// ---------------------------------------------------------------------------
+// (KN5) till (KN9): ändra och ta bort sparmål, insättningar och tak (ARKITEKTUR.md,
+// "Etapp 5", "Knapparna")
+
+const TIDIGARE = Object.freeze({ id: 'ins-1', amountOre: 150000, madeOn: '2026-08-20' });
+const UTTAGET = Object.freeze({ id: 'ins-2', amountOre: -25050, madeOn: '2026-09-02' });
+const RESMAL = Object.freeze({ ...BUFFERT, id: 'g-resa', name: 'Resa', deposits: [UTTAGET, TIDIGARE] });
+const BILMAL = Object.freeze({ ...PENSION, id: 'g-bil', name: 'Bil', deposits: [{ id: 'ins-3', amountOre: 1000, madeOn: '2026-09-01' }] });
+const TOMT_MAL = Object.freeze({ ...PENSION, id: 'g-tom', name: 'Tomt', deposits: [] });
+const MATTAK = Object.freeze({ category: 'groceries', amountOre: 600000, spentOre: 100000, leftOre: 500000 });
+const MALENS_OMHAMTNING = Object.freeze([`GET ${MANADSVAG}`, `GET /api/rapport/${MANAD}/12`, `GET ${SPARMALSVAG}`]);
+
+// Månaden med ett tak och målen i lage.goals; svaret på en ändring är lage.svar.
+async function startaMalen(t, goals = [RESMAL, BILMAL, TOMT_MAL]) {
+  const lage = { goals, svar: { status: 204 } };
+  const engang = post(TAND_ID, 'expense', 'Tandläkare', 95000, 'health', { occurredOn: '2026-09-20', note: null });
+  const startad = await starta(t, planInloggad(
+    () => ({ status: 200, json: { items: [engang], totals: NOLLOR, budgets: [MATTAK] } }),
+    () => lage.svar,
+    () => RAKNINGAR_TOM,
+    () => sparmalssvar(lage.goals)
+  ));
+  const { dom, anrop } = startad;
+  const rad = (namn) => sparmalsrader(dom).find((mal) => celltext(mal, 'goal-name') === namn);
+  const insattningar = (namn) => rad(namn).children.find(({ className }) => className === 'goal-deposits');
+  return {
+    ...startad, lage, rad, insattningar,
+    vaxel: (namn) => knapp(rad(namn), 'secondary goal-toggle'),
+    takrad: () => budgetrader(dom)[0],
+    // Anropen som gjordes av handlingen.
+    async efter(handling) {
+      const fore = anrop.length;
+      handling();
+      await flush();
+      return anrop.slice(fore).map(({ method, url }) => `${method} ${url}`);
+    },
+    skicka: (id) => dom.falt(id).utlos('submit', { preventDefault() {} })
+  };
+}
+
+function ruta(rad) {
+  return rad.children.find(({ className }) => className === 'item-question');
+}
+
+function fragerutan(rad) {
+  const { hidden, children } = ruta(rad);
+  return hidden ? null : children.map(({ className, textContent }) => [className, textContent]);
+}
+
+const FRAGEKNAPPAR = Object.freeze([['danger confirm-remove', 'Ta bort'], ['secondary confirm-cancel', 'Avbryt']]);
+
+test('(KN5) Ta bort frågar först, med texten för målet, insättningen, uttaget och taket', async (t) => {
+  const { insattningar, rad, takrad, efter } = await startaMalen(t);
+  for (const [hamta, text] of [
+    [() => rad('Tomt'), 'Ta bort sparmålet Tomt?'],
+    [() => rad('Bil'), 'Ta bort sparmålet Bil? Målets insättning tas också bort, och sparandet i den månaden räknas om.'],
+    [() => rad('Resa'), 'Ta bort sparmålet Resa? Målets 2 insättningar tas också bort, och sparandet i de månaderna räknas om.'],
+    [() => insattningar('Resa').children[1], 'Ta bort insättningen på 1\u00a0500,00\u00a0kr från 2026-08-20?'],
+    [() => insattningar('Resa').children[0], 'Ta bort uttaget på 250,50\u00a0kr från 2026-09-02?'],
+    [takrad, `Ta bort taket för ${kategorinamn('groceries')} i september 2026? Utgifterna finns kvar.`]
+  ]) {
+    const raden = hamta();
+    assert.equal(fragerutan(raden), null, text);
+    assert.deepEqual(await efter(() => knapp(raden, 'remove').utlos('click')), [], text);
+    assert.deepEqual(fragerutan(raden), [['question-text', text], ...FRAGEKNAPPAR]);
+    assert.deepEqual(await efter(() => knapp(ruta(raden), 'secondary confirm-cancel').utlos('click')), [], text);
+    assert.equal(fragerutan(raden), null, `Avbryt stängde inte: ${text}`);
+  }
+});
+
+test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart och ett 500 visar texten', async (t) => {
+  const { dom, lage, insattningar, rad, takrad, efter } = await startaMalen(t);
+  for (const [hamta, anropet, omhamtning] of [
+    [() => rad('Bil'), 'DELETE /api/sparmal/g-bil', MALENS_OMHAMTNING],
+    [() => insattningar('Resa').children[0], 'DELETE /api/insattningar/ins-2', MALENS_OMHAMTNING],
+    [takrad, `DELETE /api/budget/${MANAD}/groceries`, MALENS_OMHAMTNING.slice(0, 2)]
+  ]) {
+    const bekrafta = async (svar) => {
+      lage.svar = svar;
+      const raden = hamta();
+      knapp(raden, 'remove').utlos('click');
+      return await efter(() => knapp(ruta(raden), 'danger confirm-remove').utlos('click'));
+    };
+    assert.deepEqual(await bekrafta({ status: 500, json: { error: 'Databasen svarar inte.' } }), [anropet]);
+    assert.equal(dom.falt('month-error').textContent, 'Databasen svarar inte.');
+    assert.deepEqual(await bekrafta({ status: 204 }), [anropet, ...omhamtning]);
+    assert.equal(dom.falt('month-error').textContent, '');
+    assert.deepEqual(await bekrafta({ status: 404, json: { error: 'Finns inte.' } }), [anropet, ...omhamtning]);
+    assert.equal(dom.falt('month-error').textContent, '');
+  }
+
+  // En engångspost visar fortfarande serverns text.
+  lage.svar = { status: 404, json: { error: 'Posten finns inte.' } };
+  assert.deepEqual(await efter(() => knapp(dom.poster('expense')[0], 'remove').utlos('click')), [`DELETE /api/poster/${TAND_ID}`]);
+  assert.equal(dom.falt('month-error').textContent, 'Posten finns inte.');
+});
+
+test('(KN5) taket tas bort i månaden raden ritades för, också när en annan månad har valts', async (t) => {
+  const { dom, takrad, efter } = await startaMalen(t);
+  const raden = takrad();
+  dom.falt('month-next').utlos('click');
+  knapp(raden, 'remove').utlos('click');
+  assert.equal(fragerutan(raden)[0][1].includes(' i september 2026?'), true, fragerutan(raden)[0][1]);
+  const [forsta] = await efter(() => knapp(ruta(raden), 'danger confirm-remove').utlos('click'));
+  assert.equal(forsta, `DELETE /api/budget/${MANAD}/groceries`);
+});
+
+const MALFALT = ['goal-name', 'goal-target', 'goal-target-date'];
+const INSATTNINGSFALT = ['deposit-amount', 'deposit-date'];
+
+test('(KN6) Ändra fyller i formuläret, skickar PUT och stänger, och därefter sparas nytt med POST', async (t) => {
+  const { dom, anrop, lage, insattningar, rad, efter, skicka } = await startaMalen(t);
+  const formular = (id, falt, knappen) => [dom.falt(id).hidden, dom.falt(knappen).textContent, ...falt.map((namn) => dom.falt(namn).value)];
+  const malet = () => formular('goal-form', MALFALT, 'goal-submit');
+  const insattningen = () => formular('deposit-form', INSATTNINGSFALT, 'deposit-submit');
+
+  lage.svar = { status: 200, json: {} };
+  knapp(rad('Resa'), 'edit').utlos('click');
+  assert.deepEqual(malet(), [false, 'Spara ändring', 'Resa', '50000', '2027-06-30']);
+  dom.falt('goal-name').value = 'Stora resan';
+  assert.deepEqual(await efter(() => skicka('goal-form')), ['PUT /api/sparmal/g-resa', ...MALENS_OMHAMTNING]);
+  const andrat = anrop.find(({ method }) => method === 'PUT');
+  assert.deepEqual(JSON.parse(andrat.body), { name: 'Stora resan', targetSek: '50000', targetDate: '2027-06-30' });
+  assert.deepEqual(malet().slice(0, 2), [true, 'Spara']);
+  knapp(rad('Bil'), 'edit').utlos('click');
+  assert.deepEqual(malet().slice(2), ['Bil', '100000', '']);
+  dom.falt('goal-cancel').utlos('click');
+  assert.deepEqual(malet().slice(0, 2), [true, 'Spara']);
+
+  knapp(insattningar('Resa').children[0], 'edit').utlos('click');
+  assert.deepEqual(insattningen(), [false, 'Spara ändring', '-250.5', '2026-09-02']);
+  assert.deepEqual(await efter(() => skicka('deposit-form')), ['PUT /api/insattningar/ins-2', ...MALENS_OMHAMTNING]);
+  assert.deepEqual(JSON.parse(anrop.findLast(({ method }) => method === 'PUT').body), { amountSek: '-250.5', madeOn: '2026-09-02' });
+  assert.deepEqual(insattningen().slice(0, 2), [true, 'Spara']);
+
+  lage.svar = { status: 201, json: {} };
+  dom.falt('add-goal').utlos('click');
+  assert.deepEqual(malet(), [false, 'Spara', '', '', '']);
+  assert.deepEqual(await efter(() => skicka('goal-form')), ['POST /api/sparmal', `GET ${SPARMALSVAG}`]);
+  knapp(rad('Bil'), 'goal-deposit').utlos('click');
+  assert.deepEqual(insattningen(), [false, 'Spara', '', '']);
+  assert.deepEqual(await efter(() => skicka('deposit-form')), ['POST /api/sparmal/g-bil/insattning', ...MALENS_OMHAMTNING]);
+
+  // Ett 404 vid Ändra är ett fel som andra, och formuläret står kvar.
+  lage.svar = { status: 404, json: { error: 'Finns inte.' } };
+  for (const [oppna, id] of [[() => knapp(rad('Resa'), 'edit').utlos('click'), 'goal-form'], [() => knapp(insattningar('Resa').children[0], 'edit').utlos('click'), 'deposit-form']]) {
+    oppna();
+    assert.equal((await efter(() => skicka(id))).length, 1, id);
+    assert.deepEqual([dom.falt(id).hidden, dom.falt(`${id}-error`).textContent], [false, 'Finns inte.']);
+  }
+});
+
+test('(KN6) ett formulär stängs när dess mål eller insättning tas bort, och bara då', async (t) => {
+  const { dom, insattningar, rad, efter } = await startaMalen(t);
+  const oppna = {
+    'målet Resa': () => knapp(rad('Resa'), 'edit').utlos('click'),
+    'ny insättning i Resa': () => knapp(rad('Resa'), 'goal-deposit').utlos('click'),
+    'insättning 1 i Resa': () => knapp(insattningar('Resa').children[1], 'edit').utlos('click')
+  };
+  const taBort = {
+    Resa: () => rad('Resa'),
+    Bil: () => rad('Bil'),
+    'insättning 1': () => insattningar('Resa').children[1],
+    'insättning 2': () => insattningar('Resa').children[0]
+  };
+  for (const [oppnat, formular, stangs] of [
+    ['målet Resa', 'goal-form', ['Resa']],
+    ['ny insättning i Resa', 'deposit-form', ['Resa']],
+    ['insättning 1 i Resa', 'deposit-form', ['Resa', 'insättning 1']]
+  ]) {
+    for (const [namn, hamta] of Object.entries(taBort)) {
+      dom.falt('goal-cancel').utlos('click');
+      dom.falt('deposit-cancel').utlos('click');
+      oppna[oppnat]();
+      const raden = hamta();
+      knapp(raden, 'remove').utlos('click');
+      await efter(() => knapp(ruta(raden), 'danger confirm-remove').utlos('click'));
+      assert.equal(dom.falt(formular).hidden, stangs.includes(namn), `${oppnat}, ${namn} tas bort`);
+    }
+  }
+});
+
+test('(KN7) insättningarnas lista: högst en är öppen, och den är öppen också efter en omhämtning', async (t) => {
+  const { lage, insattningar, rad, takrad, vaxel, efter } = await startaMalen(t);
+  const lista = () => ['Resa', 'Bil'].map((namn) => [insattningar(namn).hidden, vaxel(namn).getAttribute('aria-expanded')]);
+  const [STANGD, OPPEN] = [[true, 'false'], [false, 'true']];
+  assert.deepEqual(['Resa', 'Bil'].map((namn) => vaxel(namn).textContent), ['Insättningar (2)', 'Insättningar (1)']);
+  assert.deepEqual(
+    insattningar('Resa').children.map((barn) => [barn.tagName, barn.className, celltext(barn, 'deposit-date'), celltext(barn, 'deposit-amount')]),
+    [['li', 'deposit-row', '2026-09-02', '\u2212250,50\u00a0kr'], ['li', 'deposit-row', '2026-08-20', '1\u00a0500,00\u00a0kr']]
+  );
+  assert.deepEqual(rad('Tomt').children.filter(({ className }) => /goal-toggle|goal-deposits/.test(className)), []);
+  assert.deepEqual(rad('Resa').children.slice(-6).map(({ className }) => className), ['goal-deposit', 'edit', 'remove', 'secondary goal-toggle', 'goal-deposits', 'item-question']);
+
+  assert.deepEqual(lista(), [STANGD, STANGD]);
+  vaxel('Resa').utlos('click');
+  assert.deepEqual(lista(), [OPPEN, STANGD]);
+  vaxel('Bil').utlos('click');
+  assert.deepEqual(lista(), [STANGD, OPPEN]);
+  const fore = rad('Bil');
+  knapp(insattningar('Resa').children[0], 'remove').utlos('click');
+  await efter(() => knapp(ruta(insattningar('Resa').children[0]), 'danger confirm-remove').utlos('click'));
+  assert.notEqual(rad('Bil'), fore, 'målen ritades inte om');
+  assert.deepEqual(lista(), [STANGD, OPPEN]);
+
+  const etiketter = (element) => element.children.filter(({ tagName }) => tagName === 'button').map((knappen) => knappen.getAttribute('aria-label'));
+  assert.deepEqual(etiketter(rad('Resa')), [null, 'Ändra sparmålet Resa', 'Ta bort sparmålet Resa', null]);
+  assert.deepEqual(etiketter(insattningar('Resa').children[0]), ['Ändra insättningen 2026-09-02', 'Ta bort insättningen 2026-09-02']);
+  assert.deepEqual(etiketter(takrad()), [`Ta bort taket för ${kategorinamn('groceries')}`]);
+
+  vaxel('Bil').utlos('click');
+  assert.deepEqual(lista(), [STANGD, STANGD]);
+  const { deposits, ...utan } = RESMAL;
+  lage.goals = [utan];
+  knapp(takrad(), 'remove').utlos('click');
+  knapp(rad('Resa'), 'remove').utlos('click');
+  await efter(() => knapp(ruta(rad('Resa')), 'danger confirm-remove').utlos('click'));
+  assert.equal(rad('Resa').children.some(({ className }) => className === 'goal-deposits'), false);
+});
+
+test('(KN8) fokus följer formulären, frågan och borttagningen, och flyttas inte vid utloggning', async (t) => {
+  const { dom, anrop, lage, insattningar, rad, takrad, efter, skicka } = await startaMalen(t);
+  const prototyp = Object.getPrototypeOf(dom.falt('add-goal'));
+  const { focus } = prototyp;
+  t.after(() => { prototyp.focus = focus; });
+  let fokus = [];
+  prototyp.focus = function logga() {
+    fokus.push([this, anrop.at(-1)?.method]);
+  };
+  // Elementen som fick fokus, och metoden på det senaste anropet då.
+  const efterat = async (handling) => {
+    fokus = [];
+    await efter(handling);
+    return fokus;
+  };
+  const till = (id, metod = 'GET') => [[dom.falt(id), metod]];
+
+  assert.deepEqual(await efterat(() => dom.falt('add-goal').utlos('click')), till('goal-name'));
+  assert.deepEqual(await efterat(() => dom.falt('goal-cancel').utlos('click')), till('add-goal'));
+  assert.deepEqual(await efterat(() => knapp(rad('Resa'), 'edit').utlos('click')), till('goal-name'));
+  lage.svar = { status: 200, json: {} };
+  assert.deepEqual(await efterat(() => skicka('goal-form')), till('add-goal', 'PUT'));
+  assert.deepEqual(await efterat(() => knapp(rad('Resa'), 'goal-deposit').utlos('click')), till('deposit-amount'));
+  assert.deepEqual(await efterat(() => dom.falt('deposit-cancel').utlos('click')), till('add-goal'));
+  assert.deepEqual(await efterat(() => knapp(insattningar('Resa').children[0], 'edit').utlos('click')), till('deposit-amount'));
+  assert.deepEqual(await efterat(() => skicka('deposit-form')), till('add-goal', 'PUT'));
+
+  lage.svar = { status: 204 };
+  for (const [hamta, mal] of [[() => rad('Bil'), 'add-goal'], [() => insattningar('Resa').children[0], 'add-goal'], [takrad, 'add-budget']]) {
+    const raden = hamta();
+    const taBort = knapp(raden, 'remove');
+    const oppnad = await efterat(() => taBort.utlos('click'));
+    const avbryt = knapp(ruta(raden), 'secondary confirm-cancel');
+    assert.deepEqual(oppnad, [[avbryt, 'GET']]);
+    assert.deepEqual(await efterat(() => avbryt.utlos('click')), [[taBort, 'GET']]);
+    taBort.utlos('click');
+    assert.deepEqual(await efterat(() => knapp(ruta(raden), 'danger confirm-remove').utlos('click')), till(mal, 'DELETE'));
+  }
+
+  dom.falt('add-goal').utlos('click');
+  knapp(rad('Resa'), 'goal-deposit').utlos('click');
+  const vidUtloggning = (await efterat(() => dom.falt('log-out').utlos('click'))).map(([element]) => element);
+  assert.equal(dom.falt('login-view').hidden, false);
+  assert.deepEqual(['add-goal', 'add-budget', 'goal-name', 'deposit-amount'].filter((id) => vidUtloggning.includes(dom.falt(id))), []);
+});
+
+test('(KN9) listan är stängd och knapparna heter Spara när någon loggar in igen', async (t) => {
+  const { dom, insattningar, rad, vaxel } = await startaMalen(t);
+  vaxel('Resa').utlos('click');
+  knapp(rad('Resa'), 'edit').utlos('click');
+  knapp(insattningar('Resa').children[0], 'edit').utlos('click');
+  await loggaUtOchIn(dom);
+  assert.deepEqual([insattningar('Resa').hidden, vaxel('Resa').getAttribute('aria-expanded')], [true, 'false']);
+  assert.deepEqual(['goal-submit', 'deposit-submit'].map((id) => dom.falt(id).textContent), ['Spara', 'Spara']);
 });

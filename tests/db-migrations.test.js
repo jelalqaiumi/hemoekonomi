@@ -21,6 +21,7 @@ import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
 import { ACCOUNT_CODES_STEP } from '../src/server/migration-account-codes.js';
 import { EXCHANGE_RATES_STEP } from '../src/server/migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
+import { SAVE_REQUESTS_STEP } from '../src/server/migration-save-requests.js';
 import { insertUser } from './helpers/sql.js';
 
 // Proven (a)-(l) för migreringarna i ARKITEKTUR.md del 13, "Tillägg för paket 2".
@@ -172,10 +173,10 @@ test('(a2) en databas i version 2 öppnas med kategoristeget: versionen är 3 oc
 // Värdena i de nya kolumnerna för en post som inte är räkning.
 const INGEN_RAKNING = Object.freeze({ is_bill: 0, remind_days: null, bill_reference: null });
 
-test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 7', async (t) => {
+test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 8', async (t) => {
   const { target, före } = await version2MedData(t);
   await medDatabas(target, { ...TYST, today: '2026-11-20' }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 7 }]);
+    assert.deepEqual(await version(db), [{ version: 8 }]);
     const efter = await allData(db);
     // Räkningen bi (El, monthly, 2026-12-01) matchar inte mallen Hyra och blir R6.
     assert.deepEqual(efter.bills, [], 'bills är tom');
@@ -237,20 +238,21 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
-test('(d) SCHEMA_VERSION är 7, MIGRATION_STEPS är fryst med kategoristeget, räkningssteget, steget för koder till nya konton, steget för valutakurserna och steget för kontots koder och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 7);
-  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP]);
+test('(d) SCHEMA_VERSION är 8, MIGRATION_STEPS är fryst med kategoristeget, räkningssteget, steget för koder till nya konton, steget för valutakurserna, steget för kontots koder och steget för sparningarnas id och klarar spärrarna', async () => {
+  assert.equal(SCHEMA_VERSION, 8);
+  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP]);
   assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
   assert.equal(MIGRATION_STEPS[1], BILLS_STEP);
   assert.equal(MIGRATION_STEPS[2], LOGIN_CODES_STEP);
   assert.equal(MIGRATION_STEPS[3], EXCHANGE_RATES_STEP);
   assert.equal(MIGRATION_STEPS[4], ACCOUNT_CODES_STEP);
+  assert.equal(MIGRATION_STEPS[5], SAVE_REQUESTS_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 7 }]);
+    assert.deepEqual(await version(db), [{ version: 8 }]);
   });
   await medDatabas(MEMORY_PATH, { steps: MIGRATION_STEPS }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 7 }]);
+    assert.deepEqual(await version(db), [{ version: 8 }]);
   });
 });
 

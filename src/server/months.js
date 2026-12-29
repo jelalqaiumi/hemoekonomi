@@ -363,6 +363,11 @@ export async function removeMonthItem(userId, itemId, { db = getDatabase() } = {
   return result.changes > 0;
 }
 
+export async function readMonthItem(userId, itemId, { db = getDatabase() } = {}) {
+  const row = await findMonthItem(db, userId, itemId);
+  return row === null ? null : toMonthItem(row);
+}
+
 async function findMonthItem(db, userId, itemId) {
   const rows = await readRows(db, SQL_MONTH_ITEM_BY_ID, [userId, itemId]);
   return rows.length === 0 ? null : rows[0];
@@ -624,6 +629,11 @@ export async function removeBudget(userId, month, category, { db = getDatabase()
   requireMonth('removeBudget', month);
   const result = await write(db, SQL_DELETE_BUDGET, [userId, month, category]);
   return result.changes > 0;
+}
+
+export async function readTemplate(userId, templateId, { db = getDatabase() } = {}) {
+  const row = await findTemplate(db, userId, templateId);
+  return row === null ? null : toTemplate(row);
 }
 
 async function findTemplate(db, userId, templateId) {

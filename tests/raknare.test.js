@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { budgetAddedText, firstLastText, formatRateHundredths, incomeShareText, loanPlan, ringShares, validateLoanDraft } from '../src/core/loan.js';
 import { formatSek } from '../src/core/money.js';
+import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { renderPage } from '../src/server/seo.js';
 import { createServer } from '../src/server/server.js';
 import { createDom, createFetch, createRaknareDom, ettMakrovarv, flush, loadApp, loadRaknare, oppningstagg } from './helpers/dom.js';
@@ -858,11 +859,13 @@ test('(FK3) kontot hämtas först, och månaden och sparandet bär dess id, ocks
     skicka(dom, 'calc-', 'Soffa');
     await flush();
     const id = ['konto-anna', 'konto-berit'][omgang];
-    assert.deepEqual(alla.slice(3 * omgang).map(({ method, url, headers }) => [method, url, headers]), [
+    const anropen = alla.slice(3 * omgang).map(({ method, url, headers: { 'X-Save-Id': saveId, ...headers } }) => ({ method, url, headers, saveId }));
+    assert.deepEqual(anropen.map(({ method, url, headers }) => [method, url, headers]), [
       ['GET', MIG, {}],
       ['GET', MANADSVAG, { 'X-Account': id }],
       ['POST', '/api/mallar/2026-12', { 'Content-Type': 'application/json', 'X-Account': id }]
     ]);
+    assert.deepEqual(anropen.map(({ saveId }) => SAVE_ID_PATTERN.test(saveId)), [false, false, true]);
     dom.window.utlos('pageshow', { persisted: true });
     await flush();
   }
@@ -1083,4 +1086,41 @@ test('loadRaknare och loadApp vägrar en andra levande instans och städar globa
   await t.test('ingen lever', async (t2) => {
     await starta(t2);
   });
+});
+
+test('(ID9) varje kolumns budgetpost behåller sitt id tills det är känt att den sparades', async (t) => {
+  const svaren = [];
+  const { dom, anrop } = await starta(t, { manad: () => inkomst(INKOMST), mallar: () => svaren.shift() });
+  await flush();
+  const spara = async (prefix, namn, svar) => {
+    svaren.push(svar);
+    skicka(dom, prefix, namn);
+    await flush();
+    const id = posterna(anrop).at(-1).headers['X-Save-Id'];
+    assert.match(id, SAVE_ID_PATTERN);
+    return id;
+  };
+  const fel = (status) => ({ status, json: { error: `Text ${status}.` } });
+  skriv(dom, 'calc-', LAN_A);
+  skriv(dom, 'calc-b-', LAN_B);
+  const id = [];
+  for (const svar of [new TypeError('Failed to fetch'), fel(500), fel(400), UTLOGGAD, SKAPAD]) {
+    id.push(await spara('calc-', `Soffa ${id.length}`, svar));
+  }
+  assert.equal(new Set(id).size, 1, id.join());
+  id.push(await spara('calc-b-', 'Bil', new TypeError('Failed to fetch')));
+  for (const status of [422, 410]) {
+    id.push(await spara('calc-', `Soffa ${status}`, fel(status)));
+    assert.deepEqual(medlem(dom, 'calc-'), { ...TYST, error: `Text ${status}.` });
+  }
+  id.push(await spara('calc-', 'Sista', new TypeError('Failed to fetch')));
+  assert.equal(new Set(id).size, 5, id.join());
+  assert.equal(await spara('calc-b-', 'Bil 2', new TypeError('Failed to fetch')), id[5], 'kolumnerna delar id');
+  dom.window.utlos('pageshow', { persisted: true });
+  await flush();
+  for (const prefix of PREFIX) {
+    id.push(await spara(prefix, 'Efter', SKAPAD));
+  }
+  assert.equal(new Set(id).size, 7, 'id:t överlevde bakåtcachen');
+  assert.equal(posterna(anrop).length, 12);
 });

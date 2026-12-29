@@ -17,6 +17,7 @@ import { nowIso } from '../src/core/dates.js';
 import { conversionText, rateText } from '../src/core/exchange.js';
 import { formatSek } from '../src/core/money.js';
 import { closeDatabase, getDatabase } from '../src/server/db.js';
+import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { createServer } from '../src/server/server.js';
 import { signIn } from './helpers/account.js';
 import { calcViewHtml, createDom, createFetch, flush, loadApp, oppningstagg, raknaUrl } from './helpers/dom.js';
@@ -912,4 +913,35 @@ test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js 
   skriv(dom, { 'calc-currency-amount': '1000' });
   assert.equal(text(dom, 'calc-currency-value'), conversionText(100000, USD, 'from-sek'));
   assert.deepEqual(anrop.map(({ url }) => url), [KURSVAG]);
+});
+
+test('(ID9) sparposten behåller sitt id tills det är känt att den sparades', async (t) => {
+  const svaren = [];
+  const { dom, till } = await startaVyn(t, { '/api/mallar/': () => svaren.shift() });
+  const spara = async (namn, svar) => {
+    svaren.push(svar);
+    skriv(dom, { 'calc-goal-name': namn });
+    skicka(dom);
+    await flush();
+    const id = till(MALLVAG).at(-1).headers['X-Save-Id'];
+    assert.match(id, SAVE_ID_PATTERN);
+    return id;
+  };
+  skriv(dom, MALET);
+  const id = [];
+  for (const svar of [new TypeError('Failed to fetch'), { status: 500, json: {} }, { status: 400, json: { error: 'Fel.' } }, { status: 201, json: {} }]) {
+    id.push(await spara(`Resa ${id.length}`, svar));
+  }
+  assert.equal(new Set(id).size, 1, id.join());
+  for (const status of [422, 410]) {
+    id.push(await spara(`Resa ${status}`, { status, json: { error: `Text ${status}.` } }));
+    assert.deepEqual(budgetdelen(dom), ['', `Text ${status}.`, '', false]);
+  }
+  id.push(await spara('Sista', new TypeError('Failed to fetch')));
+  assert.equal(new Set(id).size, 4, id.join());
+  await bytKonto(dom);
+  skriv(dom, MALET);
+  id.push(await spara('Konto B', { status: 201, json: {} }));
+  assert.equal(new Set(id).size, 5, 'konto B fick konto A:s id');
+  assert.equal(till(MALLVAG).length, 8);
 });
