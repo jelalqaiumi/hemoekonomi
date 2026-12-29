@@ -10019,3 +10019,50 @@ test('(E2-16) båda tomtexterna är borta efter en utloggning', async (t) => {
   await flush();
   assert.deepEqual([dom.falt('budget-empty').textContent, dom.falt('goal-empty').textContent], ['', '']);
 });
+
+// (MA2) stycket om när målet nås (ARKITEKTUR.md, "5.3 Sparmål med beräknad månad").
+const FOR_FA = 'När du har satt in pengar i två olika månader det senaste halvåret räknar vi ut när målet nås.';
+
+test('(MA2) målraden visar månaden målet nås i varje läge, och inget stycke när det är nått', async (t) => {
+  const belopp = (id, amountOre, madeOn) => ({ id, amountOre, madeOn });
+  const mal = (id, name, savedOre, deposits, ovrigt = {}) => (
+    { ...PENSION, id, name, targetOre: 1000000, savedOre, leftOre: 1000000 - savedOre, ...ovrigt, ...(deposits === null ? {} : { deposits }) }
+  );
+  const TVA = [belopp('i1', 100000, '2026-08-03'), belopp('i2', 100000, '2026-09-03')];
+  const STILLA = [...TVA, belopp('i3', -200000, '2026-09-04')];
+  const lage = {
+    goals: [
+      mal('g1', 'I takt', 200000, TVA),
+      mal('g2', 'Sent', 200000, TVA, { targetDate: '2027-04-30' }),
+      mal('g3', 'Få', 100000, [TVA[0]]),
+      mal('g4', 'Saknas', 100000, null),
+      mal('g5', 'Stilla', 1, STILLA),
+      mal('g6', 'Långt', 2, [belopp('i1', 1, '2026-08-03'), belopp('i2', 1, '2026-09-03')]),
+      mal('g7', 'Nått', 1000000, TVA, { status: 'klart' })
+    ]
+  };
+  const { dom } = await starta(t, planInloggad(
+    () => manadssvar([]), () => ({ status: 201, json: {} }), () => RAKNINGAR_TOM, () => sparmalssvar(lage.goals)
+  ));
+  await flush();
+  const stycken = () => Object.fromEntries(sparmalsrader(dom).map((rad) => [
+    celltext(rad, 'goal-name'), rad.children.filter(({ className }) => className === 'goal-forecast').map(({ textContent }) => textContent)
+  ]));
+  const I_TAKT = 'I din takt, 1\u00a0000,00\u00a0kr i månaden, når du målet i maj 2027.';
+  assert.deepEqual(stycken(), {
+    'I takt': [I_TAKT],
+    Sent: [`${I_TAKT} Det är efter ditt slutdatum.`],
+    Få: [FOR_FA],
+    Saknas: [FOR_FA],
+    Stilla: ['Med takten det senaste halvåret nås inte målet.'],
+    Långt: ['Med takten det senaste halvåret tar det mer än 100 år att nå målet.'],
+    Nått: []
+  });
+  const klasser = sparmalsrader(dom)[0].children.map(({ className }) => className);
+  assert.deepEqual(klasser.slice(klasser.indexOf('goal-note'), klasser.indexOf('goal-note') + 3), ['goal-note', 'goal-forecast', 'goal-deposit']);
+
+  // En ny insättning hämtar om målen, och stycket räknas om.
+  lage.goals = [mal('g3', 'Få', 200000, TVA)];
+  await sattIn(dom);
+  assert.deepEqual(stycken(), { Få: [I_TAKT] });
+});

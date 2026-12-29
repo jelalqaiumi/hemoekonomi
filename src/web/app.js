@@ -34,7 +34,7 @@ import {
 import { approxMonthlyText } from '/core/cost.js';
 import { INTERVAL_LABELS } from '/core/entry.js';
 import { ITEM_KIND_LABELS } from '/core/item.js';
-import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN } from '/core/goal.js';
+import { GOAL_STATUSES, PERCENT_FULL, PERCENT_MIN, goalForecast, goalForecastText } from '/core/goal.js';
 import { divideRoundHalfUp, formatSek, oreToSek } from '/core/money.js';
 import {
   PERCENT_STATES,
@@ -1780,6 +1780,23 @@ function goalNoteText(status) {
   return Object.hasOwn(GOAL_NOTES, status) ? GOAL_NOTES[status] : '';
 }
 
+// Stycket om när målet nås, eller inget när det redan är nått.
+function goalForecastElements(goal, deposits) {
+  const { targetOre } = goal;
+  if (!Number.isSafeInteger(targetOre) || targetOre <= 0) {
+    return [];
+  }
+  const targetDate = isValidIsoDate(goal.targetDate) ? goal.targetDate : null;
+  const text = goalForecastText(goalForecast({ targetOre, savedOre: oreFromResponse(goal.savedOre), targetDate }, deposits, TODAY));
+  if (text === '') {
+    return [];
+  }
+  const paragraph = document.createElement('p');
+  paragraph.className = 'goal-forecast';
+  paragraph.textContent = text;
+  return [paragraph];
+}
+
 function goalRemovalText(name, count) {
   const question = `Ta bort sparmålet ${name}?`;
   if (count === 0) {
@@ -1894,6 +1911,7 @@ function goalRow(goal) {
     cell('goal-percent', goalPercentText(percent)),
     cell('goal-left', goalLeftText(goal)),
     cell('goal-note', goalNoteText(goal.status)),
+    ...goalForecastElements(goal, deposits),
     actionButton('goal-deposit', GOAL_DEPOSIT_LABEL, (button) => {
       openDepositForm(goal.id, button);
     }),

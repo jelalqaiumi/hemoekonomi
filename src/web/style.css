@@ -635,10 +635,15 @@ button.bill-mark-paid:hover {
 }
 
 .goal-left,
-.goal-note {
+.goal-note,
+.goal-forecast {
   grid-column: 1 / -1;
   font-size: 0.875rem;
   color: var(--text-svag);
+}
+
+.goal-forecast {
+  margin: 0;
 }
 
 .goal-note:empty {
