@@ -38956,7 +38956,7 @@ när ett konto tas bort.
 
 ```js
 // Ger { sent, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes.
-export async function runDailyMailings(db, { today, now, sendReminder, sendReport })
+export async function runDailyMailings(db, { today, now, sendReminder, sendReport, pause })
 ```
 
 Är `publicBaseUrl(null)` `null` kastas `DatabaseError` före första läsningen, eftersom mejlet då saknar länk.
@@ -38980,9 +38980,15 @@ påminnelser, sedan alla rapporter. Ett konto som kastar räknas i `failed`, log
    är med i mejlet. Kom ingen tillbaka skrivs ingen rad i `mail_sends`, och kontot hoppas över.
 2. Mejlet skickas efter transaktionen.
 3. `sent` och `unknown`: `last_mailed_at = now`. `failed`: mejlets rader i `mailings` tas bort, så att nästa körning försöker igen. Raden i
-   `mail_sends` står kvar.
+   `mail_sends` står kvar. `limited`: som `failed`, och hela körningen slutar direkt med `stopped: true`.
 
-Avbryts servern mellan 1 och 2 uteblir mejlet. Det är valt.
+Avbryts servern mellan 1 och 2 uteblir mejlet. Det är valt. Mejlen skickas ett i taget med minst `MAILING_PAUSE_MS` (250) emellan,
+genom en injicerbar `pause`. Resend godtar tio anrop per sekund för hela kontot, och koderna ska alltid få plats.
+
+**`429` från Resend** betyder att mejlet varken är skickat eller köat, både när kvoten är slut och vid för många anrop.
+`sendMail` ger därför `failed` för `429`, som i dag, och kontots koder ändras inte: raden med koden tas bort och svaret är `502`. För Glömt
+lösenord tas länken bort och svaret är `202`, som i dag. `limited` är **bara** utfall för `sendReminderMail` och `sendReportMail`. Kontokoderna
+prövar `=== 'failed'`, så ett nytt utfall där hade räknats som skickat.
 
 **Taken**, namngivna konstanter i `mailings.js`. Steg 1 räknar rader med `created_at` efter gränsen:
 
@@ -38993,8 +38999,10 @@ Avbryts servern mellan 1 och 2 uteblir mejlet. Det är valt.
 | `MAILINGS_PER_MONTH` | 1200 | `mail_sends` senaste 31 dagarna |
 
 Är något nått slutar körningen, och `stopped` blir `true`. Koderna för konton räknar inte mot dessa tak och stoppas aldrig av dem.
-Talen antar minst 100 mejl per dygn och 3 000 per månad hos Resend. **Koordinatorn läser den verkliga gränsen innan 5.8**
-och arkitekten ändrar talen om den är lägre. Rader i `mail_sends` äldre än 31 dagar tas bort först i körningen, och rader i `mailings` äldre
+Resends gratisnivå är 100 mejl per dygn och 3 000 per månad (läst 2026-12-29, `utkast/varden/resend.md`). Deras dygn är ett UTC-dygn.
+Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
+Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 40 mejl per dygn ska räcka för
+dem och för koder som begärs senare samma dygn. Den garanterar inte koderna om fler än så begärs. Rader i `mail_sends` äldre än 31 dagar tas bort först i körningen, och rader i `mailings` äldre
 än 400 dagar.
 
 ### Mejlen
@@ -39088,6 +39096,7 @@ visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter
 | (UT1) `mailings.test.js` | steg 11 på en databas i version 10: rader kvar, tabellerna tomma | en sats borttagen |
 | (UT2) samma | två körningar i rad ger ett mejl; två samtidiga ger ett; en ny räkning dagen efter ger ett mejl med bara den | `ON CONFLICT`-raderna räknas som nya; transaktionen lagd efter utskicket |
 | (UT3) samma | `failed` ger ett nytt försök, `unknown` inte; ett konto som kastar stoppar inte nästa | en per utfall |
+| (UT14) samma, `mail.test.js` och `auth.test.js` | `429` med `daily_quota_exceeded`, `monthly_quota_exceeded` och för många anrop: körningen slutar efter ett anrop, nycklarna är fria och nästa körning skickar. Samma tre svar för kod för nytt konto, radering och adressbyte ger `502` och ingen kvarvarande kod; för Glömt lösenord ingen kvarvarande länk. Pausen ligger mellan två mejl | `limited` också för koderna; körningen fortsätter efter `limited`; pausen borttagen |
 | (UT4) samma | varje tak på båda sidor om gränsen, tre källor för sig, och `reset` mot `email`; en kod går att begära när taken är nådda; kontot raderas och räkningen står kvar | varje källa borttagen; `>=` till `>` per tak; `2` till `1` |
 | (UT5) samma | inget val, bara det ena, båda; avstängt mellan läsningen och bokföringen ger inget mejl; adressen är den som gäller då | den nya läsningen borttagen; ett val per sort omkastat |
 | (UT6) samma | räkning med `paminnelse` och `forfallen`; bindningstid i går, i dag, om 30 och 31 dagar; rapport dag 1, 7 och 8, i januari, tom månad | en per gräns |
@@ -39405,7 +39414,17 @@ PostgreSQL, och riktiga filer från bankerna. Användaren kan lämna en exempelf
 
 ## Etapp 6.5: jämförelse med Konsumentverkets siffror
 
-**Paketet byggs först när siffrorna är hämtade** av koordinatorn och står i `core/consumer-costs.js`. Inget belopp får gissas, avrundas eller räknas upp.
+Siffrorna för 2027 är hämtade och står i `utkast/varden/konsumentverket.json`, med begränsningarna i `konsumentverket.md` bredvid. Inget belopp får gissas,
+avrundas eller räknas upp.
+
+**Villkor:**
+
+- **Får byggas men inte visas** förrän användaren har jämfört varje tal med PDF:en. Talen kommer ur ett sökverktygs text, och ingen människa
+  har läst tabellen. Kontrollsummorna utesluter inte att två tal har bytt plats.
+- **Brytaren** är `export const COMPARISON_VISIBLE = false;` i `core/consumer-costs.js`. Är den `false` är kortet `hidden`, och inget hämtas. Den ändras
+  bara i ett eget paket, efter användarens skriftliga besked om att talen är jämförda.
+- **Funktionen får inte ingå i en betald plan** utan att Konsumentverket har tillfrågats. Deras villkor förbjuder att materialet mångfaldigas för att säljas.
+- Källa och datum står alltid vid siffrorna. Villkoren kräver det.
 
 ### Beslut
 
@@ -39421,30 +39440,36 @@ Egen fil och inte `yearly-values.js`, eftersom (E4-11) förbjuder appen att ladd
 export const CONSUMER_COSTS = {   // fryst, också inuti
   year, source: 'Konsumentverket', page, url, checked,
   people: [{ key, label }],                               // Konsumentverkets åldersgrupper, i deras ordning och med deras ord
-  maxHousehold,                                           // största hushållet de har siffror för
-  posts: [{ key, label, perPerson: { [people.key]: ore } }   // antingen
+  maxHousehold: 7,                                        // största hushållet de har siffror för
+  posts: [{ key, label, perPerson: { [people.key]: ore } }   // antingen; 0 betyder ingen kostnad i åldern
         , { key, label, perHousehold: [ore för 1 person, 2, …] }]   // eller
 };
 ```
 
-Koordinatorn läser varje tal på sidan, med citat i ett underlag som inte checkas in. Har Konsumentverket en uppdelning som inte ryms i formen (till exempel lunch hemma
-eller ute) blir varje val en egen grupp eller post; går det inte lämnas det till arkitekten.
+Innehållet är JSON-filens, tal för tal och med alla poster, så att källans summor kan prövas. Tankstrecket i åldrarna skrivs `\u2013` i koden.
 
 ### Vad som jämförs
 
 `COMPARISONS` i `src/core/comparison.js` (ny), en rad per `{ key, label, categories, posts }`. `categories` är appens standardnycklar, `posts` nycklar i
-`CONSUMER_COSTS`. **Förslag, som fastställs mot de hämtade posterna innan bygget:**
+`CONSUMER_COSTS` eller `food`, som är livsmedel enligt lunchregeln:
 
-| `label` | `categories` | Konsumentverkets post |
-|---------|--------------|------------------------|
-| `Mat hemma` | `groceries` | livsmedel |
-| `Kläder` | `clothing` | kläder och skor |
-| `Mobil och internet` | `mobile`, `internet` | mobil och medietjänster |
-| `El` | `electricity` | hushållsel |
-| `Hem` | `home` | förbrukningsvaror och hemutrustning |
+| `label` | `categories` | `posts` |
+|---------|--------------|---------|
+| `Mat & dagligvaror` | `groceries` | `food`, `consumables` |
+| `Kläder` | `clothing` | `clothing` |
+| `Mobil och internet` | `mobile`, `internet` | `internetMobile` |
+| `Streaming & prenumerationer` | `subscription` | `otherMedia` |
+| `El` | `electricity` | `electricity` |
+| `Hem` | `home` | `homeEquipment` |
 
-Regler: en kategori och en post står i högst en rad. En rad finns bara när båda sidor mäter ungefär samma sak. Boende, lån, resor och sparande
-jämförs aldrig. Egna kategorier räknas inte med, och det sägs i vyn.
+Regler: en kategori och en post står i högst en rad. Boende, lån, resor och sparande jämförs aldrig. Hygien, fritid, vatten, barnutrustning, mobiltelefon och
+försäkringar jämförs inte, eftersom appens kategorier är bredare eller smalare. Egna kategorier räknas inte med, och det sägs i vyn.
+
+**Lunchregeln.** Personer från 18 år räknas med `foodAllMeals`, barn upp till och med 17 år med `foodWithoutWeekdayLunch`. Det följer källans eget exempel.
+Det finns inget annat val, och regeln står i vyn. De två posterna läggs aldrig ihop för samma person.
+
+**Barn under 8 år.** Källan drar av 229 kr för internet och mobil, men det är oklart om det gäller per barn. Har hushållet någon i `age0`, `age1to3`, `age4to6` eller
+`age7to10` (gruppen har barn på båda sidor om gränsen) är `theirsOre` och `differenceOre` `null` för den raden. Avdraget skrivs inte in i koden.
 
 ```js
 export function householdCosts(household, costs)   // { [post]: ore }; household = { [people.key]: antal }
@@ -39454,14 +39479,17 @@ export function compareCosts(rows, months, household, costs)   // [{ key, label,
 - `perPerson` summeras gånger antalet, `perHousehold` läses på antalet personer. Ett tomt hushåll eller ett större än `maxHousehold` kastar `RangeError`; vyn hindrar det.
 - `yoursOre` är snittet per månad ur `GET /api/rapport/<förra månaden>/3`: summan av `perMonthOre` för utgifter i kategorierna, över de månader där kontot har någon utgift alls,
   delat med antalet sådana månader med `divideRoundHalfUp`.
-- Facit med provtal, inte Konsumentverkets: två personer à 250 000 och ett barn à 150 000 öre ger `650000`. Utgifter 600 000, 0 och 700 001 öre, där mittenmånaden är helt tom,
+- Facit: två i `age25to50`, en i `age4to6` och en i `age7to10` ger `food` `853000`, som i källans exempel, `Mat & dagligvaror` `910000`, `Hem` `158000` och `null` för
+  `Mobil och internet`. En ensam i `age18to24` ger `Mobil och internet` `101000`. Provtal: utgifter 600 000, 0 och 700 001 öre, där mittenmånaden är helt tom,
   ger `yoursOre` `650001`.
 
 ### Vyn
 
-Kortet `Jämför med andra hushåll` sist i Översikt, byggt av `src/web/jamforelse.js` med `createComparison(deps)`, `{ open(), clear() }`.
-Ingress: `` `Konsumentverkets beräkningar för ${year} visar vad ett hushåll behöver för en rimlig nivå. De är en vägledning, inte ett facit.` ``
-Ett `<select>` med 0 till 8 per grupp i `people`, med gruppens `label`, och `Vi sparar inte vad du väljer.`
+Kortet `Jämför med Konsumentverkets beräkningar` sist i Översikt, byggt av `src/web/jamforelse.js` med `createComparison(deps)`, `{ open(), clear() }`. `deps.visible` är
+`COMPARISON_VISIBLE`, så att testet kan slå på kortet.
+Ingress: `` `Beräkningarna gäller ${year} och ett hushåll i lägenhet. De är uppskattningar, inte ett facit. Boende, transporter, vård och restaurangbesök ingår inte.` ``
+Orden rimlig och skälig används inte, eftersom källans ordval inte är läst.
+Ett `<select>` med 0 till 7 per grupp i `people`, med gruppens `label`, och `Vi sparar inte vad du väljer.`
 
 | Läge | Vad som syns |
 |------|--------------|
@@ -39470,16 +39498,24 @@ Ett `<select>` med 0 till 8 per grupp i `people`, med gruppens `label`, och `Vi 
 | ingen utgift på tre månader | `Det finns inga utgifter att jämföra de senaste tre månaderna.` |
 | hämtningen misslyckas | serverns text eller `GENERAL_ERROR`, och `Försök igen` |
 | resultat | en tabell: `Område`, `Ditt snitt`, `Konsumentverket`, `Skillnad`. Skillnaden är `` `${belopp} mer` ``, `` `${belopp} mindre` `` eller `Lika` |
-| en rad där `yoursOre` är 0 | `Inget inlagt` i kolumnen Skillnad |
+| en rad där `theirsOre` är `null` | `Jämförs inte` i Konsumentverkets kolumn, tomt i Skillnad. Under tabellen: `Konsumentverket räknar av en del för barn under 8 år. Därför visar vi ingen siffra för mobil och internet när någon är 10 år eller yngre.` |
+| en annan rad där `yoursOre` är 0 | `Inget inlagt` i kolumnen Skillnad |
 
-Under tabellen: `Ditt snitt gäller de senaste tre månaderna. Egna kategorier räknas inte med.` och
-`` `Källa: ${source}, ${page}, läst ${checked}.` `` med länk till `url`. Är `year` inte årets: `` `Siffrorna för ${årets år} är inte inlagda ännu.` ``
+Direkt under tabellen, alltid när den visas, ett stycke var:
+
+- `` `Källa: ${source}, ${page}, hämtad ${checked}.` `` med länk till `url`
+- `Ditt snitt gäller de senaste tre månaderna. Egna kategorier räknas inte med.`
+- `Mat: vuxna äter alla mål hemma, och barn under 18 år äter lunch någon annanstans på vardagar. Hygienartiklar ingår inte.`
+- `El: siffran gäller en lägenhet. Har du elvärme går den inte att jämföra med din.`
+
+Är `year` ett tidigare år än innevarande: `` `Siffrorna för ${årets år} är inte inlagda ännu.` `` Gäller de nästa år räcker året i ingressen.
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (JF1) `consumer-costs.test.js` | formen: varje post har exakt en sort, varje grupp eller storlek ett säkert heltal över 0, allt fryst, `https://`, giltigt `checked`. Varje tal mot underlaget, granskat av en människa eller granskaren mot sidan | ett tal borttaget |
-| (JF2) `comparison.test.js` | facit, båda sorterna, tomt, `maxHousehold` och en till, tom månad, okänd nyckel | antalet används inte; tom månad räknas; avrundningen |
+| (JF1) `consumer-costs.test.js` | formen: varje post har exakt en sort, varje åldersgrupp finns med ett säkert heltal från och med 0, varje hushållsstorlek 1 till 7 med ett över 0, allt fryst, `https://`, giltigt `checked`. Källans kolumnsummor och exempel ur `kontroll.mjs` stämmer. `COMPARISON_VISIBLE` är `false` | ett tal ändrat; en grupp borttagen; brytaren `true` |
+| (JF2) `comparison.test.js` | facit, båda sorterna, tomt, 7 och 8 personer, tom månad, okänd nyckel; 15\u201317 mot 18\u201324 år i lunchregeln; `null` för var och en av de fyra yngsta grupperna för sig, och inte för 11\u201314 | antalet används inte; tom månad räknas; avrundningen; en åldersgrupp på fel sida, i var regel |
 | (JF3) samma | varje kategori och post i `COMPARISONS` finns och står en gång; varje kategori är en utgift | en nyckel dubblerad |
+| (JF6) `jamforelse.test.js` | med brytaren av är kortet dolt och inget anrop görs; källraden och de tre styckena syns med varje tabell | `hidden` borttaget; källraden borttagen |
 | (JF4) `jamforelse.test.js` | varje läge; ett val räknar om utan nytt anrop; inget anrop innehåller hushållet; sent svar efter kontobyte; tömning vid utloggning, med valen | en per läge; `clear` borttaget; hushållet i adressen |
 | (JF5) samma | `app.js` når inte `yearly-values.js` | importen tillagd |
 
@@ -39487,4 +39523,5 @@ Under tabellen: `Ditt snitt gäller de senaste tre månaderna. Egna kategorier r
 Konsumentverket ger ut nya beräkningar.
 
 - **Plats i Översikt, inte i Räkna.** Skäl: den bygger på kontots egna utgifter. (nej)
-- **Restauranger räknas inte in i Mat hemma.** Skäl: beräkningen gäller mat lagad hemma, om inte det hämtade underlaget säger annat. (nej)
+- **Restauranger räknas inte in i Mat & dagligvaror.** Skäl: källans siffra omfattar inte café och restaurang. (nej)
+- **Hellre ingen siffra än en tolkad.** Avdraget för barn under 8 år går inte att läsa säkert. Pris: familjer med små barn får en rad mindre. (ja, 2026-11-23 om att inte tolka i det tysta)
