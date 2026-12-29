@@ -515,6 +515,12 @@ let latestBillsRequest = 0;
 let goalSubmitInProgress = false;
 let depositSubmitInProgress = false;
 let depositGoalId = null;
+// Det formulären ändrar, null för nytt.
+let editedGoalId = null;
+let editedDepositId = null;
+// Målet vars insättningar visas, och raderna i kortet som har en sådan lista.
+let openDepositsGoalId = null;
+let depositLists = [];
 // Id:t för sparningen i vart och ett av formulären. Det behålls så länge det är okänt
 // om sparningen gick igenom, så att samma sak inte sparas två gånger.
 let formSaveId = null;
@@ -646,7 +652,7 @@ function clearAccountView() {
   latestReminders = []; renderOverviewBills();
   closeForm(); closeBudgetForm(); closeGoalForm(); closeDepositForm();
   ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
-  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren();
+  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren(); openDepositsGoalId = null; depositLists = [];
   clearReport(); clearOverview(); clearSettings();
   calcView.clear();
   renderUser(''); categories = []; accountId = null;
@@ -959,6 +965,12 @@ function actionButton(className, label, onClick) {
   return button;
 }
 
+function describedButton(className, label, description, onClick) {
+  const button = actionButton(className, label, onClick);
+  button.setAttribute('aria-label', description);
+  return button;
+}
+
 function oreFromResponse(value) {
   return Number.isSafeInteger(value) ? value : 0;
 }
@@ -1202,6 +1214,25 @@ function showQuestion(question, text, choices) {
   );
   question.hidden = false;
   openQuestion = question;
+}
+
+function questionBox() {
+  const question = document.createElement('div');
+  question.className = 'item-question';
+  question.hidden = true;
+  return question;
+}
+
+// Frågan före en borttagning. Avbryt står sist, får fokus och lämnar tillbaka det.
+function askRemoval(question, opener, text, onConfirm) {
+  showQuestion(question, text, [
+    ['danger confirm-remove', REMOVE_LABEL, onConfirm],
+    ['secondary confirm-cancel', CANCEL_LABEL, () => {
+      question.hidden = true;
+      opener.focus();
+    }]
+  ]);
+  question.children[question.children.length - 1].focus();
 }
 
 function renderTotals(totals) {
@@ -1540,10 +1571,28 @@ function budgetRow(line) {
   row.className = 'item';
 
   const left = oreFromResponse(line.leftOre);
+  // Taket hör till månaden raden ritas för, också om en annan visas vid klicket.
+  const month = currentMonth;
+  const name = categoryName(line.category);
+  const question = questionBox();
   row.append(
     badgeCell('budget-category', line.category),
     cell('budget-amount', formatSek(oreFromResponse(line.amountOre))),
-    cell(left < 0 ? 'budget-left left-negative' : 'budget-left left-positive', budgetLeftText(left))
+    cell(left < 0 ? 'budget-left left-negative' : 'budget-left left-positive', budgetLeftText(left)),
+    describedButton('remove', REMOVE_LABEL, `Ta bort taket för ${name}`, (opener) => {
+      askRemoval(question, opener, `Ta bort taket för ${name} i ${monthLabel(month).toLowerCase()}? Utgifterna finns kvar.`, (button) => {
+        void sendChange(button, {
+          url: `/api/budget/${month}/${line.category}`,
+          method: 'DELETE',
+          body: null,
+          okStatus: 204,
+          reload: loadMonthAndReport,
+          isMissingDone: true,
+          onDone: () => ADD_BUDGET.focus()
+        });
+      });
+    }),
+    question
   );
   return row;
 }
@@ -1694,11 +1743,111 @@ function goalNoteText(status) {
   return Object.hasOwn(GOAL_NOTES, status) ? GOAL_NOTES[status] : '';
 }
 
+function goalRemovalText(name, count) {
+  const question = `Ta bort sparmålet ${name}?`;
+  if (count === 0) {
+    return question;
+  }
+  return count === 1
+    ? `${question} Målets insättning tas också bort, och sparandet i den månaden räknas om.`
+    : `${question} Målets ${count} insättningar tas också bort, och sparandet i de månaderna räknas om.`;
+}
+
+function depositRemovalText({ amountOre, madeOn }) {
+  return amountOre < 0
+    ? `Ta bort uttaget på ${formatSek(-amountOre)} från ${madeOn}?`
+    : `Ta bort insättningen på ${formatSek(amountOre)} från ${madeOn}?`;
+}
+
+function removeGoal(goal, button) {
+  void sendChange(button, {
+    url: `/api/sparmal/${goal.id}`,
+    method: 'DELETE',
+    body: null,
+    okStatus: 204,
+    reload: reloadAfterDeposit,
+    isMissingDone: true,
+    onDone: () => {
+      if (editedGoalId === goal.id) {
+        closeGoalForm();
+      }
+      if (depositGoalId === goal.id) {
+        closeDepositForm();
+      }
+      ADD_GOAL.focus();
+    }
+  });
+}
+
+function removeDeposit(deposit, button) {
+  void sendChange(button, {
+    url: `/api/insattningar/${deposit.id}`,
+    method: 'DELETE',
+    body: null,
+    okStatus: 204,
+    reload: reloadAfterDeposit,
+    isMissingDone: true,
+    onDone: () => {
+      if (editedDepositId === deposit.id) {
+        closeDepositForm();
+      }
+      ADD_GOAL.focus();
+    }
+  });
+}
+
+function depositRow(goalId, deposit) {
+  const row = document.createElement('li');
+  row.className = 'deposit-row';
+  const question = questionBox();
+  row.append(
+    cell('deposit-date', deposit.madeOn),
+    cell('deposit-amount', formatSek(oreFromResponse(deposit.amountOre))),
+    describedButton('edit', EDIT_LABEL, `Ändra insättningen ${deposit.madeOn}`, () => {
+      openDepositForm(goalId, deposit);
+    }),
+    describedButton('remove', REMOVE_LABEL, `Ta bort insättningen ${deposit.madeOn}`, (opener) => {
+      askRemoval(question, opener, depositRemovalText(deposit), (button) => {
+        removeDeposit(deposit, button);
+      });
+    }),
+    question
+  );
+  return row;
+}
+
+// Högst ett måls lista är öppen.
+function updateDepositLists() {
+  for (const { goalId, toggle, list } of depositLists) {
+    const isOpen = goalId === openDepositsGoalId;
+    toggle.setAttribute('aria-expanded', String(isOpen));
+    list.hidden = !isOpen;
+  }
+}
+
+// Knappen och listan med målets insättningar; inget för ett mål utan.
+function depositElements(goal, deposits) {
+  if (deposits.length === 0) {
+    return [];
+  }
+  const toggle = actionButton('secondary goal-toggle', `Insättningar (${deposits.length})`, () => {
+    openDepositsGoalId = openDepositsGoalId === goal.id ? null : goal.id;
+    updateDepositLists();
+  });
+  const list = document.createElement('ul');
+  list.className = 'goal-deposits';
+  list.append(...deposits.map((deposit) => depositRow(goal.id, deposit)));
+  depositLists.push({ goalId: goal.id, toggle, list });
+  return [toggle, list];
+}
+
 function goalRow(goal) {
   const row = document.createElement('li');
   row.className = goalClassName(goal.status);
 
   const percent = percentFromResponse(goal.percent);
+  const deposits = Array.isArray(goal.deposits) ? goal.deposits : [];
+  const question = questionBox();
   row.append(
     cell('goal-name', goal.name),
     cell('goal-saved', goalSavedText(goal)),
@@ -1708,13 +1857,25 @@ function goalRow(goal) {
     cell('goal-note', goalNoteText(goal.status)),
     actionButton('goal-deposit', GOAL_DEPOSIT_LABEL, () => {
       openDepositForm(goal.id);
-    })
+    }),
+    describedButton('edit', EDIT_LABEL, `Ändra sparmålet ${goal.name}`, () => {
+      openGoalForm(goal);
+    }),
+    describedButton('remove', REMOVE_LABEL, `Ta bort sparmålet ${goal.name}`, (opener) => {
+      askRemoval(question, opener, goalRemovalText(goal.name, deposits.length), (button) => {
+        removeGoal(goal, button);
+      });
+    }),
+    ...depositElements(goal, deposits),
+    question
   );
   return row;
 }
 
 function renderGoals(goals) {
+  depositLists = [];
   GOAL_LIST.replaceChildren(...goals.map(goalRow));
+  updateDepositLists();
 }
 
 function showCard(card) {
@@ -1906,14 +2067,26 @@ async function downloadReport(button) {
   await downloadFile(button, `/api/rapport/${reportMonth}/${reportCount}/csv`, reportFileName(reportMonth), REPORT_ERROR);
 }
 
-function openGoalForm() {
+// goal är målet som ändras, eller null för ett nytt.
+function openGoalForm(goal = null) {
   goalSaveId = crypto.randomUUID();
+  editedGoalId = goal === null ? null : goal.id;
   GOAL_FORM.reset();
+  if (goal !== null) {
+    GOAL_NAME_FIELD.value = goal.name;
+    GOAL_TARGET_FIELD.value = String(oreToSek(goal.targetOre));
+    GOAL_TARGET_DATE_FIELD.value = goal.targetDate ?? '';
+  }
+  GOAL_SUBMIT.textContent = goal === null ? SAVE_LABEL : SAVE_CHANGE_LABEL;
   GOAL_FORM_ERROR.textContent = '';
   GOAL_FORM.hidden = false;
+  GOAL_NAME_FIELD.focus();
 }
 
+// Flyttar aldrig fokus: den stängs också vid ett kontobyte.
 function closeGoalForm() {
+  editedGoalId = null;
+  GOAL_SUBMIT.textContent = SAVE_LABEL;
   GOAL_FORM.hidden = true;
   GOAL_FORM.reset();
   GOAL_FORM_ERROR.textContent = '';
@@ -1921,6 +2094,7 @@ function closeGoalForm() {
 
 async function submitGoal(button) {
   const submitGoalEpoch = accountEpoch;
+  const isNew = editedGoalId === null;
   GOAL_FORM_ERROR.textContent = '';
 
   button.disabled = true;
@@ -1928,9 +2102,9 @@ async function submitGoal(button) {
   try {
     let response = null;
     try {
-      response = await sendWithSession('/api/sparmal', {
-        method: 'POST',
-        headers: saveHeaders(goalSaveId),
+      response = await sendWithSession(isNew ? '/api/sparmal' : `/api/sparmal/${editedGoalId}`, {
+        method: isNew ? 'POST' : 'PUT',
+        headers: isNew ? saveHeaders(goalSaveId) : { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: GOAL_NAME_FIELD.value,
           targetSek: GOAL_TARGET_FIELD.value,
@@ -1955,7 +2129,7 @@ async function submitGoal(button) {
       return;
     }
 
-    if (response.status !== 201) {
+    if (response.status !== (isNew ? 201 : 200)) {
       GOAL_FORM_ERROR.textContent = generalText(answer);
       if (!isSaveIdSpent(response)) {
         return;
@@ -1963,24 +2137,38 @@ async function submitGoal(button) {
       goalSaveId = crypto.randomUUID();
     } else {
       closeGoalForm();
+      ADD_GOAL.focus();
     }
   } finally {
     button.disabled = false;
     goalSubmitInProgress = false;
   }
   // Knappen är på igen innan omhämtningen, så att nästa post går att spara direkt.
-  await loadGoals();
+  // Månaden visar målets namn, så ett ändrat mål hämtar också om den.
+  await (isNew ? loadGoals() : reloadAfterDeposit());
 }
 
-function openDepositForm(goalId) {
+// deposit är insättningen som ändras, eller null för en ny.
+function openDepositForm(goalId, deposit = null) {
   depositGoalId = goalId;
   depositSaveId = crypto.randomUUID();
+  editedDepositId = deposit === null ? null : deposit.id;
   DEPOSIT_FORM.reset();
+  if (deposit !== null) {
+    DEPOSIT_AMOUNT_FIELD.value = String(oreToSek(deposit.amountOre));
+    DEPOSIT_DATE_FIELD.value = deposit.madeOn;
+  }
+  DEPOSIT_SUBMIT.textContent = deposit === null ? SAVE_LABEL : SAVE_CHANGE_LABEL;
   DEPOSIT_FORM_ERROR.textContent = '';
   DEPOSIT_FORM.hidden = false;
+  DEPOSIT_AMOUNT_FIELD.focus();
 }
 
+// Flyttar aldrig fokus: den stängs också vid ett kontobyte.
 function closeDepositForm() {
+  depositGoalId = null;
+  editedDepositId = null;
+  DEPOSIT_SUBMIT.textContent = SAVE_LABEL;
   DEPOSIT_FORM.hidden = true;
   DEPOSIT_FORM.reset();
   DEPOSIT_FORM_ERROR.textContent = '';
@@ -1988,6 +2176,7 @@ function closeDepositForm() {
 
 async function submitDeposit(button) {
   const submitDepositEpoch = accountEpoch;
+  const isNew = editedDepositId === null;
   DEPOSIT_FORM_ERROR.textContent = '';
 
   button.disabled = true;
@@ -1995,9 +2184,9 @@ async function submitDeposit(button) {
   try {
     let response = null;
     try {
-      response = await sendWithSession(`/api/sparmal/${depositGoalId}/insattning`, {
-        method: 'POST',
-        headers: saveHeaders(depositSaveId),
+      response = await sendWithSession(isNew ? `/api/sparmal/${depositGoalId}/insattning` : `/api/insattningar/${editedDepositId}`, {
+        method: isNew ? 'POST' : 'PUT',
+        headers: isNew ? saveHeaders(depositSaveId) : { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amountSek: DEPOSIT_AMOUNT_FIELD.value,
           madeOn: DEPOSIT_DATE_FIELD.value
@@ -2021,7 +2210,7 @@ async function submitDeposit(button) {
       return;
     }
 
-    if (response.status !== 201) {
+    if (response.status !== (isNew ? 201 : 200)) {
       DEPOSIT_FORM_ERROR.textContent = generalText(answer);
       if (!isSaveIdSpent(response)) {
         return;
@@ -2029,6 +2218,7 @@ async function submitDeposit(button) {
       depositSaveId = crypto.randomUUID();
     } else {
       closeDepositForm();
+      ADD_GOAL.focus();
     }
   } finally {
     button.disabled = false;
@@ -2898,7 +3088,9 @@ async function submitBudget(button) {
   await loadMonthAndReport();
 }
 
-async function sendChange(button, { url, method, body, okStatus, reload = reloadAfterItemChange }) {
+// isMissingDone: ett 404 räknas som klart, eftersom webbläsaren kan ha skickat om en
+// borttagning som lyckades. onDone körs när ändringen är klar, före omhämtningen.
+async function sendChange(button, { url, method, body, okStatus, reload = reloadAfterItemChange, isMissingDone = false, onDone = () => {} }) {
   const sendChangeEpoch = accountEpoch;
   button.disabled = true;
   try {
@@ -2924,7 +3116,8 @@ async function sendChange(button, { url, method, body, okStatus, reload = reload
       return;
     }
 
-    if (response.status === okStatus) {
+    if (response.status === okStatus || (isMissingDone && response.status === 404)) {
+      onDone();
       await reload();
       return;
     }
@@ -3696,6 +3889,7 @@ ADD_GOAL.addEventListener('click', () => {
 
 GOAL_CANCEL.addEventListener('click', () => {
   closeGoalForm();
+  ADD_GOAL.focus();
 });
 
 for (const [count, button] of REPORT_PERIOD_BUTTONS) {
@@ -3718,6 +3912,7 @@ GOAL_FORM.addEventListener('submit', (event) => {
 
 DEPOSIT_CANCEL.addEventListener('click', () => {
   closeDepositForm();
+  ADD_GOAL.focus();
 });
 
 DEPOSIT_FORM.addEventListener('submit', (event) => {

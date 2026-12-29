@@ -32,7 +32,7 @@ import { runInBackground } from './background.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
 import { addCategory, changeCategory, readCategories, readCategory, readCategoryUsage, removeCategory } from './categories.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
-import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeGoal, updateGoal } from './goals.js';
+import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
 import { sendEmailChangedMail } from './mail.js';
 import {
@@ -74,6 +74,7 @@ const MESSAGES = Object.freeze({
   billNotFound: 'Räkningen finns inte.',
   overdueItemLocked: 'En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den.',
   goalNotFound: 'Sparmålet finns inte.',
+  depositNotFound: 'Insättningen finns inte.',
   noticeNotFound: 'Notisen finns inte.',
   savingOverlapNotFound: 'Sparposten eller sparmålet finns inte.',
   categoryNotFound: 'Kategorin finns inte.',
@@ -114,6 +115,7 @@ const BILL_PAID_SEGMENT = 'betald';
 const GOALS_PATH = '/api/sparmal';
 const GOAL_PATH_PREFIX = '/api/sparmal/';
 const GOAL_DEPOSIT_SEGMENT = 'insattning';
+const DEPOSIT_PATH_PREFIX = '/api/insattningar/';
 
 const REPORT_PATH_PREFIX = '/api/rapport/';
 const REPORT_CSV_SEGMENT = 'csv';
@@ -583,6 +585,20 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteGoal(req, res, now, goalSegment);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const depositId = segmentAfter(pathname, DEPOSIT_PATH_PREFIX);
+  if (depositId !== null) {
+    if (req.method === 'PUT') {
+      await handleUpdateDeposit(req, res, now, depositId);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleDeleteDeposit(req, res, now, depositId);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1570,6 +1586,55 @@ async function handleCreateDeposit(req, res, now, goalId, pathname) {
     return;
   }
   sendJson(res, 201, { deposit: saved.result });
+}
+
+async function handleUpdateDeposit(req, res, now, depositId) {
+  const session = await goalSessionOrNull(req, res, now);
+  if (session === null) {
+    return;
+  }
+  const draft = parseBody(await readBody(req));
+  if (draft === UNPARSABLE) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const result = validateDepositDraft(draft);
+  if (!result.ok) {
+    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
+    return;
+  }
+  let deposit;
+  try {
+    deposit = await updateDeposit(session.userId, depositId, result.value);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (deposit === null) {
+    sendJson(res, 404, { error: MESSAGES.depositNotFound });
+    return;
+  }
+  sendJson(res, 200, { deposit });
+}
+
+async function handleDeleteDeposit(req, res, now, depositId) {
+  const session = await goalSessionOrNull(req, res, now);
+  if (session === null) {
+    return;
+  }
+  let removed;
+  try {
+    removed = await removeDeposit(session.userId, depositId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (!removed) {
+    sendJson(res, 404, { error: MESSAGES.depositNotFound });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
 }
 
 function sendAuthError(res, result) {

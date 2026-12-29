@@ -27,6 +27,7 @@ const ITEM_NOT_FOUND = 'Posten finns inte.';
 const CATEGORY_NOT_FOUND = 'Kategorin finns inte.';
 const BILL_NOT_FOUND = 'Räkningen finns inte.';
 const GOAL_NOT_FOUND = 'Sparmålet finns inte.';
+const DEPOSIT_NOT_FOUND = 'Insättningen finns inte.';
 const NOTICE_NOT_FOUND = 'Notisen finns inte.';
 const CODE_GONE = 'Koden gäller inte längre. Börja om.';
 const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
@@ -181,7 +182,7 @@ async function createAccount(api, account) {
   await put(`/api/budget/${MONTH}`, { category: custom, amountSek: account.sek + 6 });
 
   const goal = (await save('goal', '/api/sparmal', { name: `${account.prefix} resa`, targetSek: account.sek * 10, targetDate: '2027-06-01' })).goal;
-  await save('deposit', `/api/sparmal/${goal.id}/insattning`, { amountSek: account.sek + 7, madeOn: '2026-11-05' });
+  const deposit = (await save('deposit', `/api/sparmal/${goal.id}/insattning`, { amountSek: account.sek + 7, madeOn: '2026-11-05' })).deposit;
   await post('/api/sparvarning', { postKey: `item:${savingItem.id}`, goalId: goal.id }, 204);
 
   await write(
@@ -204,7 +205,7 @@ async function createAccount(api, account) {
     [`log-${account.id}`, userId, account.sek, NOW]
   );
   const codes = await accountCodes(db, userId, account);
-  return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal };
+  return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal, deposit };
 }
 
 // Bara Anna har betalat serien som finns i båda kontona, har en senare version av
@@ -330,6 +331,8 @@ function attacks(anna, berit) {
     ['PUT handleUpdateGoal', (id) => [`/api/sparmal/${id}`, goal], anna.goal.id, 404, GOAL_NOT_FOUND],
     ['DELETE handleDeleteGoal', (id) => [`/api/sparmal/${id}`], anna.goal.id, 404, GOAL_NOT_FOUND],
     ['POST handleCreateDeposit', (id) => [`/api/sparmal/${id}/insattning`, { amountSek: 5, madeOn: TODAY }], anna.goal.id, 404, GOAL_NOT_FOUND],
+    ['PUT handleUpdateDeposit', (id) => [`/api/insattningar/${id}`, { amountSek: 5, madeOn: TODAY }], anna.deposit.id, 404, DEPOSIT_NOT_FOUND],
+    ['DELETE handleDeleteDeposit', (id) => [`/api/insattningar/${id}`], anna.deposit.id, 404, DEPOSIT_NOT_FOUND],
     ['PUT handleSetBudget', (id) => [`/api/budget/${MONTH}`, { category: id, amountSek: 5 }], anna.custom, 400, null],
     ['DELETE handleDeleteBudget', (id) => [`/api/budget/${MONTH}/${id}`], anna.custom, 404, ITEM_NOT_FOUND],
     ['DELETE handleDeleteBudget', (id) => [`/api/budget/${MONTH}/${id}`], 'mobile', 404, ITEM_NOT_FOUND],
@@ -386,7 +389,7 @@ test('(OW1) varje väg i handleApiRequest finns i ägartestet', async () => {
   assert.equal(/\bgetDatabase\s*\(/.test(body), false, 'handleApiRequest anropar getDatabase');
   assert.equal(/\breadRows\s*\(/.test(body), false, 'handleApiRequest anropar readRows');
 
-  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {}, codes: {} };
+  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {}, deposit: {}, codes: {} };
   const covered = new Set([
     ...SESSION_HANDLERS,
     ...READ_ROUTES.map(([route]) => route),

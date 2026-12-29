@@ -719,3 +719,30 @@ test('(FR5) ingen regel i en stilmall tar bort fokusramen utan att ge en egen ra
     }
   }
 });
+
+// (KN10): sparmålens rader (ARKITEKTUR.md, "Etapp 5", "Stil").
+const GOAL_RULES = `
+.goal > .goal-toggle, .goal > .goal-deposits, .goal > .item-question { grid-column: 1 / -1; }
+.goal > .goal-toggle { justify-self: start; }
+.goal-deposits { margin: 0; padding: 0; list-style: none; }
+.deposit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.35rem 0; }
+.deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }
+.goal-name, .question-text { overflow-wrap: anywhere; }
+.question-text { min-width: 0; }
+.goal { display: grid; grid-template-columns: minmax(6rem, 1fr) auto; align-items: center; gap: 0.3rem 0.75rem; }
+.goal > .goal-saved { white-space: normal; }
+.goal:has(> .remove)::after { content: none; }
+.goal > .edit, .goal > .remove, .goal > .item-question { order: 0; }
+.goal > .edit { justify-self: start; }
+.goal > .remove { justify-self: end; }
+.goal > button.goal-toggle { margin-left: 0; }
+`;
+
+test('(KN10) reglerna för insättningarna och frågan finns exakt en gång och skrivs inte över', async () => {
+  // .question-text har också en egen regel för färgen, så kroppen räknas med här.
+  const rules = await readRules('style.css');
+  for (const rule of readCssRules(GOAL_RULES)) {
+    assert.equal(rules.filter((other) => ruleKey(other) === ruleKey(rule) && other.body === rule.body).length, 1, `${ruleKey(rule)} finns inte exakt en gång`);
+    assertNotOverridden(rules, rule);
+  }
+});

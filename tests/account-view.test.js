@@ -1014,7 +1014,7 @@ test('(SE2) varje fetch i app.js går genom sendWithSession, utom de undantagna,
 const OTHER_ACCOUNT = Object.freeze({ status: 409, json: { error: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.' } });
 const SWITCHED = `Den här fliken visade ett annat konto. Du är inloggad som ${BERIT}, och det kontot visas nu. Det du höll på med sparades inte.`;
 const GYM = { ...resolveCategories([], []).find((category) => category.key === 'electricity'), key: 'egen-gym', name: 'Annas gym', standard: false };
-const GOAL = { id: 'mal-1', name: 'Annas resa', targetOre: 100000, targetDate: null, savedOre: 0, leftOre: 100000, reached: false, monthsLeft: null, perMonthOre: null };
+const GOAL = { id: 'mal-1', name: 'Annas resa', targetOre: 100000, targetDate: null, savedOre: 0, leftOre: 100000, reached: false, monthsLeft: null, perMonthOre: null, deposits: [{ id: 'ins-1', amountOre: 500, madeOn: TODAY }] };
 
 // Där sidan kan få ett 409: hur anropet skickas, och vilket det är.
 const SWITCHES = Object.freeze([
@@ -1045,6 +1045,14 @@ const SWITCHES = Object.freeze([
       page.dom.rader('goal-list')[0].attlingar().find(({ className }) => className === 'goal-deposit').utlos('click');
       page.fill({ 'deposit-amount': '5', 'deposit-date': TODAY });
       page.dom.falt('deposit-form').utlos('submit', { preventDefault() {} });
+    }
+  },
+  {
+    name: 'en borttagen insättning', call: ['DELETE', '/api/insattningar/ins-1'], send: (page) => {
+      const row = page.dom.rader('goal-list')[0].attlingar().find(({ className }) => className === 'deposit-row');
+      for (const name of ['remove', 'danger confirm-remove']) {
+        row.attlingar().find(({ className }) => className === name).utlos('click');
+      }
     }
   },
   {

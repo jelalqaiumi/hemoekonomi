@@ -187,7 +187,7 @@ test('(SM11) POST /api/sparmal ger 400 med fieldErrors och skriver ingen rad', a
   assert.equal(await antalMal(db), 0);
 });
 
-test('(SM11) GET /api/sparmal/<datum> ger 200 med listan och de tio fälten', async (t) => {
+test('(SM11) GET /api/sparmal/<datum> ger 200 med listan och fälten', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaInSomPlus(db, call);
   const mitt = await userId(db, EPOST);
@@ -207,7 +207,7 @@ test('(SM11) GET /api/sparmal/<datum> ger 200 med listan och de tio fälten', as
     ['g-dator', 0, 2000000, 0, null, null, 'pagaende']
   ]);
   assert.deepEqual(Object.keys(res.body.goals[0]).sort(), [
-    'id', 'leftOre', 'monthsLeft', 'name', 'perMonthOre', 'percent', 'savedOre', 'status', 'targetDate', 'targetOre'
+    'deposits', 'id', 'leftOre', 'monthsLeft', 'name', 'perMonthOre', 'percent', 'savedOre', 'status', 'targetDate', 'targetOre'
   ]);
 });
 
@@ -363,3 +363,50 @@ test('(SM11) en metod som inte stöds ger 405 på var och en av sparmålens tre 
   assert.equal(tre.res.statusCode, 404, tre.res.text);
 });
 
+test('(KN2) PUT och DELETE /api/insattningar/<id> ändrar och tar bort insättningen, och månadens sparande följer med', async (t) => {
+  const { db, call } = await apiDatabase(t);
+  const cookie = await loggaInSomPlus(db, call);
+  await prepare(db, "UPDATE goal_counting_start SET from_month = '2026-01'").run();
+  const { res: skapat } = await call('POST', '/api/sparmal', { cookie, body: UTKAST });
+  const goalId = skapat.body.goal.id;
+  const { res: insatt } = await call('POST', `/api/sparmal/${goalId}/insattning`, { cookie, body: INSATTNING });
+  const väg = `/api/insattningar/${insatt.body.deposit.id}`;
+  const läge = async () => {
+    const [mål, september, oktober] = await Promise.all([`/api/sparmal/${IDAG}`, '/api/manad/2026-09', '/api/manad/2026-10'].map(async (vag) => (await call('GET', vag, { cookie })).res.body));
+    return [mål.goals[0].savedOre, september.totals.savingOre, oktober.totals.savingOre, mål.goals[0].deposits.map(({ madeOn }) => madeOn)];
+  };
+  assert.deepEqual(await läge(), [284050, 0, 284050, ['2026-10-01']]);
+
+  const uttag = await call('PUT', väg, { cookie, body: { amountSek: '-500', madeOn: '2026-09-30' } });
+  assert.equal(uttag.res.statusCode, 200, uttag.res.text);
+  assert.deepEqual(uttag.res.body, { deposit: { id: insatt.body.deposit.id, goalId, amountOre: -50000, madeOn: '2026-09-30' } });
+  assert.deepEqual(await läge(), [-50000, -50000, 0, ['2026-09-30']]);
+
+  for (const [body, fel, fält] of [
+    [{ amountSek: '0', madeOn: '2026-10-01' }, 'Beloppet får inte vara 0 kr. Skriv ett minustecken framför för ett uttag.', ['amountSek']],
+    [{ amountSek: '5', madeOn: '2026-02-30' }, 'Datum måste anges som ÅÅÅÅ-MM-DD.', ['madeOn']],
+    [{}, null, ['amountSek', 'madeOn']]
+  ]) {
+    const { res } = await call('PUT', väg, { cookie, body });
+    assert.equal(res.statusCode, 400, res.text);
+    assert.deepEqual(res.body.fieldErrors.map(({ field }) => field), fält);
+    assert.equal(res.body.error, fel ?? res.body.fieldErrors[0].message);
+  }
+  const trasig = await call('PUT', väg, { cookie, body: undefined });
+  assert.deepEqual([trasig.res.statusCode, trasig.res.body], [400, { error: 'Kunde inte tolka anropet.' }]);
+  assert.deepEqual(await läge(), [-50000, -50000, 0, ['2026-09-30']]);
+
+  for (const metod of ['GET', 'POST', 'PATCH']) {
+    const { res } = await call(metod, väg, { cookie });
+    assert.deepEqual([res.statusCode, res.body], [405, { error: 'Metoden stöds inte.' }], metod);
+  }
+  const SAKNAS = [404, { error: 'Insättningen finns inte.' }];
+  const okänd = await call('PUT', '/api/insattningar/finns-inte', { cookie, body: INSATTNING });
+  assert.deepEqual([okänd.res.statusCode, okänd.res.body], SAKNAS);
+
+  const borta = await call('DELETE', väg, { cookie });
+  assert.deepEqual([borta.res.statusCode, borta.res.text], [204, '']);
+  assert.deepEqual(await läge(), [0, 0, 0, []]);
+  const igen = await call('DELETE', väg, { cookie });
+  assert.deepEqual([igen.res.statusCode, igen.res.body], SAKNAS);
+});

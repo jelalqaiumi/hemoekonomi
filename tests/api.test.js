@@ -959,6 +959,8 @@ const FELVÄGAR = [
   ['handleReadBills', 'GET', '/api/rakningar/*', undefined, '2026-11-20'],
   ['handleCreateGoal', 'POST', '/api/sparmal', { name: 'Resa', targetSek: '100', targetDate: null }],
   ['handleCreateDeposit', 'POST', '/api/sparmal/*/insattning', { amountSek: '5', madeOn: '2026-11-20' }],
+  ['handleUpdateDeposit', 'PUT', '/api/insattningar/*', { amountSek: '5', madeOn: '2026-11-20' }],
+  ['handleDeleteDeposit', 'DELETE', '/api/insattningar/*'],
   ['handleReadGoals', 'GET', '/api/sparmal/*', undefined, '2026-11-20'],
   ['handleUpdateGoal', 'PUT', '/api/sparmal/*', { name: 'Resa', targetSek: '100', targetDate: null }],
   ['handleDeleteGoal', 'DELETE', '/api/sparmal/*'],

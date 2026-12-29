@@ -578,7 +578,7 @@ button.bill-mark-paid:hover {
 
 .goal {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(6rem, 1fr) auto;
   align-items: center;
   gap: 0.3rem 0.75rem;
 }
@@ -643,6 +643,19 @@ button.goal-deposit {
 
 button.goal-deposit:hover {
   border-color: var(--lank);
+}
+
+.goal > .goal-toggle, .goal > .goal-deposits, .goal > .item-question { grid-column: 1 / -1; }
+.goal > .goal-toggle { justify-self: start; }
+.goal-deposits { margin: 0; padding: 0; list-style: none; }
+.deposit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.35rem 0; }
+.deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }
+.goal-name, .question-text { overflow-wrap: anywhere; }
+.question-text { min-width: 0; }
+
+/* Stora belopp får brytas, så att raden ryms på 320 px. */
+.goal > .goal-saved {
+  white-space: normal;
 }
 
 .locked-row {
@@ -1223,6 +1236,30 @@ button.goal-deposit:hover {
 .item > .item-question,
 .item > .overlap {
   order: 3;
+}
+
+/* Sparmålet är ett rutnät och har knapparna före sina insättningar, i samma ordning
+   som med tangentbordet. */
+.goal:has(> .remove)::after {
+  content: none;
+}
+
+.goal > .edit,
+.goal > .remove,
+.goal > .item-question {
+  order: 0;
+}
+
+.goal > .edit {
+  justify-self: start;
+}
+
+.goal > .remove {
+  justify-self: end;
+}
+
+.goal > button.goal-toggle {
+  margin-left: 0;
 }
 
 /* Kategoriraderna i Inställningar. */
