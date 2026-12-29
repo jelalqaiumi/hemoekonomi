@@ -278,7 +278,8 @@ button.link-button:hover {
   font-size: 0.875rem;
 }
 
-.login-privacy a {
+.login-privacy a,
+#calc-view a {
   color: var(--lank);
 }
 

@@ -11,6 +11,8 @@ import {
   validateLoanCalcDraft,
   validateSavingDraft
 } from '/core/calc.js';
+import { carCost, validateCarDraft } from '/core/car.js';
+import { comparisonText, electricityCost, electricityText, validateElectricityDraft } from '/core/electricity.js';
 import {
   CURRENCIES,
   RATE_OLD_TEXT,
@@ -383,6 +385,92 @@ export function createCurrencyCalculator({ today, epoch = () => 0, onRates = () 
       showRate();
     }
   };
+}
+
+// Texten där resultatet ska stå: emptyText, eller det enda som fattas när någon har börjat
+// fylla i. Ett fel som inte hör till ett enda fält, till exempel cost, räknas som något
+// som fattas.
+function missingText(draft, errors, emptyText) {
+  const isBlank = (value) => value === undefined || value.trim() === '';
+  const [first] = errors;
+  const isOnlyMissing = errors.length === 1 && isBlank(draft[first.field]) && !Object.values(draft).every(isBlank);
+  return isOnlyMissing ? first.message : emptyText;
+}
+
+export function createElectricityCalculator() {
+  const rows = element('calc-electricity-rows');
+  const emptyText = element('calc-electricity-empty').textContent;
+
+  liveForm('calc-electricity-form', {
+    fields: {
+      usageKwh: 'calc-electricity-usage',
+      fixedPrice: 'calc-electricity-fixed-price',
+      fixedFeeSek: 'calc-electricity-fixed-fee',
+      variablePrice: 'calc-electricity-variable-price',
+      variableFeeSek: 'calc-electricity-variable-fee'
+    }
+  }, (draft) => {
+    const result = validateElectricityDraft(draft);
+    if (!result.ok) {
+      showResult('electricity', false);
+      rows.replaceChildren();
+      setTexts({
+        'calc-electricity-comparison': '',
+        'calc-electricity-empty': missingText(draft, result.errors, emptyText)
+      });
+      return result.errors;
+    }
+    const costs = electricityCost(result.value);
+    const contracts = [['Fast avtal', costs.fixed], ['Rörligt avtal', costs.variable]].filter(([, cost]) => cost !== null);
+    rows.replaceChildren(...contracts.map(([name, cost]) => {
+      const row = document.createElement('li');
+      row.textContent = electricityText(name, cost);
+      return row;
+    }));
+    setTexts({ 'calc-electricity-comparison': comparisonText(costs) });
+    showResult('electricity', true);
+    return [];
+  });
+}
+
+export function createCarCalculator() {
+  const rows = element('calc-car-rows');
+  const emptyText = element('calc-car-empty').textContent;
+
+  liveForm('calc-car-form', {
+    fields: {
+      mil: 'calc-car-mil',
+      consumption: 'calc-car-consumption',
+      fuelPrice: 'calc-car-fuel-price',
+      insuranceSek: 'calc-car-insurance',
+      interestSek: 'calc-car-interest',
+      taxSek: 'calc-car-tax',
+      depreciationSek: 'calc-car-depreciation',
+      otherSek: 'calc-car-other'
+    }
+  }, (draft) => {
+    const result = validateCarDraft(draft);
+    if (!result.ok) {
+      showResult('car', false);
+      rows.replaceChildren();
+      setTexts({
+        'calc-car-per-mil': '',
+        'calc-car-month': '',
+        'calc-car-year': '',
+        'calc-car-empty': missingText(draft, result.errors, emptyText)
+      });
+      return result.errors;
+    }
+    const cost = carCost(result.value);
+    setTexts({
+      'calc-car-per-mil': formatSek(cost.perMilOre),
+      'calc-car-month': formatSek(cost.monthOre),
+      'calc-car-year': formatSek(cost.yearOre)
+    });
+    rows.replaceChildren(...cost.parts.map(({ label, ore }) => tableRow([label, formatSek(ore)])));
+    showResult('car', true);
+    return [];
+  });
 }
 
 function createGoalCalculator({ generalText, sessionExpired, send, epoch, today, onAdded }) {

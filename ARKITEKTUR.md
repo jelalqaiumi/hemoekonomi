@@ -38332,7 +38332,20 @@ och ansvarstexten. Kortet är `artikel-kort` utan bild, med `h2`, `artikel-kort-
 `<p class="artikel-kort-mer" aria-hidden="true">Räkna &#8594;</p>`. `/raknare` står efter lånet, med
 `Jämför två lån` och `Kostnad per månad, totalt och effektiv ränta.`
 
-Ny CSS behövs inte. Visar provet i Chrome något annat läggs regeln i `landning.css` och skrivs in här först.
+Provet i Chrome 2026-12-29 visade att två regler behövs i `landning.css`. Texten under korten på `/rakna` låg tätt intill dem, och på 320 px
+klipptes beloppen i bilens tabell, eftersom den längsta kostnaden inte bröts. `(E3-7)` prövar reglerna.
+
+```css
+.artikel-lista + p {
+  margin-top: 1.5rem;
+}
+
+#calc-car-details th:first-child,
+#calc-car-details td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+```
 
 | Sida | `title` | `description` |
 |---|---|---|

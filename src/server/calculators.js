@@ -40,6 +40,20 @@ export const CALCULATORS = Object.freeze([
     description: 'Räkna om kronor till dollar, euro, pund och andra valutor, och tillbaka. Med kurs från Sveriges riksbank och datumet för kursen.',
     card: 'Kronor till andra valutor och tillbaka.',
     ingress: 'Omräkningen använder den senaste kursen vi har hämtat från Sveriges riksbank.'
+  }),
+  calculator('electricity', 'elkostnad', {
+    title: 'Elkostnad: fast eller rörligt elavtal',
+    heading: 'Vad kostar elen?',
+    description: 'Räkna ut vad elen kostar per månad och år, och jämför ett fast och ett rörligt elavtal med din egen förbrukning och dina egna priser.',
+    card: 'Jämför fast och rörligt elavtal.',
+    ingress: 'Skriv in din förbrukning och priserna från dina avtal. Det räcker med ett avtal.'
+  }),
+  calculator('car', 'bilkostnad', {
+    title: 'Vad kostar bilen per mil?',
+    heading: 'Vad kostar bilen?',
+    description: 'Räkna ut vad bilen kostar per mil, per månad och per år med bränsle, försäkring, skatt, värdeminskning och ränta på billånet.',
+    card: 'Kostnaden per mil, månad och år.',
+    ingress: 'Skriv in det du vet om bilen. Kostnader du lämnar tomma räknas som noll.'
   })
 ]);
 
@@ -150,6 +164,49 @@ ${textField('calc-loan-amortization', 'amortizationSek', 'Amortering per månad 
 <p class="artikel-not">Med löptid betalar du lika mycket varje månad, och räntan är en mindre del för varje månad. Med amortering per månad betalar du av lika mycket varje månad, så kostnaden sjunker när skulden minskar. Räntan är densamma hela tiden, och avgifter och ränteavdrag är inte med.</p>`;
 }
 
+export function electricityBody() {
+  return `<form class="raknare-form" id="calc-electricity-form" novalidate autocomplete="off">
+${textField('calc-electricity-usage', 'usageKwh', 'Förbrukning per år (kWh)')}
+${textField('calc-electricity-fixed-price', 'fixedPrice', 'Fast avtal: pris (öre per kWh)')}
+${textField('calc-electricity-fixed-fee', 'fixedFeeSek', 'Fast avtal: avgift per månad (kr)')}
+${textField('calc-electricity-variable-price', 'variablePrice', 'Rörligt avtal: pris (öre per kWh)')}
+${textField('calc-electricity-variable-fee', 'variableFeeSek', 'Rörligt avtal: avgift per månad (kr)')}
+</form>
+<p class="artikel-not">Skriv priserna med moms. 1,25 kr är 125 öre.</p>
+<p class="raknare-tom" id="calc-electricity-empty">Fyll i förbrukningen och minst ett elpris så visas resultatet här.</p>
+<div class="raknare-resultat" id="calc-electricity-result" hidden>
+  <ul class="artikel-summor" id="calc-electricity-rows"></ul>
+  <p class="artikel-kurs-text" id="calc-electricity-comparison"></p>
+</div>
+<h3>Så räknar vi</h3>
+<p class="artikel-not">Kostnaden för ett år är förbrukningen gånger elpriset, plus tolv månadsavgifter. Kostnaden per månad är året delat med tolv. Ett rörligt pris ändras hela tiden, så skriv ett snitt från dina fakturor. Elnätet och energiskatten är inte med, eftersom de kostar lika mycket vilket elavtal du än har. Alla priser är de du själv skriver in.</p>`;
+}
+
+export function carBody() {
+  return `<form class="raknare-form" id="calc-car-form" novalidate autocomplete="off">
+${textField('calc-car-mil', 'mil', 'Körsträcka per år (mil)')}
+${textField('calc-car-consumption', 'consumption', 'Förbrukning per mil (liter eller kWh)')}
+${textField('calc-car-fuel-price', 'fuelPrice', 'Pris per liter eller kWh (kr)')}
+${textField('calc-car-insurance', 'insuranceSek', 'Försäkring per månad (kr)')}
+${textField('calc-car-interest', 'interestSek', 'Ränta och avgifter på billånet per månad (kr)')}
+${textField('calc-car-tax', 'taxSek', 'Fordonsskatt per år (kr)')}
+${textField('calc-car-depreciation', 'depreciationSek', 'Värdeminskning per år (kr)')}
+${textField('calc-car-other', 'otherSek', 'Övrigt per år (kr)')}
+</form>
+<p class="artikel-not">Övrigt är till exempel service, däck, besiktning och parkering.</p>
+<p class="raknare-tom" id="calc-car-empty">Fyll i körsträckan och dina kostnader så visas resultatet här.</p>
+<div class="raknare-resultat" id="calc-car-result" hidden>
+  <ul class="artikel-summor">
+    <li>Per mil: <strong id="calc-car-per-mil"></strong></li>
+    <li>Per månad: <span id="calc-car-month"></span></li>
+    <li>Per år: <span id="calc-car-year"></span></li>
+  </ul>
+</div>
+<details class="raknare-plan" id="calc-car-details" hidden><summary>Visa vad som kostar</summary><table class="raknare-tabell"><thead><tr><th scope="col">Kostnad</th><th scope="col">Per år</th></tr></thead><tbody id="calc-car-rows"></tbody></table></details>
+<h3>Så räknar vi</h3>
+<p class="artikel-not">Kostnaden för ett år är drivmedel, värdeminskning, skatt och övrigt, plus tolv månader med försäkring och ränta. Drivmedel är antalet mil gånger förbrukningen gånger priset. Amorteringen på billånet är inte med, eftersom värdeminskningen redan visar vad bilen kostar att äga. Alla uppgifter är de du själv skriver in.</p>`;
+}
+
 // Rutan är dold tills skriptet på sidan har lagt till lyssnarna.
 export function calculatorBox(id, heading, body, attributes = '') {
   return `<div class="artikel-ruta" id="${id}"${attributes} hidden>
@@ -161,7 +218,9 @@ ${body}
 const BODIES = Object.freeze({
   growth: growthBody,
   loan: loanBody,
-  currency: () => currencyBody('USD')
+  currency: () => currencyBody('USD'),
+  electricity: electricityBody,
+  car: carBody
 });
 
 const LOAN_COMPARISON =

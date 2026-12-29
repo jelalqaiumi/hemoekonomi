@@ -1489,6 +1489,16 @@ a:hover {
   list-style: none;
 }
 
+.artikel-lista + p {
+  margin-top: 1.5rem;
+}
+
+#calc-car-details th:first-child,
+#calc-car-details td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+
 .artikel-kort {
   position: relative;
   display: flex;

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 
 import { CALCULATION_NOTE, CALCULATORS, CALCULATOR_PATHS, renderCalculatorPage } from '../src/server/calculators.js';
 import { closeDatabase } from '../src/server/db.js';
+import { getWebDir } from '../src/server/paths.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
 import { avkodaTecken, readTemplate, synligText } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
@@ -25,14 +26,20 @@ const SIDOR = [
   ['/rakna/lan', 'Lån och amortering', 'Räkna på lån och amortering',
     'Räkna ut vad ett lån kostar per månad med löptid eller fast amortering, hur mycket räntan blir totalt och hur skulden minskar år för år.'],
   ['/rakna/valuta', 'Räkna om valuta', 'Valutaomräknare med Riksbankens kurs',
-    'Räkna om kronor till dollar, euro, pund och andra valutor, och tillbaka. Med kurs från Sveriges riksbank och datumet för kursen.']
+    'Räkna om kronor till dollar, euro, pund och andra valutor, och tillbaka. Med kurs från Sveriges riksbank och datumet för kursen.'],
+  ['/rakna/elkostnad', 'Vad kostar elen?', 'Elkostnad: fast eller rörligt elavtal',
+    'Räkna ut vad elen kostar per månad och år, och jämför ett fast och ett rörligt elavtal med din egen förbrukning och dina egna priser.'],
+  ['/rakna/bilkostnad', 'Vad kostar bilen?', 'Vad kostar bilen per mil?',
+    'Räkna ut vad bilen kostar per mil, per månad och per år med bränsle, försäkring, skatt, värdeminskning och ränta på billånet.']
 ];
 
 const KORT = [
   ['/rakna/ranta-pa-ranta', 'Ränta på ränta', 'Se hur ett sparande kan växa år för år.'],
   ['/rakna/lan', 'Lån och amortering', 'Månadskostnad, ränta och plan år för år.'],
   ['/raknare', 'Jämför två lån', 'Kostnad per månad, totalt och effektiv ränta.'],
-  ['/rakna/valuta', 'Räkna om valuta', 'Kronor till andra valutor och tillbaka.']
+  ['/rakna/valuta', 'Räkna om valuta', 'Kronor till andra valutor och tillbaka.'],
+  ['/rakna/elkostnad', 'Vad kostar elen?', 'Jämför fast och rörligt elavtal.'],
+  ['/rakna/bilkostnad', 'Vad kostar bilen?', 'Kostnaden per mil, månad och år.']
 ];
 
 globalThis.fetch = async () => {
@@ -161,4 +168,10 @@ test('(E3-7) samlingssidan har ett kort per räknare och ett för /raknare, och 
     assert.equal(sida.includes('<p><a href="/rakna">Fler räknare</a></p>'), sokvag !== '/rakna', sokvag);
     assert.equal(sida.includes('<a href="/raknare">Öppna räknaren för lån och avbetalning</a>'), sokvag === '/rakna/lan', sokvag);
   }
+});
+
+test('(E3-7) landning.css har luften under korten och låter bilens kostnader brytas', async () => {
+  const css = (await fs.readFile(path.join(getWebDir(), 'landning.css'), 'utf8')).replaceAll('\r\n', '\n');
+  assert.ok(css.includes('\n.artikel-lista + p {\n  margin-top: 1.5rem;\n}\n'));
+  assert.ok(css.includes('\n#calc-car-details th:first-child,\n#calc-car-details td:first-child {\n  text-align: left;\n  white-space: normal;\n}\n'));
 });
