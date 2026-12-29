@@ -1499,6 +1499,20 @@ a:hover {
   white-space: normal;
 }
 
+#calc-mortgage-result caption {
+  text-align: left;
+}
+
+#calc-mortgage-result th {
+  white-space: normal;
+}
+
+#calc-mortgage-result th,
+#calc-mortgage-result td {
+  padding-right: 0.25rem;
+  padding-left: 0.25rem;
+}
+
 .artikel-kort {
   position: relative;
   display: flex;

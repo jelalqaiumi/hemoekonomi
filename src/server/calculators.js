@@ -1,4 +1,11 @@
 import { CURRENCIES } from '../core/exchange.js';
+import { formatSek } from '../core/money.js';
+import { MORTGAGE_KEYS } from '../core/mortgage.js';
+import { MUNICIPALITY_TAX, taxTableFor } from '../core/municipalities.js';
+import { ROTRUT_KEYS } from '../core/rotrut.js';
+import { STUDENT_KEYS } from '../core/student-loan.js';
+import { WAGE_KEYS } from '../core/wage.js';
+import { valuesYear, yearNoteText, yearSources, yearlyValues } from '../core/yearly-values.js';
 import { SITE_NAME, fillTemplate } from './seo.js';
 
 // De öppna räknarna under /rakna (ARKITEKTUR.md, "Etapp 3"): listan, sidorna och räknarnas
@@ -12,8 +19,10 @@ export const CONVERSION_NOTE =
 
 const LIST_TITLE = 'Ekonomiska räknare, gratis och utan konto';
 const LIST_DESCRIPTION =
-  'Räkna på ränta på ränta, lån, valuta, elavtal och vad bilen kostar. Gratis, på svenska och utan konto.';
+  'Räkna på lön efter skatt, bolån, rot och rut, studielån, ränta på ränta, elavtal och vad bilen kostar. Gratis och utan konto.';
 const LOAN_COMPARISON_PATH = '/raknare';
+export const RUT_PAGE =
+  'https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html';
 
 function calculator(key, path, texts) {
   return Object.freeze({ key, path: `${CALCULATIONS_PATH}/${path}`, ...texts });
@@ -54,6 +63,34 @@ export const CALCULATORS = Object.freeze([
     description: 'Räkna ut vad bilen kostar per mil, per månad och per år med bränsle, försäkring, skatt, värdeminskning och ränta på billånet.',
     card: 'Kostnaden per mil, månad och år.',
     ingress: 'Skriv in det du vet om bilen. Kostnader du lämnar tomma räknas som noll.'
+  }),
+  calculator('wage', 'lon-efter-skatt', {
+    title: 'Lön efter skatt per kommun',
+    heading: 'Lön efter skatt',
+    description: 'Räkna ut lönen efter skatt för din kommun, med skatten i kronor och procent. Bygger på Skatteverkets skattetabeller.',
+    card: 'Vad du får ut per månad och år.',
+    ingress: 'Skriv in lönen och välj kommun, så ser du ungefär vad som dras och vad du får ut.'
+  }),
+  calculator('mortgage', 'bolan', {
+    title: 'Bolånekalkyl: vad har du råd med?',
+    heading: 'Vad har du råd att köpa?',
+    description: 'Räkna ut hur dyr bostad inkomsten och kontantinsatsen räcker till, och vad månadskostnaden blir om räntan stiger.',
+    card: 'Hur dyr bostad pengarna räcker till.',
+    ingress: 'Skriv in inkomsten, utgifterna och kontantinsatsen, så ser du ett räkneexempel och vad som händer om räntan stiger.'
+  }),
+  calculator('rotrut', 'rot-och-rut', {
+    title: 'Räkna ut rotavdrag och rutavdrag',
+    heading: 'Rotavdrag och rutavdrag',
+    description: 'Räkna ut avdraget för rot och rut och vad du betalar själv, med procenten och taken från Skatteverket.',
+    card: 'Avdraget och vad du betalar själv.',
+    ingress: 'Skriv in arbetskostnaden från offerten eller fakturan, med moms.'
+  }),
+  calculator('student', 'csn', {
+    title: 'CSN: räkna på återbetalningen',
+    heading: 'Återbetalning av studielån',
+    description: 'Räkna ut ungefär hur mycket du betalar tillbaka på studielånet per år, med din skuld och ålder. Gäller lån från 2022.',
+    card: 'Ungefär vad du betalar per år.',
+    ingress: 'Skriv in studieskulden och din ålder. Svaret är ungefärligt.'
   })
 ]);
 
@@ -211,6 +248,166 @@ ${textField('calc-car-other', 'otherSek', 'Övrigt per år (kr)')}
 <p class="artikel-not">Kostnaden för ett år är drivmedel, värdeminskning, skatt och övrigt, plus tolv månader med försäkring och ränta. Drivmedel är antalet mil gånger förbrukningen gånger priset. Amorteringen på billånet är inte med, eftersom värdeminskningen redan visar vad bilen kostar att äga. Alla uppgifter är de du själv skriver in.</p>`;
 }
 
+// Resultatet som en rad per tal: [etikett, id]. Den första raden är svaret.
+function resultRows(part, rows) {
+  return `<ul class="artikel-summor">
+${rows.map(([label, id], i) => {
+    const tag = i === 0 ? 'strong' : 'span';
+    return `    <li>${label}: <${tag} id="calc-${part}-${id}"></${tag}></li>`;
+  }).join('\n')}
+  </ul>`;
+}
+
+// Värdena ur rules i löptext: hundradels procent, och öre som alltid är hela kronor.
+function percentText(hundredths) {
+  return String(hundredths / 100).replace('.', ',');
+}
+
+function wholeSekText(ore) {
+  return formatSek(ore).replace(',00', '');
+}
+
+function municipalitiesFor(year) {
+  return MUNICIPALITY_TAX.find((entry) => entry.year === year);
+}
+
+function municipalityOptions(year) {
+  return [...municipalitiesFor(year).rows]
+    .sort((a, b) => a[1].localeCompare(b[1], 'sv'))
+    .map(([code, name, rate]) => `    <option value="${code}-${taxTableFor(rate)}">${name}</option>`)
+    .join('\n');
+}
+
+function wageBody({ year }) {
+  return `<form class="raknare-form" id="calc-wage-form" novalidate autocomplete="off">
+${textField('calc-wage-salary', 'salarySek', 'Lön före skatt per månad (kr)')}
+<div class="raknare-falt">
+  <label for="calc-wage-municipality">Kommun</label>
+  <select id="calc-wage-municipality" name="municipality">
+    <option value="">Välj kommun</option>
+${municipalityOptions(year)}
+  </select>
+</div>
+${textField('calc-wage-table', 'table', 'Skattetabell (valfritt)', {
+    hint: '\n  <p class="artikel-not">Den står ofta på lönebeskedet. Lämna tomt så väljer vi tabellen för kommunen, utan avgift till Svenska kyrkan eller ett annat trossamfund.</p>'
+  })}
+</form>
+<p class="raknare-tom" id="calc-wage-empty">Fyll i lönen och välj kommun så visas resultatet här.</p>
+<div class="raknare-resultat" id="calc-wage-result" hidden>
+  ${resultRows('wage', [
+    ['Lön efter skatt per månad', 'net'],
+    ['Skatt per månad', 'tax'],
+    ['Skatt i procent', 'percent'],
+    ['Lön efter skatt per år', 'year-net'],
+    ['Skatt per år', 'year-tax'],
+    ['Skattetabell', 'used-table']
+  ])}
+</div>
+<h3>Så räknar vi</h3>
+<p class="artikel-not">Räknaren visar det preliminära skatteavdraget enligt Skatteverkets skattetabell, kolumn 1. Det är vad en arbetsgivare normalt drar från månadslönen för den som inte har fyllt 67 år när året börjar. Året är tolv likadana månader. Kommunala avdrag, förmåner, semestertillägg och andra inkomster är inte med. Den slutliga skatten räknas ut i deklarationen och kan skilja sig. Är du medlem i Svenska kyrkan eller ett annat trossamfund kan du ha en högre skattetabell.</p>`;
+}
+
+function mortgageBody({ rules }) {
+  const { tak, gransHog, gransLag, amorteringHog, amorteringLag } = rules.bolaneregler;
+  return `<form class="raknare-form" id="calc-mortgage-form" novalidate autocomplete="off">
+${textField('calc-mortgage-income', 'incomeSek', 'Hushållets inkomst efter skatt per månad (kr)')}
+${textField('calc-mortgage-expenses', 'expensesSek', 'Andra utgifter per månad (kr)')}
+${textField('calc-mortgage-fee', 'feeSek', 'Avgift eller drift för bostaden per månad (kr)')}
+${textField('calc-mortgage-down', 'downPaymentSek', 'Kontantinsats (kr)')}
+${textField('calc-mortgage-rate', 'ratePercent', 'Ränta (%)')}
+</form>
+<p class="raknare-tom" id="calc-mortgage-empty">Fyll i inkomsten, kontantinsatsen och räntan så visas resultatet här.</p>
+<div class="raknare-resultat" id="calc-mortgage-result" hidden>
+  ${resultRows('mortgage', [
+    ['Högsta pris i exemplet', 'price'],
+    ['Varav lån', 'loan'],
+    ['Lånets del av priset', 'share'],
+    ['Kostnad per månad med avgiften', 'cost'],
+    ['Varav amortering', 'amortization'],
+    ['Ungefärligt ränteavdrag per månad', 'relief']
+  ])}
+  <p class="artikel-not" id="calc-mortgage-limit"></p>
+  <div class="raknare-plan"><table class="raknare-tabell"><caption>Per månad</caption><thead><tr><th scope="col">Ränta</th><th scope="col">Räntekostnad</th><th scope="col">Hela kostnaden</th><th scope="col">Kvar</th></tr></thead><tbody id="calc-mortgage-rows"></tbody></table></div>
+  <p class="artikel-not">Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.</p>
+</div>
+<h3>Så räknar vi</h3>
+<p class="artikel-not">Vi söker det högsta pris där allt som blir kvar av inkomsten räcker till ränta och amortering. Lånet får vara högst ${percentText(tak)} procent av priset. Är det över ${percentText(gransHog)} procent amorterar du minst ${percentText(amorteringHog)} procent av lånet per år, och över ${percentText(gransLag)} procent minst ${percentText(amorteringLag)} procent. Tabellen visar samma lån om räntan stiger med 1, 2 och 3 procentenheter. Ränteavdraget är räknat för en person och är inte med i kostnaden. Banken gör en egen prövning och kan säga nej eller låna ut mindre. Lagfart, pantbrev och flytt är inte med.</p>`;
+}
+
+function rotRutBody({ rules }) {
+  const { rot, rut } = rules['rot-rut'];
+  const limits = rules['rot-rut-tak'];
+  return `<form class="raknare-form" id="calc-rotrut-form" novalidate autocomplete="off">
+<div class="raknare-falt">
+  <label for="calc-rotrut-kind">Avdrag</label>
+  <select id="calc-rotrut-kind" name="kind">
+    <option value="rot">Rot, till exempel renovering</option>
+    <option value="rut">Rut, till exempel städning</option>
+  </select>
+</div>
+${textField('calc-rotrut-labor', 'laborSek', 'Arbetskostnad med moms (kr)')}
+${textField('calc-rotrut-other', 'otherSek', 'Material, resor och annat med moms (kr, valfritt)')}
+${textField('calc-rotrut-used-rot', 'usedRotSek', 'Rotavdrag du redan har fått i år (kr, valfritt)')}
+${textField('calc-rotrut-used-rut', 'usedRutSek', 'Rutavdrag du redan har fått i år (kr, valfritt)')}
+</form>
+<p class="raknare-tom" id="calc-rotrut-empty">Fyll i arbetskostnaden så visas resultatet här.</p>
+<div class="raknare-resultat" id="calc-rotrut-result" hidden>
+  ${resultRows('rotrut', [['Du betalar', 'pay'], ['Avdrag', 'deduction'], ['Kvar av avdraget i år', 'left']])}
+  <p class="artikel-not" id="calc-rotrut-limit"></p>
+</div>
+<h3>Så räknar vi</h3>
+<p class="artikel-not">Rotavdraget är ${percentText(rot)} procent och rutavdraget ${percentText(rut)} procent av arbetskostnaden med moms. Material, resor och utrustning ger inget avdrag. Tillsammans är avdragen högst ${wholeSekText(limits.tillsammans)} per person och år, och rot högst ${wholeSekText(limits.rot)}. Delar ni på arbetet har var och en sitt eget tak. Du måste ha tillräckligt med skatt att dra av från. Dagen du betalar fakturan avgör vilket år avdraget hör till.</p>
+<p class="artikel-not">Läs mer om <a href="${RUT_PAGE}">rutavdraget hos Skatteverket</a>.</p>`;
+}
+
+function studentBody({ year, rules }) {
+  const { ar, sistaAlder } = rules['studielan-tid'];
+  return `<form class="raknare-form" id="calc-student-form" novalidate autocomplete="off">
+${textField('calc-student-debt', 'debtSek', 'Studieskuld (kr)')}
+${textField('calc-student-age', 'age', `Ålder du fyller ${year}`)}
+</form>
+<p class="raknare-tom" id="calc-student-empty">Fyll i skulden och åldern så visas resultatet här.</p>
+<div class="raknare-resultat" id="calc-student-result" hidden>
+  ${resultRows('student', [
+    ['Ungefär per år', 'year'],
+    ['Avgift till CSN per år', 'fee'],
+    ['Ungefär per månad med avgiften', 'month'],
+    ['Tid', 'time']
+  ])}
+  <p class="artikel-not" id="calc-student-note"></p>
+</div>
+<h3>Så räknar vi</h3>
+<p class="artikel-not">Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på ${ar} år, eller till och med det år du fyller ${sistaAlder}, och beloppet ökar med ${percentText(rules['studielan-regler'].okning)} procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, och har du låg inkomst kan du ansöka om att betala mindre.</p>`;
+}
+
+// Räknarna som bygger på årets värden: nycklarna och sidans innehåll.
+const RULES_BODIES = Object.freeze({
+  wage: { keys: WAGE_KEYS, body: wageBody },
+  mortgage: { keys: MORTGAGE_KEYS, body: mortgageBody },
+  rotrut: { keys: ROTRUT_KEYS, body: rotRutBody },
+  student: { keys: STUDENT_KEYS, body: studentBody }
+});
+
+function sourceList(sources) {
+  const rows = sources.map(({ source, page, url, checked }) => `  <li><a href="${url}">${source}: ${page}</a>, läst ${checked}.</li>`);
+  return `<p class="artikel-not">Källor:</p>
+<ul class="artikel-summor" id="rakna-kallor">
+${rows.join('\n')}
+</ul>`;
+}
+
+// Året väljs här och följer med sidan, så att kommunerna och värdena alltid är från samma år.
+function rulesBox(key, today) {
+  const { keys, body } = RULES_BODIES[key];
+  const isWage = key === 'wage';
+  const year = valuesYear(keys, today, isWage ? MUNICIPALITY_TAX.map((entry) => entry.year) : null);
+  const sources = [...yearSources(keys, year), ...(isWage ? [municipalitiesFor(year)] : [])];
+  const content = `<p class="artikel-not" id="rakna-ar">${yearNoteText(year, today)}</p>
+${body({ year, rules: yearlyValues(keys, year) })}
+${sourceList(sources)}`;
+  return calculatorBox('rakna-ruta', 'Din beräkning', content, ` data-rakna="${key}" data-ar="${year}"`);
+}
+
 // Rutan är dold tills skriptet på sidan har lagt till lyssnarna.
 export function calculatorBox(id, heading, body, attributes = '') {
   return `<div class="artikel-ruta" id="${id}"${attributes} hidden>
@@ -230,12 +427,15 @@ const BODIES = Object.freeze({
 const LOAN_COMPARISON =
   `<p>Vill du jämföra två lån, med avgifter och effektiv ränta? <a href="${LOAN_COMPARISON_PATH}">Öppna räknaren för lån och avbetalning</a>.</p>\n`;
 
-function calculatorContent({ key, heading, ingress }) {
+function calculatorContent({ key, heading, ingress }, today) {
+  const box = RULES_BODIES[key] === undefined
+    ? calculatorBox('rakna-ruta', 'Din beräkning', BODIES[key](), ` data-rakna="${key}"`)
+    : rulesBox(key, today);
   return `<article class="artikel">
 <div class="block block-smal">
 <h1>${heading}</h1>
 <p class="artikel-ingress">${ingress}</p>
-${calculatorBox('rakna-ruta', 'Din beräkning', BODIES[key](), ` data-rakna="${key}"`)}
+${box}
 <noscript><p>Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>
 ${key === 'loan' ? LOAN_COMPARISON : ''}<p class="artikel-ansvar">${CALCULATION_NOTE}</p>
 <p><a href="${CALCULATIONS_PATH}">Fler räknare</a></p>
@@ -273,8 +473,9 @@ ${cards.join('\n')}
 </section>`;
 }
 
-// Sidan för en av CALCULATOR_PATHS, ur artiklarnas sidmall. Annars null.
-export function renderCalculatorPage(template, pathname) {
+// Sidan för en av CALCULATOR_PATHS, ur artiklarnas sidmall. Annars null. today är dagens
+// datum, som avgör vilket års värden sidan använder.
+export function renderCalculatorPage(template, pathname, today) {
   const isList = pathname === CALCULATIONS_PATH;
   const page = isList
     ? { title: LIST_TITLE, description: LIST_DESCRIPTION }
@@ -289,6 +490,6 @@ export function renderCalculatorPage(template, pathname) {
     SOKVAG: pathname,
     OGTYP: 'website',
     JSONLD: '',
-    INNEHALL: isList ? listContent() : calculatorContent(page)
+    INNEHALL: isList ? listContent() : calculatorContent(page, today)
   });
 }

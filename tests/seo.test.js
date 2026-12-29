@@ -335,7 +335,7 @@ test('(E3-8) sitemapen har räknarna efter de fasta sidorna och före artiklarna
     const { body } = await request(port, '/sitemap.xml', `127.0.0.1:${port}`);
     return [...body.matchAll(/<loc>http:\/\/127\.0\.0\.1:\d+([^<]*)<\/loc>/g)].map((traff) => traff[1]);
   };
-  const raknare = ['/rakna', '/rakna/ranta-pa-ranta', '/rakna/lan', '/rakna/valuta', '/rakna/elkostnad', '/rakna/bilkostnad'];
+  const raknare = ['/rakna', '/rakna/ranta-pa-ranta', '/rakna/lan', '/rakna/valuta', '/rakna/elkostnad', '/rakna/bilkostnad', '/rakna/lon-efter-skatt', '/rakna/bolan', '/rakna/rot-och-rut', '/rakna/csn'];
   await t.test('med artiklar', async (t2) => {
     const artiklar = articlePaths(await createArticleStore().read());
     assert.ok(artiklar.length > 1);

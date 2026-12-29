@@ -46,7 +46,7 @@ const UNFINISHED_NUMBER = /[.,]\s*$/;
 // Så börjar texten ur calc.js för en amortering som är för låg.
 const AMORTIZATION_TOO_LOW = 'Då tar lånet mer än ';
 
-function element(id) {
+export function element(id) {
   return document.querySelector(`#${id}`);
 }
 
@@ -66,7 +66,7 @@ async function readJson(response) {
   }
 }
 
-function tableRow(texts) {
+export function tableRow(texts) {
   const row = document.createElement('tr');
   for (const text of texts) {
     const cell = document.createElement('td');
@@ -80,7 +80,7 @@ function tableRow(texts) {
 // deras id:n, selects väljarna, som inte har någon felrad. update får utkastet och
 // svarar med felen. Ett fel med showBlank visas också vid ett tomt fält. onChange får
 // fältet som lämnades.
-function liveForm(formId, { fields, selects = {}, onChange = () => {} }, update) {
+export function liveForm(formId, { fields, selects = {}, onChange = () => {} }, update) {
   const form = element(formId);
   // Elementet som skrivs i just nu. Slutar dess värde på komma eller punkt är talet
   // inte färdigt: tecknet räknas inte, och fältet får inget fel förrän vid change.
@@ -135,7 +135,7 @@ function liveForm(formId, { fields, selects = {}, onChange = () => {} }, update)
 
 // Resultatrutan och tomtexten: precis en av dem syns. Tabellen år för år, som bara
 // två av kalkylatorerna har, syns med resultatet.
-function showResult(part, visible) {
+export function showResult(part, visible) {
   element(`calc-${part}-result`).hidden = !visible;
   element(`calc-${part}-empty`).hidden = visible;
   const details = element(`calc-${part}-details`);
@@ -144,7 +144,7 @@ function showResult(part, visible) {
   }
 }
 
-function setTexts(texts) {
+export function setTexts(texts) {
   for (const [id, text] of Object.entries(texts)) {
     element(id).textContent = text;
   }
@@ -391,13 +391,15 @@ export function createCurrencyCalculator({ today, epoch = () => 0, onRates = () 
 // Texten där resultatet ska stå: emptyText, eller det enda som fattas när någon har börjat
 // fylla i. Ett fel som inte hör till ett enda fält, till exempel cost, räknas som något
 // som fattas. Ett ifyllt fält med fel har sin egen text, och då hjälper det inte att fylla i mer.
-function missingText(draft, errors, emptyText) {
+// ownTexts begränsar vilka fält som visar sitt fel här; de andra ger emptyText.
+export function missingText(draft, errors, emptyText, ownTexts = null) {
   const isBlank = (value) => value === undefined || value.trim() === '';
   if (errors.some(({ field }) => !isBlank(draft[field]))) {
     return FIX_FIELD;
   }
   const [first] = errors;
-  const isOnlyMissing = errors.length === 1 && isBlank(draft[first.field]) && !Object.values(draft).every(isBlank);
+  const isOnlyMissing = errors.length === 1 && !Object.values(draft).every(isBlank) &&
+    (ownTexts === null || ownTexts.includes(first.field));
   return isOnlyMissing ? first.message : emptyText;
 }
 

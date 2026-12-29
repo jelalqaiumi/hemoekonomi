@@ -11,6 +11,7 @@ const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url))
 const ICONS_SPECIFIER = "'/ikoner.js'";
 const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.url).href}'`;
 const RAKNA_SPECIFIER = "'/rakna.js'";
+const REGLER_SPECIFIER = "'/rakneregler.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const WEB_PATH = fileURLToPath(new URL('../../src/web/', import.meta.url));
@@ -677,6 +678,14 @@ export async function raknaUrl() {
   return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
 }
 
+// rakneregler.js importerar rakna.js, som ska vara samma instans som sidans.
+async function rakneReglerUrl(rakna) {
+  const kod = (await fs.readFile(`${WEB_PATH}rakneregler.js`, 'utf8'))
+    .replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`)
+    .replace(RAKNA_SPECIFIER, `'${rakna}'`);
+  return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
+}
+
 export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage() }) {
   if (appLaddad) {
     throw new Error(
@@ -923,6 +932,11 @@ export async function loadArtikel(t, { document, window, fetch, idag, fil = 'art
   Object.assign(globalThis, { document, window, fetch });
   setFrozenDay(idag);
 
-  const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER).replace(RAKNA_SPECIFIER, `'${await raknaUrl()}'`)}\n// ${randomUUID()}\n`;
+  const rakna = await raknaUrl();
+  const medFiler = medCore
+    .replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)
+    .replace(RAKNA_SPECIFIER, `'${rakna}'`)
+    .replace(REGLER_SPECIFIER, `'${await rakneReglerUrl(rakna)}'`);
+  const kod = `${medFiler}\n// ${randomUUID()}\n`;
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }

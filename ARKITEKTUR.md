@@ -38539,7 +38539,7 @@ De står i den ordningen sist i `CALCULATORS`. Bufferten har ingen egen adress, 
 | `src/core/municipalities.js` (ny) | skattesatsen per kommun och år |
 | `src/core/wage.js`, `mortgage.js`, `rotrut.js`, `student-loan.js`, `buffer.js` (nya) | en räknare var |
 | `src/web/rakneregler.js` (ny) | `createWageCalculator`, `createMortgageCalculator`, `createRotRutCalculator`, `createStudentLoanCalculator` |
-| `src/web/rakna.js` | exporterar `element`, `liveForm`, `showResult`, `setTexts` och `tableRow`; bufferten läggs till |
+| `src/web/rakna.js` | exporterar `element`, `liveForm`, `missingText`, `showResult`, `setTexts` och `tableRow`; bufferten läggs till |
 | `src/web/raknesida.js` | importerar också `/rakneregler.js` och `/core/yearly-values.js` |
 | `src/server/calculators.js`, `server.js`, `log.js` | sidorna; `/rakneregler.js` i `STATIC_ROUTES` och `KNOWN_SEGMENTS` |
 
@@ -38876,7 +38876,10 @@ Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Läm
   `Tid` `-time` (`durationText(12 * years)`; för `lowest` `kortare än 25 år`, ur `rules`). Not `-note`: `lowest` `Det är det lägsta årsbeloppet.`, `all` `Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.`, annars tom.
   Så räknar vi: `Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på 25 år, eller till och med det år du fyller 64, och beloppet ökar med 2 procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, och har du låg inkomst kan du ansöka om att betala mindre.`
 
-Lägena följer tabellen i omgång 1. De fel som visas i tomraden när de är ensamma är här också `municipality` och `room`.
+Lägena följer tabellen i omgång 1, men av de fel som visas i tomraden när de är ensamma finns här bara `municipality` och `room`. Fattas ett belopp
+visas tomtexten, eftersom `Beloppet måste vara ett tal.` inte säger vilket fält det gäller. `missingText` får fälten som `ownTexts`.
+Bolånets tabell har rubriken `<caption>Per månad</caption>` och ligger i `raknare-plan`, så att den går att rulla på 320 px. Rubrikerna får brytas
+(`#calc-mortgage-result th`), med mindre luft i cellerna, och då får den plats på 390 px. Taken i texten om rot och rut skrivs med `\u00a0` mellan siffrorna och före `kr`.
 
 ### Paketen
 
@@ -38951,5 +38954,6 @@ den här kopian; byggaren kör om sökningarna efter inflätningen.
 - **`buffer.js` exporterar också `isExpenseMonths`,** så att vyn kan känna igen ett trasigt svar från översikten. (nej)
 - **Exemplen för bolån, rot, rut, CSN och buffert är körda 2026-12-29** mot en egen uträkning (genomsökning av lånet, halvering för CSN, `BigInt` för avdragen), utan avvikelser. (nej)
 - **Ingen statlig tröskel på 200 kr och ingen avrundning nedåt vid jämna 50 kr.** Ingen indata når dem. (ja, 2026-12-21 om en prövning som ingen indata når)
+- **"67 år" och "från 2022" står i sidornas text, inte i årsvärdena.** Åldersgränsen ändrades 2027 och ska läsas om tillsammans med skattetabellerna. (nej)
 - **Bufferten använder översiktens väg.** Skäl: tolv månader finns redan där. Den hämtas först när fliken trycks, eftersom svaret läser många månader. (nej)
 - **CSN:s fribelopp och bidrag är inte med.** Uppdraget gäller återbetalningen. (nej)

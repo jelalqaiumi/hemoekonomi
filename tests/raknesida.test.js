@@ -2,16 +2,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { growthPlan, loanCalculation } from '../src/core/calc.js';
+import { durationText, growthPlan, loanCalculation } from '../src/core/calc.js';
 import { carCost } from '../src/core/car.js';
 import { comparisonText, electricityCost, electricityText } from '../src/core/electricity.js';
 import { RATE_OLD_TEXT, conversionText, rateText } from '../src/core/exchange.js';
+import { formatRateHundredths } from '../src/core/loan.js';
 import { formatSek } from '../src/core/money.js';
+import { MORTGAGE_KEYS, mortgagePlan, validateMortgageDraft } from '../src/core/mortgage.js';
+import { formatPercent } from '../src/core/percent.js';
+import { ROTRUT_KEYS, rotRutPlan, validateRotRutDraft } from '../src/core/rotrut.js';
+import { STUDENT_KEYS, studentLoanPlan, validateStudentDraft } from '../src/core/student-loan.js';
+import { WAGE_KEYS, wageAfterTax } from '../src/core/wage.js';
+import { yearlyValues } from '../src/core/yearly-values.js';
 import { renderCalculatorPage } from '../src/server/calculators.js';
 import { calcViewHtml, createArtikelDom, createFetch, flush, loadArtikel } from './helpers/dom.js';
 import { readTemplate } from './helpers/sidor.js';
 
-// ARKITEKTUR.md, "Etapp 3": (E3-9) till (E3-11).
+// ARKITEKTUR.md, "Etapp 3": (E3-9) till (E3-11) och, för omgång 2, (E4-10) och (E4-11).
 
 const IDAG = '2026-12-29';
 const KURSVAG = '/api/valutakurser';
@@ -19,11 +26,11 @@ const USD = Object.freeze({ currency: 'USD', rateE5: 1051086, date: '2026-12-28'
 const EUR = Object.freeze({ currency: 'EUR', rateE5: 1099450, date: '2026-12-28' });
 const kurser = (...rates) => ({ status: 200, json: { source: 'Sveriges riksbank', rates } });
 const template = await readTemplate();
-const sidan = (namn) => renderCalculatorPage(template, `/rakna/${namn}`);
+const sidan = (namn) => renderCalculatorPage(template, `/rakna/${namn}`, IDAG);
 
 // doldVid har rutans läge varje gång formuläret får en lyssnare.
-async function starta(t, namn, { svar = kurser(EUR, USD), idag = IDAG } = {}) {
-  const dom = createArtikelDom(sidan(namn));
+async function starta(t, namn, { svar = kurser(EUR, USD), idag = IDAG, html = sidan(namn) } = {}) {
+  const dom = createArtikelDom(html);
   const ruta = dom.falt('rakna-ruta');
   const fore = ruta.hidden;
   const doldVid = [];
@@ -50,7 +57,8 @@ const texter = (dom, ...ids) => ids.map((id) => dom.falt(id).textContent);
 const rader = (dom, id) => dom.falt(id).children.map((rad) => rad.children.map((cell) => cell.textContent));
 
 test('(E3-9) rutan är dold tills lyssnarna finns, och bara valutan hämtar, en gång', async (t) => {
-  for (const [namn, vantade] of [['ranta-pa-ranta', []], ['lan', []], ['elkostnad', []], ['bilkostnad', []], ['valuta', [['GET', KURSVAG]]]]) {
+  for (const [namn, vantade] of [['ranta-pa-ranta', []], ['lan', []], ['elkostnad', []], ['bilkostnad', []], ['lon-efter-skatt', []], ['bolan', []],
+    ['rot-och-rut', []], ['csn', []], ['valuta', [['GET', KURSVAG]]]]) {
     await t.test(namn, async (t2) => {
       const { fore, doldVid, ruta, anrop } = await starta(t2, namn);
       assert.equal(fore, true, 'rutan syns före skriptet');
@@ -124,9 +132,9 @@ test('(E3-9) valutan utan kurs, medan den väntar och med en gammal kurs', async
   }
 });
 
-test('(E3-9) raknesida.js har exakt två importer', async () => {
+test('(E3-9) raknesida.js har exakt fyra importer', async () => {
   const kalla = await fs.readFile(new URL('../src/web/raknesida.js', import.meta.url), 'utf8');
-  assert.deepEqual([...kalla.matchAll(/\bfrom\s*(['"])(.*?)\1/g)].map((traff) => traff[2]), ['/core/dates.js', '/rakna.js']);
+  assert.deepEqual([...kalla.matchAll(/\bfrom\s*(['"])(.*?)\1/g)].map((traff) => traff[2]), ['/core/dates.js', '/core/yearly-values.js', '/rakna.js', '/rakneregler.js']);
   assert.equal(/\bimport\s*[('"]/.test(kalla), false);
 });
 
@@ -299,5 +307,147 @@ test('(E3-11) el- och bilsidans fält och texter', () => {
     for (const del of delar) {
       assert.ok(html.includes(del), del);
     }
+  }
+});
+
+const LON = { 'calc-wage-salary': '35000', 'calc-wage-municipality': '0331-35' };
+const LON_TOM = 'Fyll i lönen och välj kommun så visas resultatet här.';
+const LON_ID = ['net', 'tax', 'percent', 'year-net', 'year-tax', 'used-table'].map((id) => `calc-wage-${id}`);
+
+test('(E4-10) lönen: varje läge, tabellen före kommunen och resultatet mot kärnan', async (t) => {
+  const { dom, skriv } = await starta(t, 'lon-efter-skatt');
+  const vantat = (table) => {
+    const lon = wageAfterTax({ salaryOre: 3500000, table }, yearlyValues(WAGE_KEYS, 2027));
+    return [formatSek(lon.netOre), formatSek(lon.taxOre), formatPercent(lon.taxTenths), formatSek(lon.yearNetOre), formatSek(lon.yearTaxOre), String(table)];
+  };
+  assert.deepEqual(lage(dom, 'wage'), [LON_TOM, {}]);
+  skriv({ 'calc-wage-salary': '35000' });
+  assert.deepEqual(lage(dom, 'wage'), ['Välj din kommun, eller skriv din skattetabell.', {}]);
+  skriv({ 'calc-wage-salary': '', 'calc-wage-municipality': '0331-35' }, 'change');
+  assert.deepEqual(lage(dom, 'wage'), [LON_TOM, {}], 'lönen fattas');
+  skriv(LON);
+  assert.deepEqual([lage(dom, 'wage'), texter(dom, ...LON_ID)], [['resultat', {}], vantat(35)]);
+  skriv({ 'calc-wage-table': '33' });
+  assert.deepEqual(texter(dom, ...LON_ID), vantat(33));
+  assert.deepEqual(texter(dom, 'calc-wage-net', 'calc-wage-percent'), ['27\u00a0873,00\u00a0kr', '20,4\u00a0%']);
+  skriv({ 'calc-wage-table': '3' });
+  assert.deepEqual(lage(dom, 'wage'), [RATTA, { table: 'Räknaren har skattetabell 29 till 42.' }]);
+  assert.deepEqual(texter(dom, ...LON_ID), ['', '', '', '', '', ''], 'resultatet står kvar');
+});
+
+test('(E4-10) bolånet: varje läge, varje fält till rätt nyckel, tabellen och null', async (t) => {
+  const { dom, skriv } = await starta(t, 'bolan');
+  const TOM = 'Fyll i inkomsten, kontantinsatsen och räntan så visas resultatet här.';
+  const ID = ['price', 'loan', 'share', 'cost', 'amortization', 'relief', 'limit'].map((id) => `calc-mortgage-${id}`);
+  const vantat = (draft) => mortgagePlan(validateMortgageDraft(draft).value, yearlyValues(MORTGAGE_KEYS, 2027));
+  const visat = (plan, limit) => [
+    ...[plan.priceOre, plan.loanOre].map(formatSek), formatPercent(plan.loanTenths),
+    ...[plan.rows[0].costOre, plan.amortizationOre, plan.reliefOre].map(formatSek), limit
+  ];
+  assert.deepEqual(lage(dom, 'mortgage'), [TOM, {}]);
+  skriv({ 'calc-mortgage-income': '30000', 'calc-mortgage-rate': '4' });
+  assert.deepEqual(lage(dom, 'mortgage'), [TOM, {}], 'kontantinsatsen fattas');
+  skriv({ 'calc-mortgage-expenses': '18000', 'calc-mortgage-fee': '3000', 'calc-mortgage-down': '500000' });
+  const plan = vantat({ incomeSek: 30000, expensesSek: 18000, feeSek: 3000, downPaymentSek: 500000, ratePercent: 4 });
+  assert.deepEqual([lage(dom, 'mortgage'), texter(dom, ...ID)], [['resultat', {}], visat(plan, 'Månadskostnaden sätter gränsen.')]);
+  assert.deepEqual(rader(dom, 'calc-mortgage-rows'), plan.rows.map((rad) => [
+    formatRateHundredths(rad.rateHundredths), formatSek(rad.interestOre), formatSek(rad.costOre), formatSek(rad.leftOre)
+  ]));
+  assert.deepEqual(rader(dom, 'calc-mortgage-rows').map(([ranta, , , kvar]) => [ranta, kvar])[1], ['5,00\u00a0%', '\u22121\u00a0500,00\u00a0kr']);
+
+  skriv({ 'calc-mortgage-income': '45000', 'calc-mortgage-expenses': '20000', 'calc-mortgage-down': '30000' });
+  assert.deepEqual(texter(dom, 'calc-mortgage-limit'), ['Kontantinsatsen sätter gränsen.']);
+  skriv({ 'calc-mortgage-expenses': '42000' });
+  assert.deepEqual(lage(dom, 'mortgage'), ['Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.', {}]);
+  assert.deepEqual([texter(dom, ...ID), rader(dom, 'calc-mortgage-rows')], [Array(7).fill(''), []], 'resultatet står kvar');
+  skriv({ 'calc-mortgage-expenses': '41999,99' });
+  assert.deepEqual(lage(dom, 'mortgage'), ['Det som blir kvar räcker inte till ett lån med de här uppgifterna.', {}]);
+  skriv({ 'calc-mortgage-fee': 'x' });
+  assert.deepEqual(lage(dom, 'mortgage'), [RATTA, { fee: 'Beloppet måste vara ett tal.' }]);
+});
+
+test('(E4-10) rot och rut: varje läge, varje fält till rätt nyckel och noten om taket', async (t) => {
+  const { dom, skriv } = await starta(t, 'rot-och-rut');
+  const TOM = 'Fyll i arbetskostnaden så visas resultatet här.';
+  const visat = () => texter(dom, 'calc-rotrut-pay', 'calc-rotrut-deduction', 'calc-rotrut-left', 'calc-rotrut-limit');
+  const regler = yearlyValues(ROTRUT_KEYS, 2027);
+  const vantat = (draft, limit) => {
+    const plan = rotRutPlan(validateRotRutDraft(draft, regler).value, regler);
+    return [plan.payOre, plan.deductionOre, plan.roomOre - plan.deductionOre].map(formatSek).concat(limit);
+  };
+  assert.deepEqual(lage(dom, 'rotrut'), [TOM, {}]);
+  skriv({ 'calc-rotrut-kind': 'rut' }, 'change');
+  assert.deepEqual(lage(dom, 'rotrut'), [TOM, {}], 'arbetskostnaden fattas');
+  const draft = { kind: 'rut', laborSek: 40000, otherSek: 5000, usedRotSek: 30000, usedRutSek: 20000 };
+  skriv({ 'calc-rotrut-labor': '40000', 'calc-rotrut-other': '5000', 'calc-rotrut-used-rot': '30000', 'calc-rotrut-used-rut': '20000' });
+  assert.deepEqual([lage(dom, 'rotrut'), visat()], [['resultat', {}], vantat(draft, '')]);
+  assert.deepEqual(visat().slice(1, 3), ['20\u00a0000,00\u00a0kr', '5\u00a0000,00\u00a0kr']);
+  skriv({ 'calc-rotrut-kind': 'rot', 'calc-rotrut-labor': '100000' }, 'change');
+  assert.deepEqual(visat(), vantat({ ...draft, kind: 'rot', laborSek: 100000 }, 'Avdraget stannar vid taket. Utan taket hade det varit 30\u00a0000,00\u00a0kr.'));
+  skriv({ 'calc-rotrut-used-rot': '50001' });
+  assert.deepEqual([lage(dom, 'rotrut'), visat()], [[RATTA, { 'used-rot': 'Rotavdraget är högst 50\u00a0000,00\u00a0kr per person och år.' }], ['', '', '', '']]);
+});
+
+test('(E4-10) studielånet: varje läge och de tre sorterna', async (t) => {
+  const { dom, skriv } = await starta(t, 'csn');
+  const visat = () => texter(dom, 'calc-student-year', 'calc-student-fee', 'calc-student-month', 'calc-student-time', 'calc-student-note');
+  const regler = yearlyValues(STUDENT_KEYS, 2027);
+  const TOM = 'Fyll i skulden och åldern så visas resultatet här.';
+  assert.deepEqual(lage(dom, 'student'), [TOM, {}]);
+  skriv({ 'calc-student-debt': '207000' });
+  assert.deepEqual(lage(dom, 'student'), [TOM, {}], 'åldern fattas');
+  for (const [debtSek, age, tid, not] of [
+    ['207000', '51', durationText(168), ''],
+    ['100000', '30', 'kortare än 25 år', 'Det är det lägsta årsbeloppet.'],
+    ['5000', '30', '1 år', 'Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.']
+  ]) {
+    skriv({ 'calc-student-debt': debtSek, 'calc-student-age': age });
+    const plan = studentLoanPlan(validateStudentDraft({ debtSek, age }, regler).value, regler);
+    assert.deepEqual([lage(dom, 'student'), visat()], [['resultat', {}], [...[plan.yearOre, plan.feeOre, plan.monthOre].map(formatSek), tid, not]]);
+  }
+  skriv({ 'calc-student-age': '65' });
+  assert.deepEqual([lage(dom, 'student'), visat()], [[RATTA, { age: 'Räknaren gäller till och med det år du fyller 64.' }], ['', '', '', '', '']]);
+});
+
+test('(E4-10) året kommer från sidan: finns inga värden för det startar inte räknaren', async (t) => {
+  for (const namn of ['lon-efter-skatt', 'bolan', 'rot-och-rut', 'csn']) {
+    await t.test(namn, async (t2) => {
+      const html = sidan(namn).replace('data-ar="2027"', 'data-ar="2026"');
+      assert.notEqual(html, sidan(namn));
+      await assert.rejects(starta(t2, namn, { html }), { name: 'RangeError', message: /saknas för 2026\.$/ });
+    });
+  }
+});
+
+// Alla filer som en fil i src/web laddar, direkt eller genom andra.
+async function laddade(start) {
+  const src = new URL('../src/', import.meta.url);
+  const hittade = new Set();
+  const ko = [new URL(start, new URL('web/', src))];
+  while (ko.length > 0) {
+    const fil = ko.pop();
+    const kalla = await fs.readFile(fil, 'utf8');
+    for (const [, specifier] of kalla.matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)) {
+      const mal = specifier.startsWith('/core/')
+        ? new URL(specifier.slice(1), src)
+        : new URL(specifier.startsWith('/') ? `web${specifier}` : specifier, specifier.startsWith('/') ? src : fil);
+      if (!hittade.has(mal.href)) {
+        hittade.add(mal.href);
+        ko.push(mal);
+      }
+    }
+  }
+  return [...hittade].map((href) => href.slice(src.href.length));
+}
+
+test('(E4-11) bara räknarnas sidor laddar årsvärdena, och ingen sida laddar kommunerna', async () => {
+  assert.ok((await laddade('raknesida.js')).includes('core/yearly-values.js'));
+  for (const fil of ['artikel.js', 'rakna.js', 'app.js', 'raknare.js']) {
+    const filer = await laddade(fil);
+    assert.ok(filer.includes('core/money.js'), fil);
+    assert.equal(filer.includes('core/yearly-values.js'), false, fil);
+  }
+  for (const fil of (await fs.readdir(new URL('../src/web/', import.meta.url))).filter((namn) => namn.endsWith('.js'))) {
+    assert.equal((await laddade(fil)).includes('core/municipalities.js'), false, fil);
   }
 });

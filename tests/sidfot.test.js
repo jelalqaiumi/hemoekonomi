@@ -4,7 +4,10 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { MUNICIPALITY_TAX } from '../src/core/municipalities.js';
+import { YEARLY_VALUES } from '../src/core/yearly-values.js';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
+import { RUT_PAGE } from '../src/server/calculators.js';
 import { INDEXED_PATHS, sitemapXml } from '../src/server/seo.js';
 import { createServer } from '../src/server/server.js';
 import { APP_PAGE, PUBLIC_PAGES, readAllPages, readPublicPages, synligText, utanSeoMarkorer } from './helpers/sidor.js';
@@ -610,7 +613,12 @@ test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skrip
     const harRaknare = sokvag.startsWith('/artiklar/') && html.includes('<form class="raknare-form"');
     const arRaknare = sokvag.startsWith('/rakna/');
     const valutans = ['calc-currency-code', 'calc-currency-direction'];
-    const valjare = { '/rakna/lan': ['calc-loan-mode'], '/rakna/valuta': valutans }[sokvag] ?? (harRaknare ? valutans : []);
+    const valjare = {
+      '/rakna/lan': ['calc-loan-mode'],
+      '/rakna/valuta': valutans,
+      '/rakna/lon-efter-skatt': ['calc-wage-municipality'],
+      '/rakna/rot-och-rut': ['calc-rotrut-kind']
+    }[sokvag] ?? (harRaknare ? valutans : []);
     for (const [tag] of html.matchAll(/<select\b[^>]*>/gi)) {
       const id = attributeMap(tag).get('id');
       assert.equal(valjare.includes(id), true, `${file}: har ett <select (en landsväljare)`);
@@ -841,7 +849,9 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   // Servern har inte provartiklarna.
   const provadresser = new Set(sidor.filter((sida) => sida.path.startsWith('/artiklar/prov-')).map((sida) => sida.path));
   const landningIdn = idn(sidor.find((sida) => sida.file === 'landning.html').html, 'landning.html');
-  for (const { file, html } of sidor) {
+  // Räknarnas källor: bara adresser som värdena har, och sidan om rutavdraget.
+  const kallor = new Set([...YEARLY_VALUES, ...MUNICIPALITY_TAX].map(({ url }) => url).concat(RUT_PAGE));
+  for (const { file, path: sokvag, html } of sidor) {
     const egnaIdn = idn(html, file);
     const utan = utanSeoMarkorer(html, file);
     const textStart = utan.indexOf('<div class="artikel-text">');
@@ -853,6 +863,10 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
       }
       // En källa: bara i en artikels text, och aldrig hämtad av testet.
       if (href.startsWith('https://') && textStart !== -1 && index > textStart && index < textSlut) {
+        continue;
+      }
+      if (href.startsWith('https://') && sokvag.startsWith('/rakna/') && index < textSlut) {
+        assert.equal(kallor.has(href), true, `${file}: ${href} är ingen av källorna`);
         continue;
       }
       assert.equal(/^http/i.test(href), false, `${file}: ${href} börjar med http`);

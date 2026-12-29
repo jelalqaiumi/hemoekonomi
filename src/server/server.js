@@ -78,7 +78,8 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/raknare.js': { file: 'raknare.js', type: JS_TYPE },
   '/rakna.js': { file: 'rakna.js', type: JS_TYPE },
   '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
-  '/raknesida.js': { file: 'raknesida.js', type: JS_TYPE }
+  '/raknesida.js': { file: 'raknesida.js', type: JS_TYPE },
+  '/rakneregler.js': { file: 'rakneregler.js', type: JS_TYPE }
 }));
 
 const CORE_PREFIX = '/core/';
@@ -215,7 +216,7 @@ async function serveCalculators(req, res, pathname, today, store) {
   if (!CALCULATOR_PATHS.includes(pathname)) {
     return false;
   }
-  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname));
+  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname, today()));
   return true;
 }
 
