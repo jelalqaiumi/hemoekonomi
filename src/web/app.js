@@ -73,6 +73,8 @@ const LOGIN_MODES = Object.freeze({
 const RESET_SENT_TEXT = 'Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.';
 const RESET_PARAM = 'aterstall';
 const REGISTER_PARAM = 'registrera';
+const CALC_PARAM = 'rakna';
+const CALC_ADDRESS = `/app?${CALC_PARAM}`;
 const PENDING_LOGIN_KEY = 'hemochekonomi_inloggning';
 const PENDING_ACCOUNT_KEY = 'hemochekonomi_konto';
 
@@ -93,6 +95,14 @@ const [BILL_PAID, BILL_OVERDUE] = BILL_STATUSES;
 const SAVE_LABEL = 'Spara';
 const SAVE_CHANGE_LABEL = 'Spara ändring';
 const EDIT_LABEL = 'Ändra';
+const EDIT_TITLE = 'Ändra post';
+const NEW_BILL_TITLE = 'Ny räkning';
+const NEW_ITEM_TITLES = Object.freeze({
+  income: 'Ny inkomst',
+  fixed: 'Ny fast kostnad',
+  variable: 'Ny utgift',
+  savings: 'Nytt sparande'
+});
 const REMOVE_LABEL = 'Ta bort';
 
 const UNKNOWN_CATEGORY = 'Okänd kategori';
@@ -149,6 +159,20 @@ const SECTION_EMPTY_TEXTS = Object.freeze({
   variable: (month) => `Inga rörliga utgifter i ${month} ännu - lägg till din första.`,
   savings: (month) => `Inget sparande i ${month} ännu - lägg till ditt första.`
 });
+
+const GOAL_EMPTY_TEXT = 'Inga sparmål ännu - lägg till ditt första.';
+
+function budgetEmptyText(month) {
+  return `Inget budgettak i ${month} ännu - lägg till ditt första.`;
+}
+
+// Texten under Kvar att leva på, så att plus och minus skiljer sig också utan färg.
+function leftStateText(leftOre) {
+  if (leftOre > 0) {
+    return 'Du ligger på plus.';
+  }
+  return leftOre < 0 ? 'Du ligger på minus.' : 'Det går jämnt ut.';
+}
 
 // Kortet Spenderat och sparat och procenten på korten (ARKITEKTUR.md del 13,
 // spec delsteg 4, "Gränssnittet (paket 25)").
@@ -223,7 +247,8 @@ const TOTAL_INCOME = document.querySelector('#total-income');
 const TOTAL_EXPENSE = document.querySelector('#total-expense');
 const TOTAL_SAVING = document.querySelector('#total-saving');
 const TOTAL_LEFT = document.querySelector('#total-left');
-const TOTAL_ELEMENTS = Object.freeze([TOTAL_INCOME, TOTAL_EXPENSE, TOTAL_SAVING, TOTAL_LEFT]);
+const TOTAL_LEFT_STATE = document.querySelector('#total-left-state');
+const TOTAL_ELEMENTS = Object.freeze([TOTAL_INCOME, TOTAL_EXPENSE, TOTAL_SAVING, TOTAL_LEFT, TOTAL_LEFT_STATE]);
 
 const PERCENT_CARD = document.querySelector('#percent-card');
 const PERCENT_SPENT_ICON = document.querySelector('#percent-spent-icon');
@@ -361,6 +386,7 @@ const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
+const FORM_TITLE = document.querySelector('#item-form-title');
 const FORM_ERROR = document.querySelector('#item-form-error');
 const SUBMIT_BUTTON = document.querySelector('#item-submit');
 const CANCEL_BUTTON = document.querySelector('#item-cancel');
@@ -389,6 +415,7 @@ const OCCURRED_ON_LABEL = document.querySelector('#item-occurred-on-label');
 const NOTE_FIELD = document.querySelector('#item-note');
 
 const BUDGET_LIST = document.querySelector('#budget-list');
+const BUDGET_EMPTY = document.querySelector('#budget-empty');
 const ADD_BUDGET = document.querySelector('#add-budget');
 const BUDGET_FORM = document.querySelector('#budget-form');
 const BUDGET_CATEGORY_FIELD = document.querySelector('#budget-category');
@@ -405,6 +432,7 @@ const BILL_EMPTY = document.querySelector('#bill-empty');
 
 const GOAL_CARD = document.querySelector('#goal-card');
 const GOAL_LIST = document.querySelector('#goal-list');
+const GOAL_EMPTY = document.querySelector('#goal-empty');
 const ADD_GOAL = document.querySelector('#add-goal');
 const GOAL_FORM = document.querySelector('#goal-form');
 const GOAL_NAME_FIELD = document.querySelector('#goal-name');
@@ -487,6 +515,9 @@ let formSeriesId = null;
 // Månaden formuläret öppnades i: en ändring av en mall gäller den, också om
 // användaren byter månad med formuläret öppet.
 let formMonth = null;
+// Knappen som öppnade formuläret, och + Ny-knappen som får fokus när raden är borta.
+let formOpener = null;
+let formAdd = null;
 let openQuestion = null;
 let submitInProgress = false;
 let loginSubmitInProgress = false;
@@ -515,6 +546,7 @@ let latestBillsRequest = 0;
 let goalSubmitInProgress = false;
 let depositSubmitInProgress = false;
 let depositGoalId = null;
+let depositOpener = null;
 let monthOnlyLayout = false;
 let reportCount = REPORT_DEFAULT_PERIOD;
 let reportMonth = null;
@@ -578,7 +610,24 @@ function fillOptions(selectId, labels) {
   }
 }
 
+function calcInAddress() {
+  return new URLSearchParams(location.search).has(CALC_PARAM);
+}
+
+// Adressen bär vyn Räkna, så att bakåtknappen och en omladdning visar den igen
+// (ARKITEKTUR.md, "Etapp 3", "Adressen medan Räkna är öppen i appen").
+function updateAddress(view) {
+  if (view === CALC_VIEW) {
+    if (!calcInAddress()) {
+      history.replaceState(null, '', CALC_ADDRESS);
+    }
+  } else if (calcInAddress() && !startInCalc) {
+    history.replaceState(null, '', '/app');
+  }
+}
+
 function showView(view) {
+  updateAddress(view);
   viewStep += 1;
   for (const candidate of VIEWS) {
     candidate.hidden = candidate !== view;
@@ -641,7 +690,7 @@ function clearAccountView() {
   latestReminders = []; renderOverviewBills();
   closeForm(); closeBudgetForm(); closeGoalForm(); closeDepositForm();
   ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
-  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren();
+  GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren(); GOAL_EMPTY.textContent = '';
   clearReport(); clearOverview(); clearSettings();
   calcView.clear();
   renderUser(''); categories = []; accountId = null;
@@ -1099,7 +1148,8 @@ function occurrenceKey(item) {
   return item.recurring === true ? `series:${item.seriesId}:${currentMonth}` : `item:${item.id}`;
 }
 
-function renderItem(item, overlap) {
+// add är + Ny-knappen i sektionen där raden står.
+function renderItem(item, overlap, add) {
   const row = document.createElement('li');
   row.className = 'item';
 
@@ -1142,8 +1192,8 @@ function renderItem(item, overlap) {
     );
   } else if (item.recurring !== true) {
     row.append(
-      actionButton('edit', EDIT_LABEL, () => {
-        openForm(item.kind, item, MODE_ITEM);
+      actionButton('edit', EDIT_LABEL, (button) => {
+        openForm(item.kind, item, MODE_ITEM, { opener: button, add });
       }),
       actionButton('remove', REMOVE_LABEL, (button) => {
         removeItem(item, question, button);
@@ -1156,11 +1206,11 @@ function renderItem(item, overlap) {
     row.append(
       actionButton('edit', EDIT_LABEL, () => {
         showQuestion(question, EDIT_QUESTION, [
-          ['scope-month', onlyMonthLabel(currentMonth), () => {
-            openForm(item.kind, item, MODE_MONTH);
+          ['scope-month', onlyMonthLabel(currentMonth), (choice) => {
+            openForm(item.kind, item, MODE_MONTH, { opener: choice, add });
           }],
-          ['scope-forward', fromMonthLabel(currentMonth), () => {
-            openForm(item.kind, item, MODE_SERIES);
+          ['scope-forward', fromMonthLabel(currentMonth), (choice) => {
+            openForm(item.kind, item, MODE_SERIES, { opener: choice, add });
           }]
         ]);
       }),
@@ -1197,6 +1247,7 @@ function renderTotals(totals) {
   const left = oreFromResponse(totals.leftOre);
   TOTAL_LEFT.textContent = formatSek(left);
   TOTAL_LEFT.className = left < 0 ? 'summary-amount left-negative' : 'summary-amount left-positive';
+  TOTAL_LEFT_STATE.textContent = leftStateText(left);
 }
 
 function plannedText(plannedOre, plannedTenths) {
@@ -1259,14 +1310,14 @@ function clearPercent() {
 // Ett kort per kategori i sektionen, med kategorins märke som titel och dess
 // poster i listan (ARKITEKTUR.md del 13, spec 13, användarens beslut 54). Har
 // månaden inkomster står kortets andel av dem under titeln (beslut 58 till 60).
-function sectionCard(card, overlapByItemId, incomeOre) {
+function sectionCard(card, overlapByItemId, incomeOre, add) {
   const article = document.createElement('article');
   const category = findCategory(categories, card.key);
   article.className = `section-card category-color-${category === null ? 'slate' : category.color}`;
   const title = badgeCell('section-card-title', card.key, 'h4');
   const list = document.createElement('ul');
   list.className = 'item-list';
-  list.append(...card.items.map((item) => renderItem(item, overlapByItemId.get(item.id))));
+  list.append(...card.items.map((item) => renderItem(item, overlapByItemId.get(item.id), add)));
   const tenths = categoryPercentTenths(card.items.map((item) => oreFromResponse(item.amountOre)), incomeOre);
   article.append(title, ...(tenths === null ? [] : [cell('section-card-percent', `${formatPercent(tenths)}${CATEGORY_PERCENT_SUFFIX}`, 'p')]), list);
   return article;
@@ -1278,7 +1329,8 @@ function renderLists(items, overlaps, incomeOre) {
   for (const section of itemSections(items, categories)) {
     const cardsElement = document.querySelector(`#cards-${section.type}`);
     const emptyElement = document.querySelector(`#empty-${section.type}`);
-    cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre)));
+    const add = document.querySelector(`#add-${section.type}`);
+    cardsElement.replaceChildren(...section.cards.map((card) => sectionCard(card, overlapByItemId, incomeOre, add)));
     emptyElement.textContent = section.cards.length === 0 ? SECTION_EMPTY_TEXTS[section.type](name) : '';
   }
 }
@@ -1535,6 +1587,7 @@ function budgetRow(line) {
 
 function renderBudgets(budgets) {
   BUDGET_LIST.replaceChildren(...budgets.map(budgetRow));
+  BUDGET_EMPTY.textContent = budgets.length === 0 ? budgetEmptyText(monthName(currentMonth)) : '';
 }
 
 function daysFromResponse(value) {
@@ -1691,8 +1744,8 @@ function goalRow(goal) {
     cell('goal-percent', goalPercentText(percent)),
     cell('goal-left', goalLeftText(goal)),
     cell('goal-note', goalNoteText(goal.status)),
-    actionButton('goal-deposit', GOAL_DEPOSIT_LABEL, () => {
-      openDepositForm(goal.id);
+    actionButton('goal-deposit', GOAL_DEPOSIT_LABEL, (button) => {
+      openDepositForm(goal.id, button);
     })
   );
   return row;
@@ -1700,6 +1753,7 @@ function goalRow(goal) {
 
 function renderGoals(goals) {
   GOAL_LIST.replaceChildren(...goals.map(goalRow));
+  GOAL_EMPTY.textContent = goals.length === 0 ? GOAL_EMPTY_TEXT : '';
 }
 
 function showCard(card) {
@@ -1891,10 +1945,26 @@ async function downloadReport(button) {
   await downloadFile(button, `/api/rapport/${reportMonth}/${reportCount}/csv`, reportFileName(reportMonth), REPORT_ERROR);
 }
 
+// Sant när den som sparade inte har gått vidare till något annat. En knapp som stängs
+// av medan svaret väntar lämnar fokus på body.
+function isFocusFree(form) {
+  const focused = document.activeElement;
+  return focused === null || focused === document.body || form.contains(focused);
+}
+
+// Knappen som öppnade formuläret kan ha byggts bort eller dolts medan det var öppet.
+function focusOpener(opener, add) {
+  opener.focus();
+  if (document.activeElement !== opener) {
+    add.focus();
+  }
+}
+
 function openGoalForm() {
   GOAL_FORM.reset();
   GOAL_FORM_ERROR.textContent = '';
   GOAL_FORM.hidden = false;
+  GOAL_NAME_FIELD.focus();
 }
 
 function closeGoalForm() {
@@ -1944,7 +2014,9 @@ async function submitGoal(button) {
       return;
     }
 
+    const moveFocus = isFocusFree(GOAL_FORM);
     closeGoalForm();
+    if (moveFocus) { ADD_GOAL.focus(); }
   } finally {
     button.disabled = false;
     goalSubmitInProgress = false;
@@ -1953,11 +2025,13 @@ async function submitGoal(button) {
   await loadGoals();
 }
 
-function openDepositForm(goalId) {
+function openDepositForm(goalId, opener) {
   depositGoalId = goalId;
+  depositOpener = opener;
   DEPOSIT_FORM.reset();
   DEPOSIT_FORM_ERROR.textContent = '';
   DEPOSIT_FORM.hidden = false;
+  DEPOSIT_AMOUNT_FIELD.focus();
 }
 
 function closeDepositForm() {
@@ -2006,7 +2080,9 @@ async function submitDeposit(button) {
       return;
     }
 
+    const moveFocus = isFocusFree(DEPOSIT_FORM);
     closeDepositForm();
+    if (moveFocus) { ADD_GOAL.focus(); }
   } finally {
     button.disabled = false;
     depositSubmitInProgress = false;
@@ -2026,7 +2102,7 @@ function clearMonthView() {
     document.querySelector(`#empty-${type}`).textContent = '';
   }
   CHART.replaceChildren(); CHART_EMPTY.textContent = '';
-  BUDGET_LIST.replaceChildren();
+  BUDGET_LIST.replaceChildren(); BUDGET_EMPTY.textContent = '';
   clearRing(); clearTrend(); clearPercent();
 }
 
@@ -2658,8 +2734,11 @@ function setMonthOnlyLayout(monthOnly) {
   MONTH_ONLY_NOTE.textContent = monthOnly ? monthOnlyNoteText(currentMonth) : '';
 }
 
-function openForm(kind, item, mode, type = null) {
+function openForm(kind, item, mode, { opener, add = opener, title = EDIT_TITLE, type = null }) {
   clearFormErrors();
+  formOpener = opener;
+  formAdd = add;
+  FORM_TITLE.textContent = title;
   formKind = kind;
   formMode = mode;
   editingId = item === null ? null : item.id;
@@ -2688,6 +2767,7 @@ function openForm(kind, item, mode, type = null) {
 
   SUBMIT_BUTTON.textContent = mode === MODE_NEW ? SAVE_LABEL : SAVE_CHANGE_LABEL;
   FORM_CARD.hidden = false;
+  (mode === MODE_MONTH ? FORM.elements.amountSek : FORM.elements.name).focus();
 }
 
 function closeForm() {
@@ -2800,7 +2880,9 @@ async function submitForm(button) {
       return;
     }
 
+    const moveFocus = isFocusFree(FORM);
     closeForm();
+    if (moveFocus) { formAdd.focus(); }
   } finally {
     button.disabled = false;
     submitInProgress = false;
@@ -2813,6 +2895,7 @@ function openBudgetForm() {
   BUDGET_FORM.reset();
   BUDGET_FORM_ERROR.textContent = '';
   BUDGET_FORM.hidden = false;
+  BUDGET_CATEGORY_FIELD.focus();
 }
 
 function closeBudgetForm() {
@@ -2861,7 +2944,9 @@ async function submitBudget(button) {
       return;
     }
 
+    const moveFocus = isFocusFree(BUDGET_FORM);
     closeBudgetForm();
+    if (moveFocus) { ADD_BUDGET.focus(); }
   } finally {
     button.disabled = false;
     budgetSubmitInProgress = false;
@@ -3436,7 +3521,7 @@ async function loadMe() {
   if (response.status === 200) {
     setPendingLogin(null);
     startInRegister = false;
-    if (location.search !== '') {
+    if (location.search !== '' && !startInCalc) {
       history.replaceState(null, '', '/app');
     }
     accountId = typeof body.id === 'string' ? body.id : null;
@@ -3579,6 +3664,7 @@ LOG_OUT.addEventListener('click', () => {
 
 CANCEL_BUTTON.addEventListener('click', () => {
   closeForm();
+  focusOpener(formOpener, formAdd);
 });
 
 SHOW_OVERVIEW.addEventListener('click', () => {
@@ -3644,7 +3730,7 @@ MONTH_NEXT.addEventListener('click', () => {
 for (const type of CATEGORY_TYPES) {
   const add = document.querySelector(`#add-${type}`);
   add.addEventListener('click', () => {
-    openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, type);
+    openForm(KIND_BY_CATEGORY_TYPE[type], null, MODE_NEW, { opener: add, title: NEW_ITEM_TITLES[type], type });
   });
 }
 
@@ -3654,10 +3740,11 @@ ADD_BUDGET.addEventListener('click', () => {
 
 BUDGET_CANCEL.addEventListener('click', () => {
   closeBudgetForm();
+  ADD_BUDGET.focus();
 });
 
 ADD_BILL.addEventListener('click', () => {
-  openForm(EXPENSE, null, MODE_NEW);
+  openForm(EXPENSE, null, MODE_NEW, { opener: ADD_BILL, title: NEW_BILL_TITLE });
   IS_BILL_CHECKBOX.checked = true;
   updateBillFields();
 });
@@ -3668,6 +3755,7 @@ ADD_GOAL.addEventListener('click', () => {
 
 GOAL_CANCEL.addEventListener('click', () => {
   closeGoalForm();
+  ADD_GOAL.focus();
 });
 
 for (const [count, button] of REPORT_PERIOD_BUTTONS) {
@@ -3690,6 +3778,7 @@ GOAL_FORM.addEventListener('submit', (event) => {
 
 DEPOSIT_CANCEL.addEventListener('click', () => {
   closeDepositForm();
+  focusOpener(depositOpener, ADD_GOAL);
 });
 
 DEPOSIT_FORM.addEventListener('submit', (event) => {
@@ -3723,7 +3812,7 @@ FORM.addEventListener('submit', (event) => {
     resetToken = token;
   }
   startInRegister = params.has(REGISTER_PARAM);
-  startInCalc = params.has('rakna');
+  startInCalc = calcInAddress();
 }
 
 // Bakåtcachen visar sidan som den var, också efter en utloggning (spec delsteg 4, (KB1)(d)).
@@ -3734,6 +3823,8 @@ window.addEventListener('pageshow', (event) => {
   if (signedOut && (loginMode !== 'code' || readStoredLogin()?.token === pendingLogin?.token)) {
     return;
   }
+  // Läses före showLoginView, som annars tar bort Räkna ur adressen.
+  startInCalc = calcInAddress();
   showLoginView();
   void loadMe();
 });

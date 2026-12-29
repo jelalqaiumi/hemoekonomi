@@ -11,9 +11,10 @@ const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url))
 const ICONS_SPECIFIER = "'/ikoner.js'";
 const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.url).href}'`;
 const RAKNA_SPECIFIER = "'/rakna.js'";
+const REGLER_SPECIFIER = "'/rakneregler.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
-const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
+const WEB_PATH = fileURLToPath(new URL('../../src/web/', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
 const INDEX_PATH = fileURLToPath(new URL('../../src/web/index.html', import.meta.url));
 const CORE_DIR = new URL('../../src/core/', import.meta.url).href;
@@ -30,6 +31,9 @@ function forvaldCreateObjectURL() {
 }
 
 class FakeElement {
+  // Privat, så att ett fel som skriver ut ett element inte följer med upp till hela sidan.
+  #parent = null;
+
   constructor(tagName, id = '') {
     this.tagName = tagName;
     this.id = id;
@@ -47,8 +51,33 @@ class FakeElement {
     this.fokusanrop = 0;
   }
 
+  // Som i webbläsaren tar bara ett element som syns i sidan och är påslaget fokus.
+  // fokusanrop räknar varje anrop.
   focus() {
     this.fokusanrop += 1;
+    if (this.kanHaFokus()) {
+      this.roten().fokus = this;
+    }
+  }
+
+  roten() {
+    return this.#parent === null ? this : this.#parent.roten();
+  }
+
+  get isConnected() {
+    return this.roten().arSidan === true;
+  }
+
+  dold() {
+    return this.hidden || (this.#parent !== null && this.#parent.dold());
+  }
+
+  kanHaFokus() {
+    return this.isConnected && !this.disabled && !this.dold();
+  }
+
+  contains(element) {
+    return element === this || (element.#parent !== null && this.contains(element.#parent));
   }
 
   setAttribute(name, value) {
@@ -59,12 +88,20 @@ class FakeElement {
     return this.attributes.has(name) ? this.attributes.get(name) : null;
   }
 
+  // En nod kan också vara en textsträng, som inte har någon förälder.
   append(...nodes) {
     this.children.push(...nodes);
+    for (const node of nodes.filter((child) => child instanceof FakeElement)) {
+      node.#parent = this;
+    }
   }
 
   replaceChildren(...nodes) {
-    this.children = [...nodes];
+    for (const child of this.children.filter((node) => node instanceof FakeElement)) {
+      child.#parent = null;
+    }
+    this.children = [];
+    this.append(...nodes);
   }
 
   addEventListener(type, listener) {
@@ -145,7 +182,12 @@ const ENGANGSFALT = Object.freeze([
 ]);
 
 // En sektion per typ i månadsvyn (ARKITEKTUR.md del 13, spec 13, paket 16).
-const SEKTIONER = Object.freeze(['income', 'fixed', 'variable', 'savings']);
+const SEKTIONER = Object.freeze({
+  income: '+ Ny inkomst',
+  fixed: '+ Ny fast kostnad',
+  variable: '+ Ny utgift',
+  savings: '+ Nytt sparande'
+});
 
 export function createDom() {
   const registry = new Map();
@@ -208,7 +250,8 @@ export function createDom() {
     skapa('span', 'total-income', { className: 'summary-amount' }),
     skapa('span', 'total-expense', { className: 'summary-amount' }),
     skapa('span', 'total-saving', { className: 'summary-amount' }),
-    skapa('span', 'total-left', { className: 'summary-amount' })
+    skapa('span', 'total-left', { className: 'summary-amount' }),
+    skapa('span', 'total-left-state', { className: 'summary-state' })
   );
 
   const noticeCard = skapa('div', 'notice-card', { className: 'card notice', hidden: true });
@@ -308,13 +351,13 @@ export function createDom() {
     skapa('button', 'item-submit', { type: 'submit', textContent: 'Spara' }),
     skapa('button', 'item-cancel', { type: 'button', textContent: 'Avbryt' })
   );
-  formCard.append(form);
+  formCard.append(skapa('h3', 'item-form-title'), form);
   monthView.append(formCard);
 
-  for (const typ of SEKTIONER) {
+  for (const [typ, knapptext] of Object.entries(SEKTIONER)) {
     const sektion = skapa('section', `section-${typ}`, { className: 'card type-section' });
     sektion.append(
-      skapa('button', `add-${typ}`, { type: 'button', className: 'add', textContent: '+ Lägg till annan' }),
+      skapa('button', `add-${typ}`, { type: 'button', className: 'add', textContent: knapptext }),
       skapa('div', `cards-${typ}`, { className: 'section-cards' }),
       skapa('p', `empty-${typ}`, { className: 'empty-state' })
     );
@@ -352,9 +395,10 @@ export function createDom() {
     skapa('button', 'budget-cancel', { type: 'button', textContent: 'Avbryt' })
   );
   budgetCard.append(
-    skapa('button', 'add-budget', { type: 'button', className: 'add' }),
+    skapa('button', 'add-budget', { type: 'button', className: 'add', textContent: '+ Nytt budgettak' }),
     budgetForm,
-    skapa('ul', 'budget-list', { className: 'item-list' })
+    skapa('ul', 'budget-list', { className: 'item-list' }),
+    skapa('p', 'budget-empty', { className: 'empty-state' })
   );
   monthView.append(budgetCard);
 
@@ -398,7 +442,8 @@ export function createDom() {
     skapa('button', 'add-goal', { type: 'button', className: 'add', textContent: '+ Nytt sparmål' }),
     goalForm,
     depositForm,
-    skapa('ul', 'goal-list', { className: 'item-list' })
+    skapa('ul', 'goal-list', { className: 'item-list' }),
+    skapa('p', 'goal-empty', { className: 'empty-state' })
   );
   monthView.append(goalCard);
 
@@ -497,7 +542,20 @@ export function createDom() {
 
   const klick = [];
 
+  // Sidan: elementet med fokus tappar det till body när det döljs, stängs av eller tas bort.
+  const body = new FakeElement('body');
+  body.arSidan = true;
+  body.fokus = body;
+  body.append(loginView, monthView, overviewView, accountView, calcView, settingsView);
+
   const document = {
+    body,
+    get activeElement() {
+      if (body.fokus !== body && !body.fokus.kanHaFokus()) {
+        body.fokus = body;
+      }
+      return body.fokus;
+    },
     querySelector(selector) {
       assert.equal(selector.startsWith('#'), true, `DOM-attrappen stöder inte selektorn ${selector}`);
       return registry.get(selector.slice(1)) ?? null;
@@ -674,6 +732,14 @@ export async function raknaUrl() {
   const medCore = kalla.replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
   assert.notEqual(medCore, kalla, `src/web/rakna.js importerar inget under ${CORE_SPECIFIER}…`);
   const kod = `${medCore}\n// ${randomUUID()}\n`;
+  return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
+}
+
+// rakneregler.js importerar rakna.js, som ska vara samma instans som sidans.
+async function rakneReglerUrl(rakna) {
+  const kod = (await fs.readFile(`${WEB_PATH}rakneregler.js`, 'utf8'))
+    .replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`)
+    .replace(RAKNA_SPECIFIER, `'${rakna}'`);
   return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
 }
 
@@ -901,14 +967,15 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }
 
-export async function loadArtikel(t, { document, window, fetch, idag }) {
+// Startar artikel.js, eller raknesida.js på en av räknarnas sidor.
+export async function loadArtikel(t, { document, window, fetch, idag, fil = 'artikel.js' }) {
   if (artikelLaddad || appLaddad || raknareLaddad) {
     throw new Error('loadArtikel: en instans av artikel.js, app.js eller raknare.js lever redan och delar globalThis och laddarens dag.');
   }
 
-  const medCore = (await fs.readFile(ARTIKEL_PATH, 'utf8')).replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
+  const medCore = (await fs.readFile(`${WEB_PATH}${fil}`, 'utf8')).replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
   for (const [vad, specifier] of [['/core/dates.js', CORE_DAY_SPECIFIER], ['/rakna.js', RAKNA_SPECIFIER]]) {
-    assert.equal(medCore.split(specifier).length - 1, 1, `src/web/artikel.js ska importera ${vad} på exakt ett ställe`);
+    assert.equal(medCore.split(specifier).length - 1, 1, `src/web/${fil} ska importera ${vad} på exakt ett ställe`);
   }
 
   const tidigare = { document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch };
@@ -922,6 +989,11 @@ export async function loadArtikel(t, { document, window, fetch, idag }) {
   Object.assign(globalThis, { document, window, fetch });
   setFrozenDay(idag);
 
-  const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER).replace(RAKNA_SPECIFIER, `'${await raknaUrl()}'`)}\n// ${randomUUID()}\n`;
+  const rakna = await raknaUrl();
+  const medFiler = medCore
+    .replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)
+    .replace(RAKNA_SPECIFIER, `'${rakna}'`)
+    .replace(REGLER_SPECIFIER, `'${await rakneReglerUrl(rakna)}'`);
+  const kod = `${medFiler}\n// ${randomUUID()}\n`;
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }

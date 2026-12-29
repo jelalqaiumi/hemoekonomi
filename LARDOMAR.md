@@ -6686,3 +6686,59 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Med `NODE_ENV=production` och `DATABASE_URL=påhittat` startade servern som vanligt, utan varning, och skapade en lokal databas i katalogen `påhittat`. På Render försvinner den vid nästa omstart, med alla konton som skapats. Samma sak gäller när variabeln saknas. Så var det också i `origin/main`.
 **Varför:** Allt som inte börjar med `postgres://` eller `postgresql://` räknas som en lokal katalog, också i drift.
 **Regel framåt:** När `NODE_ENV` är `production` ska servern vägra starta om `DATABASE_URL` saknas eller inte börjar med `postgres://` eller `postgresql://`, med en egen rad på stderr som inte visar värdet. Ett test startar servern med båda fallen och kräver exitkod 1.
+
+### 2026-12-29 — räknare: 6,5 i bilens förbrukning ger tio gånger för hög kostnad utan varning
+**Vad gick fel:** Provat i Chrome: 1500 mil, `6,5` och 18,49 kr ger `120,19 kr` per mil och `180 277,50 kr` per år. Bilens data och färddator anger ofta liter per 100 km, och då är rätt värde `0,65`. Exemplet `0,65` syns bara i felet för något som inte är ett tal.
+**Varför:** Gränsen är 100 per mil, så värdet godtas. Elpriset fick en rad om enheten (`1,25 kr är 125 öre.`), men inte förbrukningen.
+**Regel framåt:** Ett fält vars värde ofta anges i en annan enhet ska ha ett synligt omräkningsexempel. Lägg till under bilens formulär: `6,5 liter per 100 km är 0,65 liter per mil.` Arkitekten skriver texten först.
+
+### 2026-12-29 — räknare: tomraden ber om fält som redan är ifyllda
+**Vad gick fel:** Provat i Chrome: förbrukning `5000`, rörligt pris `98` och fast avgift `49 kr` ger rätt fel vid avgiften, men under formuläret står `Fyll i förbrukningen och minst ett elpris så visas resultatet här.` Bilen gör samma sak med 1500 mil och skatten `-5`.
+**Varför:** `missingText` i `src/web/rakna.js` ger tomtexten i varje läge utom när exakt en sak fattas, också när hindret är ett fel i ett ifyllt fält.
+**Regel framåt:** Lägestabellen ska ha en egen text i tomraden för "ett fel i ett ifyllt fält", till exempel `Rätta felet ovan så visas resultatet här.` (E3-11) ska pröva texten i det läget för el och bil.
+
+### 2026-12-29 — gränssnitt: bakåt från elkostnad och bilkostnad visar månaden, inte Räkna
+**Vad gick fel:** Provat i Chrome, inloggad: Räkna, länken `elkostnad` och bakåt. Månaden visas, och det som var ifyllt i Räkna är borta. Så är det både från `/app?rakna` och från knappen Räkna.
+**Varför:** Adressen är alltid `/app`, och `pageshow` ritar om kontot från början. Länkarna är de första i Räkna som lämnar appen, och specen säger inget om vägen tillbaka.
+**Regel framåt:** En länk som lämnar en vy i appen ska prövas med bakåtknappen. Arkitekten väljer hur: antingen öppnas Räkna igen när sidan återställs, både ur bakåtcachen och vid en ny laddning, eller så ligger appen kvar när länken öppnas. Ett test ska pröva `pageshow` med `persisted: true` från vyn Räkna.
+
+### 2026-12-29 — gränssnitt: det bredare typsnittet skjuter ut Nästa ur månadskortet och gör sidan bredare än skärmen på 320 px
+**Vad gick fel:** Provat i Chrome på 320 px med vanliga belopp, samma data före och efter paket 2.2: knappen `Nästa` sticker ut 11 px ur månadskortet i december och november och 17 px i september (före: 0). Månadsvyn är 22 px bredare än skärmen (före: 2), på grund av raderna i `#trend-summary`. Med 9 999 999,99 kr är den 54 px för bred på 320 (före: 35) och 6 px på 390 (före: 0).
+**Varför:** Plus Jakarta Sans är bredare än systemtypsnittet, och `body` i `style.css` byter det i hela appen. Kontrollen i Chrome mätte startsidan och den utloggade `/app`, aldrig den inloggade vyn med belopp.
+**Regel framåt:** Ett byte av typsnitt mäts i den inloggade appen med data, på 320 och 390 px, mot versionen före: `scrollWidth` lika med `clientWidth` för sidan och varje kort. Här ska `.month-picker` och `#trend-summary .summary-row` få bryta eller krympa.
+
+### 2026-12-29 — test: HEAD kan ge den okomprimerade längden utan att något test faller
+**Vad gick fel:** `encoding === null ? body` → `encoding === null || req.method === 'HEAD' ? body` i `src/server/respond.js` gav `EXIT=0` med `tests/server.test.js` och `tests/respond.test.js`. Svaret har då `Content-Encoding: br` och fel `Content-Length`. Koden är rätt.
+**Varför:** (E2-4) och (E2-6) jämför längden bara för `GET`; `HEAD` prövas utan `Accept-Encoding`.
+**Regel framåt:** (E2-6) ska kräva att `HEAD` med `br` och `gzip` har samma `Content-Length`, `Content-Encoding` och `ETag` som `GET`. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-29 — README: tabellen säger att appen sparar lokalt när DATABASE_URL saknas, men i drift startar den inte
+**Vad gick fel:** Raden `DATABASE_URL` under "Miljövariabler" i `README.md` säger "Inte satt: appen sparar lokalt." utan undantag. Med `NODE_ENV=production` avslutas servern nu med exitkod 1 och texten `DATABASE_URL saknas eller har fel form. …`, provat som process. Texten står inte i README, och avsnittet om Render nämner bara `APP_URL` som orsak till att servern inte startar.
+**Varför:** Specen räknar upp koden och testerna som ändras, men inte README. Samma grundorsak som posten 2026-09-23 om beloppstexten.
+**Regel framåt:** Skriv i raden att variabeln krävs i drift, och lägg in felraden och vad man gör åt den bredvid den för `APP_URL`. En spec som lägger till ett startfel räknar upp raderna i README som ändras, efter `grep -n "<variabeln>" README.md`.
+
+### 2026-12-29 — gränssnitt: den smala menyn ligger kvar öppen över sektionen man just valt, och täcker mer sedan den fick sex rader
+**Vad gick fel:** Provat i Chrome på 320, 390 och 820 px, med och utan JavaScript: efter ett klick på `Funktioner`, `Pris` eller `FAQ` rullar sidan till rätt sektion, men panelen är fortfarande öppen. På 390 px täcker den slutet av rubriken `Fyra saker appen gör` och hela rubriken på det första kortet. Panelen slutade vid 252 px före paket 2.4 och slutar nu vid 340 px. Att den ligger kvar är äldre än paketet.
+**Varför:** `<details>` stängs bara av sin egen knapp, och en länk till samma sida laddar inte om något. Kravet i Chrome gällde menyns bredd, inte vad som syns efter ett klick.
+**Regel framåt:** En meny på samma sida prövas genom att klicka på varje `#`-länk och jämföra panelens ruta med sektionens rubrik. Arkitekten avgör om panelen ska stängas (kräver skript, som startsidan saknar) eller om `scroll-padding-top` ska räcka förbi en öppen panel, till exempel med `html:has(.meny-smal[open])`. Beslutet skrivs i `ARKITEKTUR.md`.
+
+
+### 2026-12-29 — räknare: bolånet räknar tomma utgifter som noll utan att säga det
+**Vad gick fel:** Provat i Chrome på `/rakna/bolan`: inkomst 45 000, kontantinsats 2 000 000 och ränta 3,5, med `Andra utgifter` och `Avgift eller drift` tomma, gav `Högsta pris i exemplet: 11 818 000,00 kr` och 0,83 kr kvar per månad. Inget på sidan säger att de tomma fälten räknades som noll.
+**Varför:** Specen gör fälten valfria, men etiketterna säger det inte. Bilens räknare har texten "Kostnader du lämnar tomma räknas som noll", den här fick ingen.
+**Regel framåt:** Ett tomt fält som gör svaret bättre än verkligheten ska synas vid resultatet. Kräv `Andra utgifter` (0 får skrivas), eller visa en text intill priset när fältet är tomt. När månadskostnaden sätter gränsen ska texten där säga att inget blir över och att banken troligen lånar ut mindre. Test: tomt fält och ifylld nolla ger var sitt utfall.
+
+### 2026-12-29 — räknare: studielånet räknar alltid med hela tiden, också för den som redan betalar
+**Vad gick fel:** Skuld 300 000 kr och 33 år ger 25 år och 12 240 kr. Den som har betalat i tre år har 22 år kvar och ska betala ungefär 13 900 kr per år. Sidan säger inte att svaret bara gäller den som börjar betala i år. CSN:s egen räknare frågar efter åldern vid första inbetalningen.
+**Varför:** Åldern ersatte antalet år som är kvar, och de är samma sak bara det första året.
+**Regel framåt:** Fråga efter år kvar (valfritt fält), eller skriv vid resultatet att det gäller den som börjar betala i år. En räknare prövas också för den som redan är mitt i det den räknar på.
+
+### 2026-12-29 — räknare: CSN har en egen räknare som inte användes som facit
+**Vad gick fel:** `https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html` har en räknare för lån från 2022, med 2027 års ränta. Den gav samma belopp som vår i åtta av nio fall. Vid 64 år och 450 000 kr gav den 37 513 kr i månaden, vår 38 263. Vid 60 år och 20 000 kr gav den 3 år, vår `kortare än 25 år`, fast tiden där är högst 5 år.
+**Varför:** Underlaget letade efter formeln på sidorna och provade inte räknaren.
+**Regel framåt:** Leta efter myndighetens egen räknare innan en formel härleds, och jämför minst ett fall per gren. Med ett enda år kvar är årsbeloppet skulden, utan ränta. Tiden vid lägsta beloppet räknas ut, eller skrivs med åren som är kvar. Länka till CSN:s räknare från sidan.
+
+### 2026-12-29 — gränssnitt: bufferten säger "Lägg in dina utgifter" också när de är inlagda
+**Vad gick fel:** Provat i Chrome: fliken Buffert utan utgifter, tillbaka till månaden, en utgift läggs till och Räkna öppnas igen. Samma text stod kvar tills knappen `Buffert` trycktes en gång till. På samma sätt står ett gammalt snitt kvar efter att utgifterna ändrats.
+**Varför:** Utgifterna hämtas bara när knappen trycks, men vyn öppnas igen med den senast valda fliken.
+**Regel framåt:** När Räkna öppnas och Buffert är vald ska utgifterna hämtas. Hämtning vid tryck räcker aldrig för en flik som kan vara vald när vyn öppnas. (E4-12) ska öppna vyn igen med Buffert vald och kräva en ny hämtning.

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import { test } from 'node:test';
 
 import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { backgroundIdle } from '../src/server/background.js';
 import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows } from '../src/server/db.js';
 import { addMonthItem } from '../src/server/months.js';
+import { createServer } from '../src/server/server.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 
@@ -833,6 +835,48 @@ test('(FK1) rätt id svarar som i dag på varje väg, också med en ny session o
     const { res } = await call(method, väg, { cookie: egen, account, body: namn === 'handleRequestDeleteCode' ? { password: 'fel lösenord här' } : body });
     assert.equal([200, 201, 202, 204, 400, 404, 410].includes(res.statusCode), true, `${namn}: ${res.statusCode} ${res.text}`);
   }
+});
+
+// ARKITEKTUR.md, "Etapp 2, paket 2.2", (E2-7).
+test('(E2-7) inget svar från en inloggad väg eller valutakurserna komprimeras eller sparas', async (t) => {
+  await riggning(t);
+  // Servern läser den riktiga klockan, så sessionen börjar gälla nu.
+  const { cookie } = await signIn(getDatabase(), { email: EPOST, now: new Date().toISOString() });
+  t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 500 }));
+  t.mock.method(console, 'error', () => {});
+  const server = createServer();
+  t.after(() => new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(resolve);
+  }));
+  await new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const vägar = INLOGGADE().filter(({ method }) => method === 'GET').map(({ väg }) => väg);
+  assert.equal(vägar.includes('/api/mig'), true);
+  for (const väg of [...vägar, '/api/valutakurser']) {
+    const res = await new Promise((resolve, reject) => {
+      const headers = { Cookie: cookie, 'Accept-Encoding': 'br, gzip' };
+      http.get({ host: '127.0.0.1', port: server.address().port, path: väg, agent: false, headers }, (svar) => {
+        svar.resume();
+        svar.on('end', () => resolve(svar));
+      }).on('error', reject);
+    });
+    assert.equal(res.statusCode, 200, väg);
+    assert.deepEqual([res.headers['content-encoding'], res.headers.etag, res.headers['cache-control']], [undefined, undefined, 'no-store'], väg);
+  }
+});
+
+test('(E2-7) node:zlib importeras bara i respond.js', async () => {
+  const src = new URL('../src/', import.meta.url);
+  const filer = (await fs.readdir(src, { recursive: true })).map((namn) => namn.replaceAll('\\', '/')).filter((namn) => namn.endsWith('.js'));
+  const träffar = [];
+  for (const namn of filer) {
+    if (/['"](node:)?zlib['"]/.test(await fs.readFile(new URL(namn, src), 'utf8'))) {
+      träffar.push(namn);
+    }
+  }
+  assert.deepEqual(träffar, ['server/respond.js']);
 });
 
 test('en sökväg utanför /api hanteras inte', async (t) => {

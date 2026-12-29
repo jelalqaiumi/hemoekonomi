@@ -3,7 +3,10 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { closeDatabase } from '../src/server/db.js';
+import { createServer } from '../src/server/server.js';
 import { attributeMap, readCssRules, readThemes, resolveToken, stripCssComments } from './helpers/tema.js';
+import { webpSize } from './helpers/webp.js';
 import { synligText } from './helpers/sidor.js';
 
 // ARKITEKTUR.md del 15, "Kravlista". (SS4) står i tests/tema.test.js som
@@ -42,11 +45,14 @@ const TEXTER = [
   ],
   [
     ['h2', 'Så ser appen ut'],
-    ['p', 'Skärmbilder från månadsvyn, med påhittade uppgifter.'],
+    ['p', 'Skärmbilder från appen, med påhittade uppgifter.'],
     ['h3', 'Månaden på ett ställe'],
     ['p', 'Överst ser du inkomster, utgifter, sparande och vad som är kvar att leva på. Kortet under visar hur stor del av inkomsterna du har spenderat och sparat.'],
     ['h3', 'Utgifterna, kategori för kategori'],
-    ['p', 'Fasta kostnader och rörliga utgifter ligger var för sig, med ett kort per kategori. Kortet visar hur stor del av månadens inkomster kategorin tar.']
+    ['p', 'Fasta kostnader och rörliga utgifter ligger var för sig, med ett kort per kategori. Kortet visar hur stor del av månadens inkomster kategorin tar.'],
+    ['h3', 'Räkna på vardagens ekonomi'],
+    ['p', 'Ränta på ränta, lån, valuta, el, bil, lön efter skatt, bolån, rot och rut och studielån. Räknarna är gratis och kräver inget konto.'],
+    ['p', 'Se alla räknare']
   ],
   [
     ['h2', 'Gratis att använda'],
@@ -102,19 +108,68 @@ test('(SS1) sektionerna under hero har rätt ordning, id och texter', async () =
   );
 });
 
-test('(SS2) skärmbilderna är PNG på 1200 x 800, högst 200 000 byte, och har samma mått i uppmärkningen', async () => {
+test('(SS2) skärmbilderna är WebP på 1200 x 800, högst 200 000 byte, och har samma mått i uppmärkningen', async () => {
   const visning = (await sektioner())[2].html;
   const bilder = [...visning.matchAll(/<img\b[^>]*>/gi)].map(([tagg]) => attributeMap(tagg));
-  assert.deepEqual(bilder.map((bild) => bild.get('src')), ['/bilder/app-manad.png', '/bilder/app-kategorier.png']);
+  assert.deepEqual(bilder.map((bild) => bild.get('src')), ['/bilder/app-manad.webp', '/bilder/app-kategorier.webp', '/bilder/app-rakna.webp']);
   for (const bild of bilder) {
     const src = bild.get('src');
     const buffer = await fs.readFile(WEB(src.slice(1)));
-    assert.equal(buffer.toString('hex', 0, 8), '89504e470d0a1a0a', `${src}: PNG-signaturen`);
-    assert.equal(buffer.toString('latin1', 12, 16), 'IHDR', `${src}: första stycket`);
-    const matt = [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+    const matt = webpSize(buffer, src);
     assert.deepEqual(matt, [1200, 800], `${src}: måtten`);
     assert.ok(buffer.length <= 200000, `${src} är ${buffer.length} byte`);
     assert.deepEqual([bild.get('width'), bild.get('height')], matt.map(String), `${src}: width och height`);
+  }
+});
+
+// ARKITEKTUR.md, "Etapp 2, paket 2.4": (E2-18) och (E2-20).
+const MENYVAL = [['Funktioner', '#funktioner'], ['Pris', '#priser'], ['Artiklar', '/artiklar'], ['Räkna', '/rakna'], ['FAQ', '#faq']];
+
+const lankarna = (html) => [...html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)]
+  .map(([hela, inre]) => [text(inre), attributeMap(hela.slice(0, hela.indexOf('>') + 1)).get('href')]);
+
+test('(E2-18) båda menyerna har samma val i samma ordning, och varje länk leder någonstans', async (t) => {
+  const html = await fs.readFile(WEB('landning.html'), 'utf8');
+  const meny = (klass) => lankarna(new RegExp(`<nav class="${klass}"[^>]*>[\\s\\S]*?</nav>`).exec(html)[0]);
+  assert.deepEqual(meny('meny-bred'), MENYVAL);
+  assert.deepEqual(meny('meny-panel'), [...MENYVAL, ['Logga in', '/app']]);
+
+  const tidigare = process.env.HEMOCHEKONOMI_DB_FILE;
+  process.env.HEMOCHEKONOMI_DB_FILE = ':memory:';
+  const server = createServer();
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await closeDatabase();
+    if (tidigare === undefined) {
+      delete process.env.HEMOCHEKONOMI_DB_FILE;
+    } else {
+      process.env.HEMOCHEKONOMI_DB_FILE = tidigare;
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const hamta = (sokvag) => fetch(`http://127.0.0.1:${server.address().port}${sokvag}`, { headers: { connection: 'close' } });
+  const sidan = await (await hamta('/')).text();
+  for (const [, adress] of meny('meny-panel')) {
+    if (adress.startsWith('#')) {
+      assert.equal(sidan.split(` id="${adress.slice(1)}"`).length, 2, adress);
+    } else {
+      const svar = await hamta(adress);
+      await svar.arrayBuffer();
+      assert.equal(svar.status, 200, adress);
+    }
+  }
+});
+
+test('(E2-20) den tredje raden leder till räknarna, och varannan rad är omvänd', async () => {
+  const visning = (await sektioner())[2].html;
+  const rader = visning.split(/(?=<div class="visning-rad)/).slice(1);
+  assert.deepEqual(
+    rader.map((rad) => attributeMap(rad.slice(0, rad.indexOf('>') + 1)).get('class')),
+    ['visning-rad', 'visning-rad visning-rad-omvand', 'visning-rad']
+  );
+  assert.deepEqual(rader.map(lankarna), [[], [], [['Se alla räknare', '/rakna']]]);
+  for (const rad of rader) {
+    assert.ok(rad.indexOf('visning-text') < rad.indexOf('<img'), 'texten står inte före bilden');
   }
 });
 

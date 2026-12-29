@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -10,12 +11,13 @@ import { closeDatabase } from '../src/server/db.js';
 import { ORIGIN_PATTERN, publicBaseUrl } from '../src/server/public-url.js';
 import { ServerStartError, start } from '../src/server/server.js';
 
-// ARKITEKTUR.md del 11, (SEO1)-(SEO3).
+// ARKITEKTUR.md del 11, (SEO1)-(SEO3), och "Etapp 1", (IP1) och (DB1)-(DB3).
 
 const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
 const SERVER_PATH = fileURLToPath(new URL('../src/server/server.js', import.meta.url));
 
 const START_TEXT = 'APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.';
+const TRUST_PROXY_TEXT = 'TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.';
 
 const CHILD_START_TIMEOUT_MS = 30000;
 
@@ -221,7 +223,7 @@ test('(IP1) start(0) avvisar en ogiltig TRUST_PROXY innan databasen öppnas, och
   useStartEnv(t, { NODE_ENV: undefined, APP_URL: undefined, TRUST_PROXY: undefined });
   for (const value of ['sista:0', 'sista:6', 'ja', 'sista:', '11', 'sista:11', '1,sista:1']) {
     process.env.TRUST_PROXY = value;
-    await assertStartRefused('TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.');
+    await assertStartRefused(TRUST_PROXY_TEXT);
   }
   for (const value of ['', '1', 'sista:1', 'sista:5']) {
     process.env.TRUST_PROXY = value;
@@ -229,21 +231,18 @@ test('(IP1) start(0) avvisar en ogiltig TRUST_PROXY innan databasen öppnas, och
   }
 });
 
-test('(SEO3) node src/server/server.js i drift utan APP_URL skriver starttexten till stderr och avslutas med 1', async (t) => {
-  const env = {
-    ...process.env,
-    NODE_ENV: 'production',
-    HEMOCHEKONOMI_DB_FILE: ':memory:'
-  };
-  delete env.APP_URL;
-  delete env.DATABASE_URL;
+// Startar servern som en egen process i drift och väntar tills den har stängt.
+// Ett värde som är undefined tar bort variabeln.
+async function runServerInProduction(values, cwd) {
+  const env = { ...process.env, NODE_ENV: 'production', ...values };
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) {
+      delete env[name];
+    }
+  }
   delete env.HOST;
-  delete env.PORT;
   env.PORT = String(await probeFreePort());
-  const child = spawn(process.execPath, [SERVER_PATH], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  t.after(() => {
-    child.kill('SIGKILL');
-  });
+  const child = spawn(process.execPath, [SERVER_PATH], { env, cwd, stdio: ['ignore', 'pipe', 'pipe'] });
 
   let stdout = '';
   let stderr = '';
@@ -256,23 +255,97 @@ test('(SEO3) node src/server/server.js i drift utan APP_URL skriver starttexten 
     stderr += chunk;
   });
 
-  const utfall = await new Promise((resolve) => {
+  const closed = new Promise((resolve) => {
     child.once('close', (code, signal) => resolve({ sort: 'close', code, signal }));
+  });
+  const utfall = await Promise.race([closed, new Promise((resolve) => {
     child.once('error', (error) => resolve({ sort: 'error', error }));
     AbortSignal.timeout(CHILD_START_TIMEOUT_MS).addEventListener(
       'abort',
       () => resolve({ sort: 'timeout' }),
       { once: true }
     );
-  });
+  })]);
+  const beskrivning = `barnprocessen ${SERVER_PATH} avslutades aldrig (${utfall.sort}${utfall.error ? `: ${utfall.error.message}` : ''}): `
+    + `exitCode=${child.exitCode}, signalCode=${child.signalCode}, stdout=${JSON.stringify(stdout)}, stderr=${stderr}`;
+  if (utfall.sort === 'timeout') {
+    child.kill('SIGKILL');
+    await closed;
+  }
 
-  assert.equal(
-    utfall.sort,
-    'close',
-    `barnprocessen ${SERVER_PATH} avslutades aldrig (${utfall.sort}${utfall.error ? `: ${utfall.error.message}` : ''}): `
-    + `exitCode=${child.exitCode}, signalCode=${child.signalCode}, stdout=${JSON.stringify(stdout)}, stderr=${stderr}`
-  );
-  assert.equal(utfall.code, 1, `signal=${utfall.signal}, stderr=${stderr}`);
+  assert.equal(utfall.sort, 'close', beskrivning);
+  return { code: utfall.code, signal: utfall.signal, stdout, stderr };
+}
+
+test('(SEO3) node src/server/server.js i drift utan APP_URL skriver starttexten till stderr och avslutas med 1', async () => {
+  const { code, signal, stdout, stderr } = await runServerInProduction({
+    APP_URL: undefined,
+    DATABASE_URL: undefined,
+    HEMOCHEKONOMI_DB_FILE: ':memory:'
+  });
+  assert.equal(code, 1, `signal=${signal}, stderr=${stderr}`);
   assert.equal(stdout, '');
   assert.equal(stderr, `${START_TEXT}\n`);
+});
+
+// ARKITEKTUR.md, "Etapp 1", "Ingen start i drift utan PostgreSQL": (DB1)-(DB3).
+const DATABASE_URL_TEXT = 'DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som börjar med postgresql:// i små bokstäver, utan citattecken, och starta om.';
+const DATABASE_FAILED_TEXT = 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.';
+
+const DB1_RADER = [
+  [undefined, false],
+  ['', false],
+  ['   ', false],
+  ['påhittat', false],
+  [':memory:', false],
+  ['mysql://anna:hemligt@127.0.0.1:1/budget', false],
+  ['postgresql:anna', false],
+  ['POSTGRESQL://anna:hemligt@127.0.0.1:1/budget', false],
+  ['"postgresql://anna:hemligt@127.0.0.1:1/budget"', false],
+  ["psql 'postgresql://anna:hemligt@127.0.0.1:1/budget'", false],
+  ['postgresql://anna:hemligt@127.0.0.1:1/budget', true],
+  ['  postgres://anna:hemligt@127.0.0.1:1/budget  ', true]
+];
+
+test('(DB1) i drift startar servern bara med en PostgreSQL-adress, och skapar aldrig en lokal databas', async () => {
+  for (const [value, godtas] of DB1_RADER) {
+    const rad = `DATABASE_URL=${beskriv(value)}`;
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hemochekonomi-db1-'));
+    try {
+      const { code, signal, stdout, stderr } = await runServerInProduction({
+        APP_URL: 'https://exempel.test',
+        TRUST_PROXY: undefined,
+        DATABASE_URL: value,
+        HEMOCHEKONOMI_DB_FILE: path.join(dir, 'databas')
+      }, dir);
+      assert.deepEqual(await fs.readdir(dir), [], `${rad}: katalogen är inte tom`);
+      assert.equal(code, 1, `${rad}: signal=${signal}, stderr=${stderr}`);
+      assert.equal(stdout, '', rad);
+      if (godtas) {
+        const rader = stderr.split('\n');
+        assert.deepEqual([rader.length, rader[0], rader[2]], [3, DATABASE_FAILED_TEXT, ''], `${rad}: ${stderr}`);
+        assert.equal(rader[1].startsWith('Orsak: '), true, `${rad}: ${stderr}`);
+        assert.equal(/anna|hemligt/i.test(stderr), false, `${rad}: ${stderr}`);
+      } else {
+        assert.equal(stderr, `${DATABASE_URL_TEXT}\n`, rad);
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+    }
+  }
+});
+
+test('(DB2) TRUST_PROXY prövas före DATABASE_URL, och utanför drift startar servern med :memory:', async (t) => {
+  useStartEnv(t, { NODE_ENV: 'production', APP_URL: 'https://exempel.test', TRUST_PROXY: 'ja' });
+  await assertStartRefused(TRUST_PROXY_TEXT);
+  setEnv({ NODE_ENV: undefined, TRUST_PROXY: undefined, DATABASE_URL: ':memory:' });
+  await closeServer(await start(0));
+});
+
+test('(DB3) mönstret för en PostgreSQL-adress står på ett enda ställe i src', async () => {
+  let antal = 0;
+  for (const file of await jsFiles(SRC_DIR)) {
+    antal += (await fs.readFile(file, 'utf8')).split('postgres(ql)?').length - 1;
+  }
+  assert.equal(antal, 1);
 });

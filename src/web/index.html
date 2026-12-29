@@ -94,22 +94,23 @@
             <button type="button" class="secondary" id="reminder-close">Stäng</button>
           </div>
 
-          <div class="card summary">
-            <p class="summary-row">
+          <div class="summary-cards">
+            <p class="card summary-card summary-main">
+              <span class="summary-label">Kvar att leva på</span>
+              <span class="summary-amount" id="total-left"></span>
+              <span class="summary-state" id="total-left-state"></span>
+            </p>
+            <p class="card summary-card">
               <span class="summary-label">Inkomster</span>
               <span class="summary-amount" id="total-income"></span>
             </p>
-            <p class="summary-row">
+            <p class="card summary-card">
               <span class="summary-label">Utgifter</span>
               <span class="summary-amount" id="total-expense"></span>
             </p>
-            <p class="summary-row">
+            <p class="card summary-card">
               <span class="summary-label">Sparande</span>
               <span class="summary-amount" id="total-saving"></span>
-            </p>
-            <p class="summary-row summary-left">
-              <span class="summary-label">Kvar att leva på</span>
-              <span class="summary-amount" id="total-left"></span>
             </p>
           </div>
 
@@ -136,7 +137,8 @@
           </section>
 
           <section class="card" id="item-form-card" hidden>
-            <form id="item-form" novalidate>
+            <h3 id="item-form-title"></h3>
+            <form id="item-form" aria-labelledby="item-form-title" novalidate>
               <p class="lead" id="month-only-note" hidden></p>
 
               <div class="field" id="name-field">
@@ -230,28 +232,28 @@
           <div class="lists">
             <section class="card type-section" id="section-income">
               <h3>Inkomst</h3>
-              <button type="button" class="add" id="add-income">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-income">+ Ny inkomst</button>
               <div class="section-cards" id="cards-income"></div>
               <p class="empty-state" id="empty-income"></p>
             </section>
 
             <section class="card type-section" id="section-fixed">
               <h3>Fast kostnad</h3>
-              <button type="button" class="add" id="add-fixed">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-fixed">+ Ny fast kostnad</button>
               <div class="section-cards" id="cards-fixed"></div>
               <p class="empty-state" id="empty-fixed"></p>
             </section>
 
             <section class="card type-section" id="section-variable">
               <h3>Rörlig utgift</h3>
-              <button type="button" class="add" id="add-variable">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-variable">+ Ny utgift</button>
               <div class="section-cards" id="cards-variable"></div>
               <p class="empty-state" id="empty-variable"></p>
             </section>
 
             <section class="card type-section" id="section-savings">
               <h3>Sparande</h3>
-              <button type="button" class="add" id="add-savings">+ Lägg till annan</button>
+              <button type="button" class="add" id="add-savings">+ Nytt sparande</button>
               <div class="section-cards" id="cards-savings"></div>
               <p class="empty-state" id="empty-savings"></p>
             </section>
@@ -266,7 +268,7 @@
 
           <section class="card" id="budget-card">
             <h3>Budget</h3>
-            <button type="button" class="add" id="add-budget">+ Sätt tak</button>
+            <button type="button" class="add" id="add-budget">+ Nytt budgettak</button>
 
             <form id="budget-form" novalidate hidden>
               <div class="field">
@@ -286,6 +288,7 @@
             </form>
 
             <ul id="budget-list" class="item-list"></ul>
+            <p class="empty-state" id="budget-empty"></p>
           </section>
 
           <section class="card" id="goal-card" hidden>
@@ -332,6 +335,7 @@
             </form>
 
             <ul id="goal-list" class="item-list"></ul>
+            <p class="empty-state" id="goal-empty"></p>
           </section>
 
           <section class="card" id="report-card" hidden>
@@ -408,16 +412,16 @@
           <p class="overview-bills-text" id="overview-bills-text"></p>
         </div>
 
-        <div class="card summary">
-          <p class="summary-row">
+        <div class="summary-cards">
+          <p class="card summary-card">
             <span class="summary-label">Sparat hittills i år</span>
             <span class="summary-amount" id="overview-saved"></span>
           </p>
-          <p class="summary-row">
+          <p class="card summary-card">
             <span class="summary-label">Snitt kvar per månad</span>
             <span class="summary-amount" id="overview-average"></span>
           </p>
-          <p class="summary-row">
+          <p class="card summary-card">
             <span class="summary-label">Bästa månaden</span>
             <span class="summary-amount" id="overview-best"></span>
           </p>
@@ -533,7 +537,9 @@
             <button type="button" class="secondary" id="calc-show-loan" aria-pressed="false">Lån</button>
             <button type="button" class="secondary" id="calc-show-goal" aria-pressed="false">Sparmål</button>
             <button type="button" class="secondary" id="calc-show-currency" aria-pressed="false">Valuta</button>
+            <button type="button" class="secondary" id="calc-show-buffer" aria-pressed="false">Buffert</button>
           </div>
+          <p class="lead">Fler räknare: <a href="/rakna/lon-efter-skatt">lön efter skatt</a>, <a href="/rakna/bolan">bolån</a>, <a href="/rakna/rot-och-rut">rot och rut</a>, <a href="/rakna/csn">studielån</a>, <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>
         </div>
 
         <section class="card" id="calc-growth">
@@ -767,6 +773,55 @@
           <div class="calc-how">
             <h4>Så räknar vi</h4>
             <p>Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.</p>
+          </div>
+        </section>
+
+        <section class="card" id="calc-buffer" hidden>
+          <h3>Buffert</h3>
+          <div class="calc-columns">
+            <div>
+              <form id="calc-buffer-form" novalidate>
+                <div class="field">
+                  <label for="calc-buffer-saved">Redan sparat till buffert (kr, valfritt)</label>
+                  <input id="calc-buffer-saved" name="savedSek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-buffer-saved-error" role="alert"></p>
+                </div>
+              </form>
+            </div>
+            <div class="calc-outcome">
+              <p class="empty-state" id="calc-buffer-empty" role="status">Hämtar dina utgifter.</p>
+              <div class="calc-result" id="calc-buffer-result" hidden>
+                <p class="summary-row calc-main">
+                  <span class="summary-label">Snitt per månad</span>
+                  <span class="summary-amount" id="calc-buffer-average"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Buffert för 3 månader</span>
+                  <span class="summary-amount" id="calc-buffer-low"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Buffert för 6 månader</span>
+                  <span class="summary-amount" id="calc-buffer-high"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Kvar till 3 månader</span>
+                  <span class="summary-amount" id="calc-buffer-left-low"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Kvar till 6 månader</span>
+                  <span class="summary-amount" id="calc-buffer-left-high"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Pengarna räcker i</span>
+                  <span class="summary-amount" id="calc-buffer-cover"></span>
+                </p>
+                <p class="calc-note" id="calc-buffer-period"></p>
+              </div>
+            </div>
+          </div>
+          <div class="calc-how">
+            <h4>Så räknar vi</h4>
+            <p>Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.</p>
           </div>
         </section>
 

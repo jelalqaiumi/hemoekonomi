@@ -97,7 +97,7 @@ test('(LO2) routeLabel: varje fast ord i api.js och server.js st책r kvar', async
   const words = [...api.matchAll(/_SEGMENT = '([^']+)'/g)].map((match) => match[1]);
   const pages = [...(await read('server.js')).matchAll(/^ {2}'(\/[^']*)': \{ file:/gm)].map((match) => match[1]);
   assert.equal(paths.length >= 25 && words.length >= 5 && pages.length >= 17, true, `${paths.length} ${words.length} ${pages.length}`);
-  for (const path of [...paths, ...words.map((word) => `/api/${word}`), ...pages, '/artiklar']) {
+  for (const path of [...paths, ...words.map((word) => `/api/${word}`), ...pages, '/artiklar', '/rakna']) {
     assert.equal(routeLabel('GET', path), `GET ${path}`);
   }
 });
@@ -106,6 +106,8 @@ test('(LO2) id:n, adresser, m책nader, ok채nda ord och fr책gan blir * eller utel�
   assert.equal(routeLabel('POST', '/api/mallar/0b1e-22/2026-12'), 'POST /api/mallar/*/*');
   assert.equal(routeLabel('PUT', '/api/poster/x/manad/2026-12'), 'PUT /api/poster/*/manad/*');
   assert.equal(routeLabel('GET', '/anna@example.se/API/constructor'), 'GET /*/*/*');
+  assert.equal(routeLabel('GET', '/typsnitt/OFL.txt'), 'GET /typsnitt/OFL.txt');
+  assert.equal(routeLabel('GET', '/typsnitt/plus-jakarta-sans.woff2'), 'GET /typsnitt/plus-jakarta-sans.woff2');
   assert.equal(routeLabel('GET /anna', '/app'), 'ok채nt fel /app');
   assert.equal(routeLabel('GET', '/a'.repeat(5000)), `GET ${'/*'.repeat(8)}`);
   assert.equal(requestLabel({ method: 'GET', url: '/api/mallar/x?adress=anna@example.se/app' }), 'GET /api/mallar/*');

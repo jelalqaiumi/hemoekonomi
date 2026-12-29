@@ -1,3 +1,12 @@
+/* Plus Jakarta Sans, SIL Open Font License 1.1. Licensen finns på /typsnitt/OFL.txt. */
+@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("typsnitt/plus-jakarta-sans.woff2") format("woff2");
+}
+
 * {
   box-sizing: border-box;
 }
@@ -11,7 +20,7 @@ body {
   padding: 0 1rem 3rem;
   background: var(--bakgrund);
   color: var(--text);
-  font-family: var(--typsnitt);
+  font-family: var(--typsnitt-rund);
   font-size: 16px;
   line-height: 1.5;
 }
@@ -113,6 +122,13 @@ input[type="date"] {
 .field select:focus {
   outline: 2px solid var(--lank);
   outline-offset: 1px;
+}
+
+/* När ett fält får fokus rullar webbläsaren dit. Måttet ger plats för formulärets
+   rubrik och fältets etikett ovanför. */
+.month-content form input,
+.month-content form select {
+  scroll-margin-block: 7rem;
 }
 
 .field-error,
@@ -278,7 +294,8 @@ button.link-button:hover {
   font-size: 0.875rem;
 }
 
-.login-privacy a {
+.login-privacy a,
+#calc-view a {
   color: var(--lank);
 }
 
@@ -412,9 +429,10 @@ button:disabled:hover {
 
 .summary-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0 0.75rem;
   margin: 0 0 0.5rem;
 }
 
@@ -427,19 +445,44 @@ button:disabled:hover {
   white-space: nowrap;
 }
 
-.summary-left {
-  margin: 0.75rem 0 0;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--kant);
+.summary-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
 }
 
-.summary-left .summary-label {
+/* Korten växer, så att varje rad fylls på varje bredd. */
+.summary-card {
+  display: grid;
+  flex: 1 1 13rem;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.summary-card .summary-amount {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.summary-main {
+  flex-basis: 100%;
+}
+
+.summary-main .summary-label {
   font-size: 1.1rem;
 }
 
-.summary-left .summary-amount {
-  font-size: 1.5rem;
-  font-weight: 700;
+.summary-main .summary-amount {
+  font-size: clamp(2rem, 1.4rem + 3vw, 3rem);
+}
+
+.summary-state {
+  min-height: 1.5em;
+  color: var(--text-svag);
 }
 
 .left-positive {
@@ -928,7 +971,7 @@ button.goal-deposit:hover {
 
 .percent-figures {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: 1rem;
 }
 
@@ -946,7 +989,7 @@ button.goal-deposit:hover {
   font-size: 2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .percent-amount,
@@ -1192,6 +1235,23 @@ button.goal-deposit:hover {
   #budget-card {
     flex: 0 0 calc(50% - 0.75rem);
   }
+}
+
+/* Månadens namn får en egen rad ovanför knapparna när de tre inte ryms bredvid varandra. */
+@media (max-width: 22.49rem) {
+  .month-picker {
+    flex-wrap: wrap;
+  }
+
+  .month-picker h2 {
+    order: -1;
+    min-width: 100%;
+  }
+}
+
+/* Dyraste månaden har både namn och belopp och bryts mellan dem. */
+#trend-summary .summary-amount {
+  white-space: normal;
 }
 
 /* Diagrammet växer i höjd med bredden, så bredden begränsas. */

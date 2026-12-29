@@ -1001,7 +1001,9 @@ test('(SE2) varje fetch i app.js går genom sendWithSession, utom de undantagna,
   assert.equal([...app.matchAll(/\bsendJson\(/g)].length, 3, 'sendJson används av något annat än inloggningen och Mitt konto');
   const rakna = strip(await source('rakna.js'));
   assert.deepEqual([...rakna.matchAll(/\bfetch\b.*/g)].map(([match]) => match), ['fetch(RATES_PATH);']);
-  assert.deepEqual([...strip(await source('artikel.js')).matchAll(/\bfetch\b/g)], []);
+  for (const name of ['artikel.js', 'raknesida.js', 'rakneregler.js']) {
+    assert.deepEqual([...strip(await source(name)).matchAll(/\bfetch\b/g)], [], name);
+  }
 });
 
 // ---------------------------------------------------------------------------

@@ -16,12 +16,15 @@ import {
 } from './articles.js';
 import { isTrustProxyValid } from './auth.js';
 import { backgroundIdle } from './background.js';
+import { CALCULATOR_PATHS, renderCalculatorPage } from './calculators.js';
 import { redirectTarget } from './canonical-host.js';
-import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
+import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from './db.js';
+import { isProduction } from './env.js';
 import { errorLabel, logError, requestLabel } from './log.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
+import { sendCacheable } from './respond.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
 
 const DEFAULT_PORT = 3000;
@@ -40,6 +43,7 @@ const START_MESSAGES = Object.freeze({
   databaseFailed: 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.',
   missingAppUrl: 'APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.',
   invalidTrustProxy: 'TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.',
+  invalidDatabaseUrl: 'DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som börjar med postgresql:// i små bokstäver, utan citattecken, och starta om.',
   unexpected: (port) => `Servern kunde inte startas på port ${port}.`
 });
 
@@ -49,13 +53,14 @@ const SHUTDOWN_LIMIT_MS = 15000;
 // Varje svar får DEFAULT_POLICY, och sidorna byter den mot PAGE_POLICY (ARKITEKTUR.md,
 // "Etapp 1", "Säkerhetshuvuden").
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()';
 
 const HTML_TYPE = 'text/html; charset=utf-8';
 const CSS_TYPE = 'text/css; charset=utf-8';
 const JS_TYPE = 'text/javascript; charset=utf-8';
-const ROBOTS_TYPE = 'text/plain; charset=utf-8';
+const TEXT_TYPE = 'text/plain; charset=utf-8';
+const FONT_TYPE = 'font/woff2';
 const SITEMAP_TYPE = 'application/xml; charset=utf-8';
 const SEO_CACHE_CONTROL = 'public, max-age=3600';
 
@@ -76,17 +81,22 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/ikoner.js': { file: 'ikoner.js', type: JS_TYPE },
   '/raknare.js': { file: 'raknare.js', type: JS_TYPE },
   '/rakna.js': { file: 'rakna.js', type: JS_TYPE },
-  '/artikel.js': { file: 'artikel.js', type: JS_TYPE }
+  '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
+  '/raknesida.js': { file: 'raknesida.js', type: JS_TYPE },
+  '/rakneregler.js': { file: 'rakneregler.js', type: JS_TYPE },
+  '/typsnitt/plus-jakarta-sans.woff2': { file: 'typsnitt/plus-jakarta-sans.woff2', type: FONT_TYPE },
+  '/typsnitt/OFL.txt': { file: 'typsnitt/OFL.txt', type: TEXT_TYPE }
 }));
 
 const CORE_PREFIX = '/core/';
 const CORE_FILE_PATTERN = /^[a-z0-9-]+\.js$/;
 
 const IMAGE_PREFIX = '/bilder/';
-const IMAGE_FILE_PATTERN = /^[a-z0-9-]+\.(png|svg)$/;
+const IMAGE_FILE_PATTERN = /^[a-z0-9-]+\.(png|svg|webp)$/;
 const IMAGE_TYPES = Object.freeze(Object.assign(Object.create(null), {
   png: 'image/png',
-  svg: 'image/svg+xml'
+  svg: 'image/svg+xml',
+  webp: 'image/webp'
 }));
 
 function sendNotFound(res) {
@@ -174,9 +184,7 @@ async function serveStatic(req, res, pathname, today, store) {
   if (NOINDEX_PATHS.includes(pathname)) {
     headers['X-Robots-Tag'] = 'noindex';
   }
-  headers['Content-Length'] = Buffer.byteLength(body);
-  res.writeHead(200, headers);
-  res.end(body);
+  await sendCacheable(req, res, body, headers);
 }
 
 // En SVG som öppnas för sig själv får inte köra skript eller hämta något.
@@ -195,6 +203,26 @@ async function readArticleRate(article) {
   }
 }
 
+// Skickar en sida byggd ur sidmallen, för artiklarna och räknarna. render får mallen.
+async function sendTemplatePage(req, res, { today, articles, indexed = true }, render) {
+  const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
+  const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
+  await sendCacheable(req, res, html, {
+    'Content-Type': HTML_TYPE,
+    'Content-Security-Policy': PAGE_POLICY,
+    ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
+  });
+}
+
+// Svarar med true när sökvägen är exakt en av räknarnas (ARKITEKTUR.md, "Etapp 3").
+async function serveCalculators(req, res, pathname, today, store) {
+  if (!CALCULATOR_PATHS.includes(pathname)) {
+    return false;
+  }
+  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname, today()));
+  return true;
+}
+
 // Svarar med true när sökvägen hör till artiklarna (ARKITEKTUR.md del 16 B, "Vägarna").
 // Namnet i sökvägen jämförs bara med listan och blir aldrig en del av en filsökväg.
 async function serveArticles(req, res, pathname, today, store) {
@@ -202,27 +230,17 @@ async function serveArticles(req, res, pathname, today, store) {
     return false;
   }
   const articles = await store.read();
-  const sendArticlePage = async (render, indexed) => {
-    const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
-    const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
-    res.writeHead(200, {
-      'Content-Type': HTML_TYPE,
-      'Content-Security-Policy': PAGE_POLICY,
-      'Content-Length': Buffer.byteLength(html),
-      ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
-    });
-    res.end(html);
-  };
-
   if (pathname === ARTICLES_PATH) {
-    await sendArticlePage((template) => renderArticleList(template, articles), articlePaths(articles).length > 0);
+    const indexed = articlePaths(articles).length > 0;
+    await sendTemplatePage(req, res, { today, articles, indexed }, (template) => renderArticleList(template, articles));
     return true;
   }
   const name = pathname.slice(ARTICLES_PATH.length + 1);
   const article = articles.find((article) => article.slug === name);
   if (article !== undefined) {
     const rate = await readArticleRate(article);
-    await sendArticlePage((template) => renderArticlePage(template, article, { rate, today: today() }), !article.draft);
+    await sendTemplatePage(req, res, { today, articles, indexed: !article.draft }, (template) =>
+      renderArticlePage(template, article, { rate, today: today() }));
     return true;
   }
   const illustrated = articles.find((article) => article.image === name);
@@ -231,12 +249,10 @@ async function serveArticles(req, res, pathname, today, store) {
     sendNotFound(res);
     return true;
   }
-  res.writeHead(200, {
+  await sendCacheable(req, res, image, {
     'Content-Type': IMAGE_TYPES[path.extname(illustrated.image).slice(1)],
-    'Content-Security-Policy': ARTICLE_IMAGE_POLICY,
-    'Content-Length': image.length
+    'Content-Security-Policy': ARTICLE_IMAGE_POLICY
   });
-  res.end(image);
   return true;
 }
 
@@ -269,7 +285,7 @@ async function handleRequest(req, res, today, articles) {
   }
 
   if (pathname === '/robots.txt') {
-    sendSeoText(res, ROBOTS_TYPE, robotsTxt(publicBaseUrl(req)));
+    sendSeoText(res, TEXT_TYPE, robotsTxt(publicBaseUrl(req)));
     return;
   }
 
@@ -279,11 +295,15 @@ async function handleRequest(req, res, today, articles) {
       sendNotFound(res);
       return;
     }
-    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, articlePaths(await articles.read())));
+    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [...CALCULATOR_PATHS, ...articlePaths(await articles.read())]));
     return;
   }
 
   if (await handleApiRequest(req, res, pathname)) {
+    return;
+  }
+
+  if (await serveCalculators(req, res, pathname, today, articles)) {
     return;
   }
 
@@ -295,6 +315,8 @@ async function handleRequest(req, res, today, articles) {
 }
 
 function setSecurityHeaders(res) {
+  // Förvalet: en väg som ingen har tänkt på blir aldrig sparad.
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Security-Policy', DEFAULT_POLICY);
   res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -361,6 +383,10 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   }
   if (!isTrustProxyValid()) {
     throw new ServerStartError(START_MESSAGES.invalidTrustProxy);
+  }
+  // En lokal databas i drift försvinner när servern startar om.
+  if (isProduction() && !hasPostgresUrl()) {
+    throw new ServerStartError(START_MESSAGES.invalidDatabaseUrl);
   }
   try {
     await getDatabase();

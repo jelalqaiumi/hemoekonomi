@@ -1,3 +1,4 @@
+import { bufferPlan, expenseAverage, isExpenseMonths, validateBufferDraft } from '/core/buffer.js';
 import {
   durationText,
   growthLines,
@@ -11,6 +12,9 @@ import {
   validateLoanCalcDraft,
   validateSavingDraft
 } from '/core/calc.js';
+import { carCost, validateCarDraft } from '/core/car.js';
+import { monthOfIsoDate } from '/core/dates.js';
+import { comparisonText, electricityCost, electricityText, validateElectricityDraft } from '/core/electricity.js';
 import {
   CURRENCIES,
   RATE_OLD_TEXT,
@@ -35,6 +39,10 @@ const GOAL_REACHED = 'Du har redan sparat så mycket som målet.';
 const RATES_LOADING = 'Hämtar valutakurserna.';
 const RATES_MISSING = 'Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.';
 const RATES_PATH = '/api/valutakurser';
+const OVERVIEW_PATH = '/api/oversikt/';
+const EXPENSES_LOADING = 'Hämtar dina utgifter.';
+const EXPENSES_MISSING = 'Lägg in dina utgifter i månaden först, så räknar vi ut bufferten här.';
+const FIX_FIELD = 'Rätta fältet som är markerat ovan.';
 
 // Webbläsaren ger år som 0002 medan årtalet skrivs i datumfältet.
 const FIRST_YEAR_WITH_ERROR = 1970;
@@ -43,7 +51,7 @@ const UNFINISHED_NUMBER = /[.,]\s*$/;
 // Så börjar texten ur calc.js för en amortering som är för låg.
 const AMORTIZATION_TOO_LOW = 'Då tar lånet mer än ';
 
-function element(id) {
+export function element(id) {
   return document.querySelector(`#${id}`);
 }
 
@@ -63,7 +71,7 @@ async function readJson(response) {
   }
 }
 
-function tableRow(texts) {
+export function tableRow(texts) {
   const row = document.createElement('tr');
   for (const text of texts) {
     const cell = document.createElement('td');
@@ -77,7 +85,7 @@ function tableRow(texts) {
 // deras id:n, selects väljarna, som inte har någon felrad. update får utkastet och
 // svarar med felen. Ett fel med showBlank visas också vid ett tomt fält. onChange får
 // fältet som lämnades.
-function liveForm(formId, { fields, selects = {}, onChange = () => {} }, update) {
+export function liveForm(formId, { fields, selects = {}, onChange = () => {} }, update) {
   const form = element(formId);
   // Elementet som skrivs i just nu. Slutar dess värde på komma eller punkt är talet
   // inte färdigt: tecknet räknas inte, och fältet får inget fel förrän vid change.
@@ -132,7 +140,7 @@ function liveForm(formId, { fields, selects = {}, onChange = () => {} }, update)
 
 // Resultatrutan och tomtexten: precis en av dem syns. Tabellen år för år, som bara
 // två av kalkylatorerna har, syns med resultatet.
-function showResult(part, visible) {
+export function showResult(part, visible) {
   element(`calc-${part}-result`).hidden = !visible;
   element(`calc-${part}-empty`).hidden = visible;
   const details = element(`calc-${part}-details`);
@@ -141,7 +149,7 @@ function showResult(part, visible) {
   }
 }
 
-function setTexts(texts) {
+export function setTexts(texts) {
   for (const [id, text] of Object.entries(texts)) {
     element(id).textContent = text;
   }
@@ -385,6 +393,97 @@ export function createCurrencyCalculator({ today, epoch = () => 0, onRates = () 
   };
 }
 
+// Texten där resultatet ska stå: emptyText, eller det enda som fattas när någon har börjat
+// fylla i. Ett fel som inte hör till ett enda fält, till exempel cost, räknas som något
+// som fattas. Ett ifyllt fält med fel har sin egen text, och då hjälper det inte att fylla i mer.
+// ownTexts begränsar vilka fält som visar sitt fel här; de andra ger emptyText.
+export function missingText(draft, errors, emptyText, ownTexts = null) {
+  const isBlank = (value) => value === undefined || value.trim() === '';
+  if (errors.some(({ field }) => !isBlank(draft[field]))) {
+    return FIX_FIELD;
+  }
+  const [first] = errors;
+  const isOnlyMissing = errors.length === 1 && !Object.values(draft).every(isBlank) &&
+    (ownTexts === null || ownTexts.includes(first.field));
+  return isOnlyMissing ? first.message : emptyText;
+}
+
+export function createElectricityCalculator() {
+  const rows = element('calc-electricity-rows');
+  const emptyText = element('calc-electricity-empty').textContent;
+
+  liveForm('calc-electricity-form', {
+    fields: {
+      usageKwh: 'calc-electricity-usage',
+      fixedPrice: 'calc-electricity-fixed-price',
+      fixedFeeSek: 'calc-electricity-fixed-fee',
+      variablePrice: 'calc-electricity-variable-price',
+      variableFeeSek: 'calc-electricity-variable-fee'
+    }
+  }, (draft) => {
+    const result = validateElectricityDraft(draft);
+    if (!result.ok) {
+      showResult('electricity', false);
+      rows.replaceChildren();
+      setTexts({
+        'calc-electricity-comparison': '',
+        'calc-electricity-empty': missingText(draft, result.errors, emptyText)
+      });
+      return result.errors;
+    }
+    const costs = electricityCost(result.value);
+    const contracts = [['Fast avtal', costs.fixed], ['Rörligt avtal', costs.variable]].filter(([, cost]) => cost !== null);
+    rows.replaceChildren(...contracts.map(([name, cost]) => {
+      const row = document.createElement('li');
+      row.textContent = electricityText(name, cost);
+      return row;
+    }));
+    setTexts({ 'calc-electricity-comparison': comparisonText(costs) });
+    showResult('electricity', true);
+    return [];
+  });
+}
+
+export function createCarCalculator() {
+  const rows = element('calc-car-rows');
+  const emptyText = element('calc-car-empty').textContent;
+
+  liveForm('calc-car-form', {
+    fields: {
+      mil: 'calc-car-mil',
+      consumption: 'calc-car-consumption',
+      fuelPrice: 'calc-car-fuel-price',
+      insuranceSek: 'calc-car-insurance',
+      interestSek: 'calc-car-interest',
+      taxSek: 'calc-car-tax',
+      depreciationSek: 'calc-car-depreciation',
+      otherSek: 'calc-car-other'
+    }
+  }, (draft) => {
+    const result = validateCarDraft(draft);
+    if (!result.ok) {
+      showResult('car', false);
+      rows.replaceChildren();
+      setTexts({
+        'calc-car-per-mil': '',
+        'calc-car-month': '',
+        'calc-car-year': '',
+        'calc-car-empty': missingText(draft, result.errors, emptyText)
+      });
+      return result.errors;
+    }
+    const cost = carCost(result.value);
+    setTexts({
+      'calc-car-per-mil': formatSek(cost.perMilOre),
+      'calc-car-month': formatSek(cost.monthOre),
+      'calc-car-year': formatSek(cost.yearOre)
+    });
+    rows.replaceChildren(...cost.parts.map(({ label, ore }) => tableRow([label, formatSek(ore)])));
+    showResult('car', true);
+    return [];
+  });
+}
+
 function createGoalCalculator({ generalText, sessionExpired, send, epoch, today, onAdded }) {
   const budgetForm = element('calc-goal-budget-form');
   const nameField = element('calc-goal-name');
@@ -509,18 +608,110 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
   };
 }
 
-const PARTS = Object.freeze(['growth', 'loan', 'goal', 'currency']);
+// Bufferten räknas på utgifterna i budgeten, som hämtas varje gång knappen trycks.
+function createBufferCalculator({ generalText, sessionExpired, send, epoch, today }) {
+  // average är null tills utgifterna finns, och då säger emptyText varför.
+  const state = { average: null, emptyText: EXPENSES_LOADING };
+  let latestRequest = 0;
+
+  const showPlan = ({ averageOre, from, to, isCurrent }, savedOre) => {
+    const plan = bufferPlan({ averageOre, savedOre });
+    const period = savingPeriodText(from, to);
+    const average = from === to ? `Snitt för ${period}.` : `Snitt ${period}.`;
+    setTexts({
+      'calc-buffer-average': formatSek(averageOre),
+      'calc-buffer-low': formatSek(plan.lowOre),
+      'calc-buffer-high': formatSek(plan.highOre),
+      'calc-buffer-left-low': formatSek(plan.leftLowOre),
+      'calc-buffer-left-high': formatSek(plan.leftHighOre),
+      'calc-buffer-cover': `${Math.floor(plan.coverTenths / 10)},${plan.coverTenths % 10} månader`,
+      'calc-buffer-period': isCurrent ? `Bygger bara på ${period}, som inte är slut än.` : average
+    });
+    showResult('buffer', true);
+  };
+
+  const showEmpty = (text) => {
+    showResult('buffer', false);
+    setTexts({
+      'calc-buffer-average': '',
+      'calc-buffer-low': '',
+      'calc-buffer-high': '',
+      'calc-buffer-left-low': '',
+      'calc-buffer-left-high': '',
+      'calc-buffer-cover': '',
+      'calc-buffer-period': '',
+      'calc-buffer-empty': text
+    });
+  };
+
+  const live = liveForm('calc-buffer-form', { fields: { savedSek: 'calc-buffer-saved' } }, (draft) => {
+    const result = validateBufferDraft(draft);
+    if (state.average === null) {
+      showEmpty(state.emptyText);
+    } else if (result.ok) {
+      showPlan(state.average, result.value.savedOre);
+    } else {
+      showEmpty(FIX_FIELD);
+    }
+    return result.ok ? [] : result.errors;
+  });
+
+  const update = (average, emptyText) => {
+    Object.assign(state, { average, emptyText });
+    live.recalculate();
+  };
+
+  return {
+    async load() {
+      const loadEpoch = epoch();
+      latestRequest += 1;
+      const request = latestRequest;
+      const currentMonth = monthOfIsoDate(today());
+      update(null, EXPENSES_LOADING);
+      let response = null;
+      try {
+        response = await send(`${OVERVIEW_PATH}${currentMonth}`);
+      } catch {
+        // Noteras; skrivs först efter kontrollen av kontot och trycket nedan.
+      }
+      const body = response === null ? {} : await readJson(response);
+      if (loadEpoch !== epoch() || request !== latestRequest) {
+        return;
+      }
+      if (response !== null && sessionExpired(response)) {
+        return;
+      }
+      if (response?.status === 200 && isExpenseMonths(body.months)) {
+        update(expenseAverage(body.months, currentMonth), EXPENSES_MISSING);
+      } else {
+        update(null, generalText(body));
+      }
+    },
+    clear() {
+      live.clear();
+      Object.assign(state, { average: null, emptyText: EXPENSES_LOADING });
+      showEmpty(EXPENSES_LOADING);
+    }
+  };
+}
+
+const PARTS = Object.freeze(['growth', 'loan', 'goal', 'currency', 'buffer']);
 
 export function createCalcView({ generalText, sessionExpired, send, epoch, today, onAdded }) {
   const currency = createCurrencyCalculator({ today, epoch });
+  const buffer = createBufferCalculator({ generalText, sessionExpired, send, epoch, today });
   const calculators = [
     createGrowthCalculator(),
     createLoanCalculator(),
     createGoalCalculator({ generalText, sessionExpired, send, epoch, today, onAdded }),
-    currency
+    currency,
+    buffer
   ];
 
+  let isBufferChosen = false;
+
   const showPart = (chosen) => {
+    isBufferChosen = chosen === 'buffer';
     for (const part of PARTS) {
       element(`calc-${part}`).hidden = part !== chosen;
       element(`calc-show-${part}`).setAttribute('aria-pressed', String(part === chosen));
@@ -532,9 +723,15 @@ export function createCalcView({ generalText, sessionExpired, send, epoch, today
       showPart(part);
     });
   }
+  element('calc-show-buffer').addEventListener('click', () => {
+    void buffer.load();
+  });
 
   return {
-    open: () => currency.load(),
+    async open() {
+      // Utgifterna kan ha ändrats sedan vyn visades senast.
+      await Promise.all([currency.load(), ...(isBufferChosen ? [buffer.load()] : [])]);
+    },
     clear() {
       for (const calculator of calculators) {
         calculator.clear();

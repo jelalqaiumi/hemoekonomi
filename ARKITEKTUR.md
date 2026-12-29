@@ -9094,6 +9094,8 @@ inte blir genomgående ljus. `--yta-mjuk` var en svag grön ton fram till del 9 
 Lucide och Phosphor är beroenden, och projektet har noll. En ikon är fem till
 femton rader SVG.
 
+(Ändrat av etapp 2, "Typsnittet": den här stacken gäller bara sidhuvudet och hero.)
+
 **Typsnittet** är systemets egna, med en stack som börjar i `Inter` och
 `Plus Jakarta Sans` och faller tillbaka på `system-ui`. Ingen `@import` från
 Google Fonts: det är en extern begäran vid varje sidvisning, och den som besöker
@@ -10371,7 +10373,7 @@ Boende     9 000,00 kr    kvar -300,00 kr
 ```
 
 Kvar-beloppet bär `left-positive` eller `left-negative`, samma klasser som
-summeringen redan använder. En knapp `+ Sätt tak` öppnar ett litet formulär med
+summeringen redan använder. En knapp `+ Sätt tak` (etapp 2: `+ Nytt budgettak`) öppnar ett litet formulär med
 kategori och belopp.
 
 **I postformuläret** tillkommer `Datum` (valfritt) och `Kommentar` (valfritt).
@@ -13116,6 +13118,9 @@ körningen visar, lämnas paketet tillbaka till arkitekten innan det redovisas
 ## Del 7: ny hero-bild utan slöja [användarens beslut 2026-10-13]
 
 Del 7 ersätter del 6 i sin helhet. Där de två skiljer sig gäller del 7.
+
+**Ändrat av etapp 2, "Bilderna":** `landning.css` hämtar `bilder/hero.webp`, en förlustfri kopia av `hero.png`,
+och servern godtar `webp`. `hero.png` är kvar som förlaga och delningsbild.
 
 **Användarens beslut 2026-10-13**, markerade med [användaren] nedan:
 
@@ -16259,6 +16264,9 @@ täcker skuggorna, radierna och måtten. Allt annat fäller testet.
 
 ### Paletten (bindande) [del 9]
 
+**Ändrat av etapp 2:** `--positiv` är grön i appen, `--ikon-guld` är borttagen, `--guld-ljus` används bara av artiklarnas illustrationer, och
+formen på typsnittsstacken gäller också `--typsnitt-rund`.
+
 **Loggans toner**, lästa ur svg-filernas `fill`-attribut (körning 1):
 
 | Token | Värde | I loggan |
@@ -16297,6 +16305,9 @@ måtten och `--logga-platta`. `--bla-marin` byter värde från `#022d68` till
 och alla hero-tokener som läser `--bla-marin` värde.
 
 #### Inkomster (`--positiv`)
+
+**Upphävt av etapp 2, "Färgerna i appen":** `--positiv` är grön, och Kvar att leva på får en text som säger
+plus eller minus.
 
 `--positiv` är `#0069b7` i det ljusa läget och `#7cc0ff` i det mörka. Båda når
 4,5:1 och inte bara 3:1 (rad 49, 50, 111 och 112). Skälet är att
@@ -18102,7 +18113,8 @@ identiteten; därför byter paket 6 varje förekomst av titeln och beskrivningen
 och JSON-LD:ns `description`.
 
 **Beslut 7. Cache och huvuden.** `/robots.txt` och `/sitemap.xml` får
-`Cache-Control: public, max-age=3600`. HTML-sidorna får inget nytt cachehuvud
+`Cache-Control: public, max-age=3600`. (Resten av meningen är upphävd av etapp 2, "Cache och komprimering".)
+HTML-sidorna får inget nytt cachehuvud
 (oförändrat). `sitemap.xml` får varken `lastmod`, `changefreq` eller `priority`:
 `lastmod` skulle kräva en klocka eller en filtid, Google bortser från ett `lastmod`
 som inte följer verkliga ändringar och från de två andra helt. `X-Robots-Tag`
@@ -19257,6 +19269,8 @@ länken `Till startsidan` i `integritet.html` och raden
 
 ### Sidfoten, ordagrant [godkänd av användaren 2026-11-19]
 
+**Etapp 2, paket 2.4:** länken `Räknare` till `/raknare` heter `Räkna`. Resten av blocket är oförändrat.
+
 Hela elementet, med fyra mellanslags indrag före `<footer`. Det står sist i
 `<body>`, direkt före `</body>`, i varje publik fil. Det första stycket under
 `Om tjänsten` och kolumnernas länkar är användarens (beslut 6 och 7 bland
@@ -19289,7 +19303,7 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
-                <li><a href="/raknare">Räknare</a></li>
+                <li><a href="/rakna">Räkna</a></li>
                 <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>
@@ -19645,13 +19659,13 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Tillgänglighet</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 29 december 2026.</p>
           <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
 
           <h2>Det här är prövat</h2>
           <ul>
             <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
-            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
             <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
           </ul>
 
@@ -19707,10 +19721,10 @@ påstående om appen står med "inget påstående".
 | `/villkor` | `Frågor tas emot på …, och vi svarar inom en arbetsdag.` | ett svar inom en arbetsdag | inget i koden; ett löfte om en människas svar, användarens beslut 2026-11-20 och samma löfte som på `/kontakt` |
 | `/villkor` | `Tjänsten kan ändras eller läggas ned, och villkoren kan ändras. …` | inget löfte | inget |
 | `/villkor` | `Hur dina personuppgifter hanteras står i integritetspolicyn.` | länken | prövas av (FOT14) |
-| `/tillganglighet` | `Senast uppdaterad: 28 december 2026.` | inget påstående om appen | inget (datumet ändrat i del 16 B, paket 7) |
+| `/tillganglighet` | `Senast uppdaterad: 29 december 2026.` | inget påstående om appen | inget (datumet ändrat i "Etapp 3", paket 2) |
 | `/tillganglighet` | `Hem och Ekonomi ska gå att använda för så många som möjligt. …` | en avsikt, inget prövat påstående | inget |
 | `/tillganglighet` | `Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.` | automatiska kontrastprov | `const CONTRAST_ROWS = [` i `tests/tema.test.js`, raderna med krav `4.5` i båda lägena; testfallet `(FA1) varje rad i kontrasttabellen …`; (H11) för texten mot hero-bilden. Påståendet gäller paren i tabellen, inte varje tänkbart par |
-| `/tillganglighet` | `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna.` | varje publik sida utom räknaren och artiklar med en räknare saknar körbart skript, och artiklarnas text, kurs och räkneexempel står i HTML | (FOT6) i dess form efter del 16 B, paket 7; (AR10)–(AR12) |
+| `/tillganglighet` | `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna.` | varje publik sida utom räknarna och artiklar med en räknare saknar körbart skript, och artiklarnas text, kurs och räkneexempel står i HTML | (FOT6) i dess form efter "Etapp 3", paket 2; (AR10)–(AR12) |
 | `/tillganglighet` | `Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.` | `<details>` | `<details class="meny-smal">` och `<details class="fraga">` i `src/web/landning.html`; `<details class="sidfot-kakor">` i sidfoten |
 | `/tillganglighet` | `Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse …` | systemets inställningar | `@media (prefers-color-scheme: dark)` i `src/web/tema.css`; `@media (prefers-reduced-motion: reduce)` i `src/web/landning.css` |
 | `/tillganglighet` | `Sidorna och appen har inte granskats mot … WCAG, och vi påstår inte att de uppfyller den.` | frånvaro av granskning | användarens beslut 5 |
@@ -29215,6 +29229,9 @@ ställdes. Inga frågor i spec 9 står öppna.
 
 ### Spec delsteg 2: "+ Lägg till annan" [paket 13, gäller paket 14, 15 och 16]
 
+**Ändrat av etapp 2, "Knapparna":** knapparna har en text per sektion i stället för `+ Lägg till annan`. Det de gör
+är detsamma.
+
 Bygger på användarens beslut 14, 53, 54, 55 och 56. Paket 14 bygger kärnan, paket
 15 utgår (se "API"), och paket 16 bygger gränssnittet.
 
@@ -33438,7 +33455,7 @@ gäller också med pekaren över knappen. Den har ingen egen färg och ger ingen
 
 #### Sidfoten och spärrarna (paket 31)
 
-**Sidfoten.** Raden `                <li><a href="/raknare">Räknare</a></li>`
+**Sidfoten** (sedan etapp 3 är raden `<li><a href="/rakna">Räkna</a></li>`). Raden `                <li><a href="/raknare">Räknare</a></li>`
 (sexton mellanslag) läggs direkt efter
 `                <li><a href="/#priser">Priser</a></li>` i varje publik
 HTML-fil och i konstanten `SIDFOT` i `tests/sidfot.test.js`. Sökningen
@@ -34065,6 +34082,9 @@ regel, ingen text och inget test i specen.
   regel. (ja, 2026-09-04 om en gren som ingen indata når, för BS1 och BS2)
 
 ### Spec delsteg 7: färgglad design [paket 33, gäller paket 34 och 35]
+
+**Ändrat av etapp 2, "Färgerna i appen":** `--rubrik`, `--band-fran` och `--band-till` är blå i stället för lila, med
+nya mätvärden för FK134–FK137 och FK146–FK149. Sektionernas och kategoriernas färger gäller som förut.
 
 Bygger på grundspecen, "Färgerna (bindande)" i spec delsteg 1, kortvyn i spec
 delsteg 2 (paket 16) och kortet Spenderat och sparat (paket 25). Användarens
@@ -35572,6 +35592,10 @@ externa filer och inget skript. Där del 4, 11, 12 eller 13 säger något annat 
 sektionerna under hero gäller den här delen. Frågan och
 svaret om lösenordet, också i JSON-LD, ägs av del 14 ("Publika texter").
 
+**Ändrat av etapp 2:** ikonerna är appens ritningar i en färg (stilavsnittets krav på sju `sv-`-klasser och guld som
+accent, och (SS4) för `--ikon-grabla`, gäller inte), skärmbilderna är WebP och tre, sektion 3 har en ny ingress och
+en rad om räknarna (texten ägs av etapp 3, "Startsidan och menyerna"), och menyn har Artiklar och Räkna.
+
 ### Sektionerna, uppifrån och ned
 
 | Nr | `<section>` | Yta | Innehåll |
@@ -36633,7 +36657,8 @@ artikeln. Därför behövs inget filter för `..`, `%2f` eller versaler, men (AR
 `new URL` löser upp `..` och `%2e%2e` innan vägen väljs, så `/artiklar/%2e%2e/` är startsidan.
 
 Sidan går genom `renderPage` med basadress och år och får samma säkerhetshuvuden,
-`Content-Type` och `Content-Length` som övriga sidor. Inget `Cache-Control`, som för dem.
+`Content-Type` och `Content-Length` som övriga sidor. Inget `Cache-Control`, som för dem (upphävt av etapp 2,
+"Cache och komprimering").
 Har artikeln blocket `kurs` läses `readCachedExchangeRates(getDatabase())` i `try`/`catch`; ett fel
 ger sidan utan kurs. Andra artiklar rör inte databasen.
 
@@ -36747,7 +36772,7 @@ tom lista. Filerna på disk har alltid raden.
 |-----|--------|------------------|
 | `dollar-i-kronor.md` | VALUTA, 1 | `kurs` och `valutaraknare` med `USD`, båda före andra `h2`. Vad som påverkar kursen; resor, näthandel, fonder |
 | `basta-sattet-att-budgetera.md` | BUDGET, 2 | fem steg: inkomster, fasta utgifter, rörliga utgifter, spara först, följ upp varje månad. Sist `knapp` med `Testa i appen – gratis` (U+2013) och `/app?registrera` |
-| `ranta-pa-ranta.md` | SPARA, 3 | `rantaexempel` med start 100000, 0 per månad, 7 %, 10 år (slutbelopp `196\u00a0715,14\u00a0kr`, facit i del 16 A), `rantaraknare` och länken `[Räkna själv i appen](/app?rakna)` med orden att det kräver ett konto |
+| `ranta-pa-ranta.md` | SPARA, 3 | `rantaexempel` med start 100000, 0 per månad, 7 %, 10 år (slutbelopp `196\u00a0715,14\u00a0kr`, facit i del 16 A), `rantaraknare` och länken till räknaren (ändrad i etapp 3, omgång 1: `/rakna/ranta-pa-ranta`, utan konto) |
 
 Rubrikerna är uppdragets, ordagrant, och de tre har samma `published`. Tills användaren har godkänt
 texterna har filerna `draft: true`.
@@ -36918,6 +36943,7 @@ kört något. Varje text i kodstil mot användaren är bindande ordagrant.
 ### Säkerhetshuvuden (paket 2)
 
 `setSecurityHeaders` sätter dessa på **varje** svar, också 308, 400, 404 och 500. HSTS är oförändrat.
+Etapp 2 lägger till `font-src 'self'` i `PAGE_POLICY` och `Cache-Control: no-store` som förval.
 
 | Huvud | Värde |
 |-------|-------|
@@ -38160,6 +38186,420 @@ har spärren.
 - **Kroppen begränsas till 100000 byte.** Den var obegränsad, så ett anrop kunde fylla minnet. (koordinatorn 2026-12-28)
 - **Skärmbilder visas för användaren före publicering.** (användaren, återgivet av koordinatorn 2026-12-28)
 
+## Etapp 2: design [användarens uppdrag 2026-12-29]
+
+Gäller före allt ovan där de säger emot varandra. Paketnumren är de i `PLAN.md` under "Etapp 2". Texter i kodstil
+mot användaren är bindande ordagrant; mått som inte står här är byggarens. Arkitekten har läst koden 2026-12-29 men
+inte kört något. Tal som är körda av koordinatorn är märkta så.
+
+### Beslut och förval
+
+1. Etapp 2 till 8 byggs i ordning, utan klartecken emellan. Det är inget ja till publicering. (användaren)
+2. Grönt används i appen för plus och inkomster, aldrig på de publika sidorna. (förval F1)
+3. Rubriker och band är blå. Kategoriernas och sektionernas egna färger är oförändrade. (förval F2)
+4. Sidhuvud och hero behåller typsnitt och utseende. Det nya typsnittet används under vågen, på övriga publika
+   sidor och i appen. (förval F3)
+5. Inget nytt beroende och ingen fil från en tredje part vid sidvisning.
+
+### Teknikval och filer
+
+| Val | Varför | Vad vi valde bort |
+|-----|--------|-------------------|
+| Plus Jakarta Sans, en variabel `woff2` på egen server | rundat, har å, ä och ö i latin-filen, en fil för alla vikter | Google Fonts: tredje part. Paketet som beroende: bara en fil behövs |
+| `no-cache` och svag `ETag` på allt som inte är API | en ny version når varje besökare vid nästa hämtning, och en oförändrad fil kostar bara ett `304` | versionerade adresser: varje sida och varje `import` måste skrivas om vid leverans |
+| Brotli, annars gzip, med `node:zlib` | ingår i Node | ett bibliotek; färdigkomprimerade filer (ett byggsteg) |
+| WebP, gjord med webbläsarens canvas utanför projektet | inget verktyg i projektet | `<picture>` med PNG som reserv: varje webbläsare med stöd för sidans CSS läser WebP |
+
+| Fil | Paket | Ansvar |
+|-----|-------|--------|
+| `src/server/respond.js` (ny) | 2.2 | cachehuvuden, `ETag`, `304` och komprimering. Den enda fil som importerar `node:zlib` |
+| `src/web/typsnitt/plus-jakarta-sans.woff2`, `src/web/typsnitt/OFL.txt` (nya) | 2.2 | typsnittet och licensen |
+| `src/web/bilder/hero.webp`, `app-manad.webp`, `app-kategorier.webp` (nya) | 2.2 | sidornas bilder. `app-manad.png` och `app-kategorier.png` tas bort; `hero.png` är kvar |
+| `src/web/bilder/app-rakna.webp` (ny) | 2.4 | bilden av Räkna |
+
+## Etapp 2, paket 2.2: grunden
+
+### Typsnittet
+
+Filen är `files/plus-jakarta-sans-latin-wght-normal.woff2` ur npm-paketet `@fontsource-variable/plus-jakarta-sans`
+6.0.1, kopierad byte för byte (27 704 byte, mätt av koordinatorn). `OFL.txt` är paketets `LICENSE`, byte för byte:
+"Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)", SIL Open Font
+License 1.1. Villkor 2 kräver att licensen följer med, därför har den en egen adress. Något reserverat namn anges inte.
+
+- `STATIC_ROUTES` får `/typsnitt/plus-jakarta-sans.woff2` (`font/woff2`) och `/typsnitt/OFL.txt`
+  (`text/plain; charset=utf-8`). Ingen katalog öppnas. `KNOWN_SEGMENTS` i `log.js` får `typsnitt` och de två namnen.
+- `PAGE_POLICY` får `font-src 'self'; ` direkt efter `img-src 'self'; `. `DEFAULT_POLICY` ändras inte.
+- Först i både `landning.css` och `style.css` står, med en kommentar som anger licensen och `/typsnitt/OFL.txt`:
+
+```css
+@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("typsnitt/plus-jakarta-sans.woff2") format("woff2");
+}
+```
+
+- Ny token i det ljusa `:root` i `tema.css`: `--typsnitt-rund: 'Plus Jakarta Sans Variable', system-ui,
+  -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;`. `--typsnitt` ändras inte. Familjen har ett
+  eget namn, så att `--typsnitt` aldrig träffar den nya filen och hero ser likadan ut.
+- `.block` i `landning.css` och `body` i `style.css` får `font-family: var(--typsnitt-rund);`. `body` i
+  `landning.css` behåller `var(--typsnitt)`. `.block` står i varje sektion under hero, i sidfoten, på artiklarna och på
+  `/raknare`, men inte i sidhuvudet eller hero.
+- Typsnittet förladdas inte: (H12) tillåter bara `icon`, `stylesheet` och `canonical`, och hero ovanför behöver det inte.
+
+### Cache och komprimering
+
+```js
+export function etagOf(body)                 // `W/"<base64url av sha256>"` av den okomprimerade kroppen
+export function matchesEtag(header, etag)    // If-None-Match: lista, `*`, svag jämförelse
+export function chooseEncoding(header)       // 'br', 'gzip' eller null
+export async function sendCacheable(req, res, body, headers)   // skriver hela svaret, 200 eller 304
+```
+
+| Svar | `Cache-Control` | `ETag` | Komprimeras |
+|---|---|---|---|
+| filerna i `STATIC_ROUTES`, `/core/`, `/bilder/`, artiklarna, artikellistan och artikelbilderna | `no-cache` | ja | bara `text/html`, `text/css`, `text/javascript` och `image/svg+xml` |
+| `/robots.txt`, `/sitemap.xml` | som förut, `public, max-age=3600` | nej | nej |
+| allt annat: `/api/…`, `/healthz`, 308, 400, 404, 500 | `no-store` | nej | aldrig |
+
+- `setSecurityHeaders` sätter `res.setHeader('Cache-Control', 'no-store');` på varje svar. De andra raderna byter det.
+  En väg som glöms bort blir därför aldrig sparad.
+- `/app` är ett tomt skal utan kontouppgifter och får `no-cache` som övriga sidor.
+- **`ETag` räknas på det som skickas**, efter `renderPage` och `insertArticles`, så att en ny artikel, ett nytt år
+  eller en annan basadress ger ett nytt värde. Den är svag, eftersom samma värde gäller komprimerat och okomprimerat.
+- **`304`** ges för `GET` och `HEAD` när `If-None-Match` stämmer, annars aldrig. Svaret har tom kropp och samma
+  `ETag`, `Cache-Control`, `Vary`, `Content-Security-Policy` och `X-Robots-Tag` som `200`. Webbläsaren får uppdatera
+  den sparade sidans huvuden ur ett `304`; med förvalets CSP kunde sidan annars bli utan stil och skript.
+- **`Content-Length`** är längden på det som skickas. Typerna som komprimeras har alltid `Vary: Accept-Encoding`.
+- **Valet:** `br` före `gzip`. Bara ett namn som står i huvudet räknas, `q=0` betyder nej, och `*` ger inget. Brotli
+  har kvalitet 5; förvalet 11 är för långsamt per anrop. Komprimeringen är asynkron och sparas inte.
+- **API-svar komprimeras aldrig.** Ett svar med hemliga uppgifter vars komprimerade längd går att mäta kan läcka
+  dem (BREACH). `api.js` ändras inte.
+
+### Bilderna
+
+- `IMAGE_FILE_PATTERN` är `/^[a-z0-9-]+\.(png|svg|webp)$/`, och `IMAGE_TYPES` får `webp: 'image/webp'`. Artiklarnas
+  `IMAGE_PATTERN` ändras inte; det hör till etapp 4.
+- **`hero.webp`** är en förlustfri kopia av `hero.png`, 1920 × 1080, och används bara av `.hero` i `landning.css`:
+  `background-image: url("bilder/hero.webp");`. Inget annat i hero ändras. Alla `og:image` pekar kvar på `hero.png`.
+  **Stoppvillkor:** noll avvikande bildpunkter mot `hero.png` när båda ritas i Chrome, och en mindre fil än
+  279 561 byte. Uppfylls inte båda stannar `hero.png` i CSS, och paketet lämnas till arkitekten för den raden.
+- **Skärmbilderna** görs om till WebP, 1200 × 800, var och en mindre än sin PNG (60 370 och 58 026 byte, mätta av
+  koordinatorn). Byggaren väljer kvalitet; texten i bilden ska vara lika läsbar vid 100 %. Bara `src` ändras i
+  uppmärkningen.
+- Skriptet som gör bilderna ligger i scratchpad, inte i projektet. Storlekarna före och efter redovisas.
+
+### Ikonerna
+
+Startsidans sju ikoner byts mot appens ritningar i `ICON_DRAWINGS` (`ikoner.js`), så att båda har samma familj:
+24-ruta, en färg, linje 2 och runda ändar. Formerna, attributen och ordningen är desamma som i ritningen. `ikoner.js`
+och (KG5) ändras inte.
+
+`<svg class="ikon sv-linje-bla" viewBox="0 0 24 24" aria-hidden="true" focusable="false">`
+
+| Kort | Ritning | Kort | Ritning |
+|---|---|---|---|
+| Budget som håller | `coins` | Gratis | `tag` |
+| Räkningar i tid | `receipt` | Ingen bankkoppling behövs | `bank` |
+| Sparmål som syns | `target` | Din data är bara din | `shield` |
+| Hela året på en gång | `chart-up` | | |
+
+- `.ikon` är 2rem i stället för 2,5rem, så att linjen inte blir tjockare än i dag.
+- Bara `sv-linje-bla` och `sv-linje-text` (menyikonen) finns kvar. Reglerna för de fem andra tas bort, och med dem
+  tokenen `--ikon-guld`. `--guld-ljus` är kvar: artiklarnas illustrationer använder tonen, och (AR14) läser den. `--ikon-grabla` används av
+  `.item-recurring` och `--guld-grafik` av staplar och ramar; de är kvar.
+
+### Befintliga tester som ändras i paket 2.2
+
+Sökt 2026-12-29 i `tests` efter `hero\.png`, `app-manad|app-kategorier`, `cache-control`, `sv-(fyll|linje)`,
+`--ikon-guld|--guld-ljus` och `FONT_STACK`. Inget test använder `fetch` eller skickar `Accept-Encoding`, så
+längderna i `assertFileServed` gäller som förut.
+
+| Test | Ändring |
+|---|---|
+| (SK1) `server.test.js` | `PAGE_POLICY` med `font-src 'self'` |
+| (H6), (H7), (H9), sonderna i `server.test.js` | listan får `app-kategorier.webp`, `app-manad.webp`, `hero.png` och `hero.webp`. (H9) kräver `typsnitt/plus-jakarta-sans.woff2` och `bilder/hero.webp`, i den ordningen. En sond `hero.WEBP` ger 404 |
+| (H10), (H12), (H13) `hero.test.js` | `url("bilder/hero.webp")` i regeln. (H10) står kvar för `hero.png` och får samma mått för `hero.webp` |
+| (FA1) `tema.test.js` | FK33, FK67, FK71, FK155 och FK157 tas bort |
+| (FA2), (FA5), (KG4) K7 `tema.test.js` | stacken för `--typsnitt-rund`; `SV_CLASSES` är de två; `@font-face` först i listan över at-regler |
+| (L2) `logga.test.js`, (SS2) `startsida.test.js` | de nya filnamnen; måtten läses ur WebP med en hjälpfunktion i `tests/helpers/` |
+| `articles.test.js`, (AR6) med `cache-control` | `no-cache` i stället för `undefined` |
+
+`seo.test.js`, `seo-sidor.test.js` och `sidor.test.js` väntas inte ändras: `hero.png`, robots och sitemap är som förut.
+
+### Kravlista, paket 2.2
+
+För alla tre paketen: den första mutationen på varje rad är obligatorisk, de andra är förslag. Den körs i en kopia,
+mot varje testfil som läser den ändrade filen, och ska ge `EXIT=1` med punktens egen kryssrad. Ankaret ska ge `1` med `grep -c -F` i den byggda filen; annars förlängs
+det. Överlever en mutation lämnas den till arkitekten. `APPDATA` ligger i scratchpad, och `DATABASE_URL` och
+`RESEND_API_KEY` är borttagna.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E2-1) | `server.test.js` | typsnittet: `font/woff2`, `wOF2` först, byte för byte lika filen. `OFL.txt` börjar med upphovsraden. `/typsnitt/`, `/typsnitt/x.woff2` och `/typsnitt/OFL.TXT` ger 404 | `font/woff2` → `text/plain` |
+| (E2-2) | `tema.test.js` | `@font-face` ordagrant i båda stilmallarna. `font-family` i `landning.css` står bara i `@font-face`, `body` (`--typsnitt`) och `.block` (`--typsnitt-rund`); i `style.css` läser `body` `--typsnitt-rund`. `--typsnitt` är oförändrad | `font-display: swap` → `block`; `font-family: var(--typsnitt);` i `landning.css` → `var(--typsnitt-rund)`; familjenamnet i `--typsnitt-rund` utan ` Variable` |
+| (E2-3) | `respond.test.js` (ny) | `chooseEncoding`: saknas, tom, `gzip`, `br`, `gzip, deflate, br`, `br;q=0, gzip`, `gzip;q=0`, `*`, versaler, `xbr`. `matchesEtag`: lika, stark form av samma värde, lista, `*`, fel värde, saknas | `q=0` räknas som ja; `br` och `gzip` byter plats; listan läses som ett enda värde |
+| (E2-4) | `server.test.js` | cachetabellen, en adress per slag på varje rad, också 308, 400, 404 och 500. `200` två gånger ger samma `ETag`. `If-None-Match` ger `304` utan kropp för `GET` och `HEAD`, `200` för `POST` och fel värde. `304` har samma `Content-Security-Policy`, `X-Robots-Tag`, `Vary` och `Cache-Control` som `200`, prövat på `/app`, `/`, en artikel och `/style.css` | `'no-store'` → `'no-cache'`; raden borttagen; `304` utan `headers`; villkoret på metoden borttaget |
+| (E2-5) | `articles.test.js` | en ny artikelfil på samma server ger `/` och `/artiklar` en ny `ETag`, och den gamla ger `200` | `ETag` räknad på filen i stället för på det som skickas |
+| (E2-6) | `server.test.js` | med `br` och med `gzip` är den uppackade kroppen lika den okomprimerade och `Content-Length` lika antalet skickade byte och lika för `HEAD`, för en sida, en stilmall, ett skript, en SVG och en artikel. PNG, WebP och `woff2` har inget `Content-Encoding` | `image/svg+xml` borttaget ur listan; `Vary` borttaget; `Content-Length` på den okomprimerade kroppen |
+| (E2-7) | `api.test.js` | varje inloggad `GET`-väg, läst ur källan som i (FK1), och `/api/valutakurser` med `Accept-Encoding: br, gzip`: inget `Content-Encoding`, `no-store`. `node:zlib` importeras bara i `respond.js` | svaret från `/api/mig` genom `sendCacheable` |
+| (E2-8) | `ikoner.test.js` | de sju ikonerna i `landning.html`: klass, `viewBox` och formerna lika `ICON_DRAWINGS` enligt tabellen | två ritningar byter plats; `viewBox="0 0 32 32"` på en |
+| (E2-9) | `tema.test.js` | inget på de publika sidorna är grönt: `landning.css` läser inte `--positiv`, `--typ-income`, `--kategori-green` eller `--kategori-teal` (`--kategori-slate`, som är grå, används där) | `.block-ingress` får `color: var(--positiv);` |
+
+**I Chrome:** inga CSP-fel; hero och sidhuvud på 390 och 1280 px, ljust och mörkt, före och efter i samma storlek;
+en ändrad stilmall syns efter en vanlig omladdning. Efter publicering kontrolleras att Renders nät behåller `ETag` och
+komprimeringen.
+
+## Etapp 2, paket 2.3: den inloggade delen
+
+### Färgerna i appen
+
+| Token | Ljust `:root` | Mörkt `:root` |
+|---|---|---|
+| `--rubrik` | `var(--bla-marin)` | `#bcdcfa` |
+| `--band-fran` | `var(--bla-primar)` | - |
+| `--band-till` | `var(--bla-ljus)` | - |
+| `--positiv` | `var(--kategori-green)` | - (den mörka raden tas bort) |
+
+`--band-text`, `--negativ` och `--typ-…` ändras inte, inte heller reglerna som läser tokenerna. `--positiv` färgar därmed också
+kolumnen Kvar, budgetraderna, översiktens plusstaplar och delen Sparat grönt; alla har dessutom text eller minustecken.
+
+**Färgparen**, körda av koordinatorn 2026-12-29. Samma formel som (FA1). `uppmätt` är talet i raden som redan finns:
+
+| Rad | Läge | Förgrund | Bakgrund | Krav | Uppmätt |
+|---|---|---|---|---|---|
+| FK134 | ljust | `--rubrik` `#0b2c63` | `--yta` `#ffffff` | 4,5 | `13,51` |
+| FK135 | ljust | `--rubrik` `#0b2c63` | `--bakgrund` `#f7f5ef` | 4,5 | `12,39` |
+| FK136 | mörkt | `--rubrik` `#bcdcfa` | `--yta` `#0a3c7e` | 4,5 | `7,53` |
+| FK137 | mörkt | `--rubrik` `#bcdcfa` | `--bakgrund` `#0b2c63` | 4,5 | `9,49` |
+| FK146, FK148 | båda | `--band-text` `#ffffff` | `--band-fran` `#014085` | 4,5 | `10,13` |
+| FK147, FK149 | båda | `--band-text` `#ffffff` | `--band-till` `#0069b7` | 4,5 | `5,67` |
+| FK11 | ljust | `--positiv` `#2e7d32` | `--yta` `#ffffff` | 4,5 | `5,13` (FK89) |
+| FK12 | ljust | `--positiv` `#2e7d32` | `--bakgrund` `#f7f5ef` | 4,5 | `4,70` |
+| FK46 | mörkt | `--positiv` `#81c784` | `--yta` `#0a3c7e` | 4,5 | `5,32` (FK91) |
+| FK47 | mörkt | `--positiv` `#81c784` | `--bakgrund` `#0b2c63` | 4,5 | `6,71` |
+
+Når ett par inte kravet lämnas det till arkitekten; ingen annan ton väljs av byggaren.
+
+### Summeringskorten
+
+`<div class="card summary">` med sina fyra rader ersätts, på samma plats, av:
+
+```html
+<div class="summary-cards">
+  <p class="card summary-card summary-main">
+    <span class="summary-label">Kvar att leva på</span>
+    <span class="summary-amount" id="total-left"></span>
+    <span class="summary-state" id="total-left-state"></span>
+  </p>
+  <p class="card summary-card">
+    <span class="summary-label">Inkomster</span>
+    <span class="summary-amount" id="total-income"></span>
+  </p>
+  <p class="card summary-card">
+    <span class="summary-label">Utgifter</span>
+    <span class="summary-amount" id="total-expense"></span>
+  </p>
+  <p class="card summary-card">
+    <span class="summary-label">Sparande</span>
+    <span class="summary-amount" id="total-saving"></span>
+  </p>
+</div>
+```
+
+- `renderTotals` skriver `#total-left-state` ur samma tal som beloppet: över noll `Du ligger på plus.`, under noll
+  `Du ligger på minus.`, noll `Det går jämnt ut.`. `clearMonthView` tömmer den. Klassen på `#total-left` är som förut.
+- `.summary-cards` är en flexlåda med `flex-wrap: wrap;` och `gap: 1rem;`, utan egen `@media`. `.summary-card` har
+  `flex: 1 1 13rem;` och `min-width: 0;`, så att varje rad fylls på varje bredd, i båda vyerna. `.summary-main` står
+  efter `.summary-card`, har `flex-basis: 100%;` och därmed en egen rad, och har det största beloppet på sidan.
+  (Ändrat 2026-12-29: rutnätet med `auto-fit` lämnade en tom kolumn till höger på 1280 px.)
+- `.summary-card .summary-amount` har `white-space: normal;` och `overflow-wrap: anywhere;`, så att ett stort belopp
+  aldrig gör sidan bredare än skärmen.
+- Översiktens tre rader (`#overview-saved`, `#overview-average`, `#overview-best`) får samma `summary-cards` och
+  `summary-card`, utan `summary-main` och utan färg: minustecknet räcker, och bästa månaden har ett namn i beloppet.
+- `.summary-row` är kvar för de andra korten och har `flex-wrap: wrap;`, och `#trend-summary .summary-amount` har
+  `white-space: normal;`: Dyraste månaden har både namn och belopp. `.summary-left` och regler som ingen längre använder tas bort.
+
+### Smal skärm med det nya typsnittet
+
+Byggt 2026-12-29, eftersom Plus Jakarta Sans är bredare än det gamla typsnittet:
+
+- Under 22,5rem (360 px) får månadens namn en egen rad ovanför `Föregående` och `Nästa`:
+  `@media (max-width: 22.49rem)` med `flex-wrap: wrap;` på `.month-picker` och `order: -1;` och `min-width: 100%;` på
+  `.month-picker h2`.
+- (KG4) K7 har `@media (max-width: 22.49rem)` direkt efter `@media (min-width: 80rem)`.
+- `.percent-figures` har `grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));`, så att andelarna
+  bryts i stället för att göra kortet bredare.
+
+### Knapparna
+
+| Knapp | Text | Rubrik i formuläret |
+|---|---|---|
+| `#add-income` | `+ Ny inkomst` | `Ny inkomst` |
+| `#add-fixed` | `+ Ny fast kostnad` | `Ny fast kostnad` |
+| `#add-variable` | `+ Ny utgift` | `Ny utgift` |
+| `#add-savings` | `+ Nytt sparande` | `Nytt sparande` |
+| `#add-bill` | `+ Ny räkning` (oförändrad) | `Ny räkning` |
+| `#add-budget` | `+ Nytt budgettak` | - |
+| `#add-goal` | `+ Nytt sparmål` (oförändrad) | - |
+
+`+ Ny kategori` är oförändrad. `+ Sätt in` behålls: den lägger pengar på ett mål som finns och skapar inget nytt i
+listan. Rubriken är `<h3 id="item-form-title"></h3>` först i `#item-form-card`, och för varje ändring `Ändra post`.
+Formuläret har `aria-labelledby="item-form-title"`.
+
+### Formulärens plats och fokus
+
+Formulären ligger kvar där de är. Det som saknas på en telefon är att sidan följer med dit, och det gör den när
+fältet får fokus. `scrollIntoView` är fortfarande förbjudet ((FR4)). Fälten i formulären i `.month-content` får
+`scroll-margin-block: 7rem;`, så att rubriken och etiketten syns.
+
+**När ett formulär öppnas** får det första synliga fältet fokus, i klickets egen händelse: `#item-name`, för
+`Bara <månad>` `#item-amount`, `#budget-category`, `#goal-name` och `#deposit-amount`. Gäller också Ändra och
+`+ Sätt in`, och när samma formulär öppnas igen.
+
+**När det stängs:**
+
+| Händelse | Fokus |
+|---|---|
+| Avbryt | knappen som öppnade formuläret. Finns den inte kvar i sidan: reservknappen |
+| Sparat, öppnat med en `+ Ny`-knapp | samma knapp |
+| Sparat, öppnat med Ändra eller `+ Sätt in` | reservknappen, eftersom raden byggs om |
+| Fel, utloggning, kontobyte, månadsbyte | flyttas inte av det här |
+
+Reservknappen är `+ Ny`-knappen i sektionen där raden stod, och för `+ Sätt in` `#add-goal`. För en återkommande post
+är knappen som öppnade formuläret valknappen (`Bara <månad>` eller `Från och med <månad>`), inte Ändra.
+
+- Efter sparning flyttas fokus när formuläret har stängts, **före** omhämtningen, och bara om fokus då var kvar i
+  formuläret eller på `body`. Den som redan har gått vidare störs inte.
+- Fokus flyttas i händelserna, aldrig i `closeForm` och de andra stängningarna: `clearAccountView` anropar dem.
+- Regeln att nästa post går att spara direkt ("Byggt: rättelserna i gränssnittet") gäller oförändrad.
+
+### Tomma lägen
+
+- `<p class="empty-state" id="budget-empty"></p>` efter `#budget-list`: `` `Inget budgettak i ${monthName(månaden)} ännu - lägg till ditt första.` ``
+- `<p class="empty-state" id="goal-empty"></p>` efter `#goal-list`: `Inga sparmål ännu - lägg till ditt första.`
+
+Texterna skrivs av `renderBudgets` och `renderGoals`, alltså först när ett svar har kommit, och är tomma när listan har
+rader. `clearMonthView` tömmer `#budget-empty` och `clearAccountView` båda.
+
+### Befintliga tester som ändras i paket 2.3
+
+Sökt 2026-12-29 i `tests` efter `\+ Lägg till annan|\+ Sätt tak`, `summary-row|summary-left|card summary`,
+`--positiv|--rubrik|--band-` och `total-left|add-(income|bill|goal|budget)`.
+
+| Test | Ändring |
+|---|---|
+| (FA1) `tema.test.js` | de uppmätta talen för raderna i tabellen ovan |
+| (FD2) `TOKENS` i `design.test.js` | de tre första raderna i färgtabellen. `COLOR_RULES` ändras inte |
+| (RV1), (RV2) `app.test.js` | de nya knapptexterna. `GAMLA_KNAPPTEXTER` blir `+ Lägg till annan` och `+ Sätt tak`: `+ Ny inkomst`, `+ Ny utgift` och `+ Nytt sparande` är tillåtna igen |
+| `+ Sätt tak sparar taket …` `app.test.js` | namnet |
+| (KG4) `tema.test.js`, K7 | brytpunkten `@media (max-width: 22.49rem)` |
+| (RG9) `app.test.js` rad 2923–2951 | den nya uppmärkningen i båda vyerna |
+| (PV1) `app.test.js` | procentkortet står direkt efter `summary-cards` och före `#item-form-card` |
+| (43) `app.test.js` | får texten i `#total-left-state` för plus, minus och noll |
+| (KB1) `app.test.js`, listorna över tömda element | `#total-left-state`, `#budget-empty`, `#goal-empty` |
+| `helpers/dom.js` | de fyra nya id:na och knapptexterna. `focus()` sätter också `document.activeElement`; `contains` och `isConnected` läggs till |
+
+### Kravlista, paket 2.3
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E2-10) | `design.test.js` | färgtabellen, och att `--positiv` inte står i det mörka blocket | `--band-till: var(--bla-ljus);` → `#6a1b9a`; `--positiv: #7cc0ff;` tillbaka i det mörka |
+| (E2-11) | `design.test.js` | `.summary-cards`, `.summary-card`, `.summary-main` och `.summary-card .summary-amount` ordagrant enligt ovan, med kaskadspärren; `.summary-main` står efter `.summary-card`; `.summary-main`s belopp är störst av `.summary-amount`; reglerna för smal skärm | `white-space: normal;` borttaget; `flex-basis: 100%;` borttaget; `flex: 1 1 13rem;` → `flex: 0 1 13rem;` |
+| (E2-12) | `app.test.js` | uppmärkningen ordagrant i båda vyerna. Texten för 1, -1 och 0 öre, och tom vid månadsbyte medan svaret väntar | gränsen `> 0` → `>= 0`; texterna för plus och minus byter plats; tömningen borttagen |
+| (E2-13) | `app.test.js` | varje knapps text, och rubriken för varje sätt att öppna formuläret, också Ändra efter en ny post | rubriken skrivs inte vid ändring; två texter byter plats |
+| (E2-14) | `app.test.js` | fokus vid öppning för varje rad och varje läge i `openForm`; `#item-amount` för en månad | `focus()` borttaget, ett per formulär; `#item-name` också i månadsläget |
+| (E2-15) | `app.test.js` | varje rad i tabellen för stängning, per formulär. Omhämtningen hålls: fokus är redan flyttat. Fokus på en annan knapp när svaret kommer: rörs inte. Raden ombyggd före Avbryt: reservknappen. Fel svar: inget. Utloggning med öppet formulär: `#login-email` eller inget, aldrig en `+ Ny`-knapp | flytten efter omhämtningen; villkoret på `activeElement` borttaget; reservknappen borttagen; flytten i `closeForm` |
+| (E2-16) | `app.test.js` | tomtexterna för tom lista, efter första posten, före svaret, vid fel, månadsbyte och kontobyte | varje tömning och varje `else` borttagen |
+| (E2-17) | `design.test.js` | `scroll-margin-block: 7rem;` på fälten, och ingen `scrollIntoView` | värdet `0` |
+
+**I Chrome**, utan mobilemulering för bredden: Månadsvyn, Översikt, Räkna, Mitt konto, Inställningar och inloggningen på
+320, 390, 820 och 1280 px, ljust och mörkt, med hovring och bara med tangentbord. Varje formulär öppnas från sin knapp
+på 320 px: fältet, etiketten och rubriken syns. 9 999 999,99 kr i varje kort och ett namn med 60 `W`:
+`scrollWidth` är lika med `clientWidth`. Kravet gäller med det nya
+typsnittet från paket 2.2, som är bredare: månadsväljaren med varje månads namn och raderna i `#trend-summary` ryms
+också på 320 px, och knappen `Nästa` ligger inne i kortet.
+
+## Etapp 2, paket 2.4: startsidan
+
+### Menyn
+
+Båda menyerna i `landning.html` har, i den ordningen: `Funktioner` (`#funktioner`), `Pris` (`#priser`), `Artiklar`
+(`/artiklar`), `Räkna` (`/rakna`) och `FAQ` (`#faq`); den smala har därefter `Logga in` som förut. Formen är
+`<a href="/artiklar">Artiklar</a>`. `Räkna` ledde till `/raknare` tills etapp 3 fick samlingssidan. Övriga publika sidor
+har ingen meny i sidhuvudet och får ingen ((FOT13)).
+
+- `.meny-bred` får `gap: clamp(0.75rem, 2vw, 1.5rem);`, och `.meny-bred a` `white-space: nowrap;`. Brytpunkten 840 px
+  är oförändrad. Mätt i Chrome 2026-12-29: vid 840 px är menyn 300 px bred, på en rad, med 89 px till knapparna.
+- Finns ingen artikel tar `insertArticles` bort också menyernas två länkar, som sidfotens.
+
+### Skärmbilderna och raden om kalkylatorerna
+
+Sektion 3 får ingressen `Skärmbilder från appen, med påhittade uppgifter.` och en tredje rad, med texten till vänster som
+den första:
+
+- rubriken, stycket och länken i etapp 3, "Startsidan och menyerna"
+
+```html
+<img class="visning-bild" src="/bilder/app-rakna.webp" alt="Appens räknare för ränta på ränta, med exempeluppgifter för startbelopp, sparande per månad, årlig avkastning och antal år." width="1200" height="800" loading="lazy" decoding="async" />
+```
+
+De tre bilderna tas i den färdiga appen från paket 2.3, enligt del 15 "Skärmbilderna": samma exempelposter, ljust läge
+och utan sidomeny och e-postadress. `app-manad.webp` visar summeringskorten och Spenderat och sparat.
+`app-rakna.webp` visar fliken Ränta på ränta med 10 000 kr, 500 kr i månaden, 5 % och 10 år. Alla är WebP, 1200 × 800 och
+högst 200 000 byte. De två första alt-texterna är oförändrade; visar en bild något annat tas den om.
+
+### Sidfoten
+
+`<li><a href="/raknare">Räknare</a></li>` blir `<li><a href="/rakna">Räkna</a></li>` (adressen ändrad av etapp 3) i varje fil i `PUBLIC_PAGES` och i
+`src/artiklar/mall.html`. Sidan `/raknare` heter som förut.
+
+### Det som inte ändras
+
+- **Ingen ny våg.** Vågor finns under hero och runt artiklarna, och varannan sektion har en egen yta.
+- **Om oss** saknas enligt användarens beslut 2026-12-28.
+- Hero, titel, meta, JSON-LD och sitemap.
+
+### Befintliga tester som ändras i paket 2.4
+
+| Test | Ändring |
+|---|---|
+| (FOT5) `sidfot.test.js`, `SIDFOT` | `Räkna` |
+| (SS1), (SS2) `startsida.test.js` | ingressen, den tredje radens texter och bilden |
+| (L2) `logga.test.js`, (H7) `server.test.js` | `app-rakna.webp` |
+| (AR15) `articles.test.js`, utan artiklar | också menyernas länkar är borta |
+
+### Kravlista, paket 2.4
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E2-18) | `startsida.test.js` | båda menyernas länkar, text och adress i ordning. Varje adress ger `200`, och varje `#` finns som `id` på sidan | `Räkna` borttaget ur den smala; `/rakna` → `/raknare` i den breda |
+| (E2-19) | `articles.test.js` | utan artiklar står `href="/artiklar"` ingenstans på någon publik sida, med artiklar i båda menyerna och sidfoten | borttagningen gäller bara den första träffen |
+| (E2-20) | `startsida.test.js` | den tredje raden och länken i den, och att varannan rad är omvänd | `visning-rad-omvand` på den tredje; länkens adress → `/app` |
+| (E2-21) | `design.test.js` | `gap` och `white-space` i menyn, och brytpunkten 840 px | `white-space: nowrap;` borttaget |
+
+**I Chrome:** menyn på varje bredd från 320 till 1280 px i steg om 20, och på 839, 840 och 841. Startsidan på 390, 820 och
+1280 px, ljust och mörkt. `git diff` visar ingen ändring i hero utöver paket 2.2.
+
+`README.md`, som dokumentatorn ändrar i paket 2.5: knapptexterna, `Räkna` i sidfoten, bildformaten, typsnittet med
+licens, cachetiden och färgbeskrivningen av appen.
+
+### Beslutslogg, etapp 2
+
+- **`no-cache` med `ETag` i stället för långa cachetider.** Pris: ett litet anrop per fil vid varje besök. (nej)
+- **`no-store` som förval på varje svar.** Skäl: en ny väg med kontouppgifter ska vara säker utan att någon minns det. (ja, 2026-11-25 om att inget av ett annat kontos uppgifter får visas)
+- **`304` bär sidans egen CSP.** Skäl: förvalet är strängare än sidans. (nej)
+- **Hero blir WebP bara om varje bildpunkt är densamma.** Skäl: hero får inte ändras. (ja, 2026-10-13 om mätningen av hero)
+- **Startsidan får appens ritningar, inte tvärtom.** Skäl: sju ikoner i en fil mot 26 som är låsta av tester. Pris: guldaccenten i ikonerna försvinner. (ja, 2026-12-27 om tokener utan användare)
+- **Familjen har ett eget namn.** Skäl: `--typsnitt` nämner redan Plus Jakarta Sans, och hero hade annars bytt utseende. (nej)
+- **Formuläret flyttas inte in i sektionerna.** Skäl: fokus löser problemet, och ett formulär delas av fem knappar. (nej)
+- **Fokus efter sparning går till `+ Ny`.** Skäl: nästa post är det vanligaste nästa steget. (ja, 2026-12-28 om nästa post)
+- **En text för plus och minus, inte bara minustecknet.** Skäl: skillnaden ska synas utan färg. (nej)
+- **Brytpunkten i sidhuvudet behålls och avståndet krymper.** Skäl: i sidhuvudet får bara de två valen tillkomma. (nej)
+- **Listorna över ändrade tester bygger på sökningar.** (ja, 2026-12-01 och 2026-12-03)
+
 ## Etapp 3: öppna räknare, omgång 1 [användarens uppdrag 2026-12-28, Del 1]
 
 Omfattar 3.1 och 3.4 i `PLAN.md`. Lön, bolån, ROT och RUT, CSN och buffert kommer i omgång 2, med samma mall.
@@ -38332,7 +38772,20 @@ och ansvarstexten. Kortet är `artikel-kort` utan bild, med `h2`, `artikel-kort-
 `<p class="artikel-kort-mer" aria-hidden="true">Räkna &#8594;</p>`. `/raknare` står efter lånet, med
 `Jämför två lån` och `Kostnad per månad, totalt och effektiv ränta.`
 
-Ny CSS behövs inte. Visar provet i Chrome något annat läggs regeln i `landning.css` och skrivs in här först.
+Provet i Chrome 2026-12-29 visade att två regler behövs i `landning.css`. Texten under korten på `/rakna` låg tätt intill dem, och på 320 px
+klipptes beloppen i bilens tabell, eftersom den längsta kostnaden inte bröts. `(E3-7)` prövar reglerna.
+
+```css
+.artikel-lista + p {
+  margin-top: 1.5rem;
+}
+
+#calc-car-details th:first-child,
+#calc-car-details td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+```
 
 | Sida | `title` | `description` |
 |---|---|---|
@@ -38375,6 +38828,13 @@ och `Så räknar vi` som `index.html`; lånets tips är `artikel-not`. Lånets r
 Varje fält har `<id>-error`. Under formuläret, som `artikel-not`: el `Skriv priserna med moms. 1,25 kr är 125 öre.`, bil
 `Övrigt är till exempel service, däck, besiktning och parkering.`
 
+**Efter granskningen 2026-12-29 (koordinatorns val).** Två fält har en rad som alltid syns under fältet, som `artikel-not`:
+`calc-car-consumption` `6,5 liter per 100 km är 0,65 liter per mil.` och `calc-electricity-variable-price`
+`Räkna in elbolagets påslag, inte bara spotpriset.` Från 600 px har elens förbrukning en egen rad, så att priset och avgiften för samma
+avtal står bredvid varandra (`#calc-electricity-form .raknare-falt:first-child` med `grid-column: 1 / -1`). Artikeln
+`ranta-pa-ranta` länkar till `/rakna/ranta-pa-ranta`, som inte kräver konto, och säger att räknaren för sparmål gör det. (E3-7),
+(E3-11) och (AR9) prövar dem.
+
 - **El:** `calc-electricity-empty` (`Fyll i förbrukningen och minst ett elpris så visas resultatet här.`),
   `calc-electricity-result` med `<ul class="artikel-summor" id="calc-electricity-rows">`, en `li` per avtal ur `electricityText`
   (`Fast avtal`, `Rörligt avtal`), och `<p class="artikel-kurs-text" id="calc-electricity-comparison">`.
@@ -38393,7 +38853,7 @@ Varje fält har `<id>-error`. Under formuläret, som `artikel-not`: el `Skriv pr
 |---|---|
 | tomt formulär, eller flera fält som fattas | tomtexten. Tomma fält får inget fel |
 | exakt ett fel kvar, i ett tomt fält eller i `price` eller `cost` (bara el och bil) | felets text i tomraden i stället för tomtexten |
-| ett fel i ett ifyllt fält | texten vid fältet; resultatet döljs och töms |
+| ett fel i ett ifyllt fält | texten vid fältet; resultatet döljs och töms. El, bil och räknarna i omgång 2 har `Rätta fältet som är markerat ovan.` i tomraden, eftersom tomtexten annars ber om fält som redan är ifyllda |
 | giltigt | resultatet. Räknas om vid varje ändring |
 | talet slutar på komma eller punkt | inget fel förrän fältet lämnas, genom `liveForm` |
 
@@ -38433,6 +38893,36 @@ Filen `src/core/yearly-values.js` byggs tillsammans med den första räknaren so
 En ny öppen räknare är därmed: en modul i `src/core`, en `create…` i `rakna.js`, en rad i `CALCULATORS`, en `…Body` och en rad i
 tabellen i `raknesida.js`.
 
+### Startsidan och menyerna
+
+`Räkna` i båda menyerna i `landning.html` och i sidfoten på varje publik sida och i `mall.html` leder till `/rakna`.
+Därifrån når man `/raknare` genom kortet och länken på `/rakna/lan`. Ingen annan sida länkar dit. Den tredje raden i
+sektion 3 på startsidan får texterna nedan; bilden är oförändrad. Sidans titel, meta och JSON-LD ändras inte.
+
+- `h3`: `Räkna på vardagens ekonomi`
+- `p`: `Ränta på ränta, lån, valuta, el, bil, lön efter skatt, bolån, rot och rut och studielån. Räknarna är gratis och kräver inget konto.`
+- `p`: `<a href="/rakna">Se alla räknare</a>`
+
+De vanliga frågorna nämner inte räknarna och ändras inte (sökt 2026-12-29 efter `räkn` i `vanliga-fragor.html` och `landning.html`).
+
+### Adressen medan Räkna är öppen i appen
+
+Bakåtknappen från en öppen räknare, och en omladdning, ska visa Räkna igen. Adressen bär därför vyn:
+
+| Händelse | Adressen |
+|---|---|
+| Räkna visas | `/app?rakna` |
+| en annan vy visas medan adressen är `/app?rakna`, också inloggningen efter en utloggning eller ett `401` | `/app` |
+| inloggningen visas medan Räkna väntar på att få öppnas (en ny laddning, eller sidan ur bakåtcachen) | oförändrad, så att en omladdning minns den |
+
+- Bara `history.replaceState`, och bara när adressen ska bli en annan. Inga nya steg i historiken, så bakåt lämnar appen som förut.
+- **Ny laddning:** som i dag. `?rakna` sätter `startInCalc`, och Räkna öppnas när `GET /api/mig` har gett `200`.
+- **Bakåtcachen:** `pageshow` med `persisted: true` läser `?rakna` ur adressen till `startInCalc` **innan** vyn töms. Resten är
+  oförändrat: kontots uppgifter töms och döljs synkront, inloggningsvyn visas, och `GET /api/mig` avgör. `200` öppnar Räkna,
+  `401` visar inloggningen, och Räkna öppnas efter den. Vid ett annat fel står adressen kvar.
+- Efter Logga ut är adressen `/app`, så nästa inloggning visar månaden ((AR13)).
+- Det som var ifyllt i kalkylatorerna finns inte kvar, eftersom allt som hör till kontot töms före kontrollen.
+
 ### Paketen
 
 1. **Kärnan:** `fields.js`, `electricity.js`, `car.js`.
@@ -38441,6 +38931,7 @@ tabellen i `raknesida.js`.
 4. **Menyn, efter att etapp 2 är inflätad:** varje `href="/raknare"` i sidhuvud och sidfot blir `/rakna`. Sökningen
    `grep -rn 'href="/raknare"' src tests` ger 2026-12-29 en rad per sida i `src/web`, en i `mall.html` och `SIDFOT` i
    `sidfot.test.js`. Kvar får bara länkarna på `/rakna` och `/rakna/lan` stå. Blocket i del 12 ändras samtidigt.
+   Texterna på startsidan och adressen i appen, enligt de två avsnitten ovan.
 
 Dokumentatorn för in adresserna och de två nya räknarna i `README.md` efter paket 3.
 
@@ -38463,6 +38954,8 @@ punktens kryssrad. Exemplen märkta okört körs först; ger koden ett annat sva
 | (E3-10) p2 | samma | lånesidan har samma id, namn, etiketter och texter som appen, prövat som (AR12) | en etikett ändrad |
 | (E3-11) p3 | samma | el och bil: varje rad i lägestabellen, resultatet och tabellen mot kärnan, tömt resultat efter ett fel, bara ett avtal, `0,` under skrivning, och att varje fält går till rätt nyckel (olika värde i varje) | texten i tomraden borttagen; resultatet inte tömt; två fält omkastade |
 | (E3-12) p3 | `rakna.test.js` | raden med länkarna i appen, ordagrant, och regeln i `style.css` | en adress ändrad; selektorn borttagen |
+| (E3-13) p4 | `startsida.test.js` (SS1), (E2-18), (E2-20); `sidfot.test.js` (FOT5) och (E3-13) | den tredje radens texter och länk, båda menyerna och sidfoten. `href="/raknare"` står bara på `/rakna` och `/rakna/lan` | stycket tillbaka; `/rakna` → `/raknare` i sidfoten i `mall.html`; länken på startsidan → `/raknare` |
+| (E3-14) p4 | `artikel.test.js` | adressen för varje rad i tabellen, och varje `replaceState`. Bakåtcachen från Räkna och från månaden, med `200`, `401` och ett avvisat svar: inget av kontots uppgifter syns före svaret, och Räkna är dold. Ny laddning. Inloggning efter `401`. Logga ut från Räkna | `startInCalc` läses inte i `pageshow`; adressen skrivs inte när Räkna visas; skrivs inte när den lämnas; `!startInCalc` borttaget i `showView` |
 
 **Bara en körning i Chrome avgör**, i ljust och mörkt läge på 320, 390, 820 och 1280 px: korten utan bild, `9999999,99` i varje
 beloppsfält på 320 px (jämför `scrollWidth` med `clientWidth`), väljarna efter bakåtknappen, tangentbordet, och att konsolen saknar CSP-fel.
@@ -38485,6 +38978,8 @@ Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, 
 | 2 | `account-view.test.js` (SE2) | `raknesida.js` har inget `fetch` |
 | 3 | `rakna.test.js` (C14) | importlistan i `rakna.js` får de två nya modulerna |
 | 4 | `sidfot.test.js` `SIDFOT`, och etapp 2:s test av menyn | `/rakna` |
+| 4 | `startsida.test.js` (SS1), (E2-20) | de nya texterna och länken |
+| 4 | `artikel.test.js` (AR13) | adressen är kvar på `/app?rakna` när Räkna öppnas direkt, och blir `/app` först när den lämnas |
 
 ### Beslutslogg
 
@@ -38494,6 +38989,7 @@ Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, 
 - **El och bil finns bara som öppna sidor, och appen länkar dit.** Skäl: samma räknare i två uppsättningar HTML. Pris: man lämnar appen men är kvar inloggad. (nej)
 - **Filen med årsvärden byggs först när den har en användare.** (ja, 2026-09-07 om en export utan anropare)
 - **Ingen JSON-LD för räknarna.** Den hör till etapp 7. (nej)
+- **Adressen bär vyn Räkna, inte `sessionStorage`.** Skäl: den följer med sidan i bakåtcachen, vid en omladdning och i historiken, och varje flik har sin egen. (ja, 2026-12-29 om bakåt från elkostnad)
 
 ## Etapp 3: öppna räknare, omgång 2 [användarens uppdrag 2026-12-28, Del 1]
 
@@ -38519,7 +39015,7 @@ De står i den ordningen sist i `CALCULATORS`. Bufferten har ingen egen adress, 
 | `src/core/municipalities.js` (ny) | skattesatsen per kommun och år |
 | `src/core/wage.js`, `mortgage.js`, `rotrut.js`, `student-loan.js`, `buffer.js` (nya) | en räknare var |
 | `src/web/rakneregler.js` (ny) | `createWageCalculator`, `createMortgageCalculator`, `createRotRutCalculator`, `createStudentLoanCalculator` |
-| `src/web/rakna.js` | exporterar `element`, `liveForm`, `showResult`, `setTexts` och `tableRow`; bufferten läggs till |
+| `src/web/rakna.js` | exporterar `element`, `liveForm`, `missingText`, `showResult`, `setTexts` och `tableRow`; bufferten läggs till |
 | `src/web/raknesida.js` | importerar också `/rakneregler.js` och `/core/yearly-values.js` |
 | `src/server/calculators.js`, `server.js`, `log.js` | sidorna; `/rakneregler.js` i `STATIC_ROUTES` och `KNOWN_SEGMENTS` |
 
@@ -38684,7 +39180,8 @@ export function mortgagePlan(value, rules)        // null när inget lån ryms
 //   rows: fyra { rateHundredths, interestOre, costOre, leftOre }, för räntan och +1, +2 och +3 procentenheter
 ```
 
-`roomOre` = inkomst - utgifter - avgift. Utgifter och avgift är valfria. Är alla fält giltiga men `roomOre < 1`: fältet `room` (utan ruta),
+`roomOre` = inkomst - utgifter - avgift. Avgiften är valfri. Utgifterna är obligatoriska, men 0 godtas: tomt ger
+`Fyll i dina andra utgifter, eller skriv 0.` (visas i tomraden när det är det enda som fattas). Är alla fält giltiga men `roomOre < 1`: fältet `room` (utan ruta),
 `Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.` Räntans texter:
 `Räntan måste vara ett tal, till exempel 4,5.` / `Räntan kan inte vara negativ.` / `Räntan får vara högst 20 procent.` / `Räntan får ha högst två decimaler.`
 
@@ -38741,24 +39238,41 @@ Rot 100000 med 40000 rot och 30000 rut använt: 5000.
 
 ```js
 export const STUDENT_KEYS = ['prisbasbelopp', 'studielan-ranta', 'studielan-tid', 'studielan-regler', 'studielan-avgift'];
-export function validateStudentDraft({ debtSek, age }, rules)   // value: { debtOre, age }
+export function validateStudentDraft({ debtSek, age, firstYear }, rules, year)   // value: { debtOre, yearsLeft }; year är värdenas år
 export function studentLoanPlan(value, rules)     // { yearOre, feeOre, monthOre, years, kind: 'normal' | 'lowest' | 'all' }
 ```
 
 ```js
-years  = min(ar, sistaAlder - age + 1)            // åldern man fyller under värdenas år
+paid   = firstYear tomt ? 0 : year - firstYear    // år som redan är betalda
+yearsLeft = min(ar - paid, sistaAlder - age + 1)  // åldern man fyller under värdenas år
 minOre = divideRoundHalfUp(prisbasbelopp * lagst, 10000)                    // 894000
-x = r === g ? S * (1 + r) / years : S * (r - g) / (1 - ((1 + g) / (1 + r)) ** years)
+x = years === 1 ? S : r === g ? S * (1 + r) / years : S * (r - g) / (1 - ((1 + g) / (1 + r)) ** years)   // years = yearsLeft
 ```
 
-- `S < minOre`: `kind` `all`, `yearOre = S`, `years` 1. Annars är `yearOre` `x` avrundat till närmaste tiotal kronor. Blir det under `minOre` används
-  `minOre` och `kind` `lowest`, och `years` är `null`, eftersom lånet då är betalt tidigare.
+- `S < minOre`: `kind` `all`, `yearOre = S`, `years` 1. Är ett enda år kvar är `yearOre = S`, utan ränta och utan avrundning, som i CSN:s räknare.
+  Annars är `yearOre` `x` avrundat till närmaste tiotal kronor. Blir det under `minOre` används `minOre` och `kind` `lowest` (10 §), och `years` är
+  antalet år tills skulden är noll, när den växer med räntan och beloppet med `g` varje år.
+- Belägg för åren: 4 § ("25 år eller det lägre antal år som återstår till utgången av det år då låntagaren fyller 64 år") och 8 § 3 ("den återstående
+  återbetalningstiden"). `firstYear` är tidigast 2023: lånen är från 2022, och 3 § kräver sex månader före ett årsskifte.
+- Första året: `Året måste vara ett heltal, till exempel 2025.` / `Lån från 2022 började betalas tillbaka tidigast 2023.` / `` `Skriv ett år till och med ${year}.` ``
+  Är allt giltigt men `yearsLeft < 1`: fältet `left` (utan ruta), `Tiden att betala tillbaka är slut. Finns det skuld kvar ska den betalas året efter, så titta i ditt besked från CSN.`
 - `monthOre = divideRoundHalfUp(yearOre + feeOre, 12)`.
 - Ålder: `Åldern måste vara ett heltal.` / `Räknaren gäller från 18 år.` / `Räknaren gäller till och med det år du fyller 64.` (64 ur `rules`.)
 - Formeln är härledd ur studiestödslagen 4 kap. 8 § och är inte CSN:s egen. Mot CSN:s exempel (207000 kr, 14 år, 15202 kr) ger den 15084 kr.
 
-**Exempel (okört):** 207000 kr och 51 år: 14 år, 15080 kr, 1269,17 per månad. 300000 och 30 år: 25 år, 12240. 100000 och 30 år: `lowest`, 8940.
-5000: `all`. 64 år ger ett år och 207000 ger 211140 (211144,14).
+**Exempel:** 207000 kr och 51 år: 14 år, 15080 kr, 1269,17 per månad. 300000 och 30 år: 25 år, 12240. 300000 och 33 år, första året 2024: 22 år, 13910.
+100000 och 30 år: `lowest`, 8940, 12 år. 5000: `all`. 64 år och 207000: ett år, 207000.
+
+**CSN:s egen räknare**, https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html, körd 2026-12-29 med 2,002 procent. Ålder vid
+första inbetalningen, kronor per månad första året och antal år:
+
+| Skuld | Ålder | Per månad | År | | Skuld | Ålder | Per månad | År |
+|---|---|---|---|---|---|---|---|---|
+| 300000 | 44 | 1227 | 21 | | 20000 | 60 | 758 | 3 |
+| 207000 | 51 | 1269 | 14 | | 30000 | 62 | 863 | 3 |
+| 250000 | 60 | 4263 | 5 | | 5000 | 39 | 429 | 1 |
+| 450000 | 64 | 37513 | 1 | | 2000000 | 39 | 6814 | 25 |
+| 100000 | 39 | 758 | 12 | | 207000 | 64 | 17263 | 1 |
 
 ### Bufferten: `buffer.js` och fliken i appen
 
@@ -38776,7 +39290,8 @@ export function bufferPlan({ averageOre, savedOre })   // { lowOre, highOre, lef
   kvar 1300003 och 7600006, och `coverTenths` 23.
 
 Fliken är den femte knappen, `calc-show-buffer`, `Buffert`, och kortet `calc-buffer` står sist före ansvarstexten. `createBufferCalculator({ generalText,
-sessionExpired, send, epoch, today })` i `rakna.js` svarar med `{ load, clear }`. Hämtningen görs när knappen trycks, inte när vyn öppnas.
+sessionExpired, send, epoch, today })` i `rakna.js` svarar med `{ load, clear }`. Hämtningen görs när knappen trycks,
+och när vyn öppnas med Buffert vald. Det gamla snittet tas bort i samma stund, och ett svar från en tidigare hämtning skrivs inte.
 
 | Läge | Vad som syns |
 |---|---|
@@ -38789,8 +39304,8 @@ sessionExpired, send, epoch, today })` i `rakna.js` svarar med `{ load, clear }`
 
 Fältet `calc-buffer-saved` (`savedSek`), `Redan sparat till buffert (kr, valfritt)`. Raderna: `Snitt per månad` `calc-buffer-average`,
 `Buffert för 3 månader` `-low`, `Buffert för 6 månader` `-high`, `Kvar till 3 månader` `-left-low`, `Kvar till 6 månader` `-left-high`,
-`Pengarna räcker i` `-cover` (`2,3 månader`). Noten `calc-buffer-period`: `` `Snitt för ${savingPeriodText(from, to)}.` `` eller, för
-innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
+`Pengarna räcker i` `-cover` (`2,3 månader`). Noten `calc-buffer-period`: för flera månader `` `Snitt ${savingPeriodText(from, to)}.` `` (`Snitt från och med oktober 2026 till och med november 2026.`),
+för en `` `Snitt för ${savingPeriodText(from, to)}.` `` (`Snitt för november 2026.`), och för innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
 `Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.`
 
 Länkraden från omgång 1 blir `Fler räknare: <lön efter skatt>, <bolån>, <rot och rut>, <studielån>, <elkostnad> och <bilkostnad>.`, alla länkar.
@@ -38825,7 +39340,7 @@ Samlingssidans beskrivning blir `Räkna på lön efter skatt, bolån, rot och ru
 | `calc-wage-table` | `table` | `Skattetabell (valfritt)` |
 | `calc-mortgage-income` | `incomeSek` | `Hushållets inkomst efter skatt per månad (kr)` |
 | `calc-mortgage-expenses` | `expensesSek` | `Andra utgifter per månad (kr)` |
-| `calc-mortgage-fee` | `feeSek` | `Avgift eller drift för bostaden per månad (kr)` |
+| `calc-mortgage-fee` | `feeSek` | `Avgift eller drift för bostaden per månad (kr, valfritt)` |
 | `calc-mortgage-down` | `downPaymentSek` | `Kontantinsats (kr)` |
 | `calc-mortgage-rate` | `ratePercent` | `Ränta (%)` |
 | `calc-rotrut-kind` | `kind` | `Avdrag`, `<select>`: `rot` `Rot, till exempel renovering`, `rut` `Rut, till exempel städning` |
@@ -38835,6 +39350,7 @@ Samlingssidans beskrivning blir `Räkna på lön efter skatt, bolån, rot och ru
 | `calc-rotrut-used-rut` | `usedRutSek` | `Rutavdrag du redan har fått i år (kr, valfritt)` |
 | `calc-student-debt` | `debtSek` | `Studieskuld (kr)` |
 | `calc-student-age` | `age` | `` `Ålder du fyller ${year}` `` |
+| `calc-student-first` | `firstYear` | `Första året du betalade tillbaka (valfritt)`, med `` `Lämna tomt om du börjar betala ${year}.` `` som `artikel-not` under |
 
 Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Lämna tomt så väljer vi tabellen för kommunen, utan avgift till Svenska kyrkan eller ett annat trossamfund.`
 
@@ -38843,9 +39359,11 @@ Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Läm
 - **wage.** Tomt: `Fyll i lönen och välj kommun så visas resultatet här.` Rader: `Lön efter skatt per månad` `-net`, `Skatt per månad` `-tax`, `Skatt i procent` `-percent`,
   `Lön efter skatt per år` `-year-net`, `Skatt per år` `-year-tax`, `Skattetabell` `-used-table`.
   Så räknar vi: `Räknaren visar det preliminära skatteavdraget enligt Skatteverkets skattetabell, kolumn 1. Det är vad en arbetsgivare normalt drar från månadslönen för den som inte har fyllt 67 år när året börjar. Året är tolv likadana månader. Kommunala avdrag, förmåner, semestertillägg och andra inkomster är inte med. Den slutliga skatten räknas ut i deklarationen och kan skilja sig. Är du medlem i Svenska kyrkan eller ett annat trossamfund kan du ha en högre skattetabell.`
-- **mortgage.** Tomt: `Fyll i inkomsten, kontantinsatsen och räntan så visas resultatet här.` `null`: `Det som blir kvar räcker inte till ett lån med de här uppgifterna.` i tomraden.
-  Rader: `Högsta pris i exemplet` `-price`, `Varav lån` `-loan`, `Lånets del av priset` `-share`, `Kostnad per månad med avgiften` `-cost`, `Varav amortering` `-amortization`,
-  `Ungefärligt ränteavdrag per månad` `-relief`. Not `-limit`: `Kontantinsatsen sätter gränsen.` eller `Månadskostnaden sätter gränsen.` Tabellen `-rows` visas alltid med resultatet
+- **mortgage.** Tomt: `Fyll i inkomsten, andra utgifter, kontantinsatsen och räntan så visas resultatet här.` `null`: `Det som blir kvar räcker inte till ett lån med de här uppgifterna.` i tomraden.
+  Rader: `Högsta pris innan pengarna tar slut` `-price`, direkt därefter i listan noten `-limit`, `Varav lån` `-loan`, `Lånets del av priset` `-share`, `Kostnad per månad med avgiften` `-cost`, `Varav amortering` `-amortization`,
+  `Ungefärligt ränteavdrag per månad` `-relief`. Not `-limit`: `Kontantinsatsen sätter gränsen.` eller
+  `Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.`
+  Not `-blank`, efter raderna: `Du har inte skrivit någon avgift eller drift, så den räknas som noll.` när fältet är tomt, annars tom. Tabellen `-rows` visas alltid med resultatet
   (inget `details`): `Ränta`, `Räntekostnad`, `Hela kostnaden`, `Kvar`, per månad. Under den: `Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.`
   Så räknar vi: `Vi söker det högsta pris där allt som blir kvar av inkomsten räcker till ränta och amortering. Lånet får vara högst 90 procent av priset. Är det över 70 procent amorterar du minst 2 procent av lånet per år, och över 50 procent minst 1 procent. Tabellen visar samma lån om räntan stiger med 1, 2 och 3 procentenheter. Ränteavdraget är räknat för en person och är inte med i kostnaden. Banken gör en egen prövning och kan säga nej eller låna ut mindre. Lagfart, pantbrev och flytt är inte med.`
 - **rotrut.** Tomt: `Fyll i arbetskostnaden så visas resultatet här.` Rader: `Du betalar` `-pay`, `Avdrag` `-deduction`, `Kvar av avdraget i år` `-left` (`roomOre - deductionOre`). Not `-limit`: när
@@ -38853,10 +39371,14 @@ Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Läm
   Så räknar vi: `Rotavdraget är 30 procent och rutavdraget 50 procent av arbetskostnaden med moms. Material, resor och utrustning ger inget avdrag. Tillsammans är avdragen högst 75 000 kr per person och år, och rot högst 50 000 kr. Delar ni på arbetet har var och en sitt eget tak. Du måste ha tillräckligt med skatt att dra av från. Dagen du betalar fakturan avgör vilket år avdraget hör till.`
   Därefter `Läs mer om <a href="https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html">rutavdraget hos Skatteverket</a>.`
 - **student.** Tomt: `Fyll i skulden och åldern så visas resultatet här.` Rader: `Ungefär per år` `-year`, `Avgift till CSN per år` `-fee`, `Ungefär per månad med avgiften` `-month`,
-  `Tid` `-time` (`durationText(12 * years)`; för `lowest` `kortare än 25 år`, ur `rules`). Not `-note`: `lowest` `Det är det lägsta årsbeloppet.`, `all` `Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.`, annars tom.
-  Så räknar vi: `Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på 25 år, eller till och med det år du fyller 64, och beloppet ökar med 2 procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, och har du låg inkomst kan du ansöka om att betala mindre.`
+  och under dem `-time`: `` `Du har ${years} år kvar att betala.` ``. Not `-note`: `lowest` `Det är det lägsta årsbeloppet.`, `all` `Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.`, annars tom.
+  Så räknar vi: `Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på 25 år, eller till och med det år du fyller 64, och beloppet ökar med 2 procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Är ett enda år kvar är beloppet hela skulden. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, har du tagit nya lån sedan du började betala kan du ha en annan tid, och har du låg inkomst kan du ansöka om att betala mindre.`
+  Därefter `<a href="https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html">Räkna exakt hos CSN</a>`.
 
-Lägena följer tabellen i omgång 1. De fel som visas i tomraden när de är ensamma är här också `municipality` och `room`.
+Lägena följer tabellen i omgång 1, men av de fel som visas i tomraden när de är ensamma finns här bara `municipality`, `expensesSek`, `room` och `left`. Fattas ett belopp
+visas tomtexten, eftersom `Beloppet måste vara ett tal.` inte säger vilket fält det gäller. `missingText` får fälten som `ownTexts`.
+Bolånets tabell har rubriken `<caption>Per månad</caption>` och ligger i `raknare-plan`, så att den går att rulla på 320 px. Rubrikerna får brytas
+(`#calc-mortgage-result th`), med mindre luft i cellerna, och då får den plats på 390 px. Taken i texten om rot och rut skrivs med `\u00a0` mellan siffrorna och före `kr`.
 
 ### Paketen
 
@@ -38877,8 +39399,8 @@ Som i omgång 1: en mutation i taget, i en kopia, `EXIT=1` med punktens kryssrad
 |---|---|
 | ingen skatt | 2100, 2200 |
 | jobbskatteavdraget | 4500, 4600; 16000, 16100; 40000, 40200 |
-| grundavdraget | 4900, 5000; 13500, 13600; 15400, 15500; 39000, 39200 |
-| förvärvsreduktionen | 5500, 5600; 23000, 23200 |
+| grundavdraget | 4900, 5000; 13500, 13600; 15400, 15500; 39000, 39200, 39400 |
+| förvärvsreduktionen | 5500, 5600, 5700; 23000, 23200 |
 | public service | 14000, 14100 |
 | intervallens bredd | 20000, 20200 |
 | statlig skatt | 56400, 56600 |
@@ -38891,14 +39413,14 @@ Som i omgång 1: en mutation i taget, i en kopia, `EXIT=1` med punktens kryssrad
 | (E4-2) p1 | `municipalities.test.js` | 290 rader, unika koder och namn, Stockholm 30580, Tranås 34055, Gotland 33893, lägst Österåker 29173, högst Dorotea 35943; `taxTableFor` för 34000, 34500, 34501, 34999; Heby och Oskarshamn 35, Vingåker (34493) 34 | `> 500` till `>= 500` och till `> 503`; en sats ändrad |
 | (E4-3) p1 | `wage.test.js` | varje rad i facit, på både "från" och "till"; `rules` med ett annat prisbasbelopp ger ett annat svar | varje jämförelse mot en gräns bytt till nästa tabellrad; `ceil` till `floor` i `upper` och `GA`; varje `floor` till avrundning; varje `min` borttaget; en siffra i varje årsvärde |
 | (E4-4) p1 | samma | feltabellen, tabellen före kommunen, 2100 och 2101, 80000 och 80001, ören i lönen, taket, exemplen i `wageAfterTax` | tabellens företräde borttaget; ören tas med i `salaryKr`; året gånger 11 |
-| (E4-5) p2 | `mortgage.test.js` | exemplen, räntan 0, belåning exakt 50, 70 och 90 procent, sänkningen vid avrundning (byggaren söker en indata), `null`, `room`, ränteavdrag på båda sidor om gränsen | varje kandidat borttagen; varje `>` till `>=`; sänkningen borttagen; `amortering` nedåt; `hog` till `lag` |
+| (E4-5) p2 | `mortgage.test.js` | exemplen, räntan 0, tomma utgifter och 0, belåning exakt 50, 70 och 90 procent, sänkningen vid avrundning (byggaren söker en indata), `null`, `room`, ränteavdrag på båda sidor om gränsen | varje kandidat borttagen; varje `>` till `>=`; sänkningen borttagen; `amortering` nedåt; `hog` till `lag` |
 | (E4-6) p2 | `rotrut.test.js` | exemplen, taken exakt och en krona över, avrundningen till krona, feltexterna | varje `min` borttaget; `rot` till `rut` i procenten; `max(0, …)` borttaget |
-| (E4-7) p2 | `student-loan.test.js` | exemplen, ålder 17, 18, 40, 41, 64, 65, ett öre under `minOre`, `r === g`; att betalningar som ökar med 2 procent nollar skulden (räknas i testet) | `+ 1` i `years` borttaget; `minOre` borttaget; grenen `r === g` borttagen; tecknet i `r - g` |
+| (E4-7) p2 | `student-loan.test.js` | exemplen, CSN:s tabell, första året tomt, 2022, 2023, i år och nästa år, 25 betalda år (år 2048), ett enda år kvar, ålder 17, 18, 40, 41, 64, 65, ett öre under `minOre`, `r === g`; att betalningar som ökar med 2 procent nollar skulden (räknas i testet) | `+ 1` i `years` borttaget; `minOre` borttaget; grenen `r === g` borttagen; tecknet i `r - g` |
 | (E4-8) p2 | `buffer.test.js` | exemplet, bara innevarande månad, tom månad mitt i och före, inga utgifter, 1 öre på elva månader, sparat mer än målet | innevarande månad räknas med; tomma månader före räknas med; `max(0, …)` borttaget |
 | (E4-9) p3 | `calculators.test.js` | sidorna som (E3-6) och (E3-7). Med `today` 2026-12-29, 2027-01-01 och 2028-01-01: `data-ar` och årstexten. Källorna med länk och dag. Kommunernas 290 val i svensk ordning (Ystad före Åre före Älmhult före Öckerö). Ingen annan sida har dem | servern läser `todayIso` i stället för sin `today`; sorteringen borttagen; källorna borttagna |
 | (E4-10) p3 | `raknesida.test.js` | varje räknare: lägena, varje fält till rätt nyckel, resultatet mot kärnan, tömt efter fel, `null`, noterna; `data-ar` styr värdena; inget `fetch` | två fält omkastade; resultatet inte tömt; året hårdkodat |
 | (E4-11) p3 | samma | `artikel.js`, `rakna.js` och `app.js` når inte `yearly-values.js`, och ingen fil i `src/web` når `municipalities.js`, prövat genom att följa importerna | importen tillagd i `rakna.js` |
-| (E4-12) p4 | `rakna.test.js` | fliken: varje läge i tabellen, hämtning vid tryck och inte vid öppning, kontobyte, två tryck där det äldre svaret kommer sist, tömning vid utloggning | en per läge; `epoch` borttaget; löpnumret borttaget; `clear` borttaget |
+| (E4-12) p4 | `rakna.test.js` | fliken: varje läge i tabellen, hämtning vid tryck, och vid öppning bara när Buffert är vald, kontobyte, två tryck där det äldre svaret kommer sist, tömning vid utloggning. Noten för en månad och för flera | en per läge; `from === to` → `true` och → `false`; `epoch` borttaget; löpnumret borttaget; `clear` borttaget |
 
 **Bara en körning avgör:** exemplen ovan; formeln mot alla 6720 rader (byggaren kör den med Skatteverkets hela fil före paket 1:s redovisning); och i Chrome på 320, 390, 820
 och 1280 px: kommunväljaren på mobil, bolånetabellen på 320 px, långa etiketter, den femte fliken och att källänkarna ger `200`.
@@ -38926,7 +39448,12 @@ den här kopian; byggaren kör om sökningarna efter inflätningen.
 - **Värden för ett kommande år används med en egen text.** Omgång 1 sade "aldrig en senare". Då hade sidorna inte fungerat före årsskiftet. (nej)
 - **Servern väljer året.** Skäl: kommunerna och årsvärdena kan annars komma från olika år. (nej)
 - **"Vad man har råd med" är det högsta pris där allt som blir kvar går åt.** Vi hittar inte på någon bankränta eller marginal; tabellen visar vad en högre ränta gör. Meddelas användaren. (ja, 2026-11-23)
+- **Lönen är körd 2026-12-29:** alla 6720 rader och procentraderna upp till 1 000 000 kr gav 0 avvikelser. Raderna 5700 och 39400 lades till i facit, eftersom mutationer av gränsen 78800 och av `kvar - JSA` annars överlevde. Villkoren nedan ändrar inte en enda rad i Skatteverkets tabeller med värdena för 2027 och står därför utan test: intervallet 1-2100, hundratalet i `ai`, taket för pensionsavgiften, `min` runt pensionsreduktionen, `statlig` i `kvar`, `min` och `max` i `JSA` och första grenen i `U`. Skäl: pensionsavgiften dras av helt, och jobbskatteavdraget kapas av den kommunala skatten. (ja, 2026-12-22 om likvärdiga mutationer)
+- **`valuesYear`, `yearlyValues` och `yearSources` tar raderna som ett sista argument** med `YEARLY_VALUES` som förval, så att testerna kan pröva andra år. (nej)
+- **`buffer.js` exporterar också `isExpenseMonths`,** så att vyn kan känna igen ett trasigt svar från översikten. (nej)
+- **Exemplen för bolån, rot, rut, CSN och buffert är körda 2026-12-29** mot en egen uträkning (genomsökning av lånet, halvering för CSN, `BigInt` för avdragen), utan avvikelser. (nej)
 - **Ingen statlig tröskel på 200 kr och ingen avrundning nedåt vid jämna 50 kr.** Ingen indata når dem. (ja, 2026-12-21 om en prövning som ingen indata når)
+- **"67 år" och "från 2022" står i sidornas text, inte i årsvärdena.** Åldersgränsen ändrades 2027 och ska läsas om tillsammans med skattetabellerna. (nej)
 - **Bufferten använder översiktens väg.** Skäl: tolv månader finns redan där. Den hämtas först när fliken trycks, eftersom svaret läser många månader. (nej)
 - **CSN:s fribelopp och bidrag är inte med.** Uppdraget gäller återbetalningen. (nej)
 

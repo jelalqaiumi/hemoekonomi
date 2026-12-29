@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
+import { CALCULATOR_PATHS, renderCalculatorPage } from '../../src/server/calculators.js';
 import { getArticleDir } from '../../src/server/paths.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
@@ -129,12 +130,18 @@ export async function readArticlePages() {
   return pages;
 }
 
+// Samlingssidan och varje räknare under /rakna (ARKITEKTUR.md, "Etapp 3").
+export async function readCalculatorPages() {
+  const template = await readTemplate();
+  return CALCULATOR_PATHS.map((sokvag) => ({ file: sokvag, path: sokvag, html: renderCalculatorPage(template, sokvag, PROVDAG) }));
+}
+
 export async function readAllPages() {
   const pages = await readPublicPages();
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
   const medKort = { ...landning, file: 'landning.html med kort', html: insertArticles(landning.html, prov) };
-  return [...pages, medKort, ...await readArticlePages()];
+  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara

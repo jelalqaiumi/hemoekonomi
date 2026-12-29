@@ -43,8 +43,8 @@ const CONTRAST_ROWS = [
   ['FK08', 'ljust', '--lank', '--bakgrund', 4.5, '9,29'],
   ['FK09', 'ljust', '--lank', '--yta-mjuk', 4.5, '8,95'],
   ['FK10', 'ljust', '--lank-hover', '--yta', 4.5, '7,81'],
-  ['FK11', 'ljust', '--positiv', '--yta', 4.5, '5,67'],
-  ['FK12', 'ljust', '--positiv', '--bakgrund', 4.5, '5,20'],
+  ['FK11', 'ljust', '--positiv', '--yta', 4.5, '5,13'],
+  ['FK12', 'ljust', '--positiv', '--bakgrund', 4.5, '4,70'],
   ['FK13', 'ljust', '--negativ', '--yta', 4.5, '7,43'],
   ['FK14', 'ljust', '--negativ', '--bakgrund', 4.5, '6,81'],
   ['FK15', 'ljust', '--fel-text', '--yta', 4.5, '7,43'],
@@ -65,7 +65,6 @@ const CONTRAST_ROWS = [
   ['FK30', 'ljust', '--text-pa-mork', '--morkt-block', 4.5, '12,39'],
   ['FK31', 'ljust', '--text-svag-pa-mork', '--morkt-block', 4.5, '9,98'],
   ['FK32', 'ljust', '--guld', '--morkt-block', 3, '6,08'],
-  ['FK33', 'ljust', '--guld-ljus', '--morkt-block', 4.5, '11,34'],
   ['FK34', 'mörkt', '--text', '--bakgrund', 4.5, '12,39'],
   ['FK35', 'mörkt', '--text', '--yta', 4.5, '9,83'],
   ['FK37', 'mörkt', '--text', '--yta-mjuk', 4.5, '11,05'],
@@ -75,8 +74,8 @@ const CONTRAST_ROWS = [
   ['FK42', 'mörkt', '--lank', '--yta', 4.5, '5,70'],
   ['FK44', 'mörkt', '--lank', '--yta-mjuk', 4.5, '6,40'],
   ['FK45', 'mörkt', '--lank', '--bakgrund', 4.5, '7,18'],
-  ['FK46', 'mörkt', '--positiv', '--yta', 4.5, '5,53'],
-  ['FK47', 'mörkt', '--positiv', '--bakgrund', 4.5, '6,97'],
+  ['FK46', 'mörkt', '--positiv', '--yta', 4.5, '5,32'],
+  ['FK47', 'mörkt', '--positiv', '--bakgrund', 4.5, '6,71'],
   ['FK48', 'mörkt', '--negativ', '--yta', 4.5, '5,35'],
   ['FK49', 'mörkt', '--negativ', '--bakgrund', 4.5, '6,75'],
   ['FK50', 'mörkt', '--fel-text', '--yta', 4.5, '5,35'],
@@ -93,11 +92,9 @@ const CONTRAST_ROWS = [
   ['FK63', 'mörkt', '--ikon-bla', '--kant', 3, '4,35'],
   ['FK64', 'mörkt', '--guld-grafik', '--yta', 3, '4,82'],
   ['FK66', 'mörkt', '--guld-grafik', '--kant', 3, '3,68'],
-  ['FK67', 'mörkt', '--ikon-guld', '--yta', 3, '8,99'],
   ['FK68', 'mörkt', '--text-pa-mork', '--morkt-block', 4.5, '12,39'],
   ['FK69', 'mörkt', '--text-svag-pa-mork', '--morkt-block', 4.5, '9,98'],
   ['FK70', 'mörkt', '--guld', '--morkt-block', 3, '6,08'],
-  ['FK71', 'mörkt', '--guld-ljus', '--morkt-block', 4.5, '11,34'],
   ['FK72', 'ljust', '--text-pa-mork', '--sidfot-yta-topp', 4.5, '9,29'],
   ['FK73', 'ljust', '--text-pa-mork', '--sidfot-yta-botten', 4.5, '12,39'],
   ['FK74', 'ljust', '--sidfot-knapp-text', '--sidfot-knapp-yta', 4.5, '13,51'],
@@ -151,10 +148,10 @@ const CONTRAST_ROWS = [
   ['FK130', 'ljust', '--kategori-slate', '--yta-mjuk', 3, '4,77'],
   ['FK131', 'mörkt', '--kategori-slate', '--yta', 3, '5,62'],
   ['FK133', 'mörkt', '--kategori-slate', '--yta-mjuk', 3, '6,32'],
-  ['FK134', 'ljust', '--rubrik', '--yta', 4.5, '10,24'],
-  ['FK135', 'ljust', '--rubrik', '--bakgrund', 4.5, '9,39'],
-  ['FK136', 'mörkt', '--rubrik', '--yta', 4.5, '5,87'],
-  ['FK137', 'mörkt', '--rubrik', '--bakgrund', 4.5, '7,40'],
+  ['FK134', 'ljust', '--rubrik', '--yta', 4.5, '13,51'],
+  ['FK135', 'ljust', '--rubrik', '--bakgrund', 4.5, '12,39'],
+  ['FK136', 'mörkt', '--rubrik', '--yta', 4.5, '7,53'],
+  ['FK137', 'mörkt', '--rubrik', '--bakgrund', 4.5, '9,49'],
   ['FK138', 'ljust', '--typ-income', '--yta', 4.5, '5,13'],
   ['FK139', 'ljust', '--typ-fixed', '--yta', 4.5, '6,09'],
   ['FK140', 'ljust', '--typ-variable', '--yta', 4.5, '5,18'],
@@ -163,19 +160,17 @@ const CONTRAST_ROWS = [
   ['FK143', 'mörkt', '--typ-fixed', '--yta', 4.5, '5,18'],
   ['FK144', 'mörkt', '--typ-variable', '--yta', 4.5, '5,28'],
   ['FK145', 'mörkt', '--typ-savings', '--yta', 4.5, '5,72'],
-  ['FK146', 'ljust', '--band-text', '--band-fran', 4.5, '6,09'],
-  ['FK147', 'ljust', '--band-text', '--band-till', 4.5, '9,39'],
-  ['FK148', 'mörkt', '--band-text', '--band-fran', 4.5, '6,09'],
-  ['FK149', 'mörkt', '--band-text', '--band-till', 4.5, '9,39'],
+  ['FK146', 'ljust', '--band-text', '--band-fran', 4.5, '10,13'],
+  ['FK147', 'ljust', '--band-text', '--band-till', 4.5, '5,67'],
+  ['FK148', 'mörkt', '--band-text', '--band-fran', 4.5, '10,13'],
+  ['FK149', 'mörkt', '--band-text', '--band-till', 4.5, '5,67'],
   ['FK150', 'ljust', '--fel-text', '--yta-mjuk', 4.5, '6,56'],
   ['FK151', 'mörkt', '--fel-text', '--yta-mjuk', 4.5, '6,01'],
   ['FK152', 'ljust', '--text-svag-pa-mork', '--bla-primar', 4.5, '7,49'],
   ['FK153', 'mörkt', '--text-svag-pa-mork', '--bla-primar', 4.5, '7,49'],
   // ARKITEKTUR.md del 15, (SS4).
   ['FK154', 'ljust', '--ikon-bla', '--ikon-cirkel', 3, '5,75'],
-  ['FK155', 'ljust', '--ikon-grabla', '--ikon-cirkel', 3, '4,05'],
   ['FK156', 'mörkt', '--ikon-bla', '--ikon-cirkel', 3, '6,40'],
-  ['FK157', 'mörkt', '--ikon-grabla', '--ikon-cirkel', 3, '8,00'],
   ['FK158', 'ljust', '--text-pa-mork', '--bla-primar', 4.5, '9,29'],
   ['FK159', 'mörkt', '--text-pa-mork', '--bla-primar', 4.5, '9,29'],
   ['FK160', 'ljust', '--knapp-guld-yta', '--bla-primar', 3, '4,56'],
@@ -209,6 +204,8 @@ test('(FA1) varje rad i kontrasttabellen når sitt krav och har det uppmätta v�
 
 const FONT_STACK =
   "'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+const ROUND_FONT_STACK =
+  "'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const VALUE_WORD_PATTERN = /^(#[0-9a-f]{3}|#[0-9a-f]{4}|#[0-9a-f]{6}|#[0-9a-f]{8}|-?\d+(\.\d+)?(px|rem|em|%)?)$/i;
 
 test('(FA2) varje värde i tema.css har en tillåten form, i båda lägena', async () => {
@@ -229,6 +226,7 @@ test('(FA2) varje värde i tema.css har en tillåten form, i båda lägena', asy
       const allowed =
         /^var\(--[a-z0-9-]+\)$/.test(collapsed) ||
         (name === '--typsnitt' && collapsed === FONT_STACK) ||
+        (name === '--typsnitt-rund' && collapsed === ROUND_FONT_STACK) ||
         collapsed.split(',').every((part) => part.trim().split(' ').every((word) => VALUE_WORD_PATTERN.test(word)));
       assert.ok(allowed, `${mode}: ${name} har värdet "${collapsed}", som inte har en tillåten form`);
     }
@@ -323,12 +321,7 @@ test('(FA4) ingen stilmall i src/web utom tema.css har en egen färg', async () 
 });
 
 const SV_CLASSES = [
-  'sv-fyll-bla',
-  'sv-fyll-grabla',
-  'sv-fyll-guld',
   'sv-linje-bla',
-  'sv-linje-grabla',
-  'sv-linje-guld',
   'sv-linje-text'
 ];
 
@@ -353,6 +346,42 @@ test('(FA5) varje sv-klass i landning.html har en egen regel med fill eller stro
     assert.ok(own.length > 0, `landning.html använder ${word}, men landning.css har ingen egen regel .${word} med fill eller stroke`);
   }
   assert.deepEqual([...words].sort(), SV_CLASSES, 'landning.html använder inte exakt de väntade sv-klasserna');
+});
+
+// ARKITEKTUR.md, "Etapp 2, paket 2.2", (E2-2).
+const FONT_FACE = `@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("typsnitt/plus-jakarta-sans.woff2") format("woff2");
+}`;
+
+test('(E2-2) typsnittet laddas i båda stilmallarna och läses av .block och appen, men inte av hero', async () => {
+  const fonts = {};
+  for (const name of ['landning.css', 'style.css']) {
+    const raw = (await fs.readFile(path.join(WEB_DIR, name), 'utf8')).replaceAll('\r\n', '\n');
+    assert.match(raw, /^\/\*[^*]*SIL Open Font License 1\.1[^*]*\/typsnitt\/OFL\.txt[^*]*\*\/\n@font-face/, `${name}: kommentaren om licensen`);
+    const css = stripCssComments(raw).trim();
+    assert.equal(css.startsWith(`${FONT_FACE}\n`), true, `${name} börjar inte med @font-face enligt specen`);
+    assert.equal(css.split('@font-face').length, 2, name);
+    fonts[name] = [...css.slice(FONT_FACE.length).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .flatMap(([, selector, body]) => [...body.matchAll(/(?:^|[\s;])font(?:-family)?\s*:\s*([^;]+)/g)].map((match) => [selector.trim(), match[1].trim()]))
+      .filter(([, value]) => value !== 'inherit');
+  }
+  assert.deepEqual(fonts['landning.css'], [['body', 'var(--typsnitt)'], ['.block', 'var(--typsnitt-rund)']]);
+  assert.deepEqual(fonts['style.css'], [['body', 'var(--typsnitt-rund)']]);
+  const { lightTokens, darkOwn } = readThemes(await fs.readFile(TEMA_PATH, 'utf8'));
+  assert.equal(lightTokens.get('--typsnitt-rund').split(',')[0], "'Plus Jakarta Sans Variable'", '--typsnitt-rund läser inte familjen i @font-face');
+  assert.equal(lightTokens.get('--typsnitt').replace(/\s+/g, ' '), FONT_STACK, '--typsnitt är ändrad');
+  assert.deepEqual([darkOwn.has('--typsnitt'), darkOwn.has('--typsnitt-rund')], [false, false]);
+});
+
+test('(E2-9) inget på de publika sidorna är grönt', async () => {
+  const css = stripCssComments(await fs.readFile(path.join(WEB_DIR, 'landning.css'), 'utf8'));
+  for (const token of ['--positiv', '--typ-income', '--kategori-green', '--kategori-teal']) {
+    assert.equal(new RegExp(`${token}(?![a-z0-9-])`, 'i').test(css), false, `landning.css läser ${token}`);
+  }
 });
 
 // ARKITEKTUR.md del 12, (FOT10): de publika sidorna väljs med readAllPages,
@@ -517,11 +546,13 @@ test('(KG4) kaskaden i style.css: .chart-bar står före färgklasserna, och --c
   assert.deepEqual(
     [...css.matchAll(/@[^{};]*/g)].map((m) => m[0].trim().replace(/\s+/g, ' ')),
     [
+      '@font-face',
       '@media (min-width: 60rem)',
       '@media (min-width: 60rem)',
       '@media (min-width: 52rem)',
       '@media (max-width: 39.99rem)',
       '@media (min-width: 80rem)',
+      '@media (max-width: 22.49rem)',
       '@keyframes vy-in',
       '@media (prefers-reduced-motion: reduce)'
     ],

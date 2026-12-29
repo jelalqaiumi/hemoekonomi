@@ -162,8 +162,11 @@ const UTLOGGAD = Object.freeze({ status: 401, json: { error: 'Du är inte inlogg
 // inne avgör svaret på GET /api/mig och kan ändras av testet.
 async function startaApp(t, search, inne) {
   const dom = createDom();
-  const lage = { inne };
+  const lage = { inne, mig: undefined };
   const { fetch, anrop } = createFetch(({ url }) => {
+    if (url === '/api/mig' && lage.mig !== undefined) {
+      return lage.mig;
+    }
     const [, svar] = Object.entries({
       '/api/mig': lage.inne ? MIG : UTLOGGAD,
       '/api/auth/registrera': { status: 202, json: { token: 'T', email: 'nils@example.se' } },
@@ -191,7 +194,7 @@ async function startaApp(t, search, inne) {
 test('(AR13) /app?rakna visar Räkna direkt för den inloggade, med månaden laddad bakom', async (t) => {
   const { dom, vy, anrop, historik } = await startaApp(t, '?rakna', true);
   assert.deepEqual(vy(), ['calc-view']);
-  assert.deepEqual(historik, ['/app']);
+  assert.deepEqual(historik, [], 'adressen är redan rätt');
   assert.ok(anrop.some(({ url }) => url === '/api/manad/2026-12'), 'månaden laddades inte');
   assert.equal(anrop.filter(({ url }) => url === KURSVAG).length, 1, 'kurserna hämtas som vid ett klick');
   assert.equal(dom.falt('back-from-calc').fokusanrop, 1);
@@ -225,6 +228,69 @@ test('(AR13) Räkna visas också efter ett nytt konto med kod', async (t) => {
   dom.falt('login-form').utlos('submit', { preventDefault() {} });
   await flush();
   assert.deepEqual(vy(), ['calc-view']);
+});
+
+// ARKITEKTUR.md, "Etapp 3", "Adressen medan Räkna är öppen i appen", (E3-14).
+const tillbaka = () => globalThis.window.utlos('pageshow', { persisted: true });
+
+test('(E3-14) adressen är /app?rakna medan Räkna visas och /app annars', async (t) => {
+  const { dom, historik, vy } = await startaApp(t, '', true);
+  assert.deepEqual(historik, []);
+  dom.falt('show-calc').utlos('click');
+  await flush();
+  assert.deepEqual([vy(), historik], [['calc-view'], ['/app?rakna']]);
+  dom.falt('back-from-calc').utlos('click');
+  assert.deepEqual([vy(), historik], [['month-view'], ['/app?rakna', '/app']]);
+  dom.falt('show-calc').utlos('click');
+  dom.falt('log-out').utlos('click');
+  await flush();
+  assert.deepEqual([vy(), historik.slice(2)], [['login-view'], ['/app?rakna', '/app']]);
+});
+
+for (const [namn, start, svar, vantadVy, adress] of [
+  ['200 från Räkna', 'show-calc', MIG, 'calc-view', '?rakna'],
+  ['200 från månaden', null, MIG, 'month-view', ''],
+  ['401 från Räkna', 'show-calc', UTLOGGAD, 'login-view', '?rakna'],
+  ['ett avvisat svar från Räkna', 'show-calc', new TypeError('Failed to fetch'), 'login-view', '?rakna']
+]) {
+  test(`(E3-14) ur bakåtcachen, ${namn}`, async (t) => {
+    const { dom, lage, anrop, logga, vy } = await startaApp(t, '', true);
+    if (start !== null) {
+      dom.falt(start).utlos('click');
+      await flush();
+    }
+    dom.falt('calc-buffer-saved').value = '777';
+    lage.mig = null;
+    tillbaka();
+    await flush();
+    assert.deepEqual(vy(), ['login-view'], 'något av kontot visas före svaret');
+    assert.deepEqual([dom.falt('account-email').textContent, dom.falt('calc-buffer-saved').value], ['', '']);
+    const fragan = anrop.filter(({ url }) => url === '/api/mig').at(-1);
+    if (svar instanceof Error) {
+      fragan.kasta(svar);
+    } else {
+      fragan.svara(svar);
+    }
+    await flush();
+    assert.deepEqual([vy(), globalThis.location.search], [[vantadVy], adress]);
+    if (vantadVy === 'login-view') {
+      lage.mig = MIG;
+      await logga();
+      assert.deepEqual(vy(), ['calc-view'], 'Räkna öppnas inte efter inloggningen');
+    }
+  });
+}
+
+test('(E3-14) en ny laddning av /app?rakna: utloggad står adressen kvar, och efter Logga ut är den /app', async (t) => {
+  const { dom, lage, historik, logga, vy } = await startaApp(t, '?rakna', false);
+  assert.deepEqual([vy(), historik], [['login-view'], []]);
+  lage.inne = true;
+  await logga();
+  assert.deepEqual([vy(), historik], [['calc-view'], []]);
+  lage.inne = false;
+  dom.falt('log-out').utlos('click');
+  await flush();
+  assert.deepEqual([vy(), historik], [['login-view'], ['/app']]);
 });
 
 test('(AR13) /app utan rakna visar månaden', async (t) => {

@@ -3,6 +3,7 @@
 // argument.
 export const BASE_URL_PLACEHOLDER = '{{BASE_URL}}';
 export const YEAR_PLACEHOLDER = '{{YEAR}}';
+export const SITE_NAME = 'Hem och Ekonomi';
 export const SEO_BLOCK_START = '<!-- seo:start -->';
 export const SEO_BLOCK_END = '<!-- seo:end -->';
 export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor', '/raknare']);
@@ -52,7 +53,14 @@ export function renderPage(html, baseUrl, year) {
   return page.split(YEAR_PLACEHOLDER).join(year);
 }
 
-// extraPaths är artiklarnas sökvägar (del 16 B), sist.
+// Bytet görs en gång med en funktion, så att insatt text aldrig söks igenom och $& i den
+// inte betyder något. {{BASE_URL}} och {{YEAR}} sätts in av renderPage.
+export function fillTemplate(template, values) {
+  return template.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, name) =>
+    (Object.hasOwn(values, name) ? values[name] : placeholder));
+}
+
+// extraPaths är sökvägarna till räknarna och sedan artiklarna, sist.
 export function sitemapXml(baseUrl, extraPaths = []) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
