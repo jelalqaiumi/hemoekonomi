@@ -1363,6 +1363,10 @@ button.goal-deposit:hover {
 }
 
 @media (max-width: 39.99rem) {
+  /* Bildens mått räknas om med bredden, så texten behöver ett större mått här. */
+  #overview-flows .flow-graph { max-width: 26rem; }
+  #overview-flows .flow-label { font-size: 5.8px; }
+
   /* Plats för tre rader, så att knapparna under inte flyttas när felet töms. */
   #error-code {
     min-height: 4.5em;
@@ -1554,6 +1558,42 @@ button.goal-deposit:hover {
   aspect-ratio: 120 / 21;
   overflow: hidden;
 }
+
+/* Inkomster, utgifter och sparande per månad i Översikt. */
+.flow-graph {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+}
+
+.flow-bar-income { fill: var(--typ-income); }
+.flow-bar-expense { fill: var(--typ-variable); }
+.flow-bar-saving { fill: var(--typ-savings); }
+
+.flow-label {
+  fill: var(--text-svag);
+  font-size: 3px;
+}
+
+.flow-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.75rem 0 0;
+}
+
+.flow-key::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+  background: var(--typ-income);
+}
+
+.flow-key-expense::before { background: var(--typ-variable); }
+.flow-key-saving::before { background: var(--typ-savings); }
 
 /* Namn och texter som användaren har skrivit: ett långt ord bryts i stället för att
    göra sidan bredare än skärmen. Rapportens tabell rullar i sidled och är inte med. */

@@ -514,6 +514,8 @@ export function createDom() {
     skapa('span', 'overview-saved', { className: 'summary-amount' }),
     skapa('span', 'overview-average', { className: 'summary-amount' }),
     skapa('span', 'overview-best', { className: 'summary-amount' }),
+    skapa('div', 'overview-flows'),
+    skapa('p', 'overview-flows-key', { className: 'flow-keys', hidden: true }),
     skapa('div', 'overview-chart', { className: 'chart' }),
     skapa('tbody', 'overview-rows')
   );

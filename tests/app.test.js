@@ -1899,6 +1899,60 @@ test('(77) en andra hämtning ersätter tabellen och diagrammet i stället för 
   assert.equal(dom.falt('overview-saved').textContent, formatSek(0));
 });
 
+// (TV2) och (TV3): Översikts diagram över inkomster, utgifter och sparande (ARKITEKTUR.md, "Etapp 6.1").
+const FLODEN = Object.freeze([
+  ['incomeOre', 'flow-bar-income', 'inkomster'], ['expenseOre', 'flow-bar-expense', 'utgifter'], ['savingOre', 'flow-bar-saving', 'sparande']
+]);
+const FLODESTEXT = 'Inget att visa än. Lägg till inkomster och utgifter så visas de här.';
+const oversiktMed = (months) => Object.freeze({ status: 200, json: { months, savedThisYear: 0 } });
+
+test('(TV2) diagrammet har tre staplar per månad med rätt klass, höjd och titel', async (t) => {
+  // Olika belopp i alla fält. Höjderna är räknade för hand mot det största, 10 000 000,00 kr.
+  const manader = OVERSIKTSMANADER.map(({ month }, i) => ({ month, incomeOre: 100000000 * (i + 1), expenseOre: 1000000 + i, savingOre: 200000000 + i, leftOre: 0 }));
+  Object.assign(manader[11], { incomeOre: 1000000000, expenseOre: 1, savingOre: 0 });
+  Object.assign(manader[10], { incomeOre: 250000000, expenseOre: 500000000, savingOre: 987500000 });
+  const { dom } = await starta(t, planOversikt(oversiktMed(manader)));
+  await oppnaOversikten(dom);
+
+  const [svg, ...fler] = dom.falt('overview-flows').children;
+  assert.equal(fler.length, 0);
+  assert.deepEqual([svg.namespace, svg.getAttribute('role'), svg.children[0].tagName, svg.children[0].textContent], ['http://www.w3.org/2000/svg', 'img', 'title', 'Inkomster, utgifter och sparande per månad']);
+  assert.equal(dom.falt('overview-flows-key').hidden, false);
+  const staplar = svg.children.filter(({ tagName }) => tagName === 'rect');
+  assert.deepEqual(
+    staplar.map((stapel) => [stapel.getAttribute('class'), stapel.children[0].textContent]),
+    manader.flatMap((manad) => FLODEN.map(([falt, klass, ord]) => [klass, `${monthLabel(manad.month)}, ${ord}: ${formatSek(manad[falt])}`]))
+  );
+  const hojder = staplar.map((stapel) => Number(stapel.getAttribute('height')));
+  assert.deepEqual([hojder.slice(0, 3), hojder.slice(30, 33), hojder.slice(33)], [[4, 1, 8], [10, 20, 40], [40, 1, 0]]);
+  for (const [index, stapel] of staplar.entries()) {
+    assert.equal(Number(stapel.getAttribute('y')) + hojder[index], 40, 'staplarna har inte en gemensam nollinje');
+    if (index > 0) {
+      const forra = staplar[index - 1];
+      assert.ok(Number(stapel.getAttribute('x')) >= Number(forra.getAttribute('x')) + Number(forra.getAttribute('width')) - 1e-9, 'staplarna ligger över varandra');
+    }
+  }
+  assert.ok(Number(staplar[35].getAttribute('x')) + Number(staplar[35].getAttribute('width')) <= 120);
+  assert.deepEqual(
+    svg.children.filter(({ tagName }) => tagName === 'text').map(({ textContent }) => textContent),
+    ['Nov', 'Jan', 'Mar', 'Maj', 'Jul', 'Sep']
+  );
+});
+
+test('(TV3) utan belopp visas texten i stället för diagrammet och förklaringen, och den försvinner när det finns tal', async (t) => {
+  const tomma = OVERSIKTSMANADER.map(({ month }) => ({ month, incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }));
+  const bara = tomma.with(3, { ...tomma[3], savingOre: 1 });
+  const { dom } = await starta(t, ikoordningFor(OVERSIKTSVAG, [oversiktMed(tomma), oversiktMed(bara), oversiktMed([])]));
+  const lage = () => [dom.falt('overview-flows').children.map(({ tagName, className, textContent }) => [tagName, className, textContent]), dom.falt('overview-flows-key').hidden];
+  const TOMT = [[['p', 'empty-state', FLODESTEXT]], true];
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), TOMT);
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), [[['svg', '', '']], false]);
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), TOMT);
+});
+
 const BUDGETRADER = Object.freeze([
   Object.freeze({ category: 'housing', amountOre: 900000, spentOre: 930000, leftOre: -30000 }),
   Object.freeze({ category: 'transport', amountOre: 150000, spentOre: 42000, leftOre: 108000 }),
@@ -8692,7 +8746,7 @@ const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
   'cards-income', 'cards-fixed', 'cards-variable', 'cards-savings', 'bill-list', 'budget-list', 'goal-list',
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
-  'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
+  'overview-flows', 'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
   'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
   'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months'
@@ -8720,7 +8774,7 @@ const KB_FASTA = Object.freeze([
   'goal-card', 'add-goal', 'goal-form', 'goal-submit', 'goal-cancel', 'deposit-form', 'deposit-submit', 'deposit-cancel',
   'report-card', 'report-period-3', 'report-period-6', 'report-period-12', 'report-download',
   'ring-table', 'trend-key', 'trend-table', 'trend-summary',
-  'overview-view', 'back-to-month', 'overview-bills',
+  'overview-view', 'back-to-month', 'overview-bills', 'overview-flows-key',
   'account-view', 'back-from-account', 'account-export',
   'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
@@ -8738,7 +8792,7 @@ const KB_FASTA = Object.freeze([
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
-  'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
+  'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'overview-flows-key', 'category-dialog',
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
   'calc-growth-details', 'calc-loan-details', 'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result',
   'calendar-empty', 'calendar-content', 'calendar-undated',

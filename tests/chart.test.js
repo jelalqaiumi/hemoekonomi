@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { expenseSlices, trendSummary } from '../src/core/chart.js';
+import { expenseSlices, largestFlowOre, trendSummary } from '../src/core/chart.js';
 
 // Del 13, paket 27 och 28 (spec delsteg 5): kravlistan (DK1) till (DK3).
 
@@ -154,6 +154,46 @@ const TREND_ROWS = [
     svar(5, 2990000, 1600000, '2026-06', 3200000, 3200000)
   ]
 ];
+
+// --- (TV1) ---
+
+const F1 = 'largestFlowOre kräver månaderna som en lista.';
+const F2 = 'largestFlowOre kräver att varje rad har en månad på formen ÅÅÅÅ-MM.';
+const F3 = 'largestFlowOre kräver inkomster, utgifter och sparande i öre som säkra heltal som inte är negativa.';
+const flode = (incomeOre, expenseOre, savingOre, month = '2026-08') => ({ month, incomeOre, expenseOre, savingOre });
+
+test('(TV1) largestFlowOre: det största beloppet i vart och ett av fälten, och 0 utan belopp', () => {
+  for (const [months, expected] of [
+    [[], 0],
+    [[flode(0, 0, 0), flode(0, 0, 0)], 0],
+    [[flode(1, 2, 3), flode(9, 4, 5), flode(6, 7, 8)], 9],
+    [[flode(1, 2, 3), flode(4, 9, 5), flode(6, 7, 8)], 9],
+    [[flode(1, 2, 3), flode(4, 5, 9), flode(6, 7, 8)], 9],
+    [[flode(9, 0, 0), flode(0, 0, 0)], 9],
+    [[flode(0, 0, 0), flode(0, 0, Number.MAX_SAFE_INTEGER)], Number.MAX_SAFE_INTEGER]
+  ]) {
+    assert.equal(largestFlowOre(months), expected, JSON.stringify(months));
+  }
+});
+
+test('(TV1) largestFlowOre: varje ogiltig indata har sin text', () => {
+  for (const months of [null, undefined, 'x', { length: 0 }]) {
+    kastar(() => largestFlowOre(months), F1, String(months));
+  }
+  const halSist = [flode(1, 1, 1)];
+  halSist.length = 2;
+  for (const [label, months] of [
+    ['null', [null]], ['gles lista', new Array(1)], ['hål sist', halSist], ['utan månad', [{}]],
+    ['2026-13', [flode(1, 1, 1, '2026-13')]], ['lista som rad', [Object.assign([], flode(1, 1, 1))]], ['månaden före beloppen', [flode(-1, 1, 1, 'x')]]
+  ]) {
+    kastar(() => largestFlowOre(months), F2, label);
+  }
+  for (const value of [-1, 1.5, 2 ** 53, '1', 1n, null, undefined, NaN, Symbol('x')]) {
+    kastar(() => largestFlowOre([flode(value, 1, 1)]), F3, `incomeOre ${String(value)}`);
+    kastar(() => largestFlowOre([flode(1, value, 1)]), F3, `expenseOre ${String(value)}`);
+    kastar(() => largestFlowOre([flode(1, 1, value)]), F3, `savingOre ${String(value)}`);
+  }
+});
 
 test('(DK3) trendSummary: varje facitrad', () => {
   for (const [label, months, expected] of TREND_ROWS) {

@@ -124,6 +124,22 @@ const COLOR_RULES = `
   vector-effect: non-scaling-stroke;
 }
 
+.flow-bar-income { fill: var(--typ-income); }
+.flow-bar-expense { fill: var(--typ-variable); }
+.flow-bar-saving { fill: var(--typ-savings); }
+
+.flow-key::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+  background: var(--typ-income);
+}
+
+.flow-key-expense::before { background: var(--typ-variable); }
+.flow-key-saving::before { background: var(--typ-savings); }
+
 .trend-bar-income {
   fill: var(--typ-income);
 }

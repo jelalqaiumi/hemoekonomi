@@ -21,7 +21,7 @@ import {
   nextFreeColor,
   removalConfirmationText
 } from '/core/category.js';
-import { expenseSlices, trendSummary } from '/core/chart.js';
+import { expenseSlices, largestFlowOre, trendSummary } from '/core/chart.js';
 import {
   isValidIsoDate,
   monthLabel,
@@ -197,6 +197,18 @@ const TREND_BASELINE = 40;
 const TREND_HEIGHT = 48;
 const TREND_BAR_WIDTH = 8;
 const OVERVIEW_CHART_TITLE = 'Kvar att leva på per månad';
+const FLOW_CHART_TITLE = 'Inkomster, utgifter och sparande per månad';
+const FLOW_EMPTY_TEXT = 'Inget att visa än. Lägg till inkomster och utgifter så visas de här.';
+const FLOW_WIDTH = 120;
+const FLOW_BASELINE = 40;
+const FLOW_HEIGHT = 48;
+const FLOW_BAR_WIDTH = 2.6;
+// Staplarna i en månad, i ordning från vänster.
+const FLOWS = Object.freeze([
+  Object.freeze({ field: 'incomeOre', className: 'flow-bar-income', label: 'inkomster' }),
+  Object.freeze({ field: 'expenseOre', className: 'flow-bar-expense', label: 'utgifter' }),
+  Object.freeze({ field: 'savingOre', className: 'flow-bar-saving', label: 'sparande' })
+]);
 const OVERVIEW_BAR_POSITIVE = 'overview-bar overview-bar-positive';
 const OVERVIEW_BAR_NEGATIVE = 'overview-bar overview-bar-negative';
 
@@ -308,6 +320,8 @@ const OVERVIEW_BILLS_TEXT = document.querySelector('#overview-bills-text');
 const OVERVIEW_SAVED = document.querySelector('#overview-saved');
 const OVERVIEW_AVERAGE = document.querySelector('#overview-average');
 const OVERVIEW_BEST = document.querySelector('#overview-best');
+const OVERVIEW_FLOWS = document.querySelector('#overview-flows');
+const OVERVIEW_FLOWS_KEY = document.querySelector('#overview-flows-key');
 const OVERVIEW_CHART = document.querySelector('#overview-chart');
 const OVERVIEW_ROWS = document.querySelector('#overview-rows');
 
@@ -669,6 +683,8 @@ function clearOverview() {
   OVERVIEW_SAVED.textContent = '';
   OVERVIEW_AVERAGE.textContent = '';
   OVERVIEW_BEST.textContent = '';
+  OVERVIEW_FLOWS.replaceChildren();
+  OVERVIEW_FLOWS_KEY.hidden = true;
   OVERVIEW_CHART.replaceChildren();
   OVERVIEW_ROWS.replaceChildren();
 }
@@ -3710,6 +3726,51 @@ function renderOverviewTotals(months, savedThisYear) {
   OVERVIEW_BEST.textContent = best === null ? '' : monthLabel(best.month);
 }
 
+function flowBar({ className, label }, month, x, amountOre, largestOre) {
+  // Ett belopp över noll syns alltid, hur litet det än är bredvid det största.
+  const height = amountOre === 0 ? 0 : Math.max(1, Math.round((amountOre * FLOW_BASELINE) / largestOre));
+  const bar = svgElement('rect', { class: className, x, y: FLOW_BASELINE - height, width: FLOW_BAR_WIDTH, height });
+  const title = svgElement('title', {});
+  title.textContent = `${monthLabel(month)}, ${label}: ${formatSek(amountOre)}`;
+  bar.append(title);
+  return bar;
+}
+
+function renderOverviewFlows(rows) {
+  const months = rows.map((row) => ({
+    month: row.month,
+    incomeOre: oreFromResponse(row.incomeOre),
+    expenseOre: oreFromResponse(row.expenseOre),
+    savingOre: oreFromResponse(row.savingOre)
+  }));
+  const largestOre = largestFlowOre(months);
+  OVERVIEW_FLOWS_KEY.hidden = largestOre === 0;
+  if (largestOre === 0) {
+    OVERVIEW_FLOWS.replaceChildren(cell('empty-state', FLOW_EMPTY_TEXT, 'p'));
+    return;
+  }
+
+  const svg = svgElement('svg', { class: 'flow-graph', role: 'img', viewBox: `0 0 ${FLOW_WIDTH} ${FLOW_HEIGHT}` });
+  const title = svgElement('title', {});
+  title.textContent = FLOW_CHART_TITLE;
+  svg.append(title);
+  const monthWidth = FLOW_WIDTH / months.length;
+  const barsLeft = (monthWidth - FLOWS.length * FLOW_BAR_WIDTH) / 2;
+  for (const [index, row] of months.entries()) {
+    const left = index * monthWidth;
+    svg.append(...FLOWS.map((flow, place) => (
+      flowBar(flow, row.month, left + barsLeft + place * FLOW_BAR_WIDTH, row[flow.field], largestOre)
+    )));
+    // Tolv texter går inte att läsa på en telefon. Den sista månaden har alltid sin.
+    if ((months.length - 1 - index) % 2 === 0) {
+      const label = svgElement('text', { class: 'flow-label', x: left + monthWidth / 2, y: FLOW_HEIGHT - 2, 'text-anchor': 'middle' });
+      label.textContent = monthLabel(row.month).slice(0, 3);
+      svg.append(label);
+    }
+  }
+  OVERVIEW_FLOWS.replaceChildren(svg);
+}
+
 function renderOverviewChart(months) {
   OVERVIEW_CHART.replaceChildren();
   if (months.length === 0) {
@@ -3778,6 +3839,7 @@ function renderOverview(body) {
   const months = Array.isArray(body.months) ? body.months : [];
   OVERVIEW_LABEL.textContent = overviewHeadingText(currentMonth);
   renderOverviewTotals(months, body.savedThisYear);
+  renderOverviewFlows(months);
   renderOverviewChart(months);
   renderOverviewRows(months);
 }

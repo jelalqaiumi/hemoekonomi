@@ -965,9 +965,10 @@ Filen är gjord för Excel och andra kalkylprogram:
 
 Knappen **Översikt** i sidomenyn visar de tolv månader som slutar med den månad
 du står på. Överst står **Sparat hittills i år**, **Snitt kvar per månad** och
-**Bästa månaden**. Under dem finns ett stapeldiagram över *kvar att leva på* per
-månad, där en månad som gick back ritas nedåt, och en tabell med inkomst, utgift,
-sparande och kvar för varje månad. **Tillbaka till månaden** tar dig tillbaka.
+**Bästa månaden**. Under dem finns två stapeldiagram: ett över inkomster, utgifter
+och sparande sida vid sida, och ett över *kvar att leva på* per månad, där en
+månad som gick back ritas nedåt. Sist står en tabell med inkomst, utgift, sparande
+och kvar för varje månad. **Tillbaka till månaden** tar dig tillbaka.
 
 ---
 
