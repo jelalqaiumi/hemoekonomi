@@ -1,3 +1,4 @@
+import { bufferPlan, expenseAverage, isExpenseMonths, validateBufferDraft } from '/core/buffer.js';
 import {
   durationText,
   growthLines,
@@ -12,6 +13,7 @@ import {
   validateSavingDraft
 } from '/core/calc.js';
 import { carCost, validateCarDraft } from '/core/car.js';
+import { monthOfIsoDate } from '/core/dates.js';
 import { comparisonText, electricityCost, electricityText, validateElectricityDraft } from '/core/electricity.js';
 import {
   CURRENCIES,
@@ -37,6 +39,9 @@ const GOAL_REACHED = 'Du har redan sparat så mycket som målet.';
 const RATES_LOADING = 'Hämtar valutakurserna.';
 const RATES_MISSING = 'Det gick inte att hämta valutakurserna just nu. Försök igen om en stund.';
 const RATES_PATH = '/api/valutakurser';
+const OVERVIEW_PATH = '/api/oversikt/';
+const EXPENSES_LOADING = 'Hämtar dina utgifter.';
+const EXPENSES_MISSING = 'Lägg in dina utgifter i månaden först, så räknar vi ut bufferten här.';
 const FIX_FIELD = 'Rätta fältet som är markerat ovan.';
 
 // Webbläsaren ger år som 0002 medan årtalet skrivs i datumfältet.
@@ -603,15 +608,103 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
   };
 }
 
-const PARTS = Object.freeze(['growth', 'loan', 'goal', 'currency']);
+// Bufferten räknas på utgifterna i budgeten, som hämtas varje gång knappen trycks.
+function createBufferCalculator({ generalText, sessionExpired, send, epoch, today }) {
+  // average är null tills utgifterna finns, och då säger emptyText varför.
+  const state = { average: null, emptyText: EXPENSES_LOADING };
+  let latestRequest = 0;
+
+  const showPlan = ({ averageOre, from, to, isCurrent }, savedOre) => {
+    const plan = bufferPlan({ averageOre, savedOre });
+    const period = savingPeriodText(from, to);
+    setTexts({
+      'calc-buffer-average': formatSek(averageOre),
+      'calc-buffer-low': formatSek(plan.lowOre),
+      'calc-buffer-high': formatSek(plan.highOre),
+      'calc-buffer-left-low': formatSek(plan.leftLowOre),
+      'calc-buffer-left-high': formatSek(plan.leftHighOre),
+      'calc-buffer-cover': `${Math.floor(plan.coverTenths / 10)},${plan.coverTenths % 10} månader`,
+      'calc-buffer-period': isCurrent ? `Bygger bara på ${period}, som inte är slut än.` : `Snitt för ${period}.`
+    });
+    showResult('buffer', true);
+  };
+
+  const showEmpty = (text) => {
+    showResult('buffer', false);
+    setTexts({
+      'calc-buffer-average': '',
+      'calc-buffer-low': '',
+      'calc-buffer-high': '',
+      'calc-buffer-left-low': '',
+      'calc-buffer-left-high': '',
+      'calc-buffer-cover': '',
+      'calc-buffer-period': '',
+      'calc-buffer-empty': text
+    });
+  };
+
+  const live = liveForm('calc-buffer-form', { fields: { savedSek: 'calc-buffer-saved' } }, (draft) => {
+    const result = validateBufferDraft(draft);
+    if (state.average === null) {
+      showEmpty(state.emptyText);
+    } else if (result.ok) {
+      showPlan(state.average, result.value.savedOre);
+    } else {
+      showEmpty(FIX_FIELD);
+    }
+    return result.ok ? [] : result.errors;
+  });
+
+  const update = (average, emptyText) => {
+    Object.assign(state, { average, emptyText });
+    live.recalculate();
+  };
+
+  return {
+    async load() {
+      const loadEpoch = epoch();
+      latestRequest += 1;
+      const request = latestRequest;
+      const currentMonth = monthOfIsoDate(today());
+      update(null, EXPENSES_LOADING);
+      let response = null;
+      try {
+        response = await send(`${OVERVIEW_PATH}${currentMonth}`);
+      } catch {
+        // Noteras; skrivs först efter kontrollen av kontot och trycket nedan.
+      }
+      const body = response === null ? {} : await readJson(response);
+      if (loadEpoch !== epoch() || request !== latestRequest) {
+        return;
+      }
+      if (response !== null && sessionExpired(response)) {
+        return;
+      }
+      if (response?.status === 200 && isExpenseMonths(body.months)) {
+        update(expenseAverage(body.months, currentMonth), EXPENSES_MISSING);
+      } else {
+        update(null, generalText(body));
+      }
+    },
+    clear() {
+      live.clear();
+      Object.assign(state, { average: null, emptyText: EXPENSES_LOADING });
+      showEmpty(EXPENSES_LOADING);
+    }
+  };
+}
+
+const PARTS = Object.freeze(['growth', 'loan', 'goal', 'currency', 'buffer']);
 
 export function createCalcView({ generalText, sessionExpired, send, epoch, today, onAdded }) {
   const currency = createCurrencyCalculator({ today, epoch });
+  const buffer = createBufferCalculator({ generalText, sessionExpired, send, epoch, today });
   const calculators = [
     createGrowthCalculator(),
     createLoanCalculator(),
     createGoalCalculator({ generalText, sessionExpired, send, epoch, today, onAdded }),
-    currency
+    currency,
+    buffer
   ];
 
   const showPart = (chosen) => {
@@ -626,6 +719,9 @@ export function createCalcView({ generalText, sessionExpired, send, epoch, today
       showPart(part);
     });
   }
+  element('calc-show-buffer').addEventListener('click', () => {
+    void buffer.load();
+  });
 
   return {
     open: () => currency.load(),

@@ -40,7 +40,8 @@ const EUR = Object.freeze({ currency: 'EUR', rateE5: 1099450, date: '2026-12-23'
 const HUF = Object.freeze({ currency: 'HUF', rateE5: 2828, date: '2026-12-17' });
 const kurser = (...rates) => ({ status: 200, json: { source: 'Sveriges riksbank', rates } });
 const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'settings-view'];
-const DELAR = ['growth', 'loan', 'goal', 'currency'];
+const DELAR = ['growth', 'loan', 'goal', 'currency', 'buffer'];
+const OVERSIKT = '/api/oversikt/2026-12';
 
 // svar har svaret, eller en funktion som ger det, per väg; null håller anropet kvar.
 async function starta(t, svar = {}, { idag = IDAG } = {}) {
@@ -96,6 +97,12 @@ const synliga = (dom, id) => id.filter((ett) => !dom.falt(ett).hidden);
 const resultat = (dom, del) => synliga(dom, [`calc-${del}-empty`, `calc-${del}-result`]);
 const skicka = (dom) => dom.falt('calc-goal-budget-form').utlos('submit', { preventDefault() {} });
 
+// Översiktens tolv månader till och med december 2026. Beloppen är de sista månadernas utgifter.
+const utgifter = (...ore) => ({
+  status: 200,
+  json: { months: Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, '0')}`, expenseOre: ore[i - 12 + ore.length] ?? 0 })), savedThisYear: 0 }
+});
+
 const TILLVAXT = Object.freeze({
   'calc-growth-start': '100000', 'calc-growth-monthly': '1000', 'calc-growth-rate': '7', 'calc-growth-years': '3'
 });
@@ -118,13 +125,15 @@ test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter
   const finns = (del) => assert.equal(vyn.split(del).length - 1, 1, `finns inte exakt en gång: ${del}`);
   finns('<h2>Räkna</h2>\n<button type="button" id="back-from-calc">Tillbaka till månaden</button>');
   for (const [del, etikett, vald] of [
-    ['growth', 'Ränta på ränta', true], ['loan', 'Lån', false], ['goal', 'Sparmål', false], ['currency', 'Valuta', false]
+    ['growth', 'Ränta på ränta', true], ['loan', 'Lån', false], ['goal', 'Sparmål', false], ['currency', 'Valuta', false],
+    ['buffer', 'Buffert', false]
   ]) {
     finns(`<button type="button" class="secondary" id="calc-show-${del}" aria-pressed="${vald}">${etikett}</button>`);
     finns(`<form id="calc-${del}-form" novalidate>`);
   }
   for (const [del, rubrik, dold] of [
-    ['growth', 'Ränta på ränta', ''], ['loan', 'Lån och amortering', ' hidden'], ['goal', 'Sparmål', ' hidden'], ['currency', 'Valuta', ' hidden']
+    ['growth', 'Ränta på ränta', ''], ['loan', 'Lån och amortering', ' hidden'], ['goal', 'Sparmål', ' hidden'], ['currency', 'Valuta', ' hidden'],
+    ['buffer', 'Buffert', ' hidden']
   ]) {
     finns(`<section class="card" id="calc-${del}"${dold}>\n<h3>${rubrik}</h3>`);
   }
@@ -142,7 +151,8 @@ test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter
     ['calc-goal-date', 'targetDate', 'När ska du ha sparat klart?', 'type="date"'],
     ['calc-goal-start', 'startSek', 'Redan sparat (kr, valfritt)'],
     ['calc-goal-name', 'name', 'Vad sparar du till? (valfritt)', 'type="text"'],
-    ['calc-currency-amount', 'amount', 'Belopp']
+    ['calc-currency-amount', 'amount', 'Belopp'],
+    ['calc-buffer-saved', 'savedSek', 'Redan sparat till buffert (kr, valfritt)']
   ]) {
     const tips = id === 'calc-loan-months' ? '<p class="field-hint">360 månader är 30 år.</p>\n' : '';
     finns(`<label for="${id}">${etikett}</label>\n<input id="${id}" name="${name}" ${typ} autocomplete="off" />\n${tips}<p class="field-error" id="${id}-error" role="alert"></p>`);
@@ -159,7 +169,8 @@ test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter
     'Avkastningen är den effektiva årsräntan, alltså vad pengarna växer på ett helt år. Den läggs till varje månad och ger sedan egen avkastning. Månadssparandet sätts in i slutet av varje månad. Vi räknar inte med skatt, avgifter eller inflation, och verklig avkastning går både upp och ner.',
     'Med löptid betalar du lika mycket varje månad, och räntan är en mindre del för varje månad. Med amortering per månad betalar du av lika mycket varje månad, så kostnaden sjunker när skulden minskar. Räntan är densamma hela tiden, och avgifter och ränteavdrag är inte med.',
     'Vi delar det som fattas med antalet månader, från och med den här månaden till och med månaden för ditt datum. Beloppet avrundas uppåt så att pengarna räcker. Ränta är inte med.',
-    'Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.'
+    'Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.',
+    'Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.'
   ]);
   assert.match(vyn, /<\/section>\n<p class="lead">Beräkningarna är förenklade och inte finansiell rådgivning\.<\/p>\n<\/section>\n$/);
   for (const huvud of [
@@ -237,13 +248,13 @@ test('(C3) knapparna byter kalkylator, och det ifyllda står kvar', async (t) =>
   skriv(dom, TILLVAXT);
   const slut = text(dom, 'calc-growth-final');
   const fore = anrop.length;
-  for (const del of ['loan', 'goal', 'currency', 'growth']) {
+  for (const del of ['loan', 'goal', 'currency', 'buffer', 'growth']) {
     dom.falt(`calc-show-${del}`).utlos('click');
     krav(del);
   }
   assert.deepEqual(Object.keys(TILLVAXT).map((id) => dom.falt(id).value), Object.values(TILLVAXT));
   assert.equal(text(dom, 'calc-growth-final'), slut);
-  assert.equal(anrop.length, fore, 'knapparna hämtar något');
+  assert.deepEqual(anrop.slice(fore).map(({ url }) => url), [OVERSIKT], 'bara bufferten hämtar när knappen trycks');
 });
 
 test('(C4) ränta på ränta räknas om vid varje ändring, och ett fel döljer och tömmer resultatet', async (t) => {
@@ -301,7 +312,7 @@ test('(C4) sparmålet: resultatet, redan nått, och felet för datumet från år
   }
 });
 
-test('(C4) submit avbryts i alla fem formulären', async (t) => {
+test('(C4) submit avbryts i varje formulär', async (t) => {
   const { dom, anrop } = await startaVyn(t);
   const fore = anrop.length;
   for (const id of [...DELAR.map((del) => `calc-${del}-form`), 'calc-goal-budget-form']) {
@@ -708,13 +719,15 @@ test('(C11) en ifylld vy är som ny efter utloggning, 401, Ta bort kontot och ba
   ]) {
     await t.test(`(C11) ${namn}`, async (t2) => {
       const startad = await startaVyn(t2, {
-        '/api/manad/2027-01': UTLOGGAD, '/api/mig/radera-kod': { status: 202, json: { token: 'token' } }, '/api/mig': (anropet) => (anropet.method === 'DELETE' ? { status: 204 } : MIG)
+        '/api/manad/2027-01': UTLOGGAD, '/api/oversikt/': utgifter(100000, 0), '/api/mig/radera-kod': { status: 202, json: { token: 'token' } }, '/api/mig': (anropet) => (anropet.method === 'DELETE' ? { status: 204 } : MIG)
       });
       const { dom } = startad;
       skriv(dom, { ...TILLVAXT, ...LANET, 'calc-loan-mode': 'amortization', 'calc-loan-amortization': '100' });
       skriv(dom, { ...MALET, 'calc-goal-start': '1', 'calc-goal-name': 'Resa', 'calc-currency-amount': '10', 'calc-currency-direction': 'to-sek', 'calc-currency-code': 'EUR' });
       skicka(dom);
+      dom.falt('calc-show-buffer').utlos('click');
       await flush();
+      skriv(dom, { 'calc-buffer-saved': '50' });
       for (const del of DELAR) {
         assert.deepEqual(resultat(dom, del), [`calc-${del}-result`]);
       }
@@ -881,7 +894,9 @@ test('(C19) beskedet om mer än 200 år väntar tills amorteringsfältet har lä
 test('(C14) ränta på ränta, lån och valuta fungerar på en sida utan app.js och utan inloggning', async (t) => {
   const kalla = (await fs.readFile(WEB('rakna.js'), 'utf8')).replace(/\r\n/g, '\n');
   const importer = [...kalla.matchAll(/\bfrom\s*(['"])(.*?)\1/g)].map((traff) => traff[2]);
-  assert.deepEqual(importer, ['/core/calc.js', '/core/car.js', '/core/electricity.js', '/core/exchange.js', '/core/money.js']);
+  assert.deepEqual(importer, [
+    '/core/buffer.js', '/core/calc.js', '/core/car.js', '/core/dates.js', '/core/electricity.js', '/core/exchange.js', '/core/money.js'
+  ]);
   assert.equal(/\bimport\s*[('"]/.test(kalla), false);
   assert.equal(kalla.includes('todayIso'), false);
 
@@ -918,8 +933,134 @@ test('(E3-12) appen länkar till räknarna som bara finns som öppna sidor', asy
   const vyn = calcViewHtml().replace(/\r\n/g, '\n');
   const flikar = vyn.slice(vyn.indexOf('<div class="report-periods calc-tabs">'), vyn.indexOf('<section class="card" id="calc-growth"'));
   assert.ok(flikar.includes(
-    '</div>\n          <p class="lead">Fler räknare: <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>\n'
+    '</div>\n          <p class="lead">Fler räknare: <a href="/rakna/lon-efter-skatt">lön efter skatt</a>, <a href="/rakna/bolan">bolån</a>, <a href="/rakna/rot-och-rut">rot och rut</a>, <a href="/rakna/csn">studielån</a>, <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>\n'
   ));
   const css = (await fs.readFile(WEB('style.css'), 'utf8')).replace(/\r\n/g, '\n');
   assert.ok(css.includes('.login-privacy a,\n#calc-view a {\n  color: var(--lank);\n}'));
+});
+
+// ARKITEKTUR.md, "Etapp 3: öppna räknare, omgång 2", (E4-12).
+const HAMTAR = 'Hämtar dina utgifter.';
+const INGA_UTGIFTER = 'Lägg in dina utgifter i månaden först, så räknar vi ut bufferten här.';
+const bufferten = (dom) => [
+  dom.falt('calc-buffer-result').hidden ? text(dom, 'calc-buffer-empty') : 'resultat',
+  ...texter(dom, ...['average', 'low', 'high', 'left-low', 'left-high', 'cover', 'period'].map((id) => `calc-buffer-${id}`))
+];
+const tom = (besked) => [besked, '', '', '', '', '', '', ''];
+const visaBuffert = async (dom) => {
+  dom.falt('calc-show-buffer').utlos('click');
+  await flush();
+};
+const SNITTET = ['resultat', '21\u00a0000,01\u00a0kr', '63\u00a0000,03\u00a0kr', '126\u00a0000,06\u00a0kr'];
+const PERIODEN = 'Snitt för från och med oktober 2026 till och med november 2026.';
+
+test('(E4-12) bufferten hämtas när knappen trycks, inte när vyn öppnas, och räknas om när sparat ändras', async (t) => {
+  const { dom, till } = await startaVyn(t, { '/api/oversikt/': utgifter(2000000, 2200001, 500000) });
+  assert.equal(till(OVERSIKT).length, 0);
+  await visaBuffert(dom);
+  assert.deepEqual(till(OVERSIKT).map(({ method }) => method), ['GET']);
+  assert.deepEqual(bufferten(dom), [...SNITTET, '63\u00a0000,03\u00a0kr', '126\u00a0000,06\u00a0kr', '0,0 månader', PERIODEN]);
+  skriv(dom, { 'calc-buffer-saved': '50000' });
+  assert.deepEqual(bufferten(dom), [...SNITTET, '13\u00a0000,03\u00a0kr', '76\u00a0000,06\u00a0kr', '2,3 månader', PERIODEN]);
+  skriv(dom, { 'calc-buffer-saved': 'x' });
+  assert.deepEqual([bufferten(dom), text(dom, 'calc-buffer-saved-error')], [tom('Rätta fältet som är markerat ovan.'), 'Beloppet måste vara ett tal.']);
+  skriv(dom, { 'calc-buffer-saved': '' });
+  assert.equal(bufferten(dom)[0], 'resultat');
+  assert.equal(till(OVERSIKT).length, 1, 'fältet hämtar igen');
+});
+
+test('(E4-12) bara innevarande månad, inga utgifter, väntan och varje fel', async (t) => {
+  for (const [namn, svaret, vantat] of [
+    ['bara innevarande', utgifter(500000), ['resultat', '5\u00a0000,00\u00a0kr', '15\u00a0000,00\u00a0kr', '30\u00a0000,00\u00a0kr', '15\u00a0000,00\u00a0kr',
+      '30\u00a0000,00\u00a0kr', '0,0 månader', 'Bygger bara på december 2026, som inte är slut än.']],
+    ['inga utgifter', utgifter(), tom(INGA_UTGIFTER)],
+    ['väntar', null, tom(HAMTAR)],
+    ['500', { status: 500, json: { error: 'Översiktens fel.' } }, tom('Översiktens fel.')],
+    ['500 med månader', { ...utgifter(500000, 1), status: 500 }, tom(NATFEL)],
+    ['avvisat', new TypeError('Failed to fetch'), tom(NATFEL)],
+    ['trasig kropp', { status: 200, json: { months: [{ month: '2026-12' }] } }, tom(NATFEL)],
+    ['tom kropp', { status: 200 }, tom(NATFEL)]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await startaVyn(t2, { '/api/oversikt/': svaret });
+      await visaBuffert(dom);
+      assert.deepEqual(bufferten(dom), vantat);
+    });
+  }
+  await t.test('401', async (t2) => {
+    const { dom } = await startaVyn(t2, { '/api/oversikt/': UTLOGGAD });
+    await visaBuffert(dom);
+    assert.deepEqual([synliga(dom, VYER), bufferten(dom)], [['login-view'], tom(HAMTAR)]);
+  });
+  await t.test('nästa tryck försöker igen', async (t2) => {
+    let svaret = { status: 500, json: {} };
+    const { dom } = await startaVyn(t2, { '/api/oversikt/': () => svaret });
+    await visaBuffert(dom);
+    assert.deepEqual(bufferten(dom), tom(NATFEL));
+    svaret = utgifter(2000000, 2200001, 500000);
+    await visaBuffert(dom);
+    assert.equal(bufferten(dom)[0], 'resultat');
+    svaret = null;
+    await visaBuffert(dom);
+    assert.deepEqual(bufferten(dom), tom(HAMTAR), 'det förra resultatet står kvar under väntan');
+  });
+});
+
+test('(E4-12) det äldre trycket skrivs inte, hur det än slutar', async (t) => {
+  for (const [namn, sent] of [
+    ['200', (anropet) => anropet.svara(utgifter(100, 100))],
+    ['500', (anropet) => anropet.svara({ status: 500, json: { error: 'Sent fel.' } })],
+    ['avvisat', (anropet) => anropet.kasta(new TypeError('Failed to fetch'))]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, till } = await startaVyn(t2, { '/api/oversikt/': null });
+      await visaBuffert(dom);
+      await visaBuffert(dom);
+      till(OVERSIKT)[1].svara(utgifter(2000000, 2200001, 500000));
+      await flush();
+      const visat = bufferten(dom);
+      assert.equal(visat[1], '21\u00a0000,01\u00a0kr');
+      sent(till(OVERSIKT)[0]);
+      await flush();
+      assert.deepEqual(bufferten(dom), visat);
+    });
+  }
+});
+
+test('(E4-12) konto A:s sena svar skrivs inte hos konto B, och utloggningen tömmer', async (t) => {
+  for (const [namn, sent] of [
+    ['200', (anropet) => anropet.svara(utgifter(100, 100))],
+    ['401', (anropet) => anropet.svara(UTLOGGAD)],
+    ['avvisat', (anropet) => anropet.kasta(new TypeError('Failed to fetch'))]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom, till } = await startaVyn(t2, { '/api/oversikt/': null });
+      await visaBuffert(dom);
+      await bytKonto(dom);
+      sent(till(OVERSIKT)[0]);
+      await flush();
+      assert.deepEqual([synliga(dom, VYER), bufferten(dom)], [['calc-view'], tom(HAMTAR)]);
+      assert.equal(till(OVERSIKT).length, 1, 'hämtningen görs utan ett tryck');
+    });
+  }
+  await t.test('kroppen fördröjd', async (t2) => {
+    const { dom, till } = await startaVyn(t2, { '/api/oversikt/': null });
+    await visaBuffert(dom);
+    let kropp;
+    till(OVERSIKT)[0].svara({ status: 200, json: new Promise((resolve) => { kropp = resolve; }) });
+    await flush();
+    await bytKonto(dom);
+    kropp(utgifter(100, 100).json);
+    await flush();
+    assert.deepEqual(bufferten(dom), tom(HAMTAR));
+  });
+  await t.test('ifylld', async (t2) => {
+    const { dom } = await startaVyn(t2, { '/api/oversikt/': utgifter(100, 100) });
+    await visaBuffert(dom);
+    skriv(dom, { 'calc-buffer-saved': '7' });
+    await bytKonto(dom);
+    assert.deepEqual([dom.falt('calc-buffer-saved').value, bufferten(dom)], ['', tom(HAMTAR)]);
+    skriv(dom, { 'calc-buffer-saved': '7' });
+    assert.deepEqual(bufferten(dom), tom(HAMTAR), 'konto A:s snitt finns kvar');
+  });
 });

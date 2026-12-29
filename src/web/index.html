@@ -533,8 +533,9 @@
             <button type="button" class="secondary" id="calc-show-loan" aria-pressed="false">Lån</button>
             <button type="button" class="secondary" id="calc-show-goal" aria-pressed="false">Sparmål</button>
             <button type="button" class="secondary" id="calc-show-currency" aria-pressed="false">Valuta</button>
+            <button type="button" class="secondary" id="calc-show-buffer" aria-pressed="false">Buffert</button>
           </div>
-          <p class="lead">Fler räknare: <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>
+          <p class="lead">Fler räknare: <a href="/rakna/lon-efter-skatt">lön efter skatt</a>, <a href="/rakna/bolan">bolån</a>, <a href="/rakna/rot-och-rut">rot och rut</a>, <a href="/rakna/csn">studielån</a>, <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>
         </div>
 
         <section class="card" id="calc-growth">
@@ -768,6 +769,55 @@
           <div class="calc-how">
             <h4>Så räknar vi</h4>
             <p>Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.</p>
+          </div>
+        </section>
+
+        <section class="card" id="calc-buffer" hidden>
+          <h3>Buffert</h3>
+          <div class="calc-columns">
+            <div>
+              <form id="calc-buffer-form" novalidate>
+                <div class="field">
+                  <label for="calc-buffer-saved">Redan sparat till buffert (kr, valfritt)</label>
+                  <input id="calc-buffer-saved" name="savedSek" type="text" inputmode="decimal" autocomplete="off" />
+                  <p class="field-error" id="calc-buffer-saved-error" role="alert"></p>
+                </div>
+              </form>
+            </div>
+            <div class="calc-outcome">
+              <p class="empty-state" id="calc-buffer-empty" role="status">Hämtar dina utgifter.</p>
+              <div class="calc-result" id="calc-buffer-result" hidden>
+                <p class="summary-row calc-main">
+                  <span class="summary-label">Snitt per månad</span>
+                  <span class="summary-amount" id="calc-buffer-average"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Buffert för 3 månader</span>
+                  <span class="summary-amount" id="calc-buffer-low"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Buffert för 6 månader</span>
+                  <span class="summary-amount" id="calc-buffer-high"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Kvar till 3 månader</span>
+                  <span class="summary-amount" id="calc-buffer-left-low"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Kvar till 6 månader</span>
+                  <span class="summary-amount" id="calc-buffer-left-high"></span>
+                </p>
+                <p class="summary-row">
+                  <span class="summary-label">Pengarna räcker i</span>
+                  <span class="summary-amount" id="calc-buffer-cover"></span>
+                </p>
+                <p class="calc-note" id="calc-buffer-period"></p>
+              </div>
+            </div>
+          </div>
+          <div class="calc-how">
+            <h4>Så räknar vi</h4>
+            <p>Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.</p>
           </div>
         </section>
 
