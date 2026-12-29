@@ -1430,3 +1430,188 @@ Upptäckt 2026-12-28 av granskaren, byggs inte i etapp 1 och ska tas upp med anv
 
 - Regionerna: Render i Frankfurt, Neon i Frankfurt, Resend i Irland. Resend lagrar ändå mejl och loggar i USA enligt sina egna sidor, så sajten säger inte "inom EU".
 - Obesvarat: vem som är personuppgiftsansvarig i policyn, rättslig grund, biträdesavtalen, `DATABASE_URL`, Renders Build Command och om etapp 1 ska publiceras.
+
+# Etapp 2 till 8: fortsättningen av `UPPDRAG.md` (2026-12-29)
+
+**Mål:** startsidan och appen får samma blå design, och därefter byggs etapp 3 till 8 i ordning.
+
+**Beslut från användaren 2026-12-29, återgivna av koordinatorn:** "Fixa allt", och därefter "börja med etapp 2 och kör vidare steg för steg mot etapp 8!"
+
+- Etapperna byggs i ordningen 2, 3, 4, 5, 6, 7, 8. Vi väntar inte på klartecken mellan dem. Det ersätter "vänta på mitt klartecken" i `UPPDRAG.md`.
+- Efter varje etapp visas ändå skärmbilder, en lista över ändringarna, hur man provar själv och vad användaren behöver göra.
+- Beslutet är inget ja till publicering, betalningar, annonser, nya konton hos andra företag eller kostnader. Sådant har egna paket, märkta "väntar på ja", som inte stoppar resten av etappen.
+- De kända bristerna (dubbelsparning och saknade knappar) byggs först i etapp 5.
+
+Läget nedan bygger på läsning av koden 2026-12-29. Inget test och ingen webbläsare har körts för planen.
+
+## Lärdomar som gäller här
+
+- 2026-12-22, "en mutation öppnade användarens riktiga databas": varje körning har `APPDATA` i scratchpad och saknar `DATABASE_URL` och `RESEND_API_KEY`.
+- 2026-12-28, "ett felskrivet DATABASE_URL": spärren byggs i S1 och ska vara klar före publicering.
+- 2026-12-28, "en post kan sparas två gånger": löses i 5.1. Formulär som byggs före dess ska inte göra det svårare.
+- 2026-12-28, om den valda knappen vid hovring, kalenderikonen i mörkt läge och långa namn: varje ändrad vy provas i Chrome i båda lägena, med hovring och med 60 `W` på 320 px.
+- 2026-12-28, "Spara tar inte om nästa post fylls i": behålls när formulären flyttas i 2.3.
+- 2026-10-13 och 2026-12-22, om kaskaden och fokusramen: en ny stilregel prövas mot en senare regel med samma selektor.
+- 2026-12-01 och 2026-12-03, om "Befintliga tester som ändras": specen bygger listan på sökningar med utdatan inklistrad. Hero, sidhuvud, sidfot, färger och skärmbildernas format är låsta i tester.
+- 2026-10-12, om löften på startsidan: varje mening kontrolleras mot koden.
+- 2026-12-27, om tokener: en token som förlorar sin sista användare tas bort eller får ett skrivet skäl.
+- 2026-09-07 och 2026-11-19: nästa paket startar först när granskaren har godkänt det förra.
+
+## Vid sidan av: avslutet av etapp 1
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| S1 | **Spärren för `DATABASE_URL`.** I drift vägrar servern starta när variabeln saknas eller inte börjar med `postgres://` eller `postgresql://`. | arkitekt (spec), byggare, granskare, dokumentator (`README.md`) | Test startar servern i drift utan variabeln och med ett felaktigt värde. Båda ger exit 1 och en svensk rad på stderr som inte visar värdet, och ingen lokal databaskatalog skapas. Båda giltiga formerna godtas, och lokal start utan variabeln fungerar som förut. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. `README.md` beskriver felet. Granskaren har godkänt. |
+| P1 | **Publicering. Väntar på ja.** | användaren, sedan koordinator och granskare | S1 är godkänt. Användaren har svarat på F13 och uttryckligen sagt ja i F14, och har fått veta att Rollback inte räcker efter databasversion 7. Kontrollerna efter push i etapp 1 paket 8 är gjorda, och utfallet står här. |
+
+## Etapp 2: design (Del 4)
+
+### Startsidan
+
+| Krav | Läget i dag | Återstår |
+|---|---|---|
+| Sidhuvudet kvar, med Artiklar och Räkna i menyn | `landning.html`: menyn har Funktioner, Pris och FAQ, på bred och smal skärm | Lägg till de två valen i båda menyerna |
+| Hela hero oförändrad | `landning.html`, `landning.css`, låst i `tests/hero.test.js` | Inget. Får inte ändras |
+| Färger som CSS-variabler, inget grönt | `tema.css` äger färgerna. Startsidans tokener är blå, beige och gula. De gröna tokenerna används i appen | Inget på startsidan. Appen, se nedan |
+| Fyra saker appen gör, 2×2 med ikon, skugga och lyft | Finns: `fordel-lista`, `ikon-rund` och reglerna för hovring | Bara ikonfamiljen |
+| Så fungerar det, tre steg med linje | Finns, med uppdragets rubriker | Inget |
+| Visa appen, med månadsvyn och kalkylatorerna, växelvis | Finns med `app-manad.png` och `app-kategorier.png` | En rad om kalkylatorerna. Nya skärmbilder när appens utseende har ändrats |
+| Populära artiklar | Finns, byggs av `articles.js` | Inget. Bilderna hör till etapp 4 |
+| Fördelar, tre punkter | Finns under "Gratis att använda" | Bara ikonfamiljen |
+| Avslutande ruta med gul knapp | Finns | Inget. Nyhetsbrevet hör till etapp 8 |
+| FAQ med plus och minus | Finns, `.fraga summary` | Inget |
+| Sidfot med logga, slogan och länkar | Finns. Länken heter "Räknare". Om oss saknas enligt användarens beslut 2026-12-28 | Länken får heta "Räkna" |
+| Luft, växlande bakgrund och fler vågor | Finns: `block-luft`, växlande ytor och vågor runt artiklarna | Inget krav. Specen avgör om en våg till behövs |
+| En ikonfamilj överallt | Startsidan har tvåfärgade ikoner i 32-ruta, appen har `ikoner.js` i 24-ruta | Samma familj på båda |
+| Modernt, rundat typsnitt | `tema.css` nämner Inter och Plus Jakarta Sans, men ingen typsnittsfil laddas. Besökaren ser oftast systemets typsnitt | Egen typsnittsfil på servern, se F3 |
+
+### Inloggade sidor och övriga krav
+
+| Krav | Läget i dag | Återstår |
+|---|---|---|
+| Samma färger, kort och knappar som startsidan | Kort, rundning och knappar delar tokener. Rubrikerna är lila (`--rubrik`) och banden går från blått till lila (`--band-fran`, `--band-till`) | Blå rubriker och band, se F2 |
+| Stora kort överst, grönt vid plus och rött vid minus | Ett gemensamt kort med rader (`.summary`). Plus är blått (`--positiv`), minus rött | Egna stora kort, med Kvar att leva på störst. Grönt vid plus, se F1 |
+| Formulär öppnas med "+ Ny" | Formulären är dolda tills man trycker på "+ Lägg till annan", "+ Ny räkning", "+ Sätt tak" eller "+ Nytt sparmål" | Enhetliga texter. Formuläret för poster ligger ovanför listorna, och `app.js` flyttar varken fokus eller sidan dit, så på mobil kan det öppnas utanför skärmen (inte provat) |
+| Vänliga tomma lägen | Finns för månadens sektioner, räkningar och diagram | Saknas för sparmål och budgettak |
+| Mörkt läge efter enheten | Finns i `tema.css` för både startsidan och appen | Inget nytt. Provas för allt som ändras |
+| Mobil, surfplatta och dator | Brytpunkter finns i båda stilmallarna | Stora belopp på små mobiler, kvar från etapp 1. Allt ändrat provas |
+| WCAG AA och tangentbord | `tests/tema.test.js` prövar en kontrasttabell och `tests/design.test.js` fokusramen | Nya färgpar i tabellen och en genomgång med tangentbord |
+| Snabb laddning, WebP och lazy loading | Skärmbilderna och artikelkorten har lazy loading. Bilderna är PNG, och servern godtar bara png och svg | WebP. `server.js` skickar varken cachetid för stil, skript och bilder eller komprimerade svar; specen avgör hur det löses |
+
+### Arbetspaket, etapp 2
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 2.1 | **Spec.** Skriv etapp 2 i `ARKITEKTUR.md`: bildformat, cachetid och komprimering, typsnitt med licens, ikoner, appens färger, summeringskorten, formulärets plats och fokus, texter och en kravlista med mutationer. | arkitekt, sedan granskare | Varje rad med något i kolumnen "Återstår" har en lösning eller ett skrivet skäl att avstå. Reglerna från tidigare delar som upphävs är uppräknade, bland annat för grönt, lila och knapptexterna. Ändrade tester bygger på sökningar med utdatan inklistrad. Kontrasterna är körda. Typsnittets licens är läst med adressen angiven, och ändringen av säkerhetshuvudet är utskriven. Inget nytt beroende införs. Granskaren har godkänt. |
+| 2.2 | **Grunden.** Bygg WebP, cachetid och komprimering enligt specen, typsnittet och den gemensamma ikonfamiljen. | byggare, sedan granskare | Sidornas bilder är WebP och mindre än dagens filer, med båda storlekarna redovisade. Delningsbilden är fortfarande PNG. Hero ser likadan ut före och efter i skärmbilder på 390 och 1280 px. Typsnittet laddas från egen server, och Chrome visar inga CSP-fel. En ändrad stilmall når en återkommande besökare enligt specens regel. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 2.3 | **Den inloggade delen.** Bygg de blå rubrikerna och banden, summeringskorten, "+ Ny", formulärets plats och fokus, och tomtexterna för sparmål och budget. | byggare, sedan granskare | Varje "+ Ny" öppnar rätt formulär synligt på skärmen med fokus i första fältet, också på 320 px, och Avbryt lämnar tillbaka fokus. Kvar att leva på är grönt vid plus och rött vid minus, och skillnaden syns också utan färg. Belopp på 9 999 999,99 kr och namn med 60 `W` gör inte sidan bredare än skärmen. Månadsvyn, Översikt, Räkna, Mitt konto, Inställningar och inloggningen är provade i Chrome på 320, 390, 820 och 1280 px, i ljust och mörkt läge och med tangentbord. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 2.4 | **Startsidan.** Lägg till menyvalen, raden om kalkylatorerna, "Räkna" i sidfoten och nya skärmbilder av den nya appen med påhittade uppgifter. | byggare, sedan granskare | Artiklar och Räkna finns i båda menyerna och ger `200`. Räkna leder till `/raknare` tills etapp 3 har en samlingssida. Menyn får plats på varje bredd mellan 320 och 1280 px. I sidhuvudet ändras bara de två valen, och hero är oförändrad enligt `git diff`. Alt-texterna stämmer med bilderna, och ingen e-postadress syns. Skärmbilder finns på 390, 820 och 1280 px i båda lägena. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 2.5 | **Avslut.** Granska etappen som helhet, uppdatera `README.md` och visa resultatet. | granskare, dokumentator | Tre `npm test` i rad ger `fail 0` och exit 0. Varje rad i tabellerna ovan är klar eller har ett skrivet skäl. Användaren har fått skärmbilder på dator och mobil, ändringslistan och hur man provar själv. Etapp 3 startar utan att vänta på svar. |
+
+## Etapp 3: kalkylatorer (Del 1)
+
+I appen finns ränta på ränta, lån, sparmål och valuta. Öppen är bara `/raknare`, som jämför två lån. Detaljerad plan skrivs när etapp 2 är klar.
+
+| # | Innehåll | Beror på |
+|---|----------|----------|
+| 3.1 | Samlingssida för Räkna, öppna sidor för ränta på ränta, lån och valuta, och filen med årsvärden | 2.4. Menyvalet pekas om till samlingssidan |
+| 3.2 | Lön efter skatt | 3.1. Skattesatser per kommun från officiell källa, med år |
+| 3.3 | Bolån, ROT och RUT, CSN | 3.1. Regler och tak hämtas från myndigheternas sidor, med år och adress |
+| 3.4 | Elkostnad och bilkostnad | 3.1. Användaren skriver in priserna själv, så ingen ny tjänst behövs |
+| 3.5 | Buffert i appen, från budgeten | Månadsvyns summor |
+
+Förval: `/raknare` behåller sin adress. Värden för 2027 används när källan har publicerat dem, annars 2026, och året syns alltid. Etappen kräver inga pengar, konton eller nya beroenden.
+
+## Etapp 4: artiklarna (Del 3, avstämning)
+
+| Krav | Läget i dag | Återstår |
+|---|---|---|
+| Markdown-filer i en mapp, egen sida och kort | Finns, `src/artiklar` och `articles.js` | Inget |
+| Tre kort i rad, bild, bricka, två rader, "Läs mer →", "Se alla artiklar →", lyft vid hovring | Finns, `renderCard` och `.artikel-kort` | Inget |
+| De tre första artiklarna | Finns och är publicerade enligt anteckningen 2026-12-28. Dollarkurs, räknare, räkneexempel och knapp finns som block | Länken i artikeln om ränta går till appen. Den pekas om till den öppna sidan efter 3.1 |
+| Alt-text, unik titel, metabeskrivning och sitemap | Finns i filhuvudet och `articlePaths` | Inget. Antalet ord är inte räknat om |
+| Bilder | Egna SVG-illustrationer | Användarens PNG på 1600 x 900, se F4 |
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| 4.1 | **Artikelbilderna. Väntar på användarens filer.** Byt de tre bilderna och deras alt-texter. | byggare, sedan granskare | Bilderna är komprimerade enligt 2.2 och visas på kort, artikelsida och i listan utan beskärningsfel på 390, 820 och 1280 px. Alt-texterna beskriver de nya bilderna. Fotograf anges om licensen kräver det. `npm test` ger `fail 0` och exit 0. Granskaren har godkänt. |
+| 4.2 | **Avstämning.** Peka om räntelänken efter 3.1 och kontrollera etappen mot Del 3. | byggare, sedan granskare | Länken ger `200` utan inloggning. Granskaren har bekräftat varje rad ovan i Chrome. |
+
+## Etapp 5: appfunktioner, del 1 (Del 2, punkt 1 till 7)
+
+| # | Innehåll | Beror på |
+|---|----------|----------|
+| 5.1 | **Känd brist: dubbelsparning.** Ett id per sparning som servern känner igen, för varje anrop som skapar något: poster, återkommande poster, sparmål, insättningar och kategorier | Nytt migreringssteg. Samma anrop två gånger ska ge en rad |
+| 5.2 | **Känd brist: knappar.** Ändra och ta bort sparmål och insättningar, ta bort ett budgettak | Servern kan redan ändra och ta bort sparmål och ta bort budgettak. För insättningar finns bara väg för att skapa, så ändra och ta bort byggs också på servern |
+| 5.3 | Sparmål med beräknat datum. Stapel och procent finns redan | 5.2 |
+| 5.4 | Prishistorik och fältet "bindningstid till" | Migreringssteg. Hur gamla belopp sparas i dag kontrolleras i specen |
+| 5.5 | Abonnemangskoll och Tänk om-läge | 5.4 |
+| 5.6 | Kalender över förfallodagar | Räkningarna som finns |
+| 5.7 | Påminnelser och månadsrapport via mejl, med val i Mitt konto och länk för att stänga av. Byggs klart och testas, men skickas inte automatiskt | 5.4, ny text i integritetspolicyn |
+| 5.8 | **Schemalagda utskick. Väntar på ja.** | 5.7, F5 |
+
+Förval: påminnelser och månadsrapport är avstängda tills användaren slår på dem. 5.1 och 5.2 byggs först.
+
+## Etapp 6: appfunktioner, del 2 (Del 2, punkt 8 till 12)
+
+| # | Innehåll | Beror på |
+|---|----------|----------|
+| 6.1 | Statistik över tolv månader. Översikt har redan tolv månader, sparat i år och ett diagram över det som är kvar | Bara diagram för inkomst, utgifter och sparande återstår |
+| 6.2 | Installera som app, med offline-sida | Etapp 2. Uppgifter om ekonomin sparas inte offline |
+| 6.3 | Export till CSV och Excel. I dag finns en JSON-fil med allt och rapporten som CSV | F6 gäller bara Excel |
+| 6.4 | Import av kontoutdrag med förslag på kategori som användaren bekräftar | 5.1, F7 |
+| 6.5 | Jämförelse med Konsumentverkets siffror | Filen från 3.1. Uppgifter om hushållet är nya personuppgifter och ska stå i policyn |
+| 6.6 | Dela budget med partner. Sist, eftersom varje fråga om vem som får se vad ändras | 5.1, F8, migreringssteg och en egen säkerhetsgranskning |
+
+## Etapp 7: tillväxt (Del 6)
+
+| # | Innehåll | Beror på |
+|---|----------|----------|
+| 7.1 | SEO för de nya sidorna och egna delningsbilder. Titlar, sitemap, robots.txt och strukturerad data för FAQ och artiklar finns | Etapp 3 och 4 |
+| 7.2 | Inbäddningsbara kalkylatorer | Etapp 3. Förbudet mot inbäddning lättas bara för de sidorna |
+| 7.3 | Flagga för premium i databasen, utan synlig effekt | Migreringssteg |
+| 7.4 | **Analys utan kakor. Väntar på ja.** Konto och eventuell kostnad | F9 |
+| 7.5 | **Betalning och premium. Väntar på ja.** Pris, avtal och leverantör | 7.3, F10 |
+| 7.6 | **Annonslänkar. Väntar på ja.** | F10 |
+
+## Etapp 8: mer innehåll (Del 3)
+
+| # | Innehåll | Beror på |
+|---|----------|----------|
+| 8.1 | Ordlista med länkar från artiklar och kalkylatorer | Etapp 3 |
+| 8.2 | Checklistor som färdiga PDF-filer, utan nytt beroende | Inget |
+| 8.3 | Månadens spartips från en fil | Etapp 2 |
+| 8.4 | De sju nya artiklarna, skrivna som utkast som inte syns i drift | Etapp 3 för länkarna. Varje artikel väntar på F12 |
+| 8.5 | Nyhetsbrevet, med bekräftelse, avregistrering och gräns mot missbruk. Byggs dolt | Etapp 5 för mejl, ny text i policyn |
+| 8.6 | **Öppna nyhetsbrevet. Väntar på ja.** | 8.5, F11 |
+
+## Frågor till användaren, etapp 2 till 8
+
+| # | Fråga | Spärrar | Förval tills svaret kommer |
+|---|-------|---------|-----------------------------|
+| F1 | Uppdraget säger både "Inget grönt" och "grönt om plus". Får appen ha grönt? | Inget | Grönt används i appen, för plus och inkomster. De publika sidorna har inget grönt |
+| F2 | Appens lila rubriker och färgband kommer från ditt tidigare önskemål om färgglad design. Ska de bli blå som startsidan? | Inget | Ja, blå. Kategoriernas egna färger blir kvar |
+| F3 | Får sidhuvudet och hero byta typsnitt, eller ska de se exakt likadana ut? | Inget | De behåller dagens. Det nya används under vågen, på övriga sidor och i appen |
+| F4 | Kan du lämna de tre artikelbilderna som PNG på 1600 x 900, och säga var de kommer ifrån? | 4.1 | Dagens illustrationer blir kvar |
+| F5 | Något måste starta utskicken varje dag, och `render.yaml` anger gratisplanen. Får det kosta pengar eller kräva ett konto? Vi tar fram alternativ och pris före 5.8 | 5.8 | Mejlen byggs men skickas inte automatiskt |
+| F6 | Får vi lägga till ett beroende för Excel om det behövs? | Excel i 6.3 | Bara CSV |
+| F7 | Vilken bank använder du, och kan du lämna en exempelfil med påhittade uppgifter? | Inget | Användaren pekar själv ut kolumnerna för datum, text och belopp |
+| F8 | Ska hela budgeten delas med partnern, eller väljer man per post? Och vad händer med uppgifterna när hushållet delas upp? | 6.6 | Inget byggs. Övriga delar av etapp 6 går vidare |
+| F9 | Vill du ha besöksstatistik, och får den kosta pengar? | 7.4 | Ingen statistik |
+| F10 | Vill du ha premium, betalning eller annonslänkar, och till vilket pris? | 7.5 och 7.6 | Allt är gratis och utan reklam |
+| F11 | Ska nyhetsbrevet öppnas, och vem skriver det? | 8.6 | Det byggs men syns inte |
+| F12 | Godkänner du varje ny artikel när du har läst den? | Varje artikel i 8.4 | Den ligger kvar som utkast |
+| F13 | Kvar från etapp 1: vem är personuppgiftsansvarig, vilken är den rättsliga grunden, är biträdesavtalen på plats, börjar `DATABASE_URL` på Render med `postgres://` eller `postgresql://`, och är Build Command `npm ci && npm run check-deps`? Skriv aldrig själva värdet av `DATABASE_URL` i chatten | P1 | Ingen publicering |
+| F14 | Ska det färdiga publiceras, och i så fall vilka etapper? | P1 | Ingen publicering |
+| F15 | Kvar från etapp 1: hur ska dagliga säkerhetskopior lösas? | Marknadsföring av sajten | Bara Neons inbyggda återställning, 6 timmar |
+
+## Risker
+
+- **Många opublicerade etapper samlas på hög.** Då blir publiceringen stor och svår att felsöka. Varje etapp får en egen gren ovanpå den förra och går att publicera i ordning. Efter varje etapp påminns användaren om F14.
+- **Etapp 2 bygger på etapp 1.** Den kan inte publiceras utan etapp 1 och dess databasversion 7.
+- **Hero ändras av misstag** genom typsnitt, bildformat eller färgtokener. Skärmbilder före och efter jämförs i 2.2 och 2.4.
+- **Cachetid kan visa gammal stil efter en publicering.** Specen anger hur en ny version når besökaren.
+- **Skärmbilderna på startsidan åldras.** De tas i 2.4, efter appens ändringar, och på nytt om en senare etapp ändrar samma vyer.
+- **Regler och belopp i etapp 3 kan bli fel eller gamla.** Varje värde har källa, år och datum, och granskaren kontrollerar dem mot källan.
+- **Flera etapper ändrar databasen.** Varje steg prövas från den version som är publicerad när det byggs.
+- **Mejl kostar av kvoten hos Resend.** Koderna för konton får inte sluta fungera på grund av påminnelser. Antalet räknas i specen för 5.7.
