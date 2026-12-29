@@ -38159,3 +38159,338 @@ har spärren.
 - **Bara `.onrender.com` omdirigeras**, inte varje främmande `Host`. Skäl: ingen risk för en slinga, oavsett vad Render skickar. (koordinatorn 2026-12-28)
 - **Kroppen begränsas till 100000 byte.** Den var obegränsad, så ett anrop kunde fylla minnet. (koordinatorn 2026-12-28)
 - **Skärmbilder visas för användaren före publicering.** (användaren, återgivet av koordinatorn 2026-12-28)
+
+## Etapp 3: öppna räknare, omgång 1 [användarens uppdrag 2026-12-28, Del 1]
+
+Omfattar 3.1 och 3.4 i `PLAN.md`. Lön, bolån, ROT och RUT, CSN och buffert kommer i omgång 2, med samma mall.
+Etapp 2 äger sidhuvud, sidfot, typsnitt och cachetid. Inget av det ändras här. Inga nya beroenden.
+Tal märkta **okört** är räknade för hand av arkitekten. Inget i avsnittet är kört.
+
+### Adresserna
+
+| Adress | `key` | Rubrik (h1) |
+|---|---|---|
+| `/rakna` | | `Räkna` |
+| `/rakna/ranta-pa-ranta` | `growth` | `Ränta på ränta` |
+| `/rakna/lan` | `loan` | `Lån och amortering` |
+| `/rakna/valuta` | `currency` | `Räkna om valuta` |
+| `/rakna/elkostnad` | `electricity` | `Vad kostar elen?` |
+| `/rakna/bilkostnad` | `car` | `Vad kostar bilen?` |
+
+`/raknare` är oförändrad och får ett kort på samlingssidan. Bara exakta sökvägar svarar: `/rakna/`,
+`/rakna/lan/`, `/Rakna` och okända namn ger `404` utan kropp. En frågedel ignoreras.
+
+### Filerna
+
+| Fil | Ansvar |
+|---|---|
+| `src/core/fields.js` (ny) | fältkontroller som flera räknare delar |
+| `src/core/electricity.js`, `src/core/car.js` (nya) | elkostnad och bilkostnad |
+| `src/server/calculators.js` (ny) | listan över räknarna, deras HTML och samlingssidan |
+| `src/web/raknesida.js` (ny) | startar räknaren på en öppen sida |
+| `src/web/rakna.js` | två nya: `createElectricityCalculator`, `createCarCalculator`. De andra ändras inte |
+| `src/server/seo.js` | `fillTemplate` flyttas hit från `articles.js` och exporteras |
+| `src/server/server.js`, `src/server/log.js` | vägarna; `rakna` och `raknesida.js` i `KNOWN_SEGMENTS` |
+
+**Sidmallen är `src/artiklar/mall.html`**, oförändrad och inte kopierad. Den har redan huvud, sidhuvud, sidfot
+och platshållare, så att etapp 2:s ändringar följer med. Ingen ny HTML-fil i `src/web`.
+
+### Kärnan
+
+**`fields.js`.** Från `calc.js` flyttas, oförändrade: `assertValid`, `isWholeWithin`, `isBlank`, `normalizeNumber`,
+`checkAmountOre`, `checkOptionalAmountOre` och `collect`. `exchange.js` tar `assertValid` och `isWholeWithin`
+därifrån och tappar sina kopior. `fields.js` importerar bara `entry.js` och `money.js`. Två nya:
+
+```js
+// Tal med högst två decimaler -> heltal i hundradelar. Första träff vinner:
+// notNumber, negative (v < 0), tooLarge (v > maxHundredths / 100), decimals (avvikelse >= 1e-6).
+export function checkHundredths(raw, { maxHundredths, texts })   // { value } | { message }
+// Heltal. notWhole, tooFew (v < min), tooMany (v > max).
+export function checkWhole(raw, { min, max, texts })             // { value } | { message }
+```
+
+`checkGrowthRate` och `checkGrowthYears` byggs på dem, med samma texter som i dag. `0` godtas av `checkHundredths`,
+så att inget fel blinkar när någon börjar skriva `0,65`. `-0` blir `0`.
+
+**`electricity.js`.** Priset är i öre per kWh med två decimaler, alltså hundradels öre.
+
+```js
+export const ELECTRICITY_MAX_KWH = 1000000;
+export const ELECTRICITY_MAX_PRICE_HUNDREDTHS = 200000;          // 2000 öre
+export function validateElectricityDraft({ usageKwh, fixedPrice, fixedFeeSek, variablePrice, variableFeeSek })
+//   { ok: true, value: { usageKwh, fixed, variable } } där fixed och variable är { priceHundredths, feeOre } | null
+//   { ok: false, errors: [{ field, message }] } i fältens ordning
+export function electricityCost(value)      // { fixed, variable }, var och en { yearOre, monthOre } | null
+export function electricityText(name, cost) // `Fast avtal: 571,92\u00a0kr per månad, 6\u00a0863,00\u00a0kr per år.`
+export function comparisonText(costs)       // text | '' när bara ett avtal finns
+```
+
+```js
+yearOre = divideRoundHalfUp(usageKwh * priceHundredths, 100) + 12 * feeOre
+monthOre = divideRoundHalfUp(yearOre, 12)
+```
+
+- Avgiften är `checkOptionalAmountOre`, med de texterna. Tomt är `0`.
+- Ett avtal med tomt pris och avgiften `0` finns inte (`null`). Saknas båda: fältet `price` (utan ruta),
+  `Fyll i elpriset för minst ett avtal.` Tomt pris men en avgift: avtalets prisfält, `Fyll i elpriset för avtalet också.`
+- `comparisonText`: `Rörligt avtal är 1\u00a0242,50\u00a0kr billigare per år med de här priserna.`, `Fast avtal är … billigare
+  per år med de här priserna.` eller `Avtalen kostar lika mycket med de här priserna.` Skillnaden räknas på `yearOre`.
+
+| Fel | Text |
+|---|---|
+| `usageKwh` | `Förbrukningen måste vara ett helt antal kWh, till exempel 5000.` / `Förbrukningen måste vara minst 1 kWh.` / `Förbrukningen får vara högst 1\u00a0000\u00a0000 kWh.` |
+| priset | `Elpriset måste vara ett tal i öre, till exempel 125,50.` / `Elpriset kan inte vara negativt.` / `Elpriset får vara högst 2000 öre per kWh.` / `Elpriset får ha högst två decimaler.` |
+
+**Exempel (okört):** 5000 kWh. Fast 125,50 öre och 49 kr: 5000 · 12550 / 100 = 627500, plus 12 · 4900 = 58800, ger
+`yearOre` 686300 och `monthOre` 57192 (57191,67). Rörligt 98,25 öre och 59 kr: 491250 + 70800 = 562050, och
+46838 (46837,5, halva uppåt). Skillnad 124250 öre.
+
+**`car.js`.**
+
+```js
+export const CAR_MAX_MIL = 50000;
+export const CAR_MAX_CONSUMPTION_HUNDREDTHS = 10000;             // 100 liter eller kWh per mil
+export const CAR_MAX_FUEL_PRICE_ORE = 100000;                    // 1000 kr
+export function validateCarDraft({ mil, consumption, fuelPrice, insuranceSek, interestSek, taxSek, depreciationSek, otherSek })
+//   value: { mil, consumptionHundredths, fuelPriceOre, insuranceOre, interestOre, taxOre, depreciationOre, otherOre }
+export function carCost(value)
+//   { yearOre, monthOre, perMilOre, parts: [{ label, ore }] } med bara delar större än 0
+```
+
+```js
+fuelOre = divideRoundHalfUp(mil * consumptionHundredths * fuelPriceOre, 100)
+yearOre = fuelOre + depreciationOre + 12 * insuranceOre + 12 * interestOre + taxOre + otherOre
+monthOre = divideRoundHalfUp(yearOre, 12)
+perMilOre = divideRoundHalfUp(yearOre, mil)
+```
+
+- Försäkring och ränta är per månad, skatt, värdeminskning och övrigt per år. Alla fem är `checkOptionalAmountOre`.
+- Förbrukning och pris: båda tomma är `0`. Är bara det ena tomt får det felet `Fyll i förbrukningen per mil också.`
+  respektive `Fyll i priset per liter eller kWh också.`
+- Allt giltigt men `yearOre` skulle bli `0`: fältet `cost` (utan ruta), `Fyll i minst en kostnad.`
+- `label`, i ordning: `Drivmedel`, `Värdeminskning`, `Försäkring`, `Ränta och avgifter på billånet`, `Skatt`, `Övrigt`.
+
+| Fel | Text |
+|---|---|
+| `mil` | `Antalet mil måste vara ett heltal, till exempel 1500.` / `Antalet mil måste vara minst 1.` / `Antalet mil får vara högst 50\u00a0000.` |
+| `consumption` | `Förbrukningen måste vara ett tal, till exempel 0,65.` / `Förbrukningen kan inte vara negativ.` / `Förbrukningen får vara högst 100 per mil.` / `Förbrukningen får ha högst två decimaler.` |
+| `fuelPrice` | `Priset måste vara ett tal, till exempel 18,50.` / `Priset kan inte vara negativt.` / `Priset får vara högst 1000 kr.` / `Priset får ha högst två decimaler.` |
+
+**Exempel (okört):** 1500 mil, 0,65 à 18,49 kr, försäkring 450 kr, ränta 300 kr, skatt 1200, värdeminskning 18000,
+övrigt 4000. `fuelOre` = 1500 · 65 · 1849 / 100 = 1802775. `yearOre` = 1802775 + 1800000 + 540000 + 360000 + 120000 +
+400000 = 5022775. `monthOre` 418565 (418564,58), `perMilOre` 3349 (3348,52). Halva uppåt: 2 mil och bara skatt
+0,05 kr ger `perMilOre` 3 (2,5) och `monthOre` 0.
+
+De exporterade räkne- och textfunktionerna kastar `RangeError` genom `assertValid` för annat än validerad indata, som i `calc.js`.
+
+### Servern
+
+```js
+// calculators.js
+export const CALCULATIONS_PATH = '/rakna';
+export const CALCULATION_NOTE = 'Beräkningarna är förenklade och inte finansiell rådgivning.'; // articles.js importerar den
+export const CALCULATORS;                       // frusna { key, path, title, heading, description, card, ingress }, i ordning
+export const CALCULATOR_PATHS;                  // ['/rakna', ...varje path]
+export function growthBody(); export function currencyBody(currency); export function loanBody();
+export function electricityBody(); export function carBody();
+export function calculatorBox(id, heading, body, attributes)   // rutan med class="artikel-ruta", rubriken h2 och hidden
+export function renderCalculatorPage(template, pathname)       // sidan för en av CALCULATOR_PATHS, annars null
+```
+
+`textField`, `currencyOption`, `renderCurrencyCalculator` och `renderGrowthCalculator` flyttas från `articles.js`,
+som använder `growthBody` och `currencyBody`. **Artikelsidornas HTML ska bli byte för byte densamma.** Varken `calculators.js`
+eller `seo.js` importerar `articles.js`.
+
+`server.js`: efter API:t och före artiklarna. Koden som i dag skickar en artikelsida bryts ut till en funktion som
+båda använder: mallen läses, `insertArticles`, `renderPage`, `PAGE_POLICY` och `Content-Length`. Räknarsidorna har
+inget `X-Robots-Tag`. De öppnar inte databasen. `/sitemap.xml` får `[...CALCULATOR_PATHS, ...articlePaths(…)]`, och
+`INDEXED_PATHS` är oförändrad. `STATIC_ROUTES` får `/raknesida.js`.
+
+**Räknarsidans innehåll**, i mallens `<main>`:
+
+```html
+<article class="artikel">
+<div class="block block-smal">
+<h1><heading></h1>
+<p class="artikel-ingress"><ingress></p>
+<div class="artikel-ruta" id="rakna-ruta" data-rakna="<key>" hidden><h2>Din beräkning</h2> … </div>
+<noscript><p>Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>
+<p class="artikel-ansvar"><CALCULATION_NOTE></p>
+<p><a href="/rakna">Fler räknare</a></p>
+</div>
+</article>
+```
+
+`SKRIPT` är `<script type="module" src="/raknesida.js"></script>`, `OGTYP` är `website`, `JSONLD` är tom och `TITEL`
+är titeln följd av ` | Hem och Ekonomi`. `/rakna/lan` har före ansvarstexten
+`<p>Vill du jämföra två lån, med avgifter och effektiv ränta? <a href="/raknare">Öppna räknaren för lån och avbetalning</a>.</p>`
+
+**Samlingssidan** har inget skript. `<section class="artiklar-sida"><div class="block">`, `<h1>Räkna</h1>`, ingressen
+`Gratis räknare för sparande, lån och vardagens kostnader. Du behöver inget konto.`, en
+`<ul class="artikel-lista">` med korten, `<p>Har du ett konto kan du också räkna ut vad du behöver spara till ett mål, <a href="/app?rakna">i appen</a>.</p>`
+och ansvarstexten. Kortet är `artikel-kort` utan bild, med `h2`, `artikel-kort-ingress` och
+`<p class="artikel-kort-mer" aria-hidden="true">Räkna &#8594;</p>`. `/raknare` står efter lånet, med
+`Jämför två lån` och `Kostnad per månad, totalt och effektiv ränta.`
+
+Ny CSS behövs inte. Visar provet i Chrome något annat läggs regeln i `landning.css` och skrivs in här först.
+
+| Sida | `title` | `description` |
+|---|---|---|
+| `/rakna` | `Ekonomiska räknare, gratis och utan konto` | `Räkna på ränta på ränta, lån, valuta, elavtal och vad bilen kostar. Gratis, på svenska och utan konto.` |
+| `growth` | `Ränta på ränta: räkna på ditt sparande` | `Räkna ut vad ett startbelopp och ett månadssparande kan växa till med ränta på ränta. Se beloppet år för år i diagram och tabell.` |
+| `loan` | `Räkna på lån och amortering` | `Räkna ut vad ett lån kostar per månad med löptid eller fast amortering, hur mycket räntan blir totalt och hur skulden minskar år för år.` |
+| `currency` | `Valutaomräknare med Riksbankens kurs` | `Räkna om kronor till dollar, euro, pund och andra valutor, och tillbaka. Med kurs från Sveriges riksbank och datumet för kursen.` |
+| `electricity` | `Elkostnad: fast eller rörligt elavtal` | `Räkna ut vad elen kostar per månad och år, och jämför ett fast och ett rörligt elavtal med din egen förbrukning och dina egna priser.` |
+| `car` | `Vad kostar bilen per mil?` | `Räkna ut vad bilen kostar per mil, per månad och per år med bränsle, försäkring, skatt, värdeminskning och ränta på billånet.` |
+
+| Sida | `card` | `ingress` |
+|---|---|---|
+| `growth` | `Se hur ett sparande kan växa år för år.` | `Skriv in vad du har, vad du sparar varje månad och vilken avkastning du räknar med.` |
+| `loan` | `Månadskostnad, ränta och plan år för år.` | `Skriv in lånet och räntan, och välj löptid eller amortering per månad.` |
+| `currency` | `Kronor till andra valutor och tillbaka.` | `Omräkningen använder den senaste kursen vi har hämtat från Sveriges riksbank.` |
+| `electricity` | `Jämför fast och rörligt elavtal.` | `Skriv in din förbrukning och priserna från dina avtal. Det räcker med ett avtal.` |
+| `car` | `Kostnaden per mil, månad och år.` | `Skriv in det du vet om bilen. Kostnader du lämnar tomma räknas som noll.` |
+
+**Fälten.** `growthBody`, `currencyBody('USD')` och `loanBody` har samma id, `name`, etiketter, tomtexter, tabellhuvuden
+och `Så räknar vi` som `index.html`; lånets tips är `artikel-not`. Lånets resultat följer räntans form
+(`artikel-summor`), med etiketterna från appen. Räknarsidornas formulär har `novalidate`, och `loanBody`, `electricityBody` och
+`carBody` dessutom `autocomplete="off"`, så att webbläsaren inte återställer väljaren utan att räkna om.
+
+| id | `name` | Etikett |
+|---|---|---|
+| `calc-electricity-usage` | `usageKwh` | `Förbrukning per år (kWh)` |
+| `calc-electricity-fixed-price` | `fixedPrice` | `Fast avtal: pris (öre per kWh)` |
+| `calc-electricity-fixed-fee` | `fixedFeeSek` | `Fast avtal: avgift per månad (kr)` |
+| `calc-electricity-variable-price` | `variablePrice` | `Rörligt avtal: pris (öre per kWh)` |
+| `calc-electricity-variable-fee` | `variableFeeSek` | `Rörligt avtal: avgift per månad (kr)` |
+| `calc-car-mil` | `mil` | `Körsträcka per år (mil)` |
+| `calc-car-consumption` | `consumption` | `Förbrukning per mil (liter eller kWh)` |
+| `calc-car-fuel-price` | `fuelPrice` | `Pris per liter eller kWh (kr)` |
+| `calc-car-insurance` | `insuranceSek` | `Försäkring per månad (kr)` |
+| `calc-car-interest` | `interestSek` | `Ränta och avgifter på billånet per månad (kr)` |
+| `calc-car-tax` | `taxSek` | `Fordonsskatt per år (kr)` |
+| `calc-car-depreciation` | `depreciationSek` | `Värdeminskning per år (kr)` |
+| `calc-car-other` | `otherSek` | `Övrigt per år (kr)` |
+
+Varje fält har `<id>-error`. Under formuläret, som `artikel-not`: el `Skriv priserna med moms. 1,25 kr är 125 öre.`, bil
+`Övrigt är till exempel service, däck, besiktning och parkering.`
+
+- **El:** `calc-electricity-empty` (`Fyll i förbrukningen och minst ett elpris så visas resultatet här.`),
+  `calc-electricity-result` med `<ul class="artikel-summor" id="calc-electricity-rows">`, en `li` per avtal ur `electricityText`
+  (`Fast avtal`, `Rörligt avtal`), och `<p class="artikel-kurs-text" id="calc-electricity-comparison">`.
+  Så räknar vi: `Kostnaden för ett år är förbrukningen gånger elpriset, plus tolv månadsavgifter. Kostnaden per månad är året delat med tolv. Ett rörligt pris ändras hela tiden, så skriv ett snitt från dina fakturor. Elnätet och energiskatten är inte med, eftersom de kostar lika mycket vilket elavtal du än har. Alla priser är de du själv skriver in.`
+- **Bil:** `calc-car-empty` (`Fyll i körsträckan och dina kostnader så visas resultatet här.`), `calc-car-result` med
+  `Per mil:` `calc-car-per-mil`, `Per månad:` `calc-car-month` och `Per år:` `calc-car-year`, samt
+  `calc-car-details` (`Visa vad som kostar`) med tabellen `Kostnad` och `Per år`, `calc-car-rows`.
+  Så räknar vi: `Kostnaden för ett år är drivmedel, värdeminskning, skatt och övrigt, plus tolv månader med försäkring och ränta. Drivmedel är antalet mil gånger förbrukningen gånger priset. Amorteringen på billånet är inte med, eftersom värdeminskningen redan visar vad bilen kostar att äga. Alla uppgifter är de du själv skriver in.`
+
+### Webbläsaren
+
+`raknesida.js` läser `data-rakna` på `#rakna-ruta`, skapar räknaren för nyckeln ur en tabell, tar därefter bort
+`hidden` och anropar för `currency` `load()`. Den importerar bara `/core/dates.js` (`todayIso`) och `/rakna.js` och har inget eget `fetch`.
+
+| Läge | Vad som syns |
+|---|---|
+| tomt formulär, eller flera fält som fattas | tomtexten. Tomma fält får inget fel |
+| exakt ett fel kvar, i ett tomt fält eller i `price` eller `cost` (bara el och bil) | felets text i tomraden i stället för tomtexten |
+| ett fel i ett ifyllt fält | texten vid fältet; resultatet döljs och töms |
+| giltigt | resultatet. Räknas om vid varje ändring |
+| talet slutar på komma eller punkt | inget fel förrän fältet lämnas, genom `liveForm` |
+
+**Valutan** har kursen, källan och datumet genom `rateText` (`Källa: Sveriges riksbank, <datum>.`), och väntan, felet
+och en gammal kurs som i appen. Kursen är den som `GET /api/valutakurser` har cachad, så sidan kallar den aldrig dagens kurs.
+
+**I appen** får kortet med knapparna i vyn Räkna, efter `.calc-tabs`:
+`<p class="lead">Fler räknare: <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>`
+och `#calc-view a` läggs till i selektorn `.login-privacy a` i `style.css`.
+
+**`/tillganglighet`:** meningen blir `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna.`
+och datumet byggdagens, också i blocket och de två tabellraderna i del 12.
+
+### Årsvärden: formen för omgång 2
+
+Filen `src/core/yearly-values.js` byggs tillsammans med den första räknaren som läser den, aldrig tom. Den har en frusen lista:
+
+```js
+{ key, year, value, unit, source, url, checked }
+```
+
+| Fält | Krav |
+|---|---|
+| `key` | gemener, siffror och bindestreck. `key` och `year` är tillsammans unika |
+| `year` | heltal, året värdet gäller |
+| `value` | ett heltal, eller ett fryst objekt från kod till heltal (till exempel en skattesats per kommun) |
+| `unit` | `ore`, `hundredths` (hundradels procent) eller `count` |
+| `source` | myndighetens namn, som det visas |
+| `url` | `https://`, sidan där värdet står |
+| `checked` | dagen någon läste värdet på sidan, `ÅÅÅÅ-MM-DD` |
+
+- `yearlyValue(key, today)` ger raden för årets år, annars den senaste tidigare. Aldrig en senare. Finns ingen kastas `RangeError`.
+- Räknefunktionerna tar emot värdena som argument och läser aldrig filen själva. Då går varje år att testa.
+- Sidan visar alltid `` `Värden för ${year}. Källa: ${source}.` `` i Så räknar vi, med länk till `url`.
+- Inget tal som ändras varje år får stå någon annanstans i `src`. Ett värde utan läst källa skrivs inte in.
+
+En ny öppen räknare är därmed: en modul i `src/core`, en `create…` i `rakna.js`, en rad i `CALCULATORS`, en `…Body` och en rad i
+tabellen i `raknesida.js`.
+
+### Paketen
+
+1. **Kärnan:** `fields.js`, `electricity.js`, `car.js`.
+2. **Sidorna** för `growth`, `loan`, `currency` och samlingssidan, `raknesida.js`, sitemap och `/tillganglighet`.
+3. **El och bil** på sidorna och länkarna i appen.
+4. **Menyn, efter att etapp 2 är inflätad:** varje `href="/raknare"` i sidhuvud och sidfot blir `/rakna`. Sökningen
+   `grep -rn 'href="/raknare"' src tests` ger 2026-12-29 en rad per sida i `src/web`, en i `mall.html` och `SIDFOT` i
+   `sidfot.test.js`. Kvar får bara länkarna på `/rakna` och `/rakna/lan` stå. Blocket i del 12 ändras samtidigt.
+
+Dokumentatorn för in adresserna och de två nya räknarna i `README.md` efter paket 3.
+
+### Testerna
+
+Varje mutation körs en i taget i en kopia, mot varje testfil som laddar den ändrade filen, och ska ge `EXIT=1` med
+punktens kryssrad. Exemplen märkta okört körs först; ger koden ett annat svar än formeln för hand lämnas det till arkitekten.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E3-1) p1 | `fields.test.js` | `checkHundredths` och `checkWhole` på båda sidor om varje gräns, som sträng och tal: `''`, `null`, `NaN`, `1n`, `'-0'`, `'-1'`, `'1,005'`, `'1,25'`. Samma text för båda formerna, aldrig `-0` | varje gräns ±1; `1e-6` → `1e-2`; `normalizeZero` borttaget |
+| (E3-2) p1 | `electricity.test.js` | varje rad i feltabellen, avtal som saknas, priset utan avgift och tvärtom, felens ordning | `feeOre` utelämnad ur villkoret för `null`; de två texterna om saknat pris omkastade |
+| (E3-3) p1 | samma | exemplet, bara ett avtal, största tillåtna värden mot `BigInt`, de tre jämförelserna | `12 * feeOre` → `feeOre`; `divideRoundHalfUp` → `Math.floor`, en per formel; tecknet i jämförelsen omvänt; jämförelsen på `monthOre` |
+| (E3-4) p1 | `car.test.js` | feltabellen, ena bränslefältet tomt åt båda hållen, `Fyll i minst en kostnad.` med `''` och `'0'` | varje av de tre reglerna borttagen |
+| (E3-5) p1 | samma | exemplet, halva uppåt, varje kostnad ensam (varje fält har ett eget värde), största värden mot `BigInt`, `parts` | varje led borttaget ur `yearOre`; `12 *` borttaget för försäkring och ränta, en i taget; `perMilOre` delat med 12; en del med `0` kvar i `parts` |
+| (E3-6) p2 | `calculators.test.js` | varje adress ger `200`, `text/html`, `PAGE_POLICY`, rätt titel, beskrivning, canonical, `og:`-taggar och ett enda skript; samlingssidan inget. Sökvägarna ovan ger `404` utan kropp. Ingen fråga till databasen. Ansvarstexten står exakt en gång på varje sida | `===` → `startsWith` i sökvägen; `Content-Security-Policy` borttaget; `X-Robots-Tag` tillagt; ansvarstexten borttagen |
+| (E3-7) p2 | samma | titlar 30–60 tecken med tillägget och beskrivningar 70–160. Samlingssidan har ett kort per rad i `CALCULATORS` och ett för `/raknare`, och varje länk ger `200` | en rad i `CALCULATORS` borttagen; kortet för `/raknare` borttaget |
+| (E3-8) p2 | `seo.test.js` | sitemapen har `/rakna` och varje räknare, före artiklarna, också utan artiklar | `...CALCULATOR_PATHS` borttaget |
+| (E3-9) p2 | `raknesida.test.js` | rutan är dold före skriptet och visas efter. Varje nyckel räknar. Bara valutan hämtar, exakt en gång. Kurs, källa och datum syns, och `500`, avvisat, väntan och 11 dagar gammal kurs ger appens texter. Importerna är exakt två | `hidden` borttaget före `create…`; `load()` borttaget; två nycklar omkastade |
+| (E3-10) p2 | samma | lånesidan har samma id, namn, etiketter och texter som appen, prövat som (AR12) | en etikett ändrad |
+| (E3-11) p3 | samma | el och bil: varje rad i lägestabellen, resultatet och tabellen mot kärnan, tömt resultat efter ett fel, bara ett avtal, `0,` under skrivning, och att varje fält går till rätt nyckel (olika värde i varje) | texten i tomraden borttagen; resultatet inte tömt; två fält omkastade |
+| (E3-12) p3 | `rakna.test.js` | raden med länkarna i appen, ordagrant, och regeln i `style.css` | en adress ändrad; selektorn borttagen |
+
+**Bara en körning i Chrome avgör**, i ljust och mörkt läge på 320, 390, 820 och 1280 px: korten utan bild, `9999999,99` i varje
+beloppsfält på 320 px (jämför `scrollWidth` med `clientWidth`), väljarna efter bakåtknappen, tangentbordet, och att konsolen saknar CSP-fel.
+
+### Befintliga tester som ändras
+
+Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, `artikel.js`, `rakna.js`, `utom räknaren`,
+`href="/raknare"` och importer av `calc.js`. Byggaren kör om sökningarna i varje paket.
+
+| Paket | Fil | Ändring |
+|---|---|---|
+| 1 | `calc.test.js`, `exchange.test.js` | ingen: samma svar och texter |
+| 2 | `helpers/sidor.js` | `readAllPages` tar också med varje sida ur `CALCULATOR_PATHS`, så att (FOT5), (FOT14), (FOT16), (FA7), (H12), (AR6) och (TE1) gäller dem |
+| 2 | `helpers/dom.js` | `loadArtikel` tar emot filens namn, så att samma laddare startar `raknesida.js`; kravet på en levande instans i taget står kvar |
+| 2 | `sidfot.test.js` (FOT6) | sidor under `/rakna/` har exakt skriptet `/raknesida.js`, `/rakna` inget. `calc-loan-mode` godtas bland väljarna på `/rakna/lan`, och valutans två på `/rakna/valuta` |
+| 2 | `sidfot.test.js` `MAIN_TILLGANGLIGHET` | meningen och datumet. Datumraden i `sidor.test.js` gäller `/villkor` och ändras inte |
+| 2 | `seo.test.js` `vantadSitemap`; `articles.test.js` de fyra jämförelserna med `sitemapXml(` | `CALCULATOR_PATHS` före artiklarna. (SEO5) ändras inte |
+| 2 | `articles.test.js`, `artikel.test.js` | ingen: artiklarna är desamma. Byggaren jämför HTML före och efter med `sha256` |
+| 2 | `server.test.js` | `/raknesida.js` bland filerna; `/rakna` och `/rakna/lan` i (SK1) |
+| 2 | `account-view.test.js` (SE2) | `raknesida.js` har inget `fetch` |
+| 3 | `rakna.test.js` (C14) | importlistan i `rakna.js` får de två nya modulerna |
+| 4 | `sidfot.test.js` `SIDFOT`, och etapp 2:s test av menyn | `/rakna` |
+
+### Beslutslogg
+
+- **Sidorna byggs på servern ur artiklarnas mall.** Skäl: en HTML-fil per räknare hade gett kopior av sidhuvud och sidfot som etapp 2 ändrar just nu. Undvikna kopior. (ja, 2026-09-02 om en egen, svagare kopia)
+- **Bilen räknar ränta och värdeminskning, inte hela lånebetalningen.** Uppdraget säger "Lån". Skäl: amorteringen och värdeminskningen är samma pengar och hade räknats två gånger. Meddelas användaren. (ja, 2026-11-23 om att inte tolka i det tysta)
+- **Fältet Övrigt läggs till för bilen.** Skäl: utan service och däck blir kostnaden per mil för låg. Det får lämnas tomt. (nej)
+- **El och bil finns bara som öppna sidor, och appen länkar dit.** Skäl: samma räknare i två uppsättningar HTML. Pris: man lämnar appen men är kvar inloggad. (nej)
+- **Filen med årsvärden byggs först när den har en användare.** (ja, 2026-09-07 om en export utan anropare)
+- **Ingen JSON-LD för räknarna.** Den hör till etapp 7. (nej)
