@@ -12,6 +12,7 @@ import { GOAL_STATUSES } from '../src/core/goal.js';
 import { ITEM_KIND_LABELS } from '../src/core/item.js';
 import { reportFileName } from '../src/core/report-csv.js';
 import { OVERVIEW_MAX_MONTHS, OVERVIEW_MIN_MONTHS } from '../src/server/months.js';
+import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { ICON_DRAWINGS } from '../src/web/ikoner.js';
 import {
   KATEGORIER_200,
@@ -9266,4 +9267,134 @@ test('(MB2) en ny post, en ny mall och ett budgettak sparas i den månad rubrike
       );
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// (ID9) id:t för en sparning (ARKITEKTUR.md, "Etapp 5", "Id:t på sidan")
+// ---------------------------------------------------------------------------
+
+const REDAN_SPARAT = 'Ditt förra försök är redan sparat, med det du skrev då. Ändra eller ta bort det i appen om det blev fel.';
+const BORTTAGET = 'Det du sparade har tagits bort. Spara igen om du vill lägga till det på nytt.';
+
+const nyPostFormular = (aterkommande) => ({
+  form: 'item-form', fel: 'item-form-error', kort: 'item-form-card', falt: 'item-amount', url: aterkommande ? `/api/mallar/${MANAD}` : MANADSVAG,
+  oppna(dom) {
+    dom.falt('add-variable').utlos('click');
+    fyllFormularet(dom, { name: 'Mat', amountSek: '10', category: 'groceries' });
+    dom.falt('item-recurring').checked = aterkommande;
+  }
+});
+const SPARFORMULAR = Object.freeze({
+  'en ny post': nyPostFormular(false),
+  'en ny återkommande post': nyPostFormular(true),
+  'ett sparmål': {
+    form: 'goal-form', fel: 'goal-form-error', kort: 'goal-form', falt: 'goal-target', url: '/api/sparmal',
+    oppna(dom) {
+      dom.falt('add-goal').utlos('click');
+      dom.falt('goal-name').value = 'Resa';
+      dom.falt('goal-target').value = '10';
+    }
+  },
+  'en insättning': {
+    form: 'deposit-form', fel: 'deposit-form-error', kort: 'deposit-form', falt: 'deposit-amount', url: `/api/sparmal/${BUFFERT.id}/insattning`,
+    oppna(dom) {
+      knapp(sparmalsrader(dom)[0], 'goal-deposit').utlos('click');
+      dom.falt('deposit-amount').value = '10';
+      dom.falt('deposit-date').value = FRYST_IDAG;
+    }
+  }
+});
+
+for (const [namn, { form, fel, kort, falt, url, oppna }] of Object.entries(SPARFORMULAR)) {
+  test(`(ID9) ${namn}: id:t behålls tills det är känt att sparningen gick igenom, och byts efter 201, 422 och 410`, async (t) => {
+    const svaren = [];
+    const { dom, anrop } = await starta(t, planInloggad(
+      () => manadssvar([]), () => svaren.shift(), () => RAKNINGAR_TOM, () => sparmalssvar([BUFFERT])
+    ));
+    const spara = async (svar) => {
+      svaren.push(svar);
+      const fore = anrop.length;
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+      const [post, ...omhamtningar] = anrop.slice(fore);
+      assert.deepEqual([post.method, post.url], ['POST', url]);
+      assert.match(post.headers['X-Save-Id'], SAVE_ID_PATTERN);
+      return { id: post.headers['X-Save-Id'], hamtade: omhamtningar.map((anropet) => anropet.url) };
+    };
+    const lage = () => [dom.falt(fel).textContent, dom.falt(kort).hidden, dom.falt(falt).value];
+    const SPARAD = { status: 201, json: {} };
+
+    oppna(dom);
+    const osakra = [await spara(new TypeError('Failed to fetch'))];
+    dom.falt(falt).value = '20';
+    osakra.push(await spara({ status: 500, json: { error: 'Trasigt.' } }));
+    osakra.push(await spara({ status: 400, json: { error: 'Fel belopp.' } }));
+    assert.deepEqual(osakra.map(({ hamtade }) => hamtade), [[], [], []]);
+    const sparad = await spara(SPARAD);
+    assert.deepEqual(osakra.map(({ id }) => id), Array(3).fill(sparad.id));
+    assert.notEqual(sparad.hamtade.length, 0);
+
+    oppna(dom);
+    const anvand = await spara({ status: 422, json: { error: REDAN_SPARAT } });
+    assert.deepEqual(lage(), [REDAN_SPARAT, false, '10']);
+    const borttagen = await spara({ status: 410, json: { error: BORTTAGET } });
+    assert.deepEqual(lage(), [BORTTAGET, false, '10']);
+    const sista = await spara(SPARAD);
+    assert.equal(dom.falt(kort).hidden, true);
+    assert.deepEqual([anvand.hamtade, borttagen.hamtade], [sparad.hamtade, sparad.hamtade]);
+    const id = [sparad, anvand, borttagen, sista].map((svar) => svar.id);
+    assert.equal(new Set(id).size, 4, id.join());
+  });
+}
+
+test('(ID9) kategoriformuläret har ett id per öppning, och 422 och 410 hämtar om listan med texten kvar', async (t) => {
+  const svaren = [];
+  const { dom, anrop, kategorianrop } = await oppnaInstallningar(t, { listor: () => listsvar(), ovrigt: () => svaren.shift() });
+  const oppna = () => {
+    const [, fast] = grupperna(dom);
+    fast.children.at(-1).utlos('click');
+    const [form] = formularen(dom);
+    faltet(form, 'name').control.value = 'Parkering';
+    return form;
+  };
+  const spara = async (form, svar) => {
+    svaren.push(svar);
+    skicka(form);
+    await flush();
+    const { method, url, headers } = anrop.at(-1);
+    assert.deepEqual([method, url], ['POST', '/api/kategorier']);
+    assert.match(headers['X-Save-Id'], SAVE_ID_PATTERN);
+    return headers['X-Save-Id'];
+  };
+  const form = oppna();
+  const id = [];
+  for (const svar of [new TypeError('Failed to fetch'), { status: 500, json: { error: 'Trasigt.' } }, { status: 400, json: { error: 'Fel.', fieldErrors: [] } }, { status: 201, json: {} }]) {
+    id.push(await spara(form, svar));
+    faltet(form, 'name').control.value += 'x';
+  }
+  assert.equal(new Set(id).size, 1, id.join());
+  assert.deepEqual(formularen(dom), []);
+  for (const [status, error] of [[422, REDAN_SPARAT], [410, BORTTAGET]]) {
+    const fore = kategorianrop.length;
+    id.push(await spara(oppna(), { status, json: { error } }));
+    assert.equal(kategorianrop.length, fore + 1, String(status));
+    assert.deepEqual(formularen(dom), []);
+    assert.equal(dom.falt('category-settings-error').textContent, error);
+  }
+  assert.equal(new Set(id).size, 3, id.join());
+});
+
+test('(ID9) bara sparningar av något nytt bär ett id', async (t) => {
+  const enPost = post('11111111-1111-4111-8111-111111111111', 'expense', 'Mat', 1000, 'groceries');
+  const { dom, anrop } = await starta(t, planInloggad(() => manadssvar([enPost]), () => ({ status: 200, json: {} })));
+  knapp(dom.poster('expense')[0], 'edit').utlos('click');
+  skickaFormularet(dom);
+  await flush();
+  dom.falt('add-budget').utlos('click');
+  dom.falt('budget-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  knapp(dom.poster('expense')[0], 'remove').utlos('click');
+  await flush();
+  assert.deepEqual(anrop.filter(({ method }) => method !== 'GET').map(({ method }) => method), ['PUT', 'PUT', 'DELETE']);
+  assert.equal(anrop.some(({ headers }) => 'X-Save-Id' in headers), false);
 });

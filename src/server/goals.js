@@ -46,10 +46,25 @@ INSERT INTO goal_deposits
   (id, user_id, goal_id, amount_ore, made_on, created_at)
 VALUES (?, ?, ?, ?, ?, ?)`;
 
+const SQL_DEPOSIT_BY_ID = `
+SELECT id, goal_id, amount_ore, made_on
+  FROM goal_deposits
+ WHERE user_id = ?
+   AND id = ?`;
+
 export async function readGoals(userId, today, { db = getDatabase() } = {}) {
   return (await readRows(db, SQL_GOALS, [userId]))
     .map((row) => toGoalView(row, today))
     .sort(compareGoals);
+}
+
+export async function readGoal(userId, goalId, { db = getDatabase() } = {}) {
+  return await findGoal(db, userId, goalId);
+}
+
+export async function readDeposit(userId, depositId, { db = getDatabase() } = {}) {
+  const rows = await readRows(db, SQL_DEPOSIT_BY_ID, [userId, depositId]);
+  return rows.length === 0 ? null : toDeposit(rows[0]);
 }
 
 export async function addGoal(userId, draft, { db = getDatabase(), now = nowIso(), makeId = () => crypto.randomUUID() } = {}) {
@@ -143,6 +158,10 @@ export async function dismissSavingOverlap(userId, postKey, goalId, { db = getDa
 async function findGoal(db, userId, goalId) {
   const rows = await readRows(db, SQL_GOAL_BY_ID, [userId, goalId]);
   return rows.length === 0 ? null : toGoal(rows[0]);
+}
+
+function toDeposit(row) {
+  return { id: row.id, goalId: row.goal_id, amountOre: row.amount_ore, madeOn: row.made_on };
 }
 
 function toGoal(row) {

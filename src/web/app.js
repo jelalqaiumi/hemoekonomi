@@ -515,6 +515,11 @@ let latestBillsRequest = 0;
 let goalSubmitInProgress = false;
 let depositSubmitInProgress = false;
 let depositGoalId = null;
+// Id:t för sparningen i vart och ett av formulären. Det behålls så länge det är okänt
+// om sparningen gick igenom, så att samma sak inte sparas två gånger.
+let formSaveId = null;
+let goalSaveId = null;
+let depositSaveId = null;
 let monthOnlyLayout = false;
 let reportCount = REPORT_DEFAULT_PERIOD;
 let reportMonth = null;
@@ -918,6 +923,16 @@ function sessionExpired(response) {
   setPendingAccount(null);
   showLoginView();
   return true;
+}
+
+function saveHeaders(saveId) {
+  return { 'Content-Type': 'application/json', 'X-Save-Id': saveId };
+}
+
+// Id:t är förbrukat: ett tidigare försök med det är redan sparat (422), eller sparat
+// och borttaget (410).
+function isSaveIdSpent(response) {
+  return response.status === 422 || response.status === 410;
 }
 
 function renderUser(email) {
@@ -1892,6 +1907,7 @@ async function downloadReport(button) {
 }
 
 function openGoalForm() {
+  goalSaveId = crypto.randomUUID();
   GOAL_FORM.reset();
   GOAL_FORM_ERROR.textContent = '';
   GOAL_FORM.hidden = false;
@@ -1914,7 +1930,7 @@ async function submitGoal(button) {
     try {
       response = await sendWithSession('/api/sparmal', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: saveHeaders(goalSaveId),
         body: JSON.stringify({
           name: GOAL_NAME_FIELD.value,
           targetSek: GOAL_TARGET_FIELD.value,
@@ -1941,10 +1957,13 @@ async function submitGoal(button) {
 
     if (response.status !== 201) {
       GOAL_FORM_ERROR.textContent = generalText(answer);
-      return;
+      if (!isSaveIdSpent(response)) {
+        return;
+      }
+      goalSaveId = crypto.randomUUID();
+    } else {
+      closeGoalForm();
     }
-
-    closeGoalForm();
   } finally {
     button.disabled = false;
     goalSubmitInProgress = false;
@@ -1955,6 +1974,7 @@ async function submitGoal(button) {
 
 function openDepositForm(goalId) {
   depositGoalId = goalId;
+  depositSaveId = crypto.randomUUID();
   DEPOSIT_FORM.reset();
   DEPOSIT_FORM_ERROR.textContent = '';
   DEPOSIT_FORM.hidden = false;
@@ -1977,7 +1997,7 @@ async function submitDeposit(button) {
     try {
       response = await sendWithSession(`/api/sparmal/${depositGoalId}/insattning`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: saveHeaders(depositSaveId),
         body: JSON.stringify({
           amountSek: DEPOSIT_AMOUNT_FIELD.value,
           madeOn: DEPOSIT_DATE_FIELD.value
@@ -2003,10 +2023,13 @@ async function submitDeposit(button) {
 
     if (response.status !== 201) {
       DEPOSIT_FORM_ERROR.textContent = generalText(answer);
-      return;
+      if (!isSaveIdSpent(response)) {
+        return;
+      }
+      depositSaveId = crypto.randomUUID();
+    } else {
+      closeDepositForm();
     }
-
-    closeDepositForm();
   } finally {
     button.disabled = false;
     depositSubmitInProgress = false;
@@ -2208,12 +2231,13 @@ function openCategoryForm(type, category) {
   const cancel = actionButton('secondary', CANCEL_LABEL, () => {
     renderCategoryGroups();
   });
+  const saveId = crypto.randomUUID();
   form.append(formField('name', name), formField('icon', icon), formField('color', color), submit, cancel);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const fields = { name: name.value, icon: icon.value, color: color.value };
     const request = category === null
-      ? { url: '/api/kategorier', method: 'POST', body: { ...fields, type }, okStatus: 201 }
+      ? { url: '/api/kategorier', method: 'POST', headers: saveHeaders(saveId), body: { ...fields, type }, okStatus: 201 }
       : { url: `/api/kategorier/${category.key}`, method: 'PUT', body: fields, okStatus: 200 };
     void submitCategoryForm(submit, request);
   });
@@ -2226,20 +2250,20 @@ function openCategoryForm(type, category) {
   }
 }
 
-async function sendCategoryRequest(url, method, body) {
+async function sendCategoryRequest(url, method, body, headers = { 'Content-Type': 'application/json' }) {
   clearSettingsMessages();
   try {
-    return await sendWithSession(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return await sendWithSession(url, { method, headers, body: JSON.stringify(body) });
   } catch {
     return null;
   }
 }
 
-async function submitCategoryForm(button, { url, method, body, okStatus }) {
+async function submitCategoryForm(button, { url, method, headers, body, okStatus }) {
   const submitCategoryFormEpoch = accountEpoch;
   button.disabled = true;
   try {
-    const response = await sendCategoryRequest(url, method, body);
+    const response = await sendCategoryRequest(url, method, body, headers);
     const answer = response === null ? null : await readJson(response);
     if (submitCategoryFormEpoch !== accountEpoch) {
       return;
@@ -2256,7 +2280,7 @@ async function submitCategoryForm(button, { url, method, body, okStatus }) {
     if (sessionExpired(response)) {
       return;
     }
-    if (response.status === 404) {
+    if (response.status === 404 || isSaveIdSpent(response)) {
       hideCategoryDialog();
       renderCategoryGroups();
       if (await refreshSettings()) {
@@ -2665,6 +2689,7 @@ function openForm(kind, item, mode, type = null) {
   editingId = item === null ? null : item.id;
   formSeriesId = item === null ? null : item.seriesId;
   formMonth = currentMonth;
+  formSaveId = crypto.randomUUID();
 
   FORM.reset();
   fillItemCategories(kind, item, type);
@@ -2774,7 +2799,7 @@ async function submitForm(button) {
     try {
       response = await sendWithSession(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: method === 'POST' ? saveHeaders(formSaveId) : { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
     } catch {
@@ -2797,10 +2822,13 @@ async function submitForm(button) {
 
     if (response.status !== okStatus) {
       showFormErrors(answer);
-      return;
+      if (!isSaveIdSpent(response)) {
+        return;
+      }
+      formSaveId = crypto.randomUUID();
+    } else {
+      closeForm();
     }
-
-    closeForm();
   } finally {
     button.disabled = false;
     submitInProgress = false;

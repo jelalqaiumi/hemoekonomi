@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { resolveCategories } from '../src/core/category.js';
+import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { accountViewHtml, createDom, createFetch, createSessionStorage, flush, KATEGORIER_200, loadApp, NOTISER_TOMMA } from './helpers/dom.js';
 
 // Mitt konto (ARKITEKTUR.md, "Etapp 1", "Mitt konto"), (MK1)-(MK4), (SE2), (FK2), (AS1), (AV1) och (TS1). Kontobytet, (MK5), prövas i app.test.js.
@@ -861,7 +862,9 @@ test('(SE2) en ny post sparas med samma kropp, och formuläret är öppet tills 
   await answer(page, FLOWS.email.done);
   const [, second] = page.to('POST', '/api/manad/');
   assert.deepEqual([second.url, second.body, second.headers], [first.url, first.body, first.headers]);
-  assert.deepEqual(first.headers, { 'Content-Type': 'application/json', 'X-Account': NILS_ID });
+  const { 'X-Save-Id': saveId, ...headers } = first.headers;
+  assert.deepEqual(headers, { 'Content-Type': 'application/json', 'X-Account': NILS_ID });
+  assert.match(saveId, SAVE_ID_PATTERN);
   assert.equal(JSON.parse(first.body).name, 'Mat');
   assert.deepEqual([isVisible(page, 'item-form-card'), page.dom.falt('item-name').value], [true, 'Mat']);
   await answer(page, { status: 201, json: { item: {} } }, second);
