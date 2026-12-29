@@ -13,7 +13,7 @@ const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.
 const RAKNA_SPECIFIER = "'/rakna.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
-const VIEW_MODULES = Object.freeze(['avtal']);
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
@@ -549,6 +549,8 @@ export function createDom() {
   monthView.append(skapa('button', 'show-calc', { type: 'button', className: 'secondary', textContent: 'Räkna' }));
   const calcView = elementsFromHtml(calcViewHtml(), registry);
 
+  monthView.append(skapa('button', 'show-calendar', { type: 'button', className: 'secondary', textContent: 'Kalender' }));
+  const calendarView = elementsFromHtml(calendarViewHtml(), registry);
   monthView.append(skapa('button', 'show-contracts', { type: 'button', className: 'secondary', textContent: 'Avtal' }));
   const contractsView = elementsFromHtml(contractsViewHtml(), registry);
 
@@ -558,7 +560,7 @@ export function createDom() {
   const body = new FakeElement('body');
   body.arSidan = true;
   body.fokus = body;
-  body.append(loginView, monthView, overviewView, accountView, calcView, contractsView, settingsView);
+  body.append(loginView, monthView, overviewView, accountView, calcView, calendarView, contractsView, settingsView);
 
   const document = {
     body,
@@ -903,13 +905,19 @@ export function accountViewHtml() {
 // Vyn Räkna ur index.html (ARKITEKTUR.md del 16 A).
 export function calcViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8');
-  return html.slice(html.indexOf('<section id="calc-view"'), html.indexOf('<section id="contracts-view"'));
+  return html.slice(html.indexOf('<section id="calc-view"'), html.indexOf('<section id="calendar-view"'));
 }
 
 // Vyn Avtal ur index.html ("Etapp 5: mål, avtal och kalender").
 export function contractsViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8');
   return html.slice(html.indexOf('<section id="contracts-view"'), html.indexOf('<section id="settings-view"'));
+}
+
+// Vyn Kalender ur index.html.
+export function calendarViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section id="calendar-view"'), html.indexOf('<section id="contracts-view"'));
 }
 
 // Elementen i <main> på /raknare (ARKITEKTUR.md del 13, spec delsteg 6). De byggs

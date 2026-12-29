@@ -68,6 +68,7 @@
           </div>
           <span id="user-email"></span>
           <button type="button" class="secondary" id="show-overview">Översikt</button>
+          <button type="button" class="secondary" id="show-calendar">Kalender</button>
           <button type="button" class="secondary" id="show-contracts">Avtal</button>
           <button type="button" class="secondary" id="show-calc">Räkna</button>
           <button type="button" class="secondary" id="show-account">Mitt konto</button>
@@ -782,6 +783,64 @@
         </section>
 
         <p class="lead">Beräkningarna är förenklade och inte finansiell rådgivning.</p>
+      </section>
+
+      <section id="calendar-view" hidden>
+        <div class="card overview-head">
+          <h2>Kalender</h2>
+          <button type="button" id="back-from-calendar">Tillbaka till månaden</button>
+        </div>
+
+        <div class="card month-picker">
+          <button type="button" id="calendar-prev">Föregående</button>
+          <h2 id="calendar-label"></h2>
+          <button type="button" id="calendar-next">Nästa</button>
+        </div>
+
+        <p class="form-error" id="calendar-error" role="alert"></p>
+        <p class="card empty-state" id="calendar-empty" hidden></p>
+
+        <div class="contracts-part" id="calendar-content" hidden>
+          <p class="card summary-card">
+            <span class="summary-label">Räkningar och fasta kostnader i månaden</span>
+            <span class="summary-amount" id="calendar-total"></span>
+          </p>
+
+          <section class="card">
+            <table class="calendar-table" aria-labelledby="calendar-label">
+              <thead>
+                <tr>
+                  <th scope="col">Mån</th>
+                  <th scope="col">Tis</th>
+                  <th scope="col">Ons</th>
+                  <th scope="col">Tors</th>
+                  <th scope="col">Fre</th>
+                  <th scope="col">Lör</th>
+                  <th scope="col">Sön</th>
+                </tr>
+              </thead>
+              <tbody id="calendar-weeks"></tbody>
+            </table>
+          </section>
+
+          <section class="card">
+            <h3>Räkningar per dag</h3>
+            <ul class="contract-list" id="calendar-bills"></ul>
+            <p class="empty-state" id="calendar-bills-empty"></p>
+          </section>
+
+          <section class="card" id="calendar-undated" hidden>
+            <h3>Utan förfallodag</h3>
+            <p class="lead">Gör posten till en räkning för att få den i kalendern.</p>
+            <ul class="contract-list" id="calendar-undated-list"></ul>
+          </section>
+
+          <section class="card">
+            <h3>Tolv månader framåt</h3>
+            <ul class="contract-list" id="calendar-months"></ul>
+            <p class="empty-state" id="calendar-months-note"></p>
+          </section>
+        </div>
       </section>
 
       <section id="contracts-view" hidden>

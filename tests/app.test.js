@@ -7033,7 +7033,7 @@ test('(KV21) #show-settings tömmer #month-error, ger ett GET och skriver den gl
 });
 
 test('(KV21) varje annan vy döljer #settings-view', async (t) => {
-  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'show-contracts', 'back-from-settings', 'log-out']) {
+  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'show-calendar', 'show-contracts', 'back-from-settings', 'log-out']) {
     await t.test(`(KV21) ${knapp}`, async (t2) => {
       const { dom } = await oppnaInstallningar(t2, {
         listor: () => listsvar(),
@@ -8685,7 +8685,8 @@ const KB_TEXT = Object.freeze([
   'calc-goal-monthly', 'calc-goal-period', 'calc-goal-budget-error', 'calc-goal-budget-done',
   'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note',
   'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty',
-  'whatif-empty', 'whatif-month', 'whatif-month-change', 'whatif-year', 'whatif-year-change', 'whatif-five', 'whatif-five-change'
+  'whatif-empty', 'whatif-month', 'whatif-month-change', 'whatif-year', 'whatif-year-change', 'whatif-five', 'whatif-five-change',
+  'calendar-label', 'calendar-error', 'calendar-empty', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8693,7 +8694,8 @@ const KB_BARN = Object.freeze([
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
   'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
-  'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list'
+  'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
+  'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
@@ -8731,13 +8733,15 @@ const KB_FASTA = Object.freeze([
   'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result',
   'show-contracts', 'contracts-view', 'back-from-contracts', 'contracts-prices',
   'contracts-show-subscriptions', 'contracts-show-prices', 'contracts-subscriptions', 'subscription-result',
-  'contracts-show-whatif', 'contracts-whatif', 'whatif-result', 'whatif-reset', 'whatif-income', 'whatif-expense', 'whatif-saving'
+  'contracts-show-whatif', 'contracts-whatif', 'whatif-result', 'whatif-reset', 'whatif-income', 'whatif-expense', 'whatif-saving',
+  'show-calendar', 'calendar-view', 'back-from-calendar', 'calendar-prev', 'calendar-next', 'calendar-content', 'calendar-undated'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
   'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
   'calc-growth-details', 'calc-loan-details', 'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result',
+  'calendar-empty', 'calendar-content', 'calendar-undated',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 
@@ -8865,6 +8869,14 @@ async function startaKontoA(t) {
     })]),
     rapport: rapportsvar([rapportrad('expense', 'egen-katt', [191900, 191900, 191900], [null, null, null], 0)]),
     notiser: notissvar([{ kind: 'bills_counted', text: 'Notisen till Nils.' }]),
+    kalender: {
+      status: 200,
+      json: {
+        month: '2026-10',
+        items: [{ id: 'k-a', name: 'Garaget Sjövik', category: 'housing', amountOre: 717100, dueDate: '2026-10-05', isBill: true, interval: 'yearly', paid: false }],
+        months: [{ month: '2026-10', amountOre: 717100, irregular: ['Garaget Sjövik'] }, { month: '2026-11', amountOre: 0, irregular: [] }]
+      }
+    },
     avtal: { status: 200, json: { contracts: [avtalsrad('Elavtal Nord', [44100, 45500])] } }
   };
   const IFYLLT = Object.freeze({
@@ -8873,8 +8885,8 @@ async function startaKontoA(t) {
     'email-old-code': '445566', 'email-new-code': '665544', 'delete-code': '778899', 'login-email': 'nils@example.se', 'login-code': '918273'
   });
   const EGNA = Object.freeze([
-    'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.', 'Elavtal Nord',
-    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, SPARAT_I_AR].map((ore) => formatSek(ore)),
+    'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.', 'Elavtal Nord', 'Garaget Sjövik', 'Oktober 2026',
+    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, 717100, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
@@ -8893,7 +8905,7 @@ async function startaKontoA(t) {
       return null;
     }
     const [, svaret] = [
-      ['/api/manad/', A.manad], [RAKNINGSVAG_PREFIX, A.rakningar], [SPARMALSVAG_PREFIX, A.sparmal], [RAPPORTVAG_PREFIX, A.rapport], ['/api/oversikt/', OVERSIKTSSVAR], ['/api/avtal/', A.avtal]
+      ['/api/manad/', A.manad], [RAKNINGSVAG_PREFIX, A.rakningar], [SPARMALSVAG_PREFIX, A.sparmal], [RAPPORTVAG_PREFIX, A.rapport], ['/api/oversikt/', OVERSIKTSSVAR], ['/api/avtal/', A.avtal], ['/api/kalender/', A.kalender]
     ].find(([vag]) => anropet.url.startsWith(vag));
     return svaret;
   }, FRYST_IDAG, {
@@ -8909,6 +8921,10 @@ async function startaKontoA(t) {
   dom.falt('back-from-account').utlos('click');
   await oppnaOversikten(dom);
   dom.falt('back-to-month').utlos('click');
+  dom.falt('show-calendar').utlos('click');
+  dom.falt('calendar-next').utlos('click');
+  await flush();
+  dom.falt('back-from-calendar').utlos('click');
   dom.falt('show-contracts').utlos('click');
   await flush();
   const ruta = dom.falt('whatif-expense-list').attlingar().find(({ tagName }) => tagName === 'input');
@@ -8974,7 +8990,7 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
   krav('efter 403');
 });
 
-const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'contracts-view', 'settings-view']);
+const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view']);
 
 function synligaVyer(dom) {
   return KB_VYER.filter((id) => !dom.falt(id).hidden);
@@ -8987,6 +9003,7 @@ test('(KB1) en sida ur bakåtcachen visar inget av konto A efter en utloggning, 
     ['settings-view', (dom) => dom.falt('show-settings').utlos('click')],
     ['account-view', (dom) => dom.falt('show-account').utlos('click')],
     ['calc-view', (dom) => dom.falt('show-calc').utlos('click')],
+    ['calendar-view', (dom) => dom.falt('show-calendar').utlos('click')],
     ['contracts-view', (dom) => dom.falt('show-contracts').utlos('click')]
   ]) {
     await t.test(vy, async (t2) => {

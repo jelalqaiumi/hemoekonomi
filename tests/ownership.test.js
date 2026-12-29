@@ -295,6 +295,7 @@ const READ_ROUTES = Object.freeze([
   ['GET handleReadBills', `/api/rakningar/${TODAY}`],
   ['GET handleReadGoals', `/api/sparmal/${TODAY}`],
   ['GET handleReadContracts', `/api/avtal/${TODAY}`],
+  ['GET handleReadCalendar', `/api/kalender/${MONTH}`],
   ['GET handleReadMonth', '/api/manad/2026-09'],
   ['GET handleReadMonth', '/api/manad/2026-10'],
   ['GET handleReadMonth', `/api/manad/${MONTH}`],

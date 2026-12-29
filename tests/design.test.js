@@ -190,6 +190,7 @@ const LAYOUT_RULES = `
 #overview-view,
 #account-view,
 #settings-view,
+#calendar-view,
 #contracts-view,
 #calc-view {
   display: grid;
@@ -363,6 +364,7 @@ const LAYOUT_RULES = `
 #overview-view,
 #account-view,
 #settings-view,
+#calendar-view,
 #contracts-view,
 #calc-view {
   animation: vy-in 0.25s ease-out;
@@ -383,6 +385,7 @@ button:active {
   #overview-view,
   #account-view,
   #settings-view,
+  #calendar-view,
   #contracts-view,
   #calc-view {
     animation: none;

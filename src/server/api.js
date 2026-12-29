@@ -31,6 +31,7 @@ import {
 import { runInBackground } from './background.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
 import { addCategory, changeCategory, readCategories, readCategory, readCategoryUsage, removeCategory } from './categories.js';
+import { readCalendar } from './calendar.js';
 import { readContracts, setUsage } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
@@ -121,6 +122,8 @@ const DEPOSIT_PATH_PREFIX = '/api/insattningar/';
 const CONTRACT_PATH_PREFIX = '/api/avtal/';
 
 const USAGE_SEGMENT = 'anvandning';
+
+const CALENDAR_PATH_PREFIX = '/api/kalender/';
 
 const REPORT_PATH_PREFIX = '/api/rapport/';
 const REPORT_CSV_SEGMENT = 'csv';
@@ -612,6 +615,16 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteDeposit(req, res, now, depositId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const calendarMonth = segmentAfter(pathname, CALENDAR_PATH_PREFIX);
+  if (calendarMonth !== null) {
+    if (req.method === 'GET') {
+      await handleReadCalendar(req, res, now, calendarMonth);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1529,6 +1542,25 @@ async function handleReadContracts(req, res, now, today) {
     return;
   }
   sendJson(res, 200, { contracts });
+}
+
+async function handleReadCalendar(req, res, now, month) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoMonth(month)) {
+    sendJson(res, 400, { error: MESSAGES.invalidMonth });
+    return;
+  }
+  let calendar;
+  try {
+    calendar = await readCalendar(userId, month);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, calendar);
 }
 
 async function handleSetUsage(req, res, now, seriesId) {

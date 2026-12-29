@@ -47,6 +47,7 @@ import {
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
 import { createContractsView } from '/avtal.js';
+import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
@@ -366,6 +367,9 @@ const ACCOUNT_CARDS = Object.freeze({
 const CALC_VIEW = document.querySelector('#calc-view');
 const SHOW_CALC = document.querySelector('#show-calc');
 const BACK_FROM_CALC = document.querySelector('#back-from-calc');
+const CALENDAR_VIEW = document.querySelector('#calendar-view');
+const SHOW_CALENDAR = document.querySelector('#show-calendar');
+const BACK_FROM_CALENDAR = document.querySelector('#back-from-calendar');
 const CONTRACTS_VIEW = document.querySelector('#contracts-view');
 const SHOW_CONTRACTS = document.querySelector('#show-contracts');
 const BACK_FROM_CONTRACTS = document.querySelector('#back-from-contracts');
@@ -384,7 +388,7 @@ const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm
 const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
 const CATEGORY_GROUPS = document.querySelector('#category-groups');
 
-const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
+const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
@@ -691,7 +695,9 @@ function clearAccountView() {
   ITEM_CATEGORY_FIELD.replaceChildren(); ITEM_CATEGORY_PREVIEW.replaceChildren(); BUDGET_CATEGORY_FIELD.replaceChildren();
   GOAL_CARD.hidden = true; GOAL_LIST.replaceChildren(); GOAL_EMPTY.textContent = ''; openDepositsGoalId = null; depositLists = [];
   clearReport(); clearOverview(); clearSettings();
-  calcView.clear(); contractsView.clear();
+  calcView.clear();
+  contractsView.clear();
+  calendarView.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -3904,6 +3910,14 @@ const contractsView = createContractsView({
   today: todayIso
 });
 
+const calendarView = createCalendarView({
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  today: todayIso
+});
+
 fillOptions('#item-interval', INTERVAL_LABELS);
 
 REMIND_DAYS_FIELD.setAttribute('min', String(REMIND_DAYS_MIN));
@@ -4025,6 +4039,15 @@ SHOW_CALC.addEventListener('click', () => {
 BACK_FROM_CALC.addEventListener('click', () => {
   showMonthView();
   SHOW_CALC.focus();
+});
+
+SHOW_CALENDAR.addEventListener('click', () => {
+  openView(CALENDAR_VIEW, BACK_FROM_CALENDAR, () => calendarView.open(currentMonth));
+});
+
+BACK_FROM_CALENDAR.addEventListener('click', () => {
+  showMonthView();
+  SHOW_CALENDAR.focus();
 });
 
 SHOW_CONTRACTS.addEventListener('click', () => {

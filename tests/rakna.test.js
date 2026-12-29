@@ -40,7 +40,7 @@ const USD = Object.freeze({ currency: 'USD', rateE5: 1051086, date: '2026-12-23'
 const EUR = Object.freeze({ currency: 'EUR', rateE5: 1099450, date: '2026-12-23' });
 const HUF = Object.freeze({ currency: 'HUF', rateE5: 2828, date: '2026-12-17' });
 const kurser = (...rates) => ({ status: 200, json: { source: 'Sveriges riksbank', rates } });
-const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'contracts-view', 'settings-view'];
+const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view'];
 const DELAR = ['growth', 'loan', 'goal', 'currency'];
 
 // svar har svaret, eller en funktion som ger det, per väg; null håller anropet kvar.
@@ -108,11 +108,12 @@ test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter
   const html = (await fs.readFile(WEB('index.html'), 'utf8')).replace(/\r\n/g, '\n');
   assert.match(html, new RegExp([
     '<button type="button" class="secondary" id="show-overview">Översikt</button>',
+    '<button type="button" class="secondary" id="show-calendar">Kalender</button>',
     '<button type="button" class="secondary" id="show-contracts">Avtal</button>',
     '<button type="button" class="secondary" id="show-calc">Räkna</button>',
     '<button type="button" class="secondary" id="show-account">Mitt konto</button>'
   ].join('\\s*')));
-  const ordning = ['account-view', 'calc-view', 'contracts-view', 'settings-view'].map((id) => html.indexOf(`<section id="${id}" hidden>`));
+  const ordning = ['account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view'].map((id) => html.indexOf(`<section id="${id}" hidden>`));
   assert.deepEqual([...ordning].sort((a, b) => a - b), ordning);
   assert.equal(ordning.includes(-1), false);
 
