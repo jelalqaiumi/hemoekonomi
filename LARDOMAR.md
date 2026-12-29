@@ -6686,3 +6686,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Med `NODE_ENV=production` och `DATABASE_URL=påhittat` startade servern som vanligt, utan varning, och skapade en lokal databas i katalogen `påhittat`. På Render försvinner den vid nästa omstart, med alla konton som skapats. Samma sak gäller när variabeln saknas. Så var det också i `origin/main`.
 **Varför:** Allt som inte börjar med `postgres://` eller `postgresql://` räknas som en lokal katalog, också i drift.
 **Regel framåt:** När `NODE_ENV` är `production` ska servern vägra starta om `DATABASE_URL` saknas eller inte börjar med `postgres://` eller `postgresql://`, med en egen rad på stderr som inte visar värdet. Ett test startar servern med båda fallen och kräver exitkod 1.
+
+### 2026-12-29 — README: tabellen säger att appen sparar lokalt när DATABASE_URL saknas, men i drift startar den inte
+**Vad gick fel:** Raden `DATABASE_URL` under "Miljövariabler" i `README.md` säger "Inte satt: appen sparar lokalt." utan undantag. Med `NODE_ENV=production` avslutas servern nu med exitkod 1 och texten `DATABASE_URL saknas eller har fel form. …`, provat som process. Texten står inte i README, och avsnittet om Render nämner bara `APP_URL` som orsak till att servern inte startar.
+**Varför:** Specen räknar upp koden och testerna som ändras, men inte README. Samma grundorsak som posten 2026-09-23 om beloppstexten.
+**Regel framåt:** Skriv i raden att variabeln krävs i drift, och lägg in felraden och vad man gör åt den bredvid den för `APP_URL`. En spec som lägger till ett startfel räknar upp raderna i README som ändras, efter `grep -n "<variabeln>" README.md`.
