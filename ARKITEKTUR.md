@@ -37704,7 +37704,7 @@ Lästa mot koden 2026-12-28, efter paket 5. Texterna är ordagranna, och byggare
 | `Kakor`, sista stycket, tillägg sist | `På samma sätt minns webbläsaren ett påbörjat byte av adress eller en påbörjad borttagning av kontot tills det är klart, du loggar ut eller fliken stängs.` |
 | `Hur länge sparas de?`, hela stycket | `Så länge du har ett konto, om inget annat står ovan. Tar du bort kontot tas kontot och allt du har lagt in bort ur databasen direkt. IP-adressen och tidpunkten för de koder och länkar du har begärt finns kvar i minst ett dygn, tills de rensas, och likaså den nya adressen om du har begärt ett byte. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge kan dina uppgifter finnas kvar där. Mejlen om kontot, med din e-postadress, finns kvar hos Resend i 30 dagar, också om du tar bort kontot.` |
 | `Dina rättigheter`, punkt 1 | `Du kan ladda ner allt du har lagt in under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med.` |
-| samma, punkt 2 | `Du kan ändra eller ta bort inkomster, utgifter, sparande, räkningar och egna kategorier i appen, och ändra budgettak. Sparmål och insättningar går inte att ändra eller ta bort där än. Skriv till oss om du vill få dem rättade eller borttagna.` |
+| samma, punkt 2 | `Du kan ändra eller ta bort inkomster, utgifter, sparande, räkningar och egna kategorier i appen, och ändra budgettak. Sparmål och insättningar går inte att ändra eller ta bort där än. Skriv till oss om du vill få dem rättade eller borttagna.` (ersätts i Etapp 5, paket 5.2) |
 | samma, ny punkt efter den | `Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.` |
 
 Meningen om **rättslig grund** stryks: ingen har bedömt den, och den stämmer inte för skyddet mot gissningar.
@@ -38159,3 +38159,311 @@ har spärren.
 - **Bara `.onrender.com` omdirigeras**, inte varje främmande `Host`. Skäl: ingen risk för en slinga, oavsett vad Render skickar. (koordinatorn 2026-12-28)
 - **Kroppen begränsas till 100000 byte.** Den var obegränsad, så ett anrop kunde fylla minnet. (koordinatorn 2026-12-28)
 - **Skärmbilder visas för användaren före publicering.** (användaren, återgivet av koordinatorn 2026-12-28)
+
+## Etapp 5: dubbelsparning och saknade knappar, paket 5.1 och 5.2 [planen 2026-12-29]
+
+Gäller före allt ovan där de säger emot varandra. Arkitekten har läst koden men inte kört något.
+Varje text i kodstil mot användaren är bindande ordagrant. Inget nytt beroende.
+
+### Beslut
+
+1. Sidan skickar ett slumpat id per sparning i huvudet `X-Save-Id`. Servern minns id:t per konto i sju
+   dygn och skapar högst en rad per id.
+2. Ändra och ta bort insättningar sker i kortet Sparmål, i en lista per mål. Raden
+   `Insättning på sparmålet` i månaden får inga knappar (KA8 är oförändrat). Skäl: insättningar före
+   kontots startmånad syns inte i någon månad, så en enda plats måste vara kortet.
+3. Tas ett sparmål bort försvinner dess insättningar och undantag från varningen om samma pengar, som i
+   dag (`ON DELETE CASCADE`). Sparandet i de månaderna räknas därmed ned, också tidigare månader.
+   Frågan före borttagningen säger det.
+
+### Filer
+
+| Fil | Paket | Ändring |
+|-----|-------|---------|
+| `src/server/migration-save-requests.js` (ny) | 5.1 | steg 8, `SAVE_REQUESTS_STEP`; sist i `MIGRATION_STEPS` |
+| `src/server/save-requests.js` (ny) | 5.1 | `SAVE_ID_PATTERN` och `saveOnce`, enda ägaren av tabellen |
+| `src/server/api.js` | 5.1, 5.2 | de fem `POST`-vägarna, två nya vägar |
+| `src/server/months.js`, `goals.js`, `categories.js` | 5.1, 5.2 | läsning av en rad, insättningar |
+| `src/server/log.js` | 5.2 | `insattningar` i `KNOWN_SEGMENTS` |
+| `src/web/app.js` | 5.1, 5.2 | se nedan. `index.html` ändras inte |
+| `src/web/rakna.js`, `raknare.js` | 5.1 | id:t |
+| `src/web/style.css` | 5.2 | reglerna under "Stil" |
+| `src/web/integritet.html`, `README.md` | 5.1, 5.2 | "Texter utanför appen" |
+
+### Migreringssteg 8 (5.1)
+
+Filen har samma form som `migration-account-codes.js`, en sats per `query`. Steget rör inget befintligt.
+
+```sql
+CREATE TABLE save_requests (
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  save_id       TEXT NOT NULL CHECK (length(save_id) = 36),
+  content_hash  TEXT NOT NULL,
+  row_id        TEXT NOT NULL,
+  created_at    TEXT COLLATE "C" NOT NULL,
+  PRIMARY KEY (user_id, save_id)
+)
+```
+
+`row_id` har ingen `REFERENCES`, eftersom den pekar på en av fem tabeller. Svaret sparas aldrig, så att
+en borttagen post inte finns kvar i en kopia. Tabellen är inte med i exporten, som begäranden om koder.
+En tidigare version av appen startar inte mot version 8 (samma regel som för version 7).
+
+### Id:t på servern (5.1)
+
+**Vägarna som skapar en rad**, funna med en sökning efter `INSERT INTO` och `'POST'` i `src`:
+
+| Väg | Hanterare | Skapar | Läser raden igen |
+|-----|-----------|--------|------------------|
+| `POST /api/manad/<månad>` | `handleCreateMonthItem` | `addMonthItem` | `readMonthItem(userId, id, { db })` i `months.js` |
+| `POST /api/mallar/<månad>` | `handleCreateTemplate` | `addTemplate` | `readTemplate(userId, id, { db })` i `months.js` |
+| `POST /api/sparmal` | `handleCreateGoal` | `addGoal` | `readGoal(userId, id, { db })` i `goals.js` |
+| `POST /api/sparmal/<id>/insattning` | `handleCreateDeposit` | `addDeposit` | `readDeposit(userId, id, { db })` i `goals.js` |
+| `POST /api/kategorier` | `handleCreateCategory` | `addCategory` | `readCategory(userId, id, { db })` i `categories.js` |
+
+De fem läsfunktionerna är nya exporter. De ger samma objekt som skapandet ger i sitt `201`, eller `null`.
+Var och en har villkor på `user_id`; de befintliga satserna per id återanvänds, och `readDeposit` får
+`SELECT id, goal_id, amount_ore, made_on FROM goal_deposits WHERE user_id = ? AND id = ?`.
+`readCategory` letar bland `readCategories(userId)` och godtar bara en egen kategori.
+
+Övriga skrivande vägar får inget id, eftersom samma anrop två gånger redan ger en rad: tak och
+undantag för en månad (`ON CONFLICT … DO UPDATE`), sparvarningen och en betald räkning (`DO NOTHING`)
+och `PUT /api/mallar/<serie>/<månad>` (andra gången ändras versionen på plats). Kontots vägar har egna
+regler i Etapp 1.
+
+```js
+// src/server/save-requests.js
+export const SAVE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+// create: async () => { id, result }   id är null när ingen rad skapades (målet saknas, namnet är taget)
+// find:   async (id) => result | null  samma form som result ovan
+// Ger { result } eller { rejected: 'changed' } eller { rejected: 'removed' }.
+export async function saveOnce(db, { userId, saveId, pathname, value, now }, { create, find })
+```
+
+- `value` är valideringens `result.value`. `content_hash` är SHA-256 som hex av
+  `` `${pathname}\n${JSON.stringify(value)}` ``. Månaden och målet ligger i sökvägen.
+- `saveId` är `null` när huvudet saknas. Då körs bara `create()`, utan transaktion, exakt som i dag.
+
+Annars i **en** transaktion, i den här ordningen:
+
+1. `SELECT id FROM users WHERE id = ? FOR UPDATE`. Låset måste vara först. Två samtidiga anrop väntar då på
+   varandra, och det andra ser det förstas rad. Tas låset efter en `INSERT` med `REFERENCES users` kan
+   två nya kategorier låsa varandra, eftersom `addCategory` tar samma lås.
+2. `DELETE FROM save_requests WHERE user_id = ? AND created_at < ?`, med `now` minus sju dygn.
+3. `SELECT content_hash, row_id FROM save_requests WHERE user_id = ? AND save_id = ?`.
+4. Finns raden: annan `content_hash` ger `changed`. Annars `find(row_id)`; `null` ger `removed`, annars `{ result }`.
+5. Finns den inte: `create()`. Är `id` inte `null` skrivs
+   `INSERT INTO save_requests (user_id, save_id, content_hash, row_id, created_at) VALUES (?, ?, ?, ?, ?)`.
+
+Transaktionerna i `addDeposit` och `addCategory` går in i den yttre. Skickar anroparen `{ db }` ska det
+vara samma `db` hela vägen.
+
+| Läge | Svar |
+|------|------|
+| första gången, eller samma id och samma innehåll | `201` med samma kropp som i dag |
+| inget huvud (en äldre flik) | som i dag, ingen rad i `save_requests` |
+| huvudet matchar inte `SAVE_ID_PATTERN` | `400 { error: UNPARSABLE_MESSAGE }`, prövat efter session, månad och validering, innan något skrivs |
+| samma id, annat innehåll eller annan sökväg | `422 { error: 'Ditt förra försök är redan sparat, med det du skrev då. Ändra eller ta bort det i appen om det blev fel.' }`, inget skrivs |
+| samma id, men raden är borttagen | `410 { error: 'Det du sparade har tagits bort. Spara igen om du vill lägga till det på nytt.' }`, inget skrivs |
+| ett annat kontos id | ett vanligt första anrop för det egna kontot; svaret röjer inget |
+
+`409` används inte, eftersom det betyder fel konto. Har raden ändrats sedan den skapades visar det
+upprepade svaret raden som den är nu.
+
+### Id:t på sidan (5.1)
+
+`crypto.randomUUID()` anropas direkt. Regeln är densamma överallt: **id:t behålls så länge det är okänt om
+sparningen gick igenom** (avvisat `fetch`, `5xx`), och vid `400`, `401` och omtaget i `sendWithSession`.
+
+| Var | Nytt id |
+|-----|---------|
+| `submitForm` (nya poster och återkommande), `submitGoal`, `submitDeposit` | när formuläret öppnas, och efter `422` och `410` |
+| kategoriformuläret | en konstant per `openCategoryForm` |
+| sparposten i Räkna, lånet på `/raknare` (ett per kolumn) | vid första `POST`; nollställs efter `201`, `422` och `410` och i `clear` respektive `clearMember` |
+
+- Huvudet skickas bara på de fem `POST`-vägarna, aldrig på `PUT` eller `DELETE`.
+- Ett ändrat fält ger **inte** nytt id. Annars sparas både det gamla och det nya efter ett avbrutet svar.
+- `422` och `410` i de tre formulären: serverns text visas i formulärets felrad, formuläret står kvar, och
+  samma omhämtning som efter `201` körs när knappen är på igen. I kategoriformuläret går de samma väg som
+  `404` i `submitCategoryForm`. I räknarna visas texten i felraden för budgeten.
+- Avbryt och ett nytt formulär ger ett nytt id, också efter ett avbrutet svar. Det är godtaget.
+
+### Vägar för insättningar (5.2)
+
+| Väg | Kropp | Svar |
+|-----|-------|------|
+| `PUT /api/insattningar/<id>` | `{ amountSek, madeOn }`, `validateDepositDraft` | `200 { deposit: { id, goalId, amountOre, madeOn } }`, `400` som för `POST`, `404 { error: 'Insättningen finns inte.' }` |
+| `DELETE /api/insattningar/<id>` | ingen | `204`, `404` med samma text |
+| `GET /api/sparmal/<dag>` | | varje mål får dessutom `deposits: [{ id, amountOre, madeOn }]`, nyast först |
+
+`401`, `409`, `413` och `500` som på andra inloggade vägar, och `405` för andra metoder. Hanterarna heter
+`handleUpdateDeposit` och `handleDeleteDeposit`. Målet kan inte bytas. I `goals.js`:
+
+```js
+updateDeposit(userId, depositId, draft, { db })   // insättningen, eller null
+removeDeposit(userId, depositId, { db })          // true eller false
+```
+
+```sql
+UPDATE goal_deposits SET amount_ore = ?, made_on = ? WHERE user_id = ? AND id = ?
+DELETE FROM goal_deposits WHERE user_id = ? AND id = ?
+SELECT id, goal_id, amount_ore, made_on FROM goal_deposits WHERE user_id = ? ORDER BY made_on DESC, created_at DESC, id
+```
+
+`updateDeposit` läser raden med `readDeposit` efter en ändrad rad. Vägarna för att ändra och ta bort ett
+sparmål och ta bort ett tak finns och ändras inte.
+
+### Knapparna (5.2)
+
+Allt ritas av `app.js` i de befintliga raderna. Nya funktioner läggs intill `goalRow` och `budgetRow`.
+
+**Målraden**, efter `+ Sätt in`, i ordning: knappen `edit` (`Ändra`), knappen `remove` (`Ta bort`),
+knappen `secondary goal-toggle` med texten `` `Insättningar (${antal})` `` och `aria-expanded`, listan
+`<ul class="goal-deposits">` och frågerutan `<div class="item-question">`, dold. Knappen och listan
+finns bara när målet har insättningar. `deposits` som saknas i svaret räknas som en tom lista.
+
+**Insättningsraden**, `<li class="deposit-row">`: `deposit-date` (datumet), `deposit-amount`
+(`formatSek`, ett uttag med minus), `Ändra`, `Ta bort` och en egen frågeruta. **Takraden** får `Ta bort` och
+en frågeruta sist.
+
+De nya knapparna får `aria-label`: `` `Ändra sparmålet ${namn}` ``, `` `Ta bort sparmålet ${namn}` ``,
+`` `Ändra insättningen ${datum}` ``, `` `Ta bort insättningen ${datum}` `` och `` `Ta bort taket för ${kategori}` ``.
+
+**Listan.** Högst en är öppen. Målets id ligger i `openDepositsGoalId`, så att listan förblir öppen när
+målen hämtas om. Den nollställs i `clearAccountView`.
+
+**Ändra** öppnar det befintliga formuläret med värdena ifyllda (`String(oreToSek(…))`, datumet eller `''`)
+och `SAVE_CHANGE_LABEL` på knappen. Formuläret bär id:t det gäller, `null` för nytt. Det skickar
+`PUT /api/sparmal/<id>` respektive `PUT /api/insattningar/<id>` och kräver `200`. När formuläret stängs
+nollställs id:t och knappen blir `Spara`. `404` visas som andra fel i formulärets felrad.
+
+**Ta bort** frågar alltid först, med `showQuestion` i radens ruta och knapparna `danger confirm-remove`
+(`Ta bort`) och `secondary confirm-cancel` (`Avbryt`). Inget anrop görs före `Ta bort` i rutan.
+
+| Vad | Fråga | Anrop | Efter |
+|-----|-------|-------|-------|
+| mål utan insättningar | `` `Ta bort sparmålet ${namn}?` `` | `DELETE /api/sparmal/<id>` | `reloadAfterDeposit` |
+| mål med en | `` `Ta bort sparmålet ${namn}? Målets insättning tas också bort, och sparandet i den månaden räknas om.` `` | samma | samma |
+| mål med flera | `` `Ta bort sparmålet ${namn}? Målets ${antal} insättningar tas också bort, och sparandet i de månaderna räknas om.` `` | samma | samma |
+| insättning | `` `Ta bort insättningen på ${belopp} från ${datum}?` `` | `DELETE /api/insattningar/<id>` | `reloadAfterDeposit` |
+| uttag | `` `Ta bort uttaget på ${belopp} från ${datum}?` ``, beloppet utan minus | samma | samma |
+| tak | `` `Ta bort taket för ${kategori} i ${månad}? Utgifterna finns kvar.` `` | `DELETE /api/budget/<månad>/<nyckel>` | `loadMonthAndReport` |
+
+- Månaden för taket är den raden ritades för, inte den som visas vid klicket: `currentMonth` läses en gång
+  när raden ritas. Den skrivs med `monthLabel(…).toLowerCase()`.
+- `sendChange` används. För de tre borttagningarna räknas `404` som klart: listan hämtas om utan feltext,
+  eftersom webbläsaren kan ha skickat om ett anrop som lyckades. Övriga anrop av `sendChange` ändras inte.
+- Ett ändrat mål hämtar om med `reloadAfterDeposit`, eftersom månaden visar målets namn. Ett nytt mål
+  hämtar som i dag bara målen.
+- Tas ett mål bort stängs målformuläret om det gäller målet, och insättningsformuläret om det gäller målet
+  eller en av dess insättningar. Tas en insättning bort stängs formuläret om det gäller den.
+- Sena svar, `401` och `409` går genom `accountEpoch` och `sessionExpired` som i dag.
+
+**Fokus.**
+
+| Händelse | Fokus till |
+|----------|------------|
+| mål- eller insättningsformuläret öppnas, också för nytt | `#goal-name` respektive `#deposit-amount` |
+| de stängs av `Avbryt` eller en lyckad sparning | `#add-goal` |
+| frågan öppnas | `Avbryt` i frågan |
+| `Avbryt` i frågan | knappen `Ta bort` som öppnade den |
+| borttagningen är klar, före omhämtningen | `#add-goal`, för ett tak `#add-budget` |
+
+`clearAccountView` flyttar aldrig fokus: fokus sätts i lyssnarna, inte i `closeGoalForm` och `closeDepositForm`.
+
+### Stil (5.2)
+
+Sist bland reglerna för `.goal`. Inga nya färger. Klassnamnen får inte innehålla `chart` eller `category`.
+
+```css
+.goal > .goal-toggle, .goal > .goal-deposits, .goal > .item-question { grid-column: 1 / -1; }
+.goal > .goal-toggle { justify-self: start; }
+.goal-deposits { margin: 0; padding: 0; list-style: none; }
+.deposit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.35rem 0; }
+.deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }
+.goal-name, .question-text { overflow-wrap: anywhere; }
+.question-text { min-width: 0; }
+```
+
+Döljs något av `.goal-deposits` eller `.item-question` med `hidden` räcker den befintliga `[hidden]`-regeln.
+
+### Texter utanför appen
+
+- `integritet.html`, sist i listan under "Vilka uppgifter sparas?" (5.1):
+  `Ett slumpat nummer för varje ny post, varje nytt sparmål, varje ny insättning och varje ny egen kategori, med tidpunkten och en hash av det du sparade. Det hindrar att samma sak sparas två gånger om nätet bryts. Det rensas när sju dygn har gått, nästa gång du sparar något nytt.`
+- Samma fil, punkt 1 under "Dina rättigheter" (5.1), sista meningen:
+  `Begäranden om koder och länkar är inte med, och inte heller numren som hindrar dubbla sparningar.`
+- Samma fil, punkt 2 (5.2), hela punkten:
+  `Du kan ändra eller ta bort inkomster, utgifter, sparande, räkningar, sparmål, insättningar, budgettak och egna kategorier i appen.`
+- Datumraden får dagen då ändringen byggs. Samma ändringar görs i Etapp 1, "Sidorna".
+- `README.md` (dokumentatorn): databasversion 8 på de tre ställen som säger 7, en rad **Version 8**, de två
+  nya filerna, avsnittet Sparmål, och raderna i "Bra att veta" och "Inte byggt" om knapparna tas bort.
+
+### Kravlista
+
+Varje mutation körs för sig i en kopia och ska ge `EXIT=1` med punktens egen kryssrad. Varje körning har
+`APPDATA` i scratchpad och saknar `DATABASE_URL`. `U` betyder `user_id = ?` → `(user_id = ? OR 1 = 1)`.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (ID1) `tests/save-request-migration.test.js` | tom databas och version 2 till 7 ger samma schema i version 8; version 7 med en rad i varje tabell är oförändrad; ett steg som kastar lämnar version 7; `save_id` med 35 och 37 tecken avvisas; samma `save_id` för två konton godtas; raderna försvinner med kontot | `PRIMARY KEY (save_id)`; `CHECK` bort; `ON DELETE CASCADE` bort |
+| (ID2) `tests/save-requests.test.js` | för var och en av de fem vägarna, genom API:t: samma anrop två gånger, i följd och med `Promise.all`, ger `201` med identisk kropp och en rad | id:t skickas inte till `saveOnce`, en per väg; raden i `save_requests` skrivs inte |
+| (ID3) samma fil | samma id med annat belopp, annan månad och annat mål ger `422` och inget skrivs; borttagen rad ger `410`, och därefter ger ett nytt id `201` | jämförelsen av hash bort; `pathname` ur hashen; `value` ur hashen; `removed` → `create()` |
+| (ID4) samma fil | utan huvud ger två anrop två rader och ingen rad i `save_requests`; versaler, fel längd, version 1 och två id:n med komma ger `400` på alla fem | mönstrets `^`, `$` och `4` bort, var för sig; saknat huvud → `400` |
+| (ID5) samma fil | ett `400`, ett taget kategorinamn och ett mål som saknas förbrukar inte id:t: samma id med rättat innehåll ger `201`. Kastar skrivningen av `save_requests` finns ingen post kvar | villkoret på `id` `null` bort; `transaction` ersatt av ett direkt anrop |
+| (ID6) samma fil, med inspelade satser | låset är transaktionens första sats; en rad på exakt sju dygn känns igen, en millisekund äldre rensas; ett annat kontos gamla rad står kvar | låset sist; `<` → `<=`; `U` i `DELETE` |
+| (ID7) samma fil | utan id ger samma anrop två gånger ändå en rad: betald serie, betald engångspost, tak, undantag, sparvarning och en ny version av en serie | `ON CONFLICT (month_item_id) DO NOTHING` bort; `ON CONFLICT (user_id, series_id, month) DO NOTHING` bort |
+| (ID8) `tests/ownership.test.js` | båda kontona använder **samma** id:n. Berit med Annas id och Annas innehåll får `201` och en egen rad. En rad i `save_requests` för Berit som pekar på Annas rad ger `410` på alla fem, utan Annas uppgifter i svaret | `U` i `SELECT` ur `save_requests`; `U` i var och en av de fem läsningarna per id |
+| (ID9) `tests/app.test.js`, `rakna.test.js`, `raknare.test.js` | för varje formulär: avvisat `fetch` och `500` följt av Spara skickar samma id, också efter ett ändrat fält; `201`, `422` och `410` ger nytt id nästa gång; två sparningar efter varandra har olika id; `PUT` saknar huvudet; efter `422` syns texten, formuläret är öppet och listan hämtas om | id:t skapas i `submit…`; nollställningen efter `422` bort; efter `410` bort; huvudet bort; omhämtningen efter `422` bort |
+| (KN1) `tests/goals.test.js` | `deposits` per mål, nyast först, lika dag avgjord av `created_at`; `updateDeposit` och `removeDeposit` ändrar `savedOre` och bara sin rad; okänt id ger `null` och `false` | `DESC` bort, var för sig; `made_on = ?` bort |
+| (KN2) `tests/goal-api.test.js` | de två vägarna enligt tabellen, med uttag, 0 kr, fel datum, trasig kropp, `404` och `405`; månadens sparande före och efter | valideringen bort; `404` → `204` |
+| (KN3) `tests/ownership.test.js` | rader i `attacks` för `PUT` och `DELETE` med Annas insättning; läsningen av målen | `U` i `UPDATE`, `DELETE` och listan |
+| (KN4) `tests/goals.test.js` | ett borttaget mål tar bort sina insättningar och undantag, sänker sparandet i en tidigare månad och lämnar ett annat måls insättning | `REFERENCES goals(id) ON DELETE CASCADE` → `REFERENCES goals(id)` i `goal_deposits` och i `saving_overlap_dismissals`, var för sig, i kopian |
+| (KN5) `tests/app.test.js` | frågorna ordagrant för 0, 1 och 2 insättningar, uttag och tak; inget anrop före bekräftelsen; `Avbryt`; anropen och omhämtningarna i ordning; `404` ger omhämtning och tom `#month-error`; `500` visar texten | anrop direkt vid `Ta bort`; `404` räknas inte som klart; `404` räknas som klart också i `removeItem`; taket använder månaden vid klicket |
+| (KN6) samma fil | ändra fyller i, skickar `PUT` och stänger; därefter `+ Nytt sparmål` och `+ Sätt in` skickar `POST` med tomma fält och `Spara`; formuläret stängs när dess mål eller insättning tas bort, och bara då | id:t nollställs inte vid stängning; villkoret för vems formulär det är, var för sig; `reloadAfterDeposit` → `loadGoals` efter ändrat mål |
+| (KN7) samma fil | listan öppen efter en omhämtning, högst en öppen, `aria-expanded`, knappen saknas utan insättningar, `aria-label` på varje ny knapp | `openDepositsGoalId` läses inte vid ritning; `aria-expanded` fast |
+| (KN8) samma fil, `fokusanrop` | varje rad i fokustabellen, och inget fokus vid utloggning | en per rad |
+| (KN9) samma fil, i (KB1) | konto A har en insättning med eget belopp, öppen lista och öppet formulär i ändra-läge; inget finns kvar för konto B, och knappen heter `Spara` | `openDepositsGoalId` nollställs inte |
+| (KN10) `tests/design.test.js` | reglerna under "Stil", ordagrant och utan en senare regel som skriver över dem | `overflow-wrap` bort; `grid-column` bort |
+
+**Det testerna inte kan pröva:** att låset hindrar två verkligt samtidiga anrop (PGlite kör en transaktion i
+taget), att Chrome skickar om ett anrop med samma huvud, och layouten.
+
+### Befintliga tester som ändras
+
+Funna med sökningar efter `version: 7`, `MIGRATION_STEPS`, `X-Account`, `.headers`, `goals[0]`, `FELVÄGAR` och
+textens ord i `tests`. Inget annat befintligt test får ändras utan att arkitekten tillfrågas.
+
+| Fil | Ändring |
+|-----|---------|
+| `db-migrations`, `login-code-migration`, `rates`, `account-code-migration` | `7` → `8` där de förvalda stegen körs; (d) får steget sist i listan och i namnet. Testet med det avbrutna steg 7 är oförändrat |
+| `category-migration` rad 420 till 428 | `SAVE_REQUESTS_STEP` läggs till, det extra steget blir version 9, `slice(0, 5)` → `slice(0, 6)` |
+| `db` rad 38 | tabellen `save_requests` |
+| `goal-api` rad 209 | nyckeln `deposits` |
+| `api`, `FELVÄGAR` | rader för de två nya hanterarna, med mönstret `/api/insattningar/*` |
+| `ownership` | `makeRequest` tar ett id för sparningen, `createAccount` skickar det på de fem vägarna, (ID8) och (KN3) |
+| `account-view` rad 864, `raknare` rad 864 | huvudet `X-Save-Id`, prövat mot `SAVE_ID_PATTERN` i stället för ett fast värde. Jämförelsen mellan första anropet och omtaget är oförändrad |
+| `account-view`, `SWITCHES` | en borttagen insättning |
+| `sidor` rad 151 till 161 | policyns punkter och datum |
+
+### Körs av byggaren eller granskaren
+
+1. Två samtidiga likadana `POST`, och två olika nya kategorier samtidigt, mot en riktig PostgreSQL: en rad
+   respektive två, och ingen låsning. Finns ingen PostgreSQL att köra mot redovisas det som oprövat.
+2. Lärdomens prov: en proxy bryter svaret på `POST /api/manad/<månad>` i Chrome. En post, inget fel.
+3. Samma proxy på `DELETE` av ett mål, en insättning och ett tak: raden är borta och ingen feltext syns.
+4. Chrome på 320, 390 och 1280 px, ljust och mörkt: ett mål med 60 `W`, tio insättningar och frågan öppen.
+   Sidan får inte bli bredare än skärmen, och tangentbordet ska räcka hela vägen.
+
+Etapp 2 ändrar samtidigt `app.js` och `style.css` i en annan kopia. Slås de ihop körs punkt 4 om.
+
+### Beslutslogg, etapp 5
+
+- **Id:t i ett huvud**, inte i kroppen. Skäl: kropparna, valideringen och deras tester står orörda, och det följer `X-Account`. (ja, 2026-12-28 om posten som sparas två gånger)
+- **Raden läses igen i stället för att svaret sparas.** Skäl: ett sparat svar är en kopia av namn och belopp som överlever en borttagning. Pris: fem läsfunktioner och svaret `410`. (nej)
+- **Lås på kontots rad först**, inte `ON CONFLICT`. Skäl: främmande nyckeln till `users` och låset i `addCategory` kan annars låsa varandra. (ja, 2026-12-28 om samtidiga försök)
+- **Ett ändrat fält behåller id:t, och servern svarar `422`.** Skäl: ett nytt id hade sparat båda versionerna utan att användaren vet om det. (ja, 2026-12-28 om det tappade svaret)
+- **Sju dygn.** Skäl: omskick sker inom sekunder, men en flik kan stå öppen över en helg. Raden innehåller inga uppgifter i klartext. (nej)
+- **`404` vid borttagning räknas som klart bara för de tre nya.** Skäl: samma fel finns för poster, men deras beteende är låst i tester och hör inte till paketet. (ja, 2026-12-28 om det omskickade anropet)
+- **Bekräftelse för mål, insättningar och tak, men inte för engångsposter.** Skäl: ett borttaget mål ändrar tidigare månader. Engångsposterna ändras inte här. (nej)
