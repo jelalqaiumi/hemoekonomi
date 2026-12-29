@@ -16264,7 +16264,7 @@ täcker skuggorna, radierna och måtten. Allt annat fäller testet.
 
 ### Paletten (bindande) [del 9]
 
-**Ändrat av etapp 2:** `--positiv` är grön i appen, `--guld-ljus` och `--ikon-guld` är borttagna, och
+**Ändrat av etapp 2:** `--positiv` är grön i appen, `--ikon-guld` är borttagen, `--guld-ljus` används bara av artiklarnas illustrationer, och
 formen på typsnittsstacken gäller också `--typsnitt-rund`.
 
 **Loggans toner**, lästa ur svg-filernas `fill`-attribut (körning 1):
@@ -38308,7 +38308,7 @@ och (KG5) ändras inte.
 
 - `.ikon` är 2rem i stället för 2,5rem, så att linjen inte blir tjockare än i dag.
 - Bara `sv-linje-bla` och `sv-linje-text` (menyikonen) finns kvar. Reglerna för de fem andra tas bort, och med dem
-  tokenerna `--ikon-guld` och därefter `--guld-ljus`, som då saknar användare. `--ikon-grabla` används av
+  tokenen `--ikon-guld`. `--guld-ljus` är kvar: artiklarnas illustrationer använder tonen, och (AR14) läser den. `--ikon-grabla` används av
   `.item-recurring` och `--guld-grafik` av staplar och ramar; de är kvar.
 
 ### Befintliga tester som ändras i paket 2.2
