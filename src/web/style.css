@@ -445,13 +445,15 @@ button:disabled:hover {
 }
 
 .summary-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
 }
 
+/* Korten växer, så att varje rad fylls på varje bredd. */
 .summary-card {
   display: grid;
+  flex: 1 1 13rem;
   gap: 0.25rem;
   min-width: 0;
   margin: 0;
@@ -466,7 +468,7 @@ button:disabled:hover {
 }
 
 .summary-main {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .summary-main .summary-label {

@@ -677,8 +677,9 @@ test('(AV1) reglerna för avstånden i Mitt konto finns exakt en gång och skriv
 
 // (E2-11): summeringskorten (ARKITEKTUR.md, "Etapp 2, paket 2.3", "Summeringskorten").
 const SUMMARY_DECLARATIONS = Object.freeze({
-  '.summary-cards': ['display: grid', 'grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr))'],
-  '.summary-main': ['grid-column: 1 / -1'],
+  '.summary-cards': ['display: flex', 'flex-wrap: wrap', 'gap: 1rem'],
+  '.summary-card': ['flex: 1 1 13rem', 'min-width: 0'],
+  '.summary-main': ['flex-basis: 100%'],
   '.summary-card .summary-amount': ['white-space: normal', 'overflow-wrap: anywhere'],
   // Dyraste månaden i trendkortet får annars inte plats på 320 px.
   '.summary-row': ['flex-wrap: wrap']
@@ -696,6 +697,9 @@ test('(E2-11) summeringskorten har sina bindande deklarationer, och ingen regel 
     }
     assertNotOverridden(rules, { ...matching[0], body: expected.join('; ') });
   }
+  // Samma vikt: flex-basis i .summary-main gäller bara när regeln står sist.
+  const position = (selector) => rules.findIndex((rule) => rule.selector === selector);
+  assert.ok(position('.summary-main') > position('.summary-card'), '.summary-main står före .summary-card');
 });
 
 // Storlekens minsta och största värde i rem. Ett värde utan clamp är sitt eget båda.

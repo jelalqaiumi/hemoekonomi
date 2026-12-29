@@ -38411,13 +38411,27 @@ Når ett par inte kravet lämnas det till arkitekten; ingen annan ton väljs av 
 
 - `renderTotals` skriver `#total-left-state` ur samma tal som beloppet: över noll `Du ligger på plus.`, under noll
   `Du ligger på minus.`, noll `Det går jämnt ut.`. `clearMonthView` tömmer den. Klassen på `#total-left` är som förut.
-- `.summary-main` går över hela bredden (`grid-column: 1 / -1;`) och har det största beloppet på sidan. `.summary-cards`
-  är ett `grid` med `repeat(auto-fit, minmax(min(100%, 13rem), 1fr))`, utan egen `@media`.
+- `.summary-cards` är en flexlåda med `flex-wrap: wrap;` och `gap: 1rem;`, utan egen `@media`. `.summary-card` har
+  `flex: 1 1 13rem;` och `min-width: 0;`, så att varje rad fylls på varje bredd, i båda vyerna. `.summary-main` står
+  efter `.summary-card`, har `flex-basis: 100%;` och därmed en egen rad, och har det största beloppet på sidan.
+  (Ändrat 2026-12-29: rutnätet med `auto-fit` lämnade en tom kolumn till höger på 1280 px.)
 - `.summary-card .summary-amount` har `white-space: normal;` och `overflow-wrap: anywhere;`, så att ett stort belopp
   aldrig gör sidan bredare än skärmen.
 - Översiktens tre rader (`#overview-saved`, `#overview-average`, `#overview-best`) får samma `summary-cards` och
   `summary-card`, utan `summary-main` och utan färg: minustecknet räcker, och bästa månaden har ett namn i beloppet.
-- `.summary-row` är kvar för de andra korten. `.summary-left` och regler som ingen längre använder tas bort.
+- `.summary-row` är kvar för de andra korten och har `flex-wrap: wrap;`, och `#trend-summary .summary-amount` har
+  `white-space: normal;`: Dyraste månaden har både namn och belopp. `.summary-left` och regler som ingen längre använder tas bort.
+
+### Smal skärm med det nya typsnittet
+
+Byggt 2026-12-29, eftersom Plus Jakarta Sans är bredare än det gamla typsnittet:
+
+- Under 22,5rem (360 px) får månadens namn en egen rad ovanför `Föregående` och `Nästa`:
+  `@media (max-width: 22.49rem)` med `flex-wrap: wrap;` på `.month-picker` och `order: -1;` och `min-width: 100%;` på
+  `.month-picker h2`.
+- (KG4) K7 har `@media (max-width: 22.49rem)` direkt efter `@media (min-width: 80rem)`.
+- `.percent-figures` har `grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));`, så att andelarna
+  bryts i stället för att göra kortet bredare.
 
 ### Knapparna
 
@@ -38481,6 +38495,7 @@ Sökt 2026-12-29 i `tests` efter `\+ Lägg till annan|\+ Sätt tak`, `summary-ro
 | (FD2) `TOKENS` i `design.test.js` | de tre första raderna i färgtabellen. `COLOR_RULES` ändras inte |
 | (RV1), (RV2) `app.test.js` | de nya knapptexterna. `GAMLA_KNAPPTEXTER` blir `+ Lägg till annan` och `+ Sätt tak`: `+ Ny inkomst`, `+ Ny utgift` och `+ Nytt sparande` är tillåtna igen |
 | `+ Sätt tak sparar taket …` `app.test.js` | namnet |
+| (KG4) `tema.test.js`, K7 | brytpunkten `@media (max-width: 22.49rem)` |
 | (RG9) `app.test.js` rad 2923–2951 | den nya uppmärkningen i båda vyerna |
 | (PV1) `app.test.js` | procentkortet står direkt efter `summary-cards` och före `#item-form-card` |
 | (43) `app.test.js` | får texten i `#total-left-state` för plus, minus och noll |
@@ -38492,7 +38507,7 @@ Sökt 2026-12-29 i `tests` efter `\+ Lägg till annan|\+ Sätt tak`, `summary-ro
 | Punkt | Testfil | Prövar | Mutationer |
 |---|---|---|---|
 | (E2-10) | `design.test.js` | färgtabellen, och att `--positiv` inte står i det mörka blocket | `--band-till: var(--bla-ljus);` → `#6a1b9a`; `--positiv: #7cc0ff;` tillbaka i det mörka |
-| (E2-11) | `design.test.js` | `.summary-cards`, `.summary-main` och `.summary-card .summary-amount` ordagrant enligt ovan, med kaskadspärren; `.summary-main`s belopp är störst av `.summary-amount` | `white-space: normal;` borttaget; `grid-column: 1 / -1;` borttaget |
+| (E2-11) | `design.test.js` | `.summary-cards`, `.summary-card`, `.summary-main` och `.summary-card .summary-amount` ordagrant enligt ovan, med kaskadspärren; `.summary-main` står efter `.summary-card`; `.summary-main`s belopp är störst av `.summary-amount`; reglerna för smal skärm | `white-space: normal;` borttaget; `flex-basis: 100%;` borttaget; `flex: 1 1 13rem;` → `flex: 0 1 13rem;` |
 | (E2-12) | `app.test.js` | uppmärkningen ordagrant i båda vyerna. Texten för 1, -1 och 0 öre, och tom vid månadsbyte medan svaret väntar | gränsen `> 0` → `>= 0`; texterna för plus och minus byter plats; tömningen borttagen |
 | (E2-13) | `app.test.js` | varje knapps text, och rubriken för varje sätt att öppna formuläret, också Ändra efter en ny post | rubriken skrivs inte vid ändring; två texter byter plats |
 | (E2-14) | `app.test.js` | fokus vid öppning för varje rad och varje läge i `openForm`; `#item-amount` för en månad | `focus()` borttaget, ett per formulär; `#item-name` också i månadsläget |
