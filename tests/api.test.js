@@ -1002,6 +1002,7 @@ const FELVÄGAR = [
   ['handleMarkOccurrencePaid', 'POST', '/api/rakningar/*/betald', undefined, 'item:x'],
   ['handleReadBills', 'GET', '/api/rakningar/*', undefined, '2026-11-20'],
   ['handleReadContracts', 'GET', '/api/avtal/*', undefined, '2026-11-20'],
+  ['handleSetUsage', 'PUT', '/api/avtal/*/anvandning', { used: true, today: '2026-11-20' }],
   ['handleCreateGoal', 'POST', '/api/sparmal', { name: 'Resa', targetSek: '100', targetDate: null }],
   ['handleCreateDeposit', 'POST', '/api/sparmal/*/insattning', { amountSek: '5', madeOn: '2026-11-20' }],
   ['handleUpdateDeposit', 'PUT', '/api/insattningar/*', { amountSek: '5', madeOn: '2026-11-20' }],

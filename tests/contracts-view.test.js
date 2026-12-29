@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { resolveCategories } from '../src/core/category.js';
 import { contractsViewHtml, createDom, createFetch, flush, loadApp } from './helpers/dom.js';
 
 // (VY1) ARKITEKTUR.md, "Etapp 5: mål, avtal och kalender", vyn Avtal.
@@ -14,17 +15,20 @@ const UTLOGGAD = Object.freeze({ status: 401, json: { error: 'Du är inte inlogg
 const pris = (fromMonth, amountOre, interval = 'monthly') => ({ fromMonth, amountOre, interval });
 const avtal = (name, history, ändringar = {}) => ({
   seriesId: `s-${name}`, kind: 'expense', name, category: 'electricity', amountOre: history.at(-1).amountOre, interval: 'monthly',
-  endMonth: null, bindingUntil: null, history, ...ändringar
+  endMonth: null, bindingUntil: null, usage: null, history, ...ändringar
 });
 const lista = (...contracts) => ({ status: 200, json: { contracts } });
 const EL = avtal('Elavtalet', [pris('2025-01', 100000), pris('2026-12', 118000), pris('2027-03', 30000, 'quarterly')]);
 const BREDBAND = avtal('Bredbandet', [pris('2026-01', 40000), pris('2027-01', 50000)]);
 
-async function starta(t, svar) {
+async function starta(t, svar, { kategorier } = {}) {
   const dom = createDom();
   const { fetch, anrop } = createFetch((anropet) => {
     if (anropet.url === VAG) {
       return typeof svar === 'function' ? svar(anropet) : svar;
+    }
+    if (anropet.method === 'PUT') {
+      return null;
     }
     const [, resten] = Object.entries({
       '/api/mig': { status: 200, json: { email: 'nils@example.se', id: 'konto-nils' } },
@@ -35,10 +39,10 @@ async function starta(t, svar) {
       '/api/rapport/': { status: 200, json: { months: [], rows: [], largest: null } }
     }).find(([vag]) => anropet.url.startsWith(vag));
     return resten;
-  });
+  }, kategorier === undefined ? {} : { kategorier: () => kategorier });
   await loadApp(t, { document: dom.document, fetch, idag: IDAG });
   await flush();
-  return { dom, till: () => anrop.filter(({ url }) => url === VAG) };
+  return { dom, till: () => anrop.filter(({ url }) => url === VAG), svaren: () => anrop.filter(({ method }) => method === 'PUT') };
 }
 
 async function oppna(dom) {
@@ -79,6 +83,173 @@ test('(VY1) utan prisändringar står tomtexten, och uppmärkningen har specens 
   ]) {
     assert.equal(html.split(del).length, 2, del);
   }
+});
+
+// 5.5a. Abonnemangen är i kontots kategorier Strömmat, Mobil och Internet.
+const TV = avtal('Tv-tjänsten', [pris('2026-01', 12900)], { category: 'subscription' });
+const TELEFON = avtal('Telefonen', [pris('2026-11', 99900, 'yearly')], { category: 'mobile', interval: 'yearly', bindingUntil: '2027-05-31' });
+const FRAGAN = 'Har du använt den här?';
+const JA = 'Du har svarat att du använder den.';
+const NEJ = 'Du använder den inte. Säger du upp den sparar du 1\u00a0548,00\u00a0kr per år.';
+const I_KVARTALET = Object.freeze({ used: true, answeredOn: '2026-10-01' });
+
+const radens = (dom, i = 0) => {
+  const rad = dom.falt('subscription-list').children[i];
+  return rad.attlingar().filter(({ tagName }) => ['p', 'button'].includes(tagName)).map(({ textContent }) => textContent);
+};
+const knappen = (dom, text, i = 0) => dom.falt('subscription-list').children[i].attlingar().find((element) => element.tagName === 'button' && element.textContent === text);
+const fokus = (dom) => dom.document.activeElement?.textContent ?? null;
+
+test('(VY1) Abonnemang visar summorna, kostnaden, bindningen och frågan för varje rad, med kategoriernas egna namn', async (t) => {
+  const { dom } = await starta(t, lista(TV, TELEFON, EL), {
+    kategorier: { status: 200, json: { categories: resolveCategories([{ key: 'subscription', name: 'Strömmat', icon: null, color: null, hidden: false }], []), usage: {} } }
+  });
+  await oppna(dom);
+  assert.equal(dom.falt('subscription-lead').textContent, 'Återkommande utgifter i Strömmat, Mobil och Internet.');
+  assert.deepEqual(['subscription-year', 'subscription-month', 'subscription-empty'].map((id) => dom.falt(id).textContent), ['2\u00a0547,00\u00a0kr', '212,25\u00a0kr', '']);
+  assert.equal(dom.falt('subscription-result').hidden, false);
+  assert.equal(dom.falt('subscription-list').children.length, 2);
+  assert.deepEqual(radens(dom), [
+    'Tv-tjänsten', '1\u00a0548,00\u00a0kr per år, 129,00\u00a0kr/mån', 'Ingen bindningstid ifylld. Kan sägas upp nu om avtalet inte är bundet.', FRAGAN, 'Ja', 'Nej'
+  ]);
+  // Serien började i kvartalet, så frågan ställs inte.
+  assert.deepEqual(radens(dom, 1), [
+    'Telefonen', '999,00\u00a0kr per år, \u2248 83,25\u00a0kr/mån', 'Bunden till 2027-05-31. Kan sägas upp så att det slutar då.'
+  ]);
+});
+
+test('(VY1) utan abonnemang visas tomtexten utan kort, med standardnamnen', async (t) => {
+  const { dom } = await starta(t, lista(EL));
+  assert.equal(dom.falt('subscription-lead').textContent, '');
+  await oppna(dom);
+  assert.equal(dom.falt('subscription-empty').textContent, 'Inga abonnemang ännu. Lägg till en återkommande utgift i Streaming & prenumerationer, Mobil eller Internet så visas den här.');
+  assert.equal(dom.falt('subscription-result').hidden, true);
+  const html = contractsViewHtml().replace(/\s*\n\s*/g, '');
+  for (const del of [
+    '<h3>Abonnemang</h3>', '<span class="summary-label">Per år</span>', '<span class="summary-label">Per månad</span>',
+    '<p class="contracts-note">Uppsägningstiden står i ditt avtal och kommer utöver bindningstiden.</p>'
+  ]) {
+    assert.equal(html.split(del).length, 2, del);
+  }
+});
+
+test('(VY1) flikarna visar en del i taget, och varje öppning börjar i Abonnemang', async (t) => {
+  const { dom, till } = await starta(t, lista(TV, EL));
+  const DELAR = ['subscriptions', 'prices'];
+  const lage = () => [DELAR.filter((del) => !dom.falt(`contracts-${del}`).hidden), DELAR.filter((del) => dom.falt(`contracts-show-${del}`).getAttribute('aria-pressed') === 'true')];
+  await oppna(dom);
+  for (const del of [...DELAR].reverse()) {
+    dom.falt(`contracts-show-${del}`).utlos('click');
+    assert.deepEqual(lage(), [[del], [del]]);
+  }
+  dom.falt('contracts-show-prices').utlos('click');
+  assert.equal(till().length, 1, 'ett flikbyte hämtar inget');
+  dom.falt('back-from-contracts').utlos('click');
+  await oppna(dom);
+  assert.deepEqual(lage(), [['subscriptions'], ['subscriptions']]);
+});
+
+test('(VY1) svaret i kvartalet visas med besparingen, och Ändra svaret visar frågan igen med fokus', async (t) => {
+  for (const [namn, ändringar, facit] of [
+    ['ja', { usage: I_KVARTALET }, JA],
+    ['nej', { usage: { used: false, answeredOn: '2026-12-29' } }, NEJ],
+    ['nej och bunden', { usage: { used: false, answeredOn: '2026-12-29' }, bindingUntil: IDAG }, `${NEJ} Det gäller efter bindningstiden.`],
+    ['nej och bindningen har gått ut', { usage: { used: false, answeredOn: '2026-12-29' }, bindingUntil: '2026-12-28' }, NEJ]
+  ]) {
+    await t.test(namn, async (t2) => {
+      const { dom } = await starta(t2, lista({ ...TV, ...ändringar }));
+      await oppna(dom);
+      assert.deepEqual(radens(dom).slice(3), [facit, 'Ändra svaret']);
+      knappen(dom, 'Ändra svaret').utlos('click');
+      assert.deepEqual(radens(dom).slice(3), [FRAGAN, 'Ja', 'Nej']);
+      assert.equal(fokus(dom), 'Ja');
+    });
+  }
+});
+
+test('(VY1) ett svar skickas en gång, vyn hämtas om och fokus går till Ändra svaret', async (t) => {
+  let hämtade = lista(TV, TELEFON);
+  const { dom, till, svaren } = await starta(t, () => hämtade);
+  await oppna(dom);
+  knappen(dom, 'Nej').focus();
+  assert.equal(knappen(dom, 'Nej').utlos('click'), true);
+  assert.equal(knappen(dom, 'Ja').utlos('click'), false, 'knapparna är på medan svaret sparas');
+  const [anropet, ...fler] = svaren();
+  assert.deepEqual([anropet.url, JSON.parse(anropet.body), fler.length], ['/api/avtal/s-Tv-tjänsten/anvandning'.replace('ä', '%C3%A4'), { used: false, today: IDAG }, 0]);
+  hämtade = lista({ ...TV, usage: { used: false, answeredOn: IDAG } }, TELEFON);
+  anropet.svara({ status: 204 });
+  await flush();
+  assert.equal(till().length, 2);
+  assert.deepEqual(radens(dom).slice(3), [NEJ, 'Ändra svaret']);
+  assert.equal(fokus(dom), 'Ändra svaret');
+});
+
+test('(VY1) fokus flyttas inte när användaren har gått vidare', async (t) => {
+  let hämtade = lista(TV);
+  const { dom, svaren } = await starta(t, () => hämtade);
+  await oppna(dom);
+  knappen(dom, 'Ja').utlos('click');
+  dom.falt('contracts-show-prices').focus();
+  hämtade = lista({ ...TV, usage: I_KVARTALET });
+  svaren()[0].svara({ status: 204 });
+  await flush();
+  assert.deepEqual(radens(dom).slice(3), [JA, 'Ändra svaret']);
+  assert.equal(fokus(dom), 'Prishistorik');
+});
+
+test('(VY1) ett misslyckat svar visar felet och släpper knapparna, och 404 hämtar om vyn med texten kvar', async (t) => {
+  let hämtade = lista(TV);
+  const { dom, till, svaren } = await starta(t, () => hämtade);
+  await oppna(dom);
+  for (const [avsluta, facit] of [
+    [(anrop) => anrop.svara({ status: 500, json: { error: 'Uppgifterna kunde inte sparas. Försök igen.' } }), 'Uppgifterna kunde inte sparas. Försök igen.'],
+    [(anrop) => anrop.kasta(new TypeError('Failed to fetch')), NATFEL]
+  ]) {
+    knappen(dom, 'Ja').utlos('click');
+    avsluta(svaren().at(-1));
+    await flush();
+    assert.deepEqual([fel(dom), radens(dom).slice(3), knappen(dom, 'Ja').disabled], [facit, [FRAGAN, 'Ja', 'Nej'], false]);
+  }
+  assert.equal(till().length, 1);
+  hämtade = lista();
+  knappen(dom, 'Ja').utlos('click');
+  svaren().at(-1).svara({ status: 404, json: { error: 'Posten finns inte.' } });
+  await flush();
+  assert.deepEqual([fel(dom), dom.falt('subscription-list').children.length, till().length], ['Posten finns inte.', 0, 2]);
+});
+
+test('(VY1) misslyckas omhämtningen efter svaret går frågan att besvara igen', async (t) => {
+  let hämtade = lista(TV);
+  const { dom, svaren } = await starta(t, () => hämtade);
+  await oppna(dom);
+  knappen(dom, 'Ja').utlos('click');
+  hämtade = { status: 500, json: { error: 'Det gick inte att läsa dina uppgifter. Försök igen.' } };
+  svaren()[0].svara({ status: 204 });
+  await flush();
+  assert.equal(fel(dom), 'Det gick inte att läsa dina uppgifter. Försök igen.');
+  assert.equal(knappen(dom, 'Ja').disabled, false);
+});
+
+test('(VY1) ett svar som kommer efter en ny öppning skriver inget fel men hämtar om, och efter en utloggning händer inget', async (t) => {
+  const { dom, till, svaren } = await starta(t, lista(TV));
+  await oppna(dom);
+  knappen(dom, 'Ja').utlos('click');
+  knappen(dom, 'Ja').utlos('click');
+  await oppna(dom);
+  knappen(dom, 'Nej').utlos('click');
+  svaren()[0].svara({ status: 500, json: { error: 'Gammalt fel.' } });
+  await flush();
+  assert.deepEqual([fel(dom), till().length], ['', 2]);
+  await oppna(dom);
+  svaren()[1].svara({ status: 204 });
+  await flush();
+  assert.equal(till().length, 4);
+  knappen(dom, 'Ja').utlos('click');
+  dom.falt('log-out').utlos('click');
+  await flush();
+  svaren()[2].svara({ status: 204 });
+  await flush();
+  assert.deepEqual([till().length, fel(dom), dom.falt('subscription-list').children.length], [4, '', 0]);
 });
 
 test('(VY1) vyn öppnas och stängs med fokus på rätt knapp, tömmer månadens fel och hämtar en gång per öppning', async (t) => {

@@ -102,10 +102,10 @@ async function allRows(db, tables) {
   return data;
 }
 
-test('(ID1) en tom databas och databaser i version 2 till 7 får samma schema i version 9, också efter en öppning till', async (t) => {
+test('(ID1) en tom databas och databaser i version 2 till 7 får samma schema i version 10, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, MIGRATION_STEPS, schema);
-  assert.deepEqual(expected.version, [{ version: 9 }]);
+  assert.deepEqual(expected.version, [{ version: 10 }]);
   assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
   assert.deepEqual(
     expected.columns.filter((c) => c.table_name === TABLE).map((c) => [c.column_name, c.data_type, c.collation_name, c.is_nullable].join(' ')),
@@ -123,7 +123,7 @@ test('(ID1) en tom databas och databaser i version 2 till 7 får samma schema i 
   }
 });
 
-test('(ID1) version 7 med en rad i varje tabell är oförändrad i version 9', async (t) => {
+test('(ID1) version 7 med en rad i varje tabell är oförändrad i version 10', async (t) => {
   const target = await newTarget(t);
   const before = await withDatabase(target, UP_TO_7, async (db) => {
     const tables = await columnsByTable(db);
@@ -139,7 +139,7 @@ test('(ID1) version 7 med en rad i varje tabell är oförändrad i version 9', a
     assert.equal(rows.length, 1, table);
   }
   await withDatabase(target, MIGRATION_STEPS, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 9 }]);
+    assert.deepEqual(await version(db), [{ version: 10 }]);
     // Steg 9 lägger till bindningstiden i mallarna.
     const templates = before.templates.map((row) => JSON.stringify({ ...JSON.parse(row), binding_until: null }));
     assert.deepEqual(await allRows(db, Object.keys(before)), { ...before, templates });

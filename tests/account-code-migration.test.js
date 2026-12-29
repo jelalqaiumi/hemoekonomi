@@ -127,10 +127,10 @@ async function allRows(db, tables) {
   return data;
 }
 
-test('(MG1) en tom databas och databaser i version 2 till 6 får samma schema i version 9, också efter en öppning till', async (t) => {
+test('(MG1) en tom databas och databaser i version 2 till 6 får samma schema i version 10, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, MIGRATION_STEPS, schema);
-  assert.deepEqual(expected.version, [{ version: 9 }]);
+  assert.deepEqual(expected.version, [{ version: 10 }]);
   assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
 
   const of = (list, key) => list.filter((row) => NEW_TABLES.includes(row[key]));

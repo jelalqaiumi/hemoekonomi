@@ -8684,7 +8684,7 @@ const KB_TEXT = Object.freeze([
   'calc-goal-target-error', 'calc-goal-date-error', 'calc-goal-start-error', 'calc-goal-name-error',
   'calc-goal-monthly', 'calc-goal-period', 'calc-goal-budget-error', 'calc-goal-budget-done',
   'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note',
-  'contracts-error', 'price-empty'
+  'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8692,7 +8692,7 @@ const KB_BARN = Object.freeze([
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
   'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
-  'price-list'
+  'subscription-list', 'price-list'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
@@ -8728,13 +8728,14 @@ const KB_FASTA = Object.freeze([
   'calc-loan', 'calc-loan-form', 'calc-loan-empty', 'calc-loan-result', 'calc-loan-details', 'calc-loan-months-field', 'calc-loan-amortization-field',
   'calc-goal', 'calc-goal-form', 'calc-goal-empty', 'calc-goal-result', 'calc-goal-budget-form', 'calc-goal-submit',
   'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result',
-  'show-contracts', 'contracts-view', 'back-from-contracts', 'contracts-prices'
+  'show-contracts', 'contracts-view', 'back-from-contracts', 'contracts-prices',
+  'contracts-show-subscriptions', 'contracts-show-prices', 'contracts-subscriptions', 'subscription-result'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
   'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
-  'calc-growth-details', 'calc-loan-details',
+  'calc-growth-details', 'calc-loan-details', 'contracts-prices', 'subscription-result',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 
@@ -8824,8 +8825,8 @@ const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se'
 // En serie i svaret från GET /api/avtal/<dag>, med ett pris per månad från januari 2026.
 function avtalsrad(name, belopp) {
   return {
-    seriesId: SERIE_ID, kind: 'expense', name, category: 'electricity', amountOre: belopp.at(-1), interval: 'monthly',
-    endMonth: null, bindingUntil: null, history: belopp.map((amountOre, i) => ({ fromMonth: `2026-0${i + 1}`, amountOre, interval: 'monthly' }))
+    seriesId: SERIE_ID, kind: 'expense', name, category: 'mobile', amountOre: belopp.at(-1), interval: 'monthly',
+    endMonth: null, bindingUntil: null, usage: null, history: belopp.map((amountOre, i) => ({ fromMonth: `2026-0${i + 1}`, amountOre, interval: 'monthly' }))
   };
 }
 

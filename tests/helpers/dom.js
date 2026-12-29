@@ -136,6 +136,9 @@ class FakeElement {
       const id = selector.slice(1);
       return this.attlingar().find((element) => element.id === id) ?? null;
     }
+    if (/^[a-z]+$/.test(selector)) {
+      return this.attlingar().find((element) => element.tagName === selector) ?? null;
+    }
     const attribut = /^([a-z]+)\[type="([a-z]+)"\]$/.exec(selector);
     if (attribut !== null) {
       const [, tagName, type] = attribut;

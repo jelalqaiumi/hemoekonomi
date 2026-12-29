@@ -461,6 +461,13 @@ DELETE FROM templates
    AND series_id = ?
    AND from_month >= ?`;
 
+// Svaret på kvartalsfrågan försvinner med seriens sista version.
+const SQL_DELETE_UNUSED_CHECK = `
+DELETE FROM subscription_checks
+ WHERE user_id = ?
+   AND series_id = ?
+   AND NOT EXISTS (SELECT 1 FROM templates WHERE user_id = ? AND series_id = ?)`;
+
 const SQL_DELETE_TEMPLATES_FROM_EXCEPT = `
 DELETE FROM templates
  WHERE user_id = ?
@@ -529,6 +536,7 @@ export async function endTemplate(userId, seriesId, month, { db = getDatabase() 
     const ended = await write(db, SQL_END_TEMPLATE_VERSION, [previous, userId, seriesId, month, month]);
     const removed = await write(db, SQL_DELETE_TEMPLATES_FROM, [userId, seriesId, month]);
     await write(db, SQL_DELETE_SERIES_PAYMENTS_FROM, [userId, seriesId, month]);
+    await write(db, SQL_DELETE_UNUSED_CHECK, [userId, seriesId, userId, seriesId]);
     return ended.changes + removed.changes > 0;
   });
 }

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { contractsFromVersions, priceChange, priceChangeText, yearlyAmountOre } from '../src/core/contract.js';
+import {
+  SUBSCRIPTION_CATEGORIES,
+  cancelText,
+  contractsFromVersions,
+  needsUsageAnswer,
+  priceChange,
+  priceChangeText,
+  sameQuarter,
+  subscriptionTotals,
+  yearlyAmountOre
+} from '../src/core/contract.js';
 
 // (BT4) ARKITEKTUR.md, "5.4 Bindningstid och prishistorik".
 
@@ -87,4 +97,54 @@ test('(BT4) ordningen är namnen på svenska, och serien för lika namn', () => 
 test('(BT4) contractsFromVersions kastar för fel lista och fel månad', () => {
   assert.throws(() => contractsFromVersions(null, MÅNAD), RangeError);
   assert.throws(() => contractsFromVersions([], '2026-13'), RangeError);
+});
+
+// (AB1) "5.5a Abonnemang".
+const abonnemang = (amountOre, interval = 'yearly', ändringar = {}) => ({ kind: 'expense', category: 'subscription', amountOre, interval, ...ändringar });
+
+test('(AB1) facit: månaden räknas ur årssumman och inte ur avrundade rader', () => {
+  // 7 öre om året är 1 öre i månaden avrundat, tre rader är 21 öre och 2 öre i månaden.
+  assert.deepEqual(subscriptionTotals([abonnemang(7), abonnemang(7), abonnemang(7)]), { yearOre: 21, monthOre: 2 });
+  assert.deepEqual(subscriptionTotals([abonnemang(12900, 'monthly'), abonnemang(99900)]), { yearOre: 254700, monthOre: 21225 });
+  assert.deepEqual(subscriptionTotals([]), { yearOre: 0, monthOre: 0 });
+});
+
+test('(AB1) bara utgifter i de tre kategorierna räknas', () => {
+  assert.deepEqual(SUBSCRIPTION_CATEGORIES, ['subscription', 'mobile', 'internet']);
+  assert.deepEqual(subscriptionTotals([
+    abonnemang(100), abonnemang(1000, 'yearly', { category: 'mobile' }), abonnemang(10000, 'yearly', { category: 'internet' }),
+    abonnemang(5, 'yearly', { category: 'electricity' }), abonnemang(3, 'yearly', { kind: 'income' }), abonnemang(3, 'yearly', { kind: 'saving' })
+  ]).yearOre, 11100);
+});
+
+test('(AB1) cancelText för varje läge, med i dag som sista dagen', () => {
+  assert.equal(cancelText('2026-12-30', '2026-12-29'), 'Bunden till 2026-12-30. Kan sägas upp så att det slutar då.');
+  assert.equal(cancelText('2026-12-29', '2026-12-29'), 'Bunden till 2026-12-29. Kan sägas upp så att det slutar då.');
+  assert.equal(cancelText('2026-12-28', '2026-12-29'), 'Bindningstiden gick ut 2026-12-28. Kan sägas upp nu.');
+  assert.equal(cancelText(null, '2026-12-29'), 'Ingen bindningstid ifylld. Kan sägas upp nu om avtalet inte är bundet.');
+});
+
+test('(AB1) sameQuarter jämför kalenderkvartal, med år', () => {
+  for (const [a, b, facit] of [
+    ['2026-01-01', '2026-03-31', true], ['2026-03-31', '2026-04-01', false], ['2026-10-01', '2026-12-31', true],
+    ['2026-12-31', '2027-01-01', false], ['2025-11-01', '2026-11-01', false], ['2026-04-01', '2026-06-30', true], ['2026-09-30', '2026-07-01', true]
+  ]) {
+    assert.equal(sameQuarter(a, b), facit, `${a} ${b}`);
+    assert.equal(sameQuarter(b, a), facit, `${b} ${a}`);
+  }
+});
+
+test('(AB1) needsUsageAnswer frågar en gång per kvartal, för serier som började före kvartalet', () => {
+  const serie = (fromMonth, answeredOn = null, used = true) => ({ history: [pris(fromMonth, 100), pris('2026-12', 200)], usage: answeredOn === null ? null : { used, answeredOn } });
+  for (const [namn, contract, today, facit] of [
+    ['aldrig svarat', serie('2026-09'), '2026-12-29', true],
+    ['började samma kvartal', serie('2026-10'), '2026-12-29', false],
+    ['svar i kvartalet', serie('2026-01', '2026-10-01'), '2026-12-29', false],
+    ['nej i kvartalet', serie('2026-01', '2026-10-01', false), '2026-12-29', false],
+    ['svar förra kvartalet', serie('2026-01', '2026-09-30'), '2026-12-29', true],
+    ['svar samma kvartal förra året', serie('2025-01', '2025-12-29'), '2026-12-29', true],
+    ['första dagen i kvartalet', serie('2026-12', '2026-12-31'), '2027-01-01', true]
+  ]) {
+    assert.equal(needsUsageAnswer(contract, today), facit, namn);
+  }
 });

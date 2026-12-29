@@ -1,4 +1,17 @@
-import { priceChange, priceChangeText } from '/core/contract.js';
+import { STANDARD_CATEGORIES } from '/core/category.js';
+import {
+  SUBSCRIPTION_CATEGORIES,
+  cancelText,
+  isBound,
+  isSubscription,
+  needsUsageAnswer,
+  priceChange,
+  priceChangeText,
+  sameQuarter,
+  subscriptionTotals,
+  yearlyAmountOre
+} from '/core/contract.js';
+import { approxMonthlyText } from '/core/cost.js';
 import { compareMonths, monthLabel, monthOfIsoDate } from '/core/dates.js';
 import { INTERVAL_LABELS } from '/core/entry.js';
 import { formatSek } from '/core/money.js';
@@ -6,6 +19,11 @@ import { formatSek } from '/core/money.js';
 // Vyn Avtal (ARKITEKTUR.md, "Etapp 5: mål, avtal och kalender"). Allt visas ur ett
 // enda svar, så att delarna inte kan visa olika tal.
 
+const PARTS = Object.freeze(['subscriptions', 'prices']);
+const JSON_HEADERS = Object.freeze({ 'Content-Type': 'application/json' });
+const QUESTION_TEXT = 'Har du använt den här?';
+const USED_TEXT = 'Du har svarat att du använder den.';
+const AFTER_BINDING_TEXT = ' Det gäller efter bindningstiden.';
 const PRICE_EMPTY_TEXT = 'Inga prisändringar ännu. När du ändrar beloppet på en återkommande post från och med en viss månad sparas det gamla här.';
 const COMING_PREFIX = 'Kommande, ';
 
@@ -36,11 +54,106 @@ function priceRow({ name, history }, month) {
   return row;
 }
 
-export function createContractsView({ send, sessionExpired, epoch, today, generalText }) {
+function actionButton(text, onClick) {
+  const button = textElement('button', 'secondary', text);
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+// Namnen på abonnemangens kategorier, som kontot kan ha döpt om.
+function categoryNames(categories, lastWord) {
+  const names = SUBSCRIPTION_CATEGORIES.map((key) => (
+    (categories.find((category) => category.key === key) ?? STANDARD_CATEGORIES.find((category) => category.key === key)).name
+  ));
+  return `${names.slice(0, -1).join(', ')} ${lastWord} ${names.at(-1)}`;
+}
+
+function costText({ amountOre, interval }) {
+  return `${formatSek(yearlyAmountOre(amountOre, interval))} per år, ${approxMonthlyText(amountOre, interval) ?? `${formatSek(amountOre)}/mån`}`;
+}
+
+function unusedText(contract, day) {
+  const text = `Du använder den inte. Säger du upp den sparar du ${formatSek(yearlyAmountOre(contract.amountOre, contract.interval))} per år.`;
+  return isBound(contract.bindingUntil, day) ? `${text}${AFTER_BINDING_TEXT}` : text;
+}
+
+export function createContractsView({ send, sessionExpired, epoch, today, generalText, categories, badge }) {
   // Ökas vid varje hämtning och när vyn töms: bara det senaste svaret skrivs.
   let latestRequest = 0;
+  // Ökas när vyn öppnas eller töms, så att ett svar från förra öppningen inte skriver sitt fel.
+  let opening = 0;
+  let day = null;
+  // Raderna där Ändra svaret visar frågan igen, och raderna vars svar sparas.
+  const reopened = new Set();
+  const saving = new Set();
 
-  const renderPrices = (contracts, month) => {
+  const showPart = (chosen) => {
+    for (const part of PARTS) {
+      element(`contracts-${part}`).hidden = part !== chosen;
+      element(`contracts-show-${part}`).setAttribute('aria-pressed', String(part === chosen));
+    }
+  };
+
+  const usageElements = (contract, row) => {
+    const { seriesId, usage } = contract;
+    const isAnswered = usage !== null && sameQuarter(usage.answeredOn, day);
+    if (needsUsageAnswer(contract, day) || (isAnswered && reopened.has(seriesId))) {
+      const answers = document.createElement('div');
+      answers.className = 'contract-answers';
+      answers.append(...[['Ja', true], ['Nej', false]].map(([text, used]) => {
+        const button = actionButton(text, () => {
+          void saveUsage(contract, used, row);
+        });
+        button.disabled = saving.has(seriesId);
+        return button;
+      }));
+      return [textElement('p', '', QUESTION_TEXT), answers];
+    }
+    if (!isAnswered) {
+      return [];
+    }
+    const change = document.createElement('div');
+    change.className = 'contract-answers';
+    change.append(actionButton('Ändra svaret', () => {
+      reopened.add(seriesId);
+      fillSubscription(row, contract);
+      row.querySelector('button').focus();
+    }));
+    return [textElement('p', '', usage.used ? USED_TEXT : unusedText(contract, day)), change];
+  };
+
+  const fillSubscription = (row, contract) => {
+    row.replaceChildren(
+      textElement('p', 'contract-text', contract.name),
+      badge(contract.category),
+      textElement('p', '', costText(contract)),
+      textElement('p', '', cancelText(contract.bindingUntil, day)),
+      ...usageElements(contract, row)
+    );
+  };
+
+  const renderSubscriptions = (contracts) => {
+    const subscriptions = contracts.filter(isSubscription);
+    const totals = subscriptionTotals(subscriptions);
+    element('subscription-lead').textContent = `Återkommande utgifter i ${categoryNames(categories(), 'och')}.`;
+    element('subscription-empty').textContent = subscriptions.length === 0
+      ? `Inga abonnemang ännu. Lägg till en återkommande utgift i ${categoryNames(categories(), 'eller')} så visas den här.`
+      : '';
+    element('subscription-result').hidden = subscriptions.length === 0;
+    element('subscription-year').textContent = formatSek(totals.yearOre);
+    element('subscription-month').textContent = formatSek(totals.monthOre);
+    element('subscription-list').replaceChildren(...subscriptions.map((contract) => {
+      const row = document.createElement('li');
+      row.className = 'contract-row';
+      row.setAttribute('data-series', contract.seriesId);
+      fillSubscription(row, contract);
+      return row;
+    }));
+  };
+
+  const renderPrices = (contracts) => {
+    const month = monthOfIsoDate(day);
     const changed = contracts.filter(({ history }) => history.length >= 2);
     element('price-list').replaceChildren(...changed.map((contract) => priceRow(contract, month)));
     element('price-empty').textContent = changed.length === 0 ? PRICE_EMPTY_TEXT : '';
@@ -48,36 +161,115 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
 
   const clear = () => {
     latestRequest += 1;
-    element('contracts-error').textContent = '';
+    opening += 1;
+    reopened.clear();
+    saving.clear();
+    for (const id of ['contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty']) {
+      element(id).textContent = '';
+    }
+    element('subscription-result').hidden = true;
+    element('subscription-list').replaceChildren();
     element('price-list').replaceChildren();
-    element('price-empty').textContent = '';
+    showPart(PARTS[0]);
   };
 
-  const load = async () => {
+  // errorText är texten som visas när hämtningen lyckas: tom, eller felet som gav hämtningen.
+  // Ger true när svaret skrevs.
+  const load = async (errorText = '', beforeRender = () => {}) => {
     latestRequest += 1;
     const request = latestRequest;
     const requestEpoch = epoch();
-    const day = today();
+    const requestDay = today();
     let response = null;
     let body = {};
     try {
-      response = await send(`/api/avtal/${day}`);
+      response = await send(`/api/avtal/${requestDay}`);
       body = (await response.json()) ?? {};
     } catch {
       // Ett avvisat anrop och en kropp som inte är JSON ger den allmänna texten nedan.
     }
     if (requestEpoch !== epoch() || request !== latestRequest) {
+      return false;
+    }
+    if (response !== null && sessionExpired(response)) {
+      return false;
+    }
+    if (response?.status !== 200 || !Array.isArray(body.contracts)) {
+      element('contracts-error').textContent = generalText(body);
+      return false;
+    }
+    day = requestDay;
+    beforeRender();
+    element('contracts-error').textContent = errorText;
+    renderSubscriptions(body.contracts);
+    renderPrices(body.contracts);
+    return true;
+  };
+
+  const rowFor = (seriesId) => [...element('subscription-list').children].find((row) => row.getAttribute('data-series') === seriesId);
+
+  const saveUsage = async (contract, used, clickedRow) => {
+    const { seriesId } = contract;
+    const saveEpoch = epoch();
+    const saveOpening = opening;
+    saving.add(seriesId);
+    fillSubscription(clickedRow, contract);
+    let response = null;
+    let body = {};
+    try {
+      response = await send(`/api/avtal/${encodeURIComponent(seriesId)}/anvandning`, {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ used, today: today() })
+      });
+      body = response.status === 204 ? {} : (await response.json()) ?? {};
+    } catch {
+      // Ett avvisat anrop och en kropp som inte är JSON ger den allmänna texten nedan.
+    }
+    if (saveEpoch !== epoch()) {
       return;
     }
     if (response !== null && sessionExpired(response)) {
       return;
     }
-    if (response?.status !== 200 || !Array.isArray(body.contracts)) {
-      element('contracts-error').textContent = generalText(body);
+    if (saveOpening !== opening) {
+      // Vyn har öppnats på nytt under tiden och kan ha hämtat före svaret.
+      if (response?.status === 204) {
+        void load();
+      }
       return;
     }
-    renderPrices(body.contracts, monthOfIsoDate(day));
+    saving.delete(seriesId);
+    if (response?.status !== 204 && response?.status !== 404) {
+      element('contracts-error').textContent = generalText(body);
+      const row = rowFor(seriesId);
+      if (row !== undefined) {
+        fillSubscription(row, contract);
+      }
+      return;
+    }
+    reopened.delete(seriesId);
+    let keepsFocus = false;
+    const isWritten = await load(response.status === 404 ? generalText(body) : '', () => {
+      const focused = document.activeElement;
+      keepsFocus = focused === null || focused === document.body || (rowFor(seriesId)?.contains(focused) ?? false);
+    });
+    const row = rowFor(seriesId);
+    if (row === undefined || saveEpoch !== epoch() || saveOpening !== opening) {
+      return;
+    }
+    if (!isWritten) {
+      fillSubscription(row, contract);
+    } else if (keepsFocus) {
+      row.querySelector('button')?.focus();
+    }
   };
+
+  for (const part of PARTS) {
+    element(`contracts-show-${part}`).addEventListener('click', () => {
+      showPart(part);
+    });
+  }
 
   return {
     open() {

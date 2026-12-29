@@ -3895,6 +3895,8 @@ const calcView = createCalcView({
 });
 
 const contractsView = createContractsView({
+  categories: () => categories,
+  badge: categoryBadge,
   generalText,
   sessionExpired,
   send: sendWithSession,

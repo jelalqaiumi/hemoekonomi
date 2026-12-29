@@ -1,10 +1,14 @@
-import { PAYMENTS_PER_YEAR } from './cost.js';
-import { compareMonths, isValidIsoMonth, monthLabel } from './dates.js';
+import { MONTHS_PER_YEAR, PAYMENTS_PER_YEAR } from './cost.js';
+import { compareIsoDates, compareMonths, isValidIsoMonth, monthLabel, monthOfIsoDate } from './dates.js';
+import { divideRoundHalfUp } from './money.js';
 import { formatPercent, percentTenths } from './percent.js';
 
 // Vyn Avtal (ARKITEKTUR.md, "Etapp 5: mål, avtal och kalender"). En serie är en
 // återkommande post med alla sina versioner i templates.
 
+export const SUBSCRIPTION_CATEGORIES = Object.freeze(['subscription', 'mobile', 'internet']);
+
+const QUARTER_MONTHS = 3;
 const NAME_COLLATOR = new Intl.Collator('sv');
 
 export function yearlyAmountOre(amountOre, interval) {
@@ -101,4 +105,45 @@ export function priceChangeText(name, { direction, tenths, sinceMonth }) {
     return `${name} kostar lika mycket som i ${month}.`;
   }
   return `${name} har gått ${direction === 'up' ? 'upp' : 'ner'} ${formatPercent(tenths)} sedan ${month}.`;
+}
+
+export function isSubscription({ kind, category }) {
+  return kind === 'expense' && SUBSCRIPTION_CATEGORIES.includes(category);
+}
+
+// Månaden räknas ur årssumman, inte ur avrundade rader.
+export function subscriptionTotals(contracts) {
+  const yearOre = contracts.filter(isSubscription)
+    .reduce((sum, { amountOre, interval }) => sum + yearlyAmountOre(amountOre, interval), 0);
+  return { yearOre, monthOre: divideRoundHalfUp(yearOre, MONTHS_PER_YEAR) };
+}
+
+export function isBound(bindingUntil, today) {
+  return bindingUntil !== null && compareIsoDates(bindingUntil, today) >= 0;
+}
+
+export function cancelText(bindingUntil, today) {
+  if (bindingUntil === null) {
+    return 'Ingen bindningstid ifylld. Kan sägas upp nu om avtalet inte är bundet.';
+  }
+  return isBound(bindingUntil, today)
+    ? `Bunden till ${bindingUntil}. Kan sägas upp så att det slutar då.`
+    : `Bindningstiden gick ut ${bindingUntil}. Kan sägas upp nu.`;
+}
+
+// Första månaden i datumets kalenderkvartal.
+function quarterStart(isoDate) {
+  const month = monthOfIsoDate(isoDate);
+  const number = Number(month.slice(5));
+  return `${month.slice(0, 5)}${String(number - ((number - 1) % QUARTER_MONTHS)).padStart(2, '0')}`;
+}
+
+export function sameQuarter(a, b) {
+  return quarterStart(a) === quarterStart(b);
+}
+
+// Frågan ställs en gång per kalenderkvartal, om serien började före kvartalet.
+export function needsUsageAnswer({ history, usage }, today) {
+  const isAnswered = usage !== null && sameQuarter(usage.answeredOn, today);
+  return !isAnswered && compareMonths(history[0].fromMonth, quarterStart(today)) < 0;
 }

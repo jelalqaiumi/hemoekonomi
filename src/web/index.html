@@ -788,11 +788,37 @@
         <div class="card overview-head">
           <h2>Avtal</h2>
           <button type="button" id="back-from-contracts">Tillbaka till månaden</button>
+          <div class="report-periods calc-tabs">
+            <button type="button" class="secondary" id="contracts-show-subscriptions" aria-pressed="true">Abonnemang</button>
+            <button type="button" class="secondary" id="contracts-show-prices" aria-pressed="false">Prishistorik</button>
+          </div>
         </div>
 
         <p class="form-error" id="contracts-error" role="alert"></p>
 
-        <section class="card" id="contracts-prices">
+        <section class="contracts-part" id="contracts-subscriptions">
+          <div class="card">
+            <h3>Abonnemang</h3>
+            <p class="lead" id="subscription-lead"></p>
+            <p class="empty-state" id="subscription-empty"></p>
+          </div>
+          <div class="contracts-part" id="subscription-result" hidden>
+            <div class="summary-cards contracts-cards">
+              <p class="card summary-card">
+                <span class="summary-label">Per år</span>
+                <span class="summary-amount" id="subscription-year"></span>
+              </p>
+              <p class="card summary-card">
+                <span class="summary-label">Per månad</span>
+                <span class="summary-amount" id="subscription-month"></span>
+              </p>
+            </div>
+            <p class="contracts-note">Uppsägningstiden står i ditt avtal och kommer utöver bindningstiden.</p>
+            <ul class="card contract-list" id="subscription-list"></ul>
+          </div>
+        </section>
+
+        <section class="card" id="contracts-prices" hidden>
           <h3>Prishistorik</h3>
           <p class="lead">Så har priset ändrats på dina återkommande poster.</p>
           <ul class="contract-list" id="price-list"></ul>
