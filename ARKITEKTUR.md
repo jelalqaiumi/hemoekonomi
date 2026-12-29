@@ -259,7 +259,7 @@ gamla raderna står kvar som historik.
 |-----|--------|-------------------|
 | **PostgreSQL** som lagring, i drift hos **Neon** (gratisnivån, region EU Frankfurt) | Appen ska bära många användare över tid, och ingenting får försvinna vid en omstart eller en ny driftsättning. En databas över nätet gör appens filsystem oviktigt, så webbtjänsten kan vara gratis och tillståndslös. Neons gratisnivå pausar beräkningen vid inaktivitet men raderar inte projektet och kräver ingen inloggning varje vecka. | `node:sqlite` med fil på en volym (kräver betald volym och en enda instans), Supabase gratis (projektet pausas efter 7 dagar utan aktivitet och måste startas för hand), egen databasserver. |
 | **`pg` 8.13.1** (node-postgres) som drivrutin mot `DATABASE_URL` | Den etablerade drivrutinen, ren JavaScript, inget byggsteg. Körd: hela `tests/`-sviten och en röktest mot en PostgreSQL-server på trådnivå (pglite-socket) gav samma utfall som PGlite. | `postgres` (porsager), Prisma/Drizzle/Knex (ett ORM eller en frågebyggare ovanpå SQL som redan är skriven för hand). |
-| **`@electric-sql/pglite` 0.2.17** för lokal körning och för testerna | PostgreSQL kompilerat till WebAssembly, i samma process. `npm start` utan `DATABASE_URL` kräver alltså ingen installerad databas, och `npm test` kör samma SQL som drift. Testerna delar en instans och får var sitt schema. | Docker med PostgreSQL (ett krav på varje utvecklarmaskin), att köra testerna mot SQLite (två SQL-dialekter, och det som testas är inte det som körs). |
+| **`@electric-sql/pglite` 0.2.17** för lokal körning och för testerna | PostgreSQL kompilerat till WebAssembly, i samma process. `npm start` utan `DATABASE_URL`, utanför drift, kräver alltså ingen installerad databas, och `npm test` kör samma SQL som drift. Testerna delar en instans och får var sitt schema. | Docker med PostgreSQL (ett krav på varje utvecklarmaskin), att köra testerna mot SQLite (två SQL-dialekter, och det som testas är inte det som körs). |
 | **Lösenord** (scrypt med 16 byte salt), **glömt lösenord via e-post** och, från del 14, en kod via e-post när ett konto skapas | Användaren valde lösenord (del 10 och 2026-12-28). Länken för nytt lösenord gäller en timme och sparas bara som sha256. | Engångskod vid varje inloggning (användaren ville inte få en kod varje gång), OAuth (tredjepartskonto). |
 | **Drift på Render** (gratis webbtjänst), `render.yaml` i projektroten | Kör en vanlig långlivad Node-process med `npm start`, ger HTTPS och egen domän utan kostnad. Gratistjänsten somnar efter en stund utan trafik och vaknar vid nästa anrop; datan ligger i Neon och påverkas inte. | Fly.io (kräver numera kort och har ingen gratisnivå), Vercel/Netlify (serverlösa funktioner, servern hade fått skrivas om). |
 
@@ -3585,7 +3585,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i hjälpfunktionen `sendBytes`, som (KS1) och (SK4) i etapp 1 använder, kapplöpt mot att servern stänger anslutningen när kroppen aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
   | `tests/api.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `inomTidsgränsen`, kapplöpt med `Promise.race` mot ett anrop medan mejlet hålls, etapp 1 (GL3) | att svaret går före mejlet: väntar hanteraren på utskicket kommer inget svar. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder. Det hållna mejlet släpps före assertionen |
   | `tests/check-deps.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `timeout` i `spawnSync` runt `scripts/check-deps.js`, etapp 1 | att skriptet avslutas när npm har svarat. Spärren kan inte påverka ett prov som blir av, eftersom npm-attrappen svarar direkt. `HANGING_NPM_MS` i samma fil är ingen spärr utan det prövade värdet: tidsgränsen skickas in i `runAudit` |
-  | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()` och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
+  | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, och (DB1), etapp 1, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()`, spärren för `DATABASE_URL` där och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna; i de fall av (DB1) som går förbi spärren nekar en stängd lokal port anslutningen. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
 
   Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
@@ -17707,9 +17707,9 @@ av mål:
 
 | Mål | Vad som öppnas | När |
 |-----|----------------|-----|
-| `postgres://…` eller `postgresql://…` | En `pg.Pool` mot servern | Drift: `DATABASE_URL` är satt. |
+| `postgres://…` eller `postgresql://…` | En `pg.Pool` mot servern | `DATABASE_URL` är satt till en sådan adress. I drift det enda målet servern startar med (etapp 1, "Ingen start i drift utan PostgreSQL"). |
 | `:memory:` (`MEMORY_PATH`) | Ett eget schema i en delad PGlite-instans i minnet | Testerna. |
-| En katalogsökväg | PGlite med data i katalogen | `npm start` utan `DATABASE_URL`. Sökvägen är `HEMOCHEKONOMI_DB_FILE` eller `%APPDATA%/hemochekonomi/databas`. |
+| En katalogsökväg | PGlite med data i katalogen | `npm start` utan `DATABASE_URL`, utanför drift. Sökvägen är `HEMOCHEKONOMI_DB_FILE` eller `%APPDATA%/hemochekonomi/databas`. |
 
 **Testerna får aldrig öppna den riktiga databasen (bindande, tillagt 2026-12-22).**
 `getDatabaseFilePath()` i `src/server/paths.js` avgör i den här ordningen:
@@ -17816,7 +17816,7 @@ i utveckling. I drift syns ett misslyckat mejl bara i loggen (etapp 1).
 
 | Variabel | Exempel | Krävs |
 |----------|---------|-------|
-| `DATABASE_URL` | anslutningssträngen från Neon, med `sslmode=require` | ja |
+| `DATABASE_URL` | anslutningssträngen från Neon, med `sslmode=require` | ja, annars startar servern inte (etapp 1) |
 | `APP_URL` | `https://din-doman.se` | ja |
 | `NODE_ENV` | `production` | ja |
 | `TRUST_PROXY` | `1` | ja på Render |
@@ -38062,8 +38062,82 @@ påståendena på alla publika sidor och artiklar, också i metataggar och JSON-
 i steg 1 medan sidan frågar; har användaren lämnat steget visas inte serverns text. Prövat i Chrome genom en proxy som
 bryter anslutningen efter serverns svar: webbläsaren skickade om alla tre anropen själv.
 
+### Ingen start i drift utan PostgreSQL [godkänt av användaren, 2026-12-29]
+
+Med `NODE_ENV=production` startar servern bara när `DATABASE_URL`, trimmad, börjar med `postgres://` eller
+`postgresql://`. Annars sparade den i en lokal katalog, som på Render försvinner vid nästa omstart.
+Utanför drift är allt oförändrat.
+
+**En regel, i `db.js`.** `POSTGRES_URL` är `/^postgres(ql)?:\/\//` och står på ett enda ställe i `src`.
+`openDatabase` använder den i stället för sin literal. `resolveDatabaseTarget` och den nya exporten läser och
+trimmar `DATABASE_URL` genom samma interna funktion, så att spärren och öppningen inte kan ge olika svar:
+
+```js
+export function hasPostgresUrl(env = process.env)   // true när den trimmade DATABASE_URL matchar POSTGRES_URL
+```
+
+**Spärren står i `start()`**, efter kontrollerna av `APP_URL` och `TRUST_PROXY` och före `try`, alltså innan
+databasen öppnas: `if (isProduction() && !hasPostgresUrl()) {` kastar
+`new ServerStartError(START_MESSAGES.invalidDatabaseUrl)`. `isProduction` importeras från `env.js`.
+Texten, bindande ordagrant:
+
+`DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som börjar med postgresql:// i små bokstäver, utan citattecken, och starta om.`
+
+Autostarten skriver den som enda rad på stderr och avslutas med kod 1. Värdet skrivs aldrig, och raden `Orsak:`
+hör bara till `databaseFailed`. Är flera variabler fel visas en i taget, i ordningen ovan. Något lås på en
+datafil finns inte sedan del 10.
+
+| `DATABASE_URL` i drift | Utfall |
+|---|---|
+| saknas, `''`, `'   '` | spärren |
+| `påhittat`, `:memory:`, `mysql://anna:hemligt@127.0.0.1:1/budget`, `postgresql:anna` | spärren |
+| `POSTGRESQL://anna:hemligt@127.0.0.1:1/budget` | spärren: `openDatabase` skiljer på stora och små bokstäver |
+| `"postgresql://anna:hemligt@127.0.0.1:1/budget"`, med citattecknen | spärren |
+| `psql 'postgresql://anna:hemligt@127.0.0.1:1/budget'` | spärren |
+| `postgresql://anna:hemligt@127.0.0.1:1/budget`, och `postgres://…` med blanksteg före och efter | förbi spärren; databasen svarar inte, så `databaseFailed` och `Orsak:` som förut |
+
+**Tester**, i `tests/public-url.test.js`, där testen av `start()` finns. Barnprocessen i (SEO3) bryts ut till en
+hjälpfunktion som båda använder, med samma väntan på `close` och samma `CHILD_START_TIMEOUT_MS`.
+
+- **(DB1)** startar `src/server/server.js` som process en gång per värde i tabellen, med `NODE_ENV=production`, ett
+  giltigt `APP_URL`, `TRUST_PROXY` och `HOST` borttagna och en ledig port. Varje process har en egen tom katalog
+  under `os.tmpdir()` som `cwd`, och `HEMOCHEKONOMI_DB_FILE` är `<katalogen>/databas`. Kräver kod 1, tom
+  stdout och att katalogen är tom efteråt. Spärren: stderr är exakt texten och `\n`. Förbi: raden
+  `databaseFailed`, en rad som börjar med `Orsak: ` och inget mer; varken `anna` eller `hemligt` finns där.
+  Processen avslutas och har stängt innan katalogen tas bort.
+- **(DB2)** i processen: i drift med giltigt `APP_URL`, `TRUST_PROXY=ja` och utan `DATABASE_URL` ger `start(0)`
+  texten för `TRUST_PROXY`. Utanför drift med `DATABASE_URL=:memory:` startar den. Ordningen mot `APP_URL`
+  prövas redan av (SEO3), där båda saknas.
+- **(DB3)** textkontroll: `postgres(ql)?` står exakt en gång i alla `.js`-filer under `src` tillsammans.
+
+| Mutation, ankaret står en gång i den byggda filen | Fälls av |
+|---|---|
+| `server.js`: `if (isProduction() && !hasPostgresUrl()) {` → `if (false) {` | (DB1) |
+| samma → `if (!hasPostgresUrl()) {` | (DB2) |
+| blocket flyttat in i `try`, efter `await getDatabase();` | (DB1), katalogen är inte tom |
+| blocket flyttat före kontrollen av `TRUST_PROXY` | (DB2) |
+| blocket flyttat före kontrollen av `APP_URL` | (SEO3) |
+| `db.js`: `POSTGRES_URL = /^postgres(ql)?:\/\//` → utan `^` | (DB1), raden med `psql` |
+| samma → med flaggan `i` | (DB1), raden i versaler |
+| samma → utan `(ql)?` | (DB1), den giltiga raden |
+| samma → utan `\/\/` | (DB1), `postgresql:anna` |
+| `env.DATABASE_URL.trim()` → `env.DATABASE_URL` | (DB1), raden med blanksteg |
+| `POSTGRES_URL.test(target)` → literalen `/^postgres(ql)?:\/\//.test(target)` | (DB3) |
+
+`APP_URL` får inte stå i någon ny kommentar i `server.js` eller `db.js`: (SEO2) räknar ordet.
+
+**Befintliga tester.** Sökt 2026-12-29 i `tests` efter `'production'`, `start(` och `spawn(`. Bara
+`(AR5) start() läser artiklarna före listen …` i `articles.test.js` startar i drift förbi de andra kontrollerna
+utan `DATABASE_URL`. Det öppnar i stället minnesdatabasen först med `await getDatabase()` och sätter därefter
+`DATABASE_URL` till `postgresql://anna:hemligt@127.0.0.1:1/budget`; `getDatabase()` i `start` ger då den redan
+öppnade, och `useEnv` återställer variabeln. Assertionerna ändras inte. De två fallen av (SEO3) i drift saknar
+båda variablerna och ger fortfarande texten om `APP_URL`. Övriga test i drift använder `createServer`, som inte
+har spärren.
+
 ### Beslutslogg
 
+- **Spärren för `DATABASE_URL` ligger i `start()` och inte i `getDatabase()`.** Skäl: en server i drift öppnar bara databasen där, och testerna av API:t i drift kör mot minnesdatabasen. (ja, 2026-12-28 om det felskrivna `DATABASE_URL`)
+- **Versaler i schemat avvisas i stället för att godtas.** Skäl: att godta dem hade ändrat beteendet utanför drift. (nej)
 - **En egen tabell för alla mejltak, utan koppling till kontot.** Skäl: okända adresser måste räknas som andra, och ett raderat konto får inte nollställa taken. Pris: tid och IP-adress står kvar i ett dygn, och policyn säger det. (ja, 2026-12-27 om gränserna i del 14)
 - **Kontouppslaget sker efter svaret.** Skäl: då finns inget i svaret som kan skilja, inte heller tiden. Pris: ett misslyckat mejl syns bara i loggen. (nej)
 - **Bytet av adress kräver inte lösenordet.** Skäl: uppdraget säger två koder, och koden till den gamla adressen skyddar redan mot en lånad session. (ja, 2026-11-23 om att inte vidga svar)
