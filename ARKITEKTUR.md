@@ -3580,7 +3580,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
 
   | Testfil | Konstant | Väntan spärren bryter | Villkoret den skyddar |
   |---------|----------|-----------------------|-----------------------|
-  | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1`. (c) `AbortSignal.timeout` kapplöpt mot barnets `close`, i testet `en databas som inte går att öppna ger orsaken på en egen rad, utan databasens adress` (etapp 1) | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
+  | `tests/server.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | (a) `AbortSignal.timeout` kapplöpt mot barnets utskrivna rad, `exit` och `error`, i testet `node src/server/server.js startar servern, skriver sin rad och svarar på /`. (b) `Promise.race` mellan barnets `exit`/`error` och en `setTimeout`, i testet `node src/server/server.js mot en upptagen port skriver svensk text till stderr och avslutas med 1`. (c) `AbortSignal.timeout` kapplöpt mot barnets `close`, i testet `en databas som inte går att öppna ger orsaken på en egen rad, utan databasens adress` (etapp 1), och i (BS10), paket 7.4 | (a) ett barn som lever men aldrig skriver raden `Hem och Ekonomi kör på …`; ett barn som dör fångas av `exit`-grenen och fäller testet med sin stderr, utan att spärren behövs. (b) `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`; utan den fortsätter barnet leva och avslutas aldrig |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `hangGuard()`, kapplöpt med `Promise.race` i hjälpfunktionen `rawLineResponse` (som de råa förfrågningsraderna använder), i testet `rad S3: …` och i testet `start på en upptagen port avvisas …` | `try`/`catch` och `.catch(...)` runt hanteraranropet i `createServer`, och `once('error', reject)` i `start`: utan dem kommer inget svar på sockeln respektive inget avslut av löftet |
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i hjälpfunktionen `sendBytes`, som (KS1) och (SK4) i etapp 1 använder, kapplöpt mot att servern stänger anslutningen när kroppen aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
   | `tests/api.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `inomTidsgränsen`, kapplöpt med `Promise.race` mot ett anrop medan mejlet hålls, etapp 1 (GL3) | att svaret går före mejlet: väntar hanteraren på utskicket kommer inget svar. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder. Det hållna mejlet släpps före assertionen |
@@ -19603,7 +19603,7 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Cookies</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 30 december 2026.</p>
           <p>En kaka (cookie) är en liten textfil som webbläsaren sparar åt en webbplats.</p>
 
           <h2>Kakan som används</h2>
@@ -19612,6 +19612,7 @@ sida som inte finns vore ett andra facit.
 
           <h2>Inga andra kakor</h2>
           <p>Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats. Därför finns det inga kakor att välja bort.</p>
+          <p>Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare. Mer om det står i <a href="/integritet">integritetspolicyn</a>.</p>
 
           <h2>Mer information</h2>
           <p>Hur dina uppgifter hanteras står i <a href="/integritet">integritetspolicyn</a>. Frågor tas emot på <a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>.</p>
@@ -19700,7 +19701,7 @@ påstående om appen står med "inget påstående".
 | sidfot | `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.` | gratis, ingen betalväg | användarens beslut 1; del 10 beslut 2 och "Vad som togs bort" |
 | sidfot | `&#169; {{YEAR}} Hem &amp; Ekonomi` (del 15) | året är dagens | `renderPage` och `createRequestHandler`, prövas av (FOT1) och (FOT2) |
 | sidfot, länkar | varje `href` | målet finns | prövas av (FOT14) |
-| `/cookies` | `Senast uppdaterad: 28 december 2026.` | inget påstående om appen | inget |
+| `/cookies` | `Senast uppdaterad: 30 december 2026.` (paket 7.4) | inget påstående om appen | inget |
 | `/cookies` | `En kaka (cookie) är en liten textfil …` | inget påstående om appen | inget |
 | `/cookies` | `Hem och Ekonomi använder bara en kaka, hemochekonomi_session.` | som i sidfoten | som i sidfoten; prövas av (FOT7) |
 | `/cookies` | `Den sätts när du loggar in, skapar ett konto eller byter lösenord eller e-postadress, och håller dig inloggad.` | kakan sätts vid inloggning, nytt konto, nytt lösenord och ny adress | `'Set-Cookie': sessionCookie(result.token)` i `src/server/api.js` |
@@ -19708,6 +19709,7 @@ påstående om appen står med "inget påstående".
 | `/cookies` | `Kakan gäller i 30 dagar från att den sattes och tas bort när du loggar ut.` | 30 dagar; borttagen vid utloggning | `SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000` och `` `Max-Age=${maxAgeSeconds}` `` i `src/server/auth.js`; `clearedSessionCookie()` i `handleLogout` i `src/server/api.js` |
 | `/cookies` | `Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats.` | ingen tredje part | underlaget: inget `https://` i `src/web/*.html` utom `schema.org`-strängen; prövas för de publika sidorna av (FOT6) |
 | `/cookies` | `Därför finns det inga kakor att välja bort.` | följer av raderna ovan | inget |
+| `/cookies` | `Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare.` | `src/server/visits.js` räknar i serverns minne och sätter inget huvud i svaret | (BS3), (BS9) |
 | `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
 | `/villkor` | `Senast uppdaterad: 28 december 2026.` (del 14) | inget påstående om appen | inget |
 | `/villkor` | `Hem och Ekonomi är en budgetapp … Ingen betalning dras.` | som i sidfoten | som i sidfoten |
@@ -40893,3 +40895,197 @@ dygn ryms i kvoten; och policyns datum ändras.
 - **Inga nya länkar i sidfoten.** Ordlistan och checklistorna nås från artiklarna och räknarna. (nej)
 - **Nyhetsbrevet delar `mail_requests` med kontots mejl men har egna tak.** (ja, 2026-12-27 om vad en ensam IP-adress kan göra)
 - **Prenumerationen är skild från kontot.** Skäl: man ska kunna ha det ena utan det andra. Policyn säger det. (nej)
+
+## Paket 7.4: besöksstatistik utan kakor
+
+### Beslut
+
+1. En egen räkning på servern, i den egna databasen. Två saker räknas per dag i Sverige: visningar av varje publicerad publik sida, också räknarnas
+   egna sidor, och skapade konton. Bara summor sparas. Inget skript, inget extra anrop och inget som lagras i eller hämtas ur webbläsaren.
+2. IP-adress, kaka, webbläsarsträng, hänvisande sida, frågedelen i adressen och id för besök eller konto läses inte av räknaren, sparas
+   inte och loggas inte. Den kan alltså visa **visningar, inte besökare**. De två huvuden den läser, `Sec-Fetch-Dest`
+   och `Sec-Purpose`, skickar webbläsaren själv med varje sida. De avgör bara om visningen räknas och sparas inte.
+3. Vyerna i `/app` räknas inte, och inte vad någon gör där.
+4. Siffrorna läses i Neons SQL Editor. Ingen ny väg, nyckel eller sida.
+
+Byggs den före etapp 3 och 7.2 räknas de sidor som finns, och nya sidor läggs till i samma paket som skapar dem.
+
+### Migreringssteg, nästa lediga nummer: `src/server/migration-visit-counts.js`, `VISIT_COUNTS_STEP`
+
+```sql
+CREATE TABLE visit_counts (
+  day    TEXT COLLATE "C" NOT NULL CHECK (day ${DATE_CHECK}),
+  item   TEXT NOT NULL,
+  total  INTEGER NOT NULL CHECK (total > 0),
+  PRIMARY KEY (day, item)
+)
+```
+
+`item` är `` `sida ${sökväg}` `` eller `konto skapat`. Tabellen har ingen koppling till något konto och är inte med i exporten.
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `src/server/visits.js` (ny) | räkningen i minnet och skrivningen |
+| `src/server/migration-visit-counts.js` (ny), `db.js` | steget |
+| `src/server/server.js`, `api.js` | anropen nedan och stängningen |
+| `scripts/statistik.sql` (ny) | frågan, ordagrant nedan |
+| `integritet.html`, `cookies.html`, `README.md` | texterna |
+
+### `visits.js`
+
+```js
+export const FLUSH_IDLE_MS = 600000;      // 10 minuter efter den senaste räkningen
+export const FLUSH_MAX_MS = 3600000;      // högst 60 minuter efter den första som väntar
+export const FLUSH_GAP_MS = 1800000;      // minst 30 minuter mellan två försök att skriva
+export const MAX_PER_MINUTE = 120;        // per item och minut
+export const KEPT_MONTHS = 25;
+
+export function createVisitCounter({ now = nowIso, openDatabase = getDatabase, setTimer = setTimeout, clearTimer = clearTimeout } = {})
+// { countPage(req, pathname), countRegistration(), flush() }
+export const visits = createVisitCounter();
+```
+
+**När databasen rörs.** Räkningen sker i en `Map` i minnet och gör inget anrop. En timer (`unref`) skriver när `FLUSH_IDLE_MS` har gått sedan den
+senaste räkningen, dock senast `FLUSH_MAX_MS` efter den första som väntar och aldrig tidigare än `FLUSH_GAP_MS` efter förra försöket. Är inget räknat
+finns ingen timer. Render lägger tjänsten i vila efter 15 minuter utan anrop **[ANTAGANDE 4]**, så ett ensamt besök hinner skrivas. Ett besök strax efter en
+skrivning kan tappas om det sedan blir tyst. Vid ständig trafik blir det en skrivning i timmen, som mest två. Varje skrivning håller Neon vaken i ungefär fem minuter, alltså som mest
+cirka 124 av 400 timmar i månaden **[ANTAGANDE 5]**.
+
+**Skrivningen** är en transaktion: en `INSERT … ON CONFLICT (day, item) DO UPDATE SET total = visit_counts.total + EXCLUDED.total` med alla rader,
+sorterade på `day` och `item`, och sedan `DELETE FROM visit_counts WHERE day < ?` med dagen `KEPT_MONTHS` månader före `stockholmDay(now)`. Kartan
+byts mot en tom innan databasen anropas, så att det som räknas under tiden hamnar i nästa skrivning. `flush()` avvisas aldrig.
+Misslyckas den läggs talen tillbaka, `logError('statistik', error)` skrivs och timern startas om. Ett `flush()` under en pågående skrivning
+väntar på den och skriver sedan resten.
+
+I `shutdown` skrivs statistiken efter `backgroundIdle()` och före `closeDatabase()`.
+
+**Vad som kan tappas:** det som väntar när processen stoppas utan att `shutdown` körs, alltså högst 60 minuters räkning. Render får starta om
+när som helst, och att `SIGTERM` kommer före vila är inte bekräftat **[ANTAGANDE 4b]**. Skrivningen vid stängning är en förbättring, inget skydd. Bryts anslutningen efter att databasen har sparat kan ett
+tal i stället räknas två gånger. Båda är godtagna: siffrorna är ungefärliga.
+
+**Vad som räknas som en visning.** `countPage` anropas efter `sendCacheable`, i `serveStatic` för `INDEXED_PATHS` och där räknarnas, artiklarnas,
+ordlistans och checklistornas sidor skickas, bara när sidan får indexeras. Bilder, PDF:er, `/app`, `/badda-in/…`, utkast och `404` räknas alltså
+inte. Sökvägen är den som matchade en känd sida, så en påhittad adress kan aldrig bli en rad. Alla villkor ska gälla:
+
+| Villkor | Tar bort |
+|---------|----------|
+| metoden är `GET` | `HEAD` och annat |
+| `Sec-Fetch-Dest` är `document` | enkla robotar, `curl`, länkförhandsvisningar och sidor i en ram, som inte skickar det värdet |
+| `Sec-Purpose` saknas | sidor som webbläsaren hämtar i förväg |
+
+`304` räknas, eftersom webbläsaren frågar vid varje besök. Webbläsarens bakåtknapp räknas inte. Gamla webbläsare utan `Sec-Fetch-Dest` räknas inte,
+och en robot som kör en riktig webbläsare räknas. Webbläsarsträngen läses inte för att sålla bort den.
+
+**Gränsen mot påhittade anrop:** högst `MAX_PER_MINUTE` per `item` och klockminut. Resten kastas tyst. Någon som vill kan fortfarande
+blåsa upp siffrorna; att hindra det kräver att besökaren känns igen, och det gör vi inte.
+
+**Skapade konton:** `countRegistration()` anropas i `handleConfirmCode` när resultatet är `204`.
+
+### Frågan, `scripts/statistik.sql`
+
+```sql
+SELECT item AS "Vad",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '7 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "7 dagar",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '30 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "30 dagar",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '365 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "365 dagar"
+  FROM visit_counts
+ GROUP BY item
+ ORDER BY 3 DESC, 1
+```
+
+README: logga in hos Neon, öppna **SQL Editor**, klistra in frågan och kör. Dagens siffror kan vara upp till en timme gamla. Siffrorna är
+visningar, inte personer, och dina egna besök räknas med.
+
+### Texterna
+
+`integritet.html`, nytt avsnitt efter "Kakor", före "Hur länge sparas de?":
+
+```html
+          <h2>Statistik</h2>
+          <p>
+            Vi räknar hur många gånger de öppna sidorna visas och hur många
+            konton som skapas. Vi sparar bara antalet per dag. I statistiken
+            finns ingen IP-adress, inget om din webbläsare och inget namn eller
+            id. Den visar alltså inte vem som har besökt en sida eller om två
+            besök kommer från samma person. Vad du gör i appen räknas inte.
+            Siffrorna sparas i ungefär två år.
+          </p>
+```
+
+`cookies.html`, nytt stycke sist under "Inga andra kakor":
+`<p>Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare. Mer om det står i <a href="/integritet">integritetspolicyn</a>.</p>`
+
+Datumen på båda sidorna blir byggdagens. `Inga kakor för statistik eller reklam används.` stämmer fortfarande och ändras inte. Ingen banner
+införs (öppen punkt 9). Texterna säger bara vad som räknas och sparas, aldrig att det är tillåtet eller anonymt enligt lag. Blocket för `cookies.html` och dess datumrad i påståendetabellen i del 12 ändras i samma paket.
+
+### Tester
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (BS1) `visits.test.js` | steget från versionen före; `total` 0 och en ogiltig dag avvisas | satsen borttagen; en `CHECK` i taget |
+| (BS2) samma | varje villkor för sig: `HEAD`, `Sec-Fetch-Dest` saknas, `iframe` och `empty`, `Sec-Purpose` `prefetch` | ett villkor i taget borttaget |
+| (BS3) `server.test.js` | `200` och `304` räknas; `/app`, okänd adress, bild, utkast, okänd artikel, `/badda-in/…` räknas inte; frågedelen är inte med; varje sida i `sitemap.xml` räknas under sin sökväg | `countPage` före kontrollen av sidan; `req.url` i stället för sökvägen; anropet borttaget, ett per plats |
+| (BS4) `visits.test.js` | med egen klocka och timer: inget databasanrop vid räkning; skrivning vid exakt 10 minuter efter den senaste, 60 efter den första och tidigast 30 efter förra försöket, också när det misslyckades; ingen timer utan räkning; timern är `unref` | `FLUSH_MAX_MS` borttaget; `FLUSH_GAP_MS` borttaget; timern inte flyttad vid ny räkning; `unref` borttaget |
+| (BS5) samma | två skrivningar samma dag summeras; dagen byts kl. 23:00Z i december; ett fel ger talen vid nästa skrivning och en loggrad; en räkning under skrivningen tappas inte; dagen 25 månader bort står kvar och den före tas bort | `+ EXCLUDED.total` borttaget; kartan bytt efter skrivningen; talen inte återlagda; `<` → `<=` |
+| (BS6) samma | 120 och 121 i samma minut, nästa minut, två olika `item` | `<` → `<=`; gränsen gemensam för alla |
+| (BS7) `api.test.js` | ett skapat konto räknas en gång, en fel kod och en inloggning ingen gång | `countRegistration` före kontrollen av `204`; anropet borttaget |
+| (BS8) `visits.test.js` | `scripts/statistik.sql` körs i PGlite mot rader 6, 7, 29, 30, 364 och 365 dagar gamla | `>` → `>=`, en per kolumn |
+| (BS9) samma | efter anrop med adress, kaka, webbläsarsträng, hänvisning och frågedel finns inget av dem i tabellen eller loggen. `visits.js` nämner inte `user-agent`, `cookie`, `referer`, `clientIp` eller `remoteAddress` | sökvägen ersatt av `req.url`; `user-agent` tillagd i `item` |
+| (BS10) `server.test.js` | en server som får `shutdown` med en räkning som väntar har skrivit den före stängningen | anropet flyttat efter `closeDatabase` |
+
+På Windows kan (BS10) inte skicka en riktig `SIGTERM`. Ordningen i `shutdown` prövas då på källtexten, och skriv ut det i testet.
+
+**Befintliga tester som ändras** (sökta här och i kopian med etapp 7):
+
+- versionerna och tabellistan, som i 5.8
+- `sidfot.test.js`: `MAIN_COOKIES`. `sidor.test.js`: datumet och det nya avsnittet i `integritet.html`
+- `log.test.js`, om listan över kända ord prövas, får `statistik`
+
+### Beslutslogg 7.4
+
+- **Egen räknare i stället för en tjänst.** Skäl: gratis, inget konto och inga uppgifter till någon annan. Pris: inga unika besökare, länder eller hänvisningar. (nej)
+- **`Sec-Fetch-Dest` i stället för webbläsarsträngen.** Skäl: den säger bara att en sida öppnades och pekar inte ut någon. (nej)
+- **Skriv efter tio minuters tystnad, men högst en gång per halvtimme.** Skäl: en ren timtimer hade tappat nästan allt på en tjänst som somnar efter femton minuter, och utan
+  halvtimmen kunde besök med drygt tio minuters mellanrum hålla Neon vaken i upp till 372 av månadens 400 timmar. Pris: lite mer kan tappas. (nej)
+- **Användningen av räknarna räknas inte.** Den fanns i specens första version, med ett skript och ett eget anrop. PTS underrättelse till Folkhälsomyndigheten
+  2023-06-26 underkände statistik som registrerade besök utan godkända kakor: 9 kap. 28 § lagen om elektronisk kommunikation gäller att lagra eller
+  hämta uppgifter i besökarens utrustning, oavsett om de är personuppgifter. Räknarnas egna sidor räknas som andra sidor. (nej)
+- **Neons SQL Editor i stället för en egen väg.** Skäl: den är redan skyddad av användarens inloggning, och inget nytt kan läcka. (nej)
+- **Servern avgör vad som får räknas, inte webbläsaren.** (ja, 2026-10-14 om spärrar som bara känner igen sin egen stavning)
+
+### Antagandena, att kontrollera
+
+| # | Antagande | Om det är fel |
+|---|-----------|---------------|
+Koordinatorn kontrollerade 2 till 5 och 9 den 2026-12-30 i sökresultat från GitHubs, Renders, Neons och PTS egna webbplatser: sammanfattningar, inte hela sidorna.
+
+| # | Antagande | Läge | Om det är fel |
+|---|-----------|------|---------------|
+| 1 | GitHub döljer en hemlighet som `***` i loggen, också i ett öppet repo, och skickar den inte till kopior av repot | okontrollerat | nyckeln skrivs ändå aldrig ut av flödet |
+| 2 | scheman i öppna repon stängs av efter 60 dagar utan aktivitet i repot | stämmer | byt talet här och i README |
+| 3 | GitHub mejlar den som senast ändrade cron-raden när ett schemalagt jobb misslyckas | stämmer. Inget hittades om mejl när schemat stängs av, så inget sådant lovas | kortet i Mitt konto är skyddet, efter tre dygn |
+| 4 | Renders gratistjänst vilar efter 15 minuter utan anrop och vaknar på ungefär en minut. 750 timmar i månaden räcker för en tjänst | stämmer | är tiden kortare sänks `FLUSH_IDLE_MS` under den |
+| 4b | Render skickar `SIGTERM` före vila, och räknar inte sina egna hälsokontroller som anrop | obekräftat. Render får starta om när som helst | inget bygger på det: det som väntar i minnet kan tappas |
+| 5 | Neons gratisnivå ger 100 CU-timmar per projekt och månad, alltså 400 timmar vid 0,25 CU, och vilar efter 5 minuter | stämmer. Att projektet är begränsat till 0,25 CU är inte kontrollerat | höj `FLUSH_GAP_MS` om gränsen närmar sig |
+| 6 | Render och dess proxy låter ett anrop ta 100 sekunder och släpper igenom `Authorization`, `Sec-Fetch-Dest` och `Sec-Purpose` | okontrollerat | utan `Sec-Fetch-Dest` räknas ingen sidvisning; utan `Authorization` svarar vägen `401` |
+| 7 | GitHub Actions är gratis för repot: utan gräns i ett öppet repo, med ett antal minuter i ett stängt | okontrollerat | flödet tar någon minut om dagen |
+| 8 | `curl` på `ubuntu-latest` skriver statuskoden en gång också efter omförsök, och har `--retry-all-errors` | okontrollerat | jobbet blir rött fast mejlen skickades |
+
+**Öppen punkt 9, juridiken.** Att en ren räkning på servern får göras utan samtycke är vår egen bedömning, inte ett besked från en myndighet. Skäl: inget lagras
+i eller hämtas från besökarens utrustning utöver det webbläsaren ändå skickar när den ber om sidan, och bara summor sparas. Säger PTS eller
+IMY något annat stängs räkningen av tills frågan är löst.
+
+**Bara en körning eller publicering avgör:** `curl`-delen mot en lokal server som svarar `503` två gånger och sedan `204` (antagande 8); frågan med
+`Europe/Stockholm` i PGlite och hos Neon; att en vilande tjänst väcks och jobbet blir grönt; att en vanlig sidvisning i Chrome, Safari och Firefox mot
+den riktiga adressen blir en rad efter tio minuter; hur många CU-timmar Neon använder per dygn.
+
+### Byggt 2026-12-30
+
+- Steget har version 11, och talet står bara i `src/server/migration-visit-counts.js`. `stockholmDay` och (SD1) är tagna oförändrade från grenen med 5.8.
+- **Vid omnumrering ändras:** `VERSION` i stegets fil, listan `MIGRATION_STEPS` i `db.js` och (d) i `tests/db-migrations.test.js` (talet och listan). Får databasen fler tabeller
+  ändras också listan i `tests/db.test.js`. (BS1) och övriga tester räknar versionen ur steget eller `SCHEMA_VERSION`.
+- `countPage` anropas på två ställen: i `serveStatic` och i `sendTemplatePage`, som skickar räknarnas, artiklarnas, ordlistans och checklistornas sidor.
+- Väntan till nästa skrivning är aldrig längre än `FLUSH_MAX_MS`, också om datorns klocka ställs tillbaka.
+- (BS10) kör en riktig server och `SIGTERM`-lyssnaren i den, genom `tests/helpers/avsluta.js`. Ordningen mot `closeDatabase` prövas dessutom på källtexten, eftersom en senare skrivning öppnar databasen igen.

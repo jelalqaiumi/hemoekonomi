@@ -63,6 +63,7 @@ import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
 import { SAVE_ID_PATTERN, saveOnce } from './save-requests.js';
+import { visits } from './visits.js';
 
 export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
 export const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
@@ -1829,6 +1830,7 @@ async function handleConfirmCode(req, res, now) {
   }
   res.writeHead(204, { 'Set-Cookie': sessionCookie(result.token) });
   res.end();
+  visits.countRegistration();
 }
 
 async function handleLogin(req, res, now) {

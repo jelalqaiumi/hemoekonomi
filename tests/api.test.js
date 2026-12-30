@@ -9,6 +9,7 @@ import { backgroundIdle } from '../src/server/background.js';
 import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows } from '../src/server/db.js';
 import { addMonthItem } from '../src/server/months.js';
 import { createServer } from '../src/server/server.js';
+import { visits } from '../src/server/visits.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 
@@ -217,6 +218,26 @@ test('(LC9) hela vägen: koden ur terminalen skapar kontot, och därefter räcke
   const igen = await call('POST', LOGGA_IN, { body: { email: EPOST, password: LOSENORD } });
   assert.equal(igen.res.statusCode, 204);
   assert.deepEqual((await call('GET', '/api/mig', { cookie: igen.res.cookie })).res.body, { email: EPOST, id: await idFör() });
+});
+
+// ARKITEKTUR.md, "Paket 7.4".
+test('(BS7) ett skapat konto räknas en gång, men inte en fel kod eller en inloggning', async (t) => {
+  const { db, call } = await riggning(t);
+  // Konton som andra testfall har skapat kan vänta i räknaren.
+  await visits.flush();
+  await exec(db, 'DELETE FROM visit_counts');
+  const statistik = async () => {
+    await visits.flush();
+    return readRows(db, 'SELECT item, total FROM visit_counts');
+  };
+  const { token, code } = await begärKod(t, call);
+  const fel = await call('POST', BEKRAFTA, { body: { token, code: code === '000000' ? '000001' : '000000' } });
+  assert.equal(fel.res.statusCode, 400);
+  assert.deepEqual(await statistik(), []);
+  assert.equal((await call('POST', BEKRAFTA, { body: { token, code } })).res.statusCode, 204);
+  assert.equal((await call('POST', BEKRAFTA, { body: { token, code } })).res.statusCode, 410);
+  assert.equal((await call('POST', LOGGA_IN, { body: { email: EPOST, password: LOSENORD } })).res.statusCode, 204);
+  assert.deepEqual(await statistik(), [{ item: 'konto skapat', total: 1 }]);
 });
 
 test('(LC9) ny-kod: ett nytt token och en ny kod till samma adress, som skapar kontot', async (t) => {

@@ -12,7 +12,9 @@ import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createArticleStore, insertArticles } from '../src/server/articles.js';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { CALCULATOR_PATHS } from '../src/server/calculators.js';
-import { DatabaseError, closeDatabase, getDatabase, readRows } from '../src/server/db.js';
+import { createChecklistStore } from '../src/server/checklists.js';
+import { DatabaseError, closeDatabase, exec, getDatabase, openDatabase, readRows } from '../src/server/db.js';
+import { createGlossaryStore } from '../src/server/glossary.js';
 import {
   getCoreDir,
   getImageDir,
@@ -30,6 +32,8 @@ import {
 } from '../src/server/server.js';
 import { etagOf } from '../src/server/respond.js';
 import { createTipStore, insertTip } from '../src/server/tips.js';
+import { visits } from '../src/server/visits.js';
+import { TOMMA_LAGER, provkatalog } from './helpers/innehall.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
 
 const HOST = '127.0.0.1';
@@ -1261,4 +1265,111 @@ test('en databas som inte går att öppna ger orsaken på en egen rad, utan data
   assert.equal(text, 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.');
   assert.match(orsak, /^Orsak: DatabaseError, ECONNREFUSED, db\.js:\d+\.$/);
   assert.deepEqual(rest, ['']);
+});
+
+// ARKITEKTUR.md, "Paket 7.4: besöksstatistik utan kakor".
+const OPPNAD = Object.freeze({ 'Sec-Fetch-Dest': 'document' });
+
+async function sparadStatistik() {
+  await visits.flush();
+  const rader = await readRows(await getDatabase(), 'SELECT item, SUM(total) AS total FROM visit_counts GROUP BY item ORDER BY item');
+  return Object.fromEntries(rader.map(({ item, total }) => [item, total]));
+}
+
+test('(BS3) varje sida i sitemapen räknas under sin sökväg, vid 200 och 304, och inget annat', async (t) => {
+  const artikel = (extra) => `---\ntitle: En provartikel\ndescription: ${'b'.repeat(70)}\ncategory: PROV\ningress: ${'i'.repeat(40)}\nimage: prov.svg\nalt: En bild av mynt\npublished: 2026-12-27\n${extra}---\nText.\n`;
+  const ord = (extra) => `---\nword: provord\ndescription: ${'b'.repeat(70)}\n${extra}---\n${'ord '.repeat(60)}\n`;
+  const lista = `---\ntitle: En provlista\ndescription: ${'b'.repeat(70)}\ningress: ${'i'.repeat(40)}\n---\n## Ett\n\n${'- Gör en sak\n'.repeat(5)}\n## Två\n\n${'- Gör en sak\n'.repeat(5)}`;
+  const dir = await provkatalog(t, { 'prov.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'klar.md': artikel(''), 'utkast.md': artikel('draft: true\n') });
+  const orden = await provkatalog(t, { 'prov.md': ord(''), 'hemligt.md': ord('draft: true\n') });
+  const listor = await provkatalog(t, { 'prov.md': lista, 'prov.pdf': '%PDF-1.4' });
+  const { port } = await useServer(t, createRequestHandler(() => '2026-12-28', {
+    ...TOMMA_LAGER,
+    articles: createArticleStore({ dir }), glossary: createGlossaryStore({ dir: orden }), checklists: createChecklistStore({ dir: listor })
+  }));
+  const sitemap = (await rawRequest(port, '/sitemap.xml')).body.toString('utf8');
+  const sidor = [...sitemap.matchAll(/<loc>http:\/\/127\.0\.0\.1:\d+([^<]*)<\/loc>/g)].map(([, sida]) => sida);
+  for (const sida of ['/', '/raknare', '/rakna', '/rakna/lan', '/artiklar', '/artiklar/klar', '/ordlista', '/ordlista/prov', '/checklistor', '/checklistor/prov']) {
+    assert.ok(sidor.includes(sida), sida);
+  }
+  await sparadStatistik();
+  await exec(await getDatabase(), 'DELETE FROM visit_counts');
+  assert.equal((await rawRequest(port, '/sitemap.xml', 'GET', OPPNAD)).status, 200);
+  assert.deepEqual(await sparadStatistik(), {}, 'sitemapen är ingen sidvisning');
+  for (const sida of sidor) {
+    const svar = await rawRequest(port, `${sida}?namn=anna@example.se`, 'GET', OPPNAD);
+    assert.equal(svar.status, 200, sida);
+    const igen = await rawRequest(port, sida, 'GET', { ...OPPNAD, 'If-None-Match': svar.headers.etag });
+    assert.equal(igen.status, 304, sida);
+  }
+  const vantat = Object.fromEntries(sidor.map((sida) => [`sida ${sida}`, 2]));
+  assert.deepEqual(await sparadStatistik(), vantat);
+
+  for (const [sida, status] of [
+    ['/app', 200], ['/badda-in/lan', 200], ['/bilder/hem-ekonomi-ikon.svg', 200], ['/style.css', 200], ['/robots.txt', 200], ['/healthz', 200],
+    ['/artiklar/prov.svg', 200], ['/checklistor/prov.pdf', 200], ['/artiklar/utkast', 200], ['/ordlista/hemligt', 200],
+    ['/artiklar/finns-inte', 404], ['/ordlista/finns-inte', 404], ['/checklistor/finns-inte', 404], ['/rakna/finns-inte', 404], ['/badda-in/finns-inte', 404],
+    ['/finns-inte', 404], ['/villkor/', 404], ['/api/mig', 401], ['/api/finns-inte', 404]
+  ]) {
+    assert.equal((await rawRequest(port, sida, 'GET', OPPNAD)).status, status, sida);
+  }
+  // Utan webbläsarens huvud räknas ingenting.
+  await rawRequest(port, '/', 'HEAD', OPPNAD);
+  await rawRequest(port, '/rakna/lan');
+  assert.deepEqual(await sparadStatistik(), vantat);
+});
+
+test('(BS3) en databas som inte svarar märks inte för besökaren', async (t) => {
+  const { port } = await useServer(t);
+  await visits.flush();
+  const rader = [];
+  t.mock.method(console, 'error', (...delar) => rader.push(delar.join(' ')));
+  await exec(await getDatabase(), 'ALTER TABLE visit_counts RENAME TO undan');
+  assert.equal((await rawRequest(port, '/villkor', 'GET', OPPNAD)).status, 200);
+  await visits.flush();
+  assert.equal((await rawRequest(port, '/villkor', 'GET', OPPNAD)).status, 200);
+  assert.equal(rader.length, 1);
+  assert.match(rader[0], /^Fel: statistik \(DatabaseError, 42P01, /);
+  await exec(await getDatabase(), 'ALTER TABLE undan RENAME TO visit_counts');
+  assert.deepEqual(await sparadStatistik(), { 'sida /villkor': 2 });
+});
+
+test('(BS10) statistiken som väntar skrivs när servern stängs', async (t) => {
+  await useTempDataFile(t);
+  const katalog = await provkatalog(t, {});
+  const databas = path.join(katalog, 'databas');
+  const port = await probeFreePort();
+  const child = spawn(process.execPath, ['--import', new URL('./helpers/avsluta.js', import.meta.url).href, SERVER_PATH], {
+    env: { ...process.env, HEMOCHEKONOMI_DB_FILE: databas, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc']
+  });
+  t.after(() => child.kill('SIGKILL'));
+  let utskrift = '';
+  const stangd = new Promise((resolve) => {
+    child.once('close', (kod) => resolve(kod));
+    AbortSignal.timeout(CHILD_START_TIMEOUT_MS).addEventListener('abort', () => resolve('timeout'), { once: true });
+  });
+  const startad = new Promise((resolve) => {
+    for (const strom of [child.stdout, child.stderr]) {
+      strom.setEncoding('utf8').on('data', (del) => {
+        utskrift += del;
+        if (utskrift.includes('Hem och Ekonomi kör på')) {
+          resolve('rad');
+        }
+      });
+    }
+  });
+  assert.equal(await Promise.race([startad, stangd]), 'rad', utskrift);
+  assert.equal((await rawRequest(port, '/villkor', 'GET', OPPNAD)).status, 200);
+  child.send('avsluta');
+  assert.equal(await stangd, 0, utskrift);
+  const db = await openDatabase(databas);
+  try {
+    assert.deepEqual(await readRows(db, 'SELECT item, total FROM visit_counts'), [{ item: 'sida /villkor', total: 1 }]);
+  } finally {
+    await db.close();
+  }
+  // En skrivning efter stängningen öppnar databasen igen, så ordningen prövas på källtexten.
+  const source = (await fs.readFile(SERVER_PATH, 'utf8')).replace(/\s+/g, ' ');
+  assert.ok(source.includes('backgroundIdle().then(() => visits.flush()).then(closeDatabase).finally('));
 });

@@ -18,6 +18,7 @@ import {
   monthOfIsoDate,
   parseIsoDate,
   shiftMonth,
+  stockholmDay,
   toIsoDate,
   nowIso,
   todayIso
@@ -30,6 +31,22 @@ test('ISO_DATE_PATTERN matchar formatet ÅÅÅÅ-MM-DD och inget annat', () => {
   assert.equal(ISO_DATE_PATTERN.test('2026-1-5'), false);
   assert.equal(ISO_DATE_PATTERN.test('2026-01-31T00:00:00'), false);
   assert.equal(ISO_DATE_PATTERN.test(''), false);
+});
+
+// ARKITEKTUR.md, "Paket 5.8 och 7.4: gemensamt".
+test('(SD1) stockholmDay ger datumet i Sverige på båda sidor om midnatt, vinter och sommar', () => {
+  for (const [timestamp, day] of [
+    ['2026-12-30T22:59:59.999Z', '2026-12-30'], ['2026-12-30T23:00:00.000Z', '2026-12-31'],
+    ['2027-07-01T21:59:59.999Z', '2027-07-01'], ['2027-07-01T22:00:00.000Z', '2027-07-02'],
+    ['2026-12-31T23:00:00.000Z', '2027-01-01']
+  ]) {
+    assert.equal(stockholmDay(timestamp), day, timestamp);
+  }
+  for (const value of ['', null, undefined, '2026-12-30', '2026-12-30T22:59:59Z', '2026-02-30T00:00:00.000Z', new Date(0), 0]) {
+    assert.throws(() => stockholmDay(value), {
+      name: 'RangeError', message: `stockholmDay kräver en tidpunkt från nowIso, fick "${String(value)}".`
+    });
+  }
 });
 
 test('daysInMonth ger rätt längd för alla tolv månader i ett normalår', () => {

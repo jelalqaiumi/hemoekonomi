@@ -13,6 +13,7 @@ import { LOGIN_CODES_STEP } from './migration-login-codes.js';
 import { SAVE_REQUESTS_STEP } from './migration-save-requests.js';
 import { BINDING_STEP } from './migration-binding.js';
 import { SUBSCRIPTION_CHECKS_STEP } from './migration-subscription-checks.js';
+import { VISIT_COUNTS_STEP } from './migration-visit-counts.js';
 import { getDatabaseFilePath } from './paths.js';
 import { DATE_CHECK, MONTH_CHECK } from './sql-checks.js';
 
@@ -31,7 +32,8 @@ export const MIGRATION_STEPS = Object.freeze([
   ACCOUNT_CODES_STEP,
   SAVE_REQUESTS_STEP,
   BINDING_STEP,
-  SUBSCRIPTION_CHECKS_STEP
+  SUBSCRIPTION_CHECKS_STEP,
+  VISIT_COUNTS_STEP
 ]);
 
 export const SCHEMA_VERSION =

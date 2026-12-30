@@ -204,6 +204,19 @@ export function nowIso(now = new Date()) {
   return now.toISOString();
 }
 
+// Datumet i Sverige vid en tidpunkt från nowIso.
+export function stockholmDay(timestamp) {
+  const time = typeof timestamp === 'string' ? new Date(timestamp) : null;
+  if (time === null || Number.isNaN(time.getTime()) || time.toISOString() !== timestamp) {
+    throw new RangeError(`stockholmDay kräver en tidpunkt från nowIso, fick "${String(timestamp)}".`);
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Europe/Stockholm', year: 'numeric', month: 'numeric', day: 'numeric'
+  }).formatToParts(time);
+  const part = (type) => Number(parts.find((entry) => entry.type === type).value);
+  return toIsoDate({ year: part('year'), month: part('month'), day: part('day') });
+}
+
 function utcMs(parts) {
   return Date.UTC(UTC_ANCHOR_YEAR, (parts.year - UTC_ANCHOR_YEAR) * MONTHS_PER_YEAR + parts.month - 1, parts.day);
 }
