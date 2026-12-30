@@ -587,6 +587,25 @@ button:disabled:hover {
   white-space: nowrap;
 }
 
+/* Alltid under kategorin och taket, lika på alla rader. */
+.budget-left {
+  flex: 1 0 100%;
+}
+
+/* Utan flex får cellen textradens luft, och märket hamnar högre upp än namnet bredvid. */
+.item-category,
+.bill-category,
+.budget-category {
+  display: flex;
+}
+
+/* Hela numret flyttas till nästa rad när det inte ryms. */
+.bill-reference-number {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .bill-amount,
 .bill-due-date {
   font-variant-numeric: tabular-nums;
@@ -803,6 +822,7 @@ button.goal-deposit:hover {
 
 .overview-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
@@ -811,7 +831,12 @@ button.goal-deposit:hover {
   background-origin: border-box;
 }
 
+.overview-head button {
+  white-space: nowrap;
+}
+
 .overview-head h2 {
+  flex: 1 1 12rem;
   margin: 0;
   font-size: 1.25rem;
   color: var(--band-text);
@@ -950,7 +975,9 @@ button.goal-deposit:hover {
 
 /* Knappen under en text börjar där texten börjar. */
 #notice-close,
-#reminder-close {
+#reminder-close,
+.report-periods > .secondary,
+#report-download {
   margin-left: 0;
 }
 
@@ -1411,6 +1438,7 @@ button.goal-deposit:hover {
 }
 
 .ring-legend-percent {
+  flex: 0 0 100%;
   color: var(--text-svag);
 }
 
@@ -1537,15 +1565,19 @@ button.goal-deposit:hover {
   /* Jämförelsen och Översikts tabell: varje rad ett block, med etiketten intill värdet. */
   #comparison-card table,
   #overview-table-card table,
+  #report-card table,
   #comparison-card tbody,
   #overview-table-card tbody,
+  #report-card tbody,
   #comparison-card tbody tr,
   #overview-table-card tbody tr,
+  #report-card tbody tr,
   #comparison-card tbody th,
   #overview-table-card tbody th { display: block; }
 
   #comparison-card thead,
-  #overview-table-card thead {
+  #overview-table-card thead,
+  #report-card thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1554,7 +1586,8 @@ button.goal-deposit:hover {
   }
 
   #comparison-card tbody tr,
-  #overview-table-card tbody tr {
+  #overview-table-card tbody tr,
+  #report-card tbody tr {
     padding: 0.75rem 0;
     border-bottom: 1px solid var(--kant);
   }
@@ -1565,13 +1598,15 @@ button.goal-deposit:hover {
   #comparison-card tbody th,
   #overview-table-card tbody th,
   #comparison-card tbody td,
-  #overview-table-card tbody td {
+  #overview-table-card tbody td,
+  #report-card tbody td {
     border-bottom: none;
     overflow-wrap: anywhere;
   }
 
   #comparison-card tbody td,
-  #overview-table-card tbody td {
+  #overview-table-card tbody td,
+  #report-card tbody td {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -1581,14 +1616,23 @@ button.goal-deposit:hover {
   }
 
   #comparison-card tbody td::before,
-  #overview-table-card tbody td::before {
+  #overview-table-card tbody td::before,
+  #report-card tbody td::before {
     content: attr(data-label);
     content: attr(data-label) / "";
     color: var(--text-svag);
   }
 
   #comparison-card tbody td:empty,
-  #overview-table-card tbody td:empty { display: none; }
+  #overview-table-card tbody td:empty,
+  #report-card tbody td:empty { display: none; }
+
+  /* Slaget och kategorin är radens rubrik och har ingen etikett. */
+  #report-card tbody td:not([data-label])::before { content: none; }
+
+  #report-card .report-kind { padding: 0; font-size: 0.875rem; color: var(--text-svag); }
+
+  #report-card .report-category { font-weight: 600; }
 
   .month-picker {
     gap: 0.35rem;

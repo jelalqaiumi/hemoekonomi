@@ -10973,7 +10973,8 @@ netto användaren aldrig skrivit. Ordningen är `ITEM_KINDS` ordning, därefter
 och vyn kan inte hoppa mellan två läsningar.
 
 **2. `averageOre` delas med `count`, aldrig med antalet månader som har ett
-belopp.** Frågan är vad kategorin kostar i månaden, och en månad utan utgift är
+belopp** (gällde till 2026-12-30; sedan dess "Etapp 2: putsning efter
+bildgenomgången", "Rapport")**.** Frågan är vad kategorin kostar i månaden, och en månad utan utgift är
 en riktig nolla och inte en saknad mätning. `divideRoundHalfUp` gör divisionen;
 ingen flyttalsdivision.
 
@@ -11213,8 +11214,8 @@ producera en sådan rad.
 exporterar det. Inget handskrivet `typeof x === object` — den svagare formen
 släpper igenom en array och ett `Date` (`LARDOMAR.md` 2026-09-02).
 
-**`averageOre` räknas med `divideRoundHalfUp`** och `monthsData.length` som
-nämnare. Funktionen kastar när `2 * täljaren + nämnaren` lämnar det säkra
+**`averageOre` räknas med `divideRoundHalfUp`** och antalet månader med inkomst
+eller utgift som nämnare. Funktionen kastar när `2 * täljaren + nämnaren` lämnar det säkra
 heltalsområdet, och det är rätt beteende: en summa som inte går att dela exakt
 ska inte avrundas tyst.
 
@@ -11234,7 +11235,8 @@ sökväg av fel form ger `404` före metodfrågan, alltså `POST
 /api/rapport/2026-10/012` ger `404` och inte `405`.
 
 **Kroppen vid `200` på JSON-vägen (bindande).** Exakt tre nycklar, i den här
-formen och utan fler fält:
+formen och utan fler fält (sedan 2026-12-30 fyra, och två fält till per rad: "Etapp 2:
+putsning efter bildgenomgången", "Rapport"):
 
 ```
 {
@@ -11244,7 +11246,7 @@ formen och utan fler fält:
     category:          string,            // en nyckel ur CATEGORIES (till och med del 13 paket 5; sedan dess en nyckel i kontots lista, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna")
     perMonthOre:       number[],          // säkra heltal, längd N
     totalOre:          number,            // säkert heltal
-    averageOre:        number,            // säkert heltal, divideRoundHalfUp(totalOre, N)
+    averageOre:        number | null,     // se "Etapp 2: putsning efter bildgenomgången", "Rapport"
     budgetPerMonthOre: (number | null)[], // säkra heltal eller null, längd N
     overBudgetMonths:  number             // heltal, 0 till N
   } ],
@@ -11722,7 +11724,7 @@ Ett `tr` med klassen `report-row` och sex `td`, byggda med `cell(className, text
 | `report-category` | `CATEGORY_LABELS[row.category]` till och med del 13 paket 6; sedan dess märket (del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | `report-average` | `formatSek(oreFromResponse(row.averageOre))` |
 | `report-total` | `formatSek(oreFromResponse(row.totalOre))` |
-| `report-budget` | **F1:** slutmånadens tak, `formatSek(tak)` där `tak` är sista elementet i `budgetPerMonthOre`; den tomma strängen när det inte är ett säkert heltal |
+| `report-budget` | **Till 2026-12-30** (sedan dess `budgetOre` och `budgetMonths`, se "Etapp 2: putsning efter bildgenomgången"). **F1:** slutmånadens tak, `formatSek(tak)` där `tak` är sista elementet i `budgetPerMonthOre`; den tomma strängen när det inte är ett säkert heltal |
 | `report-over` | **F2:** `` `${row.overBudgetMonths} av ${m}` `` där `m` är antalet element i `budgetPerMonthOre` som är säkra heltal; den tomma strängen när `m` är `0` |
 
 "Har ett tak" prövas med `Number.isSafeInteger` och inte med `!== null`: ett
@@ -38779,6 +38781,42 @@ Rättar det som syntes i bilderna på 320, 390, 820 och 1280 px. Inga nya filer 
 - Stäng i påminnelsen och notisen och `Hämta in kontoutdrag` linjerar med texten. Påminnelsens text har ingen luft över sig.
 - Knapparna på månadens band har kanten `--band-text`, så att Föregående syns lika tydligt som Nästa i mörkt läge.
 
+### Rapport
+
+Det här gäller före del 13 steg 5 där de säger olika.
+
+- **Snitt per månad** räknas bara på månaderna i perioden som har inkomst eller utgift över noll, med samma funktion som
+  Översikt (`hasIncomeOrExpense`, som exporteras ur `core/chart.js`). `averageOre` är `divideRoundHalfUp(summan av kategorins belopp
+  i de månaderna, antalet sådana månader)`. En kategori utan belopp i en sådan månad räknas som noll i den. **Summa** gäller hela
+  perioden, så ett sparande i en månad utan inkomst och utgift står i summan men inte i snittet. Finns ingen sådan månad
+  är `averageOre` `null` och cellen tom.
+- **Tak och Över taket** följer samma månader, så att de går att jämföra med snittet. `budgetOre` är taket i den senaste
+  månaden med inkomst eller utgift, eller `null`. `budgetMonths` är antalet sådana månader som har ett tak. Cellerna visar
+  `formatSek(budgetOre)` och `<overBudgetMonths> av <budgetMonths>`, eller ingenting när `budgetOre` är `null` eller `budgetMonths` är `0`.
+  Varje månad jämförs med sitt eget tak. `overBudgetMonths` ändras inte: en utgift över taket finns bara i en månad som räknas.
+  Ett tak som bara finns i en månad utan uppgifter ger en rad med noll och utan tak.
+- **Svaret** från `/api/rapport/<månad>/<antal>` har fyra nycklar: `months`, `countedMonths` (antalet månader i snittet), `rows` och `largest`.
+  Varje rad har de sju fälten och dessutom `budgetOre` och `budgetMonths`. `app.js` räknar ingenting.
+- Under diagrammet, i `#report-average-note`, står samma mening som i Översikt: `Snittet räknas på 7 månader med inkomster eller
+  utgifter.` Räknas ingen månad är den tom.
+- **CSV-filen och månadsrapporten i mejlen** ändras inte. Filen har inget snitt, utan en rad per månad med belopp och tak. Mejlet
+  har inget snitt heller: det visar den gångna månadens summor och vad som blev över i den och i månaden före, med månadernas namn.
+- **Under 640 px** är varje rad ett block, med samma regler som Översikts tabell. Slaget och kategorin står överst utan etikett,
+  kategorin i fetstil, och `data-label` är `Snitt per månad`, `Summa`, `Tak` och `Över taket`. En tom cell visas inte. Tabellen
+  har rollerna `table`, `rowgroup`, `row`, `columnheader` och `cell`.
+
+### Småfel i månaden och Mitt konto
+
+- `3 mån` och `Hämta som CSV` börjar där kortets text börjar.
+- Numret i Kommande räkningar är `.bill-reference-number`, ett eget block i raden. Ryms det inte flyttas hela numret till nästa rad.
+  Bara ett nummer som är bredare än hela raden bryts.
+- I Utgifter per kategori står procenten alltid på egen rad under namnet och beloppet, och i Budget står `kvar` på samma sätt.
+- Kategorin och namnet står på samma höjd: cellen med kategorins märke är `flex`, så att den inte får textradens luft.
+- Knappen i vyernas rubrikkort bryts aldrig inuti. På telefon står den under rubriken i alla vyer, annars bredvid.
+- **Partner och Mejl från appen** visar `Hämtar \u2026` medan uppgifterna hämtas. Partnerkortet har texten i `#partner-status`, och den tas
+  bort när svaret har kommit. Mejlkortet har den i `#mail-loading`, och `#mail-form` är dolt så länge. Vid fel visas formuläret med
+  felet, som förut. När valen sparas syns formuläret hela tiden.
+
 ### Oförändrat
 
 Startsidans topp behåller sitt typsnitt (etapp 2, beslut 4). Staplarna och ringen i månadsvyn behåller sina bredder.
@@ -38803,6 +38841,10 @@ sparat har en månad att jämföra med. `app-manad.webp` har månadsväljaren ö
 | (PU3) | `app.test.js`, `avtal.test.js` | liten bokstav, ordet före numret | `toLowerCase()` borta; ordet borta |
 | (PU4) | `design.test.js` | reglerna under Rader och Översikt finns en gång och skrivs inte över | en deklaration bort |
 | (PU5) | `server.test.js`, `startsida.test.js`, `articles.test.js` | ikonen på offline-sidan och de två texterna | länken borta |
+| (PU6) | `report.test.js`, `report-api.test.js` | facit: tomma månader och en månad med bara sparande räknas inte, taket i den senaste räknade månaden, antalet månader med tak, `null` när ingen månad räknas, svarets nycklar | delas på alla månader; summan ur alla månader; taket ur periodens sista månad; alla tak räknas; spärren för noll månader borta |
+| (PU7) | `app.test.js` | meningen, ental och tom; cellerna ur `budgetOre` och `budgetMonths`; tomt snitt; roller och `data-label`; numret för sig | varje regel för sig |
+| (PU8) | `design.test.js` | blocken under 640 px och reglerna under Småfel | en deklaration bort |
+| (PU9) | `mailings-view.test.js`, `partner-view.test.js` | texten syns från klicket tills svaret, inte efter ett fel eller när valen sparas, och ett svar på en tidigare öppning tar inte bort den | varje rad som visar eller döljer |
 
 ## Etapp 3: öppna räknare, omgång 1 [användarens uppdrag 2026-12-28, Del 1]
 

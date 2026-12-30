@@ -382,6 +382,7 @@ const EMAIL_NOTE_TEXT = EMAIL_NOTE.textContent;
 const MAIL_CARD = document.querySelector('#mail-card');
 const MAIL_DELAYED = document.querySelector('#mail-delayed');
 const MAIL_FORM = document.querySelector('#mail-form');
+const MAIL_LOADING = document.querySelector('#mail-loading');
 const MAIL_REMINDERS = document.querySelector('#mail-reminders');
 const MAIL_REPORT = document.querySelector('#mail-report');
 const MAIL_SAVE = document.querySelector('#mail-save');
@@ -512,6 +513,7 @@ const REPORT_CHART = document.querySelector('#report-chart');
 const REPORT_CHART_EMPTY = document.querySelector('#report-chart-empty');
 const REPORT_ROWS = document.querySelector('#report-rows');
 const REPORT_EMPTY = document.querySelector('#report-empty');
+const REPORT_AVERAGE_NOTE = document.querySelector('#report-average-note');
 const REPORT_DOWNLOAD = document.querySelector('#report-download');
 const REPORT_ERROR = document.querySelector('#report-error');
 
@@ -748,7 +750,7 @@ function showLoginView() {
 function clearReport() {
   REPORT_CARD.hidden = true;
   REPORT_CHART.replaceChildren(); REPORT_CHART_EMPTY.textContent = '';
-  REPORT_ROWS.replaceChildren(); REPORT_EMPTY.textContent = '';
+  REPORT_ROWS.replaceChildren(); REPORT_EMPTY.textContent = ''; REPORT_AVERAGE_NOTE.textContent = '';
   REPORT_ERROR.textContent = '';
   reportCount = REPORT_DEFAULT_PERIOD;
 }
@@ -1069,8 +1071,14 @@ function setMailDisabled(isDisabled) {
   }
 }
 
+function showMailLoading(isLoading) {
+  MAIL_LOADING.hidden = !isLoading;
+  MAIL_FORM.hidden = isLoading;
+}
+
 function clearMailCard() {
   latestMailRequest += 1;
+  showMailLoading(false);
   MAIL_DELAYED.hidden = true;
   MAIL_REMINDERS.checked = false;
   MAIL_REPORT.checked = false;
@@ -1116,7 +1124,13 @@ async function loadMailSettings() {
     return;
   }
   clearMailCard();
-  if (await requestMailSettings()) {
+  showMailLoading(true);
+  const isLoaded = await requestMailSettings();
+  if (isLoaded === null) {
+    return;
+  }
+  showMailLoading(false);
+  if (isLoaded) {
     setMailDisabled(false);
   }
 }
@@ -2013,7 +2027,9 @@ function billRow(bill) {
     )
   );
   if (bill.billReference !== null) {
-    row.append(cell('bill-reference', `${BILL_REFERENCE_LABEL}: ${bill.billReference}`));
+    const reference = cell('bill-reference', '');
+    reference.append(cell('bill-reference-label', `${BILL_REFERENCE_LABEL}: `), cell('bill-reference-number', bill.billReference));
+    row.append(reference);
   }
   row.append(
     actionButton('bill-paid', BILL_PAID_LABEL, (button) => {
@@ -2332,19 +2348,26 @@ async function loadGoals() {
 function reportRow(row) {
   const tr = document.createElement('tr');
   tr.className = 'report-row';
+  tr.setAttribute('role', 'row');
 
-  const budgets = Array.isArray(row.budgetPerMonthOre) ? row.budgetPerMonthOre : [];
-  const lastBudget = budgets[budgets.length - 1];
-  const monthsWithBudget = budgets.filter((budget) => Number.isSafeInteger(budget)).length;
-
+  const amount = (ore) => (Number.isSafeInteger(ore) ? formatSek(ore) : '');
   tr.append(
     cell('report-kind', ITEM_KIND_LABELS[row.kind], 'td'),
     badgeCell('report-category', row.category, 'td'),
-    cell('report-average', formatSek(oreFromResponse(row.averageOre)), 'td'),
-    cell('report-total', formatSek(oreFromResponse(row.totalOre)), 'td'),
-    cell('report-budget', Number.isSafeInteger(lastBudget) ? formatSek(lastBudget) : '', 'td'),
-    cell('report-over', monthsWithBudget === 0 ? '' : `${row.overBudgetMonths} av ${monthsWithBudget}`, 'td')
+    ...[
+      ['report-average', 'Snitt per månad', amount(row.averageOre)],
+      ['report-total', 'Summa', formatSek(oreFromResponse(row.totalOre))],
+      ['report-budget', 'Tak', amount(row.budgetOre)],
+      ['report-over', 'Över taket', row.budgetMonths > 0 ? `${row.overBudgetMonths} av ${row.budgetMonths}` : '']
+    ].map(([className, label, text]) => {
+      const value = cell(className, text, 'td');
+      value.setAttribute('data-label', label);
+      return value;
+    })
   );
+  for (const child of tr.children) {
+    child.setAttribute('role', 'cell');
+  }
   return tr;
 }
 
@@ -2358,6 +2381,7 @@ function renderReport(body, count) {
 
   REPORT_ROWS.replaceChildren(...rows.map(reportRow));
   REPORT_EMPTY.textContent = rows.length === 0 ? REPORT_EMPTY_TEXT : '';
+  REPORT_AVERAGE_NOTE.textContent = body.countedMonths > 0 ? countedMonthsText(body.countedMonths) : '';
 
   reportCount = count;
   reportMonth = currentMonth;

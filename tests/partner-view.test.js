@@ -154,11 +154,17 @@ test('(PA15) varje läge i kortet, och bara en del i taget', async (t) => {
     await page.click('back-from-account');
     await page.click('show-account');
   };
-  assert.deepEqual([visible(page), page.texts()], [[], { status: '', error: '' }], 'hämtningen väntar');
+  assert.deepEqual([visible(page), page.texts()], [[], { status: 'Hämtar …', error: '' }], 'hämtningen väntar');
   assert.deepEqual(page.calls(), [['GET', PATH]]);
 
+  // (PU9): ett svar på en tidigare öppning tar inte bort texten i den nya.
+  const first = page.held();
+  await reopen(null);
+  first.svara(ok(EMPTY));
+  await flush();
+  assert.deepEqual([visible(page), page.texts()], [[], { status: 'Hämtar …', error: '' }]);
   await page.answer(ok(EMPTY));
-  assert.deepEqual(visible(page), ['invite-form']);
+  assert.deepEqual([visible(page), page.texts()], [['invite-form'], { status: '', error: '' }]);
   await reopen(invited());
   assert.deepEqual([visible(page), page.field('pending-text').textContent], [['pending'], PENDING]);
   await reopen(linked());
@@ -172,7 +178,7 @@ test('(PA15) varje läge i kortet, och bara en del i taget', async (t) => {
 
   for (const [card, error] of [[failed(500, 'Databasen svarar inte.'), 'Databasen svarar inte.'], [REJECTED, GENERAL_ERROR], [{ status: 200 }, GENERAL_ERROR]]) {
     await reopen(card);
-    assert.deepEqual([visible(page), page.texts().error], [['retry'], error]);
+    assert.deepEqual([visible(page), page.texts()], [['retry'], { status: '', error }]);
   }
   page.state.card = EMPTY;
   await page.click('partner-retry');

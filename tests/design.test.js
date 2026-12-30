@@ -91,6 +91,7 @@ const COLOR_RULES = `
 
 .overview-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
@@ -100,6 +101,7 @@ const COLOR_RULES = `
 }
 
 .overview-head h2 {
+  flex: 1 1 12rem;
   margin: 0;
   font-size: 1.25rem;
   color: var(--band-text);
@@ -853,15 +855,19 @@ const COMPARISON_RULES = `
 @media (max-width: 39.99rem) {
   #comparison-card table,
   #overview-table-card table,
+  #report-card table,
   #comparison-card tbody,
   #overview-table-card tbody,
+  #report-card tbody,
   #comparison-card tbody tr,
   #overview-table-card tbody tr,
+  #report-card tbody tr,
   #comparison-card tbody th,
   #overview-table-card tbody th { display: block; }
 
   #comparison-card thead,
-  #overview-table-card thead {
+  #overview-table-card thead,
+  #report-card thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -870,7 +876,8 @@ const COMPARISON_RULES = `
   }
 
   #comparison-card tbody tr,
-  #overview-table-card tbody tr {
+  #overview-table-card tbody tr,
+  #report-card tbody tr {
     padding: 0.75rem 0;
     border-bottom: 1px solid var(--kant);
   }
@@ -881,13 +888,15 @@ const COMPARISON_RULES = `
   #comparison-card tbody th,
   #overview-table-card tbody th,
   #comparison-card tbody td,
-  #overview-table-card tbody td {
+  #overview-table-card tbody td,
+  #report-card tbody td {
     border-bottom: none;
     overflow-wrap: anywhere;
   }
 
   #comparison-card tbody td,
-  #overview-table-card tbody td {
+  #overview-table-card tbody td,
+  #report-card tbody td {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -897,18 +906,26 @@ const COMPARISON_RULES = `
   }
 
   #comparison-card tbody td::before,
-  #overview-table-card tbody td::before {
+  #overview-table-card tbody td::before,
+  #report-card tbody td::before {
     content: attr(data-label);
     content: attr(data-label) / "";
     color: var(--text-svag);
   }
 
   #comparison-card tbody td:empty,
-  #overview-table-card tbody td:empty { display: none; }
+  #overview-table-card tbody td:empty,
+  #report-card tbody td:empty { display: none; }
+
+  #report-card tbody td:not([data-label])::before { content: none; }
+
+  #report-card .report-kind { padding: 0; font-size: 0.875rem; color: var(--text-svag); }
+
+  #report-card .report-category { font-weight: 600; }
 }
 `;
 
-test('(JF8), (PU4) jämförelsens och översiktens rader är block med etiketter på en smal skärm', async () => {
+test('(JF8), (PU4), (PU8) jämförelsens, rapportens och översiktens rader är block med etiketter på en smal skärm', async () => {
   assertRulesOnce(await readRules('style.css'), readCssRules(COMPARISON_RULES));
   assert.equal(COMPARISON_RULES.includes('content: attr(data-label) / ""'), true);
 });
@@ -930,14 +947,19 @@ const POLISH_RULES = `
 #calc-buffer-result .summary-row:not(.calc-main) .summary-amount { flex: none; font-size: 1rem; white-space: nowrap; }
 .reminder-text { margin: 0 0 0.75rem; }
 .overview-bills-text { margin: 0; }
-#notice-close, #reminder-close { margin-left: 0; }
+#notice-close, #reminder-close, .report-periods > .secondary, #report-download { margin-left: 0; }
+.budget-left { flex: 1 0 100%; }
+.item-category, .bill-category, .budget-category { display: flex; }
+.bill-reference-number { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.ring-legend-percent { flex: 0 0 100%; color: var(--text-svag); }
+.overview-head button { white-space: nowrap; }
 @media (max-width: 39.99rem) {
   .month-tick-extra { visibility: hidden; }
   .calendar-row .calendar-date, .import-row > .calendar-date:has(+ .import-name), .import-row > .import-pick { flex: 1 0 100%; }
 }
 `;
 
-test('(PU4) raderna, märket, sparmålen och diagrammens etiketter har sina regler', async () => {
+test('(PU4), (PU8) raderna, märket, sparmålen och diagrammens etiketter har sina regler', async () => {
   const tidy = (rules) => rules.map(({ selector, body, context }) => ({ selector: splitTopLevel(selector, ',').join(', '), body: declarations(body).map(({ property, value }) => `${property}: ${value};`).join(' '), context }));
   assertRulesOnce(tidy(await readRules('style.css')), tidy(readCssRules(POLISH_RULES)));
 });

@@ -1142,10 +1142,10 @@ perioden. Under det finns en tabell med en rad per slag och kategori:
 |---|---|
 | **Slag** | `Inkomst`, `Utgift` eller `Sparande`. |
 | **Kategori** | Kategorins namn. |
-| **Snitt per månad** | Summan delad med antalet månader i perioden. Månader utan belopp räknas med som noll. |
+| **Snitt per månad** | Räknas bara på månader med inkomster eller utgifter, precis som i Översikt. En mening ovanför tabellen säger hur många de är. En sådan månad utan belopp i kategorin räknas som noll. |
 | **Summa** | Summan över hela perioden. |
-| **Tak** | Taket i periodens **sista** månad. Tom om den månaden saknar tak. |
-| **Över taket** | `<n> av <m>`: i *n* av de *m* månader som hade ett tak låg utgiften över taket. Lika med taket räknas inte som över. Tom om ingen månad i perioden hade ett tak. |
+| **Tak** | Taket i den **senaste** månaden med inkomster eller utgifter. Tom om den månaden saknar tak. |
+| **Över taket** | `<n> av <m>`: i *n* av de *m* månader som hade både uppgifter och ett tak låg utgiften över månadens tak. Lika med taket räknas inte som över. Tom om ingen sådan månad finns. |
 
 Tak finns bara för utgifter, så **Tak** och **Över taket** är alltid tomma för
 inkomster och sparande. En kategori kommer med i tabellen om den har ett belopp

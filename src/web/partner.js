@@ -12,6 +12,7 @@ const INVITE_PATH = '/api/partner/inbjudan';
 const SHOW_PATH = '/api/partner/inbjudan/visa';
 const ANSWER_PATH = '/api/partner/inbjudan/svar';
 
+const LOADING_TEXT = 'Hämtar …';
 const INTERRUPTED_TEXT = 'Anslutningen bröts. Det som visas här är det som gäller. Försök igen om det inte blev som du ville.';
 const NO_BUDGET_TEXT = 'Ingen budget att visa. Du har ingen partner i appen än, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.';
 const EMPTY_LIST_TEXT = 'Inget här den månaden.';
@@ -318,10 +319,12 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
   const open = async ({ isFromLink = false } = {}) => {
     clear();
     const openOpening = opening;
+    element('partner-status').textContent = LOADING_TEXT;
     const state = await load();
     if (state === null || openOpening !== opening) {
       return;
     }
+    element('partner-status').textContent = '';
     element('partner-error').textContent = state.error;
     if (isFromLink) {
       focusInvitation();

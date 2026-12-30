@@ -1413,7 +1413,7 @@ async function handleReadReport(req, res, now, report) {
     sendCsv(res, reportFileName(report.month), toCsv(reportCsvRows(result, categories)));
     return;
   }
-  sendJson(res, 200, { months: result.months, rows: result.rows, largest: result.largest });
+  sendJson(res, 200, { months: result.months, countedMonths: result.countedMonths, rows: result.rows, largest: result.largest });
 }
 
 async function handleDeleteMonthItem(req, res, now, itemId) {

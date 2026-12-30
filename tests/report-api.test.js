@@ -152,6 +152,7 @@ async function beritsPoster(db, berit) {
 
 const ANNAS_RAPPORT = Object.freeze({
   months: ['2026-08', '2026-09', '2026-10'],
+  countedMonths: 3,
   rows: [
     {
       kind: 'income',
@@ -160,7 +161,9 @@ const ANNAS_RAPPORT = Object.freeze({
       totalOre: 3000000,
       averageOre: 1000000,
       budgetPerMonthOre: [null, null, null],
-      overBudgetMonths: 0
+      overBudgetMonths: 0,
+      budgetOre: null,
+      budgetMonths: 0
     },
     {
       kind: 'expense',
@@ -169,7 +172,9 @@ const ANNAS_RAPPORT = Object.freeze({
       totalOre: 3750000,
       averageOre: 1250000,
       budgetPerMonthOre: [null, 1200000, 1250000],
-      overBudgetMonths: 1
+      overBudgetMonths: 1,
+      budgetOre: 1250000,
+      budgetMonths: 2
     },
     {
       kind: 'expense',
@@ -178,7 +183,9 @@ const ANNAS_RAPPORT = Object.freeze({
       totalOre: 95000,
       averageOre: 31667,
       budgetPerMonthOre: [null, null, null],
-      overBudgetMonths: 0
+      overBudgetMonths: 0,
+      budgetOre: null,
+      budgetMonths: 0
     }
   ],
   largest: { kind: 'expense', category: 'housing' }
@@ -300,7 +307,7 @@ test('readReport är reportRows över readMonth för varje månad, ingen egen r�
   })), KATEGORIER);
   assert.deepEqual(await readReport(anna, SLUT, 6, { db }), väntat);
   assert.deepEqual(väntat.rows[1].perMonthOre, [0, 0, 0, 1250000, 1250000, 1250000]);
-  assert.equal(väntat.rows[1].averageOre, 625000);
+  assert.equal(väntat.rows[1].averageOre, 1250000);
 });
 
 test('(RA37) readReport läser ur den databas den får, och aldrig ur getDatabase()', async (t) => {
@@ -321,7 +328,7 @@ test('readReport över ett årsskifte ger månaderna i stigande ordning', async 
 test('readReport för en användare utan poster ger en tom rapport, inget kast', async (t) => {
   const { db } = await apiDatabase(t);
   await insertAccount(db, 'ingen', 'ingen@example.se', NU);
-  assert.deepEqual(await readReport('ingen', SLUT, 3, { db }), { months: ['2026-08', '2026-09', '2026-10'], rows: [], largest: null });
+  assert.deepEqual(await readReport('ingen', SLUT, 3, { db }), { months: ['2026-08', '2026-09', '2026-10'], countedMonths: 0, rows: [], largest: null });
 });
 
 const JSON_TYP = 'application/json; charset=utf-8';
@@ -435,16 +442,16 @@ test('(RA31) en sökväg med inledande nolla ger 404 före metodfrågan', async 
   }
 });
 
-test('(RA32) 200-kroppen på JSON-vägen har exakt tre nycklar och varje rad exakt sju', async (t) => {
+test('(RA32) 200-kroppen på JSON-vägen har exakt fyra nycklar och varje rad exakt nio', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaInSomPlus(db, call);
   await annasPoster(db, await userId(db, EPOST));
   const { res } = await call('GET', vägar()[0], { cookie });
   assert.equal(res.statusCode, 200, res.text);
   const kropp = res.body;
-  assert.deepEqual(Object.keys(kropp).sort(), ['largest', 'months', 'rows']);
+  assert.deepEqual(Object.keys(kropp).sort(), ['countedMonths', 'largest', 'months', 'rows']);
   assert.equal(kropp.rows.length > 0, true, 'kroppen har inga rader att pröva');
-  const radnycklar = ['averageOre', 'budgetPerMonthOre', 'category', 'kind', 'overBudgetMonths', 'perMonthOre', 'totalOre'];
+  const radnycklar = ['averageOre', 'budgetMonths', 'budgetOre', 'budgetPerMonthOre', 'category', 'kind', 'overBudgetMonths', 'perMonthOre', 'totalOre'];
   for (const rad of kropp.rows) {
     assert.deepEqual(Object.keys(rad).sort(), radnycklar, JSON.stringify(rad));
     assert.equal(rad.perMonthOre.length, kropp.months.length);
@@ -460,12 +467,12 @@ test('(RA32) 200-kroppen på JSON-vägen har exakt tre nycklar och varje rad exa
   assert.deepEqual(Object.keys(kropp.largest).sort(), ['category', 'kind']);
 });
 
-test('(RA32) en tom rapport har samma tre nycklar, med largest null', async (t) => {
+test('(RA32) en tom rapport har samma fyra nycklar, med largest null', async (t) => {
   const { db, call } = await apiDatabase(t);
   const cookie = await loggaInSomPlus(db, call);
   const { res } = await call('GET', vägar()[0], { cookie });
   assert.equal(res.statusCode, 200, res.text);
-  assert.deepEqual(Object.keys(res.body).sort(), ['largest', 'months', 'rows']);
+  assert.deepEqual(Object.keys(res.body).sort(), ['countedMonths', 'largest', 'months', 'rows']);
   assert.equal(res.body.largest, null);
 });
 

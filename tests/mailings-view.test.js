@@ -154,6 +154,35 @@ test('(UT12) hämtningen: avslaget medan den pågår och efter ett fel, annars v
   }
 });
 
+test('(PU9) kortet säger Hämtar tills svaret kommer, och formuläret syns när valen sparas och efter ett fel', async (t) => {
+  const page = await open(t);
+  const shown = () => ['mail-loading', 'mail-form'].filter((id) => !page.dom.falt(id).hidden);
+  assert.equal(accountViewHtml().includes('<p class="lead" id="mail-loading" role="status" hidden>Hämtar …</p>'), true);
+  assert.deepEqual(shown(), ['mail-form']);
+  await page.click('show-account');
+  assert.deepEqual(shown(), ['mail-loading']);
+  // Svaret på en tidigare öppning gäller inte.
+  await page.click('back-from-account');
+  await page.click('show-account');
+  await page.answer(page.mail()[0], settings(true, true));
+  assert.deepEqual(shown(), ['mail-loading']);
+  await page.answer(page.mail()[1], settings(true, false));
+  assert.deepEqual(shown(), ['mail-form']);
+  await page.submit();
+  assert.deepEqual(shown(), ['mail-form']);
+  await page.answer(page.mail()[2], settings(true, false));
+  await page.click('back-from-account');
+  await page.click('show-account');
+  await page.answer(page.mail()[3], new TypeError('Failed to fetch'));
+  assert.deepEqual([shown(), card(page).error], [['mail-form'], GENERAL_ERROR]);
+  // Utloggningen tar bort texten.
+  await page.click('back-from-account');
+  await page.click('show-account');
+  page.state.me = SIGNED_OUT;
+  await page.click('log-out');
+  assert.deepEqual(shown(), ['mail-form']);
+});
+
 test('(UT12) sparandet: Sparat., eller felet med rutorna som användaren satte dem', async (t) => {
   const page = await open(t);
   await page.click('show-account');
