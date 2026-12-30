@@ -38673,16 +38673,16 @@ Rättar det som syntes i bilderna på 320, 390, 820 och 1280 px. Inga nya filer 
 
 ### Texter och tal
 
-- **Snittet.** `core/chart.js` får `averageLeft(months)`. Den räknar bara månader med inkomst eller utgift över noll, med
-  samma funktion som `trendSummary` (`hasIncomeOrExpense`), och ger `{ countedMonths, averageLeftOre }`, eller `null` när ingen månad räknas.
-  Spärrarna är `averageLeft kräver månaderna som en lista.`, `averageLeft kräver att varje rad har en månad på formen ÅÅÅÅ-MM.` och
-  `averageLeft kräver inkomster och utgifter i öre som säkra heltal som inte är negativa, och kvar i öre som ett säkert heltal.`
+- **Snittet.** `core/chart.js` får `leftSummary(months)`. Den räknar bara månader med inkomst eller utgift över noll, med
+  samma funktion som `trendSummary` (`hasIncomeOrExpense`), och ger `{ countedMonths, averageLeftOre, bestMonth }`, eller `null` när ingen månad räknas.
+  Spärrarna är `leftSummary kräver månaderna som en lista.`, `leftSummary kräver att varje rad har en månad på formen ÅÅÅÅ-MM.` och
+  `leftSummary kräver inkomster och utgifter i öre som säkra heltal som inte är negativa, och kvar i öre som ett säkert heltal.`
   Under **Snitt kvar per månad** står samma mening som under De senaste sex månaderna, i `#overview-average-note`:
-  `Snittet räknas på 7 månader med inkomster eller utgifter.` Räknas ingen månad visas `\u2013` och ingen mening.
+  `Snittet räknas på 7 månader med inkomster eller utgifter.` **Bästa månaden** väljs bland samma månader, den första vid lika belopp. Räknas ingen månad visas `\u2013` i båda korten och ingen mening.
 - **Tomma månader** i Översikts tabell, alltså utan inkomst, utgift och sparande, visar `\u2013` i alla fyra kolumner, och Kvar har ingen färg.
 - **Månadsnamn mitt i en mening** har liten bokstav: `Översikt till och med december 2026`, `Bara december 2026`,
   `Från och med december 2026`, `Ändrar bara beloppet för december 2026.` och `Kommande, mars 2027: …` i Avtal.
-- **OCR** står före numret i Kommande räkningar: `OCR 4471 2290 118`. Börjar det sparade med `OCR` läggs inget till.
+- **Numret i Kommande räkningar** har samma ord framför sig som fältet i formuläret: `OCR-nummer eller bankgiro: 4471 2290 118`.
 - **Startsidan:** `Du lägger in posterna själv eller hämtar in dem från ett kontoutdrag. Appen ansluter aldrig till din bank.`
 - **Artikellistan:** `Om budget, sparande, boende, skatt, familj och valuta, på enkel svenska.`
 - **Offline-sidan** får samma `<link rel="icon">` som de andra sidorna, och `CACHE` i `sw.js` nytt namn.
@@ -38724,9 +38724,9 @@ Talen i `alt` i `landning.html` ska stämma med bilden, så exemplet är: lön 3
 
 | Punkt | Testfil | Prövar | Mutationer |
 |-------|---------|--------|-----------|
-| (PU1) | `chart.test.js` | snittet med facit: tomma månader och månader med bara sparande räknas inte, minus räknas, `null`, spärrarna | delas på alla månader; `||` till `&&` i regeln; månaden med bara sparande räknas i summan |
+| (PU1) | `chart.test.js` | snittet med facit: tomma månader och månader med bara sparande räknas inte, minus räknas, `null`, spärrarna | delas på alla månader; `||` till `&&` i regeln; månaden med bara sparande räknas i summan; bästa månaden väljs bland alla; `>` till `>=` |
 | (PU2) | `app.test.js` | snittet, meningen, ental och `\u2013`; tomma månader; roller och `data-label`; månadsnamnens rad | varje regel för sig |
-| (PU3) | `app.test.js`, `avtal.test.js` | liten bokstav, OCR | `toLowerCase()` borta; ledet för `OCR` borta |
+| (PU3) | `app.test.js`, `avtal.test.js` | liten bokstav, ordet före numret | `toLowerCase()` borta; ordet borta |
 | (PU4) | `design.test.js` | reglerna under Rader och Översikt finns en gång och skrivs inte över | en deklaration bort |
 | (PU5) | `server.test.js`, `startsida.test.js`, `articles.test.js` | ikonen på offline-sidan och de två texterna | länken borta |
 

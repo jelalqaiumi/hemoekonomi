@@ -1033,7 +1033,7 @@ utgift du lägger till eller ändrar. Då visas fälten:
 |---|---|
 | **Förfallodag** | Som `ÅÅÅÅ-MM-DD`. För en återkommande räkning heter fältet **Första förfallodag**. |
 | **Påminn mig ... dagar innan** | 0 till 30. Förvalt är 3. |
-| **OCR-nummer eller bankgiro (valfritt)** | Högst 60 tecken. Visas med `OCR` framför i **Kommande räkningar**. |
+| **OCR-nummer eller bankgiro (valfritt)** | Högst 60 tecken. Visas med samma ord framför i **Kommande räkningar**. |
 
 Kommer räkningen regelbundet kryssar du också i **Återkommande** och väljer
 intervall. En återkommande räkning måste ha en kategori av typen Fast kostnad.
@@ -1149,8 +1149,8 @@ månad som gick back ritas nedåt. Sist står en tabell med inkomst, utgift, spa
 och kvar för varje månad. På en telefon är varje månad ett eget block. En månad utan
 uppgifter visar ett streck. **Tillbaka till månaden** tar dig tillbaka.
 
-Månader helt utan inkomster och utgifter räknas inte med i **Snitt kvar per månad**,
-och raden under talar om hur många månader som räknades.
+Månader helt utan inkomster och utgifter räknas inte med i **Snitt kvar per månad**
+eller **Bästa månaden**, och raden under talar om hur många månader som räknades.
 
 ---
 

@@ -21,7 +21,7 @@ import {
   nextFreeColor,
   removalConfirmationText
 } from '/core/category.js';
-import { averageLeft, expenseSlices, largestFlowOre, trendSummary } from '/core/chart.js';
+import { expenseSlices, largestFlowOre, leftSummary, trendSummary } from '/core/chart.js';
 import {
   PARTIAL_DATE_TEXT,
   isValidIsoDate,
@@ -64,6 +64,8 @@ const RING_HINT_TEXT = 'Välj en kategori för att se dess utgifter.';
 const TREND_EMPTY_TEXT = 'Inga inkomster eller utgifter de senaste sex månaderna ännu.';
 const TREND_UNKNOWN = '\u2013';
 const NO_AMOUNT = '\u2013';
+// Samma ord som formulärets fält.
+const BILL_REFERENCE_LABEL = 'OCR-nummer eller bankgiro';
 const RING_CENTER_LABEL = 'Utgifter';
 const RING_TOTAL_LABEL = 'Totalt';
 // Så många tusendelar för långt ritas sektorn som slutar vid 1000: Chrome slutar
@@ -1823,11 +1825,6 @@ function billClassName(status) {
   return BILL_STATUSES.includes(status) ? `item bill bill-${status}` : 'item bill';
 }
 
-// Fältet heter OCR-nummer eller bankgiro, och den som redan har skrivit OCR får det inte två gånger.
-function billReferenceText(reference) {
-  return /^ocr/i.test(reference) ? reference : `OCR ${reference}`;
-}
-
 function billRow(bill) {
   const row = document.createElement('li');
   row.className = billClassName(bill.status);
@@ -1843,7 +1840,7 @@ function billRow(bill) {
     )
   );
   if (bill.billReference !== null) {
-    row.append(cell('bill-reference', billReferenceText(bill.billReference)));
+    row.append(cell('bill-reference', `${BILL_REFERENCE_LABEL}: ${bill.billReference}`));
   }
   row.append(
     actionButton('bill-paid', BILL_PAID_LABEL, (button) => {
@@ -3889,28 +3886,17 @@ function largestLeftMagnitude(months) {
   return largest;
 }
 
-function bestMonth(months) {
-  let best = null;
-  for (const row of months) {
-    if (best === null || oreFromResponse(row.leftOre) > oreFromResponse(best.leftOre)) {
-      best = row;
-    }
-  }
-  return best;
-}
-
 function renderOverviewTotals(months, savedThisYear) {
   setCardAmount(OVERVIEW_SAVED, formatSek(oreFromResponse(savedThisYear)));
-  const average = averageLeft(months.map(({ month, incomeOre, expenseOre, leftOre }) => ({
+  const summary = leftSummary(months.map(({ month, incomeOre, expenseOre, leftOre }) => ({
     month,
     incomeOre: oreFromResponse(incomeOre),
     expenseOre: oreFromResponse(expenseOre),
     leftOre: oreFromResponse(leftOre)
   })));
-  setCardAmount(OVERVIEW_AVERAGE, average === null ? NO_AMOUNT : formatSek(average.averageLeftOre));
-  OVERVIEW_AVERAGE_NOTE.textContent = average === null ? '' : countedMonthsText(average.countedMonths);
-  const best = bestMonth(months);
-  OVERVIEW_BEST.textContent = best === null ? '' : monthLabel(best.month);
+  setCardAmount(OVERVIEW_AVERAGE, summary === null ? NO_AMOUNT : formatSek(summary.averageLeftOre));
+  OVERVIEW_AVERAGE_NOTE.textContent = summary === null ? '' : countedMonthsText(summary.countedMonths);
+  OVERVIEW_BEST.textContent = summary === null ? NO_AMOUNT : monthLabel(summary.bestMonth);
 }
 
 function flowBar({ className, label }, month, x, amountOre, largestOre) {

@@ -1798,7 +1798,7 @@ test('(75) app.js räknar aldrig fram översiktens tal själv', async () => {
   }
 
   assert.equal(kalla.includes('savedThisYear'), true, 'app.js läser inte savedThisYear ur svaret');
-  assert.equal(kalla.includes('averageLeft('), true, 'app.js räknar inte snittet med averageLeft');
+  assert.equal(kalla.includes('leftSummary('), true, 'app.js räknar inte snittet med leftSummary');
   assert.equal(kalla.includes('Math.round(sum'), false, 'app.js avrundar snittet med Math.round');
 });
 
@@ -1920,13 +1920,13 @@ test('(PU2) snittet kvar räknas på månader med inkomster eller utgifter, och 
   const manad = (month, incomeOre, expenseOre, savingOre) => ({ month, incomeOre, expenseOre, savingOre, leftOre: incomeOre - expenseOre - savingOre });
   const en = [manad('2026-07', 0, 0, 0), manad('2026-08', 0, 0, 50000), manad('2026-09', 0, 10001, 0)];
   const { dom } = await starta(t, ikoordningFor(OVERSIKTSVAG, [oversiktMed(en), oversiktMed(en.slice(0, 2))]));
-  const lage = () => ['overview-average', 'overview-average-note'].map((id) => dom.falt(id).textContent);
+  const lage = () => ['overview-average', 'overview-average-note', 'overview-best'].map((id) => dom.falt(id).textContent);
   await oppnaOversikten(dom);
-  assert.deepEqual(lage(), ['\u2212100,01\u00a0kr', 'Snittet räknas på 1 månad med inkomster eller utgifter.']);
+  assert.deepEqual(lage(), ['\u2212100,01\u00a0kr', 'Snittet räknas på 1 månad med inkomster eller utgifter.', 'September 2026']);
   // En månad med bara sparande är inte tom.
   assert.deepEqual(dom.rader('overview-rows').map((rad) => kvarcell(rad).textContent), ['\u2013', '\u2212500,00\u00a0kr', '\u2212100,01\u00a0kr']);
   await oppnaOversikten(dom);
-  assert.deepEqual(lage(), ['\u2013', '']);
+  assert.deepEqual(lage(), ['\u2013', '', '\u2013']);
 });
 
 // (TV2) och (TV3): Översikts diagram över inkomster, utgifter och sparande (ARKITEKTUR.md, "Etapp 6.1").
@@ -2833,8 +2833,8 @@ test('(RG5) kortet har en rad per förekomst med cellerna i ordning och hela tag
   assert.equal(rader.length, 4);
   const forvantat = [
     ['forfallen', 'El', '2026-07-14', overdueSinceText('2026-07-14', FRYST_IDAG), null],
-    ['forfallen', 'Hyra', '2026-09-01', overdueSinceText('2026-09-01', FRYST_IDAG), 'OCR 123'],
-    ['paminnelse', 'Tandläkare', '2026-09-18', 'Förfaller om 2 dagar', 'OCR 5050-1055'],
+    ['forfallen', 'Hyra', '2026-09-01', overdueSinceText('2026-09-01', FRYST_IDAG), 'OCR-nummer eller bankgiro: OCR 123'],
+    ['paminnelse', 'Tandläkare', '2026-09-18', 'Förfaller om 2 dagar', 'OCR-nummer eller bankgiro: 5050-1055'],
     ['kommande', 'Bredband', '2026-10-28', 'Förfaller om 42 dagar', null]
   ];
   for (const [index, [status, name, dueDate, dagar, referens]] of forvantat.entries()) {

@@ -88,26 +88,34 @@ function hasIncomeOrExpense({ incomeOre, expenseOre }) {
   return incomeOre > 0 || expenseOre > 0;
 }
 
-export function averageLeft(months) {
+export function leftSummary(months) {
   if (!Array.isArray(months)) {
-    throw new RangeError('averageLeft kräver månaderna som en lista.');
+    throw new RangeError('leftSummary kräver månaderna som en lista.');
   }
   let countedMonths = 0;
   let leftSumOre = 0;
+  let best = null;
   for (let i = 0; i < months.length; i += 1) {
     const row = months[i];
     if (!isPlainObject(row) || !isValidIsoMonth(row.month)) {
-      throw new RangeError('averageLeft kräver att varje rad har en månad på formen ÅÅÅÅ-MM.');
+      throw new RangeError('leftSummary kräver att varje rad har en månad på formen ÅÅÅÅ-MM.');
     }
     if (!isAmountOre(row.incomeOre) || !isAmountOre(row.expenseOre) || !Number.isSafeInteger(row.leftOre)) {
-      throw new RangeError('averageLeft kräver inkomster och utgifter i öre som säkra heltal som inte är negativa, och kvar i öre som ett säkert heltal.');
+      throw new RangeError('leftSummary kräver inkomster och utgifter i öre som säkra heltal som inte är negativa, och kvar i öre som ett säkert heltal.');
     }
     if (hasIncomeOrExpense(row)) {
       countedMonths += 1;
       leftSumOre += row.leftOre;
+      if (best === null || row.leftOre > best.leftOre) {
+        best = row;
+      }
     }
   }
-  return countedMonths === 0 ? null : { countedMonths, averageLeftOre: divideRoundHalfUp(leftSumOre, countedMonths) };
+  return countedMonths === 0 ? null : {
+    countedMonths,
+    averageLeftOre: divideRoundHalfUp(leftSumOre, countedMonths),
+    bestMonth: best.month
+  };
 }
 
 export function trendSummary(months) {
