@@ -16,6 +16,7 @@ import {
   generateToken,
   hashToken,
   isCodeToken,
+  isSessionActive,
   isValidEmail,
   lockMailRequests,
   normalizeCode,
@@ -26,10 +27,12 @@ import {
   shiftIso
 } from './auth.js';
 import { readRows, transaction, write } from './db.js';
+import { forgetInvite } from './partner-access.js';
 import { sendDeleteCodeMail, sendNewEmailCodeMail, sendNewEmailTakenMail, sendOldEmailCodeMail } from './mail.js';
 
 // Kontots koder (ARKITEKTUR.md, "Etapp 1", "Kontots koder"): radera kontot, byta
-// adress och logga ut överallt. userId kommer alltid ur sessionen.
+// adress och logga ut överallt. userId och sessionToken kommer alltid ur sessionen, som prövas
+// igen under låset på users: kroppen kan ha dröjt tills den återkallades.
 //
 // Låsordningen är mejltakens lås, sedan users med FOR UPDATE, sedan övriga rader.
 export const ACCOUNT_CODE_LIMITS = Object.freeze({
@@ -76,7 +79,7 @@ function hashAccountCode(purpose, userId, token, code) {
 
 // Sparar en begäran och dess kod. user är kontot som det såg ut när begäran prövades;
 // har det ändrats sedan dess nekas den.
-async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, makeId, makeToken, makeCode, mail }) {
+async function issueAccountCode(db, { user, sessionToken, purpose, newEmail = null, ip, now, makeId, makeToken, makeCode, mail }) {
   const id = makeId();
   const token = makeToken();
   const code = makeCode();
@@ -84,7 +87,7 @@ async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, m
   const refused = await transaction(db, async () => {
     await lockMailRequests(db);
     const rows = await readRows(db, 'SELECT email, password_hash FROM users WHERE id = ? FOR UPDATE', [user.id]);
-    if (rows.length === 0) {
+    if (rows.length === 0 || !(await isSessionActive(db, { userId: user.id, sessionToken, now }))) {
       return NOT_LOGGED_IN;
     }
     if (rows[0].email !== user.email || rows[0].password_hash !== user.password_hash) {
@@ -135,6 +138,7 @@ async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, m
 
 export async function requestDeleteCode(db, {
   userId,
+  sessionToken,
   password,
   ip = UNKNOWN_IP,
   now,
@@ -144,7 +148,8 @@ export async function requestDeleteCode(db, {
   send = sendDeleteCodeMail
 }) {
   const user = await findUserById(db, userId);
-  if (user === null) {
+  // En utloggad ska inte kunna pröva lösenord här.
+  if (user === null || !(await isSessionActive(db, { userId, sessionToken, now }))) {
     return NOT_LOGGED_IN;
   }
   const wrongPassword = fieldErrors([{ field: 'password', message: AUTH_MESSAGES.wrongPassword }]);
@@ -162,6 +167,7 @@ export async function requestDeleteCode(db, {
   await write(db, 'DELETE FROM login_attempts WHERE id = ?', [attemptId]);
   return issueAccountCode(db, {
     user,
+    sessionToken,
     purpose: DELETE_PURPOSE,
     ip,
     now,
@@ -176,6 +182,7 @@ export async function requestDeleteCode(db, {
 // får bara den som läser mejlet till adressen veta.
 export async function requestEmailChange(db, {
   userId,
+  sessionToken,
   email: rawEmail,
   ip = UNKNOWN_IP,
   now,
@@ -199,6 +206,7 @@ export async function requestEmailChange(db, {
   }
   return issueAccountCode(db, {
     user,
+    sessionToken,
     purpose: EMAIL_PURPOSE,
     newEmail,
     ip,
@@ -264,16 +272,23 @@ async function tryCodes(db, { userId, purpose, token, given, now }) {
   return { refused: fieldErrors(wrong.map(({ field }) => ({ field, message: AUTH_MESSAGES.codeWrong }))) };
 }
 
-// Början av varje bekräftelses transaktion. Svaret är kontots adress, eller null när
-// ett annat anrop hann använda koden.
-async function claimCode(db, { userId, codeId, now }) {
+// Början av varje bekräftelses transaktion. Svaret är { email }, kontots adress, eller
+// { refused } när sessionen har återkallats eller ett annat anrop hann använda koden.
+async function claimCode(db, { userId, sessionToken, codeId, now }) {
   await lockMailRequests(db);
   const users = await readRows(db, 'SELECT email FROM users WHERE id = ? FOR UPDATE', [userId]);
+  if (!(await isSessionActive(db, { userId, sessionToken, now }))) {
+    return { refused: NOT_LOGGED_IN };
+  }
   const claimed = await write(db, 'UPDATE account_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', [now, codeId]);
-  return claimed.changes === 0 ? null : users[0].email;
+  return claimed.changes === 0 ? { refused: CODE_GONE } : { email: users[0].email };
 }
 
-export async function deleteAccount(db, { userId, token, code, now }) {
+export async function deleteAccount(db, { userId, sessionToken, token, code, now }) {
+  // Före koderna: den som är utloggad ska inte läsa att koden är fel, och inget försök räknas.
+  if (!(await isSessionActive(db, { userId, sessionToken, now }))) {
+    return NOT_LOGGED_IN;
+  }
   const { row, refused } = await tryCodes(db, {
     userId,
     purpose: DELETE_PURPOSE,
@@ -285,9 +300,9 @@ export async function deleteAccount(db, { userId, token, code, now }) {
     return refused;
   }
   return transaction(db, async () => {
-    const email = await claimCode(db, { userId, codeId: row.id, now });
-    if (email === null) {
-      return CODE_GONE;
+    const { email, refused: claimRefused } = await claimCode(db, { userId, sessionToken, codeId: row.id, now });
+    if (claimRefused !== undefined) {
+      return claimRefused;
     }
     await forgetAddress(db, { email });
     await write(db, 'UPDATE mail_requests SET account_ref = NULL WHERE account_ref = ?', [userId]);
@@ -308,6 +323,7 @@ async function changeAddress(db, { userId, email }) {
 
 export async function confirmEmailChange(db, {
   userId,
+  sessionToken,
   token,
   oldCode,
   newCode,
@@ -315,6 +331,9 @@ export async function confirmEmailChange(db, {
   makeId = () => crypto.randomUUID(),
   makeToken = generateToken
 }) {
+  if (!(await isSessionActive(db, { userId, sessionToken, now }))) {
+    return NOT_LOGGED_IN;
+  }
   const { row, refused } = await tryCodes(db, {
     userId,
     purpose: EMAIL_PURPOSE,
@@ -331,9 +350,9 @@ export async function confirmEmailChange(db, {
   const email = row.new_email;
   try {
     return await transaction(db, async () => {
-      const previousEmail = await claimCode(db, { userId, codeId: row.id, now });
-      if (previousEmail === null) {
-        return CODE_GONE;
+      const { email: previousEmail, refused: claimRefused } = await claimCode(db, { userId, sessionToken, codeId: row.id, now });
+      if (claimRefused !== undefined) {
+        return claimRefused;
       }
       await forgetAddress(db, { email: previousEmail });
       await changeAddress(db, { userId, email });
@@ -351,9 +370,12 @@ export async function confirmEmailChange(db, {
   }
 }
 
+// Det som en annan session har påbörjat och som väntar på ett svar slutar också gälla.
 export async function logOutEverywhere(db, { userId, now }) {
   await transaction(db, async () => {
     await readRows(db, 'SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
     await write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now, userId]);
+    await write(db, 'UPDATE account_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
+    await forgetInvite(db, userId);
   });
 }

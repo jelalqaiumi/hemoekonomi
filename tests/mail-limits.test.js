@@ -8,7 +8,7 @@ import { ALL_MAIL_PER_DAY } from '../src/server/mail-limits.js';
 import { runDailyMailings } from '../src/server/mailings.js';
 import { NEWSLETTER_LIMITS, requestSubscription } from '../src/server/newsletter.js';
 import { PARTNER_INVITE_LIMITS, requestInvite } from '../src/server/partner.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { insert } from './helpers/migration.js';
 import { insertAccount } from './helpers/sql.js';
 
@@ -53,7 +53,8 @@ const SOURCES = {
   inbjudningar: async (db, now) => {
     let sent = 0;
     for (let i = 0; i < ACCOUNTS; i += 1) {
-      await requestInvite(db, { userId: `konto-${i}`, email: `v${i}-${now.slice(0, 13)}@example.se`, ip: nextIp(), now, appUrl: BASE, send: async () => { sent += 1; return 'sent'; } });
+      const userId = `konto-${i}`;
+      await requestInvite(db, { userId, sessionToken: await sessionFor(db, userId, now), email: `v${i}-${now.slice(0, 13)}@example.se`, ip: nextIp(), now, appUrl: BASE, send: async () => { sent += 1; return 'sent'; } });
     }
     return sent;
   },
@@ -107,6 +108,7 @@ test('(MT2) koderna för konton går igenom när allt annat är fullt', async (t
   const base = { now: NOW, appUrl: BASE, send };
   await signIn(db, { email: 'anna@example.se', now: '2026-12-18T00:00:00.000Z' });
   const [{ id: userId }] = await readRows(db, "SELECT id FROM users WHERE email = 'anna@example.se'");
+  const sessionToken = await sessionFor(db, userId, NOW);
   for (let i = 0; i < 20; i += 1) {
     assert.equal((await requestCode(db, { ...base, ip: nextIp(), email: `k${i}@example.se`, password: TEST_PASSWORD })).status, 202);
     const reset = await requestPasswordReset(db, { ...base, ip: nextIp(), email: `konto-${i}@example.se` });
@@ -114,8 +116,8 @@ test('(MT2) koderna för konton går igenom när allt annat är fullt', async (t
     await reset.finish();
   }
   assert.equal(sent, 40);
-  assert.equal((await requestDeleteCode(db, { ...base, userId, ip: nextIp(), password: TEST_PASSWORD })).status, 202);
-  assert.equal((await requestEmailChange(db, { ...base, userId, ip: nextIp(), email: 'ny@example.se', sendOld: send, sendNew: send })).status, 202);
+  assert.equal((await requestDeleteCode(db, { ...base, userId, sessionToken, ip: nextIp(), password: TEST_PASSWORD })).status, 202);
+  assert.equal((await requestEmailChange(db, { ...base, userId, sessionToken, ip: nextIp(), email: 'ny@example.se', sendOld: send, sendNew: send })).status, 202);
   assert.equal(sent + 56 <= RESEND_PER_DAY, true);
 });
 

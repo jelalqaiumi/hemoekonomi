@@ -5,7 +5,7 @@ import { deleteAccount, requestDeleteCode } from '../src/server/account.js';
 import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, requestPasswordReset, resetPassword } from '../src/server/auth.js';
 import { readRows, write } from '../src/server/db.js';
 import { PARTNER_MESSAGES } from '../src/server/partner.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { openApi } from './helpers/api.js';
 
 // (PA4)-(PA6) och (PA13) ARKITEKTUR.md, "Etapp 6.6a". Utan RESEND_API_KEY skrivs mejlet på
@@ -175,7 +175,7 @@ test('(PA5) svaret saknar id:n, tider, koder, sessioner, notiser, svar om abonne
   const api = await open(t, ['anna', 'berit']);
   await fillAnna(api);
   const { id } = api.accounts.anna;
-  await requestDeleteCode(api.db, { userId: id, password: TEST_PASSWORD, now: NOW, send: async () => 'sent' });
+  await requestDeleteCode(api.db, { userId: id, sessionToken: await sessionFor(api.db, id, NOW), password: TEST_PASSWORD, now: NOW, send: async () => 'sent' });
   await write(api.db, "INSERT INTO account_notices (id, user_id, kind, month, shown_at, created_at) VALUES ('notisens-id', ?, 'bills_counted', '2026-11', NULL, ?)", [id, NOW]);
   await write(api.db, "INSERT INTO subscription_checks (user_id, series_id, used, answered_on, created_at) VALUES (?, 'svarets-serie', 1, '2026-12-28', ?)", [id, NOW]);
   await write(api.db, "INSERT INTO mailings (user_id, item_key, created_at) VALUES (?, 'mejlets-nyckel', ?)", [id, NOW]);
@@ -275,10 +275,11 @@ test('(PA6) ägarens nya lösenord ger null, och ett raderat konto lämnar ingen
 
   await write(api.db, 'UPDATE partner_links SET shares = 1');
   assert.notEqual(await api.budget('berit'), null);
+  const sessionToken = await sessionFor(api.db, api.accounts.anna.id, NOW);
   const { token } = await requestDeleteCode(api.db, {
-    userId: api.accounts.anna.id, password: 'ett nytt långt lösenord', now: NOW, makeCode: () => '123456', send: async () => 'sent'
+    userId: api.accounts.anna.id, sessionToken, password: 'ett nytt långt lösenord', now: NOW, makeCode: () => '123456', send: async () => 'sent'
   });
-  assert.equal((await deleteAccount(api.db, { userId: api.accounts.anna.id, token, code: '123456', now: NOW })).status, 204);
+  assert.equal((await deleteAccount(api.db, { userId: api.accounts.anna.id, sessionToken, token, code: '123456', now: NOW })).status, 204);
   assert.equal(await api.budget('berit'), null);
   assert.deepEqual(await api.ok('berit', 200, 'GET', PATH), { partner: null, invite: null });
 });

@@ -3586,6 +3586,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/api.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `inomTidsgränsen`, kapplöpt med `Promise.race` mot ett anrop medan mejlet hålls, etapp 1 (GL3) | att svaret går före mejlet: väntar hanteraren på utskicket kommer inget svar. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder. Det hållna mejlet släpps före assertionen |
   | `tests/check-deps.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `timeout` i `spawnSync` runt `scripts/check-deps.js`, etapp 1 | att skriptet avslutas när npm har svarat. Spärren kan inte påverka ett prov som blir av, eftersom npm-attrappen svarar direkt. `HANGING_NPM_MS` i samma fil är ingen spärr utan det prövade värdet: tidsgränsen skickas in i `runAudit` |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, och (DB1), etapp 1, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()`, spärren för `DATABASE_URL` där och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna; i de fall av (DB1) som går förbi spärren nekar en stängd lokal port anslutningen. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
+  | `tests/account-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i `hold`, etapp 1 (KS2), runt väntan på att servern prövar sessionen och på svaret över en rå socket | ett anrop som aldrig läser kroppen eller aldrig svarar ger ett fel i stället för en hängning |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
 
   Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
@@ -37217,10 +37218,10 @@ säger redan `Om adressen har ett konto …`.
 export const ACCOUNT_CODE_LIMITS = Object.freeze({
   userHour: 5, userDay: 10, ipHour: 10, ipDay: 20,
   newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailAndIpDay: 6, newEmailHour: 6 });
-export async function requestDeleteCode(db, { userId, password, ip, now, makeId, makeToken, makeCode, send })
-export async function deleteAccount(db, { userId, token, code, now })
-export async function requestEmailChange(db, { userId, email, ip, now, makeId, makeToken, makeCode, sendOld, sendNew, sendTaken })
-export async function confirmEmailChange(db, { userId, token, oldCode, newCode, now, makeId, makeToken })
+export async function requestDeleteCode(db, { userId, sessionToken, password, ip, now, makeId, makeToken, makeCode, send })
+export async function deleteAccount(db, { userId, sessionToken, token, code, now })
+export async function requestEmailChange(db, { userId, sessionToken, email, ip, now, makeId, makeToken, makeCode, sendOld, sendNew, sendTaken })
+export async function confirmEmailChange(db, { userId, sessionToken, token, oldCode, newCode, now, makeId, makeToken })
 export async function logOutEverywhere(db, { userId, now })
 ```
 
@@ -37233,7 +37234,7 @@ kod för ett ändamål eller konto kan därför varken hittas eller stämma för
 **Begäran**, gemensamt, i en `transaction`:
 
 1. låset `pg_advisory_xact_lock(1406)` som första sats, samma som för Glömt lösenord
-2. `SELECT email, password_hash FROM users WHERE id = ? FOR UPDATE`. Saknas kontot: `401`. Har adressen
+2. `SELECT email, password_hash FROM users WHERE id = ? FOR UPDATE` och sessionen igen. Saknas kontot eller är sessionen återkallad: `401`. Har adressen
    eller, vid radering, lösenordets hash ändrats sedan den lästes: `410` `accountCodeGone`
 3. rensning av rader äldre än ett dygn i `mail_requests` och `account_codes`, och räkning i `mail_requests`: per `account_ref` och per IP för `delete` och `email` tillsammans, och för
    `email` per ny adress och konto, per ny adress och IP och per ny adress. Nått tak: `429` `tooManyCodes`
@@ -37340,7 +37341,7 @@ De behövs för taken och går inte att koppla till ett konto.
 Svaret är `{ status: 200, email, previousEmail, token }`. Hanteraren svarar och skickar sedan beskedet
 till den gamla adressen med `runInBackground('epost-bytt', …)`.
 
-**`logOutEverywhere`** låser `users` och återkallar varje session, också den som frågar. Inget lösenord krävs: den som
+**`logOutEverywhere`** låser `users`, återkallar varje session, också den som frågar, och stänger det som väntar ("Sessionen prövas igen"). Inget lösenord krävs: den som
 har en session kan bara göra mindre skada med den här knappen, inte mer.
 
 | Väg | Hanterare | Svar |
@@ -37366,6 +37367,35 @@ Nya texter: `sameEmail` `Det är redan din adress.`; `tooManyPasswords`
 `login_attempts` (`created_at, succeeded, request_ip`, för kontots adress). `request_ip` är `null` för
 misslyckade försök: de kan vara någon annans, och då är adressen den personens uppgift. Hashar och
 token är aldrig med. Begäranden om koder och länkar är inte med, eftersom de rensas; policyn säger det.
+
+### Sessionen prövas igen [2026-12-30]
+
+`sessionOrNull` prövar sessionen när huvudena har kommit, men den som skickar bestämmer hur länge kroppen dröjer. En
+session som återkallades under tiden kunde därför slutföra ett byte eller en borttagning, och bytet gav en ny session.
+
+- **`epost-kod`, `epost`, `radera-kod` och `DELETE /api/mig`** får `sessionToken` ur kakan och prövar den med
+  `isSessionActive` (`auth.js`, samma som i "Etapp 6.6a"), i samma transaktion och direkt efter låset på `users`. Svaret är
+  `401`, och inget ändras.
+- **`epost`, `radera-kod` och `DELETE /api/mig`** prövar den dessutom först av allt, utan lås. Annars fick en utloggad pröva
+  lösenord och koder, och läste att koden är fel eller slut i stället för `401`.
+- **Logga ut från alla enheter** gör i samma transaktion två saker till:
+  - varje oanvänd rad i `account_codes` markeras som använd. Annars kan den som både har haft en session och läst
+    koderna logga in igen och slutföra. Ett steg som står öppet någonstans ger `Koden gäller inte längre. Börja om.`
+  - kontots väntande partnerinbjudan tas bort. Skäl: raden säger inte vilken session som skickade den, och tackar någon ja
+    får kontot en partner som ägaren inte har valt. Priset för en ägare som själv bjöd in är att bjuda in igen, och kortet
+    säger det före klicket.
+- **Det som inte ändras:** en befintlig koppling och svaret Ja, som ägaren ser och ändrar i Mitt konto, och en länk för
+  Glömt lösenordet, som bara den som läser ägarens inkorg har. Glömt lösenordet gör svaret till Nej, som förut.
+- **Ingen session blir kvar**, så beskedet om en ny kod behövs bara för den som loggar in igen: det är `410` ovan.
+- **Av två byten samtidigt** från samma session går det första igenom, och det andra får `401`: sessionen återkallades.
+- **Texterna vid `401`** sade att anslutningen bröts. Det är inte sant när sessionen återkallades på en annan enhet, och sidan
+  kan inte skilja fallen åt. De säger nu bara det som gäller i båda: att man inte är inloggad och vad som kan ha hänt.
+
+| Punkt | Prövar | Mutationer |
+|---|---|---|
+| (KS2) `account-socket.test.js` | varje väg med en rå socket: kroppen kommer efter Glömt lösenordet, Logga ut från alla enheter och Logga ut ger `401`, ingen kaka och inget ändrat; utan återkallelse går samma anrop igenom | prövningen först, en per väg (för `epost-kod` den under låset) |
+| (KS2) `account.test.js` | sessionen återkallas mellan prövningen och transaktionen; en annans, en okänd och ingen session; satsernas ordning; Logga ut från alla enheter stänger koder och inbjudan, bara det egna kontots | prövningen under låset, en per väg; vardera nya satsen i `logOutEverywhere`; `U` i dem |
+| (AS1) `account-view.test.js` | texterna vid `401` | |
 
 ### Mejlen (paket 4)
 
@@ -37439,7 +37469,7 @@ Dina uppgifter (som i dag, men med exporten som knapp) och Ta bort kontot. Uppm�
 
         <div class="card">
           <h3>Inloggade enheter</h3>
-          <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
+          <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här. Koder för att byta adress eller ta bort kontot slutar gälla, och en inbjudan till en partner som väntar på svar dras tillbaka.</p>
           <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
           <p class="form-error" id="logout-all-error" role="alert"></p>
         </div>
@@ -37654,8 +37684,7 @@ som skulle vänta på sig själv. Knapparna är avslagna tills det svarat. `acco
 när servern redan har svarat skickar Chrome samma anrop igen, och sidan ser bara det andra svaret:
 
 - **`401` på något av de tre** räknas därför som ett avbrutet svar: sidan frågar och följer tabellen, också när steget
-  har ändrats. Svarar frågan `401` visas texterna i den raden. Pris: den vars inloggning gick ut i lugn och ro läser
-  också att anslutningen bröts. `401` på de två begärandena om kod ger inloggningsvyn som förut.
+  har ändrats. Svarar frågan `401` visas texterna i den raden, som är sanna också när sessionen återkallades på en annan enhet. `401` på de två begärandena om kod ger inloggningsvyn som förut.
 - **`410` på bytet** (den nya kakan hann fram, och koden är redan använd): sidan frågar. Samma `id` och en annan adress
   än `#account-email` ger det som `200` på bytet ger. Annat `id` och `401` följer tabellen. I övriga fall gäller raden `410` i
   händelsetabellen, med serverns text. `410` på raderingen frågar inget: svaret kräver att kontot finns kvar.
@@ -37666,8 +37695,8 @@ när servern redan har svarat skickar Chrome samma anrop igen, och sidan ser bar
 | Svar på frågan | Radering | Byte | Logga ut överallt |
 |---|---|---|---|
 | `200`, samma `id` | `Anslutningen bröts. Kontot fanns kvar när vi kontrollerade. Försök igen.` | annan adress än `#account-email`: som `200` på bytet, med adressen ur svaret. Samma: `Anslutningen bröts. Adressen var inte bytt när vi kontrollerade. Försök igen.` | `Anslutningen bröts. Du var fortfarande inloggad när vi kontrollerade. Försök igen.` |
-| `401` | inloggningsvyn, `#login-note`: `Anslutningen bröts och du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med <adress> finns det kvar.` | samma vy: `Anslutningen bröts och du är inte inloggad längre. Adressen kan vara bytt. Logga in med <ny>, eller med <gamla> om det inte går.` | samma vy: `Anslutningen bröts och du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.` |
-| `200`, annat `id` | kontot byts som vid `409`, men texten är `` `Du är nu inloggad som ${email}. Anslutningen bröts, så vi vet inte om ändringen av det förra kontot gjordes.` `` | samma | samma |
+| `401` | inloggningsvyn, `#login-note`: `Du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med <adress> finns det kvar.` | samma vy: `Du är inte inloggad längre. Adressen kan vara bytt. Logga in med <ny>, eller med <gamla> om det inte går.` | samma vy: `Du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.` |
+| `200`, annat `id` | kontot byts som vid `409`, men texten är `` `Du är nu inloggad som ${email}. Vi vet inte om ändringen av det förra kontot gjordes.` `` | samma | samma |
 | annat, eller avvisat | `Anslutningen bröts, så vi vet inte om kontot togs bort. Kontrollera anslutningen och ladda om sidan.` | `Anslutningen bröts, så vi vet inte om adressen byttes. Kontrollera anslutningen och ladda om sidan.` | `Anslutningen bröts, så vi vet inte om du loggades ut. Kontrollera anslutningen och ladda om sidan.` |
 
 Texterna utan vybyte står i kortets felrad, och steget och fälten står kvar. Vid `401` tas tillståndet bort och fokus
@@ -40528,7 +40557,7 @@ testas med kortet framtaget i testet.
 
 **Länken** `/app#avregistrera=<nyckel>`. Nyckeln står efter `#` så att den aldrig når serverns eller Renders logg. Appen läser
 den först av allt, tar bort den ur adressen med `replaceState` och visar kortet `#unsubscribe-card` ovanför den vy som annars
-visas, inloggad eller inte, också när länken klistras in i en öppen flik (`readHashLink`, "Etapp 6.6a"): `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
+visas, inloggad eller inte, också när länken klistras in i en öppen flik (`readMailLink`, "Etapp 6.6a"): `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
 `POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` `404` ger serverns text, annars visas
 `GENERAL_ERROR`. Knappen går att trycka på igen.
 
@@ -41506,7 +41535,7 @@ Rutorna visar serverns svar, aldrig ett förslag, och `Nej` för en ny koppling.
 överlever inloggning och ett nytt konto i samma flik. När `loadMe` har lyckats och ett token finns öppnas Mitt konto, `inbjudan/visa` skickas och `#partner-invitation` får fokus. Tokenet tas bort efter `204` och `410`, och när användaren
 klickar på `Stäng`, som visas i läget `inviteOtherAddress`. Är ingen inloggad står i `#login-note`: `Logga in eller skapa ett konto med adressen som fick inbjudan, så kan du svara.`
 
-Klistras länken in i en öppen `/app`-flik laddas sidan inte om. Därför läser samma funktion, `readHashLink`, både `#partner=` och `#avregistrera=` vid start och vid `hashchange`, och tar bort nyckeln ur adressen. Vid `hashchange`
+Klistras länken in i en öppen `/app`-flik laddas sidan inte om. Därför läser samma funktion, `readMailLink`, både `#partner=` och `#avregistrera=` vid start och vid `hashchange`, och tar bort nyckeln ur adressen. Vid `hashchange`
 öppnas Mitt konto med den nya inbjudan för den som är inloggad, och den som inte är det får texten i `#login-note`. Stopplänkens kort visas från början igen med fokus på knappen, och ett svar på den förra nyckeln skrivs inte.
 
 ### Vyn Partner

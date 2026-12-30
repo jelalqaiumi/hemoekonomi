@@ -11,7 +11,7 @@ import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows, write } 
 import { addMonthItem } from '../src/server/months.js';
 import { createServer } from '../src/server/server.js';
 import { visits } from '../src/server/visits.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { prepare } from './helpers/sql.js';
 
 const NU = '2026-10-17T10:00:00.000Z';
@@ -722,8 +722,9 @@ test('(MT4) exporten har utskicken, partnern och nyhetsbrevet, borttagningen de 
   assert.equal(/hemlig|nyckel-|berit/.test(res.text), false, res.text);
 
   const koder = [];
-  const { token } = await requestDeleteCode(db, { userId: anna, password: LOSENORD, ip: 'x', now: NU, send: async (epost, kod) => { koder.push(kod); return 'sent'; } });
-  assert.equal((await deleteAccount(db, { userId: anna, token, code: koder[0], now: NU })).status, 204);
+  const sessionToken = await sessionFor(db, anna, NU);
+  const { token } = await requestDeleteCode(db, { userId: anna, sessionToken, password: LOSENORD, ip: 'x', now: NU, send: async (epost, kod) => { koder.push(kod); return 'sent'; } });
+  assert.equal((await deleteAccount(db, { userId: anna, sessionToken, token, code: koder[0], now: NU })).status, 204);
   for (const [tabell, kolumn, kvar] of [
     ['mail_settings', 'user_id', [berit]], ['mailings', 'user_id', [berit]], ['partner_links', 'user_id', []], ['partner_invites', 'user_id', [berit]],
     ['newsletter_subscribers', 'email', [EPOST, 'berit@example.se']]
@@ -940,12 +941,15 @@ test('(SE1) ett 401 rör aldrig kakan, och de tre 204 tömmer den', async (t) =>
       assert.equal('Set-Cookie' in res.headers, false, `${method} ${väg} ${cookie}`);
     }
   }
-  const cookie = await registrera();
   const account = await idFör();
-  const { res, rader } = await medTerminal(t, () => call('POST', RADERA_KOD, { cookie, account, body: { password: LOSENORD } }));
-  const code = kodUr(rader, `Kod för att ta bort kontot ${EPOST}: `);
-  for (const [method, väg, body] of [['POST', '/api/auth/logga-ut'], ['POST', '/api/mig/logga-ut-alla'], ['DELETE', '/api/mig', { token: res.body.token, code }]]) {
-    const svar = await call(method, väg, { cookie: await registrera(), account, body });
+  // Koden begärs sist: Logga ut från alla enheter stänger en som väntar.
+  const radera = async (cookie) => {
+    const { res, rader } = await medTerminal(t, () => call('POST', RADERA_KOD, { cookie, account, body: { password: LOSENORD } }));
+    return { token: res.body.token, code: kodUr(rader, `Kod för att ta bort kontot ${EPOST}: `) };
+  };
+  for (const [method, väg, kropp] of [['POST', '/api/auth/logga-ut'], ['POST', '/api/mig/logga-ut-alla'], ['DELETE', '/api/mig', radera]]) {
+    const cookie = await registrera();
+    const svar = await call(method, väg, { cookie, account, body: await kropp?.(cookie) });
     assert.equal(svar.res.statusCode, 204, väg);
     assert.match(svar.res.headers['Set-Cookie'], /^hemochekonomi_session=;.*Max-Age=0/, väg);
   }

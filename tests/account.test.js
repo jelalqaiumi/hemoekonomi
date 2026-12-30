@@ -60,21 +60,26 @@ async function openAccounts(t, ...emails) {
   return [db, ...accounts];
 }
 
+// Varje kontos första session, som hjälparna nedan använder.
+const SESSIONS = new Map();
+
 async function createAccount(db, email, now = NOW) {
   const { token } = await signIn(db, { email, now, today: TODAY });
-  return { session: token, id: (await authenticate(db, { token, now })).userId };
+  const { userId } = await authenticate(db, { token, now });
+  SESSIONS.set(userId, token);
+  return { session: token, id: userId };
 }
 
 const sent = async () => 'sent';
 
 function askDelete(db, userId, options = {}) {
-  return requestDeleteCode(db, { userId, password: TEST_PASSWORD, ip: IP, now: NOW, makeCode: () => CODE, send: sent, ...options });
+  return requestDeleteCode(db, { userId, sessionToken: SESSIONS.get(userId), password: TEST_PASSWORD, ip: IP, now: NOW, makeCode: () => CODE, send: sent, ...options });
 }
 
 function askChange(db, userId, options = {}) {
   const codes = [CODE, NEW_CODE];
   return requestEmailChange(db, {
-    userId, email: NEW, ip: IP, now: NOW, makeCode: () => codes.shift(), sendOld: sent, sendNew: sent, sendTaken: sent, ...options
+    userId, sessionToken: SESSIONS.get(userId), email: NEW, ip: IP, now: NOW, makeCode: () => codes.shift(), sendOld: sent, sendNew: sent, sendTaken: sent, ...options
   });
 }
 
@@ -86,11 +91,11 @@ async function tokenOf(answer) {
 }
 
 function remove(db, userId, token, options = {}) {
-  return deleteAccount(db, { userId, token, code: CODE, now: NOW, ...options });
+  return deleteAccount(db, { userId, sessionToken: SESSIONS.get(userId), token, code: CODE, now: NOW, ...options });
 }
 
 function change(db, userId, token, options = {}) {
-  return confirmEmailChange(db, { userId, token, oldCode: CODE, newCode: NEW_CODE, now: NOW, ...options });
+  return confirmEmailChange(db, { userId, sessionToken: SESSIONS.get(userId), token, oldCode: CODE, newCode: NEW_CODE, now: NOW, ...options });
 }
 
 async function rows(db, table) {
@@ -333,8 +338,9 @@ for (const { name, ask, confirm, good, bad, badFields, ok } of CONFIRMATIONS) {
   test(`(KO2) ${name}: ett nytt lösenord gör koden ogiltig`, async (t) => {
     const [db, anna] = await openAccounts(t, ANNA);
     const token = await tokenOf(ask(db, anna.id));
-    await resetWithLink(db, await linkTo(db, ANNA));
-    assert.deepEqual(await confirm(db, anna.id, token, good), GONE);
+    const { token: sessionToken } = await resetWithLink(db, await linkTo(db, ANNA));
+    assert.deepEqual(await confirm(db, anna.id, token, good), NOT_LOGGED_IN);
+    assert.deepEqual(await confirm(db, anna.id, token, { ...good, sessionToken }), GONE);
   });
 
   for (const [what, sql] of [['lösenordet', "UPDATE users SET password_hash = 'ny'"], ['adressen', "UPDATE users SET email = 'annan@example.se'"]]) {
@@ -381,7 +387,8 @@ for (const { name, ask, confirm, good, bad, badFields, ok } of CONFIRMATIONS) {
     const start = spy.statements.indexOf('BEGIN');
     assert.match(spy.statements[start + 1], LOCK);
     assert.match(spy.statements[start + 2], LOCK_USER);
-    assert.match(spy.statements[start + 3], /^UPDATE account_codes SET used_at = \? WHERE id = \?/);
+    assert.match(spy.statements[start + 3], /^SELECT id FROM sessions .* FOR SHARE$/);
+    assert.match(spy.statements[start + 4], /^UPDATE account_codes SET used_at = \? WHERE id = \?/);
     inOrder(spy.statements.slice(start), [/^DELETE FROM login_attempts/, /^UPDATE login_codes/, /^UPDATE mail_requests SET email/, /^(UPDATE|DELETE FROM) users/]);
   });
 }
@@ -512,8 +519,9 @@ test('(KO3) ett byte flyttar inloggningen, stänger allt gammalt och rör inte e
   assert.equal((await logIn(db, { email: NEW, password: TEST_PASSWORD, ip: IP, now: NOW })).status, 204);
   assert.equal((await logIn(db, { email: ANNA, password: TEST_PASSWORD, ip: IP, now: NOW })).status, 401);
   assert.equal((await resetPassword(db, { token: annasLink, password: 'ett helt nytt lösenord', now: NOW })).status, 400, 'länken i den gamla inkorgen');
-  assert.deepEqual(await remove(db, anna.id, waitingDelete), GONE);
-  assert.deepEqual(await change(db, anna.id, waitingChange), GONE);
+  assert.deepEqual(await remove(db, anna.id, waitingDelete), NOT_LOGGED_IN);
+  assert.deepEqual(await remove(db, anna.id, waitingDelete, { sessionToken: answer.token }), GONE);
+  assert.deepEqual(await change(db, anna.id, waitingChange, { sessionToken: answer.token }), GONE);
 
   // Försöket i raden före är det enda med den gamla adressen.
   const old = await readRows(db, 'SELECT succeeded FROM login_attempts WHERE email = ?', [ANNA]);
@@ -535,8 +543,8 @@ test('(KO3) satserna i bytet: adressen glöms före ändringen av kontot, och re
   const token = await tokenOf(askChange(db, anna.id));
   const spy = recorded(db);
   assert.equal((await change(spy.db, anna.id, token)).status, 200);
-  assert.deepEqual(spy.statements.slice(1).map((text) => text.split(' ').slice(0, 3).join(' ')), [
-    'BEGIN', 'SELECT pg_advisory_xact_lock(?)', 'SELECT email FROM', 'UPDATE account_codes SET', 'DELETE FROM login_attempts',
+  assert.deepEqual(spy.statements.slice(2).map((text) => text.split(' ').slice(0, 3).join(' ')), [
+    'BEGIN', 'SELECT pg_advisory_xact_lock(?)', 'SELECT email FROM', 'SELECT id FROM', 'UPDATE account_codes SET', 'DELETE FROM login_attempts',
     'UPDATE login_codes SET', 'UPDATE mail_requests SET', 'UPDATE users SET', 'UPDATE account_codes SET', 'UPDATE password_resets SET',
     'UPDATE sessions SET', 'INSERT INTO sessions', 'COMMIT'
   ]);
@@ -609,7 +617,9 @@ test('(KO4) av två byten på samma konto, och av två konton till samma adress,
   const first = await tokenOf(askChange(db, anna.id, { email: 'ett@example.se' }));
   const second = await tokenOf(askChange(db, anna.id, { email: 'två@example.se' }));
   const same = await Promise.all([change(db, anna.id, first), change(db, anna.id, second)]);
-  assert.deepEqual(same.map(({ status }) => status).sort(), [200, 410]);
+  // Det första bytet återkallade sessionen som det andra kom från.
+  assert.deepEqual(same.map(({ status }) => status).sort(), [200, 401]);
+  SESSIONS.set(anna.id, same.find(({ status }) => status === 200).token);
 
   const annas = await tokenOf(askChange(db, anna.id));
   const berits = await tokenOf(askChange(db, berit.id));
@@ -740,10 +750,72 @@ test('(KO5) taket per IP-adress för nya konton gäller också när kontona rade
     const email = `kast${i}@example.se`;
     const { token } = await signIn(db, { email, now: NOW, today: TODAY, ip: IP });
     const { userId } = await authenticate(db, { token, now: NOW });
+    SESSIONS.set(userId, token);
     assert.equal((await remove(db, userId, await tokenOf(askDelete(db, userId, { ip: OTHER_IPS(i) })))).status, 204);
   }
   const refused = await requestCode(db, { email: 'nästa@example.se', password: TEST_PASSWORD, ip: IP, now: NOW, send: sent });
   assert.equal(refused.status, 429);
+});
+
+// (KS2) Mellan hanterarens prövning och låset på kontot: sessionen återkallas men koderna
+// gäller, som efter en vanlig utloggning.
+for (const [name, run] of Object.entries({
+  'epost-kod': (db, id) => askChange(db, id),
+  'radera-kod': (db, id) => askDelete(db, id),
+  epost: (db, id, codes) => change(db, id, codes.change),
+  'ta bort kontot': (db, id, codes) => remove(db, id, codes.remove)
+})) {
+  test(`(KS2) ${name}: sessionen prövas igen under låset på kontot`, async (t) => {
+    const [db, anna, berit] = await openAccounts(t, ANNA, BERIT);
+    const codes = { remove: await tokenOf(askDelete(db, anna.id)), change: await tokenOf(askChange(db, anna.id)) };
+    // Den första transaktionen väntar tills sessionen har återkallats.
+    const late = (revoke) => ({
+      run: (sql, params) => db.run(sql, params),
+      transaction: async (work) => {
+        await revoke();
+        return db.transaction(work);
+      }
+    });
+    const kept = async () => [
+      await rows(db, 'users'), await readRows(db, 'SELECT id, purpose, used_at FROM account_codes ORDER BY id'), await readRows(db, 'SELECT * FROM mail_requests ORDER BY id')
+    ];
+    const before = await kept();
+    const revoke = () => write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ?', [NOW, anna.id]);
+    assert.deepEqual(await run(late(revoke), anna.id, codes), NOT_LOGGED_IN);
+    assert.deepEqual(await kept(), before);
+
+    // En annans, en okänd och ingen session.
+    await write(db, 'UPDATE sessions SET revoked_at = NULL');
+    for (const session of [berit.session, 'okänd', '']) {
+      SESSIONS.set(anna.id, session);
+      assert.deepEqual(await run(db, anna.id, codes), NOT_LOGGED_IN);
+      assert.deepEqual(await kept(), before);
+    }
+    SESSIONS.set(anna.id, anna.session);
+    const spy = recorded(db);
+    assert.equal((await run(spy.db, anna.id, codes)).status < 300, true);
+    inOrder(spy.statements, [LOCK_USER, /^SELECT id FROM sessions .* FOR SHARE$/, /^(UPDATE account_codes|DELETE FROM account_codes)/]);
+  });
+}
+
+test('(KS2) Logga ut från alla enheter stänger kontots koder och väntande inbjudan, och rör inte ett annat konto', async (t) => {
+  const [db, anna, berit] = await openAccounts(t, ANNA, BERIT);
+  const waiting = {};
+  for (const { id } of [anna, berit]) {
+    waiting[id] = { remove: await tokenOf(askDelete(db, id)), change: await tokenOf(askChange(db, id, { email: `ny-${id}@example.se` })) };
+    await write(db, 'INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', [id, 'partner@example.se', `h-${id}`, NOW, at(DAY)]);
+    await write(db, 'INSERT INTO partner_links (user_id, partner_id, link_id, shares, created_at) VALUES (?, ?, ?, 1, ?)', [id, id === anna.id ? berit.id : anna.id, 'k', NOW]);
+  }
+  const annasLink = await linkTo(db, ANNA);
+  await logOutEverywhere(db, { userId: anna.id, now: NOW });
+  const { token: sessionToken } = await logIn(db, { email: ANNA, password: TEST_PASSWORD, ip: IP, now: NOW });
+  assert.deepEqual(await remove(db, anna.id, waiting[anna.id].remove, { sessionToken }), GONE);
+  assert.deepEqual(await change(db, anna.id, waiting[anna.id].change, { sessionToken }), GONE);
+  assert.deepEqual(await readRows(db, 'SELECT user_id FROM partner_invites'), [{ user_id: berit.id }]);
+  // Kopplingen och svaret Ja är inte något som väntar, och länken ligger i ägarens inkorg.
+  assert.deepEqual((await rows(db, 'partner_links')).map(({ shares }) => shares), [1, 1]);
+  await resetWithLink(db, annasLink);
+  assert.deepEqual(await remove(db, berit.id, waiting[berit.id].remove), { status: 204 });
 });
 
 test('(KO5) ett fullt kontotak hindrar varken Logga ut överallt eller Glömt lösenord', async (t) => {

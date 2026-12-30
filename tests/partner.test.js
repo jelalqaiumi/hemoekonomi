@@ -17,7 +17,7 @@ import {
   requestInvite,
   setSharing
 } from '../src/server/partner.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { insertAccount } from './helpers/sql.js';
 
 // (PA9)-(PA12) ARKITEKTUR.md, "Etapp 6.6a". Inget test skickar ett mejl: sändaren är
@@ -244,8 +244,9 @@ test('(PA10) ett borttaget konto nollställer inte taken för adressen och IP-ad
   for (let i = 0; i < 2; i += 1) {
     assert.equal((await invite(db, anna, address('berit'))).answer.status, 202);
   }
-  const { token } = await requestDeleteCode(db, { userId: anna, password: TEST_PASSWORD, now: NOW, makeCode: () => '123456', send: async () => 'sent' });
-  assert.deepEqual(await deleteAccount(db, { userId: anna, token, code: '123456', now: NOW }), DONE);
+  const sessionToken = await sessionFor(db, anna, NOW);
+  const { token } = await requestDeleteCode(db, { userId: anna, sessionToken, password: TEST_PASSWORD, now: NOW, makeCode: () => '123456', send: async () => 'sent' });
+  assert.deepEqual(await deleteAccount(db, { userId: anna, sessionToken, token, code: '123456', now: NOW }), DONE);
   assert.deepEqual(await invited(db), []);
   assert.deepEqual((await invite(db, 'cecilia', address('berit'))).answer, TOO_MANY, 'samma IP-adress');
   assert.equal((await invite(db, 'cecilia', address('berit'), { ip: '10.0.0.9' })).answer.status, 202, 'en annan IP-adress');
