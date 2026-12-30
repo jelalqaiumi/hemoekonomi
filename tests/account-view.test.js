@@ -275,7 +275,7 @@ test('(MK1) uppmärkningen är ordagrant den i specen, och korten står i ordnin
   assert.equal(html.split(EXPORT_BUTTON).length - 1, 1, 'Dina uppgifter');
   assert.equal(html.indexOf('Inloggad som') < html.indexOf('<h3>'), true);
   assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map(([, title]) => title), [
-    'Byt e-postadress', 'Inloggade enheter', 'Dina uppgifter', 'Ta bort kontot'
+    'Byt e-postadress', 'Inloggade enheter', 'Dina uppgifter', 'Kontoutdrag', 'Ta bort kontot'
   ]);
 });
 

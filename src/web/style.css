@@ -1348,6 +1348,7 @@ button.goal-deposit:hover {
 
 #overview-view,
 #account-view,
+#import-view,
 #settings-view,
 #calendar-view,
 #contracts-view,
@@ -1851,6 +1852,80 @@ button.goal-deposit:hover {
   color: var(--text-svag);
 }
 
+/* Vyn Kontoutdrag (ARKITEKTUR.md, "Etapp 6.4: hämta in ett kontoutdrag"). */
+.import-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0 1rem;
+}
+
+.import-choices select,
+#import-month {
+  width: 100%;
+  max-width: 100%;
+}
+
+.import-status:empty,
+#import-view .form-error:empty {
+  display: none;
+}
+
+#import-columns td {
+  padding: 0.2rem 1rem 0.2rem 0;
+}
+
+#import-continue {
+  margin-top: 1rem;
+}
+
+.import-status {
+  margin: 0;
+  font-weight: 600;
+}
+
+.import-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.import-row .item-amount {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.import-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--traffyta);
+  cursor: pointer;
+}
+
+.import-pick input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.import-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+#import-save {
+  margin-top: 1rem;
+}
+
+#import-error-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
 /* Rörelse. Varje animation, övergång och förflyttning stängs av i blocket sist. */
 @keyframes vy-in {
   from {
@@ -1863,6 +1938,7 @@ button.goal-deposit:hover {
 #month-view,
 #overview-view,
 #account-view,
+#import-view,
 #settings-view,
 #calendar-view,
 #contracts-view,
@@ -1884,6 +1960,7 @@ button:active {
   #month-view,
   #overview-view,
   #account-view,
+  #import-view,
   #settings-view,
   #calendar-view,
   #contracts-view,

@@ -8755,7 +8755,7 @@ const KB_TEXT = Object.freeze([
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
   'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
   'email-note', 'email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'email-status',
-  'logout-all-error', 'account-export-error', 'account-csv-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
+  'logout-all-error', 'account-export-error', 'account-csv-error', 'import-file-error', 'import-columns-error', 'import-status', 'import-load-error', 'import-save-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
   'calc-growth-start-error', 'calc-growth-monthly-error', 'calc-growth-rate-error', 'calc-growth-years-error',
   'calc-growth-final', 'calc-growth-paid', 'calc-growth-return', 'calc-growth-end',
   'calc-loan-amount-error', 'calc-loan-rate-error', 'calc-loan-months-error', 'calc-loan-amortization-error',
@@ -8775,13 +8775,14 @@ const KB_BARN = Object.freeze([
   'overview-flows', 'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
   'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
-  'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months'
+  'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months',
+  'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
   'item-interval', 'item-to-month', 'item-binding-until', 'item-due-date', 'item-remind-days', 'item-bill-reference',
   'budget-category', 'budget-amount', 'goal-name', 'goal-target', 'goal-target-date',
-  'deposit-amount', 'deposit-date', 'email-new', 'email-old-code', 'email-new-code', 'account-csv-year', 'delete-password', 'delete-code',
+  'deposit-amount', 'deposit-date', 'email-new', 'email-old-code', 'email-new-code', 'account-csv-year', 'import-file', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month', 'delete-password', 'delete-code',
   'calc-growth-start', 'calc-growth-monthly', 'calc-growth-rate', 'calc-growth-years',
   'calc-loan-amount', 'calc-loan-rate', 'calc-loan-mode', 'calc-loan-months', 'calc-loan-amortization',
   'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
@@ -8802,6 +8803,8 @@ const KB_FASTA = Object.freeze([
   'ring-table', 'trend-key', 'trend-table', 'trend-summary',
   'overview-view', 'back-to-month', 'overview-bills', 'overview-flows-key',
   'account-view', 'back-from-account', 'account-export', 'account-csv', 'account-csv-field',
+  'show-import', 'import-view', 'back-from-import', 'import-continue', 'import-retry', 'import-save',
+  'import-columns', 'import-header', 'import-months', 'import-month-content', 'import-errors',
   'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',
@@ -8822,6 +8825,7 @@ const KB_DOLDA = Object.freeze([
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
   'calc-growth-details', 'calc-loan-details', 'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result',
   'calendar-empty', 'calendar-content', 'calendar-undated',
+  'import-columns', 'import-months', 'import-month-content', 'import-errors', 'import-retry',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 

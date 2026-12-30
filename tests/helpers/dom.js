@@ -13,7 +13,7 @@ const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.
 const RAKNA_SPECIFIER = "'/rakna.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
-const VIEW_MODULES = Object.freeze(['avtal', 'kalender']);
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
@@ -522,6 +522,7 @@ export function createDom() {
 
   // Vyn Mitt konto ur index.html (ARKITEKTUR.md, "Etapp 1", "Mitt konto").
   const accountView = elementsFromHtml(accountViewHtml(), registry);
+  const importView = elementsFromHtml(importViewHtml(), registry);
 
   // Vyn Inställningar med kortet Kategorier (del 13, paket 8).
   const settingsView = skapa('section', 'settings-view', { hidden: true });
@@ -562,7 +563,7 @@ export function createDom() {
   const body = new FakeElement('body');
   body.arSidan = true;
   body.fokus = body;
-  body.append(loginView, monthView, overviewView, accountView, calcView, calendarView, contractsView, settingsView);
+  body.append(loginView, monthView, overviewView, accountView, importView, calcView, calendarView, contractsView, settingsView);
 
   const document = {
     body,
@@ -901,7 +902,13 @@ function elementsFromHtml(html, registry) {
 // Vyn Mitt konto ur index.html.
 export function accountViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8').replaceAll('\r\n', '\n');
-  return html.slice(html.indexOf('<section id="account-view"'), html.indexOf('<section id="calc-view"'));
+  return html.slice(html.indexOf('<section id="account-view"'), html.indexOf('<section id="import-view"'));
+}
+
+// Vyn Kontoutdrag ur index.html ("Etapp 6.4: hämta in ett kontoutdrag").
+export function importViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section id="import-view"'), html.indexOf('<section id="calc-view"'));
 }
 
 // Vyn Räkna ur index.html (ARKITEKTUR.md del 16 A).

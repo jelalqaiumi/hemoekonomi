@@ -651,6 +651,7 @@ du:
 - **Ladda ner som CSV.** Välj ett år och få filen `hemochekonomi-poster-<år>.csv`
   med en rad per post och månad, som appen visar dem. Den är gjord för Excel och
   andra kalkylprogram, på samma sätt som [rapportens fil](#rapport-och-csv-export).
+- **Hämta in ett kontoutdrag**, se [nedan](#hämta-in-ett-kontoutdrag).
 - **Ta bort kontot** och allt som hör till det för gott. Skriv lösenordet och klicka
   **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra.
 
@@ -659,6 +660,27 @@ e-post kan du inte byta adress själv. Lokalt skrivs koderna i terminalen.
 
 Loggar någon in på ett annat konto i en annan flik säger appen ifrån vid nästa klick
 och visar det konto som är inloggat. Inget sparas i fel konto.
+
+### Hämta in ett kontoutdrag
+
+Ladda ner utdraget som CSV från din bank och klicka **Hämta in kontoutdrag** under
+Mitt konto.
+
+1. **Välj filen.** Den läses i webbläsaren och skickas aldrig till servern. Högst
+   1 MB och 2 000 rader. En Excel-fil sparar du först som CSV.
+2. **Kontrollera kolumnerna.** Appen gissar vilka som är datum, text och belopp. Har
+   banken en egen kolumn för insättningar väljer du den också.
+3. **Gå igenom en månad i taget** och klicka **Spara**. Högst 200 rader sparas på en gång.
+
+- Kategorin märkt **Förslag** kommer från dina tidigare poster med samma namn, eller
+  från vanliga ord som `ICA` och `Hyra`.
+- En rad märkt **Finns kanske redan** liknar en post du har i månaden och är inte
+  ikryssad.
+- Kryssa ur flyttar mellan dina egna konton. Annars räknas de som inkomst eller utgift.
+- **En återbetalning blir en inkomst** om du tar med den, eftersom appen inte har
+  negativa utgifter. Du kan i stället kryssa ur den och minska köpet för hand.
+- Det du har sparat är vanliga poster som du kan ändra och ta bort i månaden. Stänger
+  du vyn försvinner filen och raderna du inte har sparat.
 
 ### Installera appen på telefonen eller datorn
 

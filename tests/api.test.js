@@ -52,7 +52,7 @@ class MockResponse {
   }
 }
 
-function makeRequest(method, body, { cookie, account, host, length } = {}) {
+function makeRequest(method, body, { cookie, account, host, length, saveId } = {}) {
   const req = new EventEmitter();
   req.method = method;
   req.headers = {};
@@ -64,6 +64,9 @@ function makeRequest(method, body, { cookie, account, host, length } = {}) {
   }
   if (typeof host === 'string') {
     req.headers.host = host;
+  }
+  if (typeof saveId === 'string') {
+    req.headers['x-save-id'] = saveId;
   }
   if (length !== undefined) {
     req.headers['content-length'] = String(length);
@@ -110,9 +113,9 @@ async function riggning(t) {
   });
   return {
     db: getDatabase(),
-    async call(method, pathname, { body, cookie, account, host, length, now = NU } = {}) {
+    async call(method, pathname, { body, cookie, account, host, length, saveId, now = NU } = {}) {
       const res = new MockResponse();
-      const req = makeRequest(method, body, { cookie, account, host, length });
+      const req = makeRequest(method, body, { cookie, account, host, length, saveId });
       const handled = await handleApiRequest(req, res, pathname, now);
       return { handled, res, req };
     }
@@ -1060,6 +1063,8 @@ const FELVÄGAR = [
   ['handleSetBudget', 'PUT', '/api/budget/*', { category: 'groceries', amountSek: '5' }],
   ['handleReadMonth', 'GET', '/api/manad/*'],
   ['handleCreateMonthItem', 'POST', '/api/manad/*', POST],
+  ['handleImportItems', 'POST', '/api/manad/*/import', { items: [{ ...POST, occurredOn: '2026-11-20' }] }],
+  ['handleReadCategoryHistory', 'GET', '/api/kategoriforslag'],
   ['handleReadOverview', 'GET', '/api/oversikt/*'],
   ['handleReadReport', 'GET', '/api/rapport/*/*', undefined, '2026-11', '12'],
   ['handleCreateTemplate', 'POST', '/api/mallar/*', MALL],
@@ -1098,7 +1103,9 @@ test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en 
     const väg = fyllVäg(mönster, delar);
     t.mock.timers.tick(60000);
     rader.length = 0;
-    const { res } = await call(method, väg, { cookie, account, body });
+    // Importen kräver id:t för sparningen.
+    const saveId = namn === 'handleImportItems' ? '00000000-0000-4000-8000-000000000001' : undefined;
+    const { res } = await call(method, väg, { cookie, account, body, saveId });
     assert.equal(res.statusCode, 500, `${namn}: ${res.statusCode} ${res.text}`);
     assert.equal(Object.values(DATABASE_MESSAGES).includes(res.body.error), true, `${namn}: ${res.text}`);
     assert.equal(rader.length, 1, `${namn}: ${rader.join('\n')}`);

@@ -82,6 +82,7 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/raknare.js': { file: 'raknare.js', type: JS_TYPE },
   '/rakna.js': { file: 'rakna.js', type: JS_TYPE },
   '/avtal.js': { file: 'avtal.js', type: JS_TYPE },
+  '/import.js': { file: 'import.js', type: JS_TYPE },
   '/kalender.js': { file: 'kalender.js', type: JS_TYPE },
   '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
   '/sw.js': { file: 'sw.js', type: JS_TYPE, policy: WORKER_POLICY },

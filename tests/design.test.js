@@ -205,6 +205,7 @@ const LAYOUT_RULES = `
 
 #overview-view,
 #account-view,
+#import-view,
 #settings-view,
 #calendar-view,
 #contracts-view,
@@ -379,6 +380,7 @@ const LAYOUT_RULES = `
 #month-view,
 #overview-view,
 #account-view,
+#import-view,
 #settings-view,
 #calendar-view,
 #contracts-view,
@@ -400,6 +402,7 @@ button:active {
   #month-view,
   #overview-view,
   #account-view,
+  #import-view,
   #settings-view,
   #calendar-view,
   #contracts-view,

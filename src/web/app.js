@@ -48,6 +48,7 @@ import { itemsFileName } from '/core/items-csv.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
 import { createContractsView } from '/avtal.js';
+import { createImportView } from '/import.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
 
@@ -327,6 +328,9 @@ const OVERVIEW_CHART = document.querySelector('#overview-chart');
 const OVERVIEW_ROWS = document.querySelector('#overview-rows');
 
 const ACCOUNT_VIEW = document.querySelector('#account-view');
+const IMPORT_VIEW = document.querySelector('#import-view');
+const SHOW_IMPORT = document.querySelector('#show-import');
+const BACK_FROM_IMPORT = document.querySelector('#back-from-import');
 const SHOW_ACCOUNT = document.querySelector('#show-account');
 const BACK_FROM_ACCOUNT = document.querySelector('#back-from-account');
 const ACCOUNT_EMAIL = document.querySelector('#account-email');
@@ -406,7 +410,7 @@ const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm
 const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
 const CATEGORY_GROUPS = document.querySelector('#category-groups');
 
-const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
+const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, IMPORT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
@@ -721,6 +725,7 @@ function clearAccountView() {
   calcView.clear();
   contractsView.clear();
   calendarView.clear();
+  importView.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -3981,6 +3986,20 @@ const contractsView = createContractsView({
   today: todayIso
 });
 
+const importView = createImportView({
+  categories: () => categories,
+  loadCategories,
+  saveHeaders,
+  isSaveIdSpent,
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  onSaved: () => {
+    void loadMonthAndReport();
+  }
+});
+
 const calendarView = createCalendarView({
   generalText,
   sessionExpired,
@@ -4114,6 +4133,17 @@ SHOW_ACCOUNT.addEventListener('click', () => {
 BACK_FROM_ACCOUNT.addEventListener('click', () => {
   showMonthView();
   SHOW_ACCOUNT.focus();
+});
+
+SHOW_IMPORT.addEventListener('click', () => {
+  openView(IMPORT_VIEW, BACK_FROM_IMPORT, importView.open);
+});
+
+// Filen och raderna finns bara så länge vyn är öppen.
+BACK_FROM_IMPORT.addEventListener('click', () => {
+  importView.clear();
+  showAccountView();
+  SHOW_IMPORT.focus();
 });
 
 SHOW_CALC.addEventListener('click', () => {

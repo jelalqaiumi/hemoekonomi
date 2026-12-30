@@ -529,6 +529,12 @@
         </div>
 
         <div class="card">
+          <h3>Kontoutdrag</h3>
+          <p class="lead">Hämta in köp och insättningar från en CSV-fil som du har laddat ner från din bank.</p>
+          <button type="button" class="secondary" id="show-import">Hämta in kontoutdrag</button>
+        </div>
+
+        <div class="card">
           <h3>Ta bort kontot</h3>
           <p class="lead">Kontot och allt du har sparat tas bort för gott. Det går inte att ångra.</p>
           <form id="delete-form" novalidate>
@@ -546,6 +552,77 @@
             <p class="form-error" id="delete-error" role="alert"></p>
           </form>
         </div>
+      </section>
+
+      <section id="import-view" hidden>
+        <div class="card overview-head">
+          <h2>Kontoutdrag</h2>
+          <button type="button" id="back-from-import">Tillbaka till Mitt konto</button>
+        </div>
+
+        <section class="card">
+          <div class="field">
+            <label for="import-file">CSV-fil från banken</label>
+            <input type="file" id="import-file" accept=".csv,.txt,text/csv" />
+            <p class="field-hint">Filen läses i din webbläsare och skickas aldrig till oss. Bara de rader du väljer att spara sparas.</p>
+          </div>
+          <p class="form-error" id="import-file-error" role="alert"></p>
+        </section>
+
+        <section class="card" id="import-columns" hidden>
+          <h3>Kolumner</h3>
+          <div class="import-choices">
+            <div class="field">
+              <label for="import-date">Datum</label>
+              <select id="import-date"></select>
+            </div>
+            <div class="field">
+              <label for="import-text">Text</label>
+              <select id="import-text"></select>
+            </div>
+            <div class="field">
+              <label for="import-amount">Belopp</label>
+              <select id="import-amount"></select>
+            </div>
+            <div class="field">
+              <label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>
+              <select id="import-amount-in"></select>
+            </div>
+          </div>
+          <div class="field field-checkbox">
+            <label for="import-header"><input type="checkbox" id="import-header" /> Första raden är rubriker</label>
+          </div>
+          <div class="calc-table" role="region" aria-label="De första raderna i filen" tabindex="0">
+            <table>
+              <tbody id="import-preview"></tbody>
+            </table>
+          </div>
+          <p class="form-error" id="import-columns-error" role="alert"></p>
+          <button type="button" class="primary" id="import-continue">Fortsätt</button>
+        </section>
+
+        <p class="card import-status" id="import-status" role="status"></p>
+
+        <section class="card" id="import-months" hidden>
+          <h3>Rader att spara</h3>
+          <div class="field">
+            <label for="import-month">Månad</label>
+            <select id="import-month"></select>
+          </div>
+          <p class="form-error" id="import-load-error" role="alert"></p>
+          <button type="button" class="secondary" id="import-retry" hidden>Försök igen</button>
+          <div id="import-month-content" hidden>
+            <p class="lead">Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.</p>
+            <ul class="contract-list" id="import-rows"></ul>
+            <p class="form-error" id="import-save-error" role="alert"></p>
+            <button type="button" class="primary" id="import-save"></button>
+          </div>
+        </section>
+
+        <section class="card" id="import-errors" hidden>
+          <h3>De här raderna kunde inte läsas</h3>
+          <ul id="import-error-list"></ul>
+        </section>
       </section>
 
       <section id="calc-view" hidden>

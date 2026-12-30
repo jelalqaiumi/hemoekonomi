@@ -64,6 +64,7 @@ import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
 import { SAVE_ID_PATTERN, saveOnce } from './save-requests.js';
+import { importItems, readCategoryHistory } from './statement-import.js';
 
 export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
 export const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
@@ -73,6 +74,7 @@ const MESSAGES = Object.freeze({
   methodNotAllowed: 'Metoden stöds inte.',
   entryNotFound: 'Posten finns inte.',
   invalidMonth: 'Månaden måste anges som ÅÅÅÅ-MM.',
+  importRejected: 'En av raderna går inte att spara. Kontrollera kategorierna och försök igen.',
   invalidToday: 'Dagens datum måste anges som ÅÅÅÅ-MM-DD.',
   billNotFound: 'Räkningen finns inte.',
   overdueItemLocked: 'En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den.',
@@ -97,7 +99,13 @@ const SAVE_REJECTIONS = Object.freeze({
 
 const API_PREFIX = '/api/';
 
+const CATEGORY_HISTORY_PATH = '/api/kategoriforslag';
+
 const MONTH_PATH_PREFIX = '/api/manad/';
+const IMPORT_SEGMENT = 'import';
+// Så många rader ur ett kontoutdrag sparas på en gång: med de längsta namnen ryms de i MAX_BODY_BYTES.
+const IMPORT_MAX_ITEMS = 200;
+const IMPORT_FIELDS = Object.freeze(['kind', 'name', 'amountSek', 'category', 'occurredOn']);
 // Den tidigaste månaden servern godtar; den har ingen månad före sig, så
 // previousTotals är null för den (spec delsteg 4, "Servern").
 const FIRST_MONTH = '0000-01';
@@ -352,6 +360,12 @@ function reportFromPath(pathname) {
     return null;
   }
   return { month: parts[0], count: Number(parts[1]), csv };
+}
+
+// Månaden i /api/manad/<månad>/import, eller null.
+function importMonthFromPath(pathname) {
+  const parts = pathname.startsWith(MONTH_PATH_PREFIX) ? pathname.slice(MONTH_PATH_PREFIX.length).split('/') : [];
+  return parts.length === 2 && parts[0] !== '' && parts[1] === IMPORT_SEGMENT ? parts[0] : null;
 }
 
 // Året i /api/mig/poster/<år>/csv, eller null.
@@ -692,6 +706,25 @@ async function routeApiRequest(req, res, pathname, now) {
   if (budgetMonth !== null) {
     if (req.method === 'PUT') {
       await handleSetBudget(req, res, now, budgetMonth);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === CATEGORY_HISTORY_PATH) {
+    if (req.method === 'GET') {
+      await handleReadCategoryHistory(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const importMonth = importMonthFromPath(pathname);
+  if (importMonth !== null) {
+    if (req.method === 'POST') {
+      await handleImportItems(req, res, now, importMonth, pathname);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1219,6 +1252,64 @@ async function handleDeleteMonthItem(req, res, now, itemId) {
   }
   res.writeHead(204);
   res.end();
+}
+
+async function handleReadCategoryHistory(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let history;
+  try {
+    history = await readCategoryHistory(userId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { history });
+}
+
+// Posten ur en rad i kontoutdraget, eller null när den inte går att spara i månaden.
+function importedItem(draft, month, categories) {
+  if (!isPlainObject(draft) || !Object.keys(draft).every((key) => IMPORT_FIELDS.includes(key))) {
+    return null;
+  }
+  const result = validateMonthItemDraft(draft, categories);
+  const isInMonth = result.ok && result.value.occurredOn !== null && monthOfIsoDate(result.value.occurredOn) === month;
+  return isInMonth ? result.value : null;
+}
+
+async function handleImportItems(req, res, now, month, pathname) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoMonth(month)) {
+    sendJson(res, 400, { error: MESSAGES.invalidMonth });
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  const drafts = isPlainObject(body) && Array.isArray(body.items) ? body.items : [];
+  if (drafts.length === 0 || drafts.length > IMPORT_MAX_ITEMS || req.headers['x-save-id'] === undefined) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const categories = await categoriesOrNull(res, userId);
+  if (categories === null) {
+    return;
+  }
+  const items = drafts.map((draft) => importedItem(draft, month, categories));
+  if (items.includes(null)) {
+    sendJson(res, 400, { error: MESSAGES.importRejected });
+    return;
+  }
+  const saved = await savedOrNull(req, res, { userId, pathname, value: items, now }, {
+    create: async (db) => ({ id: await importItems(userId, month, items, { db, now }), result: { saved: items.length } }),
+    find: async () => ({ saved: items.length })
+  });
+  if (saved !== null) {
+    sendJson(res, 201, saved.result);
+  }
 }
 
 async function handleCreateMonthItem(req, res, now, month, pathname) {
