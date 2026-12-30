@@ -65,7 +65,8 @@ test('(BT5) fel dag ger 400, utan inloggning 401 och en annan metod 405', async 
 test('(AB3) svaret på kvartalsfrågan sparas en gång per serie, och fel svar, dag och serie avvisas', async (t) => {
   const { call, cookie, db, skapa, avtal, som } = await rigga(t);
   const { seriesId } = await skapa('2026-01');
-  const spar = await skapa('2026-01', { kind: 'saving', category: 'buffer' });
+  // Eget namn: två avtal med samma namn sorteras på sitt slumpade id.
+  const spar = await skapa('2026-01', { kind: 'saving', name: 'Öresparande', category: 'buffer' });
   const väg = `/api/avtal/${seriesId}/anvandning`;
   const rader = () => readRows(db, 'SELECT series_id, used, answered_on FROM subscription_checks');
   for (const [body, felet] of [
