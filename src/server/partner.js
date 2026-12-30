@@ -9,6 +9,7 @@ import {
   generateToken,
   hashToken,
   isCodeToken,
+  isSessionActive,
   isValidEmail,
   lockMailRequests,
   normalizeEmail,
@@ -82,6 +83,7 @@ async function ownLink(db, userId) {
 // mejlet är desamma.
 export async function requestInvite(db, {
   userId,
+  sessionToken,
   email: rawEmail,
   ip = UNKNOWN_IP,
   now,
@@ -100,7 +102,7 @@ export async function requestInvite(db, {
   const { refused, inviter } = await transaction(db, async () => {
     await lockMailRequests(db);
     const users = await readRows(db, 'SELECT email FROM users WHERE id = ? FOR UPDATE', [userId]);
-    if (users.length === 0) {
+    if (users.length === 0 || !(await isSessionActive(db, { userId, sessionToken, now }))) {
       return { refused: NOT_LOGGED_IN };
     }
     if (email === users[0].email) {
@@ -170,7 +172,7 @@ export async function readInvite(db, { userId, token, now }) {
   return inviter === null ? INVITE_GONE : { status: 200, email: inviter.email };
 }
 
-export async function answerInvite(db, { userId, token, accept, now, makeId = () => crypto.randomUUID() }) {
+export async function answerInvite(db, { userId, sessionToken, token, accept, now, makeId = () => crypto.randomUUID() }) {
   if (!isCodeToken(token)) {
     return INVITE_GONE;
   }
@@ -181,6 +183,9 @@ export async function answerInvite(db, { userId, token, accept, now, makeId = ()
     }
     // Inbjudan läses igen under låsen: ett annat svar kan ha hunnit före.
     const users = await readRows(db, SQL_LOCK_USERS, [userId, seen.user_id]);
+    if (!(await isSessionActive(db, { userId, sessionToken, now }))) {
+      return NOT_LOGGED_IN;
+    }
     const invite = await findInvite(db, token, { lock: true });
     const refused = inviteRefusal(invite, { userId, email: users.find(({ id }) => id === userId)?.email, now });
     if (refused !== null) {
@@ -207,13 +212,19 @@ export async function answerInvite(db, { userId, token, accept, now, makeId = ()
 }
 
 // linkId gör att en gammal flik som visar en tidigare partner inte kan svara Ja till en ny.
-export async function setSharing(db, { userId, linkId, shares }) {
-  const { changes } = await write(
-    db,
-    'UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?',
-    [shares ? 1 : 0, userId, linkId]
-  );
-  return changes === 0 ? LINK_GONE : DONE;
+export async function setSharing(db, { userId, sessionToken, linkId, shares, now }) {
+  return transaction(db, async () => {
+    await readRows(db, 'SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+    if (!(await isSessionActive(db, { userId, sessionToken, now }))) {
+      return NOT_LOGGED_IN;
+    }
+    const { changes } = await write(
+      db,
+      'UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?',
+      [shares ? 1 : 0, userId, linkId]
+    );
+    return changes === 0 ? LINK_GONE : DONE;
+  });
 }
 
 export async function removeLink(db, { userId, linkId }) {

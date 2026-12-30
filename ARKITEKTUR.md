@@ -40528,7 +40528,7 @@ testas med kortet framtaget i testet.
 
 **Länken** `/app#avregistrera=<nyckel>`. Nyckeln står efter `#` så att den aldrig når serverns eller Renders logg. Appen läser
 den först av allt, tar bort den ur adressen med `replaceState` och visar kortet `#unsubscribe-card` ovanför den vy som annars
-visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
+visas, inloggad eller inte, också när länken klistras in i en öppen flik (`readHashLink`, "Etapp 6.6a"): `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
 `POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` `404` ger serverns text, annars visas
 `GENERAL_ERROR`. Knappen går att trycka på igen.
 
@@ -40559,7 +40559,7 @@ visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter
 | (UT9) `mail-text.test.js` | varje rad i texttabellerna, de nio kombinationerna av över, jämnt och under, 20 och 21 rader, styrtecken i namn | en per rad; `Math.abs` borttaget; styrtecknen kvar |
 | (UT10) `mail.test.js` | huvudena bara på de två mejlen; loggen saknar adress, namn, belopp och nyckel | huvudena på en kod; nyckeln i loggraden |
 | (UT11) `api.test.js` | vägarna; varje okänd nyckel ger samma `404`; `GET` ändrar inget; annat kontos val orört; samma nyckel två gånger | `WHERE` borttaget; `204` för en okänd nyckel |
-| (UT12) `app.test.js` | kortet dolt och inget `GET /api/mig/utskick`; framtaget: varje läge; länken: adressen ren före första anropet, inget `POST` före klicket, inloggad och utloggad, `500` | `hidden` borttaget; `POST` vid laddningen; `replaceState` borttaget |
+| (UT12) `app.test.js` | kortet dolt och inget `GET /api/mig/utskick`; framtaget: varje läge; länken: adressen ren före första anropet, inget `POST` före klicket, inloggad och utloggad, `500`; länken i en öppen flik | `hidden` borttaget; `POST` vid laddningen; `replaceState` borttaget |
 | (UT13) samma som (OW1) | `runDailyMailings` anropas ingenstans i `src` | ett anrop i `server.js` |
 
 **Befintliga tester som ändras:** tabellistan i `db.test.js` och varje test som jämför version 10 (sökningen `version: 10` och
@@ -41375,10 +41375,15 @@ därför inte partnern förrän någon skriver in det här.
 `userId` kommer alltid ur sessionen. Låsordning: mejltakens lås, sedan `users`, sedan övriga rader. Två konton låses alltid med
 `SELECT id, email FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`.
 
-- **`requestInvite(db, { userId, email, ip, now, appUrl, makeId, makeToken, send })`.** Adressen normaliseras och prövas som i `requestEmailChange`. Transaktionen:
-  `lockMailRequests`, det egna kontots rad med `FOR UPDATE`, egen adress nekas, en befintlig partner nekas, `reserveMail` med `purpose` `'invite'`, `DELETE` av utgångna inbjudningar och den egna gamla,
+**Sessionen prövas två gånger.** `requestInvite`, `answerInvite` och `setSharing` får `sessionToken` ur kakan och prövar den igen med `isSessionActive` (`auth.js`), i samma transaktion och direkt efter låset på
+`users`:
+`SELECT id FROM sessions WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? FOR SHARE`. Ingen rad ger `401` med `NOT_LOGGED_IN_MESSAGE`, och inget skrivs. Så vinner ett nytt lösenord och
+`Logga ut från alla enheter` alltid över ett anrop som hann bli godkänt före dem. `removeLink` och `cancelInvite` ger ingen någon rätt och prövar bara sessionen en gång.
+
+- **`requestInvite(db, { userId, sessionToken, email, ip, now, appUrl, makeId, makeToken, send })`.** Adressen normaliseras och prövas som i `requestEmailChange`. Transaktionen:
+  `lockMailRequests`, det egna kontots rad med `FOR UPDATE`, sessionen, egen adress nekas, en befintlig partner nekas, `reserveMail` med `purpose` `'invite'`, `DELETE` av utgångna inbjudningar och den egna gamla,
   `INSERT`. Mejlet skickas efteråt. `failed` tar bort raden med just den `token_hash`; `unknown` lämnar den. Funktionen slår **aldrig** upp om den inbjudna adressen har ett konto.
-- **`readInvite(db, { userId, token, now })`** och **`answerInvite(db, { userId, token, accept, now, makeId })`** prövar i ordning:
+- **`readInvite(db, { userId, token, now })`** och **`answerInvite(db, { userId, sessionToken, token, accept, now, makeId })`** prövar i ordning:
 
 | Villkor | Svar |
 |---------|------|
@@ -41388,8 +41393,8 @@ därför inte partnern förrän någon skriver in det här.
 | `answerInvite`, `accept` falskt | raden tas bort, `204` |
 | `accept` sant | de två raderna skrivs med `shares` 0, båda kontonas egna inbjudningar tas bort, `204` |
 
-  `answerInvite` läser raden, låser båda kontona, och läser raden igen med `FOR UPDATE` innan något prövas. Har den som bjöd in fått en partner under tiden är dess inbjudan borttagen, och svaret är `410`.
-- **`setSharing(db, { userId, linkId, shares })`**: `UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?`. Ingen rad ger `404`.
+  `answerInvite` läser raden, låser båda kontona, prövar sessionen, och läser raden igen med `FOR UPDATE` innan något prövas. Har den som bjöd in fått en partner under tiden är dess inbjudan borttagen, och svaret är `410`.
+- **`setSharing(db, { userId, sessionToken, linkId, shares, now })`**: låser det egna kontot, prövar sessionen och kör `UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?`. Ingen rad ger `404`.
 - **`removeLink(db, { userId, linkId })`**: läser den egna raden, låser båda kontona och kör `DELETE FROM partner_links WHERE link_id = ? AND (user_id = ? OR partner_id = ?)`. Ingen rad ger `404`.
 - **`readPartner(db, { userId, now })`**: svaret för `GET /api/partner`.
 
@@ -41501,6 +41506,9 @@ Rutorna visar serverns svar, aldrig ett förslag, och `Nej` för en ny koppling.
 överlever inloggning och ett nytt konto i samma flik. När `loadMe` har lyckats och ett token finns öppnas Mitt konto, `inbjudan/visa` skickas och `#partner-invitation` får fokus. Tokenet tas bort efter `204` och `410`, och när användaren
 klickar på `Stäng`, som visas i läget `inviteOtherAddress`. Är ingen inloggad står i `#login-note`: `Logga in eller skapa ett konto med adressen som fick inbjudan, så kan du svara.`
 
+Klistras länken in i en öppen `/app`-flik laddas sidan inte om. Därför läser samma funktion, `readHashLink`, både `#partner=` och `#avregistrera=` vid start och vid `hashchange`, och tar bort nyckeln ur adressen. Vid `hashchange`
+öppnas Mitt konto med den nya inbjudan för den som är inloggad, och den som inte är det får texten i `#login-note`. Stopplänkens kort visas från början igen med fokus på knappen, och ett svar på den förra nyckeln skrivs inte.
+
 ### Vyn Partner
 
 Knappen `Partner` (`#show-partner`) står i menyn efter `Avtal`. Vyn `<section id="partner-view" hidden>` ligger direkt efter `#month-view` och öppnas med `openView` på den månad som visas. `Visa partnerns budget` öppnar samma vy.
@@ -41549,12 +41557,12 @@ försvinner när vyn lämnas eller månaden byts; ett Nej kan inte släcka en sk
 | (PA8) samma | källtexten: `budgetOwnerFor` anropas bara i `partner.js`, `partner_links` står bara i `partner-access.js`, `partner.js`, steget och `EXPORT_TABLES`; `/api/partner/budget/` har bara `GET` | ett anrop i `api.js`; en `PUT` på vägen |
 | (PA9) `partner.test.js` | inbjudan till en adress med och utan konto: samma svar, samma satser och ett likadant mejl | en uppslagning av kontot före svaret |
 | (PA10) samma | varje tak på båda sidor om gränsen; borttaget konto nollställer dem inte; en främling kan inte fylla adressens tak ensam; `failed` tar bort raden men räknas, `unknown` lämnar den | ett tak i taget bort; `purpose = 'invite'` bort; raden kvar efter `failed` |
-| (PA11) samma | varje rad i tabellen för svaret, med rätt token och fel adress, fel token och rätt adress, sju dygn på båda sidor, eget token efter adressbyte, två svar samtidigt, korsade inbjudningar, två inbjudningar till samma person, Tacka nej | ett villkor i taget bort; `<=` → `<`; `shares` 1 från början; inbjudningarna står kvar |
+| (PA11) samma | varje rad i tabellen för svaret, med rätt token och fel adress, fel token och rätt adress, sju dygn på båda sidor, eget token efter adressbyte, två svar samtidigt, korsade inbjudningar, två inbjudningar till samma person, Tacka nej; ett nytt lösenord och Logga ut från alla enheter vinner över `PUT`, ett ja och en ny inbjudan som väntar på låset | `isSessionActive` bort, en funktion i taget; prövningen före låset; varje villkor i satsen; `FOR SHARE` bort; ett villkor i taget bort; `<=` → `<`; `shares` 1 från början; inbjudningarna står kvar |
 | (PA12) samma | `linkId` från en tidigare koppling och från Cecilias koppling ger `404` och ändrar inget, för `PUT` och `DELETE`; Berit kan inte ändra Annas svar | `AND link_id = ?` bort; `U` i varje sats |
 | (PA13) `partner-api.test.js` | varje statuskod och text; kropp med `shares` `1`, `'ja'` och utan `linkId`; tokenet, adresserna och kroppen står aldrig i loggen | `typeof` bort; tokenet i sökvägen |
 | (PA14) `mail.test.js` | mejlet ordagrant, länken med `#`, terminalraden bara utanför drift | `#` → `?` |
 | (PA15) `partner-view.test.js` | varje läge i kortets tabell; förvalet Nej; inget anrop förrän `Spara`; frågan före borttagningen; avbrutna svar; dubbelklick; fokusraderna | rutan Ja förvald; anrop vid `change`; ett läge i taget; en per fokusrad |
-| (PA16) samma | länken: ren adress före första anropet; inloggad, utloggad, ny registrering i samma flik, fel adress, `410`; tokenet borta efteråt; inget svar skickas före klicket | `replaceState` bort; tokenet kvar efter `204`; svaret skickas vid laddning |
+| (PA16) samma | länken: ren adress före första anropet; inloggad, utloggad, ny registrering i samma flik, fel adress, `410`; tokenet borta efteråt; inget svar skickas före klicket; länken i en öppen flik, inloggad och utloggad | lyssnaren på `hashchange` bort; `replaceState` bort; tokenet kvar efter `204`; svaret skickas vid laddning |
 | (PA17) samma | vyn: varje fält och läge; bandet ur svaret; exakt tre knappar och inget formulär; två månadsbyten med omkastade svar; vyn tom medan nästa väntar och när den lämnas | adressen ur kortet; löpnumret bort; tömningen bort; en knapp till |
 | (PA18) `app.test.js`, (KB1) | partnerns namn, belopp och adress är borta vid utloggning, `401`, kontobyte och ur bakåtcachen | tömningen av kortet och av vyn, var för sig |
 | (PA19) `api.test.js` | exporten har den egna kopplingen och inbjudan, och inget av partnerns | `U` i exporten; `partner_id` tillagt |
