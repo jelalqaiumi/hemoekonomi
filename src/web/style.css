@@ -1050,6 +1050,66 @@ button.goal-deposit:hover {
   overflow-wrap: anywhere;
 }
 
+/* Partner: bandet ovanför partnerns budget och kortet i Mitt konto. */
+.partner-owner {
+  margin: 0;
+  border: 2px solid var(--knapp-kontur-kant);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+#partner-card .lead {
+  overflow-wrap: anywhere;
+}
+
+#partner-card button {
+  margin: 0.5rem 0.5rem 0 0;
+}
+
+#partner-card fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: none;
+}
+
+#partner-card legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+#partner-card fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+#partner-card fieldset input {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+}
+
+#partner-theirs {
+  margin-top: 1.5rem;
+}
+
+#partner-error {
+  margin: 0.5rem 0 0;
+  min-height: 0;
+}
+
+#partner-error:empty,
+#partner-status:empty,
+#partner-view-error:empty {
+  margin: 0;
+  min-height: 0;
+}
+
 /* Vyn Avtal. */
 .contracts-part {
   display: grid;
@@ -1350,6 +1410,7 @@ button.goal-deposit:hover {
 #account-view,
 #settings-view,
 #calendar-view,
+#partner-view,
 #contracts-view,
 #calc-view {
   display: grid;
@@ -1869,6 +1930,7 @@ button.goal-deposit:hover {
 #account-view,
 #settings-view,
 #calendar-view,
+#partner-view,
 #contracts-view,
 #calc-view {
   animation: vy-in 0.25s ease-out;
@@ -1890,6 +1952,7 @@ button:active {
   #account-view,
   #settings-view,
   #calendar-view,
+  #partner-view,
   #contracts-view,
   #calc-view {
     animation: none;

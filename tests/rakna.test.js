@@ -40,7 +40,7 @@ const USD = Object.freeze({ currency: 'USD', rateE5: 1051086, date: '2026-12-23'
 const EUR = Object.freeze({ currency: 'EUR', rateE5: 1099450, date: '2026-12-23' });
 const HUF = Object.freeze({ currency: 'HUF', rateE5: 2828, date: '2026-12-17' });
 const kurser = (...rates) => ({ status: 200, json: { source: 'Sveriges riksbank', rates } });
-const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view'];
+const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'partner-view', 'settings-view'];
 const DELAR = ['growth', 'loan', 'goal', 'currency'];
 
 // svar har svaret, eller en funktion som ger det, per väg; null håller anropet kvar.
@@ -110,6 +110,7 @@ test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter
     '<button type="button" class="secondary" id="show-overview">Översikt</button>',
     '<button type="button" class="secondary" id="show-calendar">Kalender</button>',
     '<button type="button" class="secondary" id="show-contracts">Avtal</button>',
+    '<button type="button" class="secondary" id="show-partner">Partner</button>',
     '<button type="button" class="secondary" id="show-calc">Räkna</button>',
     '<button type="button" class="secondary" id="show-account">Mitt konto</button>'
   ].join('\\s*')));
