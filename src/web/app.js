@@ -74,6 +74,7 @@ const LOGIN_MODES = Object.freeze({
 });
 const RESET_SENT_TEXT = 'Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.';
 const RESET_PARAM = 'aterstall';
+const UNSUBSCRIBE_HASH = '#avregistrera=';
 const REGISTER_PARAM = 'registrera';
 const PENDING_LOGIN_KEY = 'hemochekonomi_inloggning';
 const PENDING_ACCOUNT_KEY = 'hemochekonomi_konto';
@@ -354,6 +355,22 @@ const DELETE_SUBMIT = document.querySelector('#delete-submit');
 const DELETE_RESTART = document.querySelector('#delete-restart');
 const EMAIL_NOTE_TEXT = EMAIL_NOTE.textContent;
 
+// Kortet Mejl från appen är dolt i index.html tills något skickar mejlen (ARKITEKTUR.md,
+// "Etapp 5.7"). Så länge hämtas inte heller valen.
+const MAIL_CARD = document.querySelector('#mail-card');
+const MAIL_FORM = document.querySelector('#mail-form');
+const MAIL_REMINDERS = document.querySelector('#mail-reminders');
+const MAIL_REPORT = document.querySelector('#mail-report');
+const MAIL_SAVE = document.querySelector('#mail-save');
+const MAIL_STATUS = document.querySelector('#mail-status');
+const MAIL_ERROR = document.querySelector('#mail-error');
+
+const UNSUBSCRIBE_CARD = document.querySelector('#unsubscribe-card');
+const UNSUBSCRIBE_QUESTION = document.querySelector('#unsubscribe-question');
+const UNSUBSCRIBE_SUBMIT = document.querySelector('#unsubscribe-submit');
+const UNSUBSCRIBE_STATUS = document.querySelector('#unsubscribe-status');
+const UNSUBSCRIBE_ERROR = document.querySelector('#unsubscribe-error');
+
 // Korten Byt e-postadress och Ta bort kontot. fields är fälten per namn i serverns
 // fieldErrors, med sin felrad; start och code är stegens första fält.
 const ACCOUNT_CARDS = Object.freeze({
@@ -566,6 +583,9 @@ let latestMonthRequest = 0;
 let latestReportRequest = 0;
 let latestGoalsRequest = 0;
 let latestBillsRequest = 0;
+let latestMailRequest = 0;
+// Nyckeln ur länken i ett mejl, eller null.
+let unsubscribeKey = null;
 
 let goalOpening = formOpening();
 let depositOpening = formOpening();
@@ -715,7 +735,7 @@ function clearAccountView() {
   contractsView.clear();
   calendarView.clear();
   renderUser(''); categories = []; accountId = null;
-  pendingAccount = null; clearAccountCards(); renderAccountSteps();
+  pendingAccount = null; clearAccountCards(); clearMailCard(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
 }
 
@@ -951,6 +971,108 @@ function showAccountView() {
   }
   renderAccountSteps();
   BACK_FROM_ACCOUNT.focus();
+  void loadMailSettings();
+}
+
+function setMailDisabled(isDisabled) {
+  for (const control of [MAIL_REMINDERS, MAIL_REPORT, MAIL_SAVE]) {
+    control.disabled = isDisabled;
+  }
+}
+
+function clearMailCard() {
+  latestMailRequest += 1;
+  MAIL_REMINDERS.checked = false;
+  MAIL_REPORT.checked = false;
+  setMailDisabled(true);
+  MAIL_STATUS.textContent = '';
+  MAIL_ERROR.textContent = '';
+}
+
+// Hämtar eller sparar valen med rutorna och knappen avslagna. Svaret är true eller false,
+// eller null när det hör till ett tidigare konto eller en tidigare öppning av vyn.
+async function requestMailSettings(init) {
+  latestMailRequest += 1;
+  const mailRequest = latestMailRequest;
+  const mailEpoch = accountEpoch;
+  setMailDisabled(true);
+  MAIL_STATUS.textContent = '';
+  MAIL_ERROR.textContent = '';
+  let response = null;
+  try {
+    response = await sendWithSession('/api/mig/utskick', init);
+  } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? {} : await readJson(response);
+  if (mailEpoch !== accountEpoch || mailRequest !== latestMailRequest) {
+    return null;
+  }
+  if (response !== null && sessionExpired(response)) {
+    return null;
+  }
+  if (response?.status !== 200) {
+    MAIL_ERROR.textContent = generalText(body);
+    return false;
+  }
+  MAIL_REMINDERS.checked = body.reminders === true;
+  MAIL_REPORT.checked = body.monthlyReport === true;
+  return true;
+}
+
+async function loadMailSettings() {
+  if (MAIL_CARD.hidden) {
+    return;
+  }
+  clearMailCard();
+  if (await requestMailSettings()) {
+    setMailDisabled(false);
+  }
+}
+
+async function saveMailSettings() {
+  const isSaved = await requestMailSettings({
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reminders: MAIL_REMINDERS.checked, monthlyReport: MAIL_REPORT.checked })
+  });
+  if (isSaved === null) {
+    return;
+  }
+  setMailDisabled(false);
+  if (isSaved) {
+    MAIL_STATUS.textContent = 'Sparat.';
+  }
+  // Knappen tappade fokus när den slogs av.
+  if (isFocusFree(MAIL_FORM)) {
+    MAIL_SAVE.focus();
+  }
+}
+
+// Länken i ett mejl fungerar utan inloggning, och först klicket stänger av något.
+async function unsubscribeFromMail() {
+  UNSUBSCRIBE_SUBMIT.disabled = true;
+  UNSUBSCRIBE_ERROR.textContent = '';
+  let isDone = false;
+  try {
+    const response = await fetch(`/api/avregistrera/${encodeURIComponent(unsubscribeKey)}`, { method: 'POST' });
+    isDone = response.status === 204;
+  } catch {
+    // Samma text som för ett fel från servern.
+  }
+  if (!isDone) {
+    UNSUBSCRIBE_SUBMIT.disabled = false;
+    UNSUBSCRIBE_ERROR.textContent = GENERAL_ERROR;
+    UNSUBSCRIBE_SUBMIT.focus();
+    return;
+  }
+  UNSUBSCRIBE_QUESTION.hidden = true;
+  UNSUBSCRIBE_STATUS.textContent = 'Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.';
+  UNSUBSCRIBE_STATUS.focus();
+  // Rutorna i Mitt konto kan visa valen från före klicket.
+  if (!ACCOUNT_VIEW.hidden) {
+    void loadMailSettings();
+  }
 }
 
 function accountHeaders() {
@@ -4063,6 +4185,17 @@ DELETE_RESTART.addEventListener('click', () => {
   restartAccountCard('delete').focus();
 });
 
+MAIL_FORM.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!MAIL_SAVE.disabled) {
+    void saveMailSettings();
+  }
+});
+
+UNSUBSCRIBE_SUBMIT.addEventListener('click', () => {
+  void unsubscribeFromMail();
+});
+
 LOGOUT_ALL.addEventListener('click', () => {
   void logOutEverywhere();
 });
@@ -4235,6 +4368,13 @@ FORM.addEventListener('submit', (event) => {
   }
   void submitForm(SUBMIT_BUTTON);
 });
+
+// Först av allt: nyckeln ska inte stå kvar i adressen eller historiken.
+if (location.hash.startsWith(UNSUBSCRIBE_HASH)) {
+  unsubscribeKey = location.hash.slice(UNSUBSCRIBE_HASH.length);
+  history.replaceState(null, '', `/app${location.search}`);
+  UNSUBSCRIBE_CARD.hidden = unsubscribeKey === '';
+}
 
 {
   const params = new URLSearchParams(location.search);

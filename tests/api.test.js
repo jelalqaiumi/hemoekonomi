@@ -530,6 +530,82 @@ test('GET /api/mig/export ger alla användarens uppgifter som en fil, utan löse
   void annans;
 });
 
+test('(UT11) valen av mejl: av från början, sparas exakt, och bara två booleska fält godtas', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  const annans = await registrera('berit@example.se');
+  const läs = async (kaka) => (await call('GET', '/api/mig/utskick', { cookie: kaka })).res.body;
+  assert.deepEqual(await läs(cookie), { reminders: false, monthlyReport: false });
+  for (const val of [[true, false], [false, true], [true, true]]) {
+    const body = { reminders: val[0], monthlyReport: val[1] };
+    const { res } = await call('PUT', '/api/mig/utskick', { cookie, body });
+    assert.deepEqual([res.statusCode, res.body], [200, body]);
+    assert.deepEqual(await läs(cookie), body);
+  }
+  const före = await readRows(db, 'SELECT * FROM mail_settings');
+  for (const body of [undefined, '{trasig', 'null', '[]', {}, { reminders: true }, { monthlyReport: true }, { reminders: 1, monthlyReport: true },
+    { reminders: true, monthlyReport: 'true' }, { reminders: true, monthlyReport: null }, { reminders: true, monthlyReport: true, extra: true }]) {
+    const { res } = await call('PUT', '/api/mig/utskick', { cookie, body });
+    assert.deepEqual([res.statusCode, res.body], [400, { error: OTOLKBART }], JSON.stringify(body));
+  }
+  assert.deepEqual(await readRows(db, 'SELECT * FROM mail_settings'), före);
+  assert.match(före[0].unsubscribe_key, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(await läs(annans), { reminders: false, monthlyReport: false });
+  for (const [method, väg] of [['POST', '/api/mig/utskick'], ['DELETE', '/api/mig/utskick'], ['GET', '/api/avregistrera/x'], ['HEAD', '/api/avregistrera/x'], ['PUT', '/api/avregistrera/x']]) {
+    const { res } = await call(method, väg, { cookie });
+    assert.deepEqual([res.statusCode, res.body], [405, { error: METOD }], `${method} ${väg}`);
+  }
+  assert.equal((await call('POST', '/api/avregistrera/')).res.statusCode, 404);
+});
+
+test('(UT11) stopplänken stänger av båda för sitt konto utan inloggning, och en okänd nyckel ger samma svar', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  const annans = await registrera('berit@example.se');
+  const båda = { reminders: true, monthlyReport: true };
+  for (const kaka of [cookie, annans]) {
+    await call('PUT', '/api/mig/utskick', { cookie: kaka, body: båda });
+  }
+  const anna = await idFör();
+  const [{ unsubscribe_key: nyckel }] = await readRows(db, 'SELECT unsubscribe_key FROM mail_settings WHERE user_id = ?', [anna]);
+  const läs = async (kaka) => (await call('GET', '/api/mig/utskick', { cookie: kaka })).res.body;
+  // Mejlprogram öppnar länkar i förväg.
+  await call('GET', `/api/avregistrera/${nyckel}`, { cookie: annans });
+  assert.deepEqual([await läs(cookie), await läs(annans)], [båda, båda]);
+
+  const svar = [];
+  // Berits kaka spelar ingen roll, och kroppen läses inte.
+  for (const [väg, val] of [
+    ['/api/avregistrera/okand', {}],
+    [`/api/avregistrera/${nyckel}`, { cookie: annans, account: 'fel konto', body: 'List-Unsubscribe=One-Click', length: 1e9 }],
+    [`/api/avregistrera/${nyckel}`, {}]
+  ]) {
+    const { res } = await call('POST', väg, val);
+    svar.push([res.statusCode, res.headers, res.text]);
+    assert.deepEqual(await läs(annans), båda, väg);
+  }
+  assert.deepEqual(svar, Array(3).fill([204, null, '']));
+  assert.deepEqual(await läs(cookie), { reminders: false, monthlyReport: false });
+
+  // Nyckeln är densamma när mejlen slås på igen, så länken i ett gammalt mejl gäller fortfarande.
+  await call('PUT', '/api/mig/utskick', { cookie, body: båda });
+  assert.deepEqual(await readRows(db, 'SELECT unsubscribe_key FROM mail_settings WHERE user_id = ?', [anna]), [{ unsubscribe_key: nyckel }]);
+});
+
+test('(UT11) exporten har valen av mejl och vad som har mejlats, utan nyckeln', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  const annans = await registrera('berit@example.se');
+  await call('PUT', '/api/mig/utskick', { cookie, body: { reminders: true, monthlyReport: false } });
+  await call('PUT', '/api/mig/utskick', { cookie: annans, body: { reminders: false, monthlyReport: true } });
+  for (const [epost, nyckel] of [[EPOST, 'report:2026-09'], ['berit@example.se', 'report:2026-08']]) {
+    await prepare(db, 'INSERT INTO mailings (user_id, item_key, created_at) SELECT id, ?, ? FROM users WHERE email = ?').run(nyckel, NU, epost);
+  }
+  const { res } = await call('GET', '/api/mig/export', { cookie });
+  assert.deepEqual(res.body.mail_settings, [{ reminders: 1, monthly_report: 0 }]);
+  assert.deepEqual(res.body.mailings, [{ item_key: 'report:2026-09', created_at: NU }]);
+});
+
 test('(RS16) exporten har räkningskolumnerna i templates och month_items och tabellen bill_payments', async (t) => {
   const { db, call } = await riggning(t);
   const cookie = await registrera();
@@ -732,7 +808,7 @@ test('kontots vägar ger 405 för fel metod, och de borttagna vägarna finns int
 
 // ARKITEKTUR.md, "Etapp 1", (SE1) och (FK1).
 const FEL_KONTO = 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.';
-const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout'];
+const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe'];
 const KRÄVER_KONTO = ['handleRequestDeleteCode', 'handleDeleteAccount', 'handleRequestEmailChange', 'handleChangeEmail', 'handleLogOutEverywhere'];
 
 function fyllVäg(mönster, delar) {
@@ -992,6 +1068,9 @@ const FELVÄGAR = [
   ['handleRequestDeleteCode', 'POST', '/api/mig/radera-kod', { password: LOSENORD }],
   ['handleRequestEmailChange', 'POST', '/api/mig/epost-kod', { email: 'ny@example.se' }],
   ['handleChangeEmail', 'PUT', '/api/mig/epost', { token: 'x'.repeat(43), oldCode: '123456', newCode: '123456' }],
+  ['handleReadMailSettings', 'GET', '/api/mig/utskick'],
+  ['handleSaveMailSettings', 'PUT', '/api/mig/utskick', { reminders: true, monthlyReport: false }],
+  ['handleUnsubscribe', 'POST', '/api/avregistrera/*'],
   ['handleReadCategories', 'GET', '/api/kategorier'],
   ['handleCreateCategory', 'POST', '/api/kategorier', { name: 'Gym', type: 'fixed', icon: 'car', color: 'blue' }],
   ['handleChangeCategory', 'PUT', '/api/kategorier/*', { name: 'Elen' }],

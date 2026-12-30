@@ -1,3 +1,4 @@
+import { monthName } from '../core/dates.js';
 import { isProduction } from './env.js';
 import { safeName } from './log.js';
 
@@ -17,6 +18,7 @@ const KEY_INVALID = 'RESEND_API_KEY innehåller otillåtna tecken.';
 const FROM_MISSING = 'RESEND_FROM saknas.';
 const FROM_INVALID = 'RESEND_FROM är ingen giltig avsändare.';
 const UNKNOWN_ERROR = 'okänt fel';
+const TOO_MANY_REQUESTS = 429;
 
 // Synliga ASCII-tecken utan citattecken. Med andra tecken avvisar fetch huvudet
 // med ett fel vars text innehåller nyckeln.
@@ -104,7 +106,9 @@ async function resendErrorName(response) {
   }
 }
 
-async function sendMail({ email, subject, text, terminalLine }) {
+// isMailing gäller påminnelser och månadsrapporter: bara för dem ger 429 utfallet
+// limited. Kontots koder prövar bara failed och får det också för 429.
+async function sendMail({ email, subject, text, terminalLine, headers, isMailing = false }) {
   const settings = mailSettings();
   if (settings.message === KEY_MISSING && !isProduction()) {
     console.log(terminalLine);
@@ -119,7 +123,7 @@ async function sendMail({ email, subject, text, terminalLine }) {
     response = await fetch(RESEND_ENDPOINT, {
       method: 'POST',
       headers: { Authorization: `Bearer ${settings.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: settings.from, to: [email], subject, text }),
+      body: JSON.stringify({ from: settings.from, to: [email], subject, text, headers }),
       signal: AbortSignal.timeout(MAIL_TIMEOUT_MS)
     });
   } catch (error) {
@@ -129,7 +133,7 @@ async function sendMail({ email, subject, text, terminalLine }) {
   }
   if (!response.ok) {
     logNotSent(`Resend svarade ${response.status} (${await resendErrorName(response)}).`);
-    return 'failed';
+    return isMailing && response.status === TOO_MANY_REQUESTS ? 'limited' : 'failed';
   }
   return 'sent';
 }
@@ -229,5 +233,41 @@ export async function sendEmailChangedMail(email) {
       'Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.'
     ),
     terminalLine: `Adressen till kontot har bytts. Besked till ${email}.`
+  });
+}
+
+// Mejlen ur utskicken (ARKITEKTUR.md, "Etapp 5.7"). Terminalraden saknar adress och
+// innehåll, eftersom de bär uppgifter ur budgeten.
+async function sendMailing({ email, subject, text, terminalLine, unsubscribeUrl }) {
+  return sendMail({
+    email,
+    subject,
+    text,
+    terminalLine,
+    headers: {
+      'List-Unsubscribe': `<${unsubscribeUrl}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+    },
+    isMailing: true
+  });
+}
+
+export async function sendReminderMail(email, { text, unsubscribeUrl }) {
+  return sendMailing({
+    email,
+    subject: 'Påminnelse från Hem och Ekonomi',
+    text,
+    terminalLine: 'En påminnelse skulle ha mejlats.',
+    unsubscribeUrl
+  });
+}
+
+export async function sendReportMail(email, { month, text, unsubscribeUrl }) {
+  return sendMailing({
+    email,
+    subject: `Din månadsrapport för ${monthName(month)} ${month.slice(0, 4)}`,
+    text,
+    terminalLine: 'En månadsrapport skulle ha mejlats.',
+    unsubscribeUrl
   });
 }

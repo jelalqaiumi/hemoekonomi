@@ -15,6 +15,15 @@
     </header>
 
     <main>
+      <section class="card" id="unsubscribe-card" hidden>
+        <div id="unsubscribe-question">
+          <h2>Vill du sluta få påminnelser och månadsrapporter?</h2>
+          <button type="button" class="primary" id="unsubscribe-submit">Stäng av mejlen</button>
+        </div>
+        <p id="unsubscribe-status" role="status" tabindex="-1"></p>
+        <p class="form-error" id="unsubscribe-error" role="alert"></p>
+      </section>
+
       <section class="card" id="login-view">
         <h2 id="login-title">Logga in</h2>
 
@@ -511,6 +520,28 @@
           <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
           <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
           <p class="form-error" id="logout-all-error" role="alert"></p>
+        </div>
+
+        <div class="card" id="mail-card" hidden>
+          <h3>Mejl från appen</h3>
+          <p class="lead">Båda är av tills du slår på dem. Mejlen innehåller namn och belopp från din budget.</p>
+          <form id="mail-form" novalidate>
+            <div class="field field-checkbox">
+              <label for="mail-reminders">
+                <input id="mail-reminders" name="reminders" type="checkbox" disabled />
+                Påminnelser om räkningar och avtal
+              </label>
+            </div>
+            <div class="field field-checkbox">
+              <label for="mail-report">
+                <input id="mail-report" name="monthlyReport" type="checkbox" disabled />
+                Månadsrapport
+              </label>
+            </div>
+            <button type="submit" class="primary" id="mail-save" disabled>Spara</button>
+            <p class="lead" id="mail-status" role="status"></p>
+            <p class="form-error" id="mail-error" role="alert"></p>
+          </form>
         </div>
 
         <div class="card">
