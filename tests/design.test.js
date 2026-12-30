@@ -46,7 +46,7 @@ const COLOR_RULES = `
 .month-picker button,
 .overview-head button {
   padding: 0.5rem 0.9rem;
-  border: 1px solid var(--knapp-kontur-kant);
+  border: 1px solid var(--band-text);
   border-radius: var(--radie-knapp);
   background: var(--yta);
   color: var(--knapp-kontur-text);
@@ -349,10 +349,6 @@ const LAYOUT_RULES = `
 
 #report-error:empty {
   display: none;
-}
-
-#overview-chart {
-  max-width: 40rem;
 }
 
 #overview-chart:has(.overview-zero-line):not(:has(.overview-bar-negative)) {
@@ -856,11 +852,16 @@ const NARROW_RULES = `
 const COMPARISON_RULES = `
 @media (max-width: 39.99rem) {
   #comparison-card table,
+  #overview-table-card table,
   #comparison-card tbody,
+  #overview-table-card tbody,
   #comparison-card tbody tr,
-  #comparison-card tbody th { display: block; }
+  #overview-table-card tbody tr,
+  #comparison-card tbody th,
+  #overview-table-card tbody th { display: block; }
 
-  #comparison-card thead {
+  #comparison-card thead,
+  #overview-table-card thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -868,20 +869,25 @@ const COMPARISON_RULES = `
     clip-path: inset(50%);
   }
 
-  #comparison-card tbody tr {
+  #comparison-card tbody tr,
+  #overview-table-card tbody tr {
     padding: 0.75rem 0;
     border-bottom: 1px solid var(--kant);
   }
 
-  #comparison-card tbody th { padding: 0; }
+  #comparison-card tbody th,
+  #overview-table-card tbody th { padding: 0; }
 
   #comparison-card tbody th,
-  #comparison-card tbody td {
+  #overview-table-card tbody th,
+  #comparison-card tbody td,
+  #overview-table-card tbody td {
     border-bottom: none;
     overflow-wrap: anywhere;
   }
 
-  #comparison-card tbody td {
+  #comparison-card tbody td,
+  #overview-table-card tbody td {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -890,19 +896,50 @@ const COMPARISON_RULES = `
     white-space: normal;
   }
 
-  #comparison-card tbody td::before {
+  #comparison-card tbody td::before,
+  #overview-table-card tbody td::before {
     content: attr(data-label);
     content: attr(data-label) / "";
     color: var(--text-svag);
   }
 
-  #comparison-card tbody td:empty { display: none; }
+  #comparison-card tbody td:empty,
+  #overview-table-card tbody td:empty { display: none; }
 }
 `;
 
-test('(JF8) jämförelsens rader är block med etiketter på en smal skärm', async () => {
+test('(JF8), (PU4) jämförelsens och översiktens rader är block med etiketter på en smal skärm', async () => {
   assertRulesOnce(await readRules('style.css'), readCssRules(COMPARISON_RULES));
   assert.equal(COMPARISON_RULES.includes('content: attr(data-label) / ""'), true);
+});
+
+// (PU4): ARKITEKTUR.md, "Etapp 2: putsning efter bildgenomgången".
+const POLISH_RULES = `
+.item-name, .budget-category, .bill-name { flex: 1 1 7rem; max-width: 100%; font-weight: 600; overflow-wrap: break-word; }
+.item-amount:has(+ .item-recurring) { margin-right: 1.5rem; }
+.item-recurring { width: 1.25rem; margin-left: -2rem; color: var(--ikon-grabla); font-size: 1.1rem; cursor: help; }
+.goal-chart { display: block; flex: 1 1 calc(100% - 4.25rem); width: 0; min-width: 0; height: auto; overflow: hidden; }
+.calendar-row .contract-text, .import-row > .import-name { flex: 1 1 0; min-width: 0; }
+.month-ticks { display: flex; margin-top: 0.35rem; }
+.month-tick { flex: 1 1 0; min-width: 0; color: var(--text-svag); font-size: 0.75rem; text-align: center; }
+.flow-graph { display: block; width: 100%; height: auto; max-height: 18rem; }
+.overview-zero-line { stroke: var(--text-svag); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.summary-card { container-type: inline-size; display: grid; flex: 1 1 13rem; align-content: start; gap: 0.25rem; min-width: 0; margin: 0; }
+#calc-buffer-result .summary-row:not(.calc-main) { flex-wrap: nowrap; }
+#calc-buffer-result .summary-label { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+#calc-buffer-result .summary-row:not(.calc-main) .summary-amount { flex: none; font-size: 1rem; white-space: nowrap; }
+.reminder-text { margin: 0 0 0.75rem; }
+.overview-bills-text { margin: 0; }
+#notice-close, #reminder-close { margin-left: 0; }
+@media (max-width: 39.99rem) {
+  .month-tick-extra { visibility: hidden; }
+  .calendar-row .calendar-date, .import-row > .calendar-date:has(+ .import-name), .import-row > .import-pick { flex: 1 0 100%; }
+}
+`;
+
+test('(PU4) raderna, märket, sparmålen och diagrammens etiketter har sina regler', async () => {
+  const tidy = (rules) => rules.map(({ selector, body, context }) => ({ selector: splitTopLevel(selector, ',').join(', '), body: declarations(body).map(({ property, value }) => `${property}: ${value};`).join(' '), context }));
+  assertRulesOnce(tidy(await readRules('style.css')), tidy(readCssRules(POLISH_RULES)));
 });
 
 test('(E2-11) månadsväljaren, dyraste månaden och andelarna ryms på 320 px', async () => {
@@ -965,20 +1002,17 @@ test('(FR5) ingen regel i en stilmall tar bort fokusramen utan att ge en egen ra
 
 // (KN10): sparmålens rader (ARKITEKTUR.md, "Etapp 5", "Stil").
 const GOAL_RULES = `
-.goal > .goal-toggle, .goal > .goal-deposits, .goal > .item-question { grid-column: 1 / -1; }
-.goal > .goal-toggle { justify-self: start; }
+.goal > .goal-deposits, .goal > .item-question { flex: 1 0 100%; }
 .goal-deposits { margin: 0; padding: 0; list-style: none; }
 .deposit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.35rem 0; }
 .deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }
 .goal-name, .question-text { overflow-wrap: anywhere; }
 .question-text { min-width: 0; }
-.goal { display: grid; grid-template-columns: minmax(6rem, 1fr) auto; align-items: center; gap: 0.3rem 0.75rem; }
+.goal-percent { flex: 0 0 3.25rem; }
 .goal > .goal-saved { white-space: normal; }
-@media (max-width: 39.99rem) { .goal > .goal-name, .goal > .goal-saved { grid-column: 1 / -1; } }
+@media (max-width: 39.99rem) { .goal > .goal-name, .goal > .goal-saved { flex: 1 0 100%; } }
 .goal:has(> .remove)::after { content: none; }
 .goal > .edit, .goal > .remove, .goal > .item-question { order: 0; }
-.goal > .edit { justify-self: start; }
-.goal > .remove { justify-self: end; }
 .goal > button.goal-toggle { margin-left: 0; }
 `;
 

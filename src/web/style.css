@@ -235,7 +235,7 @@ button.remove:hover {
 .month-picker button,
 .overview-head button {
   padding: 0.5rem 0.9rem;
-  border: 1px solid var(--knapp-kontur-kant);
+  border: 1px solid var(--band-text);
   border-radius: var(--radie-knapp);
   background: var(--yta);
   color: var(--knapp-kontur-text);
@@ -457,6 +457,7 @@ button:disabled:hover {
   container-type: inline-size;
   display: grid;
   flex: 1 1 13rem;
+  align-content: start;
   gap: 0.25rem;
   min-width: 0;
   margin: 0;
@@ -534,10 +535,14 @@ button:disabled:hover {
   border-bottom: none;
 }
 
-.item-name {
+/* Ett ord bryts bara när det är bredare än raden. Annars flyttas beloppet till nästa rad. */
+.item-name,
+.budget-category,
+.bill-name {
   flex: 1 1 7rem;
-  min-width: 0;
+  max-width: 100%;
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 
 .item-category {
@@ -550,7 +555,14 @@ button:disabled:hover {
   white-space: nowrap;
 }
 
+/* Märket står i beloppets marginal och tar ingen egen bredd, så det hamnar aldrig ensamt på en rad. */
+.item-amount:has(+ .item-recurring) {
+  margin-right: 1.5rem;
+}
+
 .item-recurring {
+  width: 1.25rem;
+  margin-left: -2rem;
   color: var(--ikon-grabla);
   font-size: 1.1rem;
   cursor: help;
@@ -569,22 +581,10 @@ button:disabled:hover {
   margin: 0;
 }
 
-.budget-category {
-  flex: 1 1 7rem;
-  min-width: 0;
-  font-weight: 600;
-}
-
 .budget-amount,
 .budget-left {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.bill-name {
-  flex: 1 1 7rem;
-  min-width: 0;
-  font-weight: 600;
 }
 
 .bill-amount,
@@ -629,14 +629,8 @@ button.bill-mark-paid:hover {
   border-color: var(--lank);
 }
 
-.goal {
-  display: grid;
-  grid-template-columns: minmax(6rem, 1fr) auto;
-  align-items: center;
-  gap: 0.3rem 0.75rem;
-}
-
 .goal-name {
+  flex: 1 1 10rem;
   min-width: 0;
   font-weight: 600;
 }
@@ -647,10 +641,14 @@ button.bill-mark-paid:hover {
   white-space: nowrap;
 }
 
+.goal-percent {
+  flex: 0 0 3.25rem;
+}
+
 .goal-left,
 .goal-note,
 .goal-forecast {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   font-size: 0.875rem;
   color: var(--text-svag);
 }
@@ -665,7 +663,9 @@ button.bill-mark-paid:hover {
 
 .goal-chart {
   display: block;
-  width: 100%;
+  flex: 1 1 calc(100% - 4.25rem);
+  width: 0;
+  min-width: 0;
   height: auto;
   overflow: hidden;
 }
@@ -689,8 +689,6 @@ button.bill-mark-paid:hover {
 }
 
 button.goal-deposit {
-  grid-column: 1 / -1;
-  justify-self: start;
   padding: 0.35rem 0.8rem;
   border: 1px solid var(--kant);
   border-radius: var(--radie-knapp);
@@ -703,8 +701,7 @@ button.goal-deposit:hover {
   border-color: var(--lank);
 }
 
-.goal > .goal-toggle, .goal > .goal-deposits, .goal > .item-question { grid-column: 1 / -1; }
-.goal > .goal-toggle { justify-self: start; }
+.goal > .goal-deposits, .goal > .item-question { flex: 1 0 100%; }
 .goal-deposits { margin: 0; padding: 0; list-style: none; }
 .deposit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.35rem 0; }
 .deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }
@@ -830,7 +827,8 @@ button.goal-deposit:hover {
 
 .overview-zero-line {
   stroke: var(--text-svag);
-  stroke-width: 0.5;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
 }
 
 .overview-table {
@@ -855,6 +853,11 @@ button.goal-deposit:hover {
   font-size: 0.875rem;
   color: var(--text-svag);
   font-weight: 600;
+}
+
+.overview-table .overview-month {
+  color: var(--text);
+  font-size: 1rem;
 }
 
 .overview-table .overview-left {
@@ -916,13 +919,17 @@ button.goal-deposit:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  max-width: 100%;
 }
 
 .category-name {
+  min-width: 0;
+  overflow-wrap: break-word;
   color: var(--text);
 }
 
 .category-icon {
+  flex-shrink: 0;
   width: 1.25rem;
   height: 1.25rem;
   color: var(--category-color);
@@ -939,6 +946,20 @@ button.goal-deposit:hover {
 .category-preview {
   display: block;
   margin-top: 0.35rem;
+}
+
+/* Knappen under en text börjar där texten börjar. */
+#notice-close,
+#reminder-close {
+  margin-left: 0;
+}
+
+.reminder-text {
+  margin: 0 0 0.75rem;
+}
+
+.overview-bills-text {
+  margin: 0;
 }
 
 .notice-list {
@@ -1047,8 +1068,9 @@ button.goal-deposit:hover {
   gap: 0.25rem 0.75rem;
 }
 
-.calendar-row .contract-text {
-  flex: 1 1 8rem;
+.calendar-row .contract-text,
+.import-row > .import-name {
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -1493,9 +1515,14 @@ button.goal-deposit:hover {
 }
 
 @media (max-width: 39.99rem) {
-  /* Bildens mått räknas om med bredden, så texten behöver ett större mått här. */
-  #overview-flows .flow-graph { max-width: 26rem; }
-  #overview-flows .flow-label { font-size: 5.8px; }
+  .month-tick-extra { visibility: hidden; }
+
+  /* Datumet står på egen rad, så att beloppet står till höger om namnet i varje rad. */
+  .calendar-row .calendar-date,
+  .import-row > .calendar-date:has(+ .import-name),
+  .import-row > .import-pick {
+    flex: 1 0 100%;
+  }
 
   /* Plats för tre rader, så att knapparna under inte flyttas när felet töms. */
   #error-code {
@@ -1507,13 +1534,18 @@ button.goal-deposit:hover {
     margin-left: 0;
   }
 
-  /* Jämförelsen: varje rad ett block, med etiketten intill värdet. */
+  /* Jämförelsen och Översikts tabell: varje rad ett block, med etiketten intill värdet. */
   #comparison-card table,
+  #overview-table-card table,
   #comparison-card tbody,
+  #overview-table-card tbody,
   #comparison-card tbody tr,
-  #comparison-card tbody th { display: block; }
+  #overview-table-card tbody tr,
+  #comparison-card tbody th,
+  #overview-table-card tbody th { display: block; }
 
-  #comparison-card thead {
+  #comparison-card thead,
+  #overview-table-card thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1521,20 +1553,25 @@ button.goal-deposit:hover {
     clip-path: inset(50%);
   }
 
-  #comparison-card tbody tr {
+  #comparison-card tbody tr,
+  #overview-table-card tbody tr {
     padding: 0.75rem 0;
     border-bottom: 1px solid var(--kant);
   }
 
-  #comparison-card tbody th { padding: 0; }
+  #comparison-card tbody th,
+  #overview-table-card tbody th { padding: 0; }
 
   #comparison-card tbody th,
-  #comparison-card tbody td {
+  #overview-table-card tbody th,
+  #comparison-card tbody td,
+  #overview-table-card tbody td {
     border-bottom: none;
     overflow-wrap: anywhere;
   }
 
-  #comparison-card tbody td {
+  #comparison-card tbody td,
+  #overview-table-card tbody td {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -1543,13 +1580,15 @@ button.goal-deposit:hover {
     white-space: normal;
   }
 
-  #comparison-card tbody td::before {
+  #comparison-card tbody td::before,
+  #overview-table-card tbody td::before {
     content: attr(data-label);
     content: attr(data-label) / "";
     color: var(--text-svag);
   }
 
-  #comparison-card tbody td:empty { display: none; }
+  #comparison-card tbody td:empty,
+  #overview-table-card tbody td:empty { display: none; }
 
   .month-picker {
     gap: 0.35rem;
@@ -1567,7 +1606,7 @@ button.goal-deposit:hover {
   /* Namnet på sparmålet får hela raden, och beloppet står under. */
   .goal > .goal-name,
   .goal > .goal-saved {
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
   }
 }
 
@@ -1641,7 +1680,7 @@ button.goal-deposit:hover {
   order: 3;
 }
 
-/* Sparmålet är ett rutnät och har knapparna före sina insättningar, i samma ordning
+/* Sparmålet har knapparna i en rad före sina insättningar, i samma ordning
    som med tangentbordet. */
 .goal:has(> .remove)::after {
   content: none;
@@ -1651,14 +1690,6 @@ button.goal-deposit:hover {
 .goal > .remove,
 .goal > .item-question {
   order: 0;
-}
-
-.goal > .edit {
-  justify-self: start;
-}
-
-.goal > .remove {
-  justify-self: end;
 }
 
 .goal > button.goal-toggle {
@@ -1730,10 +1761,6 @@ button.goal-deposit:hover {
 }
 
 /* Utan minusmånader är nedre halvan av översiktens diagram tom och visas inte. */
-#overview-chart {
-  max-width: 40rem;
-}
-
 #overview-chart:has(.overview-zero-line):not(:has(.overview-bar-negative)) {
   aspect-ratio: 120 / 21;
   overflow: hidden;
@@ -1743,17 +1770,26 @@ button.goal-deposit:hover {
 .flow-graph {
   display: block;
   width: 100%;
-  max-width: 40rem;
   height: auto;
+  max-height: 18rem;
 }
 
 .flow-bar-income { fill: var(--typ-income); }
 .flow-bar-expense { fill: var(--typ-variable); }
 .flow-bar-saving { fill: var(--typ-savings); }
 
-.flow-label {
-  fill: var(--text-svag);
-  font-size: 3px;
+/* Månadernas namn under Översikts diagram, en kolumn per månad. */
+.month-ticks {
+  display: flex;
+  margin-top: 0.35rem;
+}
+
+.month-tick {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text-svag);
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .flow-keys {
@@ -1919,6 +1955,23 @@ button.goal-deposit:hover {
   text-align: right;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Beloppet står till höger i varje rad, och etiketten bryts i stället. */
+#calc-buffer-result .summary-row:not(.calc-main) {
+  flex-wrap: nowrap;
+}
+
+#calc-buffer-result .summary-label {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#calc-buffer-result .summary-row:not(.calc-main) .summary-amount {
+  flex: none;
+  font-size: 1rem;
+  white-space: nowrap;
 }
 
 .calc-result .calc-main {

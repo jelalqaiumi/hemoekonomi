@@ -526,10 +526,13 @@ export function createDom() {
     overviewBills,
     skapa('span', 'overview-saved', { className: 'summary-amount' }),
     skapa('span', 'overview-average', { className: 'summary-amount' }),
+    skapa('span', 'overview-average-note', { className: 'summary-state' }),
     skapa('span', 'overview-best', { className: 'summary-amount' }),
     skapa('div', 'overview-flows'),
     skapa('p', 'overview-flows-key', { className: 'flow-keys', hidden: true }),
     skapa('div', 'overview-chart', { className: 'chart' }),
+    skapa('div', 'overview-chart-ticks', { className: 'month-ticks' }),
+    skapa('div', 'overview-table-card', { className: 'card' }),
     skapa('tbody', 'overview-rows'),
     elementsFromHtml(comparisonCardHtml(), registry)
   );

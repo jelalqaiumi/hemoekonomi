@@ -1,7 +1,7 @@
 // Service workern visar en sida när internet saknas (ARKITEKTUR.md, "Etapp 6.2") och
 // gör inget annat. Den sparar bara filerna i OFFLINE_FILES, som är lika för alla. Inget
 // som appen hämtar sparas, och nätets svar gäller alltid när det finns ett.
-const CACHE = 'offline-b0f0c4302bbf';
+const CACHE = 'offline-b619061018e4';
 const OFFLINE_PAGE = '/offline.html';
 const OFFLINE_FILES = [OFFLINE_PAGE, '/offline.css', '/tema.css'];
 

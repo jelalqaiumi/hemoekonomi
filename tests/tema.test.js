@@ -502,7 +502,9 @@ const KASKAD_SELEKTORER = [
 const KASKAD_KROPPAR = [
   ['.chart-bar', '--category-color: var(--ikon-bla); fill: var(--category-color);'],
   ['.chart .category-icon', 'width: 5px; height: 5px;'],
-  ['.category-icon', 'width: 1.25rem; height: 1.25rem; color: var(--category-color);'],
+  ['.category-icon', 'flex-shrink: 0; width: 1.25rem; height: 1.25rem; color: var(--category-color);'],
+  ['.category', 'display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%;'],
+  ['.category-name', 'min-width: 0; overflow-wrap: break-word; color: var(--text);'],
   ['.ring-slice', 'fill: none; stroke: var(--category-color); stroke-width: 4; cursor: pointer;'],
   ['.category-icon *', 'fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;'],
   [BUBBLA, 'width: 2.25rem; height: 2.25rem; padding: 0.45rem; border-radius: 50%; background: var(--category-color); color: var(--yta);'],

@@ -54,7 +54,7 @@ function priceRow({ name, history }, month) {
   list.append(...history.map((price) => textElement(
     'li',
     '',
-    `${isComing(price) ? COMING_PREFIX : ''}${monthLabel(price.fromMonth)}: ${formatSek(price.amountOre)}, ${INTERVAL_LABELS[price.interval].toLowerCase()}`
+    `${isComing(price) ? `${COMING_PREFIX}${monthLabel(price.fromMonth).toLowerCase()}` : monthLabel(price.fromMonth)}: ${formatSek(price.amountOre)}, ${INTERVAL_LABELS[price.interval].toLowerCase()}`
   )));
   row.append(textElement('p', 'contract-text', hasChanged ? priceChangeText(name, priceChange(history, month)) : name), list);
   return row;

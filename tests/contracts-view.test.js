@@ -61,9 +61,9 @@ test('(VY1) prishistoriken visar ändringen, varje pris och de kommande, och bar
   await oppna(dom);
   assert.deepEqual(priserna(dom), [
     // Bara ett pris har gällt: ändringen är kommande, så raden har namnet.
-    ['Bredbandet', ['Januari 2026: 400,00\u00a0kr, månadsvis', 'Kommande, Januari 2027: 500,00\u00a0kr, månadsvis']],
+    ['Bredbandet', ['Januari 2026: 400,00\u00a0kr, månadsvis', 'Kommande, januari 2027: 500,00\u00a0kr, månadsvis']],
     ['Elavtalet har gått upp 18,0\u00a0% sedan januari 2025.', [
-      'Januari 2025: 1\u00a0000,00\u00a0kr, månadsvis', 'December 2026: 1\u00a0180,00\u00a0kr, månadsvis', 'Kommande, Mars 2027: 300,00\u00a0kr, kvartalsvis'
+      'Januari 2025: 1\u00a0000,00\u00a0kr, månadsvis', 'December 2026: 1\u00a0180,00\u00a0kr, månadsvis', 'Kommande, mars 2027: 300,00\u00a0kr, kvartalsvis'
     ]]
   ]);
   assert.deepEqual([dom.falt('price-empty').textContent, fel(dom), till().length], ['', '', 1]);
