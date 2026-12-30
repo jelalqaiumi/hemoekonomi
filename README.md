@@ -1737,8 +1737,8 @@ skapa konton, byta ett glömt lösenord, byta e-postadress eller ta bort kontot.
 3. Öppna webbtjänsten hos Render, välj **Environment** och lägg in nyckeln som
    `RESEND_API_KEY` och adressen `noreply@hemochekonomi.se` som `RESEND_FROM`.
    Namnen måste skrivas exakt så. Har du en annan domän byter du ut den i
-   adressen.
-4. När tjänsten har startat om: prova att skapa ett konto enligt
+   adressen. Välj sedan **Save, rebuild, and deploy**. Med **Save only** gäller värdena inte.
+4. När den nya versionen är igång: prova att skapa ett konto enligt
    [Testa att koden kommer fram](#testa-att-koden-kommer-fram).
 
 ### 4. Egen domän
