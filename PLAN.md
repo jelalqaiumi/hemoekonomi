@@ -947,7 +947,7 @@ Svaren är bindande för paket 1 i del 13. Frågor som inte står här är obesv
 
 Användaren svarade på arkitektens frågor från paket 1. Svaren är bindande och står
 ordagrant i
-`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-22.md`.
+`C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-22.md`.
 Filen ligger i scratchpad och kan försvinna, så svaren sammanfattas troget här.
 Arkitekten skriver in dem ordagrant i `ARKITEKTUR.md` i paket 1. Där svaren säger
 emot svaren 2026-11-20 gäller de nya, utom för hushåll (se Risker).
@@ -1009,7 +1009,7 @@ emot svaren 2026-11-20 gäller de nya, utom för hushåll (se Risker).
 
 ## Användarens svar 2026-11-22, andra omgången
 
-Svaren är bindande och står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-22-b.md`. Scratchpad kan rensas, och sammanfattningen här gäller.
+Svaren är bindande och står ordagrant i `C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-22-b.md`. Scratchpad kan rensas, och sammanfattningen här gäller.
 
 1. **Kategorier som inte passar:** gamla `other` och poster vars typ inte passar den nya kategorin går till reservkategorin för sin egen typ (utgift till Övrigt, eller Övrig fast kostnad om posten är fast; inkomst till Övrig inkomst; sparande till Övrigt sparande). Migreringen loggar hur många poster som flyttades och varifrån.
 2. **Befintliga räkningar:** alternativ b med exakt matchning. En räkning som stämmer exakt med en fast kostnad (namn, belopp, frekvens och förfallodag) kopplas ihop med den. Annars blir den en ny post (Övrig fast kostnad, eller Övrigt om den gäller en gång) från och med innevarande månad. Passerade månader ändras inte, och "Kvar att leva på" i historiken är exakt som innan. En engångsnotis visas: "Dina räkningar räknas nu in i månadens budget från och med november." Månaden är den då migreringen körs. (Preciserat av svaren i fjärde omgången, 2026-11-23: matchningen enligt svar 1c och 2a, startmånaden enligt svar 3a och notisens villkor enligt svar 5b, och av femte och sjätte omgången: NFC i namnen (beslut 39 och 43), notisens månad, som är den tidigaste månad där en ny rad räknas och inte alltid migreringsmånaden (beslut 41), och notisens villkor (beslut 44).)
@@ -1021,7 +1021,7 @@ Svaren är bindande och står ordagrant i `C:\Users\qaium\AppData\Local\Temp\cla
 
 ## Användarens svar 2026-11-23, tredje omgången
 
-Svaren är bindande och står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23.md`. Scratchpad kan rensas, och sammanfattningen här gäller. Arkitekten skriver in dem ordagrant i `ARKITEKTUR.md` i spec 3 och spec 9.
+Svaren är bindande och står ordagrant i `C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23.md`. Scratchpad kan rensas, och sammanfattningen här gäller. Arkitekten skriver in dem ordagrant i `ARKITEKTUR.md` i spec 3 och spec 9.
 
 1. **Sparmålsinsättningar:** räknas som sparande från och med innevarande månad. Historiken lämnas orörd, med samma princip som för räkningarna. Ett uttag räknas som negativt sparande i den månad det görs. När en vanlig sparpost kan gälla samma pengar som ett sparmål, till exempel samma belopp i samma månad, visas en mjuk varning som inte blockerar: "Gäller det här samma pengar som insättningen på sparmålet Resa? Då räknas de två gånger." med knapparna "Det är olika pengar" och "Ta bort sparposten".
 2. **Återkommande räkning som varit obetald sedan en tidigare månad:** den blir en obetald räkning i innevarande månad, så att den inte missas, och visar tydligt sitt ursprungliga förfallodatum, till exempel "Förföll 28 okt" i rött. Den är en separat förekomst utöver innevarande månads vanliga räkning. Ingen förekomst får räknas två gånger, och ingen får försvinna. När den markeras som betald sparas betaldatumet.
@@ -1058,7 +1058,7 @@ Arkitekten tar med dem i paket 1 och väntar på svaren innan de paket som anges
 
 ## Användarens svar 2026-11-23, fjärde omgången
 
-Användaren besvarade de fem frågorna i fjärde omgången 2026-11-23: **1c, 2a, 3a, 4a och 5b.** Svaren är bindande och står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-b.md`. Scratchpad kan rensas, så svaren citeras ordagrant nedan. Den bindande lydelsen i specen står i `ARKITEKTUR.md` del 13, där arkitekten skriver in svaren i spec 9 (paket 9). Vid skillnad mellan den här sammanfattningen och `ARKITEKTUR.md` gäller `ARKITEKTUR.md`, och skillnaden lämnas till projektledaren.
+Användaren besvarade de fem frågorna i fjärde omgången 2026-11-23: **1c, 2a, 3a, 4a och 5b.** Svaren är bindande och står ordagrant i `C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-b.md`. Scratchpad kan rensas, så svaren citeras ordagrant nedan. Den bindande lydelsen i specen står i `ARKITEKTUR.md` del 13, där arkitekten skriver in svaren i spec 9 (paket 9). Vid skillnad mellan den här sammanfattningen och `ARKITEKTUR.md` gäller `ARKITEKTUR.md`, och skillnaden lämnas till projektledaren.
 
 Inga paket är spärrade av frågor till användaren, och inga frågor om räkningsflytten är öppna. Svar 1c, 4a och 5b preciseras av femte och sjätte omgången nedan (beslut 39–44). Paket 9 är klart när Klar när för paket 9 är uppfyllt, och paket 10–12 startar som vanligt efter granskarens besked om föregående paket.
 
@@ -1072,7 +1072,7 @@ Frågorna står bara på ett ställe: i `ARKITEKTUR.md` del 13, under "Frågorna
 
 ## Användarens svar 2026-11-23, femte omgången
 
-Användaren svarade 2026-11-23 på fråga 1–3 i femte omgången, med 1a, 2a och 3a och tillägget "Lägg till tester för alla tre fallen." Svaren står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-c.md`, som kan rensas. Frågorna står bara i `ARKITEKTUR.md` del 13, under "Frågorna till användaren 2026-11-23, femte omgången (besvarade 2026-11-23)". Den bindande lydelsen är beslut 39–41 under "Användarens beslut 2026-11-23, femte omgången (bindande)". I korthet, och vid skillnad gäller `ARKITEKTUR.md`:
+Användaren svarade 2026-11-23 på fråga 1–3 i femte omgången, med 1a, 2a och 3a och tillägget "Lägg till tester för alla tre fallen." Svaren står ordagrant i `C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-c.md`, som kan rensas. Frågorna står bara i `ARKITEKTUR.md` del 13, under "Frågorna till användaren 2026-11-23, femte omgången (besvarade 2026-11-23)". Den bindande lydelsen är beslut 39–41 under "Användarens beslut 2026-11-23, femte omgången (bindande)". I korthet, och vid skillnad gäller `ARKITEKTUR.md`:
 
 - **Beslut 39 (svar 1):** namnet jämförs efter Unicode NFC, före reglerna i svar 1c. En posts namn sparas i NFC när posten skapas eller ändras. Ägaren är postvalideringen i `src/core/item.js`, som byggs i paket 10. Versaler och blanksteg inuti namnet sparas som användaren skrev dem.
 - **Beslut 40 (svar 2):** ett obetalt förfallodatum för en kopplad räkning i en månad där användaren hoppade över den fasta kostnaden visas som förfallet och räknas en gång i innevarande månad, som för en räkning som inte kopplas. Svaret är märkt "a", men dess text beskriver alternativ (c) i frågan, och enligt `ARKITEKTUR.md` gäller texten.
@@ -1080,7 +1080,7 @@ Användaren svarade 2026-11-23 på fråga 1–3 i femte omgången, med 1a, 2a oc
 
 ## Användarens svar 2026-11-23, sjätte omgången
 
-Användaren svarade 2026-11-23 "Som förslaget: 1a 2a 3a.", med ett tillägg till 2a. Svaren står ordagrant i `C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-d.md`, som kan rensas. Frågorna står bara i `ARKITEKTUR.md` del 13, under "Frågorna till användaren 2026-11-23, sjätte omgången (besvarade 2026-11-23)". Den bindande lydelsen är beslut 42–44 under "Användarens beslut 2026-11-23, sjätte omgången (bindande)". I korthet, och vid skillnad gäller `ARKITEKTUR.md`:
+Användaren svarade 2026-11-23 "Som förslaget: 1a 2a 3a.", med ett tillägg till 2a. Svaren står ordagrant i `C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-d.md`, som kan rensas. Frågorna står bara i `ARKITEKTUR.md` del 13, under "Frågorna till användaren 2026-11-23, sjätte omgången (besvarade 2026-11-23)". Den bindande lydelsen är beslut 42–44 under "Användarens beslut 2026-11-23, sjätte omgången (bindande)". I korthet, och vid skillnad gäller `ARKITEKTUR.md`:
 
 - **Beslut 42 (svar 1a):** den förfallna förekomsten för en hoppad månad får den fasta kostnadens kategori, till exempel El, och inte `other_fixed`.
 - **Beslut 43 (svar 2a med tillägget):** befintliga namn i `templates`, `month_items` och `bills` skrivs om till NFC först i räkningssteget (migreringssteg 4, paket 11), i stegets egen transaktion och före matchningen. En andra körning ändrar ingenting.

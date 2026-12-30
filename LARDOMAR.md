@@ -4663,7 +4663,7 @@ det aktuella arbetsträdet innan det skrivs in i `ARKITEKTUR.md` (lärdomen
 ### 2026-10-16 — lås: en inaktuell låsfil blockerar starten när Windows har gett dess pid till ett annat program
 **Vad gick fel:** `npm start` avslutades den 2026-10-15 med `EXIT=1` och rad L1,
 `Hemochekonomi kör redan i en annan process (pid 6552) mot samma datafil:
-C:\Users\qaium\AppData\Roaming\hemochekonomi\entries.json. Stäng den först …`,
+C:\Users\<användare>\AppData\Roaming\hemochekonomi\entries.json. Stäng den först …`,
 fast ingen instans av appen körde. `tasklist //FI "IMAGENAME eq node.exe"` gav
 `No tasks are running`, och pid 6552 var `RtkAudUService64` (Realteks
 ljudtjänst). Låsfilen `entries.json.lock` innehöll `6552:0e70d671-…`, hade

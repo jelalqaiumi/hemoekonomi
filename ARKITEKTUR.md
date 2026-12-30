@@ -13072,8 +13072,8 @@ körningen visar, lämnas paketet tillbaka till arkitekten innan det redovisas
 
   ```powershell
   Add-Type -AssemblyName System.Drawing
-  $in  = 'C:\Users\qaium\OneDrive\Desktop\pexels-n-voitkevich-7173046.jpg'
-  $out = 'C:\Users\qaium\source\repos\hemochekonomi\src\web\bilder\hero-ekonomi.jpg'
+  $in  = 'C:\Users\<användare>\OneDrive\Desktop\pexels-n-voitkevich-7173046.jpg'
+  $out = 'C:\Users\<användare>\source\repos\hemochekonomi\src\web\bilder\hero-ekonomi.jpg'
   $q = [long]75
   $src = [System.Drawing.Image]::FromFile($in)
   $dst = New-Object System.Drawing.Bitmap 1920, 1280
@@ -13125,7 +13125,7 @@ och servern godtar `webp`. `hero.png` är kvar som förlaga och delningsbild.
 **Användarens beslut 2026-10-13**, markerade med [användaren] nedan:
 
 - [användaren] Ny bild i hero:
-  `C:\Users\qaium\OneDrive\Desktop\Utgiftskollen – 1920×1080@1x.png`
+  `C:\Users\<användare>\OneDrive\Desktop\Utgiftskollen – 1920×1080@1x.png`
   (tecknet mellan `Utgiftskollen` och `1920` är U+2013 och tecknet mellan `1920`
   och `1080` är U+00D7). Enligt användaren var den första, tillfälliga filen en
   PNG på 1920 x 1080 med RGBA och 256 547 byte. Motivet är en enfärgad ljusblå
@@ -15034,7 +15034,7 @@ redovisas (lärdomen 2026-09-02 om exempelsträngen för `formatSek`).
   Utdatan var:
 
   ```
-  fil: C:/Users/qaium/source/repos/hemochekonomi/src/web/bilder/hero.png
+  fil: C:/Users/<användare>/source/repos/hemochekonomi/src/web/bilder/hero.png
   längd: 256547 byte
   signatur: 89 50 4e 47 0d 0a 1a 0a, ok
   stycken i ordning: IHDR(13) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(1776) IDAT(6) IEND(0)
@@ -15206,7 +15206,7 @@ redovisas (lärdomen 2026-09-02 om exempelsträngen för `formatSek`).
   `node matning.mjs <sökväg till hero.png>`:
 
   ```
-  fil: C:/Users/qaium/source/repos/hemochekonomi/src/web/bilder/hero.png
+  fil: C:/Users/<användare>/source/repos/hemochekonomi/src/web/bilder/hero.png
   längd: 279561 byte
   signatur: 89 50 4e 47 0d 0a 1a 0a, ok
   stycken i ordning: IHDR(13) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(4096) IDAT(142) IDAT(6) IEND(0)
@@ -15510,7 +15510,7 @@ gäller del 8.
   ur `src/web/bilder/`.
 - [användaren] `2 · H&E-monogram@1x.png` på skrivbordet ingår inte.
 
-Källfilerna ligger i `C:\Users\qaium\OneDrive\Desktop\`. Enligt användaren är
+Källfilerna ligger i `C:\Users\<användare>\OneDrive\Desktop\`. Enligt användaren är
 `hem-ekonomi-logga.svg` och `hem-ekonomi-logga-vit.svg` 27005 byte var, med
 olika innehåll, och `hem-ekonomi-ikon.svg` 1902 byte. Byggaren kontrollerar
 längderna i steg 2 nedan.
@@ -15911,7 +15911,7 @@ I den här ordningen:
    `tests/server.test.js` till scratchpad-katalogen och klistra in
    `sha256sum` för varje kopia. Kör inget `git checkout --`, `git restore` eller
    `git reset --hard` under paketet (lärdomen 2026-09-10).
-2. Kopiera de tre svg-filerna från `C:\Users\qaium\OneDrive\Desktop\` till
+2. Kopiera de tre svg-filerna från `C:\Users\<användare>\OneDrive\Desktop\` till
    `src/web/bilder/` med `Copy-Item`, utan att öppna dem i ett program. Kör
    `Get-FileHash` och `(Get-Item <fil>).Length` på källa och mål för var och en
    och klistra in raderna. Hash och längd ska vara lika för varje par. Skiljer
@@ -16095,7 +16095,7 @@ ordagrant ur filerna `del9-matning.out` och `del9-kandidater.out`. Skripten
 finns kvar i scratchpad-katalogen men är inga projektfiler.
 
 **Körning 1, loggans färger.** Kommandot var
-`node del9-matning.mjs C:/Users/qaium/source/repos/hemochekonomi`, och det gav
+`node del9-matning.mjs C:/Users/<användare>/source/repos/hemochekonomi`, och det gav
 `EXIT=0`. Skriptet räknar förekomster och inte rader, utan hänsyn till
 skiftläge, med mönstret `/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi`. Raderna 1–3 i
 utdatan:
@@ -17520,7 +17520,7 @@ Ingen agent kan se sidan. Efter paket 3, före commit, öppnar användaren `/` o
 
      (Rubriken i avsnitt 4 nämner `#4a5875` av misstag; raderna räknar
      `#e3a21a`.)
-  5. `node del9-kontroll5.mjs C:/Users/qaium/source/repos/hemochekonomi > del9-kontroll5.out`.
+  5. `node del9-kontroll5.mjs C:/Users/<användare>/source/repos/hemochekonomi > del9-kontroll5.out`.
      Skriptet byggde paket 3 i minnet ur de riktiga filerna i `src/web`, som det
      bara läste. Det använde `del9-tema-slutlig.css` som `tema.css` och gjorde
      ersättningarna S1–D1 i "Ersättningslista för paket 3". Därefter körde det
@@ -17587,7 +17587,7 @@ Ingen agent kan se sidan. Efter paket 3, före commit, öppnar användaren `/` o
      granskaren i första granskningen, som fällde var och en. Mutation (4) är
      sedan dess bytt till `#c98f14`, och att den fälls bara av jämförelsen med
      *uppmätt* visar byggaren i paket 2, enligt (FA1)-raden.
-  6. `node del9-kontroll6.mjs C:/Users/qaium/source/repos/hemochekonomi > del9-kontroll6.out`,
+  6. `node del9-kontroll6.mjs C:/Users/<användare>/source/repos/hemochekonomi > del9-kontroll6.out`,
      efter granskarens andra besked. Den prövade (FA4) med det nya filurvalet,
      alltså varje `.css` under `src/web` utom `tema.css`, rekursivt. Skriptet
      läste de riktiga filerna och lade bara till `demo/extra.css` i minnet.
@@ -17600,7 +17600,7 @@ Ingen agent kan se sidan. Efter paket 3, före commit, öppnar användaren `/` o
      (45) ny fil demo/extra.css: FÄLLS: demo/extra.css: grönt namn seagreen | demo/extra.css: color har seagreen
      EXIT=0
      ```
-  7. `node del9-kontroll7.mjs C:/Users/qaium/source/repos/hemochekonomi > del9-kontroll7.out`,
+  7. `node del9-kontroll7.mjs C:/Users/<användare>/source/repos/hemochekonomi > del9-kontroll7.out`,
      efter slutgranskningen av paket 3. Skriptet läste `src/web/index.html` och
      `src/web/landning.html` och lade bara till mutationsraderna i minnet.
      Utdatan ordagrant:
@@ -21021,7 +21021,7 @@ specen. Där de ändrar ett beslut ovan gäller de, och beslutet är omskrivet.
 
 Svar på frågorna under "Frågorna till användaren 2026-11-23, fjärde omgången
 (besvarade 2026-11-23)" nedan. Svaren står ordagrant i filen
-`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-b.md`.
+`C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-b.md`.
 Filen ligger i en tillfällig katalog som kan rensas, så det som gäller står här,
 med användarens ord citerade där de bär regeln. Där svaren ändrar ett beslut ovan
 gäller de, och beslutet är omskrivet.
@@ -21063,7 +21063,7 @@ gäller de, och beslutet är omskrivet.
 
 Svar på frågorna under "Frågorna till användaren 2026-11-23, femte omgången
 (besvarade 2026-11-23)" nedan. Svaren står ordagrant i filen
-`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-c.md`.
+`C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-c.md`.
 Filen ligger i en tillfällig katalog som kan rensas, så det som gäller står här,
 med användarens ord citerade. Användaren avslutade med "Lägg till tester för alla
 tre fallen."; varje beslut nedan har därför testfall och mutationer under
@@ -21103,7 +21103,7 @@ räkningarna".
 
 Svar på frågorna under "Frågorna till användaren 2026-11-23, sjätte omgången
 (besvarade 2026-11-23)" nedan. Svaren står ordagrant i filen
-`C:\Users\qaium\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-d.md`,
+`C:\Users\<användare>\AppData\Local\Temp\claude\90c2e8f476ff293d\032cef7a-2139-46ff-8c10-b35db91c358b\scratchpad\svar-2026-11-23-d.md`,
 som kan rensas; det som gäller står här. Användaren svarade "Som förslaget: 1a 2a
 3a", med ett tillägg till 2a.
 
@@ -24306,7 +24306,7 @@ scratchpad-katalog, ingen projektfil; uttrycket ovan). Kommandoraden, ordagrant
 ur utdatans första rad:
 
 ```
-$ timeout 60 node p6-kontrast.mjs C:/Users/qaium/AppData/Local/Temp/claude/90c2e8f476ff293d/032cef7a-2139-46ff-8c10-b35db91c358b/scratchpad/p6-kontrast
+$ timeout 60 node p6-kontrast.mjs C:/Users/<användare>/AppData/Local/Temp/claude/90c2e8f476ff293d/032cef7a-2139-46ff-8c10-b35db91c358b/scratchpad/p6-kontrast
 ```
 
 Utdatan, ordagrant (kolumner: id, läge, förgrund på bakgrund, oavrundat,
@@ -34202,7 +34202,7 @@ tokentabellen mäts tokenens alla rader om innan `CONTRAST_ROWS` ändras.
 `<scratchpad>` är scratchpad-katalogen:
 
 ```
-node matning7.mjs C:/Users/qaium/source/repos/hemochekonomi <scratchpad>
+node matning7.mjs C:/Users/<användare>/source/repos/hemochekonomi <scratchpad>
 ```
 
 Utdatan (`matning7.out`), ordagrant:
