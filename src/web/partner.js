@@ -44,7 +44,7 @@ function noBudgetText(email) {
   }
   return email === null
     ? 'Ingen budget att visa. Du har ingen partner i appen. Du bjuder in under Mitt konto.'
-    : `${email} har inte valt att visa sin budget för dig. Era gemensamma utgifter finns kvar här.`;
+    : `${email} har inte valt att visa sin budget för dig. Era gemensamma utgifter finns här.`;
 }
 
 function pendingText({ email, expiresAt }, isUncertain) {

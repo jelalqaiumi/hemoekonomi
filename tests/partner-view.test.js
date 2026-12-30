@@ -814,7 +814,7 @@ test('(PA17) tomma listor, ingen budget och fel har sina texter', async (t) => {
 test('(PA17) texten utan budget säger bara det som är känt om partnern, i vilken ordning svaren än kommer', async (t) => {
   const none = 'Ingen budget att visa. Du har ingen partner i appen. Du bjuder in under Mitt konto.';
   const unknown = 'Ingen budget att visa. Du har ingen partner i appen, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.';
-  const kept = `${BERIT} har inte valt att visa sin budget för dig. Era gemensamma utgifter finns kvar här.`;
+  const kept = `${BERIT} har inte valt att visa sin budget för dig. Era gemensamma utgifter finns här.`;
   for (const [svar, text] of [[both(null)(), none], [both(listOf([]))(), kept], [failed(500, 'Databasen svarar inte.'), unknown], [REJECTED, unknown]]) {
     for (const first of ['budgeten', 'listan']) await t.test(`${svar.status ?? 'avvisat'}, ${first} först`, async (t2) => {
       const page = await openShared(t2, () => null, { reply: () => null });
