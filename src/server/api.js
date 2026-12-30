@@ -14,6 +14,7 @@ import {
 } from '../core/item.js';
 import { itemsCsvRows, itemsFileName } from '../core/items-csv.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
+import { validateSharedDraft } from '../core/shared.js';
 import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange } from './account.js';
 import {
   clearedSessionCookie,
@@ -62,7 +63,8 @@ import {
   updateMonthItem
 } from './months.js';
 import { markNoticeShown, readNotices } from './notices.js';
-import { answerInvite, cancelInvite, readInvite, readPartner, readPartnerBudget, removeLink, requestInvite, setSharing } from './partner.js';
+import { PARTNER_MESSAGES, answerInvite, cancelInvite, readInvite, readPartner, readPartnerBudget, removeLink, requestInvite, setSharing } from './partner.js';
+import { addEntry, readEntry, readPartnerId, readShared, removeEntry, removeList } from './shared.js';
 import { publicBaseUrl } from './public-url.js';
 import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
@@ -93,6 +95,8 @@ const MESSAGES = Object.freeze({
   permanentCategoryRemoval: 'Den här kategorin kan varken tas bort eller döljas.',
   bodyTooLarge: 'Anropet är för stort.',
   otherAccount: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.',
+  sharedEntryGone: 'Raden går inte att ta bort längre.',
+  sharedListGone: 'Listan finns inte.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
 });
@@ -183,6 +187,9 @@ const PARTNER_INVITE_PATH = '/api/partner/inbjudan';
 const PARTNER_INVITE_SHOW_PATH = '/api/partner/inbjudan/visa';
 const PARTNER_INVITE_ANSWER_PATH = '/api/partner/inbjudan/svar';
 const PARTNER_BUDGET_PATH_PREFIX = '/api/partner/budget/';
+const SHARED_PATH = '/api/partner/gemensamt';
+const SHARED_PATH_PREFIX = '/api/partner/gemensamt/';
+const SHARED_LIST_PATH_PREFIX = '/api/partner/gemensamt/listor/';
 
 const UNPARSABLE = Symbol('unparsable');
 
@@ -929,6 +936,39 @@ async function routeApiRequest(req, res, pathname, now) {
     return true;
   }
 
+  if (pathname === SHARED_PATH) {
+    if (req.method === 'GET') {
+      await handleReadShared(req, res, now);
+      return true;
+    }
+    if (req.method === 'POST') {
+      await handleCreateShared(req, res, now, pathname);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const sharedListId = segmentAfter(pathname, SHARED_LIST_PATH_PREFIX);
+  if (sharedListId !== null) {
+    if (req.method === 'DELETE') {
+      await handleDeleteSharedList(req, res, now, sharedListId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const sharedEntryId = segmentAfter(pathname, SHARED_PATH_PREFIX);
+  if (sharedEntryId !== null) {
+    if (req.method === 'DELETE') {
+      await handleDeleteShared(req, res, now, sharedEntryId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
   if (pathname === NEWSLETTER_PATH && isNewsletterOpen()) {
     if (req.method === 'POST') {
       await handleSubscribe(req, res, now);
@@ -1011,7 +1051,7 @@ async function sessionUserId(req, res, now) {
 
 // Skapar raden högst en gång per id från sidan. Svaret är { result }, eller null när
 // anropet redan är besvarat. Utan huvudet X-Save-Id skapas raden som vanligt.
-async function savedOrNull(req, res, { userId, pathname, value, now }, { create, find }) {
+async function savedOrNull(req, res, { userId, pathname, value, now, alsoLock = null }, { create, find }) {
   const saveId = req.headers['x-save-id'] ?? null;
   if (saveId !== null && !SAVE_ID_PATTERN.test(saveId)) {
     sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
@@ -1020,7 +1060,7 @@ async function savedOrNull(req, res, { userId, pathname, value, now }, { create,
   const db = getDatabase();
   let saved;
   try {
-    saved = await saveOnce(db, { userId, saveId, pathname, value, now }, {
+    saved = await saveOnce(db, { userId, saveId, pathname, value, now, alsoLock }, {
       create: () => create(db),
       find: (id) => find(db, id)
     });
@@ -2378,7 +2418,8 @@ async function handleReadPartner(req, res, now) {
 }
 
 // Anropen som ändrar något hos partnern eller bär ett token. De kräver X-Account. isValid
-// prövar kroppen, som är null för ett anrop utan kropp. run svarar med { status, … }.
+// prövar kroppen, som är null för ett anrop utan kropp. run får sessionens token, som
+// prövas igen i transaktionen, och svarar med { status, … }.
 async function answerPartner(req, res, now, { isValid, run }) {
   const session = await sessionOrNull(req, res, now, { requireAccount: true });
   if (session === null) {
@@ -2391,7 +2432,7 @@ async function answerPartner(req, res, now, { isValid, run }) {
   }
   let result;
   try {
-    result = await run(session.userId, body);
+    result = await run(session.userId, body, readSessionToken(req));
   } catch (error) {
     sendFailure(res, error);
     return;
@@ -2412,7 +2453,7 @@ async function answerPartner(req, res, now, { isValid, run }) {
 async function handleSetSharing(req, res, now) {
   await answerPartner(req, res, now, {
     isValid: ({ linkId, shares }) => typeof linkId === 'string' && typeof shares === 'boolean',
-    run: (userId, { linkId, shares }) => setSharing(getDatabase(), { userId, linkId, shares })
+    run: (userId, { linkId, shares }, sessionToken) => setSharing(getDatabase(), { userId, sessionToken, linkId, shares, now })
   });
 }
 
@@ -2426,11 +2467,11 @@ async function handleRemovePartner(req, res, now) {
 async function handleInvitePartner(req, res, now) {
   await answerPartner(req, res, now, {
     isValid: () => true,
-    run: (userId, { email }) => {
+    run: (userId, { email }, sessionToken) => {
       const appUrl = publicBaseUrl(req);
       return appUrl === null
         ? { status: 500, message: MESSAGES.missingAppUrl }
-        : requestInvite(getDatabase(), { userId, email, ip: clientIp(req), now, appUrl });
+        : requestInvite(getDatabase(), { userId, sessionToken, email, ip: clientIp(req), now, appUrl });
     }
   });
 }
@@ -2455,7 +2496,7 @@ async function handleReadInvite(req, res, now) {
 async function handleAnswerInvite(req, res, now) {
   await answerPartner(req, res, now, {
     isValid: ({ accept }) => typeof accept === 'boolean',
-    run: (userId, { token, accept }) => answerInvite(getDatabase(), { userId, token, accept, now })
+    run: (userId, { token, accept }, sessionToken) => answerInvite(getDatabase(), { userId, sessionToken, token, accept, now })
   });
 }
 
@@ -2482,6 +2523,80 @@ async function handleReadPartnerBudget(req, res, now, { month, today }) {
     return;
   }
   sendJson(res, 200, { budget });
+}
+
+async function handleReadShared(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let shared;
+  try {
+    shared = await readShared(getDatabase(), userId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, shared);
+}
+
+async function handleCreateShared(req, res, now, pathname) {
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
+  if (session === null) {
+    return;
+  }
+  const { userId } = session;
+  const draft = parseBody(await readBody(req));
+  if (!isPlainObject(draft) || typeof draft.linkId !== 'string') {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const result = validateSharedDraft(draft);
+  if (!result.ok) {
+    sendJson(res, 400, { error: result.errors[0].message, fieldErrors: result.errors });
+    return;
+  }
+  let partnerId;
+  try {
+    partnerId = await readPartnerId(getDatabase(), userId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  const { linkId } = draft;
+  const saved = await savedOrNull(req, res, { userId, pathname, value: { linkId, ...result.value }, now, alsoLock: partnerId }, {
+    create: async (db) => {
+      const entry = await addEntry(db, { userId, linkId, value: result.value, now });
+      return { id: entry?.id ?? null, result: entry };
+    },
+    find: (db, id) => readEntry(db, userId, id)
+  });
+  if (saved === null) {
+    return;
+  }
+  if (saved.result === null) {
+    sendJson(res, 404, { error: PARTNER_MESSAGES.linkGone });
+    return;
+  }
+  sendJson(res, 201, { entry: saved.result });
+}
+
+async function handleDeleteShared(req, res, now, entryId) {
+  await answerPartner(req, res, now, {
+    isValid: null,
+    run: async (userId) => (await removeEntry(getDatabase(), { userId, entryId })
+      ? { status: 204 }
+      : { status: 404, message: MESSAGES.sharedEntryGone })
+  });
+}
+
+async function handleDeleteSharedList(req, res, now, linkId) {
+  await answerPartner(req, res, now, {
+    isValid: null,
+    run: async (userId) => (await removeList(getDatabase(), { userId, linkId })
+      ? { status: 204 }
+      : { status: 404, message: MESSAGES.sharedListGone })
+  });
 }
 
 async function handleSubscribe(req, res, now) {
@@ -2564,6 +2679,7 @@ const EXPORT_TABLES = Object.freeze([
   ['mailings', 'item_key, created_at', 'created_at, item_key'],
   ['partner_links', 'shares, created_at', 'created_at'],
   ['partner_invites', 'email, created_at, expires_at', 'created_at'],
+  ['shared_entries', 'link_id, mine, kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, entry_id'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 

@@ -641,6 +641,29 @@ test('(UT11) exporten har valen av mejl och vad som har mejlats, utan nyckeln', 
   assert.deepEqual(res.body.mailings, [{ item_key: 'report:2026-09', created_at: NU }]);
 });
 
+test('(GU13) exporten har kontots egna gemensamma utgifter av båda slagen, också avslutade, och inget om partnern', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  await registrera('berit@example.se');
+  const id = Object.fromEntries((await readRows(db, 'SELECT id, email FROM users')).map((rad) => [rad.email, rad.id]));
+  const [anna, berit] = [id[EPOST], id['berit@example.se']];
+  await prepare(db, 'INSERT INTO partner_links (user_id, partner_id, link_id, created_at) VALUES (?, ?, ?, ?)').run(anna, berit, 'lista-2', NU);
+  const rad = (konto, partner, entryId, linkId, mine, namn, skapad) => prepare(db, `
+    INSERT INTO shared_entries (user_id, partner_id, entry_id, link_id, mine, kind, name, amount_ore, partner_share_ore, spent_on, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1000, 1000, '2026-10-02', ?)`).run(konto, partner, entryId, linkId, mine, namn === null ? 'payment' : 'expense', namn, skapad);
+  await rad(anna, berit, 'e-1', 'lista-1', 1, 'Gammal hyra', '2026-10-01T10:00:00.000Z');
+  await rad(anna, berit, 'e-2', 'lista-2', 0, null, NU);
+  await rad(berit, anna, 'e-2', 'lista-2', 1, null, NU);
+  await rad(berit, null, 'e-9', 'lista-9', 1, 'Berits andra lista', NU);
+  const { res } = await call('GET', '/api/mig/export', { cookie });
+  const gemensamt = { amount_ore: 1000, partner_share_ore: 1000, spent_on: '2026-10-02' };
+  assert.deepEqual(res.body.shared_entries, [
+    { link_id: 'lista-1', mine: 1, kind: 'expense', name: 'Gammal hyra', ...gemensamt, created_at: '2026-10-01T10:00:00.000Z' },
+    { link_id: 'lista-2', mine: 0, kind: 'payment', name: null, ...gemensamt, created_at: NU }
+  ]);
+  assert.equal(res.text.includes(berit) || res.text.toLowerCase().includes('berit'), false);
+});
+
 test('(PA19) exporten har den egna kopplingen och den egna inbjudan, och inget av partnerns', async (t) => {
   const { db, call } = await riggning(t);
   const cookie = await registrera();
@@ -904,7 +927,8 @@ test('kontots vägar ger 405 för fel metod, och de borttagna vägarna finns int
 const FEL_KONTO = 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.';
 const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe', 'handleSubscribe', 'handleConfirmSubscription', 'handleEndSubscription'];
 const KRÄVER_KONTO = ['handleRequestDeleteCode', 'handleDeleteAccount', 'handleRequestEmailChange', 'handleChangeEmail', 'handleLogOutEverywhere',
-  'handleSetSharing', 'handleRemovePartner', 'handleInvitePartner', 'handleCancelInvite', 'handleReadInvite', 'handleAnswerInvite'];
+  'handleSetSharing', 'handleRemovePartner', 'handleInvitePartner', 'handleCancelInvite', 'handleReadInvite', 'handleAnswerInvite',
+  'handleCreateShared', 'handleDeleteShared', 'handleDeleteSharedList'];
 
 function fyllVäg(mönster, delar) {
   let kvar = delar.length > 0 ? delar : [mönster.startsWith('/api/kategorier/') ? 'electricity' : '2026-11', 'groceries'];
@@ -1256,6 +1280,10 @@ const FELVÄGAR = [
   ['handleReadInvite', 'POST', '/api/partner/inbjudan/visa', { token: 'x'.repeat(43) }],
   ['handleAnswerInvite', 'POST', '/api/partner/inbjudan/svar', { token: 'x'.repeat(43), accept: true }],
   ['handleReadPartnerBudget', 'GET', '/api/partner/budget/*/*', undefined, '2026-11', '2026-11-20'],
+  ['handleReadShared', 'GET', '/api/partner/gemensamt'],
+  ['handleCreateShared', 'POST', '/api/partner/gemensamt', { linkId: 'x', kind: 'expense', name: 'Mat', amountSek: 10, percent: 50, spentOn: '2026-11-20' }],
+  ['handleDeleteSharedList', 'DELETE', '/api/partner/gemensamt/listor/*', undefined, 'x'],
+  ['handleDeleteShared', 'DELETE', '/api/partner/gemensamt/*', undefined, 'x'],
   ['handleMe', 'GET', '/api/mig'],
   ['handleLogOutEverywhere', 'POST', '/api/mig/logga-ut-alla'],
   ['handleLogout', 'POST', '/api/auth/logga-ut']

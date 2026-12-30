@@ -15,6 +15,7 @@ import { MAILINGS_STEP } from './migration-mailings.js';
 import { NEWSLETTER_STEP } from './migration-newsletter.js';
 import { PARTNER_STEP } from './migration-partner.js';
 import { SAVE_REQUESTS_STEP } from './migration-save-requests.js';
+import { SHARED_ENTRIES_STEP } from './migration-shared-entries.js';
 import { BINDING_STEP } from './migration-binding.js';
 import { SUBSCRIPTION_CHECKS_STEP } from './migration-subscription-checks.js';
 import { VISIT_COUNTS_STEP } from './migration-visit-counts.js';
@@ -41,7 +42,8 @@ export const MIGRATION_STEPS = Object.freeze([
   JOB_RUNS_STEP,
   PARTNER_STEP,
   NEWSLETTER_STEP,
-  VISIT_COUNTS_STEP
+  VISIT_COUNTS_STEP,
+  SHARED_ENTRIES_STEP
 ]);
 
 export const SCHEMA_VERSION =

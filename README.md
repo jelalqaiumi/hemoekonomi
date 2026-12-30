@@ -763,7 +763,8 @@ du:
 - **Hämta in ett kontoutdrag**, se [nedan](#hämta-in-ett-kontoutdrag).
 - **Bjuda in din partner**, se [Partner](#partner).
 - **Ta bort kontot** och allt som hör till det för gott. Skriv lösenordet och klicka
-  **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra.
+  **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra. Har du
+  gemensamma utgifter med en partner finns de kvar hos partnern, utan din adress.
 
 Koderna gäller i 15 minuter och för fem försök. Kommer du inte åt din nuvarande
 e-post kan du inte byta adress själv. Lokalt skrivs koderna i terminalen.
@@ -784,6 +785,18 @@ Med Ja ser partnern allt i din budget, också tidigare månader, men kan inte ä
 något. Du ser partnerns budget med knappen **Partner** i sidomenyn, om partnern har
 svarat Ja. Ta bort kopplingen gör du i samma kort. Byter du lösenord med **Glömt
 lösenordet?** blir ditt svar Nej.
+
+**Gemensamma utgifter** finns i vyn **Partner**, oavsett om ni har svarat Ja eller Nej.
+
+- Klicka **+ Ny gemensam utgift** och lägg in det du själv har betalat, med hur många
+  procent som är din partners del. Du kan hämta en utgift från din egen budget. Appen
+  räknar ut vem som är skyldig vem.
+- När du har betalat din partner lägger du in det med **Jag har betalat min partner**.
+  Appen flyttar inga pengar.
+- Raderna räknas inte in i någon av era budgetar. Du kan bara ta bort rader du själv
+  har lagt in, och då försvinner de för er båda.
+- Tar ni bort kopplingen finns listan kvar hos er båda men går inte att ändra. Var och
+  en tar bort sin egen lista.
 
 ### Hämta in ett kontoutdrag
 
@@ -1357,7 +1370,7 @@ uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 15.
+något. Den här versionen använder databasversion 16.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -1380,9 +1393,10 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 - **Version 14** lägger till en tabell för nyhetsbrevets prenumeranter. Den är tom
   tills nyhetsbrevet öppnas.
 - **Version 15** lägger till en tabell för [besöksstatistiken](#se-hur-många-som-besöker-sidorna).
+- **Version 16** lägger till en tabell för gemensamma utgifter. Den är tom från början.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 15
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 16
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
@@ -1605,7 +1619,7 @@ kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen ann
 ### Om en publicering går fel
 
 **Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
-versionen vägrar starta mot databasversion 14. Gör så här i stället:
+versionen vägrar starta mot databasversion 16. Gör så här i stället:
 
 1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka
    ändringen, men som behåller filerna `src/server/migration-*.js` och deras
@@ -1823,8 +1837,8 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
 
 ## Inte byggt
 
-- **Gemensamma utgifter.** Varje konto är en person. Partnern kan få se din budget, se
-  [Partner](#partner), men inte lägga in något i den.
+- **En gemensam budget.** Varje konto är en person. Partnern kan få se din budget, se
+  [Partner](#partner), men inte lägga in något i den. Gemensamma utgifter är en egen lista.
 - **Notiser i telefonen eller datorn.** Påminnelser syns i appen. Via mejl kommer de bara
   om de är påslagna, se
   [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport).

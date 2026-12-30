@@ -1064,7 +1064,11 @@ button.goal-deposit:hover {
 }
 
 /* Partner: bandet ovanför partnerns budget och kortet i Mitt konto. */
+/* Bandet säger vems beloppen är och syns hela vägen ned. */
 .partner-owner {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0;
   border: 2px solid var(--knapp-kontur-kant);
   font-weight: 700;
@@ -1133,6 +1137,45 @@ button.goal-deposit:hover {
 #partner-view-error:empty {
   margin: 0;
   min-height: 0;
+}
+
+/* Gemensamma utgifter i vyn Partner. */
+#shared-part .lead,
+#shared-part h4 {
+  overflow-wrap: anywhere;
+}
+
+#shared-status:empty,
+#shared-error:empty,
+#shared-split:empty,
+#shared-form-error:empty {
+  display: none;
+}
+
+#shared-debt {
+  font-weight: 700;
+}
+
+#shared-part button {
+  margin: 0.5rem 0.5rem 0 0;
+}
+
+#shared-form,
+#shared-list,
+#shared-list-empty:not(:empty) {
+  margin-top: 1rem;
+}
+
+#shared-form .field {
+  margin: 1rem 0 0;
+}
+
+#shared-budget {
+  max-width: 100%;
+}
+
+.former-list + .former-list {
+  margin-top: 1.5rem;
 }
 
 /* Vyn Avtal. */

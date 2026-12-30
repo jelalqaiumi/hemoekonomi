@@ -246,6 +246,32 @@ test('(ID6) kontots rad låses först i transaktionen, och bara kontots rader ä
   assert.deepEqual(statements.map(([sql]) => sql.split(' ').slice(0, 3).join(' ')), ['INSERT INTO goals', 'SELECT id, name,']);
 });
 
+test('(GU7) med ett andra konto låses båda i ordning före allt annat, och utan det bara det egna', async (t) => {
+  const { db, userId } = await setUp(t);
+  const real = await db;
+  const statements = [];
+  const recorder = {
+    run(sql, params) {
+      statements.push([sql.trim(), params]);
+      return real.run(sql, params);
+    },
+    transaction: (work) => real.transaction(work)
+  };
+  const save = (alsoLock) => {
+    statements.length = 0;
+    return saveOnce(recorder, { userId, saveId: newSaveId(), pathname: '/x', value: {}, now: NOW, ...alsoLock }, {
+      create: async () => ({ id: 'rad', result: 'ny' }), find: async () => null
+    });
+  };
+  await save({ alsoLock: 'partner' });
+  assert.deepEqual(statements[0], ['SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE', [userId, 'partner']]);
+  assert.equal(statements.filter(([sql]) => sql.includes('users')).length, 1);
+  for (const none of [{}, { alsoLock: null }]) {
+    await save(none);
+    assert.deepEqual(statements[0], ['SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]]);
+  }
+});
+
 test('(ID6) skapandet av en kategori och en insättning går in i samma transaktion', async (t) => {
   const { db, call, goals } = await setUp(t);
   const real = await db;

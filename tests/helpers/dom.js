@@ -16,7 +16,7 @@ const RAKNA_SPECIFIER = "'/rakna.js'";
 const REGLER_SPECIFIER = "'/rakneregler.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
-const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import', 'jamforelse', 'partner']);
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import', 'jamforelse', 'partner', 'gemensamt']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const WEB_PATH = fileURLToPath(new URL('../../src/web/', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));

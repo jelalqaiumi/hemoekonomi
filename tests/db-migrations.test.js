@@ -27,6 +27,7 @@ import { JOB_RUNS_STEP } from '../src/server/migration-job-runs.js';
 import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
 import { NEWSLETTER_STEP } from '../src/server/migration-newsletter.js';
 import { PARTNER_STEP } from '../src/server/migration-partner.js';
+import { SHARED_ENTRIES_STEP } from '../src/server/migration-shared-entries.js';
 import { SUBSCRIPTION_CHECKS_STEP } from '../src/server/migration-subscription-checks.js';
 import { VISIT_COUNTS_STEP } from '../src/server/migration-visit-counts.js';
 import { allRows, fillEveryTable, newTarget, stepsUpTo, withDatabase } from './helpers/migration.js';
@@ -260,9 +261,9 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
-test('(d) SCHEMA_VERSION är 15, MIGRATION_STEPS är fryst med stegen i ordning och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 15);
-  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, MAILINGS_STEP, JOB_RUNS_STEP, PARTNER_STEP, NEWSLETTER_STEP, VISIT_COUNTS_STEP]);
+test('(d) SCHEMA_VERSION är 16, MIGRATION_STEPS är fryst med stegen i ordning och klarar spärrarna', async () => {
+  assert.equal(SCHEMA_VERSION, 16);
+  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, MAILINGS_STEP, JOB_RUNS_STEP, PARTNER_STEP, NEWSLETTER_STEP, VISIT_COUNTS_STEP, SHARED_ENTRIES_STEP]);
   assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
   assert.equal(MIGRATION_STEPS[1], BILLS_STEP);
   assert.equal(MIGRATION_STEPS[2], LOGIN_CODES_STEP);
@@ -276,6 +277,7 @@ test('(d) SCHEMA_VERSION är 15, MIGRATION_STEPS är fryst med stegen i ordning 
   assert.equal(MIGRATION_STEPS[10], PARTNER_STEP);
   assert.equal(MIGRATION_STEPS[11], NEWSLETTER_STEP);
   assert.equal(MIGRATION_STEPS[12], VISIT_COUNTS_STEP);
+  assert.equal(MIGRATION_STEPS[13], SHARED_ENTRIES_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
     assert.deepEqual(await version(db), [{ version: SCHEMA_VERSION }]);

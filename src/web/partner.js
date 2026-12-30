@@ -1,6 +1,7 @@
 import { monthLabel, shiftMonth } from '/core/dates.js';
 import { INTERVAL_LABELS } from '/core/entry.js';
 import { formatSek } from '/core/money.js';
+import { debtText } from '/core/shared.js';
 
 // Partner (ARKITEKTUR.md, "Etapp 6.6a"): kortet i Mitt konto och vyn med partnerns
 // budget. Vyn är bara till för att läsa, och uppgifterna sparas aldrig i webbläsaren.
@@ -105,7 +106,7 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
     if (requestOpening !== opening) {
       // Kortet har öppnats på nytt under tiden och kan ha hämtat före en ändring.
       if (method !== 'GET' && url !== SHOW_PATH) {
-        void load();
+        void reload();
       }
       return null;
     }
@@ -113,6 +114,14 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
       return null;
     }
     return { status: response?.status ?? null, body: answer };
+  };
+
+  // Kortet och felet efter ett sent svar: felet gäller det som visas nu.
+  const reload = async () => {
+    const state = await load();
+    if (state !== null) {
+      element('partner-error').textContent = state.error;
+    }
   };
 
   const renderPartner = () => {
@@ -163,6 +172,10 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
     const { invite } = card.body;
     partner = card.body.partner;
     if (partner !== null) {
+      // Inbjudan kan vara den som just besvarades: kopplingen är svaret.
+      if (shown?.status === 410) {
+        error = '';
+      }
       renderPartner();
       element('partner-linked').hidden = false;
     } else if (invite !== null) {
@@ -358,11 +371,11 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
   });
   element('partner-show').addEventListener('click', showBudget);
   element('partner-remove').addEventListener('click', () => {
-    const { linkId, email } = partner;
+    const { linkId, email, balanceOre } = partner;
     askRemoval(
       element('partner-question'),
       element('partner-remove'),
-      `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. Era egna budgetar ändras inte.`,
+      `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${debtText(email, balanceOre)}`,
       () => removeLink(linkId)
     );
   });
@@ -536,5 +549,5 @@ export function createPartnerView({ send, sessionExpired, epoch, today, generalT
     });
   }
 
-  return { open, clear };
+  return { open, clear, month: () => shownMonth };
 }

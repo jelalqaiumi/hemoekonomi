@@ -3587,6 +3587,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/check-deps.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `timeout` i `spawnSync` runt `scripts/check-deps.js`, etapp 1 | att skriptet avslutas när npm har svarat. Spärren kan inte påverka ett prov som blir av, eftersom npm-attrappen svarar direkt. `HANGING_NPM_MS` i samma fil är ingen spärr utan det prövade värdet: tidsgränsen skickas in i `runAudit` |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, och (DB1), etapp 1, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()`, spärren för `DATABASE_URL` där och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna; i de fall av (DB1) som går förbi spärren nekar en stängd lokal port anslutningen. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
+  | `tests/partner-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i hjälpfunktionen `guard`, för svaret på ett anrop vars kropp hålls och för att servern har prövat sessionen, etapp 6.6a | prövningen av sessionen under låset i `setSharing`, `answerInvite` och `requestInvite`. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
 
   Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
   gör det det ska avslutas eller skriver sin rad så fort Node har laddat
@@ -19629,14 +19630,14 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Användarvillkor</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 30 december 2026.</p>
 
           <h2>Tjänsten</h2>
           <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget och ett portfolioprojekt. Tjänsten är gratis att använda. Ingen betalning dras.</p>
 
           <h2>Ditt konto</h2>
           <p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
-          <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.</p>
+          <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.</p>
 
           <h2>Ingen rådgivning</h2>
           <p>Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, och besluten om din ekonomi fattar du själv.</p>
@@ -19712,11 +19713,11 @@ påstående om appen står med "inget påstående".
 | `/cookies` | `Därför finns det inga kakor att välja bort.` | följer av raderna ovan | inget |
 | `/cookies` | `Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare.` | `src/server/visits.js` räknar i serverns minne och sätter inget huvud i svaret | (BS3), (BS9) |
 | `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
-| `/villkor` | `Senast uppdaterad: 28 december 2026.` (del 14) | inget påstående om appen | inget |
+| `/villkor` | `Senast uppdaterad: 30 december 2026.` (etapp 6.6b) | inget påstående om appen | inget |
 | `/villkor` | `Hem och Ekonomi är en budgetapp … Ingen betalning dras.` | som i sidfoten | som i sidfoten |
 | `/villkor` | `Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit.` (del 14) | registreringen | `id="login-email"`, `id="login-password"` och `id="login-code"` i `src/web/index.html` |
 | `/villkor` | `Du ansvarar för att hålla lösenordet hemligt …` | inget påstående om appen | inget |
-| `/villkor` | `Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.` | export och borttagning | `<h2>Mitt konto</h2>`, `id="account-export"` och `id="delete-submit"` i `src/web/index.html`; samma löfte i `src/web/integritet.html` |
+| `/villkor` | `Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.` | export och borttagning | `<h2>Mitt konto</h2>`, `id="account-export"` och `id="delete-submit"` i `src/web/index.html`; samma löfte i `src/web/integritet.html` |
 | `/villkor` | `Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, …` | frånvaro av råd | som i sidfoten |
 | `/villkor` | `Tjänsten tillhandahålls i befintligt skick. Det finns ingen garanti …` | inget löfte | inget |
 | `/villkor` | `Spara gärna en egen kopia med Ladda ner mina uppgifter under Mitt konto.` | knappen finns | `>Ladda ner mina uppgifter</a>` i `src/web/index.html` |
@@ -40400,8 +40401,8 @@ Nyckeln har 256 bitar, så svaret går inte att använda för att gissa en. En `
 ### Utskicket
 
 ```js
-// Ger { sent, unknown, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes
-// eller efter MAX_UNKNOWN_IN_A_ROW okända utfall i rad (5.8). now är körningens start, och bara rensningen använder den. clock läses för varje mejl.
+// Ger { sent, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes.
+// now är körningens start, och bara rensningen använder den. clock läses för varje mejl.
 export async function runDailyMailings(db, { today, now, clock = nowIso, sendReminder, sendReport, pause })
 ```
 
@@ -40437,11 +40438,6 @@ genom en injicerbar `pause`. Resend godtar tio anrop per sekund för hela kontot
 (`408`, `500`, `502`, `503`, `504` och övriga utanför `4xx`) kan betyda att mejlet gick iväg. Det ger `unknown` och loggraden
 `` `Oklart om mejlet skickades: Resend svarade ${status} (${namn}).` ``, och mejlet skickas inte igen. Kontots koder får `failed` som förut.
 
-**Okända utfall i rad (5.8).** `unknown` räknas för sig, inte i `sent`. Efter `MAX_UNKNOWN_IN_A_ROW` (3) mejl i rad med `unknown` slutar
-körningen med `stopped: true`, så att ett avbrott hos Resend inte bockar av resten av dagens mejl. Räkningen går över kontona och från
-påminnelserna till rapporterna. `sent` och `failed` nollställer den, och ett konto som hoppas över ändrar den inte.
-De tre mejlen står kvar som skickade. Resten är orörda och tas av nästa körning.
-
 **`429` från Resend** betyder att mejlet varken är skickat eller köat, både när kvoten är slut och vid för många anrop.
 `sendMail` ger därför `failed` för `429`, som i dag, och kontots koder ändras inte: raden med koden tas bort och svaret är `502`. För Glömt
 lösenord tas länken bort och svaret är `202`, som i dag. `limited` är **bara** utfall för `sendReminderMail` och `sendReportMail`. Kontokoderna
@@ -40452,13 +40448,13 @@ prövar `=== 'failed'`, så ett nytt utfall där hade räknats som skickat.
 | Konstant | Värde | Räknar |
 |----------|-------|--------|
 | `MAILINGS_PER_DAY` | 40 | `mail_sends` senaste 24 timmarna |
-| `ALL_MAIL_PER_DAY` i `mail-limits.js`, se "Mejltaken tillsammans" | 56 (60 till och med 5.8) | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
+| `ALL_MAIL_PER_DAY` | 60 | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
 | `MAILINGS_PER_MONTH` | 1200 | `mail_sends` senaste 31 dagarna |
 
 Är något nått slutar körningen, och `stopped` blir `true`. Koderna för konton räknar inte mot dessa tak och stoppas aldrig av dem.
 Resends gratisnivå är 100 mejl per dygn och 3 000 per månad (läst 2026-12-29, `utkast/varden/resend.md`). Deras dygn är ett UTC-dygn.
-Taken på 40 och 1200 gäller bara utskicken. Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
-Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 44 mejl per dygn ska räcka för
+Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
+Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 40 mejl per dygn ska räcka för
 dem och för koder som begärs senare samma dygn. Den garanterar inte koderna om fler än så begärs. Rader i `mail_sends` äldre än 31 dagar tas bort först i körningen, och rader i `mailings` äldre
 än 400 dagar.
 
@@ -40528,7 +40524,7 @@ testas med kortet framtaget i testet.
 
 **Länken** `/app#avregistrera=<nyckel>`. Nyckeln står efter `#` så att den aldrig når serverns eller Renders logg. Appen läser
 den först av allt, tar bort den ur adressen med `replaceState` och visar kortet `#unsubscribe-card` ovanför den vy som annars
-visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
+visas, inloggad eller inte, också när länken klistras in i en öppen flik (`readMailLink`, "Etapp 6.6a"): `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
 `POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` `404` ger serverns text, annars visas
 `GENERAL_ERROR`. Knappen går att trycka på igen.
 
@@ -40559,7 +40555,7 @@ visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter
 | (UT9) `mail-text.test.js` | varje rad i texttabellerna, de nio kombinationerna av över, jämnt och under, 20 och 21 rader, styrtecken i namn | en per rad; `Math.abs` borttaget; styrtecknen kvar |
 | (UT10) `mail.test.js` | huvudena bara på de två mejlen; loggen saknar adress, namn, belopp och nyckel | huvudena på en kod; nyckeln i loggraden |
 | (UT11) `api.test.js` | vägarna; varje okänd nyckel ger samma `404`; `GET` ändrar inget; annat kontos val orört; samma nyckel två gånger | `WHERE` borttaget; `204` för en okänd nyckel |
-| (UT12) `app.test.js` | kortet dolt och inget `GET /api/mig/utskick`; framtaget: varje läge; länken: adressen ren före första anropet, inget `POST` före klicket, inloggad och utloggad, `500` | `hidden` borttaget; `POST` vid laddningen; `replaceState` borttaget |
+| (UT12) `app.test.js` | kortet dolt och inget `GET /api/mig/utskick`; framtaget: varje läge; länken: adressen ren före första anropet, inget `POST` före klicket, inloggad och utloggad, `500`; länken i en öppen flik | `hidden` borttaget; `POST` vid laddningen; `replaceState` borttaget |
 | (UT13) samma som (OW1) | `runDailyMailings` anropas ingenstans i `src` | ett anrop i `server.js` |
 
 **Befintliga tester som ändras:** tabellistan i `db.test.js` och varje test som jämför version 10 (sökningen `version: 10` och
@@ -41270,10 +41266,10 @@ användaren är bindande ordagrant. Inget nytt beroende.
 
 | Paket | Innehåll | Databas |
 |-------|----------|---------|
-| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | steg 13 |
+| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | steg 12 |
 | 6.6b | gemensamma utgifter och vem som är skyldig vem | steget efter, i dag 13 |
 
-6.6b byggs först när 6.6a är granskat. 5.7 och 5.8 är inflätade och har steg 11 och 12. 5.7:s tak ligger i `mail_sends`, så villkoret på `mail_requests.purpose` är
+6.6b byggs först när 6.6a är granskat. 5.7 är inflätat och har steg 11. Dess tak ligger i `mail_sends`, så villkoret på `mail_requests.purpose` är
 oförändrat sedan steg 7.
 
 ### Beslut
@@ -41375,10 +41371,15 @@ därför inte partnern förrän någon skriver in det här.
 `userId` kommer alltid ur sessionen. Låsordning: mejltakens lås, sedan `users`, sedan övriga rader. Två konton låses alltid med
 `SELECT id, email FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`.
 
-- **`requestInvite(db, { userId, email, ip, now, appUrl, makeId, makeToken, send })`.** Adressen normaliseras och prövas som i `requestEmailChange`. Transaktionen:
-  `lockMailRequests`, det egna kontots rad med `FOR UPDATE`, egen adress nekas, en befintlig partner nekas, `reserveMail` med `purpose` `'invite'`, `DELETE` av utgångna inbjudningar och den egna gamla,
+**Sessionen prövas två gånger.** `requestInvite`, `answerInvite` och `setSharing` får `sessionToken` ur kakan och prövar den igen med `isSessionActive` (`auth.js`), i samma transaktion och direkt efter låset på
+`users`:
+`SELECT id FROM sessions WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? FOR SHARE`. Ingen rad ger `401` med `NOT_LOGGED_IN_MESSAGE`, och inget skrivs. Så vinner ett nytt lösenord och
+`Logga ut från alla enheter` alltid över ett anrop som hann bli godkänt före dem. `removeLink` och `cancelInvite` ger ingen någon rätt och prövar bara sessionen en gång.
+
+- **`requestInvite(db, { userId, sessionToken, email, ip, now, appUrl, makeId, makeToken, send })`.** Adressen normaliseras och prövas som i `requestEmailChange`. Transaktionen:
+  `lockMailRequests`, det egna kontots rad med `FOR UPDATE`, sessionen, egen adress nekas, en befintlig partner nekas, `reserveMail` med `purpose` `'invite'`, `DELETE` av utgångna inbjudningar och den egna gamla,
   `INSERT`. Mejlet skickas efteråt. `failed` tar bort raden med just den `token_hash`; `unknown` lämnar den. Funktionen slår **aldrig** upp om den inbjudna adressen har ett konto.
-- **`readInvite(db, { userId, token, now })`** och **`answerInvite(db, { userId, token, accept, now, makeId })`** prövar i ordning:
+- **`readInvite(db, { userId, token, now })`** och **`answerInvite(db, { userId, sessionToken, token, accept, now, makeId })`** prövar i ordning:
 
 | Villkor | Svar |
 |---------|------|
@@ -41388,8 +41389,8 @@ därför inte partnern förrän någon skriver in det här.
 | `answerInvite`, `accept` falskt | raden tas bort, `204` |
 | `accept` sant | de två raderna skrivs med `shares` 0, båda kontonas egna inbjudningar tas bort, `204` |
 
-  `answerInvite` läser raden, låser båda kontona, och läser raden igen med `FOR UPDATE` innan något prövas. Har den som bjöd in fått en partner under tiden är dess inbjudan borttagen, och svaret är `410`.
-- **`setSharing(db, { userId, linkId, shares })`**: `UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?`. Ingen rad ger `404`.
+  `answerInvite` läser raden, låser båda kontona, prövar sessionen, och läser raden igen med `FOR UPDATE` innan något prövas. Har den som bjöd in fått en partner under tiden är dess inbjudan borttagen, och svaret är `410`.
+- **`setSharing(db, { userId, sessionToken, linkId, shares, now })`**: låser det egna kontot, prövar sessionen och kör `UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?`. Ingen rad ger `404`.
 - **`removeLink(db, { userId, linkId })`**: läser den egna raden, låser båda kontona och kör `DELETE FROM partner_links WHERE link_id = ? AND (user_id = ? OR partner_id = ?)`. Ingen rad ger `404`.
 - **`readPartner(db, { userId, now })`**: svaret för `GET /api/partner`.
 
@@ -41414,7 +41415,7 @@ därför inte partnern förrän någon skriver in det här.
 | den inbjudna adressen | - | 4 |
 | alla inbjudningar i appen | - | 30 |
 
-Dessutom nekas inbjudan med samma `429` när det gemensamma taket är nått, prövat efter `lockMailRequests` ("Mejltaken tillsammans"). Ett borttaget konto nollställer inte taken. Inbjudan gäller i sju dygn (`INVITE_TTL_MS`).
+Det sista taket finns för att inbjudningar aldrig ska ta kvoten från koderna. Ett borttaget konto nollställer inte taken. Inbjudan gäller i sju dygn (`INVITE_TTL_MS`).
 
 ### Vägarna
 
@@ -41501,11 +41502,14 @@ Rutorna visar serverns svar, aldrig ett förslag, och `Nej` för en ny koppling.
 överlever inloggning och ett nytt konto i samma flik. När `loadMe` har lyckats och ett token finns öppnas Mitt konto, `inbjudan/visa` skickas och `#partner-invitation` får fokus. Tokenet tas bort efter `204` och `410`, och när användaren
 klickar på `Stäng`, som visas i läget `inviteOtherAddress`. Är ingen inloggad står i `#login-note`: `Logga in eller skapa ett konto med adressen som fick inbjudan, så kan du svara.`
 
+Klistras länken in i en öppen `/app`-flik laddas sidan inte om. Därför läser samma funktion, `readMailLink`, både `#partner=` och `#avregistrera=` vid start och vid `hashchange`, och tar bort nyckeln ur adressen. Vid `hashchange`
+öppnas Mitt konto med den nya inbjudan för den som är inloggad, och den som inte är det får texten i `#login-note`. Stopplänkens kort visas från början igen med fokus på knappen, och ett svar på den förra nyckeln skrivs inte.
+
 ### Vyn Partner
 
 Knappen `Partner` (`#show-partner`) står i menyn efter `Avtal`. Vyn `<section id="partner-view" hidden>` ligger direkt efter `#month-view` och öppnas med `openView` på den månad som visas. `Visa partnerns budget` öppnar samma vy.
 
-- Överst `<h2>Partner</h2>` och `Tillbaka till månaden` (`#back-from-partner`). Därunder bandet `#partner-owner`, som alltid syns när en budget visas:
+- Överst `<h2>Partner</h2>` och `Tillbaka till månaden` (`#back-from-partner`). Därunder bandet `#partner-owner`, som alltid syns när en budget visas, också när vyn är rullad längst ned (`position: sticky` och `top: 0`):
   `` `Budgeten tillhör ${email}. Du kan titta men inte ändra något.` `` Adressen tas ur **samma svar** som beloppen, aldrig ur kortet.
 - `Föregående` och `Nästa` runt månadens namn, de fyra summorna, listorna `Inkomster`, `Utgifter` och `Sparande`, sedan `Kommande räkningar`, `Budget` och `Sparmål`. Raderna är text utan knappar. En insättning visas med `DEPOSIT_TEXT`.
 - Vyn har **exakt tre** knappar: tillbaka, föregående och nästa. Inga formulär.
@@ -41549,13 +41553,14 @@ försvinner när vyn lämnas eller månaden byts; ett Nej kan inte släcka en sk
 | (PA8) samma | källtexten: `budgetOwnerFor` anropas bara i `partner.js`, `partner_links` står bara i `partner-access.js`, `partner.js`, steget och `EXPORT_TABLES`; `/api/partner/budget/` har bara `GET` | ett anrop i `api.js`; en `PUT` på vägen |
 | (PA9) `partner.test.js` | inbjudan till en adress med och utan konto: samma svar, samma satser och ett likadant mejl | en uppslagning av kontot före svaret |
 | (PA10) samma | varje tak på båda sidor om gränsen; borttaget konto nollställer dem inte; en främling kan inte fylla adressens tak ensam; `failed` tar bort raden men räknas, `unknown` lämnar den | ett tak i taget bort; `purpose = 'invite'` bort; raden kvar efter `failed` |
-| (PA11) samma | varje rad i tabellen för svaret, med rätt token och fel adress, fel token och rätt adress, sju dygn på båda sidor, eget token efter adressbyte, två svar samtidigt, korsade inbjudningar, två inbjudningar till samma person, Tacka nej | ett villkor i taget bort; `<=` → `<`; `shares` 1 från början; inbjudningarna står kvar |
+| (PA11) samma | varje rad i tabellen för svaret, med rätt token och fel adress, fel token och rätt adress, sju dygn på båda sidor, eget token efter adressbyte, två svar samtidigt, korsade inbjudningar, två inbjudningar till samma person, Tacka nej; ett nytt lösenord och Logga ut från alla enheter vinner över `PUT`, ett ja och en ny inbjudan som väntar på låset | `isSessionActive` bort, en funktion i taget; prövningen före låset; varje villkor i satsen; `FOR SHARE` bort; ett villkor i taget bort; `<=` → `<`; `shares` 1 från början; inbjudningarna står kvar |
 | (PA12) samma | `linkId` från en tidigare koppling och från Cecilias koppling ger `404` och ändrar inget, för `PUT` och `DELETE`; Berit kan inte ändra Annas svar | `AND link_id = ?` bort; `U` i varje sats |
 | (PA13) `partner-api.test.js` | varje statuskod och text; kropp med `shares` `1`, `'ja'` och utan `linkId`; tokenet, adresserna och kroppen står aldrig i loggen | `typeof` bort; tokenet i sökvägen |
 | (PA14) `mail.test.js` | mejlet ordagrant, länken med `#`, terminalraden bara utanför drift | `#` → `?` |
 | (PA15) `partner-view.test.js` | varje läge i kortets tabell; förvalet Nej; inget anrop förrän `Spara`; frågan före borttagningen; avbrutna svar; dubbelklick; fokusraderna | rutan Ja förvald; anrop vid `change`; ett läge i taget; en per fokusrad |
-| (PA16) samma | länken: ren adress före första anropet; inloggad, utloggad, ny registrering i samma flik, fel adress, `410`; tokenet borta efteråt; inget svar skickas före klicket | `replaceState` bort; tokenet kvar efter `204`; svaret skickas vid laddning |
-| (PA17) samma | vyn: varje fält och läge; bandet ur svaret; exakt tre knappar och inget formulär; två månadsbyten med omkastade svar; vyn tom medan nästa väntar och när den lämnas | adressen ur kortet; löpnumret bort; tömningen bort; en knapp till |
+| (PA16) samma | länken: ren adress före första anropet; inloggad, utloggad, ny registrering i samma flik, fel adress, `410`; tokenet borta efteråt; inget svar skickas före klicket; länken i en öppen flik, inloggad och utloggad | lyssnaren på `hashchange` bort; `replaceState` bort; tokenet kvar efter `204`; svaret skickas vid laddning |
+| `partner-socket.test.js` | ett Ja, Tacka ja och Bjud in vars kropp kommer efter Glömt lösenordet och efter Logga ut från alla enheter ger `401` och ändrar inget, genom en rå socket; ett konto i frågedelen ändrar inte vems budget som visas | prövningen bort ur varje funktion; ägaren ur frågedelen |
+| (PA17) samma | vyn: varje fält och läge; bandet ur svaret, med `position: sticky`; exakt tre knappar och inget formulär; två månadsbyten med omkastade svar; vyn tom medan nästa väntar och när den lämnas | adressen ur kortet; löpnumret bort; tömningen bort; en knapp till |
 | (PA18) `app.test.js`, (KB1) | partnerns namn, belopp och adress är borta vid utloggning, `401`, kontobyte och ur bakåtcachen | tömningen av kortet och av vyn, var för sig |
 | (PA19) `api.test.js` | exporten har den egna kopplingen och inbjudan, och inget av partnerns | `U` i exporten; `partner_id` tillagt |
 
@@ -41585,32 +41590,46 @@ befintligt test får ändras utan att arkitekten tillfrågas.
 
 En gemensam utgift är en **egen rad**, skild från budgeten. Den som betalade lägger in den, med beloppet och partnerns del. En betalning mellan partnerna är samma sorts rad, där hela beloppet är partnerns del.
 
-- Raderna syns för båda så länge de är partner, **oavsett Ja och Nej**, eftersom de läggs in för att delas. Texten vid formuläret säger det. Nej gäller fortfarande allt annat.
+- Raderna syns för båda, **oavsett Ja och Nej**, eftersom de läggs in för att delas. Texten vid formuläret säger det. Nej gäller fortfarande allt annat.
 - Uppgifterna kan hämtas ur den egna budgeten till formuläret. Raden är en kopia: ändras budgeten ändras inte raden, och tvärtom. Skäl: en skuld ska inte ändras i efterhand för att en återkommande post får nytt belopp.
 - Var och en kan bara lägga in vad hen **själv** har betalat och bara ta bort sina egna rader. En rad ändras inte, den tas bort och läggs in på nytt.
-- Tas kopplingen eller ett konto bort försvinner raderna för båda (förval, fråga P1).
+- Varje utgift skrivs som **två rader, en i vars och ens konto**. Alla rader med samma `link_id` är en lista. Listan är öppen så länge kontots koppling har samma `link_id`, annars är den **avslutad**.
+- En avslutad lista går att läsa med sitt slutsaldo, aldrig att ändra. Var och en kan ta bort sin egen lista, och den andras ändras inte (förval, fråga P1).
+
+| Händelse | Listorna |
+|----------|----------|
+| kopplingen tas bort | inget skrivs. Listan är avslutad för båda, eftersom kopplingen är borta |
+| ett konto raderas | dess egna rader försvinner med `ON DELETE CASCADE`. Den andras står kvar, med `partner_id` `NULL` |
+| en ny partner | ett nytt `link_id`, alltså en ny och tom lista |
+| samma två kopplas ihop igen | också en ny lista. Den gamla står kvar som avslutad, och skulden förs inte över |
+| en tidigare partner byter adress | den nya adressen visas inte: `partner_id` blir `NULL` i de avslutade listorna, som då visar `en tidigare partner` |
 
 ### Databassteget, `migration-shared-entries.js`, `SHARED_ENTRIES_STEP`
 
+Version 16, efter statistiken (15).
+
 ```sql
 CREATE TABLE shared_entries (
-  id                 TEXT PRIMARY KEY,
-  user_id            TEXT NOT NULL,
-  partner_id         TEXT NOT NULL,
+  user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_id           TEXT NOT NULL,
+  link_id            TEXT NOT NULL,
+  partner_id         TEXT REFERENCES users(id) ON DELETE SET NULL,
+  mine               SMALLINT NOT NULL CHECK (mine IN (0, 1)),
   kind               TEXT NOT NULL CHECK (kind IN ('expense', 'payment')),
   name               TEXT,
   amount_ore         INTEGER NOT NULL CHECK (amount_ore > 0),
   partner_share_ore  INTEGER NOT NULL CHECK (partner_share_ore > 0 AND partner_share_ore <= amount_ore),
   spent_on           TEXT COLLATE "C" NOT NULL CHECK (spent_on …DATE_CHECK),
   created_at         TEXT COLLATE "C" NOT NULL,
-  FOREIGN KEY (user_id, partner_id) REFERENCES partner_links (user_id, partner_id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, entry_id),
+  CHECK (partner_id <> user_id),
   CHECK ((kind = 'expense') = (name IS NOT NULL)),
   CHECK (kind = 'expense' OR partner_share_ore = amount_ore)
 )
 CREATE INDEX idx_shared_entries_partner ON shared_entries (partner_id)
 ```
 
-`user_id` betalade. Främmande nyckeln gör att en rad bara kan finnas mellan två som är partner just nu, och att den följer med när kopplingen försvinner.
+`user_id` äger raden och är den enda som får läsa den. `mine` är 1 när ägaren betalade. `entry_id`, `link_id`, beloppen, namnet och datumen är lika i de två raderna. `partner_share_ore` är alltid delen för den som **inte** betalade. Raderna ändras aldrig, utom `partner_id`, och skrivs och tas bort i samma sats så länge listan är öppen. Därför kan de två inte glida isär.
 
 ### Räkningen, `src/core/shared.js`
 
@@ -41634,6 +41653,16 @@ export function sharedSummary(entries)           // entries: [{ mine, kind, amou
 
 Facit för skulden: Anna betalar 1 000,01 kr och Berit 300,00 kr, båda med 50 procent. Annas `balanceOre` är `35000`, Berits `-35000`. Berit lägger in betalningen 350,00 kr, och båda har `0`. Betalar hon 400,00 kr är Annas `-5000`.
 
+Facit när kopplingen tas bort vid skulden `35000`, utan någon betalning:
+
+| Därefter | Anna | Berit |
+|----------|------|-------|
+| inget mer | avslutad `35000` | avslutad `-35000` |
+| Berit tar bort sin lista | avslutad `35000`, med Berits adress | ingen lista |
+| Berit raderar kontot | avslutad `35000`, utan adress | |
+| Anna får Cecilia som partner och betalar 100,00 kr med 50 procent | öppen `5000`, avslutad `35000` | avslutad `-35000` |
+| Anna och Berit kopplas ihop igen | öppen `0`, avslutad `35000` | öppen `0`, avslutad `-35000` |
+
 | Fel | Fält | Text |
 |-----|------|------|
 | andelen | `percent` | `Andelen måste vara ett helt tal från 1 till 100.` |
@@ -41644,19 +41673,31 @@ Facit för skulden: Anna betalar 1 000,01 kr och Berit 300,00 kr, båda med 50 p
 
 | Väg | Hanterare | Svar |
 |-----|-----------|------|
-| `GET /api/partner/gemensamt` | `handleReadShared` | `200 { shared }`, `null` utan partner |
+| `GET /api/partner/gemensamt` | `handleReadShared` | `200 { shared, former }`, `shared` är `null` utan partner |
 | `POST /api/partner/gemensamt` | `handleCreateShared` | `201 { entry }` genom `savedOrNull`, med `X-Save-Id` |
-| `DELETE /api/partner/gemensamt/<id>` | `handleDeleteShared` | `204`, `404 { error: 'Raden finns inte.' }` |
+| `DELETE /api/partner/gemensamt/<id>` | `handleDeleteShared` | `204`, `404 { error: 'Raden går inte att ta bort längre.' }` |
+| `DELETE /api/partner/gemensamt/listor/<linkId>` | `handleDeleteSharedList` | `204`, `404 { error: 'Listan finns inte.' }` |
 
-`shared` är `{ linkId, email, summary, entries }`, och varje rad `{ id, mine, kind, name, amountOre, partnerShareOre, spentOn }`, nyast först efter `spent_on`, `created_at` och `id`. Kroppen för `POST` är utkastet och `linkId`. De två skrivande vägarna kräver `X-Account`.
+`shared` är `{ linkId, email, summary, entries }`, och varje rad `{ id, mine, kind, name, amountOre, partnerShareOre, spentOn }`, nyast först efter `spent_on`, `created_at` och `entry_id`; `id` är `entry_id`. `former` är de avslutade listorna i samma form, den med senast tillagda rad först, där `email` är `null` när `partner_id` är det. Kroppen för `POST` är utkastet och `linkId`. De tre skrivande vägarna kräver `X-Account`. `listor` läggs i `KNOWN_SEGMENTS`.
+
+`shared.js` äger all SQL mot `shared_entries`, utom steget och exporten:
 
 ```sql
-INSERT INTO shared_entries (…) SELECT … l.user_id, l.partner_id … FROM partner_links l WHERE l.user_id = ? AND l.link_id = ?
-SELECT … FROM shared_entries WHERE user_id = ? OR partner_id = ?
-DELETE FROM shared_entries WHERE user_id = ? AND id = ?
+SELECT s.…, u.email FROM shared_entries s LEFT JOIN users u ON u.id = s.partner_id WHERE s.user_id = ?
+INSERT INTO shared_entries (…) SELECT l.user_id, l.partner_id, l.link_id, CASE WHEN l.user_id = ? THEN 1 ELSE 0 END, … FROM partner_links l
+  WHERE l.link_id = ? AND (l.user_id = ? OR l.partner_id = ?)
+DELETE FROM shared_entries WHERE entry_id = ? AND link_id IN (SELECT link_id FROM partner_links WHERE user_id = ?)
+  AND entry_id IN (SELECT entry_id FROM shared_entries WHERE user_id = ? AND mine = 1)
+DELETE FROM shared_entries WHERE user_id = ? AND link_id = ? AND link_id NOT IN (SELECT link_id FROM partner_links WHERE user_id = ?)
+UPDATE shared_entries SET partner_id = NULL WHERE partner_id = ? AND link_id NOT IN (SELECT link_id FROM partner_links WHERE user_id = ?)
 ```
 
-`partner_id` kommer alltid ur kopplingen, aldrig ur kroppen. Noll skrivna rader ger `404` med `linkGone`. `GET /api/partner` får `balanceOre` i `partner`. (PA8):s lista över filer med `partner_links` får `shared.js` och `migration-shared-entries.js`.
+- **Rätten att läsa** är `s.user_id = ?` i den enda läsningen, `readOwnEntries(db, userId)`. `GET`, saldot och omläsningen för id:t går alla genom den. Ingen läsning går till partnerns rader, så varken Ja, Nej eller kopplingen spelar roll för den.
+- `INSERT` ger två rader eller ingen, eftersom kopplingen har en rad åt varje håll. Ingen rad ger `404` med `linkGone`. `partner_id` kommer alltid ur kopplingen, aldrig ur kroppen.
+- **Låsen.** `saveOnce` låser i dag bara det egna kontot. Två partner som sparar samtidigt skulle då låsa varandra genom `partner_id`. `saveOnce` och `savedOrNull` får därför `alsoLock` (förval `null`), och låset blir då `SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. Utan `alsoLock` är satsen oförändrad, så de fem äldre sparningarna låser exakt som förut. Hanteraren läser partnerns id ur den egna kopplingen före och skickar det. `handleDeleteShared` låser båda kontona på samma sätt, som `removeLink`.
+- Den sista satsen är `forgetFormerPartner(db, userId)`. Den anropas i transaktionen i `confirmEmailChange`, efter `changeAddress`.
+- `removeLink`, `deleteAccount` och `closeSharing` ändras inte.
+- `GET /api/partner` får `balanceOre` i `partner`, för den öppna listan. (PA8):s lista över filer med `partner_links` får `shared.js`.
 
 ### Gränssnittet
 
@@ -41668,30 +41709,50 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 - `Jag har betalat min partner` öppnar samma formulär med bara `Belopp (kr)` och `Datum`, med det du är skyldig ifyllt. Text: `Appen flyttar inga pengar. Raden visar bara att du har betalat.`
 - Raderna: namnet eller `` `Betalning till ${email}` `` och `` `Betalning från ${email}` ``, datumet, beloppet, `Du betalade` eller `` `${email} betalade` ``, och partnerns eller din del. Bara egna rader har `Ta bort`, med frågan `Ta bort raden? Den försvinner för er båda, och det ni är skyldiga räknas om.`
 - Tomt: `Inga gemensamma utgifter än.` Formulären följer reglerna i Etapp 5 för öppningar, id:t för sparningen, `422`, `410` och fokus, och frågorna reglerna för `showQuestion`. Knapparna i det här kortet är de enda i vyn utöver de tre; under bandet finns fortfarande inga.
-- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar, och alla gemensamma utgifter tas bort för er båda. ${skulden}` ``, där skulden är meningen överst.
+- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${skulden}` ``, där skulden är meningen överst.
+- **Avslutade listor** visas i kortet `Tidigare gemensamma utgifter`, direkt under, också utan partner. Kortet är dolt när `former` är tom. Varje lista har:
+  - rubriken `` `Med ${email}` `` eller `Med en tidigare partner`, och `Avslutad. Du kan läsa listan men inte ändra den.`
+  - skulden, med samma meningar som ovan. Saknas adressen: `` `Din tidigare partner är skyldig dig ${belopp}.` ``, `` `Du är skyldig din tidigare partner ${belopp}.` `` eller `Ni är kvitt.`, och i raderna `Din tidigare partner betalade`, `Betalning till din tidigare partner` och `Betalning från din tidigare partner`.
+  - raderna utan knappar, och en enda knapp, `Ta bort listan`, med frågan `Ta bort listan? Den försvinner bara för dig. Din tidigare partners lista ändras inte, och du kan inte få tillbaka din.`
+- Efter ett avbrutet svar eller `404` på en borttagning hämtas listorna om, och är raden eller listan borta visas ingen feltext.
+- Korten ägs av `src/web/gemensamt.js`. Texter som byggaren har skrivit och som inte står ovan: beskeden `Raden är borttagen.` och `Listan är borttagen.`, som får fokus eftersom knappen är borta, och i listan ur budgeten `Hämtar utgifterna`, `` `Välj en utgift i ${månad}` ``, `` `Inga utgifter i ${månad}` `` och `Din budget gick inte att hämta`. En betalnings rad visar ingen del, eftersom hela beloppet är partnerns.
+- Ett fel för ett formulär som har stängts skrivs som `` `${Vad}, ${månad}: ${felet}` ``, eller `` `Betalningen, ${månad}: ${felet}` ``: i vyn om den är öppen, annars i `#month-error`. Misslyckas hämtningen töms skulden och raderna, men ett ifyllt formulär står kvar.
+- `index.html`, kortet Ta bort kontot, får sist i sin första text: `Har du gemensamma utgifter med en partner finns de kvar hos partnern, men utan din e-postadress.` Texterna i mejlet, på startsidan och efter `Skicka kod` ändras inte: de säger vad som händer med det egna kontots innehåll.
 
 ### Export och policy
 
-- `EXPORT_TABLES`: `['shared_entries', 'kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, id']`, alltså bara de egna raderna.
-- `integritet.html`, punkten om partnern får sist: `Gemensamma utgifter sparas med vad, belopp, datum och din partners del, och ni ser båda alla rader. De tas bort för er båda när kopplingen eller något av kontona tas bort.`
-  "Dina rättigheter", punkten om att ändra och ta bort: `och egna kategorier` blir `, egna kategorier och dina gemensamma utgifter`. Punkten om det slumpade numret får `och varje ny gemensam utgift`.
-- README: modellen, att en återkommande utgift läggs in en gång per månad, och databasversionen.
+- `EXPORT_TABLES`: `['shared_entries', 'link_id, mine, kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, entry_id']`. Det är kontots egna listor, både det man själv har betalat och det partnern har betalat. `partner_id` och partnerns adress är inte med. `link_id` är ett slumptal som håller isär listorna.
+
+**Är det förenligt med löftet om radering?** Bara om policyn säger det. I dag står att allt man har lagt in tas bort direkt, och det blir falskt för den andras rader. Den andra behöver vad, belopp, datum och vem som betalade för att kunna visa skulden, och har redan sett det. Adressen och varje annan koppling till det raderade kontot försvinner. Det är arkitektens bedömning och ingen juridisk granskning.
+
+- `integritet.html`, med byggdagens datum:
+  - Punkten om partnern får sist: `Gemensamma utgifter sparas hos er båda med vad, belopp, datum, vem som betalade och partnerns del. De finns kvar när kopplingen tas bort, tills du tar bort listan eller ditt konto. Byter en tidigare partner e-postadress visas inte den nya.`
+  - "Hur länge": `tas kontot och allt du har lagt in bort ur databasen direkt.` får efter sig: `Ett undantag är gemensamma utgifter: din partner eller tidigare partner har kvar sin egen lista, så att den kan se vad ni var skyldiga varandra. Där står vad, belopp, datum och om det var du eller den andra som betalade, även det du själv har skrivit, men inte din e-postadress eller något annat om ditt konto.`
+  - "Dina rättigheter": `budgettak och egna kategorier` blir `budgettak, egna kategorier och gemensamma utgifter som du har lagt in, så länge ni är partner`. Efter punkten om kopplingen: `Du kan ta bort en avslutad lista med gemensamma utgifter. Den försvinner bara för dig.` Punkten `Du kan ta bort kontot och allt innehåll under Mitt konto.` får sist: `Gemensamma utgifter finns kvar hos partnern.`
+  - Punkten om det slumpade numret: `varje ny insättning och varje ny egen kategori` blir `varje ny insättning, varje ny egen kategori och varje ny gemensam utgift`.
+- `villkor.html`, med byggdagens datum, meningen om att ta bort kontot får efter sig: `Gemensamma utgifter finns kvar hos partnern du hade dem med.`
+- README: modellen, vad som händer när kopplingen eller kontot tas bort, att en återkommande utgift läggs in en gång per månad, och databasversionen.
 
 ### Kravlista 6.6b
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (GU1) `shared-migration.test.js` | som (PA1); en rad utan koppling, delen 0 och över beloppet, betalning med annan del avvisas; raderna försvinner med kopplingen och med vart och ett av kontona | varje `CHECK` och främmande nyckeln, en i taget |
+| (GU1) `shared-migration.test.js` | som (PA1); delen 0 och över beloppet, betalning med annan del, samma `entry_id` två gånger i ett konto och sig själv som partner avvisas; ett raderat konto tar sina egna rader och nollar `partner_id` i den andras; en borttagen koppling ändrar ingen rad | varje `CHECK`, `PRIMARY KEY` och främmande nyckel, en i taget; `SET NULL` → `CASCADE`. `amount_ore > 0` går inte att fälla för sig: delen är större än 0 och högst beloppet |
 | (GU2) `shared.test.js` | facittabellerna; för varje belopp 1 till 1000 öre och varje andel är delarna heltal med rätt summa; `-0`, `NaN`, `1n`, `Symbol`, gles lista; största beloppet | avrundning uppåt; `mine` omkastat; betalningar i `paidBy…`; en spärr i taget |
 | (GU3) samma | varje fält som sträng och tal, varje text, NFC, `0`, `1`, `100`, `101`, `12,5` | ett villkor i taget |
-| (GU4) `shared-api.test.js` | Annas och Berits svar har samma tal med ombytt tecken efter varje rad och borttagning; samma svar med Ja och Nej | tecknet; ett villkor på `shares` |
-| (GU5) samma | gammalt `linkId`, Cecilias `linkId`, `partner_id` och `userId` i kroppen gör ingenting; utan partner `null` respektive `404` | `AND l.link_id = ?` bort; `U` i `INSERT` |
-| (GU6) `ownership.test.js` | Berit kan inte ta bort Annas rad, och Cecilia ser inget | `U` i `DELETE`; `(user_id = ? OR partner_id = ? OR 1 = 1)`; `OR partner_id = ?` bort |
-| (GU7) `save-requests.test.js` | samma `POST` två gånger ger en rad; `422` och `410` som för de fem | id:t skickas inte vidare |
+| (GU4) `shared-api.test.js` | Annas och Berits svar har samma tal med ombytt tecken efter varje rad och borttagning; samma svar med Ja och Nej; de två raderna är lika utom `user_id`, `partner_id` och `mine` | `CASE` omkastat; ett villkor på `shares`; bara den egna raden tas bort |
+| (GU5) samma | gammalt `linkId`, Cecilias `linkId`, `partner_id` och `userId` i kroppen gör ingenting; utan partner är `shared` `null`, och `POST` ger `404` | `l.link_id = ?` → `(l.link_id = ? OR 1 = 1)`; `(l.user_id = ? OR l.partner_id = ?)` med `OR 1 = 1` |
+| (GU6) `ownership.test.js` | med lika `link_id`: Berit kan inte ta bort raden Anna betalade, Cecilia kan varken se, ta bort eller ta bort listan, och Annas borttagna lista lämnar Berits orörd | `U` i läsningen och i varje `DELETE`; `AND mine = 1` bort |
+| (GU7) `save-requests.test.js` | samma `POST` två gånger ger en rad i varje konto; `422` och `410` som för de fem; inspelade satser: båda kontona låses i ordning före allt annat, och bara det egna för de fem andra | id:t skickas inte vidare; `alsoLock` bort; `ORDER BY id` bort |
 | (GU8) `partner-view.test.js` | meningarna för plus, minus och noll, hämtningen ur budgeten, delarna, båda formulären, `Ta bort` bara på egna rader, frågan med skulden, fokus och sena svar | en per mening; `Ta bort` på alla; budgeten hämtas ur partnerns svar |
-| (GU9) `app.test.js`, (KB1) | raderna och skulden är borta vid kontobyte | tömningen bort |
+| (GU9) `app.test.js`, (KB1) | raderna, skulden och de avslutade listorna är borta vid kontobyte | tömningen bort, en per kort |
+| (GU10) `shared-api.test.js` | facittabellen efter borttagen koppling, rad för rad, med båda kontonas svar | avslutade rader räknas med i `shared`; `former` grupperas inte på `link_id`; `balanceOre` räknar alla rader |
+| (GU11) samma | en avslutad lista är skrivskyddad: `POST` med dess `linkId` och `DELETE` på en egen rad i den ger `404` och ändrar inget, också när kontot har en ny partner; en öppen lista går inte att ta bort som lista | `link_id IN (…)` bort; `link_id NOT IN (…)` bort i listans `DELETE`; `link_id = ?` med `OR 1 = 1` där |
+| (GU12) samma, och `account.test.js` | adressen: visas medan kontot finns; efter raderat konto är `email` `null` och varken adressen eller konto-id:t finns i någon rad i databasen; efter adressbyte visas den nya i den öppna listan men inte i den avslutade | `forgetFormerPartner` bort; `NOT IN (…)` bort där; `U` där |
+| (GU13) `api.test.js` | exporten har de egna raderna av båda slagen, även avslutade, och varken `partner_id` eller partnerns adress | `U`; `partner_id` tillagt |
+| (GU14) `partner-view.test.js` | avslutade listor med och utan adress, utan partner, för plus, minus och noll; exakt en knapp per lista; frågan före; `404` efter omskick | en per mening; `Ta bort` på en rad; listan borta före svaret |
 
-**Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en rad per konto i `createAccount`); `helpers/dom.js`; (KB1); (PA8), (PA15) och (PA17) i 6.6a:s egna filer; `sidor`.
+**Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a, och `partner-migration`; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en öppen och en avslutad rad per konto i `createAccount`, (PA8):s lista); `save-requests` (låsets sats); `helpers/dom.js`; (KB1); (PA15) och (PA17) i `partner-view`; `sidor`; `sidfot` rad 279.
 
 ### Bara en körning avgör, båda paketen
 
@@ -41700,12 +41761,13 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 3. Hur länge transaktionen håller en av de fem anslutningarna med ett års poster. Över en sekund lämnas till arkitekten.
 4. Två profiler i Chrome: hela flödet från mejlets länk, med ett nytt konto, fel konto och en proxy som bryter svaret på `svar`, `PUT` och `DELETE`. Bakåtknappen efter utloggning visar inget av partnerns.
 5. Chrome på 320, 390, 820 och 1280 px, ljust och mörkt, med tangentbord och en adress på 254 tecken: bandet syns alltid ovanför beloppen.
+6. Mot en riktig PostgreSQL, 6.6b: båda sparar en gemensam utgift samtidigt, 50 gånger, och båda raderar sina konton samtidigt. Ingen låsning.
 
 ### Frågor till användaren
 
 | # | Fråga | Spärrar | Förval |
 |---|-------|---------|--------|
-| P1 | När ni inte längre är partner i appen: ska de gemensamma utgifterna försvinna för båda, eller ska var och en behålla sina egna? Tas de bort kan den som är skyldig också ta bort spåret av skulden | 6.6b | de försvinner för båda, och frågan visar skulden först |
+| P1 | När ni inte längre är partner i appen: ska de gemensamma utgifterna finnas kvar hos er båda, eller försvinna för båda? Försvinner de kan den som är skyldig också ta bort spåret av skulden | inget, koordinatorn har valt förvalet | de finns kvar hos båda, avslutade, och var och en tar bort sin egen lista. Väljer användaren det andra räcker det att `removeLink` tar bort raderna med samma `link_id`, och att texterna ändras |
 
 F8 i `PLAN.md` är besvarad i sin första del: hela budgeten, med Ja och Nej.
 
@@ -41721,6 +41783,11 @@ F8 i `PLAN.md` är besvarad i sin första del: hela budgeten, med Ja och Nej.
 - **Hela budgeten, också kommentarer och OCR-nummer.** Skäl: användaren skrev "hela", och en avgränsning hade krävt en fråga. (ja, 2026-12-01 om "ett X per Y")
 - **En skuld är en summa av rader, aldrig ett sparat tal.** Skäl: ett sparat saldo kan glida isär från raderna. (ja, 2026-08-23 om två facit)
 - **Delningen avrundas nedåt för partnern.** Skäl: summan går jämnt ut utan en regel till. (nej)
+- **Två rader per gemensam utgift i stället för en delad lista med medlemmar.** Skäl: varje konto äger sina rader som i alla andra tabeller, så läsrätten, exporten, raderingen och "ta bort bara för mig" följer av `user_id`, och inga rader blir kvar utan ägare. Pris: dubbla rader, som bara skrivs och tas bort tillsammans. (ja, 2026-08-23 om två facit)
+- **En lista är öppen när kopplingen har samma `link_id`, inget sparat läge.** Skäl: ett sparat läge kan glida isär från kopplingen. (ja, 2026-08-23)
+- **En tidigare partners nya adress visas inte.** Skäl: den som har brutit med någon och byter adress ska inte lämna ut den nya. (nej)
+- **Samma två får en ny lista när de kopplas ihop igen.** Skäl: den ena kan ha tagit bort sin gamla lista, och då finns inget gemensamt att fortsätta på. (nej)
+- **Båda kontona låses i ordning vid en gemensam sparning.** (ja, 2026-12-27 om lås)
 
 ## Etapp 7 och 8: gemensamt [användarens uppdrag 2026-12-28, Del 3 och Del 6]
 
@@ -41927,8 +41994,8 @@ exportens `account`, och en rad i policyn. Inget paket byggs förrän dess.
 
 ## Sammanslagningen av etapperna [2026-12-30]
 
-- **Databasstegen** är 11 mejlen, 12 `job_runs`, 13 partner, 14 nyhetsbrevet och 15 statistiken. En databas i version 6, den publicerade, får alla steg och
-  behåller varje rad: (a4) i `tests/db-migrations.test.js`.
+- **Databasstegen** är 11 mejlen, 12 `job_runs`, 13 partner, 14 nyhetsbrevet, 15 statistiken och 16 gemensamma utgifter. En databas i version 6, den publicerade,
+  får alla steg och behåller varje rad: (a4) i `tests/db-migrations.test.js`.
 - **Länkarna i mejlen läses på ett ställe,** `readMailLink` i `app.js`, när sidan laddas och vid `hashchange`. En länk som öppnas i en flik där appen redan
   visas laddar inte om sidan. Ett svar på en tidigare stopplänk skrivs inte. (PA16) och (UT12).
 - **Mejlvalen och kortet Partner följer appens regler för sena svar:** har användaren skrivit, rullat eller klickat under tiden flyttas inte fokus, och ett fel
@@ -42570,8 +42637,9 @@ De egna taken är tillsammans 90, så de tre sorterna får inte alltid plats sam
 | (MT3) | samma | 55 koder släpper fram ett mejl av varje sort, 56 inget | koderna räknas inte |
 | (E8-20) | `newsletter-migration.test.js` | det sista steget som rör `mail_requests.purpose` godtar `reset`, `delete`, `email`, `invite` och `newsletter`, och rader från version 10, 11 och 13 står kvar | ett värde borttaget |
 
-**Databasstegen:** 12 är `job_runs` (5.8), 13 partnern, 14 nyhetsbrevet, och 15 är reserverat för statistiken (7.4). Lägger ett senare steg till ett ändamål skriver
+**Databasstegen:** 12 är `job_runs` (5.8), 13 partnern, 14 nyhetsbrevet, 15 statistiken (7.4) och 16 gemensamma utgifter (6.6b). Lägger ett senare steg till ett ändamål skriver
 det om villkoret med alla värden.
 
-**Export och borttagning av konto:** exporten har valen och de skickade mejlen (5.7), kopplingen och inbjudan (6.6a) och nyhetsbrevet till kontots adress (8.5), aldrig
-nycklarna. Borttagningen tar bort allt utom nyhetsbrevet, som hör till adressen och avslutas med sin egen länk.
+**Export och borttagning av konto:** exporten har valen och de skickade mejlen (5.7), kopplingen och inbjudan (6.6a), kontots egna rader om gemensamma utgifter (6.6b)
+och nyhetsbrevet till kontots adress (8.5), aldrig nycklarna. Borttagningen tar bort allt utom nyhetsbrevet, som hör till adressen och avslutas med sin egen länk,
+och partnerns egna rader om de gemensamma utgifterna, som blir utan koppling till kontot.

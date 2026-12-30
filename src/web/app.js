@@ -55,6 +55,7 @@ import { createComparison } from '/jamforelse.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
 import { createPartnerCard, createPartnerView } from '/partner.js';
+import { createSharedView } from '/gemensamt.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
@@ -786,7 +787,7 @@ function clearAccountView() {
   calendarView.clear();
   importView.clear();
   comparison.clear();
-  partnerView.clear(); partnerCard.clear();
+  partnerView.clear(); partnerCard.clear(); sharedView.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); clearMailCard(); MAIL_CARD.hidden = true; renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -4381,8 +4382,30 @@ const partnerView = createPartnerView({
   depositText: DEPOSIT_TEXT
 });
 
+const sharedView = createSharedView({
+  generalText,
+  sessionExpired,
+  askRemoval,
+  questionBox,
+  describedButton,
+  cell,
+  formOpening,
+  saveHeaders,
+  isSaveIdSpent,
+  isFocusFree,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  today: todayIso,
+  month: partnerView.month,
+  userStep: () => userStep,
+  onLateError: (text) => monthErrors.add('save', text)
+});
+
 function openPartnerView() {
-  openView(PARTNER_VIEW, BACK_FROM_PARTNER, () => partnerView.open(currentMonth));
+  openView(PARTNER_VIEW, BACK_FROM_PARTNER, () => {
+    void sharedView.open();
+    void partnerView.open(currentMonth);
+  });
 }
 
 const partnerCard = createPartnerCard({
@@ -4580,6 +4603,7 @@ SHOW_PARTNER.addEventListener('click', openPartnerView);
 
 BACK_FROM_PARTNER.addEventListener('click', () => {
   partnerView.clear();
+  sharedView.clear();
   showMonthView();
   SHOW_PARTNER.focus();
 });
@@ -4702,27 +4726,26 @@ FORM.addEventListener('submit', (event) => {
 // Enda stället som läser nycklarna ur ett mejls länk. De ska inte stå kvar i adressen eller
 // historiken. Svarar med länkens prefix när en nyckel lästes, annars null.
 function readMailLink() {
-  const { hash } = location;
-  if (hash.startsWith(UNSUBSCRIBE_HASH)) {
-    history.replaceState(null, '', `/app${location.search}`);
-    unsubscribeKey = hash.slice(UNSUBSCRIBE_HASH.length);
-    UNSUBSCRIBE_CARD.hidden = unsubscribeKey === '';
-    UNSUBSCRIBE_QUESTION.hidden = false;
-    UNSUBSCRIBE_SUBMIT.disabled = false;
-    UNSUBSCRIBE_STATUS.textContent = '';
-    UNSUBSCRIBE_ERROR.textContent = '';
-    return unsubscribeKey === '' ? null : UNSUBSCRIBE_HASH;
-  }
-  if (!hash.startsWith(PARTNER_HASH)) {
+  const link = [UNSUBSCRIBE_HASH, PARTNER_HASH].find((start) => location.hash.startsWith(start));
+  if (link === undefined) {
     return null;
   }
+  const key = location.hash.slice(link.length);
   history.replaceState(null, '', `/app${location.search}`);
-  const token = hash.slice(PARTNER_HASH.length);
-  if (token === '') {
+  if (key === '') {
     return null;
   }
-  setPartnerToken(token);
-  return PARTNER_HASH;
+  if (link === PARTNER_HASH) {
+    setPartnerToken(key);
+    return link;
+  }
+  unsubscribeKey = key;
+  UNSUBSCRIBE_CARD.hidden = false;
+  UNSUBSCRIBE_QUESTION.hidden = false;
+  UNSUBSCRIBE_SUBMIT.disabled = false;
+  UNSUBSCRIBE_STATUS.textContent = '';
+  UNSUBSCRIBE_ERROR.textContent = '';
+  return link;
 }
 
 // Först av allt, före det första anropet.
@@ -4737,7 +4760,7 @@ window.addEventListener('hashchange', () => {
     return;
   } else if (accountId !== null) {
     showAccountView({ isFromLink: true });
-  } else if (signedOut && loginNoteText(loginMode) !== '') {
+  } else if (LOGIN_NOTE.textContent === '') {
     LOGIN_NOTE.textContent = loginNoteText(loginMode);
   }
 });

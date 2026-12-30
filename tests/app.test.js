@@ -8777,7 +8777,8 @@ const KB_TEXT = Object.freeze([
   'mail-status', 'mail-error',
   'partner-invitation-text', 'partner-email-error', 'partner-pending-text', 'partner-linked-text', 'partner-theirs', 'partner-status', 'partner-error',
   'partner-owner', 'partner-label', 'partner-view-error', 'partner-view-empty', 'partner-left', 'partner-income', 'partner-expense', 'partner-saving',
-  'partner-income-list-empty', 'partner-expense-list-empty', 'partner-saving-list-empty', 'partner-bill-list-empty', 'partner-budget-list-empty', 'partner-goal-list-empty'
+  'partner-income-list-empty', 'partner-expense-list-empty', 'partner-saving-list-empty', 'partner-bill-list-empty', 'partner-budget-list-empty', 'partner-goal-list-empty',
+  'shared-status', 'shared-error', 'shared-debt', 'shared-paid', 'shared-split', 'shared-form-error', 'shared-list-empty'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8788,7 +8789,8 @@ const KB_BARN = Object.freeze([
   'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
   'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months',
   'comparison-people', 'comparison-rows', 'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month',
-  'partner-question', 'partner-income-list', 'partner-expense-list', 'partner-saving-list', 'partner-bill-list', 'partner-budget-list', 'partner-goal-list'
+  'partner-question', 'partner-income-list', 'partner-expense-list', 'partner-saving-list', 'partner-bill-list', 'partner-budget-list', 'partner-goal-list',
+  'shared-budget', 'shared-list', 'former-lists'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
@@ -8799,7 +8801,8 @@ const KB_VARDE = Object.freeze([
   'calc-loan-amount', 'calc-loan-rate', 'calc-loan-mode', 'calc-loan-months', 'calc-loan-amortization',
   'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
   'calc-currency-amount', 'calc-currency-direction', 'calc-currency-code',
-  'calc-buffer-saved', 'partner-email'
+  'calc-buffer-saved', 'partner-email',
+  'shared-name', 'shared-amount', 'shared-date', 'shared-percent'
 ]);
 const KB_FASTA = Object.freeze([
   'login-view', 'login-title', 'login-intro', 'login-tabs', 'tab-login', 'tab-register', 'login-form', 'login-email-field',
@@ -8839,7 +8842,9 @@ const KB_FASTA = Object.freeze([
   'partner-card', 'partner-invitation', 'partner-accept', 'partner-decline', 'partner-close', 'partner-invite-form', 'partner-invite-submit',
   'partner-pending', 'partner-cancel', 'partner-linked', 'partner-share-form', 'partner-share-yes', 'partner-share-no', 'partner-share-save',
   'partner-show', 'partner-remove', 'partner-retry',
-  'show-partner', 'partner-view', 'back-from-partner', 'partner-prev', 'partner-next', 'partner-content'
+  'show-partner', 'partner-view', 'back-from-partner', 'partner-prev', 'partner-next', 'partner-content',
+  'shared-part', 'shared-card', 'shared-add', 'shared-settle', 'shared-form', 'shared-note', 'shared-budget-field', 'shared-name-field', 'shared-percent-field',
+  'shared-submit', 'shared-cancel', 'former-card'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
@@ -8850,7 +8855,7 @@ const KB_DOLDA = Object.freeze([
   'import-columns', 'import-months', 'import-month-content', 'import-errors', 'import-retry',
   'comparison-card', 'comparison-retry', 'comparison-result', 'comparison-young',
   'partner-invitation', 'partner-invite-form', 'partner-pending', 'partner-linked', 'partner-question', 'partner-retry',
-  'partner-owner', 'partner-view-empty', 'partner-content',
+  'partner-owner', 'partner-view-empty', 'partner-content', 'shared-card', 'shared-form', 'former-card',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 
@@ -8988,6 +8993,19 @@ async function startaKontoA(t) {
     },
     avtal: { status: 200, json: { contracts: [avtalsrad('Elavtal Nord', [44100, 45500])] } },
     partner: { status: 200, json: { partner: { linkId: 'koppling-a', email: 'partner-siv@example.se', shares: true, partnerShares: true }, invite: null } },
+    gemensamt: {
+      status: 200,
+      json: {
+        shared: {
+          linkId: 'koppling-a', email: 'partner-siv@example.se', summary: { paidByMeOre: 6262600, paidByPartnerOre: 0, balanceOre: 3131300 },
+          entries: [{ id: 'gem-a', mine: true, kind: 'expense', name: 'Bastun vid sjön', amountOre: 6262600, partnerShareOre: 3131300, spentOn: '2026-09-06' }]
+        },
+        former: [{
+          linkId: 'koppling-0', email: 'forra@example.se', summary: { paidByMeOre: 0, paidByPartnerOre: 7373700, balanceOre: -3636300 },
+          entries: [{ id: 'gem-0', mine: false, kind: 'expense', name: 'Gamla soffan', amountOre: 7373700, partnerShareOre: 3636300, spentOn: '2026-08-06' }]
+        }]
+      }
+    },
     partnerbudget: {
       status: 200,
       json: {
@@ -9010,7 +9028,8 @@ async function startaKontoA(t) {
   const EGNA = Object.freeze([
     'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.', 'Elavtal Nord', 'Garaget Sjövik', 'Oktober 2026',
     'partner-siv@example.se', 'Sivs hemliga köp', 'Sivs kategori', 'Sivs anteckning', 'Sivs segel',
-    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, 717100, 3111700, 81900, 6161600, SPARAT_I_AR].map((ore) => formatSek(ore)),
+    'Bastun vid sjön', 'forra@example.se', 'Gamla soffan',
+    ...[6262600, 3131300, 7373700, 3636300, 5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, 717100, 3111700, 81900, 6161600, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
@@ -9035,7 +9054,7 @@ async function startaKontoA(t) {
   }, FRYST_IDAG, {
     kategorier: () => (lage.konto !== 'A' ? null : A.kategorier),
     notiser: (anropet) => (lage.konto !== 'A' ? null : anropet.method === 'GET' ? A.notiser : { status: 204 }),
-    partner: (anropet) => (lage.konto !== 'A' ? null : anropet.url === '/api/partner' ? A.partner : A.partnerbudget)
+    partner: (anropet) => (lage.konto !== 'A' ? null : ({ '/api/partner': A.partner, '/api/partner/gemensamt': A.gemensamt })[anropet.url] ?? A.partnerbudget)
   });
   const { dom } = startad;
 

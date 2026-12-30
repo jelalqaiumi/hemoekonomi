@@ -537,7 +537,7 @@ test('(KO3) satserna i bytet: adressen glöms före ändringen av kontot, och re
   assert.equal((await change(spy.db, anna.id, token)).status, 200);
   assert.deepEqual(spy.statements.slice(1).map((text) => text.split(' ').slice(0, 3).join(' ')), [
     'BEGIN', 'SELECT pg_advisory_xact_lock(?)', 'SELECT email FROM', 'UPDATE account_codes SET', 'DELETE FROM login_attempts',
-    'UPDATE login_codes SET', 'UPDATE mail_requests SET', 'UPDATE users SET', 'UPDATE account_codes SET', 'UPDATE password_resets SET',
+    'UPDATE login_codes SET', 'UPDATE mail_requests SET', 'UPDATE users SET', 'UPDATE shared_entries SET', 'UPDATE account_codes SET', 'UPDATE password_resets SET',
     'UPDATE sessions SET', 'INSERT INTO sessions', 'COMMIT'
   ]);
 });

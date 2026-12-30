@@ -428,6 +428,55 @@
           <button type="button" id="back-from-partner">Tillbaka till månaden</button>
         </div>
 
+        <div class="contracts-part" id="shared-part">
+          <p class="lead" id="shared-status" role="status" tabindex="-1"></p>
+          <p class="form-error" id="shared-error" role="alert" tabindex="-1"></p>
+
+          <section class="card" id="shared-card" hidden>
+            <h3>Gemensamma utgifter</h3>
+            <p class="lead" id="shared-debt"></p>
+            <p class="lead" id="shared-paid"></p>
+            <button type="button" class="primary" id="shared-add">+ Ny gemensam utgift</button>
+            <button type="button" class="secondary" id="shared-settle">Jag har betalat min partner</button>
+
+            <form id="shared-form" novalidate hidden>
+              <p class="lead" id="shared-note"></p>
+              <div class="field" id="shared-budget-field">
+                <label for="shared-budget">Hämta från min budget (valfritt)</label>
+                <select id="shared-budget"></select>
+              </div>
+              <div class="field" id="shared-name-field">
+                <label for="shared-name">Vad</label>
+                <input id="shared-name" name="name" type="text" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="shared-amount">Belopp (kr)</label>
+                <input id="shared-amount" name="amountSek" type="text" inputmode="decimal" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="shared-date">Datum</label>
+                <input id="shared-date" name="spentOn" type="date" autocomplete="off" />
+              </div>
+              <div class="field" id="shared-percent-field">
+                <label for="shared-percent">Din partners del (%)</label>
+                <input id="shared-percent" name="percent" type="text" inputmode="numeric" autocomplete="off" />
+              </div>
+              <p class="lead" id="shared-split" role="status"></p>
+              <p class="form-error" id="shared-form-error" role="alert"></p>
+              <button type="submit" class="primary" id="shared-submit">Spara</button>
+              <button type="button" class="secondary" id="shared-cancel">Avbryt</button>
+            </form>
+
+            <ul class="contract-list" id="shared-list"></ul>
+            <p class="empty-state" id="shared-list-empty"></p>
+          </section>
+
+          <section class="card" id="former-card" hidden>
+            <h3>Tidigare gemensamma utgifter</h3>
+            <div id="former-lists"></div>
+          </section>
+        </div>
+
         <p class="card partner-owner" id="partner-owner" role="status" hidden></p>
 
         <div class="card month-picker">
@@ -724,7 +773,7 @@
 
         <div class="card">
           <h3>Ta bort kontot</h3>
-          <p class="lead">Kontot och allt du har sparat tas bort för gott. Det går inte att ångra.</p>
+          <p class="lead">Kontot och allt du har sparat tas bort för gott. Det går inte att ångra. Har du gemensamma utgifter med en partner finns de kvar hos partnern, men utan din e-postadress.</p>
           <form id="delete-form" novalidate>
             <div class="field" id="delete-password-field">
               <label for="delete-password">Ditt lösenord</label>

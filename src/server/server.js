@@ -100,6 +100,7 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/jamforelse.js': { file: 'jamforelse.js', type: JS_TYPE },
   '/kalender.js': { file: 'kalender.js', type: JS_TYPE },
   '/partner.js': { file: 'partner.js', type: JS_TYPE },
+  '/gemensamt.js': { file: 'gemensamt.js', type: JS_TYPE },
   '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
   '/raknesida.js': { file: 'raknesida.js', type: JS_TYPE },
   '/rakneregler.js': { file: 'rakneregler.js', type: JS_TYPE },

@@ -12,6 +12,8 @@ const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SQL_LOCK_USER = 'SELECT id FROM users WHERE id = ? FOR UPDATE';
 
+const SQL_LOCK_USERS = 'SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE';
+
 const SQL_DELETE_OLD = 'DELETE FROM save_requests WHERE user_id = ? AND created_at < ?';
 
 const SQL_SAVE_REQUEST = 'SELECT content_hash, row_id FROM save_requests WHERE user_id = ? AND save_id = ?';
@@ -22,8 +24,10 @@ VALUES (?, ?, ?, ?, ?)`;
 
 // create: async () => { id, result }, där id är null när ingen rad skapades.
 // find: async (id) => result | null, i samma form som result ovan.
+// alsoLock är ett andra konto som create skriver i. Båda låses då i samma ordning, så att två
+// partner som sparar samtidigt väntar på varandra i stället för att låsa fast sig.
 // Ger { result }, { rejected: 'changed' } eller { rejected: 'removed' }.
-export async function saveOnce(db, { userId, saveId, pathname, value, now }, { create, find }) {
+export async function saveOnce(db, { userId, saveId, pathname, value, now, alsoLock = null }, { create, find }) {
   if (saveId === null) {
     return { result: (await create()).result };
   }
@@ -31,7 +35,11 @@ export async function saveOnce(db, { userId, saveId, pathname, value, now }, { c
   return await transaction(db, async () => {
     // Låset är först: två samtidiga anrop med samma id väntar på varandra, och två
     // nya kategorier kan inte låsa varandra genom främmande nyckeln till users.
-    await readRows(db, SQL_LOCK_USER, [userId]);
+    if (alsoLock === null) {
+      await readRows(db, SQL_LOCK_USER, [userId]);
+    } else {
+      await readRows(db, SQL_LOCK_USERS, [userId, alsoLock]);
+    }
     await write(db, SQL_DELETE_OLD, [userId, new Date(Date.parse(now) - KEPT_MS).toISOString()]);
     const earlier = await readRows(db, SQL_SAVE_REQUEST, [userId, saveId]);
     if (earlier.length > 0) {
