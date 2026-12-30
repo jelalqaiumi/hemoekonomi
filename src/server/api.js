@@ -12,6 +12,7 @@ import {
   validateOverrideDraft,
   validateTemplateDraft
 } from '../core/item.js';
+import { itemsCsvRows, itemsFileName } from '../core/items-csv.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
 import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange } from './account.js';
 import {
@@ -126,7 +127,7 @@ const USAGE_SEGMENT = 'anvandning';
 const CALENDAR_PATH_PREFIX = '/api/kalender/';
 
 const REPORT_PATH_PREFIX = '/api/rapport/';
-const REPORT_CSV_SEGMENT = 'csv';
+const CSV_SEGMENT = 'csv';
 const REPORT_COUNT_PATTERN = /^(0|[1-9][0-9]*)$/;
 
 const EXCHANGE_RATES_PATH = '/api/valutakurser';
@@ -147,6 +148,9 @@ const AUTH_CONFIRM_PATH = '/api/auth/bekrafta';
 const AUTH_FORGOT_PATH = '/api/auth/glomt-losenord';
 const AUTH_RESET_PATH = '/api/auth/nytt-losenord';
 const EXPORT_PATH = '/api/mig/export';
+const ITEMS_CSV_PATH_PREFIX = '/api/mig/poster/';
+const ITEMS_CSV_FIRST_YEAR = 2000;
+const ITEMS_CSV_LAST_YEAR = 2100;
 const AUTH_LOGIN_PATH = '/api/auth/logga-in';
 const AUTH_LOGOUT_PATH = '/api/auth/logga-ut';
 const ME_PATH = '/api/mig';
@@ -340,7 +344,7 @@ function reportFromPath(pathname) {
     return null;
   }
   const parts = pathname.slice(REPORT_PATH_PREFIX.length).split('/');
-  const csv = parts.length === 3 && parts[2] === REPORT_CSV_SEGMENT;
+  const csv = parts.length === 3 && parts[2] === CSV_SEGMENT;
   if (parts.length !== 2 && !csv) {
     return null;
   }
@@ -348,6 +352,19 @@ function reportFromPath(pathname) {
     return null;
   }
   return { month: parts[0], count: Number(parts[1]), csv };
+}
+
+// Året i /api/mig/poster/<år>/csv, eller null.
+function itemsYearFromPath(pathname) {
+  if (!pathname.startsWith(ITEMS_CSV_PATH_PREFIX)) {
+    return null;
+  }
+  const parts = pathname.slice(ITEMS_CSV_PATH_PREFIX.length).split('/');
+  if (parts.length !== 2 || !/^\d{4}$/.test(parts[0]) || parts[1] !== CSV_SEGMENT) {
+    return null;
+  }
+  const year = Number(parts[0]);
+  return year < ITEMS_CSV_FIRST_YEAR || year > ITEMS_CSV_LAST_YEAR ? null : parts[0];
 }
 
 export async function handleApiRequest(req, res, pathname, now = nowIso()) {
@@ -469,6 +486,16 @@ async function routeApiRequest(req, res, pathname, now) {
   if (pathname === EXPORT_PATH) {
     if (req.method === 'GET') {
       await handleExport(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const itemsYear = itemsYearFromPath(pathname);
+  if (itemsYear !== null) {
+    if (req.method === 'GET') {
+      await handleExportItemsCsv(req, res, now, itemsYear);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -2040,6 +2067,29 @@ const EXPORT_TABLES = Object.freeze([
   ['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
+
+// Årets poster som appen visar dem, med undantag och insättningar (ARKITEKTUR.md, "Etapp 6.3").
+async function handleExportItemsCsv(req, res, now, year) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const categories = await categoriesOrNull(res, userId);
+  if (categories === null) {
+    return;
+  }
+  const months = [];
+  try {
+    for (let offset = 0; offset < 12; offset += 1) {
+      const month = shiftMonth(`${year}-01`, offset);
+      months.push({ month, items: (await readMonth(userId, month)).items });
+    }
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendCsv(res, itemsFileName(year), toCsv(itemsCsvRows(months, categories)));
+}
 
 async function handleExport(req, res, now) {
   const session = await sessionOrNull(req, res, now);

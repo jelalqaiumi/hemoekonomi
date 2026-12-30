@@ -648,6 +648,9 @@ du:
 - **Ladda ner mina uppgifter.** Du får filen `hem-och-ekonomi.json` med det du har
   lagt in (poster, tak, räkningar och betalningar, sparmål och kategorier) och dina
   inloggningar.
+- **Ladda ner som CSV.** Välj ett år och få filen `hemochekonomi-poster-<år>.csv`
+  med en rad per post och månad, som appen visar dem. Den är gjord för Excel och
+  andra kalkylprogram, på samma sätt som [rapportens fil](#rapport-och-csv-export).
 - **Ta bort kontot** och allt som hör till det för gott. Skriv lösenordet och klicka
   **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra.
 

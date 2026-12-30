@@ -290,6 +290,7 @@ async function snapshot(db, tables, userId) {
 const READ_ROUTES = Object.freeze([
   ['GET handleMe', '/api/mig'],
   ['GET handleExport', '/api/mig/export'],
+  ['GET handleExportItemsCsv', '/api/mig/poster/2026/csv'],
   ['GET handleReadCategories', '/api/kategorier'],
   ['GET handleReadNotices', '/api/notiser'],
   ['GET handleReadBills', `/api/rakningar/${TODAY}`],

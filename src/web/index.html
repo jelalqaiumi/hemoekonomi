@@ -519,7 +519,13 @@
           <h3>Dina uppgifter</h3>
           <p class="lead">Ladda ner allt du har sparat som en fil.</p>
           <button type="button" class="secondary" id="account-export">Ladda ner mina uppgifter</button>
+          <div class="field" id="account-csv-field">
+            <label for="account-csv-year">Poster för ett år, till kalkylprogram</label>
+            <select id="account-csv-year"></select>
+          </div>
+          <button type="button" class="secondary" id="account-csv">Ladda ner som CSV</button>
           <p class="form-error" id="account-export-error" role="alert"></p>
+          <p class="form-error" id="account-csv-error" role="alert"></p>
         </div>
 
         <div class="card">

@@ -882,7 +882,7 @@ function elementsFromHtml(html, registry) {
     if (tagName === 'form') {
       form = element;
     }
-    if (tagName === 'input' || tagName === 'select') {
+    if ((tagName === 'input' || tagName === 'select') && oppna.includes(form)) {
       form.registrera(element.getAttribute('name'), element);
     }
     if (tagName === 'option') {

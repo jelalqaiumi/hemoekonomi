@@ -44,6 +44,7 @@ import {
   percentChangeText,
   totalsPercent
 } from '/core/percent.js';
+import { itemsFileName } from '/core/items-csv.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
 import { createContractsView } from '/avtal.js';
@@ -343,6 +344,9 @@ const LOGOUT_ALL = document.querySelector('#logout-all');
 const LOGOUT_ALL_ERROR = document.querySelector('#logout-all-error');
 const ACCOUNT_EXPORT = document.querySelector('#account-export');
 const ACCOUNT_EXPORT_ERROR = document.querySelector('#account-export-error');
+const ACCOUNT_CSV_YEAR = document.querySelector('#account-csv-year');
+const ACCOUNT_CSV = document.querySelector('#account-csv');
+const ACCOUNT_CSV_ERROR = document.querySelector('#account-csv-error');
 const DELETE_FORM = document.querySelector('#delete-form');
 const DELETE_PASSWORD_FIELD = document.querySelector('#delete-password-field');
 const DELETE_PASSWORD = document.querySelector('#delete-password');
@@ -506,6 +510,9 @@ const MODE_MONTH = 'month';
 const MODE_SERIES = 'series';
 
 const TODAY = todayIso();
+const THIS_YEAR = TODAY.slice(0, 4);
+// Åren som posterna kan laddas ner för: i år och de fyra före.
+const CSV_YEARS = 5;
 let currentMonth = monthOfIsoDate(TODAY);
 // Månaden vars uppgifter månadsvyn visar.
 let shownMonth = null;
@@ -907,6 +914,8 @@ function clearAccountCards() {
   EMAIL_STATUS.textContent = '';
   LOGOUT_ALL_ERROR.textContent = '';
   ACCOUNT_EXPORT_ERROR.textContent = '';
+  ACCOUNT_CSV_YEAR.value = THIS_YEAR;
+  ACCOUNT_CSV_ERROR.textContent = '';
 }
 
 function emailNoteText({ newEmail, uncertain }) {
@@ -4069,6 +4078,19 @@ LOGOUT_ALL.addEventListener('click', () => {
 
 ACCOUNT_EXPORT.addEventListener('click', () => {
   void downloadFile(ACCOUNT_EXPORT, '/api/mig/export', 'hem-och-ekonomi.json', ACCOUNT_EXPORT_ERROR);
+});
+
+for (let back = 0; back < CSV_YEARS; back += 1) {
+  const year = String(Number(THIS_YEAR) - back);
+  const option = document.createElement('option');
+  option.value = year;
+  option.textContent = year;
+  ACCOUNT_CSV_YEAR.append(option);
+}
+
+ACCOUNT_CSV.addEventListener('click', () => {
+  const year = ACCOUNT_CSV_YEAR.value;
+  void downloadFile(ACCOUNT_CSV, `/api/mig/poster/${year}/csv`, itemsFileName(year), ACCOUNT_CSV_ERROR);
 });
 
 LOG_OUT.addEventListener('click', () => {

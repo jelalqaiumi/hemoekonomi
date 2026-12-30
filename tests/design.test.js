@@ -657,6 +657,7 @@ test('(MB3) felradens två regler finns exakt en gång var utanför varje at-blo
 const ACCOUNT_RULES = `
 #logout-all,
 #account-export,
+#account-csv,
 #email-restart,
 #delete-restart {
   margin-left: 0;
@@ -680,7 +681,8 @@ const ACCOUNT_RULES = `
 #email-error,
 #delete-error,
 #logout-all-error,
-#account-export-error {
+#account-export-error,
+#account-csv-error {
   margin: 0.5rem 0 0;
   min-height: 0;
 }
@@ -688,7 +690,8 @@ const ACCOUNT_RULES = `
 #email-error:empty,
 #delete-error:empty,
 #logout-all-error:empty,
-#account-export-error:empty {
+#account-export-error:empty,
+#account-csv-error:empty {
   margin: 0;
 }
 `;
