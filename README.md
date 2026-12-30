@@ -5,30 +5,83 @@ och lösenord och för sedan in månadens inkomster, utgifter och sparande. Appe
 visar vad som blir kvar att leva på, hur stor del av inkomsterna som är
 spenderad, hur mycket som återstår av budgeten per kategori, vilka räkningar som
 snart förfaller, hur dina sparmål går och en rapport över flera månader som går
-att ladda ned som CSV. I vyn Räkna finns kalkylatorer för ränta på ränta, lån,
-sparmål och valuta. Det finns också en öppen räknare för lån och avbetalning, som
-fungerar utan konto.
+att ladda ned som CSV. Den visar också vad dina abonnemang kostar och när
+räkningarna kommer. På sajten finns dessutom [öppna räknare](#de-öppna-räknarna)
+som fungerar utan konto.
 
-Allt är gratis och alla funktioner ingår. Det finns inga planer och ingen
-betalning. Dina uppgifter sparas på ditt konto i en databas, så ingenting
-försvinner när du loggar ut eller när servern startas om.
+Allt är gratis och alla funktioner ingår. Uppgifterna sparas på kontot i en
+databas, så ingenting försvinner vid utloggning eller när servern startas om.
 
-Du kan köra appen på din egen dator eller lägga ut den på nätet så att andra kan
-använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
+**Så är texten skriven.** Står det *(kontrollera)* handlar det om en annan tjänsts
+menyer eller gränser, som kan ha ändrats och som inte syns i appens kod. Delar märkta
+*för den som kan* kräver att man är van vid kommandon eller kod.
+
+---
+
+## Det här kan du slå på själv
+
+Allt i tabellen är byggt men avstängt eller osynligt på nätet.
+
+| Vad | Läge nu | Vad som krävs |
+|---|---|---|
+| **Mejl med påminnelser och månadsrapport** | Avstängt. | Du skapar en nyckel och lägger in den som `MAILING_JOB_KEY` hos både GitHub och Render. Följ [stegen](#6-mejl-med-påminnelser-och-månadsrapport). |
+| **Nyhetsbrevet** | Stängt. Själva utskicket är **inte byggt**. | Låt det vara. `NEWSLETTER_OPEN=ja` hos Render öppnar bara anmälan, och de som anmäler sig får inget brev. |
+| **Jämförelsen med Konsumentverket** | Dold. | Du jämför talen med Konsumentverkets PDF, se [listan](#jämförelsen-med-konsumentverket-avstängd). Sedan ändrar någon som kan programmera en rad och ett test. |
+| **Artiklar** | Tre är publicerade och sju är utkast. | Läs texten, [ta bort raden `draft: true`](#utkast-och-publicering) och [publicera](#publicera-en-ny-version). |
+| **Ordlistan** | 26 ord, alla utkast. | Samma sak, i `src/ordlista/`. Publicera orden före artiklarna som länkar till dem. |
+| **Checklistorna** | Tre, alla utkast. | Samma sak, i `src/checklistor/`. |
+| **Månadens spartips** | Tolv, ett per månad, alla utkast. | Samma sak, i `src/spartips/`. |
+
+---
+
+## Det här kostar
+
+Tjänsterna appen använder är gratis så länge du håller dig under deras gränser. Det
+enda du betalar för är domänen, oftast 100 till 200 kr om året.
+
+| Tjänst | Gratis upp till | Vad användaren märker när gränsen nås |
+|---|---|---|
+| **Render**, kör appen | 750 timmar i månaden, vilket räcker för en tjänst dygnet runt. Appen vilar efter 15 minuter utan besök. | Första besöket efter vilan tar upp till en minut. Tar timmarna slut stannar sajten till nästa månad *(kontrollera)*. |
+| **Neon**, databasen | 100 beräkningstimmar i månaden. Det är ungefär 400 timmar vaken tid om databasen har den minsta storleken *(kontrollera storleken hos Neon)*. Den vilar efter 5 minuter. Det finns också en gräns för hur mycket som får sparas *(kontrollera)*. | Det går inte att logga in eller se sin budget, och det står till exempel `Det gick inte att läsa dina uppgifter. Försök igen.` Startar appen om medan databasen är stoppad ligger hela sajten nere. |
+| **Resend**, mejlen | 100 mejl per dygn och 3 000 per månad. Appen håller själv räkningen och stannar i tid. | Nya konton får `För många koder har skickats. Vänta en stund och försök igen.` Den som har glömt lösenordet får inget mejl och ingen förklaring. Påminnelser uteblir. Den som redan har ett konto loggar in som vanligt. |
+| **GitHub**, koden och schemat för mejlen | Schemat är gratis i ett öppet repo. I ett stängt finns en gräns i minuter per månad, och jobbet tar någon minut om dagen *(kontrollera)*. | Bara påminnelserna och rapporterna påverkas. GitHub stänger också av schemat efter 60 dagar utan ändringar i ett öppet repo, se [Slå på schemat igen](#6-mejl-med-påminnelser-och-månadsrapport). |
+
+Titta på förbrukningen hos Neon och Render någon gång i månaden, och oftare när
+besöken ökar.
 
 ---
 
 ## Innehåll
 
+**För dig som äger sajten**
+
+- [Det här kan du slå på själv](#det-här-kan-du-slå-på-själv)
+- [Det här kostar](#det-här-kostar)
+- [Publicera en ny version](#publicera-en-ny-version)
+- [Om en publicering går fel](#om-en-publicering-går-fel)
+- [Byt årets värden](#byt-årets-värden)
+- [Artiklarna](#artiklarna)
+- [Jämförelsen med Konsumentverket](#jämförelsen-med-konsumentverket-avstängd)
+- [Se hur många som besöker sidorna](#se-hur-många-som-besöker-sidorna)
+- [Testa att koden kommer fram](#testa-att-koden-kommer-fram)
+
+**Köra och driva appen**
+
 - [Vad du behöver](#vad-du-behöver)
 - [Installera](#installera)
 - [Starta](#starta)
 - [Testa](#testa)
+- [Var dina uppgifter sparas](#var-dina-uppgifter-sparas)
+- [Miljövariabler](#miljövariabler)
+- [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet)
+- [Sökmotorer och Google](#sökmotorer-och-google)
+
+**Sidorna och appen**
+
 - [Sidorna om tjänsten och sidfoten](#sidorna-om-tjänsten-och-sidfoten)
+- [De öppna räknarna](#de-öppna-räknarna)
 - [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning)
-- [Artiklarna](#artiklarna)
 - [Skapa konto och logga in](#skapa-konto-och-logga-in)
-- [Testa att koden kommer fram](#testa-att-koden-kommer-fram)
 - [Mitt konto](#mitt-konto)
 - [Månadsvyn](#månadsvyn)
 - [Spenderat och sparat](#spenderat-och-sparat)
@@ -40,12 +93,10 @@ använda den, se [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet).
 - [Sparmål](#sparmål)
 - [Rapport och CSV-export](#rapport-och-csv-export)
 - [Översikt över tolv månader](#översikt-över-tolv-månader)
+- [Kalender](#kalender)
+- [Avtal](#avtal)
 - [Räkna](#räkna)
 - [Så skriver du ett belopp](#så-skriver-du-ett-belopp)
-- [Var dina uppgifter sparas](#var-dina-uppgifter-sparas)
-- [Miljövariabler](#miljövariabler)
-- [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet)
-- [Sökmotorer och Google](#sökmotorer-och-google)
 - [Bra att veta](#bra-att-veta)
 - [Inte byggt](#inte-byggt)
 - [Projektets filer](#projektets-filer)
@@ -93,7 +144,7 @@ Hem och Ekonomi kör på http://127.0.0.1:3000
   Knapparna **Logga in**, **Registrera**, **Kom igång** och **Skapa konto gratis**
   leder till appen.
 - `http://127.0.0.1:3000/app` är själva appen.
-- `http://127.0.0.1:3000/raknare` är räknaren för lån och avbetalning.
+- `http://127.0.0.1:3000/rakna` är listan med [de öppna räknarna](#de-öppna-räknarna).
 - `http://127.0.0.1:3000/artiklar` är listan med [artiklarna](#artiklarna).
 
 Sidorna om tjänsten, som integritetspolicyn och villkoren, beskrivs i
@@ -187,9 +238,9 @@ Finns ingen rättad version, och rör felet inte appen, kan du göra ett undanta
 
 ## Sidorna om tjänsten och sidfoten
 
-Utöver landningssidan och appen har servern de här sidorna. Varje sida är en
-fil i `src/web/`, utom artiklarna, som byggs av servern ur filerna i
-`src/artiklar/`:
+Utöver appen har servern de här sidorna. De flesta är en fil i `src/web/`. Räknarna
+under `/rakna`, artiklarna, ordlistan och checklistorna byggs i stället av servern,
+med `src/artiklar/mall.html` som mall:
 
 | Adress | Fil | Innehåll |
 |---|---|---|
@@ -200,21 +251,16 @@ fil i `src/web/`, utom artiklarna, som byggs av servern ur filerna i
 | `/tillganglighet` | `tillganglighet.html` | Vad som är prövat för tillgängligheten, och hur du rapporterar en brist. |
 | `/kontakt` | `kontakt.html` | Kontaktadressen `info@hemochekonomi.se`. Lovar svar inom en arbetsdag. |
 | `/vanliga-fragor` | `vanliga-fragor.html` | Samma frågor och svar som avsnittet Vanliga frågor på landningssidan. |
-| `/raknare` | `raknare.html` | [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning). Behöver JavaScript. |
-| `/artiklar` | `mall.html` | Listan med [artiklarna](#artiklarna). |
-| `/artiklar/<namn>` | `<namn>.md` och `mall.html` | En artikel. Texten fungerar utan JavaScript, men inte räknarna i den. |
+| `/rakna` | `src/server/calculators.js` | Listan med [de öppna räknarna](#de-öppna-räknarna). |
+| `/rakna/<namn>` | `src/server/calculators.js` | En räknare. Det finns nio. |
+| `/raknare` | `raknare.html` | [Räknaren för lån och avbetalning](#räknaren-för-lån-och-avbetalning), som jämför två lån. |
+| `/artiklar` | `src/server/articles.js` | Listan med [artiklarna](#artiklarna). |
+| `/artiklar/<namn>` | `src/artiklar/<namn>.md` | En artikel. |
+| `/ordlista` och `/ordlista/<ord>` | `src/ordlista/<ord>.md` | [Ordlistan](#ordlistan-checklistorna-och-spartipsen). Finns inte på nätet förrän ett ord är publicerat. |
+| `/checklistor` och `/checklistor/<namn>` | `src/checklistor/<namn>.md` | Checklistorna, som också går att ladda ner som PDF. Finns inte på nätet förrän en är publicerad. |
 
-De andra sidorna fungerar utan JavaScript. Alla sidor i tabellen står i
-`/sitemap.xml`, utom artiklar som är utkast, se
-[Sökmotorer och Google](#sökmotorer-och-google).
-
-**Sidan Om projektet finns inte längre.** Den togs bort i del 12. `/om` svarar
-`404`, och ingen av sidorna i tabellen länkar dit.
-
-Prövat mot en körande server vid granskningen av del 12 (2026-11-20), innan
-`/raknare` fanns: de övriga adresserna i tabellen svarade `200`, `/om` svarade
-`404`, `/sitemap.xml` innehöll exakt de adresserna, och `/app` hade ingen sidfot
-och svarade med huvudet `X-Robots-Tag: noindex`.
+Räknarna behöver JavaScript. Allt annat går att läsa utan. Sidorna står i
+`/sitemap.xml`, men aldrig utkast, se [Sökmotorer och Google](#sökmotorer-och-google).
 
 **`/vanliga-fragor` är en kopia av frågorna på landningssidan.** Ändrar du en
 fråga eller ett svar måste du ändra den på båda sidorna. Testet `(FOT19)` i
@@ -237,7 +283,8 @@ ligger i `src/web/bilder/`:
 |---|---|
 | `app-manad.webp`, `app-kategorier.webp`, `app-rakna.webp` | Skärmbilderna på landningssidan. |
 | `hero.webp` | Bilden överst på landningssidan. |
-| `hero.png` | Bilden i delningskorten. Den ska vara PNG och ha samma motiv som `hero.webp`. |
+| `hero.png` | Bilden som visas när någon delar landningssidan, en av sidorna om tjänsten eller en artikel utan egen bild. Den ska vara PNG och ha samma motiv som `hero.webp`. |
+| `delning-<namn>.png` | Bilden som visas när någon delar en räknare, `/rakna`, `/raknare`, `/artiklar`, ordlistan eller checklistorna. 1200 × 630 bildpunkter och högst 150 000 byte. En artikels delningsbild ligger i `src/artiklar/`. |
 
 **Så byter du en skärmbild:**
 
@@ -282,7 +329,7 @@ för ett årtal. Servern byter den mot innevarande år varje gång sidan hämtas
 serverns tidszon. Du behöver inte ändra något när året byts.
 
 **Sidfoten står för hand i varje fil.** Ändrar du sidfoten måste du ändra den
-likadant i alla HTML-filerna i tabellen, också `src/artiklar/mall.html`. Testet `(FOT5)` i `tests/sidfot.test.js`
+likadant i alla HTML-filerna i tabellen och i `src/artiklar/mall.html`. Testet `(FOT5)` i `tests/sidfot.test.js`
 jämför varje kopia med konstanten `SIDFOT` i samma testfil, som är samma text
 som "Sidfoten, ordagrant" i `ARKITEKTUR.md` del 12, och faller om en fil
 skiljer sig. Ändra därför `ARKITEKTUR.md` först, sedan testet och filerna.
@@ -309,11 +356,85 @@ utan en annan enhet.
 
 ---
 
+## De öppna räknarna
+
+På `/rakna` finns räknare som alla kan använda utan konto. Länken **Räkna** i
+landningssidans meny och i sidfoten leder dit. Det besökaren skriver sparas inte.
+
+| Adress | Vad den räknar ut |
+|---|---|
+| `/rakna/ranta-pa-ranta` | Hur ett sparande kan växa. |
+| `/rakna/lan` | Vad ett lån kostar, med löptid eller fast amortering. |
+| `/rakna/valuta` | Kronor till andra valutor och tillbaka, med Riksbankens kurs. |
+| `/rakna/elkostnad` | Fast mot rörligt elavtal, med besökarens egna priser. |
+| `/rakna/bilkostnad` | Vad bilen kostar per mil, månad och år. |
+| `/rakna/lon-efter-skatt` | Lönen efter skatt i en vald kommun. |
+| `/rakna/bolan` | Hur dyr bostad pengarna räcker till. |
+| `/rakna/rot-och-rut` | Avdraget och vad man betalar själv. |
+| `/rakna/csn` | Ungefär vad man betalar tillbaka på studielånet per år. Gäller lån från 2022. |
+
+På `/rakna` finns också ett kort till [räknaren som jämför två lån](#räknaren-för-lån-och-avbetalning).
+
+### Visa en räknare på någon annans webbplats
+
+Alla räknare i tabellen utom valutan går att bädda in på en annan sida:
+
+1. Öppna räknaren och klicka **Visa räknaren på din egen webbplats**, längst ner.
+2. Klicka i rutan med kod, så markeras allt. Kopiera koden.
+3. Klistra in den i den andra sidans HTML.
+
+Den inbäddade räknaren har adressen `/badda-in/<namn>`. Den sätter inga kakor, kan inte
+läsa något från ett konto och räknas inte i [besöksstatistiken](#se-hur-många-som-besöker-sidorna).
+
+### Byt årets värden
+
+**Det här måste göras en gång om året, i december.** Fyra räknare bygger på regler och
+belopp som ändras vid årsskiftet: lön efter skatt, bolån, rot och rut, och CSN. Nu finns
+bara värdena för 2027.
+
+**Om ingen gör det** fortsätter räknarna att fungera med det gamla årets värden. Från den
+1 januari står det på sidan, till exempel:
+`Vi har inte lagt in värdena för 2028 ännu. Räknaren använder värdena för 2027, så svaret kan vara fel.`
+
+**Det är säkert att lägga in dem i förväg.** Servern väljer år efter dagens datum, så nya
+värden börjar gälla av sig själva den 1 januari. En räknare byter år först när alla dess
+värden finns, så två års värden blandas aldrig.
+
+Det här gör du själv:
+
+1. Titta i mitten av december om Skatteverket och CSN har publicerat nästa års belopp.
+   CSN:s ränta för 2027 kom den 3 december 2026. Källorna står längst ner på varje räknare,
+   under **Källor**.
+2. Be någon som kan programmera att lägga in värdena, enligt listan nedan.
+3. [Publicera](#publicera-en-ny-version) före nyår.
+4. Öppna de fyra räknarna efter nyår. Överst ska det stå `Värdena gäller <årtalet>.`
+
+Det här gör den som kan:
+
+1. Läs varje värde på myndighetens egen sida. Gissa aldrig.
+2. Lägg till en ny rad för det nya året för varje nyckel i `src/core/yearly-values.js`, med
+   källans adress och dagen den lästes. Ändra inte raderna för det gamla året.
+3. Lägg till en ny lista med kommunernas skattesatser i `src/core/municipalities.js`.
+4. Kontrollera att reglerna räknas på samma sätt som förra året. Lönen efter skatt ska
+   jämföras med Skatteverkets nya skattetabell.
+5. Uppdatera testerna, bland dem `tests/yearly-values.test.js`, som i dag kräver att
+   värdena för 2027 används också 2028. Kör `npm test`.
+
+Så lästes värdena för 2027: `dokumentation/kallor/varden/varden.md`.
+
+**Texterna har också årtal.** Sök efter det gamla året i `src/artiklar/`, `src/ordlista/`
+och `src/checklistor/` vid samma tillfälle. Konsumentverkets siffror har en
+[egen genomgång](#varje-år).
+
+**Ändras en regel mitt i året**, till exempel taket för rotavdraget, måste någon rätta den
+då. Filen har ett värde per år.
+
+---
+
 ## Räknaren för lån och avbetalning
 
-Räknaren finns på `/raknare`. Du hittar den från samlingssidan `/rakna`, dit länken
-**Räkna** i landningssidans meny och i sidfoten leder. Du behöver inget konto. Den visar vad
-ett lån eller en avbetalning kostar per månad och totalt.
+Räknaren finns på `/raknare`, och du hittar den från `/rakna`. Du behöver inget konto.
+Den visar vad ett lån eller en avbetalning kostar per månad och totalt.
 
 Det här är inte samma sak som [Räkna](#räkna) i appen, som kräver att du är
 inloggad. Räknaren här tar med kontantinsats och avgifter och visar den effektiva
@@ -447,7 +568,7 @@ Exemplet visar formen men är för kort: `npm test` kräver 500 till 900 ord.
 | `ingress` | Den korta texten på kortet och överst i artikeln, 40 till 160 tecken. |
 | `image` | Bildens filnamn. |
 | `alt` | Vad bilden visar, 10 till 200 tecken. |
-| `share` | Valfri. PNG-bilden som visas när någon delar artikeln, 1200 x 630 bildpunkter, i samma katalog. Utan raden visas bilden för hela artikellistan. |
+| `share` | Valfri. PNG-bilden som visas när någon delar artikeln, 1200 x 630 bildpunkter, i samma katalog. Utan raden visas landningssidans bild, `hero.png`. |
 | `published` | Datum som `ÅÅÅÅ-MM-DD`. |
 | `updated` | Valfri. Datum, inte före `published`. |
 | `order` | Valfri. 1 till 99. Ordningen mellan artiklar med samma `published`, lägst först. |
@@ -507,7 +628,7 @@ egen dator, märkt Utkast, men aldrig på nätet.** Där svarar adressen `404`. 
 alltså pusha ett utkast utan att det publiceras.
 
 För att publicera: ta bort hela raden `draft: true`, sätt `published` till rätt
-datum, kör `npm test` och pusha. Datumet styr inte när artikeln syns. Den syns så
+datum och följ [Publicera en ny version](#publicera-en-ny-version). Datumet styr inte när artikeln syns. Den syns så
 snart den nya versionen är driftsatt.
 
 De tre första artiklarna (`dollar-i-kronor`, `basta-sattet-att-budgetera` och
@@ -529,6 +650,10 @@ testet `(AR9)`. Rätta filen och ladda om sidan.
 
 Texterna är Markdown-filer med ett huvud, precis som artiklarna, och raden `draft: true`
 fungerar likadant: texten syns lokalt men finns inte på nätet förrän raden tas bort.
+
+**Publicera i rätt ordning.** En publicerad text får inte länka till ett utkast, för då
+leder länken ingenstans. Publicera därför orden först, eller samtidigt med artikeln.
+Glömmer du det faller `tests/lankar.test.js`.
 
 - **Ordlistan:** en fil per ord i `src/ordlista/`, med fälten `word` och `description`.
 - **Checklistorna:** en textfil och en PDF per lista i `src/checklistor/`.
@@ -733,8 +858,9 @@ Kontrollera också:
   Tills det är klart visar appen ingen siffra för mobil och internet när någon är 10 år
   eller yngre.
 
-Stämmer allt ändras `COMPARISON_VISIBLE` i `src/core/comparison-visible.js` till `true`,
-och testet som kräver `false` ändras i samma steg.
+**När allt stämmer** ber du någon som kan programmera att ändra `COMPARISON_VISIBLE` i
+`src/core/comparison-visible.js` till `true`, och testet i `tests/consumer-costs.test.js`
+som kräver `false`. Kortet syns när ändringen är [publicerad](#publicera-en-ny-version).
 
 ### Varje år
 
@@ -1003,10 +1129,12 @@ dina [sparmål](#sparmål).
 
 ## Återkommande poster
 
-Kryssar du i **Återkommande** i formuläret visas två fält till:
+Kryssar du i **Återkommande** i formuläret visas de här fälten:
 
 - **Intervall:** `Månadsvis`, `Kvartalsvis`, `Halvårsvis` eller `Årsvis`.
 - **Till och med:** valfri sista månad som `ÅÅÅÅ-MM`. Tomt betyder tills vidare.
+- **Bindningstid till (valfritt):** datumet då ett avtal inte längre är bundet. Finns bara
+  för utgifter. Datumet står sedan på posten och används i [Avtal](#avtal).
 
 Fälten **Datum** och **Kommentar** döljs, eftersom en återkommande post inte har
 någon enskild dag eller kommentar.
@@ -1122,6 +1250,10 @@ räknas de två gånger. Har en sparpost samma belopp som en insättning samma m
 frågar appen därför om det gäller samma pengar. Välj **Det är olika pengar** eller
 **Ta bort sparposten**.
 
+**När nås målet?** Har du satt in pengar i minst två olika månader det senaste halvåret
+räknar appen ut det ur din egen takt, till exempel
+`I din takt, 2 000,00 kr i månaden, når du målet i juli 2027.` Uttag räknas av.
+
 Ett nått mål visar `Målet är nått`. Ett mål vars slutdatum har passerat utan att
 det nåtts visar `Slutdatumet har passerat`.
 
@@ -1188,10 +1320,59 @@ eller **Bästa månaden**, och raden under talar om hur många månader som räk
 
 ---
 
+## Kalender
+
+Knappen **Kalender** i sidomenyn visar när räkningarna kommer. Den är bara till för att
+läsa. Du bläddrar mellan månaderna med egna knappar, och månadsvyn påverkas inte.
+
+- **Återkommande utgifter i månaden** är summan för den månad du tittar på.
+- **Rutnätet** visar hur många räkningar som förfaller varje dag.
+- **Räkningar per dag** listar dem med namn och belopp, och med `Betald` eller `Förfallen`.
+- **Utan förfallodag** är återkommande utgifter som inte är räkningar. Gör dem till
+  [räkningar](#räkningar-och-påminnelser) om du vill ha dem på rätt dag.
+- **Tolv månader framåt** visar summan per månad. `Tung månad` står vid en månad som är mer
+  än 25 procent dyrare än snittet, med namnen på det som inte kommer varje månad.
+
+---
+
+## Avtal
+
+Knappen **Avtal** i sidomenyn samlar dina återkommande poster i tre flikar.
+
+### Abonnemang
+
+Visar vad dina abonnemang kostar per år och per månad. Appen räknar återkommande utgifter i
+kategorierna Streaming & prenumerationer, Mobil och Internet. Poster i egna kategorier
+kommer inte med.
+
+Varje abonnemang har en text om när det går att säga upp, räknad ur
+[bindningstiden](#återkommande-poster). Uppsägningstiden står i ditt avtal och kommer
+utöver den.
+
+**Kvartalsfrågan.** En gång i kvartalet frågar appen `Har du använt den här?` Svarar du
+**Nej** ser du hur mycket du sparar per år på att säga upp abonnemanget. Frågan ställs
+första gången kvartalet efter att posten började. Bara ditt senaste svar sparas, och
+**Ändra svaret** låter dig ändra det. Appen säger inte upp något åt dig.
+
+### Tänk om
+
+Kryssa ur poster du funderar på att ta bort och se vad som blir kvar per månad, per år och
+på 5 år. **Inget ändras i din budget**, och kryssen är tillbaka nästa gång du öppnar vyn.
+Engångsposter, insättningar på sparmål och ändringar för en enda månad är inte med.
+
+### Prishistorik
+
+Visar hur priset på en återkommande post har ändrats, till exempel
+`Elavtalet har gått upp 18,0 % sedan januari 2025.` En ändring kommer med när du väljer
+**Från och med** i frågan `Vad ska ändras?`. Ändrar du i samma månad som priset började
+gälla räknas det som en rättelse, och **Bara** för en månad räknas inte som ett nytt pris.
+
+---
+
 ## Räkna
 
-Knappen **Räkna** i sidomenyn öppnar fyra kalkylatorer. Du väljer en i taget med
-knapparna överst: **Ränta på ränta**, **Lån**, **Sparmål** och **Valuta**.
+Knappen **Räkna** i sidomenyn öppnar fem kalkylatorer. Du väljer en i taget med knapparna
+överst: **Ränta på ränta**, **Lån**, **Sparmål**, **Valuta** och **Buffert**.
 Resultatet räknas om medan du skriver, och det du har skrivit står kvar när du
 byter kalkylator. Belopp skriver du som i
 [resten av appen](#så-skriver-du-ett-belopp), högst 9999999,99.
@@ -1283,6 +1464,16 @@ en annan kurs.
 - Servern försöker igen tidigast en timme efter ett misslyckat försök, nästa
   gång någon öppnar en av dem.
 
+### Buffert
+
+Visar hur stor din buffert bör vara: tre till sex månaders utgifter. Appen räknar själv ut
+ditt snitt ur utgifterna i din budget, för de avslutade månaderna det senaste året. Har du
+inga avslutade månader med utgifter används den här månaden, och det står i så fall under
+resultatet.
+
+Skriv vad du har i **Redan sparat till buffert (kr, valfritt)** om du vill se hur mycket som
+är kvar och hur många månader pengarna räcker. Inget sparas i budgeten.
+
 ### För dig som driver eller utvecklar appen
 
 - **Ingen nyckel och ingen miljövariabel behövs** för valutakurserna. Servern måste
@@ -1302,6 +1493,7 @@ en annan kurs.
 | Fil | Innehåll |
 |---|---|
 | `src/core/calc.js` | Beräkningarna för ränta på ränta, lån och sparmål. |
+| `src/core/buffer.js` | Beräkningen för bufferten. |
 | `src/core/exchange.js` | Listan över valutor, omräkningen och kurstexten. |
 | `src/server/rates.js` | Hämtningen från Riksbanken och den sparade kursen. |
 | `src/server/migration-exchange-rates.js` | Tabellen för kursen, databasversion 6. |
@@ -1381,24 +1573,8 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 
 - **Version 3** ger posterna de nya kategorierna.
 - **Version 4** gör räkningarna till vanliga utgifter i månadens budget.
-- **Version 5** lägger till en tabell för koderna till nya konton och ändrar inget
-  annat. Alla konton och lösenord fungerar som förut.
-- **Version 6** lägger till en tabell för valutakurserna och ändrar inget annat.
-- **Version 7** lägger till två tabeller, för gränserna för antalet mejl och för
-  koderna i Mitt konto, och ändrar inget annat.
-- **Version 8** lägger till en tabell som hindrar att samma sparning görs två gånger.
-- **Version 9** lägger till bindningstiden på de återkommande posterna. Den är tom
-  från början.
-- **Version 10** lägger till en tabell för svaren om dina abonnemang.
-- **Version 11** lägger till tre tabeller för mejlen med påminnelser och
-  månadsrapport. Båda är av för alla konton.
-- **Version 12** lägger till en tabell för när de mejlen senast skickades.
-- **Version 13** lägger till två tabeller för partnern: kopplingen och inbjudan. Ingen är
-  kopplad när den körs.
-- **Version 14** lägger till en tabell för nyhetsbrevets prenumeranter. Den är tom
-  tills nyhetsbrevet öppnas.
-- **Version 15** lägger till en tabell för [besöksstatistiken](#se-hur-många-som-besöker-sidorna).
-- **Version 16** lägger till en tabell för gemensamma utgifter. Den är tom från början.
+- **Version 5 till 16** lägger till plats för nya funktioner. Det som redan är sparat
+  ändras inte, och alla konton och lösenord fungerar som förut.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
 `Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 16
@@ -1410,8 +1586,9 @@ servern startar inte.
 **Uppgraderingen går inte att ångra.** Den förra versionen av appen startar inte mot
 en uppgraderad databas, se
 [Om en publicering går fel](#om-en-publicering-går-fel). Vill du ha en
-säkerhetskopia av en lokal databas: stäng appen och kopiera hela katalogen `databas` innan du startar den nya versionen. En databas
-på nätet kopierar du hos Neon.
+säkerhetskopia av en lokal databas: stäng appen och kopiera hela katalogen `databas`
+innan du startar den nya versionen. En databas på nätet kopierar du hos Neon, under
+**Backup & Restore** *(kontrollera)*.
 
 **En databas från en testversion.** Startar inte servern lokalt utan skriver
 `Databasen kommer från en testversion av appen där lösenorden var borttagna, och den går inte att använda. Flytta undan databaskatalogen och starta igen, så skapas en ny.`
@@ -1440,7 +1617,7 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `RESEND_API_KEY` | Nyckeln till Resend, som mejlar koden för ett nytt konto, länken för nytt lösenord och koderna i Mitt konto. **Krävs i drift** för nya konton, Glömt lösenord, byte av e-postadress och borttagning av kontot. Utan den kan den som redan har ett konto fortfarande logga in. Inte satt lokalt: koderna och länken skrivs i terminalen i stället. |
 | `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. Kräver giltiga värden i `APP_URL` och `DATABASE_URL`. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
-| `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
+| `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen-för-den-som-kan). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
 | `MAILING_JOB_KEY` | Nyckeln som startar dagens mejl med påminnelser och månadsrapporter, 43 till 128 tecken. Inte satt: mejlen är avstängda och syns ingenstans i appen. Se [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport). |
 | `NEWSLETTER_OPEN` | `ja` öppnar anmälan till nyhetsbrevet. `stangt` tar inte emot nya anmälningar, men den som är med kan avsluta. Har nyhetsbrevet varit öppet: byt till `stangt`, ta inte bort variabeln, så länge någon adress finns kvar. Allt annat, och ingen variabel alls: nyhetsbrevet finns inte. **Sätt den inte än**: inget nyhetsbrev skickas. |
 
@@ -1481,9 +1658,10 @@ taget, så är `APP_URL` också fel står raden om den först.
 
 ## Lägga ut appen på nätet
 
-Allt nedan går att göra gratis. Du behöver ett GitHub-konto med projektet
-uppladdat, och om du vill ha en egen adress en domän (den kostar oftast runt
-100–200 kr om året hos en domänregistrar).
+Den här delen gör du en gång, när sajten sätts upp. Ska du bara lägga ut en ändring läser
+du [Publicera en ny version](#publicera-en-ny-version). Du behöver ett GitHub-konto med
+projektet uppladdat, och en domän om du vill ha en egen adress. Vad som kostar står i
+[Det här kostar](#det-här-kostar).
 
 ### 1. Databasen hos Neon
 
@@ -1529,9 +1707,8 @@ logg står en av de här raderna:
 - `DATABASE_URL saknas eller har fel form. …`, se
   [När `DATABASE_URL` saknas eller är fel](#när-database_url-saknas-eller-är-fel).
 
-Gratistjänsten somnar efter en stund utan besökare och vaknar vid nästa
-besök, vilket kan ta en halv minut. Dina uppgifter påverkas inte, eftersom de
-ligger hos Neon.
+Gratistjänsten vilar efter 15 minuter utan besök och vaknar vid nästa, vilket kan ta upp
+till en minut. Uppgifterna påverkas inte, eftersom de ligger hos Neon.
 
 ### 3. Mejl via Resend
 
@@ -1564,9 +1741,8 @@ skapa konton, byta ett glömt lösenord, byta e-postadress eller ta bort kontot.
 **Adressen utan www är den riktiga.** Sidornas canonical-länk och sitemap
 pekar alltid på `https://hemochekonomi.se`. Ställ in att
 `www.hemochekonomi.se` omdirigerar dit, i Renders inställningar för den egna
-domänen eller hos din DNS-leverantör. Projektet kan inte styra det, och den här
-README:n påstår inte att Render gör det av sig själv. Kontrollera själv efter
-driftsättningen.
+domänen eller hos din DNS-leverantör. Koden kan inte styra det. Omdirigeringen fungerade
+när den provades den 28 december 2026. Så här kontrollerar du den igen.
 
 PowerShell:
 
@@ -1591,12 +1767,18 @@ Render använder den som hälsokontroll. Du kan också stänga onrender-adressen
 under **Settings → Custom Domains → Render Subdomain: Disabled**. Då svarar den
 `404`.
 
-### 5. Prova IP-adressen
+### 5. Prova IP-adressen (för den som kan)
 
-Appen begränsar antalet inloggningsförsök och mejl per IP-adress. Med fel
-`TRUST_PROXY` går gränserna att gå förbi, eller så delar alla besökare en gräns. Render
-beskriver inte hur adressen skickas, så det måste provas efter driftsättningen. Kör
-kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen annorlunda:
+**Varför det behövs.** Appen stoppar den som gissar lösenord eller begär många mejl, genom
+att räkna försöken per internetuppkoppling (IP-adress). Läser appen fel adress händer ett av
+två fel: angriparen kan låtsas komma från nya adresser hela tiden, eller så delar alla
+besökare på samma gräns och vanliga användare får nej.
+
+**Provet görs en gång efter den första publiceringen**, och igen om sajten flyttas från
+Render. Det kräver kommandon och en fråga till databasen. Be någon som är van att göra det
+tillsammans med dig. Det du ändrar är bara värdet på `TRUST_PROXY` hos Render.
+
+Kör kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen annorlunda:
 
 1. Läs din egen adress:
 
@@ -1620,22 +1802,6 @@ kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen ann
    `TRUST_PROXY` till `sista:1` hos Render, vänta på omstarten och gör om punkt 2 och 3.
    Fortsätt med `sista:2` och så vidare tills din egen adress står där, både med och
    utan huvudet `X-Forwarded-For` i punkt 2.
-
-### Om en publicering går fel
-
-**Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
-versionen vägrar starta mot databasversion 16. Gör så här i stället:
-
-1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka
-   ändringen, men som behåller filerna `src/server/migration-*.js` och deras
-   steg i `MIGRATION_STEPS`. Inga uppgifter går förlorade.
-2. **Neons återställning**, bara om uppgifter är skadade: återställ databasen till en
-   tidpunkt före publiceringen (inom 6 timmar på gratisnivån) och välj **därefter**
-   Rollback i Render. Allt som någon har sparat efter tidpunkten försvinner, också nya
-   konton.
-
-Skriv upp klockslaget i UTC strax före publiceringen, och publicera när du kan följa
-sajten i 6 timmar.
 
 ### 6. Mejl med påminnelser och månadsrapport
 
@@ -1700,6 +1866,112 @@ hos Render. Då försvinner texterna i policyn fast användarnas val ligger kvar
 
 ---
 
+## Publicera en ny version
+
+**Så hänger det ihop.** Projektets filer ligger på din dator och hos GitHub. Att *pusha* är
+att skicka de sparade ändringarna från datorn till GitHub. Render bevakar grenen `main` hos
+GitHub. Så fort `main` ändras bygger Render appen och byter ut den på nätet. **Det som
+pushas till `main` är alltså på väg ut till användarna.** Andra grenar publiceras inte.
+
+### Före
+
+1. Välj en tid då du kan följa sajten i **6 timmar**. Så långt tillbaka kan databasen
+   återställas.
+2. Öppna en terminal i projektets katalog. Ligger ändringen på en egen gren slår du ihop den
+   med `main`. Byt `<grenen>` mot grenens namn:
+
+   ```
+   git switch main
+   git pull
+   git merge <grenen>
+   ```
+
+   Får du ordet `CONFLICT` stannar du och ber någon som kan om hjälp.
+3. Kör `npm test`. Nästan sist ska det stå `ℹ fail 0`. Står det något annat publicerar du
+   inte.
+4. **Skriv upp klockslaget i UTC.** UTC är svensk tid minus en timme på vintern och minus
+   två på sommaren. Klockan 15.20 i december är alltså 14.20 UTC. Du behöver det exakta
+   klockslaget om databasen måste återställas till läget före publiceringen.
+
+### Publicera och titta i loggen
+
+1. Skicka ändringen:
+
+   ```
+   git push origin main
+   ```
+
+2. Logga in hos Render, öppna webbtjänsten och välj **Logs**.
+3. Vänta på de här raderna, i den här ordningen:
+
+   | Rad i loggen | Vad den betyder |
+   |---|---|
+   | `Inga allvarliga kända sårbarheter i beroendena.` | Beroendena är kontrollerade. Andra texter förklaras i [Kontrollera beroendena](#kontrollera-beroendena). |
+   | `Hem och Ekonomi kör på http://localhost:<port>` | Den nya versionen har startat, och databasen är uppgraderad. |
+
+4. Öppna `https://hemochekonomi.se/`. Logga in, titta på månaden, lägg till en post och ta
+   bort den igen.
+5. Titta i loggen då och då de närmaste timmarna. Rader som börjar med `Fel:` betyder att
+   något gick fel för en användare.
+
+Blir bygget rött, eller startar inte den nya versionen, ligger den förra kvar på nätet
+*(kontrollera att sajten svarar)*. Läs vidare nedan.
+
+---
+
+## Om en publicering går fel
+
+**Klicka inte på Rollback hos Render direkt.** Rollback sätter tillbaka den gamla koden men
+inte den gamla databasen. Har den nya versionen startat kan den ha uppgraderat databasen, och
+då vägrar den gamla koden att starta. I stället för ett fel har du en sajt som är helt nere.
+Den här versionen uppgraderar databasen till version 16. Rollback fungerar bara om båda
+versionerna har samma databasversion.
+
+### Vad du kan göra själv
+
+1. Öppna sajten. Fungerar den för användarna är det ingen brådska.
+2. Läs de sista raderna under **Logs** hos Render:
+
+   | Rad i loggen | Vad du gör |
+   |---|---|
+   | `APP_URL saknas …` eller `DATABASE_URL saknas …` | Rätta värdet under **Environment**, se [Miljövariabler](#miljövariabler). |
+   | `Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.` | Titta hos Neon om databasen är igång och om månadens timmar är slut. Samma rad kommer om en gammal version möter en uppgraderad databas. |
+   | `<paket>: <allvar>, <adress>` | Ett beroende har en känd sårbarhet och bygget stoppades, se [Kontrollera beroendena](#kontrollera-beroendena). |
+   | Mejlen går inte fram | Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). |
+
+3. Kopiera raderna och skicka dem till den som hjälper dig med koden. Skicka aldrig
+   värdena under **Environment**: där står lösenord och nycklar.
+
+### Rätta framåt (kräver någon som kan programmera)
+
+Det är det normala sättet, och inga uppgifter går förlorade. Någon rättar felet i koden,
+eller tar tillbaka ändringen, och du publicerar igen. **Det här kan du inte göra själv om du
+inte programmerar.** Ta hjälp i stället för att prova dig fram.
+
+Säg till den som hjälper dig: filerna `src/server/migration-*.js` och deras steg i
+`MIGRATION_STEPS` i `src/server/db.js` måste vara kvar, även när en ändring tas tillbaka.
+
+### Återställ databasen hos Neon (bara om uppgifter är skadade)
+
+**Allt som användarna har sparat efter tidpunkten du väljer försvinner, också nya konton.**
+Gör det bara om uppgifter är borta eller fel, och inom 6 timmar. Be gärna någon vara med.
+Neons och Renders menyer nedan är inte provade *(kontrollera)*:
+
+1. Logga in på [neon.tech](https://neon.tech) och öppna projektet.
+2. Välj **Backup & Restore** i menyn till vänster.
+3. Välj den gren som appen använder. Den heter oftast `production` eller `main`.
+4. Ange dagen och klockslaget du skrev upp. Kontrollera om Neon visar UTC eller svensk tid.
+5. Läs vad Neon säger att det ska göra och bekräfta. Neon brukar spara läget före
+   återställningen som en egen gren, så att det går att ångra.
+6. **Därefter**, inte före: öppna webbtjänsten hos Render, hitta den förra versionen under
+   **Events** och välj **Rollback**. Dröj inte. Startar den nya versionen om innan dess
+   uppgraderar den databasen igen.
+7. Logga in på sajten och kontrollera att uppgifterna är tillbaka.
+8. Kontrollera hos Render om automatisk publicering stängdes av vid Rollback. Slå på den
+   igen när felet är rättat.
+
+---
+
 ## Sökmotorer och Google
 
 ### Vad som får indexeras
@@ -1707,10 +1979,11 @@ hos Render. Då försvinner texterna i policyn fast användarnas val ligger kvar
 | Adress | Indexeras | Hur |
 |---|---|---|
 | `/`, landningssidan | ja | canonical-länk till `<APP_URL>/`, står i `/sitemap.xml` |
-| `/integritet` | ja | canonical-länk till `<APP_URL>/integritet`, står i `/sitemap.xml` |
-| `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt`, `/vanliga-fragor` och `/raknare` | ja | canonical-länk till `<APP_URL>` följt av sidans adress, står i `/sitemap.xml` |
-| `/artiklar` och varje publicerad artikel | ja | canonical-länk till sidans egen adress, står i `/sitemap.xml` |
-| En artikel som är utkast, och `/artiklar` när ingen artikel är publicerad | nej | på nätet svarar utkastet `404`. Annars har svaret huvudet `X-Robots-Tag: noindex` |
+| `/integritet`, `/villkor`, `/cookies`, `/tillganglighet`, `/kontakt`, `/vanliga-fragor` och `/raknare` | ja | canonical-länk till sidans egen adress, står i `/sitemap.xml` |
+| `/rakna` och de nio räknarna under den | ja | samma |
+| `/artiklar`, `/ordlista` och `/checklistor` med varje publicerad text | ja | samma |
+| Ett utkast | nej | på nätet svarar det `404`. Lokalt har svaret huvudet `X-Robots-Tag: noindex` |
+| `/badda-in/<namn>`, de inbäddade räknarna | nej | svaret har huvudet `X-Robots-Tag: noindex` |
 | `/app`, också `/app?registrera`, `/app?rakna` och `/app?aterstall=…` | nej | svaret har huvudet `X-Robots-Tag: noindex` |
 | `/api` och allt under `/api/` | nej | `Disallow: /api` i `/robots.txt` |
 | `/healthz` | nej | `Disallow: /healthz` i `/robots.txt` |
@@ -1719,11 +1992,13 @@ hos Render. Då försvinner texterna i policyn fast användarnas val ligger kvar
 inte, och då ser Google aldrig `noindex`.
 
 Landningssidan heter `Gratis budgetapp för hushållet | Hem och Ekonomi` i
-sökresultaten. Alla sidor som indexeras har också delningskort (Open Graph och
-`twitter:card`), med `bilder/hero.png` som bild. Landningssidan har
-strukturerad data (JSON-LD), som beskriver appen och de vanliga frågorna, och varje
-artikel har strukturerad data om artikeln.
-`/vanliga-fragor` har samma frågor men ingen JSON-LD.
+sökresultaten. Alla sidor som indexeras har också ett delningskort (Open Graph och
+`twitter:card`). Räknarna, `/rakna`, `/raknare`, listorna och de artiklar som har raden
+`share` har en egen bild. Ordlistans sidor delar på en, och checklistornas på en. De andra
+sidorna har `bilder/hero.png`.
+
+Landningssidan har strukturerad data (JSON-LD) om appen och de vanliga frågorna. Varje
+räknare, artikel och ord har strukturerad data om sig själv.
 
 Med `APP_URL=https://hemochekonomi.se` blir `/robots.txt` enligt koden i
 `src/server/seo.js`:
@@ -1736,8 +2011,7 @@ Disallow: /healthz
 Sitemap: https://hemochekonomi.se/sitemap.xml
 ```
 
-`/sitemap.xml` räknar upp de sidor som indexeras, i den här ordningen
-(listan `INDEXED_PATHS` i `src/server/seo.js`):
+`/sitemap.xml` räknar upp de sidor som indexeras, i den här ordningen:
 
 ```
 https://hemochekonomi.se/
@@ -1748,9 +2022,20 @@ https://hemochekonomi.se/tillganglighet
 https://hemochekonomi.se/kontakt
 https://hemochekonomi.se/vanliga-fragor
 https://hemochekonomi.se/raknare
+https://hemochekonomi.se/rakna
+https://hemochekonomi.se/rakna/ranta-pa-ranta
+https://hemochekonomi.se/rakna/lan
+https://hemochekonomi.se/rakna/valuta
+https://hemochekonomi.se/rakna/elkostnad
+https://hemochekonomi.se/rakna/bilkostnad
+https://hemochekonomi.se/rakna/lon-efter-skatt
+https://hemochekonomi.se/rakna/bolan
+https://hemochekonomi.se/rakna/rot-och-rut
+https://hemochekonomi.se/rakna/csn
 ```
 
-Sist kommer `/artiklar` och de publicerade artiklarna, om det finns några.
+Sist kommer artiklarna, ordlistan och checklistorna, i den ordningen, med det som är
+publicerat.
 
 Varje adress står i ett eget `<url><loc>…</loc></url>`. Båda filerna kan sparas
 i en cache i en timme (`Cache-Control: public, max-age=3600`).
@@ -1840,9 +2125,9 @@ Har du ändrat något i en annan flik: ladda om sidan.
 **Räkningar och sparmål räknas mot dagens datum** när sidan laddas. Står sidan
 öppen över midnatt: ladda om den.
 
-**En felstavad adress ger en blank sida.** En felstavad sidadress, till exempel
-`/apps`, svarar `404` utan innehåll, så webbläsaren visar en tom sida.
-Kontrollera adressen. En okänd väg under `/api/` svarar i stället `404` med
+**En felstavad adress**, till exempel `/apps`, svarar `404` med en egen sida som säger att
+sidan inte finns och länkar till startsidan och appen *(kontrollera: sidan byggdes samtidigt
+som den här texten skrevs)*. En okänd väg under `/api/` svarar i stället `404` med
 `{"error":"Okänd adress."}`.
 
 **Når sidan inte servern** står `Det gick inte att nå appens server. Försök igen.`
@@ -1878,7 +2163,8 @@ src/server/    HTTP-server, API, inloggning, databas och artikelsidorna.
 src/artiklar/  Artiklarnas texter och bilder, och mallen för sidorna.
 src/ordlista/, src/checklistor/, src/spartips/   Texterna till ordlistan, checklistorna och tipsen.
 dokumentation/kallor/   Källorna till artiklarna och räknarnas värden. Visas aldrig på nätet.
-src/web/       Det webbläsaren får: landningssidan, appen, räknaren och sidorna om tjänsten.
+utkast/varden/   Konsumentverkets siffror, som ett test jämför med, och Resends gränser.
+src/web/       Det webbläsaren får: landningssidan, appen, räknarna och sidorna om tjänsten.
 tests/         Testsviten som npm test kör.
 ```
 
@@ -1887,6 +2173,8 @@ tests/         Testsviten som npm test kör.
 | `ARKITEKTUR.md` | Bindande beslut: datamodell, felmeddelanden, avrundnings- och datumregler. |
 | `PLAN.md` | Arbetspaketen, del för del, med villkoren för när varje paket är klart. |
 | `render.yaml` | Uppsättningen av webbtjänsten hos Render. |
+| `src/server/calculators.js` | De öppna räknarna: listan, sidorna och inbäddningen. |
+| `src/core/yearly-values.js`, `src/core/municipalities.js` | Värdena som [byts varje år](#byt-årets-värden). |
 | `src/server/respond.js` | Cache och komprimering för sidor, stilmallar, skript och bilder. |
 | `src/web/tema.css` | Färgerna och typsnitten, för både appen och de publika sidorna. |
 | `src/web/typsnitt/plus-jakarta-sans.woff2` | Typsnittet. |
