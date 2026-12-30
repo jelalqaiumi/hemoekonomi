@@ -936,6 +936,11 @@ test('(GU8) en betalning har bara belopp och datum, med det man är skyldig ifyl
   }
   await page.click('shared-cancel');
   assert.deepEqual([cards(page), page.focus()], [[true, false, false], 'shared-settle']);
+  page.state.shared = both(listOf([], -100));
+  await page.click('back-from-partner');
+  await page.click('show-partner');
+  await page.click('shared-add');
+  assert.equal(page.dom.falt('shared-amount').value, '', 'skulden fylls bara i för en betalning');
 });
 
 test('(GU8) fel vid sparningen: texten står i formuläret, id:t behålls tills det är förbrukat', async (t) => {
@@ -1004,6 +1009,13 @@ test('(GU8) ett sent svar stänger inte ett nytt formulär, och felet säger vad
   call.svara(failed(500, 'Databasen svarar inte.'));
   await flush();
   assert.deepEqual([page.dom.falt('month-error').textContent, page.sharedCalls().length, sharedText(page, 'error')], ['Fjärde, december 2026: Databasen svarar inte.', closed, '']);
+  await page.click('show-partner');
+  call = await start({ name: 'Femte', amount: '10' });
+  await page.click('back-from-partner');
+  const before2 = page.sharedCalls().length;
+  call.svara({ status: 201, json: {} });
+  await flush();
+  assert.deepEqual([page.sharedCalls().length - before2, cards(page)], [0, [false, false, false]]);
 });
 
 test('(GU8) Ta bort en rad frågar först, och listan hämtas om', async (t) => {
@@ -1052,6 +1064,10 @@ test('(GU8) Ta bort en rad frågar först, och listan hämtas om', async (t) => 
 test('(GU8) hämtningen: fel tömmer raderna men inte ett ifyllt formulär, och bara det senaste svaret skrivs', async (t) => {
   const page = await openShared(t, () => failed(500, 'Databasen svarar inte.'));
   assert.deepEqual([cards(page), sharedText(page, 'error')], [[false, false, false], 'Databasen svarar inte.']);
+  page.state.shared = () => ({ status: 503, json: { shared: listOf(ENTRIES), former: [listOf(ENTRIES)] } });
+  await page.click('back-from-partner');
+  await page.click('show-partner');
+  assert.deepEqual([cards(page), sharedText(page, 'error')], [[false, false, false], GENERAL_ERROR], 'ett fel med listor i kroppen');
   for (const svar of [REJECTED, ok({}), ok({ shared: {}, former: [] }), ok({ shared: null, former: [{}] }), ok({ shared: listOf([], 0, { email: null }), former: [] })]) {
     page.state.shared = () => svar;
     await page.click('back-from-partner');
@@ -1089,6 +1105,35 @@ test('(GU8) hämtningen: fel tömmer raderna men inte ett ifyllt formulär, och 
   second.svara(ok({ shared: listOf(ENTRIES), former: [] }));
   await flush();
   assert.deepEqual(sharedRows(page), []);
+});
+
+test('(GU8) listan som avslutas medan formuläret är öppet stänger det', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES)));
+  await page.click('shared-add');
+  fill(page, { name: 'Aldrig sparat', amount: '5' });
+  page.state.shared = ({ method }) => (method === 'DELETE' ? failed(404, 'Raden går inte att ta bort längre.') : ok({ shared: null, former: [listOf(ENTRIES)] }));
+  const row = page.dom.falt('shared-list').children[0];
+  await press(button(row, 'Ta bort'));
+  await press(button(row.children.at(-1), 'Ta bort'));
+  assert.deepEqual([cards(page), page.dom.falt('shared-name').value], [[false, true, false], '']);
+});
+
+test('(GU8) konto A:s borttagning gör inget i konto B:s öppna vy', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES)));
+  page.state.shared = () => null;
+  const row = page.dom.falt('shared-list').children[0];
+  await press(button(row, 'Ta bort'));
+  await press(button(row.children.at(-1), 'Ta bort'));
+  const late = page.sharedCalls().at(-1);
+  await page.click('log-out');
+  page.state.shared = both(listOf(ENTRIES.slice(1)));
+  await page.submit('login-form');
+  await page.click('show-partner');
+  assert.equal(sharedRows(page).length, 3);
+  const before = page.sharedCalls().length;
+  late.svara(failed(500, 'Konto A:s fel.'));
+  await flush();
+  assert.deepEqual([page.sharedCalls().length, sharedText(page, 'error'), sharedText(page, 'status')], [before, '', '']);
 });
 
 test('(GU8) 401 går till inloggningen, och konto A:s sena svar skrivs inte', async (t) => {
