@@ -3570,7 +3570,8 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   i `tests/server.test.js`, `RESPONSE_TIMEOUT_MS` i `tests/server.test.js`, `CHILD_START_TIMEOUT_MS`
   i `tests/check-deps.test.js` (etapp 1), `RESPONSE_TIMEOUT_MS` i `tests/api.test.js`
   (etapp 1) och, sedan
-  del 14, `RESPONSE_TIMEOUT_MS` i `tests/auth.test.js`.
+  del 14, `RESPONSE_TIMEOUT_MS` i `tests/auth.test.js`, och
+  `RESPONSE_TIMEOUT_MS` i `tests/connection.test.js` (brutna anslutningar), som bryter en väntan på databasen.
   Varje träff för
   `grep -rn "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now" tests`
   står i kolumnen "Väntan spärren bryter" på raden för den konstant den använder,
@@ -38159,3 +38160,36 @@ har spärren.
 - **Bara `.onrender.com` omdirigeras**, inte varje främmande `Host`. Skäl: ingen risk för en slinga, oavsett vad Render skickar. (koordinatorn 2026-12-28)
 - **Kroppen begränsas till 100000 byte.** Den var obegränsad, så ett anrop kunde fylla minnet. (koordinatorn 2026-12-28)
 - **Skärmbilder visas för användaren före publicering.** (användaren, återgivet av koordinatorn 2026-12-28)
+
+## Etapp 1: brutna anslutningar till databasen [granskningen 2026-12-30]
+
+Felet: bröts anslutningen till Postgres under en transaktion avslutades hela servern med `Unhandled 'error' event`. En fråga utanför en transaktion gick bra,
+eftersom `pool.query` har en egen lyssnare. Allt gäller `openPostgres` i `src/server/db.js`; PGlite har ingen anslutning att bryta.
+
+1. **En lyssnare per anslutning**, satt i `pool.on('connect')`. Den gör inget: felet når anropet genom frågan. En lyssnare per lån hade blivit fler för varje lån.
+2. **En trasig anslutning används aldrig igen.** Ett fel från `client.query` som inte är ett `pg.DatabaseError` är ett brott eller en tidsgräns. Då skickas inget
+   mer på den, varken `COMMIT` eller `ROLLBACK`, och den lämnas tillbaka med `release(fel)` så att poolen stänger den. Postgres rullar tillbaka när den försvinner.
+   Misslyckas `ROLLBACK` på samma sätt gäller detsamma. Ett nej från databasen, till exempel ett villkor, rullas tillbaka och anslutningen behålls.
+3. **Tidsgränser**, så att en databas som inte svarar aldrig låser de fem anslutningarna för alltid:
+
+| Konstant | Värde | Gäller |
+|----------|-------|--------|
+| `CONNECTION_TIMEOUT_MS` | 15 000 | väntan på en ledig anslutning eller att en ny öppnas. Neon vaknar på några sekunder |
+| `QUERY_TIMEOUT_MS` | 20 000 | varje fråga, mätt i appen. `statement_timeout` används inte, eftersom Neons poolade adress inte säkert godtar den |
+
+En väntan som går ut ger `500` med `Det gick inte att spara. Försök igen.` eller `readFailed`, som andra databasfel, och en rad i loggen. En transaktion med flera
+frågor kan ta en tidsgräns per fråga, men bara tills den första går ut.
+
+**När `COMMIT` blev osäkert.** Bryts anslutningen efter att `COMMIT` skickats vet appen inte om databasen hann spara. Användaren ser
+`Det gick inte att spara. Försök igen.`, också när det sparades. Det är aldrig halvt: antingen allt eller inget. Försöker användaren igen utan att ladda om kan en ny
+post finnas två gånger i den här versionen; från etapp 5 stoppas det av `X-Save-Id`.
+
+| Punkt | Testfil | Prövar | Mutation |
+|-------|---------|--------|----------|
+| (AN1) | `connection.test.js`, med `helpers/wire.js` | brott före `BEGIN`, före och efter en `INSERT`, före och efter `COMMIT`, och i en vanlig fråga, 28 brott: felet, inget halvt, nästa anrop går igenom, anslutningarna växer inte | lyssnaren borttagen |
+| (AN2) | samma | antalet lyssnare efter 20 lån; ett villkor som bryts behåller anslutningen och rullas tillbaka | lyssnaren per lån; varje fel räknas som ett brott; `ROLLBACK` borttaget |
+| (AN3) | samma | ingen svarar på `BEGIN`, `INSERT`, `COMMIT` eller `ROLLBACK`: felet vid 20 000 ms och inte före, nästa anrop går igenom | `query_timeout` borttaget; `release()` utan felet |
+| (AN4) | samma | sjätte anropet när fem hänger får felet vid 15 000 ms | `connectionTimeoutMillis` borttaget |
+| (AN5) | samma | kod som sväljer felet får ändå ingen `COMMIT` | spärren mot fler frågor borttagen |
+
+`helpers/wire.js` är en trådserver med PGlite bakom, utan nytt beroende. Tiden är en attrapp; `RESPONSE_TIMEOUT_MS` (30 000) i testfilen är bara en hängningsspärr.
