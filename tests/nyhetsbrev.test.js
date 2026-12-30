@@ -18,12 +18,21 @@ async function open(t, html, hash = '') {
   const hiddenBefore = dom.ids.filter((id) => dom.falt(id).hidden);
   const { fetch, anrop } = createFetch(() => null);
   const history = [];
+  const location = { hash, pathname: '/nyhetsbrev/x' };
+  const listeners = [];
   await loadNyhetsbrev(t, {
-    document: dom.document, fetch, location: { hash, pathname: '/nyhetsbrev/x' },
-    history: { replaceState: (state, title, url) => history.push([url, anrop.length]) }
+    document: dom.document, fetch, location,
+    history: { replaceState: (state, title, url) => { location.hash = ''; history.push([url, anrop.length]); } },
+    window: { addEventListener: (type, listener) => listeners.push([type, listener]) }
   });
   await flush();
-  return { dom, anrop, hiddenBefore, history };
+  // En länk som öppnas i samma flik.
+  const openLink = (next) => {
+    location.hash = next;
+    assert.deepEqual(listeners.map(([type]) => type), ['hashchange']);
+    listeners[0][1]();
+  };
+  return { dom, anrop, hiddenBefore, history, location, openLink };
 }
 
 // Svaren som ger ett fel, med texten.
@@ -43,6 +52,7 @@ async function answer(call, reply) {
 test('(E8-21) formuläret är dolt före skriptet, skickar en gång per klick och visar varje svar', async (t) => {
   const { dom, anrop, hiddenBefore } = await open(t, START);
   assert.ok(hiddenBefore.includes('nyhetsbrev'));
+  assert.match(START, /<input id="newsletter-email"[^>]* aria-describedby="newsletter-error" \/>/);
   assert.equal(dom.falt('nyhetsbrev').hidden, false);
   assert.equal(anrop.length, 0);
   const submit = () => {
@@ -102,6 +112,29 @@ for (const [action, label, done] of [
     await flush();
     await answer(anrop.at(-1), { status: 204 });
     assert.deepEqual([button.hidden, text(dom, 'newsletter-result'), dom.falt('newsletter-result').fokusanrop], [true, done, 1]);
+  });
+
+  test(`(E8-21) ${action}: en ny länk i samma flik ersätter den gamla, också när ett svar väntar`, async (t) => {
+    const { dom, anrop, location, openLink } = await open(t, html);
+    const button = dom.falt('newsletter-action');
+    const press = async () => {
+      button.utlos('click');
+      await flush();
+      return JSON.parse(anrop.at(-1).body).token;
+    };
+    openLink('#token=avkortad');
+    assert.deepEqual([button.hidden, text(dom, 'newsletter-result'), location.hash], [false, '', '']);
+    assert.equal(await press(), 'avkortad');
+    openLink('#token=hel');
+    assert.deepEqual([button.hidden, button.disabled, location.hash], [false, false, '']);
+    // Svaret för den gamla länken skrivs inte.
+    await answer(anrop[0], { status: 204 });
+    assert.deepEqual([button.hidden, button.disabled, text(dom, 'newsletter-result')], [false, false, '']);
+    assert.equal(await press(), 'hel');
+    await answer(anrop.at(-1), { status: 204 });
+    assert.deepEqual([button.hidden, text(dom, 'newsletter-result')], [true, done]);
+    openLink('#token=');
+    assert.deepEqual([button.hidden, text(dom, 'newsletter-result')], [true, 'Länken är inte komplett. Öppna den direkt från mejlet.']);
   });
 
   test(`(E8-21) ${action}: utan nyckel visas ingen knapp`, async (t) => {

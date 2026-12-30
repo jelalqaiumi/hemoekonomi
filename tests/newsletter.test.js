@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { hashToken, requestCode } from '../src/server/auth.js';
-import { deleteAccount, requestDeleteCode } from '../src/server/account.js';
+import { hashToken, requestCode, requestPasswordReset } from '../src/server/auth.js';
+import { deleteAccount, requestDeleteCode, requestEmailChange } from '../src/server/account.js';
 import { MEMORY_PATH, openDatabase, readRows, write } from '../src/server/db.js';
 import { runDailyMailings } from '../src/server/mailings.js';
-import { CONFIRM_TTL_MS, NEWSLETTER_LIMITS, NEWSLETTER_MESSAGES, confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from '../src/server/newsletter.js';
+import { canEndNewsletter, CONFIRM_TTL_MS, NEWSLETTER_LIMITS, NEWSLETTER_MESSAGES, confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from '../src/server/newsletter.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
 import { insert } from './helpers/migration.js';
 
@@ -41,10 +41,11 @@ const tokenOf = (link) => new URLSearchParams(new URL(link).hash.slice(1)).get('
 const subscribers = (db) => readRows(db, 'SELECT * FROM newsletter_subscribers ORDER BY email');
 const requests = async (db) => (await readRows(db, "SELECT email FROM mail_requests WHERE purpose = 'newsletter' ORDER BY id")).map(({ email }) => email);
 
-test('nyhetsbrevet är öppet bara när NEWSLETTER_OPEN är exakt ja', () => {
-  assert.equal(isNewsletterOpen({ NEWSLETTER_OPEN: 'ja' }), true);
-  for (const value of [undefined, '', 'nej', 'JA', 'true', '1', ' ja']) {
-    assert.equal(isNewsletterOpen({ NEWSLETTER_OPEN: value }), false, String(value));
+test('nyhetsbrevet är öppet bara när NEWSLETTER_OPEN är exakt ja, och går att avsluta också när den är exakt stangt', () => {
+  const both = (value) => [isNewsletterOpen({ NEWSLETTER_OPEN: value }), canEndNewsletter({ NEWSLETTER_OPEN: value })];
+  assert.deepEqual([both('ja'), both('stangt')], [[true, true], [false, true]]);
+  for (const value of [undefined, '', 'nej', 'JA', 'true', '1', ' ja', 'STANGT', 'stängt', 'stangt ']) {
+    assert.deepEqual(both(value), [false, false], String(value));
   }
 });
 
@@ -163,11 +164,14 @@ test('(E8-17) ett fullt nyhetsbrev stoppar varken kontots koder eller utskicken'
   const db = await open(t);
   await signIn(db, { email: ANNA, now: NOW });
   const [{ id: userId }] = await readRows(db, 'SELECT id FROM users');
-  await fill(db, 20, { email: ANNA, ip: '10.0.0.1' });
+  await fill(db, 10, { email: ANNA, ip: '10.0.0.1' });
+  await fill(db, 10, { email: 'ny@example.se', ip: '10.0.0.1' });
   assert.deepEqual((await subscribe(db)).result, TOO_MANY);
   const options = { ip: '10.0.0.1', now: NOW, appUrl: BASE, password: TEST_PASSWORD, send: async () => 'sent' };
   assert.equal((await requestCode(db, { ...options, email: 'ny@example.se' })).status, 202);
   assert.equal((await requestDeleteCode(db, { ...options, userId })).status, 202);
+  assert.equal((await requestPasswordReset(db, { ...options, email: ANNA })).status, 202);
+  assert.equal((await requestEmailChange(db, { ...options, userId, email: 'ny@example.se', sendOld: options.send, sendNew: options.send })).status, 202);
 
   // Utskicken får plats bredvid nyhetsbrevets 20 upp till det gemensamma taket.
   await write(db, "DELETE FROM mail_requests WHERE purpose <> 'newsletter'");
@@ -194,6 +198,37 @@ test('(E8-17) ett mejl som misslyckas räknas mot taken, och adressen väntar kv
   }
   assert.deepEqual((await subscribe(db)).result, TOO_MANY);
   assert.deepEqual((await subscribers(db)).map(({ confirmed_at: confirmed }) => confirmed), [null]);
+});
+
+test('(E8-16) en ny anmälan ger den nya länken sju nya dagar', async (t) => {
+  const db = await open(t);
+  await subscribe(db);
+  const { mails } = await subscribe(db, { now: at(DAY) });
+  assert.deepEqual(await confirmSubscription(db, { token: tokenOf(mails[0][1]), now: at(7.5 * DAY) }), { status: 204 });
+});
+
+test('(E8-17) misslyckas det andra mejlet gäller den första länken med sin tid, men inte vid ett okänt utfall', async (t) => {
+  const db = await open(t);
+  const confirm = async (link, now) => (await confirmSubscription(db, { token: tokenOf(link), now })).status;
+  const first = (await subscribe(db)).mails[0];
+  const second = (await subscribe(db, { outcome: 'failed', now: at(DAY) })).mails[0];
+  assert.equal(await confirm(second[1], at(DAY)), 410);
+  assert.equal(await confirm(first[1], at(7 * DAY)), 410);
+  assert.equal(await confirm(first[1], at(7 * DAY - 1)), 204);
+
+  // Hinner en tredje anmälan före svaret om den andra gäller den tredje.
+  const ids = { email: 'berit@example.se', now: NOW, appUrl: BASE };
+  const old = (await subscribe(db, { email: ids.email, ip: '2' })).mails[0];
+  let third;
+  const slow = await requestSubscription(db, { ...ids, ip: '3', send: async () => { third = (await subscribe(db, { email: ids.email, ip: '4' })).mails[0]; return 'failed'; } });
+  await slow.finish();
+  assert.equal(await confirm(old[1], NOW), 410);
+  assert.equal(await confirm(third[1], NOW), 204);
+
+  // Kom mejlet kanske fram gäller den nya länken.
+  await subscribe(db, { email: 'cecilia@example.se', ip: '5' });
+  const unknown = (await subscribe(db, { email: 'cecilia@example.se', ip: '5', outcome: 'unknown' })).mails[0];
+  assert.equal(await confirm(unknown[1], NOW), 204);
 });
 
 test('(E8-18) länken gäller till strax före sju dagar, två gånger, och en bekräftad efter det', async (t) => {
@@ -225,9 +260,32 @@ test('(E8-18) väntande adresser som har gått ut tas bort vid nästa anmälan, 
   assert.deepEqual((await subscribers(db)).map(({ email }) => email), ['med@example.se', 'ny@example.se', 'vantar@example.se']);
 });
 
+test('(E8-18) gamla uppgifter rensas också när anmälan nekas, och vid ett avslut', async (t) => {
+  const db = await open(t);
+  await subscribe(db);
+  await insert(db, 'mail_requests', { id: 'gammal', purpose: 'reset', email: 'x', request_ip: 'x', created_at: NOW });
+  for (let i = 0; i < 56; i += 1) {
+    await insert(db, 'mail_sends', { id: `s-${i}`, created_at: at(7 * DAY) });
+  }
+  assert.deepEqual((await subscribe(db, { now: at(7 * DAY) })).result, TOO_MANY);
+  assert.deepEqual([await subscribers(db), await readRows(db, 'SELECT id FROM mail_requests')], [[], []]);
+  await write(db, 'DELETE FROM mail_sends');
+  await subscribe(db);
+  assert.equal((await endSubscription(db, { token: 'okand', now: at(7 * DAY) })).status, 404);
+  assert.deepEqual(await subscribers(db), []);
+});
+
+test('(E8-19) avslutet görs helt eller inte alls', async (t) => {
+  const db = await open(t);
+  const { mails } = await subscribe(db);
+  await write(db, 'ALTER TABLE mail_requests RENAME TO undan');
+  await assert.rejects(() => endSubscription(db, { token: tokenOf(mails[0][2]), now: NOW }));
+  assert.equal((await subscribers(db)).length, 1);
+});
+
 test('(E8-19) avslutet tar bort adressen överallt, väntande och bekräftad, och rör ingen annan', async (t) => {
   const db = await open(t);
-  const NOT_FOUND = { status: 404, message: 'Adressen finns inte i listan. Du har troligen redan avslutat.' };
+  const NOT_FOUND = { status: 404, message: 'Länken är inte hel, eller så har du redan avslutat. Öppna länken från mejlet igen om du är osäker.' };
   const other = await subscribe(db, { email: 'berit@example.se', ip: '2' });
   await insert(db, 'mail_requests', { id: 'kod', purpose: 'reset', email: ANNA, request_ip: '9', created_at: NOW });
   for (const confirmed of [false, true]) {
@@ -235,21 +293,23 @@ test('(E8-19) avslutet tar bort adressen överallt, väntande och bekräftad, oc
     if (confirmed) {
       await confirmSubscription(db, { token: tokenOf(confirm), now: NOW });
     }
-    // Bekräftelsens nyckel avslutar inget.
-    assert.deepEqual(await endSubscription(db, { token: tokenOf(confirm) }), NOT_FOUND);
-    assert.deepEqual(await endSubscription(db, { token: tokenOf(end) }), { status: 204 });
+    // Varken bekräftelsens nyckel eller en avkortad länk avslutar något.
+    assert.deepEqual(await endSubscription(db, { token: tokenOf(end).slice(0, -1), now: NOW }), NOT_FOUND);
+    assert.equal((await subscribers(db)).length, 2);
+    assert.deepEqual(await endSubscription(db, { token: tokenOf(confirm), now: NOW }), NOT_FOUND);
+    assert.deepEqual(await endSubscription(db, { token: tokenOf(end), now: NOW }), { status: 204 });
     assert.deepEqual((await subscribers(db)).map(({ email }) => email), ['berit@example.se']);
     assert.equal((await requests(db)).includes(ANNA), false);
-    assert.deepEqual(await endSubscription(db, { token: tokenOf(end) }), NOT_FOUND);
+    assert.deepEqual(await endSubscription(db, { token: tokenOf(end), now: NOW }), NOT_FOUND);
   }
   assert.equal((await requests(db)).filter((email) => email === 'berit@example.se').length, 1);
   assert.deepEqual(await readRows(db, "SELECT email FROM mail_requests WHERE purpose = 'reset'"), [{ email: ANNA }], 'kontots begäran är orörd');
   // IP-adressens tak räknar de avslutade anmälningarna.
   assert.equal((await readRows(db, "SELECT id FROM mail_requests WHERE request_ip = '10.0.0.1'")).length, 2);
   for (const wrong of ['', undefined, null, 42, 'x'.repeat(201)]) {
-    assert.deepEqual(await endSubscription(db, { token: wrong }), NOT_FOUND, String(wrong));
+    assert.deepEqual(await endSubscription(db, { token: wrong, now: NOW }), NOT_FOUND, String(wrong));
   }
-  assert.equal((await endSubscription(db, { token: tokenOf(other.mails[0][2]) })).status, 204);
+  assert.equal((await endSubscription(db, { token: tokenOf(other.mails[0][2]), now: NOW })).status, 204);
   assert.deepEqual(await subscribers(db), []);
 });
 

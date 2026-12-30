@@ -3,6 +3,7 @@ import { fillTemplate } from './articles.js';
 // Nyhetsbrevets delar av sidorna (ARKITEKTUR.md, "Etapp 8, paket 8.5", "Sidorna").
 const FORM_PLACEHOLDER = '{{NYHETSBREV}}';
 const POLICY_PLACEHOLDER = '{{NYHETSBREVPOLICY}}';
+export const NEWSLETTER_END_PAGE = '/nyhetsbrev/avsluta';
 export const NEWSLETTER_SCRIPT_PATH = '/nyhetsbrev.js';
 
 const FORM_HTML = `<section class="nyhetsbrev" id="nyhetsbrev" hidden>
@@ -12,7 +13,7 @@ const FORM_HTML = `<section class="nyhetsbrev" id="nyhetsbrev" hidden>
 <form class="raknare-form" id="newsletter-form" novalidate>
 <div class="raknare-falt">
   <label for="newsletter-email">E-postadress</label>
-  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" />
+  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" aria-describedby="newsletter-error" />
   <p class="raknare-fel" id="newsletter-error" role="alert"></p>
 </div>
 <button class="knapp knapp-fylld" id="newsletter-submit" type="submit">Prenumerera</button>
@@ -25,8 +26,8 @@ const FORM_HTML = `<section class="nyhetsbrev" id="nyhetsbrev" hidden>
 
 const POLICY_HTML = `<h2>Nyhetsbrevet</h2>
 <p>Anmäler du dig till nyhetsbrevet sparar vi din e-postadress, när du anmälde dig och när du bekräftade. Vi gör det med ditt samtycke, och adressen används bara till nyhetsbrevet. Du behöver inget konto för att få det, och det påverkas inte om du byter adress på kontot eller tar bort det.</p>
-<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig.</p>
-<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon begär ett mejl.</p>
+<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig eller avslutar.</p>
+<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon anmäler sig eller begär ett mejl om sitt konto.</p>
 <p>Du kan avsluta när du vill med länken som står i varje mejl. Då tas adressen bort ur databasen direkt. Mejlen skickas genom Resend, som lagrar dem i USA i 30 dagar.</p>`;
 
 const PAGES = Object.freeze(Object.assign(Object.create(null), {
@@ -36,7 +37,7 @@ const PAGES = Object.freeze(Object.assign(Object.create(null), {
     action: 'bekrafta',
     button: 'Ja, jag vill ha nyhetsbrevet'
   },
-  '/nyhetsbrev/avsluta': {
+  [NEWSLETTER_END_PAGE]: {
     title: 'Avsluta nyhetsbrevet',
     description: 'Avsluta nyhetsbrevet från Hem och Ekonomi.',
     action: 'avsluta',
@@ -44,9 +45,9 @@ const PAGES = Object.freeze(Object.assign(Object.create(null), {
   }
 }));
 
-// Platshållarna blir ingenting när nyhetsbrevet är stängt.
-export function insertNewsletter(html, open) {
-  return html.replace(FORM_PLACEHOLDER, () => (open ? FORM_HTML : '')).replace(POLICY_PLACEHOLDER, () => (open ? POLICY_HTML : ''));
+// En platshållare som inte ska synas blir ingenting. Policyn visas så länge det går att avsluta.
+export function insertNewsletter(html, hasForm, hasPolicy = hasForm) {
+  return html.replace(FORM_PLACEHOLDER, () => (hasForm ? FORM_HTML : '')).replace(POLICY_PLACEHOLDER, () => (hasPolicy ? POLICY_HTML : ''));
 }
 
 export function isNewsletterPage(pathname) {

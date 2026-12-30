@@ -60,17 +60,27 @@ function showAction() {
   const button = element('newsletter-action');
   const result = element('newsletter-result');
   const action = button.getAttribute('data-action');
-  const token = new URLSearchParams(location.hash.slice(1)).get('token');
-  history.replaceState(null, '', location.pathname);
-  if (token === null || token === '') {
-    result.textContent = 'Länken är inte komplett. Öppna den direkt från mejlet.';
-    return;
-  }
+  // Länken som visas. Ett nytt objekt per länk, så att ett sent svar för en äldre känns igen.
+  let link;
+
+  const readLink = () => {
+    const token = new URLSearchParams(location.hash.slice(1)).get('token');
+    history.replaceState(null, '', location.pathname);
+    link = { token };
+    const isComplete = token !== null && token !== '';
+    button.hidden = !isComplete;
+    button.disabled = false;
+    result.textContent = isComplete ? '' : 'Länken är inte komplett. Öppna den direkt från mejlet.';
+  };
 
   button.addEventListener('click', async () => {
+    const sentLink = link;
     button.disabled = true;
     result.textContent = '';
-    const text = await send(`/api/nyhetsbrev/${action}`, { token }, 204);
+    const text = await send(`/api/nyhetsbrev/${action}`, { token: sentLink.token }, 204);
+    if (link !== sentLink) {
+      return;
+    }
     button.disabled = false;
     result.textContent = text ?? DONE_TEXTS[action];
     if (text !== null) {
@@ -80,7 +90,9 @@ function showAction() {
     button.hidden = true;
     result.focus();
   });
-  button.hidden = false;
+  // En länk som öppnas i samma flik ändrar bara delen efter #, och då laddas sidan inte om.
+  window.addEventListener('hashchange', readLink);
+  readLink();
 }
 
 if (element('newsletter-form') !== null) {

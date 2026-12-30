@@ -36,7 +36,7 @@ import { readContracts, setUsage } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
-import { confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from './newsletter.js';
+import { canEndNewsletter, confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from './newsletter.js';
 import { readMailSettings, saveMailSettings, unsubscribe } from './mail-settings.js';
 import { sendEmailChangedMail } from './mail.js';
 import { areMailingsDelayed, isMailingOn, matchesJobKey, runMailingJob } from './mailing-job.js';
@@ -886,9 +886,9 @@ async function routeApiRequest(req, res, pathname, now) {
     return true;
   }
 
-  if (pathname === NEWSLETTER_END_PATH && isNewsletterOpen()) {
+  if (pathname === NEWSLETTER_END_PATH && canEndNewsletter()) {
     if (req.method === 'POST') {
-      await handleEndSubscription(req, res);
+      await handleEndSubscription(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -2418,8 +2418,8 @@ async function handleConfirmSubscription(req, res, now) {
   await answerSubscriptionToken(req, res, (token) => confirmSubscription(getDatabase(), { token, now }));
 }
 
-async function handleEndSubscription(req, res) {
-  await answerSubscriptionToken(req, res, (token) => endSubscription(getDatabase(), { token }));
+async function handleEndSubscription(req, res, now) {
+  await answerSubscriptionToken(req, res, (token) => endSubscription(getDatabase(), { token, now }));
 }
 
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och

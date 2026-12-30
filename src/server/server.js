@@ -21,8 +21,8 @@ import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
 import { errorLabel, logError, requestLabel } from './log.js';
 import { insertMailTexts } from './mail-texts.js';
 import { MAILING_KEY_WARNING, isMailingKeyMalformed, isMailingOn } from './mailing-job.js';
-import { NEWSLETTER_SCRIPT_PATH, insertNewsletter, isNewsletterPage, renderNewsletterPage } from './newsletter-pages.js';
-import { isNewsletterOpen } from './newsletter.js';
+import { NEWSLETTER_END_PAGE, NEWSLETTER_SCRIPT_PATH, insertNewsletter, isNewsletterPage, renderNewsletterPage } from './newsletter-pages.js';
+import { canEndNewsletter, isNewsletterOpen } from './newsletter.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
@@ -171,7 +171,7 @@ async function readOrNull(filePath) {
 }
 
 async function serveStatic(req, res, pathname, today, store) {
-  const isClosed = pathname === NEWSLETTER_SCRIPT_PATH && !isNewsletterOpen();
+  const isClosed = pathname === NEWSLETTER_SCRIPT_PATH && !canEndNewsletter();
   const target = isClosed ? null : resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
@@ -186,7 +186,7 @@ async function serveStatic(req, res, pathname, today, store) {
   if (INDEXED_PATHS.includes(pathname)) {
     const source = content.toString('utf8');
     const page = pathname === POLICY_PATH ? insertMailTexts(source, isMailingOn()) : source;
-    const text = insertNewsletter(insertArticles(page, await store.read()), isNewsletterOpen());
+    const text = insertNewsletter(insertArticles(page, await store.read()), isNewsletterOpen(), canEndNewsletter());
     body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
@@ -254,7 +254,8 @@ async function serveArticles(req, res, pathname, today, store) {
 
 // Sidorna som länkarna i nyhetsbrevets mejl leder till. Stängt är de okända adresser.
 async function serveNewsletterPage(req, res, pathname, today, store) {
-  if (!isNewsletterPage(pathname) || !isNewsletterOpen()) {
+  const isServed = pathname === NEWSLETTER_END_PAGE ? canEndNewsletter() : isNewsletterOpen();
+  if (!isNewsletterPage(pathname) || !isServed) {
     return false;
   }
   const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');

@@ -1026,10 +1026,10 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
 
 // Nyhetsbrevet (ARKITEKTUR.md, "Etapp 8, paket 8.5"). Skriptet importerar inget. location
 // och history finns inte i Node, och Object.assign räcker för att ta bort dem efteråt.
-export async function loadNyhetsbrev(t, { document, location, history, fetch }) {
-  const tidigare = { document: globalThis.document, location: globalThis.location, history: globalThis.history, fetch: globalThis.fetch };
+export async function loadNyhetsbrev(t, { document, location, history, fetch, window }) {
+  const tidigare = { window: globalThis.window, document: globalThis.document, location: globalThis.location, history: globalThis.history, fetch: globalThis.fetch };
   t.after(() => Object.assign(globalThis, tidigare));
-  Object.assign(globalThis, { document, location, history, fetch });
+  Object.assign(globalThis, { document, location, history, fetch, window });
   const kod = `${await fs.readFile(NYHETSBREV_PATH, 'utf8')}\n// ${randomUUID()}\n`;
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }

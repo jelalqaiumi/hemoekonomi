@@ -6737,3 +6737,29 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `POST /api/avregistrera/<nyckeln utan sista tecknet>` gav `204` och ändrade ingenting. Sidan skriver då `Mejlen är avstängda.`, och mejlen fortsätter.
 **Varför:** Servern ger samma svar för en okänd nyckel, och sidan läser det som att det lyckades.
 **Regel framåt:** Ett besked om att något är gjort får bara bygga på ett svar som visar det. Nyckeln har 256 bitar, så ett annat svar för en okänd nyckel röjer inget. Arkitekten väljer: `404` med en egen text, eller en text som säger att länken kan vara trasig och att valet finns under Mitt konto.
+
+### 2026-12-30 — nyhetsbrevet: en avkortad avslutslänk säger att adressen inte finns i listan
+**Vad gick fel:** Återfall av posten 2026-12-30 om den avkortade stopplänken. Provat i Chrome med en bekräftad adress och avslutslänken utan sista tecknet: sidan skrev `Adressen finns inte i listan. Du har troligen redan avslutat.`, och raden fanns kvar.
+**Varför:** En okänd nyckel visar bara att länken inte känns igen, inte att adressen är borta. Specen ändrade texten för 5.7 men inte för 8.5.
+**Regel framåt:** Texten för en okänd nyckel ska säga att länken kan vara trasig eller redan använd, och vad man gör om breven fortsätter. Arkitekten väljer lydelsen. (E8-19) ska pröva en avkortad nyckel och kräva att raden står kvar.
+
+### 2026-12-30 — nyhetsbrevet: en hel länk i samma flik läses inte, och nyckeln blir kvar i adressen
+**Vad gick fel:** Provat i Chrome: `/nyhetsbrev/bekrafta` utan nyckel visade `Länken är inte komplett. Öppna den direkt från mejlet.` Den hela länken öppnades sedan i samma flik. Texten stod kvar, ingen knapp kom, och nyckeln låg kvar i adressfältet. En omladdning hjälpte.
+**Varför:** Bara delen efter `#` skiljer adresserna, så sidan laddas inte om, och skriptet läser nyckeln en gång.
+**Regel framåt:** En sida som läser något efter `#` ska också lyssna på `hashchange`. (E8-21) ska ha fallen ingen nyckel och sedan en hel, och en avkortad och sedan en hel, och kräva att knappen skickar den nya och att adressen är tömd.
+
+### 2026-12-30 — nyhetsbrevet: stängs det igen går det inte att avsluta
+**Vad gick fel:** En adress anmäldes med nyhetsbrevet öppet. Med `NEWSLETTER_OPEN=nej` gav både avslutssidan och `POST /api/nyhetsbrev/avsluta` `404`, raden stod kvar och policytexten var borta.
+**Varför:** Samma villkor stänger anmälan och avslut. Specen räknar bara med ett nyhetsbrev som aldrig har varit öppet.
+**Regel framåt:** Det som tar bort uppgifter får inte stängas så länge uppgifter finns. Arkitekten avgör före 8.6: avslut och policytext finns kvar så länge tabellen har rader, eller så töms tabellen när det stängs. Ett test öppnar, anmäler, stänger och avslutar.
+
+### 2026-12-30 — nyhetsbrevet: ett misslyckat andra mejl gör den första länken ogiltig
+**Vad gick fel:** Samma adress anmäldes två gånger och det andra mejlet gav `failed`. Länken i det första mejlet gav `410`, och någon ny kom aldrig fram.
+**Varför:** Den nya nyckeln ersätter den gamla innan mejlet skickas, och utfallet läses inte.
+**Regel framåt:** En nyckel som någon redan har fått ska gälla tills den nya har skickats. Vid `failed` läggs den gamla hashen och tiden tillbaka, om raden fortfarande har den nya hashen. Vid `unknown` kan den nya ha kommit fram. (E8-17) ska pröva länken i det första mejlet efter ett `failed`.
+
+### 2026-12-30 — test: tre regler i nyhetsbrevet kan ändras utan att något test faller
+**Vad gick fel:** Var och en gav `EXIT=0`. (1) `, confirm_expires_at = excluded.confirm_expires_at` borttaget: en ny länk får den gamla sluttiden, fast mejlet säger sju dagar. (2) `RESET_REQUESTS` räknar också `newsletter`: ett fullt nyhetsbrev stoppar Glömt lösenord. (3) `EMAIL_REQUESTS` i `account.js` gör det: bytet av adress stoppas. Koden är rätt.
+**Varför:** (E8-16) bekräftar den andra länken innan den första har gått ut. (E8-17) prövar bara koden för ett nytt konto och för borttagning.
+**Regel framåt:** (E8-16) ska bekräfta länken från dag 1 på dag 7,5. (E8-17) ska begära alla fyra slagen av mejl om kontot, från samma adress och IP som fyllt taket. Mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.

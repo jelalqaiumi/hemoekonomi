@@ -1226,7 +1226,7 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
 | `MAILING_JOB_KEY` | Nyckeln som startar dagens mejl med påminnelser och månadsrapporter, 43 till 128 tecken. Inte satt: mejlen är avstängda och syns ingenstans i appen. Se [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport). |
-| `NEWSLETTER_OPEN` | `ja` öppnar anmälan till nyhetsbrevet. Allt annat, och ingen variabel alls, håller det stängt. **Sätt den inte än**: inget nyhetsbrev skickas. |
+| `NEWSLETTER_OPEN` | `ja` öppnar anmälan till nyhetsbrevet. `stangt` tar inte emot nya anmälningar, men den som är med kan avsluta. Har nyhetsbrevet varit öppet: byt till `stangt`, ta inte bort variabeln, så länge någon adress finns kvar. Allt annat, och ingen variabel alls: nyhetsbrevet finns inte. **Sätt den inte än**: inget nyhetsbrev skickas. |
 
 ### När `APP_URL` saknas eller är fel
 

@@ -260,8 +260,12 @@ export async function reserveAttempt(db, { email, ip, now, makeId }) {
 
 // Räknar ett mejl mot taken i checks och sparar det. Anropas i en transaktion efter
 // lockMailRequests. Falskt när ett tak är nått, och då sparas ingen rad.
-export async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
+export async function cleanMailRequests(db, now) {
   await write(db, 'DELETE FROM mail_requests WHERE created_at < ?', [shiftIso(now, -MAIL_REQUEST_RETENTION_MS)]);
+}
+
+export async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
+  await cleanMailRequests(db, now);
   if (await limitReached(db, checks, { email, ip, accountRef }, now)) {
     return false;
   }

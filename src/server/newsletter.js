@@ -4,6 +4,7 @@ import {
   AUTH_MESSAGES,
   FORGOTTEN_EMAIL,
   UNKNOWN_IP,
+  cleanMailRequests,
   generateToken,
   hashToken,
   isValidEmail,
@@ -17,9 +18,16 @@ import { sendNewsletterConfirmMail } from './mail.js';
 import { isAllMailLimitReached } from './mail-limits.js';
 
 // Anmälan till, bekräftelsen av och avslutet från nyhetsbrevet (ARKITEKTUR.md, "Etapp 8,
-// paket 8.5"). Stängt tills NEWSLETTER_OPEN är ja. Utskicket är inte byggt.
+// paket 8.5"). Utskicket är inte byggt.
+//
+// NEWSLETTER_OPEN: ja öppnar allt. stangt tar inte emot nya anmälningar, men den som redan
+// är med kan avsluta. Allt annat: nyhetsbrevet finns inte.
 export function isNewsletterOpen(env = process.env) {
   return env.NEWSLETTER_OPEN === 'ja';
+}
+
+export function canEndNewsletter(env = process.env) {
+  return isNewsletterOpen(env) || env.NEWSLETTER_OPEN === 'stangt';
 }
 
 export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 20 });
@@ -27,7 +35,7 @@ export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDa
 export const NEWSLETTER_MESSAGES = Object.freeze({
   tooMany: 'För många anmälningar just nu. Försök igen senare.',
   confirmGone: 'Länken gäller inte längre. Anmäl dig igen på startsidan.',
-  notSubscribed: 'Adressen finns inte i listan. Du har troligen redan avslutat.'
+  notSubscribed: 'Länken är inte hel, eller så har du redan avslutat. Öppna länken från mejlet igen om du är osäker.'
 });
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -54,6 +62,9 @@ VALUES (?, ?, ?, ?, ?, ?, NULL)
     DO UPDATE SET confirm_token_hash = excluded.confirm_token_hash, confirm_expires_at = excluded.confirm_expires_at
     WHERE newsletter_subscribers.confirmed_at IS NULL
 RETURNING unsubscribe_token`;
+const SQL_WAITING = 'SELECT confirm_token_hash, confirm_expires_at FROM newsletter_subscribers WHERE email = ? AND confirmed_at IS NULL FOR UPDATE';
+// Bara om ingen annan anmälan har hunnit ge raden en ny länk.
+const SQL_RESTORE = 'UPDATE newsletter_subscribers SET confirm_token_hash = ?, confirm_expires_at = ? WHERE email = ? AND confirm_token_hash = ? AND confirmed_at IS NULL';
 const SQL_CONFIRM = `
 UPDATE newsletter_subscribers
    SET confirmed_at = COALESCE(confirmed_at, ?)
@@ -84,6 +95,9 @@ export async function requestSubscription(db, {
 
   const accepted = await transaction(db, async () => {
     await lockMailRequests(db);
+    // Före taken: gamla uppgifter rensas också när anmälan nekas.
+    await cleanMailRequests(db, now);
+    await write(db, SQL_CLEAN_EXPIRED, [now]);
     if (await isAllMailLimitReached(db, now)) {
       return false;
     }
@@ -94,12 +108,20 @@ export async function requestSubscription(db, {
   }
 
   const finish = async () => {
-    await write(db, SQL_CLEAN_EXPIRED, [now]);
     const token = makeToken();
-    const [row] = await readRows(db, SQL_SUBSCRIBE, [makeId(), email, hashToken(token), shiftIso(now, CONFIRM_TTL_MS), makeToken(), now]);
-    if (row !== undefined) {
-      // Nycklarna står efter # så att de aldrig når en logg.
-      await send(email, `${appUrl}/nyhetsbrev/bekrafta#token=${token}`, `${appUrl}/nyhetsbrev/avsluta#token=${row.unsubscribe_token}`);
+    const tokenHash = hashToken(token);
+    const { earlier, row } = await transaction(db, async () => ({
+      earlier: (await readRows(db, SQL_WAITING, [email]))[0],
+      row: (await readRows(db, SQL_SUBSCRIBE, [makeId(), email, tokenHash, shiftIso(now, CONFIRM_TTL_MS), makeToken(), now]))[0]
+    }));
+    if (row === undefined) {
+      return;
+    }
+    // Nycklarna står efter # så att de aldrig når en logg.
+    const outcome = await send(email, `${appUrl}/nyhetsbrev/bekrafta#token=${token}`, `${appUrl}/nyhetsbrev/avsluta#token=${row.unsubscribe_token}`);
+    // Kom det nya mejlet säkert inte iväg gäller länken i det förra.
+    if (outcome === 'failed' && earlier !== undefined) {
+      await write(db, SQL_RESTORE, [earlier.confirm_token_hash, earlier.confirm_expires_at, email, tokenHash]);
     }
   };
   return { status: 202, finish };
@@ -110,9 +132,10 @@ export async function confirmSubscription(db, { token, now }) {
   return changes === 1 ? { status: 204 } : { status: 410, message: NEWSLETTER_MESSAGES.confirmGone };
 }
 
-export async function endSubscription(db, { token }) {
+export async function endSubscription(db, { token, now }) {
   return transaction(db, async () => {
     const [row] = isToken(token) ? await readRows(db, SQL_END, [token]) : [];
+    await write(db, SQL_CLEAN_EXPIRED, [now]);
     if (row === undefined) {
       return { status: 404, message: NEWSLETTER_MESSAGES.notSubscribed };
     }

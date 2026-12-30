@@ -40878,7 +40878,15 @@ Resend räcker till är F11 och hör till 8.6. Det som då krävs står sist.
 
 ### Stängt tills användaren säger ja
 
-`isNewsletterOpen(env = process.env)` i `src/server/newsletter.js` är `env.NEWSLETTER_OPEN === 'ja'`, också utanför drift. Stängt betyder att
+`NEWSLETTER_OPEN` har tre lägen, också utanför drift, prövade av `isNewsletterOpen` och `canEndNewsletter` i `src/server/newsletter.js`:
+
+| Värde | Anmälan, bekräftelsen och formuläret | Avslutssidan, avslutsvägen, `/nyhetsbrev.js` och policytexten |
+|---|---|---|
+| `ja` | finns | finns |
+| `stangt` | finns inte | finns |
+| osatt och allt annat | finns inte | finns inte |
+
+`stangt` är för ett nyhetsbrev som har varit öppet: det som tar bort uppgifter får inte försvinna så länge uppgifter finns. Finns inte betyder att
 fältet och policytexten inte finns på sidorna, och att sidorna, skriptet och API-vägarna ger samma `404` som en okänd adress. Variabeln står
 varken i `render.yaml` eller `.env.example`; `README.md` beskriver den.
 
@@ -40888,7 +40896,7 @@ varken i `render.yaml` eller `.env.example`; `README.md` beskriver den.
 |---|---|
 | `POST /api/nyhetsbrev` `{ email }` | `202` utan kropp; `400` `Ange en giltig e-postadress.`; `429` `För många anmälningar just nu. Försök igen senare.` |
 | `POST /api/nyhetsbrev/bekrafta` `{ token }` | `204`; `410` `Länken gäller inte längre. Anmäl dig igen på startsidan.` |
-| `POST /api/nyhetsbrev/avsluta` `{ token }` | `204`; `404` `Adressen finns inte i listan. Du har troligen redan avslutat.` |
+| `POST /api/nyhetsbrev/avsluta` `{ token }` | `204`; `404` `Länken är inte hel, eller så har du redan avslutat. Öppna länken från mejlet igen om du är osäker.` |
 | `GET /nyhetsbrev/bekrafta`, `/nyhetsbrev/avsluta` | en sida med en knapp, `noindex`, inte i sitemapen |
 
 Övriga metoder ger `405`. Ett klick i mejlet gör inget förrän knappen trycks, eftersom mejlprogram öppnar länkar i förväg. Svaret `202` är
@@ -40898,7 +40906,7 @@ detsamma om adressen är ny, väntar eller redan är med; arbetet görs efter sv
 export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 20 });
 export async function requestSubscription(db, { email, ip, now, appUrl, makeId, makeToken, send })  // { status, message } | { status: 202, finish }
 export async function confirmSubscription(db, { token, now })
-export async function endSubscription(db, { token })
+export async function endSubscription(db, { token, now })
 ```
 
 ### Databasen: nästa lediga migreringssteg
@@ -40923,19 +40931,21 @@ Tabellen har ingen koppling till `users`: man kan prenumerera utan konto, och ko
 
 ### Reglerna
 
-1. **Anmälan:** `normalizeEmail`, `isValidEmail`, sedan `lockMailRequests`, `isAllMailLimitReached` ur `mail-limits.js` ("Mejltaken
+1. **Anmälan:** `normalizeEmail`, `isValidEmail`, sedan `lockMailRequests`, rensningen av begäranden äldre än ett dygn och av väntande rader vars tid
+   har gått ut (före taken, så att den görs också när anmälan nekas), `isAllMailLimitReached` ur `mail-limits.js` ("Mejltaken
    tillsammans") och `reserveMail` med `purpose` `newsletter` och taken ovan. Allt i en transaktion.
-2. **`finish`:** väntande rader vars tid har gått ut tas bort. Raden skapas, eller får för en väntande adress en ny bekräftelselänk (7 dagar), med
+2. **`finish`:** raden skapas, eller får för en väntande adress en ny bekräftelselänk (7 dagar), med
    `ON CONFLICT (email) DO UPDATE … WHERE newsletter_subscribers.confirmed_at IS NULL RETURNING unsubscribe_token`. Ingen rad tillbaka: adressen är
    redan med, och inget skickas. Annars skickas mejlet. Ett misslyckat utskick räknas mot taken.
 3. **Bekräftelse:** `UPDATE … SET confirmed_at = COALESCE(confirmed_at, ?)` där hashen stämmer och raden är bekräftad eller tiden inte har gått ut. Två klick ger `204` båda gångerna.
 4. **Avslut:** raden tas bort helt, och adressen byts mot `borttagen` i nyhetsbrevets rader i `mail_requests`, i samma transaktion.
-   IP-adressernas tak står kvar. `unsubscribe_token` sparas i klartext, eftersom länken ska stå i varje mejl; den kan bara avsluta.
-5. **Utfallet av mejlet** (`sent`, `failed`, `unknown`) ändrar inget: raden väntar tills den bekräftas eller går ut, och den som inte fick mejlet
+   IP-adressernas tak står kvar. Väntande rader som har gått ut tas bort också här. En okänd nyckel säger bara att länken inte känns igen, aldrig att adressen är borta. `unsubscribe_token` sparas i klartext, eftersom länken ska stå i varje mejl; den kan bara avsluta.
+5. **Utfallet av mejlet:** vid `failed` läggs den förra länkens hash och sluttid tillbaka, om raden ännu har den nya hashen. Vid `sent` och `unknown`
+   gäller den nya. Båda vid `unknown` hade krävt två kolumner till. Raden väntar tills den bekräftas eller går ut, och den som inte fick mejlet
    anmäler sig igen. Mejlet går inte genom `sendMailing`, så `limited` finns inte här.
 
 **Missbruk:** en IP-adress kan orsaka högst 10 mejl om dygnet, och alla tillsammans högst 20. Nyhetsbrevet nekas också när det
-gemensamma taket är nått ("Mejltaken tillsammans"). Nekade anmälningar räknas inte. Den som fyller det gemensamma taket stoppar bara nyhetsbrevet, aldrig koderna.
+gemensamma taket är nått ("Mejltaken tillsammans"). Nekade anmälningar räknas inte. Den som fyller det gemensamma taket stoppar också påminnelserna och inbjudningarna, aldrig koderna.
 
 **Mejlet**, `sendNewsletterConfirmMail(email, confirmLink, endLink)` i `mail.js`. Ämne `Bekräfta nyhetsbrevet från Hem och Ekonomi`. Stycken efter `Hej!`:
 
@@ -40963,7 +40973,7 @@ Terminalrad utanför drift: `` `Bekräfta nyhetsbrevet för ${email}: ${confirmL
 <form class="raknare-form" id="newsletter-form" novalidate>
 <div class="raknare-falt">
   <label for="newsletter-email">E-postadress</label>
-  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" />
+  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" aria-describedby="newsletter-error" />
   <p class="raknare-fel" id="newsletter-error" role="alert"></p>
 </div>
 <button class="knapp knapp-fylld" id="newsletter-submit" type="submit">Prenumerera</button>
@@ -40980,8 +40990,8 @@ Terminalrad utanför drift: `` `Bekräfta nyhetsbrevet för ${email}: ${confirmL
 ```html
 <h2>Nyhetsbrevet</h2>
 <p>Anmäler du dig till nyhetsbrevet sparar vi din e-postadress, när du anmälde dig och när du bekräftade. Vi gör det med ditt samtycke, och adressen används bara till nyhetsbrevet. Du behöver inget konto för att få det, och det påverkas inte om du byter adress på kontot eller tar bort det.</p>
-<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig.</p>
-<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon begär ett mejl.</p>
+<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig eller avslutar.</p>
+<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon anmäler sig eller begär ett mejl om sitt konto.</p>
 <p>Du kan avsluta när du vill med länken som står i varje mejl. Då tas adressen bort ur databasen direkt. Mejlen skickas genom Resend, som lagrar dem i USA i 30 dagar.</p>
 ```
 
@@ -40993,6 +41003,7 @@ Policyns datum ändras den dag nyhetsbrevet öppnas (8.6), inte i det här paket
 `Bekräfta att du vill ha nyhetsbrevet från Hem och Ekonomi.` och `Avsluta nyhetsbrevet från Hem och Ekonomi.`
 
 `src/web/nyhetsbrev.js` tar bort nyckeln ur adressen med `replaceState` före första anropet och visar formuläret eller knappen när lyssnaren finns.
+Vid `hashchange` läses den nya nyckeln på samma sätt, den gamla glöms och ett sent svar för den skrivs inte.
 När formuläret eller knappen döljs går fokus till texten; vid fel går det till fältet eller knappen. Den har egna `fetch` utan kontots id.
 
 | Läge | Vad som syns |
@@ -41008,7 +41019,7 @@ När formuläret eller knappen döljs går fokus till texten; vid fel går det t
 
 | Punkt | Testfil | Prövar | Mutation |
 |---|---|---|---|
-| (E8-14) | `newsletter-api.test.js` | stängt: båda sidorna och de tre vägarna ger exakt det en okänd adress ger, i och utanför drift, och inget sparas; `/` och `/integritet` saknar texterna och `{{` | `=== 'ja'` → `!== undefined`, med värdet `nej` |
+| (E8-14) | `newsletter-api.test.js` | `stangt`: anmäl med öppet, stäng och avsluta; osatt: båda sidorna och de tre vägarna ger exakt det en okänd adress ger, i och utanför drift, och inget sparas; `/` och `/integritet` saknar texterna och `{{` | `=== 'ja'` → `!== undefined`, med värdet `nej` |
 | (E8-15) | samma | öppet: varje rad i vägtabellen, `405`, `noindex`, inget i sitemapen; `request_ip` är anropets adress | `clientIp(req)` borttaget |
 | (E8-16) | `newsletter.test.js` | samma svar och samma satser före svaret för ny, väntande och bekräftad adress; bara de två första ger ett mejl; en ny anmälan gör den gamla länken ogiltig | villkoret `confirmed_at IS NULL` borttaget |
 | (E8-17) | samma | varje tak på båda sidor om gränsen, med egna värden så att bara det taket avgör; efter ett fullt `allDay` går det att begära en kod för ett konto; 56 mejl av alla slag nekar anmälan och 55 inte; nekad räknas inte; misslyckat utskick räknas; låset är transaktionens första sats | `allDay` borttaget; `isAllMailLimitReached` borttaget |

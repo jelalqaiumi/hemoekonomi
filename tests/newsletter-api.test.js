@@ -52,7 +52,7 @@ async function starta(t, env) {
 
 test('(E8-14) stängt: sidorna, skriptet och vägarna är okända adresser, och inget sparas', async (t) => {
   const drift = { NODE_ENV: 'production', APP_URL: 'https://exempel.test' };
-  for (const [name, env] of [['osatt', {}], ['nej', { NEWSLETTER_OPEN: 'nej' }], ['tom', { NEWSLETTER_OPEN: '' }], ['osatt i drift', drift], ['nej i drift', { ...drift, NEWSLETTER_OPEN: 'nej' }]]) {
+  for (const [name, env] of [['osatt', {}], ['nej', { NEWSLETTER_OPEN: 'nej' }], ['tom', { NEWSLETTER_OPEN: '' }], ['STANGT', { NEWSLETTER_OPEN: 'STANGT' }], ['osatt i drift', drift], ['nej i drift', { ...drift, NEWSLETTER_OPEN: 'nej' }]]) {
     await t.test(name, async (t2) => {
       const { call, subscribers } = await starta(t2, env);
       for (const method of ['GET', 'POST', 'HEAD', 'PUT']) {
@@ -96,7 +96,7 @@ test('(E8-15) öppet: anmälan, bekräftelsen och avslutet hela vägen, med län
     [ROUTES[1], {}, 410, { error: 'Länken gäller inte längre. Anmäl dig igen på startsidan.' }],
     [ROUTES[1], { token }, 204, null],
     [ROUTES[1], { token }, 204, null],
-    [ROUTES[2], { token }, 404, { error: 'Adressen finns inte i listan. Du har troligen redan avslutat.' }]
+    [ROUTES[2], { token }, 404, { error: 'Länken är inte hel, eller så har du redan avslutat. Öppna länken från mejlet igen om du är osäker.' }]
   ]) {
     const answer = await call('POST', route, { body });
     assert.deepEqual([answer.status, answer.text === '' ? null : JSON.parse(answer.text)], [status, text], `${route} ${JSON.stringify(body)}`);
@@ -113,6 +113,29 @@ test('(E8-15) öppet: anmälan, bekräftelsen och avslutet hela vägen, med län
   assert.deepEqual(await subscribers(), []);
 });
 
+test('(E8-14) stangt: ingen kan anmäla sig eller bekräfta, men den som är med kan avsluta', async (t) => {
+  const { call, subscribers } = await starta(t, { NEWSLETTER_OPEN: 'ja' });
+  await call('POST', ROUTES[0], { body: { email: ANNA } });
+  await backgroundIdle();
+  const [{ unsubscribe_token: end }] = await subscribers();
+  process.env.NEWSLETTER_OPEN = 'stangt';
+  assert.deepEqual(await call('GET', PAGES[0]), await call('GET', '/nyhetsbrev/finns-inte'));
+  for (const route of ROUTES.slice(0, 2)) {
+    for (const method of ['GET', 'POST']) {
+      const body = method === 'POST' ? { email: 'berit@example.se', token: 'x' } : undefined;
+      assert.deepEqual(await call(method, route, { body }), await call(method, '/api/finns-inte', { body }), `${method} ${route}`);
+    }
+  }
+  assert.equal((await call('GET', '/')).text.includes('newsletter'), false);
+  assert.equal((await call('GET', '/integritet')).text.includes('<h2>Nyhetsbrevet</h2>'), true);
+  for (const page of [PAGES[1], '/nyhetsbrev.js']) {
+    assert.equal((await call('GET', page)).status, 200, page);
+  }
+  assert.equal((await call('GET', ROUTES[2])).status, 405);
+  assert.equal((await call('POST', ROUTES[2], { body: { token: end } })).status, 204);
+  assert.deepEqual(await subscribers(), []);
+});
+
 test('(E8-15) öppet: andra metoder ger 405, trasiga kroppar 400 och databasfel 500', async (t) => {
   const { call } = await starta(t, { NEWSLETTER_OPEN: 'ja' });
   for (const route of ROUTES) {
@@ -124,7 +147,7 @@ test('(E8-15) öppet: andra metoder ger 405, trasiga kroppar 400 och databasfel 
     }
   }
   t.mock.method(console, 'error', () => {});
-  await write(getDatabase(), 'DROP TABLE newsletter_subscribers');
+  await write(getDatabase(), 'ALTER TABLE newsletter_subscribers DROP COLUMN unsubscribe_token');
   assert.equal((await call('POST', ROUTES[2], { body: { token: 'x' } })).status, 500);
   // Ett fel efter svaret loggas utan adressen.
   const log = [];
@@ -132,7 +155,7 @@ test('(E8-15) öppet: andra metoder ger 405, trasiga kroppar 400 och databasfel 
   assert.equal((await call('POST', ROUTES[0], { body: { email: ANNA } })).status, 202);
   await backgroundIdle();
   assert.equal(log.length, 1);
-  assert.match(log[0], /^Fel: nyhetsbrev \(DatabaseError, 42P01, [a-z-]+\.js:\d+\)\.$/);
+  assert.match(log[0], /^Fel: nyhetsbrev \(DatabaseError, 42703, [a-z-]+\.js:\d+\)\.$/);
 });
 
 test('(E8-15) öppet: sidorna har noindex och finns inte i sitemapen, och startsidan och policyn har texterna', async (t) => {
@@ -153,8 +176,8 @@ test('(E8-15) öppet: sidorna har noindex och finns inte i sitemapen, och starts
   assert.match(policy.text, /<h2>Nyhetsbrevet<\/h2>\n(<p>[^\n]*<\/p>\n){3}<p>[^\n]*<\/p>\s*<h2>Hur länge sparas de\?<\/h2>/);
   for (const sentence of [
     'Anmäler du dig till nyhetsbrevet sparar vi din e-postadress, när du anmälde dig och när du bekräftade. Vi gör det med ditt samtycke, och adressen används bara till nyhetsbrevet.',
-    'Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig.',
-    'För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon begär ett mejl.',
+    'Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig eller avslutar.',
+    'För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon anmäler sig eller begär ett mejl om sitt konto.',
     'Du kan avsluta när du vill med länken som står i varje mejl. Då tas adressen bort ur databasen direkt. Mejlen skickas genom Resend, som lagrar dem i USA i 30 dagar.'
   ]) {
     assert.equal(policy.text.includes(sentence), true, sentence);
