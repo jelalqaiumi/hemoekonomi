@@ -1098,6 +1098,18 @@ button.goal-deposit:hover {
   margin-top: 1.5rem;
 }
 
+#partner-invitation {
+  margin-bottom: 1.5rem;
+}
+
+#partner-invite-form .field {
+  margin: 1rem 0 0;
+}
+
+#partner-status {
+  margin-top: 1rem;
+}
+
 #partner-error {
   margin: 0.5rem 0 0;
   min-height: 0;
