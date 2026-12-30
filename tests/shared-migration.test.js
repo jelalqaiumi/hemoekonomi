@@ -66,6 +66,7 @@ test('(GU1) villkoren för en rad', async () => {
     const CHECK = '23514';
     for (const [name, code, changes] of [
       ['samma rad två gånger i ett konto', '23505', { entry_id: 'e-1' }],
+      ['samma rad i en annan lista', '23505', { entry_id: 'e-1', link_id: 'k-2' }],
       ['delen 0', CHECK, { partner_share_ore: 0 }],
       ['delen över beloppet', CHECK, { partner_share_ore: 1001 }],
       ['beloppet 0', CHECK, { amount_ore: 0, partner_share_ore: 0 }],

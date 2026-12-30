@@ -17,6 +17,7 @@ import { reportCsvRows, reportFileName } from '../core/report-csv.js';
 import { validateSharedDraft } from '../core/shared.js';
 import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange, tellEmailChanged } from './account.js';
 import {
+  NOT_LOGGED_IN_MESSAGE,
   clearedSessionCookie,
   clientIp,
   confirmRegistration,
@@ -94,7 +95,6 @@ const MESSAGES = Object.freeze({
   permanentCategoryRemoval: 'Den här kategorin kan varken tas bort eller döljas.',
   bodyTooLarge: 'Anropet är för stort.',
   otherAccount: 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.',
-  sharedEntryGone: 'Raden går inte att ta bort längre.',
   sharedListGone: 'Listan finns inte.',
   missingAppUrl: 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.',
   invalidReportCount: `Antalet månader måste vara mellan ${OVERVIEW_MIN_MONTHS} och ${OVERVIEW_MAX_MONTHS}.`
@@ -103,7 +103,8 @@ const MESSAGES = Object.freeze({
 // Svaren när id:t från sidan redan är använt (ARKITEKTUR.md, "Etapp 5", "Id:t på servern").
 const SAVE_REJECTIONS = Object.freeze({
   changed: { status: 422, error: 'Ditt förra försök är redan sparat, med det du skrev då. Ändra eller ta bort det i appen om det blev fel.' },
-  removed: { status: 410, error: 'Det du sparade har tagits bort. Spara igen om du vill lägga till det på nytt.' }
+  removed: { status: 410, error: 'Det du sparade har tagits bort. Spara igen om du vill lägga till det på nytt.' },
+  signedOut: { status: 401, error: NOT_LOGGED_IN_MESSAGE }
 });
 
 const API_PREFIX = '/api/';
@@ -1050,7 +1051,7 @@ async function sessionUserId(req, res, now) {
 
 // Skapar raden högst en gång per id från sidan. Svaret är { result }, eller null när
 // anropet redan är besvarat. Utan huvudet X-Save-Id skapas raden som vanligt.
-async function savedOrNull(req, res, { userId, pathname, value, now, alsoLock = null }, { create, find }) {
+async function savedOrNull(req, res, { userId, pathname, value, now, alsoLock, sessionToken }, { create, find }) {
   const saveId = req.headers['x-save-id'] ?? null;
   if (saveId !== null && !SAVE_ID_PATTERN.test(saveId)) {
     sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
@@ -1059,7 +1060,7 @@ async function savedOrNull(req, res, { userId, pathname, value, now, alsoLock = 
   const db = getDatabase();
   let saved;
   try {
-    saved = await saveOnce(db, { userId, saveId, pathname, value, now, alsoLock }, {
+    saved = await saveOnce(db, { userId, saveId, pathname, value, now, alsoLock, sessionToken }, {
       create: () => create(db),
       find: (id) => find(db, id)
     });
@@ -2460,7 +2461,7 @@ async function handleSetSharing(req, res, now) {
 async function handleRemovePartner(req, res, now) {
   await answerPartner(req, res, now, {
     isValid: ({ linkId }) => typeof linkId === 'string',
-    run: (userId, { linkId }) => removeLink(getDatabase(), { userId, linkId })
+    run: (userId, { linkId }, sessionToken) => removeLink(getDatabase(), { userId, sessionToken, linkId, now })
   });
 }
 
@@ -2564,29 +2565,35 @@ async function handleCreateShared(req, res, now, pathname) {
     return;
   }
   const { linkId } = draft;
-  const saved = await savedOrNull(req, res, { userId, pathname, value: { linkId, ...result.value }, now, alsoLock: partnerId }, {
+  const saved = await savedOrNull(req, res, { userId, pathname, value: { linkId, ...result.value }, now, alsoLock: partnerId, sessionToken: readSessionToken(req) }, {
     create: async (db) => {
-      const entry = await addEntry(db, { userId, linkId, value: result.value, now });
-      return { id: entry?.id ?? null, result: entry };
+      const added = await addEntry(db, { userId, linkId, value: result.value, now });
+      return { id: added.entry?.id ?? null, result: added };
     },
-    find: (db, id) => readEntry(db, userId, id)
+    find: async (db, id) => {
+      const entry = await readEntry(db, userId, id);
+      return entry === null ? null : { entry };
+    }
   });
   if (saved === null) {
     return;
   }
-  if (saved.result === null) {
+  const { entry, refused } = saved.result;
+  if (refused !== undefined) {
+    sendJson(res, refused.status, { error: refused.message });
+    return;
+  }
+  if (entry === null) {
     sendJson(res, 404, { error: PARTNER_MESSAGES.linkGone });
     return;
   }
-  sendJson(res, 201, { entry: saved.result });
+  sendJson(res, 201, { entry });
 }
 
 async function handleDeleteShared(req, res, now, entryId) {
   await answerPartner(req, res, now, {
     isValid: null,
-    run: async (userId) => (await removeEntry(getDatabase(), { userId, entryId })
-      ? { status: 204 }
-      : { status: 404, message: MESSAGES.sharedEntryGone })
+    run: (userId, body, sessionToken) => removeEntry(getDatabase(), { userId, sessionToken, entryId, now })
   });
 }
 

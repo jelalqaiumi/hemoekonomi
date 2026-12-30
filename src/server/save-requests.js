@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 
+import { isSessionActive } from './auth.js';
 import { readRows, transaction, write } from './db.js';
 
 // Enda ägaren av tabellen save_requests (ARKITEKTUR.md, "Etapp 5", "Id:t på
@@ -26,9 +27,11 @@ VALUES (?, ?, ?, ?, ?)`;
 // find: async (id) => result | null, i samma form som result ovan.
 // alsoLock är ett andra konto som create skriver i. Båda låses då i samma ordning, så att två
 // partner som sparar samtidigt väntar på varandra i stället för att låsa fast sig.
-// Ger { result }, { rejected: 'changed' } eller { rejected: 'removed' }.
-export async function saveOnce(db, { userId, saveId, pathname, value, now, alsoLock = null }, { create, find }) {
-  if (saveId === null) {
+// sessionToken skickas när create skriver i en annans konto: sessionen prövas då igen under låset,
+// också utan saveId.
+// Ger { result }, { rejected: 'changed' }, { rejected: 'removed' } eller { rejected: 'signedOut' }.
+export async function saveOnce(db, { userId, saveId, pathname, value, now, alsoLock = null, sessionToken = null }, { create, find }) {
+  if (saveId === null && sessionToken === null) {
     return { result: (await create()).result };
   }
   const contentHash = crypto.createHash('sha256').update(`${pathname}\n${JSON.stringify(value)}`).digest('hex');
@@ -39,6 +42,12 @@ export async function saveOnce(db, { userId, saveId, pathname, value, now, alsoL
       await readRows(db, SQL_LOCK_USER, [userId]);
     } else {
       await readRows(db, SQL_LOCK_USERS, [userId, alsoLock]);
+    }
+    if (sessionToken !== null && !(await isSessionActive(db, { userId, sessionToken, now }))) {
+      return { rejected: 'signedOut' };
+    }
+    if (saveId === null) {
+      return { result: (await create()).result };
     }
     await write(db, SQL_DELETE_OLD, [userId, new Date(Date.parse(now) - KEPT_MS).toISOString()]);
     const earlier = await readRows(db, SQL_SAVE_REQUEST, [userId, saveId]);

@@ -789,6 +789,7 @@ lösenordet?** blir ditt svar Nej.
 
 **Gemensamma utgifter** finns i vyn **Partner**, oavsett om ni har svarat Ja eller Nej.
 
+- En lista rymmer 2 000 rader, och var och en kan lägga in högst 100 rader per dygn.
 - Klicka **+ Ny gemensam utgift** och lägg in det du själv har betalat, med hur många
   procent som är din partners del. Du kan hämta en utgift från din egen budget. Appen
   räknar ut vem som är skyldig vem.

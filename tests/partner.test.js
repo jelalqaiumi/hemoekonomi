@@ -69,6 +69,7 @@ async function invite(db, from, to, { now = NOW, ip = '10.0.0.1', outcome = 'sen
   return { answer, mails, token: mails[0]?.[1].link.split('#partner=')[1] };
 }
 
+const removeAs = (db, userId, linkId, sessionToken = sessionOf(userId)) => removeLink(db, { userId, sessionToken, linkId, now: NOW });
 const answerAs = (db, userId, token, accept = true, now = NOW) => answerInvite(db, { userId, sessionToken: sessionOf(userId), token, accept, now });
 const shareAs = (db, userId, linkId, shares, sessionToken = sessionOf(userId), now = NOW) => setSharing(db, { userId, sessionToken, linkId, shares, now });
 const all = (db, table) => readRows(db, `SELECT * FROM ${table} ORDER BY 1`);
@@ -338,7 +339,7 @@ test('(PA11) den som har en partner får inte en till, och två inbjudningar til
   assert.deepEqual([await invited(db), await links(db)], [['cecilia'], [['anna', 'berit', 0], ['berit', 'anna', 0]]]);
   // Efter att kopplingen tagits bort gäller den andra.
   const { partner } = await readPartner(db, { userId: 'berit', now: NOW });
-  assert.deepEqual(await removeLink(db, { userId: 'berit', linkId: partner.linkId }), DONE);
+  assert.deepEqual(await removeAs(db, 'berit', partner.linkId), DONE);
   assert.deepEqual(await answerAs(db, 'berit', second.token), DONE);
   assert.deepEqual(await links(db), [['berit', 'cecilia', 0], ['cecilia', 'berit', 0]]);
 });
@@ -420,20 +421,20 @@ test('(PA12) svaret och borttagningen kräver den egna kopplingens linkId, och �
 
   for (const linkId of ['k-0', 'k-2', '']) {
     assert.deepEqual(await share('berit', linkId, true), LINK_GONE, linkId);
-    assert.deepEqual(await removeLink(db, { userId: 'berit', linkId }), LINK_GONE, linkId);
+    assert.deepEqual(await removeAs(db, 'berit', linkId), LINK_GONE, linkId);
   }
   await account(db, 'eva');
   // En annans väntande inbjudan syns inte heller.
   await write(db, "INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES ('anna', 'inbjuden@example.se', 'h', ?, ?)", [NOW, at(DAY)]);
   assert.deepEqual(await share('eva', 'k-1', true), LINK_GONE);
-  assert.deepEqual(await removeLink(db, { userId: 'eva', linkId: 'k-1' }), LINK_GONE);
+  assert.deepEqual(await removeAs(db, 'eva', 'k-1'), LINK_GONE);
   assert.deepEqual(await readPartner(db, { userId: 'eva', now: NOW }), { partner: null, invite: null });
   assert.deepEqual(await links(db), expected);
 
   assert.deepEqual(await share('anna', 'k-1', false), DONE);
   assert.equal(await budgetOwnerFor(db, 'berit'), null);
   assert.deepEqual(await share('anna', 'k-1', true), DONE);
-  assert.deepEqual(await removeLink(db, { userId: 'berit', linkId: 'k-1' }), DONE);
+  assert.deepEqual(await removeAs(db, 'berit', 'k-1'), DONE);
   assert.deepEqual(await links(db), [['cecilia', 'doris', 0], ['doris', 'cecilia', 0]]);
   assert.equal(await budgetOwnerFor(db, 'berit'), null);
 });
@@ -441,10 +442,10 @@ test('(PA12) svaret och borttagningen kräver den egna kopplingens linkId, och �
 test('(PA12) en gammal flik kan inte svara Ja till en ny partner', async (t) => {
   const db = await database(t);
   await link(db, 'anna', 'berit', 'k-1');
-  await removeLink(db, { userId: 'anna', linkId: 'k-1' });
+  await removeAs(db, 'anna', 'k-1');
   await link(db, 'anna', 'cecilia', 'k-3');
   assert.deepEqual(await shareAs(db, 'anna', 'k-1', true), LINK_GONE);
-  assert.deepEqual(await removeLink(db, { userId: 'anna', linkId: 'k-1' }), LINK_GONE);
+  assert.deepEqual(await removeAs(db, 'anna', 'k-1'), LINK_GONE);
   assert.deepEqual(await links(db), [['anna', 'cecilia', 0], ['cecilia', 'anna', 0]]);
 });
 

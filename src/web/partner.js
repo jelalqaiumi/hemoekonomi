@@ -13,7 +13,7 @@ const SHOW_PATH = '/api/partner/inbjudan/visa';
 const ANSWER_PATH = '/api/partner/inbjudan/svar';
 
 const INTERRUPTED_TEXT = 'Anslutningen bröts. Det som visas här är det som gäller. Försök igen om det inte blev som du ville.';
-const NO_BUDGET_TEXT = 'Ingen budget att visa. Du har ingen partner i appen än, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.';
+const LINK_GONE_TEXT = 'Kopplingen finns inte längre.';
 const EMPTY_LIST_TEXT = 'Inget här den månaden.';
 const NO_BILLS_TEXT = 'Inga obetalda räkningar.';
 const NO_BUDGETS_TEXT = 'Inga budgettak den månaden.';
@@ -34,6 +34,16 @@ function textElement(tagName, className, text) {
   node.className = className;
   node.textContent = text;
   return node;
+}
+
+// email är partnerns adress, null utan partner och undefined när det inte är känt.
+function noBudgetText(email) {
+  if (email === undefined) {
+    return 'Ingen budget att visa. Du har ingen partner i appen, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.';
+  }
+  return email === null
+    ? 'Ingen budget att visa. Du har ingen partner i appen. Du bjuder in under Mitt konto.'
+    : `${email} har inte valt att visa sin budget för dig. Era gemensamma utgifter finns kvar här.`;
 }
 
 function pendingText({ email, expiresAt }, isUncertain) {
@@ -315,6 +325,43 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
     });
   };
 
+  // Skulden hämtas när frågan ställs: partnern kan ha lagt in en rad sedan kortet öppnades.
+  const askRemoveLink = async () => {
+    const { linkId, email } = partner;
+    const opener = element('partner-remove');
+    element('partner-question').hidden = true;
+    element('partner-status').textContent = '';
+    element('partner-error').textContent = '';
+    setBusy(true);
+    const answer = await request('GET', CARD_PATH);
+    if (answer === null) {
+      return;
+    }
+    setBusy(false);
+    const current = answer.status === 200 ? answer.body.partner : undefined;
+    if (current !== undefined && current?.linkId !== linkId) {
+      const opened = open();
+      const reopening = opening;
+      await opened;
+      if (reopening === opening) {
+        element('partner-status').textContent = LINK_GONE_TEXT;
+        focus(element('partner-status'));
+      }
+      return;
+    }
+    const focused = document.activeElement;
+    askRemoval(
+      element('partner-question'),
+      opener,
+      `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra.${Number.isSafeInteger(current?.balanceOre) ? ` ${debtText(email, current.balanceOre)}` : ''}`,
+      () => removeLink(linkId)
+    );
+    // Den som har gått till ett annat kort under tiden behåller sin plats.
+    if (focused !== null && focused !== document.body && !element('partner-card').contains(focused)) {
+      focused.focus();
+    }
+  };
+
   const open = async ({ isFromLink = false } = {}) => {
     clear();
     const openOpening = opening;
@@ -371,13 +418,7 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
   });
   element('partner-show').addEventListener('click', showBudget);
   element('partner-remove').addEventListener('click', () => {
-    const { linkId, email, balanceOre } = partner;
-    askRemoval(
-      element('partner-question'),
-      element('partner-remove'),
-      `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${debtText(email, balanceOre)}`,
-      () => removeLink(linkId)
-    );
+    void askRemoveLink();
   });
   element('partner-retry').addEventListener('click', () => {
     void open({ isFromLink: true });
@@ -461,6 +502,7 @@ export function createPartnerView({ send, sessionExpired, epoch, today, generalT
   // Ökas vid varje hämtning och när vyn töms: bara det senaste svaret skrivs.
   let latestRequest = 0;
   let shownMonth = null;
+  let partnerEmail;
 
   const clear = () => {
     latestRequest += 1;
@@ -504,13 +546,21 @@ export function createPartnerView({ send, sessionExpired, epoch, today, generalT
   const renderNothing = () => {
     const buttons = [element('partner-prev'), element('partner-next')];
     const hadFocus = buttons.includes(document.activeElement);
-    element('partner-view-empty').textContent = NO_BUDGET_TEXT;
+    element('partner-view-empty').textContent = noBudgetText(partnerEmail);
     element('partner-view-empty').hidden = false;
     for (const button of buttons) {
       button.hidden = true;
     }
     if (hadFocus) {
       element('back-from-partner').focus();
+    }
+  };
+
+  // De två hämtningarna i vyn kan svara i vilken ordning som helst.
+  const setPartner = (email) => {
+    partnerEmail = email;
+    if (!element('partner-view-empty').hidden) {
+      element('partner-view-empty').textContent = noBudgetText(email);
     }
   };
 
@@ -549,5 +599,5 @@ export function createPartnerView({ send, sessionExpired, epoch, today, generalT
     });
   }
 
-  return { open, clear, month: () => shownMonth };
+  return { open, clear, setPartner, month: () => shownMonth };
 }
