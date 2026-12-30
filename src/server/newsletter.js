@@ -113,7 +113,7 @@ export async function requestSubscription(db, {
       await lockMailRequests(db);
       // En annan anmälan kan ha tagit den sista platsen efter svaret.
       if (await isMailFull(db, { kind: 'newsletter', now })) {
-        logMailFull();
+        logMailFull('nyhetsbrev', { now });
         return {};
       }
       const [waiting] = await readRows(db, SQL_WAITING, [email]);

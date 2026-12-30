@@ -7019,3 +7019,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Varför:** Bara meningen ändrades. Samma fel som posten 2026-11-17 om tabellen över hängningsspärrar.
 **Regel framåt:** Lägg till raden för `guarded()` i tabellen. Kör `grep -c "tests/connection.test.js" ARKITEKTUR.md` före och efter en ny spärr och kontrollera att en av träffarna är en tabellrad.
 **⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — uppgradering: bryts anslutningen mitt i ett steg säger loggen att DATABASE_URL ska kontrolleras
+**Vad gick fel:** Provat med den riktiga servern i driftläge och en databas i version 6: anslutningen bröts vid `CREATE TABLE partner_links`. Servern avslutades med `Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.` och `Orsak: DatabaseError, db.js:346.` Adressen var rätt, och nästa start gick bra. Den som publicerar kan tro att en hemlighet är fel, eller välja Rollback, som inte fungerar efter en uppgradering.
+**Varför:** Varje fel ur `migrate` blir `openFailed`, samma text som när databasen aldrig svarade. `errorLabel` visar bara en kod, och `pg` ger ingen när anslutningen bryts.
+**Regel framåt:** Ett fel i ett steg får en egen rad: `Uppgraderingen av databasen till version <N> avbröts. Inget i det steget sparades. Starta om.` README får samma rad under "Om en publicering går fel". Test: bryt anslutningen i ett steg genom `tests/helpers/wire.js` och kräv texten och att nästa start går bra.
+
+### 2026-12-30 — loggning: är mejltaket fullt skrivs en rad per begäran utan gräns
+**Vad gick fel:** 60 samtidiga Glömt lösenord och 60 anmälningar till nyhetsbrevet över taket gav 82 likadana rader `Mejlet skickades inte: taket för antalet mejl är nått.`. Vägarna kräver ingen inloggning.
+**Varför:** `logMailFull` anropar `console.error` direkt och går inte genom gränsen i `logError`. Regeln från 2026-12-28 om loggrader på öppna vägar prövades bara för valutakurserna.
+**Regel framåt:** Skriv raden högst en gång per timme och process. Test: 20 begäranden över taket ger en rad, och en begäran en timme senare ger en till. Sök efter `console.error` i `src/server` när en ny väg utan inloggning byggs.

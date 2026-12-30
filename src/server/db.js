@@ -58,6 +58,13 @@ export class DatabaseError extends Error {
   }
 }
 
+// Ett fel i schemat eller i ett steg, när databasen har svarat.
+export class UpgradeError extends DatabaseError {
+  constructor(cause) {
+    super(DATABASE_MESSAGES.openFailed, { cause });
+  }
+}
+
 export const DATABASE_MESSAGES = Object.freeze({
   openFailed: 'Databasen kunde inte öppnas. Kontakta den som driftar appen.',
   passwordsMissing: 'Databasen kommer från en testversion av appen där lösenorden var borttagna, och den går inte att använda. Flytta undan databaskatalogen och starta igen, så skapas en ny.',
@@ -299,7 +306,13 @@ class Database {
 }
 
 async function migrate(engine, { steps, today, now, log }) {
-  await engine.exec(SCHEMA_SQL, { timeout: STEP_QUERY_TIMEOUT_MS });
+  // Når eller nekar databasen inte härifrån är felet inget avbrott i uppgraderingen.
+  await engine.query('SELECT 1', []);
+  try {
+    await engine.exec(SCHEMA_SQL, { timeout: STEP_QUERY_TIMEOUT_MS });
+  } catch (error) {
+    throw new UpgradeError(error);
+  }
   const rows = (await engine.query('SELECT version FROM schema_version', [])).rows;
   let stored;
   if (rows.length === 0) {
@@ -343,7 +356,7 @@ async function migrate(engine, { steps, today, now, log }) {
         await query('UPDATE schema_version SET version = ?', [step.version]);
       }, { timeout: STEP_QUERY_TIMEOUT_MS });
     } catch (error) {
-      throw new DatabaseError(DATABASE_MESSAGES.openFailed, { cause: error });
+      throw new UpgradeError(error);
     }
     for (const line of buffer) {
       log(line);
@@ -578,6 +591,27 @@ async function openPgliteDirectory(dataDir) {
 // Samma mönster avgör vad som öppnas och vad start() godtar i drift.
 const POSTGRES_URL = /^postgres(ql)?:\/\//;
 
+// pg ger ingen kod när anslutningen bryts, bara en text.
+function isConnectionLost(error) {
+  return /^(08...|57P0[123]|ECONNRESET|EPIPE)$/.test(error?.code) || String(error?.message).startsWith('Connection terminated');
+}
+
+// Ett brott mitt i uppgraderingen får ett försök till. Steg som är klara hoppas över.
+async function migrateWithRetry(engine, migration) {
+  try {
+    await migrate(engine, migration);
+  } catch (error) {
+    if (!(error instanceof UpgradeError) || !isConnectionLost(error.cause)) {
+      throw error;
+    }
+    try {
+      await migrate(engine, migration);
+    } catch (again) {
+      throw again instanceof UpgradeError ? again : error;
+    }
+  }
+}
+
 export async function openDatabase(target, options = {}) {
   const migration = checkOpenArguments(target, options);
   let engine;
@@ -589,7 +623,7 @@ export async function openDatabase(target, options = {}) {
     } else {
       engine = await openPgliteDirectory(target);
     }
-    await migrate(engine, migration);
+    await migrateWithRetry(engine, migration);
   } catch (error) {
     if (engine !== undefined) {
       try {

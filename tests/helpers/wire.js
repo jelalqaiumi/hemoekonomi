@@ -8,6 +8,7 @@ import { PGlite } from '@electric-sql/pglite';
 // control styr vad som händer med nästa meddelande som innehåller texten: cutBefore bryter
 // anslutningen innan det har körts, cutAfter när det har körts men inte besvarats, hang
 // svarar aldrig, hold väntar på release() och fatal svarar som när Postgres stänger av.
+// Med once gäller ett brott bara en gång.
 const READY_IDLE = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
 const AUTHENTICATED = Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]);
 const READY = 0x5a;
@@ -31,9 +32,10 @@ function splitMessages(bytes) {
 
 export async function startWire(t) {
   const pglite = await PGlite.create();
-  const control = { cutBefore: null, cutAfter: null, hang: null, hold: null, fatal: null, release: () => {} };
+  const control = { cutBefore: null, cutAfter: null, hang: null, hold: null, fatal: null, once: false, release: () => {} };
   const counts = { opened: 0, open: 0, hung: 0, held: 0 };
   const sockets = new Set();
+  const endings = [];
   let turn = Promise.resolve();
 
   const takeSession = () => {
@@ -52,6 +54,8 @@ export async function startWire(t) {
     let pending = [];
     let busy = Promise.resolve();
     let freeSession = null;
+    let end;
+    endings.push(new Promise((resolve) => { end = resolve; }));
     const leave = () => {
       freeSession?.();
       freeSession = null;
@@ -67,6 +71,7 @@ export async function startWire(t) {
           await pglite.exec('ROLLBACK');
           leave();
         }
+        end();
       });
     });
 
@@ -91,8 +96,12 @@ export async function startWire(t) {
         socket.write(fatalError());
         return;
       }
-      if (matches('cutBefore')) {
+      const cut = (name) => {
+        control[name] = control.once ? null : control[name];
         socket.destroy();
+      };
+      if (matches('cutBefore')) {
+        cut('cutBefore');
         return;
       }
       const parts = [];
@@ -106,7 +115,7 @@ export async function startWire(t) {
         leave();
       }
       if (matches('cutAfter')) {
-        socket.destroy();
+        cut('cutAfter');
         return;
       }
       socket.write(reply);
@@ -143,8 +152,10 @@ export async function startWire(t) {
 
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   t.after(async () => {
+    control.release();
     sockets.forEach((socket) => socket.destroy());
     await new Promise((resolve) => { server.close(resolve); });
+    await Promise.all(endings);
     await pglite.close();
   });
   return { url: `postgres://prov:prov@127.0.0.1:${server.address().port}/prov`, control, counts };

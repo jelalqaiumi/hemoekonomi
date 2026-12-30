@@ -3590,7 +3590,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/account-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i `hold`, etapp 1 (KS2), runt väntan på att servern prövar sessionen och på svaret över en rå socket | ett anrop som aldrig läser kroppen eller aldrig svarar ger ett fel i stället för en hängning |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
   | `tests/partner-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i hjälpfunktionen `guard`, för svaret på ett anrop vars kropp hålls och för att servern har prövat sessionen, etapp 6.6a | prövningen av sessionen under låset i `setSharing`, `answerInvite` och `requestInvite`. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
-  | `tests/connection.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `guarded()`, kapplöpt med `Promise.race` mot ett anrop till databasen, i (AN1) och (AN3)-(AN6). `realSetTimeout` på 5 och 20 ms ger bara andra händelser en chans att köras | att ett anrop avslutas när en anslutning bryts eller gränsen går ut: hänger det faller testet i stället för att vänta. Databasens egna gränser går på en låtsad klocka, så spärren kan inte påverka ett prov som blir av |
+  | `tests/connection.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `guarded()`, kapplöpt med `Promise.race` mot ett anrop till databasen, i (AN1) och (AN3)-(AN8). `realSetTimeout` på 5 och 20 ms ger bara andra händelser en chans att köras | att ett anrop avslutas när en anslutning bryts eller gränsen går ut: hänger det faller testet i stället för att vänta. Databasens egna gränser går på en låtsad klocka, så spärren kan inte påverka ett prov som blir av |
 
   Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
   gör det det ska avslutas eller skriver sin rad så fort Node har laddat
@@ -38261,6 +38261,19 @@ skrivning utanför en transaktion har samma osäkerhet, eftersom databasen spara
 en post, ett mål, en insättning, en kategori eller en gemensam utgift bär `X-Save-Id`, så ett nytt försök utan att ladda om ger ingen dubblett. Ändringar och borttagningar
 ger samma resultat två gånger. Utan spar-id är bara koderna, inloggningen, inbjudan och nyhetsbrevet: där kan ett nytt försök skicka ett mejl till, eller säga att koden är förbrukad.
 
+**Bryts uppgraderingen vid starten.** `migrate` frågar först `SELECT 1`. Går det inte att nå databasen, eller nekar den inloggningen, gäller `databaseFailed` som förut
+(`Kontrollera DATABASE_URL`). Allt som misslyckas därefter, i `SCHEMA_SQL` eller i ett steg, blir ett `UpgradeError`: ett `DatabaseError` med texten `openFailed`
+och felet i `cause`. En för ny databas och en databas utan lösenord är inga avbrott och har kvar sina svar. `asStartError` ger för `UpgradeError` den här texten, bindande:
+
+```
+Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.
+```
+
+"Halvt", eftersom varje steg är en egen transaktion: steg före det som bröts kan vara klara, och ett brott under `COMMIT` kan ha sparat steget. Raden `Orsak:` följer
+efter båda texterna. Var felet ett brott (`isConnectionLost`: koderna 08xxx, 57P01–57P03, `ECONNRESET`, `EPIPE`, eller `pg`:s `Connection terminated`, som saknar kod) försöker
+`openDatabase` en gång till direkt. Klara steg hoppas över. Misslyckas också det gäller avbrottets text, även när databasen då inte går att nå. En tidsgräns eller ett
+SQL-fel görs inte om. README säger: starta om en gång, inte Rollback.
+
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
 | (AN1) | `connection.test.js`, med `helpers/wire.js` | brott före `BEGIN`, före och efter en `INSERT`, före och efter `COMMIT`, och i en vanlig fråga, 28 brott: felet, inget halvt, nästa anrop går igenom, anslutningarna växer inte | lyssnaren borttagen |
@@ -38269,6 +38282,8 @@ ger samma resultat två gånger. Utan spar-id är bara koderna, inloggningen, in
 | (AN4) | samma | sjätte anropet när fem hänger får felet vid 15 000 ms | `connectionTimeoutMillis` borttaget |
 | (AN5) | samma | kod som sväljer felet får ändå ingen `COMMIT` | spärren mot fler frågor borttagen |
 | (AN6) | samma | en sats i ett migreringssteg bryts inte efter 20 sekunder men efter tio minuter, steget rullas tillbaka och nästa öppning går igenom; schemat får lika lång tid | stegen får den vanliga gränsen; schemat får den |
+| (AN7) | samma | ett brott i ett steg eller i schemat: ett nytt försök, och databasen öppnas; ett brott vid `COMMIT` kör inte steget två gånger; två brott: `UpgradeError` efter två försök, och nästa start går igenom; databasen borta vid andra försöket: `UpgradeError`; ett annat fel: ett enda försök | inget nytt försök; varje fel görs om; det andra felet visas; schemat utanför; varje led i `isConnectionLost` |
+| (AN8) | samma | servern som process: ett brott i steg 13 varje gång ger texten ovan och `Orsak:`, exitkod 1, och nästa start går igenom; en databas som inte går att nå ger `databaseFailed` (`server.test.js`) | grenen i `asStartError` borttagen; `Orsak:` borttagen |
 
 `helpers/wire.js` är en trådserver med PGlite bakom, utan nytt beroende. Tiden är en attrapp; `RESPONSE_TIMEOUT_MS` (30 000) i testfilen är bara en hängningsspärr.
 
@@ -42800,6 +42815,14 @@ adresser som har ett konto. Den ersätter `ipDay` i `CODE_LIMITS` (40), `RESET_L
 `lockMailRequests` (1406) används också för koderna till nya konton, så 1405 utgår. `shiftIso` bor i `src/server/time.js`, så att `auth.js` och `mail-limits.js`
 inte importerar varandra. `kind` ligger i steg 11, som inte är publicerat, och kräver inget nytt steg.
 
+**Loggraden** (`logMailFull`) skrivs högst en gång per sort och timme i processen, eftersom vägarna inte kräver inloggning. Sorterna är `nytt lösenord`, `bytt adress` och
+`nyhetsbrev`. Antalet sedan förra raden följer med nästa rad när det är minst 1:
+
+```
+Mejlet skickades inte: taket för antalet mejl är nått (nytt lösenord).
+Mejlet skickades inte: taket för antalet mejl är nått (nytt lösenord). 19 till sedan förra raden.
+```
+
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
 | (MT1) | `mail-limits.test.js` | talen: summorna i tabellen, 100 och 3 000 | varje tal ±1 |
@@ -42809,6 +42832,7 @@ inte importerar varandra. `kind` ligger i steg 11, som inte är publicerat, och 
 | (MT5) | samma | angreppet i granskningen, 20 koder och 10 lösenord två gånger, från en och från två IP-adresser: Annas påminnelse går ut | |
 | (MT6) | samma | ett nekat mejl av varje sort lämnar ingen rad i `mail_sends`, ett okänt lämnar den; ett byte där bara det ena nekas lämnar en; ingen rad för en okänd eller redan bekräftad adress | en `releaseMails` i taget borttagen |
 | (MT7) | samma | källtexten: bara `mail.js` når Resend, och varje modul som anropar den bokför med `bookMails` | ett mejl direkt ur `api.js` |
+| (MT8) | samma | 20 nekade mejl av en sort ger en rad, en annan sort en egen; en timme senare en rad till med antalet emellan, och sedan börjar gränsen om; en klocka som ställts tillbaka stoppar inte raden | gränsen borttagen; en gräns för alla sorter; antalet; en timme ±1 ms; gränsen börjar inte om |
 | (E8-20) | `newsletter-migration.test.js` | det sista steget som rör `mail_requests.purpose` godtar `reset`, `delete`, `email`, `invite` och `newsletter`, och rader från version 10, 11 och 13 står kvar | ett värde borttaget |
 
 **Databasstegen:** 12 är `job_runs` (5.8), 13 partnern, 14 nyhetsbrevet, 15 statistiken (7.4) och 16 gemensamma utgifter (6.6b). Lägger ett senare steg till ett ändamål skriver

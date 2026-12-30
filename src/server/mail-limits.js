@@ -80,7 +80,19 @@ export async function isIpFull(db, { ip, purpose = null, now }) {
   return antal + (purpose === 'email' ? 3 : 1) > MAILS_PER_IP_DAY;
 }
 
-// För mejlen efter svaret, där användaren inte kan få veta det.
-export function logMailFull() {
-  console.error('Mejlet skickades inte: taket för antalet mejl är nått.');
+const LOG_PAUSE_MS = 60 * 60 * 1000;
+const lastRows = new Map();
+
+// För mejlen efter svaret, där användaren inte kan få veta det. En rad per sort och timme,
+// eftersom vägarna inte kräver inloggning.
+export function logMailFull(sort, { now }) {
+  const time = Date.parse(now);
+  const last = lastRows.get(sort);
+  if (last !== undefined && Math.abs(time - last.time) < LOG_PAUSE_MS) {
+    last.heldBack += 1;
+    return;
+  }
+  const held = last?.heldBack ?? 0;
+  lastRows.set(sort, { time, heldBack: 0 });
+  console.error(`Mejlet skickades inte: taket för antalet mejl är nått (${sort}).${held > 0 ? ` ${held} till sedan förra raden.` : ''}`);
 }
