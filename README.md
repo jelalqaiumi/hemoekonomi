@@ -1809,28 +1809,6 @@ Kör kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citatteckne
    Fortsätt med `sista:2` och så vidare tills din egen adress står där, både med och
    utan huvudet `X-Forwarded-For` i punkt 2.
 
-<<<<<<< HEAD
-=======
-### Om en publicering går fel
-
-**Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
-versionen vägrar starta mot databasversion 16. Gör så här i stället:
-
-1. **Starta om en gång**, om loggen säger `Uppgraderingen av databasen avbröts.`: välj
-   **Manual Deploy → Restart service** i Render. De steg som redan är klara görs inte om.
-   Säger loggen samma sak igen: läs raden `Orsak:` och gå vidare till punkt 2.
-2. **Rätta framåt**: en ny commit som rättar felet eller tar tillbaka
-   ändringen, men som behåller filerna `src/server/migration-*.js` och deras
-   steg i `MIGRATION_STEPS`. Inga uppgifter går förlorade.
-3. **Neons återställning**, bara om uppgifter är skadade: återställ databasen till en
-   tidpunkt före publiceringen (inom 6 timmar på gratisnivån) och välj **därefter**
-   Rollback i Render. Allt som någon har sparat efter tidpunkten försvinner, också nya
-   konton.
-
-Skriv upp klockslaget i UTC strax före publiceringen, och publicera när du kan följa
-sajten i 6 timmar.
-
->>>>>>> slutfix
 ### 6. Mejl med påminnelser och månadsrapport
 
 **Mejlen är avstängda tills du själv slår på dem med nyckeln `MAILING_JOB_KEY`.** Utan
@@ -1948,6 +1926,10 @@ Blir bygget rött, eller startar inte den nya versionen, ligger den förra kvar 
 ---
 
 ## Om en publicering går fel
+
+**Säger loggen `Uppgraderingen av databasen avbröts.`?** Starta om en gång först: välj
+**Manual Deploy → Restart service** hos Render. Det som redan är klart görs inte om. Säger
+loggen samma sak igen: läs raden `Orsak:` och fortsätt nedan.
 
 **Klicka inte på Rollback hos Render direkt.** Rollback sätter tillbaka den gamla koden men
 inte den gamla databasen. Har den nya versionen startat kan den ha uppgraderat databasen, och
