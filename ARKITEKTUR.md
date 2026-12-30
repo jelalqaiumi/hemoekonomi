@@ -37163,7 +37163,7 @@ länk kan alltså aldrig gälla i en gammal inkorg. Ingen rad och inget mejl om 
 tar bort raden igen; `'unknown'` låter den stå. Därför svarar `sendResetMail` med samma tre utfall som
 de andra mejlen, inte med sant eller falskt.
 
-`RESET_LIMITS` är `{ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, ipHour: 10, ipDay: 20 }`
+`RESET_LIMITS` är `{ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, ipHour: 10 }`
 och ersätter `RESET_WINDOW_MS`, `RESET_MAX_PER_EMAIL` och `RESET_MAX_PER_IP`. Räkningen delas med
 koderna: `codeLimitReached` blir en funktion där tabellen och villkoret på `purpose` är konstanter i
 koden. Raderna för `delete` och `email` räknas inte här, så att de aldrig kan stoppa en återställning.
@@ -37202,8 +37202,8 @@ säger redan `Om adressen har ett konto …`.
 
 ```js
 export const ACCOUNT_CODE_LIMITS = Object.freeze({
-  userHour: 5, userDay: 10, ipHour: 10, ipDay: 20,
-  newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailAndIpDay: 6, newEmailHour: 6 });
+  userHour: 5, userDay: 10, ipHour: 10,
+  newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailHour: 6 });
 export async function requestDeleteCode(db, { userId, password, ip, now, makeId, makeToken, makeCode, send })
 export async function deleteAccount(db, { userId, token, code, now })
 export async function requestEmailChange(db, { userId, email, ip, now, makeId, makeToken, makeCode, sendOld, sendNew, sendTaken })
@@ -37227,7 +37227,7 @@ kod för ett ändamål eller konto kan därför varken hittas eller stämma för
 4. en rad i `mail_requests` och en i `account_codes`.
 
 Mejlen skickas efter transaktionen. `'failed'` för något mejl: raden i `account_codes` tas bort och
-svaret är `502`. Raden i `mail_requests` står kvar, eftersom det andra mejlet kan ha gått iväg.
+svaret är `502`. Raden i `mail_requests` står kvar, eftersom det andra mejlet kan ha gått iväg. I `mail_sends` räknas bara det mejlet.
 `'unknown'`: `202` med `uncertain: true`. Annars `202 { token }`. En äldre kod gäller tills den går ut,
 så att en misslyckad ny begäran inte låser ute någon.
 
@@ -38975,6 +38975,7 @@ CREATE TABLE mailings (
 )
 CREATE TABLE mail_sends (
   id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL CHECK (kind IN ('code', 'mailing', 'invite', 'newsletter')),
   created_at  TEXT COLLATE "C" NOT NULL
 )
 ```
@@ -39010,7 +39011,7 @@ Nyckeln har 256 bitar, så svaret går inte att använda för att gissa en. En `
 ### Utskicket
 
 ```js
-// Ger { sent, unknown, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes
+// Ger { sent, unknown, refused, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes, när inställningarna är fel
 // eller efter MAX_UNKNOWN_IN_A_ROW okända utfall i rad (5.8). now är körningens start, och bara rensningen använder den. clock läses för varje mejl.
 export async function runDailyMailings(db, { today, now, clock = nowIso, sendReminder, sendReport, pause })
 ```
@@ -39031,25 +39032,26 @@ påminnelser, sedan alla rapporter. Ett konto som kastar räknas i `failed`, log
 
 **Bokföringen**, per mejl:
 
-1. En transaktion: `lockMailRequests(db)`, taken, inställningen läst på nytt (är den av skickas inget), adressen ur `users`,
-   `INSERT INTO mailings … ON CONFLICT DO NOTHING RETURNING item_key` och en rad i `mail_sends`. Tiden i raderna, och den taken räknas från, är `clock()` läst efter låset. Bara de nycklar som kom tillbaka
-   är med i mejlet. Kom ingen tillbaka skrivs ingen rad i `mail_sends`, och kontot hoppas över.
+1. En transaktion: `lockMailRequests(db)`, inställningen läst på nytt (är den av skickas inget), adressen ur `users`,
+   `INSERT INTO mailings … ON CONFLICT DO NOTHING RETURNING item_key`, taken och en rad i `mail_sends`. Tiden i raderna, och den taken räknas från, är `clock()` läst
+   efter låset. Bara de nycklar som kom tillbaka är med i mejlet. Kom ingen tillbaka hoppas kontot över. Taken prövas sist, så att de bara stoppar en körning
+   som har något att skicka; är de nådda släpps nycklarna.
 2. Mejlet skickas efter transaktionen.
-3. `sent` och `unknown`: `last_mailed_at = clock()`. `failed`: mejlets rader i `mailings` tas bort, så att nästa körning försöker igen, och
-   `last_mailed_at` sätts som för ett skickat mejl, så att en adress som alltid nekas inte står först i kön. Raden i
-   `mail_sends` står kvar. `limited`: raderna tas bort, `last_mailed_at` ändras inte, och hela körningen slutar direkt med
-   `stopped: true`, också när raderna inte går att ta bort.
+3. `sent` och `unknown`: `last_mailed_at = clock()`. `refused`: mejlets rader i `mailings` och raden i `mail_sends` tas bort, så att nästa körning försöker
+   igen, och `last_mailed_at` sätts som för ett skickat mejl, så att en adress som alltid nekas inte står först i kön. `limited` och `failed`: samma rader
+   tas bort, `last_mailed_at` ändras inte, och hela körningen slutar direkt med `stopped: true`, också när raderna inte går att ta bort.
 
 Avbryts servern mellan 1 och 2 uteblir mejlet. Det är valt. Mejlen skickas ett i taget med minst `MAILING_PAUSE_MS` (250) emellan,
 genom en injicerbar `pause`. Resend godtar tio anrop per sekund för hela kontot, och koderna ska alltid få plats.
 
-**Utfallen för utskicken.** `failed` är bara ett tydligt nej: `4xx` utom `408` och `429`, eller fel i inställningarna. Varje annat felsvar
+**Utfallen för utskicken.** `refused` är Resends nej om mottagaren: `400` eller `422`, utom `invalid_from_address`. `limited` är `429`. `failed` är ett fel
+hos oss: `401`, `403`, övriga `4xx` utom `408`, `invalid_from_address` eller fel i inställningarna. Nästa mejl hade fått samma svar. Varje annat felsvar
 (`408`, `500`, `502`, `503`, `504` och övriga utanför `4xx`) kan betyda att mejlet gick iväg. Det ger `unknown` och loggraden
 `` `Oklart om mejlet skickades: Resend svarade ${status} (${namn}).` ``, och mejlet skickas inte igen. Kontots koder får `failed` som förut.
 
 **Okända utfall i rad (5.8).** `unknown` räknas för sig, inte i `sent`. Efter `MAX_UNKNOWN_IN_A_ROW` (3) mejl i rad med `unknown` slutar
 körningen med `stopped: true`, så att ett avbrott hos Resend inte bockar av resten av dagens mejl. Räkningen går över kontona och från
-påminnelserna till rapporterna. `sent` och `failed` nollställer den, och ett konto som hoppas över ändrar den inte.
+påminnelserna till rapporterna. `sent` och `refused` nollställer den, och ett konto som hoppas över ändrar den inte.
 De tre mejlen står kvar som skickade. Resten är orörda och tas av nästa körning.
 
 **`429` från Resend** betyder att mejlet varken är skickat eller köat, både när kvoten är slut och vid för många anrop.
@@ -39057,20 +39059,9 @@ De tre mejlen står kvar som skickade. Resten är orörda och tas av nästa kör
 lösenord tas länken bort och svaret är `202`, som i dag. `limited` är **bara** utfall för `sendReminderMail` och `sendReportMail`. Kontokoderna
 prövar `=== 'failed'`, så ett nytt utfall där hade räknats som skickat.
 
-**Taken**, namngivna konstanter i `mailings.js`. Steg 1 räknar rader med `created_at` efter gränsen:
-
-| Konstant | Värde | Räknar |
-|----------|-------|--------|
-| `MAILINGS_PER_DAY` | 40 | `mail_sends` senaste 24 timmarna |
-| `ALL_MAIL_PER_DAY` i `mail-limits.js`, se "Mejltaken tillsammans" | 56 (60 till och med 5.8) | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
-| `MAILINGS_PER_MONTH` | 1200 | `mail_sends` senaste 31 dagarna |
-
-Är något nått slutar körningen, och `stopped` blir `true`. Koderna för konton räknar inte mot dessa tak och stoppas aldrig av dem.
-Resends gratisnivå är 100 mejl per dygn och 3 000 per månad (läst 2026-12-29, `utkast/varden/resend.md`). Deras dygn är ett UTC-dygn.
-Taken på 40 och 1200 gäller bara utskicken. Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
-Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 44 mejl per dygn ska räcka för
-dem och för koder som begärs senare samma dygn. Den garanterar inte koderna om fler än så begärs. Rader i `mail_sends` äldre än 31 dagar tas bort först i körningen, och rader i `mailings` äldre
-än 400 dagar.
+**Taken** står i "Mejltaken tillsammans": 40 på 24 timmar och 1 200 på 31 dagar, varav 20 om dagen alltid finns kvar åt utskicken. Är något nått slutar
+körningen, och `stopped` blir `true`. Räkningen gäller de senaste 24 timmarna, vilket är strängare än Resends UTC-dygn. Rader i `mail_sends` äldre än 31 dagar
+tas bort när nästa mejl bokförs, och rader i `mailings` äldre än 400 dagar först i körningen.
 
 ### Mejlen
 
@@ -39146,7 +39137,7 @@ visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter
 
 - Exporten får `mail_settings` med `reminders, monthly_report` och `mailings` med `item_key, created_at`. Nyckeln är inte med.
 - `integritet.html`, ny punkt sist i "Vilka uppgifter sparas?":
-  `Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.`
+  `Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Uppgiften om vad vi har mejlat rensas efter ungefär ett år, nästa gång mejlen skickas. Valen och nyckeln finns kvar tills du tar bort kontot.`
 - "Var sparas de?": `Mejlen om kontot` blir `Mejlen`, och efter den meningen läggs
   `Slår du på påminnelser eller månadsrapport innehåller mejlen namn och belopp från din budget.`
 - "Hur länge": `Mejlen om kontot, med din e-postadress,` blir `Mejlen, med din e-postadress och det som står i dem,`.
@@ -39159,7 +39150,7 @@ visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter
 |-------|--------|------------|
 | (UT1) `mailings.test.js` | steg 11 på en databas i version 10: rader kvar, tabellerna tomma | en sats borttagen |
 | (UT2) samma | två körningar i rad ger ett mejl; två samtidiga ger ett; en ny räkning dagen efter ger ett mejl med bara den | `ON CONFLICT`-raderna räknas som nya; transaktionen lagd efter utskicket |
-| (UT3) samma | `failed` ger ett nytt försök, `unknown` inte, och ett tidigare skickat mejls nyckel står kvar; ett konto som kastar stoppar inte nästa | en per utfall; `item_key` borttagen ur `SQL_RELEASE` |
+| (UT3) samma | `refused` ger ett nytt försök, `unknown` inte, `failed` stoppar körningen, och ett tidigare skickat mejls nyckel står kvar; ett konto som kastar stoppar inte nästa | en per utfall; `item_key` borttagen ur `SQL_RELEASE` |
 | (UT14) samma, `mail.test.js` och `auth.test.js` | `429` med `daily_quota_exceeded`, `monthly_quota_exceeded` och för många anrop: körningen slutar efter ett anrop, nycklarna är fria och nästa körning skickar. Samma tre svar för kod för nytt konto, radering och adressbyte ger `502` och ingen kvarvarande kod; för Glömt lösenord ingen kvarvarande länk. Släppet kastar: ändå ett enda anrop. `500` till `504` och `408` ger `unknown` bara för utskicken. Pausen ligger mellan två mejl | felet från släppet inte fångat; en status i taget; `limited` också för koderna; körningen fortsätter efter `limited`; pausen borttagen |
 | (UT4) samma | varje tak på båda sidor om gränsen, tre källor för sig, och `reset` mot `email`; en kod går att begära när taken är nådda; kontot raderas och räkningen står kvar; tiden är mejlets egen | `now` i stället för `clock()`; varje källa borttagen; `>=` till `>` per tak; `2` till `1` |
 | (UT5) samma | inget val, bara det ena, båda; ett slag i taget avstängt mellan läsningen och bokföringen ger inget mejl av det slaget; adressen är den som gäller då | den nya läsningen borttagen; ett val per sort omkastat |
@@ -40075,7 +40066,7 @@ som de andra vägarna. Utan nyckel faller anropet alltså vidare till samma `404
 | annan metod än `POST` | `405`, som i dag |
 | huvudet saknas eller nyckeln är fel | `401` utan kropp. Databasen, sessionen och kroppen läses inte, och inget loggas |
 | körningen blev klar | `204` |
-| körningen blev klar, `sent` är 0 och `failed` eller `unknown` är över 0 | `502` utan kropp |
+| körningen blev klar, `sent` är 0 och `stopped` är sant eller `failed` eller `unknown` är över 0 | `502` utan kropp. `refused` räknas inte: ett nej om en mottagare får inte säga till alla att mejlen står still |
 | körningen kastade | `500` genom `sendFailure` |
 
 Ingen session läses och ingen kaka sätts. En gissningsgräns behövs inte: nyckeln har 256 slumpade bitar, och fel nyckel kostar bara en hash.
@@ -40086,7 +40077,7 @@ försöker igen. Pausen ligger i processens minne. Två processer samtidigt, som
 
 **Körningen:** `run(db, { today: stockholmDay(now), now })`. Efter `204` skrivs `job_runs` med `name = 'mailings'` och `finished_at = now`
 (`INSERT … ON CONFLICT (name) DO UPDATE`). Sedan en rad på stdout, bara i Renders logg:
-`` `Utskick: ${sent} skickade, ${unknown} okända, ${failed} misslyckade, ${skipped} hoppades över.` ``, och är `stopped` sant
+`` `Utskick: ${sent} skickade, ${unknown} okända, ${refused} nekade, ${failed} misslyckade, ${skipped} hoppades över.` ``, och är `stopped` sant
 ` Körningen stannade: ett tak nåddes eller mejltjänsten svarade inte som den ska. Resten tas vid nästa körning.` direkt efter. `areMailingsDelayed` är sant när raden saknas eller är äldre än `MAILING_DELAY_MS`.
 
 | Händelse | Följd |
@@ -40161,7 +40152,7 @@ policytexter. Inga befintliga meningar ändras.
 
 | Plats | Text |
 |-------|------|
-| sist i "Vilka uppgifter sparas?" | `<li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.</li>` |
+| sist i "Vilka uppgifter sparas?" | `<li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Uppgiften om vad vi har mejlat rensas efter ungefär ett år, nästa gång mejlen skickas. Valen och nyckeln finns kvar tills du tar bort kontot.</li>` |
 | "Var sparas de?", efter meningen som slutar med `utanför EU.` | `Påminnelser och månadsrapporter skickas på samma sätt och innehåller namn och belopp från din budget.` |
 | sist i stycket under "Hur länge sparas de?" | `Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.` |
 | "Dina rättigheter", före punkten om IMY | `<li>Du kan stänga av påminnelser och månadsrapporter under Mitt konto, eller med länken i varje mejl.</li>` |
@@ -40216,6 +40207,9 @@ fast valen ligger kvar i databasen. Det står i README.
 
 ### Beslutslogg 5.8
 
+- **Tak som stoppar och nej från Resend** (koordinatorn 2026-12-30, efter granskningen av 5.8). Stoppade ett tak körningen utan att något skickades är svaret `502` och
+  `job_runs` skrivs inte, så att jobbet blir rött och kortet säger som det är. Ett nej om en mottagare är hanterat och ger `204`. `401`, `403` och `429` ger `502`.
+  Taken räknar mejl och inte begäranden, och utskicken har en egen del; se "Mejltaken tillsammans".
 - **Okända utfall räknas för sig, tre i rad stoppar körningen, och `502` när inget säkert skickades** (koordinatorn 2026-12-30, efter granskningen av 5.7).
   Skäl: ett avbrott hos Resend skulle annars bocka av alla dagens mejl med ett grönt jobb. (nej)
 - **GitHub Actions i samma repo.** Skäl: gratis, inget nytt konto, och nyckeln stannar hos två tjänster som redan används. Pris: schemat kan bli sent eller stängas av. (nej)
@@ -40903,7 +40897,7 @@ varken i `render.yaml` eller `.env.example`; `README.md` beskriver den.
 detsamma om adressen är ny, väntar eller redan är med; arbetet görs efter svaret med `runInBackground('nyhetsbrev', …)`.
 
 ```js
-export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 20 });
+export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10 });
 export async function requestSubscription(db, { email, ip, now, appUrl, makeId, makeToken, send })  // { status, message } | { status: 202, finish }
 export async function confirmSubscription(db, { token, now })
 export async function endSubscription(db, { token, now })
@@ -40932,7 +40926,7 @@ Tabellen har ingen koppling till `users`: man kan prenumerera utan konto, och ko
 ### Reglerna
 
 1. **Anmälan:** `normalizeEmail`, `isValidEmail`, sedan `lockMailRequests`, rensningen av begäranden äldre än ett dygn och av väntande rader vars tid
-   har gått ut (före taken, så att den görs också när anmälan nekas), `isAllMailLimitReached` ur `mail-limits.js` ("Mejltaken
+   har gått ut (före taken, så att den görs också när anmälan nekas), `isMailFull` ur `mail-limits.js` ("Mejltaken
    tillsammans") och `reserveMail` med `purpose` `newsletter` och taken ovan. Allt i en transaktion.
 2. **`finish`:** raden skapas, eller får för en väntande adress en ny bekräftelselänk (7 dagar), med
    `ON CONFLICT (email) DO UPDATE … WHERE newsletter_subscribers.confirmed_at IS NULL RETURNING unsubscribe_token`. Ingen rad tillbaka: adressen är
@@ -41022,7 +41016,7 @@ När formuläret eller knappen döljs går fokus till texten; vid fel går det t
 | (E8-14) | `newsletter-api.test.js` | `stangt`: anmäl med öppet, stäng och avsluta; osatt: båda sidorna och de tre vägarna ger exakt det en okänd adress ger, i och utanför drift, och inget sparas; `/` och `/integritet` saknar texterna och `{{` | `=== 'ja'` → `!== undefined`, med värdet `nej` |
 | (E8-15) | samma | öppet: varje rad i vägtabellen, `405`, `noindex`, inget i sitemapen; `request_ip` är anropets adress | `clientIp(req)` borttaget |
 | (E8-16) | `newsletter.test.js` | samma svar och samma satser före svaret för ny, väntande och bekräftad adress; bara de två första ger ett mejl; en ny anmälan gör den gamla länken ogiltig | villkoret `confirmed_at IS NULL` borttaget |
-| (E8-17) | samma | varje tak på båda sidor om gränsen, med egna värden så att bara det taket avgör; efter ett fullt `allDay` går det att begära en kod för ett konto; 56 mejl av alla slag nekar anmälan och 55 inte; nekad räknas inte; misslyckat utskick räknas; låset är transaktionens första sats | `allDay` borttaget; `isAllMailLimitReached` borttaget |
+| (E8-17) | samma | varje tak på båda sidor om gränsen, med egna värden så att bara det taket avgör; nekad räknas inte; misslyckat utskick räknas mot adressens och IP-adressens tak; taket för hela appen prövas i (MT2) och (MT3); låset är transaktionens första sats | varje tak borttaget |
 | (E8-18) | samma | bekräfta strax före och på tidsgränsen, två gånger, och en bekräftad efter 7 dagar; okänd och tom `token` | `COALESCE` borttaget; `>` → `>=` |
 | (E8-19) | samma | avslut tar bort hela raden, väntande och bekräftad, och rör inte en annan adress; andra gången `404`; kontots borttagning rör inte nyhetsbrevets rader | `DELETE` utan villkor på `unsubscribe_token`; adressen kvar i `mail_requests` |
 | (E8-20) | `newsletter-migration.test.js` | från den version som då är publicerad: gamla rader orörda, kolumnerna, `CHECK` godtar varje gammalt värde och `newsletter` | ett gammalt värde borttaget ur `CHECK` |
@@ -41056,34 +41050,51 @@ dygn ryms i kvoten; och policyns datum ändras.
 
 ## Mejltaken tillsammans: koder, utskick, partner och nyhetsbrev
 
-Gäller före taken i 5.7, 6.6a och 8.5. Ägaren är `src/server/mail-limits.js`: `ALL_MAIL_PER_DAY` och `isAllMailLimitReached(db, now)`, som anropas efter
-`lockMailRequests` i transaktionen som bokför mejlet. Resends gratisnivå är 100 mejl per UTC-dygn och 3 000 per månad.
+Gäller före taken i 5.7, 6.6a och 8.5. Skrivet om 2026-12-30 efter granskningen av 5.8. Ägaren är `src/server/mail-limits.js`. Resends gratisnivå är
+100 mejl per UTC-dygn och 3 000 per månad.
 
-| Mejl | Bokförs i | Räknas i det gemensamma taket | Stoppas av det | Egna tak för hela appen |
-|------|-----------|-------------------------------|----------------|-------------------------|
-| kod för nytt konto | `login_codes` | ja | nej | inga |
-| nytt lösenord, ta bort konto | `mail_requests`, `reset` och `delete` | ja | nej | inga |
-| byta adress | `mail_requests`, `email` | ja, som två mejl | nej | inga |
-| besked om bytt adress | ingenstans | nej | nej | inga |
-| påminnelse, månadsrapport | `mail_sends` | ja | ja, körningen slutar | 40 per dygn, 1 200 på 31 dagar |
-| inbjudan till en partner | `mail_requests`, `invite` | ja | ja, `429` | 30 per dygn |
-| nyhetsbrevets bekräftelse | `mail_requests`, `newsletter` | ja | ja, `429` | 20 per dygn |
+**Räkningen gäller mejl, inte begäranden.** Varje mejl får en rad i `mail_sends` (`kind` är `code`, `mailing`, `invite` eller `newsletter`) i transaktionen som
+bokför det, efter `lockMailRequests`, alltså innan det skickas. Raden tas bort när mejlet säkert inte gick iväg. Kvar är det som skickats eller kan ha
+skickats. En länk till en adress utan konto och en anmälan av en redan bekräftad adress ger inget mejl och ingen rad.
 
-**Det gemensamma taket är 56 på 24 timmar.** Allt i de tre sista raderna prövar det, så tillsammans blir de högst 56 i varje fönster på 24 timmar och därmed i
-varje UTC-dygn, hur de än fördelas. Kvar för koderna: minst 44 av 100 per dygn. På 31 dagar blir det högst 1 736, så koderna har minst 1 264, alltså 40 om dagen
-hela månaden. Med 60 hade det blivit 36. Beskeden om bytt adress och mejl som Resend tar emot tas ur kodernas del.
+| Mejl | `kind` | Antal | Eget tak för hela appen | När det är fullt |
+|------|--------|-------|-------------------------|------------------|
+| kod för nytt konto, ta bort konto | `code` | 1 | inget | `429` med `tooManyCodes` |
+| byta adress | `code` | 2 | inget | `429` med `tooManyCodes` |
+| nytt lösenord | `code` | 1 | inget | `202` som alltid, och en loggrad |
+| besked om bytt adress | `code` | 1 | inget | en loggrad |
+| påminnelse, månadsrapport | `mailing` | 1 | 40 per dygn, 1 200 på 31 dagar | körningen slutar |
+| inbjudan till en partner | `invite` | 1 | 30 per dygn | `429` |
+| nyhetsbrevets bekräftelse | `newsletter` | 1 | 20 per dygn | `429` |
 
-Koderna har företräde: de stoppas aldrig av taket men räknas i det, så många koder stoppar allt annat och inte tvärtom. Fler än 44 koder ett dygn när allt annat
-är fullt kan ändå nekas av Resend; då gäller texten för ett mejl som inte gick att skicka.
+Fyra villkor prövas för de senaste 24 timmarna och för de senaste 31 dagarna, med mejlet inräknat (`hasRoom`):
 
-De egna taken är tillsammans 90, så de tre sorterna får inte alltid plats samma dygn. Först till kvarn gäller: är 30 inbjudningar och 20 anmälningar gjorda blir det
-6 utskick. En påminnelse som inte fick plats är inte bokförd och skickas nästa dag om räkningen ännu är nära.
+| Summa | 24 timmar | 31 dagar | Gäller | Följd |
+|-------|-----------|----------|--------|-------|
+| allt | 100 | 3 000 | alla | ryms hos Resend i varje fönster, alltså i varje UTC-dygn och månad |
+| allt utom utskicken | 80 | 2 380 | alla utom utskicken | utskicken har alltid 20 om dagen |
+| allt utom koderna | 60 | 1 760 | alla utom koderna | koderna har alltid 40 om dagen |
+| inbjudningar och nyhetsbrev | 40 | 1 140 | de två | båda delarna ovan går att hålla samtidigt |
+
+Koderna kan alltså nekas när 80 mejl gått iväg på ett dygn. Det krävs fyra IP-adresser för det, och utskicken går ändå ut. Mejl som Resend tar emot räknas
+hos dem men inte här.
+
+**En IP-adress orsakar högst 20 mejl på ett dygn** (`MAILS_PER_IP_DAY`), alla sorter tillsammans. Där räknas begäranden, i `login_codes` och `mail_requests`, som
+den övre gränsen för antalet mejl: ett byte av adress som tre (två koder och beskedet), allt annat som ett. Räknades bara mejlen skulle gränsen avslöja vilka
+adresser som har ett konto. Den ersätter `ipDay` i `CODE_LIMITS` (40), `RESET_LIMITS` (20) och `ACCOUNT_CODE_LIMITS` (20), `ipHour` i `CODE_LIMITS` (20) och
+`newEmailAndIpDay` (6), som inte längre kan nås. Övriga gränser per adress, konto och IP-adress gäller som förut.
+
+`lockMailRequests` (1406) används också för koderna till nya konton, så 1405 utgår. `shiftIso` bor i `src/server/time.js`, så att `auth.js` och `mail-limits.js`
+inte importerar varandra. `kind` ligger i steg 11, som inte är publicerat, och kräver inget nytt steg.
 
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
-| (MT1) | `mail-limits.test.js` | talen mot 100 och 3 000 | 56 → 57 |
-| (MT2) | samma | tre ordningar där varje sort skickar allt den får, också 3 och 23,9 timmar senare: 56 tillsammans; därefter går 43 koder av alla slag igenom | prövningen borttagen i var och en av de tre |
-| (MT3) | samma | 55 koder släpper fram ett mejl av varje sort, 56 inget | koderna räknas inte |
+| (MT1) | `mail-limits.test.js` | talen: summorna i tabellen, 100 och 3 000 | varje tal ±1 |
+| (MT2) | samma | `hasRoom` mot tabellen för varje blandning; när allt annat är fullt går 20 utskick och 40 koder igenom, för dygnet och för 31 dagar, i flera ordningar | ett villkor i taget borttaget |
+| (MT3) | samma | varje sort genom sin egen funktion, från många IP-adresser: 20 utskick efter fulla koder, 40 koder efter allt annat; aldrig över 100 | prövningen borttagen per sort |
+| (MT4) | samma | en IP-adress: 20 mejl över alla sorter tillsammans, byte av adress som tre | en källa i taget; 3 → 2; 20 ±1 |
+| (MT5) | samma | angreppet i granskningen, 20 koder och 10 lösenord två gånger, från en och från två IP-adresser: Annas påminnelse går ut | |
+| (MT6) | samma | ett nekat mejl av varje sort lämnar ingen rad i `mail_sends`, ett okänt lämnar den; ett byte där bara det ena nekas lämnar en; ingen rad för en okänd eller redan bekräftad adress | en `releaseMails` i taget borttagen |
 | (E8-20) | `newsletter-migration.test.js` | det sista steget som rör `mail_requests.purpose` godtar `reset`, `delete`, `email`, `invite` och `newsletter`, och rader från version 10, 11 och 13 står kvar | ett värde borttaget |
 
 **Databasstegen:** 12 är `job_runs` (5.8), 13 partnern, 14 nyhetsbrevet, och 15 är reserverat för statistiken (7.4). Lägger ett senare steg till ett ändamål skriver

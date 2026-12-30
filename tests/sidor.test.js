@@ -202,7 +202,7 @@ test('(TX1) ingen publik sida säger att appen saknar lösenord', async () => {
 
 // ARKITEKTUR.md, "Paket 5.8", "Kortet och policyn", med meningen före och efter.
 const UTSKICKSTEXTER = Object.freeze([
-  ['nästa gång du sparar något nytt.</li>', ' <li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.</li>', ' </ul> <h2>Varför sparas de?</h2>'],
+  ['nästa gång du sparar något nytt.</li>', ' <li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Uppgiften om vad vi har mejlat rensas efter ungefär ett år, nästa gång mejlen skickas. Valen och nyckeln finns kvar tills du tar bort kontot.</li>', ' </ul> <h2>Varför sparas de?</h2>'],
   ['alltså utanför EU.', ' Påminnelser och månadsrapporter skickas på samma sätt och innehåller namn och belopp från din budget.', ' Leverantörerna behandlar uppgifterna'],
   ['kvar hos Resend i 30 dagar, också om du tar bort kontot.', ' Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.', ' Det gäller också en inbjudan, som innehåller'],
   ['allt innehåll under Mitt konto.</li>', ' <li>Du kan stänga av påminnelser och månadsrapporter under Mitt konto, eller med länken i varje mejl.</li>', ' <li> Tycker du att dina uppgifter hanteras fel']

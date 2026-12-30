@@ -110,8 +110,14 @@ async function fill(db, count, { purpose = 'newsletter', email = null, ip = null
   }
 }
 
+async function fillMails(db, count, createdAt, kind = 'newsletter') {
+  for (let i = 0; i < count; i += 1) {
+    await insert(db, 'mail_sends', { id: `s-${i}`, kind, created_at: createdAt });
+  }
+}
+
 test('(E8-17) varje tak på båda sidor om gränsen, där bara det taket avgör', async (t) => {
-  assert.deepEqual(NEWSLETTER_LIMITS, { emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 20 });
+  assert.deepEqual(NEWSLETTER_LIMITS, { emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10 });
   const db = await open(t);
   const IP = '10.0.0.1';
   const [hour, day] = [at(-HOUR), at(-DAY)];
@@ -121,8 +127,7 @@ test('(E8-17) varje tak på båda sidor om gränsen, där bara det taket avgör'
     'adress och IP per dygn': [[3, { email: ANNA, ip: IP, createdAt: day }], [3, { email: ANNA, ip: IP, createdAt: beforeDay }]],
     'adress per dygn': [[6, { email: ANNA, createdAt: day }], [6, { email: ANNA, createdAt: beforeDay }]],
     'IP per timme': [[5, { ip: IP, createdAt: hour }], [5, { ip: IP, createdAt: beforeHour }]],
-    'IP per dygn': [[10, { ip: IP, createdAt: day }], [10, { ip: IP, createdAt: beforeDay }]],
-    'alla per dygn': [[20, { createdAt: day }], [20, { createdAt: beforeDay }]]
+    'IP per dygn': [[10, { ip: IP, createdAt: day }], [10, { ip: IP, createdAt: beforeDay }]]
   };
   for (const [name, [[count, reached], outside]] of Object.entries(cases)) {
     for (const [amount, options, expected] of [[count, reached, 429], [count - 1, reached, 202], [...outside, 202]]) {
@@ -141,22 +146,13 @@ test('(E8-17) varje tak på båda sidor om gränsen, där bara det taket avgör'
   }
 });
 
-test('(E8-17) nyhetsbrevet nekas när alla mejl tillsammans har nått 56, vilken sort de än är', async (t) => {
+test('(E8-17) nyhetsbrevet nekas när dess 20 mejl för dygnet är slut, men inte av begäranden', async (t) => {
   const db = await open(t);
-  for (const [name, work] of Object.entries({
-    utskick: async (count) => {
-      for (let i = 0; i < count; i += 1) {
-        await insert(db, 'mail_sends', { id: `s-${i}`, created_at: NOW });
-      }
-    },
-    koder: (count) => fill(db, count, { purpose: 'reset' })
-  })) {
-    for (const [count, status] of [[55, 202], [56, 429]]) {
-      await write(db, 'DELETE FROM mail_requests');
-      await write(db, 'DELETE FROM mail_sends');
-      await work(count);
-      assert.equal((await subscribe(db)).result.status, status, `${count} ${name}`);
-    }
+  await fill(db, 60, { purpose: 'reset' });
+  for (const [count, createdAt, status] of [[19, NOW, 202], [20, NOW, 429], [20, at(-DAY + 1), 429], [20, at(-DAY), 202]]) {
+    await write(db, 'DELETE FROM mail_sends');
+    await fillMails(db, count, createdAt);
+    assert.equal((await subscribe(db, { email: `${count}-${createdAt}@example.se`, ip: `${count}-${createdAt}` })).result.status, status, `${count} ${createdAt}`);
   }
 });
 
@@ -164,8 +160,9 @@ test('(E8-17) ett fullt nyhetsbrev stoppar varken kontots koder eller utskicken'
   const db = await open(t);
   await signIn(db, { email: ANNA, now: NOW });
   const [{ id: userId }] = await readRows(db, 'SELECT id FROM users');
-  await fill(db, 10, { email: ANNA, ip: '10.0.0.1' });
-  await fill(db, 10, { email: 'ny@example.se', ip: '10.0.0.1' });
+  await fillMails(db, 20, NOW);
+  await fill(db, 6, { email: ANNA, ip: '10.0.0.1' });
+  await fill(db, 6, { email: 'ny@example.se', ip: '10.0.0.1' });
   assert.deepEqual((await subscribe(db)).result, TOO_MANY);
   const options = { ip: '10.0.0.1', now: NOW, appUrl: BASE, password: TEST_PASSWORD, send: async () => 'sent' };
   assert.equal((await requestCode(db, { ...options, email: 'ny@example.se' })).status, 202);
@@ -173,12 +170,6 @@ test('(E8-17) ett fullt nyhetsbrev stoppar varken kontots koder eller utskicken'
   assert.equal((await requestPasswordReset(db, { ...options, email: ANNA })).status, 202);
   assert.equal((await requestEmailChange(db, { ...options, userId, email: 'ny@example.se', sendOld: options.send, sendNew: options.send })).status, 202);
 
-  // Utskicken får plats bredvid nyhetsbrevets 20 upp till det gemensamma taket.
-  await write(db, "DELETE FROM mail_requests WHERE purpose <> 'newsletter'");
-  await write(db, 'DELETE FROM login_codes');
-  for (let i = 0; i < 35; i += 1) {
-    await insert(db, 'mail_sends', { id: `s-${i}`, created_at: NOW });
-  }
   await insert(db, 'mail_settings', { user_id: userId, reminders: 1, monthly_report: 0, unsubscribe_key: 'n' });
   await insert(db, 'month_items', {
     id: 'el', user_id: userId, month: '2026-12', kind: 'expense', name: 'El', amount_ore: 100, category: 'electricity', created_at: NOW,
@@ -264,9 +255,7 @@ test('(E8-18) gamla uppgifter rensas också när anmälan nekas, och vid ett avs
   const db = await open(t);
   await subscribe(db);
   await insert(db, 'mail_requests', { id: 'gammal', purpose: 'reset', email: 'x', request_ip: 'x', created_at: NOW });
-  for (let i = 0; i < 56; i += 1) {
-    await insert(db, 'mail_sends', { id: `s-${i}`, created_at: at(7 * DAY) });
-  }
+  await fillMails(db, 20, at(7 * DAY));
   assert.deepEqual((await subscribe(db, { now: at(7 * DAY) })).result, TOO_MANY);
   assert.deepEqual([await subscribers(db), await readRows(db, 'SELECT id FROM mail_requests')], [[], []]);
   await write(db, 'DELETE FROM mail_sends');

@@ -75,10 +75,12 @@ test('(SU3) huvudet ska vara exakt Bearer och nyckeln, och hasharna jämförs i 
 
 const NOW = '2026-12-20T06:17:00.000Z';
 const at = (ms) => new Date(Date.parse(NOW) + ms).toISOString();
-const COUNTS = Object.freeze({ sent: 2, unknown: 4, failed: 1, skipped: 3, stopped: false });
-const FAILED = Object.freeze({ sent: 0, unknown: 0, failed: 1, skipped: 0, stopped: false });
-const UNKNOWN = Object.freeze({ sent: 0, unknown: 3, failed: 0, skipped: 0, stopped: true });
-const NOTHING = Object.freeze({ sent: 0, unknown: 0, failed: 0, skipped: 5, stopped: false });
+const COUNTS = Object.freeze({ sent: 2, unknown: 4, refused: 5, failed: 1, skipped: 3, stopped: false });
+const FAILED = Object.freeze({ sent: 0, unknown: 0, refused: 0, failed: 1, skipped: 0, stopped: false });
+const REFUSED = Object.freeze({ sent: 0, unknown: 0, refused: 1, failed: 0, skipped: 0, stopped: false });
+const FULL = Object.freeze({ sent: 0, unknown: 0, refused: 0, failed: 0, skipped: 5, stopped: true });
+const UNKNOWN = Object.freeze({ sent: 0, unknown: 3, refused: 0, failed: 0, skipped: 0, stopped: true });
+const NOTHING = Object.freeze({ sent: 0, unknown: 0, refused: 0, failed: 0, skipped: 5, stopped: false });
 
 async function open(t) {
   const lines = [];
@@ -129,7 +131,7 @@ test('(SU5) två samtidiga anrop ger en körning och samma svar, också när den
 test('(SU5) inom tio minuter efter 204 och 502 ges samma svar utan ny körning', async (t) => {
   const { db } = await open(t);
   assert.equal(MAILING_JOB_PAUSE_MS, 600000);
-  for (const [outcome, status] of [[COUNTS, 204], [NOTHING, 204], [FAILED, 502], [UNKNOWN, 502]]) {
+  for (const [outcome, status] of [[COUNTS, 204], [NOTHING, 204], [REFUSED, 204], [{ ...COUNTS, stopped: true }, 204], [FULL, 502], [FAILED, 502], [UNKNOWN, 502], [{ ...NOTHING, unknown: 1 }, 502]]) {
     const { run, calls } = fakeRun(outcome);
     const job = createMailingJob({ run });
     for (const [ms, runs] of [[0, 1], [0, 1], [599999, 1], [600000, 2], [600001 + 599998, 2]]) {
@@ -167,8 +169,8 @@ test('(SU6) dagen är Sveriges dag, och raden på stdout har bara antalen', asyn
   await createMailingJob(fakeRun(COUNTS))(db, { now: NOW });
   await createMailingJob(fakeRun({ ...COUNTS, stopped: true }))(db, { now: NOW });
   assert.deepEqual(lines, [
-    'Utskick: 2 skickade, 4 okända, 1 misslyckade, 3 hoppades över.',
-    'Utskick: 2 skickade, 4 okända, 1 misslyckade, 3 hoppades över. Körningen stannade: ett tak nåddes eller mejltjänsten svarade inte som den ska. Resten tas vid nästa körning.'
+    'Utskick: 2 skickade, 4 okända, 5 nekade, 1 misslyckade, 3 hoppades över.',
+    'Utskick: 2 skickade, 4 okända, 5 nekade, 1 misslyckade, 3 hoppades över. Körningen stannade: ett tak nåddes eller mejltjänsten svarade inte som den ska. Resten tas vid nästa körning.'
   ]);
 });
 
@@ -182,11 +184,12 @@ test('(SU7) utskicken står still utan en färdig körning på tre dygn, och 502
 
   await createMailingJob(fakeRun(FAILED))(db, { now: NOW });
   await createMailingJob(fakeRun(UNKNOWN))(db, { now: NOW });
+  await createMailingJob(fakeRun(FULL))(db, { now: NOW });
   await assert.rejects(() => createMailingJob(fakeRun(new Error('avbrott')))(db, { now: NOW }));
   assert.deepEqual(await runs(), []);
 
   await createMailingJob(fakeRun(COUNTS))(db, { now: at(-1000) });
-  await createMailingJob(fakeRun({ ...NOTHING, stopped: true }))(db, { now: NOW });
+  await createMailingJob(fakeRun(REFUSED))(db, { now: NOW });
   assert.deepEqual(await runs(), [{ name: 'mailings', finished_at: NOW }]);
   await createMailingJob(fakeRun(FAILED))(db, { now: at(1000) });
   assert.deepEqual(await runs(), [{ name: 'mailings', finished_at: NOW }]);

@@ -1285,7 +1285,7 @@ test('(SU4) med nyckel: 405, 401 utan databasen, 204, 502 och 500, alltid utan k
   assert.deepEqual([res.statusCode, res.text], [204, '']);
   assert.deepEqual(await readRows(nu, 'SELECT * FROM job_runs'), [{ name: 'mailings', finished_at: NU }]);
   const utskrivet = rader.splice(0).filter((rad) => !rad.startsWith('Migreringssteg'));
-  assert.deepEqual(utskrivet, ['Utskick: 0 skickade, 0 okända, 0 misslyckade, 0 hoppades över.']);
+  assert.deepEqual(utskrivet, ['Utskick: 0 skickade, 0 okända, 0 nekade, 0 misslyckade, 0 hoppades över.']);
 
   // Mejltjänsten nekar mejlet: en misslyckad och ingen skickad ger 502, och kortet får veta det.
   const cookie = await registrera();
@@ -1296,7 +1296,7 @@ test('(SU4) med nyckel: 405, 401 utan databasen, 204, 502 och 500, alltid utan k
   const anrop = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
     anrop.push(url);
-    return new Response('{}', { status: 422 });
+    return new Response('{}', { status: 401 });
   });
   const senare = '2026-11-01T06:17:00.000Z';
   const trasigt = await jobb('POST', { authorization: MED_NYCKEL, now: senare });
@@ -1332,5 +1332,5 @@ test('(LO4) ett fel som inte är ett DatabaseError ger den allmänna texten, och
   assert.equal(res.statusCode, 500);
   assert.deepEqual(res.body, { error: ALLMANT });
   assert.equal(rader.length, 1);
-  assert.match(rader[0], /^Fel: POST \/api\/auth\/logga-in \(RangeError, auth\.js:\d+\)\.$/);
+  assert.match(rader[0], /^Fel: POST \/api\/auth\/logga-in \(RangeError, time\.js:\d+\)\.$/);
 });

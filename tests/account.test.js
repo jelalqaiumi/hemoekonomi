@@ -629,10 +629,10 @@ const LIMIT_CASES = [
   { name: 'newEmailAndUserHour', plan: 3, options: (i) => ({ ip: OTHER_IPS(i) }), window: HOUR, only: 'email', same: true },
   { name: 'newEmailAndUserDay', plan: 6, options: (i) => ({ ip: OTHER_IPS(i), now: at(i * HOUR) }), window: DAY, only: 'email', same: true },
   { name: 'newEmailAndIpHour', plan: 3, accounts: 3, options: () => ({}), window: HOUR, only: 'email' },
-  { name: 'newEmailAndIpDay', plan: 6, accounts: 3, options: (i) => ({ now: at(i * HOUR) }), window: DAY, only: 'email' },
+  // Ett byte räknas som tre av IP-adressens 20.
+  { name: 'MAILS_PER_IP_DAY', plan: 6, accounts: 6, options: (i) => ({ email: `n${i}@example.se`, now: at(i * HOUR) }), window: DAY, only: 'email' },
   { name: 'newEmailHour', plan: 6, accounts: 3, options: (i) => ({ ip: OTHER_IPS(i) }), window: HOUR, only: 'email' },
-  { name: 'ipHour', plan: 10, accounts: 5, options: (i) => ({ email: `n${i}@example.se` }), window: HOUR },
-  { name: 'ipDay', plan: 20, accounts: 5, options: (i) => ({ email: `n${i}@example.se`, now: at(i * HOUR / 2) }), window: DAY }
+  { name: 'ipHour', plan: 10, accounts: 5, options: () => ({}), window: HOUR, only: 'delete' }
 ];
 
 for (const { name, plan, accounts = 1, options, window, only, same = false } of LIMIT_CASES) {
@@ -640,7 +640,7 @@ for (const { name, plan, accounts = 1, options, window, only, same = false } of 
     const [db, ...ids] = await openAccounts(t, ...Array.from({ length: accounts + 1 }, (_, i) => `konto${i}@example.se`));
     const ask = (i, extra) => {
       const { id } = ids[i % accounts];
-      return only === 'email' || i % 2 === 0 ? askChange(db, id, { ...options(i), ...extra }) : askDelete(db, id, { ...options(i), ...extra });
+      return only === 'email' || (only === undefined && i % 2 === 0) ? askChange(db, id, { ...options(i), ...extra }) : askDelete(db, id, { ...options(i), ...extra });
     };
     for (let i = 0; i < plan; i += 1) {
       await tokenOf(ask(i));
@@ -659,8 +659,8 @@ for (const { name, plan, accounts = 1, options, window, only, same = false } of 
 
 test('(KO5) taken är de som specen anger', () => {
   assert.deepEqual({ ...ACCOUNT_CODE_LIMITS }, {
-    userHour: 5, userDay: 10, ipHour: 10, ipDay: 20,
-    newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailAndIpDay: 6, newEmailHour: 6
+    userHour: 5, userDay: 10, ipHour: 10,
+    newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailHour: 6
   });
 });
 
@@ -706,7 +706,7 @@ test('(KO5) konton som skapas, begär ett byte till samma offer och raderas ger 
         const { id } = await createAccount(db, `kast${i}@example.se`, now);
         const asked = await askChange(db, id, { email: 'offer@example.se', ip: ipOf(i), now, sendNew: count, sendTaken: count });
         assert.equal(asked.status, i < most ? 202 : 429, `konto ${i}`);
-        const token = await tokenOf(askDelete(db, id, { ip: ipOf(i), now }));
+        const token = await tokenOf(askDelete(db, id, { ip: OTHER_IPS(100 + i), now }));
         assert.deepEqual(await remove(db, id, token, { now }), { status: 204 });
       }
       assert.equal(mails, most);

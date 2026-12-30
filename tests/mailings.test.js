@@ -6,7 +6,7 @@ import { requestDeleteCode, requestEmailChange } from '../src/server/account.js'
 import { requestCode, requestPasswordReset } from '../src/server/auth.js';
 import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, SCHEMA_VERSION, openDatabase, readRows, write } from '../src/server/db.js';
 import { saveMailSettings } from '../src/server/mail-settings.js';
-import { MAILINGS_PER_DAY, MAILINGS_PER_MONTH, MAILING_PAUSE_MS, runDailyMailings } from '../src/server/mailings.js';
+import { MAILING_PAUSE_MS, runDailyMailings } from '../src/server/mailings.js';
 import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
 import { QUIET, allRows, columnsByTable, fillEveryTable, insert, newTarget, schema, stepsUpTo, user, version, withDatabase } from './helpers/migration.js';
@@ -32,7 +32,7 @@ test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i
   assert.deepEqual(await withDatabase(target, UP_TO_11, schema), expected);
   const columns = (table) => expected.columns.filter((column) => column.table_name === table).map(({ column_name: name }) => name);
   assert.deepEqual(NEW_TABLES.map(columns), [
-    ['created_at', 'id'],
+    ['created_at', 'id', 'kind'],
     ['last_mailed_at', 'monthly_report', 'reminders', 'unsubscribe_key', 'user_id'],
     ['created_at', 'item_key', 'user_id']
   ]);
@@ -63,7 +63,7 @@ test('(UT1) villkoren avvisar fel värden, och raderna följer med kontot bort u
     await settings({});
     await mailing({});
     await mailing({ user_id: 'berit' });
-    await insert(db, 'mail_sends', { id: 's', created_at: NOW });
+    await insert(db, 'mail_sends', { id: 's', kind: 'code', created_at: NOW });
     for (const [name, code, attempt] of [
       ['reminders 2', '23514', () => settings({ user_id: 'berit', unsubscribe_key: 'b', reminders: 2 })],
       ['monthly_report -1', '23514', () => settings({ user_id: 'berit', unsubscribe_key: 'b', monthly_report: -1 })],
@@ -72,6 +72,7 @@ test('(UT1) villkoren avvisar fel värden, och raderna följer med kontot bort u
       ['nyckel saknas', '23502', () => settings({ user_id: 'berit', unsubscribe_key: null })],
       ['okänt konto', '23503', () => settings({ user_id: 'cecilia', unsubscribe_key: 'c' })],
       ['samma post igen', '23505', () => mailing({})],
+      ['okänd sort', '23514', () => insert(db, 'mail_sends', { id: 't', kind: 'annat', created_at: NOW })],
       ['post för okänt konto', '23503', () => mailing({ user_id: 'cecilia' })]
     ]) {
       await assert.rejects(attempt, (error) => error.cause.code === code, name);
@@ -183,7 +184,7 @@ test('(UT2) två körningar ger ett mejl, och en ny räkning ger dagen efter ett
   await bill(db, 'anna', 'El');
   await contract(db, 'anna', 'Mobil', '2027-01-10');
   const first = await run(db);
-  assert.deepEqual(first.result, { sent: 1, unknown: 0, failed: 0, skipped: 0, stopped: false });
+  assert.deepEqual(first.result, { sent: 1, unknown: 0, refused: 0, failed: 0, skipped: 0, stopped: false });
   assert.deepEqual(first.mails, [{
     kind: 'påminnelse',
     to: 'anna@example.se',
@@ -193,7 +194,7 @@ test('(UT2) två körningar ger ett mejl, och en ny räkning ger dagen efter ett
   assert.deepEqual(await itemKeys(db), ['anna bill:item:El:2026-12-22', 'anna binding:s-Mobil:2027-01-10']);
 
   const again = await run(db);
-  assert.deepEqual([again.result, again.mails], [{ sent: 0, unknown: 0, failed: 0, skipped: 1, stopped: false }, []]);
+  assert.deepEqual([again.result, again.mails], [{ sent: 0, unknown: 0, refused: 0, failed: 0, skipped: 1, stopped: false }, []]);
   assert.equal(await sendCount(db), 1);
 
   await bill(db, 'anna', 'Vatten');
@@ -238,24 +239,23 @@ test('(UT2) låset är första satsen i bokföringen, taken räknas efter det, o
   await run(recorded, { outcomes: async () => { log.push('mejl'); return 'sent'; } });
   const booking = log.slice(log.indexOf('BEGIN'));
   assert.equal(booking[1], 'SELECT pg_advisory_xact_lock(?)');
-  assert.match(booking[2], /^SELECT COUNT\(\*\) AS antal FROM mail_sends/);
+  assert.ok(booking.findIndex((line) => line.startsWith('SELECT kind, COUNT(*)')) > 1);
   assert.equal(booking.indexOf('COMMIT') < booking.indexOf('mejl'), true);
   assert.equal(booking.filter((line) => line === 'BEGIN').length, 1);
 });
 
-test('(UT3) failed ger ett nytt försök, unknown och sent inte', async (t) => {
+test('(UT3) refused ger ett nytt försök och räknas inte mot taken, unknown och sent tvärtom', async (t) => {
   for (const [outcome, retried, result] of [
-    ['failed', 1, { sent: 0, unknown: 0, failed: 1, skipped: 0, stopped: false }],
-    ['unknown', 0, { sent: 0, unknown: 1, failed: 0, skipped: 0, stopped: false }],
-    ['sent', 0, { sent: 1, unknown: 0, failed: 0, skipped: 0, stopped: false }]
+    ['refused', 1, { sent: 0, unknown: 0, refused: 1, failed: 0, skipped: 0, stopped: false }],
+    ['unknown', 0, { sent: 0, unknown: 1, refused: 0, failed: 0, skipped: 0, stopped: false }],
+    ['sent', 0, { sent: 1, unknown: 0, refused: 0, failed: 0, skipped: 0, stopped: false }]
   ]) {
     await t.test(outcome, async (t2) => {
       const db = await open(t2);
       await account(db, 'anna');
       await bill(db, 'anna', 'El');
       assert.deepEqual((await run(db, { outcomes: outcome })).result, result);
-      // Raden i mail_sends står kvar också efter failed.
-      assert.equal(await sendCount(db), 1);
+      assert.equal(await sendCount(db), 1 - retried);
       assert.equal(await lastMailed(db, 'anna'), NOW);
       assert.equal((await run(db)).mails.length, retried);
     });
@@ -275,19 +275,19 @@ async function openWithAccounts(t, ids, options) {
 test('(SU11) tre okända utfall i rad stoppar körningen, och nästa körning tar de som inte prövats', async (t) => {
   const db = await openWithAccounts(t, ['a', 'b', 'c', 'd', 'e']);
   const first = await run(db, { outcomes: 'unknown' });
-  assert.deepEqual([first.to, first.result], [['a', 'b', 'c'], { sent: 0, unknown: 3, failed: 0, skipped: 0, stopped: true }]);
+  assert.deepEqual([first.to, first.result], [['a', 'b', 'c'], { sent: 0, unknown: 3, refused: 0, failed: 0, skipped: 0, stopped: true }]);
   assert.deepEqual(await itemKeys(db), ['a', 'b', 'c'].map((id) => `${id} bill:item:${id}-räkning:2026-12-22`));
   assert.equal(await lastMailed(db, 'd'), null);
   const second = await run(db);
-  assert.deepEqual([second.to, second.result], [['d', 'e'], { sent: 2, unknown: 0, failed: 0, skipped: 3, stopped: false }]);
+  assert.deepEqual([second.to, second.result], [['d', 'e'], { sent: 2, unknown: 0, refused: 0, failed: 0, skipped: 3, stopped: false }]);
 });
 
 test('(SU11) två i rad räcker inte, och ett säkert svar emellan börjar om räkningen', async (t) => {
   for (const [outcomes, to, counts] of [
-    [['unknown', 'unknown'], 2, { sent: 0, unknown: 2, failed: 0, stopped: false }],
-    [['unknown', 'unknown', 'sent', 'unknown', 'unknown'], 5, { sent: 1, unknown: 4, failed: 0, stopped: false }],
-    [['unknown', 'unknown', 'failed', 'unknown', 'unknown'], 5, { sent: 0, unknown: 4, failed: 1, stopped: false }],
-    [['sent', 'unknown', 'unknown', 'unknown', 'sent'], 4, { sent: 1, unknown: 3, failed: 0, stopped: true }]
+    [['unknown', 'unknown'], 2, { sent: 0, unknown: 2, refused: 0, failed: 0, stopped: false }],
+    [['unknown', 'unknown', 'sent', 'unknown', 'unknown'], 5, { sent: 1, unknown: 4, refused: 0, failed: 0, stopped: false }],
+    [['unknown', 'unknown', 'refused', 'unknown', 'unknown'], 5, { sent: 0, unknown: 4, refused: 1, failed: 0, stopped: false }],
+    [['sent', 'unknown', 'unknown', 'unknown', 'sent'], 4, { sent: 1, unknown: 3, refused: 0, failed: 0, stopped: true }]
   ]) {
     await t.test(outcomes.join(' '), async (t2) => {
       const db = await openWithAccounts(t2, ['a', 'b', 'c', 'd', 'e'].slice(0, outcomes.length));
@@ -309,7 +309,7 @@ test('(SU11) ett överhoppat konto och bytet från påminnelser till rapporter b
   }
   const { mails, result } = await run(db, { today: '2026-12-05', now: '2026-12-05T06:00:00.000Z', outcomes: 'unknown' });
   assert.deepEqual(mails.map(({ kind, to }) => `${kind} ${to[0]}`), ['påminnelse a', 'påminnelse c', 'rapport d']);
-  assert.deepEqual(result, { sent: 0, unknown: 3, failed: 0, skipped: 2, stopped: true });
+  assert.deepEqual(result, { sent: 0, unknown: 3, refused: 0, failed: 0, skipped: 2, stopped: true });
 });
 
 test('(UT3) ett mejl som misslyckas släpper bara sina egna nycklar', async (t) => {
@@ -318,7 +318,7 @@ test('(UT3) ett mejl som misslyckas släpper bara sina egna nycklar', async (t) 
   await bill(db, 'anna', 'El');
   await run(db);
   await bill(db, 'anna', 'Vatten');
-  assert.equal((await run(db, { outcomes: 'failed' })).result.failed, 1);
+  assert.equal((await run(db, { outcomes: 'refused' })).result.refused, 1);
   assert.deepEqual(await itemKeys(db), ['anna bill:item:El:2026-12-22']);
   assert.deepEqual((await run(db)).mails.map(rows), [['Vatten']]);
 });
@@ -345,7 +345,7 @@ test('(UT3) ett konto som kastar räknas, loggas utan uppgifter och stoppar inte
     }
   });
   assert.deepEqual(to, ['berit', 'cecilia']);
-  assert.deepEqual(result, { sent: 1, unknown: 0, failed: 2, skipped: 0, stopped: false });
+  assert.deepEqual(result, { sent: 1, unknown: 0, refused: 0, failed: 2, skipped: 0, stopped: false });
   assert.equal(log.length, 2);
   assert.match(log[0], /^Fel: utskick \(RangeError, [a-z]+\.js:\d+\)\.$/);
   assert.match(log[1], /^Fel: utskick \(Error, mailings\.js:\d+\)\.$/);
@@ -353,21 +353,23 @@ test('(UT3) ett konto som kastar räknas, loggas utan uppgifter och stoppar inte
   assert.deepEqual((await run(db)).to, []);
 });
 
-test('(UT14) 429 från Resend stoppar körningen, och nästa körning skickar allt', async (t) => {
-  const db = await open(t);
-  for (const id of ['anna', 'berit']) {
-    await account(db, id);
-    await bill(db, id, `${id}s räkning`);
-  }
-  await item(db, 'anna', 'Lön');
-  const first = await run(db, { today: '2026-12-05', now: '2026-12-05T06:00:00.000Z', outcomes: 'limited' });
-  assert.deepEqual([first.to, first.result], [['anna'], { sent: 0, unknown: 0, failed: 1, skipped: 2, stopped: true }]);
-  assert.deepEqual(await itemKeys(db), []);
-  assert.equal(await sendCount(db), 1);
-  assert.equal(await lastMailed(db, 'anna'), null);
-  const second = await run(db, { today: '2026-12-05', now: '2026-12-05T07:00:00.000Z' });
-  assert.deepEqual([second.to, second.result.stopped], [['anna'], false]);
-});
+for (const outcome of ['limited', 'failed']) {
+  test(`(UT14) ${outcome} stoppar körningen, och nästa körning skickar allt`, async (t) => {
+    const db = await open(t);
+    for (const id of ['anna', 'berit']) {
+      await account(db, id);
+      await bill(db, id, `${id}s räkning`);
+    }
+    await item(db, 'anna', 'Lön');
+    const first = await run(db, { today: '2026-12-05', now: '2026-12-05T06:00:00.000Z', outcomes: outcome });
+    assert.deepEqual([first.to, first.result], [['anna'], { sent: 0, unknown: 0, refused: 0, failed: 1, skipped: 2, stopped: true }]);
+    assert.deepEqual(await itemKeys(db), []);
+    assert.equal(await sendCount(db), 0);
+    assert.equal(await lastMailed(db, 'anna'), null);
+    const second = await run(db, { today: '2026-12-05', now: '2026-12-05T07:00:00.000Z' });
+    assert.deepEqual([second.to, second.result.stopped], [['anna'], false]);
+  });
+}
 
 test('(UT14) kastar släppet efter 429 slutar körningen ändå', async (t) => {
   const db = await open(t);
@@ -387,7 +389,7 @@ test('(UT14) kastar släppet efter 429 slutar körningen ändå', async (t) => {
     transaction: (work) => db.transaction(work)
   };
   const { to, result } = await run(broken, { outcomes: 'limited' });
-  assert.deepEqual([to, result], [['anna'], { sent: 0, unknown: 0, failed: 1, skipped: 0, stopped: true }]);
+  assert.deepEqual([to, result], [['anna'], { sent: 0, unknown: 0, refused: 0, failed: 1, skipped: 0, stopped: true }]);
   assert.equal(log.length, 1);
   assert.match(log[0], /^Fel: utskick \(DatabaseError, [a-z]+\.js:\d+\)\.$/);
 });
@@ -426,7 +428,7 @@ test('(UT14) pausen ligger mellan två mejl, också efter ett som inte gick att 
   for (const id of ['anna', 'cecilia', 'disa']) {
     await bill(db, id, `${id}s räkning`);
   }
-  const { events } = await run(db, { outcomes: ['failed', 'sent', 'sent'] });
+  const { events } = await run(db, { outcomes: ['refused', 'sent', 'sent'] });
   assert.deepEqual(events, ['mejl anna@example.se', MAILING_PAUSE_MS, 'mejl cecilia@example.se', MAILING_PAUSE_MS, 'mejl disa@example.se']);
   assert.equal(MAILING_PAUSE_MS, 250);
 });
@@ -441,48 +443,37 @@ const JUST_INSIDE_MONTH = '2026-11-19T06:00:00.001Z';
 const MONTH_AGO = '2026-11-19T06:00:00.000Z';
 
 let fillCounter = 0;
-async function fill(db, table, count, createdAt, purpose) {
+async function fillMails(db, count, createdAt, kind = 'mailing') {
   for (let i = 0; i < count; i += 1) {
     fillCounter += 1;
-    const id = `fyll-${fillCounter}`;
-    const row = { id, created_at: createdAt };
-    if (table === 'login_codes') {
-      Object.assign(row, { token_hash: id, email: 'x', request_ip: 'x', code_hash: 'x', password_hash: '', password_salt: '', expires_at: createdAt });
-    } else if (table === 'mail_requests') {
-      Object.assign(row, { purpose, email: 'x', request_ip: 'x' });
-    }
-    await insert(db, table, row);
+    await insert(db, 'mail_sends', { id: `fyll-${fillCounter}`, kind, created_at: createdAt });
   }
 }
 
-test('(UT4) varje tak på båda sidor om gränsen, med varje källa för sig', async (t) => {
-  assert.deepEqual([MAILINGS_PER_DAY, MAILINGS_PER_MONTH], [40, 1200]);
+test('(UT4) varje tak på båda sidor om gränsen, för utskicken och för alla sorter tillsammans', async (t) => {
   const db = await open(t);
   await account(db, 'anna');
   await bill(db, 'anna', 'El');
   for (const [name, sources, isStopped] of [
-    ['39 mejl i dag', [['mail_sends', 39, NOW]], false],
-    ['40 mejl i dag', [['mail_sends', 40, JUST_INSIDE_DAY]], true],
-    ['40 mejl för ett dygn sedan', [['mail_sends', 40, DAY_AGO]], false],
-    ['55 koder för nya konton', [['login_codes', 55, NOW]], false],
-    ['56 koder för nya konton', [['login_codes', 56, JUST_INSIDE_DAY]], true],
-    ['60 koder för ett dygn sedan', [['login_codes', 60, DAY_AGO], ['mail_requests', 60, DAY_AGO, 'reset']], false],
-    ['55 nya lösenord', [['mail_requests', 55, NOW, 'reset']], false],
-    ['56 nya lösenord', [['mail_requests', 56, JUST_INSIDE_DAY, 'reset']], true],
-    ['55 borttagningar', [['mail_requests', 55, NOW, 'delete']], false],
-    ['27 adressbyten', [['mail_requests', 27, NOW, 'email']], false],
-    ['28 adressbyten', [['mail_requests', 28, NOW, 'email']], true],
-    ['55 från alla källor', [['mail_sends', 16, NOW], ['login_codes', 20, NOW], ['mail_requests', 1, NOW, 'reset'], ['mail_requests', 9, NOW, 'email']], false],
-    ['56 från alla källor', [['mail_sends', 16, NOW], ['login_codes', 20, NOW], ['mail_requests', 2, NOW, 'reset'], ['mail_requests', 9, NOW, 'email']], true],
-    ['1199 mejl på en månad', [['mail_sends', 1199, JUST_INSIDE_MONTH]], false],
-    ['1200 mejl på en månad', [['mail_sends', 1200, JUST_INSIDE_MONTH]], true],
-    ['1200 mejl för en månad sedan', [['mail_sends', 1200, MONTH_AGO]], false]
+    ['39 utskick i dag', [[39, NOW]], false],
+    ['40 utskick i dag', [[40, JUST_INSIDE_DAY]], true],
+    ['40 utskick för ett dygn sedan', [[40, DAY_AGO]], false],
+    ['80 koder', [[80, NOW, 'code']], false],
+    ['99 mejl i dag', [[80, NOW, 'code'], [19, NOW]], false],
+    ['100 mejl i dag', [[80, NOW, 'code'], [20, JUST_INSIDE_DAY]], true],
+    ['59 utan koder', [[30, NOW, 'invite'], [10, NOW, 'newsletter'], [19, NOW]], false],
+    ['60 utan koder', [[30, NOW, 'invite'], [10, NOW, 'newsletter'], [20, NOW]], true],
+    ['1199 utskick på en månad', [[1199, JUST_INSIDE_MONTH]], false],
+    ['1200 utskick på en månad', [[1200, JUST_INSIDE_MONTH]], true],
+    ['1200 utskick för en månad sedan', [[1200, MONTH_AGO]], false],
+    ['2999 mejl på en månad', [[2380, JUST_INSIDE_MONTH, 'code'], [619, JUST_INSIDE_MONTH]], false],
+    ['3000 mejl på en månad', [[2380, JUST_INSIDE_MONTH, 'code'], [620, JUST_INSIDE_MONTH]], true]
   ]) {
-    for (const table of ['mail_sends', 'login_codes', 'mail_requests', 'mailings']) {
+    for (const table of ['mail_sends', 'mailings']) {
       await write(db, `DELETE FROM ${table}`);
     }
     for (const source of sources) {
-      await fill(db, ...source);
+      await fillMails(db, ...source);
     }
     const { result, mails } = await run(db);
     assert.deepEqual([result.stopped, mails.length], [isStopped, isStopped ? 0 : 1], name);
@@ -498,7 +489,7 @@ test('(UT4) varje mejl bokförs med tiden det skickas, också över midnatt', as
     await bill(db, id, `${id}s räkning`);
   }
   // Räknas från körningens start, men har fallit ur dygnet när Berits mejl ska skickas.
-  await fill(db, 'mail_sends', 39, '2026-12-20T00:00:00.500Z');
+  await fillMails(db, 39, '2026-12-20T00:00:00.500Z');
   const left = [...times];
   const { to } = await run(db, { now: '2026-12-20T23:59:58.000Z', clock: () => left.shift() });
   assert.deepEqual([to, left], [['anna', 'berit'], []]);
@@ -507,11 +498,11 @@ test('(UT4) varje mejl bokförs med tiden det skickas, också över midnatt', as
   assert.deepEqual([await lastMailed(db, 'anna'), await lastMailed(db, 'berit')], [times[1], times[3]]);
 });
 
-test('(UT4) koderna för konton stoppas aldrig av taken', async (t) => {
+test('(UT4) koderna för konton går igenom när utskickens månad är full', async (t) => {
   const db = await open(t);
   await signIn(db, { email: 'anna@example.se', now: NOW });
   const [{ id: userId }] = await readRows(db, 'SELECT id FROM users');
-  await fill(db, 'mail_sends', 1200, NOW);
+  await fillMails(db, 1200, '2026-12-10T06:00:00.000Z');
   const options = { ip: '10.9.9.9', now: NOW, appUrl: BASE };
   const send = async () => 'sent';
   assert.equal((await requestCode(db, { ...options, email: 'ny@example.se', password: TEST_PASSWORD, send })).status, 202);
@@ -529,14 +520,15 @@ test('(UT4) räkningen står kvar när kontot raderas, och gamla rader rensas', 
   assert.deepEqual([await sendCount(db), await itemKeys(db)], [1, []]);
 
   await account(db, 'berit');
+  await bill(db, 'berit', 'Vatten');
   await write(db, 'DELETE FROM mail_sends');
-  await insert(db, 'mail_sends', { id: 'kvar', created_at: MONTH_AGO });
-  await insert(db, 'mail_sends', { id: 'bort', created_at: '2026-11-19T05:59:59.999Z' });
+  await insert(db, 'mail_sends', { id: 'kvar', kind: 'code', created_at: MONTH_AGO });
+  await insert(db, 'mail_sends', { id: 'bort', kind: 'code', created_at: '2026-11-19T05:59:59.999Z' });
   await insert(db, 'mailings', { user_id: 'berit', item_key: 'kvar', created_at: '2025-11-15T06:00:00.000Z' });
   await insert(db, 'mailings', { user_id: 'berit', item_key: 'bort', created_at: '2025-11-15T05:59:59.999Z' });
   await run(db);
-  assert.deepEqual(await readRows(db, 'SELECT id FROM mail_sends'), [{ id: 'kvar' }]);
-  assert.deepEqual(await itemKeys(db), ['berit kvar']);
+  assert.deepEqual(await readRows(db, "SELECT id FROM mail_sends WHERE kind = 'code'"), [{ id: 'kvar' }]);
+  assert.deepEqual(await itemKeys(db), ['berit bill:item:Vatten:2026-12-22', 'berit kvar']);
 });
 
 // ---------------------------------------------------------------------------
@@ -559,7 +551,7 @@ test('(UT5) bara den som har slagit på ett slag får det', async (t) => {
   assert.deepEqual(mails.map(({ kind, to }) => [kind, to]), [
     ['påminnelse', 'berit@example.se'], ['påminnelse', 'disa@example.se'], ['rapport', 'cecilia@example.se'], ['rapport', 'disa@example.se']
   ]);
-  assert.deepEqual(result, { sent: 4, unknown: 0, failed: 0, skipped: 0, stopped: false });
+  assert.deepEqual(result, { sent: 4, unknown: 0, refused: 0, failed: 0, skipped: 0, stopped: false });
 });
 
 // Kör work en gång mellan att kontots uppgifter har lästs och att mejlet bokförs.
@@ -714,9 +706,9 @@ test('(UT7) den som väntat längst får mejl först, och den som inte fick plat
   for (const id of ['anna', 'berit', 'cecilia']) {
     await bill(db, id, `${id}s räkning`);
   }
-  await fill(db, 'mail_sends', 38, NOW);
+  await fillMails(db, 38, NOW);
   const first = await run(db);
-  assert.deepEqual([first.to, first.result], [['cecilia', 'berit'], { sent: 2, unknown: 0, failed: 0, skipped: 0, stopped: true }]);
+  assert.deepEqual([first.to, first.result], [['cecilia', 'berit'], { sent: 2, unknown: 0, refused: 0, failed: 0, skipped: 0, stopped: true }]);
 
   // Dagen efter har alla en ny räkning, men bara ett mejl får plats.
   for (const id of ['anna', 'berit', 'cecilia']) {
@@ -724,25 +716,20 @@ test('(UT7) den som väntat längst får mejl först, och den som inte fick plat
   }
   await write(db, 'DELETE FROM mail_sends');
   const now = '2026-12-21T06:00:01.000Z';
-  await fill(db, 'mail_sends', 39, now);
+  await fillMails(db, 39, now);
   const second = await run(db, { today: '2026-12-21', now });
   assert.deepEqual([second.to, second.result.stopped], [['anna'], true]);
 });
 
 test('(UT7) ett konto vars mejl alltid nekas flyttas sist, så att nästa får sitt', async (t) => {
   const db = await open(t);
-  for (const id of ['anna', 'berit']) {
-    await account(db, id);
-    await bill(db, id, `${id}s räkning`);
-  }
-  const outcomes = async (email) => (email.startsWith('anna') ? 'failed' : 'sent');
-  const days = [];
-  for (const now of [NOW, '2026-12-21T06:00:00.000Z']) {
-    await write(db, 'DELETE FROM mail_sends');
-    await fill(db, 'mail_sends', 39, now);
-    days.push((await run(db, { today: now.slice(0, 10), now, outcomes })).to);
-  }
-  assert.deepEqual(days, [['anna'], ['berit']]);
+  await account(db, 'anna');
+  await bill(db, 'anna', 'annas räkning');
+  assert.deepEqual((await run(db, { outcomes: 'refused' })).to, ['anna']);
+  await account(db, 'berit', { last: '2026-12-20T05:59:59.999Z' });
+  await bill(db, 'berit', 'berits räkning');
+  await fillMails(db, 39, NOW);
+  assert.deepEqual((await run(db)).to, ['berit']);
 });
 
 test('(UT7) alla påminnelser går före rapporterna', async (t) => {
@@ -752,7 +739,7 @@ test('(UT7) alla påminnelser går före rapporterna', async (t) => {
     await bill(db, id, `${id}s räkning`, { dueOn: '2026-12-03' });
     await item(db, id, `${id}s lön`);
   }
-  await fill(db, 'mail_sends', 38, NOW);
+  await fillMails(db, 38, NOW);
   const { mails, result } = await run(db, { today: '2026-12-02' });
   assert.deepEqual(mails.map(({ kind, to }) => [kind, to]), [['påminnelse', 'anna@example.se'], ['påminnelse', 'berit@example.se']]);
   assert.equal(result.stopped, true);
@@ -770,7 +757,7 @@ test('(UT8) två konton: vart och ett får bara sina uppgifter, och ett misslyck
       start_date: '2026-12-01', from_month: '2026-12', created_at: NOW, binding_until: '2026-12-20'
     });
   }
-  const { mails } = await run(db, { today: '2026-12-02', outcomes: async (email) => (email.startsWith('anna') ? 'failed' : 'sent') });
+  const { mails } = await run(db, { today: '2026-12-02', outcomes: async (email) => (email.startsWith('anna') ? 'refused' : 'sent') });
   assert.equal(mails.length, 4);
   for (const { to, text, unsubscribeUrl } of mails) {
     const [own, other, ownAmount, otherAmount] = to.startsWith('anna')
@@ -783,7 +770,7 @@ test('(UT8) två konton: vart och ett får bara sina uppgifter, och ett misslyck
   const berits = ['berit bill:item:berits räkning:2026-12-03', 'berit binding:delad:2026-12-20', 'berit report:2026-11'];
   assert.deepEqual(await itemKeys(db), berits);
   // Annas nycklar släpps, och Berits lika nycklar står kvar.
-  assert.deepEqual((await run(db, { today: '2026-12-02', outcomes: 'failed' })).to, ['anna', 'anna']);
+  assert.deepEqual((await run(db, { today: '2026-12-02', outcomes: 'refused' })).to, ['anna', 'anna']);
   assert.deepEqual(await itemKeys(db), berits);
   assert.deepEqual((await run(db, { today: '2026-12-02' })).to, ['anna', 'anna']);
 });

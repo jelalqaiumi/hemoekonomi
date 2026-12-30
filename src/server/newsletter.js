@@ -11,11 +11,11 @@ import {
   lockMailRequests,
   normalizeEmail,
   reserveMail,
-  shiftIso
 } from './auth.js';
 import { readRows, transaction, write } from './db.js';
 import { sendNewsletterConfirmMail } from './mail.js';
-import { isAllMailLimitReached } from './mail-limits.js';
+import { bookMails, isMailFull, logMailFull, releaseMails } from './mail-limits.js';
+import { shiftIso } from './time.js';
 
 // Anmälan till, bekräftelsen av och avslutet från nyhetsbrevet (ARKITEKTUR.md, "Etapp 8,
 // paket 8.5"). Utskicket är inte byggt.
@@ -30,7 +30,7 @@ export function canEndNewsletter(env = process.env) {
   return isNewsletterOpen(env) || env.NEWSLETTER_OPEN === 'stangt';
 }
 
-export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 20 });
+export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10 });
 
 export const NEWSLETTER_MESSAGES = Object.freeze({
   tooMany: 'För många anmälningar just nu. Försök igen senare.',
@@ -49,8 +49,7 @@ const LIMIT_CHECKS = Object.freeze([
   { limit: NEWSLETTER_LIMITS.emailAndIpDay, window: DAY_MS, from: `${REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
   { limit: NEWSLETTER_LIMITS.emailDay, window: DAY_MS, from: `${REQUESTS} AND email = ?`, keys: ['email'] },
   { limit: NEWSLETTER_LIMITS.ipHour, window: HOUR_MS, from: `${REQUESTS} AND request_ip = ?`, keys: ['ip'] },
-  { limit: NEWSLETTER_LIMITS.ipDay, window: DAY_MS, from: `${REQUESTS} AND request_ip = ?`, keys: ['ip'] },
-  { limit: NEWSLETTER_LIMITS.allDay, window: DAY_MS, from: REQUESTS, keys: [] }
+  { limit: NEWSLETTER_LIMITS.ipDay, window: DAY_MS, from: `${REQUESTS} AND request_ip = ?`, keys: ['ip'] }
 ]);
 
 const SQL_CLEAN_EXPIRED = 'DELETE FROM newsletter_subscribers WHERE confirmed_at IS NULL AND confirm_expires_at <= ?';
@@ -98,7 +97,7 @@ export async function requestSubscription(db, {
     // Före taken: gamla uppgifter rensas också när anmälan nekas.
     await cleanMailRequests(db, now);
     await write(db, SQL_CLEAN_EXPIRED, [now]);
-    if (await isAllMailLimitReached(db, now)) {
+    if (await isMailFull(db, { kind: 'newsletter', now })) {
       return false;
     }
     return reserveMail(db, { id: makeId(), purpose: 'newsletter', accountRef: null, email, ip, now, checks: LIMIT_CHECKS });
@@ -110,18 +109,28 @@ export async function requestSubscription(db, {
   const finish = async () => {
     const token = makeToken();
     const tokenHash = hashToken(token);
-    const { earlier, row } = await transaction(db, async () => ({
-      earlier: (await readRows(db, SQL_WAITING, [email]))[0],
-      row: (await readRows(db, SQL_SUBSCRIBE, [makeId(), email, tokenHash, shiftIso(now, CONFIRM_TTL_MS), makeToken(), now]))[0]
-    }));
+    const { earlier, row, mails } = await transaction(db, async () => {
+      await lockMailRequests(db);
+      // En annan anmälan kan ha tagit den sista platsen efter svaret.
+      if (await isMailFull(db, { kind: 'newsletter', now })) {
+        logMailFull();
+        return {};
+      }
+      const [waiting] = await readRows(db, SQL_WAITING, [email]);
+      const [saved] = await readRows(db, SQL_SUBSCRIBE, [makeId(), email, tokenHash, shiftIso(now, CONFIRM_TTL_MS), makeToken(), now]);
+      return { earlier: waiting, row: saved, mails: saved === undefined ? [] : await bookMails(db, { kind: 'newsletter', now }) };
+    });
     if (row === undefined) {
       return;
     }
     // Nycklarna står efter # så att de aldrig når en logg.
     const outcome = await send(email, `${appUrl}/nyhetsbrev/bekrafta#token=${token}`, `${appUrl}/nyhetsbrev/avsluta#token=${row.unsubscribe_token}`);
     // Kom det nya mejlet säkert inte iväg gäller länken i det förra.
-    if (outcome === 'failed' && earlier !== undefined) {
-      await write(db, SQL_RESTORE, [earlier.confirm_token_hash, earlier.confirm_expires_at, email, tokenHash]);
+    if (outcome === 'failed') {
+      await releaseMails(db, mails);
+      if (earlier !== undefined) {
+        await write(db, SQL_RESTORE, [earlier.confirm_token_hash, earlier.confirm_expires_at, email, tokenHash]);
+      }
     }
   };
   return { status: 202, finish };

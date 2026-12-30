@@ -13,14 +13,14 @@ import {
   lockMailRequests,
   normalizeEmail,
   reserveMail,
-  shiftIso
 } from './auth.js';
 import { readUpcomingBills } from './bills.js';
 import { readCategories } from './categories.js';
 import { getDatabase, readRows, transaction, write } from './db.js';
 import { readGoals } from './goals.js';
 import { sendPartnerInviteMail } from './mail.js';
-import { isAllMailLimitReached } from './mail-limits.js';
+import { bookMails, isMailFull, releaseMails } from './mail-limits.js';
+import { shiftIso } from './time.js';
 import { readMonth } from './months.js';
 import { budgetOwnerFor } from './partner-access.js';
 
@@ -34,7 +34,7 @@ const DAY_MS = 24 * HOUR_MS;
 export const INVITE_TTL_MS = 7 * DAY_MS;
 
 export const PARTNER_INVITE_LIMITS = Object.freeze({
-  userHour: 3, userDay: 5, ipHour: 5, ipDay: 10, emailAndUserDay: 2, emailAndIpDay: 2, emailDay: 4, appDay: 30
+  userHour: 3, userDay: 5, ipHour: 5, ipDay: 10, emailAndUserDay: 2, emailAndIpDay: 2, emailDay: 4
 });
 
 export const PARTNER_MESSAGES = Object.freeze({
@@ -56,8 +56,7 @@ const INVITE_LIMIT_CHECKS = Object.freeze([
   { limit: PARTNER_INVITE_LIMITS.ipDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND request_ip = ?`, keys: ['ip'] },
   { limit: PARTNER_INVITE_LIMITS.emailAndUserDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND email = ? AND account_ref = ?`, keys: ['email', 'accountRef'] },
   { limit: PARTNER_INVITE_LIMITS.emailAndIpDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
-  { limit: PARTNER_INVITE_LIMITS.emailDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND email = ?`, keys: ['email'] },
-  { limit: PARTNER_INVITE_LIMITS.appDay, window: DAY_MS, from: INVITE_REQUESTS, keys: [] }
+  { limit: PARTNER_INVITE_LIMITS.emailDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND email = ?`, keys: ['email'] }
 ]);
 
 const NOT_LOGGED_IN = Object.freeze({ status: 401, message: NOT_LOGGED_IN_MESSAGE });
@@ -97,7 +96,7 @@ export async function requestInvite(db, {
   const token = makeToken();
   const tokenHash = hashToken(token);
   const expiresAt = shiftIso(now, INVITE_TTL_MS);
-  const { refused, inviter } = await transaction(db, async () => {
+  const { refused, inviter, mails } = await transaction(db, async () => {
     await lockMailRequests(db);
     const users = await readRows(db, 'SELECT email FROM users WHERE id = ? FOR UPDATE', [userId]);
     if (users.length === 0) {
@@ -109,7 +108,7 @@ export async function requestInvite(db, {
     if (await ownLink(db, userId) !== null) {
       return { refused: ALREADY_LINKED };
     }
-    const reserved = !await isAllMailLimitReached(db, now) && await reserveMail(db, {
+    const reserved = !await isMailFull(db, { kind: 'invite', now }) && await reserveMail(db, {
       id: makeId(), purpose: 'invite', accountRef: userId, email, ip, now, checks: INVITE_LIMIT_CHECKS
     });
     if (!reserved) {
@@ -121,7 +120,7 @@ export async function requestInvite(db, {
       'INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
       [userId, email, tokenHash, now, expiresAt]
     );
-    return { inviter: users[0].email };
+    return { inviter: users[0].email, mails: await bookMails(db, { kind: 'invite', now }) };
   });
   if (refused !== undefined) {
     return refused;
@@ -130,6 +129,7 @@ export async function requestInvite(db, {
   const outcome = await send(email, { inviter, link: `${appUrl}/app#partner=${token}` });
   if (outcome === 'failed') {
     await write(db, 'DELETE FROM partner_invites WHERE user_id = ? AND token_hash = ?', [userId, tokenHash]);
+    await releaseMails(db, mails);
     return { status: 502, message: AUTH_MESSAGES.mailSendFailed };
   }
   const invite = { email, expiresAt };

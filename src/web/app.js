@@ -359,8 +359,8 @@ const DELETE_SUBMIT = document.querySelector('#delete-submit');
 const DELETE_RESTART = document.querySelector('#delete-restart');
 const EMAIL_NOTE_TEXT = EMAIL_NOTE.textContent;
 
-// Kortet Mejl från appen är dolt i index.html tills något skickar mejlen (ARKITEKTUR.md,
-// "Etapp 5.7"). Så länge hämtas inte heller valen.
+// Kortet Mejl från appen visas av loadMe när servern har utskicken på (ARKITEKTUR.md,
+// "Paket 5.8"). Dolt hämtar det inga val.
 const MAIL_CARD = document.querySelector('#mail-card');
 const MAIL_DELAYED = document.querySelector('#mail-delayed');
 const MAIL_FORM = document.querySelector('#mail-form');

@@ -999,27 +999,12 @@ test('(LC7) emailDay: trettio per dygn till en adress från alla IP-adresser', a
   await fyll(db, [{ ip: '10.0.0.99', now: plus(NU, DYGN + 1) }]);
 });
 
-test('(LC7) ipHour: tjugo per timme från en IP-adress till alla adresser', async (t) => {
+test('(LC7) tjugo mejl per dygn från en IP-adress till alla adresser', async (t) => {
   const db = await nyDatabas(t);
-  await fyll(db, upprepa(20, (i) => ({ email: `k${i}@example.se` })));
-  await kravNekad(db, { email: 'ny@example.se' }, 'den tjugoförsta');
-  await kravNekad(db, { email: 'ny@example.se', now: plus(NU, TIMME) }, 'precis en timme senare');
-  await fyll(db, [{ email: 'ny@example.se', ip: ANNAN_IP }]);
-  await fyll(db, [{ email: 'ny@example.se', now: plus(NU, TIMME + 1) }]);
-});
-
-test('(LC7) ipDay: en IP-adress mot 41 olika adresser under ett dygn får iväg 40 mejl', async (t) => {
-  const db = await nyDatabas(t);
-  const låda = brevlåda();
-  const status = [];
-  for (let i = 0; i < 41; i += 1) {
-    const now = plus(NU, i * 30 * 60 * 1000);
-    status.push((await begär(db, { email: `k${i}@example.se`, now, send: låda.send })).status);
-  }
-  assert.deepEqual(status, [...upprepa(40, 202), 429]);
-  assert.equal(låda.brev.length, 40);
+  await fyll(db, upprepa(20, (i) => ({ email: `k${i}@example.se`, now: plus(NU, i * 30 * 60 * 1000) })));
+  await kravNekad(db, { email: 'ny@example.se', now: plus(NU, 11 * TIMME) }, 'den tjugoförsta');
   await kravNekad(db, { email: 'ny@example.se', now: plus(NU, DYGN) }, 'precis ett dygn senare');
-  await fyll(db, [{ email: 'ny@example.se', ip: ANNAN_IP, now: plus(NU, 20 * TIMME) }]);
+  await fyll(db, [{ email: 'ny@example.se', ip: ANNAN_IP, now: plus(NU, 11 * TIMME) }]);
   await fyll(db, [{ email: 'ny@example.se', now: plus(NU, DYGN + 1) }]);
 });
 
@@ -1107,7 +1092,7 @@ test('(LC7) låset är den första satsen i transaktionen, lösenordet hashas f�
     },
     run: async (sql, params) => {
       händelser.push([sql, params]);
-      return { rows: sql.includes('FROM users') ? [] : [{ antal: 0 }], rowCount: 1 };
+      return { rows: sql.includes('FROM users') || sql.includes('GROUP BY kind') ? [] : [{ antal: 0 }], rowCount: 1 };
     }
   };
   const svar = await begär(inspelare, {
@@ -1121,7 +1106,7 @@ test('(LC7) låset är den första satsen i transaktionen, lösenordet hashas f�
     }
   });
   assert.equal(svar.status, 202);
-  assert.deepEqual(händelser.slice(0, 3), ['salt', 'BEGIN', ['SELECT pg_advisory_xact_lock(?)', [1405]]], 'låset först');
+  assert.deepEqual(händelser.slice(0, 3), ['salt', 'BEGIN', ['SELECT pg_advisory_xact_lock(?)', [1406]]], 'låset först');
   const slut = händelser.indexOf('COMMIT');
   assert.notEqual(slut, -1);
   assert.deepEqual(händelser.slice(slut + 2), ['send'], 'send efter COMMIT');
@@ -1316,11 +1301,11 @@ test('(GL2) rader äldre än ett dygn rensas, och en precis på gränsen står k
   assert.deepEqual((await rader(db, 'mail_requests')).map((rad) => rad.email).sort(), ['gräns@example.se', 'ny@example.se']);
 });
 
-test('(GL2) begäranden om kod för att radera kontot eller byta adress räknas inte mot taken', async (t) => {
+test('(GL2) begäranden om kod för att radera kontot eller byta adress räknas inte mot adressens tak', async (t) => {
   const db = await nyDatabas(t);
   for (let i = 0; i < 25; i += 1) {
     await prepare(db, 'INSERT INTO mail_requests (id, purpose, account_ref, email, request_ip, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(`r-${i}`, i % 2 === 0 ? 'delete' : 'email', 'u', EPOST, IP, NU);
+      .run(`r-${i}`, i % 2 === 0 ? 'delete' : 'email', 'u', EPOST, `annan-${i}`, NU);
   }
   await fyllLänkar(db, 3);
 });
@@ -1354,8 +1339,10 @@ test('(GL2) finish och resetPassword låser kontot före sina skrivningar', asyn
   const svar = await begärLänk(spelare.db, { send: låda.send });
   spelare.satser.length = 0;
   await svar.finish();
-  assert.deepEqual(spelare.satser.map(([sql]) => sql.split(' ').slice(0, 3).join(' ')), ['BEGIN', 'SELECT id FROM', 'INSERT INTO password_resets', 'COMMIT']);
-  assert.deepEqual(spelare.satser[1], ['SELECT id FROM users WHERE email = ? FOR UPDATE', [EPOST]]);
+  assert.deepEqual(spelare.satser.map(([sql]) => sql.split(' ').slice(0, 3).join(' ')), [
+    'BEGIN', 'SELECT pg_advisory_xact_lock(?)', 'SELECT id FROM', 'SELECT kind, COUNT(*)', 'SELECT kind, COUNT(*)', 'INSERT INTO password_resets', 'DELETE FROM mail_sends', 'INSERT INTO mail_sends', 'COMMIT'
+  ]);
+  assert.deepEqual(spelare.satser[2], ['SELECT id FROM users WHERE email = ? FOR UPDATE', [EPOST]]);
 
   spelare.satser.length = 0;
   assert.equal((await resetPassword(spelare.db, { token: låda.token(), password: 'ett nytt lösenord', now: NU })).status, 204);

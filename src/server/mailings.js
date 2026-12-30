@@ -1,17 +1,17 @@
-import crypto from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { daysBetween, monthOfIsoDate, nowIso, shiftMonth } from '../core/dates.js';
 import { isEmptyMonth, reminderText, reportText } from '../core/mail-text.js';
-import { lockMailRequests, shiftIso } from './auth.js';
+import { lockMailRequests } from './auth.js';
 import { readContracts } from './contracts.js';
 import { DatabaseError, readRows, transaction, write } from './db.js';
 import { logError } from './log.js';
-import { isAllMailLimitReached } from './mail-limits.js';
+import { bookMails, isMailFull, releaseMails } from './mail-limits.js';
 import { sendReminderMail, sendReportMail } from './mail.js';
 import { readMonth } from './months.js';
 import { publicBaseUrl } from './public-url.js';
 import { collectReminders } from './reminders.js';
+import { shiftIso } from './time.js';
 
 // Dagens utskick av påminnelser och månadsrapporter (ARKITEKTUR.md, "Etapp 5.7").
 // Bara mailing-job.js anropar runDailyMailings.
@@ -20,25 +20,14 @@ import { collectReminders } from './reminders.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Utskickens egna tak. Det gemensamma ligger i mail-limits.js.
-export const MAILINGS_PER_DAY = 40;
-export const MAILINGS_PER_MONTH = 1200;
 export const MAILING_PAUSE_MS = 250;
 // Så många mejl i rad med okänt utfall tyder på ett avbrott hos mejltjänsten.
 export const MAX_UNKNOWN_IN_A_ROW = 3;
 
-const MAILING_MONTH_DAYS = 31;
 const MAILINGS_RETENTION_DAYS = 400;
 const BINDING_NOTICE_DAYS = 30;
 const REPORT_LAST_DAY = 7;
 
-const SQL_SENDS_SINCE = 'SELECT COUNT(*) AS antal FROM mail_sends WHERE created_at > ?';
-const LIMIT_CHECKS = Object.freeze([
-  { limit: MAILINGS_PER_DAY, days: 1 },
-  { limit: MAILINGS_PER_MONTH, days: MAILING_MONTH_DAYS }
-]);
-
-const SQL_CLEAN_SENDS = 'DELETE FROM mail_sends WHERE created_at < ?';
 const SQL_CLEAN_MAILINGS = 'DELETE FROM mailings WHERE created_at < ?';
 
 const SQL_RESERVE = `
@@ -47,7 +36,6 @@ VALUES (?, ?, ?)
     ON CONFLICT DO NOTHING
 RETURNING item_key`;
 const SQL_RELEASE = 'DELETE FROM mailings WHERE user_id = ? AND item_key = ?';
-const SQL_COUNT_SEND = 'INSERT INTO mail_sends (id, created_at) VALUES (?, ?)';
 const SQL_MAILED = 'UPDATE mail_settings SET last_mailed_at = ? WHERE user_id = ?';
 
 // setting är alltid en konstant här i filen.
@@ -65,16 +53,6 @@ SELECT u.email, s.unsubscribe_key
 
 const LIMIT_REACHED = Symbol('limit reached');
 
-async function isLimitReached(db, now) {
-  for (const { limit, days } of LIMIT_CHECKS) {
-    const [{ antal }] = await readRows(db, SQL_SENDS_SINCE, [shiftIso(now, -days * DAY_MS)]);
-    if (antal >= limit) {
-      return true;
-    }
-  }
-  return isAllMailLimitReached(db, now);
-}
-
 // Bokför mejlet. Svaret är mottagaren och de nycklar som inte har mejlats förut, null
 // när inget ska skickas, eller LIMIT_REACHED. Valet och adressen läses här, så att den
 // som just har stängt av eller bytt adress får rätt behandling.
@@ -83,9 +61,6 @@ async function reserve(db, { userId, setting, keys, clock }) {
     await lockMailRequests(db);
     // Mejlets egen tid: en körning kan vänta på låset och passera midnatt.
     const now = clock();
-    if (await isLimitReached(db, now)) {
-      return LIMIT_REACHED;
-    }
     const [recipient] = await readRows(db, recipientSql(setting), [userId]);
     if (recipient === undefined) {
       return null;
@@ -98,16 +73,27 @@ async function reserve(db, { userId, setting, keys, clock }) {
     if (reserved.length === 0) {
       return null;
     }
-    await write(db, SQL_COUNT_SEND, [crypto.randomUUID(), now]);
-    return { email: recipient.email, unsubscribeKey: recipient.unsubscribe_key, keys: reserved };
+    // Taket prövas sist, så att det bara stoppar en körning som har något att skicka.
+    if (await isMailFull(db, { kind: 'mailing', now })) {
+      await releaseKeys(db, { userId, keys: reserved });
+      return LIMIT_REACHED;
+    }
+    const mails = await bookMails(db, { kind: 'mailing', now });
+    return { email: recipient.email, unsubscribeKey: recipient.unsubscribe_key, keys: reserved, mails };
   });
 }
 
-async function release(db, { userId, keys }) {
+async function releaseKeys(db, { userId, keys }) {
+  for (const key of keys) {
+    await write(db, SQL_RELEASE, [userId, key]);
+  }
+}
+
+// Mejlet skickades säkert inte: nycklarna är fria, och det räknas inte mot taken.
+async function release(db, { userId, keys, mails }) {
   await transaction(db, async () => {
-    for (const key of keys) {
-      await write(db, SQL_RELEASE, [userId, key]);
-    }
+    await releaseKeys(db, { userId, keys });
+    await releaseMails(db, mails);
   });
 }
 
@@ -161,6 +147,9 @@ function unsubscribeUrl(baseUrl, key) {
   return `${baseUrl}/api/avregistrera/${key}`;
 }
 
+// Kvoten hos Resend eller ett fel i nyckeln eller avsändaren: nästa mejl får samma svar.
+const STOPPING_OUTCOMES = Object.freeze(['limited', 'failed']);
+
 // Ett kontos mejl av ett slag. Svaret är sendMails utfall, 'skipped' eller 'stopped'.
 async function mailAccount(db, kind, { userId, clock, waitForTurn }) {
   const items = await kind.collect(db, userId);
@@ -176,25 +165,26 @@ async function mailAccount(db, kind, { userId, clock, waitForTurn }) {
     return 'skipped';
   }
   const outcome = await kind.send(reserved.email, reserved.unsubscribeKey, reserved.keys.map((key) => items.get(key)));
-  if (outcome === 'limited') {
+  if (STOPPING_OUTCOMES.includes(outcome)) {
     // Körningen ska sluta också när nycklarna inte går att släppa.
     try {
-      await release(db, { userId, keys: reserved.keys });
+      await release(db, { userId, ...reserved });
     } catch (error) {
       logError('utskick', error);
     }
     return outcome;
   }
-  if (outcome === 'failed') {
-    await release(db, { userId, keys: reserved.keys });
+  if (outcome === 'refused') {
+    await release(db, { userId, ...reserved });
   }
   // Också ett nekat mejl flyttar kontot sist i kön.
   await write(db, SQL_MAILED, [clock(), userId]);
   return outcome;
 }
 
-// Ger { sent, unknown, failed, skipped, stopped }, bara antal. stopped är true när ett tak
-// nåddes, här eller hos Resend, och efter för många okända utfall i rad. now är körningens
+// Ger { sent, unknown, refused, failed, skipped, stopped }, bara antal. refused är Resends nej
+// om en mottagare. stopped är true när ett tak nåddes, här eller hos Resend, när inställningarna
+// är fel och efter för många okända utfall i rad. now är körningens
 // start; varje mejl bokförs med clock.
 export async function runDailyMailings(db, {
   today,
@@ -214,10 +204,9 @@ export async function runDailyMailings(db, {
     kinds.push(reportKind({ month: reportMonth, baseUrl, sendReport }));
   }
 
-  await write(db, SQL_CLEAN_SENDS, [shiftIso(now, -MAILING_MONTH_DAYS * DAY_MS)]);
   await write(db, SQL_CLEAN_MAILINGS, [shiftIso(now, -MAILINGS_RETENTION_DAYS * DAY_MS)]);
 
-  const result = { sent: 0, unknown: 0, failed: 0, skipped: 0, stopped: false };
+  const result = { sent: 0, unknown: 0, refused: 0, failed: 0, skipped: 0, stopped: false };
   let unknownInARow = 0;
   // Pausen ligger före bokföringen, så att valet läses så nära utskicket som möjligt.
   let isPauseDue = false;
@@ -234,7 +223,7 @@ export async function runDailyMailings(db, {
         outcome = await mailAccount(db, kind, { userId, clock, waitForTurn });
       } catch (error) {
         logError('utskick', error);
-        outcome = 'failed';
+        outcome = 'thrown';
       }
       if (outcome === 'skipped') {
         result.skipped += 1;
@@ -244,10 +233,10 @@ export async function runDailyMailings(db, {
         return { ...result, stopped: true };
       }
       isPauseDue = true;
-      if (outcome === 'limited') {
+      if (STOPPING_OUTCOMES.includes(outcome)) {
         return { ...result, failed: result.failed + 1, stopped: true };
       }
-      result[outcome] += 1;
+      result[outcome === 'thrown' ? 'failed' : outcome] += 1;
       unknownInARow = outcome === 'unknown' ? unknownInARow + 1 : 0;
       if (unknownInARow === MAX_UNKNOWN_IN_A_ROW) {
         return { ...result, stopped: true };
