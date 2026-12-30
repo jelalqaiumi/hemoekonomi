@@ -489,6 +489,7 @@ export function createDom() {
   reportCard.append(
     skapa('div', 'report-chart', { className: 'chart' }),
     skapa('p', 'report-chart-empty', { className: 'empty-state' }),
+    skapa('p', 'report-average-note', { className: 'lead' }),
     skapa('tbody', 'report-rows'),
     skapa('p', 'report-empty', { className: 'empty-state' }),
     skapa('button', 'report-download', { type: 'button', className: 'secondary', textContent: 'Hämta som CSV' })

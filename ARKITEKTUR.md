@@ -3590,6 +3590,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/account-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i `hold`, etapp 1 (KS2), runt väntan på att servern prövar sessionen och på svaret över en rå socket | ett anrop som aldrig läser kroppen eller aldrig svarar ger ett fel i stället för en hängning |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
   | `tests/partner-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i hjälpfunktionen `guard`, för svaret på ett anrop vars kropp hålls och för att servern har prövat sessionen, etapp 6.6a | prövningen av sessionen under låset i `setSharing`, `answerInvite` och `requestInvite`. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
+  | `tests/connection.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `guarded()`, kapplöpt med `Promise.race` mot ett anrop till databasen, i (AN1) och (AN3)-(AN8). `realSetTimeout` på 5 och 20 ms ger bara andra händelser en chans att köras | att ett anrop avslutas när en anslutning bryts eller gränsen går ut: hänger det faller testet i stället för att vänta. Databasens egna gränser går på en låtsad klocka, så spärren kan inte påverka ett prov som blir av |
 
   Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
   gör det det ska avslutas eller skriver sin rad så fort Node har laddat
@@ -10973,7 +10974,8 @@ netto användaren aldrig skrivit. Ordningen är `ITEM_KINDS` ordning, därefter
 och vyn kan inte hoppa mellan två läsningar.
 
 **2. `averageOre` delas med `count`, aldrig med antalet månader som har ett
-belopp.** Frågan är vad kategorin kostar i månaden, och en månad utan utgift är
+belopp** (gällde till 2026-12-30; sedan dess "Etapp 2: putsning efter
+bildgenomgången", "Rapport")**.** Frågan är vad kategorin kostar i månaden, och en månad utan utgift är
 en riktig nolla och inte en saknad mätning. `divideRoundHalfUp` gör divisionen;
 ingen flyttalsdivision.
 
@@ -11213,8 +11215,8 @@ producera en sådan rad.
 exporterar det. Inget handskrivet `typeof x === object` — den svagare formen
 släpper igenom en array och ett `Date` (`LARDOMAR.md` 2026-09-02).
 
-**`averageOre` räknas med `divideRoundHalfUp`** och `monthsData.length` som
-nämnare. Funktionen kastar när `2 * täljaren + nämnaren` lämnar det säkra
+**`averageOre` räknas med `divideRoundHalfUp`** och antalet månader med inkomst
+eller utgift som nämnare. Funktionen kastar när `2 * täljaren + nämnaren` lämnar det säkra
 heltalsområdet, och det är rätt beteende: en summa som inte går att dela exakt
 ska inte avrundas tyst.
 
@@ -11234,7 +11236,8 @@ sökväg av fel form ger `404` före metodfrågan, alltså `POST
 /api/rapport/2026-10/012` ger `404` och inte `405`.
 
 **Kroppen vid `200` på JSON-vägen (bindande).** Exakt tre nycklar, i den här
-formen och utan fler fält:
+formen och utan fler fält (sedan 2026-12-30 fyra, och två fält till per rad: "Etapp 2:
+putsning efter bildgenomgången", "Rapport"):
 
 ```
 {
@@ -11244,7 +11247,7 @@ formen och utan fler fält:
     category:          string,            // en nyckel ur CATEGORIES (till och med del 13 paket 5; sedan dess en nyckel i kontots lista, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna")
     perMonthOre:       number[],          // säkra heltal, längd N
     totalOre:          number,            // säkert heltal
-    averageOre:        number,            // säkert heltal, divideRoundHalfUp(totalOre, N)
+    averageOre:        number | null,     // se "Etapp 2: putsning efter bildgenomgången", "Rapport"
     budgetPerMonthOre: (number | null)[], // säkra heltal eller null, längd N
     overBudgetMonths:  number             // heltal, 0 till N
   } ],
@@ -11722,7 +11725,7 @@ Ett `tr` med klassen `report-row` och sex `td`, byggda med `cell(className, text
 | `report-category` | `CATEGORY_LABELS[row.category]` till och med del 13 paket 6; sedan dess märket (del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | `report-average` | `formatSek(oreFromResponse(row.averageOre))` |
 | `report-total` | `formatSek(oreFromResponse(row.totalOre))` |
-| `report-budget` | **F1:** slutmånadens tak, `formatSek(tak)` där `tak` är sista elementet i `budgetPerMonthOre`; den tomma strängen när det inte är ett säkert heltal |
+| `report-budget` | **Till 2026-12-30** (sedan dess `budgetOre` och `budgetMonths`, se "Etapp 2: putsning efter bildgenomgången"). **F1:** slutmånadens tak, `formatSek(tak)` där `tak` är sista elementet i `budgetPerMonthOre`; den tomma strängen när det inte är ett säkert heltal |
 | `report-over` | **F2:** `` `${row.overBudgetMonths} av ${m}` `` där `m` är antalet element i `budgetPerMonthOre` som är säkra heltal; den tomma strängen när `m` är `0` |
 
 "Har ett tak" prövas med `Number.isSafeInteger` och inte med `!== null`: ett
@@ -35655,7 +35658,7 @@ en rad om räknarna (texten ägs av etapp 3, "Startsidan och menyerna"), och men
 
 - `Gratis` / `0 kr. Alla funktioner ingår, utan provperiod och utan kort.`
 - `Ingen bankkoppling behövs` / `Du lägger in posterna själv eller hämtar in dem från ett kontoutdrag. Appen ansluter aldrig till din bank.`
-- `Din data är bara din` / `Uppgifterna säljs aldrig och används inte till reklam. Du kan ladda ner det du har lagt in, eller ta bort kontot med allt innehåll, när du vill.`
+- `Din data är bara din` / `Uppgifterna säljs aldrig och används inte till reklam. Du kan ladda ner det du har lagt in, eller ta bort kontot, när du vill.` ("med allt innehåll" ströks i 6.6b: partnerns lista finns kvar)
 
 **5. Kom igång på en minut** (`h2`), `Skapa ett konto och lägg in din första post. Det är gratis, och du kan ta bort kontot när du vill.`
 och `<a class="knapp knapp-guld" href="/app?registrera">Skapa konto gratis</a>`.
@@ -38238,14 +38241,15 @@ eftersom `pool.query` har en egen lyssnare. Allt gäller `openPostgres` i `src/s
 1. **En lyssnare per anslutning**, satt i `pool.on('connect')`. Den gör inget: felet når anropet genom frågan. En lyssnare per lån hade blivit fler för varje lån.
 2. **En trasig anslutning används aldrig igen.** Ett fel från `client.query` som inte är ett `pg.DatabaseError` är ett brott eller en tidsgräns. Då skickas inget
    mer på den, varken `COMMIT` eller `ROLLBACK`, och den lämnas tillbaka med `release(fel)` så att poolen stänger den. Postgres rullar tillbaka när den försvinner.
-   Misslyckas `ROLLBACK` på samma sätt gäller detsamma. Ett nej från databasen, till exempel ett villkor, rullas tillbaka och anslutningen behålls.
+   Misslyckas `ROLLBACK` kastas anslutningen också, vilket fel det än blev: `FATAL 57P01` är ett `pg.DatabaseError` men betyder att databasen
+   har avslutat anslutningen. Ett annat nej från databasen, till exempel ett villkor, rullas tillbaka och anslutningen behålls.
 3. **Tidsgränser**, så att en databas som inte svarar aldrig låser de fem anslutningarna för alltid:
 
 | Konstant | Värde | Gäller |
 |----------|-------|--------|
 | `CONNECTION_TIMEOUT_MS` | 15 000 | väntan på en ledig anslutning eller att en ny öppnas. Neon vaknar på några sekunder |
 | `QUERY_TIMEOUT_MS` | 20 000 | varje fråga, mätt i appen. `statement_timeout` används inte, eftersom Neons poolade adress inte säkert godtar den |
-| `STEP_QUERY_TIMEOUT_MS` | 600 000 | varje fråga i ett migreringssteg i stället för de 20 sekunderna: en sats kan läsa hela tabeller eller vänta på en annan process som uppgraderar. Bröts steget startade servern aldrig, eftersom samma sats tar lika lång tid nästa gång |
+| `STEP_QUERY_TIMEOUT_MS` | 600 000 | varje fråga i `SCHEMA_SQL` och i ett migreringssteg i stället för de 20 sekunderna: en sats kan läsa hela tabeller eller vänta på en annan process som uppgraderar. Bröts steget startade servern aldrig, eftersom samma sats tar lika lång tid nästa gång |
 
 Mätt 2026-12-30 i PGlite, som är långsammare än Postgres, med 500 konton, 170 000 poster och 110 000 betalningar: version 6 till 16 tar 0,9 sekunder och längsta satsen
 30 ms. Med 20 000 poster i ett konto är längsta satsen 1,1 sekunder i exporten, 15 ms i en import av 200 rader (400 satser) och 36 ms i dagens utskick.
@@ -38254,18 +38258,34 @@ En väntan som går ut ger `500` med `Det gick inte att spara. Försök igen.` e
 frågor kan ta en tidsgräns per fråga, men bara tills den första går ut.
 
 **När `COMMIT` blev osäkert.** Bryts anslutningen efter att `COMMIT` skickats vet appen inte om databasen hann spara. Användaren ser
-`Det gick inte att spara. Försök igen.`, också när det sparades. Det är aldrig halvt: antingen allt eller inget. Varje anrop som skapar
+`Det gick inte att spara. Försök igen.`, också när det sparades. Det är aldrig halvt: antingen allt eller inget. En ensam
+skrivning utanför en transaktion har samma osäkerhet, eftersom databasen sparar den direkt. Varje anrop som skapar
 en post, ett mål, en insättning, en kategori eller en gemensam utgift bär `X-Save-Id`, så ett nytt försök utan att ladda om ger ingen dubblett. Ändringar och borttagningar
 ger samma resultat två gånger. Utan spar-id är bara koderna, inloggningen, inbjudan och nyhetsbrevet: där kan ett nytt försök skicka ett mejl till, eller säga att koden är förbrukad.
+
+**Bryts uppgraderingen vid starten.** `migrate` frågar först `SELECT 1`. Går det inte att nå databasen, eller nekar den inloggningen, gäller `databaseFailed` som förut
+(`Kontrollera DATABASE_URL`). Allt som misslyckas därefter, i `SCHEMA_SQL` eller i ett steg, blir ett `UpgradeError`: ett `DatabaseError` med texten `openFailed`
+och felet i `cause`. En för ny databas och en databas utan lösenord är inga avbrott och har kvar sina svar. `asStartError` ger för `UpgradeError` den här texten, bindande:
+
+```
+Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.
+```
+
+"Halvt", eftersom varje steg är en egen transaktion: steg före det som bröts kan vara klara, och ett brott under `COMMIT` kan ha sparat steget. Raden `Orsak:` följer
+efter båda texterna. Var felet ett brott (`isConnectionLost`: koderna 08xxx, 57P01–57P03, `ECONNRESET`, `EPIPE`, eller `pg`:s `Connection terminated`, som saknar kod) försöker
+`openDatabase` en gång till direkt. Klara steg hoppas över. Misslyckas också det gäller avbrottets text, även när databasen då inte går att nå. En tidsgräns eller ett
+SQL-fel görs inte om. README säger: starta om en gång, inte Rollback.
 
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
 | (AN1) | `connection.test.js`, med `helpers/wire.js` | brott före `BEGIN`, före och efter en `INSERT`, före och efter `COMMIT`, och i en vanlig fråga, 28 brott: felet, inget halvt, nästa anrop går igenom, anslutningarna växer inte | lyssnaren borttagen |
-| (AN2) | samma | antalet lyssnare efter 20 lån; ett villkor som bryts behåller anslutningen och rullas tillbaka | lyssnaren per lån; varje fel räknas som ett brott; `ROLLBACK` borttaget |
+| (AN2) | samma | antalet lyssnare efter 20 lån; ett villkor som bryts behåller anslutningen och rullas tillbaka; `FATAL 57P01` på `ROLLBACK`: nästa läsning går igenom på en ny anslutning | lyssnaren per lån; `broken ??= rollbackError` borttaget; varje fel räknas som ett brott; `ROLLBACK` borttaget |
 | (AN3) | samma | ingen svarar på `BEGIN`, `INSERT`, `COMMIT` eller `ROLLBACK`: felet vid 20 000 ms och inte före, nästa anrop går igenom | `query_timeout` borttaget; `release()` utan felet |
 | (AN4) | samma | sjätte anropet när fem hänger får felet vid 15 000 ms | `connectionTimeoutMillis` borttaget |
 | (AN5) | samma | kod som sväljer felet får ändå ingen `COMMIT` | spärren mot fler frågor borttagen |
-| (AN6) | samma | en sats i ett migreringssteg bryts inte efter 20 sekunder men efter tio minuter, steget rullas tillbaka och nästa öppning går igenom | stegen får den vanliga gränsen |
+| (AN6) | samma | en sats i ett migreringssteg bryts inte efter 20 sekunder men efter tio minuter, steget rullas tillbaka och nästa öppning går igenom; schemat får lika lång tid | stegen får den vanliga gränsen; schemat får den |
+| (AN7) | samma | ett brott i ett steg eller i schemat: ett nytt försök, och databasen öppnas; ett brott vid `COMMIT` kör inte steget två gånger; två brott: `UpgradeError` efter två försök, och nästa start går igenom; databasen borta vid andra försöket: `UpgradeError`; ett annat fel: ett enda försök | inget nytt försök; varje fel görs om; det andra felet visas; schemat utanför; varje led i `isConnectionLost` |
+| (AN8) | samma | servern som process: ett brott i steg 13 varje gång ger texten ovan och `Orsak:`, exitkod 1, och nästa start går igenom; en databas som inte går att nå ger `databaseFailed` (`server.test.js`) | grenen i `asStartError` borttagen; `Orsak:` borttagen |
 
 `helpers/wire.js` är en trådserver med PGlite bakom, utan nytt beroende. Tiden är en attrapp; `RESPONSE_TIMEOUT_MS` (30 000) i testfilen är bara en hängningsspärr.
 
@@ -38779,6 +38799,42 @@ Rättar det som syntes i bilderna på 320, 390, 820 och 1280 px. Inga nya filer 
 - Stäng i påminnelsen och notisen och `Hämta in kontoutdrag` linjerar med texten. Påminnelsens text har ingen luft över sig.
 - Knapparna på månadens band har kanten `--band-text`, så att Föregående syns lika tydligt som Nästa i mörkt läge.
 
+### Rapport
+
+Det här gäller före del 13 steg 5 där de säger olika.
+
+- **Snitt per månad** räknas bara på månaderna i perioden som har inkomst eller utgift över noll, med samma funktion som
+  Översikt (`hasIncomeOrExpense`, som exporteras ur `core/chart.js`). `averageOre` är `divideRoundHalfUp(summan av kategorins belopp
+  i de månaderna, antalet sådana månader)`. En kategori utan belopp i en sådan månad räknas som noll i den. **Summa** gäller hela
+  perioden, så ett sparande i en månad utan inkomst och utgift står i summan men inte i snittet. Finns ingen sådan månad
+  är `averageOre` `null` och cellen tom.
+- **Tak och Över taket** följer samma månader, så att de går att jämföra med snittet. `budgetOre` är taket i den senaste
+  månaden med inkomst eller utgift, eller `null`. `budgetMonths` är antalet sådana månader som har ett tak. Cellerna visar
+  `formatSek(budgetOre)` och `<overBudgetMonths> av <budgetMonths>`, eller ingenting när `budgetOre` är `null` eller `budgetMonths` är `0`.
+  Varje månad jämförs med sitt eget tak. `overBudgetMonths` ändras inte: en utgift över taket finns bara i en månad som räknas.
+  Ett tak som bara finns i en månad utan uppgifter ger en rad med noll och utan tak.
+- **Svaret** från `/api/rapport/<månad>/<antal>` har fyra nycklar: `months`, `countedMonths` (antalet månader i snittet), `rows` och `largest`.
+  Varje rad har de sju fälten och dessutom `budgetOre` och `budgetMonths`. `app.js` räknar ingenting.
+- Under diagrammet, i `#report-average-note`, står samma mening som i Översikt: `Snittet räknas på 7 månader med inkomster eller
+  utgifter.` Räknas ingen månad är den tom.
+- **CSV-filen och månadsrapporten i mejlen** ändras inte. Filen har inget snitt, utan en rad per månad med belopp och tak. Mejlet
+  har inget snitt heller: det visar den gångna månadens summor och vad som blev över i den och i månaden före, med månadernas namn.
+- **Under 640 px** är varje rad ett block, med samma regler som Översikts tabell. Slaget och kategorin står överst utan etikett,
+  kategorin i fetstil, och `data-label` är `Snitt per månad`, `Summa`, `Tak` och `Över taket`. En tom cell visas inte. Tabellen
+  har rollerna `table`, `rowgroup`, `row`, `columnheader` och `cell`.
+
+### Småfel i månaden och Mitt konto
+
+- `3 mån` och `Hämta som CSV` börjar där kortets text börjar.
+- Numret i Kommande räkningar är `.bill-reference-number`, ett eget block i raden. Ryms det inte flyttas hela numret till nästa rad.
+  Bara ett nummer som är bredare än hela raden bryts.
+- I Utgifter per kategori står procenten alltid på egen rad under namnet och beloppet, och i Budget står `kvar` på samma sätt.
+- Kategorin och namnet står på samma höjd: cellen med kategorins märke är `flex`, så att den inte får textradens luft.
+- Knappen i vyernas rubrikkort bryts aldrig inuti. På telefon står den under rubriken i alla vyer, annars bredvid.
+- **Partner och Mejl från appen** visar `Hämtar \u2026` medan uppgifterna hämtas. Partnerkortet har texten i `#partner-status`, och den tas
+  bort när svaret har kommit. Mejlkortet har den i `#mail-loading`, och `#mail-form` är dolt så länge. Vid fel visas formuläret med
+  felet, som förut. När valen sparas syns formuläret hela tiden.
+
 ### Oförändrat
 
 Startsidans topp behåller sitt typsnitt (etapp 2, beslut 4). Staplarna och ringen i månadsvyn behåller sina bredder.
@@ -38803,6 +38859,10 @@ sparat har en månad att jämföra med. `app-manad.webp` har månadsväljaren ö
 | (PU3) | `app.test.js`, `avtal.test.js` | liten bokstav, ordet före numret | `toLowerCase()` borta; ordet borta |
 | (PU4) | `design.test.js` | reglerna under Rader och Översikt finns en gång och skrivs inte över | en deklaration bort |
 | (PU5) | `server.test.js`, `startsida.test.js`, `articles.test.js` | ikonen på offline-sidan och de två texterna | länken borta |
+| (PU6) | `report.test.js`, `report-api.test.js` | facit: tomma månader och en månad med bara sparande räknas inte, taket i den senaste räknade månaden, antalet månader med tak, `null` när ingen månad räknas, svarets nycklar | delas på alla månader; summan ur alla månader; taket ur periodens sista månad; alla tak räknas; spärren för noll månader borta |
+| (PU7) | `app.test.js` | meningen, ental och tom; cellerna ur `budgetOre` och `budgetMonths`; tomt snitt; roller och `data-label`; numret för sig | varje regel för sig |
+| (PU8) | `design.test.js` | blocken under 640 px och reglerna under Småfel | en deklaration bort |
+| (PU9) | `mailings-view.test.js`, `partner-view.test.js` | texten syns från klicket tills svaret, inte efter ett fel eller när valen sparas, och ett svar på en tidigare öppning tar inte bort den | varje rad som visar eller döljer |
 
 ## Etapp 3: öppna räknare, omgång 1 [användarens uppdrag 2026-12-28, Del 1]
 
@@ -41810,7 +41870,7 @@ Facit när kopplingen tas bort vid skulden `35000`, utan någon betalning:
 | Väg | Hanterare | Svar |
 |-----|-----------|------|
 | `GET /api/partner/gemensamt` | `handleReadShared` | `200 { shared, former }`, `shared` är `null` utan partner |
-| `POST /api/partner/gemensamt` | `handleCreateShared` | `201 { entry }` genom `savedOrNull`, med `X-Save-Id` |
+| `POST /api/partner/gemensamt` | `handleCreateShared` | `201 { entry }` genom `savedOrNull`, med `X-Save-Id`; `404` när `linkId` inte är kontots koppling; `400` och `429` vid taken |
 | `DELETE /api/partner/gemensamt/<id>` | `handleDeleteShared` | `204`, `404 { error: 'Raden går inte att ta bort längre.' }` |
 | `DELETE /api/partner/gemensamt/listor/<linkId>` | `handleDeleteSharedList` | `204`, `404 { error: 'Listan finns inte.' }` |
 
@@ -41828,11 +41888,15 @@ DELETE FROM shared_entries WHERE user_id = ? AND link_id = ? AND link_id NOT IN 
 UPDATE shared_entries SET partner_id = NULL WHERE partner_id = ? AND link_id NOT IN (SELECT link_id FROM partner_links WHERE user_id = ?)
 ```
 
+- **Sessionen prövas igen under låset** (`isSessionActive`) i allt som ändrar något hos partnern: `saveOnce` med `sessionToken`, `removeEntry` och `removeLink`. Annars kan en återkallad session vars kropp dröjer lägga en skuld i partnerns konto. `removeList` rör bara det egna kontot.
+- **Taken, `SHARED_LIMITS`:** en lista har högst 2 000 rader, bådas tillsammans, och ett konto lägger in högst 100 rader per dygn. De räknas under låset, så två sparningar samtidigt går inte över. Skäl: raderna skrivs också i partnerns konto, och partnern kan inte ta bort dem. Texterna är `Listan är full. Ta bort rader som du har lagt in, men tänk på att skulden räknas om. Eller börja med en tom lista: ta bort kopplingen och bjud in igen. Den gamla listan går att läsa, men skulden följer inte med.` (`400`) och `Du har lagt in 100 rader det senaste dygnet. Försök igen senare.` (`429`). Borttagna rader räknas inte.
+- `readShared` går igenom raderna en gång.
 - **Rätten att läsa** är `s.user_id = ?` i den enda läsningen, `readOwnEntries(db, userId)`. `GET`, saldot och omläsningen för id:t går alla genom den. Ingen läsning går till partnerns rader, så varken Ja, Nej eller kopplingen spelar roll för den.
 - `INSERT` ger två rader eller ingen, eftersom kopplingen har en rad åt varje håll. Ingen rad ger `404` med `linkGone`. `partner_id` kommer alltid ur kopplingen, aldrig ur kroppen.
 - **Låsen.** `saveOnce` låser i dag bara det egna kontot. Två partner som sparar samtidigt skulle då låsa varandra genom `partner_id`. `saveOnce` och `savedOrNull` får därför `alsoLock` (förval `null`), och låset blir då `SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. Utan `alsoLock` är satsen oförändrad, så de fem äldre sparningarna låser exakt som förut. Hanteraren läser partnerns id ur den egna kopplingen före och skickar det. `handleDeleteShared` låser båda kontona på samma sätt, som `removeLink`.
+- **Bytet av adress och borttagningen av kontot** ändrar rader hos partnern och hos tidigare partner. `claimCode` låser därför kontot och alla dem i id-ordning, med `lockWithPartners`, och `removeList` låser det egna kontot. Två borttagningar samtidigt väntar redan på varandra genom mejltakens lås, men en borttagning och en `removeList` i samma rader gjorde det inte.
 - Den sista satsen är `forgetFormerPartner(db, userId)`. Den anropas i transaktionen i `confirmEmailChange`, efter `changeAddress`.
-- `removeLink`, `deleteAccount` och `closeSharing` ändras inte.
+- `closeSharing` ändras inte.
 - `GET /api/partner` får `balanceOre` i `partner`, för den öppna listan. (PA8):s lista över filer med `partner_links` får `shared.js`.
 
 ### Gränssnittet
@@ -41842,10 +41906,12 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 - Överst en mening: `` `${email} är skyldig dig ${belopp}.` ``, `` `Du är skyldig ${email} ${belopp}.` `` eller `Ni är kvitt.` Därunder `` `Du har betalat ${belopp}. ${email} har betalat ${belopp}.` ``
 - `+ Ny gemensam utgift` öppnar formuläret: `Hämta från min budget (valfritt)`, en lista med de egna utgifterna i månaden som visas, som fyller i fälten; `Vad`, `Belopp (kr)`, `Datum`, `Din partners del (%)` med `50` ifyllt.
   Text: `Lägg in det du själv har betalat. Din partner ser raden, också om du har svarat Nej om budgeten.` Medan fälten är giltiga: `` `Din partners del: ${belopp}. Din del: ${belopp}.` ``
+- **Formuläret hör till partnern det öppnades för:** `linkId` och adressen sparas vid öppningen. Har kopplingen ändrats, vid Spara eller när listan hämtas om, står formuläret kvar ifyllt med felet `` `Du och ${email} är inte längre partner. Utgiften sparades inte.` `` (`Betalningen` för en betalning). Är kopplingen ny med samma adress: `` `Kopplingen till ${email} har gjorts om sedan du började. Utgiften sparades inte.` `` Efter Spara får felet fokus. Utan partner är de två knapparna dolda, och `Avbryt` stänger kortet.
 - `Jag har betalat min partner` öppnar samma formulär med bara `Belopp (kr)` och `Datum`, med det du är skyldig ifyllt. Text: `Appen flyttar inga pengar. Raden visar bara att du har betalat.`
 - Raderna: namnet eller `` `Betalning till ${email}` `` och `` `Betalning från ${email}` ``, datumet, beloppet, `Du betalade` eller `` `${email} betalade` ``, och partnerns eller din del. Bara egna rader har `Ta bort`, med frågan `Ta bort raden? Den försvinner för er båda, och det ni är skyldiga räknas om.`
 - Tomt: `Inga gemensamma utgifter än.` Formulären följer reglerna i Etapp 5 för öppningar, id:t för sparningen, `422`, `410` och fokus, och frågorna reglerna för `showQuestion`. Knapparna i det här kortet är de enda i vyn utöver de tre; under bandet finns fortfarande inga.
-- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${skulden}` ``, där skulden är meningen överst.
+- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${skulden}` ``, där skulden är meningen överst. Skulden hämtas med `GET /api/partner` när frågan ställs. Misslyckas det ställs frågan utan belopp. Är kopplingen en annan ritas kortet om med `Kopplingen finns inte längre.`
+- Under korten, när partnerns budget är `null`: `` `${email} har inte valt att visa sin budget för dig. Era gemensamma utgifter finns här.` `` med partner, `Ingen budget att visa. Du har ingen partner i appen. Du bjuder in under Mitt konto.` utan, och `Ingen budget att visa. Du har ingen partner i appen, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.` när de gemensamma utgifterna inte gick att hämta. "Har svarat Nej" sägs inte om en partner som kanske inte har svarat.
 - **Avslutade listor** visas i kortet `Tidigare gemensamma utgifter`, direkt under, också utan partner. Kortet är dolt när `former` är tom. Varje lista har:
   - rubriken `` `Med ${email}` `` eller `Med en tidigare partner`, och `Avslutad. Du kan läsa listan men inte ändra den.`
   - skulden, med samma meningar som ovan. Saknas adressen: `` `Din tidigare partner är skyldig dig ${belopp}.` ``, `` `Du är skyldig din tidigare partner ${belopp}.` `` eller `Ni är kvitt.`, och i raderna `Din tidigare partner betalade`, `Betalning till din tidigare partner` och `Betalning från din tidigare partner`.
@@ -41864,7 +41930,7 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 - `integritet.html`, med byggdagens datum:
   - Punkten om partnern får sist: `Gemensamma utgifter sparas hos er båda med vad, belopp, datum, vem som betalade och partnerns del. De finns kvar när kopplingen tas bort, tills du tar bort listan eller ditt konto. Byter en tidigare partner e-postadress visas inte den nya.`
   - "Hur länge": `tas kontot och allt du har lagt in bort ur databasen direkt.` får efter sig: `Ett undantag är gemensamma utgifter: din partner eller tidigare partner har kvar sin egen lista, så att den kan se vad ni var skyldiga varandra. Där står vad, belopp, datum och om det var du eller den andra som betalade, även det du själv har skrivit, men inte din e-postadress eller något annat om ditt konto.`
-  - "Dina rättigheter": `budgettak och egna kategorier` blir `budgettak, egna kategorier och gemensamma utgifter som du har lagt in, så länge ni är partner`. Efter punkten om kopplingen: `Du kan ta bort en avslutad lista med gemensamma utgifter. Den försvinner bara för dig.` Punkten `Du kan ta bort kontot och allt innehåll under Mitt konto.` får sist: `Gemensamma utgifter finns kvar hos partnern.`
+  - "Dina rättigheter": efter meningen om vad som går att ändra och ta bort: `Gemensamma utgifter som du har lagt in kan du ta bort så länge ni är partner, men inte ändra.` Efter punkten om kopplingen: `Du kan ta bort en avslutad lista med gemensamma utgifter. Den försvinner bara för dig.` Punkten `Du kan ta bort kontot och allt innehåll under Mitt konto.` får sist: `Gemensamma utgifter finns kvar hos partnern.`
   - Punkten om det slumpade numret: `varje ny insättning och varje ny egen kategori` blir `varje ny insättning, varje ny egen kategori och varje ny gemensam utgift`.
 - `villkor.html`, med byggdagens datum, meningen om att ta bort kontot får efter sig: `Gemensamma utgifter finns kvar hos partnern du hade dem med.`
 - README: modellen, vad som händer när kopplingen eller kontot tas bort, att en återkommande utgift läggs in en gång per månad, och databasversionen.
@@ -41887,6 +41953,11 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 | (GU12) samma, och `account.test.js` | adressen: visas medan kontot finns; efter raderat konto är `email` `null` och varken adressen eller konto-id:t finns i någon rad i databasen; efter adressbyte visas den nya i den öppna listan men inte i den avslutade | `forgetFormerPartner` bort; `NOT IN (…)` bort där; `U` där |
 | (GU13) `api.test.js` | exporten har de egna raderna av båda slagen, även avslutade, och varken `partner_id` eller partnerns adress | `U`; `partner_id` tillagt |
 | (GU14) `partner-view.test.js` | avslutade listor med och utan adress, utan partner, för plus, minus och noll; exakt en knapp per lista; frågan före; `404` efter omskick | en per mening; `Ta bort` på en rad; listan borta före svaret |
+
+| (GU15) `partner-socket.test.js`, `shared-api.test.js`, `partner.test.js` | en kropp som kommer efter Glömt lösenordet och Logga ut från alla enheter ger `401` och ändrar inget, för en utgift, en betalning och borttagen koppling; borttagen rad med en session som återkallas före transaktionen; en sparning utan `X-Save-Id` prövas också | prövningen bort, en per ställe |
+| (GU16) `shared-api.test.js` | taken på båda sidor om gränsen, två sparningar samtidigt, andras rader och listor räknas inte; 2 000 rader läses i en genomgång | `>=` → `>`; `mine = 1`, tiden, `link_id` och `U` bort |
+| (GU17) samma, `account.test.js` | låsen i `claimCode` och `removeList`: satserna, med partner och tidigare partner | en gren i taget; `ORDER BY id` bort |
+| (GU8), tillägg | formulärets `linkId` och de två texterna, fokus till felet, konto A:s fel efter omhämtningen, vyn stängd under en borttagning; ordningen `spent_on` före `created_at` i (GU4); samma `entry_id` med ett annat `link_id` avvisas i (GU1); (PA15) frågan med ny skuld, utan skuld och med ändrad koppling; (PA17) de tre texterna utan budget | en per regel |
 
 **Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a, och `partner-migration`; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en öppen och en avslutad rad per konto i `createAccount`, (PA8):s lista); `save-requests` (låsets sats); `helpers/dom.js`; (KB1); (PA15) och (PA17) i `partner-view`; `sidor`; `sidfot` rad 279.
 
@@ -42797,6 +42868,14 @@ adresser som har ett konto. Den ersätter `ipDay` i `CODE_LIMITS` (40), `RESET_L
 `lockMailRequests` (1406) används också för koderna till nya konton, så 1405 utgår. `shiftIso` bor i `src/server/time.js`, så att `auth.js` och `mail-limits.js`
 inte importerar varandra. `kind` ligger i steg 11, som inte är publicerat, och kräver inget nytt steg.
 
+**Loggraden** (`logMailFull`) skrivs högst en gång per sort och timme i processen, eftersom vägarna inte kräver inloggning. Sorterna är `nytt lösenord`, `bytt adress` och
+`nyhetsbrev`. Antalet sedan förra raden följer med nästa rad när det är minst 1:
+
+```
+Mejlet skickades inte: taket för antalet mejl är nått (nytt lösenord).
+Mejlet skickades inte: taket för antalet mejl är nått (nytt lösenord). 19 till sedan förra raden.
+```
+
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
 | (MT1) | `mail-limits.test.js` | talen: summorna i tabellen, 100 och 3 000 | varje tal ±1 |
@@ -42806,6 +42885,7 @@ inte importerar varandra. `kind` ligger i steg 11, som inte är publicerat, och 
 | (MT5) | samma | angreppet i granskningen, 20 koder och 10 lösenord två gånger, från en och från två IP-adresser: Annas påminnelse går ut | |
 | (MT6) | samma | ett nekat mejl av varje sort lämnar ingen rad i `mail_sends`, ett okänt lämnar den; ett byte där bara det ena nekas lämnar en; ingen rad för en okänd eller redan bekräftad adress | en `releaseMails` i taget borttagen |
 | (MT7) | samma | källtexten: bara `mail.js` når Resend, och varje modul som anropar den bokför med `bookMails` | ett mejl direkt ur `api.js` |
+| (MT8) | samma | 20 nekade mejl av en sort ger en rad, en annan sort en egen; en timme senare en rad till med antalet emellan, och sedan börjar gränsen om; en klocka som ställts tillbaka stoppar inte raden | gränsen borttagen; en gräns för alla sorter; antalet; en timme ±1 ms; gränsen börjar inte om |
 | (E8-20) | `newsletter-migration.test.js` | det sista steget som rör `mail_requests.purpose` godtar `reset`, `delete`, `email`, `invite` och `newsletter`, och rader från version 10, 11 och 13 står kvar | ett värde borttaget |
 
 **Databasstegen:** 12 är `job_runs` (5.8), 13 partnern, 14 nyhetsbrevet, 15 statistiken (7.4) och 16 gemensamma utgifter (6.6b). Lägger ett senare steg till ett ändamål skriver

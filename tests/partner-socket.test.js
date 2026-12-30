@@ -171,6 +171,37 @@ for (const [how, revoke] of Object.entries(REVOKE)) {
   });
 }
 
+for (const [how, revoke] of Object.entries(REVOKE)) {
+  test(`(GU15) en utgift, en betalning och Ta bort kopplingen vars kropp kommer efter ${how} ger 401 och ändrar inget`, async (t) => {
+    const api = await open(t, ['anna', 'berit']);
+    const { db } = api;
+    await api.link('anna', 'berit', 'k-1');
+    const calls = [
+      ['POST', `${PATH}/gemensamt`, { linkId: 'k-1', kind: 'expense', name: 'Kapad', amountSek: 500, percent: 100, spentOn: TODAY }, 201],
+      ['POST', `${PATH}/gemensamt`, { linkId: 'k-1', kind: 'payment', amountSek: 500, spentOn: TODAY }, 201],
+      ['DELETE', PATH, { linkId: 'k-1' }, 204]
+    ];
+    const state = async () => [await readRows(db, 'SELECT * FROM shared_entries ORDER BY entry_id, user_id'), await readRows(db, 'SELECT * FROM partner_links ORDER BY user_id')];
+    // Utan spärren går samma anrop igenom.
+    for (const [method, path, body, status] of calls) {
+      const held = await hold(t, api, 'anna', method, path, body);
+      assert.equal(await held.finish(), status, `${method} ${path}`);
+    }
+    await write(db, 'DELETE FROM shared_entries');
+    await api.link('anna', 'berit', 'k-1');
+    const held = [];
+    for (const [method, path, body] of calls) {
+      held.push(await hold(t, api, 'anna', method, path, body));
+    }
+    await revoke(api);
+    const before = await state();
+    for (const { finish } of held) {
+      assert.equal(await finish(), 401);
+    }
+    assert.deepEqual(await state(), before);
+  });
+}
+
 test('ett konto i frågedelen ändrar inte vems budget som visas', async (t) => {
   const api = await open(t, ['anna', 'berit', 'cecilia', 'david']);
   const { anna, cecilia } = api.accounts;

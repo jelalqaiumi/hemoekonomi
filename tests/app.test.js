@@ -2864,6 +2864,8 @@ test('(RG5) kortet har en rad per förekomst med cellerna i ordning och hela tag
     if (referens !== null) {
       assert.equal(celltext(rad, 'bill-reference'), referens);
       assert.equal(oppningstagg(rad.children[5]), '<span class="bill-reference">');
+      // (PU7): numret står för sig, så att det flyttas helt till nästa rad.
+      assert.deepEqual(rad.children[5].children.map((del) => [del.className, del.textContent]), [['bill-reference-label', 'OCR-nummer eller bankgiro: '], ['bill-reference-number', bill.billReference]]);
     }
     const betala = knapp(rad, 'bill-paid');
     assert.equal(oppningstagg(betala), `<button type="button" class="bill-paid" aria-label="Markera som betald: ${celltext(rad, 'bill-name')}, ${celltext(rad, 'bill-due-date')}">`);
@@ -4958,9 +4960,12 @@ const RAPPORT_UPPMARKNING = [
   '<button type="button" class="secondary" id="report-period-12" aria-pressed="false">12 mån</button></div>',
   '<div id="report-chart" class="chart"></div>',
   '<p class="empty-state" id="report-chart-empty"></p>',
-  '<table class="report-table">',
-  '<thead><tr><th>Slag</th><th>Kategori</th><th>Snitt per månad</th><th>Summa</th><th>Tak</th><th>Över taket</th></tr></thead>',
-  '<tbody id="report-rows"></tbody></table>',
+  '<p class="lead" id="report-average-note"></p>',
+  '<table class="report-table" role="table">',
+  '<thead role="rowgroup"><tr role="row">',
+  ...['Slag', 'Kategori', 'Snitt per månad', 'Summa', 'Tak', 'Över taket'].map((rubrik) => `<th scope="col" role="columnheader">${rubrik}</th>`),
+  '</tr></thead>',
+  '<tbody id="report-rows" role="rowgroup"></tbody></table>',
   '<p class="empty-state" id="report-empty"></p>',
   '<button type="button" class="secondary" id="report-download">Hämta som CSV</button></section>',
   '<p class="form-error" id="report-error" role="alert"></p>'
@@ -4977,12 +4982,14 @@ function rapportrad(kind, category, perMonthOre, budgetPerMonthOre, overBudgetMo
     totalOre,
     averageOre: divideRoundHalfUp(totalOre, perMonthOre.length),
     budgetPerMonthOre,
-    overBudgetMonths
+    overBudgetMonths,
+    budgetOre: budgetPerMonthOre.at(-1),
+    budgetMonths: budgetPerMonthOre.filter((tak) => Number.isSafeInteger(tak)).length
   };
 }
 
-function rapportsvar(rows, months = ['2026-07', '2026-08', MANAD]) {
-  return { status: 200, json: { months, rows, largest: null } };
+function rapportsvar(rows, months = ['2026-07', '2026-08', MANAD], countedMonths = months.length) {
+  return { status: 200, json: { months, countedMonths, rows, largest: null } };
 }
 
 const LANG_RAPPORT = Object.freeze([
@@ -5021,11 +5028,9 @@ test('(90) rapportens uppmärkning står i index.html, och perioderna ligger ino
     assert.equal(taggen[0].includes(' hidden'), true, `${id} bär inte hidden från början`);
   }
   assert.equal(html.includes('id="report-download">Hämta som CSV<'), true);
-  const rubrikraden = RAPPORTKOLUMNER.map(([rubrik]) => `<th>${rubrik}</th>`).join('');
-  assert.equal(rubrikraden, '<th>Slag</th><th>Kategori</th><th>Snitt per månad</th><th>Summa</th><th>Tak</th><th>Över taket</th>');
-  assert.equal(html.includes(rubrikraden), true, 'tabellhuvudet står inte ordagrant i index.html');
+  assert.deepEqual(RAPPORTKOLUMNER.map(([rubrik]) => rubrik), ['Slag', 'Kategori', 'Snitt per månad', 'Summa', 'Tak', 'Över taket']);
   assert.equal(/<div class="report-periods">/.test(html), true, 'div.report-periods saknas');
-  assert.equal(/<table class="report-table">/.test(html), true, 'table.report-table saknas');
+  assert.equal(/<table class="report-table" role="table">/.test(html), true, 'table.report-table saknas');
 
   const forsta = '<section class="card" id="report-card" hidden>';
   const sista = '<p class="form-error" id="report-error" role="alert"></p>';
@@ -5113,6 +5118,10 @@ test('(92) en tabellrad per slag och kategori, med tak och Över taket enligt F1
     assert.equal(rad.className, 'report-row');
     assert.deepEqual(rad.children.map((barn) => barn.className), klasser);
     assert.deepEqual(rad.children.map((barn) => barn.tagName), klasser.map(() => 'td'));
+    // (PU7): etiketterna i blocken på en smal skärm är kolumnernas rubriker, utom för slaget och kategorin.
+    assert.equal(rad.getAttribute('role'), 'row');
+    assert.deepEqual(rad.children.map((barn) => barn.getAttribute('role')), klasser.map(() => 'cell'));
+    assert.deepEqual(rad.children.map((barn) => barn.getAttribute('data-label') ?? null), [null, null, ...RAPPORTKOLUMNER.slice(2).map(([rubrik]) => rubrik)]);
   }
   const celler = (rad) => klasser.map((klass) => celltext(rad, klass));
   assert.deepEqual(celler(rader[0]), [
@@ -5128,6 +5137,28 @@ test('(92) en tabellrad per slag och kategori, med tak och Över taket enligt F1
   await flush();
   assert.equal(rapportrader(dom).length, 1);
   assert.equal(celltext(rapportrader(dom)[0], 'report-category'), kategorinamn('loan'));
+});
+
+test('(PU7) rapporten säger hur många månader snittet räknas på, och cellerna är serverns tal', async (t) => {
+  const rad = { ...rapportrad('expense', 'housing', [0, 200000, 400000], [50000, 60000, 70000], 2), averageOre: 300001, budgetOre: 60000, budgetMonths: 2 };
+  const utanSnitt = { ...rapportrad('saving', 'investments', [0, 0, 500], [null, null, null], 0), averageOre: null };
+  const { dom } = await starta(t, planInloggad(() => manadssvar([]), () => null, () => RAKNINGAR_TOM, () => SPARMAL_TOM, ikoordning([
+    rapportsvar([rad], undefined, 2), rapportsvar([rad], undefined, 1), rapportsvar([utanSnitt], undefined, 0), rapportsvar([rad], undefined, 3)
+  ])));
+  const mening = () => dom.falt('report-average-note').textContent;
+  assert.equal(mening(), 'Snittet räknas på 2 månader med inkomster eller utgifter.');
+  const [enda] = rapportrader(dom);
+  assert.deepEqual(['report-average', 'report-total', 'report-budget', 'report-over'].map((klass) => celltext(enda, klass)), [formatSek(300001), formatSek(600000), formatSek(60000), '2 av 2']);
+  dom.falt('report-period-3').utlos('click');
+  await flush();
+  assert.equal(mening(), 'Snittet räknas på 1 månad med inkomster eller utgifter.');
+  dom.falt('report-period-6').utlos('click');
+  await flush();
+  assert.equal(mening(), '');
+  assert.equal(celltext(rapportrader(dom)[0], 'report-average'), '');
+  dom.falt('report-period-12').utlos('click');
+  await flush();
+  assert.equal(mening(), 'Snittet räknas på 3 månader med inkomster eller utgifter.');
 });
 
 test('(92) ett slutmånadstak som inte är ett säkert heltal ger en tom cell och aldrig texten NaN', async (t) => {
@@ -8795,7 +8826,7 @@ const KB_TEXT = Object.freeze([
   'error-interval', 'error-toMonth', 'error-bindingUntil', 'error-isBill', 'error-remindDays', 'error-billReference', 'error-dueDate',
   'empty-income', 'empty-fixed', 'empty-variable', 'empty-savings', 'bill-empty', 'budget-empty', 'goal-empty',
   'budget-form-error', 'goal-form-error', 'deposit-form-error',
-  'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
+  'report-chart-empty', 'report-average-note', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
   'overview-label', 'overview-saved', 'overview-average', 'overview-average-note', 'overview-best', 'overview-bills-text',
   'email-note', 'email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'email-status',
@@ -8863,7 +8894,7 @@ const KB_FASTA = Object.freeze([
   'import-columns', 'import-flipped', 'import-preview-content', 'import-months', 'import-month-content', 'import-errors',
   // Frågan ur ett mejls länk hör till nyckeln i den, inte till kontot.
   'unsubscribe-card', 'unsubscribe-question', 'unsubscribe-submit', 'unsubscribe-status', 'unsubscribe-error',
-  'mail-card', 'mail-delayed', 'mail-form', 'mail-reminders', 'mail-report', 'mail-save',
+  'mail-card', 'mail-delayed', 'mail-loading', 'mail-form', 'mail-reminders', 'mail-report', 'mail-save',
   'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'settings-title', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',

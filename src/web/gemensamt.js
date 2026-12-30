@@ -42,10 +42,11 @@ function isAnswer({ shared, former }) {
 }
 
 // month() är månaden som visas i vyn, och onLateError(text) skriver ett fel som kommer först
-// när vyn är stängd.
+// när vyn är stängd. onPartner(email) får partnerns adress, null utan partner och undefined
+// medan det är okänt.
 export function createSharedView({
   send, sessionExpired, epoch, today, generalText, month, userStep, onLateError,
-  askRemoval, questionBox, describedButton, cell, formOpening, saveHeaders, isSaveIdSpent, isFocusFree
+  onPartner, askRemoval, questionBox, describedButton, cell, formOpening, saveHeaders, isSaveIdSpent, isFocusFree
 }) {
   // Ökas vid varje hämtning och när vyn töms: bara det senaste svaret skrivs.
   let latestRequest = 0;
@@ -65,8 +66,17 @@ export function createSharedView({
     element('shared-submit').disabled = false;
   };
 
+  // Ett ifyllt formulär står kvar när kopplingen är borta, men en ny rad går inte att lägga in.
+  const showCard = () => {
+    element('shared-card').hidden = shared === null && element('shared-form').hidden;
+    for (const id of ['shared-add', 'shared-settle']) {
+      element(id).hidden = shared === null;
+    }
+  };
+
   const clearLists = () => {
     shared = null;
+    onPartner(undefined);
     element('shared-card').hidden = true;
     element('former-card').hidden = true;
     for (const id of ['shared-debt', 'shared-paid', 'shared-list-empty']) {
@@ -83,6 +93,15 @@ export function createSharedView({
     clearLists();
     element('shared-status').textContent = '';
     element('shared-error').textContent = '';
+  };
+
+  // Raden hör till partnern som formuläret öppnades för, aldrig till en ny.
+  const isForOther = ({ linkId }) => linkId !== shared?.linkId;
+  const lostText = (opening) => {
+    const lost = shared?.email === opening.email && isForOther(opening)
+      ? `Kopplingen till ${opening.email} har gjorts om sedan du började.`
+      : `Du och ${opening.email} är inte längre partner.`;
+    return `${lost} ${opening.kind === 'expense' ? 'Utgiften' : 'Betalningen'} sparades inte.`;
   };
 
   // Efter en borttagning finns knappen inte kvar. Beskedet får fokus, om inte användaren har
@@ -192,15 +211,17 @@ export function createSharedView({
   const render = (answer) => {
     clearLists();
     shared = answer.shared;
-    if (shared === null) {
-      closeForm();
-    } else {
+    onPartner(shared?.email ?? null);
+    if (shared !== null) {
       const { email, summary, entries } = shared;
       element('shared-debt').textContent = debtText(email, summary.balanceOre);
       element('shared-paid').textContent = `Du har betalat ${formatSek(summary.paidByMeOre)}. ${email} har betalat ${formatSek(summary.paidByPartnerOre)}.`;
       element('shared-list').replaceChildren(...entries.map((entry) => openEntryRow(entry, email)));
       element('shared-list-empty').textContent = entries.length === 0 ? EMPTY_TEXT : '';
-      element('shared-card').hidden = false;
+    }
+    showCard();
+    if (!element('shared-form').hidden && !form.pending && isForOther(form)) {
+      element('shared-form-error').textContent = lostText(form);
     }
     element('former-lists').replaceChildren(...answer.former.map(formerList));
     element('former-card').hidden = answer.former.length === 0;
@@ -227,12 +248,11 @@ export function createSharedView({
       return body;
     }
     // Gamla rader och en gammal skuld får inte stå kvar. Ett ifyllt formulär får det.
-    const hasForm = !element('shared-form').hidden;
     const known = shared;
     clearLists();
-    if (hasForm) {
+    if (!element('shared-form').hidden) {
       shared = known;
-      element('shared-card').hidden = false;
+      showCard();
     }
     element('shared-error').textContent = generalText(body);
     return null;
@@ -305,7 +325,7 @@ export function createSharedView({
     closeForm();
     formOpener = opener;
     kind = newKind;
-    form = formOpening(crypto.randomUUID());
+    form = { ...formOpening(crypto.randomUUID()), kind, linkId: shared.linkId, email: shared.email };
     const isExpense = kind === 'expense';
     element('shared-note').textContent = isExpense ? EXPENSE_NOTE : PAYMENT_NOTE;
     for (const id of ['shared-budget-field', 'shared-name-field', 'shared-percent-field']) {
@@ -346,7 +366,7 @@ export function createSharedView({
     element('shared-submit').disabled = true;
     let response = null;
     try {
-      response = await send(PATH, { method: 'POST', headers: saveHeaders(opening.saveId), body: JSON.stringify({ linkId: shared.linkId, ...body }) });
+      response = await send(PATH, { method: 'POST', headers: saveHeaders(opening.saveId), body: JSON.stringify({ linkId: opening.linkId, ...body }) });
     } catch {
       // Noteras; skrivs först efter kontrollen av kontot nedan.
     }
@@ -360,9 +380,10 @@ export function createSharedView({
       element('shared-submit').disabled = false;
     }
     const isSaved = response?.status === 201;
-    // 404: kopplingen är borta, så formuläret har inget att spara i.
-    const isDone = isSaved || response?.status === 404;
-    if (isCurrent && isDone) {
+    // 404: kopplingen som formuläret öppnades för är borta.
+    const isLost = response?.status === 404;
+    const failure = () => (isLost ? lostText(opening) : generalText(answer));
+    if (isCurrent && isSaved) {
       const moveFocus = isFocusFree(element('shared-form'), sentStep);
       closeForm();
       if (moveFocus) {
@@ -373,17 +394,21 @@ export function createSharedView({
     if (isSpent) {
       opening.saveId = crypto.randomUUID();
     }
-    if (isCurrent && !isDone) {
-      element('shared-form-error').textContent = generalText(answer);
+    if (isCurrent && !isSaved) {
+      element('shared-form-error').textContent = failure();
     }
-    if (isOpen && (isDone || isSpent)) {
+    if (isOpen && (isSaved || isLost || isSpent)) {
       await load();
       if (submitEpoch !== epoch()) {
         return;
       }
     }
-    if (!isSaved && (!isCurrent || isDone)) {
-      writeLateError(label, generalText(answer));
+    if (!isSaved && !isCurrent) {
+      writeLateError(label, failure());
+    }
+    // Att försöka igen hjälper inte här, så felet får fokus i stället för knappen.
+    if (isLost && isFocusFree(element('shared-form'), sentStep)) {
+      element('shared-form-error').focus();
     }
   };
 
@@ -395,7 +420,8 @@ export function createSharedView({
   });
   element('shared-cancel').addEventListener('click', () => {
     closeForm();
-    formOpener.focus();
+    showCard();
+    (shared === null ? element('back-from-partner') : formOpener).focus();
   });
   element('shared-budget').addEventListener('change', () => {
     const item = budgetItems[Number(element('shared-budget').value)];

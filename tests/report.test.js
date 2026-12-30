@@ -377,9 +377,9 @@ test('(RA8) samma kategori med två slag ger två rader, i ITEM_KINDS ordning', 
   assert.equal(svar.rows[1].totalOre, 150000);
   assert.equal(svar.rows[1].averageOre, 75000);
 
-  assert.deepEqual(Object.keys(svar), ['months', 'rows', 'largest']);
+  assert.deepEqual(Object.keys(svar), ['months', 'countedMonths', 'rows', 'largest']);
   assert.deepEqual(Object.keys(svar.rows[0]), [
-    'kind', 'category', 'perMonthOre', 'totalOre', 'averageOre', 'budgetPerMonthOre', 'overBudgetMonths'
+    'kind', 'category', 'perMonthOre', 'totalOre', 'averageOre', 'budgetPerMonthOre', 'overBudgetMonths', 'budgetOre', 'budgetMonths'
   ]);
   assert.deepEqual(Object.keys(svar.largest), ['kind', 'category']);
 
@@ -404,19 +404,48 @@ test('(RA8) radordningen är ITEM_KINDS ordning, därefter kategorilistans ordni
   assert.deepEqual(svar.rows.map((rad) => [rad.kind, rad.category]), väntad);
 });
 
-test('(RA9) averageOre delas med antalet månader i serien, också för en kategori i 2 av 6 månader', () => {
+// Hushållets månader: bara maj, juli och september har inkomst eller utgift.
+test('(PU6) snittet och taken gäller månaderna med inkomst eller utgift, med facit', () => {
+  const svar = reportRows([
+    månad('2026-04', [], [tak('housing', 100)]),
+    månad('2026-05', [post('income', 'salary', 3000000)], [tak('housing', 500000)]),
+    månad('2026-06', [post('saving', 'investments', 90000)], [tak('housing', 100)]),
+    månad('2026-07', [post('expense', 'housing', 700000), post('saving', 'investments', 60000)], [tak('housing', 600000)]),
+    månad('2026-08'),
+    månad('2026-09', [post('expense', 'housing', 700001)], [tak('housing', 800000), tak('transport', 40000)]),
+    månad('2026-10', [], [tak('housing', 999), tak('transport', 999)])
+  ], KATEGORIER);
+  assert.equal(svar.countedMonths, 3);
+  const rad = (category) => svar.rows.find((row) => row.category === category);
+  // 1 400 001 / 3 = 466 667; juli över sitt tak, maj och september under.
+  assert.deepEqual([rad('housing').averageOre, rad('housing').totalOre, rad('housing').budgetOre, rad('housing').overBudgetMonths, rad('housing').budgetMonths], [466667, 1400001, 800000, 1, 3]);
+  // Junis sparande står i summan men inte i snittet: 60 000 / 3.
+  assert.deepEqual([rad('investments').averageOre, rad('investments').totalOre, rad('investments').budgetOre, rad('investments').budgetMonths], [20000, 150000, null, 0]);
+  assert.deepEqual([rad('salary').averageOre, rad('transport').averageOre, rad('transport').budgetOre, rad('transport').budgetMonths], [1000000, 0, 40000, 1]);
+});
+
+test('(PU6) utan någon månad med inkomst eller utgift finns varken snitt eller tak', () => {
+  const svar = reportRows([månad('2026-01', [post('saving', 'investments', 500)], [tak('housing', 100)]), månad('2026-02')], KATEGORIER);
+  assert.equal(svar.countedMonths, 0);
+  assert.deepEqual(svar.rows.map(({ category, totalOre, averageOre, budgetOre, budgetMonths }) => [category, totalOre, averageOre, budgetOre, budgetMonths]), [
+    ['housing', 0, null, null, 0], ['investments', 500, null, null, 0]
+  ]);
+});
+
+test('(RA9) averageOre delas med månaderna med uppgifter, också för en kategori i 2 av 6 månader', () => {
   const månader = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'];
   const svar = reportRows(månader.map((month, i) => {
     if (i === 1) {
-      return månad(month, [post('expense', 'transport', 30000)]);
+      return månad(month, [post('expense', 'transport', 30000), post('income', 'salary', 1)]);
     }
     if (i === 4) {
-      return månad(month, [post('expense', 'transport', 12000)]);
+      return månad(month, [post('expense', 'transport', 12000), post('income', 'salary', 1)]);
     }
-    return månad(month);
+    return månad(month, [post('income', 'salary', 1)]);
   }), KATEGORIER);
 
-  assert.equal(svar.rows.length, 1);
+  assert.equal(svar.rows.length, 2);
+  svar.rows.shift();
   assert.deepEqual(svar.rows[0].perMonthOre, [0, 30000, 0, 0, 12000, 0]);
   assert.equal(svar.rows[0].totalOre, 42000);
 
@@ -430,8 +459,9 @@ test('(RA9) averageOre delas med antalet månader i serien, också för en kateg
 test('(RA10) ett snitt som inte delar jämnt avrundas med halva öret uppåt', () => {
   const månader = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'];
   const svar = reportRows(månader.map((month, i) => (
-    i === 0 ? månad(month, [post('expense', 'subscription', 999)]) : månad(month)
+    månad(month, [post('income', 'salary', 1), ...(i === 0 ? [post('expense', 'subscription', 999)] : [])])
   )), KATEGORIER);
+  svar.rows.shift();
 
   assert.equal(svar.rows[0].totalOre, 999);
   assert.equal(svar.rows[0].averageOre, 167);
@@ -543,7 +573,7 @@ test('(RA15) largest vid exakt lika totalOre är den tidigare i ITEM_KINDS ordni
   assert.equal(svar.rows.length, 2);
   assert.equal(svar.rows[0].totalOre, 77700);
   assert.equal(svar.rows[1].totalOre, 77700);
-  assert.equal(svar.rows[0].averageOre, 38850);
+  assert.equal(svar.rows[0].averageOre, 77700);
   assert.deepEqual(svar.largest, { kind: 'income', category: 'housing' });
 });
 

@@ -1,4 +1,5 @@
 import { checkCategoryList } from './category.js';
+import { hasIncomeOrExpense } from './chart.js';
 import { isValidIsoMonth } from './dates.js';
 import { isPlainObject } from './entry.js';
 import { ITEM_KINDS } from './item.js';
@@ -81,6 +82,13 @@ export function reportRows(monthsData, categories) {
     month.budgets.map((line) => [line.category, normalizeZero(line.amountOre)])
   ));
 
+  // Månaderna som snittet och taken gäller (ARKITEKTUR.md, "Etapp 2: putsning efter bildgenomgången").
+  const isCounted = monthsData.map(({ items }) => (
+    hasIncomeOrExpense({ incomeOre: sumByKind(items, 'income'), expenseOre: sumByKind(items, 'expense') })
+  ));
+  const countedMonths = isCounted.filter(Boolean).length;
+  const latestCounted = isCounted.lastIndexOf(true);
+
   const rows = [];
   for (const kind of ITEM_KINDS) {
     for (const { key: category } of categories) {
@@ -119,9 +127,14 @@ export function reportRows(monthsData, categories) {
         category,
         perMonthOre,
         totalOre,
-        averageOre: divideRoundHalfUp(totalOre, monthsData.length),
+        averageOre: countedMonths === 0 ? null : divideRoundHalfUp(
+          perMonthOre.reduce((sum, ore, i) => (isCounted[i] ? sum + ore : sum), 0),
+          countedMonths
+        ),
         budgetPerMonthOre,
-        overBudgetMonths
+        overBudgetMonths,
+        budgetOre: budgetPerMonthOre[latestCounted] ?? null,
+        budgetMonths: budgetPerMonthOre.filter((ore, i) => ore !== null && isCounted[i]).length
       });
     }
   }
@@ -134,5 +147,5 @@ export function reportRows(monthsData, categories) {
   }
   const largest = largestRow === null ? null : { kind: largestRow.kind, category: largestRow.category };
 
-  return { months, rows, largest };
+  return { months, countedMonths, rows, largest };
 }

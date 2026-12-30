@@ -371,13 +371,19 @@
             </div>
             <div id="report-chart" class="chart"></div>
             <p class="empty-state" id="report-chart-empty"></p>
-            <table class="report-table">
-              <thead>
-                <tr>
-                  <th>Slag</th><th>Kategori</th><th>Snitt per månad</th><th>Summa</th><th>Tak</th><th>Över taket</th>
+            <p class="lead" id="report-average-note"></p>
+            <table class="report-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">Slag</th>
+                  <th scope="col" role="columnheader">Kategori</th>
+                  <th scope="col" role="columnheader">Snitt per månad</th>
+                  <th scope="col" role="columnheader">Summa</th>
+                  <th scope="col" role="columnheader">Tak</th>
+                  <th scope="col" role="columnheader">Över taket</th>
                 </tr>
               </thead>
-              <tbody id="report-rows"></tbody>
+              <tbody id="report-rows" role="rowgroup"></tbody>
             </table>
             <p class="empty-state" id="report-empty"></p>
             <button type="button" class="secondary" id="report-download">Hämta som CSV</button>
@@ -466,7 +472,7 @@
                 <input id="shared-percent" name="percent" type="text" inputmode="numeric" autocomplete="off" />
               </div>
               <p class="lead" id="shared-split" role="status"></p>
-              <p class="form-error" id="shared-form-error" role="alert"></p>
+              <p class="form-error" id="shared-form-error" role="alert" tabindex="-1"></p>
               <button type="submit" class="primary" id="shared-submit">Spara</button>
               <button type="button" class="secondary" id="shared-cancel">Avbryt</button>
             </form>
@@ -691,6 +697,7 @@
           <h3>Mejl från appen</h3>
           <p class="lead">Båda är av tills du slår på dem. Mejlen innehåller namn och belopp från din budget.</p>
           <p class="lead" id="mail-delayed" hidden>Mejlen skickas inte just nu. Dina val sparas och gäller när utskicken är igång igen.</p>
+          <p class="lead" id="mail-loading" role="status" hidden>Hämtar …</p>
           <form id="mail-form" novalidate>
             <div class="field field-checkbox">
               <label for="mail-reminders">

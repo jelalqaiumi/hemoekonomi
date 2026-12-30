@@ -84,7 +84,7 @@ export function largestFlowOre(months) {
 }
 
 // Månaderna som ett snitt delas på (ARKITEKTUR.md, "Etapp 2: putsning efter bildgenomgången").
-function hasIncomeOrExpense({ incomeOre, expenseOre }) {
+export function hasIncomeOrExpense({ incomeOre, expenseOre }) {
   return incomeOre > 0 || expenseOre > 0;
 }
 

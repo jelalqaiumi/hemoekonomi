@@ -26,7 +26,7 @@ import {
   reserveMail,
 } from './auth.js';
 import { readRows, transaction, write } from './db.js';
-import { forgetFormerPartner } from './shared.js';
+import { forgetFormerPartner, lockWithPartners } from './shared.js';
 import { bookMails, isMailFull, logMailFull, releaseMails } from './mail-limits.js';
 import { sendDeleteCodeMail, sendEmailChangedMail, sendNewEmailCodeMail, sendNewEmailTakenMail, sendOldEmailCodeMail } from './mail.js';
 import { forgetInvite } from './partner-access.js';
@@ -36,7 +36,8 @@ import { shiftIso } from './time.js';
 // adress och logga ut överallt. userId och sessionToken kommer alltid ur sessionen, som prövas
 // igen under låset på users: kroppen kan ha dröjt tills den återkallades.
 //
-// Låsordningen är mejltakens lås, sedan users med FOR UPDATE, sedan övriga rader.
+// Låsordningen är mejltakens lås, sedan users med FOR UPDATE, sedan övriga rader. Bytet och
+// borttagningen ändrar också rader hos partnern och tidigare partner, och låser dem samtidigt.
 export const ACCOUNT_CODE_LIMITS = Object.freeze({
   userHour: 5, userDay: 10, ipHour: 10,
   newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailHour: 6
@@ -84,7 +85,7 @@ export async function tellEmailChanged(db, { email, now, send = sendEmailChanged
     return await isMailFull(db, { kind: 'code', now }) ? null : bookMails(db, { kind: 'code', now });
   });
   if (mails === null) {
-    logMailFull();
+    logMailFull('bytt adress', { now });
     return;
   }
   if (await send(email) === 'failed') {
@@ -296,12 +297,12 @@ async function tryCodes(db, { userId, purpose, token, given, now }) {
 // { refused } när sessionen har återkallats eller ett annat anrop hann använda koden.
 async function claimCode(db, { userId, sessionToken, codeId, now }) {
   await lockMailRequests(db);
-  const users = await readRows(db, 'SELECT email FROM users WHERE id = ? FOR UPDATE', [userId]);
+  const users = await lockWithPartners(db, userId);
   if (!(await isSessionActive(db, { userId, sessionToken, now }))) {
     return { refused: NOT_LOGGED_IN };
   }
   const claimed = await write(db, 'UPDATE account_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', [now, codeId]);
-  return claimed.changes === 0 ? { refused: CODE_GONE } : { email: users[0].email };
+  return claimed.changes === 0 ? { refused: CODE_GONE } : { email: users.find(({ id }) => id === userId).email };
 }
 
 export async function deleteAccount(db, { userId, sessionToken, token, code, now }) {

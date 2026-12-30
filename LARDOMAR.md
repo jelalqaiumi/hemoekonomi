@@ -7034,3 +7034,66 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Vyerna Avtal och Kalender, bindningstid, prishistorik, Tänk om, bufferten, de nio öppna räknarna under `/rakna/`, inbäddningen och den årliga uppdateringen av skatt, ränta och tak finns inte i README. Räkna sägs ha fyra kalkylatorer men har fem, sitemapen sägs ha åtta fasta sidor men har också `/rakna` och räknarna, och alla sidor sägs ha `hero.png` som delningsbild fast räknarna och artiklarna har egna.
 **Varför:** Etapperna byggdes på egna grenar, och README ändrades för den del som just byggdes.
 **Regel framåt:** Före en publicering jämförs README med menyn i appen, `/sitemap.xml` i drift och listan över delningsbilder. Varje vy, sida och värde som ägaren måste uppdatera ska ha en rad, årsvärdena med datum då de senast måste bytas.
+
+### 2026-12-30 — test: två testfiler är röda på det incheckade trädet
+**Vad gick fel:** På `73aa965` ger `node --test tests/partner.test.js` och `node --test tests/account.test.js` var sitt `fail 1`: `(PA12)` saknar `balanceOre: 0` i det väntade svaret, och `(KO3)` saknar satsen `UPDATE shared_entries SET` i bytet av adress. Koden är rätt.
+**Varför:** Paketet kontrollerades med de filer specen räknar upp under "Befintliga tester som ändras, 6.6b". Där saknas `partner` och `account`.
+**Regel framåt:** Efter den sista ändringen körs varje testfil, om det behövs en i taget, och utdatan klistras in. En spec som lägger till ett fält i ett svar eller en sats i en transaktion söker upp testerna med `grep -ln "<funktionens namn>" tests/*.js`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — gränssnitt: en utgift som skrevs för den förra partnern sparas hos den nya
+**Vad gick fel:** Provat i Chrome: Anna fyllde i `Till Bert` och 70 kr. I en annan flik byttes partnern från Bert till Cilla. Anna tog bort en rad, listan hämtades om, och formuläret stod kvar ifyllt. Spara lade utgiften hos Cilla, som ser vad den heter.
+**Varför:** `submit` skickar `linkId` ur den senast hämtade listan, inte den som gällde när formuläret öppnades. Skyddet mot en gammal flik går därför förlorat vid en omhämtning.
+**Regel framåt:** Ett formulär som skickar ett id för mottagaren sparar id:t vid öppningen. Har `linkId` ändrats vid en omhämtning stängs formuläret med ett besked. (GU8) ska byta `linkId` under ett öppet formulär och kräva att inget sparas hos den nya.
+
+### 2026-12-30 — partner: en spärrad session kan skriva en gemensam utgift hos partnern
+**Vad gick fel:** Provat med en rå socket: `POST /api/partner/gemensamt` höll kroppen, Anna bytte lösenord med Glömt lösenordet, och resten skickades. Svaret blev `201`, och en betalning på 500 kr stod hos både Anna och hennes partner. Samma sak efter Logga ut och Logga ut från alla enheter. Partnern kan inte ta bort raden.
+**Varför:** Sessionen prövas igen bara för det som ger rätt att läsa. En gemensam utgift skriver i ett annat konto och ändrar skulden.
+**Regel framåt:** Ett anrop som skriver i någon annans konto prövar sessionen igen i transaktionen, efter låset, som `setSharing`. Det gäller både `POST` och `DELETE`. Testet i `partner-socket.test.js` får fallet, och mutationen som tar bort prövningen ska ge `EXIT=1`.
+
+### 2026-12-30 — prestanda: läsningen av gemensamma utgifter växer med kvadraten på antalet rader
+**Vad gick fel:** `readShared` tog 0,13 s för 1 000 rader, 0,8 s för 10 000 och 7,9 s för 30 000, varav databasen stod för 1,5 s. Resten blockerar hela servern. En partner kan lägga in hur många rader som helst, och den andra kan inte ta bort dem.
+**Varför:** Varje rad kopierar hela listan: `[...(lists.get(id) ?? []), row]`.
+**Regel framåt:** Lägg till i listan med `push`. Bestäm i specen ett högsta antal rader per öppen lista, eftersom raderna skrivs i någon annans konto.
+
+### 2026-12-30 — gränssnitt: frågan om att ta bort kopplingen kan visa en gammal skuld
+**Vad gick fel:** Provat i Chrome: Mitt konto var öppet när partnern lade in en rad till. Frågan sade att skulden var 150,00\u00a0kr, fast den var 200,00\u00a0kr. Efter ett Ja går listan inte längre att ändra.
+**Varför:** Skulden hämtas när kortet öppnas och inte när frågan ställs.
+**Regel framåt:** Ett tal i en fråga som inte går att ångra hämtas när frågan ställs. (PA15) ska ändra skulden mellan öppningen och klicket.
+
+### 2026-12-30 — test: tre villkor för gemensamma utgifter kan ändras utan att något test faller
+**Vad gick fel:** (1) `ORDER BY s.spent_on DESC, s.created_at DESC` med de två omkastade. (2) `if (submitEpoch !== epoch())` efter omhämtningen i `submit` → `if (false)`: konto A:s utgift och fel kan då skrivas i konto B:s vy. (3) `|| !isOpen` borttaget ur `remove`. Alla gav `EXIT=0` med `shared-api`, `ownership` och `save-requests` respektive `partner-view`. Koden är rätt.
+**Varför:** Raderna läggs in i samma ordning som datumen, och inget test håller omhämtningen efter `404`.
+**Regel framåt:** (GU4) lägger in en äldre utgift sist och kräver ordningen. (GU8) håller omhämtningen efter `404`, byter konto och kräver en tom felrad, och stänger vyn under en borttagning. Mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — test: (AB3) för avtalen faller i ungefär hälften av körningarna
+**Vad gick fel:** `node --test tests/contracts-api.test.js` gav `fail 1` i 3 av 5 körningar på samma kod: `[null, { used: true, … }]` i stället för tvärtom. Testet är från paket 5.5a.
+**Varför:** `contracts.js` sorterar på `series_id`, som är ett slumpat id, och testet räknar med den ordning posterna skapades i.
+**Regel framåt:** Ett test slår upp raden på sitt id eller namn, aldrig på sin plats, när ordningen bygger på ett slumpat id. Kör testfilen tio gånger efter rättningen.
+
+### 2026-12-30 — databas: avslutar databasen anslutningen under ROLLBACK får nästa anrop den trasiga anslutningen
+**Vad gick fel:** Provat på trådnivå: svaret på `ROLLBACK` var `FATAL 57P01`. Nästa läsning, som inte hade med saken att göra, gav `500`, och när databasen inte stängde sin sida väntade den i 20 sekunder först. Anropet därefter gick bra, och processen levde.
+**Varför:** `FATAL` kommer som ett `pg.DatabaseError`, som räknas som ett nej från databasen. `broken` sätts inte, så anslutningen lämnas tillbaka som hel. För `BEGIN`, frågor och `COMMIT` räddas det av att den `ROLLBACK` som följer misslyckas.
+**Regel framåt:** En anslutning vars `ROLLBACK` misslyckas, oavsett feltyp, ska kastas: `catch (rollbackError) { broken ??= rollbackError; }` (provat: nästa läsning går igenom). (AN2) ska få fallet `FATAL` på `ROLLBACK`, och mutationen som tar bort raden ska ge `EXIT=1`.
+
+### 2026-12-30 — migrering: tidsgränsen på 20 sekunder gäller också varje sats i schemat och i migreringsstegen
+**Vad gick fel:** Provat på trådnivå: ett steg vars sats tog 22 sekunder gav `Databasen kunde inte öppnas.` efter 20, steget rullades tillbaka, och nästa start föll likadant. Samma sak hände när `SCHEMA_SQL` tog 22 sekunder. Före ändringen väntade starten tills satsen var klar. Dagens steg är korta, så felet kommer först med ett stort steg eller ett lås som hålls länge.
+**Varför:** `query_timeout` sätts på hela poolen, och specen nämner bara anropen från användare.
+**Regel framåt:** En tidsgräns för användarnas anrop ska inte gälla migreringen. Ge schemat och stegen en egen, längre gräns (`query_timeout` går att skicka per fråga) och skriv den i tabellen i `ARKITEKTUR.md`. Testet låter ett steg ta längre tid än `QUERY_TIMEOUT_MS` och kräver att det går igenom.
+
+### 2026-12-30 — dokumentation: hängningsspärren i connection.test.js saknar sin rad i tabellen
+**Vad gick fel:** Stycket under "Inget test asserterar på körtid" i `ARKITEKTUR.md` fick `RESPONSE_TIMEOUT_MS` i `tests/connection.test.js`, men tabellen direkt under, som ska ha en rad per spärr, har ingen rad för filen.
+**Varför:** Bara meningen ändrades. Samma fel som posten 2026-11-17 om tabellen över hängningsspärrar.
+**Regel framåt:** Lägg till raden för `guarded()` i tabellen. Kör `grep -c "tests/connection.test.js" ARKITEKTUR.md` före och efter en ny spärr och kontrollera att en av träffarna är en tabellrad.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — uppgradering: bryts anslutningen mitt i ett steg säger loggen att DATABASE_URL ska kontrolleras
+**Vad gick fel:** Provat med den riktiga servern i driftläge och en databas i version 6: anslutningen bröts vid `CREATE TABLE partner_links`. Servern avslutades med `Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.` och `Orsak: DatabaseError, db.js:346.` Adressen var rätt, och nästa start gick bra. Den som publicerar kan tro att en hemlighet är fel, eller välja Rollback, som inte fungerar efter en uppgradering.
+**Varför:** Varje fel ur `migrate` blir `openFailed`, samma text som när databasen aldrig svarade. `errorLabel` visar bara en kod, och `pg` ger ingen när anslutningen bryts.
+**Regel framåt:** Ett fel i ett steg får en egen rad: `Uppgraderingen av databasen till version <N> avbröts. Inget i det steget sparades. Starta om.` README får samma rad under "Om en publicering går fel". Test: bryt anslutningen i ett steg genom `tests/helpers/wire.js` och kräv texten och att nästa start går bra.
+
+### 2026-12-30 — loggning: är mejltaket fullt skrivs en rad per begäran utan gräns
+**Vad gick fel:** 60 samtidiga Glömt lösenord och 60 anmälningar till nyhetsbrevet över taket gav 82 likadana rader `Mejlet skickades inte: taket för antalet mejl är nått.`. Vägarna kräver ingen inloggning.
+**Varför:** `logMailFull` anropar `console.error` direkt och går inte genom gränsen i `logError`. Regeln från 2026-12-28 om loggrader på öppna vägar prövades bara för valutakurserna.
+**Regel framåt:** Skriv raden högst en gång per timme och process. Test: 20 begäranden över taket ger en rad, och en begäran en timme senare ger en till. Sök efter `console.error` i `src/server` när en ny väg utan inloggning byggs.
