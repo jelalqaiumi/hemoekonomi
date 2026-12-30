@@ -12,6 +12,7 @@ import { INDEXED_PATHS, sitemapXml } from '../src/server/seo.js';
 import { createServer } from '../src/server/server.js';
 import { APP_PAGE, PUBLIC_PAGES, readAllPages, readPublicPages, synligText, utanSeoMarkorer } from './helpers/sidor.js';
 import { attributeMap, contrast, parseHex, readThemes, resolveToken, stripCssComments } from './helpers/tema.js';
+import { assertUnknown } from './helpers/saknas.js';
 
 // ARKITEKTUR.md del 12, (FOT4)-(FOT9).
 
@@ -375,7 +376,7 @@ const MAIN_RAKNARE = `
               <p class="raknare-fel" id="calc-error-priceSek" role="alert"></p>
             </div>
             <div class="raknare-falt">
-              <label for="calc-down-payment">Kontantinsats (kr)</label>
+              <label for="calc-down-payment">Kontantinsats (kr, valfritt)</label>
               <input id="calc-down-payment" name="downPaymentSek" type="text" inputmode="decimal" autocomplete="off" />
               <p class="raknare-fel" id="calc-error-downPaymentSek" role="alert"></p>
             </div>
@@ -390,12 +391,12 @@ const MAIN_RAKNARE = `
               <p class="raknare-fel" id="calc-error-months" role="alert"></p>
             </div>
             <div class="raknare-falt">
-              <label for="calc-setup-fee">Uppläggningsavgift (kr)</label>
+              <label for="calc-setup-fee">Uppläggningsavgift (kr, valfritt)</label>
               <input id="calc-setup-fee" name="setupFeeSek" type="text" inputmode="decimal" autocomplete="off" />
               <p class="raknare-fel" id="calc-error-setupFeeSek" role="alert"></p>
             </div>
             <div class="raknare-falt">
-              <label for="calc-monthly-fee">Avgift per månad (kr)</label>
+              <label for="calc-monthly-fee">Avgift per månad (kr, valfritt)</label>
               <input id="calc-monthly-fee" name="monthlyFeeSek" type="text" inputmode="decimal" autocomplete="off" />
               <p class="raknare-fel" id="calc-error-monthlyFeeSek" role="alert"></p>
             </div>
@@ -466,7 +467,7 @@ const MAIN_RAKNARE = `
               <p class="raknare-fel" id="calc-b-error-priceSek" role="alert"></p>
             </div>
             <div class="raknare-falt">
-              <label for="calc-b-down-payment">Kontantinsats (kr)</label>
+              <label for="calc-b-down-payment">Kontantinsats (kr, valfritt)</label>
               <input id="calc-b-down-payment" name="downPaymentSek" type="text" inputmode="decimal" autocomplete="off" />
               <p class="raknare-fel" id="calc-b-error-downPaymentSek" role="alert"></p>
             </div>
@@ -481,12 +482,12 @@ const MAIN_RAKNARE = `
               <p class="raknare-fel" id="calc-b-error-months" role="alert"></p>
             </div>
             <div class="raknare-falt">
-              <label for="calc-b-setup-fee">Uppläggningsavgift (kr)</label>
+              <label for="calc-b-setup-fee">Uppläggningsavgift (kr, valfritt)</label>
               <input id="calc-b-setup-fee" name="setupFeeSek" type="text" inputmode="decimal" autocomplete="off" />
               <p class="raknare-fel" id="calc-b-error-setupFeeSek" role="alert"></p>
             </div>
             <div class="raknare-falt">
-              <label for="calc-b-monthly-fee">Avgift per månad (kr)</label>
+              <label for="calc-b-monthly-fee">Avgift per månad (kr, valfritt)</label>
               <input id="calc-b-monthly-fee" name="monthlyFeeSek" type="text" inputmode="decimal" autocomplete="off" />
               <p class="raknare-fel" id="calc-b-error-monthlyFeeSek" role="alert"></p>
             </div>
@@ -995,9 +996,7 @@ test('(FOT20) sidan Om projektet finns inte', async (t) => {
       req.on('error', reject);
       req.end();
     });
-    assert.equal(svar.status, 404, `${rawPath}: status`);
-    assert.equal(svar.kropp.length, 0, `${rawPath}: kroppen är inte tom`);
-    assert.equal(svar.headers['content-type'], undefined, `${rawPath}: har Content-Type`);
+    assertUnknown({ ...svar, body: svar.kropp }, rawPath);
   }
 
   assert.equal(PUBLIC_PAGES.some(([file, sokvag]) => file === 'om.html' || sokvag === '/om'), false, 'PUBLIC_PAGES har om.html eller /om');

@@ -128,9 +128,25 @@ const IMAGE_TYPES = Object.freeze(Object.assign(Object.create(null), {
   webp: 'image/webp'
 }));
 
-function sendNotFound(res) {
-  res.writeHead(404);
-  res.end();
+// Filerna svarar utan kropp. En okänd sida får en kropp: Chrome visar ett tomt svar från en
+// service worker som ett nätverksfel (ARKITEKTUR.md, "Rättningar efter slutprovet som användare").
+const FILE_PATH = /^\/(?:core|bilder)\/|\.[^/]*$/;
+
+// Svaret beror bara på adressens form, aldrig på om det finns ett utkast eller en stängd sida.
+async function sendNotFound(req, res, pathname) {
+  if (FILE_PATH.test(pathname) || !['GET', 'HEAD'].includes(req.method)) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  const page = await fs.readFile(path.join(getArticleDir(), 'saknas.html'));
+  res.writeHead(404, {
+    'Content-Type': HTML_TYPE,
+    'Content-Length': page.length,
+    'Content-Security-Policy': PAGE_POLICY,
+    'X-Robots-Tag': 'noindex'
+  });
+  res.end(page);
 }
 
 function sendSeoText(res, type, text) {
@@ -205,7 +221,7 @@ async function serveStatic(req, res, pathname, today, stores, comparisonVisible)
   const target = isClosed ? null : resolveStaticFile(pathname, comparisonVisible);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
-    sendNotFound(res);
+    await sendNotFound(req, res, pathname);
     return;
   }
   const headers = { 'Content-Type': target.type };
@@ -251,7 +267,7 @@ async function readArticleRate(article) {
 async function sendTemplatePage(req, res, pathname, today, stores, render) {
   const page = render(await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8'));
   if (page === null) {
-    sendNotFound(res);
+    await sendNotFound(req, res, pathname);
     return;
   }
   const html = renderPage(insertArticles(page.html, await stores.articles.read()), publicBaseUrl(req), today().slice(0, 4));
@@ -349,7 +365,7 @@ async function serveArticles(req, res, pathname, today, stores) {
   const fileName = articles.flatMap(({ image, share }) => [image, share]).find((image) => image === name);
   const image = fileName === undefined ? null : await readOrNull(path.join(stores.articles.dir, fileName));
   if (image === null) {
-    sendNotFound(res);
+    await sendNotFound(req, res, pathname);
     return true;
   }
   await sendCacheable(req, res, image, {
@@ -411,7 +427,7 @@ async function handleRequest(req, res, today, stores, comparisonVisible) {
   if (pathname === '/sitemap.xml') {
     const base = publicBaseUrl(req);
     if (base === null) {
-      sendNotFound(res);
+      await sendNotFound(req, res, pathname);
       return;
     }
     sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [

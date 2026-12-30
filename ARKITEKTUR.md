@@ -42814,3 +42814,41 @@ det om villkoret med alla värden.
 **Export och borttagning av konto:** exporten har valen och de skickade mejlen (5.7), kopplingen och inbjudan (6.6a), kontots egna rader om gemensamma utgifter (6.6b)
 och nyhetsbrevet till kontots adress (8.5), aldrig nycklarna. Borttagningen tar bort allt utom nyhetsbrevet, som hör till adressen och avslutas med sin egen länk,
 och partnerns egna rader om de gemensamma utgifterna, som blir utan koppling till kontot.
+
+## Rättningar efter slutprovet som användare
+
+Beslutat 2026-12-30. Hero på startsidan är låst och rörs inte. Där avsnittet säger något annat än en tidigare del gäller avsnittet.
+
+**Okänd adress.** En okänd sidadress svarar `404` med `src/artiklar/saknas.html`: `Sidan finns inte`, en mening och länkar till `/` och `/app`. Svaret har
+`PAGE_POLICY`, `X-Robots-Tag: noindex` och förvalet `no-store`, och räknas inte i statistiken. Skäl: Chrome visar ett `404` utan kropp från en service worker som
+ett nätverksfel. `sw.js` är oförändrad: den skickar svaret vidare. Vilken form svaret har avgörs bara av sökvägen: under `/core/` och `/bilder/`, och när sista
+delen har en punkt, är det en fil och svaret har ingen kropp, som förut. Det gäller också andra metoder än `GET` och `HEAD`. Ett utkast, ett ord som inte är publicerat och en stängd sida får därför samma svar som en
+påhittad adress. API-vägarna är oförändrade. Det ersätter meningarna i tidigare delar om att en okänd sökväg svarar utan kropp.
+
+**Inloggningen.** Flikarna Logga in och Skapa konto är lika breda. Efter `401` på Logga in visas `Är du ny här? Skapa konto`, samma för varje adress. Knappen byter till
+Skapa konto, behåller adressen och flyttar fokus till lösenordet, eller till adressen om den är tom. Nästa försök och varje byte av läge döljer raden.
+
+**Insättningen.** Formuläret står i målets rad, efter målets knappar, med rubriken `Sätt in på <målet>` eller `Ändra insättningen på <målet>` kopplad med
+`aria-labelledby`. Datumet är ifyllt: idag, eller den första dagen i månaden som visas om det är en annan. Ritas målen om följer formuläret, det ifyllda och fokus
+med till den nya raden. När det stängs ställs det tillbaka före listan.
+
+**Knapparnas namn.** En knapp på en rad har radens namn i `aria-label`, och namnet börjar med eller innehåller det som syns: `Ändra Hyra`, `Ta bort Hyra`,
+`Markera som betald: Hyra`, i räkningskortet också med datumet, `Sätt in på Buffert`, `Insättningar (2) på Buffert`, `Dölj Mat`, `Ändra svaret, Gym`.
+
+**Fokus.** Översikt och Inställningar flyttar fokus till sin rubrik, som har `tabindex="-1"`.
+
+**Ta bort på en engångspost** frågar först, `Ta bort Bio i december 2026?`, med `askRemoval`: fokus på Avbryt, som lämnar tillbaka det. Det gäller också en förfallen
+förekomst och Ta bort sparposten i varningen. När posten är borta får sektionens + Ny-knapp fokus, om användaren inte har gått vidare.
+
+**Datumfälten.** Datum och Första förfallodag är `type="date"`. Ett delvis ifyllt datum skickas inte (`isPartialDate`). Etiketterna är `Datum (valfritt)`, `Förfallodag`
+för en räkning, och `Till och med (ÅÅÅÅ-MM, valfritt)`. Till och med är kvar som text: Firefox och Safari på dator saknar månadsväljare. I `/raknare` är
+kontantinsatsen och avgifterna märkta `(kr, valfritt)`.
+
+| Punkt | Testfil | Prövar | Mutation |
+|-------|---------|--------|----------|
+| (SA1) | `server.test.js` | sidan med status, huvuden och länkar för `/apps`, `/ordlista`, ett okänt artikelnamn, ett utkast i drift och en stängd sida; samma byte för alla; filer utan kropp; `HEAD` | sidan borta; status 200; noindex borta; punktregeln borta; `core\|bilder` borta |
+| (SA2) | `login.test.js` | raden efter `401`, inte efter `429` eller i Skapa konto; borta vid nästa försök och byte av läge; knappen och fokus | `=== 401` → `!== 204`; `mode === 'login'` borta; döljningen borta; fokus |
+| (SA3) | `app.test.js` | två mål: rubriken, raden, datumet i den här och en annan månad; omritningen behåller värde och fokus; hemma när det stängs | placeringen; datumet; fokus; hem |
+| (SA4) | `app.test.js` | inget namn på en radknapp finns två gånger, i månadsvyn och i Inställningar; `aria-label` innehåller det som syns | en `describedButton` i taget → `actionButton` |
+| (SA5) | `app.test.js` | fokus på rubrikerna; frågan: inget anrop före svaret, fokus på Avbryt och tillbaka, ett anrop, fokus efteråt, månaden i frågan | varje `focus`; `askRemoval` borta |
+| (SA6) | `app.test.js`, `sidfot.test.js` | typerna och etiketterna i `index.html`; delvis ifyllt datum och förfallodag skickas inte | varje rad i slingan |

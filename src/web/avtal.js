@@ -127,6 +127,7 @@ export function createContractsView({
         const button = actionButton(text, () => {
           void saveUsage(contract, used, row);
         });
+        button.setAttribute('aria-label', `${text}, ${contract.name}`);
         button.disabled = saving.has(seriesId);
         return button;
       }));
@@ -142,11 +143,13 @@ export function createContractsView({
     }
     const change = document.createElement('div');
     change.className = 'contract-answers';
-    change.append(actionButton('Ändra svaret', () => {
+    const changeButton = actionButton('Ändra svaret', () => {
       reopened.add(seriesId);
       fillSubscription(row, contract);
       row.querySelector('button').focus();
-    }));
+    });
+    changeButton.setAttribute('aria-label', `Ändra svaret, ${contract.name}`);
+    change.append(changeButton);
     return [textElement('p', '', usage.used ? USED_TEXT : unusedText(contract, day)), change];
   };
 

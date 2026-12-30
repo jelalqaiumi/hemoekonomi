@@ -7003,3 +7003,34 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Jobbet gav `502`, felet rättades hos Resend och jobbet startades igen efter fem minuter. Det svarade `502` utan att försöka. README säger inget om att vänta. Den säger inte heller vad ett rött jobb utan raden `Servern svarade …` betyder, alltså att appen inte vaknade.
 **Varför:** Servern minns svaret i `MAILING_JOB_PAUSE_MS`, vilket bara står i `ARKITEKTUR.md`.
 **Regel framåt:** Skriv i raden för `502`: `Rätta felet, vänta tio minuter och välj Run workflow igen.` Lägg till en rad för ett rött jobb utan svar. En väntetid som användaren kan stöta på ska stå i felsökningstabellen.
+
+
+### 2026-12-30 — gränssnitt: en felaktig adress ser ut som att hela sajten ligger nere
+**Vad gick fel:** Provat i Chrome i driftläge: den som har öppnat `/app` en gång och sedan går till en adress som inte finns, till exempel `/ordlista`, får `Webbplatsen kan inte nås … ERR_INVALID_RESPONSE`. Utan besöket i appen står `Sidan … kan inte hittas, HTTP ERROR 404`. README säger att sidan blir blank.
+**Varför:** `404` har ingen kropp. Service workern från etapp 6.2 skickar svaret vidare, och Chrome visar ett tomt felsvar från en service worker som ett nätverksfel. Service workern provades med och utan internet, aldrig med en adress som saknas.
+**Regel framåt:** En okänd sidadress svarar `404` med en kort svensk sida med länkar till startsidan och appen. Ett test kräver att svaret har en kropp, för `/apps`, `/ordlista` och ett utkast i drift. Provet i Chrome görs efter ett besök på `/app`. Rätta raden i README.
+
+### 2026-12-30 — gränssnitt: Kom igång öppnar Logga in, och den nya besökaren får "Fel e-postadress eller lösenord."
+**Vad gick fel:** Provat i Chrome på 390 px som ny besökare: `Kom igång` i hero går till `/app`, där fälten för Logga in står först. Den som fyller i sin adress och ett nytt lösenord får `Fel e-postadress eller lösenord.` De andra knapparna för nya besökare går till `/app?registrera`.
+**Varför:** Hero skulle vara oförändrad, och länkens mål räknades som en del av utseendet.
+**Regel framåt:** Varje knapp som bjuder in en ny besökare går till `/app?registrera`. Ett test läser `href` på `Kom igång`. Be användaren om ja, eftersom hero är låst.
+
+### 2026-12-30 — gränssnitt: insättningen säger inte vilket sparmål den gäller
+**Vad gick fel:** Provat med två mål: `+ Sätt in` öppnar ett formulär överst i kortet med bara `Belopp (kr)`, `Datum`, `Spara` och `Avbryt`. Varken texten eller skärmläsaren får veta målet. Datumet är tomt, och utan datum står `Datum måste anges som ÅÅÅÅ-MM-DD.`, fast fältet är en datumväljare.
+**Varför:** Formuläret delas av alla mål och fick ingen rubrik. Testerna läser vad som skickas, inte vad som syns.
+**Regel framåt:** Ett formulär som gäller en viss rad ska ha en rubrik med radens namn, till exempel `Sätt in på Buffert`, kopplad med `aria-labelledby`. Datumet förifylls med dagens datum, som i Partner. Test med två mål.
+
+### 2026-12-30 — tillgänglighet: åtta knappar heter Ändra och åtta Ta bort i månadsvyn
+**Vad gick fel:** Läst i Chromes tillgänglighetsträd: med åtta poster har alla knappar samma namn, och i Inställningar heter 26 knappar `Ändra`. Den som använder skärmläsare och går mellan knapparna hör inte vilken post som tas bort, och en engångspost tas bort direkt utan fråga. Översikt och Inställningar lämnar dessutom fokus på `body`, medan de andra vyerna flyttar det.
+**Varför:** Budgettaken fick `Ta bort taket för …` i ett senare paket, men de äldre raderna ändrades inte.
+**Regel framåt:** En knapp på en rad har radens namn i sitt tillgängliga namn, till exempel `Ta bort Hyra`. Alla vyer flyttar fokus när de öppnas. Ett test samlar namnen på alla synliga knappar i månadsvyn med två poster och kräver att inget namn på en radknapp finns två gånger.
+
+### 2026-12-30 — gränssnitt: Partner säger "Du har ingen partner i appen än" till den som har en partner
+**Vad gick fel:** Provat i Chrome: två konton var kopplade och partnern hade svarat Nej. Vyn visade de gemensamma utgifterna med partnerns adress, och under dem `Ingen budget att visa. Du har ingen partner i appen än, eller så har din partner svarat Nej.`
+**Varför:** Samma text används för båda lägena, fast kortet under Mitt konto redan säger `… har inte valt att visa sin budget för dig.`
+**Regel framåt:** Finns en koppling visar vyn kortets text. Bara den som saknar partner får läsa att det inte finns någon. (PA17) får ett fall för varje läge.
+
+### 2026-12-30 — README: flera byggda delar saknas eller beskrivs som de var förut
+**Vad gick fel:** Vyerna Avtal och Kalender, bindningstid, prishistorik, Tänk om, bufferten, de nio öppna räknarna under `/rakna/`, inbäddningen och den årliga uppdateringen av skatt, ränta och tak finns inte i README. Räkna sägs ha fyra kalkylatorer men har fem, sitemapen sägs ha åtta fasta sidor men har också `/rakna` och räknarna, och alla sidor sägs ha `hero.png` som delningsbild fast räknarna och artiklarna har egna.
+**Varför:** Etapperna byggdes på egna grenar, och README ändrades för den del som just byggdes.
+**Regel framåt:** Före en publicering jämförs README med menyn i appen, `/sitemap.xml` i drift och listan över delningsbilder. Varje vy, sida och värde som ägaren måste uppdatera ska ha en rad, årsvärdena med datum då de senast måste bytas.

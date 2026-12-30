@@ -326,11 +326,11 @@ två erbjudanden. Du kan använda bara den ena.
 | Fält | Vad du skriver |
 |---|---|
 | **Pris eller lånebelopp (kr)** | Till exempel `10000`. |
-| **Kontantinsats (kr)** | Valfritt. Det du betalar direkt. Dras av från priset. |
+| **Kontantinsats (kr, valfritt)** | Det du betalar direkt. Dras av från priset. |
 | **Ränta per år (%)** | 0 till 50, till exempel `4,5`. Skriv `0` för en räntefri avbetalning. |
 | **Löptid (månader)** | 1 till 360 hela månader. |
-| **Uppläggningsavgift (kr)** | Valfritt. Betalas en gång, i den första månaden. |
-| **Avgift per månad (kr)** | Valfritt. Till exempel en aviavgift. |
+| **Uppläggningsavgift (kr, valfritt)** | Betalas en gång, i den första månaden. |
+| **Avgift per månad (kr, valfritt)** | Till exempel en aviavgift. |
 
 Skriv beloppen utan mellanslag och utan `kr`, som i
 [resten av appen](#så-skriver-du-ett-belopp). Resultatet räknas om medan du
@@ -1104,7 +1104,9 @@ Klicka **+ Nytt sparmål** och fyll i **Namn**, **Målbelopp (kr)** och
 stapel med procent och hur mycket som återstår. Har målet ett slutdatum står
 också hur mycket du behöver spara i månaden för att nå det.
 
-Knappen **+ Sätt in** på ett mål öppnar ett formulär med belopp och datum. **Ett
+Knappen **+ Sätt in** på ett mål öppnar ett formulär i målets rad, med målets namn i
+rubriken och dagens datum ifyllt. Visar du en annan månad är det den månadens första
+dag. **Ett
 negativt belopp är ett uttag.** Noll avvisas med
 `Beloppet får inte vara 0 kr. Skriv ett minustecken framför för ett uttag.`
 
@@ -1840,9 +1842,9 @@ Har du ändrat något i en annan flik: ladda om sidan.
 **Räkningar och sparmål räknas mot dagens datum** när sidan laddas. Står sidan
 öppen över midnatt: ladda om den.
 
-**En felstavad adress ger en blank sida.** En felstavad sidadress, till exempel
-`/apps`, svarar `404` utan innehåll, så webbläsaren visar en tom sida.
-Kontrollera adressen. En okänd väg under `/api/` svarar i stället `404` med
+**En felstavad adress visar `Sidan finns inte`.** En sidadress som inte finns, till
+exempel `/apps`, svarar `404` med en kort sida som har länkar till startsidan och
+appen. En fil som inte finns svarar `404` utan innehåll. En okänd väg under `/api/` svarar i stället `404` med
 `{"error":"Okänd adress."}`.
 
 **Når sidan inte servern** står `Det gick inte att nå appens server. Försök igen.`

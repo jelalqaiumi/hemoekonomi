@@ -28,6 +28,7 @@ import {
   PROVARTIKEL_ALLT, PROVARTIKEL_UTAN, PUBLIC_PAGES, PROVDAG, PROVKURS, provartikel, readAllPages, readTemplate
 } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
+import { assertUnknown } from './helpers/saknas.js';
 
 // ARKITEKTUR.md del 16 B: (AR2) för huvudet och knappen, och (AR4)–(AR11). Provartiklarna
 // skrivs i en egen katalog. Inget test når Riksbanken: globalThis.fetch är alltid utbytt.
@@ -511,7 +512,7 @@ test('(E7-4) listan och varje artikel i src/artiklar har sin egen delningsbild',
   }
 });
 
-test('(AR7) bara exakta namn ur listan svarar, allt annat är 404 utan kropp', async (t) => {
+test('(AR7) bara exakta namn ur listan svarar, allt annat är 404', async (t) => {
   useLog(t);
   const { dir, get } = await starta(t, { 'dollar-i-kronor.md': kalla(), 'mall.html': '{{TITEL}}', 'ensam.svg': SVG });
   for (const rawPath of [
@@ -521,8 +522,7 @@ test('(AR7) bara exakta namn ur listan svarar, allt annat är 404 utan kropp', a
     '/artiklar/..%5cserver%5cpaths.js', '/artiklar/mall', '/artiklar/mall.html', '/artiklar/ensam.svg', '/artiklar/PROV.svg', '/artiklar/prov.svg.',
     '/artiklar/constructor', '/artiklar/__proto__', '/artiklar/undefined', '/artiklarna', '/artiklar-dollar-i-kronor', '/Artiklar'
   ]) {
-    const { status, raw, headers } = await get(rawPath);
-    assert.deepEqual([status, raw.length, headers['content-type']], [404, 0, undefined], rawPath);
+    assertUnknown(await get(rawPath), rawPath);
   }
   const start = await get('/artiklar/%2e%2e/');
   assert.equal(start.status, 200);
@@ -564,8 +564,7 @@ test('(AR8) ett utkast syns lokalt, märkt och utan indexering, och ingenstans i
 
   Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
   for (const rawPath of ['/artiklar/utkast', '/artiklar/prov.png']) {
-    const { status, raw } = await get(rawPath);
-    assert.deepEqual([status, raw.length], [404, 0], rawPath);
+    assertUnknown(await get(rawPath), rawPath);
   }
   assert.equal((await get('/artiklar')).body.includes('utkast'), false);
   assert.equal((await get('/sitemap.xml')).body, sitemapXml(B, [...CALCULATOR_PATHS, '/artiklar', '/artiklar/klar']));

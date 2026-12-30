@@ -6,6 +6,7 @@ import { getGlossaryDir } from '../src/server/paths.js';
 import { TOMMA_LAGER, provkatalog, startaServer, useEnv, useLog, utanSvensktForval } from './helpers/innehall.js';
 import { readTemplate } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
+import { assertUnknown } from './helpers/saknas.js';
 
 // ARKITEKTUR.md, "Etapp 8, paket 8.1": (E8-2) och (E8-3).
 
@@ -108,8 +109,7 @@ ${rad('omsint', 'Ömsint')}
 test('(E8-3) utan ord, i drift med bara utkast och för andra sökvägar svarar servern 404', async (t) => {
   const { get } = await starta(t, { 'prov.md': kalla(), 'utkast.md': kalla({ draft: 'true' }) });
   const saknas = async (sokvag) => {
-    const { status, body, headers } = await get(sokvag);
-    assert.deepEqual([status, body, headers['content-type']], [404, '', undefined], sokvag);
+    assertUnknown(await get(sokvag), sokvag);
   };
   for (const sokvag of ['/ordlista/', '/ordlista/prov/', '/ordlista/Prov', '/ordlista/prov.md', '/ordlista/finns-inte', '/ordlista%2fprov', '/ordlista/..%2fprov', '/ordlistan', '/Ordlista', '/ordlista/__proto__']) {
     await saknas(sokvag);

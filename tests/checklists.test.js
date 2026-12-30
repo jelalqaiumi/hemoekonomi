@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { checklistPaths, createChecklistStore, parseChecklist } from '../src/server/checklists.js';
 import { getChecklistDir } from '../src/server/paths.js';
 import { TOMMA_LAGER, provkatalog, startaServer, useEnv, useLog, utanSvensktForval } from './helpers/innehall.js';
+import { assertUnknown } from './helpers/saknas.js';
 
 // ARKITEKTUR.md, "Etapp 8, paket 8.2": (E8-7) till (E8-9).
 
@@ -103,8 +104,9 @@ test('(E8-8) utkastet och dess PDF ger 404 i drift, och okända sökvägar allti
   const logg = useLog(t);
   const { get } = await starta(t, filer);
   const saknas = async (sokvag) => {
-    const { status, body, headers } = await get(sokvag);
-    assert.deepEqual([status, body, headers['content-disposition']], [404, '', undefined], sokvag);
+    const svar = await get(sokvag);
+    assertUnknown(svar, sokvag);
+    assert.equal(svar.headers['content-disposition'], undefined, sokvag);
   };
   assert.equal((await get('/checklistor/utkast.pdf')).status, 200);
   for (const sokvag of ['/checklistor/', '/checklistor/prov/', '/checklistor/prov.md', '/checklistor/ensam.pdf', '/checklistor/trasig.pdf', '/checklistor/..%2fprov.pdf', '/checklistor/Prov.pdf', '/checklistorna']) {

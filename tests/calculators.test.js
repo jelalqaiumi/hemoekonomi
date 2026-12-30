@@ -20,6 +20,7 @@ import { TOMMA_LAGER } from './helpers/innehall.js';
 import { assertShareImage } from './helpers/png.js';
 import { avkodaTecken, readTemplate, synligText } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
+import { assertUnknown } from './helpers/saknas.js';
 
 // ARKITEKTUR.md, "Etapp 3": (E3-6), (E3-7) och, för omgång 2, (E4-9).
 
@@ -214,7 +215,8 @@ test('(E7-6) de inbäddade räknarna får visas i en ram, och allt annat under /
   }
   for (const sokvag of ['/badda-in', '/badda-in/', '/badda-in/valuta', '/badda-in/lan/', '/badda-in/LAN', '/badda-in/finns-inte', '/badda-in%2flan', '/badda-in/inbaddad.html']) {
     const svar = await get(sokvag);
-    assert.deepEqual([svar.status, svar.body, svar.headers['x-frame-options']], [404, '', 'DENY'], sokvag);
+    assertUnknown(svar, sokvag);
+    assert.equal(svar.headers['x-frame-options'], 'DENY', sokvag);
     assert.match(svar.headers['content-security-policy'], /frame-ancestors 'none'$/, sokvag);
   }
 });
@@ -278,11 +280,10 @@ test('(E8-4) räknarens sida länkar till de ord som finns, och varje ord i list
   assert.deepEqual(CALCULATORS.map(({ words }) => words.length), [2, 3, 0, 0, 0, 1, 4, 0, 1]);
 });
 
-test('(E3-6) andra sökvägar än exakt sidornas ger 404 utan kropp', async (t) => {
+test('(E3-6) andra sökvägar än exakt sidornas ger 404', async (t) => {
   const { get } = await starta(t);
   for (const rawPath of ['/rakna/', '/rakna/lan/', '/Rakna', '/rakna/LAN', '/rakna/finns-inte', '/rakna/lan/x', '/raknax', '/rakna%2flan']) {
-    const { status, headers, body } = await get(rawPath);
-    assert.deepEqual([status, body, headers['content-type']], [404, '', undefined], rawPath);
+    assertUnknown(await get(rawPath), rawPath);
   }
   const template = await readTemplate();
   for (const annat of ['/raknare', '/rakna/', '/rakna/lan/', undefined, 'growth']) {

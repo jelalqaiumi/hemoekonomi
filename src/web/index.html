@@ -61,6 +61,9 @@
 
         <p class="lead" id="login-note" role="status"></p>
         <p class="form-error" id="login-error" role="alert"></p>
+        <div role="status">
+          <p class="login-new" id="login-new" hidden>Är du ny här? <button type="button" class="link-button" id="login-new-register">Skapa konto</button></p>
+        </div>
         <p class="login-privacy">Genom att skapa ett konto godkänner du att dina uppgifter sparas enligt vår <a href="/integritet" target="_blank" rel="noopener">integritetspolicy (öppnas i ny flik)</a>.</p>
       </section>
 
@@ -176,8 +179,8 @@
 
               <div id="single-fields">
                 <div class="field">
-                  <label for="item-occurred-on" id="item-occurred-on-label">Datum</label>
-                  <input id="item-occurred-on" name="occurredOn" type="text" inputmode="numeric" autocomplete="off" />
+                  <label for="item-occurred-on" id="item-occurred-on-label">Datum (valfritt)</label>
+                  <input id="item-occurred-on" name="occurredOn" type="date" autocomplete="off" />
                   <p class="field-error" id="error-occurredOn" role="alert"></p>
                 </div>
 
@@ -203,7 +206,7 @@
                 </div>
 
                 <div class="field">
-                  <label for="item-to-month">Till och med</label>
+                  <label for="item-to-month">Till och med (ÅÅÅÅ-MM, valfritt)</label>
                   <input id="item-to-month" name="toMonth" type="text" inputmode="numeric" autocomplete="off" />
                   <p class="field-error" id="error-toMonth" role="alert"></p>
                 </div>
@@ -226,7 +229,7 @@
               <div id="bill-fields" hidden>
                 <div class="field" id="due-date-field" hidden>
                   <label for="item-due-date">Första förfallodag</label>
-                  <input id="item-due-date" name="dueDate" type="text" inputmode="numeric" autocomplete="off" />
+                  <input id="item-due-date" name="dueDate" type="date" autocomplete="off" />
                   <p class="field-error" id="error-dueDate" role="alert"></p>
                 </div>
                 <div class="field">
@@ -337,7 +340,8 @@
               <button type="button" class="secondary" id="goal-cancel">Avbryt</button>
             </form>
 
-            <form id="deposit-form" novalidate hidden>
+            <form id="deposit-form" aria-labelledby="deposit-form-title" novalidate hidden>
+              <h4 id="deposit-form-title"></h4>
               <div class="field">
                 <label for="deposit-amount">Belopp (kr)</label>
                 <input id="deposit-amount" name="amountSek" type="text" inputmode="decimal" autocomplete="off" />
@@ -548,7 +552,7 @@
 
       <section id="overview-view" hidden>
         <div class="card overview-head">
-          <h2 id="overview-label"></h2>
+          <h2 id="overview-label" tabindex="-1"></h2>
           <button type="button" id="back-to-month">Tillbaka till månaden</button>
         </div>
 
@@ -1319,7 +1323,7 @@
 
       <section id="settings-view" hidden>
         <div class="card overview-head">
-          <h2>Inställningar</h2>
+          <h2 id="settings-title" tabindex="-1">Inställningar</h2>
           <button type="button" id="back-from-settings">Tillbaka till månaden</button>
         </div>
         <section class="card" id="category-settings">

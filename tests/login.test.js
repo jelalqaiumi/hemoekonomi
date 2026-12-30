@@ -919,3 +919,44 @@ test('(E2-25) en länk i appen öppnas i en ny flik, så att det ifyllda är kva
     }
   }
 });
+
+test('(SA2) efter en nekad inloggning visas vägen till Skapa konto, lika för varje adress', async (t) => {
+  const svaren = [];
+  const { dom } = await starta(t, (anropet) => (anropet.url === '/api/mig' ? MIG_401 : svaren.shift()));
+  const raden = dom.falt('login-new');
+  const skicka = async (svar) => {
+    svaren.push(svar);
+    dom.falt('login-form').utlos('submit', { preventDefault() {} });
+    await flush();
+    return raden.hidden;
+  };
+  const nekad = { status: 401, json: { error: 'Fel e-postadress eller lösenord.' } };
+  assert.equal(raden.hidden, true);
+  dom.falt('login-email').value = 'ny@example.se';
+  assert.equal(await skicka(nekad), false);
+  assert.equal(dom.falt('login-error').textContent, 'Fel e-postadress eller lösenord.');
+  for (const status of [429, 400, 500]) {
+    assert.equal(await skicka({ status, json: { error: 'Annat.' } }), true, String(status));
+  }
+
+  // Raden försvinner redan när nästa försök skickas.
+  await skicka(nekad);
+  assert.equal(await skicka(null), true);
+  dom.falt('tab-login').utlos('click');
+  await skicka(nekad);
+  dom.falt('tab-register').utlos('click');
+  assert.equal(raden.hidden, true);
+  assert.equal(await skicka(nekad), true, 'i Skapa konto');
+
+  dom.falt('tab-login').utlos('click');
+  await skicka(nekad);
+  dom.falt('login-new-register').utlos('click');
+  assert.deepEqual([dom.falt('login-title').textContent, dom.falt('login-email').value, raden.hidden], ['Skapa konto', 'ny@example.se', true]);
+  assert.equal(dom.document.activeElement, dom.falt('login-password'));
+  dom.falt('login-email').value = '';
+  dom.falt('login-new-register').utlos('click');
+  assert.equal(dom.document.activeElement, dom.falt('login-email'));
+
+  const html = await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<div role="status">\s*<p class="login-new" id="login-new" hidden>Är du ny här\? <button type="button" class="link-button" id="login-new-register">Skapa konto<\/button><\/p>\s*<\/div>/);
+});

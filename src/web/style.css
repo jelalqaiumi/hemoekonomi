@@ -255,6 +255,7 @@ button.remove:hover {
 }
 
 .login-tabs button.secondary {
+  flex: 1;
   margin-left: 0;
 }
 
@@ -702,6 +703,8 @@ button.goal-deposit:hover {
 }
 
 .goal > .goal-deposits, .goal > .item-question { flex: 1 0 100%; }
+.goal > #deposit-form { flex: 1 0 100%; }
+#deposit-form-title { margin: 0.5rem 0; overflow-wrap: anywhere; }
 .goal-deposits { margin: 0; padding: 0; list-style: none; }
 .deposit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; padding: 0.35rem 0; }
 .deposit-amount { flex: 1 1 6rem; font-variant-numeric: tabular-nums; }

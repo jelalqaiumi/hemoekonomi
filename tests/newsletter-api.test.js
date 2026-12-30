@@ -58,9 +58,10 @@ test('(E8-14) stängt: sidorna, skriptet och vägarna är okända adresser, och 
       for (const method of ['GET', 'POST', 'HEAD', 'PUT']) {
         const body = method === 'POST' ? { email: ANNA, token: 'x' } : undefined;
         const unknown = await call(method, '/nyhetsbrev/finns-inte', { body });
-        for (const page of [...PAGES, '/nyhetsbrev.js']) {
+        for (const page of PAGES) {
           assert.deepEqual(await call(method, page, { body }), unknown, `${method} ${page}`);
         }
+        assert.deepEqual(await call(method, '/nyhetsbrev.js', { body }), await call(method, '/finns-inte.js', { body }), method);
         const unknownRoute = await call(method, '/api/finns-inte', { body });
         assert.equal(unknownRoute.status, 404);
         for (const route of ROUTES) {

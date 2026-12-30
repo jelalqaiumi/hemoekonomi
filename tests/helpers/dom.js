@@ -100,6 +100,14 @@ class FakeElement {
     }
   }
 
+  before(node) {
+    if (node.#parent !== null) {
+      node.#parent.children = node.#parent.children.filter((barn) => barn !== node);
+    }
+    this.#parent.children.splice(this.#parent.children.indexOf(this), 0, node);
+    node.#parent = this.#parent;
+  }
+
   replaceChildren(...nodes) {
     for (const child of this.children.filter((node) => node instanceof FakeElement)) {
       child.#parent = null;
@@ -254,7 +262,9 @@ export function createDom() {
     skapa('p', 'login-intro', { className: 'lead', hidden: true }),
     loginForm,
     skapa('p', 'login-note', { className: 'lead' }),
-    skapa('p', 'login-error', { className: 'form-error' })
+    skapa('p', 'login-error', { className: 'form-error' }),
+    skapa('p', 'login-new', { className: 'login-new', hidden: true }),
+    skapa('button', 'login-new-register', { type: 'button', className: 'link-button', textContent: 'Skapa konto' })
   );
 
   const monthView = skapa('section', 'month-view', { hidden: true });
@@ -323,7 +333,7 @@ export function createDom() {
     form.registrera(name, falt);
   }
   const singleFields = skapa('div', 'single-fields');
-  singleFields.append(skapa('label', 'item-occurred-on-label', { textContent: 'Datum' }));
+  singleFields.append(skapa('label', 'item-occurred-on-label', { textContent: 'Datum (valfritt)' }));
   for (const { name, id, tagName } of ENGANGSFALT) {
     const falt = skapa(tagName, id);
     const fel = skapa('p', `error-${name}`, { className: 'field-error' });
@@ -446,6 +456,7 @@ export function createDom() {
   const depositForm = new FakeForm('deposit-form');
   depositForm.hidden = true;
   registry.set('deposit-form', depositForm);
+  depositForm.append(skapa('h4', 'deposit-form-title'));
   const depositFalt = Object.freeze([
     { name: 'amountSek', id: 'deposit-amount', tagName: 'input' },
     { name: 'madeOn', id: 'deposit-date', tagName: 'input' }
@@ -562,6 +573,7 @@ export function createDom() {
   installningsfel.setAttribute('role', 'alert');
   kort.append(status, installningsfel, dialog, skapa('div', 'category-groups'));
   settingsView.append(
+    skapa('h2', 'settings-title', { textContent: 'Inställningar' }),
     skapa('button', 'back-from-settings', { type: 'button', textContent: 'Tillbaka till månaden' }),
     kort
   );

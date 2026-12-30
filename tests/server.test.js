@@ -38,6 +38,7 @@ import { createTipStore, insertTip } from '../src/server/tips.js';
 import { visits } from '../src/server/visits.js';
 import { TOMMA_LAGER, provkatalog } from './helpers/innehall.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
+import { assertUnknown } from './helpers/saknas.js';
 
 const HOST = '127.0.0.1';
 
@@ -201,13 +202,7 @@ test('(SU2) en nyckel med fel form ger en varning utan värdet vid starten, och 
 
 async function assertStaticNotFound(port, rawPath) {
   const res = await rawRequest(port, rawPath);
-  assert.equal(res.status, 404, rawPath);
-  assert.equal(
-    res.body.length,
-    0,
-    `${rawPath} gav en kropp på ${res.body.length} byte: ${res.body.toString('utf8').slice(0, 80)}`
-  );
-  assert.equal(res.headers['content-type'], undefined, rawPath);
+  assertUnknown(res, rawPath);
 }
 
 // En sida som går genom renderPage: det väntade svaret är filen med
@@ -351,7 +346,7 @@ test('(H7) src/web/bilder har exakt loggorna, hero-bilden i två format, skärmb
   }
 });
 
-test('sökvägsfiltret för /bilder/: en sökväg ut ur bildkatalogen ger 404 utan kropp', async (t) => {
+test('sökvägsfiltret för /bilder/: en sökväg ut ur bildkatalogen ger 404', async (t) => {
   const { port } = await useServer(t);
   for (const rawPath of [
     '/bilder/../index.html',
@@ -454,7 +449,7 @@ test('(IN4) offline-sidan har texten och länken men inget skript, och bara stil
   assert.equal(/<script|\son[a-z]+\s*=|style/i.test(html.replaceAll('rel="stylesheet"', '')), false);
 });
 
-test('en okänd statisk sökväg ger 404 utan kropp och utan Content-Type', async (t) => {
+test('en okänd statisk sökväg ger 404, med sidan för en sidadress och utan kropp för en fil', async (t) => {
   const { port } = await useServer(t);
   for (const rawPath of [
     '/finns-inte',
@@ -477,7 +472,7 @@ test('en okänd statisk sökväg ger 404 utan kropp och utan Content-Type', asyn
   }
 });
 
-test('GET /api/finns-inte ger 404 med JSON-kroppen medan GET /finns-inte ger 404 utan kropp', async (t) => {
+test('GET /api/finns-inte ger 404 med JSON-kroppen medan GET /finns-inte ger 404 med sidan', async (t) => {
   const { port } = await useServer(t);
   const res = await rawRequest(port, '/api/finns-inte');
   assert.equal(res.status, 404);
@@ -538,7 +533,8 @@ test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
     ['/bilder/hero.png', 200, DEFAULT_POLICY],
     ['/api/mig', 401, DEFAULT_POLICY],
     ['/healthz', 200, DEFAULT_POLICY],
-    ['/finns-inte', 404, DEFAULT_POLICY],
+    ['/finns-inte', 404, PAGE_POLICY],
+    ['/finns-inte.js', 404, DEFAULT_POLICY],
     ['/api/auth/logga-in', 400, DEFAULT_POLICY, 'POST'],
     ['/kastar', 500, DEFAULT_POLICY]
   ]) {
@@ -1476,4 +1472,38 @@ test('(BS10) statistiken som väntar skrivs när servern stängs', async (t) => 
   // En skrivning efter stängningen öppnar databasen igen, så ordningen prövas på källtexten.
   const source = (await fs.readFile(SERVER_PATH, 'utf8')).replace(/\s+/g, ' ');
   assert.ok(source.includes('backgroundIdle().then(() => visits.flush()).then(closeDatabase).finally('));
+});
+
+test('(SA1) en okänd sidadress svarar 404 med en svensk sida, lika för allt som inte får synas', async (t) => {
+  const { port } = await useServer(t);
+  Object.assign(process.env, { NODE_ENV: 'production', APP_URL: 'https://exempel.test' });
+  const drafts = [];
+  for (const [prefix, store] of [['/artiklar', createArticleStore], ['/ordlista', createGlossaryStore], ['/checklistor', createChecklistStore]]) {
+    delete process.env.NODE_ENV;
+    drafts.push(...(await store().read()).filter(({ draft }) => draft).map(({ slug }) => `${prefix}/${slug}`));
+    process.env.NODE_ENV = 'production';
+  }
+  const forsta = await rawRequest(port, '/apps');
+  const sidan = forsta.body.toString('utf8');
+  assert.equal(forsta.status, 404);
+  assert.match(sidan, /<h1>Sidan finns inte<\/h1>/);
+  assert.deepEqual([...sidan.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, text]) => [href, text]), [['/', 'Till startsidan'], ['/app', 'Till appen']]);
+  assert.equal(/<script|utkast|\{\{/i.test(sidan), false);
+  assert.deepEqual(
+    ['content-type', 'content-length', 'content-security-policy', 'x-robots-tag', 'cache-control', 'x-frame-options', 'strict-transport-security'].map((namn) => forsta.headers[namn]),
+    [HTML_TYPE, String(forsta.body.length), PAGE_POLICY, 'noindex', 'no-store', 'DENY', 'max-age=31536000; includeSubDomains']
+  );
+  const { date, ...huvuden } = forsta.headers;
+  for (const rawPath of ['/ordlista/finns-inte', '/artiklar/finns-inte', '/artiklar/', '/rakna/finns-inte', '/nyhetsbrev/bekrafta', '/checklistor/finns-inte', ...drafts]) {
+    const svar = await rawRequest(port, rawPath);
+    const { date: annan, ...egna } = svar.headers;
+    assert.deepEqual([svar.status, egna, svar.body.toString('utf8')], [404, huvuden, sidan], rawPath);
+  }
+  for (const rawPath of ['/finns-inte.html', '/core/finns-inte', '/bilder/finns-inte', '/nyhetsbrev.js']) {
+    const svar = await rawRequest(port, rawPath);
+    assert.deepEqual([svar.status, svar.body.length, svar.headers['content-type'], svar.headers['x-robots-tag']], [404, 0, undefined, undefined], rawPath);
+  }
+  const head = await rawRequest(port, '/apps', 'HEAD');
+  assert.deepEqual([head.status, head.body.length, head.headers['content-length']], [404, 0, String(forsta.body.length)]);
+  assert.equal((await rawRequest(port, '/apps', 'POST')).body.length, 0);
 });
