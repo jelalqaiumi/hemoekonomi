@@ -50,9 +50,9 @@ const TEXTER = [
     ['p', 'Överst ser du inkomster, utgifter, sparande och vad som är kvar att leva på. Kortet under visar hur stor del av inkomsterna du har spenderat och sparat.'],
     ['h3', 'Utgifterna, kategori för kategori'],
     ['p', 'Fasta kostnader och rörliga utgifter ligger var för sig, med ett kort per kategori. Kortet visar hur stor del av månadens inkomster kategorin tar.'],
-    ['h3', 'Räkna på sparande, lån och valuta'],
-    ['p', 'I appen räknar du på ränta på ränta, lån, sparmål och valuta. Två lån kan du jämföra utan konto.'],
-    ['p', 'Jämför två lån']
+    ['h3', 'Räkna på vardagens ekonomi'],
+    ['p', 'Ränta på ränta, lån, valuta, el, bil, lön efter skatt, bolån, rot och rut och studielån. Räknarna är gratis och kräver inget konto.'],
+    ['p', 'Se alla räknare']
   ],
   [
     ['h2', 'Gratis att använda'],
@@ -123,7 +123,7 @@ test('(SS2) skärmbilderna är WebP på 1200 x 800, högst 200 000 byte, och har
 });
 
 // ARKITEKTUR.md, "Etapp 2, paket 2.4": (E2-18) och (E2-20).
-const MENYVAL = [['Funktioner', '#funktioner'], ['Pris', '#priser'], ['Artiklar', '/artiklar'], ['Räkna', '/raknare'], ['FAQ', '#faq']];
+const MENYVAL = [['Funktioner', '#funktioner'], ['Pris', '#priser'], ['Artiklar', '/artiklar'], ['Räkna', '/rakna'], ['FAQ', '#faq']];
 
 const lankarna = (html) => [...html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)]
   .map(([hela, inre]) => [text(inre), attributeMap(hela.slice(0, hela.indexOf('>') + 1)).get('href')]);
@@ -160,14 +160,14 @@ test('(E2-18) båda menyerna har samma val i samma ordning, och varje länk lede
   }
 });
 
-test('(E2-20) den tredje raden leder till räknaren, och varannan rad är omvänd', async () => {
+test('(E2-20) den tredje raden leder till räknarna, och varannan rad är omvänd', async () => {
   const visning = (await sektioner())[2].html;
   const rader = visning.split(/(?=<div class="visning-rad)/).slice(1);
   assert.deepEqual(
     rader.map((rad) => attributeMap(rad.slice(0, rad.indexOf('>') + 1)).get('class')),
     ['visning-rad', 'visning-rad visning-rad-omvand', 'visning-rad']
   );
-  assert.deepEqual(rader.map(lankarna), [[], [], [['Jämför två lån', '/raknare']]]);
+  assert.deepEqual(rader.map(lankarna), [[], [], [['Se alla räknare', '/rakna']]]);
   for (const rad of rader) {
     assert.ok(rad.indexOf('visning-text') < rad.indexOf('<img'), 'texten står inte före bilden');
   }

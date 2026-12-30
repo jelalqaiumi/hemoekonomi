@@ -5,15 +5,23 @@ import { growthLines, growthPlan, validateGrowthDraft } from '../core/calc.js';
 import { isValidIsoDate, monthName, monthOfIsoDate } from '../core/dates.js';
 import { CURRENCIES, RATE_OLD_TEXT, exampleTexts, isOldRate, rateText } from '../core/exchange.js';
 import { formatSek } from '../core/money.js';
+import {
+  CALCULATION_NOTE,
+  CHART_KEY,
+  CONVERSION_NOTE,
+  GROWTH_TABLE_HEAD,
+  calculatorBox,
+  currencyBody,
+  growthBody
+} from './calculators.js';
 import { addErrors, escapeHtml, isAllowedTarget, parseFields, renderMarkdown } from './markdown.js';
 import { getArticleDir } from './paths.js';
-import { BASE_URL_PLACEHOLDER } from './seo.js';
+import { BASE_URL_PLACEHOLDER, SITE_NAME, fillTemplate } from './seo.js';
 
 // Artiklarna i src/artiklar: filhuvudet, inläsningen, blocken och sidorna
 // (ARKITEKTUR.md del 16 B). Texten tolkas av markdown.js.
 
 export const ARTICLES_PATH = '/artiklar';
-const SITE_NAME = 'Hem och Ekonomi';
 const LIST_TITLE = 'Artiklar om privatekonomi';
 const LIST_DESCRIPTION =
   'Artiklar på enkel svenska om budget, sparande och valuta, med räknare och räkneexempel. Gratis att läsa och utan konto.';
@@ -34,11 +42,8 @@ const ARTICLE_SUFFIX = '.md';
 const CALCULATING_BLOCKS = Object.freeze(['kurs', 'valutaraknare', 'rantaexempel', 'rantaraknare']);
 const SCRIPT_BLOCKS = Object.freeze(['valutaraknare', 'rantaraknare']);
 
-const CALCULATION_NOTE = 'Beräkningarna är förenklade och inte finansiell rådgivning.';
 const GENERAL_NOTE = 'Artikeln är allmän information och inte finansiell rådgivning.';
 const RATE_MISSING = 'Vi kan inte visa kursen just nu. Du hittar den hos Sveriges riksbank.';
-const CONVERSION_NOTE =
-  'Omräkningen är gjord av Hem och Ekonomi och är ungefärlig. Banken och kortet använder en annan kurs.';
 
 function lengthCheck(min, max) {
   return (value) => {
@@ -290,19 +295,6 @@ function listItems(texts) {
   return texts.map((text) => `<li>${escapeHtml(text)}</li>`).join('');
 }
 
-function currencyOption(currency) {
-  const { code, name } = CURRENCIES.find((entry) => entry.code === currency);
-  return `<option value="${code}">${code} \u2013 ${name}</option>`;
-}
-
-function textField(id, name, label) {
-  return `<div class="raknare-falt">
-  <label for="${id}">${label}</label>
-  <input id="${id}" name="${name}" type="text" inputmode="decimal" autocomplete="off" />
-  <p class="raknare-fel" id="${id}-error" role="alert"></p>
-</div>`;
-}
-
 const NO_SCRIPT = '<noscript><p>Räknaren behöver JavaScript. Resten av artikeln fungerar utan.</p></noscript>';
 
 function renderRate({ currency }, { rate, today }) {
@@ -314,46 +306,6 @@ function renderRate({ currency }, { rate, today }) {
 <p class="artikel-not">${CONVERSION_NOTE}</p>
 </div>`;
 }
-
-// Räknarna har samma id, namn och texter som kalkylatorerna i index.html, eftersom båda
-// styrs av rakna.js. hidden tas bort av artikel.js när lyssnarna finns.
-function renderCurrencyCalculator({ currency }) {
-  return `<div class="artikel-ruta" id="artikel-valuta" hidden>
-<h2>${currency === 'USD' ? 'Räkna om dollar och kronor' : 'Räkna om valuta'}</h2>
-<form class="raknare-form" id="calc-currency-form" novalidate>
-${textField('calc-currency-amount', 'amount', 'Belopp')}
-<div class="raknare-falt">
-  <label for="calc-currency-direction">Räkna om</label>
-  <select id="calc-currency-direction" name="direction">
-    <option value="to-sek">Till svenska kronor</option>
-    <option value="from-sek">Från svenska kronor</option>
-  </select>
-</div>
-<div class="raknare-falt">
-  <label for="calc-currency-code">Valuta</label>
-  <select id="calc-currency-code" name="currency">${currencyOption(currency)}</select>
-</div>
-</form>
-<p class="artikel-not" id="calc-currency-rate"></p>
-<p class="artikel-not" id="calc-currency-note" role="status"></p>
-<p class="raknare-tom" id="calc-currency-empty">Skriv ett belopp så räknas det om här.</p>
-<div class="raknare-resultat" id="calc-currency-result" hidden>
-  <p class="raknare-tal" id="calc-currency-value"></p>
-  <p class="artikel-not">${CONVERSION_NOTE}</p>
-</div>
-<h3>Så räknar vi</h3>
-<p class="artikel-not">Kursen är Riksbankens mittkurs, i kronor för en enhet av valutan. Den publiceras svenska bankdagar, och vi hämtar den högst en gång per dag. Den visar ungefär vad valutan är värd och är inte en kurs du kan växla till.</p>
-</div>
-${NO_SCRIPT}`;
-}
-
-const CHART_KEY = `<ul class="raknare-forklaring">
-  <li><span class="raknare-ruta artikel-nyckel-varde"></span>Totalt värde</li>
-  <li><span class="raknare-ruta artikel-nyckel-insatt"></span>Insatt</li>
-</ul>`;
-
-const YEAR_TABLE_HEAD =
-  '<thead><tr><th scope="col">År</th><th scope="col">Insatt</th><th scope="col">Avkastning</th><th scope="col">Totalt</th></tr></thead>';
 
 function renderGrowthExample(value) {
   const plan = growthPlan(value);
@@ -368,35 +320,18 @@ function renderGrowthExample(value) {
 </ul>
 <svg viewBox="0 0 120 60" role="img" class="calc-lines"><title>Insatt belopp och totalt värde per år</title><polyline class="calc-line-paid" points="${lines.paid}" /><polyline class="calc-line-value" points="${lines.value}" /></svg>
 ${CHART_KEY}
-<details class="raknare-plan"><summary>Visa år för år</summary><table class="raknare-tabell">${YEAR_TABLE_HEAD}<tbody>${rows.join('')}</tbody></table></details>
+<details class="raknare-plan"><summary>Visa år för år</summary><table class="raknare-tabell">${GROWTH_TABLE_HEAD}<tbody>${rows.join('')}</tbody></table></details>
 </div>`;
 }
 
+// hidden tas bort av artikel.js när lyssnarna finns.
+function renderCurrencyCalculator({ currency }) {
+  const heading = currency === 'USD' ? 'Räkna om dollar och kronor' : 'Räkna om valuta';
+  return `${calculatorBox('artikel-valuta', heading, currencyBody(currency))}\n${NO_SCRIPT}`;
+}
+
 function renderGrowthCalculator() {
-  return `<div class="artikel-ruta" id="artikel-ranta" hidden>
-<h2>Räkna på ditt sparande</h2>
-<form class="raknare-form" id="calc-growth-form" novalidate>
-${textField('calc-growth-start', 'startSek', 'Startbelopp (kr)')}
-${textField('calc-growth-monthly', 'monthlySek', 'Sparande per månad (kr)')}
-${textField('calc-growth-rate', 'ratePercent', 'Årlig avkastning (%)')}
-${textField('calc-growth-years', 'years', 'Antal år')}
-</form>
-<p class="raknare-tom" id="calc-growth-empty">Fyll i fälten så visas resultatet här.</p>
-<div class="raknare-resultat" id="calc-growth-result" hidden>
-  <ul class="artikel-summor">
-    <li>Slutbelopp: <strong id="calc-growth-final"></strong></li>
-    <li>Eget insatt: <span id="calc-growth-paid"></span></li>
-    <li>Avkastning: <span id="calc-growth-return"></span></li>
-  </ul>
-  <div id="calc-growth-chart"></div>
-  <p class="artikel-axel"><span>Idag</span><span id="calc-growth-end"></span></p>
-${CHART_KEY}
-</div>
-<details class="raknare-plan" id="calc-growth-details" hidden><summary>Visa år för år</summary><table class="raknare-tabell">${YEAR_TABLE_HEAD}<tbody id="calc-growth-rows"></tbody></table></details>
-<h3>Så räknar vi</h3>
-<p class="artikel-not">Avkastningen är den effektiva årsräntan, alltså vad pengarna växer på ett helt år. Den läggs till varje månad och ger sedan egen avkastning. Månadssparandet sätts in i slutet av varje månad. Vi räknar inte med skatt, avgifter eller inflation, och verklig avkastning går både upp och ner.</p>
-</div>
-${NO_SCRIPT}`;
+  return `${calculatorBox('artikel-ranta', 'Räkna på ditt sparande', growthBody())}\n${NO_SCRIPT}`;
 }
 
 function renderButton({ text, href }) {
@@ -417,13 +352,6 @@ function hasBlock({ body }, names) {
 
 function imageTag(article, className, attributes) {
   return `<img class="${className}" src="${ARTICLES_PATH}/${article.image}" ${attributes} decoding="async" />`;
-}
-
-// Bytet görs en gång med en funktion, så att insatt text aldrig söks igenom och $& i den
-// inte betyder något. {{BASE_URL}} och {{YEAR}} sätts in av renderPage.
-function fillTemplate(template, values) {
-  return template.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, name) =>
-    (Object.hasOwn(values, name) ? values[name] : placeholder));
 }
 
 function articleJsonLd(article) {

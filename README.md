@@ -227,7 +227,7 @@ ett löfte om att en människa svarar på mejl, och inget i koden kan hålla det
 
 Menyn har länkarna **Funktioner**, **Pris**, **Artiklar**, **Räkna** och **FAQ**. På
 smala skärmar ligger de bakom menyknappen, tillsammans med **Logga in**. Artiklar går
-till `/artiklar` och Räkna till `/raknare`. De andra tre går till avsnitt på
+till `/artiklar` och Räkna till `/rakna`. De andra tre går till avsnitt på
 landningssidan. Bara landningssidan har menyn.
 
 Under **Så ser appen ut** står tre skärmbilder med påhittade uppgifter. Alla bilder
@@ -262,7 +262,7 @@ Sidfoten innehåller:
 - tre kolumner med länkar: **Hem och Ekonomi** (Funktioner, Pris, Räkna,
   Artiklar), **Hjälp** (FAQ, Så fungerar det, Kontakt) och **Juridiskt** (Integritet,
   Cookies, Användarvillkor, Tillgänglighet). FAQ går till `/vanliga-fragor`,
-  Kontakt till `/kontakt`, Räkna till `/raknare` och Artiklar till `/artiklar`.
+  Kontakt till `/kontakt`, Räkna till `/rakna` och Artiklar till `/artiklar`.
   Funktioner, Så fungerar det och Pris går till avsnitten på landningssidan.
   Servern tar bort länken Artiklar när det inte finns någon artikel att visa;
 - rubriken **Om tjänsten** med två korta stycken;
@@ -311,8 +311,8 @@ utan en annan enhet.
 
 ## Räknaren för lån och avbetalning
 
-Räknaren finns på `/raknare`. Länken **Räkna** leder dit, från landningssidans meny
-och från sidfoten på varje sida om tjänsten. Du behöver inget konto. Den visar vad
+Räknaren finns på `/raknare`. Du hittar den från samlingssidan `/rakna`, dit länken
+**Räkna** i landningssidans meny och i sidfoten leder. Du behöver inget konto. Den visar vad
 ett lån eller en avbetalning kostar per månad och totalt.
 
 Det här är inte samma sak som [Räkna](#räkna) i appen, som kräver att du är

@@ -11,6 +11,7 @@ import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 import { createArticleStore, insertArticles } from '../src/server/articles.js';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
+import { CALCULATOR_PATHS } from '../src/server/calculators.js';
 import { DatabaseError, closeDatabase, getDatabase, readRows } from '../src/server/db.js';
 import {
   getCoreDir,
@@ -147,9 +148,9 @@ test('useTempDataFile lämnade tillbaka miljön som den var', () => {
   assert.equal(efter, 'https://forut.test');
 });
 
-async function useServer(t) {
+async function useServer(t, handler) {
   const filePath = await useTempDataFile(t);
-  const server = createServer();
+  const server = createServer(handler);
   t.after(() => closeServer(server));
   await new Promise((resolve) => {
     server.listen(0, HOST, resolve);
@@ -219,6 +220,8 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/raknare.js', path.join(getWebDir(), 'raknare.js'), JS_TYPE);
   await assertFileServed(port, '/rakna.js', path.join(getWebDir(), 'rakna.js'), JS_TYPE);
   await assertFileServed(port, '/artikel.js', path.join(getWebDir(), 'artikel.js'), JS_TYPE);
+  await assertFileServed(port, '/raknesida.js', path.join(getWebDir(), 'raknesida.js'), JS_TYPE);
+  await assertFileServed(port, '/rakneregler.js', path.join(getWebDir(), 'rakneregler.js'), JS_TYPE);
   // ARKITEKTUR.md del 12, (FOT11): varje publik sida.
   for (const [file, sokvag] of PUBLIC_PAGES) {
     await assertPageServed(port, sokvag, path.join(getWebDir(), file));
@@ -404,6 +407,8 @@ test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
     ['/', 200, PAGE_POLICY],
     ['/app', 200, PAGE_POLICY],
     ['/raknare', 200, PAGE_POLICY],
+    ['/rakna', 200, PAGE_POLICY],
+    ['/rakna/lan', 200, PAGE_POLICY],
     ['/artiklar', 200, PAGE_POLICY],
     [`/artiklar/${articles[0].slug}`, 200, PAGE_POLICY],
     [`/artiklar/${articles[0].image}`, 200, IMAGE_POLICY],
@@ -465,7 +470,8 @@ test('(E2-4) filer och sidor har no-cache och ETag, robots och sitemap max-age, 
   const compressed = (type) => /^text\/(html|css|javascript)|^image\/svg/.test(type);
   for (const väg of [
     '/', '/raknare', '/style.css', '/app.js', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt', '/core/entry.js',
-    '/bilder/hero.webp', '/bilder/hem-ekonomi-logga.svg', '/artiklar', `/artiklar/${slug}`, `/artiklar/${image}`
+    '/bilder/hero.webp', '/bilder/hem-ekonomi-logga.svg', '/artiklar', `/artiklar/${slug}`, `/artiklar/${image}`,
+    '/raknesida.js', '/rakneregler.js', ...CALCULATOR_PATHS
   ]) {
     const [first, second] = [await rawRequest(port, väg), await rawRequest(port, väg)];
     assert.equal(first.status, 200, väg);
@@ -502,7 +508,7 @@ test('(E2-4) filer och sidor har no-cache och ETag, robots och sitemap max-age, 
 test('(E2-4) If-None-Match ger 304 utan kropp för GET och HEAD, med samma huvuden som 200', async (t) => {
   const { port } = await useServer(t);
   const { slug } = await publishedArticle();
-  for (const väg of ['/', '/raknare', `/artiklar/${slug}`, '/style.css']) {
+  for (const väg of ['/', '/raknare', `/artiklar/${slug}`, '/style.css', ...CALCULATOR_PATHS]) {
     const full = await rawRequest(port, väg, 'GET', { 'Accept-Encoding': 'br' });
     const { etag } = full.headers;
     for (const method of ['GET', 'HEAD']) {
@@ -542,10 +548,23 @@ test('(E2-4) en sida med ett kontos uppgifter sparas inte, inte heller i bakåtc
   }
 });
 
+test('(E2-4) lönesidan får en ny ETag när årtalet byter innehållet, och den gamla ger då 200', async (t) => {
+  let today = '2027-06-01';
+  const { port } = await useServer(t, createRequestHandler(() => today));
+  const wage = '/rakna/lon-efter-skatt';
+  const { etag } = (await rawRequest(port, wage)).headers;
+  today = '2027-12-31';
+  assert.equal((await rawRequest(port, wage, 'GET', { 'If-None-Match': etag })).status, 304, 'samma år');
+  today = '2028-01-01';
+  const res = await rawRequest(port, wage, 'GET', { 'If-None-Match': etag });
+  assert.equal(res.status, 200);
+  assert.notEqual(res.headers.etag, etag);
+});
+
 test('(E2-6) br och gzip ger samma innehåll med rätt längd, och bara text och SVG komprimeras', async (t) => {
   const { port } = await useServer(t);
   const { slug } = await publishedArticle();
-  for (const väg of ['/', '/style.css', '/app.js', '/bilder/hem-ekonomi-logga.svg', `/artiklar/${slug}`]) {
+  for (const väg of ['/', '/style.css', '/app.js', '/bilder/hem-ekonomi-logga.svg', `/artiklar/${slug}`, '/raknesida.js', '/rakneregler.js', ...CALCULATOR_PATHS]) {
     const plain = await rawRequest(port, väg);
     assert.equal(plain.headers['content-encoding'], undefined, väg);
     assert.equal(plain.headers['content-length'], String(plain.body.length), väg);

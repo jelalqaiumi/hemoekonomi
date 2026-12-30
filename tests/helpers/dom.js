@@ -11,9 +11,10 @@ const APP_PATH = fileURLToPath(new URL('../../src/web/app.js', import.meta.url))
 const ICONS_SPECIFIER = "'/ikoner.js'";
 const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.url).href}'`;
 const RAKNA_SPECIFIER = "'/rakna.js'";
+const REGLER_SPECIFIER = "'/rakneregler.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
-const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
+const WEB_PATH = fileURLToPath(new URL('../../src/web/', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
 const INDEX_PATH = fileURLToPath(new URL('../../src/web/index.html', import.meta.url));
 const CORE_DIR = new URL('../../src/core/', import.meta.url).href;
@@ -734,6 +735,14 @@ export async function raknaUrl() {
   return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
 }
 
+// rakneregler.js importerar rakna.js, som ska vara samma instans som sidans.
+async function rakneReglerUrl(rakna) {
+  const kod = (await fs.readFile(`${WEB_PATH}rakneregler.js`, 'utf8'))
+    .replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`)
+    .replace(RAKNA_SPECIFIER, `'${rakna}'`);
+  return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
+}
+
 export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage() }) {
   if (appLaddad) {
     throw new Error(
@@ -958,14 +967,15 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }
 
-export async function loadArtikel(t, { document, window, fetch, idag }) {
+// Startar artikel.js, eller raknesida.js på en av räknarnas sidor.
+export async function loadArtikel(t, { document, window, fetch, idag, fil = 'artikel.js' }) {
   if (artikelLaddad || appLaddad || raknareLaddad) {
     throw new Error('loadArtikel: en instans av artikel.js, app.js eller raknare.js lever redan och delar globalThis och laddarens dag.');
   }
 
-  const medCore = (await fs.readFile(ARTIKEL_PATH, 'utf8')).replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
+  const medCore = (await fs.readFile(`${WEB_PATH}${fil}`, 'utf8')).replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
   for (const [vad, specifier] of [['/core/dates.js', CORE_DAY_SPECIFIER], ['/rakna.js', RAKNA_SPECIFIER]]) {
-    assert.equal(medCore.split(specifier).length - 1, 1, `src/web/artikel.js ska importera ${vad} på exakt ett ställe`);
+    assert.equal(medCore.split(specifier).length - 1, 1, `src/web/${fil} ska importera ${vad} på exakt ett ställe`);
   }
 
   const tidigare = { document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch };
@@ -979,6 +989,11 @@ export async function loadArtikel(t, { document, window, fetch, idag }) {
   Object.assign(globalThis, { document, window, fetch });
   setFrozenDay(idag);
 
-  const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER).replace(RAKNA_SPECIFIER, `'${await raknaUrl()}'`)}\n// ${randomUUID()}\n`;
+  const rakna = await raknaUrl();
+  const medFiler = medCore
+    .replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)
+    .replace(RAKNA_SPECIFIER, `'${rakna}'`)
+    .replace(REGLER_SPECIFIER, `'${await rakneReglerUrl(rakna)}'`);
+  const kod = `${medFiler}\n// ${randomUUID()}\n`;
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }

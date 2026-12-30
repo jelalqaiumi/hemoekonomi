@@ -4,7 +4,10 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { MUNICIPALITY_TAX } from '../src/core/municipalities.js';
+import { YEARLY_VALUES } from '../src/core/yearly-values.js';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
+import { RUT_PAGE, STUDENT_PAGE } from '../src/server/calculators.js';
 import { INDEXED_PATHS, sitemapXml } from '../src/server/seo.js';
 import { createServer } from '../src/server/server.js';
 import { APP_PAGE, PUBLIC_PAGES, readAllPages, readPublicPages, synligText, utanSeoMarkorer } from './helpers/sidor.js';
@@ -41,7 +44,7 @@ const SIDFOT = `
               <ul class="sidfot-lista">
                 <li><a href="/#funktioner">Funktioner</a></li>
                 <li><a href="/#priser">Pris</a></li>
-                <li><a href="/raknare">Räkna</a></li>
+                <li><a href="/rakna">Räkna</a></li>
                 <li><a href="/artiklar">Artiklar</a></li>
               </ul>
             </div>
@@ -300,13 +303,13 @@ const MAIN_TILLGANGLIGHET = `
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Tillgänglighet</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 29 december 2026.</p>
           <p>Hem och Ekonomi ska gå att använda för så många som möjligt. Här står vad som är prövat och vad som inte är det.</p>
 
           <h2>Det här är prövat</h2>
           <ul>
             <li>Kontrasten mellan temats textfärger och de ytor de används på prövas av automatiska tester, med kravet 4,5:1, i både ljust och mörkt läge.</li>
-            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknaren och räknarna i artiklarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
+            <li>Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna. Menyn, de vanliga frågorna och rutan Om kakor öppnas av webbläsaren själv.</li>
             <li>Startsidan och sidorna om tjänsten följer inställningen för mörkt läge och för minskad rörelse på din dator eller telefon.</li>
           </ul>
 
@@ -599,21 +602,26 @@ const FORBJUDET_INNEHALL = [
   /[\u2605\u2606]/
 ];
 
-test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarens och artiklarnas eget', async () => {
+test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarnas och artiklarnas eget', async () => {
   for (const { file, path: sokvag, html } of await readAllPages()) {
     const text = synligText(html);
     for (const monster of FORBJUDET_INNEHALL) {
       assert.equal(monster.test(text), false, `${file}: ${monster} i "${text.match(monster)?.[0]}"`);
     }
     // Artikelsidorna börjar med /artiklar; räknarna där har två väljare och ett skript.
+    // Räknarna under /rakna/ har var sitt skript, och två av dem har väljare.
     const harRaknare = sokvag.startsWith('/artiklar/') && html.includes('<form class="raknare-form"');
+    const arRaknare = sokvag.startsWith('/rakna/');
+    const valutans = ['calc-currency-code', 'calc-currency-direction'];
+    const valjare = {
+      '/rakna/lan': ['calc-loan-mode'],
+      '/rakna/valuta': valutans,
+      '/rakna/lon-efter-skatt': ['calc-wage-municipality'],
+      '/rakna/rot-och-rut': ['calc-rotrut-kind']
+    }[sokvag] ?? (harRaknare ? valutans : []);
     for (const [tag] of html.matchAll(/<select\b[^>]*>/gi)) {
       const id = attributeMap(tag).get('id');
-      assert.equal(
-        harRaknare && ['calc-currency-code', 'calc-currency-direction'].includes(id),
-        true,
-        `${file}: har ett <select (en landsväljare)`
-      );
+      assert.equal(valjare.includes(id), true, `${file}: har ett <select (en landsväljare)`);
     }
     for (const [tag] of html.matchAll(/<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi)) {
       const utanVarden = tag.replace(/"[^"]*"|'[^']*'/g, ' ');
@@ -637,7 +645,9 @@ test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skrip
     }
     const artikelskript = '<script type="module" src="/artikel.js"></script>';
     assert.equal(occurrences(html, artikelskript), harRaknare ? 1 : 0, `${file}: artikelns skript`);
-    for (const [tag] of html.replace(artikelskript, '').matchAll(/<script\b[^>]*>/gi)) {
+    const raknarskript = '<script type="module" src="/raknesida.js"></script>';
+    assert.equal(occurrences(html, raknarskript), arRaknare ? 1 : 0, `${file}: räknarens skript`);
+    for (const [tag] of html.replace(artikelskript, '').replace(raknarskript, '').matchAll(/<script\b[^>]*>/gi)) {
       const attribut = attributeMap(tag);
       assert.equal((attribut.get('type') ?? '').toLowerCase(), 'application/ld+json', `${file}: ${tag} är inget JSON-LD`);
       assert.equal(attribut.has('src'), false, `${file}: ${tag} har src`);
@@ -823,6 +833,14 @@ function idn(html, file) {
   return ut;
 }
 
+test('(E3-13) bara samlingssidan och lånesidan länkar till /raknare', async () => {
+  const sidor = await readAllPages();
+  assert.deepEqual(
+    sidor.filter(({ html }) => html.includes('href="/raknare"')).map(({ path: sokvag }) => sokvag),
+    ['/rakna', '/rakna/lan']
+  );
+});
+
 test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   useEnv(t, { HEMOCHEKONOMI_DB_FILE: ':memory:', DATABASE_URL: undefined, NODE_ENV: undefined, APP_URL: undefined });
   const server = createServer();
@@ -839,7 +857,9 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   // Servern har inte provartiklarna.
   const provadresser = new Set(sidor.filter((sida) => sida.path.startsWith('/artiklar/prov-')).map((sida) => sida.path));
   const landningIdn = idn(sidor.find((sida) => sida.file === 'landning.html').html, 'landning.html');
-  for (const { file, html } of sidor) {
+  // Räknarnas källor: bara adresser som värdena har, sidan om rutavdraget och CSN:s räknare.
+  const kallor = new Set([...YEARLY_VALUES, ...MUNICIPALITY_TAX].map(({ url }) => url).concat(RUT_PAGE, STUDENT_PAGE));
+  for (const { file, path: sokvag, html } of sidor) {
     const egnaIdn = idn(html, file);
     const utan = utanSeoMarkorer(html, file);
     const textStart = utan.indexOf('<div class="artikel-text">');
@@ -851,6 +871,10 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
       }
       // En källa: bara i en artikels text, och aldrig hämtad av testet.
       if (href.startsWith('https://') && textStart !== -1 && index > textStart && index < textSlut) {
+        continue;
+      }
+      if (href.startsWith('https://') && sokvag.startsWith('/rakna/') && index < textSlut) {
+        assert.equal(kallor.has(href), true, `${file}: ${href} är ingen av källorna`);
         continue;
       }
       assert.equal(/^http/i.test(href), false, `${file}: ${href} börjar med http`);

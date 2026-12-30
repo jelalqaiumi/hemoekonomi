@@ -15,6 +15,7 @@ import {
   renderArticleList,
   renderArticlePage
 } from '../src/server/articles.js';
+import { CALCULATOR_PATHS } from '../src/server/calculators.js';
 import { closeDatabase, exec, getDatabase, write } from '../src/server/db.js';
 import { getArticleDir, getWebDir } from '../src/server/paths.js';
 import { readCachedExchangeRates } from '../src/server/rates.js';
@@ -340,7 +341,7 @@ test('(AR6) en ny fil räcker: sidan, bilden, listan och sitemapen får den på 
   const bild = await get('/artiklar/ny.svg');
   assert.deepEqual([bild.status, bild.headers['content-type'], bild.body], [200, 'image/svg+xml', `${SVG}\n`]);
   assert.ok((await get('/artiklar')).body.includes('<h2><a href="/artiklar/ny">En alldeles ny artikel</a></h2>'));
-  assert.equal((await get('/sitemap.xml')).body, sitemapXml(`http://127.0.0.1:${port}`, ['/artiklar', '/artiklar/en', '/artiklar/ny']));
+  assert.equal((await get('/sitemap.xml')).body, sitemapXml(`http://127.0.0.1:${port}`, [...CALCULATOR_PATHS, '/artiklar', '/artiklar/en', '/artiklar/ny']));
 });
 
 test('(E2-5) en ny artikel ger startsidan och listan en ny ETag, och den gamla räcker inte till 304', async (t) => {
@@ -499,7 +500,7 @@ test('(AR7) utan artiklar visar listan sin text och indexeras inte', async (t) =
   assert.deepEqual([status, headers['x-robots-tag']], [200, 'noindex']);
   assert.ok(body.includes('<p>De första artiklarna kommer snart.</p>'));
   assert.equal(body.includes('<ul class="artikel-lista">'), false);
-  assert.equal((await get('/sitemap.xml')).body, sitemapXml(`http://127.0.0.1:${port}`));
+  assert.equal((await get('/sitemap.xml')).body, sitemapXml(`http://127.0.0.1:${port}`, CALCULATOR_PATHS));
 });
 
 test('(AR8) ett utkast syns lokalt, märkt och utan indexering, och ingenstans i drift', async (t) => {
@@ -514,7 +515,7 @@ test('(AR8) ett utkast syns lokalt, märkt och utan indexering, och ingenstans i
   assert.ok(lista.body.includes('<p class="artikel-bricka">BUDGET Utkast</p>'));
   assert.ok(lista.body.includes('<p class="artikel-bricka">BUDGET</p>'));
   assert.equal(lista.headers['x-robots-tag'], undefined);
-  assert.equal((await get('/sitemap.xml')).body, sitemapXml(`http://127.0.0.1:${port}`, ['/artiklar', '/artiklar/klar']));
+  assert.equal((await get('/sitemap.xml')).body, sitemapXml(`http://127.0.0.1:${port}`, [...CALCULATOR_PATHS, '/artiklar', '/artiklar/klar']));
 
   Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
   for (const rawPath of ['/artiklar/utkast', '/artiklar/prov.png']) {
@@ -522,7 +523,7 @@ test('(AR8) ett utkast syns lokalt, märkt och utan indexering, och ingenstans i
     assert.deepEqual([status, raw.length], [404, 0], rawPath);
   }
   assert.equal((await get('/artiklar')).body.includes('utkast'), false);
-  assert.equal((await get('/sitemap.xml')).body, sitemapXml(B, ['/artiklar', '/artiklar/klar']));
+  assert.equal((await get('/sitemap.xml')).body, sitemapXml(B, [...CALCULATOR_PATHS, '/artiklar', '/artiklar/klar']));
   assert.deepEqual(articlePaths([provartikel('u', kalla({ draft: 'true' }))]), [], 'bara utkast ger ingen lista i sitemapen');
 });
 
@@ -646,7 +647,8 @@ test('(AR9) de tre första artiklarna har rubrikerna, blocken och bara tal som b
   const belopp = texten(ranta).match(/\d[\d\u00a0]*,\d+\u00a0kr/g);
   assert.ok(belopp.includes('196\u00a0715,14\u00a0kr'));
   assert.deepEqual(belopp.filter((tal) => !visade.includes(tal)), []);
-  assert.ok(texten(ranta).includes('<a href="/app?rakna">Räkna själv i appen</a>'));
+  assert.ok(texten(ranta).includes('<a href="/rakna/ranta-pa-ranta">Räkna på ditt eget sparande</a>. Räknaren är gratis och kräver inget konto.'));
+  assert.equal(texten(ranta).includes('/app?rakna'), false);
 });
 
 test('(AR14) varje SVG har rätt mått, bara tillåtna element och färger, och ingen text eller referens', async () => {

@@ -1,7 +1,17 @@
 import { compareIsoDates, isValidIsoDate, isValidIsoMonth, monthName, monthOfIsoDate } from './dates.js';
-import { AMOUNT_PATTERN, MAX_YEAR, checkAmountSek, checkName, isPlainObject } from './entry.js';
+import { MAX_YEAR, checkName, isPlainObject } from './entry.js';
+import {
+  assertValid,
+  checkAmountOre,
+  checkHundredths,
+  checkOptionalAmountOre,
+  checkWhole,
+  collect,
+  isBlank,
+  isWholeWithin
+} from './fields.js';
 import { LOAN_MAX_MONTHS, LOAN_MAX_ORE, LOAN_MAX_RATE_HUNDREDTHS, loanPlan, validateLoanDraft } from './loan.js';
-import { divideRoundHalfUp, formatSek, normalizeZero, oreToSek, sekToOre } from './money.js';
+import { divideRoundHalfUp, formatSek, normalizeZero, oreToSek } from './money.js';
 
 // Kalkylatorerna i vyn Räkna (ARKITEKTUR.md, del 16 A): ränta på ränta, lån och
 // sparmål. Belopp i heltal öre och procent i hundradelar. Flyttal används bara i
@@ -14,11 +24,8 @@ export const SAVING_BUDGET_CATEGORY = 'other_savings';
 export const SAVING_DEFAULT_NAME = 'Sparande till mål';
 
 const MONTHS_PER_YEAR = 12;
-const HUNDREDTHS_PER_PERCENT = 100;
 const MONTHLY_RATE_DIVISOR = 120000;
 const AMOUNT_MAX_ORE = LOAN_MAX_ORE;
-const ZERO_PATTERN = /^-?0{1,15}([.,]0{1,15})?$/;
-const YEARS_PATTERN = /^-?\d{1,15}$/;
 
 const GROWTH_EMPTY = 'Fyll i ett startbelopp eller ett månadssparande.';
 
@@ -43,87 +50,12 @@ const DATE_TEXTS = Object.freeze({
   tooLate: 'Datumet får vara senast 2099-12-31.'
 });
 
-function assertValid(valid, name) {
-  if (!valid) {
-    throw new RangeError(`${name} kräver validerad indata.`);
-  }
-}
-
-function isWholeWithin(value, min, max) {
-  return Number.isSafeInteger(value) && value >= min && value <= max;
-}
-
-function isBlank(raw) {
-  return raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '');
-}
-
-function normalizeNumber(raw, pattern) {
-  if (typeof raw === 'number') {
-    return Number.isFinite(raw) ? raw : null;
-  }
-  if (typeof raw === 'string' && pattern.test(raw.trim())) {
-    return Number(raw.trim().replace(',', '.'));
-  }
-  return null;
-}
-
-function checkAmountOre(raw) {
-  const result = checkAmountSek(raw);
-  return result.message === undefined ? { value: sekToOre(result.value) } : result;
-}
-
-function checkOptionalAmountOre(raw) {
-  // 0 === -0, så talet -0 ger också 0 öre.
-  if (isBlank(raw) || raw === 0 || (typeof raw === 'string' && ZERO_PATTERN.test(raw.trim()))) {
-    return { value: 0 };
-  }
-  return checkAmountOre(raw);
-}
-
 function checkGrowthRate(raw) {
-  const v = normalizeNumber(raw, AMOUNT_PATTERN);
-  if (v === null) {
-    return { message: RATE_TEXTS.notNumber };
-  }
-  if (v < 0) {
-    return { message: RATE_TEXTS.negative };
-  }
-  if (v > GROWTH_MAX_RATE_HUNDREDTHS / HUNDREDTHS_PER_PERCENT) {
-    return { message: RATE_TEXTS.tooLarge };
-  }
-  const hundredths = Math.round(v * HUNDREDTHS_PER_PERCENT);
-  if (Math.abs(v * HUNDREDTHS_PER_PERCENT - hundredths) >= 1e-6) {
-    return { message: RATE_TEXTS.decimals };
-  }
-  return { value: normalizeZero(hundredths) };
+  return checkHundredths(raw, { maxHundredths: GROWTH_MAX_RATE_HUNDREDTHS, texts: RATE_TEXTS });
 }
 
 function checkGrowthYears(raw) {
-  const v = normalizeNumber(raw, YEARS_PATTERN);
-  if (v === null || !Number.isInteger(v)) {
-    return { message: YEARS_TEXTS.notWhole };
-  }
-  if (v < 1) {
-    return { message: YEARS_TEXTS.tooFew };
-  }
-  if (v > GROWTH_MAX_YEARS) {
-    return { message: YEARS_TEXTS.tooMany };
-  }
-  return { value: v };
-}
-
-// checks är [fältet i utkastet, fältet i värdet, { value } eller { message }].
-function collect(checks) {
-  const errors = [];
-  const value = {};
-  for (const [field, key, result] of checks) {
-    if (result.message !== undefined) {
-      errors.push({ field, message: result.message });
-    } else {
-      value[key] = result.value;
-    }
-  }
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value };
+  return checkWhole(raw, { min: 1, max: GROWTH_MAX_YEARS, texts: YEARS_TEXTS });
 }
 
 export function validateGrowthDraft(draft) {

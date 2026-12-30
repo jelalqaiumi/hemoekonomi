@@ -8633,7 +8633,9 @@ const KB_TEXT = Object.freeze([
   'calc-loan-total-interest', 'calc-loan-time',
   'calc-goal-target-error', 'calc-goal-date-error', 'calc-goal-start-error', 'calc-goal-name-error',
   'calc-goal-monthly', 'calc-goal-period', 'calc-goal-budget-error', 'calc-goal-budget-done',
-  'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note'
+  'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note',
+  'calc-buffer-saved-error', 'calc-buffer-average', 'calc-buffer-low', 'calc-buffer-high', 'calc-buffer-left-low', 'calc-buffer-left-high',
+  'calc-buffer-cover', 'calc-buffer-period'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8650,7 +8652,8 @@ const KB_VARDE = Object.freeze([
   'calc-growth-start', 'calc-growth-monthly', 'calc-growth-rate', 'calc-growth-years',
   'calc-loan-amount', 'calc-loan-rate', 'calc-loan-mode', 'calc-loan-months', 'calc-loan-amortization',
   'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
-  'calc-currency-amount', 'calc-currency-direction', 'calc-currency-code'
+  'calc-currency-amount', 'calc-currency-direction', 'calc-currency-code',
+  'calc-buffer-saved'
 ]);
 const KB_FASTA = Object.freeze([
   'login-view', 'login-title', 'login-intro', 'login-tabs', 'tab-login', 'tab-register', 'login-form', 'login-email-field',
@@ -8671,16 +8674,17 @@ const KB_FASTA = Object.freeze([
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',
   'category-dialog-confirm', 'category-dialog-cancel',
-  'show-calc', 'calc-view', 'back-from-calc', 'calc-show-growth', 'calc-show-loan', 'calc-show-goal', 'calc-show-currency',
+  'show-calc', 'calc-view', 'back-from-calc', 'calc-show-growth', 'calc-show-loan', 'calc-show-goal', 'calc-show-currency', 'calc-show-buffer',
   'calc-growth', 'calc-growth-form', 'calc-growth-empty', 'calc-growth-result', 'calc-growth-details',
   'calc-loan', 'calc-loan-form', 'calc-loan-empty', 'calc-loan-result', 'calc-loan-details', 'calc-loan-months-field', 'calc-loan-amortization-field',
   'calc-goal', 'calc-goal-form', 'calc-goal-empty', 'calc-goal-result', 'calc-goal-budget-form', 'calc-goal-submit',
-  'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result'
+  'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result',
+  'calc-buffer', 'calc-buffer-form', 'calc-buffer-empty', 'calc-buffer-result'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
   'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
-  'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-loan-amortization-field',
+  'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-buffer-result', 'calc-loan-amortization-field',
   'calc-growth-details', 'calc-loan-details',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);

@@ -1481,6 +1481,30 @@ a:hover {
   list-style: none;
 }
 
+.artikel-lista + p {
+  margin-top: 1.5rem;
+}
+
+#calc-car-details th:first-child,
+#calc-car-details td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+
+#calc-mortgage-result caption {
+  text-align: left;
+}
+
+#calc-mortgage-result th {
+  white-space: normal;
+}
+
+#calc-mortgage-result th,
+#calc-mortgage-result td {
+  padding-right: 0.25rem;
+  padding-left: 0.25rem;
+}
+
 .artikel-kort {
   position: relative;
   display: flex;
@@ -1562,6 +1586,10 @@ a:hover {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 1.25rem;
+  }
+
+  #calc-electricity-form .raknare-falt:first-child {
+    grid-column: 1 / -1;
   }
 }
 
