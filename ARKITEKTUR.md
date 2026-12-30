@@ -40409,3 +40409,464 @@ IMY något annat stängs räkningen av tills frågan är löst.
 **Bara en körning eller publicering avgör:** `curl`-delen mot en lokal server som svarar `503` två gånger och sedan `204` (antagande 8); frågan med
 `Europe/Stockholm` i PGlite och hos Neon; att en vilande tjänst väcks och jobbet blir grönt; att en vanlig sidvisning i Chrome, Safari och Firefox mot
 den riktiga adressen blir en rad efter tio minuter; hur många CU-timmar Neon använder per dygn.
+
+## Etapp 6.6: partner [användarens beslut 2026-12-30]
+
+Användarens ord: "partnern ska se hela budgeten och man ska kunna kryssa i de om man vill att ens partner ska kunna se hela
+budgeten. de ska finnas ruta för de ja och nej!" Allt är gratis. Avsnittet "Etapp 5.7 till 6.5: gemensamt" gäller också här, och det
+här avsnittet gäller före allt ovan där de säger emot varandra. Arkitekten har läst koden men inte kört något. Texter i kodstil mot
+användaren är bindande ordagrant. Inget nytt beroende.
+
+| Paket | Innehåll | Databas |
+|-------|----------|---------|
+| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | steg 12 |
+| 6.6b | gemensamma utgifter och vem som är skyldig vem | steget efter, i dag 13 |
+
+6.6b byggs först när 6.6a är granskat. 5.7 är inflätat och har steg 11. Dess tak ligger i `mail_sends`, så villkoret på `mail_requests.purpose` är
+oförändrat sedan steg 7.
+
+### Beslut
+
+1. Ett konto har högst en partner. Kopplingen består av två rader, en per konto, och varje rad bär det kontots **eget** svar. Nej är förvalt.
+2. Att tacka ja till inbjudan visar ingenting. Var och en svarar för sin egen budget.
+3. Inbjudan kräver **både** länken i mejlet och att den inloggades adress är den inbjudna. Skäl: konton från före del 14 har inte bevisat sin
+   adress, så adressen ensam räcker inte.
+4. Partnern ser **hela** budgeten: varje månad med inkomster, utgifter, sparande, kommentarer, OCR-nummer, räkningar, bindningstider, budgettak och
+   sparmål. Frågan säger det, så att svaret är givet med vetskap. Partnern ser aldrig e-postkoder, sessioner, inloggningsförsök, export, notiser, svaren om
+   abonnemang, varningar om samma pengar, kategoriinställningar eller id:n.
+5. Partnerns budget läses på **en** väg, som bara har `GET`. Inga andra vägar tar emot något som pekar på ett annat konto. Kalender, rapport, avtalsvyn och
+   diagram byggs inte för partnern: de räknar på samma uppgifter som månaderna visar.
+6. Ett nytt lösenord genom Glömt lösenordet? sätter kontots eget svar till Nej och tar bort dess inbjudan. Skäl: den som tagit över ett konto kan
+   annars ha kopplat sig själv och läsa vidare efteråt.
+7. Partnern får inget mejl när svaret ändras eller kopplingen tas bort. Skäl: kvoten hos Resend. Det syns i appen.
+
+## Etapp 6.6a: koppla ihop två konton
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `src/server/migration-partner.js` (ny) | `PARTNER_STEP`, sist i `MIGRATION_STEPS` |
+| `src/server/partner-access.js` (ny) | **den enda platsen som avgör rätten att läsa ett annat kontos budget.** Importerar bara `db.js` |
+| `src/server/partner.js` (ny) | inbjudan, svar, koppling, det egna svaret och den tillåtna formen av budgeten |
+| `src/server/auth.js` | `resetPassword` anropar `closeSharing` |
+| `src/server/mail.js` | `sendPartnerInviteMail(email, { inviter, link })` ovanpå `sendMail` |
+| `src/server/api.js`, `log.js`, `server.js` | vägarna, `partner`, `inbjudan`, `visa`, `svar` och `partner.js` i `KNOWN_SEGMENTS`, `/partner.js` i `STATIC_ROUTES` |
+| `src/web/partner.js` (ny) | kortet i Mitt konto och vyn Partner |
+| `src/web/app.js`, `index.html`, `style.css`, `integritet.html`, `README.md` | nedan |
+
+### Databassteget
+
+En sats per `query`. Villkoret på `mail_requests.purpose` byts, och inga rader ändras.
+
+```sql
+CREATE TABLE partner_links (
+  user_id     TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  partner_id  TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  link_id     TEXT NOT NULL,
+  shares      SMALLINT NOT NULL DEFAULT 0 CHECK (shares IN (0, 1)),
+  created_at  TEXT COLLATE "C" NOT NULL,
+  UNIQUE (user_id, partner_id),
+  CHECK (user_id <> partner_id)
+)
+CREATE TABLE partner_invites (
+  user_id     TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email       TEXT NOT NULL,
+  token_hash  TEXT NOT NULL UNIQUE,
+  created_at  TEXT COLLATE "C" NOT NULL,
+  expires_at  TEXT COLLATE "C" NOT NULL
+)
+ALTER TABLE mail_requests DROP CONSTRAINT mail_requests_purpose_check
+ALTER TABLE mail_requests ADD CONSTRAINT mail_requests_purpose_check CHECK (purpose IN ('reset', 'delete', 'email', 'invite'))
+```
+
+`shares` är svaret från kontot i `user_id`: får `partner_id` se budgeten. `link_id` är samma i båda raderna, ett nytt `randomUUID` per
+koppling. Namnet på villkoret är PostgreSQL:s förval, uppslaget i `pg_constraint` efter steg 11: `mail_requests_purpose_check`.
+
+### Rätten att läsa
+
+```js
+// src/server/partner-access.js
+// Kontot vars budget userId får läsa just nu, eller null. Anropas i en transaktion.
+export async function budgetOwnerFor(db, userId)
+export async function closeSharing(db, userId)   // UPDATE partner_links SET shares = 0 WHERE user_id = ?
+```
+
+```sql
+SELECT user_id FROM partner_links WHERE partner_id = ? AND shares = 1 FOR SHARE
+```
+
+Ägarens egen rad avgör, aldrig läsarens. `FOR SHARE` gör att ett Nej, en borttagen koppling och en raderad ägare väntar på en läsning som redan pågår, och att
+varje läsning som börjar efteråt nekas.
+
+```js
+// src/server/partner.js
+export async function readPartnerBudget(userId, month, today, { db = getDatabase() } = {})
+```
+
+En transaktion: `budgetOwnerFor` är första satsen. `null` ger `null`, och inget mer läses. Annars läses ägarens adress, `readCategories`, `readMonth`,
+`readUpcomingBills` och `readGoals` med ägarens id och samma `db`. Svaret byggs **fält för fält**, aldrig genom att kopiera ett objekt:
+
+| Del | Fält |
+|-----|------|
+| rot | `email`, `month`, `totals`, `items`, `budgets`, `bills`, `goals` |
+| `totals` | `incomeOre`, `expenseOre`, `savingOre`, `leftOre` |
+| `items[]` | `kind`, `name`, `amountOre`, `category`, `occurredOn`, `dueDate`, `note`, `recurring`, `interval`, `toMonth`, `bindingUntil`, `isBill`, `paid`, `billReference`, `deposit` |
+| `budgets[]` | `category`, `amountOre`, `spentOre`, `leftOre` |
+| `bills[]` | `name`, `amountOre`, `category`, `dueDate`, `status`, `billReference` |
+| `goals[]` | `name`, `targetOre`, `savedOre`, `targetDate` |
+
+`category` är kategorins **namn** ur ägarens lista, annars `Okänd kategori`. `paid` är `paidAt !== null`, `deposit` är `goalId !== null`. Ett nytt fält i `readMonth` når
+därför inte partnern förrän någon skriver in det här.
+
+### Övriga funktioner i `partner.js`
+
+`userId` kommer alltid ur sessionen. Låsordning: mejltakens lås, sedan `users`, sedan övriga rader. Två konton låses alltid med
+`SELECT id, email FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`.
+
+- **`requestInvite(db, { userId, email, ip, now, appUrl, makeId, makeToken, send })`.** Adressen normaliseras och prövas som i `requestEmailChange`. Transaktionen:
+  `lockMailRequests`, det egna kontots rad med `FOR UPDATE`, egen adress nekas, en befintlig partner nekas, `reserveMail` med `purpose` `'invite'`, `DELETE` av utgångna inbjudningar och den egna gamla,
+  `INSERT`. Mejlet skickas efteråt. `failed` tar bort raden med just den `token_hash`; `unknown` lämnar den. Funktionen slår **aldrig** upp om den inbjudna adressen har ett konto.
+- **`readInvite(db, { userId, token, now })`** och **`answerInvite(db, { userId, token, accept, now, makeId })`** prövar i ordning:
+
+| Villkor | Svar |
+|---------|------|
+| tokenet är inte `isCodeToken`, raden saknas, `expires_at <= now` eller den som bjöd in är samma konto | `410`, `inviteGone` |
+| den inloggades adress i `users` är inte `email` i raden | `403`, `inviteOtherAddress`. Raden står kvar |
+| bara `answerInvite`, `accept` sant: den inloggade har en partner | `422`, `alreadyLinked`. Raden står kvar |
+| `answerInvite`, `accept` falskt | raden tas bort, `204` |
+| `accept` sant | de två raderna skrivs med `shares` 0, båda kontonas egna inbjudningar tas bort, `204` |
+
+  `answerInvite` läser raden, låser båda kontona, och läser raden igen med `FOR UPDATE` innan något prövas. Har den som bjöd in fått en partner under tiden är dess inbjudan borttagen, och svaret är `410`.
+- **`setSharing(db, { userId, linkId, shares })`**: `UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?`. Ingen rad ger `404`.
+- **`removeLink(db, { userId, linkId })`**: läser den egna raden, låser båda kontona och kör `DELETE FROM partner_links WHERE link_id = ? AND (user_id = ? OR partner_id = ?)`. Ingen rad ger `404`.
+- **`readPartner(db, { userId, now })`**: svaret för `GET /api/partner`.
+
+`linkId` i kroppen gör att en gammal flik som visar en tidigare partner inte kan svara Ja till en ny.
+
+| Fall | Utfall |
+|------|--------|
+| kontot raderas | båda raderna och kontots inbjudan försvinner med `ON DELETE CASCADE`. Partnern har ingen partner |
+| någon byter adress | kopplingen står kvar, och den nya adressen visas. En väntande inbjudan **till** den gamla adressen går inte att besvara |
+| A och B bjuder in varandra | den första som svarar kopplar ihop dem, och den andras inbjudan är borta |
+| två inbjudningar till samma person | den första gäller. Den andra ger `alreadyLinked` tills kopplingen tas bort |
+| A bjuder in någon ny innan svaret kommit | den gamla länken slutar gälla |
+
+**Taken** i `PARTNER_INVITE_LIMITS`, prövade av `reserveMail` på rader med `purpose = 'invite'`:
+
+| Räknar | Per timme | Per dygn |
+|--------|-----------|----------|
+| kontot (`account_ref`) | 3 | 5 |
+| IP-adressen | 5 | 10 |
+| den inbjudna adressen och kontot | - | 2 |
+| den inbjudna adressen och IP-adressen | - | 2 |
+| den inbjudna adressen | - | 4 |
+| alla inbjudningar i appen | - | 30 |
+
+Det sista taket finns för att inbjudningar aldrig ska ta kvoten från koderna. Ett borttaget konto nollställer inte taken. Inbjudan gäller i sju dygn (`INVITE_TTL_MS`).
+
+### Vägarna
+
+| Väg | Hanterare | Kropp | Svar |
+|-----|-----------|-------|------|
+| `GET /api/partner` | `handleReadPartner` | | `200 { partner, invite }` |
+| `PUT /api/partner` | `handleSetSharing` | `{ linkId, shares }`, `shares` boolesk | `204` |
+| `DELETE /api/partner` | `handleRemovePartner` | `{ linkId }` | `204` |
+| `POST /api/partner/inbjudan` | `handleInvitePartner` | `{ email }` | `202 { invite }`, med `uncertain: true` när Resend inte svarade |
+| `DELETE /api/partner/inbjudan` | `handleCancelInvite` | | `204`, också utan inbjudan |
+| `POST /api/partner/inbjudan/visa` | `handleReadInvite` | `{ token }` | `200 { email }`, adressen till den som bjöd in |
+| `POST /api/partner/inbjudan/svar` | `handleAnswerInvite` | `{ token, accept }`, `accept` boolesk | `204` |
+| `GET /api/partner/budget/<månad>/<dag>` | `handleReadPartnerBudget` | | `200 { budget }`, `null` utan rätt |
+
+`partner` är `null` eller `{ linkId, email, shares, partnerShares }`; `invite` är `null` eller `{ email, expiresAt }`, och en utgången är `null`. Alla kräver session. De sex som
+ändrar eller tar emot ett token kräver också `X-Account` (`requireAccount: true`). Fel kropp ger `400 { error: UNPARSABLE_MESSAGE }`, fel månad och dag de befintliga texterna. `budget: null` är samma svar när kontot
+saknar partner och när partnern svarat Nej. `no-store` är serverns förval och ändras inte. Tokenet står i kroppen, aldrig i en sökväg.
+
+| Nyckel | Status | Text |
+|--------|--------|------|
+| ogiltig adress | `400`, fält `email` | `AUTH_MESSAGES.invalidEmail` |
+| `ownAddress` | `400`, fält `email` | `Det är din egen adress. Skriv din partners.` |
+| `alreadyLinked` | `422` | `Du har redan en partner. Ta bort den kopplingen först.` |
+| `tooManyInvites` | `429` | `För många inbjudningar har skickats. Vänta en stund och försök igen.` |
+| mejlet nekades | `502` | `AUTH_MESSAGES.mailSendFailed` |
+| `inviteGone` | `410` | `Inbjudan gäller inte längre. Be om en ny.` |
+| `inviteOtherAddress` | `403` | `Inbjudan gäller en annan e-postadress än den du är inloggad med. Logga ut och logga in med adressen som fick mejlet.` |
+| `linkGone` | `404` | `Kopplingen finns inte längre.` |
+
+### Mejlet
+
+Ämne `Inbjudan till Hem och Ekonomi`, genom `paragraphs`:
+
+1. `` `${inviter} vill koppla ihop sitt konto i Hem och Ekonomi med ditt, som partner.` ``
+2. `Öppna länken för att svara. Logga in eller skapa ett konto med den här e-postadressen. Länken gäller i sju dagar.`
+3. länken, `<basadress>/app#partner=<token>`
+4. `Att tacka ja visar ingenting av din budget. Var och en väljer sedan själv om partnern får se den.`
+5. `Känner du inte igen adressen kan du strunta i det här mejlet. Då händer ingenting.`
+
+Terminalraden utanför drift: `` `Inbjudan till ${email}: ${link}` ``. Saknas basadressen svarar vägen `500` med `missingAppUrl`, som registreringen.
+
+### Kortet i Mitt konto
+
+Kortet `<div class="card" id="partner-card">` med `<h3>Partner</h3>` står mellan `Inloggade enheter` och `Dina uppgifter`. Det hämtas med `GET /api/partner` varje gång Mitt konto öppnas, och efter varje svar på
+ett anrop från kortet. Bara en del syns åt gången:
+
+| Läge | Innehåll |
+|------|----------|
+| hämtningen väntar | ingen del |
+| hämtningen misslyckas | serverns text eller `GENERAL_ERROR` i `#partner-error`, och knappen `Försök igen` (`#partner-retry`) |
+| varken partner eller inbjudan, `#partner-invite-form` | `Bjud in din partner med e-post. Att ni är partner visar ingenting av din budget. Det väljer du själv sedan.`, fältet `Din partners e-postadress` (`#partner-email`), knappen `Skicka inbjudan` |
+| väntande inbjudan, `#partner-pending` | `` `Vi har skickat en inbjudan till ${email}. Den gäller till och med ${datum}.` ``, knappen `Dra tillbaka inbjudan` |
+| partner, `#partner-linked` | `` `Du och ${email} är partner.` ``, frågan nedan, `` `${email} låter dig se sin budget.` `` med knappen `Visa partnerns budget`, eller `` `${email} har inte valt att visa sin budget för dig.` ``, och knappen `Ta bort kopplingen` |
+| inbjudan öppnad ur ett mejl, `#partner-invitation`, ovanför övriga delar | `` `${email} vill bli din partner. Att tacka ja visar ingenting av din budget.` ``, knapparna `Tacka ja` och `Tacka nej` |
+
+Kom inget svar från Resend är texten i väntläget `` `Mejltjänsten svarade inte, så vi vet inte om mejlet till ${email} har skickats. Kommer det inte inom några minuter drar du tillbaka inbjudan och skickar en ny.` `` Datumet är `expiresAt`:s tio första tecken.
+
+**Frågan** är ett formulär med två rutor av typen `radio` i en `fieldset`:
+
+```html
+<form id="partner-share-form" novalidate>
+  <fieldset>
+    <legend>Får din partner se hela din budget?</legend>
+    <label><input type="radio" name="shares" id="partner-share-yes" value="ja" /> Ja</label>
+    <label><input type="radio" name="shares" id="partner-share-no" value="nej" /> Nej</label>
+  </fieldset>
+  <p class="field-hint">Ja: partnern ser allt i din budget, också tidigare månader. Det är inkomster, utgifter och sparande med kommentarer och OCR-nummer, räkningar, bindningstider, budgettak och sparmål. Partnern kan aldrig ändra något.</p>
+  <p class="field-hint">Nej: partnern ser inget av det. Du kan ändra dig när du vill, och det gäller från nästa gång partnern hämtar något. Byter du lösenord med Glömt lösenordet? blir svaret Nej.</p>
+  <button type="submit" class="primary" id="partner-share-save">Spara</button>
+</form>
+```
+
+Rutorna visar serverns svar, aldrig ett förslag, och `Nej` för en ny koppling. Inget sparas förrän `Spara`, eftersom piltangenterna byter ruta. Därefter står i `#partner-status`
+`` `Sparat. ${email} kan se hela din budget.` `` eller `` `Sparat. ${email} kan inte se din budget.` ``
+
+- **Ta bort kopplingen** frågar först, med `showQuestion`: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. Era egna budgetar ändras inte.` `` Knapparna är `Ta bort` och `Avbryt`.
+- **Avbrutna svar.** Webbläsaren kan skicka om ett anrop som lyckades. Efter ett avvisat anrop, `5xx`, `404` och `410` hämtas kortet, och det servern säger visas. Är det önskade redan gjort (partnern finns, svaret är sparat,
+  kopplingen eller inbjudan är borta) visas ingen feltext. Annars visas serverns text, eller `Anslutningen bröts. Det som visas här är det som gäller. Försök igen om det inte blev som du ville.`
+- **Fokus.** Fältfel: fältet. Annat fel: knappen som trycktes. Lyckat, och när delen byts: `#partner-status` (`role="status"`, `tabindex="-1"`). Frågan: `Avbryt`, och `Avbryt` tillbaka till knappen.
+  `#partner-error` har `role="alert"`. Texter: `Inbjudan är skickad.`, `Inbjudan är tillbakadragen.`, `Ni är partner nu.`, `Du har tackat nej.`, `Kopplingen är borttagen.`
+- Knapparna i kortet är avslagna medan ett av kortets anrop väntar. Varje anrop går genom `sendWithSession`, och `401` och `409` genom `sessionExpired`.
+
+**Länken.** `app.js` läser `#partner=<token>` först av allt, sparar tokenet i `sessionStorage` under `hemochekonomi_partner` och tar bort det ur adressen med `replaceState`, så att det
+överlever inloggning och ett nytt konto i samma flik. När `loadMe` har lyckats och ett token finns öppnas Mitt konto, `inbjudan/visa` skickas och `#partner-invitation` får fokus. Tokenet tas bort efter `204` och `410`, och när användaren
+klickar på `Stäng`, som visas i läget `inviteOtherAddress`. Är ingen inloggad står i `#login-note`: `Logga in eller skapa ett konto med adressen som fick inbjudan, så kan du svara.`
+
+### Vyn Partner
+
+Knappen `Partner` (`#show-partner`) står i menyn efter `Avtal`. Vyn `<section id="partner-view" hidden>` ligger direkt efter `#month-view` och öppnas med `openView` på den månad som visas. `Visa partnerns budget` öppnar samma vy.
+
+- Överst `<h2>Partner</h2>` och `Tillbaka till månaden` (`#back-from-partner`). Därunder bandet `#partner-owner`, som alltid syns när en budget visas:
+  `` `Budgeten tillhör ${email}. Du kan titta men inte ändra något.` `` Adressen tas ur **samma svar** som beloppen, aldrig ur kortet.
+- `Föregående` och `Nästa` runt månadens namn, de fyra summorna, listorna `Inkomster`, `Utgifter` och `Sparande`, sedan `Kommande räkningar`, `Budget` och `Sparmål`. Raderna är text utan knappar. En insättning visas med `DEPOSIT_TEXT`.
+- Vyn har **exakt tre** knappar: tillbaka, föregående och nästa. Inga formulär.
+
+| Läge | Vyn |
+|------|-----|
+| hämtningen väntar, också vid månadsbyte | allt från förra svaret är borta, bara rubriken och månaden syns |
+| `budget: null` | `Ingen budget att visa. Du har ingen partner i appen än, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.` Bandet och månadsknapparna är dolda |
+| fel | serverns text eller `GENERAL_ERROR` i `#partner-view-error` |
+| tom lista | `Inget här den månaden.`; för räkningar, tak och mål `Inga obetalda räkningar.`, `Inga budgettak den månaden.` och `Inga sparmål.` |
+
+Bara det senaste svaret skrivs, med löpnummer och `accountEpoch`. Vyn töms när den lämnas och i `clearAccountView`. Kortet töms också där. Uppgifterna sparas aldrig i webbläsaren. Det partnern redan har på skärmen
+försvinner när vyn lämnas eller månaden byts; ett Nej kan inte släcka en skärm.
+
+### Export, policy och README
+
+- `EXPORT_TABLES` får `['partner_links', 'shares, created_at', 'created_at']` och `['partner_invites', 'email, created_at, expires_at', 'created_at']`. Partnerns uppgifter, `link_id` och `token_hash` är inte med.
+- `integritet.html`, datumet byggdagens. Efter punkten "Det du själv lägger in":
+  `Om du har en partner i appen: vem det är, när ni kopplades ihop och ditt svar på om partnern får se din budget.` och
+  `Om du bjuder in någon: den inbjudnas e-postadress, tills inbjudan besvaras, dras tillbaka eller har gått ut och nästa inbjudan skickas. Varje inbjudan räknas också, med adressen, din IP-adress och tidpunkten, för att stoppa den som skickar många mejl. Det rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto.`
+- "Varför sparas de?", sist: `Din partner ser din budget bara om du själv har svarat Ja, och aldrig dina inloggningar eller ditt lösenord.`
+- "Var sparas de?": `Mejlen om kontot skickas` blir `Mejlen om kontot och inbjudningarna skickas`. "Hur länge", sist:
+  `Det gäller också en inbjudan, som innehåller både din och den inbjudnas e-postadress. Tar du bort kontot försvinner kopplingen till din partner.`
+- "Kakor", sist i andra stycket: `Öppnar du en inbjudan från en partner minns fliken en tillfällig nyckel tills du har svarat eller stänger den.`
+- "Dina rättigheter", efter punkten om adressen: `Du kan när som helst ändra ditt svar till din partner eller ta bort kopplingen under Mitt konto.`
+- `README.md` (dokumentatorn): avsnittet Partner, databasversionen, de nya filerna, och raden `Delat hushåll` under "Inte byggt" tas bort.
+
+### Kravlista 6.6a
+
+`U` är som i det gemensamma avsnittet. Annas partner är Berit; Cecilia hör inte ihop med någon.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (PA1) `partner-migration.test.js` | alla tidigare versioner ger samma schema; rader i varje tabell, också `mail_requests`, är oförändrade; `invite` godtas och `annat` avvisas; samma konto i två kopplingar och sig själv avvisas; ett steg som kastar rullas tillbaka | varje `UNIQUE`, `CHECK`, `PRIMARY KEY` och `ON DELETE CASCADE` bort, en i taget |
+| (PA2) `partner-access.test.js` | alla fyra kombinationer av Ja och Nej, åt båda hållen; Cecilia; ingen koppling; `closeSharing` ändrar bara det egna | `AND shares = 1` bort; `partner_id = ?` → `(partner_id = ? OR 1 = 1)`; `partner_id` → `user_id`; `U` i `closeSharing` |
+| (PA3) samma, med inspelade satser | `budgetOwnerFor` är transaktionens första sats, har `FOR SHARE`, och vid `null` körs ingen sats till | kontrollen efter läsningen; `FOR SHARE` bort |
+| (PA4) `partner-api.test.js` | budgeten fält för fält, exakt nyckellista på varje nivå, varje fält med ett eget värde: undantag, hoppad månad, insättning, betald och förfallen räkning, tak, egen och dold kategori, tidigare och kommande månad | ett fält i taget läst ur ett annat; `...item` i stället för fälten; läsarens kategorier i stället för ägarens |
+| (PA5) samma | svaret saknar id:n, `link_id`, sessioner, koder, notiser, svar om abonnemang, varningar och Annas övriga tabeller, sökt som text med unika värden | ett id tillagt i svaret |
+| (PA6) samma | varje övergång ger `null` på nästa anrop: Nej, borttagen av den ena och av den andra, ägaren raderad, läsaren kopplad till Cecilia, ägarens nya lösenord. Byte av adress och utloggning ändrar inte rätten | raden med `closeSharing` i `resetPassword` bort; `DELETE` tar bara den egna raden |
+| (PA7) `ownership.test.js` | med Berit kopplad till Anna och Annas svar Ja: **varje** väg i `attacks`, `sharedKeyWrites` och `READ_ROUTES` ger samma svar och lika orörda rader som utan koppling. Bara budgetvägen skiljer sig | `userId` bytt mot ägarens id i en läsväg och i en skrivväg |
+| (PA8) samma | källtexten: `budgetOwnerFor` anropas bara i `partner.js`, `partner_links` står bara i `partner-access.js`, `partner.js`, steget och `EXPORT_TABLES`; `/api/partner/budget/` har bara `GET` | ett anrop i `api.js`; en `PUT` på vägen |
+| (PA9) `partner.test.js` | inbjudan till en adress med och utan konto: samma svar, samma satser och ett likadant mejl | en uppslagning av kontot före svaret |
+| (PA10) samma | varje tak på båda sidor om gränsen; borttaget konto nollställer dem inte; en främling kan inte fylla adressens tak ensam; `failed` tar bort raden men räknas, `unknown` lämnar den | ett tak i taget bort; `purpose = 'invite'` bort; raden kvar efter `failed` |
+| (PA11) samma | varje rad i tabellen för svaret, med rätt token och fel adress, fel token och rätt adress, sju dygn på båda sidor, eget token efter adressbyte, två svar samtidigt, korsade inbjudningar, två inbjudningar till samma person, Tacka nej | ett villkor i taget bort; `<=` → `<`; `shares` 1 från början; inbjudningarna står kvar |
+| (PA12) samma | `linkId` från en tidigare koppling och från Cecilias koppling ger `404` och ändrar inget, för `PUT` och `DELETE`; Berit kan inte ändra Annas svar | `AND link_id = ?` bort; `U` i varje sats |
+| (PA13) `partner-api.test.js` | varje statuskod och text; kropp med `shares` `1`, `'ja'` och utan `linkId`; tokenet, adresserna och kroppen står aldrig i loggen | `typeof` bort; tokenet i sökvägen |
+| (PA14) `mail.test.js` | mejlet ordagrant, länken med `#`, terminalraden bara utanför drift | `#` → `?` |
+| (PA15) `partner-view.test.js` | varje läge i kortets tabell; förvalet Nej; inget anrop förrän `Spara`; frågan före borttagningen; avbrutna svar; dubbelklick; fokusraderna | rutan Ja förvald; anrop vid `change`; ett läge i taget; en per fokusrad |
+| (PA16) samma | länken: ren adress före första anropet; inloggad, utloggad, ny registrering i samma flik, fel adress, `410`; tokenet borta efteråt; inget svar skickas före klicket | `replaceState` bort; tokenet kvar efter `204`; svaret skickas vid laddning |
+| (PA17) samma | vyn: varje fält och läge; bandet ur svaret; exakt tre knappar och inget formulär; två månadsbyten med omkastade svar; vyn tom medan nästa väntar och när den lämnas | adressen ur kortet; löpnumret bort; tömningen bort; en knapp till |
+| (PA18) `app.test.js`, (KB1) | partnerns namn, belopp och adress är borta vid utloggning, `401`, kontobyte och ur bakåtcachen | tömningen av kortet och av vyn, var för sig |
+| (PA19) `api.test.js` | exporten har den egna kopplingen och inbjudan, och inget av partnerns | `U` i exporten; `partner_id` tillagt |
+
+### Befintliga tester som ändras, 6.6a
+
+Funna med sökningar efter `version: 10`, `SCHEMA_VERSION`, `SUBSCRIPTION_CHECKS_STEP`, `FELVÄGAR`, `INLOGGADE`, `KRÄVER_KONTO`, `show-contracts`, `calendar-view`, `Inloggade enheter`, `purpose` och policyns meningar. Inget annat
+befintligt test får ändras utan att arkitekten tillfrågas.
+
+| Fil | Ändring |
+|-----|---------|
+| `db-migrations`, `account-code-migration`, `login-code-migration`, `rates`, `save-request-migration`, `subscription-migration` | versionen där de förvalda stegen körs, och (d):s lista och namn. Det avbrutna steg 10 är oförändrat |
+| `category-migration` rad 426 och 427 | `PARTNER_STEP`, nästa version och `slice` |
+| `db` rad 40 | de två tabellerna |
+| `api` | `FELVÄGAR`, `KRÄVER_KONTO` med de sex (och "fem" ur testets namn), exportens nycklar |
+| `ownership` | `SESSION_HANDLERS` (`handleInvitePartner`, `handleCancelInvite`), `READ_ROUTES`, `attacks` för `PUT`, `DELETE`, `visa` och `svar`. `createAccount` ger varje konto en egen partner som svarat Ja, med en post, och en egen väntande inbjudan skriven med SQL |
+| `helpers/dom.js` | vyn, menyknappen, och `GET /api/partner` i en egen lista `partneranrop`, så att numreringen i `anrop` är oförändrad |
+| `app` | (KB1):s listor, `startaKontoA` och `KB_VYER`; rad 7090 får `show-partner` |
+| `account-view` | rubriklistan rad 272, och `route` för kortet |
+| `rakna` rad 43 och 112 | vyn och menyknappen |
+| `design` rad 209, 383 och 404 | `#partner-view` i samma regler som `#calendar-view` |
+| `server` rad 220 | `/partner.js` |
+| `sidor` rad 151 till 162 | policyn |
+
+## Etapp 6.6b: gemensamma utgifter
+
+### Modellen
+
+En gemensam utgift är en **egen rad**, skild från budgeten. Den som betalade lägger in den, med beloppet och partnerns del. En betalning mellan partnerna är samma sorts rad, där hela beloppet är partnerns del.
+
+- Raderna syns för båda så länge de är partner, **oavsett Ja och Nej**, eftersom de läggs in för att delas. Texten vid formuläret säger det. Nej gäller fortfarande allt annat.
+- Uppgifterna kan hämtas ur den egna budgeten till formuläret. Raden är en kopia: ändras budgeten ändras inte raden, och tvärtom. Skäl: en skuld ska inte ändras i efterhand för att en återkommande post får nytt belopp.
+- Var och en kan bara lägga in vad hen **själv** har betalat och bara ta bort sina egna rader. En rad ändras inte, den tas bort och läggs in på nytt.
+- Tas kopplingen eller ett konto bort försvinner raderna för båda (förval, fråga P1).
+
+### Databassteget, `migration-shared-entries.js`, `SHARED_ENTRIES_STEP`
+
+```sql
+CREATE TABLE shared_entries (
+  id                 TEXT PRIMARY KEY,
+  user_id            TEXT NOT NULL,
+  partner_id         TEXT NOT NULL,
+  kind               TEXT NOT NULL CHECK (kind IN ('expense', 'payment')),
+  name               TEXT,
+  amount_ore         INTEGER NOT NULL CHECK (amount_ore > 0),
+  partner_share_ore  INTEGER NOT NULL CHECK (partner_share_ore > 0 AND partner_share_ore <= amount_ore),
+  spent_on           TEXT COLLATE "C" NOT NULL CHECK (spent_on …DATE_CHECK),
+  created_at         TEXT COLLATE "C" NOT NULL,
+  FOREIGN KEY (user_id, partner_id) REFERENCES partner_links (user_id, partner_id) ON DELETE CASCADE,
+  CHECK ((kind = 'expense') = (name IS NOT NULL)),
+  CHECK (kind = 'expense' OR partner_share_ore = amount_ore)
+)
+CREATE INDEX idx_shared_entries_partner ON shared_entries (partner_id)
+```
+
+`user_id` betalade. Främmande nyckeln gör att en rad bara kan finnas mellan två som är partner just nu, och att den följer med när kopplingen försvinner.
+
+### Räkningen, `src/core/shared.js`
+
+```js
+export function validateSharedDraft(draft)      // { ok, value: { kind, name, amountOre, partnerShareOre, spentOn } } eller { ok: false, errors }
+export function partnerShareOre(amountOre, percent)
+export function sharedSummary(entries)           // entries: [{ mine, kind, amountOre, partnerShareOre }]
+```
+
+- `partnerShareOre` är `(n - n % 100) / 100` där `n = amountOre * percent`. Den egna delen är `amountOre - partnerShareOre`, så delarna går alltid jämnt ut, och ett udda öre stannar hos den som betalade.
+- `sharedSummary` ger `{ paidByMeOre, paidByPartnerOre, balanceOre }`. De två första räknar bara `expense`, med hela beloppet. `balanceOre` är summan av `partnerShareOre` i de egna raderna minus summan i partnerns. Över noll: partnern är
+  skyldig dig. Partnerns svar har alltid samma tal med ombytt tecken. Varje delsumma är ett säkert heltal, annars `RangeError`, och inget är `-0`.
+- Utkastet är `{ kind, name, amountSek, percent, spentOn }`. Namnet och beloppet prövas med `checkName` (och NFC som i `item.js`) och `checkAmountSek`, datumet med `isValidIsoDate`. `percent` är ett heltal 1 till 100, som sträng eller tal. För `payment` är `name` och `percent` `null`.
+
+| Belopp | Andel | Partnerns del | Egen del |
+|--------|-------|---------------|----------|
+| 100001 öre | 50 | 50000 | 50001 |
+| 10000 öre | 33 | 3300 | 6700 |
+| 10000 öre | 100 | 10000 | 0 |
+| 1 öre | 99 | 0, alltså fel | |
+
+Facit för skulden: Anna betalar 1 000,01 kr och Berit 300,00 kr, båda med 50 procent. Annas `balanceOre` är `35000`, Berits `-35000`. Berit lägger in betalningen 350,00 kr, och båda har `0`. Betalar hon 400,00 kr är Annas `-5000`.
+
+| Fel | Fält | Text |
+|-----|------|------|
+| andelen | `percent` | `Andelen måste vara ett helt tal från 1 till 100.` |
+| delen blir 0 öre | `percent` | `Din partners del blir 0 kr. Ändra beloppet eller andelen.` |
+| datumet | `spentOn` | `Datumet måste anges som ÅÅÅÅ-MM-DD.` |
+
+### Vägarna, `src/server/shared.js`
+
+| Väg | Hanterare | Svar |
+|-----|-----------|------|
+| `GET /api/partner/gemensamt` | `handleReadShared` | `200 { shared }`, `null` utan partner |
+| `POST /api/partner/gemensamt` | `handleCreateShared` | `201 { entry }` genom `savedOrNull`, med `X-Save-Id` |
+| `DELETE /api/partner/gemensamt/<id>` | `handleDeleteShared` | `204`, `404 { error: 'Raden finns inte.' }` |
+
+`shared` är `{ linkId, email, summary, entries }`, och varje rad `{ id, mine, kind, name, amountOre, partnerShareOre, spentOn }`, nyast först efter `spent_on`, `created_at` och `id`. Kroppen för `POST` är utkastet och `linkId`. De två skrivande vägarna kräver `X-Account`.
+
+```sql
+INSERT INTO shared_entries (…) SELECT … l.user_id, l.partner_id … FROM partner_links l WHERE l.user_id = ? AND l.link_id = ?
+SELECT … FROM shared_entries WHERE user_id = ? OR partner_id = ?
+DELETE FROM shared_entries WHERE user_id = ? AND id = ?
+```
+
+`partner_id` kommer alltid ur kopplingen, aldrig ur kroppen. Noll skrivna rader ger `404` med `linkGone`. `GET /api/partner` får `balanceOre` i `partner`. (PA8):s lista över filer med `partner_links` får `shared.js` och `migration-shared-entries.js`.
+
+### Gränssnittet
+
+I vyn Partner, ovanför partnerns budget och synligt också när den är `null`, kortet `Gemensamma utgifter`. Utan partner är det dolt.
+
+- Överst en mening: `` `${email} är skyldig dig ${belopp}.` ``, `` `Du är skyldig ${email} ${belopp}.` `` eller `Ni är kvitt.` Därunder `` `Du har betalat ${belopp}. ${email} har betalat ${belopp}.` ``
+- `+ Ny gemensam utgift` öppnar formuläret: `Hämta från min budget (valfritt)`, en lista med de egna utgifterna i månaden som visas, som fyller i fälten; `Vad`, `Belopp (kr)`, `Datum`, `Din partners del (%)` med `50` ifyllt.
+  Text: `Lägg in det du själv har betalat. Din partner ser raden, också om du har svarat Nej om budgeten.` Medan fälten är giltiga: `` `Din partners del: ${belopp}. Din del: ${belopp}.` ``
+- `Jag har betalat min partner` öppnar samma formulär med bara `Belopp (kr)` och `Datum`, med det du är skyldig ifyllt. Text: `Appen flyttar inga pengar. Raden visar bara att du har betalat.`
+- Raderna: namnet eller `` `Betalning till ${email}` `` och `` `Betalning från ${email}` ``, datumet, beloppet, `Du betalade` eller `` `${email} betalade` ``, och partnerns eller din del. Bara egna rader har `Ta bort`, med frågan `Ta bort raden? Den försvinner för er båda, och det ni är skyldiga räknas om.`
+- Tomt: `Inga gemensamma utgifter än.` Formulären följer reglerna i Etapp 5 för öppningar, id:t för sparningen, `422`, `410` och fokus, och frågorna reglerna för `showQuestion`. Knapparna i det här kortet är de enda i vyn utöver de tre; under bandet finns fortfarande inga.
+- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar, och alla gemensamma utgifter tas bort för er båda. ${skulden}` ``, där skulden är meningen överst.
+
+### Export och policy
+
+- `EXPORT_TABLES`: `['shared_entries', 'kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, id']`, alltså bara de egna raderna.
+- `integritet.html`, punkten om partnern får sist: `Gemensamma utgifter sparas med vad, belopp, datum och din partners del, och ni ser båda alla rader. De tas bort för er båda när kopplingen eller något av kontona tas bort.`
+  "Dina rättigheter", punkten om att ändra och ta bort: `och egna kategorier` blir `, egna kategorier och dina gemensamma utgifter`. Punkten om det slumpade numret får `och varje ny gemensam utgift`.
+- README: modellen, att en återkommande utgift läggs in en gång per månad, och databasversionen.
+
+### Kravlista 6.6b
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (GU1) `shared-migration.test.js` | som (PA1); en rad utan koppling, delen 0 och över beloppet, betalning med annan del avvisas; raderna försvinner med kopplingen och med vart och ett av kontona | varje `CHECK` och främmande nyckeln, en i taget |
+| (GU2) `shared.test.js` | facittabellerna; för varje belopp 1 till 1000 öre och varje andel är delarna heltal med rätt summa; `-0`, `NaN`, `1n`, `Symbol`, gles lista; största beloppet | avrundning uppåt; `mine` omkastat; betalningar i `paidBy…`; en spärr i taget |
+| (GU3) samma | varje fält som sträng och tal, varje text, NFC, `0`, `1`, `100`, `101`, `12,5` | ett villkor i taget |
+| (GU4) `shared-api.test.js` | Annas och Berits svar har samma tal med ombytt tecken efter varje rad och borttagning; samma svar med Ja och Nej | tecknet; ett villkor på `shares` |
+| (GU5) samma | gammalt `linkId`, Cecilias `linkId`, `partner_id` och `userId` i kroppen gör ingenting; utan partner `null` respektive `404` | `AND l.link_id = ?` bort; `U` i `INSERT` |
+| (GU6) `ownership.test.js` | Berit kan inte ta bort Annas rad, och Cecilia ser inget | `U` i `DELETE`; `(user_id = ? OR partner_id = ? OR 1 = 1)`; `OR partner_id = ?` bort |
+| (GU7) `save-requests.test.js` | samma `POST` två gånger ger en rad; `422` och `410` som för de fem | id:t skickas inte vidare |
+| (GU8) `partner-view.test.js` | meningarna för plus, minus och noll, hämtningen ur budgeten, delarna, båda formulären, `Ta bort` bara på egna rader, frågan med skulden, fokus och sena svar | en per mening; `Ta bort` på alla; budgeten hämtas ur partnerns svar |
+| (GU9) `app.test.js`, (KB1) | raderna och skulden är borta vid kontobyte | tömningen bort |
+
+**Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en rad per konto i `createAccount`); `helpers/dom.js`; (KB1); (PA8), (PA15) och (PA17) i 6.6a:s egna filer; `sidor`.
+
+### Bara en körning avgör, båda paketen
+
+1. Namnet på villkoret i `mail_requests`, i PGlite och i PostgreSQL. En databas i drift har samma steg, men en kontroll i `pg_constraint` behövs.
+2. Mot en riktig PostgreSQL: ett Nej under en pågående läsning, två svar samtidigt, borttagen koppling mot ett raderat konto. Ingen låsning, och ingen läsning efter Nej. PGlite kör en transaktion i taget och kan inte visa det.
+3. Hur länge transaktionen håller en av de fem anslutningarna med ett års poster. Över en sekund lämnas till arkitekten.
+4. Två profiler i Chrome: hela flödet från mejlets länk, med ett nytt konto, fel konto och en proxy som bryter svaret på `svar`, `PUT` och `DELETE`. Bakåtknappen efter utloggning visar inget av partnerns.
+5. Chrome på 320, 390, 820 och 1280 px, ljust och mörkt, med tangentbord och en adress på 254 tecken: bandet syns alltid ovanför beloppen.
+
+### Frågor till användaren
+
+| # | Fråga | Spärrar | Förval |
+|---|-------|---------|--------|
+| P1 | När ni inte längre är partner i appen: ska de gemensamma utgifterna försvinna för båda, eller ska var och en behålla sina egna? Tas de bort kan den som är skyldig också ta bort spåret av skulden | 6.6b | de försvinner för båda, och frågan visar skulden först |
+
+F8 i `PLAN.md` är besvarad i sin första del: hela budgeten, med Ja och Nej.
+
+### Beslutslogg, etapp 6.6
+
+- **Två rader per koppling i stället för ett hushåll med medlemmar.** Skäl: en primärnyckel ger högst en partner, och svaret står på ägarens egen rad. Fler än två personer byggs inte. (nej)
+- **En enda läsväg med egen form, inte `X-Account` eller en parameter på de vanliga vägarna.** Skäl: varje befintlig väg är låst till sessionens konto, och det ska den vara. (ja, 2026-11-25 om att inget av ett annat kontos uppgifter får visas)
+- **Svaret byggs fält för fält.** (ja, 2026-08-18 om `isEntry` som släppte igenom okända fält)
+- **`200` med `null` i stället för `403`.** Skäl: Nej och ingen partner ska se likadana ut på servern, och vyn har ett enda tomt läge. (nej)
+- **Länken bär tokenet efter `#`.** Skäl: det som står efter `#` når aldrig serverns logg. (nej)
+- **Inget mejl när partnern tackar ja.** Skäl: kvoten. Det syns i Mitt konto. (ja, 2026-12-27 om mejltaken)
+- **Radioknappar med `Spara`, inte en växel.** Skäl: användaren bad om en ruta för ja och en för nej, och ett samtycke ska inte ges av en piltangent. (nej)
+- **Hela budgeten, också kommentarer och OCR-nummer.** Skäl: användaren skrev "hela", och en avgränsning hade krävt en fråga. (ja, 2026-12-01 om "ett X per Y")
+- **En skuld är en summa av rader, aldrig ett sparat tal.** Skäl: ett sparat saldo kan glida isär från raderna. (ja, 2026-08-23 om två facit)
+- **Delningen avrundas nedåt för partnern.** Skäl: summan går jämnt ut utan en regel till. (nej)

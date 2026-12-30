@@ -49,6 +49,7 @@ import { iconElement } from '/ikoner.js';
 import { createContractsView } from '/avtal.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
+import { createPartnerCard, createPartnerView } from '/partner.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
@@ -75,6 +76,9 @@ const LOGIN_MODES = Object.freeze({
 const RESET_SENT_TEXT = 'Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.';
 const RESET_PARAM = 'aterstall';
 const UNSUBSCRIBE_HASH = '#avregistrera=';
+const PARTNER_HASH = '#partner=';
+const PARTNER_KEY = 'hemochekonomi_partner';
+const PARTNER_NOTE = 'Logga in eller skapa ett konto med adressen som fick inbjudan, så kan du svara.';
 const REGISTER_PARAM = 'registrera';
 const PENDING_LOGIN_KEY = 'hemochekonomi_inloggning';
 const PENDING_ACCOUNT_KEY = 'hemochekonomi_konto';
@@ -405,6 +409,9 @@ const BACK_FROM_CALENDAR = document.querySelector('#back-from-calendar');
 const CONTRACTS_VIEW = document.querySelector('#contracts-view');
 const SHOW_CONTRACTS = document.querySelector('#show-contracts');
 const BACK_FROM_CONTRACTS = document.querySelector('#back-from-contracts');
+const PARTNER_VIEW = document.querySelector('#partner-view');
+const SHOW_PARTNER = document.querySelector('#show-partner');
+const BACK_FROM_PARTNER = document.querySelector('#back-from-partner');
 
 const SETTINGS_VIEW = document.querySelector('#settings-view');
 const SHOW_SETTINGS = document.querySelector('#show-settings');
@@ -420,7 +427,7 @@ const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm
 const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
 const CATEGORY_GROUPS = document.querySelector('#category-groups');
 
-const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
+const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, PARTNER_VIEW, SETTINGS_VIEW]);
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
@@ -587,6 +594,8 @@ let latestBillsRequest = 0;
 let latestMailRequest = 0;
 // Nyckeln ur länken i ett mejl, eller null.
 let unsubscribeKey = null;
+// Nyckeln ur en inbjudan från en partner, bara när webbläsaren nekar sessionStorage.
+let partnerTokenInMemory = null;
 
 let goalOpening = formOpening();
 let depositOpening = formOpening();
@@ -735,6 +744,7 @@ function clearAccountView() {
   calcView.clear();
   contractsView.clear();
   calendarView.clear();
+  partnerView.clear(); partnerCard.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); clearMailCard(); MAIL_CARD.hidden = true; renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -764,6 +774,28 @@ function setPendingLogin(login) {
     }
   } catch {
     // Tillståndet finns kvar i minnet.
+  }
+}
+
+// Inbjudan från en partner överlever inloggningen och ett nytt konto i samma flik.
+function readPartnerToken() {
+  try {
+    return sessionStorage.getItem(PARTNER_KEY) ?? partnerTokenInMemory;
+  } catch {
+    return partnerTokenInMemory;
+  }
+}
+
+function setPartnerToken(token) {
+  partnerTokenInMemory = null;
+  try {
+    if (token === null) {
+      sessionStorage.removeItem(PARTNER_KEY);
+    } else {
+      sessionStorage.setItem(PARTNER_KEY, token);
+    }
+  } catch {
+    partnerTokenInMemory = token;
   }
 }
 
@@ -798,6 +830,10 @@ function setPendingAccount(pending) {
   }
 }
 
+function loginNoteText(mode) {
+  return (mode === 'login' || mode === 'register') && readPartnerToken() !== null ? PARTNER_NOTE : '';
+}
+
 function setLoginMode(mode) {
   loginStep += 1;
   loginMode = mode;
@@ -823,7 +859,7 @@ function setLoginMode(mode) {
   // Texten säger mejl och inte kod: den som redan har ett konto får ett annat mejl.
   LOGIN_NOTE.textContent = mode === 'code'
     ? `Vi har skickat ett mejl till ${pendingLogin.email}. Skriv in koden som står där. Den gäller i 15 minuter. Titta också i skräpposten.`
-    : '';
+    : loginNoteText(mode);
   clearLoginErrors();
 }
 
@@ -959,7 +995,7 @@ function renderAccountSteps() {
   DELETE_NOTE.textContent = deleting ? deleteNoteText(pendingAccount) : '';
 }
 
-function showAccountView() {
+function showAccountView({ isFromLink = false } = {}) {
   showView(ACCOUNT_VIEW);
   accountStep += 1;
   clearAccountCards();
@@ -973,6 +1009,7 @@ function showAccountView() {
   renderAccountSteps();
   BACK_FROM_ACCOUNT.focus();
   void loadMailSettings();
+  void partnerCard.open({ isFromLink });
 }
 
 function setMailDisabled(isDisabled) {
@@ -4054,6 +4091,9 @@ async function loadMe() {
       startInCalc = false;
       showCalcView();
     }
+    if (readPartnerToken() !== null) {
+      showAccountView({ isFromLink: true });
+    }
     await loadCategories();
     if (loadMeEpoch !== accountEpoch) {
       return false;
@@ -4106,6 +4146,30 @@ const calendarView = createCalendarView({
   send: sendWithSession,
   epoch: () => accountEpoch,
   today: todayIso
+});
+
+const partnerView = createPartnerView({
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  today: todayIso,
+  depositText: DEPOSIT_TEXT
+});
+
+function openPartnerView() {
+  openView(PARTNER_VIEW, BACK_FROM_PARTNER, () => partnerView.open(currentMonth));
+}
+
+const partnerCard = createPartnerCard({
+  generalText,
+  sessionExpired,
+  askRemoval,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  token: readPartnerToken,
+  forgetToken: () => setPartnerToken(null),
+  showBudget: openPartnerView
 });
 
 fillOptions('#item-interval', INTERVAL_LABELS);
@@ -4260,6 +4324,14 @@ BACK_FROM_CONTRACTS.addEventListener('click', () => {
   SHOW_CONTRACTS.focus();
 });
 
+SHOW_PARTNER.addEventListener('click', openPartnerView);
+
+BACK_FROM_PARTNER.addEventListener('click', () => {
+  partnerView.clear();
+  showMonthView();
+  SHOW_PARTNER.focus();
+});
+
 SHOW_SETTINGS.addEventListener('click', () => {
   MONTH_ERROR.textContent = '';
   showSettingsView();
@@ -4380,6 +4452,13 @@ if (location.hash.startsWith(UNSUBSCRIBE_HASH)) {
   unsubscribeKey = location.hash.slice(UNSUBSCRIBE_HASH.length);
   history.replaceState(null, '', `/app${location.search}`);
   UNSUBSCRIBE_CARD.hidden = unsubscribeKey === '';
+}
+if (location.hash.startsWith(PARTNER_HASH)) {
+  const token = location.hash.slice(PARTNER_HASH.length);
+  history.replaceState(null, '', `/app${location.search}`);
+  if (token !== '') {
+    setPartnerToken(token);
+  }
 }
 
 {

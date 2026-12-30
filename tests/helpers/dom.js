@@ -13,7 +13,7 @@ const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.
 const RAKNA_SPECIFIER = "'/rakna.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
-const VIEW_MODULES = Object.freeze(['avtal', 'kalender']);
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'partner']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
@@ -555,6 +555,8 @@ export function createDom() {
   const calendarView = elementsFromHtml(calendarViewHtml(), registry);
   monthView.append(skapa('button', 'show-contracts', { type: 'button', className: 'secondary', textContent: 'Avtal' }));
   const contractsView = elementsFromHtml(contractsViewHtml(), registry);
+  monthView.append(skapa('button', 'show-partner', { type: 'button', className: 'secondary', textContent: 'Partner' }));
+  const partnerView = elementsFromHtml(partnerViewHtml(), registry);
 
   const klick = [];
 
@@ -564,7 +566,7 @@ export function createDom() {
   body.fokus = body;
   // Frågan ur länken i ett mejl, överst på sidan ("Etapp 5.7").
   const unsubscribeCard = elementsFromHtml(unsubscribeCardHtml(), registry);
-  body.append(unsubscribeCard, loginView, monthView, overviewView, accountView, calcView, calendarView, contractsView, settingsView);
+  body.append(unsubscribeCard, loginView, monthView, partnerView, overviewView, accountView, calcView, calendarView, contractsView, settingsView);
 
   const document = {
     body,
@@ -641,10 +643,15 @@ export const KATEGORIER_200 = Object.freeze({
 export const NOTISVAG = '/api/notiser';
 export const NOTISER_TOMMA = Object.freeze({ status: 200, json: { notices: [] } });
 
-export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser = () => NOTISER_TOMMA } = {}) {
+// Partnerns vägar ("Etapp 6.6a") på samma sätt, med ett konto utan partner som förval.
+const PARTNERVAG = '/api/partner';
+export const PARTNER_TOM = Object.freeze({ status: 200, json: { partner: null, invite: null } });
+
+export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser = () => NOTISER_TOMMA, partner = () => PARTNER_TOM } = {}) {
   const anrop = [];
   const kategorianrop = [];
   const notisanrop = [];
+  const partneranrop = [];
 
   const svarsobjekt = (svar) => ({
     status: svar.status,
@@ -673,7 +680,8 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
     };
     const kategori = post.method === 'GET' && url === KATEGORIVAG;
     const notis = url === NOTISVAG || url.startsWith(`${NOTISVAG}/`);
-    const lista = kategori ? kategorianrop : notis ? notisanrop : anrop;
+    const arPartner = url === PARTNERVAG || url.startsWith(`${PARTNERVAG}/`);
+    const lista = kategori ? kategorianrop : notis ? notisanrop : arPartner ? partneranrop : anrop;
     lista.push(post);
 
     let svar;
@@ -681,6 +689,8 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
       svar = kategorier(post, lista.length - 1);
     } else if (notis) {
       svar = notiser(post, lista.length - 1);
+    } else if (arPartner) {
+      svar = partner(post, lista.length - 1);
     } else {
       svar = plan(post, lista.length - 1);
     }
@@ -696,7 +706,7 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
     return Promise.resolve(svarsobjekt(svar));
   };
 
-  return { fetch: fetchAttrapp, anrop, kategorianrop, notisanrop };
+  return { fetch: fetchAttrapp, anrop, kategorianrop, notisanrop, partneranrop };
 }
 
 // Den öppnande taggen som HTML, för de element app.js och ikoner.js bygger: typ,
@@ -919,6 +929,12 @@ export function unsubscribeCardHtml() {
 export function calcViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8');
   return html.slice(html.indexOf('<section id="calc-view"'), html.indexOf('<section id="calendar-view"'));
+}
+
+// Vyn Partner ur index.html ("Etapp 6.6a").
+export function partnerViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section id="partner-view"'), html.indexOf('<section id="overview-view"'));
 }
 
 // Vyn Avtal ur index.html ("Etapp 5: mål, avtal och kalender").

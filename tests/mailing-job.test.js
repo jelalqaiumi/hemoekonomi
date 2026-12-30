@@ -20,22 +20,23 @@ import { allRows, fillEveryTable, newTarget, schema, stepsUpTo, version, withDat
 // utskicket är alltid utbytt. Nycklarna är påhittade.
 
 const KEY = 'Ab_-'.repeat(10) + 'xyz';
+const UP_TO_12 = stepsUpTo(12);
 const env = (value) => ({ MAILING_JOB_KEY: value });
 
 test('(SU1) steg 12 ger samma schema från version 2 och 11, och data i varje tabell står kvar', async (t) => {
   const target = await newTarget(t);
-  const expected = await withDatabase(target, MIGRATION_STEPS, schema);
+  const expected = await withDatabase(target, UP_TO_12, schema);
   assert.deepEqual(expected.version, [{ version: 12 }]);
   assert.deepEqual(expected.columns.filter(({ table_name: table }) => table === 'job_runs').map(({ column_name: name }) => name), ['finished_at', 'name']);
   for (const from of [2, 11]) {
     const older = await newTarget(t);
     const before = await withDatabase(older, stepsUpTo(from), from === 11 ? fillEveryTable : async () => ({}));
-    await withDatabase(older, MIGRATION_STEPS, async (db) => {
+    await withDatabase(older, UP_TO_12, async (db) => {
       assert.deepEqual(await version(db), [{ version: 12 }]);
       assert.deepEqual(await allRows(db, Object.keys(before)), before);
       assert.deepEqual(await readRows(db, 'SELECT * FROM job_runs'), []);
     });
-    assert.deepEqual(await withDatabase(older, MIGRATION_STEPS, schema), expected, `från version ${from}`);
+    assert.deepEqual(await withDatabase(older, UP_TO_12, schema), expected, `från version ${from}`);
   }
 });
 

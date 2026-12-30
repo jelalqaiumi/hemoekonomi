@@ -616,6 +616,28 @@ test('(UT11) exporten har valen av mejl och vad som har mejlats, utan nyckeln', 
   assert.deepEqual(res.body.mailings, [{ item_key: 'report:2026-09', created_at: NU }]);
 });
 
+test('(PA19) exporten har den egna kopplingen och den egna inbjudan, och inget av partnerns', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  await registrera('berit@example.se');
+  await registrera('cecilia@example.se');
+  const id = Object.fromEntries((await readRows(db, 'SELECT id, email FROM users')).map((rad) => [rad.email, rad.id]));
+  const [anna, berit, cecilia] = [EPOST, 'berit@example.se', 'cecilia@example.se'].map((epost) => id[epost]);
+  for (const [konto, partner, svar, tid] of [[anna, berit, 1, NU], [berit, anna, 0, '2026-10-16T09:00:00.000Z']]) {
+    await prepare(db, 'INSERT INTO partner_links (user_id, partner_id, link_id, shares, created_at) VALUES (?, ?, ?, ?, ?)').run(konto, partner, 'kopplingens-id', svar, tid);
+  }
+  for (const [konto, epost] of [[anna, 'inbjuden@example.se'], [berit, 'annan@example.se'], [cecilia, 'tredje@example.se']]) {
+    await prepare(db, 'INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(konto, epost, `hemlig-${epost}`, NU, '2026-10-24T10:00:00.000Z');
+  }
+  await addMonthItem(berit, '2026-10', { kind: 'expense', name: 'Berits hemliga', amountOre: 1, category: 'other' }, { db, now: NU });
+  const { res } = await call('GET', '/api/mig/export', { cookie });
+  assert.deepEqual(res.body.partner_links, [{ shares: 1, created_at: NU }]);
+  assert.deepEqual(res.body.partner_invites, [{ email: 'inbjuden@example.se', created_at: NU, expires_at: '2026-10-24T10:00:00.000Z' }]);
+  for (const hemligt of [berit, 'berit', 'Berit', 'kopplingens-id', 'hemlig-', 'annan@', 'tredje@']) {
+    assert.equal(res.text.includes(hemligt), false, hemligt);
+  }
+});
+
 test('(RS16) exporten har räkningskolumnerna i templates och month_items och tabellen bill_payments', async (t) => {
   const { db, call } = await riggning(t);
   const cookie = await registrera();
@@ -819,7 +841,8 @@ test('kontots vägar ger 405 för fel metod, och de borttagna vägarna finns int
 // ARKITEKTUR.md, "Etapp 1", (SE1) och (FK1).
 const FEL_KONTO = 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.';
 const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe'];
-const KRÄVER_KONTO = ['handleRequestDeleteCode', 'handleDeleteAccount', 'handleRequestEmailChange', 'handleChangeEmail', 'handleLogOutEverywhere'];
+const KRÄVER_KONTO = ['handleRequestDeleteCode', 'handleDeleteAccount', 'handleRequestEmailChange', 'handleChangeEmail', 'handleLogOutEverywhere',
+  'handleSetSharing', 'handleRemovePartner', 'handleInvitePartner', 'handleCancelInvite', 'handleReadInvite', 'handleAnswerInvite'];
 
 function fyllVäg(mönster, delar) {
   let kvar = delar.length > 0 ? delar : [mönster.startsWith('/api/kategorier/') ? 'electricity' : '2026-11', 'groceries'];
@@ -891,7 +914,7 @@ test('(FK1) Berits kaka med Annas id ger 409 på varje inloggad väg, innan någ
   assert.equal(res.statusCode, 204);
 });
 
-test('(FK1) utan huvudet svarar bara de fem vägarna för själva kontot 409, och inget ändras av dem', async (t) => {
+test('(FK1) utan huvudet svarar bara vägarna för själva kontot och för partnern 409, och inget ändras av dem', async (t) => {
   const { db, call } = await riggning(t);
   const cookie = await registrera();
   const före = await allaRader(db);
@@ -1113,6 +1136,14 @@ const FELVÄGAR = [
   ['handleUpdateMonthItem', 'PUT', '/api/poster/*', POST],
   ['handleDeleteMonthItem', 'DELETE', '/api/poster/*'],
   ['handleReadExchangeRates', 'GET', '/api/valutakurser'],
+  ['handleReadPartner', 'GET', '/api/partner'],
+  ['handleSetSharing', 'PUT', '/api/partner', { linkId: 'x', shares: true }],
+  ['handleRemovePartner', 'DELETE', '/api/partner', { linkId: 'x' }],
+  ['handleInvitePartner', 'POST', '/api/partner/inbjudan', { email: 'partner@example.se' }],
+  ['handleCancelInvite', 'DELETE', '/api/partner/inbjudan'],
+  ['handleReadInvite', 'POST', '/api/partner/inbjudan/visa', { token: 'x'.repeat(43) }],
+  ['handleAnswerInvite', 'POST', '/api/partner/inbjudan/svar', { token: 'x'.repeat(43), accept: true }],
+  ['handleReadPartnerBudget', 'GET', '/api/partner/budget/*/*', undefined, '2026-11', '2026-11-20'],
   ['handleMe', 'GET', '/api/mig'],
   ['handleLogOutEverywhere', 'POST', '/api/mig/logga-ut-alla'],
   ['handleLogout', 'POST', '/api/auth/logga-ut']

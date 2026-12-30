@@ -60,6 +60,7 @@ import {
   updateMonthItem
 } from './months.js';
 import { markNoticeShown, readNotices } from './notices.js';
+import { answerInvite, cancelInvite, readInvite, readPartner, readPartnerBudget, removeLink, requestInvite, setSharing } from './partner.js';
 import { publicBaseUrl } from './public-url.js';
 import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
@@ -160,6 +161,11 @@ const LOGOUT_EVERYWHERE_PATH = '/api/mig/logga-ut-alla';
 const MAIL_SETTINGS_PATH = '/api/mig/utskick';
 const UNSUBSCRIBE_PATH_PREFIX = '/api/avregistrera/';
 const MAILING_JOB_PATH = '/api/jobb/utskick';
+const PARTNER_PATH = '/api/partner';
+const PARTNER_INVITE_PATH = '/api/partner/inbjudan';
+const PARTNER_INVITE_SHOW_PATH = '/api/partner/inbjudan/visa';
+const PARTNER_INVITE_ANSWER_PATH = '/api/partner/inbjudan/svar';
+const PARTNER_BUDGET_PATH_PREFIX = '/api/partner/budget/';
 
 const UNPARSABLE = Symbol('unparsable');
 
@@ -354,6 +360,15 @@ function reportFromPath(pathname) {
     return null;
   }
   return { month: parts[0], count: Number(parts[1]), csv };
+}
+
+// Partnerns budget läses med månaden och dagens datum, som i webbläsaren.
+function partnerBudgetFromPath(pathname) {
+  if (!pathname.startsWith(PARTNER_BUDGET_PATH_PREFIX)) {
+    return null;
+  }
+  const parts = pathname.slice(PARTNER_BUDGET_PATH_PREFIX.length).split('/');
+  return parts.length === 2 && parts[0] !== '' && parts[1] !== '' ? { month: parts[0], today: parts[1] } : null;
 }
 
 export async function handleApiRequest(req, res, pathname, now = nowIso()) {
@@ -785,6 +800,64 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteMonthItem(req, res, now, itemId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_PATH) {
+    if (req.method === 'GET') {
+      await handleReadPartner(req, res, now);
+      return true;
+    }
+    if (req.method === 'PUT') {
+      await handleSetSharing(req, res, now);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleRemovePartner(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_INVITE_PATH) {
+    if (req.method === 'POST') {
+      await handleInvitePartner(req, res, now);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleCancelInvite(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_INVITE_SHOW_PATH) {
+    if (req.method === 'POST') {
+      await handleReadInvite(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_INVITE_ANSWER_PATH) {
+    if (req.method === 'POST') {
+      await handleAnswerInvite(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const partnerBudget = partnerBudgetFromPath(pathname);
+  if (partnerBudget !== null) {
+    if (req.method === 'GET') {
+      await handleReadPartnerBudget(req, res, now, partnerBudget);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -2138,6 +2211,128 @@ async function handleMailingJob(req, res, now) {
   res.end();
 }
 
+async function handleReadPartner(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let partner;
+  try {
+    partner = await readPartner(getDatabase(), { userId, now });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, partner);
+}
+
+// Anropen som ändrar något hos partnern eller bär ett token. De kräver X-Account. isValid
+// prövar kroppen, som är null för ett anrop utan kropp. run svarar med { status, … }.
+async function answerPartner(req, res, now, { isValid, run }) {
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
+  if (session === null) {
+    return;
+  }
+  const body = isValid === null ? null : parseBody(await readBody(req));
+  if (isValid !== null && !(isPlainObject(body) && isValid(body))) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await run(session.userId, body);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  const { status, message, ...answer } = result;
+  if (message !== undefined) {
+    sendAuthError(res, result);
+    return;
+  }
+  if (status === 204) {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  sendJson(res, status, answer);
+}
+
+async function handleSetSharing(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: ({ linkId, shares }) => typeof linkId === 'string' && typeof shares === 'boolean',
+    run: (userId, { linkId, shares }) => setSharing(getDatabase(), { userId, linkId, shares })
+  });
+}
+
+async function handleRemovePartner(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: ({ linkId }) => typeof linkId === 'string',
+    run: (userId, { linkId }) => removeLink(getDatabase(), { userId, linkId })
+  });
+}
+
+async function handleInvitePartner(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: () => true,
+    run: (userId, { email }) => {
+      const appUrl = publicBaseUrl(req);
+      return appUrl === null
+        ? { status: 500, message: MESSAGES.missingAppUrl }
+        : requestInvite(getDatabase(), { userId, email, ip: clientIp(req), now, appUrl });
+    }
+  });
+}
+
+async function handleCancelInvite(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: null,
+    run: async (userId) => {
+      await cancelInvite(getDatabase(), { userId });
+      return { status: 204 };
+    }
+  });
+}
+
+async function handleReadInvite(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: () => true,
+    run: (userId, { token }) => readInvite(getDatabase(), { userId, token, now })
+  });
+}
+
+async function handleAnswerInvite(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: ({ accept }) => typeof accept === 'boolean',
+    run: (userId, { token, accept }) => answerInvite(getDatabase(), { userId, token, accept, now })
+  });
+}
+
+// Den enda vägen som lämnar ut uppgifter ur ett annat konto. Rätten avgörs i
+// partner-access.js, och budget är null både utan partner och när partnern svarat Nej.
+async function handleReadPartnerBudget(req, res, now, { month, today }) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoMonth(month)) {
+    sendJson(res, 400, { error: MESSAGES.invalidMonth });
+    return;
+  }
+  if (!isValidIsoDate(today)) {
+    sendJson(res, 400, { error: MESSAGES.invalidToday });
+    return;
+  }
+  let budget;
+  try {
+    budget = await readPartnerBudget(userId, month, today);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { budget });
+}
+
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och
 // en rad per konto.
 const EXPORT_TABLES = Object.freeze([
@@ -2158,6 +2353,8 @@ const EXPORT_TABLES = Object.freeze([
   ['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id'],
   ['mail_settings', 'reminders, monthly_report', 'user_id'],
   ['mailings', 'item_key, created_at', 'created_at, item_key'],
+  ['partner_links', 'shares, created_at', 'created_at'],
+  ['partner_invites', 'email, created_at, expires_at', 'created_at'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 

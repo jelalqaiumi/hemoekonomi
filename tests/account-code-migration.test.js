@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { authenticate, logIn } from '../src/server/auth.js';
-import { DATABASE_MESSAGES, DatabaseError, MIGRATION_STEPS, openDatabase, readRows, write } from '../src/server/db.js';
+import { DATABASE_MESSAGES, DatabaseError, MIGRATION_STEPS, SCHEMA_VERSION, openDatabase, readRows, write } from '../src/server/db.js';
 import { ACCOUNT_CODES_STEP } from '../src/server/migration-account-codes.js';
 
 // (MG1) ARKITEKTUR.md, "Etapp 1", "Migreringssteg 7".
@@ -127,10 +127,10 @@ async function allRows(db, tables) {
   return data;
 }
 
-test('(MG1) en tom databas och databaser i version 2 till 6 får samma schema i version 11, också efter en öppning till', async (t) => {
+test('(MG1) en tom databas och databaser i version 2 till 6 får samma schema i den senaste versionen, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, MIGRATION_STEPS, schema);
-  assert.deepEqual(expected.version, [{ version: 12 }]);
+  assert.deepEqual(expected.version, [{ version: SCHEMA_VERSION }]);
   assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
 
   const of = (list, key) => list.filter((row) => NEW_TABLES.includes(row[key]));

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { authenticate, logIn } from '../src/server/auth.js';
-import { DATABASE_MESSAGES, DatabaseError, openDatabase, readRows, write } from '../src/server/db.js';
+import { DATABASE_MESSAGES, DatabaseError, SCHEMA_VERSION, openDatabase, readRows, write } from '../src/server/db.js';
 import { BILLS_STEP } from '../src/server/migration-bills.js';
 import { CATEGORIES_STEP } from '../src/server/migration-categories.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
@@ -78,7 +78,7 @@ async function schemat(db) {
 test('(MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till', async (t) => {
   const mål = await nyKatalog(t);
   const facit = await medDatabas(mål, {}, schemat);
-  assert.deepEqual(facit.version, [{ version: 12 }]);
+  assert.deepEqual(facit.version, [{ version: SCHEMA_VERSION }]);
   for (const tabell of ['login_attempts', 'password_resets', 'login_codes']) {
     assert.equal(facit.tabeller.includes(tabell), true, tabell);
   }

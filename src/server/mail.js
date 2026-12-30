@@ -246,6 +246,22 @@ export async function sendEmailChangedMail(email) {
   });
 }
 
+// Inbjudan till en partner (ARKITEKTUR.md, "Etapp 6.6a", "Mejlet").
+export async function sendPartnerInviteMail(email, { inviter, link }) {
+  return sendMail({
+    email,
+    subject: 'Inbjudan till Hem och Ekonomi',
+    text: paragraphs(
+      `${inviter} vill koppla ihop sitt konto i Hem och Ekonomi med ditt, som partner.`,
+      'Öppna länken för att svara. Logga in eller skapa ett konto med den här e-postadressen. Länken gäller i sju dagar.',
+      link,
+      'Att tacka ja visar ingenting av din budget. Var och en väljer sedan själv om partnern får se den.',
+      'Känner du inte igen adressen kan du strunta i det här mejlet. Då händer ingenting.'
+    ),
+    terminalLine: `Inbjudan till ${email}: ${link}`
+  });
+}
+
 // Mejlen ur utskicken (ARKITEKTUR.md, "Etapp 5.7"). Terminalraden saknar adress och
 // innehåll, eftersom de bär uppgifter ur budgeten.
 async function sendMailing({ email, subject, text, terminalLine, unsubscribeUrl }) {
