@@ -39980,3 +39980,423 @@ licens, cachetiden och färgbeskrivningen av appen.
 - **En text för plus och minus, inte bara minustecknet.** Skäl: skillnaden ska synas utan färg. (nej)
 - **Brytpunkten i sidhuvudet behålls och avståndet krymper.** Skäl: i sidhuvudet får bara de två valen tillkomma. (nej)
 - **Listorna över ändrade tester bygger på sökningar.** (ja, 2026-12-01 och 2026-12-03)
+
+## Paket 5.8 och 7.4: gemensamt [användarens beslut 2026-12-30: bara gratis lösningar]
+
+Gäller före det som står ovan, också före "5.8: vad som kan starta utskicken" och policytexterna under "Etapp 5.7".
+"Etapp 5.7 till 6.5: gemensamt" gäller också här. Arkitekten har läst koden men inte kört något. Inget nytt beroende och inget nytt
+konto. **[ANTAGANDE n]** är något om GitHub, Render eller Neon som ingen har kontrollerat. De är samlade sist.
+
+**Ny export i `src/core/dates.js`**, som skapas av det paket som byggs först: `stockholmDay(timestamp)`. Den får en tidpunkt från
+`nowIso` och ger datumet i Sverige som `ÅÅÅÅ-MM-DD`, med `Intl.DateTimeFormat` och tidszonen `Europe/Stockholm`. Den läser inte klockan.
+Allt annat än en sträng som `new Date(x).toISOString()` ger tillbaka oförändrad kastar `RangeError`
+`` `stockholmDay kräver en tidpunkt från nowIso, fick "${String(timestamp)}".` ``
+
+| Tidpunkt | Datum |
+|----------|-------|
+| `2026-12-30T22:59:59.999Z`, `2026-12-30T23:00:00.000Z` | `2026-12-30`, `2026-12-31` |
+| `2027-07-01T21:59:59.999Z`, `2027-07-01T22:00:00.000Z` | `2027-07-01`, `2027-07-02` |
+
+(SD1) i `dates.test.js`: tabellen, `''`, `null`, `'2026-12-30'` och ett `Date`. Mutationer: tidszonen → `UTC`; spärren borttagen.
+
+## Paket 5.8: schemalagda utskick
+
+### Beslut
+
+1. GitHub Actions anropar `POST /api/jobb/utskick` en gång om dagen med nyckeln `MAILING_JOB_KEY`.
+2. **En inställning styr allt:** `isMailingOn()` är sant när `MAILING_JOB_KEY` på servern har rätt form. Då finns vägen, kortet i Mitt
+   konto och policytexterna. Annars finns inget av dem.
+3. Nyckeln på servern bevisar inte att något anropar den. Har inget utskick blivit klart på tre dygn säger kortet det.
+4. Dagen är Sveriges dag när jobbet körs. Sommartid och ett försenat jobb ändrar alltså ingenting i urvalet.
+
+### Migreringssteg, nästa lediga nummer: `src/server/migration-job-runs.js`, `JOB_RUNS_STEP`
+
+```sql
+CREATE TABLE job_runs (
+  name         TEXT PRIMARY KEY,
+  finished_at  TEXT COLLATE "C" NOT NULL
+)
+```
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `.github/workflows/utskick.yml` (ny) | schemat, ordagrant nedan |
+| `src/server/mailing-job.js` (ny) | nyckeln, körningen och frågan om utskicken står still |
+| `src/server/mail-texts.js` (ny) | `insertMailTexts(html, isOn)`: policytexterna |
+| `src/server/migration-job-runs.js` (ny), `db.js` | steget |
+| `src/server/api.js`, `server.js`, `log.js` (`jobb`) | vägen, sidan och startraden |
+| `src/web/app.js`, `index.html`, `integritet.html` | kortet och texterna |
+| `render.yaml`, `.env.example`, `README.md` | `- key: MAILING_JOB_KEY` med `sync: false`; raden `MAILING_JOB_KEY=` utan värde; stegen nedan |
+
+### Gränssnitt i `mailing-job.js`
+
+```js
+export const MAILING_JOB_KEY_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;  // 43 tecken = 32 slumpade byte
+export const MAILING_JOB_PAUSE_MS = 600000;                        // 10 minuter
+export const MAILING_DELAY_MS = 259200000;                         // 3 dygn
+export const MAILING_KEY_WARNING = 'Utskicken är avstängda: MAILING_JOB_KEY ska ha 43 till 128 tecken, bara a-z, A-Z, 0-9, - och _.';
+
+export function mailingJobKey(env = process.env)            // det trimmade värdet, eller null
+export function isMailingOn(env = process.env)              // boolean
+export function isMailingKeyMalformed(env = process.env)    // satt och inte tomt, men fel form
+export function matchesJobKey(authorization, env = process.env)
+export function createMailingJob({ run = runDailyMailings } = {}) // ger job(db, { now }) => Promise<204 | 502>
+export const runMailingJob = createMailingJob();
+export async function areMailingsDelayed(db, { now })       // boolean
+```
+
+- **Jämförelsen:** huvudet ska vara exakt `Bearer <nyckel>`. SHA-256 av båda nycklarna jämförs med `crypto.timingSafeEqual`, så att
+  varken tiden eller olika längd säger något. Ett huvud som saknas eller har annan form ger `false`.
+- **Fel form på nyckeln** stoppar inte servern. `MAILING_KEY_WARNING` skrivs en gång till stderr i `start()`, aldrig med värdet.
+
+### Vägen
+
+I `routeApiRequest` står `if (pathname === MAILING_JOB_PATH && isMailingOn())`, med formen `if (req.method === 'POST') { await handleMailingJob(…) }`
+som de andra vägarna. Utan nyckel faller anropet alltså vidare till samma `404` som en okänd adress, för varje metod.
+
+| Läge | Svar |
+|------|------|
+| nyckeln saknas eller har fel form på servern | `404 { error: 'Okänd adress.' }` |
+| annan metod än `POST` | `405`, som i dag |
+| huvudet saknas eller nyckeln är fel | `401` utan kropp. Databasen, sessionen och kroppen läses inte, och inget loggas |
+| körningen blev klar | `204` |
+| körningen blev klar, `failed` är över 0 och `sent` är 0 | `502` utan kropp |
+| körningen kastade | `500` genom `sendFailure` |
+
+Ingen session läses och ingen kaka sätts. En gissningsgräns behövs inte: nyckeln har 256 slumpade bitar, och fel nyckel kostar bara en hash.
+
+**Upprepade anrop.** Ett anrop som kommer medan en körning pågår väntar på samma körning och får dess svar. Inom `MAILING_JOB_PAUSE_MS`
+efter en körning som gav `204` eller `502` ges samma svar utan ny körning. En körning som kastade minns inte: nästa anrop
+försöker igen. Pausen ligger i processens minne. Två processer samtidigt, som vid en publicering, skyddas av bokföringen i `mailings` och av taken i 5.7.
+
+**Körningen:** `run(db, { today: stockholmDay(now), now })`. Efter `204` skrivs `job_runs` med `name = 'mailings'` och `finished_at = now`
+(`INSERT … ON CONFLICT (name) DO UPDATE`). Sedan en rad på stdout, bara i Renders logg:
+`` `Utskick: ${sent} skickade, ${failed} misslyckade, ${skipped} hoppades över.` ``, och är `stopped` sant
+` Ett tak nåddes, resten tas vid nästa körning.` direkt efter. `areMailingsDelayed` är sant när raden saknas eller är äldre än `MAILING_DELAY_MS`.
+
+| Händelse | Följd |
+|----------|-------|
+| jobbet körs två gånger | inget mejl dubbelt: nycklarna i `mailings` |
+| jobbet uteblir en dag | nästa dag tar det som fortfarande gäller. En räkning med påminnelse 0 dagar före missas, och rapporten har sju dagar på sig |
+| jobbet blir sent | dagen räknas när det körs |
+| servern stoppas mitt i | högst ett mejl uteblir (5.7). Jobbet försöker igen och resten skickas |
+
+### Arbetsflödet, ordagrant
+
+```yaml
+name: Dagens utskick
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: utskick
+
+jobs:
+  utskick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Starta dagens utskick
+        env:
+          MAILING_JOB_KEY: ${{ secrets.MAILING_JOB_KEY }}
+        run: |
+          if [ -z "$MAILING_JOB_KEY" ]; then
+            echo "Nyckeln är inte inlagd. Inget skickas."
+            exit 0
+          fi
+          curl --silent --show-error --fail --output /dev/null --max-time 60 \
+            --retry 10 --retry-delay 15 --retry-all-errors \
+            https://hemochekonomi.se/healthz
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --max-time 100 --retry 3 --retry-delay 30 \
+            --request POST --header "Authorization: Bearer $MAILING_JOB_KEY" \
+            https://hemochekonomi.se/api/jobb/utskick || true)
+          echo "Servern svarade $status."
+          [ "$status" = "204" ]
+```
+
+- `6.17 UTC` är 7.17 i Sverige på vintern och 8.17 på sommaren. Minuten är inte jämn, eftersom många scheman startar på hel timme.
+- `/healthz` väcker tjänsten. Den rör inte databasen. Sedan görs anropet, med tre omförsök vid tidsgräns och `5xx`.
+- **Loggen är öppen för alla** när repot är det. Den innehåller bara statuskoden och två fasta texter. Svarets kropp kastas, `set -x` används inte,
+  antalen står bara hos Render, och nyckeln maskeras av GitHub **[ANTAGANDE 1]**.
+- Ingen åtgärd (`uses:`), ingen hämtning av koden, inga rättigheter för jobbets token och ingen start från en pull request.
+- Utan hemlighet hos GitHub blir jobbet grönt och gör ingenting. Finns den bara hos GitHub blir jobbet rött med `404`.
+
+**När schemat stannar.** GitHub stänger av scheman i öppna repon efter 60 dagar utan aktivitet **[ANTAGANDE 2]**. Det märks i kortet
+i Mitt konto efter tre dygn, i ett mejl från GitHub **[ANTAGANDE 3]** och under Actions, där flödet är avstängt. Det slås på igen med **Enable
+workflow**. Ett rött jobb mejlas till den som senast ändrade schemat **[ANTAGANDE 3]**.
+
+### Kortet och policyn
+
+- `GET /api/mig` får fältet `mailings: isMailingOn()`. `loadMe` sätter `MAIL_CARD.hidden = body.mailings !== true` innan någon vy visas,
+  och `clearAccountView` döljer kortet. `hidden` står kvar i `index.html`. Hämtningen av valen sker som i 5.7, bara när kortet syns.
+- `GET` och `PUT /api/mig/utskick` svarar också med `delayed`, och bara när `isMailingOn()` läses `job_runs`. Annars är den `false`.
+  `PUT` godtar fortfarande exakt de två fälten.
+- Under ingressen i kortet: `<p class="lead" id="mail-delayed" hidden>Mejlen skickas inte just nu. Dina val sparas och gäller när utskicken är igång igen.</p>`
+  Den visas när `delayed` är `true` och döljs i `clearMailCard`. Den syns alltså från att nyckeln läggs in tills första körningen är klar.
+- `/api/avregistrera/<nyckel>` fungerar alltid, också utan `MAILING_JOB_KEY`.
+
+**Policytexterna** står i `integritet.html`, var och en mellan `<!-- utskick:start -->` och `<!-- utskick:end -->`. De ersätter 5.7:s tre
+policytexter. Inga befintliga meningar ändras.
+
+| Plats | Text |
+|-------|------|
+| sist i "Vilka uppgifter sparas?" | `<li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.</li>` |
+| "Var sparas de?", efter meningen som slutar med `utanför EU.` | `Påminnelser och månadsrapporter skickas på samma sätt och innehåller namn och belopp från din budget.` |
+| sist i stycket under "Hur länge sparas de?" | `Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.` |
+| "Dina rättigheter", före punkten om IMY | `<li>Du kan stänga av påminnelser och månadsrapporter under Mitt konto, eller med länken i varje mejl.</li>` |
+
+`insertMailTexts(html, isOn)` tar bort markörerna när `isOn` är sant, och markörerna med innehåll annars. Är antalet start- och
+slutmarkörer inte lika och minst ett, eller står de i fel ordning, kastas `RangeError` `insertMailTexts kräver hela par av utskicksmarkörer.`
+`serveStatic` anropar den bara för `/integritet`, före `renderPage`. Datumet på sidan är byggdagen, inte dagen nyckeln läggs in.
+
+**Pausa utskicken** gör man hos GitHub (**Disable workflow**), aldrig genom att ta bort nyckeln hos Render: då försvinner policytexten
+fast valen ligger kvar i databasen. Det står i README.
+
+### Användarens steg, i den här ordningen i README
+
+1. Publicera. Ingenting syns eller skickas än.
+2. Skapa nyckeln på din dator: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Klistra aldrig in den i en chatt eller en fil i projektet.
+3. GitHub, repot: **Settings → Secrets and variables → Actions → New repository secret**, namnet `MAILING_JOB_KEY`.
+4. Render, tjänsten: **Environment**, samma namn och värde. Spara och vänta på omstarten. Nu syns kortet och policytexterna.
+5. GitHub: **Actions → Dagens utskick → Run workflow**. Jobbet ska bli grönt med `Servern svarade 204.` och raden om mejlen försvinner ur kortet.
+6. Byta nyckel: nytt värde i steg 3 och 4. Jobbet är rött med `401` tills båda är bytta.
+
+### Tester
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (SU1) `mailing-job.test.js` | steget från versionen före: rader kvar, tabellen tom | satsen borttagen |
+| (SU2) samma | nyckeln: 42, 43, 128 och 129 tecken, blanksteg runt, `å` inuti, tom, saknas; varningen utan värdet | `43` → `42`; `128` → `129`; `^` och `$` borttagna, en i taget; `trim` borttagen |
+| (SU3) samma | huvudet: rätt, fel nyckel med samma längd, kortare, `bearer`, två blanksteg, utan `Bearer`, saknas. Källtexten har `timingSafeEqual` och jämför inte nyckeln med `===` | jämförelsen → `true`; `timingSafeEqual` → `===` |
+| (SU4) `api.test.js` | utan nyckel samma svar som `/api/finns-inte` för `GET`, `POST` och `PUT`; med nyckel `405`, `401`, `204`, `502`, `500`; vid `401` anropas databasen inte; ingen `Set-Cookie`; kroppen tom | `&& isMailingOn()` borttaget; kontrollen av huvudet flyttad efter körningen; `sent === 0` borttaget |
+| (SU5) `mailing-job.test.js` | två samtidiga anrop ger en körning; 9.59 och 10.00 minuter efter `204` och efter `502`; direkt efter ett kast; en äldre `now` | den pågående körningen inte delad; `<` → `<=`; `502` minns inte; kastet minns |
+| (SU6) samma | `today` är Sveriges dag vid `22:30Z` i juli och `23:30Z` i december; raden på stdout utan adresser, med och utan tak | `stockholmDay(now)` → `now.slice(0, 10)`; `stopped` utelämnat |
+| (SU7) samma | `delayed`: ingen rad, exakt tre dygn, en millisekund mer; `502` och kast skriver ingen rad | `>` → `>=`; raden skriven också vid `502` |
+| (SU8) `server.test.js`, `sidor.test.js` | policyn med och utan nyckel, ordagrant och utan markörer i svaret; nyckel med fel form ger sidan utan texterna; ett trasigt par kastar; ingen annan publik sida nämner påminnelser via mejl | `isOn` alltid sant; ett par utan slutmarkör i filen; spärren borttagen |
+| (SU9) `app.test.js` | kortet för `mailings` sant, falskt och saknat; inget anrop till `utskick` när det är dolt; `delayed` sant och sedan falskt; utloggning och ett annat konto | `!== true` → `=== false`; raden i `clearAccountView` borttagen; `#mail-delayed` döljs inte |
+| (SU10) `workflow.test.js` (ny) | filen är blocket ovan, tecken för tecken; vägen och nyckelns namn är de i `src/server`; ingen `uses:`, `pull_request` eller `set -x` | `permissions: {}` borttaget; vägen ändrad i `api.js` |
+
+(UT13) skrivs om: `runDailyMailings` importeras bara av `mailing-job.js`, och `runMailingJob` anropas bara i `handleMailingJob`. Mutation: ett anrop i `server.js`.
+
+**Befintliga tester som ändras** (sökta i `tests` här och i kopian där 5.7 byggs):
+
+- tabellistan i `db.test.js`, och varje träff för `version: <nuvarande>`, `SCHEMA_VERSION, ` och `MAILINGS_STEP` (i 5.7:s kopia
+  `account-code-`, `category-`, `login-code-`, `save-request-` och `subscription-migration`, `db-migrations`, `mailings` och `rates`)
+- `api.test.js`: jämförelserna av hela svaret från `GET /api/mig` (tre med `{ email: …, id: … }`) får `mailings: false`, svaren från `/api/mig/utskick`
+  får `delayed: false`. (LO4) får en egen lista, `EGNA_FELPROV`, med `handleMailingJob`, som prövas i (SU4). Den läggs inte i `FELVÄGAR` eller
+  `UTAN_SESSION`, eftersom ett annat test jämför de två listornas längd
+- `ownership.test.js`: `SESSION_HANDLERS` får `POST handleMailingJob`
+- `sidor.test.js`: `integritet.html` läses genom `insertMailTexts(html, false)` i (TX1). Datumet blir byggdagens
+- `app.test.js` (UT12): kortet tas fram med `mailings: true` i svaret, inte genom att testet rör elementet. `helpers/dom.js` får `mail-delayed` om elementen inte läses ur `index.html`
+- `log.test.js`, om listan över kända ord prövas, får `jobb`
+
+### Beslutslogg 5.8
+
+- **GitHub Actions i samma repo.** Skäl: gratis, inget nytt konto, och nyckeln stannar hos två tjänster som redan används. Pris: schemat kan bli sent eller stängas av. (nej)
+- **Nyckeln på servern är den enda inställningen.** Skäl: två inställningar kan säga emot varandra. (ja, 2026-10-12 om löften som inte stämmer)
+- **Kortet säger till när utskicken står still.** Skäl: servern kan inte se om GitHub har nyckeln eller har stängt av schemat. (ja, samma)
+- **Svaret väntar på körningen.** Skäl: jobbet blir rött när något gick fel. Ett svar direkt hade varit grönt varje dag. (nej)
+- **`401` för fel nyckel men `404` utan nyckel.** Skäl: användaren kan skilja en felskriven nyckel från en som saknas. Att vägen finns är ingen hemlighet, eftersom koden är öppen. (nej)
+- **Fel form på nyckeln stoppar inte starten.** Skäl: ett skrivfel får inte släcka hela sajten. (nej)
+
+## Paket 7.4: besöksstatistik utan kakor
+
+### Beslut
+
+1. En egen räknare i den egna databasen. Tre saker räknas per dag i Sverige: visningar av varje publicerad publik sida, skapade konton och hur
+   ofta en räknare på en öppen sida börjar användas. Bara summor sparas.
+2. IP-adress, kaka, webbläsarsträng, hänvisande sida, frågedelen i adressen och id för besök eller konto läses inte av räknaren, sparas
+   inte och loggas inte. Den kan alltså visa **visningar, inte besökare**. Det är priset för att siffrorna inte är personuppgifter.
+3. Vyerna i `/app` räknas inte, och inte vad någon gör där.
+4. Siffrorna läses i Neons SQL Editor. Ingen ny väg, nyckel eller sida.
+
+Bygger på etapp 3 (`raknesida.js`, `CALCULATORS`) och 7.2 (`/badda-in`). Byggs den före dem räknas det som finns, och sidorna läggs till i samma paket som skapar dem.
+
+### Migreringssteg, nästa lediga nummer: `src/server/migration-visit-counts.js`, `VISIT_COUNTS_STEP`
+
+```sql
+CREATE TABLE visit_counts (
+  day    TEXT COLLATE "C" NOT NULL CHECK (day ${DATE_CHECK}),
+  item   TEXT NOT NULL,
+  total  INTEGER NOT NULL CHECK (total > 0),
+  PRIMARY KEY (day, item)
+)
+```
+
+`item` är `` `sida ${sökväg}` ``, `` `räknare ${nyckel}` `` eller `konto skapat`. Tabellen har ingen koppling till något konto och är inte med i exporten.
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `src/server/visits.js` (ny) | räkningen i minnet och skrivningen |
+| `src/server/migration-visit-counts.js` (ny), `db.js` | steget |
+| `src/server/server.js`, `api.js` | anropen nedan och stängningen |
+| `src/web/raknat.js` (ny) | `countUse(key)` i webbläsaren. Rad i `STATIC_ROUTES` och `KNOWN_SEGMENTS` |
+| `raknare.js`, `artikel.js`, `raknesida.js`, `calculators.js` | anropar `countUse` |
+| `scripts/statistik.sql` (ny) | frågan, ordagrant nedan |
+| `integritet.html`, `cookies.html`, `README.md` | texterna |
+
+### `visits.js`
+
+```js
+export const FLUSH_IDLE_MS = 600000;      // 10 minuter efter den senaste räkningen
+export const FLUSH_MAX_MS = 3600000;      // högst 60 minuter efter den första som väntar
+export const MAX_PER_MINUTE = 120;        // per item och minut
+export const KEPT_MONTHS = 25;
+export const CALCULATOR_KEYS = Object.freeze(['comparison', /* och varje key i CALCULATORS */]);
+
+export function createVisitCounter({ now = nowIso, openDatabase = getDatabase, setTimer = setTimeout, clearTimer = clearTimeout } = {})
+// { countPage(req, pathname), countCalculator(req, key), countRegistration(), flush() }
+export const visits = createVisitCounter();
+```
+
+**När databasen rörs.** Räkningen sker i en `Map` i minnet och gör inget anrop. En timer (`unref`) skriver när `FLUSH_IDLE_MS` har gått sedan den
+senaste räkningen, dock senast `FLUSH_MAX_MS` efter den första som väntar. Är inget räknat finns ingen timer. Render lägger tjänsten i vila efter 15 minuter utan
+anrop **[ANTAGANDE 4]**, så ett ensamt besök hinner skrivas. Vid ständig trafik blir det en skrivning i timmen, och Neon kan vila emellan
+**[ANTAGANDE 5]**.
+
+**Skrivningen** är en transaktion: en `INSERT … ON CONFLICT (day, item) DO UPDATE SET total = visit_counts.total + EXCLUDED.total` med alla rader,
+sorterade på `day` och `item`, och sedan `DELETE FROM visit_counts WHERE day < ?` med dagen `KEPT_MONTHS` månader före `stockholmDay(now)`. Kartan
+byts mot en tom innan databasen anropas, så att det som räknas under tiden hamnar i nästa skrivning. `flush()` avvisas aldrig.
+Misslyckas den läggs talen tillbaka, `logError('statistik', error)` skrivs och timern startas om. Ett `flush()` under en pågående skrivning
+väntar på den och skriver sedan resten.
+
+I `shutdown` skrivs statistiken efter `backgroundIdle()` och före `closeDatabase()`.
+
+**Vad som kan tappas:** det som väntar när processen dör utan `SIGTERM`, alltså högst 60 minuter. Bryts anslutningen efter att databasen har sparat kan ett
+tal i stället räknas två gånger. Båda är godtagna: siffrorna är ungefärliga.
+
+**Vad som räknas som en visning.** `countPage` anropas efter `sendCacheable`, i `serveStatic` för `INDEXED_PATHS` och där räknarnas, artiklarnas,
+ordlistans och checklistornas sidor skickas, bara när sidan får indexeras. Bilder, PDF:er, `/app`, `/badda-in/…`, utkast och `404` räknas alltså
+inte. Sökvägen är den som matchade en känd sida, så en påhittad adress kan aldrig bli en rad. Alla villkor ska gälla:
+
+| Villkor | Tar bort |
+|---------|----------|
+| metoden är `GET` | `HEAD` och annat |
+| `Sec-Fetch-Dest` är `document` | enkla robotar, `curl`, länkförhandsvisningar och sidor i en ram, som inte skickar det värdet |
+| `Sec-Purpose` saknas | sidor som webbläsaren hämtar i förväg |
+
+`304` räknas, eftersom webbläsaren frågar vid varje besök. Webbläsarens bakåtknapp räknas inte. Gamla webbläsare utan `Sec-Fetch-Dest` räknas inte,
+och en robot som kör en riktig webbläsare räknas. Webbläsarsträngen läses inte för att sålla bort den.
+
+**Gränsen mot påhittade anrop:** högst `MAX_PER_MINUTE` per `item` och klockminut. Resten kastas tyst. Någon som vill kan fortfarande
+blåsa upp siffrorna; att hindra det kräver att besökaren känns igen, och det gör vi inte.
+
+### Räknarna
+
+| Väg | Hanterare | Svar |
+|-----|-----------|------|
+| `POST /api/raknare/<nyckel>` | `handleCountCalculator`, utan session | `204` utan kropp för en nyckel i `CALCULATOR_KEYS`, annars `404 { error: 'Okänd adress.' }`. Annan metod `405` |
+
+Kroppen, kakan och databasen läses inte. Bara ett anrop med `Sec-Fetch-Site: same-origin` räknas; övriga får samma `204`.
+
+`countUse(key)` skickar en gång per nyckel och sidladdning: `` fetch(`/api/raknare/${key}`, { method: 'POST', credentials: 'omit', keepalive: true }) ``.
+Fel sväljs och inget visas. `credentials: 'omit'` gör att kakan inte följer med. Inget användaren skriver skickas.
+
+- Den anropas vid det första `input` i räknarens formulär: `#calc-form` och `#calc-b-form` (`comparison`), artikelns två räknare
+  (`growth`, `currency`) och formuläret i `#rakna-ruta` (nyckeln i `data-rakna`). Inte i budgetformuläret och inte i `/app`.
+- **Inbäddade räknare skickar inget.** `calculatorContent` sätter `data-statistik` på rutan, `renderEmbedPage` gör det inte, och `raknesida.js`
+  anropar `countUse` bara när attributet finns. Dessutom saknar `EMBED_POLICY` `connect-src`, så att webbläsaren stoppar varje anrop.
+
+`countRegistration()` anropas i `handleConfirmCode` när resultatet är `204`.
+
+### Frågan, `scripts/statistik.sql`
+
+```sql
+SELECT item AS "Vad",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '7 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "7 dagar",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '30 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "30 dagar",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '365 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "365 dagar"
+  FROM visit_counts
+ GROUP BY item
+ ORDER BY 3 DESC, 1
+```
+
+README: logga in hos Neon, öppna **SQL Editor**, klistra in frågan och kör. Dagens siffror kan vara upp till en timme gamla. Siffrorna är
+visningar, inte personer, och dina egna besök räknas med.
+
+### Texterna
+
+`integritet.html`, nytt avsnitt efter "Kakor", före "Hur länge sparas de?":
+
+```html
+          <h2>Statistik</h2>
+          <p>
+            Vi räknar hur många gånger de öppna sidorna visas, hur många
+            konton som skapas och hur ofta räknarna på de öppna sidorna
+            används. Vi sparar bara antalet per dag. I statistiken finns ingen
+            IP-adress, inget om din webbläsare och inget som kan kopplas till
+            dig, så vi kan inte se vem som har besökt en sida eller om två besök
+            kommer från samma person. Vad du gör i appen räknas inte.
+            Siffrorna sparas i ungefär två år.
+          </p>
+```
+
+`cookies.html`, nytt stycke sist under "Inga andra kakor":
+`<p>Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare. Mer om det står i <a href="/integritet">integritetspolicyn</a>.</p>`
+
+Datumen på båda sidorna blir byggdagens. `Inga kakor för statistik eller reklam används.` stämmer fortfarande och ändras inte, och ingen banner
+behövs. Blocket för `cookies.html` och dess datumrad i påståendetabellen i del 12 ändras i samma paket.
+
+### Tester
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (BS1) `visits.test.js` | steget från versionen före; `total` 0 och en ogiltig dag avvisas | satsen borttagen; en `CHECK` i taget |
+| (BS2) samma | varje villkor för sig: `HEAD`, `Sec-Fetch-Dest` saknas, `iframe` och `empty`, `Sec-Purpose` `prefetch` | ett villkor i taget borttaget |
+| (BS3) `server.test.js` | `200` och `304` räknas; `/app`, okänd adress, bild, utkast, okänd artikel, `/badda-in/…` räknas inte; frågedelen är inte med; varje sida i `sitemap.xml` räknas under sin sökväg | `countPage` före kontrollen av sidan; `req.url` i stället för sökvägen; anropet borttaget, ett per plats |
+| (BS4) `visits.test.js` | med egen klocka och timer: inget databasanrop vid räkning; skrivning vid exakt 10 minuter efter den senaste och 60 efter den första; ingen timer utan räkning; timern är `unref` | `FLUSH_MAX_MS` borttaget; timern inte flyttad vid ny räkning; `unref` borttaget |
+| (BS5) samma | två skrivningar samma dag summeras; dagen byts kl. 23:00Z i december; ett fel ger talen vid nästa skrivning och en loggrad; en räkning under skrivningen tappas inte; dagen 25 månader bort står kvar och den före tas bort | `+ EXCLUDED.total` borttaget; kartan bytt efter skrivningen; talen inte återlagda; `<` → `<=` |
+| (BS6) samma | 120 och 121 i samma minut, nästa minut, två olika `item` | `<` → `<=`; gränsen gemensam för alla |
+| (BS7) `api.test.js` | varje nyckel, okänd nyckel, `GET`, `same-site`, saknat huvud; ingen kaka i svaret; databasen anropas inte; ett skapat konto räknas en gång och en fel kod ingen gång | kontrollen av nyckeln borttagen; huvudet inte prövat; `countRegistration` före kontrollen av `204` |
+| (BS8) `raknat.test.js` (ny), `raknare.test.js`, `artikel.test.js` och raknesidans test | ett anrop vid första `input`, inget vid laddningen, inget andra; exakt väg och val, ingen kropp; ett avvisat `fetch` ger inget fel; budgetformuläret skickar inget; sidan utan `data-statistik` skickar inget, och den inbäddade sidan saknar attributet; varje nyckel i `CREATORS` finns i `CALCULATOR_KEYS` | minnet av nyckeln borttaget; `credentials` borttaget; `catch` borttagen; villkoret för `data-statistik` borttaget |
+| (BS9) `visits.test.js` | `scripts/statistik.sql` körs i PGlite mot rader 6, 7, 29, 30, 364 och 365 dagar gamla | `>` → `>=`, en per kolumn |
+| (BS10) samma | efter anrop med adress, kaka, webbläsarsträng, hänvisning och frågedel finns inget av dem i tabellen eller loggen. `visits.js` nämner inte `user-agent`, `cookie`, `referer`, `clientIp` eller `remoteAddress` | sökvägen ersatt av `req.url`; `user-agent` tillagd i `item` |
+| (BS11) `server.test.js` | en server som får `shutdown` med en räkning som väntar har skrivit den före stängningen | anropet flyttat efter `closeDatabase` |
+
+På Windows kan (BS11) inte skicka en riktig `SIGTERM`. Ordningen i `shutdown` prövas då på källtexten, och skriv ut det i testet.
+
+**Befintliga tester som ändras** (sökta här och i kopian med etapp 7):
+
+- versionerna och tabellistan, som i 5.8
+- `api.test.js`: `EGNA_FELPROV` (se 5.8; skapas här om 7.4 byggs först) får `handleCountCalculator`, som inte rör databasen. `ownership.test.js`: `SESSION_HANDLERS` får `POST handleCountCalculator`
+- `sidfot.test.js`: `MAIN_COOKIES`. `sidor.test.js`: datumet och det nya avsnittet i `integritet.html`
+- importlistorna i `raknare.test.js` (listan som börjar med `import { formatSek }`), `artikel.test.js` (raden med `/core/dates.js`, `/core/exchange.js`, `/rakna.js`) och raknesidans test får `/raknat.js`
+- `server.test.js`: `/raknat.js` bland filerna. `log.test.js`, om listan prövas
+- `helpers/dom.js`: laddarna pekar om `/raknat.js`, och `createFetch` lägger anrop till `/api/raknare/` i en egen lista, så att räkningen av `anrop` i övriga tester inte ändras
+
+### Beslutslogg 7.4
+
+- **Egen räknare i stället för en tjänst.** Skäl: gratis, inget konto och inga uppgifter till någon annan. Pris: inga unika besökare, länder eller hänvisningar. (nej)
+- **`Sec-Fetch-Dest` i stället för webbläsarsträngen.** Skäl: den säger bara att en sida öppnades och pekar inte ut någon. (nej)
+- **Skriv efter tio minuters tystnad.** Skäl: en ren timtimer hade tappat nästan allt på en tjänst som somnar efter femton minuter. (nej)
+- **Första `input`, inte resultatet.** Skäl: samma regel för alla räknare, och beräkningarna rörs inte. (nej)
+- **Neons SQL Editor i stället för en egen väg.** Skäl: den är redan skyddad av användarens inloggning, och inget nytt kan läcka. (nej)
+- **Servern avgör vad som får räknas, inte webbläsaren.** (ja, 2026-10-14 om spärrar som bara känner igen sin egen stavning)
+
+### Antagandena, att kontrollera
+
+| # | Antagande | Om det är fel |
+|---|-----------|---------------|
+| 1 | GitHub döljer en hemlighet som `***` i loggen, också i ett öppet repo, och skickar den inte till kopior av repot | nyckeln skrivs ändå aldrig ut av flödet |
+| 2 | scheman i öppna repon stängs av efter 60 dagar utan aktivitet i repot | byt talet här och i README |
+| 3 | GitHub mejlar innan ett schema stängs av, och mejlar den som senast ändrade schemat när jobbet misslyckas | kortet i Mitt konto visar det ändå efter tre dygn |
+| 4 | Renders gratistjänst vilar efter 15 minuter utan anrop, räknar inte sina egna hälsokontroller, vaknar inom några minuter och skickar `SIGTERM` före vila och omstart | är tiden kortare sänks `FLUSH_IDLE_MS` under den |
+| 5 | Neons gratisnivå vilar efter 5 minuter och har en månadsgräns för hur länge databasen får vara igång | höj `FLUSH_MAX_MS` om gränsen närmar sig |
+| 6 | Render och dess proxy låter ett anrop ta 100 sekunder och släpper igenom `Authorization`, `Sec-Fetch-Dest`, `Sec-Fetch-Site` och `Sec-Purpose` | utan `Sec-Fetch-Dest` räknas inget; utan `Authorization` svarar vägen `401` |
+| 7 | GitHub Actions är gratis för repot: utan gräns i ett öppet repo, med ett antal minuter i ett stängt | flödet tar någon minut om dagen |
+| 8 | `curl` på `ubuntu-latest` skriver statuskoden en gång också efter omförsök, och har `--retry-all-errors` | jobbet blir rött fast mejlen skickades |
+| 9 | summor per dag utan id är inte personuppgifter, och anropet från räknarna kräver inget samtycke enligt lagen om elektronisk kommunikation | ta bort räkningen av räknarna, eller fråga först |
+
+**Bara en körning eller publicering avgör:** `curl`-delen mot en lokal server som svarar `503` två gånger och sedan `204` (antagande 8); frågan med
+`Europe/Stockholm` i PGlite och hos Neon; att en vilande tjänst väcks och jobbet blir grönt; att en vanlig sidvisning i Chrome, Safari och Firefox mot
+den riktiga adressen blir en rad efter tio minuter; att en inbäddad räknare på en annan sida inte gör något anrop; hur länge Neon är vaken per dygn.
