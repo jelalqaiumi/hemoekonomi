@@ -3570,7 +3570,8 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   i `tests/server.test.js`, `RESPONSE_TIMEOUT_MS` i `tests/server.test.js`, `CHILD_START_TIMEOUT_MS`
   i `tests/check-deps.test.js` (etapp 1), `RESPONSE_TIMEOUT_MS` i `tests/api.test.js`
   (etapp 1) och, sedan
-  del 14, `RESPONSE_TIMEOUT_MS` i `tests/auth.test.js`.
+  del 14, `RESPONSE_TIMEOUT_MS` i `tests/auth.test.js`, och
+  `RESPONSE_TIMEOUT_MS` i `tests/connection.test.js` (brutna anslutningar), som bryter en väntan på databasen.
   Varje träff för
   `grep -rn "setTimeout\|AbortSignal.timeout\|Promise.race\|performance.now" tests`
   står i kolumnen "Väntan spärren bryter" på raden för den konstant den använder,
@@ -41636,6 +41637,7 @@ CREATE TABLE visit_counts (
 ### `visits.js`
 
 ```js
+export const FLUSH_FIRST_MS = 30000;      // den första skrivningen i processen, efter den första räkningen
 export const FLUSH_IDLE_MS = 600000;      // 10 minuter efter den senaste räkningen
 export const FLUSH_MAX_MS = 3600000;      // högst 60 minuter efter den första som väntar
 export const FLUSH_GAP_MS = 1800000;      // minst 30 minuter mellan två försök att skriva
@@ -41647,11 +41649,27 @@ export function createVisitCounter({ now = nowIso, openDatabase = getDatabase, s
 export const visits = createVisitCounter();
 ```
 
-**När databasen rörs.** Räkningen sker i en `Map` i minnet och gör inget anrop. En timer (`unref`) skriver när `FLUSH_IDLE_MS` har gått sedan den
+**När databasen rörs.** Räkningen sker i en `Map` i minnet och gör inget anrop. En timer (`unref`) skriver. **Första gången i processen**
+`FLUSH_FIRST_MS` efter den första räkningen, medan Neon ännu är vaken efter serverns start. Därefter när `FLUSH_IDLE_MS` har gått sedan den
 senaste räkningen, dock senast `FLUSH_MAX_MS` efter den första som väntar och aldrig tidigare än `FLUSH_GAP_MS` efter förra försöket. Är inget räknat
-finns ingen timer. Render lägger tjänsten i vila efter 15 minuter utan anrop **[ANTAGANDE 4]**, så ett ensamt besök hinner skrivas. Ett besök strax efter en
-skrivning kan tappas om det sedan blir tyst. Vid ständig trafik blir det en skrivning i timmen, som mest två. Varje skrivning håller Neon vaken i ungefär fem minuter, alltså som mest
-cirka 124 av 400 timmar i månaden **[ANTAGANDE 5]**.
+finns ingen timer. Halvtimmen gäller bara så länge processen lever: Render lägger tjänsten i vila efter 15 minuter utan anrop **[ANTAGANDE 4]**, och minnet är då tomt.
+
+**Vad det kostar och tappar.** Simulerat 2026-12-30 med den riktiga räknaren i 30 dygn, omräknat till 31: vila efter 15 minuter utan `SIGTERM`, uppstarten rör
+databasen, och Neon vilar fem minuter efter den sista frågan **[ANTAGANDE 5]**. Månadens gräns är 400 timmar. Bara sidvisningar är med, inte det appen själv gör.
+
+| Besök | Neon vaken utan statistik | med statistik | Tappade visningar |
+|-------|---------------------------|---------------|-------------------|
+| var 10,5:e minut | 0 h | 118 h | 0 % |
+| var 15,1:a minut, det värsta som provades | 246 h | 271 h | 0 % |
+| var 16:e minut | 233 h | 256 h | 0 % |
+| 10 slumpade per dygn | 22 h | 24 h | 6 % |
+| 50 slumpade per dygn | 75 h | 90 h | 21 % |
+| 100 slumpade per dygn | 93 h | 129 h | 23 % |
+| 200 slumpade per dygn | 64 h | 127 h | 11 % |
+| 500 slumpade per dygn | 6 h | 72 h | 0 % |
+
+Tidigare väntade också den första skrivningen tio minuter. Det gav 465 timmar vid var 16:e minut och 196 vid 100 besök, men tappade 13 procent i stället för 23.
+Priset är alltså fler tappade visningar: de som kommer efter den första skrivningen hinner oftare inte skrivas före vilan. Med `SIGTERM` före vila tappades inget.
 
 **Skrivningen** är en transaktion: en `INSERT … ON CONFLICT (day, item) DO UPDATE SET total = visit_counts.total + EXCLUDED.total` med alla rader,
 sorterade på `day` och `item`, och sedan `DELETE FROM visit_counts WHERE day < ?` med dagen `KEPT_MONTHS` månader före `stockholmDay(now)`. Kartan
@@ -41661,9 +41679,9 @@ väntar på den och skriver sedan resten.
 
 I `shutdown` skrivs statistiken efter `backgroundIdle()` och före `closeDatabase()`.
 
-**Vad som kan tappas:** det som väntar när processen stoppas utan att `shutdown` körs, alltså högst 60 minuters räkning. Render får starta om
+**Vad som kan tappas:** det som väntar när processen stoppas utan att `shutdown` körs, alltså högst 60 minuters räkning, och regelbundet när tjänsten vilar (tabellen ovan). Render får starta om
 när som helst, och att `SIGTERM` kommer före vila är inte bekräftat **[ANTAGANDE 4b]**. Skrivningen vid stängning är en förbättring, inget skydd. Bryts anslutningen efter att databasen har sparat kan ett
-tal i stället räknas två gånger. Båda är godtagna: siffrorna är ungefärliga.
+tal i stället räknas två gånger. Det första är vanligt och det andra sällsynt, så siffrorna är en underkant.
 
 **Vad som räknas som en visning.** `countPage` anropas efter `sendCacheable`, i `serveStatic` för `INDEXED_PATHS` och där räknarnas, artiklarnas,
 ordlistans och checklistornas sidor skickas, bara när sidan får indexeras. Bilder, PDF:er, `/app`, `/badda-in/…`, utkast och `404` räknas alltså
@@ -41695,7 +41713,8 @@ SELECT item AS "Vad",
  ORDER BY 3 DESC, 1
 ```
 
-README: logga in hos Neon, öppna **SQL Editor**, klistra in frågan och kör. Dagens siffror kan vara upp till en timme gamla. Siffrorna är
+README: logga in hos Neon, öppna **SQL Editor**, klistra in frågan och kör. Dagens siffror kan vara upp till en timme gamla, och är en underkant eftersom servern vilar. Tabellen är tom
+tills den första skrivningen har gjorts. Siffrorna är
 visningar, inte personer, och dina egna besök räknas med.
 
 ### Texterna
@@ -41727,11 +41746,11 @@ införs (öppen punkt 9). Texterna säger bara vad som räknas och sparas, aldri
 | (BS1) `visits.test.js` | steget från versionen före; `total` 0 och en ogiltig dag avvisas | satsen borttagen; en `CHECK` i taget |
 | (BS2) samma | varje villkor för sig: `HEAD`, `Sec-Fetch-Dest` saknas, `iframe` och `empty` utan `navigate`, `Sec-Purpose` `prefetch` | ett villkor i taget borttaget |
 | (BS3) `server.test.js` | `200` och `304` räknas; `/app`, okänd adress, bild, utkast, okänd artikel, `/badda-in/…` räknas inte; frågedelen är inte med; varje sida i `sitemap.xml` räknas under sin sökväg | `countPage` före kontrollen av sidan; `req.url` i stället för sökvägen; anropet borttaget, ett per plats |
-| (BS4) `visits.test.js` | med egen klocka och timer: inget databasanrop vid räkning; skrivning vid exakt 10 minuter efter den senaste, 60 efter den första och tidigast 30 efter förra försöket, också när det misslyckades; ingen timer utan räkning; timern är `unref` | `FLUSH_MAX_MS` borttaget; `FLUSH_GAP_MS` borttaget; timern inte flyttad vid ny räkning; `unref` borttaget |
-| (BS5) samma | två skrivningar samma dag summeras; dagen byts kl. 23:00Z i december; ett fel ger talen vid nästa skrivning och en loggrad; en räkning under skrivningen tappas inte; dagen 25 månader bort står kvar och den före tas bort | `+ EXCLUDED.total` borttaget; kartan bytt efter skrivningen; talen inte återlagda; `<` → `<=` |
+| (BS4) `visits.test.js` | med egen klocka och timer: inget databasanrop vid räkning; den första skrivningen 30 sekunder efter den första räkningen; därefter vid exakt 10 minuter efter den senaste, 60 efter den första och tidigast 30 efter förra försöket, också när det misslyckades; ingen timer utan räkning; timern är `unref` | den första skrivningen väntar som de andra; den räknas från den senaste räkningen; `FLUSH_MAX_MS` borttaget; `FLUSH_GAP_MS` borttaget; timern inte flyttad vid ny räkning; `unref` borttaget |
+| (BS5) samma | två skrivningar samma dag summeras; dagen byts kl. 23:00Z i december; ett fel ger talen vid nästa skrivning och en loggrad; en räkning under skrivningen tappas inte; dagen 25 månader bort står kvar och den före tas bort; misslyckas bara rensningen sparas inget och talen kommer en gång nästa gång; raderna går i ordning efter dag och sida | `+ EXCLUDED.total` borttaget; kartan bytt efter skrivningen; talen inte återlagda, eller som 1; `DELETE` utanför transaktionen; en sortering i taget borttagen; `<` → `<=` |
 | (BS6) samma | 120 och 121 i samma minut, nästa minut, två olika `item` | `<` → `<=`; gränsen gemensam för alla |
 | (BS7) `api.test.js` | ett skapat konto räknas en gång, en fel kod och en inloggning ingen gång | `countRegistration` före kontrollen av `204`; anropet borttaget |
-| (BS8) `visits.test.js` | `scripts/statistik.sql` körs i PGlite mot rader 6, 7, 29, 30, 364 och 365 dagar gamla | `>` → `>=`, en per kolumn |
+| (BS8) `visits.test.js` | `scripts/statistik.sql` körs i PGlite mot rader 6, 7, 29, 30, 364 och 365 dagar gamla, och kl. 23.30 UTC, när det är nästa dag i Sverige | `>` → `>=`, en per kolumn; tidszonen borttagen |
 | (BS9) samma | efter anrop med adress, kaka, webbläsarsträng, hänvisning och frågedel finns inget av dem i tabellen eller loggen. `visits.js` nämner inte `user-agent`, `cookie`, `referer`, `clientIp` eller `remoteAddress` | sökvägen ersatt av `req.url`; `user-agent` tillagd i `item` |
 | (BS10) `server.test.js` | en server som får `shutdown` med en räkning som väntar har skrivit den före stängningen | anropet flyttat efter `closeDatabase` |
 
@@ -41749,6 +41768,7 @@ På Windows kan (BS10) inte skicka en riktig `SIGTERM`. Ordningen i `shutdown` p
 - **`Sec-Fetch-Dest` i stället för webbläsarsträngen.** Skäl: den säger bara att en sida öppnades och pekar inte ut någon. (nej)
 - **Skriv efter tio minuters tystnad, men högst en gång per halvtimme.** Skäl: en ren timtimer hade tappat nästan allt på en tjänst som somnar efter femton minuter, och utan
   halvtimmen kunde besök med drygt tio minuters mellanrum hålla Neon vaken i upp till 372 av månadens 400 timmar. Pris: lite mer kan tappas. (nej)
+- **Den första skrivningen efter en uppstart görs efter 30 sekunder.** Skäl: tjänsten vilar ofta, och då gäller inte halvtimmen. Uppstarten har redan väckt Neon. (ja, 2026-12-30)
 - **Användningen av räknarna räknas inte.** Den fanns i specens första version, med ett skript och ett eget anrop. PTS underrättelse till Folkhälsomyndigheten
   2023-06-26 underkände statistik som registrerade besök utan godkända kakor: 9 kap. 28 § lagen om elektronisk kommunikation gäller att lagra eller
   hämta uppgifter i besökarens utrustning, oavsett om de är personuppgifter. Räknarnas egna sidor räknas som andra sidor. (nej)
@@ -41757,8 +41777,6 @@ På Windows kan (BS10) inte skicka en riktig `SIGTERM`. Ordningen i `shutdown` p
 
 ### Antagandena, att kontrollera
 
-| # | Antagande | Om det är fel |
-|---|-----------|---------------|
 Koordinatorn kontrollerade 2 till 5 och 9 den 2026-12-30 i sökresultat från GitHubs, Renders, Neons och PTS egna webbplatser: sammanfattningar, inte hela sidorna.
 
 | # | Antagande | Läge | Om det är fel |
@@ -41779,7 +41797,7 @@ IMY något annat stängs räkningen av tills frågan är löst.
 
 **Bara en körning eller publicering avgör:** `curl`-delen mot en lokal server som svarar `503` två gånger och sedan `204` (antagande 8); frågan med
 `Europe/Stockholm` i PGlite och hos Neon; att en vilande tjänst väcks och jobbet blir grönt; att en vanlig sidvisning i Chrome, Safari och Firefox mot
-den riktiga adressen blir en rad efter tio minuter; hur många CU-timmar Neon använder per dygn.
+den riktiga adressen blir en rad efter en halv minut; hur många CU-timmar Neon använder per dygn.
 
 ### Byggt 2026-12-30
 
@@ -41792,3 +41810,36 @@ den riktiga adressen blir en rad efter tio minuter; hur många CU-timmar Neon an
 - `countPage` anropas på två ställen: i `serveStatic` och i `sendTemplatePage`, som skickar räknarnas, artiklarnas, ordlistans och checklistornas sidor.
 - Väntan till nästa skrivning är aldrig längre än `FLUSH_MAX_MS`, också om datorns klocka ställs tillbaka.
 - (BS10) kör en riktig server och `SIGTERM`-lyssnaren i den, genom `tests/helpers/avsluta.js`. Ordningen mot `closeDatabase` prövas dessutom på källtexten, eftersom en senare skrivning öppnar databasen igen.
+
+## Etapp 1: brutna anslutningar till databasen [granskningen 2026-12-30]
+
+Felet: bröts anslutningen till Postgres under en transaktion avslutades hela servern med `Unhandled 'error' event`. En fråga utanför en transaktion gick bra,
+eftersom `pool.query` har en egen lyssnare. Allt gäller `openPostgres` i `src/server/db.js`; PGlite har ingen anslutning att bryta.
+
+1. **En lyssnare per anslutning**, satt i `pool.on('connect')`. Den gör inget: felet når anropet genom frågan. En lyssnare per lån hade blivit fler för varje lån.
+2. **En trasig anslutning används aldrig igen.** Ett fel från `client.query` som inte är ett `pg.DatabaseError` är ett brott eller en tidsgräns. Då skickas inget
+   mer på den, varken `COMMIT` eller `ROLLBACK`, och den lämnas tillbaka med `release(fel)` så att poolen stänger den. Postgres rullar tillbaka när den försvinner.
+   Misslyckas `ROLLBACK` på samma sätt gäller detsamma. Ett nej från databasen, till exempel ett villkor, rullas tillbaka och anslutningen behålls.
+3. **Tidsgränser**, så att en databas som inte svarar aldrig låser de fem anslutningarna för alltid:
+
+| Konstant | Värde | Gäller |
+|----------|-------|--------|
+| `CONNECTION_TIMEOUT_MS` | 15 000 | väntan på en ledig anslutning eller att en ny öppnas. Neon vaknar på några sekunder |
+| `QUERY_TIMEOUT_MS` | 20 000 | varje fråga, mätt i appen. `statement_timeout` används inte, eftersom Neons poolade adress inte säkert godtar den |
+
+En väntan som går ut ger `500` med `Det gick inte att spara. Försök igen.` eller `readFailed`, som andra databasfel, och en rad i loggen. En transaktion med flera
+frågor kan ta en tidsgräns per fråga, men bara tills den första går ut.
+
+**När `COMMIT` blev osäkert.** Bryts anslutningen efter att `COMMIT` skickats vet appen inte om databasen hann spara. Användaren ser
+`Det gick inte att spara. Försök igen.`, också när det sparades. Det är aldrig halvt: antingen allt eller inget. Försöker användaren igen utan att ladda om kan en ny
+post finnas två gånger i den här versionen; från etapp 5 stoppas det av `X-Save-Id`.
+
+| Punkt | Testfil | Prövar | Mutation |
+|-------|---------|--------|----------|
+| (AN1) | `connection.test.js`, med `helpers/wire.js` | brott före `BEGIN`, före och efter en `INSERT`, före och efter `COMMIT`, och i en vanlig fråga, 28 brott: felet, inget halvt, nästa anrop går igenom, anslutningarna växer inte | lyssnaren borttagen |
+| (AN2) | samma | antalet lyssnare efter 20 lån; ett villkor som bryts behåller anslutningen och rullas tillbaka | lyssnaren per lån; varje fel räknas som ett brott; `ROLLBACK` borttaget |
+| (AN3) | samma | ingen svarar på `BEGIN`, `INSERT`, `COMMIT` eller `ROLLBACK`: felet vid 20 000 ms och inte före, nästa anrop går igenom | `query_timeout` borttaget; `release()` utan felet |
+| (AN4) | samma | sjätte anropet när fem hänger får felet vid 15 000 ms | `connectionTimeoutMillis` borttaget |
+| (AN5) | samma | kod som sväljer felet får ändå ingen `COMMIT` | spärren mot fler frågor borttagen |
+
+`helpers/wire.js` är en trådserver med PGlite bakom, utan nytt beroende. Tiden är en attrapp; `RESPONSE_TIMEOUT_MS` (30 000) i testfilen är bara en hängningsspärr.

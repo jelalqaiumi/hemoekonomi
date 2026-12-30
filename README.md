@@ -1705,7 +1705,13 @@ dagarna.
 
 - Siffrorna är **visningar, inte personer**, och dina egna besök räknas med.
 - Dagens siffror kan vara upp till en timme gamla.
-- Startar Render om servern kan det som räknats den senaste timmen försvinna.
+- Siffrorna är en **underkant**. Servern vilar efter 15 minuter utan besök och kan startas
+  om när som helst, och det som då inte hunnit skrivas försvinner. I en simulering
+  tappades upp till en fjärdedel av visningarna vid 50 till 100 besök per dygn, och
+  nästan inget vid 500.
+- Får du en **tom tabell** har inget skrivits än. Den första skrivningen görs en halv
+  minut efter det första besöket efter att servern har startat. Besök startsidan, vänta
+  en minut och kör frågan igen.
 - Vyerna i appen, utkast och räknare på andras sidor räknas inte.
 
 Lokalt räknas dina besök på samma sätt, i din egen databas.

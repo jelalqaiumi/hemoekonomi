@@ -6885,3 +6885,24 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome med tre påhittade filer. (1) `Datum;Text;Belopp;Valuta;Belopp i SEK`: köpet på 10 EUR blev en utgift på 10,00 kr i stället för 112,50. (2) Två tabeller i samma fil, den andra med `Saldo` före `Belopp`: köpet på 50 kr blev en insättning på `12 000,00 kr`. Förhandsvisningen visar bara de tre första raderna och avslöjar det inte. (3) Ett kortutdrag där köp står utan minus: köpen blev inkomster. Alla rader var ikryssade.
 **Varför:** `guessColumns` nöjer sig med den första kolumnen som heter `Belopp` och den första rubrikraden. Kolumnen `Valuta` läses aldrig, och inget frågar vad ett belopp utan minus betyder.
 **Regel framåt:** Ett belopp förväljs bara när det finns en enda kolumn vars rubrik innehåller `belopp`, bortsett från `Beloppsgräns`. En rad med en annan valuta än SEK i en kolumn som heter `Valuta` blir en felrad. Raderna under en ny rubrikrad med kolumnerna på andra platser läses med sina egna kolumner eller hamnar bland felraderna. Är alla eller nästan alla belopp positiva ska vyn säga att de räknas som insättningar och ha ett val som vänder tecknet. (KU3) ska ha de tre filerna. Ändra specen först.
+
+### 2026-12-30 — databas: bryts anslutningen till Postgres mitt i en transaktion dör hela servern
+**Vad gick fel:** Provat med den riktiga servern mot en Postgres på trådnivå (PGlite): anslutningen bröts när statistiken skrevs, och processen avslutades med exitkod 1 och `Unhandled 'error' event`. Nästa besökare fick `ECONNREFUSED`, och det som väntade i räknaren försvann. Samma sak hände vid `POST /api/auth/registrera`, så felet är äldre än paket 7.4 och gäller varje transaktion.
+**Varför:** `pool.on('error')` gäller bara lediga anslutningar. En utlånad från `pool.connect()` har ingen lyssnare, och `pg` skickar `error` på den när den bryts.
+**Regel framåt:** Sätt lyssnaren en gång per anslutning, `pool.on('connect', (client) => client.on('error', …))`, inte vid varje lån, för då växer antalet. Ett test bryter anslutningen under en transaktion och kräver att processen svarar på nästa anrop. PGlite i minnet kan inte visa felet.
+
+### 2026-12-30 — drift: gränsen på en skrivning per halvtimme gäller inte när Render väcker servern
+**Vad gick fel:** Simulerat med den riktiga räknaren: med ett besök var sextonde minut skrivs statistiken 90 gånger per dygn, inte 48. Neon är då vaken 465 timmar i månaden, mot 233 utan statistik och gränsen 400. Med 100 slumpade besök per dygn blir det 196 mot 93. Specen säger "som mest cirka 124".
+**Varför:** `attemptedAt` ligger i minnet och försvinner när tjänsten vilar. Uppstarten väcker dessutom Neon, som hinner somna innan skrivningen kommer tio minuter senare. Talet räknades för en process som aldrig stannar.
+**Regel framåt:** En gräns i minnet på en tjänst som vilar räknas också för "väcks, skriver, somnar", tillsammans med det uppstarten kostar. Arkitekten väljer, till exempel att det första efter en uppstart skrivs medan databasen ändå är vaken, inom fem minuter, och skriver om talen.
+
+### 2026-12-30 — README: statistiken tappar en del av besöken varje dag, men README nämner bara omstarter
+**Vad gick fel:** Simulerat utan `SIGTERM` före vila tappas 12 till 13 procent av besöken vid 50 till 100 om dygnet. README säger att siffror kan försvinna "startar Render om servern". Den som kör frågan före den första skrivningen får dessutom en tom tabell utan förklaring.
+**Varför:** Specen säger att ett besök strax efter en skrivning kan tappas, men det fördes inte in i README.
+**Regel framåt:** Skriv i README att siffrorna är något för låga, eftersom servern också vilar efter 15 minuter utan besök, och att tabellen är tom tills den första skrivningen har gjorts.
+
+### 2026-12-30 — test: statistikens transaktion och radernas ordning kan tas bort utan att något test faller
+**Vad gick fel:** `DELETE` flyttad ut ur transaktionen, `sort` på dag eller på item borttagen, och `add(day, item, total)` efter ett fel bytt mot `add(day, item, 1)` gav alla `EXIT=0` med `visits.test.js`. Med den sista tappas besök. Med den första räknas talen två gånger när rensningen misslyckas. Utan `sort` kan två processer låsa varandra. Koden är rätt.
+**Varför:** Testerna får alltid hela skrivningen att misslyckas, aldrig bara rensningen, och läser raderna sorterade ur databasen.
+**Regel framåt:** (BS5) ska låta bara `DELETE` misslyckas en gång och kräva rätt tal efter nästa skrivning, läsa ordningen på parametrarna till `INSERT`, och ha minst två visningar av samma sida före felet. Mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.

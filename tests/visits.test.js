@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { nowIso } from '../src/core/dates.js';
 import { MEMORY_PATH, MIGRATION_STEPS, exec, openDatabase, readRows, transaction, write } from '../src/server/db.js';
 import { VISIT_COUNTS_STEP } from '../src/server/migration-visit-counts.js';
-import { FLUSH_GAP_MS, FLUSH_IDLE_MS, FLUSH_MAX_MS, KEPT_MONTHS, MAX_PER_MINUTE, createVisitCounter } from '../src/server/visits.js';
+import { FLUSH_FIRST_MS, FLUSH_GAP_MS, FLUSH_IDLE_MS, FLUSH_MAX_MS, KEPT_MONTHS, MAX_PER_MINUTE, createVisitCounter } from '../src/server/visits.js';
 import { QUIET, allRows, fillEveryTable, insert, newTarget, schema, stepsUpTo, version, withDatabase } from './helpers/migration.js';
 import { useLog } from './helpers/innehall.js';
 
@@ -102,18 +102,27 @@ test('(BS2) bara en sida som webbläsaren öppnar räknas', () => {
   }
 });
 
-test('(BS4) databasen rörs först 10 minuter efter den senaste räkningen och senast 60 efter den första', async (t) => {
+test('(BS4) första skrivningen görs 30 sekunder efter den första räkningen, sedan 10 minuter efter den senaste och senast 60 efter den första', async (t) => {
+  assert.equal(FLUSH_FIRST_MS, 30000);
   assert.deepEqual([FLUSH_IDLE_MS, FLUSH_MAX_MS, FLUSH_GAP_MS], [10 * MINUTE, 60 * MINUTE, 30 * MINUTE]);
   const { db, rows } = await medDatabas(t);
   const rigg = riggad({ openDatabase: async () => db });
   assert.equal(rigg.left, null, 'ingen timer utan räkning');
   rigg.view();
-  assert.deepEqual([rigg.left, rigg.unrefs], [10 * MINUTE, 1]);
-  rigg.move(4 * MINUTE);
+  assert.deepEqual([rigg.left, rigg.unrefs], [30000, 1]);
+  rigg.move(20000);
   rigg.view();
-  assert.deepEqual([rigg.left, rigg.unrefs, rigg.opened], [10 * MINUTE, 2, 0]);
+  assert.deepEqual([rigg.left, rigg.unrefs, rigg.opened], [10000, 2, 0], 'från den första räkningen');
   await rigg.fire();
   assert.deepEqual([rigg.opened, rigg.left, await rows()], [1, null, [['2026-12-28', 'sida /', 2]]]);
+
+  // En räkning långt efter förra skrivningen väntar tio minuter från den senaste.
+  rigg.move(120 * MINUTE);
+  rigg.view();
+  rigg.move(4 * MINUTE);
+  rigg.view();
+  assert.equal(rigg.left, 10 * MINUTE);
+  await rigg.fire();
 
   // Ständig trafik, långt efter förra skrivningen: 60 minuter efter den första.
   rigg.move(120 * MINUTE);
@@ -122,9 +131,9 @@ test('(BS4) databasen rörs först 10 minuter efter den senaste räkningen och s
     assert.equal(rigg.left, Math.min(10, 60 - i * 5) * MINUTE, `${i * 5} minuter`);
     rigg.move(5 * MINUTE);
   }
-  assert.deepEqual([rigg.left, rigg.opened], [0, 1]);
+  assert.deepEqual([rigg.left, rigg.opened], [0, 2]);
   await rigg.fire();
-  assert.equal(rigg.opened, 2);
+  assert.equal(rigg.opened, 3);
 });
 
 test('(BS4) det går minst 30 minuter mellan två försök, också efter ett som misslyckades', async (t) => {
@@ -159,11 +168,11 @@ test('(BS4) efter ett misslyckat försök räknas de 60 minuterna från den för
   const rigg = riggad();
   rigg.view();
   await rigg.fire();
-  for (let i = 0; i < 9; i += 1) {
+  for (let i = 0; i < 11; i += 1) {
     rigg.move(5 * MINUTE);
     rigg.view();
   }
-  assert.equal(rigg.left, 5 * MINUTE, '55 minuter efter den första');
+  assert.equal(rigg.left, 4.5 * MINUTE, '55,5 minuter efter den första');
 });
 
 test('(BS5) skrivningar samma dag läggs ihop, och dagen byts vid midnatt i Sverige', async (t) => {
@@ -199,6 +208,44 @@ test('(BS5) ett fel ger en loggrad, och talen kommer med nästa gång', async (t
   assert.deepEqual(await rows(), []);
   await rigg.fire();
   assert.deepEqual(await rows(), [['2026-12-28', 'sida /a', 2]]);
+});
+
+test('(BS5) misslyckas bara rensningen sparas inget, och nästa gång kommer hela talet en gång', async (t) => {
+  useLog(t);
+  const { db, rows } = await medDatabas(t);
+  const rigg = riggad({ openDatabase: async () => db });
+  await insert(db, 'visit_counts', { day: '2020-01-01', item: 'gammal', total: 1 });
+  await exec(db, 'CREATE TABLE spärr (day TEXT, item TEXT, FOREIGN KEY (day, item) REFERENCES visit_counts (day, item))');
+  await write(db, "INSERT INTO spärr VALUES ('2020-01-01', 'gammal')");
+  rigg.view('/a');
+  rigg.view('/a');
+  await rigg.counter.flush();
+  assert.deepEqual(await rows(), [['2020-01-01', 'gammal', 1]]);
+  await exec(db, 'DROP TABLE spärr');
+  await rigg.fire();
+  assert.deepEqual(await rows(), [['2026-12-28', 'sida /a', 2]]);
+});
+
+test('(BS5) raderna skrivs i ordning efter dag och sida, så att två processer inte låser varandra', async (t) => {
+  const { db } = await medDatabas(t);
+  const written = [];
+  const recorded = {
+    transaction: (work) => db.transaction(work),
+    run: (sql, params) => {
+      if (sql.includes('INSERT')) {
+        written.push(params);
+      }
+      return db.run(sql, params);
+    }
+  };
+  const rigg = riggad({ openDatabase: async () => recorded, start: '2026-12-30T23:30:00.000Z' });
+  rigg.view('/b');
+  rigg.view('/a');
+  // Klockan ställs tillbaka över midnatt, så att den senare dagen räknas först.
+  rigg.move(-60 * MINUTE);
+  rigg.view('/b');
+  await rigg.counter.flush();
+  assert.deepEqual(written, [['2026-12-30', 'sida /b', 1, '2026-12-31', 'sida /a', 1, '2026-12-31', 'sida /b', 1]]);
 });
 
 test('(BS5) det som räknas under en skrivning tappas inte, och en andra flush väntar på den första', async (t) => {
@@ -268,6 +315,18 @@ test('(BS8) frågan i scripts/statistik.sql summerar 7, 30 och 365 dagar', async
     { Vad: 'sida /a', '7 dagar': 1000001, '30 dagar': 1000111, '365 dagar': 1011111 },
     { Vad: 'konto skapat', '7 dagar': 2, '30 dagar': 2, '365 dagar': 2 }
   ]);
+});
+
+test('(BS8) frågan räknar dagarna i svensk tid, också mellan midnatt i Sverige och midnatt UTC', async (t) => {
+  const { db } = await medDatabas(t);
+  const source = await fs.readFile(new URL('../scripts/statistik.sql', import.meta.url), 'utf8');
+  assert.equal(source.split('now()').length, 4);
+  // 00.30 den 31 december i Sverige.
+  const sql = source.replaceAll('now()', "TIMESTAMPTZ '2026-12-30 23:30:00+00'");
+  for (const [day, total] of [['2026-12-25', 1], ['2026-12-24', 10], ['2026-12-02', 100], ['2026-12-01', 1000], ['2026-01-01', 10000], ['2025-12-31', 100000]]) {
+    await insert(db, 'visit_counts', { day, item: 'sida /', total });
+  }
+  assert.deepEqual(await readRows(db, sql), [{ Vad: 'sida /', '7 dagar': 1, '30 dagar': 111, '365 dagar': 11111 }]);
 });
 
 test('(BS9) inget om besökaren hamnar i tabellen eller loggen', async (t) => {
