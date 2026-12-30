@@ -34,6 +34,18 @@ export function getArticleDir() {
   return path.join(SRC_DIR, 'artiklar');
 }
 
+export function getGlossaryDir() {
+  return path.join(SRC_DIR, 'ordlista');
+}
+
+export function getChecklistDir() {
+  return path.join(SRC_DIR, 'checklistor');
+}
+
+export function getTipDir() {
+  return path.join(SRC_DIR, 'spartips');
+}
+
 export function getImageDir() {
   return path.join(SRC_DIR, 'web', 'bilder');
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import { growthPlan, loanCalculation } from '../src/core/calc.js';
@@ -8,13 +9,15 @@ import { comparisonText, electricityCost, electricityText } from '../src/core/el
 import { RATE_OLD_TEXT, conversionText, rateText } from '../src/core/exchange.js';
 import { formatRateHundredths } from '../src/core/loan.js';
 import { formatSek } from '../src/core/money.js';
+import { MUNICIPALITY_TAX } from '../src/core/municipalities.js';
 import { MORTGAGE_KEYS, mortgagePlan, validateMortgageDraft } from '../src/core/mortgage.js';
 import { formatPercent } from '../src/core/percent.js';
 import { ROTRUT_KEYS, rotRutPlan, validateRotRutDraft } from '../src/core/rotrut.js';
 import { STUDENT_KEYS, studentLoanPlan, validateStudentDraft } from '../src/core/student-loan.js';
 import { WAGE_KEYS, wageAfterTax } from '../src/core/wage.js';
-import { yearlyValues } from '../src/core/yearly-values.js';
-import { renderCalculatorPage } from '../src/server/calculators.js';
+import { yearSources, yearlyValues } from '../src/core/yearly-values.js';
+import { CALCULATORS, EMBED_PATHS, RUT_PAGE, STUDENT_PAGE, renderCalculatorPage, renderEmbedPage } from '../src/server/calculators.js';
+import { getArticleDir } from '../src/server/paths.js';
 import { calcViewHtml, createArtikelDom, createFetch, flush, loadArtikel } from './helpers/dom.js';
 import { readTemplate } from './helpers/sidor.js';
 
@@ -67,6 +70,46 @@ test('(E3-9) rutan är dold tills lyssnarna finns, och bara valutan hämtar, en 
       assert.deepEqual(anrop.map(({ method, url }) => [method, url]), vantade);
     });
   }
+});
+
+// Fälten för varje inbäddad räknare och ett svar som ska synas.
+const INBADDADE = {
+  'ranta-pa-ranta': [{ 'calc-growth-start': '100000', 'calc-growth-monthly': '1000', 'calc-growth-rate': '7', 'calc-growth-years': '10' }, 'calc-growth-final'],
+  lan: [{ 'calc-loan-amount': '200000', 'calc-loan-rate': '5', 'calc-loan-months': '24' }, 'calc-loan-monthly'],
+  elkostnad: [{ 'calc-electricity-usage': '5000', 'calc-electricity-fixed-price': '98', 'calc-electricity-fixed-fee': '49' }, 'calc-electricity-rows'],
+  bilkostnad: [{ 'calc-car-mil': '1500', 'calc-car-consumption': '0,65', 'calc-car-fuel-price': '18,49' }, 'calc-car-per-mil'],
+  'lon-efter-skatt': [{ 'calc-wage-salary': '35000', 'calc-wage-table': '33' }, 'calc-wage-net'],
+  bolan: [{ 'calc-mortgage-income': '30000', 'calc-mortgage-expenses': '18000', 'calc-mortgage-down': '500000', 'calc-mortgage-rate': '4' }, 'calc-mortgage-price'],
+  'rot-och-rut': [{ 'calc-rotrut-labor': '40000' }, 'calc-rotrut-pay'],
+  csn: [{ 'calc-student-debt': '300000', 'calc-student-age': '30' }, 'calc-student-year']
+};
+
+test('(E7-10) varje inbäddad räknare räknar som på sin sida, utan att hämta något', async (t) => {
+  const inbaddad = await fs.readFile(path.join(getArticleDir(), 'inbaddad.html'), 'utf8');
+  assert.deepEqual(EMBED_PATHS.map((sokvag) => sokvag.slice('/badda-in/'.length)), Object.keys(INBADDADE));
+  const ovriga = [RUT_PAGE, STUDENT_PAGE, MUNICIPALITY_TAX[0].url];
+  const nycklar = { mortgage: MORTGAGE_KEYS, rotrut: ROTRUT_KEYS, student: STUDENT_KEYS, wage: WAGE_KEYS };
+  for (const [namn, [varden, svarsfalt]] of Object.entries(INBADDADE)) {
+    const visat = [];
+    for (const html of [sidan(namn), renderEmbedPage(inbaddad, `/badda-in/${namn}`, IDAG)]) {
+      await t.test(namn, async (t2) => {
+        const { dom, skriv, anrop } = await starta(t2, namn, { html });
+        skriv(varden);
+        assert.deepEqual(anrop, []);
+        assert.ok(dom.falt(svarsfalt).textContent.length + dom.falt(svarsfalt).children.length > 0, `${namn} räknade inte`);
+        visat.push(dom.ids.filter((id) => id !== 'innehall').map((id) => [id, dom.falt(id).hidden, dom.falt(id).textContent, dom.falt(id).children.map((rad) => rad.textContent)]));
+      });
+    }
+    assert.deepEqual(visat[1], visat[0], namn);
+    const html = renderEmbedPage(inbaddad, `/badda-in/${namn}`, IDAG);
+    assert.equal(/<form\b[^>]*\baction=/i.test(html), false, namn);
+    const { key, path: egen } = CALCULATORS.find((entry) => entry.path === `/rakna/${namn}`);
+    const kallor = nycklar[key] === undefined ? [] : yearSources(nycklar[key], 2027).map(({ url }) => url);
+    const lankar = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map(([, href]) => href);
+    assert.deepEqual(lankar.filter((href) => href !== egen && !kallor.includes(href) && !ovriga.includes(href)), [], namn);
+    assert.ok(lankar.includes(egen), namn);
+  }
+  assert.equal(renderEmbedPage(inbaddad, '/badda-in/valuta', IDAG), null);
 });
 
 test('(E3-9) räntan räknar', async (t) => {
@@ -361,7 +404,14 @@ test('(E4-10) bolånet: varje läge, varje fält till rätt nyckel, tabellen och
   ]));
   assert.deepEqual(rader(dom, 'calc-mortgage-rows').map(([ranta, , , kvar]) => [ranta, kvar])[1], ['5,00\u00a0%', '\u22121\u00a0500,00\u00a0kr']);
 
-  skriv({ 'calc-mortgage-income': '45000', 'calc-mortgage-expenses': '20000', 'calc-mortgage-down': '30000' });
+  // Lånet stannar vid gränsen för amortering, så pengar blir över: exakt 100 kr, och ett öre mindre.
+  const BANKEN = 'Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.';
+  for (const [inkomst, kvar, text] of [['19475', '100,00\u00a0kr', BANKEN], ['19474,99', '99,99\u00a0kr', GRANSEN]]) {
+    skriv({ 'calc-mortgage-income': inkomst, 'calc-mortgage-expenses': '15000', 'calc-mortgage-fee': '', 'calc-mortgage-down': '450000' });
+    assert.deepEqual([rader(dom, 'calc-mortgage-rows')[0][3], ...texter(dom, 'calc-mortgage-limit')], [kvar, text], inkomst);
+  }
+
+  skriv({ 'calc-mortgage-income': '45000', 'calc-mortgage-expenses': '20000', 'calc-mortgage-fee': '3000', 'calc-mortgage-down': '30000' });
   assert.deepEqual(texter(dom, 'calc-mortgage-limit'), ['Kontantinsatsen sätter gränsen.']);
   skriv({ 'calc-mortgage-expenses': '42000' });
   assert.deepEqual(lage(dom, 'mortgage'), ['Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.', {}]);

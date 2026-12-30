@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createServer } from '../src/server/server.js';
+import { pngSize } from './helpers/png.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
@@ -12,7 +13,6 @@ import { attributeMap } from './helpers/tema.js';
 
 const HOST = '127.0.0.1';
 const A_BASE = 'https://exempel.test';
-const HERO_PATH = fileURLToPath(new URL('../src/web/bilder/hero.png', import.meta.url));
 const ALT_MAX_LENGTH = 420;
 
 const ALT = 'En mobil med appens månadsvy: vad som är kvar att leva på i oktober, och hyran, maten och en elräkning som förfaller om fyra dagar.';
@@ -39,6 +39,22 @@ const NEW_PAGES = [
     'Räknare för lån och avbetalning | Hem och Ekonomi',
     'Räkna ut kostnaden per månad, den totala kostnaden och den effektiva räntan för ett lån eller en avbetalning. Gratis och utan konto.'
   ]
+];
+
+const HERO_IMAGE = [
+  ['og:image', '{{BASE_URL}}/bilder/hero.png'],
+  ['og:image:type', 'image/png'],
+  ['og:image:width', '1920'],
+  ['og:image:height', '1080'],
+  ['og:image:alt', ALT]
+];
+// Räknaren har sin egen delningsbild (ARKITEKTUR.md, "Etapp 7, paket 7.1").
+const CALCULATOR_IMAGE = [
+  ['og:image', '{{BASE_URL}}/bilder/delning-raknare.png'],
+  ['og:image:type', 'image/png'],
+  ['og:image:width', '1200'],
+  ['og:image:height', '630'],
+  ['og:image:alt', 'Rubriken Räknare för lån och avbetalning på ljusblå bakgrund, med loggan för Hem och Ekonomi.']
 ];
 
 // Taggarna i "Taggarna, ordagrant" för varje sida, med {{BASE_URL}} kvar. På /
@@ -80,11 +96,7 @@ const EXPECTED = Object.freeze({
     ['og:title', title],
     ['og:description', description],
     ['og:url', `{{BASE_URL}}${sokvag}`],
-    ['og:image', '{{BASE_URL}}/bilder/hero.png'],
-    ['og:image:type', 'image/png'],
-    ['og:image:width', '1920'],
-    ['og:image:height', '1080'],
-    ['og:image:alt', ALT],
+    ...(sokvag === '/raknare' ? CALCULATOR_IMAGE : HERO_IMAGE),
     ['twitter:card', 'summary_large_image']
   ]]))
 });
@@ -131,7 +143,8 @@ function request(port, rawPath, host) {
         });
         res.on('error', reject);
         res.on('end', () => {
-          resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') });
+          const raw = Buffer.concat(chunks);
+          resolve({ status: res.statusCode, headers: res.headers, raw, body: raw.toString('utf8') });
         });
       }
     );
@@ -204,14 +217,7 @@ function sortPairs(pairs) {
   return [...pairs].map((pair) => JSON.stringify(pair)).sort();
 }
 
-async function heroSize() {
-  const buffer = await fs.readFile(HERO_PATH);
-  assert.equal(buffer.toString('latin1', 12, 16), 'IHDR', 'det första stycket i hero.png är inte IHDR');
-  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
-}
-
 async function provaTaggar(port, host, base, lage) {
-  const size = await heroSize();
   for (const [, sokvag] of PUBLIC_PAGES) {
     const etikett = `läge ${lage} ${sokvag}`;
     const res = await request(port, sokvag, host);
@@ -240,7 +246,9 @@ async function provaTaggar(port, host, base, lage) {
     assert.equal(byKey.get('og:title'), pageTitle(res.body), `${etikett}: og:title skiljer sig från <title>`);
     assert.equal(byKey.get('og:description'), metaDescription(res.body), `${etikett}: og:description skiljer sig från meta description`);
     assert.equal(byKey.get('og:url'), canonicalHref(res.body), `${etikett}: og:url skiljer sig från canonical`);
-    assert.equal(byKey.get('og:image'), `${base}/bilder/hero.png`, `${etikett}: og:image`);
+    const bild = await request(port, byKey.get('og:image').slice(base.length), host);
+    assert.deepEqual([bild.status, bild.headers['content-type']], [200, 'image/png'], `${etikett}: og:image`);
+    const size = pngSize(bild.raw);
     assert.equal(byKey.get('og:image:width'), String(size.width), `${etikett}: og:image:width mot IHDR`);
     assert.equal(byKey.get('og:image:height'), String(size.height), `${etikett}: og:image:height mot IHDR`);
     assert.equal([...byKey.get('og:image:alt')].length <= ALT_MAX_LENGTH, true, `${etikett}: og:image:alt är längre än ${ALT_MAX_LENGTH} tecken`);
@@ -248,9 +256,6 @@ async function provaTaggar(port, host, base, lage) {
       assert.equal(res.body.includes('ond.example'), false, `${etikett}: kroppen innehåller ond.example`);
     }
   }
-  const bild = await request(port, '/bilder/hero.png', host);
-  assert.equal(bild.status, 200, `läge ${lage} /bilder/hero.png`);
-  assert.equal(bild.headers['content-type'], 'image/png', `läge ${lage} /bilder/hero.png`);
 }
 
 test('(SEO12) og- och twitter-taggarna på de publika sidorna i läge A, med ett främmande Host', async (t) => {
@@ -331,12 +336,16 @@ function withBase(value, base) {
   return value;
 }
 
-test('(SEO13) bara landning.html har JSON-LD på disk, och det går att tolka', async () => {
-  const landning = ldScripts(await fs.readFile(WEB('landning.html'), 'utf8'));
-  assert.equal(landning.length, 1, 'landning.html har inte exakt ett JSON-LD');
-  parseLd(landning[0], 'landning.html');
-  // ARKITEKTUR.md del 12, (FOT12): ingen publik sida utom landning.html har JSON-LD.
-  for (const fil of [...PUBLIC_PAGES.map(([file]) => file).filter((file) => file !== 'landning.html'), 'index.html']) {
+const LD_FILES = ['landning.html', 'raknare.html'];
+
+test('(SEO13) bara landning.html och raknare.html har JSON-LD på disk, och det går att tolka', async () => {
+  for (const fil of LD_FILES) {
+    const scripts = ldScripts(await fs.readFile(WEB(fil), 'utf8'));
+    assert.equal(scripts.length, 1, `${fil} har inte exakt ett JSON-LD`);
+    parseLd(scripts[0], fil);
+  }
+  // ARKITEKTUR.md del 12, (FOT12): ingen annan publik sida har JSON-LD.
+  for (const fil of [...PUBLIC_PAGES.map(([file]) => file).filter((file) => !LD_FILES.includes(file)), 'index.html']) {
     assert.deepEqual(ldScripts(await fs.readFile(WEB(fil), 'utf8')), [], `${fil} har JSON-LD`);
   }
 });
@@ -355,10 +364,17 @@ async function provaJsonLd(port, host, base, lage) {
   assert.deepEqual(app, withBase(EXPECTED_WEB_APPLICATION, base), `${etikett}: WebApplication`);
   assert.equal(description, metaDescription(res.body), `${etikett}: description skiljer sig från meta description`);
   assert.equal(app.url, canonicalHref(res.body), `${etikett}: url skiljer sig från canonical`);
-  for (const [, sokvag] of PUBLIC_PAGES.filter(([file]) => file !== 'landning.html')) {
+  for (const [, sokvag] of PUBLIC_PAGES.filter(([file]) => !LD_FILES.includes(file))) {
     const sida = await request(port, sokvag, host);
     assert.deepEqual(ldScripts(sida.body), [], `läge ${lage} ${sokvag} har JSON-LD`);
   }
+
+  // (E7-2): räknaren för lån, med sidans egen rubrik och beskrivning.
+  const raknare = await request(port, '/raknare', host);
+  const { name, description: text, ...resten } = parseLd(ldScripts(raknare.body)[0], '/raknare');
+  assert.deepEqual([name, text], [/<h1\b[^>]*>([^<]*)/.exec(raknare.body)[1], metaDescription(raknare.body)], `läge ${lage} /raknare`);
+  const { name: appens, publisher: { email, ...publisher }, ...gemensamt } = EXPECTED_WEB_APPLICATION;
+  assert.deepEqual(resten, withBase({ '@context': 'https://schema.org', ...gemensamt, url: '{{BASE_URL}}/raknare', publisher }, base), `läge ${lage} /raknare`);
 }
 
 test('(SEO13) JSON-LD i svaret i läge A, med ett främmande Host', async (t) => {

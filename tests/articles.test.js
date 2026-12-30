@@ -21,6 +21,8 @@ import { getArticleDir, getWebDir } from '../src/server/paths.js';
 import { readCachedExchangeRates } from '../src/server/rates.js';
 import { renderPage, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer, start } from '../src/server/server.js';
+import { TOMMA_LAGER } from './helpers/innehall.js';
+import { assertShareImage } from './helpers/png.js';
 import {
   PROVARTIKEL_ALLT, PROVARTIKEL_UTAN, PUBLIC_PAGES, PROVDAG, PROVKURS, provartikel, readAllPages, readTemplate
 } from './helpers/sidor.js';
@@ -113,7 +115,7 @@ function stang(server) {
 async function starta(t, filer, { env = {}, idag = PROVDAG } = {}) {
   useEnv(t, env);
   const dir = await katalog(t, filer);
-  const server = createServer(createRequestHandler(() => idag, { articles: createArticleStore({ dir }) }));
+  const server = createServer(createRequestHandler(() => idag, { ...TOMMA_LAGER, articles: createArticleStore({ dir }) }));
   t.after(() => stang(server));
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const { port } = server.address();
@@ -126,7 +128,7 @@ test('(AR4) en hel artikel får alla fält, och valfria är null eller false', (
   const { body, ...utan } = provartikel('prov', kalla());
   assert.deepEqual(utan, {
     slug: 'prov', title: 'Provartikeln utan block', description: 'b'.repeat(70), category: 'BUDGET', ingress: 'i'.repeat(40),
-    image: 'prov.svg', alt: 'En bild av mynt', published: '2026-12-27', updated: null, order: null, draft: false, words: 2
+    image: 'prov.svg', alt: 'En bild av mynt', share: null, published: '2026-12-27', updated: null, order: null, draft: false, words: 2
   });
   assert.deepEqual(body, ['<p>Ett stycke.</p>']);
   const med = provartikel('prov', kalla({ updated: '2026-12-27', order: '7', draft: 'true' }));
@@ -145,6 +147,7 @@ test('(AR4) varje krav i huvudet prövas på båda sidor om sin gräns', () => {
     ['category', 'Budget', false], ['category', 'A B', false],
     ['image', 'prov.png', true], ['image', 'finns-inte.svg', false], ['image', 'Prov.svg', false], ['image', '../prov.svg', false],
     ['image', 'prov.jpg', false],
+    ['share', 'prov.png', true], ['share', 'prov.svg', false], ['share', 'finns-inte.png', false], ['share', 'Prov.png', false],
     ['published', '2026-02-29', false], ['published', '2026-1-1', false], ['published', '2028-02-29', true],
     ['updated', '2026-12-26', false], ['updated', '2026-12-27', true], ['updated', '2026-13-01', false],
     ['order', '0', false], ['order', '1', true], ['order', '99', true], ['order', '100', false], ['order', '01', false],
@@ -397,7 +400,7 @@ test('(AR6) titel, beskrivning, canonical, delningstaggar och JSON-LD i läge A,
     assert.ok(lista.body.includes('<title>Artiklar om privatekonomi | Hem och Ekonomi</title>'));
     assert.equal(/<script/.test(lista.body), false);
     const varden = taggvarden(lista.body);
-    assert.deepEqual([varden.canonical, varden['og:type']], bas === null ? [undefined, undefined] : [`${bas}/artiklar`, 'website']);
+    assert.deepEqual([varden.canonical, varden['og:type'], varden['og:image']], bas === null ? [undefined, undefined, undefined] : [`${bas}/artiklar`, 'website', `${bas}/bilder/delning-artiklar.png`]);
   };
   await kontrollera(`http://127.0.0.1:${port}`);
   process.env.NODE_ENV = 'production';
@@ -435,7 +438,7 @@ test('(AR6) mallens header, ikon och logga är de i integritet.html', async () =
   }
   assert.ok(mall.includes('<main id="innehall">\n'), 'mallens main');
   assert.deepEqual([...new Set(mall.match(/\{\{\w+\}\}/g))].sort(), [
-    '{{BASE_URL}}', '{{BESKRIVNING}}', '{{INNEHALL}}', '{{JSONLD}}', '{{OGTYP}}', '{{SKRIPT}}', '{{SOKVAG}}', '{{TITEL}}', '{{YEAR}}'
+    '{{BASE_URL}}', '{{BESKRIVNING}}', '{{DELNING}}', '{{INNEHALL}}', '{{JSONLD}}', '{{OGTYP}}', '{{SKRIPT}}', '{{SOKVAG}}', '{{TITEL}}', '{{YEAR}}'
   ]);
 });
 
@@ -464,6 +467,47 @@ test('(AR6) sidan har brickan, datumen, bilden, ansvarstexten och länken i ordn
 <p class="artikel-kort-mer" aria-hidden="true">Läs mer &#8594;</p>
 </div>
 </li>`));
+});
+
+test('(E7-5) share ger sidan sin egen delningsbild, först i JSON-LD, och bilden är artikelns', async (t) => {
+  const filer = {
+    'klar.md': kalla({ title: 'En "bra" artikel', share: 'klar-delning.png' }), 'klar-delning.png': 'x', 'ensam-delning.png': 'x',
+    'utkast.md': kalla({ share: 'utkast-delning.png', draft: 'true' }), 'utkast-delning.png': 'x'
+  };
+  const { port, get } = await starta(t, filer);
+  const bas = `http://127.0.0.1:${port}`;
+  const { body } = await get('/artiklar/klar');
+  const varden = taggvarden(body);
+  assert.deepEqual(
+    [varden['og:image'], varden['og:image:width'], varden['og:image:alt']],
+    [`${bas}/artiklar/klar-delning.png`, '1200', 'Rubriken En &quot;bra&quot; artikel på ljusblå bakgrund, med loggan för Hem och Ekonomi.']
+  );
+  const ld = JSON.parse(/<script type="application\/ld\+json">([^<]*)<\/script>/.exec(body)[1]);
+  assert.deepEqual(ld.image, [`${bas}/artiklar/klar-delning.png`, `${bas}/artiklar/prov.svg`]);
+  const status = async (namn) => (await get(`/artiklar/${namn}`)).status;
+  assert.deepEqual([await status('klar-delning.png'), await status('utkast-delning.png'), await status('ensam-delning.png')], [200, 200, 404]);
+  Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
+  assert.deepEqual([await status('klar-delning.png'), await status('utkast-delning.png')], [200, 404]);
+  for (const share of ['finns-inte.png', 'prov.svg']) {
+    assert.equal(felen(kalla({ share })).length, 1, share);
+  }
+});
+
+test('(E7-4) listan och varje artikel i src/artiklar har sin egen delningsbild', async (t) => {
+  useEnv(t);
+  const server = createServer(createRequestHandler(() => PROVDAG));
+  t.after(() => stang(server));
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const { port } = server.address();
+  const sidor = [
+    ['/artiklar', '/bilder/delning-artiklar.png'],
+    ...(await createArticleStore().read()).map(({ slug }) => [`/artiklar/${slug}`, `/artiklar/${slug}-delning.png`])
+  ];
+  for (const [sokvag, bild] of sidor) {
+    const taggar = new Map(Object.entries(taggvarden((await hamta(port, sokvag)).body)));
+    assert.equal(taggar.get('og:image'), `http://127.0.0.1:${port}${bild}`);
+    assertShareImage(taggar, await hamta(port, bild), sokvag);
+  }
 });
 
 test('(AR7) bara exakta namn ur listan svarar, allt annat är 404 utan kropp', async (t) => {
@@ -555,7 +599,7 @@ test('(AR15) startsidan har de tre nyaste korten mellan skärmbilderna och förd
   const banan = (html, klass) => new RegExp(`<svg class="overgang" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">\\s*<path class="${klass}" d="([^"]*)"`).exec(html)[1];
   assert.equal(banan(sektion, 'overgang-tillbaka'), banan(body, 'overgang-yta'));
 
-  const [fore, efter] = (await landningsfilen()).split('{{ARTIKLAR}}');
+  const [fore, efter] = (await landningsfilen()).replace('{{SPARTIPS}}', '').split('{{ARTIKLAR}}');
   assert.match(fore, /<section class="visning">(?:(?!<section)[\s\S])*<\/section>\s*$/);
   assert.match(efter, /^\s*<section class="varfor"/);
   const i = body.indexOf(sektion);
@@ -573,7 +617,7 @@ test('(AR15) utan artiklar är sidorna som förut: ingen sektion och ingen länk
   assert.ok((await get('/kontakt')).body.includes(LANK));
   Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
   const { body } = await get('/');
-  assert.equal(body, (await landningsfilen()).replace('{{ARTIKLAR}}', '').replace(LANK, '').replaceAll(MENYLANK, '').replaceAll('{{BASE_URL}}', B).replace('{{YEAR}}', '2026'));
+  assert.equal(body, (await landningsfilen()).replace('{{ARTIKLAR}}', '').replace('{{SPARTIPS}}', '').replace(LANK, '').replaceAll(MENYLANK, '').replaceAll('{{BASE_URL}}', B).replace('{{YEAR}}', '2026'));
   assert.ok((await landningsfilen()).includes(LANK));
   for (const [, sokvag] of [...PUBLIC_PAGES, ['', '/artiklar']]) {
     const sida = await get(sokvag);
@@ -649,6 +693,33 @@ test('(AR9) de tre första artiklarna har rubrikerna, blocken och bara tal som b
   assert.deepEqual(belopp.filter((tal) => !visade.includes(tal)), []);
   assert.ok(texten(ranta).includes('<a href="/rakna/ranta-pa-ranta">Räkna på ditt eget sparande</a>. Räknaren är gratis och kräver inget konto.'));
   assert.equal(texten(ranta).includes('/app?rakna'), false);
+});
+
+// ARKITEKTUR.md, "Etapp 8, paket 8.4".
+const ETAPP_8 = [
+  ['sank-elrakningen', 'Så sänker du din elräkning', 'BOENDE', 1, ['/rakna/elkostnad']],
+  ['isk-eller-sparkonto', 'ISK eller sparkonto \u2013 vad passar dig?', 'SPARA', 2, ['/ordlista/isk', '/rakna/ranta-pa-ranta']],
+  ['skapa-en-buffert', 'Så skapar du en buffert', 'SPARA', 3, ['/ordlista/buffert', '/app?rakna']],
+  ['infor-deklarationen', 'Checklista inför deklarationen', 'SKATT', 4, ['/ordlista/ranteavdrag', '/rakna/rot-och-rut']],
+  ['kostnad-for-barn', 'Vad kostar det att ha barn?', 'FAMILJ', 5, ['/ordlista/buffert', '/app?registrera']],
+  ['sag-upp-abonnemang', 'Så säger du upp abonnemang du inte använder', 'BUDGET', 6, ['/app?registrera']],
+  ['fast-eller-rorligt', 'Fast eller rörligt elavtal och bolån', 'BOENDE', 7, ['/rakna/elkostnad', '/rakna/bolan', '/ordlista/amortering']]
+];
+
+test('(E8-13) de sju artiklarna har titeln, brickan, ordningen, delningsbilden och länkarna, som utkast och som publicerade', async () => {
+  const filer = await fs.readdir(getArticleDir());
+  for (const [slug, title, category, order, lankar] of ETAPP_8) {
+    const kallan = (await fs.readFile(path.join(getArticleDir(), `${slug}.md`), 'utf8')).replace(/^draft: true\r?\n/m, '');
+    for (const draft of [false, true]) {
+      const { article, errors } = parseArticle(slug, draft ? kallan.replace('---', '---\ndraft: true') : kallan, filer);
+      assert.deepEqual(errors, undefined, slug);
+      assert.deepEqual([article.title, article.category, article.order, article.draft, article.share], [title, category, order, draft, `${slug}-delning.png`]);
+      const text = article.body.map((del) => (typeof del === 'string' ? del : `href="${del.params.href ?? ''}"`)).join('\n');
+      for (const adress of lankar) {
+        assert.ok(text.includes(`href="${adress}"`), `${slug} länkar inte till ${adress}`);
+      }
+    }
+  }
 });
 
 test('(AR14) varje SVG har rätt mått, bara tillåtna element och färger, och ingen text eller referens', async () => {

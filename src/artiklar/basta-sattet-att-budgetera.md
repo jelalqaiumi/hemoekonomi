@@ -5,6 +5,7 @@ category: BUDGET
 ingress: En budget behöver inte vara krånglig. Följ fem steg och se hur månadens pengar räcker.
 image: basta-sattet-att-budgetera.svg
 alt: En lista på en skrivplatta med tre rader avbockade, en penna och mynt i tre högar.
+share: basta-sattet-att-budgetera-delning.png
 published: 2026-12-28
 order: 2
 ---

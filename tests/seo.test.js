@@ -6,8 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 import { articlePaths, createArticleStore } from '../src/server/articles.js';
 import { CALCULATOR_PATHS } from '../src/server/calculators.js';
-import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from '../src/server/seo.js';
+import { checklistPaths, createChecklistStore } from '../src/server/checklists.js';
+import { createGlossaryStore, glossaryPaths, parseWord } from '../src/server/glossary.js';
+import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, shareTags, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
+import { TOMMA_LAGER } from './helpers/innehall.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
@@ -90,9 +93,14 @@ function request(port, rawPath, host) {
   });
 }
 
-// Sitemapen med räknarna och därefter artiklarna i src/artiklar.
+// Sitemapen med räknarna och därefter artiklarna och orden i projektets egna filer.
 async function vantadSitemap(base) {
-  return sitemapXml(base, [...CALCULATOR_PATHS, ...articlePaths(await createArticleStore().read())]);
+  return sitemapXml(base, [
+    ...CALCULATOR_PATHS,
+    ...articlePaths(await createArticleStore().read()),
+    ...glossaryPaths(await createGlossaryStore().read()),
+    ...checklistPaths(await createChecklistStore().read())
+  ]);
 }
 
 async function useSeoServer(t, values, handler = undefined) {
@@ -130,6 +138,20 @@ test('(SEO6) läge A: i drift med APP_URL läses aldrig Host', async (t) => {
   assert.equal(sitemap.body.includes('ond.example'), false);
 });
 
+test('(E8-6) sitemapen har räknarna, artiklarna, orden och checklistorna i den ordningen', async (t) => {
+  const { item } = parseWord('prov', `---\nword: provord\ndescription: ${'b'.repeat(70)}\n---\n${'ord '.repeat(60)}`);
+  const lager = (items) => ({ read: async () => items });
+  const artiklar = [{ slug: 'en-artikel', draft: false, body: [] }];
+  const adresser = async (stores) => {
+    const port = await useSeoServer(t, { NODE_ENV: 'production', APP_URL: B }, createRequestHandler(undefined, stores));
+    return [...(await request(port, '/sitemap.xml', 'ond.example')).body.matchAll(/<loc>([^<]*)</g)].map(([, adress]) => adress.slice(B.length));
+  };
+  const forst = [...INDEXED_PATHS, ...CALCULATOR_PATHS, '/artiklar', '/artiklar/en-artikel'];
+  assert.deepEqual(await adresser({ articles: lager(artiklar), glossary: lager([item]), checklists: lager([{ slug: 'en-lista', draft: false }, { slug: 'utkast', draft: true }]) }),
+    [...forst, '/ordlista', '/ordlista/prov', '/checklistor', '/checklistor/en-lista']);
+  assert.deepEqual(await adresser({ articles: lager(artiklar), glossary: lager([]), checklists: lager([]) }), forst);
+});
+
 test('(SEO6) läge B: utan APP_URL utanför drift blir basadressen Host', async (t) => {
   const port = await useSeoServer(t, { NODE_ENV: undefined, APP_URL: undefined });
   const base = `http://127.0.0.1:${port}`;
@@ -149,6 +171,20 @@ test('(SEO6) läge C: utan basadress saknar robots.txt Sitemap-raden och sitemap
   process.env.APP_URL = B;
   const efter = await request(port, '/sitemap.xml', 'ond.example');
   assertSeoText(efter, SITEMAP_TYPE, await vantadSitemap(B), 'samma server efter att APP_URL satts');
+});
+
+test('(E7-3) shareTags ger raderna för hero-bilden tecken för tecken, och escapar sidans rubrik', async () => {
+  const sida = (await fs.readFile(WEB('villkor.html'), 'utf8')).replaceAll('\r\n', '\n');
+  const rader = sida.split('\n').filter((rad) => rad.includes('og:image'));
+  assert.equal(rader.length, 5);
+  assert.equal(`    ${shareTags(null)}`, rader.join('\n'));
+  assert.equal(shareTags({ path: '/bilder/x.png', heading: 'Så "här" <b> & så' }), [
+    '<meta property="og:image" content="{{BASE_URL}}/bilder/x.png" />',
+    '<meta property="og:image:type" content="image/png" />',
+    '<meta property="og:image:width" content="1200" />',
+    '<meta property="og:image:height" content="630" />',
+    '<meta property="og:image:alt" content="Rubriken Så &quot;här&quot; &lt;b&gt; &amp; så på ljusblå bakgrund, med loggan för Hem och Ekonomi." />'
+  ].join('\n    '));
 });
 
 const RENDER_PAGE_MESSAGE = 'renderPage kräver exakt ett SEO-block och platshållaren bara inuti det.';
@@ -340,10 +376,12 @@ test('(E3-8) sitemapen har räknarna efter de fasta sidorna och före artiklarna
     const artiklar = articlePaths(await createArticleStore().read());
     assert.ok(artiklar.length > 1);
     const port = await useSeoServer(t2, { NODE_ENV: undefined, APP_URL: undefined });
-    assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare, ...artiklar]);
+    // Facit räknas ur filerna, eftersom ord och checklistor kommer med när de publiceras.
+    const ovriga = [...glossaryPaths(await createGlossaryStore().read()), ...checklistPaths(await createChecklistStore().read())];
+    assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare, ...artiklar, ...ovriga]);
   });
   await t.test('utan artiklar', async (t2) => {
-    const utan = createRequestHandler(undefined, { articles: { dir: '', read: async () => [] } });
+    const utan = createRequestHandler(undefined, TOMMA_LAGER);
     const port = await useSeoServer(t2, { NODE_ENV: undefined, APP_URL: undefined }, utan);
     assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare]);
   });

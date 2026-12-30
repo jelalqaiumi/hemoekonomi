@@ -16,16 +16,19 @@ import {
 } from './articles.js';
 import { isTrustProxyValid, readSessionToken } from './auth.js';
 import { backgroundIdle } from './background.js';
-import { CALCULATOR_PATHS, renderCalculatorPage } from './calculators.js';
+import { CALCULATOR_PATHS, EMBED_PATHS, renderCalculatorPage, renderEmbedPage } from './calculators.js';
 import { redirectTarget } from './canonical-host.js';
+import { CHECKLISTS_LINK, CHECKLISTS_PATH, checklistPaths, createChecklistStore, pdfPath, renderChecklistPage } from './checklists.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from './db.js';
 import { isProduction } from './env.js';
+import { GLOSSARY_LINK, GLOSSARY_PATH, createGlossaryStore, glossaryPaths, renderGlossaryPage } from './glossary.js';
 import { errorLabel, logError, requestLabel } from './log.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
 import { sendCacheable } from './respond.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
+import { createTipStore, insertTip } from './tips.js';
 
 const DEFAULT_PORT = 3000;
 
@@ -54,6 +57,8 @@ const SHUTDOWN_LIMIT_MS = 15000;
 // "Etapp 1", "Säkerhetshuvuden").
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// En inbäddad räknare får visas på andras sidor. Utan connect-src kan den inte anropa något.
+const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *";
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()';
 
 const HTML_TYPE = 'text/html; charset=utf-8';
@@ -173,7 +178,7 @@ function showsAccount(req, pathname) {
   return pathname === '/app' || (pathname === '/raknare' && readSessionToken(req) !== null);
 }
 
-async function serveStatic(req, res, pathname, today, store) {
+async function serveStatic(req, res, pathname, today, stores) {
   const target = resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
@@ -186,8 +191,9 @@ async function serveStatic(req, res, pathname, today, store) {
   }
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
-    const text = insertArticles(content.toString('utf8'), await store.read());
-    body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
+    const day = today();
+    const text = insertTip(insertArticles(content.toString('utf8'), await stores.articles.read()), await stores.tips.read(), day);
+    body = renderPage(text, publicBaseUrl(req), day.slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
     headers['X-Robots-Tag'] = 'noindex';
@@ -211,60 +217,117 @@ async function readArticleRate(article) {
   }
 }
 
-// Skickar en sida byggd ur sidmallen, för artiklarna och räknarna. render får mallen.
-async function sendTemplatePage(req, res, { today, articles, indexed = true }, render) {
-  const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
-  const html = renderPage(insertArticles(render(template), articles), publicBaseUrl(req), today().slice(0, 4));
+// Skickar en sida byggd ur sidmallen. render får mallen och svarar { html, indexed }, eller
+// null när sidan inte finns.
+async function sendTemplatePage(req, res, today, stores, render) {
+  const page = render(await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8'));
+  if (page === null) {
+    sendNotFound(res);
+    return;
+  }
+  const html = renderPage(insertArticles(page.html, await stores.articles.read()), publicBaseUrl(req), today().slice(0, 4));
   await sendCacheable(req, res, html, {
     'Content-Type': HTML_TYPE,
     'Content-Security-Policy': PAGE_POLICY,
-    ...(indexed ? {} : { 'X-Robots-Tag': 'noindex' })
+    ...(page.indexed ? {} : { 'X-Robots-Tag': 'noindex' })
   });
 }
 
 // Svarar med true när sökvägen är exakt en av räknarnas (ARKITEKTUR.md, "Etapp 3").
-async function serveCalculators(req, res, pathname, today, store) {
+async function serveCalculators(req, res, pathname, today, stores) {
   if (!CALCULATOR_PATHS.includes(pathname)) {
     return false;
   }
-  await sendTemplatePage(req, res, { today, articles: await store.read() }, (template) => renderCalculatorPage(template, pathname, today()));
+  const words = await stores.glossary.read();
+  await sendTemplatePage(req, res, today, stores, (template) => (
+    { html: renderCalculatorPage(template, pathname, today(), { baseUrl: publicBaseUrl(req), words }), indexed: true }));
+  return true;
+}
+
+// Svarar med true när sökvägen är exakt en av de inbäddade räknarnas. Skyddet mot ramar
+// släpps först då. Sidan läser varken kakan eller databasen.
+async function serveEmbeds(req, res, pathname, today) {
+  if (!EMBED_PATHS.includes(pathname)) {
+    return false;
+  }
+  const template = await fs.readFile(path.join(getArticleDir(), 'inbaddad.html'), 'utf8');
+  res.removeHeader('X-Frame-Options');
+  await sendCacheable(req, res, renderEmbedPage(template, pathname, today()), {
+    'Content-Type': HTML_TYPE,
+    'Content-Security-Policy': EMBED_POLICY,
+    'X-Robots-Tag': 'noindex'
+  });
+  return true;
+}
+
+// Svarar med true när sökvägen hör till ordlistan. Sökvägen jämförs bara med orden som finns.
+async function serveGlossary(req, res, pathname, today, stores) {
+  if (pathname !== GLOSSARY_PATH && !pathname.startsWith(`${GLOSSARY_PATH}/`)) {
+    return false;
+  }
+  const words = await stores.glossary.read();
+  await sendTemplatePage(req, res, today, stores, (template) => renderGlossaryPage(template, pathname, words));
+  return true;
+}
+
+// Svarar med true när sökvägen hör till checklistorna. PDF:en skickas som en bilaga, eftersom
+// webbläsarens visare kan stoppas av skyddet på svaret.
+async function serveChecklists(req, res, pathname, today, stores) {
+  if (pathname !== CHECKLISTS_PATH && !pathname.startsWith(`${CHECKLISTS_PATH}/`)) {
+    return false;
+  }
+  const checklists = await stores.checklists.read();
+  const printed = checklists.find((checklist) => pdfPath(checklist) === pathname);
+  const pdf = printed === undefined ? null : await readOrNull(path.join(stores.checklists.dir, `${printed.slug}.pdf`));
+  if (pdf !== null) {
+    await sendCacheable(req, res, pdf, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${printed.slug}.pdf"`
+    });
+    return true;
+  }
+  await sendTemplatePage(req, res, today, stores, (template) => renderChecklistPage(template, pathname, checklists));
   return true;
 }
 
 // Svarar med true när sökvägen hör till artiklarna (ARKITEKTUR.md del 16 B, "Vägarna").
 // Namnet i sökvägen jämförs bara med listan och blir aldrig en del av en filsökväg.
-async function serveArticles(req, res, pathname, today, store) {
+async function serveArticles(req, res, pathname, today, stores) {
   if (pathname !== ARTICLES_PATH && !pathname.startsWith(`${ARTICLES_PATH}/`)) {
     return false;
   }
-  const articles = await store.read();
+  const articles = await stores.articles.read();
   if (pathname === ARTICLES_PATH) {
-    const indexed = articlePaths(articles).length > 0;
-    await sendTemplatePage(req, res, { today, articles, indexed }, (template) => renderArticleList(template, articles));
+    const links = [
+      ...((await stores.glossary.read()).length > 0 ? [GLOSSARY_LINK] : []),
+      ...((await stores.checklists.read()).length > 0 ? [CHECKLISTS_LINK] : [])
+    ];
+    await sendTemplatePage(req, res, today, stores, (template) => (
+      { html: renderArticleList(template, articles, links), indexed: articlePaths(articles).length > 0 }));
     return true;
   }
   const name = pathname.slice(ARTICLES_PATH.length + 1);
   const article = articles.find((article) => article.slug === name);
   if (article !== undefined) {
     const rate = await readArticleRate(article);
-    await sendTemplatePage(req, res, { today, articles, indexed: !article.draft }, (template) =>
-      renderArticlePage(template, article, { rate, today: today() }));
+    await sendTemplatePage(req, res, today, stores, (template) => (
+      { html: renderArticlePage(template, article, { rate, today: today() }), indexed: !article.draft }));
     return true;
   }
-  const illustrated = articles.find((article) => article.image === name);
-  const image = illustrated === undefined ? null : await readOrNull(path.join(store.dir, illustrated.image));
+  const fileName = articles.flatMap(({ image, share }) => [image, share]).find((image) => image === name);
+  const image = fileName === undefined ? null : await readOrNull(path.join(stores.articles.dir, fileName));
   if (image === null) {
     sendNotFound(res);
     return true;
   }
   await sendCacheable(req, res, image, {
-    'Content-Type': IMAGE_TYPES[path.extname(illustrated.image).slice(1)],
+    'Content-Type': IMAGE_TYPES[path.extname(fileName).slice(1)],
     'Content-Security-Policy': ARTICLE_IMAGE_POLICY
   });
   return true;
 }
 
-async function handleRequest(req, res, today, articles) {
+async function handleRequest(req, res, today, stores) {
   let url;
   try {
     url = new URL(req.url, 'http://127.0.0.1');
@@ -303,7 +366,12 @@ async function handleRequest(req, res, today, articles) {
       sendNotFound(res);
       return;
     }
-    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [...CALCULATOR_PATHS, ...articlePaths(await articles.read())]));
+    sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [
+      ...CALCULATOR_PATHS,
+      ...articlePaths(await stores.articles.read()),
+      ...glossaryPaths(await stores.glossary.read()),
+      ...checklistPaths(await stores.checklists.read())
+    ]));
     return;
   }
 
@@ -311,15 +379,27 @@ async function handleRequest(req, res, today, articles) {
     return;
   }
 
-  if (await serveCalculators(req, res, pathname, today, articles)) {
+  if (await serveCalculators(req, res, pathname, today, stores)) {
     return;
   }
 
-  if (await serveArticles(req, res, pathname, today, articles)) {
+  if (await serveEmbeds(req, res, pathname, today)) {
     return;
   }
 
-  await serveStatic(req, res, pathname, today, articles);
+  if (await serveArticles(req, res, pathname, today, stores)) {
+    return;
+  }
+
+  if (await serveGlossary(req, res, pathname, today, stores)) {
+    return;
+  }
+
+  if (await serveChecklists(req, res, pathname, today, stores)) {
+    return;
+  }
+
+  await serveStatic(req, res, pathname, today, stores);
 }
 
 function setSecurityHeaders(res) {
@@ -335,10 +415,16 @@ function setSecurityHeaders(res) {
   }
 }
 
+function createStores() {
+  return { articles: createArticleStore(), glossary: createGlossaryStore(), checklists: createChecklistStore(), tips: createTipStore() };
+}
+
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,
 // beslut 2), så att klockan bara läses i todayIso och ett test kan injicera den.
-export function createRequestHandler(today = todayIso, { articles = createArticleStore() } = {}) {
-  return (req, res) => handleRequest(req, res, today, articles);
+// stores är innehållet som ska användas i stället för projektets egna filer.
+export function createRequestHandler(today = todayIso, stores = {}) {
+  const all = { ...createStores(), ...stores };
+  return (req, res) => handleRequest(req, res, today, all);
 }
 
 export function createServer(handler = createRequestHandler()) {
@@ -398,10 +484,10 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   }
   try {
     await getDatabase();
-    // Läses före listen, så att en trasig artikel syns i startloggen.
-    const articles = createArticleStore();
-    await articles.read();
-    const server = createServer(createRequestHandler(todayIso, { articles }));
+    // Läses före listen, så att en trasig fil syns i startloggen.
+    const stores = createStores();
+    await Promise.all(Object.values(stores).map((store) => store.read()));
+    const server = createServer(createRequestHandler(todayIso, stores));
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, resolve);

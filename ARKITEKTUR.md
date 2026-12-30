@@ -19994,6 +19994,14 @@ Avkodningen sker efter att taggarna tagits bort, så ett avkodat `&lt;` kan inte
 en tagg. En namngiven referens utanför listan avkodas inte; se "Det spärren inte
 fångar [del 12]".
 
+**Källhänvisning till Finansinspektionen (tillagt 2026-12-30, etapp 8).** På en
+artikel (`/artiklar/<slug>`) eller ett ord (`/ordlista/<slug>`) får namnet stå i ett
+`<p>` eller `<li>` som har en länk till `https://www.fi.se/`, när stycket inte nämner
+appen, Hem och Ekonomi, vi, oss, vår eller våra. Listsidorna, räknarna, startsidan och
+sidorna om tjänsten får aldrig ha namnet, och `tillsyn` och `tillstånd` är förbjudna
+överallt. Mutationer, var och en med `EXIT=1` och (FOT6):s kryssrad: villkoret om sökvägen,
+villkoret om länken och villkoret om appen borttagna, ett i taget.
+
 Varje `<script\b[^>]*>` på sidan har dessutom `type` lika med
 `application/ld+json` (läst med `attributeMap`, i gemener) och inget `src`. Sedan
 del 13 paket 31 gäller det inte `raknare.html`, som har exakt ett skript; se
@@ -38593,6 +38601,23 @@ högst 200 000 byte. De två första alt-texterna är oförändrade; visar en bi
 - **Om oss** saknas enligt användarens beslut 2026-12-28.
 - Hero, titel, meta, JSON-LD och sitemap.
 
+### Rättelse 2026-12-29: den öppna menyn täcker inte sektionen man väljer
+
+Panelen i `.meny-smal` kan bara stängas av sin egen knapp, och startsidan har inget skript. I stället stannar sidan längre upp när panelen är
+öppen, så att sektionens rubrik hamnar under den. Reglerna står direkt efter den för `prefers-reduced-motion`:
+
+```css
+@media (min-height: 480px) and (max-width: 839.98px) {
+  html:has(.meny-smal[open]) {
+    scroll-padding-top: calc(7 * var(--traffyta) + 3rem);
+  }
+}
+```
+
+- Panelen slutar 340 px ner: sidhuvudet och sex rader. Värdet är 356 px, och räknas om när menyn får en rad till.
+- På en skärm som är lägre än 480 px hade rubriken hamnat utanför, så där gäller det gamla värdet.
+- (E2-22) i `design.test.js` prövar regeln ordagrant och att panelen har sex länkar. Mutation: `7 *` → `2 *`.
+
 ### Befintliga tester som ändras i paket 2.4
 
 | Test | Ändring |
@@ -40194,6 +40219,8 @@ Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Läm
   Rader: `Högsta pris innan pengarna tar slut` `-price`, direkt därefter i listan noten `-limit`, `Varav lån` `-loan`, `Lånets del av priset` `-share`, `Kostnad per månad med avgiften` `-cost`, `Varav amortering` `-amortization`,
   `Ungefärligt ränteavdrag per månad` `-relief`. Not `-limit`: `Kontantinsatsen sätter gränsen.` eller
   `Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.`
+  Första meningen, till och med `i månaden.`, visas bara när `rows[0].leftOre` är under 100 kr. Annars står bara den om banken: vid gränserna för amortering kan
+  flera hundra kronor bli över, och då säger tabellen emot texten (rättat 2026-12-29).
   Not `-blank`, efter raderna: `Du har inte skrivit någon avgift eller drift, så den räknas som noll.` när fältet är tomt, annars tom. Tabellen `-rows` visas alltid med resultatet
   (inget `details`): `Ränta`, `Räntekostnad`, `Hela kostnaden`, `Kvar`, per månad. Under den: `Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.`
   Så räknar vi: `Vi söker det högsta pris där allt som blir kvar av inkomsten räcker till ränta och amortering. Lånet får vara högst 90 procent av priset. Är det över 70 procent amorterar du minst 2 procent av lånet per år, och över 50 procent minst 1 procent. Tabellen visar samma lån om räntan stiger med 1, 2 och 3 procentenheter. Ränteavdraget är räknat för en person och är inte med i kostnaden. Banken gör en egen prövning och kan säga nej eller låna ut mindre. Lagfart, pantbrev och flytt är inte med.`
@@ -40287,3 +40314,582 @@ den här kopian; byggaren kör om sökningarna efter inflätningen.
 - **"67 år" och "från 2022" står i sidornas text, inte i årsvärdena.** Åldersgränsen ändrades 2027 och ska läsas om tillsammans med skattetabellerna. (nej)
 - **Bufferten använder översiktens väg.** Skäl: tolv månader finns redan där. Den hämtas först när fliken trycks, eftersom svaret läser många månader. (nej)
 - **CSN:s fribelopp och bidrag är inte med.** Uppdraget gäller återbetalningen. (nej)
+
+## Etapp 7 och 8: gemensamt [användarens uppdrag 2026-12-28, Del 3 och Del 6]
+
+Gäller alla paket nedan. Paketnumren är de i `PLAN.md`. Arkitekten har läst koden 2026-12-29 men inte kört något.
+Paketen bygger på etapp 2 (cache, typsnitt, meny) och etapp 3 (räknarna, omgång 1 och 2) och byggs när de är inflätade.
+Analys (7.4), betalning (7.5), annonslänkar (7.6) och att öppna nyhetsbrevet (8.6) väntar på användaren och specas inte.
+Inga nya beroenden. Text i kodstil mot användaren är bindande ordagrant.
+
+- **Sidmallen** är `src/artiklar/mall.html`, som för räknarna. Ingen ny HTML-fil i `src/web`. Sidhuvud, meny och sidfot ändras inte.
+- **Svar** går genom etapp 2:s `sendCacheable`: `no-cache` och `ETag` på det som skickas. Allt annat behåller `no-store`.
+- **Sökvägar** jämförs exakt med listan. Ett snedstreck sist, versaler, `%2f` och okända namn ger `404` utan kropp, och
+  namnet i sökvägen blir aldrig en del av en filsökväg. Varje nytt fast ord läggs i `KNOWN_SEGMENTS` i `log.js`.
+- **Utkast** (`draft: true`) finns bara utanför drift, med märket och `noindex`, som artiklarna.
+- **Mutationer:** varje rad i en testlista har minst en, och den är obligatorisk. En i taget, i en kopia, mot varje testfil som
+  läser den ändrade filen, med `EXIT=1` och punktens egen kryssrad. Överlever den lämnas raden till arkitekten.
+- **`readAllPages`** i `tests/helpers/sidor.js` får varje ny publik sida i samma paket som sidan, så att (FOT5), (FOT6), (FOT14),
+  (FOT16), (FA7), (H12), (AR6) och (TE1) gäller den. De inbäddade sidorna är inte med; de har egna krav.
+- **Sitemapen** har ordningen `INDEXED_PATHS`, räknarna, artiklarna, ordlistan och checklistorna. `INDEXED_PATHS` ändras inte.
+- **I Chrome**, för varje ny sida: 320, 390, 820 och 1280 px, ljust och mörkt, tangentbord, och inga CSP-fel.
+
+**Ordning:** 7.1, 7.2, 8.1, 8.2, 8.3, 8.4, 8.5. 7.2 och 8.3 kan byggas oberoende av varandra. 8.2, 8.3 och 8.4 kräver 8.1.
+
+### Befintliga tester: sökningarna
+
+Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `og:image`, `ld+json|ldScripts`, `<script`, `createRequestHandler(`,
+`createArticleStore(`, `{{`, `X-Frame-Options`, `version: 7|SCHEMA_VERSION`, `mail_requests`, `SESSION_HANDLERS` och
+`sendDeleteCodeMail`. Testerna från etapp 2 och 3 finns inte i kopian; byggaren kör om sökningarna i varje paket och lämnar
+en träff som inte står i paketets lista till arkitekten.
+
+## Etapp 7, paket 7.1: strukturerad data och delningsbilder
+
+Titlar, beskrivningar, canonical och sitemap finns redan för räknarna (etapp 3) och artiklarna. Kvar är två saker.
+
+### Strukturerad data för räknarna
+
+`seo.js` får, flyttade från `articles.js` med oförändrat resultat, `export function jsonLdScript(data)` (elementet, med `<`
+som `\u003c`) och `export const PUBLISHER` (organisationen med platshållaren för adressen). Varje sida i `CALCULATORS` får:
+
+```js
+{ '@context': 'https://schema.org', '@type': 'WebApplication', name: heading, description, url: `{{BASE_URL}}${path}`,
+  inLanguage: 'sv', applicationCategory: 'FinanceApplication', operatingSystem: 'Webbläsare',
+  browserRequirements: 'Kräver JavaScript.', isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'SEK' }, publisher: PUBLISHER }
+```
+
+`/raknare` får samma objekt som ett element sist i sitt SEO-block, med sidans egen `h1` och beskrivning. `/rakna` och
+`/vanliga-fragor` får inget: den ena är en lista, och den andras frågor står redan i startsidans JSON-LD.
+
+### Delningsbilderna
+
+| Bild | Sidor |
+|---|---|
+| `src/web/bilder/delning-<sista ledet>.png` | varje sida i `CALCULATORS`, `/rakna`, `/raknare` och `/artiklar` (`delning-rakna.png` och så vidare) |
+| `src/artiklar/<slug>-delning.png` | artikeln, när filhuvudet har `share: <slug>-delning.png` |
+| `hero.png`, som i dag | startsidan, de juridiska sidorna, och en artikel utan `share` |
+
+- **Form:** PNG, 1200 × 630, högst 150 000 byte. Yta `#a3c6f2`. Loggan `hem-ekonomi-logga.svg` uppe till vänster, sidans `h1` i
+  Plus Jakarta Sans, vikt 800, färg `#0b2c63`, högst tre rader, och `hemochekonomi.se` längst ned. Marginal 80 px. Inget annat.
+- **Källa:** egna, ritade ur sidans rubrik. Byggaren gör dem i Chrome med en HTML-mall och ett skript i scratchpad, som etapp 2:s
+  bilder. Skriptet checkas inte in; formen ovan räcker för att göra en ny.
+- PNG och inte WebP: delningstjänsternas stöd för WebP är inte kontrollerat, och `hero.png` är PNG av samma skäl.
+- `mall.html`: de fem raderna `og:image` till `og:image:alt` blir platshållaren `{{DELNING}}`. `seo.js` får
+  `shareTags(share)`, där `share` är `null` (dagens fem rader för `hero.png`) eller `{ path, heading }`, som ger samma fem
+  taggar med `1200`, `630` och alt `` `Rubriken ${heading} på ljusblå bakgrund, med loggan för Hem och Ekonomi.` ``, escapad.
+- `CALCULATORS` får inget nytt fält: namnet härleds ur `path`. `raknare.html` ändras för hand.
+- Filhuvudet: `share`, valfri, samma mönster som `image` men bara `.png`, och filen ska finnas. Den serveras som artikelns
+  illustration, alltså inte i drift för ett utkast. JSON-LD:ns `image` får den först.
+- De tre publicerade artiklarna får bilder och `share` i paketet.
+
+### Testerna
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E7-1) | `calculators.test.js` | varje räknares JSON-LD med `deepEqual`, i läge A, B och C (inget i C); `/rakna` har inget | `price: '0'` → `'1'` |
+| (E7-2) | `seo-sidor.test.js` | samma för `/raknare`; `name` är sidans `h1` och `description` dess beskrivning | `name` ändrat |
+| (E7-3) | `seo.test.js` | `shareTags(null)` är dagens fem rader tecken för tecken; en rubrik med `"` och `<` escapas | `escapeHtml` borttaget |
+| (E7-4) | `calculators.test.js`, `articles.test.js` | varje sidas `og:image` ger `200` och `image/png`, filens IHDR är lika med taggarna, högst 150 000 byte, och bilden är sidans egen | två räknares bilder byter plats |
+| (E7-5) | `articles.test.js` | `share`: saknas filen eller är den `.svg` ger det ett fel; utkastets bild ger `404` i drift; `image` i JSON-LD | sökningen på `share` tillåts för alla filer i katalogen |
+
+| Test som ändras | Ändring |
+|---|---|
+| `seo-sidor.test.js` (SEO12) | `/raknare` får sin bild, sina mått och sin alt-text; måtten läses ur den bild taggen anger |
+| (SEO13) | JSON-LD godtas också i `raknare.html` |
+| `sidfot.test.js` (FOT6) | `raknare.html` och sidorna under `/rakna/` har sitt skript och ett JSON-LD |
+| `articles.test.js` (AR6) | `{{DELNING}}` bland mallens platshållare; listsidans bild |
+| `server.test.js` (H7) | de nya filerna i `src/web/bilder` |
+| (E3-6) | ett enda **körbart** skript |
+
+**Bara en körning avgör:** att rubrikerna ryms på tre rader, och att en delningstjänst visar bilden (efter publicering).
+
+## Etapp 7, paket 7.2: räknare som kan bäddas in
+
+### Adresserna
+
+`/badda-in/<sista ledet i räknarens path>`, till exempel `/badda-in/ranta-pa-ranta`. Fältet `embed: true` i `CALCULATORS` avgör
+vilka: alla utom `currency`, som hämtar kursen från vårt API. `/badda-in` ensam ger `404`, liksom `/badda-in/valuta`.
+
+### Sidan
+
+Ny mall `src/artiklar/inbaddad.html`, utan sidhuvud, sidfot och SEO-block:
+
+```html
+<!DOCTYPE html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{TITEL}}</title>
+    <base target="_blank" />
+    <link rel="stylesheet" href="/tema.css" />
+    <link rel="stylesheet" href="/landning.css" />
+    <script type="module" src="/raknesida.js"></script>
+  </head>
+  <body>
+    <main class="block block-smal inbaddad">
+{{INNEHALL}}
+    </main>
+  </body>
+</html>
+```
+
+`INNEHALL` är `h1`, rutan `#rakna-ruta` och `noscript` precis som på räknarsidan, ansvarstexten, och
+`<p class="artikel-not">Räknaren kommer från <a href="<path>">Hem och Ekonomi</a>.</p>`. `calculators.js` får
+`renderEmbedPage(template, pathname, …)`, som använder samma delar som `renderCalculatorPage`, och `EMBED_PATHS`.
+`<base target="_blank">` gör att länken och källorna öppnas i en ny flik: våra andra sidor går inte att visa i en ram.
+
+### Säkerheten
+
+| Huvud | `/badda-in/…` | alla andra svar |
+|---|---|---|
+| `Content-Security-Policy` | `EMBED_POLICY` | som förut, `frame-ancestors 'none'` |
+| `X-Frame-Options` | borttaget med `res.removeHeader` | `DENY` |
+| `X-Robots-Tag` | `noindex` | som förut |
+
+```js
+const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *";
+```
+
+- `connect-src` saknas, så `default-src 'none'` stoppar varje anrop. Därför kan sidan aldrig läsa något från ett konto.
+- Servern läser ingen kaka, öppnar inte databasen och sätter ingen kaka. Undantaget görs först när sökvägen är funnen i
+  `EMBED_PATHS`, så att en `404` under `/badda-in/` har `DENY`. Också `304` saknar `X-Frame-Options` och har `EMBED_POLICY`.
+
+### Koden att kopiera
+
+`renderCalculatorPage(template, pathname, today, { baseUrl = null } = {})`. Har räknaren `embed` och `baseUrl` finns, står före
+`Fler räknare`:
+
+```html
+<details class="raknare-plan"><summary>Visa räknaren på din egen webbplats</summary>
+<p class="artikel-not">Kopiera koden och klistra in den på din sida. Räknaren är gratis, sätter inga kakor och sparar inte det som skrivs in.</p>
+<pre class="inbaddad-kod" tabindex="0"><code>KODEN, escapad</code></pre>
+</details>
+```
+
+```html
+<iframe src="<baseUrl>/badda-in/<namn>" title="<heading>, räknare från Hem och Ekonomi" width="100%" height="700" loading="lazy"></iframe>
+<p>Räknare från <a href="<baseUrl><path>">Hem och Ekonomi</a></p>
+```
+
+`.inbaddad-kod` i `landning.css` har `overflow-x: auto;` och `user-select: all;`, så att ett klick markerar allt. Ingen kopieringsknapp
+och inget nytt skript. `.artikel .block > details` har `background-image: none;`: skuggan för breda tabeller blir annars ett ljust band. Utan `baseUrl` (läge C) visas inget. Länken har vårt namn och inga sökord, eftersom sökmotorer räknar
+sökordsrika länkar i inbäddat innehåll som skräp.
+
+### Testerna
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E7-6) | `calculators.test.js` | varje adress i `EMBED_PATHS`: `200` och `304` med tabellens huvuden ordagrant; `/badda-in`, `/badda-in/valuta`, `/badda-in/lan/` och okänt: `404` med `DENY` | `removeHeader` görs för varje sökväg som börjar med `/badda-in` |
+| (E7-7) | `server.test.js` | varje annan sida, `/raknare`, `/app` och ett API-svar har `DENY` och `frame-ancestors 'none'` | `EMBED_POLICY` också för `/rakna/` |
+| (E7-8) | `calculators.test.js` | med en giltig session i `Cookie`: samma kropp som utan, inget `Set-Cookie`, ingen fråga till databasen | sidan läser sessionen |
+| (E7-9) | samma | koden, avkodad, är blocket ovan med adressen från läge A; `src` i den ger `200`; inget block för `currency` eller i läge C | `path` och `badda-in` byter plats |
+| (E7-10) | `raknesida.test.js` | varje inbäddad räknare räknar som på sin sida, utan `fetch`. Sidan har inget formulär med `action`, och varje länk är vår egen `path` eller en källa ur årsvärdena | `embed: true` på `currency` |
+
+Ändras: `server.test.js` (SK1) får `/badda-in/lan`. (E3-6) prövar räknarsidan med och utan `baseUrl`.
+
+**Bara en körning avgör:** en testsida på en annan port visar varje räknare i en ram på 320 och 700 px; länkarna öppnar en ny flik
+trots `base-uri 'none'`; och `/rakna/lan` i en ram stoppas.
+
+## Etapp 7, paket 7.3: flaggan för premium byggs inte nu
+
+**Arkitektens förslag är att avstå.** Användaren bad om flaggan i uppdraget, så det här meddelas uttryckligen.
+
+- Ingen kod skulle läsa den. Den hade krävt ett migreringssteg, en rad i exporten och en mening i policyn om något som inte finns.
+- Vad som behöver sparas beror på priset och leverantören: en betald period har ett slutdatum och ett id hos leverantören. En
+  flagga som bara är ja eller nej hade fått bytas ut.
+- Att vänta kostar inget. Kolumnen läggs till med en enda sats den dag den behövs, och alla konton får `NULL`, alltså gratis.
+
+Säger användaren ändå ja: nästa lediga migreringssteg med `ALTER TABLE users ADD COLUMN premium_until TEXT COLLATE "C"`, kolumnen i
+exportens `account`, och en rad i policyn. Inget paket byggs förrän dess.
+
+## Etapp 8, paket 8.1: ordlistan
+
+### Innehåll från filer
+
+Ordlistan, checklistorna och tipsen är Markdown-filer som artiklarna. Det gemensamma flyttas från `articles.js` till en ny fil, utan
+att något svar eller någon loggrad för artiklarna ändras:
+
+```js
+// src/server/content.js
+export function lengthCheck(min, max); export function patternCheck(pattern, message);
+export function checkFields(fields, rules, line, errors);
+// Huvudet mellan ---, slugens form, fälten mot rules och brödtexten. errors är tom när allt är rätt.
+// checkHead(values, fields, errors) lägger till huvudets egna fel, före textens.
+export function parseContent(slug, source, rules, checkHead)   // { values, fields, body, words, errors }
+// parse(slug, source, fileNames) svarar { item } eller { errors }. Drift: en läsning, utan utkast. Annars en per anrop.
+export function createContentStore({ dir, parse, compare, readFailed, broken })   // { dir, read() }
+```
+
+`readFailed` är loggraden när katalogen inte går att läsa och `broken(fileName, errors)` raden för en trasig fil:
+`Ordlistan gick inte att läsa.` och `` `Ordet ${fileName} visas inte: ${errors.join(' ')}` ``. En trasig fil utelämnas, och de andra
+visas. `createRequestHandler` får lagren som alternativ bredvid `articles`, och `start()` läser dem före `listen`.
+
+### Orden
+
+`src/ordlista/<slug>.md`, ett ord per fil, `getGlossaryDir()` i `paths.js`, modulen `src/server/glossary.js`.
+
+| Fält | Krav |
+|---|---|
+| `word` | 2–29 tecken, så som det skrivs mitt i en mening: `amortering`, `ISK` |
+| `description` | 70–160 tecken; sidans beskrivning och raden i listan |
+| `draft` | valfri, `true` |
+
+Brödtexten är 60–300 ord och har inga block (`Block stöds inte i ordlistan.`, med radnumret).
+
+```js
+export const GLOSSARY_PATH = '/ordlista';
+export function createGlossaryStore({ dir } = {});
+export function glossaryPaths(words);                        // [] utan publicerade ord
+export function renderGlossaryPage(template, pathname, words)   // { html, indexed } | null
+export function parseWord(slug, source);                       // för testerna, som parseArticle
+```
+
+| Adress | Svar |
+|---|---|
+| `/ordlista` | `h1` `Ordlista`, ingressen `Ord om privatekonomi, förklarade på enkel svenska.` och `<ul class="artikel-text-lista">` i ordning efter `localeCompare(…, 'sv')`, med `<li><a href="…">Ordet</a>: beskrivningen</li>`. Utan ord: `404` |
+| `/ordlista/<slug>` | sidan nedan. Okänt ord: `404` |
+
+- Ett utkast står i listan med ` (Utkast)` sist på raden. Det syns bara utanför drift.
+- Första bokstaven blir versal i rubriker och listan. Titel: `Vad betyder <word>?` respektive `Ordlista om privatekonomi`, med tillägget.
+  Listans beskrivning: `Ordlista med vanliga ord om lån, sparande, skatt och budget, förklarade på enkel svenska. Gratis att läsa och utan konto.`
+- Sidan har artikelns uppmärkning: `article.artikel`, `h1`, `div.artikel-text`, `p.artikel-ansvar` med
+  `Texten är allmän information och inte finansiell rådgivning.` och `<p><a href="/ordlista">Hela ordlistan</a></p>`.
+- JSON-LD är `DefinedTerm` med `name`, `description`, `url`, `inLanguage` och `inDefinedTermSet` (`DefinedTermSet`, `Ordlista`, `/ordlista`).
+- Delningsbilden är `delning-ordlista.png` för alla, med rubriken `Ordlista`.
+
+**De första orden**, som utkast (texterna skrivs av skribenten): `amortering`, `annuitetslan`, `belaningsgrad`, `buffert`,
+`effektiv-ranta`, `isk`, `kalp`, `kontantinsats`, `prisbasbelopp`, `ranta-pa-ranta`, `ranteavdrag`, `skattetabell`. Ett tal som ändras varje
+år skrivs med år och länk till källan. (FOT6) förbjuder bland annat orden tillsyn, tillstånd och betyg, och
+Finansinspektionen utom som källa med länk, och `sidor.test.js` orden lokalt och Plus.
+
+### Länkarna
+
+- **Från artiklar** skrivs de som vanlig Markdown: `[amortering](/ordlista/amortering)`. Tolken godtar dem redan.
+- **Från räknare:** `CALCULATORS` får `words`, en lista med slugar, och `renderCalculatorPage` får `words` (de ord som finns) i sitt sista argument. Före
+  `Fler räknare`: `<p>Ord att känna till: <a href="/ordlista/amortering">amortering</a>, …</p>`. Ett ord som inte finns utelämnas; finns inget
+  utelämnas raden. De inbäddade sidorna har den inte.
+- `loan`: `amortering`, `annuitetslan`, `effektiv-ranta`. `growth`: `ranta-pa-ranta`, `isk`. `mortgage`: `kalp`, `kontantinsats`,
+  `belaningsgrad`, `ranteavdrag`. `wage`: `skattetabell`. `student`: `prisbasbelopp`. Övriga har inga.
+- `/artiklar` och `/rakna` får sist `<p><a href="/ordlista">Ordlista</a></p>` när ett ord finns. Sidfoten ändras inte.
+
+**En publicerad text får inte länka till ett utkast.** Då är länken död i drift men inte lokalt. Det stoppas av ett test, inte av kod.
+
+### Testerna
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E8-1) | `content.test.js` | (AR5) för ett lager med egna loggtexter; utkast i och utanför drift; en trasig fil bland två hela | `production && item.draft` → `false` |
+| (E8-2) | `glossary.test.js` | varje fält på båda sidor om gränsen, ett block, antalet ord, HTML i `word` | `<= 29` → `<= 30` |
+| (E8-3) | samma | sidan och listan: titel, beskrivning, canonical, JSON-LD, ansvarstext, `noindex` för utkast; ordningen ränta, ärende, ömsint; `404` utan ord och för de otillåtna sökvägarna. Datorns förvalda språk är engelska i testet | sorteringen borttagen; `'sv'` borttaget |
+| (E8-4) | `calculators.test.js` | ordraden med alla, ett och inget ord; varje slug i `words` har en fil i `src/ordlista`; ett ord med `<` escapas | filtret borttaget; `escapeHtml(entry.word)` till `entry.word` |
+| (E8-5) | `lankar.test.js` (ny) | server i drift med projektets egna filer: varje egen `href` och `src` på varje adress i sitemapen ger `200`. Med en provkatalog där en publicerad artikel länkar till ett utkast redovisas den länken | servern startas utanför drift |
+| (E8-6) | `seo.test.js` | sitemapens ordning med och utan ord | `glossaryPaths` borttaget |
+
+Ändras: `markdown.test.js` inte alls (samma svar och texter); `sidfot.test.js` (E3-13) och (FOT14), eftersom orden länkar till `/raknare` och provordet inte finns på servern; `log.test.js` (LO2); `seo.test.js` `vantadSitemap`; `articles.test.js`, de fyra
+jämförelserna med `sitemapXml(`, och (AR7), som får tomma lager för det nya innehållet; `raknesida.test.js` (E3-10) om ordraden läses där.
+
+## Etapp 8, paket 8.2: checklistorna
+
+`src/checklistor/<slug>.md` och `<slug>.pdf`, modulen `src/server/checklists.js` med samma tre exporter som ordlistan (`CHECKLISTS_PATH` är `/checklistor`).
+
+| slug | `title` |
+|---|---|
+| `flytt` | `Checklista inför flytten` |
+| `forsta-lagenheten` | `Checklista för första lägenheten` |
+| `infor-bolanet` | `Checklista inför bolånet` |
+
+Fält: `title` (10–41 tecken), `description` (70–160), `ingress` (40–160) och `draft`. Brödtexten är bara `##`-rubriker och punktlistor, minst två
+rubriker och 10–40 punkter; annat ger `En checklista har bara rubriker och punkter.` Texterna skrivs av skribenten, som utkast.
+
+- **`/checklistor/<slug>`** har artikelns uppmärkning med klassen `checklista` på `article`, knappen
+  `<p class="artikel-knapp"><a class="knapp knapp-guld" href="/checklistor/<slug>.pdf">Ladda ner som PDF</a></p>`, listorna,
+  `Checklistan är allmän information och inte finansiell rådgivning.` och `<p class="checklista-fler"><a href="/checklistor">Fler checklistor</a></p>`.
+  Finns ingen PDF utelämnas knappen. `.checklista li` har en tom ruta i stället för punkt, ritad med `border`.
+- **`/checklistor`**: `h1` `Checklistor`, ingressen `Att läsa här eller ladda ner och skriva ut.` och en lista med titel och ingress. Titeln är
+  `Checklistor om hem och ekonomi` och beskrivningen `Checklistor för flytten, första lägenheten och bolånet. Läs dem här eller ladda ner dem som PDF, gratis och utan konto.`
+  Utan checklistor: `404`. `/artiklar` får en länk, som till ordlistan. Delningsbilden är `delning-checklistor.png`.
+- **PDF:en** serveras med `application/pdf`, `Content-Disposition: attachment; filename="<slug>.pdf"`, `no-cache` och `DEFAULT_POLICY`. Som bilaga,
+  eftersom webbläsarens visare kan stoppas av vår policy. Utkastets PDF ger `404` i drift. Ingen komprimering.
+
+**Så görs PDF:en**, för hand vid varje ändring: servern körs lokalt, och Chrome skriver ut sidan.
+
+```
+chrome --headless --no-pdf-header-footer --print-to-pdf=src/checklistor/flytt.pdf http://127.0.0.1:3000/checklistor/flytt
+```
+
+`landning.css` får regeln närmast före `[hidden]`, som ska stå sist ((LP12)), och utan ordet sidfot ((FOT8)). Utan `@page` blir sidan
+Letter, och utan de två nästa reglerna trycks sidans bakgrund med och en rubrik kan stå ensam längst ned. Chrome skriver alltid ut i ljust läge:
+
+```css
+@media print {
+  @page {
+    size: A4;
+  }
+
+  body {
+    background: none;
+  }
+
+  .artikel-text > h2 {
+    break-after: avoid;
+  }
+
+  body > :not(main), .artikel-knapp, .artikel-utkast, .checklista-fler {
+    display: none;
+  }
+}
+```
+
+Kraven på filen: A4, högst 2 sidor, högst 200 000 byte, text som går att markera, ljusa färger, och inget namn eller någon filsökväg i
+metadata. `.gitattributes` skapas med raden `*.pdf -text`. Kommandot står i `README.md`.
+
+**PDF:en får inte bli gammal.** `tests/helpers/checklistor.json` har per slug `sha256` av `.md`-filen (radslut som LF och utan raden `draft: true`) och av
+`.pdf`-filen. Ändras texten faller testet med `Gör om <slug>.pdf och uppdatera checklistor.json.`
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E8-7) | `checklists.test.js` | fälten, stycke och block i texten, antalet punkter | kravet på bara rubriker och punkter borttaget |
+| (E8-8) | samma | sidan, listan, `404`; PDF:ens huvuden och byte; utkastets PDF i drift; sidan utan PDF-fil saknar knappen | `Content-Disposition` borttaget |
+| (E8-9) | samma | båda kontrollsummorna; filen börjar med `%PDF-` och är högst 200 000 byte | en punkt ändrad i `flytt.md` |
+| (E8-10) | `design.test.js` | regeln för utskrift, ordagrant och närmast före `[hidden]` i `landning.css`; rutan `.checklista li::before` ordagrant | `.artikel-utkast` borttaget ur den; `border` borttaget ur rutan |
+
+Ändras: `sidor.test.js` (FOT16) inte (en PDF hoppas över som binär, därför kontrolleras metadata för hand); sitemapens tester som i 8.1.
+
+**Bara en körning avgör:** hur PDF:en ser ut, att rutorna syns, och att utskriften är ljus när datorn har mörkt läge.
+
+## Etapp 8, paket 8.3: månadens spartips
+
+`src/spartips/01.md` till `12.md`, en fil per kalendermånad. Då byts tipset av sig självt och tar inte slut vid årsskiftet; vill
+användaren ha ett nytt tips ändras månadens fil. Modulen är `src/server/tips.js`.
+
+Fält: `title` (5–60 tecken) och `draft`. Texten är ett enda stycke på 15–60 ord, utan rubriker, listor och block, och länkar är tillåtna.
+Filnamnet ska vara `01`–`12`. Tipset får inte nämna ett år eller ett belopp som ändras varje år.
+
+```js
+export function createTipStore({ dir } = {});
+export function insertTip(html, tips, today)       // byter {{SPARTIPS}}; month ur today, som handleRequest får
+```
+
+`landning.html` får `{{SPARTIPS}}` på en egen rad direkt före `<section class="kom-igang">`:
+
+```html
+<section class="spartips">
+<div class="block block-smal">
+<h2>Månadens spartips</h2>
+<h3>Titeln</h3>
+<p>Texten</p>
+</div>
+</section>
+```
+
+`.spartips` har `background: var(--bakgrund);`. Finns inget tips för månaden, är det trasigt eller ett utkast i drift, visas ingenting:
+förra månadens tips visas aldrig som den här månadens. Skribenten skriver de tolv tipsen som utkast.
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E8-11) | `tips.test.js` | fälten, ett andra stycke, `13.md`, `1.md` | mönstret godtar `13` |
+| (E8-12) | samma | `today` 2027-01-31 och 2027-02-01 ger var sitt tips och var sin `ETag`; saknat och utkast i drift ger ingen sektion och ingen platshållare; HTML i titeln escapas | månaden tas ur det första tipset |
+
+| Test som ändras | Ändring |
+|---|---|
+| `server.test.js` `assertPageServed` för `/` | sidan byggs också med `insertTip` |
+| `articles.test.js` (AR15), båda | tomt lager för tipsen, och `{{SPARTIPS}}` borttaget ur det förväntade |
+| `startsida.test.js` (SS1), (SS3) | ingen: platshållaren står utanför sektionerna. `.spartips` prövas i (E8-12) |
+| `helpers/sidor.js` | startsidan också med ett provtips |
+
+## Etapp 8, paket 8.4: de sju artiklarna
+
+Skribenten skriver sju filer i `src/artiklar`, alla med `draft: true`. Koden ändras inte. Formen är del 16 B:s: 500–900 ord, korta
+stycken, mellanrubriker, `share`, och en egen SVG enligt (AR14), som byggaren ritar. `published` är dagen för utkastet och
+ändras till dagen då raden `draft` tas bort. `\u2013` nedan är ett vanligt tankstreck i filen.
+
+| Fil | `title` | `category` | `order` | Länkar som ska finnas |
+|---|---|---|---|---|
+| `sank-elrakningen.md` | `Så sänker du din elräkning` | `BOENDE` | 1 | `/rakna/elkostnad` |
+| `isk-eller-sparkonto.md` | `ISK eller sparkonto \u2013 vad passar dig?` | `SPARA` | 2 | `/ordlista/isk`, `/rakna/ranta-pa-ranta` |
+| `skapa-en-buffert.md` | `Så skapar du en buffert` | `SPARA` | 3 | `/ordlista/buffert`, `/app?rakna` |
+| `infor-deklarationen.md` | `Checklista inför deklarationen` | `SKATT` | 4 | `/ordlista/ranteavdrag`, `/rakna/rot-och-rut` |
+| `kostnad-for-barn.md` | `Vad kostar det att ha barn?` | `FAMILJ` | 5 | `/ordlista/buffert`, `/app?registrera` |
+| `sag-upp-abonnemang.md` | `Så säger du upp abonnemang du inte använder` | `BUDGET` | 6 | `/app?registrera` |
+| `fast-eller-rorligt.md` | `Fast eller rörligt elavtal och bolån` | `BOENDE` | 7 | `/rakna/elkostnad`, `/rakna/bolan`, `/ordlista/amortering` |
+
+- Varje tal, regel och datum som kommer utifrån har år och en länk till myndighetens sida, läst samma dag. Går källan inte att läsa
+  skrivs talet inte. Granskaren läser varje källa mot texten.
+- Texten beskriver bara funktioner som finns i appen den dag den skrivs.
+- **En artikel publiceras genom att raden `draft` tas bort efter användarens ja (F12).** Orden den länkar till publiceras före
+  eller samtidigt, annars faller (E8-5). Högst två publiceras samma dag, så att korten på startsidan inte byts på en gång.
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E8-13) | `articles.test.js` | tabellen: titel, bricka, ordning och varje länk i texten, för filen som utkast och publicerad | `/rakna/bolan` → `/rakna/lan` i en artikel |
+
+(AR9), (AR14), (AR6) om unika titlar och (FOT14) gäller filerna utan ändring.
+
+## Etapp 8, paket 8.5: nyhetsbrevet, byggt men stängt
+
+Bygger anmälan, bekräftelse och avslut. **Själva utskicket byggs inte**: vem som skriver det, hur ofta och hur många mejl kvoten hos
+Resend räcker till är F11 och hör till 8.6. Det som då krävs står sist.
+
+### Stängt tills användaren säger ja
+
+`isNewsletterOpen(env = process.env)` i `src/server/newsletter.js` är `env.NEWSLETTER_OPEN === 'ja'`, också utanför drift. Stängt betyder att
+fältet och policytexten inte finns på sidorna, och att sidorna och API-vägarna ger samma `404` som en okänd adress. Variabeln står
+varken i `render.yaml` eller `.env.example`; `README.md` beskriver den.
+
+### Vägarna
+
+| Väg | Svar när det är öppet |
+|---|---|
+| `POST /api/nyhetsbrev` `{ email }` | `202` utan kropp; `400` `Ange en giltig e-postadress.`; `429` `För många anmälningar just nu. Försök igen senare.` |
+| `POST /api/nyhetsbrev/bekrafta` `{ token }` | `204`; `410` `Länken gäller inte längre. Anmäl dig igen på startsidan.` |
+| `POST /api/nyhetsbrev/avsluta` `{ token }` | `204`; `404` `Adressen finns inte i listan. Du har troligen redan avslutat.` |
+| `GET /nyhetsbrev/bekrafta`, `/nyhetsbrev/avsluta` | en sida med en knapp, `noindex`, inte i sitemapen |
+
+Övriga metoder ger `405`. Ett klick i mejlet gör inget förrän knappen trycks, eftersom mejlprogram öppnar länkar i förväg. Svaret `202` är
+detsamma om adressen är ny, väntar eller redan är med; arbetet görs efter svaret med `runInBackground('nyhetsbrev', …)`.
+
+```js
+export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 40 });
+export async function requestSubscription(db, { email, ip, now, appUrl, makeId, makeToken, send })  // { status, message } | { status: 202, finish }
+export async function confirmSubscription(db, { token, now })
+export async function endSubscription(db, { token })
+```
+
+### Databasen: nästa lediga migreringssteg
+
+`src/server/migration-newsletter.js`. Numret är nästa lediga när paketet byggs.
+
+```sql
+CREATE TABLE newsletter_subscribers (
+  id                  TEXT PRIMARY KEY,
+  email               TEXT NOT NULL UNIQUE,
+  confirm_token_hash  TEXT NOT NULL UNIQUE,
+  confirm_expires_at  TEXT COLLATE "C" NOT NULL,
+  unsubscribe_token   TEXT NOT NULL UNIQUE,
+  created_at          TEXT COLLATE "C" NOT NULL,
+  confirmed_at        TEXT COLLATE "C"
+)
+```
+
+Dessutom får `CHECK` på `mail_requests.purpose` värdet `'newsletter'` (villkoret tas bort och skapas på nytt med alla värden som då finns).
+Tabellen har ingen koppling till `users`: man kan prenumerera utan konto, och kontots borttagning rör den inte.
+
+### Reglerna
+
+1. **Anmälan:** `normalizeEmail`, `isValidEmail`, sedan `lockMailRequests` och `reserveMail` med `purpose` `newsletter` och taken ovan. Allt i en transaktion.
+2. **`finish`:** väntande rader vars tid har gått ut tas bort. Raden skapas, eller får för en väntande adress en ny bekräftelselänk (7 dagar), med
+   `ON CONFLICT (email) DO UPDATE … WHERE newsletter_subscribers.confirmed_at IS NULL RETURNING unsubscribe_token`. Ingen rad tillbaka: adressen är
+   redan med, och inget skickas. Annars skickas mejlet. Ett misslyckat utskick räknas mot taken.
+3. **Bekräftelse:** `UPDATE … SET confirmed_at = COALESCE(confirmed_at, ?)` där hashen stämmer och raden är bekräftad eller tiden inte har gått ut. Två klick ger `204` båda gångerna.
+4. **Avslut:** raden tas bort helt. `unsubscribe_token` sparas i klartext, eftersom länken ska stå i varje mejl; den kan bara avsluta.
+
+**Missbruk:** en IP-adress kan orsaka högst 10 mejl om dygnet, och alla tillsammans högst 40, så att koderna för konton inte tar slut hos
+Resend. Nekade anmälningar räknas inte. Den som fyller det gemensamma taket stoppar bara nyhetsbrevet, aldrig koderna.
+
+**Mejlet**, `sendNewsletterConfirmMail(email, confirmLink, endLink)` i `mail.js`. Ämne `Bekräfta nyhetsbrevet från Hem och Ekonomi`. Stycken efter `Hej!`:
+
+1. `Någon (förhoppningsvis du) har anmält den här adressen till nyhetsbrevet från Hem och Ekonomi. Öppna länken för att bekräfta. Den gäller i sju dagar.`
+2. bekräftelselänken
+3. `Var det inte du kan du strunta i det här mejlet. Du får inget nyhetsbrev utan att bekräfta.`
+4. `Du kan avsluta när du vill med den här länken:` följt av radbrytning och avslutslänken
+
+Terminalrad utanför drift: `` `Bekräfta nyhetsbrevet för ${email}: ${confirmLink}` ``.
+
+### Sidorna
+
+`insertNewsletter(html, open)` byter två platshållare, stängt mot ingenting:
+
+**`{{NYHETSBREV}}`** i `landning.html`, direkt före `<section class="faq faq-mjuk"`:
+
+```html
+<section class="nyhetsbrev" id="nyhetsbrev" hidden>
+<div class="block block-smal">
+<h2>Nyhetsbrev</h2>
+<p>Ingen spam. Avprenumerera när du vill.</p>
+<form class="raknare-form" id="newsletter-form" novalidate>
+<div class="raknare-falt">
+  <label for="newsletter-email">E-postadress</label>
+  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" />
+  <p class="raknare-fel" id="newsletter-error" role="alert"></p>
+</div>
+<button class="knapp knapp-fylld" id="newsletter-submit" type="submit">Prenumerera</button>
+</form>
+<p id="newsletter-done" role="status"></p>
+<p class="artikel-not">Så hanterar vi din adress: <a href="/integritet">integritetspolicyn</a>.</p>
+</div>
+<script type="module" src="/nyhetsbrev.js"></script>
+</section>
+```
+
+**`{{NYHETSBREVPOLICY}}`** i `integritet.html`, direkt före `<h2>Hur länge sparas de?</h2>`:
+
+```html
+<h2>Nyhetsbrevet</h2>
+<p>Anmäler du dig till nyhetsbrevet sparar vi din e-postadress, när du anmälde dig och när du bekräftade. Vi gör det med ditt samtycke, och adressen används bara till nyhetsbrevet. Du behöver inget konto för att få det, och det påverkas inte om du byter adress på kontot eller tar bort det.</p>
+<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig.</p>
+<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon begär ett mejl.</p>
+<p>Du kan avsluta när du vill med länken som står i varje mejl. Då tas adressen bort ur databasen direkt. Mejlen skickas genom Resend, som lagrar dem i USA i 30 dagar.</p>
+```
+
+Policyns datum ändras den dag nyhetsbrevet öppnas (8.6), inte i det här paketet.
+
+**`/nyhetsbrev/bekrafta`** (mallen, `h1` `Bekräfta nyhetsbrevet`, titel `Bekräfta nyhetsbrevet`) och **`/nyhetsbrev/avsluta`** (`Avsluta nyhetsbrevet`):
+`<button class="knapp knapp-fylld" id="newsletter-action" type="button" data-action="bekrafta" hidden>Ja, jag vill ha nyhetsbrevet</button>` respektive `data-action="avsluta"` och
+`Avsluta nyhetsbrevet`, `<p id="newsletter-result" role="status"></p>` och `<noscript><p>Sidan behöver JavaScript.</p></noscript>`. Beskrivningarna är
+`Bekräfta att du vill ha nyhetsbrevet från Hem och Ekonomi.` och `Avsluta nyhetsbrevet från Hem och Ekonomi.`
+
+`src/web/nyhetsbrev.js` visar formuläret eller knappen när lyssnaren finns. Den har egna `fetch` utan kontots id.
+
+| Läge | Vad som syns |
+|---|---|
+| väntar | knappen avslagen |
+| `202` | formuläret döljs: `Kolla din mejl. Är adressen inte redan med får du snart en länk att bekräfta med.` |
+| `204` bekräfta / avsluta | knappen döljs: `Klart. Du får nyhetsbrevet.` / `Klart. Adressen är borttagen och du får inga fler nyhetsbrev.` |
+| `400`, `404`, `410`, `429` | serverns text; fältet och knappen kan användas igen |
+| annat svar eller avvisat | `Det gick inte att nå servern. Försök igen.` |
+| ingen `token` i adressen | `Länken är inte komplett. Öppna den direkt från mejlet.` Ingen knapp |
+
+### Testerna
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E8-14) | `newsletter-api.test.js` | stängt: båda sidorna och de tre vägarna ger exakt det en okänd adress ger, i och utanför drift, och inget sparas; `/` och `/integritet` saknar texterna och `{{` | `=== 'ja'` → `!== undefined`, med värdet `nej` |
+| (E8-15) | samma | öppet: varje rad i vägtabellen, `405`, `noindex`, inget i sitemapen; `request_ip` är anropets adress | `clientIp(req)` borttaget |
+| (E8-16) | `newsletter.test.js` | samma svar och samma satser före svaret för ny, väntande och bekräftad adress; bara de två första ger ett mejl; en ny anmälan gör den gamla länken ogiltig | villkoret `confirmed_at IS NULL` borttaget |
+| (E8-17) | samma | varje tak på båda sidor om gränsen, med egna värden så att bara det taket avgör; efter ett fullt `allDay` går det att begära en kod för ett konto; nekad räknas inte; misslyckat utskick räknas; låset är transaktionens första sats | `allDay` borttaget |
+| (E8-18) | samma | bekräfta strax före och på tidsgränsen, två gånger, och en bekräftad efter 7 dagar; okänd och tom `token` | `COALESCE` borttaget; `>` → `>=` |
+| (E8-19) | samma | avslut tar bort hela raden, väntande och bekräftad, och rör inte en annan adress; andra gången `404`; kontots borttagning rör inte prenumerationen | `DELETE` utan villkor på `unsubscribe_token` |
+| (E8-20) | `newsletter-migration.test.js` | från den version som då är publicerad: gamla rader orörda, kolumnerna, `CHECK` godtar varje gammalt värde och `newsletter` | ett gammalt värde borttaget ur `CHECK` |
+| (E8-21) | `nyhetsbrev.test.js` | varje rad i lägestabellen, dolt före skriptet, `GET` på sidorna ändrar inget, `token` skickas bara när knappen trycks | anropet görs när sidan laddas |
+
+| Test som ändras | Ändring |
+|---|---|
+| `db-migrations`, `account-code-migration`, `login-code-migration`, `rates`, `db` | versionen, stegen och tabellistan |
+| `ownership.test.js` (OW1) | de tre hanterarna i `SESSION_HANDLERS`; vägarna följer samma form som de andra |
+| `mail.test.js` | det nya mejlet i tabellen över alla mejl |
+| `sidfot.test.js` (FOT6) | startsidan med nyhetsbrevet har exakt `/nyhetsbrev.js`; `readAllPages` får startsidan, policyn och de två sidorna i öppet läge |
+| `account-view.test.js` (SE2) | `nyhetsbrev.js` får ha `fetch` utan kontots id |
+| `server.test.js`, `articles.test.js` (AR15) | `{{NYHETSBREV}}` borttaget ur det förväntade |
+| `sidor.test.js` (TX1), `sidfot.test.js` och `helpers/sidor.js` där `integritet.html` läses från disk | `{{NYHETSBREVPOLICY}}` byts mot ingenting före jämförelsen; policytexten ovan prövas ordagrant i öppet läge |
+
+**Bara en körning avgör:** namnet på `CHECK`-villkoret i PostgreSQL och PGlite, och hela flödet i Chrome med länkarna ur terminalen.
+
+**Krav på 8.6, inte byggt:** varje utskick har avslutslänken i texten och i huvudena `List-Unsubscribe` och `List-Unsubscribe-Post`, som behöver
+en väg som godtar mejltjänstens egen `POST`; det går bara till bekräftade adresser; ett avbrutet utskick skickar inte dubbelt; antalet per
+dygn ryms i kvoten; och policyns datum ändras.
+
+### Beslutslogg, etapp 7 och 8
+
+- **Delningsbilder för innehållssidor och räknare, inte för juridiska sidor.** De delas sällan, och `hero.png` finns redan. (nej)
+- **Räknarna bäddas in från egna adresser.** Skäl: då behöver ingen sida med konto eller formulär lätta på skyddet. (nej)
+- **Valutan bäddas inte in.** Skäl: utan `connect-src` kan en inbäddad sida bevisligen inte anropa något. (nej)
+- **Premiumflaggan byggs inte.** Meddelas användaren. (ja, 2026-09-07 om en export utan anropare)
+- **Ord, checklistor och tips är filer med samma tolk som artiklarna.** Skäl: samma skydd mot HTML och samma sätt att godkänna. (ja, 2026-09-02 om en egen, svagare kopia)
+- **PDF:en görs ur sidan med Chrome.** Skäl: ett enda original. Pris: ett steg för hand, som ett test påminner om. (nej)
+- **Tolv tips som återkommer varje år.** Skäl: en fil per månad och år hade tagit slut och lämnat rutan tom. (nej)
+- **Döda länkar till utkast stoppas av ett test, inte i sidan.** Skäl: en länk som tyst försvinner syns inte för den som skriver. (nej)
+- **Inga nya länkar i sidfoten.** Ordlistan och checklistorna nås från artiklarna och räknarna. (nej)
+- **Nyhetsbrevet delar `mail_requests` med kontots mejl men har egna tak.** (ja, 2026-12-27 om vad en ensam IP-adress kan göra)
+- **Prenumerationen är skild från kontot.** Skäl: man ska kunna ha det ena utan det andra. Policyn säger det. (nej)

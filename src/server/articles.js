@@ -1,6 +1,3 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-
 import { growthLines, growthPlan, validateGrowthDraft } from '../core/calc.js';
 import { isValidIsoDate, monthName, monthOfIsoDate } from '../core/dates.js';
 import { CURRENCIES, RATE_OLD_TEXT, exampleTexts, isOldRate, rateText } from '../core/exchange.js';
@@ -14,14 +11,24 @@ import {
   currencyBody,
   growthBody
 } from './calculators.js';
-import { addErrors, escapeHtml, isAllowedTarget, parseFields, renderMarkdown } from './markdown.js';
+import {
+  DRAFT_NOTE,
+  checkFields,
+  createContentStore,
+  errorAt,
+  lengthCheck,
+  parseContent,
+  patternCheck
+} from './content.js';
+import { escapeHtml, isAllowedTarget } from './markdown.js';
 import { getArticleDir } from './paths.js';
-import { BASE_URL_PLACEHOLDER, SITE_NAME, fillTemplate } from './seo.js';
+import { BASE_URL_PLACEHOLDER, PUBLISHER, SITE_NAME, fillTemplate, jsonLdScript, linkRow, pageShare, shareTags } from './seo.js';
 
-// Artiklarna i src/artiklar: filhuvudet, inläsningen, blocken och sidorna
-// (ARKITEKTUR.md del 16 B). Texten tolkas av markdown.js.
+// Artiklarna i src/artiklar: filhuvudet, blocken och sidorna (ARKITEKTUR.md del 16 B).
+// Filerna läses av content.js, och texten tolkas av markdown.js.
 
 export const ARTICLES_PATH = '/artiklar';
+const LIST_HEADING = 'Artiklar';
 const LIST_TITLE = 'Artiklar om privatekonomi';
 const LIST_DESCRIPTION =
   'Artiklar på enkel svenska om budget, sparande och valuta, med räknare och räkneexempel. Gratis att läsa och utan konto.';
@@ -31,32 +38,16 @@ const POPULAR_COUNT = 3;
 const MENU_LINK = '<a href="/artiklar">Artiklar</a>';
 const FOOTER_LINK = `<li>${MENU_LINK}</li>`;
 
-const FRONT_MATTER_MARK = '---';
-const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const SLUG_MAX_LENGTH = 60;
 const CATEGORY_PATTERN = /^[A-ZÅÄÖ]{2,20}$/;
 const IMAGE_PATTERN = /^[a-z0-9-]+\.(png|svg)$/;
+const SHARE_PATTERN = /^[a-z0-9-]+\.png$/;
 const ORDER_PATTERN = /^[1-9][0-9]?$/;
-const ARTICLE_SUFFIX = '.md';
 
 const CALCULATING_BLOCKS = Object.freeze(['kurs', 'valutaraknare', 'rantaexempel', 'rantaraknare']);
 const SCRIPT_BLOCKS = Object.freeze(['valutaraknare', 'rantaraknare']);
 
 const GENERAL_NOTE = 'Artikeln är allmän information och inte finansiell rådgivning.';
 const RATE_MISSING = 'Vi kan inte visa kursen just nu. Du hittar den hos Sveriges riksbank.';
-
-function lengthCheck(min, max) {
-  return (value) => {
-    // Längden mäts i tecken. En kodpunkt är högst två kodenheter, så en mycket lång text
-    // behöver inte räknas.
-    const length = value.length > 2 * max ? Infinity : [...value].length;
-    return length >= min && length <= max ? null : `ska ha ${min}\u2013${max} tecken.`;
-  };
-}
-
-function patternCheck(pattern, message) {
-  return (value) => (pattern.test(value) ? null : message);
-}
 
 const dateCheck = (value) => (isValidIsoDate(value) ? null : 'ska vara ett datum, ÅÅÅÅ-MM-DD.');
 const currencyCheck = (value) =>
@@ -71,6 +62,7 @@ const FRONT_MATTER = Object.freeze({
   ingress: { check: lengthCheck(40, 160) },
   image: { check: patternCheck(IMAGE_PATTERN, 'ska vara ett filnamn med a\u2013z, 0\u20139 och -, som slutar med .svg eller .png.') },
   alt: { check: lengthCheck(10, 200) },
+  share: { check: patternCheck(SHARE_PATTERN, 'ska vara ett filnamn med a\u2013z, 0\u20139 och -, som slutar med .png.'), optional: true },
   published: { check: dateCheck },
   updated: { check: dateCheck, optional: true },
   order: { check: patternCheck(ORDER_PATTERN, 'ska vara ett heltal mellan 1 och 99.'), optional: true },
@@ -89,33 +81,6 @@ const BLOCK_FIELDS = Object.freeze({
 });
 
 const GROWTH_FIELDS = Object.freeze({ startSek: 'start', monthlySek: 'monthly', ratePercent: 'rate', years: 'years' });
-
-function errorAt(line, message) {
-  return `rad ${line}: ${message}`;
-}
-
-// Prövar fälten mot en av tabellerna ovan. Svarar med värdena, och lägger felen i errors.
-function checkFields(fields, rules, line, errors) {
-  const values = {};
-  for (const [key, field] of fields) {
-    if (!Object.hasOwn(rules, key)) {
-      errors.push(errorAt(field.line, `Nyckeln ${key} finns inte.`));
-      continue;
-    }
-    const problem = rules[key].check(field.value);
-    if (problem === null) {
-      values[key] = field.value;
-    } else {
-      errors.push(errorAt(field.line, `${key} ${problem}`));
-    }
-  }
-  for (const [key, { optional = false }] of Object.entries(rules)) {
-    if (!optional && !fields.has(key)) {
-      errors.push(errorAt(line, `Nyckeln ${key} saknas.`));
-    }
-  }
-  return values;
-}
 
 // Blockets nycklar utbytta mot prövade värden.
 function checkBlock({ name, params, line }, errors) {
@@ -137,33 +102,25 @@ function findBlock(body, name) {
   return body.find((part) => part.name === name);
 }
 
+// Det i huvudet som inte prövas ett fält i taget: bilderna och ordningen på datumen.
+function checkHead(fileNames) {
+  return (values, fields, errors) => {
+    for (const key of ['image', 'share']) {
+      if (values[key] !== undefined && !fileNames.includes(values[key])) {
+        errors.push(errorAt(fields.get(key).line, `Bilden ${values[key]} finns inte.`));
+      }
+    }
+    const { published, updated } = values;
+    if (published !== undefined && updated !== undefined && updated < published) {
+      errors.push(errorAt(fields.get('updated').line, 'updated får inte vara före published.'));
+    }
+  };
+}
+
 // source är filens text och fileNames namnen i samma katalog.
 export function parseArticle(slug, source, fileNames) {
-  const errors = [];
-  if (!SLUG_PATTERN.test(slug) || slug.length > SLUG_MAX_LENGTH) {
-    errors.push(`Filnamnet ska ha a\u2013z, 0\u20139 och bindestreck mellan orden, och högst ${SLUG_MAX_LENGTH} tecken.`);
-  }
-  const lines = source.replace(/\r\n/g, '\n').split('\n');
-  const end = lines.indexOf(FRONT_MATTER_MARK, 1);
-  if (lines[0] !== FRONT_MATTER_MARK || end === -1) {
-    errors.push('rad 1: Filen ska börja med ett huvud mellan två rader med ---.');
-    return { errors };
-  }
-
-  const { fields, errors: fieldErrors } = parseFields(lines.slice(1, end), 2);
-  addErrors(errors, fieldErrors);
-  const values = checkFields(fields, FRONT_MATTER, 1, errors);
-  if (values.image !== undefined && !fileNames.includes(values.image)) {
-    errors.push(errorAt(fields.get('image').line, `Bilden ${values.image} finns inte.`));
-  }
-  const { published, updated = null } = values;
-  if (published !== undefined && updated !== null && updated < published) {
-    errors.push(errorAt(fields.get('updated').line, 'updated får inte vara före published.'));
-  }
-
-  const markdown = renderMarkdown(lines.slice(end + 1).join('\n'), end + 2);
-  addErrors(errors, markdown.errors);
-  const body = markdown.body.map((part) =>
+  const { values, body: parts, words, errors } = parseContent(slug, source, FRONT_MATTER, checkHead(fileNames));
+  const body = parts.map((part) =>
     (typeof part === 'string' || !Object.hasOwn(BLOCK_FIELDS, part.name) ? part : checkBlock(part, errors)));
   const rate = findBlock(body, 'kurs');
   const calculator = findBlock(body, 'valutaraknare');
@@ -183,12 +140,13 @@ export function parseArticle(slug, source, fileNames) {
       ingress: values.ingress,
       image: values.image,
       alt: values.alt,
-      published,
-      updated,
+      share: values.share ?? null,
+      published: values.published,
+      updated: values.updated ?? null,
       order: values.order === undefined ? null : Number(values.order),
       draft: values.draft !== undefined,
       body,
-      words: markdown.words
+      words
     }
   };
 }
@@ -205,68 +163,18 @@ function compareArticles(a, b) {
     (a.order ?? Infinity) - (b.order ?? Infinity) || compareText(a.slug, b.slug);
 }
 
-async function readArticleFile(dir, fileName, fileNames) {
-  let bytes;
-  try {
-    bytes = await fs.readFile(path.join(dir, fileName));
-  } catch {
-    return { errors: ['Filen gick inte att läsa.'] };
-  }
-  let source;
-  try {
-    source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return { errors: ['Filen är inte sparad som UTF-8.'] };
-  }
-  return parseArticle(fileName.slice(0, -ARTICLE_SUFFIX.length), source, fileNames);
-}
-
-// Artiklarna i en katalog. I drift läses den en gång och utan utkasten, annars vid varje
-// anrop, så att en ändrad fil syns när sidan laddas om. En trasig fil utelämnas och loggas.
+// Artiklarna i en katalog. dir används också av servern, för bilderna.
 export function createArticleStore({ dir = getArticleDir() } = {}) {
-  const logged = new Set();
-  let inProduction = null;
-
-  const log = (message) => {
-    if (!logged.has(message)) {
-      logged.add(message);
-      console.error(message);
-    }
-  };
-
-  const readAll = async (production) => {
-    let fileNames;
-    try {
-      fileNames = (await fs.readdir(dir)).sort();
-    } catch {
-      log('Artiklarna gick inte att läsa.');
-      return [];
-    }
-    const articles = [];
-    for (const fileName of fileNames.filter((name) => name.endsWith(ARTICLE_SUFFIX))) {
-      const { article, errors } = await readArticleFile(dir, fileName, fileNames);
-      if (errors !== undefined) {
-        log(`Artikeln ${fileName} visas inte: ${errors.join(' ')}`);
-        continue;
-      }
-      if (production && article.draft) {
-        continue;
-      }
-      articles.push(article);
-    }
-    return articles.sort(compareArticles);
-  };
-
-  return {
+  return createContentStore({
     dir,
-    read() {
-      if (process.env.NODE_ENV !== 'production') {
-        return readAll(false);
-      }
-      inProduction ??= readAll(true);
-      return inProduction;
-    }
-  };
+    parse: (slug, source, fileNames) => {
+      const { article, errors } = parseArticle(slug, source, fileNames);
+      return { item: article, errors };
+    },
+    compare: compareArticles,
+    readFailed: 'Artiklarna gick inte att läsa.',
+    broken: (fileName, errors) => `Artikeln ${fileName} visas inte: ${errors.join(' ')}`
+  });
 }
 
 export function articlePath({ slug }) {
@@ -355,22 +263,20 @@ function imageTag(article, className, attributes) {
 }
 
 function articleJsonLd(article) {
-  const publisher = { '@type': 'Organization', name: SITE_NAME, url: `${BASE_URL_PLACEHOLDER}/` };
-  const data = {
+  const images = [article.share, article.image].filter((name) => name !== null);
+  return jsonLdScript({
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: article.title,
     description: article.description,
-    image: [`${BASE_URL_PLACEHOLDER}${ARTICLES_PATH}/${article.image}`],
+    image: images.map((name) => `${BASE_URL_PLACEHOLDER}${ARTICLES_PATH}/${name}`),
     datePublished: article.published,
     dateModified: article.updated ?? article.published,
     inLanguage: 'sv',
     mainEntityOfPage: `${BASE_URL_PLACEHOLDER}${articlePath(article)}`,
-    author: publisher,
-    publisher
-  };
-  // < byts, så att </script> i en titel inte avslutar elementet.
-  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+    author: PUBLISHER,
+    publisher: PUBLISHER
+  });
 }
 
 // rate är kursen för blocket kurs, eller null. today är dagens datum.
@@ -380,7 +286,7 @@ export function renderArticlePage(template, article, { rate, today }) {
   const updated = article.updated === null ? '' : `. Uppdaterad ${timeElement(article.updated)}`;
   const content = `<article class="artikel">
 <div class="block block-smal">
-${article.draft ? '<p class="artikel-utkast">Utkast. Syns inte på hemochekonomi.se.</p>\n' : ''}<p class="artikel-bricka">${article.category}</p>
+${article.draft ? `${DRAFT_NOTE}\n` : ''}<p class="artikel-bricka">${article.category}</p>
 <h1>${escapeHtml(article.title)}</h1>
 <p class="artikel-ingress">${escapeHtml(article.ingress)}</p>
 <p class="artikel-datum">Publicerad ${timeElement(article.published)}${updated}</p>
@@ -398,6 +304,7 @@ ${parts.join('\n')}
     SKRIPT: hasBlock(article, SCRIPT_BLOCKS) ? '<script type="module" src="/artikel.js"></script>' : '',
     SOKVAG: articlePath(article),
     OGTYP: 'article',
+    DELNING: shareTags(article.share === null ? null : { path: `${ARTICLES_PATH}/${article.share}`, heading: article.title }),
     JSONLD: articleJsonLd(article),
     INNEHALL: content
   });
@@ -439,7 +346,8 @@ export function insertArticles(html, articles) {
   return html.replace(POPULAR_PLACEHOLDER, () => renderPopularArticles(articles.slice(0, POPULAR_COUNT)));
 }
 
-export function renderArticleList(template, articles) {
+// links är sidorna som listan pekar vidare till, som [sökväg, text].
+export function renderArticleList(template, articles, links = []) {
   const list = articles.length === 0
     ? '<p>De första artiklarna kommer snart.</p>'
     : `<ul class="artikel-lista">\n${articles.map((article) => renderCard(article, 'h2')).join('\n')}\n</ul>`;
@@ -449,12 +357,13 @@ export function renderArticleList(template, articles) {
     SKRIPT: '',
     SOKVAG: ARTICLES_PATH,
     OGTYP: 'website',
+    DELNING: shareTags(pageShare(ARTICLES_PATH, LIST_HEADING)),
     JSONLD: '',
     INNEHALL: `<section class="artiklar-sida">
 <div class="block">
-<h1>Artiklar</h1>
+<h1>${LIST_HEADING}</h1>
 <p class="artikel-ingress">Om budget, sparande och valuta, på enkel svenska.</p>
-${list}
+${list}${links.map((link) => `\n${linkRow(link)}`).join('')}
 </div>
 </section>`
   });

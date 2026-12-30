@@ -5,7 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
 import { CALCULATOR_PATHS, renderCalculatorPage } from '../../src/server/calculators.js';
+import { CHECKLISTS_LINK, checklistPath, createChecklistStore, parseChecklist, renderChecklistPage } from '../../src/server/checklists.js';
+import { GLOSSARY_LINK, createGlossaryStore, parseWord, renderGlossaryPage, wordPath } from '../../src/server/glossary.js';
 import { getArticleDir } from '../../src/server/paths.js';
+import { insertTip, parseTip } from '../../src/server/tips.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
 // med en rekursiv sökning i src/web, och listan nedan måste stämma med den, så
@@ -116,7 +119,7 @@ export async function readArticlePages() {
   const template = await readTemplate();
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const egna = await createArticleStore().read();
-  const pages = [{ file: '/artiklar', path: '/artiklar', html: renderArticleList(template, [...prov, ...egna]) }];
+  const pages = [{ file: '/artiklar', path: '/artiklar', html: renderArticleList(template, [...prov, ...egna], [GLOSSARY_LINK]) }];
   for (const article of [...prov, ...egna]) {
     const currency = rateCurrency(article);
     for (const rate of currency === null ? [null] : [null, { ...PROVKURS, currency }]) {
@@ -133,15 +136,38 @@ export async function readArticlePages() {
 // Samlingssidan och varje räknare under /rakna (ARKITEKTUR.md, "Etapp 3").
 export async function readCalculatorPages() {
   const template = await readTemplate();
-  return CALCULATOR_PATHS.map((sokvag) => ({ file: sokvag, path: sokvag, html: renderCalculatorPage(template, sokvag, PROVDAG) }));
+  const words = await createGlossaryStore().read();
+  const utseenden = [['', undefined], [' med ord och koden att bädda in', { baseUrl: 'https://exempel.test', words }]];
+  return CALCULATOR_PATHS.flatMap((sokvag) => utseenden.map(([namn, alternativ]) =>
+    ({ file: `${sokvag}${namn}`, path: sokvag, html: renderCalculatorPage(template, sokvag, PROVDAG, alternativ) })));
 }
+
+// Listan och varje ord i src/ordlista, och ett provord som är publicerat.
+export async function readGlossaryPages() {
+  const template = await readTemplate();
+  const { item } = parseWord('prov-ord', `---\nword: provordet\ndescription: Ett provord som bara finns i testerna, med en beskrivning i rätt längd.\n---\n${'ord '.repeat(60)}`);
+  const words = [item, ...await createGlossaryStore().read()];
+  return ['/ordlista', ...words.map(wordPath)].map((sokvag) =>
+    ({ file: sokvag, path: sokvag, html: renderGlossaryPage(template, sokvag, words).html }));
+}
+
+// Listan och varje checklista i src/checklistor, och en publicerad provlista med PDF.
+export async function readChecklistPages() {
+  const template = await readTemplate();
+  const { item } = parseChecklist('prov-lista', `---\ntitle: Checklista för provet\ndescription: ${'En provlista som bara finns i testerna. '.repeat(2)}\ningress: En provlista som bara finns i projektets tester.\n---\n## Först\n\n${'- Gör en sak\n'.repeat(5)}\n## Sedan\n\n${'- Gör en sak\n'.repeat(5)}`, ['prov-lista.pdf']);
+  const checklists = [item, ...await createChecklistStore().read()];
+  return ['/checklistor', ...checklists.map(checklistPath)].map((sokvag) =>
+    ({ file: sokvag, path: sokvag, html: renderChecklistPage(template, sokvag, checklists).html }));
+}
+
+const { item: PROVTIPS } = parseTip(PROVDAG.slice(5, 7), `---\ntitle: Ett provtips\n---\n${'Lägg undan en liten slant. '.repeat(4)}[Räkna](/rakna)`);
 
 export async function readAllPages() {
   const pages = await readPublicPages();
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
-  const medKort = { ...landning, file: 'landning.html med kort', html: insertArticles(landning.html, prov) };
-  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages()];
+  const medKort = { ...landning, file: 'landning.html med kort och tips', html: insertTip(insertArticles(landning.html, prov), [PROVTIPS], PROVDAG) };
+  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages(), ...await readChecklistPages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara

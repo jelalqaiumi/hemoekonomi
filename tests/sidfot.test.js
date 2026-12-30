@@ -602,9 +602,40 @@ const FORBJUDET_INNEHALL = [
   /[\u2605\u2606]/
 ];
 
+// En artikel eller ett ord får namnge Finansinspektionen som källa: i ett stycke eller en
+// punkt med en länk till fi.se, som inte handlar om appen. Annars är namnet förbjudet.
+function utanKallhanvisning(html, sokvag) {
+  if (!/^\/(artiklar|ordlista)\/./.test(sokvag)) {
+    return html;
+  }
+  return html.replace(/<(p|li)>[\s\S]*?<\/\1>/g, (del) => (
+    del.includes('<a href="https://www.fi.se/') && !/\bappen\b|hem och ekonomi|\b(vi|oss|vår|våra)\b/i.test(synligText(del))
+      ? del.replaceAll('Finansinspektionen', '')
+      : del));
+}
+
+test('(FOT6) Finansinspektionen får bara nämnas som källa, med länk, i en artikel eller ett ord', () => {
+  const lank = '<a href="https://www.fi.se/sv/">en rapport</a>';
+  const traff = (html, sokvag) => /finansinspektionen/i.test(synligText(utanKallhanvisning(html, sokvag)));
+  for (const [html, sokvag, vantat] of [
+    [`<p>Det säger Finansinspektionen i ${lank}.</p>`, '/artiklar/prov', false],
+    [`<ul><li>Finansinspektionen: ${lank}</li></ul>`, '/ordlista/prov', false],
+    [`<p>Det säger Finansinspektionen i ${lank}.</p>`, '/villkor', true],
+    [`<p>Det säger Finansinspektionen i ${lank}.</p>`, '/artiklar', true],
+    ['<p>Det säger Finansinspektionen.</p>', '/artiklar/prov', true],
+    [`<p>Finansinspektionen.</p><p>${lank}</p>`, '/artiklar/prov', true],
+    [`<h2>Finansinspektionen ${lank}</h2>`, '/artiklar/prov', true],
+    [`<p>Appen är godkänd av Finansinspektionen, se ${lank}.</p>`, '/artiklar/prov', true],
+    [`<p>Hem och Ekonomi följer Finansinspektionen, se ${lank}.</p>`, '/ordlista/prov', true],
+    [`<p>Vi följer Finansinspektionen, se ${lank}.</p>`, '/ordlista/prov', true]
+  ]) {
+    assert.equal(traff(html, sokvag), vantat, `${sokvag}: ${html}`);
+  }
+});
+
 test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarnas och artiklarnas eget', async () => {
   for (const { file, path: sokvag, html } of await readAllPages()) {
-    const text = synligText(html);
+    const text = synligText(utanKallhanvisning(html, sokvag));
     for (const monster of FORBJUDET_INNEHALL) {
       assert.equal(monster.test(text), false, `${file}: ${monster} i "${text.match(monster)?.[0]}"`);
     }
@@ -629,8 +660,9 @@ test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skrip
     }
     if (file === 'raknare.html') {
       const skript = [...html.matchAll(/<script\b[^>]*>/gi)];
-      assert.equal(skript.length, 1, `${file}: har ${skript.length} <script i stället för ett`);
-      const [{ 0: tag, index }] = skript;
+      assert.equal(skript.length, 2, `${file}: har ${skript.length} <script i stället för räknarens och ett JSON-LD`);
+      const [{ 0: tag, index }, { 0: ld }] = skript;
+      assert.deepEqual([...attributeMap(ld)], [['type', 'application/ld+json']], `${file}: ${ld} är inget JSON-LD`);
       assert.deepEqual(
         [...attributeMap(tag)].sort(),
         [['src', '/raknare.js'], ['type', 'module']],
@@ -833,10 +865,10 @@ function idn(html, file) {
   return ut;
 }
 
-test('(E3-13) bara samlingssidan och lånesidan länkar till /raknare', async () => {
-  const sidor = await readAllPages();
+test('(E3-13) bara samlingssidan, lånesidan och texterna i ordlistan länkar till /raknare', async () => {
+  const sidor = (await readAllPages()).filter(({ path: sokvag }) => !sokvag.startsWith('/ordlista/'));
   assert.deepEqual(
-    sidor.filter(({ html }) => html.includes('href="/raknare"')).map(({ path: sokvag }) => sokvag),
+    [...new Set(sidor.filter(({ html }) => html.includes('href="/raknare"')).map(({ path: sokvag }) => sokvag))],
     ['/rakna', '/rakna/lan']
   );
 });
@@ -854,8 +886,8 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
   const { port } = server.address();
 
   const sidor = await readAllPages();
-  // Servern har inte provartiklarna.
-  const provadresser = new Set(sidor.filter((sida) => sida.path.startsWith('/artiklar/prov-')).map((sida) => sida.path));
+  // Servern har inte provtexterna.
+  const provadresser = new Set(sidor.filter((sida) => /^\/(artiklar|ordlista|checklistor)\/prov-/.test(sida.path)).map((sida) => sida.path));
   const landningIdn = idn(sidor.find((sida) => sida.file === 'landning.html').html, 'landning.html');
   // Räknarnas källor: bara adresser som värdena har, sidan om rutavdraget och CSN:s räknare.
   const kallor = new Set([...YEARLY_VALUES, ...MUNICIPALITY_TAX].map(({ url }) => url).concat(RUT_PAGE, STUDENT_PAGE));
@@ -866,7 +898,7 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
     const textSlut = utan.indexOf('<p class="artikel-ansvar">');
     for (const { 0: tag, index } of utan.matchAll(/<a\b[^>]*>/gi)) {
       const href = attributeMap(tag).get('href');
-      if (href === undefined || provadresser.has(href)) {
+      if (href === undefined || provadresser.has(href.replace(/\.pdf$/, ''))) {
         continue;
       }
       // En källa: bara i en artikels text, och aldrig hämtad av testet.

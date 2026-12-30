@@ -24,6 +24,13 @@ html {
   }
 }
 
+/* Den öppna menypanelen slutar 340 px ner och kan inte stängas utan skript. */
+@media (min-height: 480px) and (max-width: 839.98px) {
+  html:has(.meny-smal[open]) {
+    scroll-padding-top: calc(7 * var(--traffyta) + 3rem);
+  }
+}
+
 body {
   margin: 0;
   font-family: var(--typsnitt);
@@ -644,6 +651,10 @@ a:hover {
   gap: 1.25rem;
   padding: 2rem 1.5rem;
   text-align: center;
+}
+
+.spartips {
+  background: var(--bakgrund);
 }
 
 .kom-igang {
@@ -1284,6 +1295,7 @@ a:hover {
 
 .artikel h1 {
   margin-bottom: 1rem;
+  hyphens: auto;
 }
 
 .artikel-utkast {
@@ -1481,6 +1493,17 @@ a:hover {
   list-style: none;
 }
 
+.artikel-text-lista {
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artikel-text-lista li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
 .artikel-lista + p {
   margin-top: 1.5rem;
 }
@@ -1610,6 +1633,67 @@ a:hover {
 
   .artikel-ruta {
     padding: 1.75rem;
+  }
+}
+
+.inbaddad {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+/* Rutan med koden står direkt på sidans bakgrund, där tabellernas skugga blir ett ljust band. */
+.artikel .block > details {
+  margin-bottom: 1.5rem;
+  background-image: none;
+}
+
+.inbaddad-kod {
+  overflow-x: auto;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--kant);
+  border-radius: var(--radie-liten);
+  background: var(--yta);
+  font-size: 0.85rem;
+  user-select: all;
+}
+
+.checklista .artikel-text > ul {
+  padding: 0;
+  list-style: none;
+}
+
+.checklista li {
+  position: relative;
+  padding-left: 2rem;
+}
+
+.checklista li::before {
+  content: '';
+  position: absolute;
+  top: 0.35em;
+  left: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--text-svag);
+  border-radius: 0.2rem;
+}
+
+@media print {
+  @page {
+    size: A4;
+  }
+
+  body {
+    background: none;
+  }
+
+  .artikel-text > h2 {
+    break-after: avoid;
+  }
+
+  body > :not(main), .artikel-knapp, .artikel-utkast, .checklista-fler {
+    display: none;
   }
 }
 

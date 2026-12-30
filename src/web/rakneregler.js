@@ -16,10 +16,18 @@ export { ROTRUT_KEYS } from '/core/rotrut.js';
 export { STUDENT_KEYS } from '/core/student-loan.js';
 export { WAGE_KEYS } from '/core/wage.js';
 
-const COST_LIMITS =
-  'Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.';
+const NOTHING_LEFT = 'Då går hela din inkomst åt, och inget blir över i månaden.';
+const BANK_NOTE = 'Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.';
+const NOTHING_LEFT_BELOW_ORE = 10000;
 const NO_HOUSING_FEE = 'Du har inte skrivit någon avgift eller drift, så den räknas som noll.';
 const NO_LOAN = 'Det som blir kvar räcker inte till ett lån med de här uppgifterna.';
+
+function mortgageLimitText({ limitedBy, rows }) {
+  if (limitedBy === 'downPayment') {
+    return 'Kontantinsatsen sätter gränsen.';
+  }
+  return rows[0].leftOre < NOTHING_LEFT_BELOW_ORE ? `${NOTHING_LEFT} ${BANK_NOTE}` : BANK_NOTE;
+}
 
 // Ett formulär med en rad per resultat. ids är resultatets element, och calculate får
 // utkastet och svarar med felen, eller med texterna till elementen. Saknar svaret texts
@@ -106,7 +114,7 @@ export function createMortgageCalculator(rules) {
         cost: formatSek(plan.rows[0].costOre),
         amortization: formatSek(plan.amortizationOre),
         relief: formatSek(plan.reliefOre),
-        limit: plan.limitedBy === 'downPayment' ? 'Kontantinsatsen sätter gränsen.' : COST_LIMITS,
+        limit: mortgageLimitText(plan),
         blank: isBlank(draft.feeSek) ? NO_HOUSING_FEE : ''
       }
     };

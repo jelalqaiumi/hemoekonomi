@@ -11,10 +11,13 @@ import { ROTRUT_KEYS } from '../src/core/rotrut.js';
 import { STUDENT_KEYS } from '../src/core/student-loan.js';
 import { WAGE_KEYS } from '../src/core/wage.js';
 import { yearSources } from '../src/core/yearly-values.js';
-import { CALCULATION_NOTE, CALCULATORS, CALCULATOR_PATHS, renderCalculatorPage } from '../src/server/calculators.js';
+import { CALCULATION_NOTE, CALCULATORS, CALCULATOR_PATHS, EMBED_PATHS, renderCalculatorPage } from '../src/server/calculators.js';
 import { closeDatabase } from '../src/server/db.js';
+import { createGlossaryStore } from '../src/server/glossary.js';
 import { getWebDir } from '../src/server/paths.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
+import { TOMMA_LAGER } from './helpers/innehall.js';
+import { assertShareImage } from './helpers/png.js';
 import { avkodaTecken, readTemplate, synligText } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
@@ -65,13 +68,19 @@ globalThis.fetch = async () => {
   throw new Error('testet får inte anropa fetch');
 };
 
-function hamta(port, rawPath) {
+// Bara ett element får köra kod; JSON-LD är text.
+const korbara = (html) => [...html.matchAll(/<script\b.*?<\/script>/gs)].map(([tagg]) => tagg).filter((tagg) => !tagg.startsWith('<script type="application/ld+json">'));
+
+function hamta(port, rawPath, headers = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path: rawPath, agent: false }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, path: rawPath, agent: false, headers }, (res) => {
       const delar = [];
       res.on('data', (del) => delar.push(del));
       res.on('error', reject);
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(delar).toString('utf8') }));
+      res.on('end', () => {
+        const raw = Buffer.concat(delar);
+        resolve({ status: res.statusCode, headers: res.headers, raw, body: raw.toString('utf8') });
+      });
     });
     req.on('error', reject);
     req.end();
@@ -89,13 +98,13 @@ function setEnv(values) {
 }
 
 // Databasen pekas på en katalog som inte finns, så att det syns om en sida öppnar den.
-async function starta(t, today = () => IDAG) {
+async function starta(t, today = () => IDAG, stores) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hemochekonomi-rakna-'));
   const databas = path.join(dir, 'databas');
   const wanted = { HEMOCHEKONOMI_DB_FILE: databas, DATABASE_URL: undefined, NODE_ENV: undefined, APP_URL: undefined };
   const previous = Object.fromEntries(Object.keys(wanted).map((name) => [name, process.env[name]]));
   setEnv(wanted);
-  const server = createServer(createRequestHandler(today));
+  const server = createServer(createRequestHandler(today, stores));
   t.after(async () => {
     await new Promise((resolve) => {
       server.closeAllConnections();
@@ -107,7 +116,7 @@ async function starta(t, today = () => IDAG) {
   });
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const { port } = server.address();
-  return { bas: `http://127.0.0.1:${port}`, databas, get: (rawPath) => hamta(port, rawPath) };
+  return { bas: `http://127.0.0.1:${port}`, databas, get: (rawPath, headers) => hamta(port, rawPath, headers) };
 }
 
 function meta(html) {
@@ -136,12 +145,137 @@ test('(E3-6) varje sida har sina huvuden, sin titel, sina taggar och sitt skript
     );
     assert.ok(body.includes(`<link rel="canonical" href="${bas}${sokvag}" />`), sokvag);
     assert.deepEqual([...body.matchAll(/<h1\b[^>]*>([^<]*)/g)].map((traff) => traff[1]), [rubrik], sokvag);
-    assert.deepEqual([...body.matchAll(/<script\b.*?<\/script>/gs)].map(([tagg]) => tagg), sokvag === '/rakna' ? [] : [SKRIPT], sokvag);
+    assert.deepEqual(korbara(body), sokvag === '/rakna' ? [] : [SKRIPT], sokvag);
     assert.equal(CALCULATION_NOTE, 'Beräkningarna är förenklade och inte finansiell rådgivning.');
     assert.equal(body.split(CALCULATION_NOTE).length - 1, 1, `${sokvag}: ansvarstexten`);
     assert.equal(body.includes('{{'), false, sokvag);
   }
   await assert.rejects(fs.access(databas), undefined, 'en sida öppnade databasen');
+});
+
+test('(E7-1) varje räknare har sitt JSON-LD i läge A och B, listan har inget, och läge C har inget', async (t) => {
+  const { bas, get } = await starta(t);
+  const kontrollera = async (adress) => {
+    for (const [sokvag, rubrik, , beskrivning] of SIDOR) {
+      const data = [...(await get(sokvag)).body.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map(([, text]) => JSON.parse(text));
+      assert.deepEqual(data, sokvag === '/rakna' || adress === null ? [] : [{
+        '@context': 'https://schema.org', '@type': 'WebApplication', name: rubrik, description: beskrivning, url: `${adress}${sokvag}`,
+        inLanguage: 'sv', applicationCategory: 'FinanceApplication', operatingSystem: 'Webbläsare',
+        browserRequirements: 'Kräver JavaScript.', isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'SEK' },
+        publisher: { '@type': 'Organization', name: 'Hem och Ekonomi', url: `${adress}/` }
+      }], `${adress} ${sokvag}`);
+    }
+  };
+  await kontrollera(bas);
+  process.env.NODE_ENV = 'production';
+  await kontrollera(null);
+  process.env.APP_URL = 'https://exempel.test';
+  await kontrollera('https://exempel.test');
+});
+
+test('(E7-4) varje sida har sin egen delningsbild, med måtten i taggarna', async (t) => {
+  const { bas, get } = await starta(t);
+  const bilder = [];
+  for (const [sokvag, rubrik] of SIDOR) {
+    const taggar = meta((await get(sokvag)).body);
+    const bild = taggar.get('og:image').slice(bas.length);
+    assert.equal(bild, `/bilder/delning-${sokvag.split('/').pop()}.png`);
+    assert.equal(taggar.get('og:image:alt'), `Rubriken ${rubrik} på ljusblå bakgrund, med loggan för Hem och Ekonomi.`);
+    const svar = await get(bild);
+    assertShareImage(taggar, svar, sokvag);
+    bilder.push(svar.raw.toString('base64'));
+  }
+  assert.equal(new Set(bilder).size, SIDOR.length, 'två sidor har samma bild');
+});
+
+const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *";
+const INBADDADE = ['ranta-pa-ranta', 'lan', 'elkostnad', 'bilkostnad', 'lon-efter-skatt', 'bolan', 'rot-och-rut', 'csn'];
+
+test('(E7-6) de inbäddade räknarna får visas i en ram, och allt annat under /badda-in vägras', async (t) => {
+  const { get } = await starta(t);
+  assert.deepEqual([...EMBED_PATHS], INBADDADE.map((namn) => `/badda-in/${namn}`));
+  const huvuden = ({ headers }) => ['content-security-policy', 'x-frame-options', 'x-robots-tag', 'cache-control', 'x-content-type-options', 'referrer-policy']
+    .map((namn) => headers[namn]);
+  const vantat = [EMBED_POLICY, undefined, 'noindex', 'no-cache', 'nosniff', 'same-origin'];
+  for (const sokvag of EMBED_PATHS) {
+    const svar = await get(sokvag);
+    // inbaddad.html kan ha CRLF, beroende på hur filen checkades ut.
+    svar.body = svar.body.replaceAll('\r\n', '\n');
+    assert.deepEqual([svar.status, svar.headers['content-type'], ...huvuden(svar)], [200, 'text/html; charset=utf-8', ...vantat], sokvag);
+    const andra = await get(sokvag, { 'If-None-Match': svar.headers.etag });
+    assert.deepEqual([andra.status, andra.body, ...huvuden(andra)], [304, '', ...vantat], sokvag);
+    assert.equal(svar.body.includes('{{'), false, sokvag);
+    const { heading, title, path: egen } = CALCULATORS.find((entry) => entry.path === sokvag.replace('/badda-in', '/rakna'));
+    assert.ok(svar.body.includes(`<title>${title} | Hem och Ekonomi</title>\n    <base target="_blank" />\n`), sokvag);
+    assert.ok(svar.body.includes(`<main class="block block-smal inbaddad">\n<h1>${heading}</h1>\n<div class="artikel-ruta" id="rakna-ruta"`), sokvag);
+    assert.ok(svar.body.includes(`<p class="artikel-ansvar">${CALCULATION_NOTE}</p>\n<p class="artikel-not">Räknaren kommer från <a href="${egen}">Hem och Ekonomi</a>.</p>\n    </main>`), sokvag);
+    assert.deepEqual([/<header|<footer|canonical|og:/.test(svar.body), korbara(svar.body)], [false, [SKRIPT]], sokvag);
+  }
+  for (const sokvag of ['/badda-in', '/badda-in/', '/badda-in/valuta', '/badda-in/lan/', '/badda-in/LAN', '/badda-in/finns-inte', '/badda-in%2flan', '/badda-in/inbaddad.html']) {
+    const svar = await get(sokvag);
+    assert.deepEqual([svar.status, svar.body, svar.headers['x-frame-options']], [404, '', 'DENY'], sokvag);
+    assert.match(svar.headers['content-security-policy'], /frame-ancestors 'none'$/, sokvag);
+  }
+});
+
+test('(E7-8) en inbäddad räknare läser inte sessionen, sätter ingen kaka och öppnar inte databasen', async (t) => {
+  const { databas, get } = await starta(t);
+  for (const sokvag of EMBED_PATHS) {
+    const utan = await get(sokvag);
+    const med = await get(sokvag, { Cookie: 'hemochekonomi_session=11111111-1111-4111-8111-111111111111' });
+    assert.deepEqual([med.body, med.headers.etag, med.headers['set-cookie']], [utan.body, utan.headers.etag, undefined], sokvag);
+    assert.equal(utan.headers['set-cookie'], undefined, sokvag);
+  }
+  await assert.rejects(fs.access(databas), undefined, 'en inbäddad sida öppnade databasen');
+});
+
+test('(E7-9) räknarens sida har koden att kopiera, med adressen från APP_URL, och valutan och läge C har ingen', async (t) => {
+  // Utan ordlista: raden med ord prövas i (E8-4).
+  const { get } = await starta(t, () => IDAG, TOMMA_LAGER);
+  const koden = (html) => /<pre class="inbaddad-kod" tabindex="0"><code>([^<]*)<\/code><\/pre>/.exec(html);
+  Object.assign(process.env, { NODE_ENV: 'production', APP_URL: 'https://exempel.test' });
+  for (const { path: sokvag, heading } of CALCULATORS) {
+    const { body } = await get(sokvag);
+    const inbaddad = sokvag.replace('/rakna/', '/badda-in/');
+    if (sokvag === '/rakna/valuta') {
+      assert.deepEqual([koden(body), body.includes('badda-in')], [null, false]);
+      continue;
+    }
+    assert.equal(avkodaTecken(koden(body)[1]), avkodaTecken(`<iframe src="https://exempel.test${inbaddad}" title="${heading}, räknare från Hem och Ekonomi" width="100%" height="700" loading="lazy"></iframe>
+<p>Räknare från <a href="https://exempel.test${sokvag}">Hem och Ekonomi</a></p>`), sokvag);
+    assert.ok(body.includes(`<details class="raknare-plan"><summary>Visa räknaren på din egen webbplats</summary>
+<p class="artikel-not">Kopiera koden och klistra in den på din sida. Räknaren är gratis, sätter inga kakor och sparar inte det som skrivs in.</p>
+${koden(body)[0]}
+</details>
+<p><a href="/rakna">Fler räknare</a></p>`), sokvag);
+    const { src } = Object.fromEntries(attributeMap(/<iframe[^>]*>/.exec(avkodaTecken(koden(body)[1]))[0]));
+    assert.equal((await get(src.slice('https://exempel.test'.length))).status, 200, src);
+  }
+  const css = (await fs.readFile(path.join(getWebDir(), 'landning.css'), 'utf8')).replaceAll('\r\n', '\n');
+  for (const [selektor, deklaration] of [['.inbaddad-kod', 'overflow-x: auto'], ['.inbaddad-kod', 'user-select: all'], ['.artikel .block > details', 'background-image: none']]) {
+    const start = css.indexOf(`\n${selektor} {`);
+    assert.ok(start !== -1 && css.slice(start, css.indexOf('}', start)).includes(`\n  ${deklaration};\n`), `${selektor}: ${deklaration}`);
+  }
+  assert.equal((await get('/rakna')).body.includes('badda-in'), false);
+  delete process.env.APP_URL;
+  assert.equal((await get('/rakna/lan')).body.includes('badda-in'), false, 'läge C');
+});
+
+test('(E8-4) räknarens sida länkar till de ord som finns, och varje ord i listan har en fil', async () => {
+  const template = await readTemplate();
+  const alla = await createGlossaryStore().read();
+  const sidan = (sokvag, words) => renderCalculatorPage(template, sokvag, IDAG, { words });
+  const LAN = [['amortering', 'amortering'], ['annuitetslan', 'annuitetslån'], ['effektiv-ranta', 'effektiv ränta']];
+  const raden = (ord) => `<p>Ord att känna till: ${ord.map(([slug, word]) => `<a href="/ordlista/${slug}">${word}</a>`).join(', ')}</p>\n<p><a href="/rakna">Fler räknare</a></p>`;
+  assert.ok(sidan('/rakna/lan', alla).includes(raden(LAN)));
+  assert.ok(sidan('/rakna/lan', alla.filter(({ slug }) => slug === 'annuitetslan')).includes(raden([LAN[1]])));
+  assert.equal(sidan('/rakna/lan', alla.filter(({ slug }) => slug === 'isk')).includes('Ord att känna till'), false);
+  const farligt = [{ slug: 'annuitetslan', word: '<b>"x"</b>&' }];
+  assert.ok(sidan('/rakna/lan', farligt).includes(raden([['annuitetslan', '&lt;b&gt;&quot;x&quot;&lt;/b&gt;&amp;']])));
+  assert.equal(sidan('/rakna/elkostnad', alla).includes('Ord att känna till'), false);
+  assert.deepEqual(CALCULATORS.flatMap(({ words }) => words).filter((slug) => !alla.some((ord) => ord.slug === slug)), []);
+  assert.deepEqual(CALCULATORS.map(({ words }) => words.length), [2, 3, 0, 0, 0, 1, 4, 0, 1]);
 });
 
 test('(E3-6) andra sökvägar än exakt sidornas ger 404 utan kropp', async (t) => {
