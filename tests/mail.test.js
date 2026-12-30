@@ -12,6 +12,7 @@ import {
   sendNewEmailCodeMail,
   sendNewEmailTakenMail,
   sendOldEmailCodeMail,
+  sendPartnerInviteMail,
   sendReminderMail,
   sendReportMail,
   sendResetMail
@@ -32,6 +33,7 @@ const SAKNAR_AVSANDARE = 'RESEND_FROM saknas.';
 const FEL_AVSANDARE = 'RESEND_FROM är ingen giltig avsändare.';
 
 const LANK = 'https://exempel.test/app?aterstall=hemligt-token';
+const INBJUDAN = 'https://exempel.test/app#partner=hemligt-token';
 
 // Varje mejl: funktionen, argumentet, ämnet, texten och terminalraden.
 const MEJL = [
@@ -83,6 +85,25 @@ Någon (förhoppningsvis du) har bett om ett nytt lösenord till Hem och Ekonomi
 ${LANK}
 
 Har du inte bett om det kan du strunta i det här mejlet. Ditt lösenord är oförändrat.`
+  },
+  // (PA14), "Etapp 6.6a"
+  {
+    namn: 'inbjudan till partner',
+    skicka: sendPartnerInviteMail,
+    del: { inviter: 'berit@example.se', link: INBJUDAN },
+    ämne: 'Inbjudan till Hem och Ekonomi',
+    rad: `Inbjudan till ${EPOST}: ${INBJUDAN}`,
+    text: `Hej!
+
+berit@example.se vill koppla ihop sitt konto i Hem och Ekonomi med ditt, som partner.
+
+Öppna länken för att svara. Logga in eller skapa ett konto med den här e-postadressen. Länken gäller i sju dagar.
+
+${INBJUDAN}
+
+Att tacka ja visar ingenting av din budget. Var och en väljer sedan själv om partnern får se den.
+
+Känner du inte igen adressen kan du strunta i det här mejlet. Då händer ingenting.`
   },
   // (ML5)
   {

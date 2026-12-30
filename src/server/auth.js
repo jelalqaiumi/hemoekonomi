@@ -6,6 +6,7 @@ import { isValidIsoDate, monthOfIsoDate } from '../core/dates.js';
 import { readRows, transaction, write } from './db.js';
 import { isProduction } from './env.js';
 import { sendAccountExistsMail, sendCodeMail, sendResetMail } from './mail.js';
+import { closeSharing } from './partner-access.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -608,6 +609,8 @@ export async function resetPassword(db, {
     await write(db, 'UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
     await write(db, 'UPDATE account_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
     await write(db, 'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [hash, salt, userId]);
+    // Den som tagit över kontot kan ha kopplat sig själv, och ska inte kunna läsa vidare.
+    await closeSharing(db, userId);
     await write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now, userId]);
     const sessionToken = await createSession(db, userId, now, makeId, makeToken);
     return { status: 204, token: sessionToken };

@@ -19,6 +19,7 @@ const BASE = 'https://exempel.test';
 const TODAY = '2026-12-20';
 const NOW = '2026-12-20T06:00:00.000Z';
 const NEW_TABLES = Object.freeze(['mail_sends', 'mail_settings', 'mailings']);
+const UP_TO_11 = stepsUpTo(11);
 
 // ---------------------------------------------------------------------------
 // (UT1) steg 11
@@ -26,9 +27,9 @@ const NEW_TABLES = Object.freeze(['mail_sends', 'mail_settings', 'mailings']);
 
 test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i version 11, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
-  const expected = await withDatabase(target, MIGRATION_STEPS, schema);
+  const expected = await withDatabase(target, UP_TO_11, schema);
   assert.deepEqual(expected.version, [{ version: 11 }]);
-  assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
+  assert.deepEqual(await withDatabase(target, UP_TO_11, schema), expected);
   const columns = (table) => expected.columns.filter((column) => column.table_name === table).map(({ column_name: name }) => name);
   assert.deepEqual(NEW_TABLES.map(columns), [
     ['created_at', 'id'],
@@ -38,7 +39,7 @@ test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i
   for (const from of [2, 10]) {
     const older = await newTarget(t);
     await withDatabase(older, stepsUpTo(from), async () => {});
-    assert.deepEqual(await withDatabase(older, MIGRATION_STEPS, schema), expected, `från version ${from}`);
+    assert.deepEqual(await withDatabase(older, UP_TO_11, schema), expected, `från version ${from}`);
   }
 });
 
@@ -46,7 +47,7 @@ test('(UT1) data i varje tabell i version 10 är oförändrad i version 11, och 
   const target = await newTarget(t);
   const before = await withDatabase(target, stepsUpTo(10), fillEveryTable);
   assert.equal(Object.values(before).every((rows) => rows.length === 1), true);
-  await withDatabase(target, MIGRATION_STEPS, async (db) => {
+  await withDatabase(target, UP_TO_11, async (db) => {
     assert.deepEqual(await version(db), [{ version: 11 }]);
     assert.deepEqual(await allRows(db, Object.keys(before)), before);
     assert.deepEqual(await allRows(db, NEW_TABLES), { mail_sends: [], mail_settings: [], mailings: [] });
