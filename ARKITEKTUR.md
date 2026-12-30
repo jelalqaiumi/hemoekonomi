@@ -39635,7 +39635,7 @@ const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; i
 ```
 
 `.inbaddad-kod` i `landning.css` har `overflow-x: auto;` och `user-select: all;`, så att ett klick markerar allt. Ingen kopieringsknapp
-och inget nytt skript. `.artikel .block > .raknare-plan` har `background-image: none;`: skuggan för breda tabeller blir annars ett ljust band. Utan `baseUrl` (läge C) visas inget. Länken har vårt namn och inga sökord, eftersom sökmotorer räknar
+och inget nytt skript. `.artikel .block > details` har `background-image: none;`: skuggan för breda tabeller blir annars ett ljust band. Utan `baseUrl` (läge C) visas inget. Länken har vårt namn och inga sökord, eftersom sökmotorer räknar
 sökordsrika länkar i inbäddat innehåll som skräp.
 
 ### Testerna
@@ -39780,10 +39780,23 @@ rubriker och 10–40 punkter; annat ger `En checklista har bara rubriker och pun
 chrome --headless --no-pdf-header-footer --print-to-pdf=src/checklistor/flytt.pdf http://127.0.0.1:3000/checklistor/flytt
 ```
 
-`landning.css` får sist, utan ordet sidfot ((FOT8)):
+`landning.css` får regeln närmast före `[hidden]`, som ska stå sist ((LP12)), och utan ordet sidfot ((FOT8)). Utan `@page` blir sidan
+Letter, och utan de två nästa reglerna trycks sidans bakgrund med och en rubrik kan stå ensam längst ned. Chrome skriver alltid ut i ljust läge:
 
 ```css
 @media print {
+  @page {
+    size: A4;
+  }
+
+  body {
+    background: none;
+  }
+
+  .artikel-text > h2 {
+    break-after: avoid;
+  }
+
   body > :not(main), .artikel-knapp, .artikel-utkast, .checklista-fler {
     display: none;
   }
@@ -39801,7 +39814,7 @@ metadata. `.gitattributes` skapas med raden `*.pdf -text`. Kommandot står i `RE
 | (E8-7) | `checklists.test.js` | fälten, stycke och block i texten, antalet punkter | kravet på bara rubriker och punkter borttaget |
 | (E8-8) | samma | sidan, listan, `404`; PDF:ens huvuden och byte; utkastets PDF i drift; sidan utan PDF-fil saknar knappen | `Content-Disposition` borttaget |
 | (E8-9) | samma | båda kontrollsummorna; filen börjar med `%PDF-` och är högst 200 000 byte | en punkt ändrad i `flytt.md` |
-| (E8-10) | `design.test.js` | regeln för utskrift, ordagrant och sist i `landning.css` | `.artikel-utkast` borttaget ur den |
+| (E8-10) | `design.test.js` | regeln för utskrift, ordagrant och närmast före `[hidden]` i `landning.css` | `.artikel-utkast` borttaget ur den |
 
 Ändras: `sidor.test.js` (FOT16) inte (en PDF hoppas över som binär, därför kontrolleras metadata för hand); sitemapens tester som i 8.1.
 

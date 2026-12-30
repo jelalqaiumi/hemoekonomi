@@ -18,6 +18,7 @@ import { isTrustProxyValid } from './auth.js';
 import { backgroundIdle } from './background.js';
 import { CALCULATOR_PATHS, EMBED_PATHS, renderCalculatorPage, renderEmbedPage } from './calculators.js';
 import { redirectTarget } from './canonical-host.js';
+import { CHECKLISTS_LINK, CHECKLISTS_PATH, checklistPaths, createChecklistStore, pdfPath, renderChecklistPage } from './checklists.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from './db.js';
 import { isProduction } from './env.js';
 import { GLOSSARY_LINK, GLOSSARY_PATH, createGlossaryStore, glossaryPaths, renderGlossaryPage } from './glossary.js';
@@ -259,6 +260,26 @@ async function serveGlossary(req, res, pathname, today, stores) {
   return true;
 }
 
+// Svarar med true när sökvägen hör till checklistorna. PDF:en skickas som en bilaga, eftersom
+// webbläsarens visare kan stoppas av skyddet på svaret.
+async function serveChecklists(req, res, pathname, today, stores) {
+  if (pathname !== CHECKLISTS_PATH && !pathname.startsWith(`${CHECKLISTS_PATH}/`)) {
+    return false;
+  }
+  const checklists = await stores.checklists.read();
+  const printed = checklists.find((checklist) => pdfPath(checklist) === pathname);
+  const pdf = printed === undefined ? null : await readOrNull(path.join(stores.checklists.dir, `${printed.slug}.pdf`));
+  if (pdf !== null) {
+    await sendCacheable(req, res, pdf, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${printed.slug}.pdf"`
+    });
+    return true;
+  }
+  await sendTemplatePage(req, res, today, stores, (template) => renderChecklistPage(template, pathname, checklists));
+  return true;
+}
+
 // Svarar med true när sökvägen hör till artiklarna (ARKITEKTUR.md del 16 B, "Vägarna").
 // Namnet i sökvägen jämförs bara med listan och blir aldrig en del av en filsökväg.
 async function serveArticles(req, res, pathname, today, stores) {
@@ -267,7 +288,10 @@ async function serveArticles(req, res, pathname, today, stores) {
   }
   const articles = await stores.articles.read();
   if (pathname === ARTICLES_PATH) {
-    const links = (await stores.glossary.read()).length > 0 ? [GLOSSARY_LINK] : [];
+    const links = [
+      ...((await stores.glossary.read()).length > 0 ? [GLOSSARY_LINK] : []),
+      ...((await stores.checklists.read()).length > 0 ? [CHECKLISTS_LINK] : [])
+    ];
     await sendTemplatePage(req, res, today, stores, (template) => (
       { html: renderArticleList(template, articles, links), indexed: articlePaths(articles).length > 0 }));
     return true;
@@ -335,7 +359,8 @@ async function handleRequest(req, res, today, stores) {
     sendSeoText(res, SITEMAP_TYPE, sitemapXml(base, [
       ...CALCULATOR_PATHS,
       ...articlePaths(await stores.articles.read()),
-      ...glossaryPaths(await stores.glossary.read())
+      ...glossaryPaths(await stores.glossary.read()),
+      ...checklistPaths(await stores.checklists.read())
     ]));
     return;
   }
@@ -360,6 +385,10 @@ async function handleRequest(req, res, today, stores) {
     return;
   }
 
+  if (await serveChecklists(req, res, pathname, today, stores)) {
+    return;
+  }
+
   await serveStatic(req, res, pathname, today, stores);
 }
 
@@ -377,7 +406,7 @@ function setSecurityHeaders(res) {
 }
 
 function createStores() {
-  return { articles: createArticleStore(), glossary: createGlossaryStore() };
+  return { articles: createArticleStore(), glossary: createGlossaryStore(), checklists: createChecklistStore() };
 }
 
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,

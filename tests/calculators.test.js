@@ -249,7 +249,7 @@ ${koden(body)[0]}
     assert.equal((await get(src.slice('https://exempel.test'.length))).status, 200, src);
   }
   const css = (await fs.readFile(path.join(getWebDir(), 'landning.css'), 'utf8')).replaceAll('\r\n', '\n');
-  for (const [selektor, deklaration] of [['.inbaddad-kod', 'overflow-x: auto'], ['.inbaddad-kod', 'user-select: all'], ['.artikel .block > .raknare-plan', 'background-image: none']]) {
+  for (const [selektor, deklaration] of [['.inbaddad-kod', 'overflow-x: auto'], ['.inbaddad-kod', 'user-select: all'], ['.artikel .block > details', 'background-image: none']]) {
     const start = css.indexOf(`\n${selektor} {`);
     assert.ok(start !== -1 && css.slice(start, css.indexOf('}', start)).includes(`\n  ${deklaration};\n`), `${selektor}: ${deklaration}`);
   }

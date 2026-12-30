@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
 import { CALCULATOR_PATHS, renderCalculatorPage } from '../../src/server/calculators.js';
+import { CHECKLISTS_LINK, checklistPath, createChecklistStore, parseChecklist, renderChecklistPage } from '../../src/server/checklists.js';
 import { GLOSSARY_LINK, createGlossaryStore, parseWord, renderGlossaryPage, wordPath } from '../../src/server/glossary.js';
 import { getArticleDir } from '../../src/server/paths.js';
 
@@ -149,12 +150,21 @@ export async function readGlossaryPages() {
     ({ file: sokvag, path: sokvag, html: renderGlossaryPage(template, sokvag, words).html }));
 }
 
+// Listan och varje checklista i src/checklistor, och en publicerad provlista med PDF.
+export async function readChecklistPages() {
+  const template = await readTemplate();
+  const { item } = parseChecklist('prov-lista', `---\ntitle: Checklista för provet\ndescription: ${'En provlista som bara finns i testerna. '.repeat(2)}\ningress: En provlista som bara finns i projektets tester.\n---\n## Först\n\n${'- Gör en sak\n'.repeat(5)}\n## Sedan\n\n${'- Gör en sak\n'.repeat(5)}`, ['prov-lista.pdf']);
+  const checklists = [item, ...await createChecklistStore().read()];
+  return ['/checklistor', ...checklists.map(checklistPath)].map((sokvag) =>
+    ({ file: sokvag, path: sokvag, html: renderChecklistPage(template, sokvag, checklists).html }));
+}
+
 export async function readAllPages() {
   const pages = await readPublicPages();
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
   const medKort = { ...landning, file: 'landning.html med kort', html: insertArticles(landning.html, prov) };
-  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages()];
+  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages(), ...await readChecklistPages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara

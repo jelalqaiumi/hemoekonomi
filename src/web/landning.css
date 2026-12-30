@@ -1638,7 +1638,7 @@ a:hover {
 }
 
 /* Rutan med koden står direkt på sidans bakgrund, där tabellernas skugga blir ett ljust band. */
-.artikel .block > .raknare-plan {
+.artikel .block > details {
   margin-bottom: 1.5rem;
   background-image: none;
 }
@@ -1652,6 +1652,45 @@ a:hover {
   background: var(--yta);
   font-size: 0.85rem;
   user-select: all;
+}
+
+.checklista .artikel-text > ul {
+  padding: 0;
+  list-style: none;
+}
+
+.checklista li {
+  position: relative;
+  padding-left: 2rem;
+}
+
+.checklista li::before {
+  content: '';
+  position: absolute;
+  top: 0.35em;
+  left: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--text-svag);
+  border-radius: 0.2rem;
+}
+
+@media print {
+  @page {
+    size: A4;
+  }
+
+  body {
+    background: none;
+  }
+
+  .artikel-text > h2 {
+    break-after: avoid;
+  }
+
+  body > :not(main), .artikel-knapp, .artikel-utkast, .checklista-fler {
+    display: none;
+  }
 }
 
 [hidden] {

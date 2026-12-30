@@ -18,7 +18,7 @@ const KNOWN_SEGMENTS = Object.freeze([
   'api', 'auth', 'registrera', 'ny-kod', 'bekrafta', 'glomt-losenord', 'nytt-losenord', 'logga-in', 'logga-ut',
   'mig', 'export', 'radera-kod', 'epost-kod', 'epost', 'logga-ut-alla', 'manad', 'poster', 'oversikt', 'mallar', 'budget', 'rakningar', 'betald', 'sparmal', 'insattning',
   'rapport', 'csv', 'valutakurser', 'kategorier', 'notiser', 'visad', 'sparvarning',
-  'app', 'integritet', 'villkor', 'cookies', 'tillganglighet', 'kontakt', 'vanliga-fragor', 'raknare', 'rakna', 'badda-in', 'artiklar', 'ordlista',
+  'app', 'integritet', 'villkor', 'cookies', 'tillganglighet', 'kontakt', 'vanliga-fragor', 'raknare', 'rakna', 'badda-in', 'artiklar', 'ordlista', 'checklistor',
   'landning.css', 'tema.css', 'style.css', 'app.js', 'ikoner.js', 'raknare.js', 'rakna.js', 'artikel.js', 'raknesida.js', 'rakneregler.js',
   'typsnitt', 'plus-jakarta-sans.woff2', 'OFL.txt'
 ]);

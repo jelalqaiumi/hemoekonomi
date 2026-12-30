@@ -413,6 +413,23 @@ draft: true
 ---
 En buffert är pengar du bara använder när något **oväntat** händer.
 
+### Ordlistan, checklistorna och spartipsen
+
+Texterna är Markdown-filer med ett huvud, precis som artiklarna, och raden `draft: true`
+fungerar likadant: texten syns lokalt men finns inte på nätet förrän raden tas bort.
+
+- **Ordlistan:** en fil per ord i `src/ordlista/`, med fälten `word` och `description`.
+- **Checklistorna:** en textfil och en PDF per lista i `src/checklistor/`.
+
+Ändrar du en checklista måste PDF:en göras om. Starta appen lokalt och kör:
+
+```
+chrome --headless --no-pdf-header-footer --print-to-pdf=src/checklistor/flytt.pdf http://127.0.0.1:3000/checklistor/flytt
+```
+
+Skriv sedan in de nya kontrollsummorna i `tests/helpers/checklistor.json`. Testet
+`tests/checklists.test.js` visar dem när det fallerar.
+
 ## Kom igång
 
 1. Välj ett belopp du klarar varje månad.

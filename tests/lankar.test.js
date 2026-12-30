@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { articlePath, createArticleStore } from '../src/server/articles.js';
+import { checklistPath, createChecklistStore, pdfPath } from '../src/server/checklists.js';
 import { createGlossaryStore, wordPath } from '../src/server/glossary.js';
 import { TOMMA_LAGER, provkatalog, startaServer, useEnv } from './helpers/innehall.js';
 
@@ -40,7 +41,8 @@ async function utkast() {
   const finns = async (store, adresser) => (await store.read()).filter(({ draft }) => draft).flatMap(adresser);
   return [
     ...await finns(createArticleStore(), (artikel) => [articlePath(artikel), ...[artikel.image, artikel.share].filter(Boolean).map((namn) => `/artiklar/${namn}`)]),
-    ...await finns(createGlossaryStore(), (ord) => [wordPath(ord)])
+    ...await finns(createGlossaryStore(), (ord) => [wordPath(ord)]),
+    ...await finns(createChecklistStore(), (lista) => [checklistPath(lista), pdfPath(lista)])
   ];
 }
 

@@ -279,7 +279,7 @@ test('(H7) src/web/bilder har exakt loggorna, hero-bilden i två format, skärmb
     'app-manad.webp',
     'app-rakna.webp',
     ...[
-      'artiklar', 'bilkostnad', 'bolan', 'csn', 'elkostnad', 'lan', 'lon-efter-skatt', 'ordlista', 'rakna', 'raknare', 'ranta-pa-ranta',
+      'artiklar', 'bilkostnad', 'bolan', 'checklistor', 'csn', 'elkostnad', 'lan', 'lon-efter-skatt', 'ordlista', 'rakna', 'raknare', 'ranta-pa-ranta',
       'rot-och-rut', 'valuta'
     ].map((name) => `delning-${name}.png`),
     'hem-ekonomi-ikon.svg',

@@ -867,7 +867,7 @@ test('(FOT14) varje länk på de publika sidorna har ett mål', async (t) => {
     const textSlut = utan.indexOf('<p class="artikel-ansvar">');
     for (const { 0: tag, index } of utan.matchAll(/<a\b[^>]*>/gi)) {
       const href = attributeMap(tag).get('href');
-      if (href === undefined || provadresser.has(href)) {
+      if (href === undefined || provadresser.has(href.replace(/\.pdf$/, ''))) {
         continue;
       }
       // En källa: bara i en artikels text, och aldrig hämtad av testet.

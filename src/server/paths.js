@@ -38,6 +38,10 @@ export function getGlossaryDir() {
   return path.join(SRC_DIR, 'ordlista');
 }
 
+export function getChecklistDir() {
+  return path.join(SRC_DIR, 'checklistor');
+}
+
 export function getImageDir() {
   return path.join(SRC_DIR, 'web', 'bilder');
 }

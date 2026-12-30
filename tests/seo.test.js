@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { articlePaths, createArticleStore } from '../src/server/articles.js';
 import { CALCULATOR_PATHS } from '../src/server/calculators.js';
+import { checklistPaths, createChecklistStore } from '../src/server/checklists.js';
 import { createGlossaryStore, glossaryPaths, parseWord } from '../src/server/glossary.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, shareTags, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
@@ -96,7 +97,8 @@ async function vantadSitemap(base) {
   return sitemapXml(base, [
     ...CALCULATOR_PATHS,
     ...articlePaths(await createArticleStore().read()),
-    ...glossaryPaths(await createGlossaryStore().read())
+    ...glossaryPaths(await createGlossaryStore().read()),
+    ...checklistPaths(await createChecklistStore().read())
   ]);
 }
 
@@ -135,7 +137,7 @@ test('(SEO6) läge A: i drift med APP_URL läses aldrig Host', async (t) => {
   assert.equal(sitemap.body.includes('ond.example'), false);
 });
 
-test('(E8-6) sitemapen har räknarna, artiklarna och orden i den ordningen', async (t) => {
+test('(E8-6) sitemapen har räknarna, artiklarna, orden och checklistorna i den ordningen', async (t) => {
   const { item } = parseWord('prov', `---\nword: provord\ndescription: ${'b'.repeat(70)}\n---\n${'ord '.repeat(60)}`);
   const lager = (items) => ({ read: async () => items });
   const artiklar = [{ slug: 'en-artikel', draft: false, body: [] }];
@@ -144,8 +146,9 @@ test('(E8-6) sitemapen har räknarna, artiklarna och orden i den ordningen', asy
     return [...(await request(port, '/sitemap.xml', 'ond.example')).body.matchAll(/<loc>([^<]*)</g)].map(([, adress]) => adress.slice(B.length));
   };
   const forst = [...INDEXED_PATHS, ...CALCULATOR_PATHS, '/artiklar', '/artiklar/en-artikel'];
-  assert.deepEqual(await adresser({ articles: lager(artiklar), glossary: lager([item]) }), [...forst, '/ordlista', '/ordlista/prov']);
-  assert.deepEqual(await adresser({ articles: lager(artiklar), glossary: lager([]) }), forst);
+  assert.deepEqual(await adresser({ articles: lager(artiklar), glossary: lager([item]), checklists: lager([{ slug: 'en-lista', draft: false }, { slug: 'utkast', draft: true }]) }),
+    [...forst, '/ordlista', '/ordlista/prov', '/checklistor', '/checklistor/en-lista']);
+  assert.deepEqual(await adresser({ articles: lager(artiklar), glossary: lager([]), checklists: lager([]) }), forst);
 });
 
 test('(SEO6) läge B: utan APP_URL utanför drift blir basadressen Host', async (t) => {

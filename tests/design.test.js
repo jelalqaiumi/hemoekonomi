@@ -489,6 +489,34 @@ async function filesUnder(directory, extensions) {
     .sort();
 }
 
+// ARKITEKTUR.md, "Etapp 8, paket 8.2".
+test('(E8-10) regeln för utskrift står ordagrant och närmast före [hidden] i landning.css', async () => {
+  const css = (await fs.readFile(new URL('../src/web/landning.css', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  assert.equal(css.endsWith(`
+@media print {
+  @page {
+    size: A4;
+  }
+
+  body {
+    background: none;
+  }
+
+  .artikel-text > h2 {
+    break-after: avoid;
+  }
+
+  body > :not(main), .artikel-knapp, .artikel-utkast, .checklista-fler {
+    display: none;
+  }
+}
+
+[hidden] {
+  display: none;
+}
+`), true);
+});
+
 test('(FD2), (E2-10) varje ny token har sitt värde i det ljusa läget, och i det mörka bara när tabellen har ett värde där', async () => {
   const { lightTokens, darkOwn } = readThemes(await readWeb('tema.css'));
   for (const [name, light, dark] of TOKENS) {
