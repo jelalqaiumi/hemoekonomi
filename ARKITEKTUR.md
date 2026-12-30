@@ -38785,10 +38785,14 @@ Startsidans topp behåller sitt typsnitt (etapp 2, beslut 4). Staplarna och ring
 
 ### Skärmbilderna på startsidan
 
-Byts först när den slutliga versionen finns. De tas i Chrome på en lokal server med ett påhittat konto, i ljust läge, 1200 × 800 px och
+De tas i Chrome på en lokal server med ett påhittat konto, i ljust läge, 1200 × 800 px och
 sparas som WebP på högst 200 000 byte: `app-manad.webp` (summeringskorten och Spenderat och sparat), `app-kategorier.webp` (Fast kostnad och Rörlig
 utgift) och `app-rakna.webp` (Ränta på ränta med 10 000 kr, 500 kr i månaden, 5 % och 10 år). Sidomenyn och e-postadressen är dolda.
 Talen i `alt` i `landning.html` ska stämma med bilden, så exemplet är: lön 34 000 kr, utgifter 17 399 kr och sparande 3 000 kr.
+
+Tagna 2026-12-30 ur den hopsatta versionen. Varje bild visar hela kort med lika mycket luft runt om, och inget kort är avskuret.
+Posterna är de i del 15, "Skärmbilderna". Månaden före har dessutom lön 34 000 kr, hyra 9 800 kr och mat 8 150 kr, så att kortet Spenderat och
+sparat har en månad att jämföra med. `app-manad.webp` har månadsväljaren överst. Bilden av Räkna visar kortet utan flikarna.
 
 ### Kravpunkter
 
