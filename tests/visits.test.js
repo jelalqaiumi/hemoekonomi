@@ -19,6 +19,7 @@ const MINUTE = 60000;
 
 test('(BS1) steget skapar tabellen från versionen före, och rör inget annat', async (t) => {
   const target = await newTarget(t);
+  await withDatabase(MEMORY_PATH, MIGRATION_STEPS, fillEveryTable);
   const before = await withDatabase(target, stepsUpTo(BEFORE), fillEveryTable);
   assert.equal(Object.hasOwn(before, 'visit_counts'), false);
   const steps = stepsUpTo(VISIT_COUNTS_STEP.version);

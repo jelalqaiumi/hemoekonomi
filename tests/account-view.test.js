@@ -284,7 +284,7 @@ test('(MK1) style.css bryter långa adresser och lägger Börja om rakt under', 
   for (const rule of [
     '#login-note,\n#month-error,\n#account-email,\n#email-note,\n#email-status,\n#delete-note {\n  overflow-wrap: anywhere;\n}',
     '#account-email {\n  white-space: normal;\n}',
-    '#logout-all,\n#account-export,\n#account-csv,\n#email-restart,\n#delete-restart {\n  margin-left: 0;\n}',
+    '#logout-all,\n#account-export,\n#account-csv,\n#show-import,\n#email-restart,\n#delete-restart {\n  margin-left: 0;\n}',
     '#email-submit,\n#delete-submit {\n  margin: 0 0.5rem 0.5rem 0;\n}'
   ]) {
     assert.equal(css.split(rule).length - 1, 1, rule);
