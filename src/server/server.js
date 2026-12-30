@@ -30,6 +30,7 @@ import { readCachedExchangeRates } from './rates.js';
 import { sendCacheable } from './respond.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
 import { createTipStore, insertTip } from './tips.js';
+import { visits } from './visits.js';
 
 const DEFAULT_PORT = 3000;
 
@@ -212,6 +213,9 @@ async function serveStatic(req, res, pathname, today, stores, comparisonVisible)
     headers['X-Robots-Tag'] = 'noindex';
   }
   await sendCacheable(req, res, body, headers, { stored: !showsAccount(req, pathname) });
+  if (INDEXED_PATHS.includes(pathname)) {
+    visits.countPage(req, pathname);
+  }
 }
 
 // En SVG som öppnas för sig själv får inte köra skript eller hämta något.
@@ -231,8 +235,8 @@ async function readArticleRate(article) {
 }
 
 // Skickar en sida byggd ur sidmallen. render får mallen och svarar { html, indexed }, eller
-// null när sidan inte finns.
-async function sendTemplatePage(req, res, today, stores, render) {
+// null när sidan inte finns. Bara en sida som får indexeras räknas, alltså aldrig ett utkast.
+async function sendTemplatePage(req, res, pathname, today, stores, render) {
   const page = render(await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8'));
   if (page === null) {
     sendNotFound(res);
@@ -244,6 +248,9 @@ async function sendTemplatePage(req, res, today, stores, render) {
     'Content-Security-Policy': PAGE_POLICY,
     ...(page.indexed ? {} : { 'X-Robots-Tag': 'noindex' })
   });
+  if (page.indexed) {
+    visits.countPage(req, pathname);
+  }
 }
 
 // Svarar med true när sökvägen är exakt en av räknarnas (ARKITEKTUR.md, "Etapp 3").
@@ -252,7 +259,7 @@ async function serveCalculators(req, res, pathname, today, stores) {
     return false;
   }
   const words = await stores.glossary.read();
-  await sendTemplatePage(req, res, today, stores, (template) => (
+  await sendTemplatePage(req, res, pathname, today, stores, (template) => (
     { html: renderCalculatorPage(template, pathname, today(), { baseUrl: publicBaseUrl(req), words }), indexed: true }));
   return true;
 }
@@ -279,7 +286,7 @@ async function serveGlossary(req, res, pathname, today, stores) {
     return false;
   }
   const words = await stores.glossary.read();
-  await sendTemplatePage(req, res, today, stores, (template) => renderGlossaryPage(template, pathname, words));
+  await sendTemplatePage(req, res, pathname, today, stores, (template) => renderGlossaryPage(template, pathname, words));
   return true;
 }
 
@@ -299,7 +306,7 @@ async function serveChecklists(req, res, pathname, today, stores) {
     });
     return true;
   }
-  await sendTemplatePage(req, res, today, stores, (template) => renderChecklistPage(template, pathname, checklists));
+  await sendTemplatePage(req, res, pathname, today, stores, (template) => renderChecklistPage(template, pathname, checklists));
   return true;
 }
 
@@ -315,7 +322,7 @@ async function serveArticles(req, res, pathname, today, stores) {
       ...((await stores.glossary.read()).length > 0 ? [GLOSSARY_LINK] : []),
       ...((await stores.checklists.read()).length > 0 ? [CHECKLISTS_LINK] : [])
     ];
-    await sendTemplatePage(req, res, today, stores, (template) => (
+    await sendTemplatePage(req, res, pathname, today, stores, (template) => (
       { html: renderArticleList(template, articles, links), indexed: articlePaths(articles).length > 0 }));
     return true;
   }
@@ -323,7 +330,7 @@ async function serveArticles(req, res, pathname, today, stores) {
   const article = articles.find((article) => article.slug === name);
   if (article !== undefined) {
     const rate = await readArticleRate(article);
-    await sendTemplatePage(req, res, today, stores, (template) => (
+    await sendTemplatePage(req, res, pathname, today, stores, (template) => (
       { html: renderArticlePage(template, article, { rate, today: today() }), indexed: !article.draft }));
     return true;
   }
@@ -519,8 +526,8 @@ if (isDirectRun(process.argv[1], import.meta.url)) {
     console.log(`Hem och Ekonomi kör på http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     const shutdown = () => {
       server.close(() => {
-        // Mejl som skickas efter svaret hinner klart innan databasen stängs.
-        backgroundIdle().then(closeDatabase).finally(() => process.exit(0));
+        // Mejl som skickas efter svaret hinner klart, och statistiken skrivs, innan databasen stängs.
+        backgroundIdle().then(() => visits.flush()).then(closeDatabase).finally(() => process.exit(0));
       });
       setTimeout(() => process.exit(0), SHUTDOWN_LIMIT_MS).unref();
     };

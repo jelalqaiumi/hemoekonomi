@@ -259,6 +259,7 @@ const MAIN_COOKIES = `
           <h2>Inga andra kakor</h2>
           <p>Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats. Därför finns det inga kakor att välja bort.</p>
           <p>Appen sparar en sida på enheten som visas när du saknar internet. Den innehåller inga uppgifter om dig.</p>
+          <p>Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare. Mer om det står i <a href="/integritet">integritetspolicyn</a>.</p>
 
           <h2>Mer information</h2>
           <p>Hur dina uppgifter hanteras står i <a href="/integritet">integritetspolicyn</a>. Frågor tas emot på <a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>.</p>

@@ -1692,6 +1692,24 @@ med adressen `https://hemochekonomi.se/`.
   strukturerade datan är korrekt, men ger troligen inga stjärnor eller
   utfällbara frågor i sökresultaten.
 
+### Se hur många som besöker sidorna
+
+Appen räknar själv hur många gånger de publika sidorna visas och hur många konton som
+skapas, utan kakor. Så här läser du siffrorna:
+
+1. Logga in hos Neon och öppna **SQL Editor** för din databas.
+2. Klistra in hela innehållet i `scripts/statistik.sql` och kör.
+
+Du får en rad per sida, och raden `konto skapat`, med summan för de senaste 7, 30 och 365
+dagarna.
+
+- Siffrorna är **visningar, inte personer**, och dina egna besök räknas med.
+- Dagens siffror kan vara upp till en timme gamla.
+- Startar Render om servern kan det som räknats den senaste timmen försvinna.
+- Vyerna i appen, utkast och räknare på andras sidor räknas inte.
+
+Lokalt räknas dina besök på samma sätt, i din egen databas.
+
 ---
 
 ## Bra att veta
@@ -1758,6 +1776,7 @@ tests/         Testsviten som npm test kör.
 | `src/web/typsnitt/plus-jakarta-sans.woff2` | Typsnittet. |
 | `src/web/typsnitt/OFL.txt` | Typsnittets licens. Den måste följa med filen. |
 | `src/web/bilder/` | Loggan, skärmbilderna och bilden överst på landningssidan. |
+| `scripts/statistik.sql` | Frågan som visar [besöksstatistiken](#se-hur-många-som-besöker-sidorna). |
 | `scripts/check-deps.js` | Kontrollen av beroenden som `npm run check-deps` kör. |
 | `audit-undantag.json` | Undantagen från den kontrollen. |
 | `.env.example` | Mall för miljövariablerna i drift. |
