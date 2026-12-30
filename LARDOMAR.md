@@ -6742,3 +6742,30 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome: fliken Buffert utan utgifter, tillbaka till månaden, en utgift läggs till och Räkna öppnas igen. Samma text stod kvar tills knappen `Buffert` trycktes en gång till. På samma sätt står ett gammalt snitt kvar efter att utgifterna ändrats.
 **Varför:** Utgifterna hämtas bara när knappen trycks, men vyn öppnas igen med den senast valda fliken.
 **Regel framåt:** När Räkna öppnas och Buffert är vald ska utgifterna hämtas. Hämtning vid tryck räcker aldrig för en flik som kan vara vald när vyn öppnas. (E4-12) ska öppna vyn igen med Buffert vald och kräva en ny hämtning.
+
+### 2026-12-30 — innehåll: artikeln om barn låter en femåring betala full förskoleavgift
+**Vad gick fel:** Exemplet i `src/artiklar/kostnad-for-barn.md` räknar med högsta avgiften, 1 618 kr, för ett barn på fem år. Från höstterminen det år barnet fyller tre får avgiften bara gälla tiden över 525 timmar om året, enligt Skolverkets sida som står i `dokumentation/kallor/kallor.md`. Summan 4 719 kr blir för hög, och varken artikeln eller ordet maxtaxa nämner regeln.
+**Varför:** Uträkningen kontrollerades, men inte om barnets ålder passade ihop med avgiften.
+**Regel framåt:** Ett exempel med en påhittad person prövas mot varje regel på källsidan som beror på ålder, inkomst eller datum. Här: gör barnet två år, eller skriv in 525 timmar, och lägg regeln i `maxtaxa.md`.
+
+### 2026-12-30 — innehåll: amorteringskravet beskrivs som om det gällde alla bolån
+**Vad gick fel:** `src/ordlista/amortering.md` och `belaningsgrad.md` säger att reglerna gäller sedan den 1 april 2026. Enligt övergångsbestämmelserna i samma lag gäller de inte bolån som banker lämnade före den 1 juni 2016.
+**Varför:** Paragraferna lästes, men inte övergångsbestämmelserna sist i lagen.
+**Regel framåt:** När en text återger en lag ska också övergångsbestämmelserna läsas, och den som inte omfattas nämnas.
+
+### 2026-12-30 — test: sviten blir röd när ett ord eller en checklista publiceras
+**Vad gick fel:** Raden `draft: true` togs bort ur bara `src/ordlista/budget.md` i en kopia. (E3-8) i `tests/seo.test.js` föll, med och utan artiklar, eftersom facit saknar ordlistan och checklistorna. Med alla utkast publicerade föll också (E7-9) i `tests/calculators.test.js`. Appen gjorde rätt.
+**Varför:** Testerna läser projektets egna filer och skrevs när allt var utkast. Publiceringen provades aldrig.
+**Regel framåt:** Ett test av sidor med innehåll använder `TOMMA_LAGER` eller bygger facit ur lagren. Kör `npm test` i en kopia utan någon `draft`-rad innan ett innehållspaket lämnas.
+
+### 2026-12-30 — test: (E7-6) faller i en ny utcheckning på Windows
+**Vad gick fel:** Med `core.autocrlf=true` får `src/artiklar/inbaddad.html` CRLF när grenen checkas ut, och (E7-6) i `tests/calculators.test.js` föll utan någon ändring. Med LF i filen passerade det. Byggarens fil hade LF, eftersom den skapades där.
+**Varför:** Testet jämför HTML ur filen med `\n`.
+**Regel framåt:** Ett test som jämför text ur en fil över flera rader byter `\r\n` mot `\n` först. Kör sviten i en ny utcheckning innan paketet lämnas.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — test: 'sv' i ordlistans sortering, rutan i checklistan och ordets escapning överlever mutation
+**Vad gick fel:** Dessa ändringar gav `EXIT=0`: `localeCompare(b.word, 'sv')` utan `'sv'` (`glossary.test.js`), `border: 2px solid var(--text-svag);` borttaget ur `.checklista li::before` och `background-image: none;` borttaget ur `.artikel .block > details` (`design`, `tema`), och `escapeHtml(entry.word)` utan escapning i `calculators.js` (`calculators`, `glossary`, `raknesida`). Koden är rätt.
+**Varför:** Datorns språk är svenska, så sorteringen ger samma svar ändå (posten 2026-09-12). Reglerna i stilmallen och ordraden fick ingen egen mutation.
+**Regel framåt:** Pröva sorteringen som posten 2026-09-12 beskriver. `LC_ALL` ändrar inte språket i Node på Windows. (E8-10) ska kräva rutans `border`, och (E8-4) ett ord med `<`. Mutationerna ovan ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
