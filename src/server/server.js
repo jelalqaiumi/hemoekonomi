@@ -50,7 +50,9 @@ const SHUTDOWN_LIMIT_MS = 15000;
 // Varje svar får DEFAULT_POLICY, och sidorna byter den mot PAGE_POLICY (ARKITEKTUR.md,
 // "Etapp 1", "Säkerhetshuvuden").
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// Service workerns egna hämtningar styrs av huvudet på sw.js, inte av sidans.
+const WORKER_POLICY = "default-src 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()';
 
 const HTML_TYPE = 'text/html; charset=utf-8';
@@ -58,6 +60,7 @@ const CSS_TYPE = 'text/css; charset=utf-8';
 const JS_TYPE = 'text/javascript; charset=utf-8';
 const TEXT_TYPE = 'text/plain; charset=utf-8';
 const FONT_TYPE = 'font/woff2';
+const MANIFEST_TYPE = 'application/manifest+json; charset=utf-8';
 const SITEMAP_TYPE = 'application/xml; charset=utf-8';
 const SEO_CACHE_CONTROL = 'public, max-age=3600';
 
@@ -81,6 +84,10 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/avtal.js': { file: 'avtal.js', type: JS_TYPE },
   '/kalender.js': { file: 'kalender.js', type: JS_TYPE },
   '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
+  '/sw.js': { file: 'sw.js', type: JS_TYPE, policy: WORKER_POLICY },
+  '/app.webmanifest': { file: 'app.webmanifest', type: MANIFEST_TYPE },
+  '/offline.html': { file: 'offline.html', type: HTML_TYPE },
+  '/offline.css': { file: 'offline.css', type: CSS_TYPE },
   '/typsnitt/plus-jakarta-sans.woff2': { file: 'typsnitt/plus-jakarta-sans.woff2', type: FONT_TYPE },
   '/typsnitt/OFL.txt': { file: 'typsnitt/OFL.txt', type: TEXT_TYPE }
 }));
@@ -131,7 +138,7 @@ function sendUnexpectedError(req, res, error) {
 function resolveStaticFile(pathname) {
   const route = STATIC_ROUTES[pathname];
   if (route !== undefined) {
-    return { filePath: path.join(getWebDir(), route.file), type: route.type };
+    return { filePath: path.join(getWebDir(), route.file), type: route.type, policy: route.policy };
   }
 
   if (pathname.startsWith(CORE_PREFIX)) {
@@ -170,8 +177,9 @@ async function serveStatic(req, res, pathname, today, store) {
     return;
   }
   const headers = { 'Content-Type': target.type };
-  if (target.type === HTML_TYPE) {
-    headers['Content-Security-Policy'] = PAGE_POLICY;
+  const policy = target.type === HTML_TYPE ? PAGE_POLICY : target.policy;
+  if (policy !== undefined) {
+    headers['Content-Security-Policy'] = policy;
   }
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {

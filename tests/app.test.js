@@ -1953,6 +1953,32 @@ test('(TV3) utan belopp visas texten i stället för diagrammet och förklaringe
   assert.deepEqual(lage(), TOMT);
 });
 
+// (IN6): sidan som visas utan internet (ARKITEKTUR.md, "Etapp 6.2").
+function medServiceWorker(t, serviceWorker) {
+  const tidigare = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => Object.defineProperty(globalThis, 'navigator', tidigare));
+  Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker }, configurable: true });
+}
+
+test('(IN6) appen registrerar sw.js en gång, efter starten, och startar lika bra när det inte går', async (t) => {
+  const registrerat = [];
+  for (const [namn, serviceWorker, antal] of [
+    ['det går', { register: async (...args) => { registrerat.push(args); } }, 1],
+    ['det avvisas', { register: (...args) => { registrerat.push(args); return Promise.reject(new Error('nekad')); } }, 1],
+    ['webbläsaren saknar det', undefined, 0]
+  ]) {
+    await t.test(namn, async (t2) => {
+      registrerat.length = 0;
+      medServiceWorker(t2, serviceWorker);
+      const { dom } = await starta(t2, planOversikt());
+      await flush();
+      await ettMakrovarv();
+      assert.deepEqual(registrerat, Array(antal).fill(['/sw.js']));
+      assert.deepEqual([dom.falt('month-view').hidden, dom.falt('month-label').textContent, dom.falt('month-error').textContent], [false, 'September 2026', '']);
+    });
+  }
+});
+
 const BUDGETRADER = Object.freeze([
   Object.freeze({ category: 'housing', amountOre: 900000, spentOre: 930000, leftOre: -30000 }),
   Object.freeze({ category: 'transport', amountOre: 150000, spentOre: 42000, leftOre: 108000 }),

@@ -4263,3 +4263,7 @@ if (resetToken !== null) {
 } else {
   await loadMe();
 }
+
+// Sidan som visas utan internet (ARKITEKTUR.md, "Etapp 6.2"). Appen fungerar lika bra
+// utan den, så ett fel visas inte.
+navigator.serviceWorker?.register('/sw.js').catch(() => {});

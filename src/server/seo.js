@@ -6,7 +6,7 @@ export const YEAR_PLACEHOLDER = '{{YEAR}}';
 export const SEO_BLOCK_START = '<!-- seo:start -->';
 export const SEO_BLOCK_END = '<!-- seo:end -->';
 export const INDEXED_PATHS = Object.freeze(['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor', '/raknare']);
-export const NOINDEX_PATHS = Object.freeze(['/app']);
+export const NOINDEX_PATHS = Object.freeze(['/app', '/offline.html']);
 export const ROBOTS_RULES = Object.freeze(['User-agent: *', 'Disallow: /api', 'Disallow: /healthz']);
 
 export function robotsTxt(baseUrl) {

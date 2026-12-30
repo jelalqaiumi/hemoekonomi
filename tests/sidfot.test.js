@@ -246,7 +246,7 @@ const MAIN_COOKIES = `
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Cookies</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 30 december 2026.</p>
           <p>En kaka (cookie) är en liten textfil som webbläsaren sparar åt en webbplats.</p>
 
           <h2>Kakan som används</h2>
@@ -255,6 +255,7 @@ const MAIN_COOKIES = `
 
           <h2>Inga andra kakor</h2>
           <p>Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats. Därför finns det inga kakor att välja bort.</p>
+          <p>Appen sparar en sida på enheten som visas när du saknar internet. Den innehåller inga uppgifter om dig.</p>
 
           <h2>Mer information</h2>
           <p>Hur dina uppgifter hanteras står i <a href="/integritet">integritetspolicyn</a>. Frågor tas emot på <a href="mailto:info@hemochekonomi.se">info@hemochekonomi.se</a>.</p>

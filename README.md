@@ -657,6 +657,19 @@ e-post kan du inte byta adress själv. Lokalt skrivs koderna i terminalen.
 Loggar någon in på ett annat konto i en annan flik säger appen ifrån vid nästa klick
 och visar det konto som är inloggat. Inget sparas i fel konto.
 
+### Installera appen på telefonen eller datorn
+
+Öppna `/app` och välj:
+
+| Webbläsare | Så gör du |
+|---|---|
+| Chrome på Android | Menyn, **Lägg till på startskärmen** eller **Installera app**. |
+| Chrome och Edge på datorn | Installationsikonen i adressfältet, eller menyn och **Installera**. |
+| Safari på iPhone och iPad | **Dela**, **Lägg till på hemskärmen**. |
+
+Appen behöver internet också när den är installerad. Utan internet visas en sida som
+säger det. Bara den sidan och dess utseende sparas på enheten, aldrig din budget.
+
 ---
 
 ## Månadsvyn

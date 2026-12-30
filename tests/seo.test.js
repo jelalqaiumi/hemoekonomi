@@ -65,7 +65,7 @@ test('(SEO5) sitemapXml och sökvägslistorna', () => {
     + '</urlset>\n'
   );
   assert.deepEqual([...INDEXED_PATHS], ['/', '/integritet', '/villkor', '/cookies', '/tillganglighet', '/kontakt', '/vanliga-fragor', '/raknare']);
-  assert.deepEqual([...NOINDEX_PATHS], ['/app']);
+  assert.deepEqual([...NOINDEX_PATHS], ['/app', '/offline.html']);
 });
 
 function request(port, rawPath, host) {
@@ -235,7 +235,7 @@ function canonicalHrefs(html) {
   return hrefs;
 }
 
-const NOINDEX_SOKVAGAR = ['/app', '/app?registrera', '/app?aterstall=x'];
+const NOINDEX_SOKVAGAR = [['/app', 'index.html'], ['/app?registrera', 'index.html'], ['/app?aterstall=x', 'index.html'], ['/offline.html', 'offline.html']];
 const OVRIGA_SOKVAGAR = ['/landning.css', '/app.js', '/core/entry.js', '/bilder/hero.png', '/robots.txt', '/sitemap.xml'];
 
 async function provaIndexering(port, host, base, lage) {
@@ -263,13 +263,12 @@ async function provaIndexering(port, host, base, lage) {
     return;
   }
 
-  const index = await fs.readFile(WEB('index.html'));
-  for (const rawPath of NOINDEX_SOKVAGAR) {
+  for (const [rawPath, file] of NOINDEX_SOKVAGAR) {
     const res = await request(port, rawPath, host);
     const etikett = `läge ${lage} ${rawPath}`;
     assert.equal(res.status, 200, etikett);
     assert.equal(res.headers['x-robots-tag'], 'noindex', etikett);
-    assert.equal(res.raw.equals(index), true, `${etikett}: kroppen är inte index.html byte för byte`);
+    assert.equal(res.raw.equals(await fs.readFile(WEB(file))), true, `${etikett}: kroppen är inte ${file} byte för byte`);
     assert.deepEqual(canonicalHrefs(res.body), [], etikett);
   }
   for (const rawPath of OVRIGA_SOKVAGAR) {
