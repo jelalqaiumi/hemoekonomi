@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { createDom, createFetch, createSessionStorage, ettMakrovarv, flush, loadApp } from './helpers/dom.js';
@@ -903,4 +904,18 @@ test('Mitt konto visar adressen och Tillbaka byter till månaden', async (t) => 
   dom.falt('back-from-account').utlos('click');
   assert.equal(dom.falt('account-view').hidden, true);
   assert.equal(dom.falt('month-view').hidden, false);
+});
+
+test('(E2-25) en länk i appen öppnas i en ny flik, så att det ifyllda är kvar', async () => {
+  const html = await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8');
+  const stycken = [...html.matchAll(/<p\b(?:(?!<\/p>)[\s\S])*<a\b[\s\S]*?<\/p>/g)].map(([stycke]) => stycke);
+  const lankar = (text) => [...text.matchAll(/<a\b[^>]*>/gi)].map(([lank]) => lank);
+  assert.equal(stycken.flatMap(lankar).length, lankar(html).length, 'en länk står utanför ett stycke');
+  assert.notEqual(stycken.length, 0);
+  for (const stycke of stycken) {
+    assert.ok(stycke.includes('(öppnas i ny flik)'), stycke);
+    for (const lank of lankar(stycke)) {
+      assert.match(lank, /^<a href="[^"]+" target="_blank" rel="noopener">$/);
+    }
+  }
 });

@@ -10,7 +10,7 @@ import { SAVE_ID_PATTERN } from '../src/server/save-requests.js';
 import { renderPage } from '../src/server/seo.js';
 import { createServer } from '../src/server/server.js';
 import { createDom, createFetch, createRaknareDom, ettMakrovarv, flush, loadApp, loadRaknare, oppningstagg } from './helpers/dom.js';
-import { setFrozenDay, todayIso } from './helpers/frozen-dates.js';
+import { todayIso } from './helpers/frozen-dates.js';
 import { stripCssComments } from './helpers/tema.js';
 
 // ARKITEKTUR.md del 13, spec delsteg 6, (LP1)-(LP6), (LP8)-(LP15) och (LB1)-(LB12). (LP7)
@@ -41,7 +41,7 @@ const KONTO = Object.freeze({ status: 200, json: { email: 'anna@example.se', id:
 // manad är svaret på GET /api/manad/<månad>; null håller det kvar. mallar svarar
 // på POST /api/mallar/<månad> och mig på GET /api/mig. anrop har anropen efter
 // frågan om kontot, alla har också den.
-async function starta(t, { manad = UTLOGGAD, mallar, mig = () => KONTO } = {}) {
+async function starta(t, { manad = UTLOGGAD, mallar, mig = () => KONTO, reload } = {}) {
   const dom = createRaknareDom();
   const anrop = [];
   const { fetch, anrop: alla } = createFetch((post) => {
@@ -54,7 +54,7 @@ async function starta(t, { manad = UTLOGGAD, mallar, mig = () => KONTO } = {}) {
     }
     return typeof manad === 'function' ? manad() : manad;
   });
-  await loadRaknare(t, { document: dom.document, window: dom.window, fetch, idag: IDAG });
+  await loadRaknare(t, { document: dom.document, window: dom.window, fetch, idag: IDAG, reload });
   await flush();
   return { dom, anrop, alla };
 }
@@ -732,96 +732,70 @@ test('(LB3) budgetposten får löptiden och beloppet som gäller vid klicket', a
   assert.deepEqual([amountSek, toMonth], [planen({ ...LAN_A, months: '24' }).budgetPaymentOre / 100, '2028-11']);
 });
 
-// Tillståndet i bakåtcachen: båda kolumnerna ifyllda, Lån A tillagt.
+// Tillståndet i bakåtcachen: båda kolumnerna ifyllda, Lån A tillagt. Det andra svaret på
+// /api/mig hålls.
 async function medTillagtLan(t) {
-  const manader = [inkomst(INKOMST), null];
-  const lage = await starta(t, { mallar: () => SKAPAD, manad: () => manader.shift() });
+  const konton = [KONTO, null];
+  const omladdningar = [];
+  const lage = await starta(t, {
+    mig: () => konton.shift(), mallar: () => SKAPAD, manad: () => inkomst(INKOMST), reload: () => omladdningar.push('reload')
+  });
   await flush();
   skriv(lage.dom, 'calc-', LAN_A);
   skriv(lage.dom, 'calc-b-', LAN_B);
   skicka(lage.dom, 'calc-b-', 'Bil', '2027-13');
   skicka(lage.dom, 'calc-', 'Soffa');
   await flush();
-  return lage;
+  return { ...lage, omladdningar };
 }
 
-test('(LP15) en återställd sida tömmer och döljer delarna och prövar inloggningen på nytt', async (t) => {
-  const { dom, anrop } = await medTillagtLan(t);
-  assert.notEqual(medlem(dom, 'calc-').done, '');
-  assert.notEqual(medlem(dom, 'calc-b-').startMonth, '');
+for (const [namn, svaret, laddasOm] of [['401', UTLOGGAD, 0], ['200 med ett konto', { status: 200, json: { email: 'berit@example.se', id: 'konto-berit' } }, 1], ['500', { ...KONTO, status: 500 }, 0]]) {
+  test(`(LP15) en återställd sida tömmer och döljer delarna, och laddas om bara för ett konto: ${namn}`, async (t) => {
+    const { dom, alla, omladdningar } = await medTillagtLan(t);
+    assert.notEqual(medlem(dom, 'calc-').done, '');
+    assert.notEqual(medlem(dom, 'calc-b-').startMonth, '');
 
-  dom.window.utlos('pageshow', { persisted: true });
-  const kravRensat = () => {
-    for (const [prefix, utkast] of [['calc-', LAN_A], ['calc-b-', LAN_B]]) {
-      kravResultat(dom, prefix, utkast);
-      assert.equal(dom.falt(`${prefix}income-share`).textContent, '', prefix);
-      assert.equal(dom.falt(`${prefix}budget-name`).value, '', prefix);
-      assert.equal(dom.falt(`${prefix}budget-start`).value, '', prefix);
-      assert.deepEqual(medlem(dom, prefix), TYST, prefix);
-      for (const [field, value] of Object.entries(utkast)) {
-        assert.equal(dom.falt(`${prefix}form`).elements[field].value, value, field);
+    dom.window.utlos('pageshow', { persisted: true });
+    const kravRensat = () => {
+      for (const [prefix, utkast] of [['calc-', LAN_A], ['calc-b-', LAN_B]]) {
+        kravResultat(dom, prefix, utkast);
+        assert.equal(dom.falt(`${prefix}income-share`).textContent, '', prefix);
+        assert.equal(dom.falt(`${prefix}budget-name`).value, '', prefix);
+        assert.equal(dom.falt(`${prefix}budget-start`).value, '', prefix);
+        assert.deepEqual(medlem(dom, prefix), TYST, prefix);
+        for (const [field, value] of Object.entries(utkast)) {
+          assert.equal(dom.falt(`${prefix}form`).elements[field].value, value, field);
+        }
       }
-    }
-  };
-  kravRensat();
-  await flush();
-  assert.deepEqual(anrop.map(({ method, url }) => [method, url]), [
-    ['GET', MANADSVAG], ['POST', '/api/mallar/2026-12'], ['GET', MANADSVAG]
-  ]);
-  anrop[2].svara(UTLOGGAD);
-  await flush();
-  kravRensat();
-});
-
-test('(LP15) med en ny inloggning visas delarna med den nya inkomsten och knappen är påslagen', async (t) => {
-  const { dom, anrop } = await medTillagtLan(t);
-  dom.window.utlos('pageshow', { persisted: true });
-  await flush();
-  anrop[2].svara(inkomst(6000000));
-  await flush();
-  for (const [prefix, utkast] of [['calc-', LAN_A], ['calc-b-', LAN_B]]) {
-    assert.equal(dom.falt(`${prefix}member`).hidden, false);
-    assert.equal(dom.falt(`${prefix}budget-start`).value, '2026-12');
-    assert.equal(
-      dom.falt(`${prefix}income-share`).textContent,
-      incomeShareText(planen(utkast).regularPaymentOre, 6000000, '2026-12')
-    );
-    assert.equal(dom.falt(`${prefix}budget-submit`).disabled, false);
-  }
-});
-
-test('(LP15) månaden läses om när sidan återställs i nästa månad', async (t) => {
-  const { dom, anrop } = await medTillagtLan(t);
-  setFrozenDay('2027-01-02');
-  dom.window.utlos('pageshow', { persisted: true });
-  await flush();
-  assert.equal(anrop[2].url, '/api/manad/2027-01');
-  anrop[2].svara(inkomst(INKOMST));
-  await flush();
-  for (const [prefix, utkast] of [['calc-', LAN_A], ['calc-b-', LAN_B]]) {
-    assert.equal(dom.falt(`${prefix}budget-start`).value, '2027-01');
-    assert.equal(
-      dom.falt(`${prefix}income-share`).textContent,
-      incomeShareText(planen(utkast).regularPaymentOre, INKOMST, '2027-01')
-    );
-  }
-});
+    };
+    kravRensat();
+    await flush();
+    const VAGAR = [['GET', MIG], ['GET', MANADSVAG], ['POST', '/api/mallar/2026-12'], ['GET', MIG]];
+    const kravAnropen = () => assert.deepEqual(alla.map(({ method, url }) => [method, url]), VAGAR);
+    kravAnropen();
+    alla[3].svara(svaret);
+    await flush();
+    kravRensat();
+    kravAnropen();
+    assert.equal(omladdningar.length, laddasOm);
+  });
+}
 
 test('(LP15) utan persisted händer ingenting', async (t) => {
-  const { dom, anrop } = await medTillagtLan(t);
+  const { dom, anrop, omladdningar } = await medTillagtLan(t);
   const fore = PREFIX.map((prefix) => avbild(dom, prefix));
   dom.window.utlos('pageshow', { persisted: false });
   await flush();
   PREFIX.forEach((prefix, index) => kravOforandrat(dom, prefix, fore[index]));
   assert.equal(anrop.length, 2);
+  assert.deepEqual(omladdningar, []);
 });
 
 test('(LP15) ett sent svar från den tidigare hämtningen skrivs inte', async (t) => {
-  const { dom, anrop } = await starta(t, { manad: null });
+  const konton = [KONTO, UTLOGGAD];
+  const { dom, anrop } = await starta(t, { mig: () => konton.shift(), manad: null });
   skriv(dom, 'calc-', LAN_A);
   dom.window.utlos('pageshow', { persisted: true });
-  await flush();
-  anrop[1].svara(UTLOGGAD);
   await flush();
   anrop[0].svara(inkomst(INKOMST));
   await flush();
@@ -834,8 +808,8 @@ test('(LP15) ett sent svar från den tidigare hämtningen skrivs inte', async (t
 });
 
 test('(LP15) ett sent svar på Lägg till i budgeten skrivs inte, och knappen är inte kvar i vänteläget', async (t) => {
-  const manader = [inkomst(INKOMST), inkomst(INKOMST)];
-  const { dom, anrop } = await starta(t, { manad: () => manader.shift(), mallar: () => null });
+  const konton = [KONTO, UTLOGGAD];
+  const { dom, anrop } = await starta(t, { mig: () => konton.shift(), manad: inkomst(INKOMST), mallar: () => null });
   await flush();
   skriv(dom, 'calc-', LAN_A);
   skicka(dom, 'calc-', 'Soffa');
@@ -851,24 +825,18 @@ test('(LP15) ett sent svar på Lägg till i budgeten skrivs inte, och knappen ä
 const FEL_KONTO = 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.';
 const BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se', id: 'konto-berit' } });
 
-test('(FK3) kontot hämtas först, och månaden och sparandet bär dess id, också efter pageshow', async (t) => {
-  const konton = [KONTO, BERIT];
-  const { dom, alla } = await starta(t, { mig: () => konton.shift(), manad: () => inkomst(INKOMST), mallar: () => SKAPAD });
-  for (const omgang of [0, 1]) {
-    skriv(dom, 'calc-', LAN_A);
-    skicka(dom, 'calc-', 'Soffa');
-    await flush();
-    const id = ['konto-anna', 'konto-berit'][omgang];
-    const anropen = alla.slice(3 * omgang).map(({ method, url, headers: { 'X-Save-Id': saveId, ...headers } }) => ({ method, url, headers, saveId }));
-    assert.deepEqual(anropen.map(({ method, url, headers }) => [method, url, headers]), [
-      ['GET', MIG, {}],
-      ['GET', MANADSVAG, { 'X-Account': id }],
-      ['POST', '/api/mallar/2026-12', { 'Content-Type': 'application/json', 'X-Account': id }]
-    ]);
-    assert.deepEqual(anropen.map(({ saveId }) => SAVE_ID_PATTERN.test(saveId)), [false, false, true]);
-    dom.window.utlos('pageshow', { persisted: true });
-    await flush();
-  }
+test('(FK3) kontot hämtas först, och månaden och sparandet bär dess id', async (t) => {
+  const { dom, alla } = await starta(t, { manad: inkomst(INKOMST), mallar: () => SKAPAD });
+  skriv(dom, 'calc-', LAN_A);
+  skicka(dom, 'calc-', 'Soffa');
+  await flush();
+  const anropen = alla.map(({ method, url, headers: { 'X-Save-Id': saveId, ...headers } }) => ({ method, url, headers, saveId }));
+  assert.deepEqual(anropen.map(({ method, url, headers }) => [method, url, headers]), [
+    ['GET', MIG, {}],
+    ['GET', MANADSVAG, { 'X-Account': 'konto-anna' }],
+    ['POST', '/api/mallar/2026-12', { 'Content-Type': 'application/json', 'X-Account': 'konto-anna' }]
+  ]);
+  assert.deepEqual(anropen.map(({ saveId }) => SAVE_ID_PATTERN.test(saveId)), [false, false, true]);
 });
 
 test('(FK3) utan ett svar om kontot görs inget mer anrop, och delarna är dolda', async (t) => {
@@ -903,15 +871,16 @@ test('(FK3) 409 på månaden döljer delarna, och 409 på sparandet visar server
 });
 
 test('(FK3) ett sent svar om det förra kontot används inte efter pageshow', async (t) => {
-  const { dom, alla } = await starta(t, { mig: () => null, manad: inkomst(INKOMST) });
+  let omladdningar = 0;
+  const { dom, alla } = await starta(t, { mig: () => null, manad: inkomst(INKOMST), reload: () => { omladdningar += 1; } });
   dom.window.utlos('pageshow', { persisted: true });
   alla[0].svara(KONTO);
   await flush();
-  assert.equal(alla.length, 2, 'månaden hämtades för det förra kontot');
+  assert.deepEqual([alla.length, omladdningar], [2, 0], 'svaret om det förra kontot användes');
   alla[1].svara(BERIT);
   await flush();
-  assert.deepEqual(alla[2].headers, { 'X-Account': 'konto-berit' });
-  assert.equal(dom.falt('calc-member').hidden, false);
+  assert.deepEqual([alla.length, omladdningar], [2, 1]);
+  assert.equal(dom.falt('calc-member').hidden, true);
 });
 
 test('(LB3) ett lån på en månad läggs till utan uppläggningsavgiften', async (t) => {
@@ -1116,11 +1085,5 @@ test('(ID9) varje kolumns budgetpost behåller sitt id tills det är känt att d
   id.push(await spara('calc-', 'Sista', new TypeError('Failed to fetch')));
   assert.equal(new Set(id).size, 5, id.join());
   assert.equal(await spara('calc-b-', 'Bil 2', new TypeError('Failed to fetch')), id[5], 'kolumnerna delar id');
-  dom.window.utlos('pageshow', { persisted: true });
-  await flush();
-  for (const prefix of PREFIX) {
-    id.push(await spara(prefix, 'Efter', SKAPAD));
-  }
-  assert.equal(new Set(id).size, 7, 'id:t överlevde bakåtcachen');
-  assert.equal(posterna(anrop).length, 12);
+  assert.equal(posterna(anrop).length, 10);
 });

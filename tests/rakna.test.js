@@ -968,7 +968,7 @@ test('(E3-12) appen länkar till räknarna som bara finns som öppna sidor', asy
   const vyn = calcViewHtml().replace(/\r\n/g, '\n');
   const flikar = vyn.slice(vyn.indexOf('<div class="report-periods calc-tabs">'), vyn.indexOf('<section class="card" id="calc-growth"'));
   assert.ok(flikar.includes(
-    '</div>\n          <p class="lead">Fler räknare: <a href="/rakna/lon-efter-skatt">lön efter skatt</a>, <a href="/rakna/bolan">bolån</a>, <a href="/rakna/rot-och-rut">rot och rut</a>, <a href="/rakna/csn">studielån</a>, <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>\n'
+    '</div>\n          <p class="lead">Fler räknare (öppnas i ny flik): <a href="/rakna/lon-efter-skatt" target="_blank" rel="noopener">lön efter skatt</a>, <a href="/rakna/bolan" target="_blank" rel="noopener">bolån</a>, <a href="/rakna/rot-och-rut" target="_blank" rel="noopener">rot och rut</a>, <a href="/rakna/csn" target="_blank" rel="noopener">studielån</a>, <a href="/rakna/elkostnad" target="_blank" rel="noopener">elkostnad</a> och <a href="/rakna/bilkostnad" target="_blank" rel="noopener">bilkostnad</a>.</p>\n'
   ));
   const css = (await fs.readFile(WEB('style.css'), 'utf8')).replace(/\r\n/g, '\n');
   assert.ok(css.includes('.login-privacy a,\n#calc-view a {\n  color: var(--lank);\n}'));

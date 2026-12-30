@@ -1635,7 +1635,8 @@ tests/         Testsviten som npm test kör.
   därför direkt efter en publicering.
 - **`/app`, och `/raknare` för den som är inloggad,** skickas med `no-store`. Annars kan
   webbläsarens bakåtknapp en kort stund visa uppgifterna för den som var inloggad före.
-  Bakåt laddar därför om de sidorna.
+  Bakåt laddar därför om de sidorna. Länkarna inne i appen öppnas i en ny flik, så att det
+  som är ifyllt inte försvinner.
 - **Allt under `/api/`**, alltså alla kontouppgifter, skickas med `no-store` och sparas
   aldrig av webbläsaren. Det är också förvalet för varje svar som inte har något annat.
 - **HTML, CSS, JavaScript och SVG komprimeras** med Brotli eller gzip. Svaren från

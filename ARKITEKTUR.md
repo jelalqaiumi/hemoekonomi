@@ -33115,8 +33115,10 @@ utloggning. `raknare.js` lyssnar därför på `pageshow` på `window`. Är
    månaden, de två fältfelen, felet och kvittot.
 2. Tillståndet nollställs: inkomsten blir `null`, och i båda kolumnerna släpps
    `pending` och spärren efter `201`.
-3. Inloggningen hämtas på nytt med samma funktion som vid laddningen, som också
-   läser om månaden. Tabellen ovan gäller från raden "hämtningen pågår".
+3. `GET /api/mig` hämtas på nytt. Svarar den `200` med ett id laddas sidan om med
+   `location.reload()`, och varken månaden hämtas eller delarna fylls i (ändrat 2026-12-30).
+   Skäl: en återställd sida kan ha hämtats före inloggningen, utan `no-store`. Fylldes den i
+   skulle bakåtcachen spara kontots uppgifter. Varje annat svar lämnar delarna dolda och tomma.
 
 Är `event.persisted` inte `true` händer ingenting; annars skulle varje laddning ge
 två `GET`. Lånefälten, resultaten och planerna behåller sina värden: de är inte
@@ -33696,7 +33698,7 @@ nedan, eftersom konstanten i `raknare.js` byggs i paket 32.
 | (LB10) | `budgetAddedText` direkt: en rad med samma år och en över årsskiftet; BA1 med `''` och `42` | `startMonth.slice(0, 4)` → `endMonth.slice(0, 4)` |
 | (LB11) | Delen för den inloggade i två kolumner, med `200` och inkomsten `3000000`: `#calc-member` och `#calc-b-member` är båda synliga; Lån A (K1) och Lån B (pris `20000`, ränta `5`, löptid `24`, avgifter `495` och `29`) har var sin andel räknad med sin egen `regularPaymentOre`, och de två texterna skiljer sig. Ett klick på `#calc-b-budget-submit` med namnet `Bil` gör exakt ett `POST /api/mallar/2026-12` med Lån B:s betalning och `toMonth: '2028-11'`; medan svaret väntar är `#calc-b-budget-submit` `disabled` och `#calc-budget-submit` inte; `201` skriver bara i `#calc-b-budget-done`, och `#calc-budget-done` är tom. Ett `400` med `fieldErrors` för `name` i Lån B skriver i `#calc-b-error-name` och inte i `#calc-error-name`. Med svaret `401` på `GET /api/manad/<månad>` är båda delarna dolda. | `#calc-b-member` visas inte (raden som visar den borttagen); knappen i Lån B skickar Lån A:s plan; `disabled` sätts på båda knapparna; svaret skrivs i Lån A:s element |
 | (LB12) | Ett giltigt lån med betalningen `0` öre i budgeten, med `200` och inkomsten `3000000`: pris `0,01`, ränta `0` och löptid `3` ger `#calc-budget-submit` `disabled`, och ett `submit` på `#calc-budget-form` (med ett namn i fältet) kastar inget, gör inget `fetch` och lämnar `#calc-budget-error`, `#calc-budget-done` och fältfelen tomma. Därefter ändras priset till `1000`: knappen är inte längre `disabled` (från avslagen till påslagen, lärdomen 2026-09-12). Samma fall i Lån B ändrar inte Lån A:s knapp (lärdomen 2026-12-21 om knappen och B3) | villkoret `plan.budgetPaymentOre < 1` borttaget ur det som sätter `disabled`; samma villkor borttaget ur lyssnaren på `submit` |
-| (LP15) | Bakåtcachen, med ett giltigt lån i båda kolumnerna, inkomsten hämtad, namn i fälten och ett kvitto i Lån A. (a) `pageshow` med `persisted: true` och det nya svaret hållet: båda delarna är dolda och varje element och fält i dem tomt, lånefälten och korten är oförändrade, och ett nytt `GET` har skickats. (b) Svaret `401`: delarna förblir dolda och tomma. (c) Svaret `200` med en annan inkomst: delarna visas med den, och knappen i Lån A är påslagen. (d) `pageshow` med `persisted: false`: inget nytt `GET` och inget element ändrat. (e) Laddningens `GET` hålls, `pageshow` med `persisted: true`, det nya svarar `401` och därefter det äldre `200`: delarna är dolda och tomma. (f) Ett `POST` hålls, `pageshow` med `persisted: true` och sedan `201`: `#calc-budget-done` är tom. (g) Dagen är i nästa månad vid `pageshow` (`setFrozenDay`): det nya anropet och första månaden gäller den månaden | lyssnaren borttagen; villkoret `persisted` borttaget (d); tömningen borttagen (a); skyddet mot det sena svaret borttaget (e), och samma skydd för budgetanropet (f); månaden läses bara vid laddningen (g) |
+| (LP15) | Bakåtcachen, med ett giltigt lån i båda kolumnerna, inkomsten hämtad, namn i fälten och ett kvitto i Lån A. (a) `pageshow` med `persisted: true` och det nya svaret hållet: båda delarna är dolda och varje element och fält i dem tomt, lånefälten och korten är oförändrade, och ett nytt `GET` har skickats. (b) Svaret `401`: delarna förblir dolda och tomma. (c) `/api/mig` svarar `200`: exakt en omladdning, inget anrop om månaden, och delarna är dolda och tomma (2026-12-30). (d) `pageshow` med `persisted: false`: inget nytt `GET` och inget element ändrat. (e) Laddningens `GET` hålls, `pageshow` med `persisted: true`, det nya svarar `401` och därefter det äldre `200`: delarna är dolda och tomma. (f) Ett `POST` hålls, `pageshow` med `persisted: true` och sedan `201`: `#calc-budget-done` är tom. En vanlig laddning laddar aldrig om sidan | lyssnaren borttagen; villkoret `persisted` borttaget (d); tömningen borttagen (a); skyddet mot det sena svaret borttaget (e), och samma skydd för budgetanropet (f); omladdningen borttagen, eller delarna ifyllda också (c); omladdning vid varje laddning |
 
 `tests/loan-budget.test.js` sätter `HEMOCHEKONOMI_DB_FILE` till `:memory:` och tar
 bort `DATABASE_URL`, `APP_URL` och `NODE_ENV` en gång per test, och återställer
@@ -37627,7 +37629,7 @@ som CSV-filen (Blob och `download`), med namnet `hem-och-ekonomi.json`. Fel visa
 är avslagen medan den väntar; `accountEpoch` prövas före och efter att filen lästs.
 
 *`raknare.js`* hämtar först `GET /api/mig` och sedan, vid `200`, månaden, med `X-Account` på månaden och på sparandet.
-`pageshow` nollställer id:t. Vid `409` visas serverns text i `#…-budget-error`; vid `409` på månaden är delen dold.
+`pageshow` nollställer id:t, och `200` på `/api/mig` laddar då om sidan. Vid `409` visas serverns text i `#…-budget-error`; vid `409` på månaden är delen dold.
 
 **Kvar:** byts adressen i en annan flik visar den gamla fliken den förra adressen tills den laddas om. Kontot är
 detsamma. Mejlet med koden namnger kontots riktiga adress.
@@ -38306,7 +38308,7 @@ sparningen gick igenom** (avvisat `fetch`, `5xx`), och vid `400`, `401` och omta
 |-----|---------|
 | `submitForm` (nya poster och återkommande), `submitGoal`, `submitDeposit` | när formuläret öppnas, och efter `422` och `410` |
 | kategoriformuläret | en konstant per `openCategoryForm` |
-| sparposten i Räkna, lånet på `/raknare` (ett per kolumn) | vid första `POST`; nollställs efter `201`, `422` och `410` och i `clear` respektive `clearMember` |
+| sparposten i Räkna, lånet på `/raknare` (ett per kolumn) | vid första `POST`; nollställs efter `201`, `422` och `410` och i `clear` för sparposten. På `/raknare` laddas sidan om, eller är delen dold, efter bakåtcachen |
 
 - Huvudet skickas bara på de fem `POST`-vägarna, aldrig på `PUT` eller `DELETE`.
 - Ett ändrat fält ger **inte** nytt id. Annars sparas både det gamla och det nya efter ett avbrutet svar.
@@ -39014,7 +39016,8 @@ export async function sendCacheable(req, res, body, headers)   // skriver hela s
   uppgifter i ungefär 50 ms innan `pageshow` hade tömt dem. Med `no-store` hamnar sidan inte där, och bakåt laddar om den.
   Lyssnarna på `pageshow` står kvar som reserv. Att dölja sidan i `pagehide` prövades och räcker inte (`LARDOMAR.md`).
   `/raknare` utan sessionskakan är som förut, så att en besökare utan konto behåller det som är ifyllt.
-  Kakans värde prövas inte: finns den så får sidan `no-store`. Skript och stil har `no-cache` med `ETag`.
+  En sådan sida får aldrig fyllas i ur bakåtcachen: `raknare.js` laddar om den när `/api/mig` visar ett konto.
+  Kakans värde prövas inte: finns den, också tom, så får sidan `no-store`. Skript och stil har `no-cache` med `ETag`.
 - **`ETag` räknas på det som skickas**, efter `renderPage` och `insertArticles`, så att en ny artikel, ett nytt år
   eller en annan basadress ger ett nytt värde. Den är svag, eftersom samma värde gäller komprimerat och okomprimerat.
 - **`304`** ges för `GET` och `HEAD` när `If-None-Match` stämmer, annars aldrig. Svaret har tom kropp och samma
@@ -39089,7 +39092,7 @@ det. Överlever en mutation lämnas den till arkitekten. `APPDATA` ligger i scra
 | (E2-1) | `server.test.js` | typsnittet: `font/woff2`, `wOF2` först, byte för byte lika filen. `OFL.txt` börjar med upphovsraden. `/typsnitt/`, `/typsnitt/x.woff2` och `/typsnitt/OFL.TXT` ger 404 | `font/woff2` → `text/plain` |
 | (E2-2) | `tema.test.js` | `@font-face` ordagrant i båda stilmallarna. `font-family` i `landning.css` står bara i `@font-face`, `body` (`--typsnitt`) och `.block` (`--typsnitt-rund`); i `style.css` läser `body` `--typsnitt-rund`. `--typsnitt` är oförändrad | `font-display: swap` → `block`; `font-family: var(--typsnitt);` i `landning.css` → `var(--typsnitt-rund)`; familjenamnet i `--typsnitt-rund` utan ` Variable` |
 | (E2-3) | `respond.test.js` (ny) | `chooseEncoding`: saknas, tom, `gzip`, `br`, `gzip, deflate, br`, `br;q=0, gzip`, `gzip;q=0`, `*`, versaler, `xbr`. `matchesEtag`: lika, stark form av samma värde, lista, `*`, fel värde, saknas | `q=0` räknas som ja; `br` och `gzip` byter plats; listan läses som ett enda värde |
-| (E2-4) | `server.test.js` | cachetabellen, en adress per slag på varje rad, också 308, 400, 404 och 500. `200` två gånger ger samma `ETag`. `If-None-Match` ger `304` utan kropp för `GET` och `HEAD`, `200` för `POST` och fel värde. `304` har samma `Content-Security-Policy`, `X-Robots-Tag`, `Vary` och `Cache-Control` som `200`, prövat på `/`, `/raknare` utan kaka, en artikel och `/style.css`. `/app`, med och utan kaka, och `/raknare` med sessionskakan har `no-store` utan `ETag`, ger `200` också med `If-None-Match`, och är `no-cache` med en annan kaka | `'no-store'` → `'no-cache'`; raden borttagen; `304` utan `headers`; villkoret på metoden borttaget; `/app` borttaget ur villkoret; `/raknare` borttaget; `/raknare` alltid `no-store`; `ETag` kvar vid `no-store`; `304` också vid `no-store` |
+| (E2-4) | `server.test.js` | cachetabellen, en adress per slag på varje rad, också 308, 400, 404 och 500. `200` två gånger ger samma `ETag`. `If-None-Match` ger `304` utan kropp för `GET` och `HEAD`, `200` för `POST` och fel värde. `304` har samma `Content-Security-Policy`, `X-Robots-Tag`, `Vary` och `Cache-Control` som `200`, prövat på `/`, `/raknare` utan kaka, en artikel och `/style.css`. `/app`, med och utan kaka, och `/raknare` med sessionskakan har `no-store` utan `ETag`, ger `200` också med `If-None-Match`, och är `no-cache` med en annan kaka. En tom sessionskaka räknas som att den finns | `'no-store'` → `'no-cache'`; raden borttagen; `304` utan `headers`; villkoret på metoden borttaget; `/app` borttaget ur villkoret; `/raknare` borttaget; `/raknare` alltid `no-store`; `ETag` kvar vid `no-store`; `304` också vid `no-store`; `readSessionToken(req) !== null` → `readSessionToken(req)` |
 | (E2-5) | `articles.test.js` | en ny artikelfil på samma server ger `/` och `/artiklar` en ny `ETag`, och den gamla ger `200` | `ETag` räknad på filen i stället för på det som skickas |
 | (E2-6) | `server.test.js` | med `br` och med `gzip` är den uppackade kroppen lika den okomprimerade och `Content-Length` lika antalet skickade byte och lika för `HEAD`, för en sida, en stilmall, ett skript, en SVG och en artikel. PNG, WebP och `woff2` har inget `Content-Encoding` | `image/svg+xml` borttaget ur listan; `Vary` borttaget; `Content-Length` på den okomprimerade kroppen |
 | (E2-7) | `api.test.js` | varje inloggad `GET`-väg, läst ur källan som i (FK1), och `/api/valutakurser` med `Accept-Encoding: br, gzip`: inget `Content-Encoding`, `no-store`. `node:zlib` importeras bara i `respond.js` | svaret från `/api/mig` genom `sendCacheable` |
@@ -39277,11 +39280,12 @@ Sökt 2026-12-29 i `tests` efter `\+ Lägg till annan|\+ Sätt tak`, `summary-ro
 | (E2-12) | `app.test.js` | uppmärkningen ordagrant i båda vyerna. Texten för 1, -1 och 0 öre, och tom vid månadsbyte medan svaret väntar | gränsen `> 0` → `>= 0`; texterna för plus och minus byter plats; tömningen borttagen |
 | (E2-13) | `app.test.js` | varje knapps text, och rubriken för varje sätt att öppna formuläret, också Ändra efter en ny post | rubriken skrivs inte vid ändring; två texter byter plats |
 | (E2-14) | `app.test.js` | fokus vid öppning för varje rad och varje läge i `openForm`; `#item-amount` för en månad | `focus()` borttaget, ett per formulär; `#item-name` också i månadsläget |
-| (E2-15) | `app.test.js` | varje rad i tabellen för stängning, per formulär. Omhämtningen hålls: fokus är redan flyttat. Fokus på en annan knapp när svaret kommer: rörs inte. Raden ombyggd före Avbryt: reservknappen. Två olika öppnare efter varandra. `pointerdown`, `keydown`, `wheel`, `touchmove` och ett månadsbyte under väntan, också vid en borttagning: inget. Fel svar: inget. Utloggning med öppet formulär: `#login-email` eller inget, aldrig en `+ Ny`-knapp | flytten efter omhämtningen; villkoret på `activeElement` borttaget; reservknappen borttagen; flytten i `closeForm`; `sentStep !== userStep` → `false`; en händelse i taget borttagen; `userStep += 1` borttaget ur `changeMonth`; `formAdd` och `depositOpener` med `??=` |
+| (E2-15) | `app.test.js` | varje rad i tabellen för stängning, per formulär. Omhämtningen hålls: fokus är redan flyttat. Fokus på en annan knapp när svaret kommer: rörs inte. Raden ombyggd före Avbryt: reservknappen. Två olika öppnare efter varandra. `pointerdown`, `keydown`, `wheel`, `touchmove` och ett månadsbyte under väntan: inget. Samma händelser vid borttagning av budgettak, sparmål och insättning, var för sig: inget. Fel svar: inget. Utloggning med öppet formulär: `#login-email` eller inget, aldrig en `+ Ny`-knapp | flytten efter omhämtningen; villkoret på `activeElement` borttaget; reservknappen borttagen; flytten i `closeForm`; `sentStep !== userStep` → `false`; `isFocusFree(question, sentStep)` → `isFocusFree(question, userStep)` i `budgetRow`, `removeGoal` och `removeDeposit`, en i taget; en händelse i taget borttagen; `userStep += 1` borttaget ur `changeMonth`; `formAdd` och `depositOpener` med `??=` |
 | (E2-16) | `app.test.js` | tomtexterna för tom lista, också i en annan månad än dagens, efter första posten, före svaret, vid fel, månadsbyte och kontobyte | varje tömning och varje `else` borttagen; `monthName(currentMonth)` → månaden ur `TODAY` |
 | (E2-22) | `app.test.js` | `detail` 2 öppnar inget och frågar inget, för varje `+ Ny`-knapp, Ändra, Ta bort och `+ Sätt in`; `detail` 0 och 1 gör det | `event.detail > 1` → `false`; `> 1` → `> 0`; `onSingleClick` → `addEventListener` för `ADD_BILL` |
 | (E2-23) | `app.test.js`, `design.test.js` | `data-long` för 13 och 14 tecken i båda vyerna; reglerna för långa belopp och för sparmålets namn | `> 13` → `> 14`; `container-type` borttaget; `10cqi` → `20cqi`; `grid-column` borttaget |
 | (E2-24) | `app.test.js` | rubrikens månad vid öppning, månadsbyte, förfallodag och kryssrutorna, och `Ändra post` utan månad | `updateFormTitle()` borttaget ur `changeMonth` och ur `updateBillFields`; lyssnaren på datumet borttagen |
+| (E2-25) | `login.test.js` | varje `<a>` i `index.html` har `target="_blank" rel="noopener"`, och stycket den står i säger `(öppnas i ny flik)` | `target` borttaget; `rel` borttaget; texten borttagen; samma sak för en av länkarna i Räkna |
 | (E2-17) | `design.test.js` | `scroll-margin-block: 7rem;` på fälten, och ingen `scrollIntoView` | värdet `0` |
 
 **I Chrome**, utan mobilemulering för bredden: Månadsvyn, Översikt, Räkna, Mitt konto, Inställningar och inloggningen på
@@ -39359,6 +39363,10 @@ licens, cachetiden och färgbeskrivningen av appen.
 
 - **`no-cache` med `ETag` i stället för långa cachetider.** Pris: ett litet anrop per fil vid varje besök. (nej)
 - **`no-store` på `/app`, och på `/raknare` för den som är inloggad.** Pris: bakåt laddar om sidan i stället för att visa den direkt, och det som var ifyllt i räknaren är borta. (ja, 2026-12-29 om bakåtknappen)
+- **Länkarna i `/app` öppnas i ny flik (2026-12-30).** De står i Skapa konto och Räkna, där något kan vara ifyllt, och sidan
+  laddas om vid bakåt. I Räkna står `(öppnas i ny flik)` en gång före de sex länkarna, inte i var och en. (ja, 2026-12-30)
+- **En återställd `/raknare` laddas om när någon är inloggad (2026-12-30).** Pris: lånet som var ifyllt före inloggningen
+  försvinner. (ja, 2026-12-30)
 - **`no-store` som förval på varje svar.** Skäl: en ny väg med kontouppgifter ska vara säker utan att någon minns det. (ja, 2026-11-25 om att inget av ett annat kontos uppgifter får visas)
 - **`304` bär sidans egen CSP.** Skäl: förvalet är strängare än sidans. (nej)
 - **Hero blir WebP bara om varje bildpunkt är densamma.** Skäl: hero får inte ändras. (ja, 2026-10-13 om mätningen av hero)
@@ -40080,7 +40088,8 @@ Fältet `calc-buffer-saved` (`savedSek`), `Redan sparat till buffert (kr, valfri
 för en `` `Snitt för ${savingPeriodText(from, to)}.` `` (`Snitt för november 2026.`), och för innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
 `Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.`
 
-Länkraden från omgång 1 blir `Fler räknare: <lön efter skatt>, <bolån>, <rot och rut>, <studielån>, <elkostnad> och <bilkostnad>.`, alla länkar.
+Länkraden från omgång 1 blir `Fler räknare (öppnas i ny flik): <lön efter skatt>, <bolån>, <rot och rut>, <studielån>, <elkostnad> och <bilkostnad>.`, alla länkar, var och en med
+`target="_blank" rel="noopener"` ((E2-25)).
 
 ### Sidornas texter
 

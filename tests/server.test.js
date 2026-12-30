@@ -531,7 +531,8 @@ test('(E2-4) If-None-Match ger 304 utan kropp för GET och HEAD, med samma huvud
 test('(E2-4) en sida med ett kontos uppgifter sparas inte, inte heller i bakåtcachen', async (t) => {
   const { port } = await useServer(t);
   const session = { Cookie: `annat=1; ${SESSION_COOKIE_NAME}=vad-som-helst` };
-  for (const [väg, fil, headers] of [['/app', 'index.html', {}], ['/app', 'index.html', session], ['/app?registrera', 'index.html', {}], ['/raknare', null, session]]) {
+  for (const [väg, fil, headers] of [['/app', 'index.html', {}], ['/app', 'index.html', session], ['/app?registrera', 'index.html', {}], ['/raknare', null, session],
+    ['/raknare', null, { Cookie: `${SESSION_COOKIE_NAME}=` }]]) {
     const res = await rawRequest(port, väg, 'GET', headers);
     assert.deepEqual([res.status, res.headers['cache-control'], res.headers.etag, res.headers.vary], [200, 'no-store', undefined, 'Accept-Encoding'], väg);
     assert.equal(res.headers['content-security-policy'], PAGE_POLICY, väg);

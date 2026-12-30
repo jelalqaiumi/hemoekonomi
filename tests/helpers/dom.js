@@ -925,7 +925,11 @@ function createMainDom(html) {
   return { document, window: new FakeElement('window'), ids: [...registry.keys()], falt: (id) => registry.get(id) };
 }
 
-export async function loadRaknare(t, { document, window, fetch, idag }) {
+function oväntadOmladdning() {
+  throw new Error('raknare.js laddade om sidan');
+}
+
+export async function loadRaknare(t, { document, window, fetch, idag, reload = oväntadOmladdning }) {
   if (raknareLaddad) {
     throw new Error('loadRaknare: en instans av src/web/raknare.js lever redan och delar globalThis och laddarens dag.');
   }
@@ -949,9 +953,11 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
   const tidigareDocument = globalThis.document;
   const tidigareWindow = globalThis.window;
   const tidigareFetch = globalThis.fetch;
+  const tidigareLocation = globalThis.location;
   const aterstallDag = snapshotFrozenDay();
   t.after(() => {
     raknareLaddad = false;
+    globalThis.location = tidigareLocation;
     globalThis.document = tidigareDocument;
     globalThis.window = tidigareWindow;
     globalThis.fetch = tidigareFetch;
@@ -961,6 +967,7 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
   globalThis.document = document;
   globalThis.window = window;
   globalThis.fetch = fetch;
+  globalThis.location = { reload };
   setFrozenDay(idag);
 
   const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;

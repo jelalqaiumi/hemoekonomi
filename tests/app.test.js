@@ -9827,7 +9827,7 @@ async function startaFokus(t, { hallHamtningar = false } = {}) {
     };
   };
   const sida = await starta(t, planInloggad(
-    forst(manadssvar(FOKUSPOSTER)),
+    forst(manadssvar(FOKUSPOSTER, NOLLOR, BUDGETRADER)),
     (anropet) => (anropet.url === '/api/auth/logga-ut' ? { status: 204 } : null),
     () => RAKNINGAR_TOM,
     forst(sparmalssvar([INSATTNINGSMAL, BILMAL]))
@@ -9967,22 +9967,37 @@ test('(E2-15) fokus går till knappen som användes senast, inte till den först
   }
 });
 
-test('(E2-15) en borttagning flyttar fokus bara om användaren inte har gjort något annat', async (t) => {
-  for (const annat of [false, true]) {
-    await t.test(String(annat), async (t2) => {
-      const { dom, anrop } = await startaFokus(t2);
-      const rad = sparmalsrader(dom)[0];
-      klicka(knapp(rad, 'remove'));
-      klicka(knapp(fragan(rad), 'danger confirm-remove'));
-      await flush();
-      const fore = dom.falt('add-goal').fokusanrop;
-      if (annat) { window.utlos('wheel'); }
-      anrop.at(-1).svara({ status: 204 });
-      await flush();
-      assert.equal(dom.falt('add-goal').fokusanrop, annat ? fore : fore + 1);
-    });
-  }
+// Varje borttagning som flyttar fokus: raden med frågan, knappen som sedan får fokus och anropet.
+const BORTTAGNINGAR = Object.freeze({
+  budgettaket: [(dom) => budgetrader(dom)[0], 'add-budget', /^\/api\/budget\//],
+  'sparmålet': [(dom) => sparmalsrader(dom)[0], 'add-goal', /^\/api\/sparmal\//],
+  'insättningen': [
+    (dom) => sparmalsrader(dom)[1].children.find(({ className }) => className === 'goal-deposits').children[0],
+    'add-goal', /^\/api\/insattningar\//
+  ]
 });
+
+for (const [namn, [raden, reserv, vagen]] of Object.entries(BORTTAGNINGAR)) {
+  test(`(E2-15) ${namn} borttaget flyttar fokus bara om användaren inte har gjort något annat`, async (t) => {
+    for (const handling of ['inget', 'pointerdown', 'keydown', 'wheel', 'touchmove']) {
+      await t.test(handling, async (t2) => {
+        const { dom, anrop } = await startaFokus(t2);
+        const rad = raden(dom);
+        klicka(knapp(rad, 'remove'));
+        klicka(knapp(fragan(rad), 'danger confirm-remove'));
+        await flush();
+        const borttagningen = anrop.at(-1);
+        assert.equal(borttagningen.method, 'DELETE');
+        assert.match(borttagningen.url, vagen);
+        const fore = dom.falt(reserv).fokusanrop;
+        if (handling !== 'inget') { window.utlos(handling); }
+        borttagningen.svara({ status: 204 });
+        await flush();
+        assert.equal(dom.falt(reserv).fokusanrop, handling === 'inget' ? fore + 1 : fore);
+      });
+    }
+  });
+}
 
 test('(E2-22) det andra klicket i ett dubbelklick öppnar inget formulär och ingen fråga', async (t) => {
   const KNAPPAR = {

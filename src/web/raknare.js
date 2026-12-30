@@ -170,7 +170,7 @@ async function readJson(response) {
   }
 }
 
-async function loadIncome() {
+async function loadIncome(isRestored = false) {
   const incomeEpoch = pageEpoch;
   currentMonth = monthOfIsoDate(todayIso());
   let response;
@@ -178,6 +178,11 @@ async function loadIncome() {
     const me = await fetch('/api/mig');
     const id = me.status === 200 ? (await readJson(me))?.id : null;
     if (incomeEpoch !== pageEpoch || typeof id !== 'string') {
+      return;
+    }
+    // Sidan kan vara hämtad före inloggningen. Ifylld skulle bakåtcachen spara kontots uppgifter.
+    if (isRestored) {
+      location.reload();
       return;
     }
     accountId = id;
@@ -288,7 +293,7 @@ function clearMember(prefix) {
   columnElement(prefix, 'budget-name').value = '';
   columnElement(prefix, 'budget-start').value = '';
   showBudgetMessages(prefix, {});
-  Object.assign(columnStates.get(prefix), { pending: false, added: false, saveId: null });
+  Object.assign(columnStates.get(prefix), { pending: false, added: false });
   renderMember(prefix);
 }
 
@@ -318,7 +323,7 @@ window.addEventListener('pageshow', (event) => {
   incomeOre = null;
   accountId = null;
   LOAN_PREFIXES.forEach(clearMember);
-  void loadIncome();
+  void loadIncome(true);
 });
 
 void loadIncome();
