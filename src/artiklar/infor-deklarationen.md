@@ -5,6 +5,7 @@ category: SKATT
 ingress: Mycket är redan ifyllt, men inte allt. Med listan ser du vad du ska kontrollera själv.
 image: infor-deklarationen.svg
 alt: En blankett med fyra avbockade rutor, en penna och en kalender.
+share: infor-deklarationen-delning.png
 published: 2026-12-29
 order: 4
 draft: true

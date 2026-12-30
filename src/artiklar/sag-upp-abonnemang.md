@@ -5,6 +5,7 @@ category: BUDGET
 ingress: Små summor varje månad blir stora på ett år. Så hittar du det du inte använder och säger upp det.
 image: sag-upp-abonnemang.svg
 alt: En kalender med återkommande betalningar där två av raderna är överstrukna.
+share: sag-upp-abonnemang-delning.png
 published: 2026-12-29
 order: 6
 draft: true

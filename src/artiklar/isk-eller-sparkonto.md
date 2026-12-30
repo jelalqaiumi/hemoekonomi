@@ -5,6 +5,7 @@ category: SPARA
 ingress: Det ena är tryggt, det andra kan växa mer men också minska. Tiden avgör ofta vad som passar.
 image: isk-eller-sparkonto.svg
 alt: En spargris och en växande kurva på var sin sida av en balansvåg.
+share: isk-eller-sparkonto-delning.png
 published: 2026-12-29
 order: 2
 draft: true

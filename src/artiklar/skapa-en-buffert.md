@@ -5,6 +5,7 @@ category: SPARA
 ingress: Sparade pengar för det oväntade ger lugn. Så kommer du igång, även med en liten summa.
 image: skapa-en-buffert.svg
 alt: Ett paraply som skyddar tre högar med mynt mot regn.
+share: skapa-en-buffert-delning.png
 published: 2026-12-29
 order: 3
 draft: true

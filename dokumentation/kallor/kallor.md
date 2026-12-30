@@ -1,6 +1,6 @@
 # Källor
 
-Alla sidor lästes 2026-12-29. "Eget skript" är `C:/Users/qaium/AppData/Local/Temp/claude/s/921031834929/scratchpad/artkall/skript/rakna.cjs`, med utdata i `rakna.out`.
+Alla sidor lästes 2026-12-29. "Eget skript" är en uträkning som gjordes samma dag och som inte finns i projektet.
 Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som sammanfattar den, inte ordagrant. De raderna bör öppnas en gång till före publicering.
 
 ## sank-elrakningen

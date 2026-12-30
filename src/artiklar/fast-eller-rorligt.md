@@ -5,6 +5,7 @@ category: BOENDE
 ingress: Valet handlar mindre om att gissa framtiden och mer om vilka svängningar din ekonomi klarar.
 image: fast-eller-rorligt.svg
 alt: En skylt med en rak och en vågig linje, mellan ett hus och en elstolpe.
+share: fast-eller-rorligt-delning.png
 published: 2026-12-29
 order: 7
 draft: true

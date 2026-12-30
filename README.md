@@ -413,25 +413,6 @@ draft: true
 ---
 En buffert är pengar du bara använder när något **oväntat** händer.
 
-### Ordlistan, checklistorna och spartipsen
-
-Texterna är Markdown-filer med ett huvud, precis som artiklarna, och raden `draft: true`
-fungerar likadant: texten syns lokalt men finns inte på nätet förrän raden tas bort.
-
-- **Ordlistan:** en fil per ord i `src/ordlista/`, med fälten `word` och `description`.
-- **Checklistorna:** en textfil och en PDF per lista i `src/checklistor/`.
-- **Månadens spartips på startsidan:** en fil per månad i `src/spartips/`, `01.md` till
-  `12.md`. Finns inget tips för månaden visas ingenting.
-
-Ändrar du en checklista måste PDF:en göras om. Starta appen lokalt och kör:
-
-```
-chrome --headless --no-pdf-header-footer --print-to-pdf=src/checklistor/flytt.pdf http://127.0.0.1:3000/checklistor/flytt
-```
-
-Skriv sedan in de nya kontrollsummorna i `tests/helpers/checklistor.json`. Testet
-`tests/checklists.test.js` visar dem när det fallerar.
-
 ## Kom igång
 
 1. Välj ett belopp du klarar varje månad.
@@ -466,6 +447,7 @@ Exemplet visar formen men är för kort: `npm test` kräver 500 till 900 ord.
 | `ingress` | Den korta texten på kortet och överst i artikeln, 40 till 160 tecken. |
 | `image` | Bildens filnamn. |
 | `alt` | Vad bilden visar, 10 till 200 tecken. |
+| `share` | Valfri. PNG-bilden som visas när någon delar artikeln, 1200 x 630 bildpunkter, i samma katalog. Utan raden visas bilden för hela artikellistan. |
 | `published` | Datum som `ÅÅÅÅ-MM-DD`. |
 | `updated` | Valfri. Datum, inte före `published`. |
 | `order` | Valfri. 1 till 99. Ordningen mellan artiklar med samma `published`, lägst först. |
@@ -542,6 +524,25 @@ Artikeln bygg-en-buffert.md visas inte: rad 3: description ska ha 70–160 tecke
 
 Samma rad skrivs bara en gång tills servern startas om. `npm test` faller också, i
 testet `(AR9)`. Rätta filen och ladda om sidan.
+
+### Ordlistan, checklistorna och spartipsen
+
+Texterna är Markdown-filer med ett huvud, precis som artiklarna, och raden `draft: true`
+fungerar likadant: texten syns lokalt men finns inte på nätet förrän raden tas bort.
+
+- **Ordlistan:** en fil per ord i `src/ordlista/`, med fälten `word` och `description`.
+- **Checklistorna:** en textfil och en PDF per lista i `src/checklistor/`.
+- **Månadens spartips på startsidan:** en fil per månad i `src/spartips/`, `01.md` till
+  `12.md`. Finns inget tips för månaden visas ingenting.
+
+Ändrar du en checklista måste PDF:en göras om. Starta appen lokalt och kör:
+
+```
+chrome --headless --no-pdf-header-footer --print-to-pdf=src/checklistor/flytt.pdf http://127.0.0.1:3000/checklistor/flytt
+```
+
+Skriv sedan in de nya kontrollsummorna i `tests/helpers/checklistor.json`. Testet
+`tests/checklists.test.js` visar dem när det fallerar.
 
 ---
 
@@ -1621,6 +1622,8 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
 src/core/      Beräkningar och regler. Körs både i Node och i webbläsaren.
 src/server/    HTTP-server, API, inloggning, databas och artikelsidorna.
 src/artiklar/  Artiklarnas texter och bilder, och mallen för sidorna.
+src/ordlista/, src/checklistor/, src/spartips/   Texterna till ordlistan, checklistorna och tipsen.
+dokumentation/kallor/   Källorna till artiklarna och räknarnas värden. Visas aldrig på nätet.
 src/web/       Det webbläsaren får: landningssidan, appen, räknaren och sidorna om tjänsten.
 tests/         Testsviten som npm test kör.
 ```

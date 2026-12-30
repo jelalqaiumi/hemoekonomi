@@ -5,6 +5,7 @@ category: FAMILJ
 ingress: Mat, kläder, fritid och förskola. Här är beräknade kostnader för olika åldrar, och stödet du kan få.
 image: kostnad-for-barn.svg
 alt: En barnvagn, en ryggsäck och en fotboll bredvid tre högar med mynt.
+share: kostnad-for-barn-delning.png
 published: 2026-12-29
 order: 5
 draft: true

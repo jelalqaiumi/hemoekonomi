@@ -5,6 +5,7 @@ category: BOENDE
 ingress: Börja med värmen och varmvattnet, och titta sedan på avtalet. Så hittar du det som går att sänka.
 image: sank-elrakningen.svg
 alt: En glödlampa, ett element med termostat och en räkning med en pil som pekar nedåt.
+share: sank-elrakningen-delning.png
 published: 2026-12-29
 order: 1
 draft: true

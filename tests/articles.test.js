@@ -695,6 +695,33 @@ test('(AR9) de tre första artiklarna har rubrikerna, blocken och bara tal som b
   assert.equal(texten(ranta).includes('/app?rakna'), false);
 });
 
+// ARKITEKTUR.md, "Etapp 8, paket 8.4".
+const ETAPP_8 = [
+  ['sank-elrakningen', 'Så sänker du din elräkning', 'BOENDE', 1, ['/rakna/elkostnad']],
+  ['isk-eller-sparkonto', 'ISK eller sparkonto \u2013 vad passar dig?', 'SPARA', 2, ['/ordlista/isk', '/rakna/ranta-pa-ranta']],
+  ['skapa-en-buffert', 'Så skapar du en buffert', 'SPARA', 3, ['/ordlista/buffert', '/app?rakna']],
+  ['infor-deklarationen', 'Checklista inför deklarationen', 'SKATT', 4, ['/ordlista/ranteavdrag', '/rakna/rot-och-rut']],
+  ['kostnad-for-barn', 'Vad kostar det att ha barn?', 'FAMILJ', 5, ['/ordlista/buffert', '/app?registrera']],
+  ['sag-upp-abonnemang', 'Så säger du upp abonnemang du inte använder', 'BUDGET', 6, ['/app?registrera']],
+  ['fast-eller-rorligt', 'Fast eller rörligt elavtal och bolån', 'BOENDE', 7, ['/rakna/elkostnad', '/rakna/bolan', '/ordlista/amortering']]
+];
+
+test('(E8-13) de sju artiklarna har titeln, brickan, ordningen, delningsbilden och länkarna, som utkast och som publicerade', async () => {
+  const filer = await fs.readdir(getArticleDir());
+  for (const [slug, title, category, order, lankar] of ETAPP_8) {
+    const kallan = (await fs.readFile(path.join(getArticleDir(), `${slug}.md`), 'utf8')).replace(/^draft: true\r?\n/m, '');
+    for (const draft of [false, true]) {
+      const { article, errors } = parseArticle(slug, draft ? kallan.replace('---', '---\ndraft: true') : kallan, filer);
+      assert.deepEqual(errors, undefined, slug);
+      assert.deepEqual([article.title, article.category, article.order, article.draft, article.share], [title, category, order, draft, `${slug}-delning.png`]);
+      const text = article.body.map((del) => (typeof del === 'string' ? del : `href="${del.params.href ?? ''}"`)).join('\n');
+      for (const adress of lankar) {
+        assert.ok(text.includes(`href="${adress}"`), `${slug} länkar inte till ${adress}`);
+      }
+    }
+  }
+});
+
 test('(AR14) varje SVG har rätt mått, bara tillåtna element och färger, och ingen text eller referens', async () => {
   const FARGER = '#0b2c63 #014085 #01529c #0069b7 #8fc2f2 #a3c6f2 #d6deec #eef1f7 #ffffff #f7f5ef #4a5875 #e3a21a #feed7e'.split(' ');
   const ELEMENT = ['svg', 'g', 'rect', 'circle', 'ellipse', 'path', 'line', 'polyline', 'polygon'];
