@@ -26,6 +26,7 @@ import {
   shiftIso
 } from './auth.js';
 import { readRows, transaction, write } from './db.js';
+import { forgetFormerPartner } from './shared.js';
 import { sendDeleteCodeMail, sendNewEmailCodeMail, sendNewEmailTakenMail, sendOldEmailCodeMail } from './mail.js';
 
 // Kontots koder (ARKITEKTUR.md, "Etapp 1", "Kontots koder"): radera kontot, byta
@@ -337,6 +338,7 @@ export async function confirmEmailChange(db, {
       }
       await forgetAddress(db, { email: previousEmail });
       await changeAddress(db, { userId, email });
+      await forgetFormerPartner(db, userId);
       await write(db, 'UPDATE account_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
       await write(db, 'UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
       await write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now, userId]);

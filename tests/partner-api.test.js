@@ -271,7 +271,7 @@ test('(PA6) ägarens nya lösenord ger null, och ett raderat konto lämnar ingen
   const reset = await resetPassword(api.db, { token: link.split('aterstall=')[1], password: 'ett nytt långt lösenord', now: NOW });
   assert.equal(reset.status, 204);
   assert.equal(await api.budget('berit'), null);
-  assert.deepEqual((await api.ok('berit', 200, 'GET', PATH)).partner, { linkId, email: 'anna@example.se', shares: true, partnerShares: false });
+  assert.deepEqual((await api.ok('berit', 200, 'GET', PATH)).partner, { linkId, email: 'anna@example.se', shares: true, partnerShares: false, balanceOre: 0 });
 
   await write(api.db, 'UPDATE partner_links SET shares = 1');
   assert.notEqual(await api.budget('berit'), null);
@@ -297,7 +297,7 @@ test('(PA13) hela flödet genom vägarna, med inbjudans svar och kortets läge',
   assert.deepEqual(await api.ok('berit', 200, 'POST', SHOW, { token }), { email: 'anna@example.se' });
   await api.ok('berit', 204, 'POST', ANSWER, { token, accept: true });
   const { partner } = await api.ok('berit', 200, 'GET', PATH);
-  assert.deepEqual(partner, { linkId: partner.linkId, email: 'anna@example.se', shares: false, partnerShares: false });
+  assert.deepEqual(partner, { linkId: partner.linkId, email: 'anna@example.se', shares: false, partnerShares: false, balanceOre: 0 });
   assert.match(partner.linkId, /^[0-9a-f-]{36}$/);
 });
 

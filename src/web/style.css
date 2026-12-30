@@ -1122,6 +1122,43 @@ button.goal-deposit:hover {
   min-height: 0;
 }
 
+/* Gemensamma utgifter i vyn Partner. */
+#shared-part .lead,
+#shared-part h4 {
+  overflow-wrap: anywhere;
+}
+
+#shared-status:empty,
+#shared-error:empty,
+#shared-split:empty,
+#shared-form-error:empty {
+  display: none;
+}
+
+#shared-debt {
+  font-weight: 700;
+}
+
+#shared-part button {
+  margin: 0.5rem 0.5rem 0 0;
+}
+
+#shared-form {
+  margin-top: 1rem;
+}
+
+#shared-form .field {
+  margin: 1rem 0 0;
+}
+
+#shared-budget {
+  max-width: 100%;
+}
+
+.former-list + .former-list {
+  margin-top: 1.5rem;
+}
+
 /* Vyn Avtal. */
 .contracts-part {
   display: grid;

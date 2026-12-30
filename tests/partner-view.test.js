@@ -21,20 +21,26 @@ const PENDING = `Vi har skickat en inbjudan till ${BERIT}. Den gäller till och 
 const INVITED = `${BERIT} vill bli din partner. Att tacka ja visar ingenting av din budget.`;
 const OTHER = 'Inbjudan gäller en annan e-postadress än den du är inloggad med. Logga ut och logga in med adressen som fick mejlet.';
 const GONE = 'Inbjudan gäller inte längre. Be om en ny.';
-const REMOVE = `Ta bort kopplingen till ${BERIT}? Ni kan inte längre se varandras budgetar. Era egna budgetar ändras inte.`;
+const REMOVE = `Ta bort kopplingen till ${BERIT}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${BERIT} är skyldig dig 350,00\u00a0kr.`;
 const REJECTED = new TypeError('Failed to fetch');
+
+const SHARED = `${PATH}/gemensamt`;
+const isShared = (url) => url === SHARED || url.startsWith(`${SHARED}/`);
 
 const ok = (json) => ({ status: 200, json });
 const failed = (status, error) => ({ status, json: { error } });
 const EMPTY = Object.freeze({ partner: null, invite: null });
 const invited = (fields) => ({ partner: null, invite: { email: BERIT, expiresAt: '2027-01-06T10:00:00.000Z', ...fields } });
-const linked = (fields) => ({ partner: { linkId: 'koppling-1', email: BERIT, shares: false, partnerShares: false, ...fields }, invite: null });
+const linked = (fields) => ({ partner: { linkId: 'koppling-1', email: BERIT, shares: false, partnerShares: false, balanceOre: 35000, ...fields }, invite: null });
+
+const EMPTY_MONTH = Object.freeze({ items: [], totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }, budgets: [] });
 
 // Sidan inloggad. state.card är det GET /api/partner svarar, och state.reply varje annat
-// anrop om partnern; null håller svaret.
-async function open(t, { card = EMPTY, reply = () => null, hash = '', search = '', storage = createSessionStorage(), me = () => ok({ email: 'nils@example.se', id: 'konto-nils' }), view = 'show-account' } = {}) {
+// anrop om partnern; null håller svaret. state.shared svarar på de gemensamma utgifterna, och
+// state.month på kontots egen månad.
+async function open(t, { card = EMPTY, reply = () => null, hash = '', search = '', storage = createSessionStorage(), me = () => ok({ email: 'nils@example.se', id: 'konto-nils' }), view = 'show-account', shared = () => ok({ shared: null, former: [] }), month = () => ok(EMPTY_MONTH) } = {}) {
   const dom = createDom();
-  const state = { card, reply, me };
+  const state = { card, reply, me, shared, month };
   // Allt sidan gör i ordning: anropen och bytena av adress.
   const events = [];
   const { fetch, anrop, partneranrop } = createFetch((call) => {
@@ -49,11 +55,14 @@ async function open(t, { card = EMPTY, reply = () => null, hash = '', search = '
       return { status: 204 };
     }
     if (call.url.startsWith('/api/manad/')) {
-      return ok({ items: [], totals: { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }, budgets: [] });
+      return state.month(call);
     }
     return ok({ bills: [], reminders: [], goals: [], months: [], rows: [], largest: null });
   }, {
     partner: (call) => {
+      if (isShared(call.url)) {
+        return state.shared(call);
+      }
       events.push(call.url);
       if (call.method === 'GET' && call.url === PATH) {
         return typeof state.card === 'function' ? state.card() : 'status' in Object(state.card) || state.card instanceof Error || state.card === null ? state.card : ok(state.card);
@@ -66,9 +75,10 @@ async function open(t, { card = EMPTY, reply = () => null, hash = '', search = '
   const page = {
     dom, state, anrop, historik, storage, events,
     field: (id) => dom.falt(`partner-${id}`),
-    calls: () => partneranrop.map((call) => [call.method, call.url, ...(call.body === undefined ? [] : [JSON.parse(call.body)])]),
-    last: () => partneranrop.at(-1),
-    held: () => partneranrop.filter((call) => call.svara !== null).at(-1),
+    sharedCalls: () => partneranrop.filter(({ url }) => isShared(url)),
+    calls: () => partneranrop.filter(({ url }) => !isShared(url)).map((call) => [call.method, call.url, ...(call.body === undefined ? [] : [JSON.parse(call.body)])]),
+    last: () => partneranrop.filter(({ url }) => !isShared(url)).at(-1),
+    held: () => partneranrop.filter((call) => call.svara !== null && !isShared(call.url)).at(-1),
     // Som i webbläsaren får knappen man trycker på fokus, i ett formulär dess skicka-knapp.
     async click(id) {
       dom.falt(id).focus();
@@ -604,14 +614,19 @@ test('(PA17) vyn visar varje fält ur partnerns budget, som text', async (t) => 
   assert.deepEqual(LISTS.map((id) => page.field(`${id}-empty`).textContent), Array(6).fill(''));
 });
 
-test('(PA17) vyn har exakt tre knappar och inget formulär, i uppmärkningen och i raderna', async (t) => {
+test('(PA17) partnerns budget har bara knapparna för månaden och inget formulär, i uppmärkningen och i raderna', async (t) => {
   const html = partnerViewHtml();
-  assert.deepEqual([...html.matchAll(/<button[^>]*id="([^"]+)"[^>]*>([^<]*)</g)].map(([, id, label]) => [id, label]), [
-    ['back-from-partner', 'Tillbaka till månaden'], ['partner-prev', 'Föregående'], ['partner-next', 'Nästa']
+  // De gemensamma utgifterna har egna knappar och ett formulär, ovanför bandet.
+  const buttons = (part) => [...part.matchAll(/<button[^>]*id="([^"]+)"[^>]*>([^<]*)</g)].map(([, id, label]) => [id, label]);
+  const [above, below] = html.split('id="partner-owner"');
+  assert.deepEqual(buttons(above), [
+    ['back-from-partner', 'Tillbaka till månaden'], ['shared-add', '+ Ny gemensam utgift'], ['shared-settle', 'Jag har betalat min partner'],
+    ['shared-submit', 'Spara'], ['shared-cancel', 'Avbryt']
   ]);
-  assert.equal(html.split('<button').length, 4);
-  assert.equal(/<(form|input|select|textarea|a)\b/.test(html), false);
-  assert.deepEqual([...html.matchAll(/<h3>([^<]*)</g)].map(([, title]) => title), ['Inkomster', 'Utgifter', 'Sparande', 'Kommande räkningar', 'Budget', 'Sparmål']);
+  assert.deepEqual(buttons(below), [['partner-prev', 'Föregående'], ['partner-next', 'Nästa']]);
+  assert.deepEqual([above.split('<button').length, below.split('<button').length], [6, 3]);
+  assert.equal(/<(form|input|select|textarea|a)\b/.test(below), false);
+  assert.deepEqual([...html.matchAll(/<h3>([^<]*)</g)].map(([, title]) => title), ['Gemensamma utgifter', 'Tidigare gemensamma utgifter', 'Inkomster', 'Utgifter', 'Sparande', 'Kommande räkningar', 'Budget', 'Sparmål']);
   const page = await open(t, { view: 'show-partner', reply: () => ok({ budget: FULL }) });
   const built = LISTS.flatMap((id) => page.field(id).attlingar());
   assert.deepEqual([...new Set(built.map(({ tagName }) => tagName))].sort(), ['li', 'p', 'span']);
@@ -693,4 +708,415 @@ test('(PA17) Visa partnerns budget i kortet öppnar vyn, och 401 går till inlog
   await page.click('partner-next');
   assert.equal(page.dom.falt('login-view').hidden, false);
   nothingLeft(page);
+});
+
+// (GU8) och (GU14) ARKITEKTUR.md, "Etapp 6.6b": gemensamma utgifter i vyn.
+
+const expenseRow = (fields) => ({ id: 'e-1', mine: true, kind: 'expense', name: 'Hyra', amountOre: 100001, partnerShareOre: 50000, spentOn: '2026-12-05', ...fields });
+const listOf = (entries, balanceOre = 0, fields = {}) => ({ linkId: 'koppling-1', email: BERIT, summary: { paidByMeOre: 100001, paidByPartnerOre: 30000, balanceOre }, entries, ...fields });
+const ENTRIES = Object.freeze([
+  expenseRow(),
+  expenseRow({ id: 'e-2', mine: false, name: 'Mat', amountOre: 30000, partnerShareOre: 15001, spentOn: '2026-12-04' }),
+  expenseRow({ id: 'e-3', kind: 'payment', name: null, amountOre: 7000, partnerShareOre: 7000, spentOn: '2026-12-03' }),
+  expenseRow({ id: 'e-4', mine: false, kind: 'payment', name: null, amountOre: 8000, partnerShareOre: 8000, spentOn: '2026-12-02' })
+]);
+const both = (sharedList, former = []) => () => ok({ shared: sharedList, former });
+const sharedText = (page, id) => page.dom.falt(`shared-${id}`).textContent;
+const rowTexts = (list) => list.children.map((row) => row.children.filter(({ tagName }) => tagName !== 'div').map(({ textContent }) => textContent));
+const sharedRows = (page) => rowTexts(page.dom.falt('shared-list'));
+const cards = (page) => ['shared-card', 'former-card', 'shared-form'].map((id) => !page.dom.falt(id).hidden);
+const openShared = (t, answer, options) => open(t, { view: 'show-partner', reply: () => ok({ budget: null }), shared: answer, ...options });
+const posts = (page) => page.sharedCalls().filter(({ method }) => method === 'POST');
+const button = (root, label) => root.attlingar().find(({ tagName, textContent }) => tagName === 'button' && textContent === label);
+const press = async (node) => {
+  node.focus();
+  node.utlos('click');
+  await flush();
+};
+const fill = (page, values) => {
+  for (const [name, value] of Object.entries(values)) {
+    page.dom.falt(`shared-${name}`).value = value;
+    if (name === 'amount' || name === 'percent') {
+      page.dom.falt(`shared-${name}`).utlos('input');
+    }
+  }
+};
+const save = async (page) => {
+  page.dom.falt('shared-submit').focus();
+  page.dom.falt('shared-form').utlos('submit', { preventDefault() {} });
+  await flush();
+};
+
+test('(GU8) skulden, det betalda och raderna, synliga också när partnern har svarat Nej', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES, 35000)));
+  assert.deepEqual(cards(page), [true, false, false]);
+  assert.equal(page.field('view-empty').hidden, false);
+  assert.equal(sharedText(page, 'debt'), `${BERIT} är skyldig dig ${kr('350,00')}.`);
+  assert.equal(sharedText(page, 'paid'), `Du har betalat ${kr('1 000,01')}. ${BERIT} har betalat ${kr('300,00')}.`);
+  assert.deepEqual(sharedRows(page), [
+    ['Hyra', kr('1 000,01'), '2026-12-05', 'Du betalade', `Din partners del: ${kr('500,00')}`, 'Ta bort'],
+    ['Mat', kr('300,00'), '2026-12-04', `${BERIT} betalade`, `Din del: ${kr('150,01')}`],
+    [`Betalning till ${BERIT}`, kr('70,00'), '2026-12-03', 'Du betalade', 'Ta bort'],
+    [`Betalning från ${BERIT}`, kr('80,00'), '2026-12-02', `${BERIT} betalade`]
+  ]);
+  const labels = page.dom.falt('shared-list').attlingar().filter(({ tagName }) => tagName === 'button').map((node) => node.getAttribute('aria-label'));
+  assert.deepEqual(labels, ['Ta bort Hyra', `Ta bort Betalning till ${BERIT}`]);
+  assert.equal(sharedText(page, 'list-empty'), '');
+
+  for (const [balance, text] of [[-35000, `Du är skyldig ${BERIT} ${kr('350,00')}.`], [0, 'Ni är kvitt.']]) {
+    page.state.shared = both(listOf([], balance));
+    await page.click('back-from-partner');
+    assert.deepEqual([cards(page), sharedText(page, 'debt'), sharedRows(page)], [[false, false, false], '', []]);
+    await page.click('show-partner');
+    assert.deepEqual([sharedText(page, 'debt'), sharedText(page, 'list-empty')], [text, 'Inga gemensamma utgifter än.']);
+  }
+});
+
+test('(GU8) uppmärkningen har etiketterna, och kortet Ta bort kontot säger vad som finns kvar', () => {
+  const html = partnerViewHtml();
+  for (const [id, label] of [['budget', 'Hämta från min budget (valfritt)'], ['name', 'Vad'], ['amount', 'Belopp (kr)'], ['date', 'Datum'], ['percent', 'Din partners del (%)']]) {
+    assert.equal(html.split(`<label for="shared-${id}">${label}</label>`).length, 2, id);
+  }
+  assert.equal(accountViewHtml().split('Kontot och allt du har sparat tas bort för gott. Det går inte att ångra. Har du gemensamma utgifter med en partner finns de kvar hos partnern, men utan din e-postadress.</p>').length, 2);
+});
+
+test('(GU8) en ny utgift: förvalen, delarna, budgeten som hämtas och sparningen', async (t) => {
+  const months = [];
+  const page = await openShared(t, both(listOf(ENTRIES)), {
+    reply: () => ok({ budget: budgetOf(BERIT, '2026-11', { items: [post({ name: 'Partnerns egen' })] }) }),
+    month: (call) => {
+      months.push(call.url);
+      return ok({ ...EMPTY_MONTH, items: [
+        post({ kind: 'income', name: 'Lön' }), post({ name: 'El', amountOre: 70050, dueDate: '2026-11-25', isBill: true, paidAt: null, remindDays: 3 }),
+        post({ name: 'Middag', amountOre: 25000, occurredOn: '2026-11-05' }), post({ name: 'Hyran', amountOre: 900000 }), post({ kind: 'saving', name: 'Spar' })
+      ] });
+    }
+  });
+  await page.click('partner-prev');
+  await page.click('shared-add');
+  const value = (id) => page.dom.falt(`shared-${id}`).value;
+  const values = () => ['name', 'amount', 'date', 'percent'].map(value);
+  const budget = page.dom.falt('shared-budget');
+  assert.deepEqual([cards(page), page.focus(), values()], [[true, false, true], 'shared-name', ['', '', TODAY, '50']]);
+  assert.equal(sharedText(page, 'note'), 'Lägg in det du själv har betalat. Din partner ser raden, också om du har svarat Nej om budgeten.');
+  assert.deepEqual(['budget-field', 'name-field', 'percent-field'].map((id) => page.dom.falt(`shared-${id}`).hidden), [false, false, false]);
+  assert.equal(months.at(-1), '/api/manad/2026-11', 'månaden som visas');
+  assert.deepEqual(budget.children.map(({ textContent }) => textContent), ['Välj en utgift i november 2026', `El, ${kr('700,50')}`, `Middag, ${kr('250,00')}`, `Hyran, ${kr('9 000,00')}`]);
+  assert.equal(budget.disabled, false);
+  for (const [index, expected] of [['0', ['El', '700.5', '2026-11-25', '50']], ['1', ['Middag', '250', '2026-11-05', '50']], ['2', ['Hyran', '9000', TODAY, '50']]]) {
+    budget.value = index;
+    budget.utlos('change');
+    assert.deepEqual(values(), expected);
+  }
+  budget.value = '';
+  budget.utlos('change');
+  assert.deepEqual(values(), ['Hyran', '9000', TODAY, '50'], 'det tomma alternativet ändrar inget');
+  assert.equal(sharedText(page, 'split'), `Din partners del: ${kr('4 500,00')}. Din del: ${kr('4 500,00')}.`);
+  fill(page, { amount: '1000,01', percent: '33' });
+  assert.equal(sharedText(page, 'split'), `Din partners del: ${kr('330,00')}. Din del: ${kr('670,01')}.`);
+  for (const wrong of [{ percent: '0' }, { percent: '33', amount: 'x' }]) {
+    fill(page, wrong);
+    assert.equal(sharedText(page, 'split'), '');
+  }
+
+  fill(page, { name: 'Ny soffa', amount: '1000', date: '2026-11-07', percent: '40' });
+  page.state.shared = () => null;
+  await save(page);
+  await save(page);
+  assert.equal(posts(page).length, 1, 'ett dubbelklick sparar en gång');
+  assert.equal(page.dom.falt('shared-submit').disabled, true);
+  const [call] = posts(page);
+  assert.deepEqual([call.url, JSON.parse(call.body)], [SHARED, { linkId: 'koppling-1', kind: 'expense', name: 'Ny soffa', amountSek: '1000', spentOn: '2026-11-07', percent: '40' }]);
+  assert.equal(call.headers['X-Account'], 'konto-nils');
+  assert.match(call.headers['X-Save-Id'], /^[0-9a-f-]{36}$/);
+  page.state.shared = both(listOf([expenseRow({ id: 'e-9', name: 'Ny soffa' })], 60000));
+  call.svara({ status: 201, json: { entry: {} } });
+  await flush();
+  assert.deepEqual([cards(page), page.focus(), sharedRows(page)[0][0]], [[true, false, false], 'shared-add', 'Ny soffa']);
+  assert.equal(sharedText(page, 'debt'), `${BERIT} är skyldig dig ${kr('600,00')}.`);
+  await page.click('shared-add');
+  assert.deepEqual([values(), sharedText(page, 'split'), page.dom.falt('shared-submit').disabled], [['', '', TODAY, '50'], '', false]);
+});
+
+test('(GU8) budgeten: hämtas, tom, fel och ett sent svar', async (t) => {
+  let held = null;
+  const page = await openShared(t, both(listOf([])));
+  const label = () => [page.dom.falt('shared-budget').children.map(({ textContent }) => textContent), page.dom.falt('shared-budget').disabled];
+  await page.click('shared-add');
+  assert.deepEqual(label(), [['Inga utgifter i december 2026'], true]);
+  for (const svar of [failed(500, 'Nej.'), REJECTED, ok({})]) {
+    page.state.month = () => svar;
+    await page.click('shared-add');
+    assert.deepEqual(label(), [['Din budget gick inte att hämta'], true]);
+    assert.equal(sharedText(page, 'form-error'), '');
+  }
+  page.state.month = () => null;
+  await page.click('shared-add');
+  held = page.anrop.at(-1);
+  assert.deepEqual(label(), [['Hämtar utgifterna'], true]);
+  await page.click('shared-settle');
+  held.svara(ok({ ...EMPTY_MONTH, items: [post({ name: 'Sen' })] }));
+  await flush();
+  assert.deepEqual(label()[0], []);
+  assert.equal(page.anrop.at(-1), held, 'en betalning hämtar ingen budget');
+});
+
+test('(GU8) en betalning har bara belopp och datum, med det man är skyldig ifyllt', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES, -35050)));
+  await page.click('shared-settle');
+  assert.equal(sharedText(page, 'note'), 'Appen flyttar inga pengar. Raden visar bara att du har betalat.');
+  assert.deepEqual(['budget-field', 'name-field', 'percent-field'].map((id) => page.dom.falt(`shared-${id}`).hidden), [true, true, true]);
+  assert.deepEqual(['amount', 'date'].map((id) => page.dom.falt(`shared-${id}`).value), ['350.5', TODAY]);
+  assert.equal(page.focus(), 'shared-amount');
+  fill(page, { amount: '100' });
+  assert.equal(sharedText(page, 'split'), '');
+  page.state.shared = ({ method }) => (method === 'POST' ? { status: 201, json: {} } : ok({ shared: listOf([]), former: [] }));
+  await save(page);
+  assert.deepEqual(JSON.parse(posts(page)[0].body), { linkId: 'koppling-1', kind: 'payment', amountSek: '100', spentOn: TODAY });
+  for (const balance of [0, 100]) {
+    page.state.shared = both(listOf([], balance));
+    await page.click('back-from-partner');
+    await page.click('show-partner');
+    await page.click('shared-settle');
+    assert.equal(page.dom.falt('shared-amount').value, '');
+  }
+  await page.click('shared-cancel');
+  assert.deepEqual([cards(page), page.focus()], [[true, false, false], 'shared-settle']);
+});
+
+test('(GU8) fel vid sparningen: texten står i formuläret, id:t behålls tills det är förbrukat', async (t) => {
+  const page = await openShared(t, both(listOf([])));
+  await page.click('shared-add');
+  fill(page, { name: 'Middag', amount: '10' });
+  const ids = [];
+  for (const [svar, text, isNew] of [
+    [REJECTED, GENERAL_ERROR, false], [failed(500, 'Databasen svarar inte.'), 'Databasen svarar inte.', false], [failed(400, 'Beloppet måste vara ett tal.'), 'Beloppet måste vara ett tal.', false],
+    [failed(422, 'Redan sparat.'), 'Redan sparat.', true], [failed(410, 'Borttaget.'), 'Borttaget.', true]
+  ]) {
+    const before = page.sharedCalls().length;
+    page.state.shared = ({ method }) => (method === 'POST' ? svar : ok({ shared: listOf(ENTRIES), former: [] }));
+    await save(page);
+    ids.push(posts(page).at(-1).headers['X-Save-Id']);
+    assert.deepEqual([sharedText(page, 'form-error'), cards(page), page.dom.falt('shared-name').value, page.dom.falt('shared-submit').disabled], [text, [true, false, true], 'Middag', false]);
+    assert.equal(page.sharedCalls().length - before, isNew ? 2 : 1, 'listan hämtas om bara när något är sparat');
+  }
+  assert.deepEqual([ids[0] === ids[1], ids[1] === ids[2], ids[2] === ids[3], ids[3] === ids[4]], [true, true, true, false]);
+  page.state.shared = () => null;
+  await save(page);
+  assert.notEqual(posts(page).at(-1).headers['X-Save-Id'], ids[4]);
+  assert.equal(sharedText(page, 'form-error'), '', 'felet töms när ett nytt anrop går');
+
+  // 404: kopplingen är borttagen. Formuläret stängs, och listan har flyttat till de avslutade.
+  page.state.shared = both(null, [listOf(ENTRIES)]);
+  posts(page).at(-1).svara(failed(404, 'Kopplingen finns inte.'));
+  await flush();
+  assert.deepEqual([cards(page), sharedText(page, 'error')], [[false, true, false], 'Middag, december 2026: Kopplingen finns inte.']);
+});
+
+test('(GU8) ett sent svar stänger inte ett nytt formulär, och felet säger vad det gäller', async (t) => {
+  const page = await openShared(t, both(listOf([])));
+  const start = async (values, opener = 'shared-add') => {
+    page.state.shared = ({ method }) => (method === 'POST' ? null : ok({ shared: listOf([]), former: [] }));
+    await page.click(opener);
+    fill(page, values);
+    await save(page);
+    return posts(page).at(-1);
+  };
+  let call = await start({ name: 'Första', amount: '10', date: '2026-10-09' });
+  await page.click('shared-cancel');
+  await page.click('shared-add');
+  fill(page, { name: 'Andra' });
+  call.svara(failed(500, 'Databasen svarar inte.'));
+  await flush();
+  assert.deepEqual([sharedText(page, 'error'), sharedText(page, 'form-error'), page.dom.falt('shared-name').value], ['Första, oktober 2026: Databasen svarar inte.', '', 'Andra']);
+
+  call = await start({ amount: '10', date: '' }, 'shared-settle');
+  await page.click('shared-add');
+  call.kasta(REJECTED);
+  await flush();
+  assert.equal(sharedText(page, 'error'), `Betalningen: ${GENERAL_ERROR}`);
+
+  call = await start({ name: 'Tredje', amount: '10' });
+  await page.click('shared-cancel');
+  const before = page.sharedCalls().length;
+  call.svara({ status: 201, json: {} });
+  await flush();
+  assert.deepEqual([cards(page), page.sharedCalls().length - before, sharedText(page, 'error')], [[true, false, false], 1, '']);
+
+  // Vyn är stängd: felet står i månaden och inget hämtas.
+  call = await start({ name: 'Fjärde', amount: '10', date: '2026-12-01' });
+  await page.click('back-from-partner');
+  const closed = page.sharedCalls().length;
+  call.svara(failed(500, 'Databasen svarar inte.'));
+  await flush();
+  assert.deepEqual([page.dom.falt('month-error').textContent, page.sharedCalls().length, sharedText(page, 'error')], ['Fjärde, december 2026: Databasen svarar inte.', closed, '']);
+});
+
+test('(GU8) Ta bort en rad frågar först, och listan hämtas om', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES, 35000)));
+  const row = () => page.dom.falt('shared-list').children[0];
+  const ask = () => press(button(row(), 'Ta bort'));
+  const question = () => row().children.at(-1);
+  const opener = button(row(), 'Ta bort');
+  await ask();
+  assert.equal(question().children[0].textContent, 'Ta bort raden? Den försvinner för er båda, och det ni är skyldiga räknas om.');
+  assert.equal(page.dom.document.activeElement.textContent, 'Avbryt');
+  await press(button(question(), 'Avbryt'));
+  assert.deepEqual([question().hidden, page.dom.document.activeElement === opener, page.sharedCalls().length], [true, true, 1]);
+
+  const confirm = async () => {
+    await ask();
+    await press(button(question(), 'Ta bort'));
+  };
+  page.state.shared = () => null;
+  await confirm();
+  const call = page.sharedCalls().at(-1);
+  assert.deepEqual([call.method, call.url, call.headers['X-Account'], opener.disabled, question().hidden], ['DELETE', `${SHARED}/e-1`, 'konto-nils', true, true]);
+  page.state.shared = both(listOf(ENTRIES.slice(1), -15000));
+  call.svara({ status: 204 });
+  await flush();
+  assert.deepEqual([sharedRows(page).length, sharedText(page, 'status'), sharedText(page, 'error'), page.focus()], [3, 'Raden är borttagen.', '', 'shared-status']);
+  assert.equal(sharedText(page, 'debt'), `Du är skyldig ${BERIT} ${kr('150,00')}.`);
+
+  // Finns raden kvar visas felet, och är den borta visas inget fel, vad svaret än säger.
+  for (const [svar, after, status, error] of [
+    [failed(500, 'Databasen svarar inte.'), both(listOf(ENTRIES)), '', 'Databasen svarar inte.'],
+    [REJECTED, both(listOf(ENTRIES)), '', GENERAL_ERROR],
+    [failed(404, 'Raden går inte att ta bort längre.'), both(null, [listOf(ENTRIES)]), '', 'Raden går inte att ta bort längre.'],
+    [REJECTED, both(listOf([])), 'Raden är borttagen.', ''],
+    [failed(404, 'Raden går inte att ta bort längre.'), both(listOf([])), 'Raden är borttagen.', '']
+  ]) {
+    page.state.shared = both(listOf(ENTRIES));
+    await page.click('back-from-partner');
+    await page.click('show-partner');
+    page.state.shared = (sent) => (sent.method === 'DELETE' ? svar : after());
+    await confirm();
+    assert.deepEqual([sharedText(page, 'status'), sharedText(page, 'error'), page.focus()], [status, error, error === '' ? 'shared-status' : 'shared-error']);
+  }
+});
+
+test('(GU8) hämtningen: fel tömmer raderna men inte ett ifyllt formulär, och bara det senaste svaret skrivs', async (t) => {
+  const page = await openShared(t, () => failed(500, 'Databasen svarar inte.'));
+  assert.deepEqual([cards(page), sharedText(page, 'error')], [[false, false, false], 'Databasen svarar inte.']);
+  for (const svar of [REJECTED, ok({}), ok({ shared: {}, former: [] }), ok({ shared: null, former: [{}] }), ok({ shared: listOf([], 0, { email: null }), former: [] })]) {
+    page.state.shared = () => svar;
+    await page.click('back-from-partner');
+    await page.click('show-partner');
+    assert.deepEqual([cards(page), sharedText(page, 'error')], [[false, false, false], GENERAL_ERROR]);
+  }
+  page.state.shared = both(listOf(ENTRIES, 35000));
+  await page.click('back-from-partner');
+  await page.click('show-partner');
+  await page.click('shared-add');
+  fill(page, { name: 'Kvar', amount: '5' });
+  page.state.shared = ({ method }) => (method === 'POST' ? failed(422, 'Redan sparat.') : failed(500, 'Databasen svarar inte.'));
+  await save(page);
+  assert.deepEqual([cards(page), sharedText(page, 'debt'), sharedRows(page), page.dom.falt('shared-name').value, sharedText(page, 'error')], [[true, false, true], '', [], 'Kvar', 'Databasen svarar inte.']);
+  page.state.shared = ({ method }) => (method === 'POST' ? { status: 201, json: {} } : ok({ shared: listOf(ENTRIES), former: [] }));
+  await save(page);
+  assert.equal(JSON.parse(posts(page).at(-1).body).linkId, 'koppling-1');
+  assert.equal(sharedRows(page).length, 4);
+
+  // Två hämtningar i luften: bara den senaste skrivs.
+  page.state.shared = () => null;
+  await page.click('back-from-partner');
+  await page.click('show-partner');
+  const first = page.sharedCalls().at(-1);
+  await page.click('back-from-partner');
+  first.svara(ok({ shared: listOf(ENTRIES), former: [listOf(ENTRIES)] }));
+  await flush();
+  assert.deepEqual(cards(page), [false, false, false], 'vyn var stängd');
+  await page.click('show-partner');
+  const second = page.sharedCalls().at(-1);
+  await page.click('back-from-partner');
+  await page.click('show-partner');
+  page.sharedCalls().at(-1).svara(ok({ shared: listOf([]), former: [] }));
+  await flush();
+  second.svara(ok({ shared: listOf(ENTRIES), former: [] }));
+  await flush();
+  assert.deepEqual(sharedRows(page), []);
+});
+
+test('(GU8) 401 går till inloggningen, och konto A:s sena svar skrivs inte', async (t) => {
+  const calls = {
+    GET: async (page) => { await page.click('back-from-partner'); await page.click('show-partner'); },
+    POST: async (page) => { await page.click('shared-add'); fill(page, { name: 'Hemlig', amount: '5' }); await save(page); },
+    DELETE: async (page) => { await press(button(page.dom.falt('shared-list'), 'Ta bort')); await press(button(page.dom.falt('shared-list').children[0].children.at(-1), 'Ta bort')); }
+  };
+  for (const [method, send] of Object.entries(calls)) {
+    for (const [name, answer] of [['401', (call) => call.svara({ status: 401, json: {} })], ['sent svar', (call) => call.svara(ok({ shared: listOf(ENTRIES), former: [listOf(ENTRIES)] }))], ['sent fel', (call) => call.svara(failed(500, 'Konto A:s fel.'))], ['avbrutet', (call) => call.kasta(REJECTED)]]) {
+      await t.test(`${method} ${name}`, async (t2) => {
+        const page = await openShared(t2, both(listOf(ENTRIES)));
+        page.state.shared = () => null;
+        await send(page);
+        const call = page.sharedCalls().at(-1);
+        assert.equal(call.method, method);
+        if (name !== '401') {
+          await page.click('log-out');
+        }
+        const before = page.sharedCalls().length;
+        answer(call);
+        await flush();
+        assert.equal(page.dom.falt('login-view').hidden, false);
+        assert.deepEqual([cards(page), sharedText(page, 'error'), sharedText(page, 'status'), page.dom.falt('month-error').textContent, page.sharedCalls().length], [[false, false, false], '', '', '', before]);
+      });
+    }
+  }
+});
+
+test('(GU14) avslutade listor: med och utan adress, utan knappar i raderna, och en knapp per lista', async (t) => {
+  const former = [listOf(ENTRIES, 35000, { linkId: 'gammal-1' }), listOf(ENTRIES, -100, { linkId: 'gammal-2', email: null }), listOf(ENTRIES.slice(0, 1), 0, { linkId: 'gammal-3', email: null }), listOf([], 100, { linkId: 'gammal-4', email: null })];
+  const page = await openShared(t, both(null, former));
+  assert.deepEqual(cards(page), [false, true, false]);
+  const lists = page.dom.falt('former-lists').children;
+  const texts = lists.map((list) => list.children.filter(({ tagName }) => tagName === 'h4' || tagName === 'p').map(({ textContent }) => textContent));
+  const CLOSED = 'Avslutad. Du kan läsa listan men inte ändra den.';
+  assert.deepEqual(texts, [
+    [`Med ${BERIT}`, CLOSED, `${BERIT} är skyldig dig ${kr('350,00')}.`],
+    ['Med en tidigare partner', CLOSED, `Du är skyldig din tidigare partner ${kr('1,00')}.`],
+    ['Med en tidigare partner', CLOSED, 'Ni är kvitt.'],
+    ['Med en tidigare partner', CLOSED, `Din tidigare partner är skyldig dig ${kr('1,00')}.`]
+  ]);
+  const rowsOf = (index) => rowTexts(lists[index].children.find(({ tagName }) => tagName === 'ul'));
+  assert.deepEqual(rowsOf(0)[3], [`Betalning från ${BERIT}`, kr('80,00'), '2026-12-02', `${BERIT} betalade`]);
+  assert.deepEqual(rowsOf(1), [
+    ['Hyra', kr('1 000,01'), '2026-12-05', 'Du betalade', `Din partners del: ${kr('500,00')}`],
+    ['Mat', kr('300,00'), '2026-12-04', 'Din tidigare partner betalade', `Din del: ${kr('150,01')}`],
+    ['Betalning till din tidigare partner', kr('70,00'), '2026-12-03', 'Du betalade'],
+    ['Betalning från din tidigare partner', kr('80,00'), '2026-12-02', 'Din tidigare partner betalade']
+  ]);
+  for (const list of lists) {
+    assert.deepEqual(list.attlingar().filter(({ tagName }) => tagName === 'button').map(({ textContent }) => textContent), ['Ta bort listan']);
+  }
+});
+
+test('(GU14) Ta bort listan frågar först, och 404 efter ett omskickat anrop är inget fel', async (t) => {
+  const former = [listOf(ENTRIES, 35000, { linkId: 'gammal-1' }), listOf([], 0, { linkId: 'gammal-2', email: null })];
+  const page = await openShared(t, both(null, former));
+  const first = () => page.dom.falt('former-lists').children[0];
+  const confirm = async () => {
+    await press(button(first(), 'Ta bort listan'));
+    await press(button(first().children.at(-1), 'Ta bort'));
+  };
+  await press(button(first(), 'Ta bort listan'));
+  const question = first().children.at(-1);
+  assert.equal(question.children[0].textContent, 'Ta bort listan? Den försvinner bara för dig. Din tidigare partners lista ändras inte, och du kan inte få tillbaka din.');
+  assert.equal(page.dom.document.activeElement.textContent, 'Avbryt');
+  await press(button(question, 'Avbryt'));
+  page.state.shared = () => null;
+  await confirm();
+  const call = page.sharedCalls().at(-1);
+  assert.deepEqual([call.method, call.url, page.dom.falt('former-lists').children.length], ['DELETE', `${SHARED}/listor/gammal-1`, 2], 'listan står kvar tills servern har svarat');
+  page.state.shared = both(null, former);
+  call.kasta(REJECTED);
+  await flush();
+  assert.deepEqual([sharedText(page, 'error'), sharedText(page, 'status'), page.focus()], [GENERAL_ERROR, '', 'shared-error']);
+  for (const svar of [failed(404, 'Listan finns inte.'), { status: 204 }]) {
+    page.state.shared = both(null, former);
+    await page.click('back-from-partner');
+    await page.click('show-partner');
+    page.state.shared = (sent) => (sent.method === 'DELETE' ? svar : ok({ shared: null, former: former.slice(1) }));
+    await confirm();
+    assert.deepEqual([sharedText(page, 'error'), sharedText(page, 'status'), page.focus(), page.dom.falt('former-lists').children.length], ['', 'Listan är borttagen.', 'shared-status', 1]);
+  }
 });

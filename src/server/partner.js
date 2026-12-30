@@ -23,6 +23,7 @@ import { readGoals } from './goals.js';
 import { sendPartnerInviteMail } from './mail.js';
 import { readMonth } from './months.js';
 import { budgetOwnerFor } from './partner-access.js';
+import { readBalance } from './shared.js';
 
 // Partner: inbjudan, kopplingen, det egna svaret och partnerns budget (ARKITEKTUR.md,
 // "Etapp 6.6a"). userId kommer alltid ur sessionen.
@@ -259,7 +260,8 @@ export async function readPartner(db, { userId, now }) {
       linkId: links[0].link_id,
       email: links[0].email,
       shares: links[0].shares === 1,
-      partnerShares: links[0].partner_shares === 1
+      partnerShares: links[0].partner_shares === 1,
+      balanceOre: await readBalance(db, userId, links[0].link_id)
     },
     invite: invites.length === 0 ? null : { email: invites[0].email, expiresAt: invites[0].expires_at }
   };

@@ -13,6 +13,7 @@ import { LOGIN_CODES_STEP } from './migration-login-codes.js';
 import { MAILINGS_STEP } from './migration-mailings.js';
 import { PARTNER_STEP } from './migration-partner.js';
 import { SAVE_REQUESTS_STEP } from './migration-save-requests.js';
+import { SHARED_ENTRIES_STEP } from './migration-shared-entries.js';
 import { BINDING_STEP } from './migration-binding.js';
 import { SUBSCRIPTION_CHECKS_STEP } from './migration-subscription-checks.js';
 import { getDatabaseFilePath } from './paths.js';
@@ -35,7 +36,8 @@ export const MIGRATION_STEPS = Object.freeze([
   BINDING_STEP,
   SUBSCRIPTION_CHECKS_STEP,
   MAILINGS_STEP,
-  PARTNER_STEP
+  PARTNER_STEP,
+  SHARED_ENTRIES_STEP
 ]);
 
 export const SCHEMA_VERSION =

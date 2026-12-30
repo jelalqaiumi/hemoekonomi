@@ -161,8 +161,10 @@ async function addPartner(db, userId, { id, prefix, sek }) {
     "INSERT INTO month_items (id, user_id, month, kind, name, amount_ore, category, created_at) VALUES (?, ?, ?, 'income', ?, ?, 'salary', ?)",
     [`lon-${id}`, partnerId, MONTH, `${prefix} partners lön`, sek * 100 + 900, NOW]
   );
-  const partner = { linkId: `koppling-${id}`, token: `inbjudan-${id}` };
+  const partner = { linkId: `koppling-${id}`, token: `inbjudan-${id}`, entryId: `gemensam-${id}`, formerLinkId: `avslutad-${id}` };
   await link(db, partner.linkId, userId, partnerId);
+  await addShared(db, partner.entryId, partner.linkId, userId, partnerId, `${prefix} middag`, sek);
+  await addShared(db, `gammal-${id}`, partner.formerLinkId, userId, partnerId, `${prefix} gamla hyra`, sek + 1);
   await write(
     db,
     'INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
@@ -178,10 +180,23 @@ async function link(db, linkId, first, second) {
   }
 }
 
+// En gemensam utgift som payer har betalat: en rad i vars och ens konto.
+async function addShared(db, entryId, linkId, payer, other, name, amountOre) {
+  for (const [own, partnerId, mine] of [[payer, other, 1], [other, payer, 0]]) {
+    await write(
+      db,
+      `INSERT INTO shared_entries (user_id, entry_id, link_id, partner_id, mine, kind, name, amount_ore, partner_share_ore, spent_on, created_at)
+       VALUES (?, ?, ?, ?, ?, 'expense', ?, ?, 10, '2026-11-15', ?)`,
+      [own, entryId, linkId, partnerId, mine, name, amountOre, NOW]
+    );
+  }
+}
+
 // Berit och Anna blir varandras partner i stället för dem de hade.
 async function linkAccounts(db, anna, berit) {
   await write(db, 'DELETE FROM partner_links');
   await link(db, 'koppling-ab', anna.userId, berit.userId);
+  await addShared(db, 'gemensam-ab', 'koppling-ab', anna.userId, berit.userId, 'Annas gemensamma', 5000);
 }
 
 // Ett konto med minst en rad i varje tabell som hör till ett konto. Allt som
@@ -330,6 +345,7 @@ async function snapshot(db, tables, userId) {
 
 // De enda svaren som beror på vem som är partner.
 const PARTNER_ROUTE = '/api/partner';
+const SHARED_ROUTE = '/api/partner/gemensamt';
 const PARTNER_BUDGET_ROUTE = `/api/partner/budget/${MONTH}/${TODAY}`;
 
 const READ_ROUTES = Object.freeze([
@@ -350,7 +366,8 @@ const READ_ROUTES = Object.freeze([
   ['GET handleReadReport', '/api/rapport/2026-12/12'],
   ['GET handleReadReport', '/api/rapport/2026-12/12/csv'],
   ['GET handleReadPartner', PARTNER_ROUTE],
-  ['GET handleReadPartnerBudget', PARTNER_BUDGET_ROUTE]
+  ['GET handleReadPartnerBudget', PARTNER_BUDGET_ROUTE],
+  ['GET handleReadShared', SHARED_ROUTE]
 ]);
 
 async function readAll(call, cookie) {
@@ -362,6 +379,8 @@ async function readAll(call, cookie) {
   }
   return answers;
 }
+
+const SHARED_GONE = 'Raden går inte att ta bort längre.';
 
 // Anropen med Annas id eller nyckel. unknown är samma anrop med ett id som inte
 // finns alls: svaret ska vara detsamma, så att det inte röjer att id:t finns.
@@ -403,6 +422,10 @@ function attacks(anna, berit) {
     ['PUT handleChangeEmail', (token) => ['/api/mig/epost', { token, oldCode: CODE, newCode: CODE }], anna.codes.change, 410, CODE_GONE],
     ['PUT handleSetSharing', (linkId) => ['/api/partner', { linkId, shares: false }], anna.partner.linkId, 404, PARTNER_MESSAGES.linkGone],
     ['DELETE handleRemovePartner', (linkId) => ['/api/partner', { linkId }], anna.partner.linkId, 404, PARTNER_MESSAGES.linkGone],
+    ['POST handleCreateShared', (linkId) => [SHARED_ROUTE, { linkId, kind: 'expense', name: 'Kapad', amountSek: 5, percent: 50, spentOn: TODAY }], anna.partner.linkId, 404, PARTNER_MESSAGES.linkGone],
+    ['DELETE handleDeleteShared', (id) => [`${SHARED_ROUTE}/${id}`], anna.partner.entryId, 404, SHARED_GONE],
+    ['DELETE handleDeleteShared', (id) => [`${SHARED_ROUTE}/${id}`], 'gemensam-ab', 404, SHARED_GONE],
+    ['DELETE handleDeleteSharedList', (linkId) => [`${SHARED_ROUTE}/listor/${linkId}`], anna.partner.formerLinkId, 404, 'Listan finns inte.'],
     // Den som har länken vet redan att inbjudan finns, så svaret får skilja sig från ett okänt token.
     ['POST handleReadInvite', (token) => ['/api/partner/inbjudan/visa', { token }], anna.partner.token, 403, PARTNER_MESSAGES.inviteOtherAddress, INVITE_GONE],
     ...[true, false].map((accept) => (
@@ -594,9 +617,10 @@ test('(PA7) med en partner som svarat Ja ändras bara partnerns budget av läsni
   await linkAccounts(db, anna, berit);
   const after = await readAll(call, berit.cookie);
   const annaAfter = await readAll(call, anna.cookie);
+  // Exporten har kontots egen rad i den gemensamma listan.
   const changed = (first, second) => READ_ROUTES.map(([, path]) => path).filter((path) => first[path] !== second[path]);
-  assert.deepEqual(changed(before, after), [PARTNER_ROUTE, PARTNER_BUDGET_ROUTE]);
-  assert.deepEqual(changed(annaBefore, annaAfter), [PARTNER_ROUTE, PARTNER_BUDGET_ROUTE]);
+  assert.deepEqual(changed(before, after), ['/api/mig/export', PARTNER_ROUTE, PARTNER_BUDGET_ROUTE, SHARED_ROUTE]);
+  assert.deepEqual(changed(annaBefore, annaAfter), ['/api/mig/export', PARTNER_ROUTE, PARTNER_BUDGET_ROUTE, SHARED_ROUTE]);
   assert.equal(JSON.parse(after[PARTNER_BUDGET_ROUTE]).budget.email, ANNA.email);
   assert.equal(after[PARTNER_BUDGET_ROUTE].includes('Annas ström'), true);
   assert.equal(after[PARTNER_BUDGET_ROUTE].includes('Berits'), false);
@@ -622,7 +646,7 @@ test('(PA8) källtexten: budgetOwnerFor, partner_links och budgetvägen står ba
   assert.deepEqual(found.budgetOwnerFor.sort(), ['server/partner-access.js 1', 'server/partner.js 2']);
   assert.deepEqual(found.readPartnerBudget.sort(), ['server/api.js 2', 'server/partner.js 1']);
   assert.deepEqual(found.partner_links.map((row) => row.split(' ')[0]).sort(), [
-    'server/api.js', 'server/migration-partner.js', 'server/partner-access.js', 'server/partner.js'
+    'server/api.js', 'server/migration-partner.js', 'server/partner-access.js', 'server/partner.js', 'server/shared.js'
   ]);
   assert.equal(found.partner_links.includes('server/api.js 1'), true, 'api.js har partner_links bara i EXPORT_TABLES');
   const api = (await fs.readFile(new URL('server/api.js', root), 'utf8')).replaceAll('\r\n', '\n');

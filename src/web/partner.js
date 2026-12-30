@@ -1,6 +1,7 @@
 import { monthLabel, shiftMonth } from '/core/dates.js';
 import { INTERVAL_LABELS } from '/core/entry.js';
 import { formatSek } from '/core/money.js';
+import { debtText } from '/core/shared.js';
 
 // Partner (ARKITEKTUR.md, "Etapp 6.6a"): kortet i Mitt konto och vyn med partnerns
 // budget. Vyn är bara till för att läsa, och uppgifterna sparas aldrig i webbläsaren.
@@ -347,11 +348,11 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
   });
   element('partner-show').addEventListener('click', showBudget);
   element('partner-remove').addEventListener('click', () => {
-    const { linkId, email } = partner;
+    const { linkId, email, balanceOre } = partner;
     askRemoval(
       element('partner-question'),
       element('partner-remove'),
-      `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. Era egna budgetar ändras inte.`,
+      `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${debtText(email, balanceOre)}`,
       () => removeLink(linkId)
     );
   });
@@ -525,5 +526,5 @@ export function createPartnerView({ send, sessionExpired, epoch, today, generalT
     });
   }
 
-  return { open, clear };
+  return { open, clear, month: () => shownMonth };
 }

@@ -50,6 +50,7 @@ import { createContractsView } from '/avtal.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
 import { createPartnerCard, createPartnerView } from '/partner.js';
+import { createSharedView } from '/gemensamt.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
@@ -743,7 +744,7 @@ function clearAccountView() {
   calcView.clear();
   contractsView.clear();
   calendarView.clear();
-  partnerView.clear(); partnerCard.clear();
+  partnerView.clear(); partnerCard.clear(); sharedView.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); clearMailCard(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -4183,8 +4184,29 @@ const partnerView = createPartnerView({
   depositText: DEPOSIT_TEXT
 });
 
+const sharedView = createSharedView({
+  generalText,
+  sessionExpired,
+  askRemoval,
+  questionBox,
+  describedButton,
+  cell,
+  formOpening,
+  saveHeaders,
+  isSaveIdSpent,
+  isFocusFree,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  today: todayIso,
+  month: partnerView.month,
+  lateError: (text) => { MONTH_ERROR.textContent = text; }
+});
+
 function openPartnerView() {
-  openView(PARTNER_VIEW, BACK_FROM_PARTNER, () => partnerView.open(currentMonth));
+  openView(PARTNER_VIEW, BACK_FROM_PARTNER, () => {
+    void sharedView.open();
+    void partnerView.open(currentMonth);
+  });
 }
 
 const partnerCard = createPartnerCard({
@@ -4354,6 +4376,7 @@ SHOW_PARTNER.addEventListener('click', openPartnerView);
 
 BACK_FROM_PARTNER.addEventListener('click', () => {
   partnerView.clear();
+  sharedView.clear();
   showMonthView();
   SHOW_PARTNER.focus();
 });

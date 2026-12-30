@@ -19627,14 +19627,14 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Användarvillkor</h1>
-          <p>Senast uppdaterad: 28 december 2026.</p>
+          <p>Senast uppdaterad: 30 december 2026.</p>
 
           <h2>Tjänsten</h2>
           <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget och ett portfolioprojekt. Tjänsten är gratis att använda. Ingen betalning dras.</p>
 
           <h2>Ditt konto</h2>
           <p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
-          <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.</p>
+          <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.</p>
 
           <h2>Ingen rådgivning</h2>
           <p>Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, och besluten om din ekonomi fattar du själv.</p>
@@ -19709,11 +19709,11 @@ påstående om appen står med "inget påstående".
 | `/cookies` | `Inga kakor för statistik eller reklam används, och inga kakor sätts av någon annan webbplats.` | ingen tredje part | underlaget: inget `https://` i `src/web/*.html` utom `schema.org`-strängen; prövas för de publika sidorna av (FOT6) |
 | `/cookies` | `Därför finns det inga kakor att välja bort.` | följer av raderna ovan | inget |
 | `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
-| `/villkor` | `Senast uppdaterad: 28 december 2026.` (del 14) | inget påstående om appen | inget |
+| `/villkor` | `Senast uppdaterad: 30 december 2026.` (etapp 6.6b) | inget påstående om appen | inget |
 | `/villkor` | `Hem och Ekonomi är en budgetapp … Ingen betalning dras.` | som i sidfoten | som i sidfoten |
 | `/villkor` | `Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit.` (del 14) | registreringen | `id="login-email"`, `id="login-password"` och `id="login-code"` i `src/web/index.html` |
 | `/villkor` | `Du ansvarar för att hålla lösenordet hemligt …` | inget påstående om appen | inget |
-| `/villkor` | `Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill.` | export och borttagning | `<h2>Mitt konto</h2>`, `id="account-export"` och `id="delete-submit"` i `src/web/index.html`; samma löfte i `src/web/integritet.html` |
+| `/villkor` | `Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.` | export och borttagning | `<h2>Mitt konto</h2>`, `id="account-export"` och `id="delete-submit"` i `src/web/index.html`; samma löfte i `src/web/integritet.html` |
 | `/villkor` | `Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, …` | frånvaro av råd | som i sidfoten |
 | `/villkor` | `Tjänsten tillhandahålls i befintligt skick. Det finns ingen garanti …` | inget löfte | inget |
 | `/villkor` | `Spara gärna en egen kopia med Ladda ner mina uppgifter under Mitt konto.` | knappen finns | `>Ladda ner mina uppgifter</a>` i `src/web/index.html` |

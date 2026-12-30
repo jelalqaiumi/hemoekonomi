@@ -35,6 +35,12 @@ export function isItemKind(value) {
   return ITEM_KINDS.includes(value);
 }
 
+// Namnet på formen NFC, som är den som sparas och räknas.
+export function checkStoredName(raw) {
+  const name = checkName(raw);
+  return name.message ? name : checkName(name.value.normalize('NFC'));
+}
+
 function checkSharedFields(source, categories) {
   const errors = [];
   const value = {};
@@ -45,16 +51,11 @@ function checkSharedFields(source, categories) {
     value.kind = source.kind;
   }
 
-  const name = checkName(source.name);
+  const name = checkStoredName(source.name);
   if (name.message) {
     errors.push({ field: 'name', message: name.message });
   } else {
-    const stored = checkName(name.value.normalize('NFC'));
-    if (stored.message) {
-      errors.push({ field: 'name', message: stored.message });
-    } else {
-      value.name = stored.value;
-    }
+    value.name = name.value;
   }
 
   const amount = checkAmountSek(source.amountSek);
