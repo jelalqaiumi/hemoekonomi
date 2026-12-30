@@ -523,23 +523,24 @@ test('(VY3) det andra klicket i ett dubbelklick svarar inte på frågan och öpp
 });
 
 test('(VY3) den som gör något annat medan svaret väntar eller vyn hämtas om får inget nytt fokus', async (t) => {
-  for (const handling of ['pointerdown', 'keydown', 'wheel', 'touchmove']) {
+  for (const handling of ['inget', 'pointerdown', 'keydown', 'wheel', 'touchmove']) {
     for (const nar of ['svaret', 'hämtningen']) {
       await t.test(`${handling} under ${nar}`, async (t2) => {
         const hämtade = [lista(TV), null];
         const { dom, till, svaren } = await starta(t2, () => hämtade.shift());
         await oppna(dom);
         // Det som sker före svaret räknas inte.
-        window.utlos(handling);
+        window.utlos('pointerdown');
+        knappen(dom, 'Ja').focus();
         knappen(dom, 'Ja').utlos('click');
-        if (nar === 'svaret') { window.utlos(handling); }
+        if (nar === 'svaret' && handling !== 'inget') { window.utlos(handling); }
         svaren()[0].svara({ status: 204 });
         await flush();
-        if (nar === 'hämtningen') { window.utlos(handling); }
+        if (nar === 'hämtningen' && handling !== 'inget') { window.utlos(handling); }
         till()[1].svara(lista({ ...TV, usage: I_KVARTALET }));
         await flush();
         assert.deepEqual(radens(dom).slice(3), [JA, 'Ändra svaret']);
-        assert.notEqual(fokus(dom), 'Ändra svaret');
+        assert.equal(fokus(dom) === 'Ändra svaret', handling === 'inget');
       });
     }
   }
