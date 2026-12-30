@@ -39486,7 +39486,9 @@ avrundas eller räknas upp.
 
 - **Får byggas men inte visas** förrän användaren har jämfört varje tal med PDF:en. Talen kommer ur ett sökverktygs text, och ingen människa
   har läst tabellen. Kontrollsummorna utesluter inte att två tal har bytt plats.
-- **Brytaren** är `export const COMPARISON_VISIBLE = false;` i `core/consumer-costs.js`. Är den `false` är kortet `hidden`, och inget hämtas. Den ändras
+- **Brytaren** är `export const COMPARISON_VISIBLE = false;` i den egna modulen `core/comparison-visible.js`, som bara har den. Är den `false` är
+  kortet `hidden`, inget hämtas, och talen når aldrig webbläsaren: `jamforelse.js` laddar `/core/consumer-costs.js` med `import()` först när
+  kortet öppnas, ingen annan modul i appen importerar den, och servern svarar `404` på adressen. Brytaren ändras
   bara i ett eget paket, efter användarens skriftliga besked om att talen är jämförda.
 - **Funktionen får inte ingå i en betald plan** utan att Konsumentverket har tillfrågats. Deras villkor förbjuder att materialet mångfaldigas för att säljas.
 - Källa och datum står alltid vid siffrorna. Villkoren kräver det.
@@ -39555,8 +39557,12 @@ Kortet `Jämför med Konsumentverkets beräkningar` sist i Översikt, byggt av `
 Ingress: `` `Beräkningarna gäller ${year} och ett hushåll i lägenhet. De är uppskattningar, inte ett facit. Boende, transporter, vård och restaurangbesök ingår inte.` ``
 Orden rimlig och skälig används inte, eftersom källans ordval inte är läst.
 Ett `<select>` med 0 till 7 per grupp i `people`, med gruppens `label`, och `Vi sparar inte vad du väljer.` Valen finns kvar när Översikt öppnas igen och
-töms vid utloggning och kontobyte. Kortets fasta text står i `index.html` i ett `hidden` kort. Talen laddas med appen som andra moduler i `/core/`,
-också när brytaren är av; det är anropet och kortet som uteblir.
+töms vid utloggning och kontobyte. Kortets fasta text står i `index.html` i ett `hidden` kort. Går modulen med talen inte att hämta visas `GENERAL_ERROR` och `Försök igen`.
+
+**Under 640 px** (blocket `@media (max-width: 39.99rem)`) är varje rad ett block: området överst, och under det de tre värdena, vart och ett på en rad
+med sin etikett till vänster, som i summeringskorten. Etiketten är cellens `data-label`, samma ord som kolumnrubriken, och ritas med `::before` med tom
+alternativtext så att en skärmläsare inte läser den två gånger. En tom cell visar ingen etikett. Kolumnrubrikerna döljs bara för ögat. Eftersom
+`display` ändras har tabellen sina roller utskrivna: `table`, `rowgroup`, `row`, `columnheader`, `rowheader` och `cell`.
 
 | Läge | Vad som syns |
 |------|--------------|
@@ -39583,6 +39589,8 @@ Direkt under tabellen, alltid när den visas, ett stycke var:
 | (JF2) `comparison.test.js` | facit, båda sorterna, tomt, 7 och 8 personer, tom månad, okänd nyckel; 15\u201317 mot 18\u201324 år i lunchregeln; `null` för var och en av de fyra yngsta grupperna för sig, och inte för 11\u201314 | antalet används inte; tom månad räknas; avrundningen; en åldersgrupp på fel sida, i var regel |
 | (JF3) samma | varje kategori och post i `COMPARISONS` finns och står en gång; varje kategori är en utgift | en nyckel dubblerad |
 | (JF6) `jamforelse.test.js` | med brytaren av är kortet dolt och inget anrop görs; källraden och de tre styckena syns med varje tabell | `hidden` borttaget; källraden borttagen |
+| (JF7) `jamforelse.test.js`, `server.test.js` | ingen modul som appen laddar importerar `consumer-costs.js` utom genom `import()` i `jamforelse.js`, som bara körs när kortet är på; `404` med brytaren av, filen med den på; ett fel vid laddningen | en vanlig import; laddningen före brytaren; `404` borttaget |
+| (JF8) `jamforelse.test.js`, `design.test.js` | varje roll och `data-label`; reglerna under 640 px | en roll eller etikett borttagen; en regel borttagen |
 | (JF4) `jamforelse.test.js` | varje läge; ett val räknar om utan nytt anrop; inget anrop innehåller hushållet; sent svar efter kontobyte; tömning vid utloggning, med valen | en per läge; `clear` borttaget; hushållet i adressen |
 | (JF5) samma | `app.js` når inte `yearly-values.js` | importen tillagd |
 

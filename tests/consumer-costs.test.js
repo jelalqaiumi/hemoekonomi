@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { COMPARISON_VISIBLE, CONSUMER_COSTS } from '../src/core/consumer-costs.js';
+import { COMPARISON_VISIBLE } from '../src/core/comparison-visible.js';
+import { CONSUMER_COSTS } from '../src/core/consumer-costs.js';
 import { isValidIsoDate } from '../src/core/dates.js';
 
 // (JF1) ARKITEKTUR.md, "Etapp 6.5: jämförelse med Konsumentverkets siffror".

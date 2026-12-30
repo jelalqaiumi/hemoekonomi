@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { comparisonCardHtml, createDom, createFetch, flush, loadApp } from './helpers/dom.js';
+import '../src/core/consumer-costs.js';
+import { comparisonCardHtml, createDom, createFetch, flush as varv, loadApp } from './helpers/dom.js';
 
 // (JF4) till (JF6) ARKITEKTUR.md, "Etapp 6.5: jämförelse med Konsumentverkets siffror".
 
@@ -15,7 +16,7 @@ const RAPPORT = Object.freeze({ months: ['2026-09', '2026-10', '2026-11'], large
   { kind: 'expense', category: 'mobile', perMonthOre: [150000, 150000, 150000] }
 ] });
 
-async function starta(t, { visa = true, idag = '2026-12-15', rapport = () => ({ status: 200, json: RAPPORT }) } = {}) {
+async function starta(t, { visa = true, idag = '2026-12-15', konsumenttal, rapport = () => ({ status: 200, json: RAPPORT }) } = {}) {
   const dom = createDom();
   const läge = { konto: 'nils@example.se' };
   const { fetch, anrop } = createFetch((anropet) => {
@@ -32,7 +33,7 @@ async function starta(t, { visa = true, idag = '2026-12-15', rapport = () => ({ 
       '/api/rapport/': { status: 200, json: { months: [], rows: [], largest: null } }
     }).find(([väg]) => anropet.url.startsWith(väg))[1];
   });
-  await loadApp(t, { document: dom.document, fetch, idag, visaJamforelse: visa });
+  await loadApp(t, { document: dom.document, fetch, idag, visaJamforelse: visa, konsumenttal });
   await flush();
   const öppna = async () => {
     dom.falt('show-overview').utlos('click');
@@ -40,6 +41,14 @@ async function starta(t, { visa = true, idag = '2026-12-15', rapport = () => ({ 
   };
   await öppna();
   return { dom, anrop, läge, öppna, till: () => anrop.filter(({ url }) => url.endsWith('/3')) };
+}
+
+// En modul som laddas med import() är klar först efter att händelseloopen har gått vidare.
+async function flush() {
+  for (let i = 0; i < 5; i += 1) {
+    await varv();
+    await new Promise((resolve) => { setImmediate(resolve); });
+  }
 }
 
 const text = (dom, id) => dom.falt(id).textContent;
@@ -193,6 +202,66 @@ test('(JF4) 401 visar inloggningen', async (t) => {
   svar = { status: 401, json: { error: 'Du är inte inloggad.' } };
   await öppna();
   assert.deepEqual([dom.falt('login-view').hidden, synliga(dom)], [false, []]);
+});
+
+// Ett annat innehåll för modulen med talen, som räknar hur många gånger den laddats.
+const modul = (kod) => `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
+
+test('(JF7) talen laddas först när kortet öppnas, och aldrig med brytaren av', async (t) => {
+  const adress = modul(`globalThis.TALEN_LADDADE = (globalThis.TALEN_LADDADE ?? 0) + 1; export { CONSUMER_COSTS } from '${new URL('../src/core/consumer-costs.js', import.meta.url).href}';`);
+  t.after(() => { delete globalThis.TALEN_LADDADE; });
+  await t.test('av', async (t2) => {
+    await starta(t2, { visa: false, konsumenttal: adress });
+    await flush();
+    assert.equal(globalThis.TALEN_LADDADE, undefined);
+  });
+  await t.test('på', async (t2) => {
+    const { dom } = await starta(t2, { konsumenttal: adress });
+    assert.deepEqual([globalThis.TALEN_LADDADE, väljare(dom).length], [1, 10]);
+  });
+});
+
+test('(JF7) bara jamforelse.js i appen når talen, och bara med import()', async () => {
+  const mappar = ['../src/web/', '../src/core/'].map((mapp) => new URL(mapp, import.meta.url));
+  const träffar = [];
+  for (const mapp of mappar) {
+    for (const namn of (await fs.readdir(mapp)).filter((fil) => fil.endsWith('.js'))) {
+      const kod = await fs.readFile(new URL(namn, mapp), 'utf8');
+      träffar.push(...[...kod.matchAll(/(.{7})['"`][^'"`]*consumer-costs\.js['"`]/g)].map(([, före]) => [namn, före]));
+    }
+  }
+  assert.deepEqual(träffar, [['jamforelse.js', 'import(']]);
+});
+
+test('(JF7) loggar användaren ut medan talen laddas ritas inget och inget hämtas', async (t) => {
+  let släpp;
+  globalThis.TALEN_VÄNTAR = new Promise((resolve) => { släpp = resolve; });
+  t.after(() => { delete globalThis.TALEN_VÄNTAR; });
+  const adress = modul(`await globalThis.TALEN_VÄNTAR; export { CONSUMER_COSTS } from '${new URL('../src/core/consumer-costs.js', import.meta.url).href}';`);
+  const { dom, till } = await starta(t, { konsumenttal: adress });
+  dom.falt('log-out').utlos('click');
+  await flush();
+  släpp();
+  await flush();
+  assert.deepEqual([väljare(dom).length, till().length, synliga(dom)], [0, 0, []]);
+});
+
+test('(JF7) går talen inte att ladda visas felet, och inget hämtas', async (t) => {
+  const { dom, till } = await starta(t, { konsumenttal: modul('throw new Error("nej");') });
+  assert.deepEqual([text(dom, 'comparison-error'), synliga(dom), till().length], [NATFEL, ['comparison-card', 'comparison-retry'], 0]);
+});
+
+test('(JF8) tabellen har sina roller utskrivna, och varje värde sin etikett', async (t) => {
+  const { dom } = await starta(t);
+  välj(dom, 7, 1);
+  for (const rad of dom.falt('comparison-rows').children) {
+    assert.equal(rad.getAttribute('role'), 'row');
+    assert.deepEqual(rad.children.map((cell) => [cell.tagName, cell.getAttribute('role'), cell.getAttribute('data-label')]), [
+      ['th', 'rowheader', null], ['td', 'cell', 'Ditt snitt'], ['td', 'cell', 'Konsumentverket'], ['td', 'cell', 'Skillnad']
+    ]);
+  }
+  const html = comparisonCardHtml().replace(/\s*\n\s*/g, '');
+  assert.equal(html.includes(`<table class="comparison-table" role="table"><thead role="rowgroup"><tr role="row">${['Område', 'Ditt snitt', 'Konsumentverket', 'Skillnad'].map((namn) => `<th scope="col" role="columnheader">${namn}</th>`).join('')}</tr></thead><tbody id="comparison-rows" role="rowgroup"></tbody></table>`), true);
 });
 
 test('(JF5) appen laddar aldrig årets avdragsvärden', async () => {

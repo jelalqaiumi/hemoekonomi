@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { COMPARISON_VISIBLE } from '../core/comparison-visible.js';
 import { todayIso } from '../core/dates.js';
 import { UNEXPECTED_MESSAGE, UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
 import {
@@ -95,6 +96,8 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
 }));
 
 const CORE_PREFIX = '/core/';
+// Talen som jämförelsen använder lämnas inte ut så länge den är avstängd.
+const COMPARISON_FILE = 'consumer-costs.js';
 const CORE_FILE_PATTERN = /^[a-z0-9-]+\.js$/;
 
 const IMAGE_PREFIX = '/bilder/';
@@ -137,7 +140,7 @@ function sendUnexpectedError(req, res, error) {
   sendJsonError(res, 500, UNEXPECTED_MESSAGE);
 }
 
-function resolveStaticFile(pathname) {
+function resolveStaticFile(pathname, comparisonVisible) {
   const route = STATIC_ROUTES[pathname];
   if (route !== undefined) {
     return { filePath: path.join(getWebDir(), route.file), type: route.type, policy: route.policy };
@@ -145,7 +148,7 @@ function resolveStaticFile(pathname) {
 
   if (pathname.startsWith(CORE_PREFIX)) {
     const name = pathname.slice(CORE_PREFIX.length);
-    if (!CORE_FILE_PATTERN.test(name)) {
+    if (!CORE_FILE_PATTERN.test(name) || (name === COMPARISON_FILE && !comparisonVisible)) {
       return null;
     }
     return { filePath: path.join(getCoreDir(), name), type: JS_TYPE };
@@ -171,8 +174,8 @@ async function readOrNull(filePath) {
   }
 }
 
-async function serveStatic(req, res, pathname, today, store) {
-  const target = resolveStaticFile(pathname);
+async function serveStatic(req, res, pathname, today, store, comparisonVisible) {
+  const target = resolveStaticFile(pathname, comparisonVisible);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
     sendNotFound(res);
@@ -251,7 +254,7 @@ async function serveArticles(req, res, pathname, today, store) {
   return true;
 }
 
-async function handleRequest(req, res, today, articles) {
+async function handleRequest(req, res, today, articles, comparisonVisible) {
   let url;
   try {
     url = new URL(req.url, 'http://127.0.0.1');
@@ -302,7 +305,7 @@ async function handleRequest(req, res, today, articles) {
     return;
   }
 
-  await serveStatic(req, res, pathname, today, articles);
+  await serveStatic(req, res, pathname, today, articles, comparisonVisible);
 }
 
 function setSecurityHeaders(res) {
@@ -320,8 +323,8 @@ function setSecurityHeaders(res) {
 
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,
 // beslut 2), så att klockan bara läses i todayIso och ett test kan injicera den.
-export function createRequestHandler(today = todayIso, { articles = createArticleStore() } = {}) {
-  return (req, res) => handleRequest(req, res, today, articles);
+export function createRequestHandler(today = todayIso, { articles = createArticleStore(), comparisonVisible = COMPARISON_VISIBLE } = {}) {
+  return (req, res) => handleRequest(req, res, today, articles, comparisonVisible);
 }
 
 export function createServer(handler = createRequestHandler()) {

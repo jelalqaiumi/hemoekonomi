@@ -45,7 +45,7 @@ import {
   totalsPercent
 } from '/core/percent.js';
 import { itemsFileName } from '/core/items-csv.js';
-import { COMPARISON_VISIBLE } from '/core/consumer-costs.js';
+import { COMPARISON_VISIBLE } from '/core/comparison-visible.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
 import { createContractsView } from '/avtal.js';

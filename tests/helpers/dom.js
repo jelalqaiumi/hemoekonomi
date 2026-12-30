@@ -749,15 +749,20 @@ export async function raknaUrl() {
   return moduleUrl(RAKNA_PATH);
 }
 
-async function moduleUrl(modulePath) {
-  const kalla = await fs.readFile(modulePath, 'utf8');
+// konsumenttal är en annan adress för talen i consumer-costs.js, så att ett test ser när de laddas.
+async function moduleUrl(modulePath, konsumenttal = null) {
+  let kalla = await fs.readFile(modulePath, 'utf8');
+  if (konsumenttal !== null) {
+    assert.equal(kalla.split("import('/core/consumer-costs.js')").length, 2);
+    kalla = kalla.replace("'/core/consumer-costs.js'", `'${konsumenttal}'`);
+  }
   const medCore = kalla.replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
   assert.notEqual(medCore, kalla, `${modulePath} importerar inget under ${CORE_SPECIFIER}…`);
   const kod = `${medCore}\n// ${randomUUID()}\n`;
   return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
 }
 
-export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage(), visaJamforelse = false }) {
+export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage(), visaJamforelse = false, konsumenttal = null }) {
   if (appLaddad) {
     throw new Error(
       'loadApp har redan en levande instans av src/web/app.js: ett andra anrop ger två instanser som delar globalThis och laddarens dag. Ett underordnat test har en egen testkontext men samma process.'
@@ -802,7 +807,7 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
   for (const name of VIEW_MODULES) {
     const parts = medRakna.split(`'/${name}.js'`);
     assert.equal(parts.length, 2, `src/web/app.js ska importera /${name}.js på exakt ett ställe`);
-    medRakna = parts.join(`'${await moduleUrl(fileURLToPath(new URL(`../../src/web/${name}.js`, import.meta.url)))}'`);
+    medRakna = parts.join(`'${await moduleUrl(fileURLToPath(new URL(`../../src/web/${name}.js`, import.meta.url)), name === 'jamforelse' ? konsumenttal : null)}'`);
   }
 
   const omskriven = `${medRakna.replaceAll(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;

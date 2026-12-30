@@ -338,12 +338,27 @@ test('en sökväg utanför /bilder/ ger 404 även när dess svans är ett bildfi
 
 test('varje modul i src/core levereras under /core/ med sitt eget innehåll', async (t) => {
   const coreDir = getCoreDir();
-  const names = (await fs.readdir(coreDir)).filter((name) => name.endsWith('.js')).sort();
+  // Talen för den avstängda jämförelsen prövas i (JF7).
+  const names = (await fs.readdir(coreDir)).filter((name) => name.endsWith('.js') && name !== 'consumer-costs.js').sort();
   assert.ok(names.length >= 4, `förväntade minst fyra moduler i ${coreDir}, fick ${names.join(', ')}`);
   const { port } = await useServer(t);
   for (const name of names) {
     await assertFileServed(port, `/core/${name}`, path.join(coreDir, name), JS_TYPE);
   }
+});
+
+// (JF7) ARKITEKTUR.md, "Etapp 6.5".
+test('(JF7) talen för jämförelsen ger 404 så länge den är avstängd, och filen när den är på', async (t) => {
+  const { port } = await useServer(t);
+  await assertStaticNotFound(port, '/core/consumer-costs.js');
+  await assertFileServed(port, '/core/comparison-visible.js', path.join(getCoreDir(), 'comparison-visible.js'), JS_TYPE);
+
+  const server = createServer(createRequestHandler(undefined, { comparisonVisible: true }));
+  t.after(() => closeServer(server));
+  await new Promise((resolve) => {
+    server.listen(0, HOST, resolve);
+  });
+  await assertFileServed(server.address().port, '/core/consumer-costs.js', path.join(getCoreDir(), 'consumer-costs.js'), JS_TYPE);
 });
 
 // (IN5) ARKITEKTUR.md, "Etapp 6.2".

@@ -772,6 +772,59 @@ const NARROW_RULES = `
 }
 `;
 
+// (JF8) ARKITEKTUR.md, "Etapp 6.5": under 640 px är varje rad i jämförelsen ett block.
+const COMPARISON_RULES = `
+@media (max-width: 39.99rem) {
+  #comparison-card table,
+  #comparison-card tbody,
+  #comparison-card tbody tr,
+  #comparison-card tbody th { display: block; }
+
+  #comparison-card thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #comparison-card tbody tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--kant);
+  }
+
+  #comparison-card tbody th { padding: 0; }
+
+  #comparison-card tbody th,
+  #comparison-card tbody td {
+    border-bottom: none;
+    overflow-wrap: anywhere;
+  }
+
+  #comparison-card tbody td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    padding: 0.25rem 0 0;
+    white-space: normal;
+  }
+
+  #comparison-card tbody td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    color: var(--text-svag);
+  }
+
+  #comparison-card tbody td:empty { display: none; }
+}
+`;
+
+test('(JF8) jämförelsens rader är block med etiketter på en smal skärm', async () => {
+  assertRulesOnce(await readRules('style.css'), readCssRules(COMPARISON_RULES));
+  assert.equal(COMPARISON_RULES.includes('content: attr(data-label) / ""'), true);
+});
+
 test('(E2-11) månadsväljaren, dyraste månaden och andelarna ryms på 320 px', async () => {
   assertRulesOnce(await readRules('style.css'), readCssRules(NARROW_RULES));
 });

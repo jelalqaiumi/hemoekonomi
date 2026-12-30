@@ -474,16 +474,16 @@
           <button type="button" class="secondary" id="comparison-retry" hidden>Försök igen</button>
           <div id="comparison-result" hidden>
             <div class="calc-table" role="region" aria-label="Jämförelsen" tabindex="0">
-              <table class="comparison-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Område</th>
-                    <th scope="col">Ditt snitt</th>
-                    <th scope="col">Konsumentverket</th>
-                    <th scope="col">Skillnad</th>
+              <table class="comparison-table" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th scope="col" role="columnheader">Område</th>
+                    <th scope="col" role="columnheader">Ditt snitt</th>
+                    <th scope="col" role="columnheader">Konsumentverket</th>
+                    <th scope="col" role="columnheader">Skillnad</th>
                   </tr>
                 </thead>
-                <tbody id="comparison-rows"></tbody>
+                <tbody id="comparison-rows" role="rowgroup"></tbody>
               </table>
             </div>
             <div class="comparison-notes">

@@ -1378,6 +1378,50 @@ button.goal-deposit:hover {
     margin-left: 0;
   }
 
+  /* Jämförelsen: varje rad ett block, med etiketten intill värdet. */
+  #comparison-card table,
+  #comparison-card tbody,
+  #comparison-card tbody tr,
+  #comparison-card tbody th { display: block; }
+
+  #comparison-card thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #comparison-card tbody tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--kant);
+  }
+
+  #comparison-card tbody th { padding: 0; }
+
+  #comparison-card tbody th,
+  #comparison-card tbody td {
+    border-bottom: none;
+    overflow-wrap: anywhere;
+  }
+
+  #comparison-card tbody td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    padding: 0.25rem 0 0;
+    white-space: normal;
+  }
+
+  #comparison-card tbody td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    color: var(--text-svag);
+  }
+
+  #comparison-card tbody td:empty { display: none; }
+
   .month-picker {
     gap: 0.35rem;
     padding: 1rem 0.75rem;

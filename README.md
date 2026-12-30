@@ -640,7 +640,8 @@ Har du ändrat något hos Render måste tjänsten starta om innan ändringen gä
 
 Översikt har ett kort som jämför dina utgifter med Konsumentverkets beräkningar för
 2027. Det är byggt men **syns inte**, eftersom ingen har jämfört siffrorna med
-Konsumentverkets PDF ännu. De är hämtade med ett sökverktyg.
+Konsumentverkets PDF ännu. De är hämtade med ett sökverktyg. Så länge kortet är avstängt
+laddas siffrorna inte ner av appen, och servern svarar `404` på filen med dem.
 
 ### Siffrorna att jämföra
 
@@ -683,7 +684,7 @@ Kontrollera också:
   Tills det är klart visar appen ingen siffra för mobil och internet när någon är 10 år
   eller yngre.
 
-Stämmer allt ändras `COMPARISON_VISIBLE` i `src/core/consumer-costs.js` till `true`,
+Stämmer allt ändras `COMPARISON_VISIBLE` i `src/core/comparison-visible.js` till `true`,
 och testet som kräver `false` ändras i samma steg.
 
 ### Varje år

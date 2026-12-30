@@ -1,10 +1,7 @@
 // Konsumentverkets beräknade hushållskostnader, i öre per månad (ARKITEKTUR.md,
 // "Etapp 6.5"). Talen är de i utkast/varden/konsumentverket.json. Ingen människa har
-// jämfört dem med källans PDF än, och därför är jämförelsen avstängd.
-
-// Ändras bara i ett eget paket, efter användarens skriftliga besked om att varje tal är
-// jämfört. README räknar upp dem.
-export const COMPARISON_VISIBLE = false;
+// jämfört dem med källans PDF än, och därför är jämförelsen avstängd i
+// comparison-visible.js. Så länge den är det svarar servern 404 på den här filen.
 
 const PEOPLE = [
   { key: 'age0', label: '0 år' },
