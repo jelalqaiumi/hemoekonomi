@@ -38332,6 +38332,16 @@ sparningen gick igenom** (avvisat `fetch`, `5xx`), och vid `400`, `401` och omta
   och av nästa åtgärd. Sparfelet är `` `${vad} sparades inte: ${serverns text}` ``, där `vad` är postens, sparmålets
   eller kategorins namn (utan namn `Posten`, `Sparmålet`, `Kategorin`), `Insättningen` eller
   `` `Taket för ${kategori}` ``. För `422` och `410`, där det tidigare försöket sparades, är texten `` `${vad}: ${text}` ``.
+- **Fel som kommer efter klicket** (koordinatorns förtydligande). Månadsbytet, vybytet, nästa åtgärd och nästa
+  formulär tömmer när användaren klickar, aldrig när ett svar kommer. Då tas bara fel bort som redan visades. Ett
+  fel som kommer senare står kvar, och flera åtgärders fel läggs på var sin rad. Texten säger vad som inte gjordes,
+  med månaden för poster och tak: `Hyra i december togs inte bort: …`,
+  `Hyra togs inte bort från och med december: …`, `Hyra i december markerades inte som betald: …`,
+  `Hyra i december sparades inte: …`, `Taket för Hem & inredning i december togs inte bort: …`,
+  `Resa togs inte bort: …` (sparmål och kategorier), `Insättningen på 100,00\u00a0kr från 2026-12-05 togs inte bort: …`,
+  `Mobil doldes inte: …` och `Mobil kunde inte visas: …`. En räknings månad är förfallodagens.
+  Har användaren lämnat Inställningar eller Avtal när felet kommer visas det i `#month-error`; för ett svar om ett
+  abonnemang som `Svaret för Tv-tjänsten sparades inte: …`. Har Avtal öppnats igen står felet i raden.
 - **Ett halvt ifyllt datum.** Ett `type="date"` med `validity.badInput` har värdet `''`, som annars betyder tomt.
   Inget skickas, och `Skriv hela datumet eller töm fältet.` (`PARTIAL_DATE_TEXT` i `core/dates.js`) visas vid fältet,
   som får fokus. Gäller `item-binding-until`, och `goal-target-date` och `deposit-date`, vars formulär har en
@@ -38488,7 +38498,7 @@ Varje mutation körs för sig i en kopia och ska ge `EXIT=1` med punktens egen k
 | (KN8) samma fil, `fokusanrop` | varje rad i fokustabellen, och inget fokus vid utloggning | en per rad |
 | (KN9) samma fil, i (KB1) | konto A har en insättning med eget belopp, öppen lista och öppet formulär i ändra-läge; inget finns kvar för konto B, och knappen heter `Spara` | `openDepositsGoalId` nollställs inte |
 | (KN11) `tests/app.test.js` | per formulär, med hållet svar: formuläret som öppnats efteråt står orört efter ett lyckat svar, `400`, `500`, `422` och ett avvisat anrop, felet syns utanför, listorna hämtas om, det nya går att skicka, också medan det förra väntar | jämförelsen med öppningen bort, en per formulär; `keepForm` bort |
-| (KN12) `tests/app.test.js`, `tests/rakna.test.js` | ett sparfel står kvar när en annan sparning lyckas och listorna hämtas om, per formulär; ett sparfel och ett hämtningsfel visas båda; vad som tömmer; ett halvt datum stoppar varje formulär med datumfält | en lyckad hämtning tömmer allt; sparfelet töms inte vid nytt formulär, månadsbyte och vybyte, var för sig; `badInput` prövas inte, en per fält |
+| (KN12) `tests/app.test.js`, `tests/rakna.test.js` | ett sparfel står kvar när en annan sparning lyckas och listorna hämtas om, per formulär; ett sparfel och ett hämtningsfel visas båda; ett fel efter ett månadsbyte står kvar med namn och månad, före och efter månadens svar, per ändring; två borttagningar som båda misslyckas; felet efter att Inställningar eller Avtal lämnats; vad som tömmer; ett halvt datum stoppar varje formulär med datumfält | en lyckad hämtning tömmer allt; sparfelet töms inte vid nytt formulär, månadsbyte och vybyte, var för sig; `badInput` prövas inte, en per fält; månadens svar tömmer åtgärdens fel; nästa fel ersätter det förra; översikten tömmer vid svaret; felet skrivs i den dolda vyn, för kategorier och Avtal |
 | (KN10) `tests/design.test.js` | reglerna under "Stil", ordagrant och utan en senare regel som skriver över dem | `overflow-wrap` bort; `grid-column` bort |
 
 **Det testerna inte kan pröva:** att låset hindrar två verkligt samtidiga anrop (PGlite kör en transaktion i

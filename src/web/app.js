@@ -989,25 +989,22 @@ function sessionExpired(response) {
 // En felrad med en plats per källa, så att en lyckad hämtning bara tömmer sitt eget fel.
 // Sparfelen gäller formulär som inte längre är öppna och står kvar tills användaren går vidare.
 function errorLine(element) {
-  const errors = new Map();
-  let saveErrors = [];
-  const render = () => {
-    element.textContent = [...saveErrors, ...errors.values()].filter((text) => text !== '').join('\n');
-  };
-  const set = (source, text) => {
-    errors.set(source, text);
-    render();
+  // Ordningen är radernas: sparfelen först, sedan ändringarna och hämtningarna.
+  const errors = new Map([['save', []], ['action', []]]);
+  const set = (source, ...texts) => {
+    errors.set(source, texts);
+    element.textContent = [...errors.values()].flat().filter((text) => text !== '').join('\n');
   };
   const clearHandled = () => {
-    saveErrors = [];
-    set('action', '');
+    set('save');
+    set('action');
   };
   return {
     set,
     clearHandled,
-    addSaveError(text) {
-      saveErrors.push(text);
-      render();
+    // Ett svar lägger till sitt fel: bara användarens nästa klick tömmer de som redan visas.
+    add(source, text) {
+      set(source, ...errors.get(source), text);
     },
     clear() {
       errors.clear();
@@ -1022,6 +1019,16 @@ function saveErrorText(what, response, answer) {
   return response !== null && isSaveIdSpent(response)
     ? `${label}: ${generalText(answer)}`
     : `${label} sparades inte: ${response === null ? GENERAL_ERROR : generalText(answer)}`;
+}
+
+// Felet från en ändring med en knapp. failed säger vad som inte gjordes, utan kolon.
+function changeErrorText(failed, response, answer) {
+  return `${failed}: ${response === null ? GENERAL_ERROR : generalText(answer)}`;
+}
+
+// Felraden användaren ser: månadens när Inställningar har lämnats.
+function settingsErrorLine() {
+  return SETTINGS_VIEW.hidden ? monthErrors : settingsErrors;
 }
 
 // Sant när datumet bara är delvis ifyllt. Då skickas inget, och fältet får fokus.
@@ -1171,6 +1178,7 @@ function fillBudgetCategories() {
 function removeItem(item, question, button) {
   if (item.recurring !== true) {
     void sendChange(button, {
+      failed: `${item.name} i ${monthName(currentMonth)} togs inte bort`,
       url: `/api/poster/${item.id}`,
       method: 'DELETE',
       body: null,
@@ -1181,6 +1189,7 @@ function removeItem(item, question, button) {
   showQuestion(question, REMOVE_QUESTION, [
     ['scope-month', onlyMonthLabel(currentMonth), (choice) => {
       void sendChange(choice, {
+        failed: `${item.name} i ${monthName(currentMonth)} togs inte bort`,
         url: `/api/poster/${item.id}/manad/${currentMonth}`,
         method: 'PUT',
         body: { skipped: true },
@@ -1189,6 +1198,7 @@ function removeItem(item, question, button) {
     }],
     ['scope-forward', fromMonthLabel(currentMonth), (choice) => {
       void sendChange(choice, {
+        failed: `${item.name} togs inte bort från och med ${monthName(currentMonth)}`,
         url: `/api/mallar/${item.seriesId}/${currentMonth}`,
         method: 'DELETE',
         body: null,
@@ -1206,6 +1216,7 @@ function overlapWarning(item, question, overlap) {
     cell('overlap-text', overlapText(overlap.goalName), 'p'),
     actionButton('secondary overlap-different', OVERLAP_DIFFERENT_LABEL, (button) => {
       void sendChange(button, {
+        failed: `Svaret om ${item.name} i ${monthName(currentMonth)} sparades inte`,
         url: '/api/sparvarning',
         method: 'POST',
         body: { postKey: overlap.postKey, goalId: overlap.goalId },
@@ -1259,7 +1270,7 @@ function renderItem(item, overlap, add) {
     row.append(billStatusCell(status, item.dueDate));
     if (status !== BILL_PAID) {
       row.append(actionButton('bill-mark-paid', BILL_PAID_LABEL, (button) => {
-        void payBill(occurrenceKey(item), button);
+        void payBill(occurrenceKey(item), item, button);
       }));
     }
   }
@@ -1700,6 +1711,7 @@ function budgetRow(line) {
     describedButton('remove', REMOVE_LABEL, `Ta bort taket för ${name}`, (opener) => {
       askRemoval(question, opener, `Ta bort taket för ${name} i ${monthLabel(month).toLowerCase()}? Utgifterna finns kvar.`, (button) => {
         void sendChange(button, {
+          failed: `Taket för ${name} i ${monthName(month)} togs inte bort`,
           url: `/api/budget/${month}/${line.category}`,
           method: 'DELETE',
           body: null,
@@ -1749,7 +1761,7 @@ function billRow(bill) {
   }
   row.append(
     actionButton('bill-paid', BILL_PAID_LABEL, (button) => {
-      void payBill(bill.id, button);
+      void payBill(bill.id, bill, button);
     })
   );
   return row;
@@ -1899,6 +1911,7 @@ function depositRemovalText({ amountOre, madeOn }) {
 
 function removeGoal(goal, question, button) {
   void sendChange(button, {
+    failed: `${goal.name} togs inte bort`,
     url: `/api/sparmal/${goal.id}`,
     method: 'DELETE',
     body: null,
@@ -1920,6 +1933,7 @@ function removeGoal(goal, question, button) {
 
 function removeDeposit(deposit, question, button) {
   void sendChange(button, {
+    failed: depositRemovalText(deposit).replace(/^Ta bort (.*)\?$/, (_, what) => `${what[0].toUpperCase()}${what.slice(1)} togs inte bort`),
     url: `/api/insattningar/${deposit.id}`,
     method: 'DELETE',
     body: null,
@@ -2293,7 +2307,7 @@ async function submitGoal(button) {
       if (isOpen) {
         GOAL_FORM_ERROR.textContent = text;
       } else {
-        monthErrors.addSaveError(saveErrorText(what, response, answer));
+        monthErrors.add('save', saveErrorText(what, response, answer));
       }
     };
     if (response === null) {
@@ -2364,7 +2378,8 @@ async function submitDeposit(button) {
     return;
   }
 
-  const what = 'Insättningen';
+  const madeOn = DEPOSIT_DATE_FIELD.value;
+  const what = isValidIsoDate(madeOn) ? `Insättningen i ${monthName(monthOfIsoDate(madeOn))}` : 'Insättningen';
   monthErrors.clearHandled();
   button.disabled = true;
   opening.pending = true;
@@ -2393,7 +2408,7 @@ async function submitDeposit(button) {
       if (isOpen) {
         DEPOSIT_FORM_ERROR.textContent = text;
       } else {
-        monthErrors.addSaveError(saveErrorText(what, response, answer));
+        monthErrors.add('save', saveErrorText(what, response, answer));
       }
     };
     if (response === null) {
@@ -2679,12 +2694,12 @@ async function submitCategoryForm(button, opening, { url, method, headers, body,
     if (submitCategoryFormEpoch !== accountEpoch) {
       return;
     }
-    const isOpen = opening === categoryOpening;
+    const isOpen = opening === categoryOpening && !SETTINGS_VIEW.hidden;
     const showError = (text) => {
       if (isOpen) {
-        settingsErrors.set('action', text);
+        settingsErrors.add('action', text);
       } else {
-        settingsErrors.addSaveError(saveErrorText(what, response, answer));
+        settingsErrorLine().add('save', saveErrorText(what, response, answer));
       }
     };
     if (response === null) {
@@ -2721,6 +2736,7 @@ async function submitCategoryForm(button, opening, { url, method, headers, body,
 
 async function sendHidden(category, hidden, button) {
   const sendHiddenEpoch = accountEpoch;
+  const failed = `${category.name} ${hidden ? 'doldes inte' : 'kunde inte visas'}`;
   button.disabled = true;
   try {
     const response = await sendCategoryRequest(`/api/kategorier/${category.key}`, 'PUT', { hidden });
@@ -2730,7 +2746,7 @@ async function sendHidden(category, hidden, button) {
     }
     if (response === null) {
       hideCategoryDialog();
-      settingsErrors.set('action', GENERAL_ERROR);
+      settingsErrorLine().add('action', changeErrorText(failed, response, answer));
       return;
     }
     if (response.status === 200) {
@@ -2743,12 +2759,12 @@ async function sendHidden(category, hidden, button) {
     }
     hideCategoryDialog();
     if (response.status === 404) {
-      if (await refreshSettings()) {
-        settingsErrors.set('action', generalText(answer));
+      if (await refreshSettings() || SETTINGS_VIEW.hidden) {
+        settingsErrorLine().add('action', changeErrorText(failed, response, answer));
       }
       return;
     }
-    settingsErrors.set('action', generalText(answer));
+    settingsErrorLine().add('action', changeErrorText(failed, response, answer));
   } finally {
     button.disabled = false;
   }
@@ -2813,6 +2829,7 @@ function openRemoval(category) {
 
 async function sendRemoval(category, body, button) {
   const sendRemovalEpoch = accountEpoch;
+  const failed = `${category.name} togs inte bort`;
   button.disabled = true;
   try {
     const response = await sendCategoryRequest(`/api/kategorier/${category.key}`, 'DELETE', body);
@@ -2822,7 +2839,7 @@ async function sendRemoval(category, body, button) {
     }
     if (response === null) {
       hideCategoryDialog();
-      settingsErrors.set('action', GENERAL_ERROR);
+      settingsErrorLine().add('action', changeErrorText(failed, response, answer));
       return;
     }
     if (sessionExpired(response)) {
@@ -2837,18 +2854,18 @@ async function sendRemoval(category, body, button) {
       SETTINGS_STATUS.textContent = answer.budgetNotice !== null ? answer.budgetNotice : removedText(category.name);
       return;
     }
-    if (response.status === 400 && Array.isArray(answer.fieldErrors)) {
+    if (response.status === 400 && Array.isArray(answer.fieldErrors) && !SETTINGS_VIEW.hidden && !CATEGORY_DIALOG.hidden) {
       ERROR_TARGET.textContent = answer.fieldErrors[0].message;
       return;
     }
     hideCategoryDialog();
     if (response.status === 404) {
-      if (await refreshSettings()) {
-        settingsErrors.set('action', generalText(answer));
+      if (await refreshSettings() || SETTINGS_VIEW.hidden) {
+        settingsErrorLine().add('action', changeErrorText(failed, response, answer));
       }
       return;
     }
-    settingsErrors.set('action', generalText(answer));
+    settingsErrorLine().add('action', changeErrorText(failed, response, answer));
   } finally {
     button.disabled = false;
   }
@@ -3057,8 +3074,9 @@ async function reloadMonthAndBills() {
 
 // Markera som betald, i kortet och på postens rad (spec 9, "Markera som betald"):
 // efter 204 hämtas månaden och listan om.
-function payBill(occurrenceId, button) {
+function payBill(occurrenceId, { name, dueDate }, button) {
   return sendChange(button, {
+    failed: `${name} i ${monthName(monthOfIsoDate(dueDate))} markerades inte som betald`,
     url: `/api/rakningar/${occurrenceId}/betald`,
     method: 'POST',
     body: { today: TODAY },
@@ -3232,7 +3250,8 @@ async function submitForm(button) {
     return;
   }
 
-  const what = FORM.elements.name.value.trim() || 'Posten';
+  const newMonth = RECURRING_CHECKBOX.checked ? currentMonth : newItemMonth(body);
+  const what = `${FORM.elements.name.value.trim() || 'Posten'} i ${monthName(formMode === MODE_NEW ? newMonth : formMonth)}`;
   monthErrors.clearHandled();
   button.disabled = true;
   opening.pending = true;
@@ -3258,7 +3277,7 @@ async function submitForm(button) {
       if (isOpen) {
         FORM_ERROR.textContent = GENERAL_ERROR;
       } else {
-        monthErrors.addSaveError(saveErrorText(what, response, answer));
+        monthErrors.add('save', saveErrorText(what, response, answer));
       }
       return;
     }
@@ -3271,7 +3290,7 @@ async function submitForm(button) {
       if (isOpen) {
         showFormErrors(answer);
       } else {
-        monthErrors.addSaveError(saveErrorText(what, response, answer));
+        monthErrors.add('save', saveErrorText(what, response, answer));
       }
       if (!isSaveIdSpent(response)) {
         return;
@@ -3312,7 +3331,7 @@ async function submitBudget(button) {
   const opening = budgetOpening;
   BUDGET_FORM_ERROR.textContent = '';
 
-  const what = `Taket för ${categoryName(BUDGET_CATEGORY_FIELD.value)}`;
+  const what = `Taket för ${categoryName(BUDGET_CATEGORY_FIELD.value)} i ${monthName(currentMonth)}`;
   monthErrors.clearHandled();
   button.disabled = true;
   opening.pending = true;
@@ -3341,7 +3360,7 @@ async function submitBudget(button) {
       if (isOpen) {
         BUDGET_FORM_ERROR.textContent = text;
       } else {
-        monthErrors.addSaveError(saveErrorText(what, response, answer));
+        monthErrors.add('save', saveErrorText(what, response, answer));
       }
     };
     if (response === null) {
@@ -3373,7 +3392,7 @@ async function submitBudget(button) {
 
 // isMissingDone: ett 404 räknas som klart, eftersom webbläsaren kan ha skickat om en
 // borttagning som lyckades. onDone körs när ändringen är klar, före omhämtningen.
-async function sendChange(button, { url, method, body, okStatus, reload = reloadAfterItemChange, isMissingDone = false, onDone = () => {} }) {
+async function sendChange(button, { failed, url, method, body, okStatus, reload = reloadAfterItemChange, isMissingDone = false, onDone = () => {} }) {
   const sendChangeEpoch = accountEpoch;
   monthErrors.set('action', '');
   button.disabled = true;
@@ -3396,7 +3415,7 @@ async function sendChange(button, { url, method, body, okStatus, reload = reload
     }
 
     if (response === null) {
-      monthErrors.set('action', GENERAL_ERROR);
+      monthErrors.add('action', changeErrorText(failed, response, answer));
       return;
     }
 
@@ -3410,19 +3429,20 @@ async function sendChange(button, { url, method, body, okStatus, reload = reload
       return;
     }
 
-    monthErrors.set('action', generalText(answer));
+    monthErrors.add('action', changeErrorText(failed, response, answer));
   } finally {
     button.disabled = false;
   }
 }
 
 async function logOut(button) {
+  monthErrors.set('action');
   button.disabled = true;
   try {
     try {
       await fetch('/api/auth/logga-ut', { method: 'POST' });
     } catch {
-      monthErrors.set('action', GENERAL_ERROR);
+      monthErrors.add('action', GENERAL_ERROR);
       return;
     }
     setPendingAccount(null);
@@ -3872,6 +3892,7 @@ function renderOverview(body) {
 async function showOverview(button) {
   const overviewEpoch = accountEpoch;
   const overviewStep = viewStep;
+  monthErrors.clear();
   button.disabled = true;
   try {
     let response = null;
@@ -3896,16 +3917,15 @@ async function showOverview(button) {
     }
 
     if (response === null) {
-      monthErrors.set('action', GENERAL_ERROR);
+      monthErrors.add('action', GENERAL_ERROR);
       return;
     }
 
     if (response.status !== 200) {
-      monthErrors.set('action', generalText(body));
+      monthErrors.add('action', generalText(body));
       return;
     }
 
-    monthErrors.clear();
     renderOverview(body);
     showOverviewView();
   } finally {
@@ -3988,6 +4008,7 @@ const calcView = createCalcView({
 });
 
 const contractsView = createContractsView({
+  onLateError: (text) => monthErrors.add('save', text),
   categories: () => categories,
   badge: categoryBadge,
   generalText,

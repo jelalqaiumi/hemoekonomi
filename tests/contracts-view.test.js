@@ -473,3 +473,22 @@ test('(AB5) ett abonnemang med slutmånad visar vad som återstår, och Nej säg
   assert.equal(dom.falt('subscription-year').textContent, '516,00\u00a0kr');
   assert.deepEqual(korten(dom).filter((text) => text !== ''), ['\u221243,00\u00a0kr', '\u2212516,00\u00a0kr', '\u2212516,00\u00a0kr']);
 });
+
+test('(KN12) ett svar som inte sparas efter att Avtal lämnats visas i månaden, och i raden om vyn är öppen igen', async (t) => {
+  const { dom, svaren } = await starta(t, lista(TV));
+  const tillbaka = () => dom.falt('back-from-contracts').utlos('click');
+  await oppna(dom);
+  knappen(dom, 'Ja').utlos('click');
+  tillbaka();
+  svaren()[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  assert.equal(dom.falt('month-error').textContent, 'Svaret för Tv-tjänsten sparades inte: Trasigt.');
+  await oppna(dom);
+  assert.equal(dom.falt('month-error').textContent, '');
+  knappen(dom, 'Ja').utlos('click');
+  tillbaka();
+  await oppna(dom);
+  svaren()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  assert.deepEqual([radens(dom).at(-1), fel(dom), dom.falt('month-error').textContent], ['Trasigt.', '', '']);
+});

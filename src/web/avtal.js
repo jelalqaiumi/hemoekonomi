@@ -93,7 +93,7 @@ function unusedText(contract, day) {
   return isBound(contract.bindingUntil, day) ? `${text}${AFTER_BINDING_TEXT}` : text;
 }
 
-export function createContractsView({ send, sessionExpired, epoch, today, generalText, categories, badge }) {
+export function createContractsView({ send, sessionExpired, epoch, today, generalText, categories, badge, onLateError }) {
   // Ökas vid varje hämtning och när vyn töms: bara det senaste svaret skrivs.
   let latestRequest = 0;
   // Ökas när vyn öppnas eller töms, så att ett svar från förra öppningen inte skriver sitt fel.
@@ -335,10 +335,22 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     if (response !== null && sessionExpired(response)) {
       return;
     }
+    if (response?.status !== 204 && element('contracts-view').hidden) {
+      saving.delete(seriesId);
+      onLateError(`Svaret för ${contract.name} sparades inte: ${generalText(body)}`);
+      return;
+    }
     if (saveOpening !== opening) {
       // Vyn har öppnats på nytt under tiden och kan ha hämtat före svaret.
       if (response?.status === 204) {
         void load();
+        return;
+      }
+      // Ett nyare svar på samma rad har sin egen text.
+      if (!saving.has(seriesId)) {
+        reopened.add(seriesId);
+        rowErrors.set(seriesId, generalText(body));
+        refillSubscriptions(seriesId);
       }
       return;
     }

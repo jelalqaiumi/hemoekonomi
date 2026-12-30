@@ -718,7 +718,7 @@ test('ett 404 vid Ta bort visar serverns text i månadsvyns allmänna ruta', asy
   knapp(dom.poster('saving')[0], 'remove').utlos('click');
   await flush();
 
-  assert.equal(dom.falt('month-error').textContent, 'Posten finns inte.');
+  assert.equal(dom.falt('month-error').textContent, 'Buffert i september togs inte bort: Posten finns inte.');
   assert.equal(anrop.length, 6);
   assert.equal(dom.poster('saving').length, 1);
 });
@@ -1482,7 +1482,7 @@ test('ett 404 på en avslutad serie visar serverns text och lämnar valet släpp
   franOchMed.utlos('click');
   await flush();
 
-  assert.equal(dom.falt('month-error').textContent, serverns);
+  assert.equal(dom.falt('month-error').textContent, `Hyra togs inte bort från och med september: ${serverns}`);
   assert.equal(franOchMed.disabled, false);
   assert.equal(fragan(dom.poster('expense')[0]).hidden, false);
 });
@@ -6174,7 +6174,7 @@ test('(KG9) ett annat svar än 204 på Det är olika pengar visar texten i #mont
       const antalFore = anrop.length;
       knapp(varningen(dom.poster('saving')[0]), 'secondary overlap-different').utlos('click');
       await flush();
-      assert.equal(dom.falt('month-error').textContent, text, namn);
+      assert.equal(dom.falt('month-error').textContent, `Svaret om Spara till resan i september sparades inte: ${text}`, namn);
       assert.deepEqual(anrop.slice(antalFore).map((anropet) => anropet.method), ['POST'], namn);
     });
   }
@@ -6657,7 +6657,7 @@ test('(KV7) 404 på DELETE hämtar om listan och visar texten', async (t) => {
   dom.falt('category-dialog-confirm').utlos('click');
   await flush();
   assert.equal(kategorianrop.length, fore + 1);
-  assert.deepEqual(fritt(dom), { status: '', fel: FINNS_INTE, dialog: true });
+  assert.deepEqual(fritt(dom), { status: '', fel: `Gym togs inte bort: ${FINNS_INTE}`, dialog: true });
 });
 
 test('(KV8) + Ny kategori öppnar ett formulär med typens reservikon och nextFreeColor, och Spara skickar POST', async (t) => {
@@ -6820,7 +6820,7 @@ test('(KV19) ett 400 med fieldErrors för hidden på Dölj skrivs i #category-se
   const fore = kategorianrop.length;
   knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
   await flush();
-  assert.equal(dom.falt('category-settings-error').textContent, TEXT);
+  assert.equal(dom.falt('category-settings-error').textContent, `Mobil doldes inte: ${TEXT}`);
   assert.equal(kategorianrop.length, fore);
 });
 
@@ -6855,7 +6855,7 @@ test('(KV20) 404 på PUT: dialogen döljs och formuläret stängs, och texten f�
   for (const [vag, omhamtning, text] of [
     ['formuläret', listsvar(), FINNS_INTE],
     ['formuläret, omhämtningen ger 500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL],
-    ['Visa', listsvar(), FINNS_INTE],
+    ['Visa', listsvar(), `El kunde inte visas: ${FINNS_INTE}`],
     ['Visa, omhämtningen ger 500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]
   ]) {
     await t.test(`(KV20) ${vag}`, async (t2) => {
@@ -6885,7 +6885,7 @@ test('(KV20) 404 på PUT efter Dölj i dialogen döljer dialogen', async (t) => 
   knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
   dom.falt('category-dialog-confirm').utlos('click');
   await flush();
-  assert.deepEqual(fritt(dom), { status: '', fel: FINNS_INTE, dialog: true });
+  assert.deepEqual(fritt(dom), { status: '', fel: `Mobil doldes inte: ${FINNS_INTE}`, dialog: true });
 });
 
 test('(KV20) 200 på Visa eller Dölj döljer dialogen och hämtar om; varje annat svar och ett avvisat fetch visar texten utan omhämtning', async (t) => {
@@ -6903,7 +6903,7 @@ test('(KV20) 200 på Visa eller Dölj döljer dialogen och hämtar om; varje ann
       const fore = [anrop.length, kategorianrop.length];
       dom.falt('category-dialog-confirm').utlos('click');
       await flush();
-      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+      assert.deepEqual(fritt(dom), { status: '', fel: text === '' ? '' : `Mobil doldes inte: ${text}`, dialog: true });
       assert.deepEqual([anrop.length, kategorianrop.length], [fore[0] + 1, fore[1] + (namn === '200' ? 1 : 0)]);
     });
   }
@@ -6965,14 +6965,14 @@ test('(KV20) DELETE: 400 för target lämnar dialogen öppen med texten i #error
         assert.deepEqual(fritt(dom), { status: '', fel: '', dialog: false });
       } else {
         assert.equal(dom.falt('error-target').textContent, '');
-        assert.deepEqual(fritt(dom), { status: '', fel: namn === '500' ? INSTALLNINGSFEL : GENERAL_ERROR, dialog: true });
+        assert.deepEqual(fritt(dom), { status: '', fel: `Gym togs inte bort: ${namn === '500' ? INSTALLNINGSFEL : GENERAL_ERROR}`, dialog: true });
       }
     });
   }
 });
 
 test('(KV20) DELETE: 404 hämtar om och visar serverns text efter en lyckad omhämtning', async (t) => {
-  for (const [namn, omhamtning, text] of [['lyckad', listsvar([], [EGEN_GYM]), FINNS_INTE], ['500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]]) {
+  for (const [namn, omhamtning, text] of [['lyckad', listsvar([], [EGEN_GYM]), `Gym togs inte bort: ${FINNS_INTE}`], ['500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]]) {
     await t.test(`(KV20) ${namn}`, async (t2) => {
       const { dom } = await oppnaInstallningar(t2, {
         listor: (anropet, index) => (index === 2 ? omhamtning : listsvar([], [EGEN_GYM])),
@@ -7147,7 +7147,7 @@ test('(KV20) DELETE: 400 utan fieldErrors och 500 med fieldErrors ger texten i #
       dom.falt('category-dialog-confirm').utlos('click');
       await flush();
       assert.equal(dom.falt('error-target').textContent, '');
-      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+      assert.deepEqual(fritt(dom), { status: '', fel: `Gym togs inte bort: ${text}`, dialog: true });
     });
   }
 });
@@ -9612,10 +9612,10 @@ test('(KN5) Ta bort frågar först, med texten för målet, insättningen, uttag
 
 test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart och ett 500 visar texten', async (t) => {
   const { dom, lage, insattningar, rad, takrad, efter } = await startaMalen(t);
-  for (const [hamta, anropet, omhamtning] of [
-    [() => rad('Bil'), 'DELETE /api/sparmal/g-bil', MALENS_OMHAMTNING],
-    [() => insattningar('Resa').children[0], 'DELETE /api/insattningar/ins-2', MALENS_OMHAMTNING],
-    [takrad, `DELETE /api/budget/${MANAD}/groceries`, MALENS_OMHAMTNING.slice(0, 2)]
+  for (const [hamta, anropet, omhamtning, vad] of [
+    [() => rad('Bil'), 'DELETE /api/sparmal/g-bil', MALENS_OMHAMTNING, 'Bil'],
+    [() => insattningar('Resa').children[0], 'DELETE /api/insattningar/ins-2', MALENS_OMHAMTNING, 'Uttaget på 250,50\u00a0kr från 2026-09-02'],
+    [takrad, `DELETE /api/budget/${MANAD}/groceries`, MALENS_OMHAMTNING.slice(0, 2), 'Taket för Mat & dagligvaror i september']
   ]) {
     const bekrafta = async (svar) => {
       lage.svar = svar;
@@ -9624,7 +9624,7 @@ test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart o
       return await efter(() => knapp(ruta(raden), 'danger confirm-remove').utlos('click'));
     };
     assert.deepEqual(await bekrafta({ status: 500, json: { error: 'Databasen svarar inte.' } }), [anropet]);
-    assert.equal(dom.falt('month-error').textContent, 'Databasen svarar inte.');
+    assert.equal(dom.falt('month-error').textContent, `${vad} togs inte bort: Databasen svarar inte.`);
     assert.deepEqual(await bekrafta({ status: 204 }), [anropet, ...omhamtning]);
     assert.equal(dom.falt('month-error').textContent, '');
     assert.deepEqual(await bekrafta({ status: 404, json: { error: 'Finns inte.' } }), [anropet, ...omhamtning]);
@@ -9634,7 +9634,7 @@ test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart o
   // En engångspost visar fortfarande serverns text.
   lage.svar = { status: 404, json: { error: 'Posten finns inte.' } };
   assert.deepEqual(await efter(() => knapp(dom.poster('expense')[0], 'remove').utlos('click')), [`DELETE /api/poster/${TAND_ID}`]);
-  assert.equal(dom.falt('month-error').textContent, 'Posten finns inte.');
+  assert.equal(dom.falt('month-error').textContent, 'Tandläkare i september togs inte bort: Posten finns inte.');
 });
 
 test('(KN5) taket tas bort i månaden raden ritades för, också när en annan månad har valts', async (t) => {
@@ -10167,7 +10167,7 @@ const fyll = (dom, varden) => {
 };
 const FORMULARSKYDD = Object.freeze({
   'en post': {
-    form: 'item-form', kort: 'item-form-card', fel: 'item-form-error', spara: 'item-submit', status: 201, falt: 'item-name', hamtar: MANADSVAG, vad: 'Ett',
+    form: 'item-form', kort: 'item-form-card', fel: 'item-form-error', spara: 'item-submit', status: 201, falt: 'item-name', hamtar: MANADSVAG, vad: 'Ett i september',
     forsta: (dom) => { klicka(dom.falt('add-variable')); fyllFormularet(dom, { name: 'Ett', amountSek: '10', category: 'groceries' }); },
     andra: (dom) => { klicka(dom.falt('add-income')); fyllFormularet(dom, { name: 'Två', amountSek: '20', category: 'salary' }); }
   },
@@ -10177,7 +10177,7 @@ const FORMULARSKYDD = Object.freeze({
     andra: (dom) => { klicka(knapp(sparmalsrader(dom)[1], 'edit')); fyll(dom, { 'goal-name': 'Två' }); }
   },
   'en insättning': {
-    form: 'deposit-form', kort: 'deposit-form', fel: 'deposit-form-error', spara: 'deposit-submit', status: 201, falt: 'deposit-amount', hamtar: MANADSVAG, vad: 'Insättningen',
+    form: 'deposit-form', kort: 'deposit-form', fel: 'deposit-form-error', spara: 'deposit-submit', status: 201, falt: 'deposit-amount', hamtar: MANADSVAG, vad: 'Insättningen i september',
     forsta: (dom) => { klicka(knapp(sparmalsrader(dom)[0], 'goal-deposit')); fyll(dom, { 'deposit-amount': '1', 'deposit-date': FRYST_IDAG }); },
     andra: (dom) => {
       const lista = sparmalsrader(dom)[1].children.find(({ className }) => className === 'goal-deposits');
@@ -10186,7 +10186,7 @@ const FORMULARSKYDD = Object.freeze({
     }
   },
   'ett tak': {
-    form: 'budget-form', kort: 'budget-form', fel: 'budget-form-error', spara: 'budget-submit', status: 200, falt: 'budget-amount', hamtar: MANADSVAG, vad: 'Taket för Mat & dagligvaror',
+    form: 'budget-form', kort: 'budget-form', fel: 'budget-form-error', spara: 'budget-submit', status: 200, falt: 'budget-amount', hamtar: MANADSVAG, vad: 'Taket för Mat & dagligvaror i september',
     forsta: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'groceries', 'budget-amount': '1' }); },
     andra: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'home', 'budget-amount': 'Två' }); }
   }
@@ -10255,7 +10255,7 @@ for (const [namn, { form, kort, fel, spara, status, falt, hamtar, vad, forsta, a
     klicka(dom.falt(AVBRYT[form]));
     skickade()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
     await flush();
-    assert.deepEqual([dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt('month-error').textContent], [true, '', `${vad === 'Taket för Mat & dagligvaror' ? 'Taket för Hem & inredning' : vad === 'Ett' ? 'Två' : vad} sparades inte: Trasigt.`]);
+    assert.deepEqual([dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt('month-error').textContent], [true, '', `${vad.replace('Ett', 'Två').replace('Mat & dagligvaror', 'Hem & inredning')} sparades inte: Trasigt.`]);
   });
 }
 
@@ -10302,7 +10302,7 @@ test('(KN12) ett sparfel töms av ett månadsbyte och av varje annan vy', async 
       klicka(dom.falt('item-cancel'));
       anrop.find(({ method }) => method === 'POST').svara({ status: 500, json: { error: 'Trasigt.' } });
       await flush();
-      assert.equal(dom.falt('month-error').textContent, 'Ett sparades inte: Trasigt.');
+      assert.equal(dom.falt('month-error').textContent, 'Ett i september sparades inte: Trasigt.');
       klicka(dom.falt(id));
       await flush();
       assert.equal(dom.falt('month-error').textContent.includes('Trasigt.'), false);
@@ -10333,7 +10333,7 @@ test('(KN12) två sparfel och ett hämtningsfel visas på var sin rad, och hämt
   await flush();
   poster[1].kasta(new TypeError('Failed to fetch'));
   await flush();
-  const SPARFEL = `Hyra sparades inte: Trasigt.\nPosten sparades inte: ${GENERAL_ERROR}`;
+  const SPARFEL = `Hyra i september sparades inte: Trasigt.\nPosten i september sparades inte: ${GENERAL_ERROR}`;
   assert.equal(felet(), `${SPARFEL}\nSparmålen gick inte att läsa.`);
 
   sparmalen = sparmalssvar([]);
@@ -10397,6 +10397,142 @@ test('(KN12) ett halvt ifyllt datum skickas inte, visar sin text och får fokus'
       dom.falt(form).utlos('submit', { preventDefault() {} });
       await flush();
       assert.deepEqual([skickade(), dom.falt(fel).textContent], [1, '']);
+    });
+  }
+});
+
+// Månaden med något av varje slag att ändra. Ändringarna och oktober väntar på testet.
+async function startaAndringar(t) {
+  const engang = post(TAND_ID, 'expense', 'Tandläkare', 95000, 'health', { occurredOn: '2026-09-20', note: null });
+  const hyra = mallpost({ isBill: true, remindDays: 5, billReference: null, startDate: '2026-09-01', dueDate: '2026-09-28', paidAt: null, originalDueOn: null });
+  const sida = await starta(t, planInloggad(
+    (url) => (url === MANADSVAG ? { status: 200, json: { items: [engang, hyra], totals: NOLLOR, budgets: [MATTAK] } } : null),
+    () => null,
+    () => RAKNINGAR_TOM,
+    () => sparmalssvar([RESMAL])
+  ));
+  const { dom, anrop } = sida;
+  const rad = (namn) => dom.poster('expense').find((kandidat) => celltext(kandidat, 'item-name') === namn);
+  const bekrafta = (raden) => {
+    klicka(knapp(raden, 'remove'));
+    klicka(knapp(ruta(raden), 'danger confirm-remove'));
+  };
+  const malet = () => sparmalsrader(dom)[0];
+  return {
+    ...sida,
+    felet: () => dom.falt('month-error').textContent,
+    skickade: () => anrop.filter(({ method }) => method !== 'GET'),
+    oktober: () => anrop.find(({ url }) => url === '/api/manad/2026-10'),
+    handlingar: {
+      engang: () => klicka(knapp(rad('Tandläkare'), 'remove')),
+      manaden: () => { klicka(knapp(rad('Hyra'), 'remove')); klicka(valen(rad('Hyra'))[0]); },
+      avsluta: () => { klicka(knapp(rad('Hyra'), 'remove')); klicka(valen(rad('Hyra'))[1]); },
+      betald: () => klicka(knapp(rad('Hyra'), 'bill-mark-paid')),
+      tak: () => bekrafta(budgetrader(dom)[0]),
+      mal: () => bekrafta(malet()),
+      insattning: () => bekrafta(malet().children.find(({ className }) => className === 'goal-deposits').children[1]),
+      formular: () => {
+        klicka(dom.falt('add-variable'));
+        fyllFormularet(dom, { name: 'Bio', amountSek: '1', category: 'groceries' });
+        dom.falt('item-form').utlos('submit', { preventDefault() {} });
+        klicka(dom.falt('item-cancel'));
+      }
+    }
+  };
+}
+
+const ANDRINGAR = Object.freeze({
+  engang: 'Tandläkare i september togs inte bort', manaden: 'Hyra i september togs inte bort',
+  avsluta: 'Hyra togs inte bort från och med september', betald: 'Hyra i september markerades inte som betald',
+  tak: 'Taket för Mat & dagligvaror i september togs inte bort', mal: 'Resa togs inte bort',
+  insattning: 'Insättningen på 1\u00a0500,00\u00a0kr från 2026-08-20 togs inte bort', formular: 'Bio i september sparades inte'
+});
+
+test('(KN12) ett fel som kommer efter klicket på Nästa står kvar, före och efter månadens svar', async (t) => {
+  for (const [handling, vad] of Object.entries(ANDRINGAR)) {
+    for (const forst of [true, false]) {
+      await t.test(`${handling}, felet ${forst ? 'före' : 'efter'} månaden`, async (t2) => {
+        const { dom, handlingar, skickade, oktober, felet } = await startaAndringar(t2);
+        handlingar[handling]();
+        await flush();
+        klicka(dom.falt('month-next'));
+        await flush();
+        const svaren = [
+          () => skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } }),
+          () => oktober().svara(manadssvar([]))
+        ];
+        for (const svara of forst ? svaren : svaren.toReversed()) {
+          svara();
+          await flush();
+        }
+        assert.equal(felet(), `${vad}: Trasigt.`);
+        klicka(dom.falt('month-next'));
+        assert.equal(felet(), '', 'nästa klick tömmer felet som visas');
+      });
+    }
+  }
+});
+
+test('(KN12) två ändringar som misslyckas visar var sitt fel, och nästa ändring tömmer båda', async (t) => {
+  const { handlingar, skickade, felet } = await startaAndringar(t);
+  handlingar.engang();
+  handlingar.betald();
+  await flush();
+  skickade()[0].kasta(new TypeError('Failed to fetch'));
+  await flush();
+  skickade()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  assert.equal(felet(), `${ANDRINGAR.engang}: ${GENERAL_ERROR}\n${ANDRINGAR.betald}: Trasigt.`);
+  handlingar.mal();
+  assert.equal(felet(), '');
+});
+
+test('(KN12) ett fel som kommer medan översikten väntar står kvar när den har öppnats', async (t) => {
+  const { dom, anrop, handlingar, skickade, felet } = await startaAndringar(t);
+  handlingar.engang();
+  klicka(dom.falt('show-overview'));
+  await flush();
+  skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  const oversikten = anrop.find(({ url }) => url.startsWith('/api/oversikt/'));
+  assert.equal(typeof oversikten.svara, 'function');
+  oversikten.svara({ status: 200, json: { months: [], savedOre: 0, averageLeftOre: 0, bestMonth: null } });
+  await flush();
+  assert.equal(dom.falt('overview-view').hidden, false);
+  assert.equal(felet(), `${ANDRINGAR.engang}: Trasigt.`);
+});
+
+test('(KN12) ett fel från en kategori efter att Inställningar lämnats visas i månaden', async (t) => {
+  for (const [handling, svar, facit] of [
+    ['dölj', { status: 500, json: { error: 'Trasigt.' } }, 'Mobil doldes inte: Trasigt.'],
+    ['dölj', { status: 404, json: { error: 'Finns inte.' } }, 'Mobil doldes inte: Finns inte.'],
+    ['ta bort', { status: 500, json: { error: 'Trasigt.' } }, 'Gym togs inte bort: Trasigt.'],
+    ['ta bort', { status: 400, json: { error: 'Välj.', fieldErrors: [{ field: 'target', message: 'Välj.' }] } }, 'Gym togs inte bort: Välj.'],
+    ['ny', { status: 500, json: { error: 'Trasigt.' } }, 'Ett sparades inte: Trasigt.']
+  ]) {
+    await t.test(`${handling} ${svar.status}`, async (t2) => {
+      let trasig = false;
+      const { dom, anrop } = await oppnaInstallningar(t2, {
+        listor: () => (trasig ? { status: 500, json: { error: 'Listan.' } } : listsvar([], [EGEN_GYM]))
+      });
+      if (handling === 'dölj') {
+        klicka(knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle'));
+      } else if (handling === 'ta bort') {
+        klicka(knappIRaden(radenFor(dom, 'Gym'), 'remove'));
+        klicka(dom.falt('category-dialog-confirm'));
+      } else {
+        klicka(grupperna(dom)[1].children.at(-1));
+        const [form] = formularen(dom);
+        faltet(form, 'name').control.value = 'Ett';
+        skicka(form);
+      }
+      await flush();
+      klicka(dom.falt('back-from-settings'));
+      await flush();
+      trasig = true;
+      anrop.find(({ method }) => method !== 'GET').svara(svar);
+      await flush();
+      assert.equal(dom.falt('month-error').textContent, facit);
     });
   }
 });
