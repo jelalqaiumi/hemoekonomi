@@ -8779,7 +8779,7 @@ const KB_FASTA = Object.freeze([
   'account-view', 'back-from-account', 'account-export',
   // Frågan ur ett mejls länk hör till nyckeln i den, inte till kontot.
   'unsubscribe-card', 'unsubscribe-question', 'unsubscribe-submit', 'unsubscribe-status', 'unsubscribe-error',
-  'mail-card', 'mail-form', 'mail-reminders', 'mail-report', 'mail-save',
+  'mail-card', 'mail-delayed', 'mail-form', 'mail-reminders', 'mail-report', 'mail-save',
   'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',

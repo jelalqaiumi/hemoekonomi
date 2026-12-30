@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
+import { insertMailTexts } from '../../src/server/mail-texts.js';
 import { getArticleDir } from '../../src/server/paths.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
@@ -139,9 +140,11 @@ export async function readAllPages() {
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara
 // SEO-blockets två markörer tas bort, en gång var, och därefter får varken <!--
-// eller --> stå kvar.
+// eller --> stå kvar. Policyns utskicksmarkörer tas bort som servern gör det, med
+// texterna kvar, så att de prövas som resten av sidan (Paket 5.8).
 export function utanSeoMarkorer(html, file) {
-  const text = html.replace('<!-- seo:start -->', '').replace('<!-- seo:end -->', '');
+  const source = file === 'integritet.html' ? insertMailTexts(html, true) : html;
+  const text = source.replace('<!-- seo:start -->', '').replace('<!-- seo:end -->', '');
   assert.ok(
     !text.includes('<!--') && !text.includes('-->'),
     `${file} har en HTML-kommentar utöver SEO-blockets markörer`
