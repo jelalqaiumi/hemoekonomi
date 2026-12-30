@@ -27,6 +27,7 @@ import {
   resolvePort,
   start
 } from '../src/server/server.js';
+import { createTipStore, insertTip } from '../src/server/tips.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
 
 const HOST = '127.0.0.1';
@@ -177,13 +178,17 @@ async function assertStaticNotFound(port, rawPath) {
 // {{YEAR}} utbytt mot fyra siffror. (FOT3) i ARKITEKTUR.md del 12: testet läser
 // ingen klocka, så året jämförs bara mot sin form; värdet prövas av (FOT2).
 async function assertPageServed(port, rawPath, filePath) {
-  const delar = insertArticles(await fs.readFile(filePath, 'utf8'), await createArticleStore().read())
+  const res = await rawRequest(port, rawPath);
+  const body = res.body.toString('utf8');
+  // Månaden läses ur svaret, av samma skäl som året. Rätt månad prövas av (E8-12).
+  const tips = await createTipStore().read();
+  const manad = tips.find(({ title }) => body.includes(`<h3>${title}</h3>`))?.slug;
+  const text = insertArticles(await fs.readFile(filePath, 'utf8'), await createArticleStore().read());
+  const delar = insertTip(text, tips, `2026-${manad}-01`)
     .split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`)
     .split('{{YEAR}}');
   assert.equal(delar.length, 2, `${filePath} har inte {{YEAR}} exakt en gång`);
   const [forsta, andra] = delar;
-  const res = await rawRequest(port, rawPath);
-  const body = res.body.toString('utf8');
   assert.equal(res.status, 200, rawPath);
   assert.equal(res.headers['content-type'], HTML_TYPE, rawPath);
   assert.equal(

@@ -653,6 +653,10 @@ a:hover {
   text-align: center;
 }
 
+.spartips {
+  background: var(--bakgrund);
+}
+
 .kom-igang {
   background: var(--bakgrund);
 }

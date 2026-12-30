@@ -42,6 +42,10 @@ export function getChecklistDir() {
   return path.join(SRC_DIR, 'checklistor');
 }
 
+export function getTipDir() {
+  return path.join(SRC_DIR, 'spartips');
+}
+
 export function getImageDir() {
   return path.join(SRC_DIR, 'web', 'bilder');
 }

@@ -28,6 +28,7 @@ import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
 import { sendCacheable } from './respond.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
+import { createTipStore, insertTip } from './tips.js';
 
 const DEFAULT_PORT = 3000;
 
@@ -182,8 +183,9 @@ async function serveStatic(req, res, pathname, today, stores) {
   }
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
-    const text = insertArticles(content.toString('utf8'), await stores.articles.read());
-    body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
+    const day = today();
+    const text = insertTip(insertArticles(content.toString('utf8'), await stores.articles.read()), await stores.tips.read(), day);
+    body = renderPage(text, publicBaseUrl(req), day.slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
     headers['X-Robots-Tag'] = 'noindex';
@@ -406,7 +408,7 @@ function setSecurityHeaders(res) {
 }
 
 function createStores() {
-  return { articles: createArticleStore(), glossary: createGlossaryStore(), checklists: createChecklistStore() };
+  return { articles: createArticleStore(), glossary: createGlossaryStore(), checklists: createChecklistStore(), tips: createTipStore() };
 }
 
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,

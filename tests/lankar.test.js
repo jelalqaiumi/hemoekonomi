@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { articlePath, createArticleStore } from '../src/server/articles.js';
 import { checklistPath, createChecklistStore, pdfPath } from '../src/server/checklists.js';
 import { createGlossaryStore, wordPath } from '../src/server/glossary.js';
+import { createTipStore } from '../src/server/tips.js';
 import { TOMMA_LAGER, provkatalog, startaServer, useEnv } from './helpers/innehall.js';
 
 // ARKITEKTUR.md, "Etapp 8, paket 8.1": (E8-5). En publicerad text får inte länka till ett utkast.
@@ -56,6 +57,7 @@ test('(E8-5) i drift leder varje länk och bild på sidorna i sitemapen till nå
 test('(E8-5) i drift ger varje utkast 404, och ingen sida nämner det', async (t) => {
   useEnv(t);
   const adresser = await utkast();
+  const tips = (await createTipStore().read()).filter(({ draft }) => draft);
   const { get, sitemap, sidor } = await iDrift(t);
   const texter = [sitemap, ...await Promise.all([...sidor, '/app'].map(async (sida) => (await get(sida)).body))];
   for (const adress of adresser) {
@@ -63,6 +65,9 @@ test('(E8-5) i drift ger varje utkast 404, och ingen sida nämner det', async (t
     assert.deepEqual([status, body], [404, ''], adress);
     const namnd = new RegExp(`${adress.replaceAll('.', '\\.')}["<?#]`);
     assert.deepEqual(texter.filter((text) => namnd.test(text)), [], `${adress} nämns i drift`);
+  }
+  for (const { title } of tips) {
+    assert.deepEqual(texter.filter((text) => text.includes(title)), [], `tipset ${title} visas i drift`);
   }
 });
 

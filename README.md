@@ -420,6 +420,8 @@ fungerar likadant: texten syns lokalt men finns inte på nätet förrän raden t
 
 - **Ordlistan:** en fil per ord i `src/ordlista/`, med fälten `word` och `description`.
 - **Checklistorna:** en textfil och en PDF per lista i `src/checklistor/`.
+- **Månadens spartips på startsidan:** en fil per månad i `src/spartips/`, `01.md` till
+  `12.md`. Finns inget tips för månaden visas ingenting.
 
 Ändrar du en checklista måste PDF:en göras om. Starta appen lokalt och kör:
 

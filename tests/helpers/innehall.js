@@ -9,7 +9,7 @@ import { createRequestHandler, createServer } from '../../src/server/server.js';
 // Provkataloger och servern för innehållet i ordlistan, checklistorna och tipsen.
 
 const tomt = Object.freeze({ dir: '', read: async () => [] });
-export const TOMMA_LAGER = Object.freeze({ articles: tomt, glossary: tomt, checklists: tomt });
+export const TOMMA_LAGER = Object.freeze({ articles: tomt, glossary: tomt, checklists: tomt, tips: tomt });
 
 function setEnv(values) {
   for (const [name, value] of Object.entries(values)) {

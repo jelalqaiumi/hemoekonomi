@@ -599,7 +599,7 @@ test('(AR15) startsidan har de tre nyaste korten mellan skärmbilderna och förd
   const banan = (html, klass) => new RegExp(`<svg class="overgang" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">\\s*<path class="${klass}" d="([^"]*)"`).exec(html)[1];
   assert.equal(banan(sektion, 'overgang-tillbaka'), banan(body, 'overgang-yta'));
 
-  const [fore, efter] = (await landningsfilen()).split('{{ARTIKLAR}}');
+  const [fore, efter] = (await landningsfilen()).replace('{{SPARTIPS}}', '').split('{{ARTIKLAR}}');
   assert.match(fore, /<section class="visning">(?:(?!<section)[\s\S])*<\/section>\s*$/);
   assert.match(efter, /^\s*<section class="varfor"/);
   const i = body.indexOf(sektion);
@@ -617,7 +617,7 @@ test('(AR15) utan artiklar är sidorna som förut: ingen sektion och ingen länk
   assert.ok((await get('/kontakt')).body.includes(LANK));
   Object.assign(process.env, { NODE_ENV: 'production', APP_URL: B });
   const { body } = await get('/');
-  assert.equal(body, (await landningsfilen()).replace('{{ARTIKLAR}}', '').replace(LANK, '').replaceAll(MENYLANK, '').replaceAll('{{BASE_URL}}', B).replace('{{YEAR}}', '2026'));
+  assert.equal(body, (await landningsfilen()).replace('{{ARTIKLAR}}', '').replace('{{SPARTIPS}}', '').replace(LANK, '').replaceAll(MENYLANK, '').replaceAll('{{BASE_URL}}', B).replace('{{YEAR}}', '2026'));
   assert.ok((await landningsfilen()).includes(LANK));
   for (const [, sokvag] of [...PUBLIC_PAGES, ['', '/artiklar']]) {
     const sida = await get(sokvag);

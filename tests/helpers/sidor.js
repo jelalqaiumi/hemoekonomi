@@ -8,6 +8,7 @@ import { CALCULATOR_PATHS, renderCalculatorPage } from '../../src/server/calcula
 import { CHECKLISTS_LINK, checklistPath, createChecklistStore, parseChecklist, renderChecklistPage } from '../../src/server/checklists.js';
 import { GLOSSARY_LINK, createGlossaryStore, parseWord, renderGlossaryPage, wordPath } from '../../src/server/glossary.js';
 import { getArticleDir } from '../../src/server/paths.js';
+import { insertTip, parseTip } from '../../src/server/tips.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
 // med en rekursiv sökning i src/web, och listan nedan måste stämma med den, så
@@ -159,11 +160,13 @@ export async function readChecklistPages() {
     ({ file: sokvag, path: sokvag, html: renderChecklistPage(template, sokvag, checklists).html }));
 }
 
+const { item: PROVTIPS } = parseTip(PROVDAG.slice(5, 7), `---\ntitle: Ett provtips\n---\n${'Lägg undan en liten slant. '.repeat(4)}[Räkna](/rakna)`);
+
 export async function readAllPages() {
   const pages = await readPublicPages();
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
-  const medKort = { ...landning, file: 'landning.html med kort', html: insertArticles(landning.html, prov) };
+  const medKort = { ...landning, file: 'landning.html med kort och tips', html: insertTip(insertArticles(landning.html, prov), [PROVTIPS], PROVDAG) };
   return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages(), ...await readChecklistPages()];
 }
 
