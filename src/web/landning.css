@@ -1581,6 +1581,22 @@ a:hover {
   }
 }
 
+.nyhetsbrev .block {
+  padding-top: 3rem;
+  padding-bottom: 3rem;
+}
+
+.nyhetsbrev .raknare-form {
+  max-width: 26rem;
+  padding: 0;
+  background: transparent;
+}
+
+.nyhetsbrev .knapp:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 [hidden] {
   display: none;
 }

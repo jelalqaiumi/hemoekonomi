@@ -813,7 +813,7 @@ test('kontots vägar ger 405 för fel metod, och de borttagna vägarna finns int
 
 // ARKITEKTUR.md, "Etapp 1", (SE1) och (FK1).
 const FEL_KONTO = 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.';
-const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe'];
+const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe', 'handleSubscribe', 'handleConfirmSubscription', 'handleEndSubscription'];
 const KRÄVER_KONTO = ['handleRequestDeleteCode', 'handleDeleteAccount', 'handleRequestEmailChange', 'handleChangeEmail', 'handleLogOutEverywhere'];
 
 function fyllVäg(mönster, delar) {
@@ -1076,6 +1076,9 @@ const FELVÄGAR = [
   ['handleReadMailSettings', 'GET', '/api/mig/utskick'],
   ['handleSaveMailSettings', 'PUT', '/api/mig/utskick', { reminders: true, monthlyReport: false }],
   ['handleUnsubscribe', 'POST', '/api/avregistrera/*'],
+  ['handleSubscribe', 'POST', '/api/nyhetsbrev', { email: EPOST }],
+  ['handleConfirmSubscription', 'POST', '/api/nyhetsbrev/bekrafta', { token: 'x'.repeat(43) }],
+  ['handleEndSubscription', 'POST', '/api/nyhetsbrev/avsluta', { token: 'x'.repeat(43) }],
   ['handleReadCategories', 'GET', '/api/kategorier'],
   ['handleCreateCategory', 'POST', '/api/kategorier', { name: 'Gym', type: 'fixed', icon: 'car', color: 'blue' }],
   ['handleChangeCategory', 'PUT', '/api/kategorier/*', { name: 'Elen' }],
@@ -1130,6 +1133,10 @@ test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const rader = [];
   t.mock.method(console, 'error', (rad) => rader.push(rad));
+  // Stängt finns inte nyhetsbrevets vägar.
+  const { NEWSLETTER_OPEN: förut } = process.env;
+  process.env.NEWSLETTER_OPEN = 'ja';
+  t.after(() => { if (förut === undefined) { delete process.env.NEWSLETTER_OPEN; } else { process.env.NEWSLETTER_OPEN = förut; } });
   for (const [namn, method, mönster, body, ...delar] of FELVÄGAR) {
     if (namn === 'handleMe') {
       await exec(db, 'DROP TABLE sessions CASCADE');

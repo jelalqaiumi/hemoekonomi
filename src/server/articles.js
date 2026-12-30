@@ -420,7 +420,7 @@ function imageTag(article, className, attributes) {
 
 // Bytet görs en gång med en funktion, så att insatt text aldrig söks igenom och $& i den
 // inte betyder något. {{BASE_URL}} och {{YEAR}} sätts in av renderPage.
-function fillTemplate(template, values) {
+export function fillTemplate(template, values) {
   return template.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, name) =>
     (Object.hasOwn(values, name) ? values[name] : placeholder));
 }

@@ -1158,7 +1158,7 @@ uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 11.
+något. Den här versionen använder databasversion 12.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -1175,9 +1175,11 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 - **Version 10** lägger till en tabell för svaren om dina abonnemang.
 - **Version 11** lägger till tre tabeller för mejlen med påminnelser och
   månadsrapport. Båda är av för alla konton.
+- **Version 12** lägger till en tabell för nyhetsbrevets prenumeranter. Den är tom
+  tills nyhetsbrevet öppnas.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 11
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 12
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
@@ -1217,6 +1219,7 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
+| `NEWSLETTER_OPEN` | `ja` öppnar anmälan till nyhetsbrevet. Allt annat, och ingen variabel alls, håller det stängt. **Sätt den inte än**: inget nyhetsbrev skickas. |
 
 ### När `APP_URL` saknas eller är fel
 
@@ -1380,7 +1383,7 @@ kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen ann
 ### Om en publicering går fel
 
 **Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
-versionen vägrar starta mot databasversion 11. Gör så här i stället:
+versionen vägrar starta mot databasversion 12. Gör så här i stället:
 
 1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka
    ändringen, men som behåller filerna `src/server/migration-*.js` och deras
@@ -1541,6 +1544,9 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
   byggda (`src/server/mailings.js`) men **inte påslagna**: inget startar utskicken,
   och kortet **Mejl från appen** i Mitt konto är dolt. När de slås på är de av tills
   du väljer dem, och varje mejl har en länk som stänger av dem utan inloggning.
+- **Nyhetsbrevet.** Anmälan, bekräftelse och avslut är byggda (`src/server/newsletter.js`)
+  men **stängda**: utan `NEWSLETTER_OPEN=ja` finns varken formulär, vägar eller text på
+  sidorna, och ingen adress kan sparas. Själva utskicket är inte byggt.
 - **Ångra en betald räkning.** Det finns ingen knapp för det.
 - **Ändra eller ta bort sparmål och insättningar.** Se [Bra att veta](#bra-att-veta).
 - **Andra valutor än SEK i budgeten.** Valutaräknaren i [Räkna](#räkna) räknar bara

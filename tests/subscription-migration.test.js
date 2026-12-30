@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, openDatabase, readRows, write } from '../src/server/db.js';
+import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, SCHEMA_VERSION, openDatabase, readRows, write } from '../src/server/db.js';
 import { SUBSCRIPTION_CHECKS_STEP } from '../src/server/migration-subscription-checks.js';
 import { NOW, QUIET, allRows, columnsByTable, fillEveryTable, insert, newTarget, schema, stepsUpTo, user, version, withDatabase } from './helpers/migration.js';
 
@@ -10,10 +10,10 @@ import { NOW, QUIET, allRows, columnsByTable, fillEveryTable, insert, newTarget,
 const CHECK_VIOLATION = '23514';
 const TABLE = 'subscription_checks';
 
-test('(AB2) en tom databas och databaser i version 2 till 9 får samma schema i version 11, också efter en öppning till', async (t) => {
+test('(AB2) en tom databas och databaser i version 2 till 9 får samma schema i den senaste versionen, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, MIGRATION_STEPS, schema);
-  assert.deepEqual(expected.version, [{ version: 11 }]);
+  assert.deepEqual(expected.version, [{ version: SCHEMA_VERSION }]);
   assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
   assert.deepEqual(expected.columns.filter((column) => column.table_name === TABLE).map(({ column_name: name }) => name), [
     'answered_on', 'created_at', 'series_id', 'used', 'user_id'
@@ -25,11 +25,11 @@ test('(AB2) en tom databas och databaser i version 2 till 9 får samma schema i 
   }
 });
 
-test('(AB2) data i varje tabell i version 8 är oförändrad i version 11, och den nya tabellen är tom', async (t) => {
+test('(AB2) data i varje tabell i version 8 är oförändrad i den senaste versionen, och den nya tabellen är tom', async (t) => {
   const target = await newTarget(t);
   const before = await withDatabase(target, stepsUpTo(8), fillEveryTable);
   await withDatabase(target, MIGRATION_STEPS, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 11 }]);
+    assert.deepEqual(await version(db), [{ version: SCHEMA_VERSION }]);
     const templates = before.templates.map((row) => JSON.stringify({ ...JSON.parse(row), binding_until: null }));
     assert.deepEqual(await allRows(db, Object.keys(before)), { ...before, templates });
     assert.deepEqual(await readRows(db, `SELECT * FROM ${TABLE}`), []);

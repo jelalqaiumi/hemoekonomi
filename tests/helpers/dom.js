@@ -15,6 +15,7 @@ const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.u
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
 const VIEW_MODULES = Object.freeze(['avtal', 'kalender']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
+const NYHETSBREV_PATH = fileURLToPath(new URL('../../src/web/nyhetsbrev.js', import.meta.url));
 const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
 const INDEX_PATH = fileURLToPath(new URL('../../src/web/index.html', import.meta.url));
@@ -1002,6 +1003,16 @@ export async function loadRaknare(t, { document, window, fetch, idag }) {
   setFrozenDay(idag);
 
   const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
+  return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
+}
+
+// Nyhetsbrevet (ARKITEKTUR.md, "Etapp 8, paket 8.5"). Skriptet importerar inget. location
+// och history finns inte i Node, och Object.assign räcker för att ta bort dem efteråt.
+export async function loadNyhetsbrev(t, { document, location, history, fetch }) {
+  const tidigare = { document: globalThis.document, location: globalThis.location, history: globalThis.history, fetch: globalThis.fetch };
+  t.after(() => Object.assign(globalThis, tidigare));
+  Object.assign(globalThis, { document, location, history, fetch });
+  const kod = `${await fs.readFile(NYHETSBREV_PATH, 'utf8')}\n// ${randomUUID()}\n`;
   return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
 }
 

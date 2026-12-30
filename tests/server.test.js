@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 import { createArticleStore, insertArticles } from '../src/server/articles.js';
+import { insertNewsletter } from '../src/server/newsletter-pages.js';
 import { DatabaseError, closeDatabase, getDatabase, readRows } from '../src/server/db.js';
 import {
   getCoreDir,
@@ -175,7 +176,7 @@ async function assertStaticNotFound(port, rawPath) {
 // {{YEAR}} utbytt mot fyra siffror. (FOT3) i ARKITEKTUR.md del 12: testet läser
 // ingen klocka, så året jämförs bara mot sin form; värdet prövas av (FOT2).
 async function assertPageServed(port, rawPath, filePath) {
-  const delar = insertArticles(await fs.readFile(filePath, 'utf8'), await createArticleStore().read())
+  const delar = insertNewsletter(insertArticles(await fs.readFile(filePath, 'utf8'), await createArticleStore().read()), false)
     .split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`)
     .split('{{YEAR}}');
   assert.equal(delar.length, 2, `${filePath} har inte {{YEAR}} exakt en gång`);

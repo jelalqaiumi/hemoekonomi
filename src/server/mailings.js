@@ -34,9 +34,10 @@ const SENDS_SINCE = '(SELECT COUNT(*) FROM mail_sends WHERE created_at > ?)';
 // Bytet av adress skickar två mejl per begäran.
 const CODES_SINCE = `(SELECT COUNT(*) FROM login_codes WHERE created_at > ?)
   + (SELECT COALESCE(SUM(CASE WHEN purpose = 'email' THEN 2 ELSE 1 END), 0) FROM mail_requests WHERE created_at > ?)`;
+const ALL_MAIL_CHECK = Object.freeze({ limit: ALL_MAIL_PER_DAY, days: 1, count: `${SENDS_SINCE} + ${CODES_SINCE}`, windows: 3 });
 const LIMIT_CHECKS = Object.freeze([
   { limit: MAILINGS_PER_DAY, days: 1, count: SENDS_SINCE, windows: 1 },
-  { limit: ALL_MAIL_PER_DAY, days: 1, count: `${SENDS_SINCE} + ${CODES_SINCE}`, windows: 3 },
+  ALL_MAIL_CHECK,
   { limit: MAILINGS_PER_MONTH, days: MAILING_MONTH_DAYS, count: SENDS_SINCE, windows: 1 }
 ]);
 
@@ -67,10 +68,19 @@ SELECT u.email, s.unsubscribe_key
 
 const LIMIT_REACHED = Symbol('limit reached');
 
+async function isReached(db, { limit, days, count, windows }, now) {
+  const [{ antal }] = await readRows(db, `SELECT ${count} AS antal`, Array(windows).fill(shiftIso(now, -days * DAY_MS)));
+  return antal >= limit;
+}
+
+// Taket som nyhetsbrevet delar med utskicken. Anropas efter lockMailRequests.
+export async function isAllMailLimitReached(db, now) {
+  return isReached(db, ALL_MAIL_CHECK, now);
+}
+
 async function isLimitReached(db, now) {
-  for (const { limit, days, count, windows } of LIMIT_CHECKS) {
-    const [{ antal }] = await readRows(db, `SELECT ${count} AS antal`, Array(windows).fill(shiftIso(now, -days * DAY_MS)));
-    if (antal >= limit) {
+  for (const check of LIMIT_CHECKS) {
+    if (await isReached(db, check, now)) {
       return true;
     }
   }

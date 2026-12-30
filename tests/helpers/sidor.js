@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurrency, renderArticleList, renderArticlePage } from '../../src/server/articles.js';
+import { insertNewsletter, renderNewsletterPage } from '../../src/server/newsletter-pages.js';
 import { getArticleDir } from '../../src/server/paths.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
@@ -34,7 +35,20 @@ export async function readPublicPages() {
   assert.deepEqual(hittade, listade, `src/web har de publika sidorna ${hittade}, PUBLIC_PAGES har ${listade}`);
   const pages = [];
   for (const [file, pagePath] of PUBLIC_PAGES) {
-    pages.push({ file, path: pagePath, html: await fs.readFile(path.join(WEB_DIR, file), 'utf8') });
+    pages.push({ file, path: pagePath, html: insertNewsletter(await fs.readFile(path.join(WEB_DIR, file), 'utf8'), false) });
+  }
+  return pages;
+}
+
+// Sidorna som nyhetsbrevet ändrar eller lägger till när det är öppet (paket 8.5).
+export async function readNewsletterPages() {
+  const pages = [];
+  for (const [file, pagePath] of PUBLIC_PAGES.slice(0, 2)) {
+    pages.push({ file: `${file} med nyhetsbrev`, path: pagePath, html: insertNewsletter(await fs.readFile(path.join(WEB_DIR, file), 'utf8'), true) });
+  }
+  const template = await readTemplate();
+  for (const pagePath of ['/nyhetsbrev/bekrafta', '/nyhetsbrev/avsluta']) {
+    pages.push({ file: pagePath, path: pagePath, html: renderNewsletterPage(template, pagePath) });
   }
   return pages;
 }
@@ -134,7 +148,7 @@ export async function readAllPages() {
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
   const medKort = { ...landning, file: 'landning.html med kort', html: insertArticles(landning.html, prov) };
-  return [...pages, medKort, ...await readArticlePages()];
+  return [...pages, medKort, ...await readArticlePages(), ...await readNewsletterPages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara

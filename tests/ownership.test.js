@@ -46,6 +46,9 @@ const SESSION_HANDLERS = Object.freeze([
   'POST handleRequestEmailChange',
   'POST handleLogOutEverywhere',
   'POST handleUnsubscribe',
+  'POST handleSubscribe',
+  'POST handleConfirmSubscription',
+  'POST handleEndSubscription',
   'GET handleReadExchangeRates'
 ]);
 

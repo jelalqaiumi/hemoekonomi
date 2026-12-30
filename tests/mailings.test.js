@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { requestDeleteCode, requestEmailChange } from '../src/server/account.js';
 import { requestCode, requestPasswordReset } from '../src/server/auth.js';
-import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, openDatabase, readRows, write } from '../src/server/db.js';
+import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, SCHEMA_VERSION, openDatabase, readRows, write } from '../src/server/db.js';
 import { saveMailSettings } from '../src/server/mail-settings.js';
 import { ALL_MAIL_PER_DAY, MAILINGS_PER_DAY, MAILINGS_PER_MONTH, MAILING_PAUSE_MS, runDailyMailings } from '../src/server/mailings.js';
 import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
@@ -24,10 +24,10 @@ const NEW_TABLES = Object.freeze(['mail_sends', 'mail_settings', 'mailings']);
 // (UT1) steg 11
 // ---------------------------------------------------------------------------
 
-test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i version 11, också efter en öppning till', async (t) => {
+test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i den senaste versionen, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, MIGRATION_STEPS, schema);
-  assert.deepEqual(expected.version, [{ version: 11 }]);
+  assert.deepEqual(expected.version, [{ version: SCHEMA_VERSION }]);
   assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
   const columns = (table) => expected.columns.filter((column) => column.table_name === table).map(({ column_name: name }) => name);
   assert.deepEqual(NEW_TABLES.map(columns), [
@@ -42,12 +42,12 @@ test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i
   }
 });
 
-test('(UT1) data i varje tabell i version 10 är oförändrad i version 11, och de nya tabellerna är tomma', async (t) => {
+test('(UT1) data i varje tabell i version 10 är oförändrad i den senaste versionen, och de nya tabellerna är tomma', async (t) => {
   const target = await newTarget(t);
   const before = await withDatabase(target, stepsUpTo(10), fillEveryTable);
   assert.equal(Object.values(before).every((rows) => rows.length === 1), true);
   await withDatabase(target, MIGRATION_STEPS, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 11 }]);
+    assert.deepEqual(await version(db), [{ version: SCHEMA_VERSION }]);
     assert.deepEqual(await allRows(db, Object.keys(before)), before);
     assert.deepEqual(await allRows(db, NEW_TABLES), { mail_sends: [], mail_settings: [], mailings: [] });
   });
@@ -761,6 +761,7 @@ test('(UT13) runDailyMailings anropas ingenstans i src', async () => {
   }
   assert.deepEqual(found.sort(), [
     'export async function runDailyMailings(db, {',
-    "import { MAILINGS_STEP } from './migration-mailings.js';"
+    "import { MAILINGS_STEP } from './migration-mailings.js';",
+    "import { isAllMailLimitReached } from './mailings.js';"
   ]);
 });

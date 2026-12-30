@@ -36,6 +36,7 @@ import { readContracts, setUsage } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
+import { confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from './newsletter.js';
 import { readMailSettings, saveMailSettings, unsubscribe } from './mail-settings.js';
 import { sendEmailChangedMail } from './mail.js';
 import {
@@ -157,6 +158,9 @@ const EMAIL_CODE_PATH = '/api/mig/epost-kod';
 const EMAIL_PATH = '/api/mig/epost';
 const LOGOUT_EVERYWHERE_PATH = '/api/mig/logga-ut-alla';
 const MAIL_SETTINGS_PATH = '/api/mig/utskick';
+const NEWSLETTER_PATH = '/api/nyhetsbrev';
+const NEWSLETTER_CONFIRM_PATH = '/api/nyhetsbrev/bekrafta';
+const NEWSLETTER_END_PATH = '/api/nyhetsbrev/avsluta';
 const UNSUBSCRIBE_PATH_PREFIX = '/api/avregistrera/';
 
 const UNPARSABLE = Symbol('unparsable');
@@ -774,6 +778,33 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteMonthItem(req, res, now, itemId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === NEWSLETTER_PATH && isNewsletterOpen()) {
+    if (req.method === 'POST') {
+      await handleSubscribe(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === NEWSLETTER_CONFIRM_PATH && isNewsletterOpen()) {
+    if (req.method === 'POST') {
+      await handleConfirmSubscription(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === NEWSLETTER_END_PATH && isNewsletterOpen()) {
+    if (req.method === 'POST') {
+      await handleEndSubscription(req, res);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -2105,6 +2136,64 @@ async function handleUnsubscribe(res, key) {
   }
   res.writeHead(204);
   res.end();
+}
+
+async function handleSubscribe(req, res, now) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const url = publicBaseUrl(req);
+  if (url === null) {
+    sendJson(res, 500, { error: MESSAGES.missingAppUrl });
+    return;
+  }
+  let result;
+  try {
+    result = await requestSubscription(getDatabase(), { email: body.email, ip: clientIp(req), now, appUrl: url });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 202) {
+    sendJson(res, result.status, { error: result.message });
+    return;
+  }
+  res.writeHead(202);
+  res.end();
+  // Efter svaret, så att varken svaret eller svarstiden visar om adressen redan är med.
+  runInBackground('nyhetsbrev', result.finish);
+}
+
+// Bekräftelsen och avslutet: nyckeln i kroppen, och 204 eller ett fel med text.
+async function answerSubscriptionToken(req, res, work) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await work(body.token);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 204) {
+    sendJson(res, result.status, { error: result.message });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+async function handleConfirmSubscription(req, res, now) {
+  await answerSubscriptionToken(req, res, (token) => confirmSubscription(getDatabase(), { token, now }));
+}
+
+async function handleEndSubscription(req, res) {
+  await answerSubscriptionToken(req, res, (token) => endSubscription(getDatabase(), { token }));
 }
 
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och

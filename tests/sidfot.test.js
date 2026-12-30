@@ -637,7 +637,10 @@ test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skrip
     }
     const artikelskript = '<script type="module" src="/artikel.js"></script>';
     assert.equal(occurrences(html, artikelskript), harRaknare ? 1 : 0, `${file}: artikelns skript`);
-    for (const [tag] of html.replace(artikelskript, '').matchAll(/<script\b[^>]*>/gi)) {
+    const harNyhetsbrev = file === 'landning.html med nyhetsbrev' || sokvag.startsWith('/nyhetsbrev/');
+    const brevskript = '<script type="module" src="/nyhetsbrev.js"></script>';
+    assert.equal(occurrences(html, brevskript), harNyhetsbrev ? 1 : 0, `${file}: nyhetsbrevets skript`);
+    for (const [tag] of html.replace(artikelskript, '').replace(brevskript, '').matchAll(/<script\b[^>]*>/gi)) {
       const attribut = attributeMap(tag);
       assert.equal((attribut.get('type') ?? '').toLowerCase(), 'application/ld+json', `${file}: ${tag} är inget JSON-LD`);
       assert.equal(attribut.has('src'), false, `${file}: ${tag} har src`);
