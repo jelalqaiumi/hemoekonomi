@@ -36,6 +36,7 @@ import { readContracts, setUsage } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
+import { readMailSettings, saveMailSettings, unsubscribe } from './mail-settings.js';
 import { sendEmailChangedMail } from './mail.js';
 import {
   OVERVIEW_MAX_MONTHS,
@@ -154,6 +155,8 @@ const DELETE_CODE_PATH = '/api/mig/radera-kod';
 const EMAIL_CODE_PATH = '/api/mig/epost-kod';
 const EMAIL_PATH = '/api/mig/epost';
 const LOGOUT_EVERYWHERE_PATH = '/api/mig/logga-ut-alla';
+const MAIL_SETTINGS_PATH = '/api/mig/utskick';
+const UNSUBSCRIBE_PATH_PREFIX = '/api/avregistrera/';
 
 const UNPARSABLE = Symbol('unparsable');
 
@@ -460,6 +463,29 @@ async function routeApiRequest(req, res, pathname, now) {
   if (pathname === LOGOUT_EVERYWHERE_PATH) {
     if (req.method === 'POST') {
       await handleLogOutEverywhere(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === MAIL_SETTINGS_PATH) {
+    if (req.method === 'GET') {
+      await handleReadMailSettings(req, res, now);
+      return true;
+    }
+    if (req.method === 'PUT') {
+      await handleSaveMailSettings(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const unsubscribeKey = segmentAfter(pathname, UNSUBSCRIBE_PATH_PREFIX);
+  if (unsubscribeKey !== null) {
+    if (req.method === 'POST') {
+      await handleUnsubscribe(res, unsubscribeKey);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -2020,6 +2046,61 @@ async function handleDeleteAccount(req, res, now) {
   res.end();
 }
 
+async function handleReadMailSettings(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let settings;
+  try {
+    settings = await readMailSettings(userId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, settings);
+}
+
+function isMailSettings(body) {
+  return isPlainObject(body)
+    && Object.keys(body).length === 2
+    && typeof body.reminders === 'boolean'
+    && typeof body.monthlyReport === 'boolean';
+}
+
+async function handleSaveMailSettings(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (!isMailSettings(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let settings;
+  try {
+    settings = await saveMailSettings(userId, body);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, settings);
+}
+
+// Utan session: nyckeln i länken räcker, och den kan bara stänga av. Svaret är detsamma
+// för en okänd nyckel.
+async function handleUnsubscribe(res, key) {
+  try {
+    await unsubscribe(key);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och
 // en rad per konto.
 const EXPORT_TABLES = Object.freeze([
@@ -2038,6 +2119,8 @@ const EXPORT_TABLES = Object.freeze([
   ['goal_counting_start', 'from_month, created_at', 'created_at'],
   ['saving_overlap_dismissals', 'post_key, goal_id, created_at', 'created_at, id'],
   ['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id'],
+  ['mail_settings', 'reminders, monthly_report', 'user_id'],
+  ['mailings', 'item_key, created_at', 'created_at, item_key'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 

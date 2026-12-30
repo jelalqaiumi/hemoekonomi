@@ -10,10 +10,10 @@ import { NOW, QUIET, allRows, columnsByTable, fillEveryTable, insert, newTarget,
 const CHECK_VIOLATION = '23514';
 const TABLE = 'subscription_checks';
 
-test('(AB2) en tom databas och databaser i version 2 till 9 får samma schema i version 10, också efter en öppning till', async (t) => {
+test('(AB2) en tom databas och databaser i version 2 till 9 får samma schema i version 11, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, MIGRATION_STEPS, schema);
-  assert.deepEqual(expected.version, [{ version: 10 }]);
+  assert.deepEqual(expected.version, [{ version: 11 }]);
   assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
   assert.deepEqual(expected.columns.filter((column) => column.table_name === TABLE).map(({ column_name: name }) => name), [
     'answered_on', 'created_at', 'series_id', 'used', 'user_id'
@@ -25,11 +25,11 @@ test('(AB2) en tom databas och databaser i version 2 till 9 får samma schema i 
   }
 });
 
-test('(AB2) data i varje tabell i version 8 är oförändrad i version 10, och den nya tabellen är tom', async (t) => {
+test('(AB2) data i varje tabell i version 8 är oförändrad i version 11, och den nya tabellen är tom', async (t) => {
   const target = await newTarget(t);
   const before = await withDatabase(target, stepsUpTo(8), fillEveryTable);
   await withDatabase(target, MIGRATION_STEPS, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 10 }]);
+    assert.deepEqual(await version(db), [{ version: 11 }]);
     const templates = before.templates.map((row) => JSON.stringify({ ...JSON.parse(row), binding_until: null }));
     assert.deepEqual(await allRows(db, Object.keys(before)), { ...before, templates });
     assert.deepEqual(await readRows(db, `SELECT * FROM ${TABLE}`), []);

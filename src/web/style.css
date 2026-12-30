@@ -1659,6 +1659,18 @@ button.goal-deposit:hover {
   margin: 0;
 }
 
+#mail-error,
+#unsubscribe-error {
+  min-height: 0;
+}
+
+#mail-error:empty,
+#mail-status:empty,
+#unsubscribe-error:empty,
+#unsubscribe-status:empty {
+  margin: 0;
+}
+
 /* Vyn Räkna (ARKITEKTUR.md del 16 A, "Vyn (paket 4)"). */
 .calc-tabs {
   display: grid;

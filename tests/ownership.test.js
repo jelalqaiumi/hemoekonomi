@@ -45,6 +45,7 @@ const SESSION_HANDLERS = Object.freeze([
   'POST handleRequestDeleteCode',
   'POST handleRequestEmailChange',
   'POST handleLogOutEverywhere',
+  'POST handleUnsubscribe',
   'GET handleReadExchangeRates'
 ]);
 
@@ -206,6 +207,8 @@ async function createAccount(api, account) {
   );
   // Olika svar på samma serie, så att det ena kontots svar syns hos det andra.
   await ok(call('PUT', `/api/avtal/${SHARED_SERIES}/anvandning`, { cookie, body: { used: account === ANNA, today: account === ANNA ? '2026-11-19' : '2026-11-18' } }), 204);
+  await put('/api/mig/utskick', { reminders: account === ANNA, monthlyReport: account === BERIT });
+  await write(db, 'INSERT INTO mailings (user_id, item_key, created_at) VALUES (?, ?, ?)', [userId, `report:${account.prefix}`, NOW]);
   const codes = await accountCodes(db, userId, account);
   return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal, deposit };
 }
@@ -290,6 +293,7 @@ async function snapshot(db, tables, userId) {
 const READ_ROUTES = Object.freeze([
   ['GET handleMe', '/api/mig'],
   ['GET handleExport', '/api/mig/export'],
+  ['GET handleReadMailSettings', '/api/mig/utskick'],
   ['GET handleReadCategories', '/api/kategorier'],
   ['GET handleReadNotices', '/api/notiser'],
   ['GET handleReadBills', `/api/rakningar/${TODAY}`],
@@ -361,6 +365,7 @@ function attacks(anna, berit) {
 function sharedKeyWrites(berit) {
   const item = expense(BERIT, 'electricity');
   return [
+    ['PUT handleSaveMailSettings', '/api/mig/utskick', { reminders: false, monthlyReport: false }, 200],
     ['PUT handleChangeCategory', '/api/kategorier/electricity', { name: 'Elen', hidden: true }, 200],
     ['POST handleCreateCategory', '/api/kategorier', { name: 'Annas garage', type: 'fixed', icon: 'car', color: 'blue' }, 201],
     ['POST handleMarkNoticeShown', '/api/notiser/other_budget_moved/visad', undefined, 204],

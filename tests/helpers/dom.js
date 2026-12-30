@@ -562,7 +562,9 @@ export function createDom() {
   const body = new FakeElement('body');
   body.arSidan = true;
   body.fokus = body;
-  body.append(loginView, monthView, overviewView, accountView, calcView, calendarView, contractsView, settingsView);
+  // Frågan ur länken i ett mejl, överst på sidan ("Etapp 5.7").
+  const unsubscribeCard = elementsFromHtml(unsubscribeCardHtml(), registry);
+  body.append(unsubscribeCard, loginView, monthView, overviewView, accountView, calcView, calendarView, contractsView, settingsView);
 
   const document = {
     body,
@@ -755,7 +757,7 @@ async function moduleUrl(modulePath) {
   return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
 }
 
-export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage() }) {
+export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', hash = '', sessionStorage = createSessionStorage() }) {
   if (appLaddad) {
     throw new Error(
       'loadApp har redan en levande instans av src/web/app.js: ett andra anrop ger två instanser som delar globalThis och laddarens dag. Ett underordnat test har en egen testkontext men samma process.'
@@ -829,11 +831,12 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
   globalThis.window = window;
   URL.createObjectURL = createObjectURL;
   const historik = [];
-  globalThis.location = { search };
+  globalThis.location = { search, hash };
   globalThis.history = {
     replaceState: (state, title, url) => {
       historik.push(url);
-      globalThis.location.search = new URL(url, 'http://attrapp').search;
+      const next = new URL(url, 'http://attrapp');
+      Object.assign(globalThis.location, { search: next.search, hash: next.hash });
     }
   };
   Object.defineProperty(globalThis, 'sessionStorage', { value: sessionStorage, configurable: true, writable: true });
@@ -870,6 +873,8 @@ function elementsFromHtml(html, registry) {
         element.type = value;
       } else if (name === 'hidden') {
         element.hidden = true;
+      } else if (name === 'disabled') {
+        element.disabled = true;
       } else {
         element.setAttribute(name, value);
       }
@@ -902,6 +907,12 @@ function elementsFromHtml(html, registry) {
 export function accountViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8').replaceAll('\r\n', '\n');
   return html.slice(html.indexOf('<section id="account-view"'), html.indexOf('<section id="calc-view"'));
+}
+
+// Kortet för länken som stänger av mejlen, ur index.html.
+export function unsubscribeCardHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section class="card" id="unsubscribe-card"'), html.indexOf('<section class="card" id="login-view"'));
 }
 
 // Vyn Räkna ur index.html (ARKITEKTUR.md del 16 A).
