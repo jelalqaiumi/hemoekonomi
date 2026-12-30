@@ -922,7 +922,7 @@ test('(E2-25) en länk i appen öppnas i en ny flik, så att det ifyllda är kva
 
 test('(SA2) efter en nekad inloggning visas vägen till Skapa konto, lika för varje adress', async (t) => {
   const svaren = [];
-  const { dom } = await starta(t, (anropet) => (anropet.url === '/api/mig' ? MIG_401 : svaren.shift()));
+  const { dom, anrop } = await starta(t, (anropet) => (anropet.url === '/api/mig' ? MIG_401 : svaren.shift()));
   const raden = dom.falt('login-new');
   const skicka = async (svar) => {
     svaren.push(svar);
@@ -942,20 +942,22 @@ test('(SA2) efter en nekad inloggning visas vägen till Skapa konto, lika för v
   // Raden försvinner redan när nästa försök skickas.
   await skicka(nekad);
   assert.equal(await skicka(null), true);
+  anrop.at(-1).svara({ status: 500, json: { error: 'Annat.' } });
+  await flush();
   dom.falt('tab-login').utlos('click');
-  await skicka(nekad);
+  assert.equal(await skicka(nekad), false);
   dom.falt('tab-register').utlos('click');
   assert.equal(raden.hidden, true);
   assert.equal(await skicka(nekad), true, 'i Skapa konto');
 
   dom.falt('tab-login').utlos('click');
-  await skicka(nekad);
+  assert.equal(await skicka(nekad), false);
   dom.falt('login-new-register').utlos('click');
   assert.deepEqual([dom.falt('login-title').textContent, dom.falt('login-email').value, raden.hidden], ['Skapa konto', 'ny@example.se', true]);
-  assert.equal(dom.document.activeElement, dom.falt('login-password'));
+  assert.equal(dom.document.activeElement?.id, 'login-password');
   dom.falt('login-email').value = '';
   dom.falt('login-new-register').utlos('click');
-  assert.equal(dom.document.activeElement, dom.falt('login-email'));
+  assert.equal(dom.document.activeElement?.id, 'login-email');
 
   const html = await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8');
   assert.match(html, /<div role="status">\s*<p class="login-new" id="login-new" hidden>Är du ny här\? <button type="button" class="link-button" id="login-new-register">Skapa konto<\/button><\/p>\s*<\/div>/);

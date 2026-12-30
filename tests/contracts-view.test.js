@@ -160,8 +160,10 @@ test('(VY1) svaret i kvartalet visas med besparingen, och Ändra svaret visar fr
       const { dom } = await starta(t2, lista({ ...TV, ...ändringar }));
       await oppna(dom);
       assert.deepEqual(radens(dom).slice(3), [facit, 'Ändra svaret']);
+      assert.equal(knappen(dom, 'Ändra svaret').getAttribute('aria-label'), `Ändra svaret, ${TV.name}`);
       knappen(dom, 'Ändra svaret').utlos('click');
       assert.deepEqual(radens(dom).slice(3), [FRAGAN, 'Ja', 'Nej']);
+      assert.deepEqual(['Ja', 'Nej'].map((text) => knappen(dom, text).getAttribute('aria-label')), [`Ja, ${TV.name}`, `Nej, ${TV.name}`]);
       assert.equal(fokus(dom), 'Ja');
     });
   }

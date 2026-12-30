@@ -81,7 +81,7 @@ test('(UT12) kortet är dolt i index.html, står efter Inloggade enheter och har
           <p class="lead">Båda är av tills du slår på dem. Mejlen innehåller namn och belopp från din budget.</p>
           <p class="lead" id="mail-delayed" hidden>Mejlen skickas inte just nu. Dina val sparas och gäller när utskicken är igång igen.</p>
 `).length, 2);
-  for (const text of ['Påminnelser om räkningar och avtal', 'Månadsrapport', 'id="mail-save" disabled>Spara<', 'id="mail-status" role="status"', 'id="mail-error" role="alert"']) {
+  for (const text of ['Påminnelser om räkningar och avtal', 'Månadsrapport', 'id="mail-save" aria-label="Spara valen för mejl" disabled>Spara<', 'id="mail-status" role="status"', 'id="mail-error" role="alert"']) {
     assert.equal(html.split(text).length, 2, text);
   }
   const index = (await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');

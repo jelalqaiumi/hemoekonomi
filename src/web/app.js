@@ -1332,6 +1332,12 @@ function cell(className, text, tagName = 'span') {
 // Bortser från det andra klicket i ett dubbelklick: sidan kan ha flyttat sig efter det första,
 // så att det träffar en annan knapp. Ett klick med tangentbordet har detail 0.
 function onSingleClick(button, listener) {
+  // Annars tar det andra klicket fokus från det som det första öppnade, till exempel Avbryt.
+  button.addEventListener('mousedown', (event) => {
+    if (event.detail > 1) {
+      event.preventDefault();
+    }
+  });
   button.addEventListener('click', (event) => {
     if (event.detail > 1) {
       return;

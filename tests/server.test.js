@@ -1503,6 +1503,13 @@ test('(SA1) en okänd sidadress svarar 404 med en svensk sida, lika för allt so
     const svar = await rawRequest(port, rawPath);
     assert.deepEqual([svar.status, svar.body.length, svar.headers['content-type'], svar.headers['x-robots-tag']], [404, 0, undefined, undefined], rawPath);
   }
+  // Den som öppnar filens adress i webbläsaren får sidan; en stilmall som saknas får ingen.
+  for (const rawPath of ['/finns-inte.html', '/bilder/finns-inte.png', '/nyhetsbrev.js']) {
+    for (const [accept, langd] of [['text/html,application/xhtml+xml,*/*;q=0.8', forsta.body.length], ['text/css,*/*;q=0.1', 0], ['image/avif,image/webp,*/*', 0]]) {
+      const svar = await fetch(`http://127.0.0.1:${port}${rawPath}`, { headers: { Accept: accept } });
+      assert.deepEqual([svar.status, (await svar.arrayBuffer()).byteLength], [404, langd], `${rawPath} ${accept}`);
+    }
+  }
   const head = await rawRequest(port, '/apps', 'HEAD');
   assert.deepEqual([head.status, head.body.length, head.headers['content-length']], [404, 0, String(forsta.body.length)]);
   assert.equal((await rawRequest(port, '/apps', 'POST')).body.length, 0);

@@ -133,9 +133,12 @@ const IMAGE_TYPES = Object.freeze(Object.assign(Object.create(null), {
 // service worker som ett nätverksfel (ARKITEKTUR.md, "Rättningar efter slutprovet som användare").
 const FILE_PATH = /^\/(?:core|bilder)\/|\.[^/]*$/;
 
-// Svaret beror bara på adressens form, aldrig på om det finns ett utkast eller en stängd sida.
+// Svaret beror bara på adressens form och på vad webbläsaren ber om, aldrig på om det finns ett
+// utkast eller en stängd sida. Den som öppnar en adress ber om text/html; en bild, en stilmall
+// eller ett skript gör det inte.
 async function sendNotFound(req, res, pathname) {
-  if (FILE_PATH.test(pathname) || !['GET', 'HEAD'].includes(req.method)) {
+  const wantsPage = !FILE_PATH.test(pathname) || (req.headers.accept ?? '').includes('text/html');
+  if (!wantsPage || !['GET', 'HEAD'].includes(req.method)) {
     res.writeHead(404);
     res.end();
     return;

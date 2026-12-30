@@ -41680,7 +41680,7 @@ Kom inget svar från Resend är texten i väntläget `` `Mejltjänsten svarade i
   </fieldset>
   <p class="field-hint">Ja: partnern ser allt i din budget, också tidigare månader. Det är inkomster, utgifter och sparande med kommentarer och OCR-nummer, räkningar, bindningstider, budgettak och sparmål. Partnern kan aldrig ändra något.</p>
   <p class="field-hint">Nej: partnern ser inget av det. Du kan ändra dig när du vill, och det gäller från nästa gång partnern hämtar något. Byter du lösenord med Glömt lösenordet? blir svaret Nej.</p>
-  <button type="submit" class="primary" id="partner-share-save">Spara</button>
+  <button type="submit" class="primary" id="partner-share-save" aria-label="Spara valet för partnern">Spara</button>
 </form>
 ```
 
@@ -42901,8 +42901,9 @@ Beslutat 2026-12-30. Hero på startsidan är låst och rörs inte. Där avsnitte
 
 **Okänd adress.** En okänd sidadress svarar `404` med `src/artiklar/saknas.html`: `Sidan finns inte`, en mening och länkar till `/` och `/app`. Svaret har
 `PAGE_POLICY`, `X-Robots-Tag: noindex` och förvalet `no-store`, och räknas inte i statistiken. Skäl: Chrome visar ett `404` utan kropp från en service worker som
-ett nätverksfel. `sw.js` är oförändrad: den skickar svaret vidare. Vilken form svaret har avgörs bara av sökvägen: under `/core/` och `/bilder/`, och när sista
-delen har en punkt, är det en fil och svaret har ingen kropp, som förut. Det gäller också andra metoder än `GET` och `HEAD`. Ett utkast, ett ord som inte är publicerat och en stängd sida får därför samma svar som en
+ett nätverksfel. `sw.js` är oförändrad: den skickar svaret vidare. Vilken form svaret har avgörs av sökvägen och `Accept`: under `/core/` och `/bilder/`, och när sista
+delen har en punkt, är det en fil och svaret har ingen kropp, som förut. Undantaget är den som öppnar en sådan adress i webbläsaren, alltså en begäran vars
+`Accept` innehåller `text/html`: den får sidan, annars skulle service workern ge samma nätverksfel där. Ingen kropp gäller också andra metoder än `GET` och `HEAD`. Ett utkast, ett ord som inte är publicerat och en stängd sida får därför samma svar som en
 påhittad adress. API-vägarna är oförändrade. Det ersätter meningarna i tidigare delar om att en okänd sökväg svarar utan kropp.
 
 **Inloggningen.** Flikarna Logga in och Skapa konto är lika breda. Efter `401` på Logga in visas `Är du ny här? Skapa konto`, samma för varje adress. Knappen byter till
@@ -42914,10 +42915,12 @@ med till den nya raden. När det stängs ställs det tillbaka före listan.
 
 **Knapparnas namn.** En knapp på en rad har radens namn i `aria-label`, och namnet börjar med eller innehåller det som syns: `Ändra Hyra`, `Ta bort Hyra`,
 `Markera som betald: Hyra`, i räkningskortet också med datumet, `Sätt in på Buffert`, `Insättningar (2) på Buffert`, `Dölj Mat`, `Ändra svaret, Gym`.
+Under Mitt konto står två knappar `Spara`, och de heter `Spara valen för mejl` och `Spara valet för partnern`.
 
 **Fokus.** Översikt och Inställningar flyttar fokus till sin rubrik, som har `tabindex="-1"`.
 
-**Ta bort på en engångspost** frågar först, `Ta bort Bio i december 2026?`, med `askRemoval`: fokus på Avbryt, som lämnar tillbaka det. Det gäller också en förfallen
+**Ta bort på en engångspost** frågar först, `Ta bort Bio i december 2026?`, med `askRemoval`: fokus på Avbryt, som lämnar tillbaka det.
+Det andra klicket i ett dubbelklick flyttar inte heller fokus (`mousedown` med `detail` över 1 stoppas i `onSingleClick`). Det gäller också en förfallen
 förekomst och Ta bort sparposten i varningen. När posten är borta får sektionens + Ny-knapp fokus, om användaren inte har gått vidare.
 
 **Datumfälten.** Datum och Första förfallodag är `type="date"`. Ett delvis ifyllt datum skickas inte (`isPartialDate`). Etiketterna är `Datum (valfritt)`, `Förfallodag`
@@ -42926,9 +42929,9 @@ kontantinsatsen och avgifterna märkta `(kr, valfritt)`.
 
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
-| (SA1) | `server.test.js` | sidan med status, huvuden och länkar för `/apps`, `/ordlista`, ett okänt artikelnamn, ett utkast i drift och en stängd sida; samma byte för alla; filer utan kropp; `HEAD` | sidan borta; status 200; noindex borta; punktregeln borta; `core\|bilder` borta |
+| (SA1) | `server.test.js` | sidan med status, huvuden och länkar för `/apps`, `/ordlista`, ett okänt artikelnamn, ett utkast i drift och en stängd sida; samma byte för alla; filer utan kropp, men sidan för den som ber om `text/html`; `HEAD` | `Accept` borta; sidan borta; status 200; noindex borta; punktregeln borta; `core\|bilder` borta |
 | (SA2) | `login.test.js` | raden efter `401`, inte efter `429` eller i Skapa konto; borta vid nästa försök och byte av läge; knappen och fokus | `=== 401` → `!== 204`; `mode === 'login'` borta; döljningen borta; fokus |
 | (SA3) | `app.test.js` | två mål: rubriken, raden, datumet i den här och en annan månad; omritningen behåller värde och fokus; hemma när det stängs | placeringen; datumet; fokus; hem |
-| (SA4) | `app.test.js` | inget namn på en radknapp finns två gånger, i månadsvyn och i Inställningar; `aria-label` innehåller det som syns | en `describedButton` i taget → `actionButton` |
-| (SA5) | `app.test.js` | fokus på rubrikerna; frågan: inget anrop före svaret, fokus på Avbryt och tillbaka, ett anrop, fokus efteråt, månaden i frågan | varje `focus`; `askRemoval` borta |
+| (SA4) | `app.test.js`, `contracts-view.test.js` | inget namn på en radknapp finns två gånger, i månadsvyn och i Inställningar, och de två Spara under Mitt konto; `aria-label` innehåller det som syns | en `describedButton` i taget → `actionButton` |
+| (SA5) | `app.test.js` | fokus på rubrikerna; frågan: inget anrop före svaret, fokus på Avbryt och tillbaka, ett anrop, fokus efteråt, månaden i frågan | varje `focus`; `askRemoval` borta; `preventDefault` borta |
 | (SA6) | `app.test.js`, `sidfot.test.js` | typerna och etiketterna i `index.html`; delvis ifyllt datum och förfallodag skickas inte | varje rad i slingan |

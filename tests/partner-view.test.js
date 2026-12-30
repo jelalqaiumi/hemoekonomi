@@ -132,7 +132,7 @@ test('(PA15) frågan är ordagrant den i specen, och kortet står mellan Inlogga
 </fieldset>
 <p class="field-hint">Ja: partnern ser allt i din budget, också tidigare månader. Det är inkomster, utgifter och sparande med kommentarer och OCR-nummer, räkningar, bindningstider, budgettak och sparmål. Partnern kan aldrig ändra något.</p>
 <p class="field-hint">Nej: partnern ser inget av det. Du kan ändra dig när du vill, och det gäller från nästa gång partnern hämtar något. Byter du lösenord med Glömt lösenordet? blir svaret Nej.</p>
-<button type="submit" class="primary" id="partner-share-save">Spara</button>
+<button type="submit" class="primary" id="partner-share-save" aria-label="Spara valet för partnern">Spara</button>
 </form>`).length, 2);
   const places = ['<h3>Inloggade enheter</h3>', '<div class="card" id="partner-card">\n<h3>Partner</h3>', '<h3>Dina uppgifter</h3>'].map((part) => html.indexOf(part));
   assert.equal(places.includes(-1), false);

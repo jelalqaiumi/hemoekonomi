@@ -10991,10 +10991,13 @@ test('(SA3) insättningens formulär står i målets rad, med målets namn, datu
   dom.falt('deposit-date').focus();
   await efter(() => skicka('goal-form'));
   lage.svar = { status: 200, json: {} };
+  // Attrappen behåller fokus när ett element flyttas, vilket webbläsaren inte gör.
+  const fokusanrop = dom.falt('deposit-date').fokusanrop;
   await efter(() => skicka('goal-form'));
+  assert.equal(dom.falt('deposit-date').fokusanrop, fokusanrop + 1);
   assert.notEqual(rad('Båten'), fore);
   assert.deepEqual([iRaden('Båten'), rubriken(), dom.falt('deposit-amount').value, formularet.hidden], [true, 'Sätt in på Båten', '75', false]);
-  assert.equal(dom.document.activeElement, dom.falt('deposit-date'));
+  assert.equal(dom.document.activeElement.id, 'deposit-date');
 
   dom.falt('deposit-cancel').utlos('click');
   assert.deepEqual([iRaden('Båten'), dom.falt('goal-card').children.includes(formularet), rubriken(), formularet.hidden], [false, true, '', true]);
@@ -11021,16 +11024,14 @@ test('(SA4) varje knapp på en rad i månadsvyn och i Inställningar har ett ege
     SPARRAD_POST
   ];
   const { dom } = await starta(t, planInloggad(
-    (url) => (url === '/api/kategorier'
-      ? listsvar([], [EGEN_GYM, DOLD_GYM])
-      : { status: 200, json: { items, totals: NOLLOR, budgets: [MATTAK, { ...MATTAK, category: 'clothing' }], overlaps: [PAR_RAD] } }),
+    () => ({ status: 200, json: { items, totals: NOLLOR, budgets: [MATTAK, { ...MATTAK, category: 'clothing' }], overlaps: [PAR_RAD] } }),
     () => null,
     () => rakningssvar([
       rakning('series:x:2026-09', 'Elräkning', 50000, '2026-09-25', 9, 'kommande'),
       rakning('series:x:2026-10', 'Elräkning', 50000, '2026-10-25', 39, 'kommande')
     ]),
     () => sparmalssvar([RESMAL, BILMAL, TOMT_MAL])
-  ));
+  ), FRYST_IDAG, { kategorier: () => listsvar([], [EGEN_GYM, DOLD_GYM]) });
   knapp(sparmalsrader(dom)[0], 'secondary goal-toggle').utlos('click');
   const manaden = kravEgnaNamn(dom.falt('month-view'));
   for (const namn of ['Ändra Tandläkare', 'Ta bort Tandläkare', 'Ta bort Vatten', 'Markera som betald: Elräkning', 'Markera som betald: Elräkning, 2026-10-25', 'Sätt in på Bil', 'Ta bort sparposten Extra']) {
@@ -11041,6 +11042,14 @@ test('(SA4) varje knapp på en rad i månadsvyn och i Inställningar har ett ege
   await flush();
   const installningar = kravEgnaNamn(dom.falt('settings-view'));
   assert.ok(installningar.length > 40, String(installningar.length));
+  for (const namn of ['Ändra Gym', 'Dölj Gym', 'Ta bort Gym', 'Visa Bastu', 'Ta bort Bastu']) {
+    assert.ok(installningar.includes(namn), namn);
+  }
+
+  const html = await fs.readFile(new URL('../src/web/index.html', import.meta.url), 'utf8');
+  for (const [id, namn] of [['mail-save', 'Spara valen för mejl'], ['partner-share-save', 'Spara valet för partnern']]) {
+    assert.match(html, new RegExp(`id="${id}" aria-label="${namn}"`));
+  }
 });
 
 test('(SA5) Översikt och Inställningar flyttar fokus till rubriken', async (t) => {
@@ -11057,7 +11066,7 @@ test('(SA5) Översikt och Inställningar flyttar fokus till rubriken', async (t)
       dom.falt(visa).focus();
       dom.falt(visa).utlos('click');
       await flush();
-      assert.equal(dom.document.activeElement, dom.falt(rubrik));
+      assert.equal(dom.document.activeElement?.id, rubrik);
     });
   }
 });
@@ -11077,8 +11086,15 @@ test('(SA5) Ta bort på en engångspost och en förfallen förekomst frågar fö
       knapp(raden, 'remove').utlos('click');
       assert.deepEqual(fragerutan(raden), [['question-text', `Ta bort ${name} i september 2026?`], ...FRAGEKNAPPAR]);
       assert.equal(aktivt().textContent, 'Avbryt');
+      const stoppade = [1, 2].map((detail) => {
+        let stoppad = false;
+        knapp(raden, 'remove').utlos('mousedown', { detail, preventDefault() { stoppad = true; } });
+        return stoppad;
+      });
+      assert.deepEqual(stoppade, [false, true], 'dubbelklicket tar fokus från Avbryt');
       aktivt().utlos('click');
-      assert.deepEqual([fragerutan(raden), aktivt()], [null, knapp(raden, 'remove')]);
+      assert.equal(fragerutan(raden), null);
+      assert.equal(aktivt() === knapp(raden, 'remove'), true, 'Avbryt lämnade inte tillbaka fokus');
       assert.equal(anrop.length, fore, 'ett anrop före svaret på frågan');
 
       const ja = bekrafta(raden);
@@ -11088,9 +11104,20 @@ test('(SA5) Ta bort på en engångspost och en förfallen förekomst frågar fö
       assert.deepEqual(anrop.slice(fore).map(({ method, url }) => `${method} ${url}`), [`DELETE /api/poster/${id}`]);
       anrop.at(-1).svara({ status: 204 });
       await flush();
-      assert.equal(aktivt(), dom.falt(name === 'Vatten' ? 'add-fixed' : 'add-variable'));
+      assert.equal(aktivt()?.id, name === 'Vatten' ? 'add-fixed' : 'add-variable');
     });
   }
+
+  await t.test('den som har gått vidare behåller sin plats', async (t2) => {
+    const { dom, anrop, window } = await starta(t2, planInloggad(() => manadssvar([engang]), () => null));
+    bekrafta(dom.poster('expense')[0]).utlos('click');
+    await flush();
+    window.utlos('keydown');
+    dom.falt('month-next').focus();
+    anrop.at(-1).svara({ status: 204 });
+    await flush();
+    assert.equal(dom.document.activeElement?.id, 'month-next');
+  });
 });
 
 test('(SA6) Datum och Första förfallodag är datumväljare, och ett delvis ifyllt datum skickas inte', async (t) => {

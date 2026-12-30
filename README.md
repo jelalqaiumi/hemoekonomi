@@ -691,7 +691,8 @@ konto fortsätter det att fungera med samma lösenord.
 - Du förblir inloggad i 30 dygn i samma webbläsare. **Logga ut** finns i
   sidomenyn. Då töms allt som hör till ditt konto från sidan. Uppgifterna finns
   kvar till nästa gång du loggar in.
-- Är adressen eller lösenordet fel står `Fel e-postadress eller lösenord.`
+- Är adressen eller lösenordet fel står `Fel e-postadress eller lösenord.` och under det
+  `Är du ny här? Skapa konto`, oavsett om adressen har ett konto.
 - Efter tio felaktiga försök med samma adress inom en kvart får du vänta en
   stund innan du kan försöka igen.
 
@@ -1023,7 +1024,7 @@ redan i första fältet:
 | **Namn** | Fritext, 1 till 60 tecken. |
 | **Belopp (kr)** | Till exempel `12000` eller `139,50`. Se [Så skriver du ett belopp](#så-skriver-du-ett-belopp). |
 | **Kategori** | Sektionens kategorier. Se [Kategorier](#kategorier). |
-| **Datum** | Valfritt. Dagen det hände, som `ÅÅÅÅ-MM-DD`. |
+| **Datum** | Valfritt. Dagen det hände, i en datumväljare. |
 | **Kommentar** | Valfritt. Högst 200 tecken. |
 | **Återkommande** | Kryssruta. Se [Återkommande poster](#återkommande-poster). |
 | **Räkning** | Kryssruta, bara för utgifter. Se [Räkningar och påminnelser](#räkningar-och-påminnelser). |
@@ -1037,7 +1038,7 @@ markerad igen. Tryck Enter för att lägga in nästa post direkt. Avbryt markera
 knappen du kom från. Formulären för budgettak och sparmål fungerar likadant.
 
 Varje post du har lagt in har knapparna **Ändra** och **Ta bort**. **Ta bort** på en
-engångspost tar bort den direkt, utan bekräftelsefråga. Vid ändring är rubriken
+engångspost frågar först, till exempel `Ta bort Bio i oktober 2026?`. Vid ändring är rubriken
 `Ändra post` och knappen heter **Spara ändring**.
 
 En tom sektion visar en egen text med månadens namn, till exempel
@@ -1190,7 +1191,7 @@ utgift du lägger till eller ändrar. Då visas fälten:
 
 | Fält | Vad du skriver |
 |---|---|
-| **Förfallodag** | Som `ÅÅÅÅ-MM-DD`. För en återkommande räkning heter fältet **Första förfallodag**. |
+| **Förfallodag** | I en datumväljare. För en återkommande räkning heter fältet **Första förfallodag**. |
 | **Påminn mig ... dagar innan** | 0 till 30. Förvalt är 3. |
 | **OCR-nummer eller bankgiro (valfritt)** | Högst 60 tecken. Visas med samma ord framför i **Kommande räkningar**. |
 
@@ -2140,7 +2141,9 @@ Har du ändrat något i en annan flik: ladda om sidan.
 
 **En felstavad adress visar `Sidan finns inte`.** En sidadress som inte finns, till
 exempel `/apps`, svarar `404` med en kort sida som har länkar till startsidan och
-appen. En fil som inte finns svarar `404` utan innehåll. En okänd väg under `/api/` svarar i stället `404` med
+appen. En fil som inte finns svarar `404` utan innehåll när en sida hämtar den, och
+med samma sida när du öppnar adressen själv. En okänd väg under `/api/` svarar i
+stället `404` med
 `{"error":"Okänd adress."}`.
 
 **Når sidan inte servern** står `Det gick inte att nå appens server. Försök igen.`
