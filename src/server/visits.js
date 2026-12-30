@@ -6,6 +6,7 @@ import { logError } from './log.js';
 // (ARKITEKTUR.md, "Paket 7.4"). Bara summor sparas. Räkningen sker i minnet, så att en
 // besökare aldrig väntar på databasen, och skrivs sällan, så att databasen får vila.
 
+export const FLUSH_FIRST_MS = 30000;
 export const FLUSH_IDLE_MS = 600000;
 export const FLUSH_MAX_MS = 3600000;
 export const FLUSH_GAP_MS = 1800000;
@@ -57,9 +58,11 @@ export function createVisitCounter({ now = nowIso, openDatabase = getDatabase, s
 
   function startTimer() {
     stopTimer();
-    const due = Math.min(lastAt + FLUSH_IDLE_MS, firstAt + FLUSH_MAX_MS);
-    const earliest = attemptedAt === null ? due : attemptedAt + FLUSH_GAP_MS;
-    const delay = Math.max(due, earliest) - Date.parse(now());
+    // Första gången skrivs det medan databasen ännu är vaken efter serverns start.
+    const due = attemptedAt === null
+      ? firstAt + FLUSH_FIRST_MS
+      : Math.max(Math.min(lastAt + FLUSH_IDLE_MS, firstAt + FLUSH_MAX_MS), attemptedAt + FLUSH_GAP_MS);
+    const delay = due - Date.parse(now());
     // Ställs datorns klocka om får väntan ändå aldrig bli längre än den längsta.
     timer = setTimer(flush, Math.min(Math.max(delay, 0), FLUSH_MAX_MS));
     timer.unref();
