@@ -8,7 +8,7 @@ import { requestDeleteCode, requestEmailChange } from '../src/server/account.js'
 import { removeCategory } from '../src/server/categories.js';
 import { closeDatabase, getDatabase, readRows, write } from '../src/server/db.js';
 import { PARTNER_MESSAGES } from '../src/server/partner.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { insertAccount } from './helpers/sql.js';
 
 // Det samlade ägartestet (PLAN.md del 13, paket 36): varje väg i API:t prövas
@@ -149,7 +149,7 @@ const CODE = '123456';
 // En kod för att radera kontot och en för att byta adress, med samma siffror i
 // båda kontona, så att bara bindningen till kontot skiljer dem åt.
 async function accountCodes(db, userId, account) {
-  const options = { userId, ip: `10.0.0.${account.sek % 250}`, now: NOW, makeCode: () => CODE };
+  const options = { userId, sessionToken: await sessionFor(db, userId, NOW), ip: `10.0.0.${account.sek % 250}`, now: NOW, makeCode: () => CODE };
   const send = async () => 'sent';
   const remove = await requestDeleteCode(db, { ...options, password: TEST_PASSWORD, send });
   const change = await requestEmailChange(db, { ...options, email: `ny-${account.email}`, sendOld: send, sendNew: send });

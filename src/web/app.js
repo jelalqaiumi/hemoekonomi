@@ -3864,7 +3864,7 @@ function showInterrupted({ status, body }, stepChanged, { unchanged, signedOut: 
   }
   const isKnown = status === 200 && typeof body.id === 'string' && typeof body.email === 'string';
   if (isKnown && body.id !== accountId) {
-    void switchAccount((email) => `Du är nu inloggad som ${email}. Anslutningen bröts, så vi vet inte om ändringen av det förra kontot gjordes.`);
+    void switchAccount((email) => `Du är nu inloggad som ${email}. Vi vet inte om ändringen av det förra kontot gjordes.`);
     return null;
   }
   if (isKnown && changed !== undefined && body.email !== ACCOUNT_EMAIL.textContent) {
@@ -4005,7 +4005,7 @@ function submitEmail() {
     answer.status === 200 ? showNewEmail(answer.body.email, stepChanged) : showAccountErrors('email', answer)
   ), {
     unchanged: 'Anslutningen bröts. Adressen var inte bytt när vi kontrollerade. Försök igen.',
-    signedOut: `Anslutningen bröts och du är inte inloggad längre. Adressen kan vara bytt. Logga in med ${newEmail}, eller med ${ACCOUNT_EMAIL.textContent} om det inte går.`,
+    signedOut: `Du är inte inloggad längre. Adressen kan vara bytt. Logga in med ${newEmail}, eller med ${ACCOUNT_EMAIL.textContent} om det inte går.`,
     unknown: 'Anslutningen bröts, så vi vet inte om adressen byttes. Kontrollera anslutningen och ladda om sidan.',
     changed: showNewEmail,
     show: (text) => showAccountError('email', text)
@@ -4022,7 +4022,7 @@ function submitDelete() {
     answer.status === 204 ? leaveAccount('Kontot är borttaget.') : showAccountErrors('delete', answer)
   ), {
     unchanged: 'Anslutningen bröts. Kontot fanns kvar när vi kontrollerade. Försök igen.',
-    signedOut: `Anslutningen bröts och du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med ${ACCOUNT_EMAIL.textContent} finns det kvar.`,
+    signedOut: `Du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med ${ACCOUNT_EMAIL.textContent} finns det kvar.`,
     unknown: 'Anslutningen bröts, så vi vet inte om kontot togs bort. Kontrollera anslutningen och ladda om sidan.',
     show: (text) => showAccountError('delete', text)
   });
@@ -4038,7 +4038,7 @@ function logOutEverywhere() {
     answer.status === 204 ? leaveAccount('Du är utloggad från alla enheter.') : showLogoutAllError(generalText(answer.body))
   ), {
     unchanged: 'Anslutningen bröts. Du var fortfarande inloggad när vi kontrollerade. Försök igen.',
-    signedOut: 'Anslutningen bröts och du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.',
+    signedOut: 'Du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.',
     unknown: 'Anslutningen bröts, så vi vet inte om du loggades ut. Kontrollera anslutningen och ladda om sidan.',
     show: showLogoutAllError
   });

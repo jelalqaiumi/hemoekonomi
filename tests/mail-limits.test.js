@@ -10,7 +10,7 @@ import { areMailingsDelayed, createMailingJob } from '../src/server/mailing-job.
 import { runDailyMailings } from '../src/server/mailings.js';
 import { confirmSubscription, requestSubscription } from '../src/server/newsletter.js';
 import { requestInvite } from '../src/server/partner.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { insert } from './helpers/migration.js';
 import { insertAccount } from './helpers/sql.js';
 
@@ -193,7 +193,7 @@ test('(MT3) kontots övriga mejl prövas och räknas: borttagning ett, byte två
   const [{ id: userId }] = await readRows(db, 'SELECT id FROM users');
   const mails = [];
   const send = async (email) => { mails.push(email); return 'sent'; };
-  const options = { userId, now: NOW, appUrl: BASE, send, sendOld: send, sendNew: send };
+  const options = { userId, sessionToken: await sessionFor(db, userId, NOW), now: NOW, appUrl: BASE, send, sendOld: send, sendNew: send };
   const askDelete = async () => (await requestDeleteCode(db, { ...options, ip: nextIp(), password: TEST_PASSWORD })).status;
   const askChange = async () => (await requestEmailChange(db, { ...options, ip: nextIp(), email: nextEmail() })).status;
   const cases = [
@@ -225,11 +225,13 @@ test('(MT4) en IP-adress orsakar högst 20 mejl på ett dygn, alla sorter tillsa
   const [{ id: userId }] = await readRows(db, "SELECT id FROM users WHERE email = 'anna@example.se'");
   const mails = [];
   const send = async (email) => { mails.push(email); return 'sent'; };
-  const account = { userId, ip, now: NOW, appUrl: BASE, send, sendOld: send, sendNew: send };
+  const account = { userId, sessionToken: await sessionFor(db, userId, NOW), ip, now: NOW, appUrl: BASE, send, sendOld: send, sendNew: send };
   const change = await requestEmailChange(db, { ...account, email: 'ny@example.se', makeCode: () => '123456' });
   assert.equal(change.status, 202);
   assert.equal((await requestDeleteCode(db, { ...account, password: TEST_PASSWORD })).status, 202);
-  assert.equal((await confirmEmailChange(db, { userId, token: change.token, oldCode: '123456', newCode: '123456', now: NOW })).status, 200);
+  assert.equal((await confirmEmailChange(db, { userId, sessionToken: account.sessionToken, token: change.token, oldCode: '123456', newCode: '123456', now: NOW })).status, 200);
+  // Bytet loggade ut kontot.
+  account.sessionToken = await sessionFor(db, userId, NOW);
   await tellEmailChanged(db, { email: 'anna@example.se', now: NOW, send });
   for (let i = 0; i < 4; i += 1) {
     assert.equal((await invite(db, i, { ip, send })).status, 202);
@@ -336,7 +338,8 @@ test('(MT6) bara mejl som kan ha gått iväg räknas', async (t) => {
   const db = await open(t, 1);
   await signIn(db, { email: 'anna@example.se', now: at(-2 * DAY) });
   const [{ id: userId }] = await readRows(db, "SELECT id FROM users WHERE email = 'anna@example.se'");
-  const account = () => ({ userId, ip: nextIp(), now: NOW, appUrl: BASE });
+  const sessionToken = await sessionFor(db, userId, NOW);
+  const account = () => ({ userId, sessionToken, ip: nextIp(), now: NOW, appUrl: BASE });
   for (const [name, kind, ask] of [
     ['kod', 'code', (send) => code(db, { send })],
     ['nytt lösenord', 'code', (send) => reset(db, { email: 'anna@example.se', send })],

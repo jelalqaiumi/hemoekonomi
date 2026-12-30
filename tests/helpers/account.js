@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 
 import { todayIso } from '../../src/core/dates.js';
-import { confirmRegistration, logIn, requestCode, sessionCookie } from '../../src/server/auth.js';
+import { confirmRegistration, createSession, generateToken, logIn, requestCode, sessionCookie } from '../../src/server/auth.js';
 import { readRows } from '../../src/server/db.js';
 
 export const TEST_PASSWORD = 'ett-langt-losenord';
@@ -24,6 +25,11 @@ export async function signIn(db, { email, now, today = todayIso(), ip = nextIp()
     : await createAccount(db, { email, password, ip, now, today });
   assert.equal(signedIn.status, 204, JSON.stringify(signedIn));
   return { token: signedIn.token, cookie: sessionCookie(signedIn.token).split(';')[0] };
+}
+
+// En ny session för ett konto som testet bara har id:t till.
+export function sessionFor(db, userId, now) {
+  return createSession(db, userId, now, randomUUID, generateToken);
 }
 
 async function createAccount(db, { email, password, ip, now, today }) {

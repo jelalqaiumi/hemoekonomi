@@ -8,7 +8,7 @@ import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, SCHEMA_
 import { saveMailSettings } from '../src/server/mail-settings.js';
 import { MAILING_PAUSE_MS, runDailyMailings } from '../src/server/mailings.js';
 import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { QUIET, allRows, columnsByTable, fillEveryTable, insert, newTarget, schema, stepsUpTo, user, version, withDatabase } from './helpers/migration.js';
 import { insertAccount } from './helpers/sql.js';
 
@@ -398,6 +398,7 @@ test('(UT14) kontots koder: 429 ger 502 och ingen kod kvar, och ingen länk för
   const db = await open(t);
   await signIn(db, { email: 'anna@example.se', now: NOW });
   const [{ id: userId }] = await readRows(db, 'SELECT id FROM users');
+  const sessionToken = await sessionFor(db, userId, NOW);
   await write(db, 'DELETE FROM login_codes');
   setEnv(t, { RESEND_API_KEY: 're_prov', RESEND_FROM: 'prov@example.se' });
   t.mock.method(console, 'error', () => {});
@@ -405,8 +406,8 @@ test('(UT14) kontots koder: 429 ger 502 och ingen kod kvar, och ingen länk för
     const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ name }), { status: 429 }));
     const options = { ip: '10.9.9.9', now: NOW, appUrl: BASE };
     assert.equal((await requestCode(db, { ...options, email: 'ny@example.se', password: TEST_PASSWORD })).status, 502, name);
-    assert.equal((await requestDeleteCode(db, { ...options, userId, password: TEST_PASSWORD })).status, 502, name);
-    assert.equal((await requestEmailChange(db, { ...options, userId, email: 'ny@example.se' })).status, 502, name);
+    assert.equal((await requestDeleteCode(db, { ...options, userId, sessionToken, password: TEST_PASSWORD })).status, 502, name);
+    assert.equal((await requestEmailChange(db, { ...options, userId, sessionToken, email: 'ny@example.se' })).status, 502, name);
     const reset = await requestPasswordReset(db, { ...options, email: 'anna@example.se' });
     assert.equal(reset.status, 202, name);
     await reset.finish();
@@ -502,12 +503,13 @@ test('(UT4) koderna för konton går igenom när utskickens månad är full', as
   const db = await open(t);
   await signIn(db, { email: 'anna@example.se', now: NOW });
   const [{ id: userId }] = await readRows(db, 'SELECT id FROM users');
+  const sessionToken = await sessionFor(db, userId, NOW);
   await fillMails(db, 1200, '2026-12-10T06:00:00.000Z');
   const options = { ip: '10.9.9.9', now: NOW, appUrl: BASE };
   const send = async () => 'sent';
   assert.equal((await requestCode(db, { ...options, email: 'ny@example.se', password: TEST_PASSWORD, send })).status, 202);
-  assert.equal((await requestDeleteCode(db, { ...options, userId, password: TEST_PASSWORD, send })).status, 202);
-  assert.equal((await requestEmailChange(db, { ...options, userId, email: 'ny@example.se', sendOld: send, sendNew: send })).status, 202);
+  assert.equal((await requestDeleteCode(db, { ...options, userId, sessionToken, password: TEST_PASSWORD, send })).status, 202);
+  assert.equal((await requestEmailChange(db, { ...options, userId, sessionToken, email: 'ny@example.se', sendOld: send, sendNew: send })).status, 202);
   assert.equal((await requestPasswordReset(db, { ...options, email: 'anna@example.se', send })).status, 202);
 });
 

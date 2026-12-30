@@ -6,7 +6,7 @@ import { deleteAccount, requestDeleteCode, requestEmailChange } from '../src/ser
 import { MEMORY_PATH, openDatabase, readRows, write } from '../src/server/db.js';
 import { runDailyMailings } from '../src/server/mailings.js';
 import { canEndNewsletter, CONFIRM_TTL_MS, NEWSLETTER_LIMITS, NEWSLETTER_MESSAGES, confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from '../src/server/newsletter.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { insert } from './helpers/migration.js';
 
 // (E8-16) till (E8-19) ARKITEKTUR.md, "Etapp 8, paket 8.5". Sändaren är alltid utbytt.
@@ -164,11 +164,12 @@ test('(E8-17) ett fullt nyhetsbrev stoppar varken kontots koder eller utskicken'
   await fill(db, 6, { email: ANNA, ip: '10.0.0.1' });
   await fill(db, 6, { email: 'ny@example.se', ip: '10.0.0.1' });
   assert.deepEqual((await subscribe(db)).result, TOO_MANY);
+  const sessionToken = await sessionFor(db, userId, NOW);
   const options = { ip: '10.0.0.1', now: NOW, appUrl: BASE, password: TEST_PASSWORD, send: async () => 'sent' };
   assert.equal((await requestCode(db, { ...options, email: 'ny@example.se' })).status, 202);
-  assert.equal((await requestDeleteCode(db, { ...options, userId })).status, 202);
+  assert.equal((await requestDeleteCode(db, { ...options, userId, sessionToken })).status, 202);
   assert.equal((await requestPasswordReset(db, { ...options, email: ANNA })).status, 202);
-  assert.equal((await requestEmailChange(db, { ...options, userId, email: 'ny@example.se', sendOld: options.send, sendNew: options.send })).status, 202);
+  assert.equal((await requestEmailChange(db, { ...options, userId, sessionToken, email: 'ny@example.se', sendOld: options.send, sendNew: options.send })).status, 202);
 
   await insert(db, 'mail_settings', { user_id: userId, reminders: 1, monthly_report: 0, unsubscribe_key: 'n' });
   await insert(db, 'month_items', {
@@ -309,8 +310,9 @@ test('(E8-19) kontots borttagning rör inte nyhetsbrevets rader', async (t) => {
   await subscribe(db);
   const before = await subscribers(db);
   const codes = [];
-  const { token } = await requestDeleteCode(db, { userId, password: TEST_PASSWORD, ip: '1', now: NOW, send: async (email, code) => { codes.push(code); return 'sent'; } });
-  assert.equal((await deleteAccount(db, { userId, token, code: codes[0], now: NOW })).status, 204);
+  const sessionToken = await sessionFor(db, userId, NOW);
+  const { token } = await requestDeleteCode(db, { userId, sessionToken, password: TEST_PASSWORD, ip: '1', now: NOW, send: async (email, code) => { codes.push(code); return 'sent'; } });
+  assert.equal((await deleteAccount(db, { userId, sessionToken, token, code: codes[0], now: NOW })).status, 204);
   assert.equal((await readRows(db, 'SELECT id FROM users')).length, 0);
   assert.deepEqual([await subscribers(db), await requests(db)], [before, [ANNA]]);
 });

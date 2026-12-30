@@ -2234,7 +2234,7 @@ async function answerAccountCode(req, res, now, request, field) {
   }
   let result;
   try {
-    result = await request(getDatabase(), { userId: session.userId, [field]: body[field], ip: clientIp(req), now });
+    result = await request(getDatabase(), { userId: session.userId, sessionToken: readSessionToken(req), [field]: body[field], ip: clientIp(req), now });
   } catch (error) {
     sendFailure(res, error);
     return;
@@ -2264,6 +2264,7 @@ async function handleChangeEmail(req, res, now) {
   try {
     result = await confirmEmailChange(getDatabase(), {
       userId: session.userId,
+      sessionToken: readSessionToken(req),
       token: body.token,
       oldCode: body.oldCode,
       newCode: body.newCode,
@@ -2308,7 +2309,7 @@ async function handleDeleteAccount(req, res, now) {
   }
   let result;
   try {
-    result = await deleteAccount(getDatabase(), { userId: session.userId, token: body.token, code: body.code, now });
+    result = await deleteAccount(getDatabase(), { userId: session.userId, sessionToken: readSessionToken(req), token: body.token, code: body.code, now });
   } catch (error) {
     sendFailure(res, error);
     return;

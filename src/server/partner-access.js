@@ -14,5 +14,9 @@ export async function budgetOwnerFor(db, userId) {
 // Kontots eget svar blir Nej, och dess väntande inbjudan slutar gälla.
 export async function closeSharing(db, userId) {
   await write(db, 'UPDATE partner_links SET shares = 0 WHERE user_id = ?', [userId]);
+  await forgetInvite(db, userId);
+}
+
+export async function forgetInvite(db, userId) {
   await write(db, 'DELETE FROM partner_invites WHERE user_id = ?', [userId]);
 }

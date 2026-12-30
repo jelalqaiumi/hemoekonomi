@@ -5,7 +5,7 @@ import { confirmEmailChange, deleteAccount, requestDeleteCode, requestEmailChang
 import { readRows, write } from '../src/server/db.js';
 import { PARTNER_MESSAGES } from '../src/server/partner.js';
 import { readShared } from '../src/server/shared.js';
-import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { openApi } from './helpers/api.js';
 
 // (GU4)-(GU7) och (GU10)-(GU12) ARKITEKTUR.md, "Etapp 6.6b", genom vägarna.
@@ -256,8 +256,9 @@ const NEW = 'nyanna@example.se';
 async function changeAddress(api, userId) {
   const codes = ['111111', '222222'];
   const sent = async () => 'sent';
-  const { token } = await requestEmailChange(api.db, { userId, email: NEW, now: NOW, makeCode: () => codes.shift(), sendOld: sent, sendNew: sent, sendTaken: sent });
-  assert.equal((await confirmEmailChange(api.db, { userId, token, oldCode: '111111', newCode: '222222', now: NOW })).status, 200);
+  const sessionToken = await sessionFor(api.db, userId, NOW);
+  const { token } = await requestEmailChange(api.db, { userId, sessionToken, email: NEW, now: NOW, makeCode: () => codes.shift(), sendOld: sent, sendNew: sent, sendTaken: sent });
+  assert.equal((await confirmEmailChange(api.db, { userId, sessionToken, token, oldCode: '111111', newCode: '222222', now: NOW })).status, 200);
 }
 
 test('(GU12) en ny adress visas för partnern men aldrig för en tidigare partner', async (t) => {
@@ -283,9 +284,10 @@ test('(GU12) efter ett raderat konto finns varken adressen eller konto-id:t i n�
   await api.pay('anna', await api.link('anna', 'berit', 'k-1'), 100, { name: 'Hyra' });
   await api.pay('berit', 'k-1', 30);
   const { id } = api.accounts.anna;
-  const { token } = await requestDeleteCode(api.db, { userId: id, password: TEST_PASSWORD, now: NOW, makeCode: () => '123456', send: async () => 'sent' });
+  const sessionToken = await sessionFor(api.db, id, NOW);
+  const { token } = await requestDeleteCode(api.db, { userId: id, sessionToken, password: TEST_PASSWORD, now: NOW, makeCode: () => '123456', send: async () => 'sent' });
   const before = (await api.get('berit')).shared;
-  assert.equal((await deleteAccount(api.db, { userId: id, token, code: '123456', now: NOW })).status, 204);
+  assert.equal((await deleteAccount(api.db, { userId: id, sessionToken, token, code: '123456', now: NOW })).status, 204);
   assert.deepEqual(await api.get('berit'), { shared: null, former: [{ ...before, email: null }] });
   assert.deepEqual(await api.ok('berit', 200, 'GET', '/api/partner'), { partner: null, invite: null });
 

@@ -238,7 +238,7 @@ const EMAIL_CARD = `        <div class="card" id="email-card">
 
         <div class="card">
           <h3>Inloggade enheter</h3>
-          <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
+          <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här. Koder för att byta adress eller ta bort kontot slutar gälla, och en inbjudan till en partner som väntar på svar dras tillbaka.</p>
           <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
           <p class="form-error" id="logout-all-error" role="alert"></p>
         </div>
@@ -1360,24 +1360,24 @@ test('(FK2) omtaget efter ett 401 bär kontot från det första försöket', asy
 // ---------------------------------------------------------------------------
 
 const USED_CODE = Object.freeze({ status: 410, json: { error: GONE } });
-const OTHER_NOW = `Du är nu inloggad som ${BERIT}. Anslutningen bröts, så vi vet inte om ändringen av det förra kontot gjordes.`;
+const OTHER_NOW = `Du är nu inloggad som ${BERIT}. Vi vet inte om ändringen av det förra kontot gjordes.`;
 const FINALS = Object.freeze({
   radering: {
     send: (page) => { page.fill(FLOWS.delete.codes); page.submit(FLOWS.delete); }, flow: 'delete', error: 'delete-error', focus: 'delete-code',
     kept: FLOWS.delete.kept,
-    gone: `Anslutningen bröts och du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med ${NILS} finns det kvar.`,
+    gone: `Du är inte inloggad längre. Kontot kan vara borttaget. Går det att logga in med ${NILS} finns det kvar.`,
     unknown: 'Anslutningen bröts, så vi vet inte om kontot togs bort. Kontrollera anslutningen och ladda om sidan.'
   },
   byte: {
     send: (page) => { page.fill(FLOWS.email.codes); page.submit(FLOWS.email); }, flow: 'email', error: 'email-error', focus: 'email-old-code',
     kept: FLOWS.email.kept,
-    gone: `Anslutningen bröts och du är inte inloggad längre. Adressen kan vara bytt. Logga in med ${NEW}, eller med ${NILS} om det inte går.`,
+    gone: `Du är inte inloggad längre. Adressen kan vara bytt. Logga in med ${NEW}, eller med ${NILS} om det inte går.`,
     unknown: 'Anslutningen bröts, så vi vet inte om adressen byttes. Kontrollera anslutningen och ladda om sidan.'
   },
   'logga ut överallt': {
     send: (page) => page.dom.falt('logout-all').utlos('click'), flow: 'delete', error: 'logout-all-error', focus: 'logout-all',
     kept: LOGOUT_KEPT,
-    gone: 'Anslutningen bröts och du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.',
+    gone: 'Du är inte inloggad här längre. Vi vet inte om de andra enheterna loggades ut. Logga in och klicka på knappen igen om du är osäker.',
     unknown: 'Anslutningen bröts, så vi vet inte om du loggades ut. Kontrollera anslutningen och ladda om sidan.'
   }
 });

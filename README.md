@@ -753,7 +753,8 @@ du:
 - **Byta e-postadress.** Skriv den nya adressen och klicka **Skicka koder**. En kod
   går till din nuvarande adress och en till den nya. Skriv in båda och klicka **Byt
   adress**. Lösenordet är detsamma, och du loggas ut på alla andra enheter.
-- **Logga ut från alla enheter**, också den du använder.
+- **Logga ut från alla enheter**, också den du använder. Koder för att byta adress eller
+  ta bort kontot slutar gälla, och en väntande partnerinbjudan dras tillbaka.
 - **Ladda ner mina uppgifter.** Du får filen `hem-och-ekonomi.json` med det du har
   lagt in (poster, tak, räkningar och betalningar, sparmål och kategorier) och dina
   inloggningar.
