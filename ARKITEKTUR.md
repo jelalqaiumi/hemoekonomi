@@ -39000,16 +39000,19 @@ när ett konto tas bort.
 |-----|-----------|------|
 | `GET /api/mig/utskick` | `handleReadMailSettings` | `200 { reminders, monthlyReport }`, booleska |
 | `PUT /api/mig/utskick`, samma kropp | `handleSaveMailSettings` | `200` med det sparade. Annat än exakt två booleska fält: `400 { error: UNPARSABLE_MESSAGE }` |
-| `POST /api/avregistrera/<nyckel>` | `handleUnsubscribe`, utan session | alltid `204`, också för en okänd nyckel. Kroppen läses inte. Kakan rörs inte |
+| `POST /api/avregistrera/<nyckel>` | `handleUnsubscribe`, utan session | `204`. En okänd nyckel ger alltid `404 { error }` med texten nedan, eftersom länken kan ha kortats av. Kroppen läses inte. Kakan rörs inte |
 
-`unsubscribe` gör `UPDATE mail_settings SET reminders = 0, monthly_report = 0 WHERE unsubscribe_key = ?`. En `GET` på vägen ger
+`unsubscribe` gör `UPDATE mail_settings SET reminders = 0, monthly_report = 0 WHERE unsubscribe_key = ?` och svarar `true` när en
+rad träffades. Annars är svaret `Länken är inte hel. Öppna den från mejlet igen, eller stäng av mejlen under Mitt konto.`
+Nyckeln har 256 bitar, så svaret går inte att använda för att gissa en. En `GET` på vägen ger
 `405` och ändrar ingenting, eftersom mejlprogram öppnar länkar i förväg.
 
 ### Utskicket
 
 ```js
-// Ger { sent, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes.
-export async function runDailyMailings(db, { today, now, sendReminder, sendReport, pause })
+// Ger { sent, unknown, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes
+// eller efter MAX_UNKNOWN_IN_A_ROW okända utfall i rad (5.8). now är körningens start, och bara rensningen använder den. clock läses för varje mejl.
+export async function runDailyMailings(db, { today, now, clock = nowIso, sendReminder, sendReport, pause })
 ```
 
 Är `publicBaseUrl(null)` `null` kastas `DatabaseError` före första läsningen, eftersom mejlet då saknar länk.
@@ -39020,7 +39023,7 @@ påminnelser, sedan alla rapporter. Ett konto som kastar räknas i `failed`, log
 
 | Post | Villkor | `item_key` |
 |------|---------|------------|
-| räkning | `collectReminders(userId, today)` med status `paminnelse`. Förfallna räkningar mejlas inte | `` `bill:${key}` `` |
+| räkning | `collectReminders(userId, today)` med status `paminnelse`. Förfallna räkningar mejlas inte | `` `bill:${key}:${dueDate}` ``, så att ett flyttat datum ger en ny påminnelse |
 | bindningstid | raden i `readContracts(userId, today)` har `bindingUntil` från och med `today` till och med 30 dagar senare | `` `binding:${seriesId}:${bindingUntil}` `` |
 
 **Månadsrapporten** gäller förra månaden och skickas dag 1 till 7, med nyckeln `` `report:${månad}` ``. Den bygger på `totals` ur
@@ -39029,14 +39032,25 @@ påminnelser, sedan alla rapporter. Ett konto som kastar räknas i `failed`, log
 **Bokföringen**, per mejl:
 
 1. En transaktion: `lockMailRequests(db)`, taken, inställningen läst på nytt (är den av skickas inget), adressen ur `users`,
-   `INSERT INTO mailings … ON CONFLICT DO NOTHING RETURNING item_key` och en rad i `mail_sends`. Bara de nycklar som kom tillbaka
+   `INSERT INTO mailings … ON CONFLICT DO NOTHING RETURNING item_key` och en rad i `mail_sends`. Tiden i raderna, och den taken räknas från, är `clock()` läst efter låset. Bara de nycklar som kom tillbaka
    är med i mejlet. Kom ingen tillbaka skrivs ingen rad i `mail_sends`, och kontot hoppas över.
 2. Mejlet skickas efter transaktionen.
-3. `sent` och `unknown`: `last_mailed_at = now`. `failed`: mejlets rader i `mailings` tas bort, så att nästa körning försöker igen. Raden i
-   `mail_sends` står kvar. `limited`: som `failed`, och hela körningen slutar direkt med `stopped: true`.
+3. `sent` och `unknown`: `last_mailed_at = clock()`. `failed`: mejlets rader i `mailings` tas bort, så att nästa körning försöker igen, och
+   `last_mailed_at` sätts som för ett skickat mejl, så att en adress som alltid nekas inte står först i kön. Raden i
+   `mail_sends` står kvar. `limited`: raderna tas bort, `last_mailed_at` ändras inte, och hela körningen slutar direkt med
+   `stopped: true`, också när raderna inte går att ta bort.
 
 Avbryts servern mellan 1 och 2 uteblir mejlet. Det är valt. Mejlen skickas ett i taget med minst `MAILING_PAUSE_MS` (250) emellan,
 genom en injicerbar `pause`. Resend godtar tio anrop per sekund för hela kontot, och koderna ska alltid få plats.
+
+**Utfallen för utskicken.** `failed` är bara ett tydligt nej: `4xx` utom `408` och `429`, eller fel i inställningarna. Varje annat felsvar
+(`408`, `500`, `502`, `503`, `504` och övriga utanför `4xx`) kan betyda att mejlet gick iväg. Det ger `unknown` och loggraden
+`` `Oklart om mejlet skickades: Resend svarade ${status} (${namn}).` ``, och mejlet skickas inte igen. Kontots koder får `failed` som förut.
+
+**Okända utfall i rad (5.8).** `unknown` räknas för sig, inte i `sent`. Efter `MAX_UNKNOWN_IN_A_ROW` (3) mejl i rad med `unknown` slutar
+körningen med `stopped: true`, så att ett avbrott hos Resend inte bockar av resten av dagens mejl. Räkningen går över kontona och från
+påminnelserna till rapporterna. `sent` och `failed` nollställer den, och ett konto som hoppas över ändrar den inte.
+De tre mejlen står kvar som skickade. Resten är orörda och tas av nästa körning.
 
 **`429` från Resend** betyder att mejlet varken är skickat eller köat, både när kvoten är slut och vid för många anrop.
 `sendMail` ger därför `failed` för `429`, som i dag, och kontots koder ändras inte: raden med koden tas bort och svaret är `502`. För Glömt
@@ -39060,7 +39074,7 @@ dem och för koder som begärs senare samma dygn. Den garanterar inte koderna om
 
 ### Mejlen
 
-Texten är ren text. Beloppen skrivs med `formatSek`, månadsnamn med `monthName`. Ämnet innehåller aldrig belopp eller namn.
+Texten är ren text. Radbrytningar och andra styrtecken i ett namn blir ett blanksteg, så att ett namn aldrig blir fler rader. Beloppen skrivs med `formatSek`, månadsnamn med `monthName`. Ämnet innehåller aldrig belopp eller namn.
 
 | Mejl | Ämne |
 |------|------|
@@ -39082,7 +39096,7 @@ Räkningarna står först, sorterade som `collectReminders`, sedan bindningstide
 `` `Och ${antal} till i appen.` ``. Rapporten:
 
 ```text
-<mening om det som blev över> <jämförelsen>
+<meningen för månaden> <meningen för månaden före>
 
 Inkomster: <belopp>
 Utgifter: <belopp>
@@ -39095,18 +39109,14 @@ Du får mejlet eftersom du har slagit på månadsrapporten. Stäng av alla såda
 
 | `leftOre` | Mening |
 |-----------|--------|
-| över 0 | `` `I ${månad} blev ${belopp} över.` `` |
+| över 0 | `` `I ${månad} hade du ${belopp} över.` `` |
 | 0 | `` `I ${månad} gick det jämnt ut.` `` |
 | under 0 | `` `I ${månad} fattades ${belopp}.` `` med beloppet utan minus |
 
-| Skillnad mot månaden före | Jämförelse |
-|---------------------------|------------|
-| månaden före var tom | ingen |
-| mer, mindre | `` `Det är ${belopp} mer än i ${månad}.` ``, `mindre` i stället för `mer` |
-| lika | `` `Det är lika mycket som i ${månad}.` `` |
+Månaden före får samma mening med sitt eget tal, utan `mer` eller `mindre`. Var den tom utelämnas den.
 
-Facit: november 320 000 öre, oktober 240 000 öre ger
-`I november blev 3\u00a0200,00\u00a0kr över. Det är 800,00\u00a0kr mer än i oktober.`
+Facit: november 320 000 öre, oktober -30 000 öre ger
+`I november hade du 3\u00a0200,00\u00a0kr över. I oktober fattades 300,00\u00a0kr.`
 
 `sendMail` skickar dessutom huvudena `List-Unsubscribe: <{basadress}/api/avregistrera/{nyckel}>` (med vinkelparenteserna) och
 `List-Unsubscribe-Post: List-Unsubscribe=One-Click` för de två mejlen, i Resends fält `headers`. Koderna får inga.
@@ -39129,7 +39139,8 @@ testas med kortet framtaget i testet.
 **Länken** `/app#avregistrera=<nyckel>`. Nyckeln står efter `#` så att den aldrig når serverns eller Renders logg. Appen läser
 den först av allt, tar bort den ur adressen med `replaceState` och visar kortet `#unsubscribe-card` ovanför den vy som annars
 visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
-`POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` Annars `GENERAL_ERROR`, och knappen går att trycka på igen.
+`POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` `404` ger serverns text, annars visas
+`GENERAL_ERROR`. Knappen går att trycka på igen.
 
 ### Export, policy och README
 
@@ -39148,16 +39159,16 @@ visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter
 |-------|--------|------------|
 | (UT1) `mailings.test.js` | steg 11 på en databas i version 10: rader kvar, tabellerna tomma | en sats borttagen |
 | (UT2) samma | två körningar i rad ger ett mejl; två samtidiga ger ett; en ny räkning dagen efter ger ett mejl med bara den | `ON CONFLICT`-raderna räknas som nya; transaktionen lagd efter utskicket |
-| (UT3) samma | `failed` ger ett nytt försök, `unknown` inte; ett konto som kastar stoppar inte nästa | en per utfall |
-| (UT14) samma, `mail.test.js` och `auth.test.js` | `429` med `daily_quota_exceeded`, `monthly_quota_exceeded` och för många anrop: körningen slutar efter ett anrop, nycklarna är fria och nästa körning skickar. Samma tre svar för kod för nytt konto, radering och adressbyte ger `502` och ingen kvarvarande kod; för Glömt lösenord ingen kvarvarande länk. Pausen ligger mellan två mejl | `limited` också för koderna; körningen fortsätter efter `limited`; pausen borttagen |
-| (UT4) samma | varje tak på båda sidor om gränsen, tre källor för sig, och `reset` mot `email`; en kod går att begära när taken är nådda; kontot raderas och räkningen står kvar | varje källa borttagen; `>=` till `>` per tak; `2` till `1` |
-| (UT5) samma | inget val, bara det ena, båda; avstängt mellan läsningen och bokföringen ger inget mejl; adressen är den som gäller då | den nya läsningen borttagen; ett val per sort omkastat |
-| (UT6) samma | räkning med `paminnelse` och `forfallen`; bindningstid i går, i dag, om 30 och 31 dagar; rapport dag 1, 7 och 8, i januari, tom månad | en per gräns |
-| (UT7) samma | ordningen: taket når två av tre konton, nästa dag får det tredje sitt; påminnelser före rapporter | `NULLS FIRST` borttaget; ordningen omkastad |
+| (UT3) samma | `failed` ger ett nytt försök, `unknown` inte, och ett tidigare skickat mejls nyckel står kvar; ett konto som kastar stoppar inte nästa | en per utfall; `item_key` borttagen ur `SQL_RELEASE` |
+| (UT14) samma, `mail.test.js` och `auth.test.js` | `429` med `daily_quota_exceeded`, `monthly_quota_exceeded` och för många anrop: körningen slutar efter ett anrop, nycklarna är fria och nästa körning skickar. Samma tre svar för kod för nytt konto, radering och adressbyte ger `502` och ingen kvarvarande kod; för Glömt lösenord ingen kvarvarande länk. Släppet kastar: ändå ett enda anrop. `500` till `504` och `408` ger `unknown` bara för utskicken. Pausen ligger mellan två mejl | felet från släppet inte fångat; en status i taget; `limited` också för koderna; körningen fortsätter efter `limited`; pausen borttagen |
+| (UT4) samma | varje tak på båda sidor om gränsen, tre källor för sig, och `reset` mot `email`; en kod går att begära när taken är nådda; kontot raderas och räkningen står kvar; tiden är mejlets egen | `now` i stället för `clock()`; varje källa borttagen; `>=` till `>` per tak; `2` till `1` |
+| (UT5) samma | inget val, bara det ena, båda; ett slag i taget avstängt mellan läsningen och bokföringen ger inget mejl av det slaget; adressen är den som gäller då | den nya läsningen borttagen; ett val per sort omkastat |
+| (UT6) samma | räkning med `paminnelse` och `forfallen`; ett flyttat förfallodatum ger ett nytt mejl, samma datum inget; bindningstid i går, i dag, om 30 och 31 dagar; rapport dag 1, 7 och 8, i januari, tom månad | en per gräns |
+| (UT7) samma | ordningen: taket når två av tre konton, nästa dag får det tredje sitt; ett konto som alltid nekas flyttas sist; påminnelser före rapporter | `NULLS FIRST` borttaget; ordningen omkastad |
 | (UT8) samma | två konton med olika uppgifter: vart och ett får bara sina namn och belopp | `U` i varje sats i `mailings.js` och `mail-settings.js` |
-| (UT9) `mail-text.test.js` | varje rad i texttabellerna, facit, 20 och 21 rader | en per rad; `Math.abs` borttaget |
+| (UT9) `mail-text.test.js` | varje rad i texttabellerna, de nio kombinationerna av över, jämnt och under, 20 och 21 rader, styrtecken i namn | en per rad; `Math.abs` borttaget; styrtecknen kvar |
 | (UT10) `mail.test.js` | huvudena bara på de två mejlen; loggen saknar adress, namn, belopp och nyckel | huvudena på en kod; nyckeln i loggraden |
-| (UT11) `api.test.js` | vägarna; okänd och känd nyckel ger samma svar; `GET` ändrar inget; annat kontos val orört; samma nyckel två gånger | `WHERE` borttaget; svaret `404` för en okänd nyckel |
+| (UT11) `api.test.js` | vägarna; varje okänd nyckel ger samma `404`; `GET` ändrar inget; annat kontos val orört; samma nyckel två gånger | `WHERE` borttaget; `204` för en okänd nyckel |
 | (UT12) `app.test.js` | kortet dolt och inget `GET /api/mig/utskick`; framtaget: varje läge; länken: adressen ren före första anropet, inget `POST` före klicket, inloggad och utloggad, `500` | `hidden` borttaget; `POST` vid laddningen; `replaceState` borttaget |
 | (UT13) samma som (OW1) | `runDailyMailings` anropas ingenstans i `src` | ett anrop i `server.js` |
 
@@ -39182,6 +39193,8 @@ utskicket ska köras när det är samma dag i Sverige, till exempel klockan 6 UT
 
 - **En inställningsrad och en nyckel per konto, som stänger av allt.** Skäl: den som klickar på Stäng av ska slippa mejl, inte välja bland sorter. (nej)
 - **Bokföring före utskicket.** (ja, 2026-12-27 om gränserna i del 14: "inget svar" kan betyda att mejlet gick iväg)
+- **Månaderna jämförs inte i rapporten.** Skäl: `mer` och `mindre` blir fel när någon av dem är under noll. (ja, 2026-12-30)
+- **En okänd stopplänk ger `404`.** Skäl: `204` sade att mejlen var avstängda fast inget hade ändrats. (ja, 2026-12-30)
 - **Taken räknas i en tabell utan konto.** (ja, 2026-12-28 om taket som nollställdes när kontot raderades)
 - **Kortet är dolt tills utskicken startar.** (ja, 2026-10-12 om löften som inte stämmer)
 - **Förfallna räkningar mejlas inte.** Skäl: appen vet inte om de är betalda utanför appen, och mejlet kan komma varje månad i onödan. (nej)
@@ -40062,7 +40075,7 @@ som de andra vägarna. Utan nyckel faller anropet alltså vidare till samma `404
 | annan metod än `POST` | `405`, som i dag |
 | huvudet saknas eller nyckeln är fel | `401` utan kropp. Databasen, sessionen och kroppen läses inte, och inget loggas |
 | körningen blev klar | `204` |
-| körningen blev klar, `failed` är över 0 och `sent` är 0 | `502` utan kropp |
+| körningen blev klar, `sent` är 0 och `failed` eller `unknown` är över 0 | `502` utan kropp |
 | körningen kastade | `500` genom `sendFailure` |
 
 Ingen session läses och ingen kaka sätts. En gissningsgräns behövs inte: nyckeln har 256 slumpade bitar, och fel nyckel kostar bara en hash.
@@ -40073,8 +40086,8 @@ försöker igen. Pausen ligger i processens minne. Två processer samtidigt, som
 
 **Körningen:** `run(db, { today: stockholmDay(now), now })`. Efter `204` skrivs `job_runs` med `name = 'mailings'` och `finished_at = now`
 (`INSERT … ON CONFLICT (name) DO UPDATE`). Sedan en rad på stdout, bara i Renders logg:
-`` `Utskick: ${sent} skickade, ${failed} misslyckade, ${skipped} hoppades över.` ``, och är `stopped` sant
-` Ett tak nåddes, resten tas vid nästa körning.` direkt efter. `areMailingsDelayed` är sant när raden saknas eller är äldre än `MAILING_DELAY_MS`.
+`` `Utskick: ${sent} skickade, ${unknown} okända, ${failed} misslyckade, ${skipped} hoppades över.` ``, och är `stopped` sant
+` Körningen stannade: ett tak nåddes eller mejltjänsten svarade inte som den ska. Resten tas vid nästa körning.` direkt efter. `areMailingsDelayed` är sant när raden saknas eller är äldre än `MAILING_DELAY_MS`.
 
 | Händelse | Följd |
 |----------|-------|
@@ -40178,10 +40191,11 @@ fast valen ligger kvar i databasen. Det står i README.
 | (SU1) `mailing-job.test.js` | steget från versionen före: rader kvar, tabellen tom | satsen borttagen |
 | (SU2) samma | nyckeln: 42, 43, 128 och 129 tecken, blanksteg runt, `å` inuti, tom, saknas; varningen utan värdet | `43` → `42`; `128` → `129`; `^` och `$` borttagna, en i taget; `trim` borttagen |
 | (SU3) samma | huvudet: rätt, fel nyckel med samma längd, kortare, `bearer`, två blanksteg, utan `Bearer`, saknas. Källtexten har `timingSafeEqual` och jämför inte nyckeln med `===` | jämförelsen → `true`; `timingSafeEqual` → `===` |
-| (SU4) `api.test.js` | utan nyckel samma svar som `/api/finns-inte` för `GET`, `POST` och `PUT`; med nyckel `405`, `401`, `204`, `502`, `500`; vid `401` anropas databasen inte; ingen `Set-Cookie`; kroppen tom | `&& isMailingOn()` borttaget; kontrollen av huvudet flyttad efter körningen; `sent === 0` borttaget |
+| (SU4) `api.test.js` | utan nyckel samma svar som `/api/finns-inte` för `GET`, `POST` och `PUT`; med nyckel `405`, `401`, `204`, `502`, `500`; vid `401` anropas databasen inte; ingen `Set-Cookie`; kroppen tom | `&& isMailingOn()` borttaget; kontrollen av huvudet flyttad efter körningen; `sent === 0` borttaget; `unknown > 0` borttaget |
 | (SU5) `mailing-job.test.js` | två samtidiga anrop ger en körning; 9.59 och 10.00 minuter efter `204` och efter `502`; direkt efter ett kast; en äldre `now` | den pågående körningen inte delad; `<` → `<=`; `502` minns inte; kastet minns |
 | (SU6) samma | `today` är Sveriges dag vid `22:30Z` i juli och `23:30Z` i december; raden på stdout utan adresser, med och utan tak | `stockholmDay(now)` → `now.slice(0, 10)`; `stopped` utelämnat |
-| (SU7) samma | `delayed`: ingen rad, exakt tre dygn, en millisekund mer; `502` och kast skriver ingen rad | `>` → `>=`; raden skriven också vid `502` |
+| (SU11) `mailings.test.js` | två okända i rad och ett lyckat eller nekat emellan: körningen går vidare; tre i rad: den slutar, det fjärde mejlet är orört och nästa körning tar det; ett överhoppat konto emellan ändrar inget; raden går från påminnelser till rapporter | `3` → `2` och `4`; nollställningen borttagen för `sent` och för `failed`; nollställd av ett överhoppat konto och mellan slagen; `unknown` räknat i `sent` |
+| (SU7) samma som (SU6) | `delayed`: ingen rad, exakt tre dygn, en millisekund mer; `502` och kast skriver ingen rad | `>` → `>=`; raden skriven också vid `502` |
 | (SU8) `server.test.js`, `sidor.test.js` | policyn med och utan nyckel, ordagrant och utan markörer i svaret; nyckel med fel form ger sidan utan texterna; ett trasigt par kastar; ingen annan publik sida nämner påminnelser via mejl | `isOn` alltid sant; ett par utan slutmarkör i filen; spärren borttagen |
 | (SU9) `app.test.js` | kortet för `mailings` sant, falskt och saknat; inget anrop till `utskick` när det är dolt; `delayed` sant och sedan falskt; utloggning och ett annat konto | `!== true` → `=== false`; raden i `clearAccountView` borttagen; `#mail-delayed` döljs inte |
 | (SU10) `workflow.test.js` (ny) | filen är blocket ovan, tecken för tecken; vägen och nyckelns namn är de i `src/server`; ingen `uses:`, `pull_request` eller `set -x` | `permissions: {}` borttaget; vägen ändrad i `api.js` |
@@ -40202,6 +40216,8 @@ fast valen ligger kvar i databasen. Det står i README.
 
 ### Beslutslogg 5.8
 
+- **Okända utfall räknas för sig, tre i rad stoppar körningen, och `502` när inget säkert skickades** (koordinatorn 2026-12-30, efter granskningen av 5.7).
+  Skäl: ett avbrott hos Resend skulle annars bocka av alla dagens mejl med ett grönt jobb. (nej)
 - **GitHub Actions i samma repo.** Skäl: gratis, inget nytt konto, och nyckeln stannar hos två tjänster som redan används. Pris: schemat kan bli sent eller stängas av. (nej)
 - **Nyckeln på servern är den enda inställningen.** Skäl: två inställningar kan säga emot varandra. (ja, 2026-10-12 om löften som inte stämmer)
 - **Kortet säger till när utskicken står still.** Skäl: servern kan inte se om GitHub har nyckeln eller har stängt av schemat. (ja, samma)

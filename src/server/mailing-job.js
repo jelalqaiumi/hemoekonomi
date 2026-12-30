@@ -58,13 +58,13 @@ export function createMailingJob({ run = runDailyMailings } = {}) {
   let last = null;
 
   async function runOnce(db, now) {
-    const { sent, failed, skipped, stopped } = await run(db, { today: stockholmDay(now), now });
-    const status = failed > 0 && sent === 0 ? 502 : 204;
+    const { sent, unknown, failed, skipped, stopped } = await run(db, { today: stockholmDay(now), now });
+    const status = sent === 0 && failed + unknown > 0 ? 502 : 204;
     if (status === 204) {
       await write(db, SQL_SAVE_RUN, [JOB_NAME, now]);
     }
-    const limitText = stopped ? ' Ett tak nåddes, resten tas vid nästa körning.' : '';
-    console.log(`Utskick: ${sent} skickade, ${failed} misslyckade, ${skipped} hoppades över.${limitText}`);
+    const limitText = stopped ? ' Körningen stannade: ett tak nåddes eller mejltjänsten svarade inte som den ska. Resten tas vid nästa körning.' : '';
+    console.log(`Utskick: ${sent} skickade, ${unknown} okända, ${failed} misslyckade, ${skipped} hoppades över.${limitText}`);
     last = { time: Date.parse(now), status };
     return status;
   }

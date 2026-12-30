@@ -1434,7 +1434,7 @@ länk som stänger av dem utan inloggning.
 |---|---|
 | `Servern svarade 401.` | Nycklarna hos GitHub och Render är olika. |
 | `Servern svarade 404.` | Nyckeln saknas hos Render eller har fel form. |
-| `Servern svarade 502.` | Resend tog inte emot något mejl. Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). |
+| `Servern svarade 502.` | Inget mejl skickades säkert: Resend sa nej eller svarade inte som den ska. Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). Efter tre mejl i rad utan säkert svar stannar körningen, och nästa körning tar resten. |
 | `Servern svarade 500.` eller `000.` | Något gick fel i appen, eller så svarade den inte i tid. Titta i Renders logg. |
 
 Hur många mejl som skickades står bara i Renders logg, på raden som börjar med `Utskick:`.

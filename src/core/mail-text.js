@@ -5,12 +5,17 @@ import { formatSek } from './money.js';
 
 export const MAIL_MAX_ROWS = 20;
 
+// Radbrytningar och andra styrtecken i ett namn får inte ge nya rader i mejlet.
+function singleLine(name) {
+  return name.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+}
+
 function billRow({ name, amountOre, dueDate }) {
-  return `${name}: ${formatSek(amountOre)}, förfaller ${dueDate}`;
+  return `${singleLine(name)}: ${formatSek(amountOre)}, förfaller ${dueDate}`;
 }
 
 function bindingRow({ name, bindingUntil }) {
-  return `${name}: bindningstiden går ut ${bindingUntil}`;
+  return `${singleLine(name)}: bindningstiden går ut ${bindingUntil}`;
 }
 
 function footer(subject, { baseUrl, unsubscribeKey }) {
@@ -45,22 +50,16 @@ function leftSentence(month, leftOre) {
     return `I ${monthName(month)} gick det jämnt ut.`;
   }
   return leftOre > 0
-    ? `I ${monthName(month)} blev ${formatSek(leftOre)} över.`
+    ? `I ${monthName(month)} hade du ${formatSek(leftOre)} över.`
     : `I ${monthName(month)} fattades ${formatSek(Math.abs(leftOre))}.`;
 }
 
-function comparisonSentence(differenceOre, earlierMonth) {
-  if (differenceOre === 0) {
-    return `Det är lika mycket som i ${monthName(earlierMonth)}.`;
-  }
-  return `Det är ${formatSek(Math.abs(differenceOre))} ${differenceOre > 0 ? 'mer' : 'mindre'} än i ${monthName(earlierMonth)}.`;
-}
-
-// earlierTotals är summorna för earlierMonth, månaden före month.
+// earlierTotals är summorna för earlierMonth, månaden före month. Månaderna jämförs inte:
+// mer och mindre blir fel när någon av dem är under noll.
 export function reportText({ month, totals, earlierMonth, earlierTotals, baseUrl, unsubscribeKey }) {
   const sentences = [leftSentence(month, totals.leftOre)];
   if (!isEmptyMonth(earlierTotals)) {
-    sentences.push(comparisonSentence(totals.leftOre - earlierTotals.leftOre, earlierMonth));
+    sentences.push(leftSentence(earlierMonth, earlierTotals.leftOre));
   }
   return [
     sentences.join(' '),
