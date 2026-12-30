@@ -69,6 +69,7 @@ export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
 export const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
 
 const MESSAGES = Object.freeze({
+  brokenUnsubscribeLink: 'Länken är inte hel. Öppna den från mejlet igen, eller stäng av mejlen under Mitt konto.',
   unknownPath: 'Okänd adress.',
   methodNotAllowed: 'Metoden stöds inte.',
   entryNotFound: 'Posten finns inte.',
@@ -2091,10 +2092,15 @@ async function handleSaveMailSettings(req, res, now) {
 // Utan session: nyckeln i länken räcker, och den kan bara stänga av. Svaret är detsamma
 // för en okänd nyckel.
 async function handleUnsubscribe(res, key) {
+  let isKnown;
   try {
-    await unsubscribe(key);
+    isKnown = await unsubscribe(key);
   } catch (error) {
     sendFailure(res, error);
+    return;
+  }
+  if (!isKnown) {
+    sendJson(res, 404, { error: MESSAGES.brokenUnsubscribeLink });
     return;
   }
   res.writeHead(204);

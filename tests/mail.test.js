@@ -469,6 +469,21 @@ test('(UT10) utskickens utfall, och loggen utan adress, namn, belopp och nyckel'
   }
 });
 
+test('(UT14) ett svar som inte är ett tydligt nej ger unknown bara för utskicken', async (t) => {
+  for (const [status, utfall] of [
+    [302, 'unknown'], [400, 'failed'], [403, 'failed'], [407, 'failed'], [408, 'unknown'], [409, 'failed'], [422, 'failed'], [499, 'failed'],
+    [500, 'unknown'], [502, 'unknown'], [503, 'unknown'], [504, 'unknown']
+  ]) {
+    for (const mejl of [...UTSKICK, ...MEJL]) {
+      const väntat = UTSKICK.includes(mejl) ? utfall : 'failed';
+      const { svar, fel } = await skicka(t, { svara: resend(status, { name: 'fel_hos_resend', message: EPOST }), mejl });
+      assert.equal(svar, väntat, `${mejl.namn} ${status}`);
+      const början = väntat === 'unknown' ? 'Oklart om mejlet skickades' : 'Mejlet skickades inte';
+      assert.deepEqual(fel, [`${början}: Resend svarade ${status} (fel_hos_resend).`]);
+    }
+  }
+});
+
 test('(UT14) 429 ger limited bara för utskicken; kontots koder får failed', async (t) => {
   for (const name of ['daily_quota_exceeded', 'monthly_quota_exceeded', 'rate_limit_exceeded']) {
     for (const [mejl, utfall] of [...UTSKICK.map((rad) => [rad, 'limited']), ...MEJL.map((rad) => [rad, 'failed'])]) {

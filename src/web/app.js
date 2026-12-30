@@ -1038,15 +1038,17 @@ async function unsubscribeFromMail() {
   UNSUBSCRIBE_SUBMIT.disabled = true;
   UNSUBSCRIBE_ERROR.textContent = '';
   let isDone = false;
+  let text = GENERAL_ERROR;
   try {
     const response = await fetch(`/api/avregistrera/${encodeURIComponent(unsubscribeKey)}`, { method: 'POST' });
     isDone = response.status === 204;
+    if (response.status === 404) { text = generalText(await readJson(response)); }
   } catch {
     // Samma text som för ett fel från servern.
   }
   if (!isDone) {
     UNSUBSCRIBE_SUBMIT.disabled = false;
-    UNSUBSCRIBE_ERROR.textContent = GENERAL_ERROR;
+    UNSUBSCRIBE_ERROR.textContent = text;
     UNSUBSCRIBE_SUBMIT.focus();
     return;
   }

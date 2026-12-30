@@ -558,7 +558,7 @@ test('(UT11) valen av mejl: av från början, sparas exakt, och bara två booles
   assert.equal((await call('POST', '/api/avregistrera/')).res.statusCode, 404);
 });
 
-test('(UT11) stopplänken stänger av båda för sitt konto utan inloggning, och en okänd nyckel ger samma svar', async (t) => {
+test('(UT11) stopplänken stänger av båda för sitt konto utan inloggning, och varje okänd nyckel ger samma 404', async (t) => {
   const { db, call } = await riggning(t);
   const cookie = await registrera();
   const annans = await registrera('berit@example.se');
@@ -577,14 +577,19 @@ test('(UT11) stopplänken stänger av båda för sitt konto utan inloggning, och
   // Berits kaka spelar ingen roll, och kroppen läses inte.
   for (const [väg, val] of [
     ['/api/avregistrera/okand', {}],
+    [`/api/avregistrera/${nyckel.slice(0, -1)}`, {}],
+    ['/api/avregistrera/..%2Fmig', { cookie }],
     [`/api/avregistrera/${nyckel}`, { cookie: annans, account: 'fel konto', body: 'List-Unsubscribe=One-Click', length: 1e9 }],
     [`/api/avregistrera/${nyckel}`, {}]
   ]) {
     const { res } = await call('POST', väg, val);
     svar.push([res.statusCode, res.headers, res.text]);
     assert.deepEqual(await läs(annans), båda, väg);
+    assert.deepEqual(await läs(cookie), svar.length <= 3 ? båda : { reminders: false, monthlyReport: false }, väg);
   }
-  assert.deepEqual(svar, Array(3).fill([204, null, '']));
+  assert.deepEqual(svar.slice(1, 3), [svar[0], svar[0]]);
+  assert.deepEqual([svar[0][0], JSON.parse(svar[0][2])], [404, { error: 'Länken är inte hel. Öppna den från mejlet igen, eller stäng av mejlen under Mitt konto.' }]);
+  assert.deepEqual(svar.slice(3), Array(2).fill([204, null, '']));
   assert.deepEqual(await läs(cookie), { reminders: false, monthlyReport: false });
 
   // Nyckeln är densamma när mejlen slås på igen, så länken i ett gammalt mejl gäller fortfarande.
