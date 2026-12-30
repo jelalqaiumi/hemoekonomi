@@ -29,7 +29,7 @@ test('(GU2) partnerShareOre avvisar allt som inte är ett belopp och en andel', 
     assert.throws(() => partnerShareOre(100, value), { name: 'RangeError', message: 'partnerShareOre kräver en andel från 1 till 100.' });
   }
   assert.throws(() => partnerShareOre(100, 101), { name: 'RangeError', message: 'partnerShareOre kräver en andel från 1 till 100.' });
-  assert.throws(() => partnerShareOre(2 ** 53, 1), RangeError);
+  assert.throws(() => partnerShareOre(2 ** 53, 1), { name: 'RangeError', message: 'partnerShareOre kräver ett belopp i öre större än 0.' });
   assert.throws(() => partnerShareOre(Number.MAX_SAFE_INTEGER, 2), { name: 'RangeError', message: 'partnerShareOre kräver att beloppet gånger andelen är ett säkert heltal.' });
   assert.equal(partnerShareOre(Number.MAX_SAFE_INTEGER, 1), 90071992547409);
 });

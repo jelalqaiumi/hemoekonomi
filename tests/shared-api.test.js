@@ -241,6 +241,14 @@ test('(GU11) en avslutad lista går bara att ta bort hel, och en öppen lista in
   assert.deepEqual(balances(await api.get('anna')), [3500], 'bara den avslutade listan försvann');
   assert.deepEqual(await api.get('berit'), berit);
   await refused('anna', 'DELETE', `${LISTS}${linkId}`, LIST_GONE);
+
+  // Av två avslutade listor försvinner bara den valda.
+  await api.unlink('anna', 'k-2');
+  await api.link('anna', 'cecilia', 'k-3');
+  await api.pay('anna', 'k-3', 20);
+  await api.unlink('anna', 'k-3');
+  await api.ok('anna', 204, 'DELETE', `${LISTS}k-2`);
+  assert.deepEqual((await api.get('anna')).former.map((list) => list.linkId), ['k-3']);
 });
 
 const NEW = 'nyanna@example.se';

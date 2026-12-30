@@ -1147,7 +1147,9 @@ button.goal-deposit:hover {
   margin: 0.5rem 0.5rem 0 0;
 }
 
-#shared-form {
+#shared-form,
+#shared-list,
+#shared-list-empty:not(:empty) {
   margin-top: 1rem;
 }
 

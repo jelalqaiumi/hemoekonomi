@@ -40427,7 +40427,7 @@ UPDATE shared_entries SET partner_id = NULL WHERE partner_id = ? AND link_id NOT
 
 - **Rätten att läsa** är `s.user_id = ?` i den enda läsningen, `readOwnEntries(db, userId)`. `GET`, saldot och omläsningen för id:t går alla genom den. Ingen läsning går till partnerns rader, så varken Ja, Nej eller kopplingen spelar roll för den.
 - `INSERT` ger två rader eller ingen, eftersom kopplingen har en rad åt varje håll. Ingen rad ger `404` med `linkGone`. `partner_id` kommer alltid ur kopplingen, aldrig ur kroppen.
-- **Låsen.** `saveOnce` låser i dag bara det egna kontot. Två partner som sparar samtidigt skulle då låsa varandra genom `partner_id`. `saveOnce` och `savedOrNull` får därför `alsoLock` (förval `userId`), och låset blir `SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. Hanteraren läser partnerns id ur den egna kopplingen före och skickar det. `handleDeleteShared` låser båda kontona på samma sätt, som `removeLink`.
+- **Låsen.** `saveOnce` låser i dag bara det egna kontot. Två partner som sparar samtidigt skulle då låsa varandra genom `partner_id`. `saveOnce` och `savedOrNull` får därför `alsoLock` (förval `null`), och låset blir då `SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. Utan `alsoLock` är satsen oförändrad, så de fem äldre sparningarna låser exakt som förut. Hanteraren läser partnerns id ur den egna kopplingen före och skickar det. `handleDeleteShared` låser båda kontona på samma sätt, som `removeLink`.
 - Den sista satsen är `forgetFormerPartner(db, userId)`. Den anropas i transaktionen i `confirmEmailChange`, efter `changeAddress`.
 - `removeLink`, `deleteAccount` och `closeSharing` ändras inte.
 - `GET /api/partner` får `balanceOre` i `partner`, för den öppna listan. (PA8):s lista över filer med `partner_links` får `shared.js`.
@@ -40448,6 +40448,8 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
   - skulden, med samma meningar som ovan. Saknas adressen: `` `Din tidigare partner är skyldig dig ${belopp}.` ``, `` `Du är skyldig din tidigare partner ${belopp}.` `` eller `Ni är kvitt.`, och i raderna `Din tidigare partner betalade`, `Betalning till din tidigare partner` och `Betalning från din tidigare partner`.
   - raderna utan knappar, och en enda knapp, `Ta bort listan`, med frågan `Ta bort listan? Den försvinner bara för dig. Din tidigare partners lista ändras inte, och du kan inte få tillbaka din.`
 - Efter ett avbrutet svar eller `404` på en borttagning hämtas listorna om, och är raden eller listan borta visas ingen feltext.
+- Korten ägs av `src/web/gemensamt.js`. Texter som byggaren har skrivit och som inte står ovan: beskeden `Raden är borttagen.` och `Listan är borttagen.`, som får fokus eftersom knappen är borta, och i listan ur budgeten `Hämtar utgifterna`, `` `Välj en utgift i ${månad}` ``, `` `Inga utgifter i ${månad}` `` och `Din budget gick inte att hämta`. En betalnings rad visar ingen del, eftersom hela beloppet är partnerns.
+- Ett fel för ett formulär som har stängts skrivs som `` `${Vad}, ${månad}: ${felet}` ``, eller `` `Betalningen, ${månad}: ${felet}` ``: i vyn om den är öppen, annars i `#month-error`. Misslyckas hämtningen töms skulden och raderna, men ett ifyllt formulär står kvar.
 - `index.html`, kortet Ta bort kontot, får sist i sin första text: `Har du gemensamma utgifter med en partner finns de kvar hos partnern, men utan din e-postadress.` Texterna i mejlet, på startsidan och efter `Skicka kod` ändras inte: de säger vad som händer med det egna kontots innehåll.
 
 ### Export och policy
@@ -40468,7 +40470,7 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (GU1) `shared-migration.test.js` | som (PA1); delen 0 och över beloppet, betalning med annan del, samma `entry_id` två gånger i ett konto och sig själv som partner avvisas; ett raderat konto tar sina egna rader och nollar `partner_id` i den andras; en borttagen koppling ändrar ingen rad | varje `CHECK`, `PRIMARY KEY` och främmande nyckel, en i taget; `SET NULL` → `CASCADE` |
+| (GU1) `shared-migration.test.js` | som (PA1); delen 0 och över beloppet, betalning med annan del, samma `entry_id` två gånger i ett konto och sig själv som partner avvisas; ett raderat konto tar sina egna rader och nollar `partner_id` i den andras; en borttagen koppling ändrar ingen rad | varje `CHECK`, `PRIMARY KEY` och främmande nyckel, en i taget; `SET NULL` → `CASCADE`. `amount_ore > 0` går inte att fälla för sig: delen är större än 0 och högst beloppet |
 | (GU2) `shared.test.js` | facittabellerna; för varje belopp 1 till 1000 öre och varje andel är delarna heltal med rätt summa; `-0`, `NaN`, `1n`, `Symbol`, gles lista; största beloppet | avrundning uppåt; `mine` omkastat; betalningar i `paidBy…`; en spärr i taget |
 | (GU3) samma | varje fält som sträng och tal, varje text, NFC, `0`, `1`, `100`, `101`, `12,5` | ett villkor i taget |
 | (GU4) `shared-api.test.js` | Annas och Berits svar har samma tal med ombytt tecken efter varje rad och borttagning; samma svar med Ja och Nej; de två raderna är lika utom `user_id`, `partner_id` och `mine` | `CASE` omkastat; ett villkor på `shares`; bara den egna raden tas bort |
