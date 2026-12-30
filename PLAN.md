@@ -1615,3 +1615,18 @@ Förval: påminnelser och månadsrapport är avstängda tills användaren slår 
 - **Regler och belopp i etapp 3 kan bli fel eller gamla.** Varje värde har källa, år och datum, och granskaren kontrollerar dem mot källan.
 - **Flera etapper ändrar databasen.** Varje steg prövas från den version som är publicerad när det byggs.
 - **Mejl kostar av kvoten hos Resend.** Koderna för konton får inte sluta fungera på grund av påminnelser. Antalet räknas i specen för 5.7.
+
+## Användarens svar 2026-12-30 (etapp 2 till 8)
+
+- **F5 och F9, kostnader:** "bara gratis". Schemalagda mejl (5.8) och besöksstatistik (7.4) får byggas om lösningen är gratis. Nya konton hos andra företag kräver fortfarande ett eget ja, liksom publiceringen.
+- **F10, premium:** "vänta med premium". 7.3 och 7.5 byggs inte. Annonslänkar (7.6) nämndes inte och väntar.
+- Obesvarat: F13 (personuppgiftsansvarig, rättslig grund, biträdesavtal, `DATABASE_URL`), F14 (publicering), F6 (Excel), F11 (öppna nyhetsbrevet) och F12 (godkänna texterna).
+- **F8, delad budget (2026-12-30):** användarens ord: "partnern ska se hela budgeten och man ska kunna kryssa i de om man vill att ens partner ska kunna se hela budgeten. de ska finnas ruta för de ja och nej!" Alltså ett eget val per konto med Ja och Nej, och Nej från början. Partnern ser hela budgeten; att ändra i den har användaren inte bett om (koordinatorns tolkning, meddelas användaren).
+- **"allt ska vara gratis!"** (2026-12-30): ingen premium, betalning eller kostnad, varken för användaren eller för den som använder appen.
+
+## Läget 2026-12-30: etapp 2 till 8
+
+- **Byggt och samlat i grenen `slutlig`:** etapp 1, 2, 3, 5.1 till 5.8, 6.1 till 6.6, 7.1, 7.2, 7.4 och 8.1 till 8.5. Databasen uppgraderas från version 6 till 16.
+- **Byggt men avstängt:** mejlen (5.8), nyhetsbrevet (8.5), jämförelsen med Konsumentverket (5.7) och alla texter som är utkast.
+- **Inte byggt:** premium och betalning (7.3, 7.5), annonslänkar (7.6), Excel-fil (F6), utskicket av nyhetsbrevet (8.6) och dagliga säkerhetskopior (F15).
+- **Väntar på användaren:** publicering (F14), hur `DATABASE_URL` börjar hos Render och personuppgiftsansvarig (F13), om knappen Kom igång får leda till Skapa konto, och genomläsning av utkasten (F12).
