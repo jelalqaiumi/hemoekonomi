@@ -18,6 +18,7 @@ const KEY_INVALID = 'RESEND_API_KEY innehåller otillåtna tecken.';
 const FROM_MISSING = 'RESEND_FROM saknas.';
 const FROM_INVALID = 'RESEND_FROM är ingen giltig avsändare.';
 const UNKNOWN_ERROR = 'okänt fel';
+const REQUEST_TIMEOUT = 408;
 const TOO_MANY_REQUESTS = 429;
 
 // Synliga ASCII-tecken utan citattecken. Med andra tecken avvisar fetch huvudet
@@ -98,6 +99,10 @@ function logNotSent(message) {
   console.error(`Mejlet skickades inte: ${message}`);
 }
 
+function isRefusal(status) {
+  return status >= 400 && status < 500 && status !== REQUEST_TIMEOUT;
+}
+
 async function resendErrorName(response) {
   try {
     return safeName((await response.json())?.name);
@@ -106,8 +111,8 @@ async function resendErrorName(response) {
   }
 }
 
-// isMailing gäller påminnelser och månadsrapporter: bara för dem ger 429 utfallet
-// limited. Kontots koder prövar bara failed och får det också för 429.
+// isMailing gäller påminnelser och månadsrapporter: bara för dem ger 429 utfallet limited,
+// och ett svar som inte är ett tydligt nej unknown. Kontots koder får failed för varje felsvar.
 async function sendMail({ email, subject, text, terminalLine, headers, isMailing = false }) {
   const settings = mailSettings();
   if (settings.message === KEY_MISSING && !isProduction()) {
@@ -132,7 +137,12 @@ async function sendMail({ email, subject, text, terminalLine, headers, isMailing
     return 'unknown';
   }
   if (!response.ok) {
-    logNotSent(`Resend svarade ${response.status} (${await resendErrorName(response)}).`);
+    const answer = `Resend svarade ${response.status} (${await resendErrorName(response)}).`;
+    if (isMailing && !isRefusal(response.status)) {
+      console.error(`Oklart om mejlet skickades: ${answer}`);
+      return 'unknown';
+    }
+    logNotSent(answer);
     return isMailing && response.status === TOO_MANY_REQUESTS ? 'limited' : 'failed';
   }
   return 'sent';

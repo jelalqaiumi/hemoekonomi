@@ -30,7 +30,8 @@ export async function saveMailSettings(userId, { reminders, monthlyReport }, { d
   return readMailSettings(userId, { db });
 }
 
-// Stänger av båda för kontot med nyckeln. En okänd nyckel ändrar inget.
+// Stänger av båda för kontot med nyckeln. Svaret är false för en okänd nyckel.
 export async function unsubscribe(key, { db = getDatabase() } = {}) {
-  await write(db, SQL_UNSUBSCRIBE, [key]);
+  const { changes } = await write(db, SQL_UNSUBSCRIBE, [key]);
+  return changes === 1;
 }

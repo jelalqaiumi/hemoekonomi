@@ -46,6 +46,16 @@ test('(UT9) högst 20 rader, och resten som ett antal', () => {
   assert.deepEqual(lines(20, [{ name: 'Mobil', bindingUntil: '2026-12-31' }, { name: 'Avtal', bindingUntil: '2026-12-31' }]), [...twenty, 'Och 2 till i appen.']);
 });
 
+test('(UT9) radbrytningar och styrtecken i ett namn blir ett blanksteg', () => {
+  const name = 'El\r\n\r\nStäng\tav\u0000här\u2028nu\u2029\u0085!';
+  const lines = reminderText({ bills: [{ ...bill(1), name }], bindings: [{ name, bindingUntil: '2026-12-31' }], ...LINKS }).split('\n');
+  assert.deepEqual(lines.slice(2, 5), [
+    'El Stäng av här nu !: 1,00\u00a0kr, förfaller 2026-12-22',
+    'El Stäng av här nu !: bindningstiden går ut 2026-12-31',
+    ''
+  ]);
+});
+
 function report(leftOre, earlierLeftOre, { totals = {}, earlierTotals = {}, month = '2026-11', earlierMonth = '2026-10' } = {}) {
   return reportText({
     month,
@@ -58,7 +68,7 @@ function report(leftOre, earlierLeftOre, { totals = {}, earlierTotals = {}, mont
 
 test('(UT9) rapporten har meningen, summorna och länkarna', () => {
   assert.deepEqual(report(320000, 240000).split('\n'), [
-    'I november blev 3\u00a0200,00\u00a0kr över. Det är 800,00\u00a0kr mer än i oktober.',
+    'I november hade du 3\u00a0200,00\u00a0kr över. I oktober hade du 2\u00a0400,00\u00a0kr över.',
     '',
     'Inkomster: 9\u00a0000,00\u00a0kr',
     'Utgifter: 5\u00a0000,00\u00a0kr',
@@ -68,16 +78,26 @@ test('(UT9) rapporten har meningen, summorna och länkarna', () => {
   ]);
 });
 
-test('(UT9) meningen om det som blev över och jämförelsen, rad för rad', () => {
+test('(UT9) månaden och månaden före i alla nio kombinationer av över, jämnt och under', () => {
   const first = (...args) => report(...args).split('\n')[0];
-  assert.equal(first(1, 0), 'I november blev 0,01\u00a0kr över. Det är 0,01\u00a0kr mer än i oktober.');
-  assert.equal(first(0, 0), 'I november gick det jämnt ut. Det är lika mycket som i oktober.');
-  assert.equal(first(-12300, 10000), 'I november fattades 123,00\u00a0kr. Det är 223,00\u00a0kr mindre än i oktober.');
-  assert.equal(first(500, 500, { month: '2027-01', earlierMonth: '2026-12' }), 'I januari blev 5,00\u00a0kr över. Det är lika mycket som i december.');
+  for (const [leftOre, earlierLeftOre, expected] of [
+    [50000, 10000, 'I november hade du 500,00\u00a0kr över. I oktober hade du 100,00\u00a0kr över.'],
+    [50000, 0, 'I november hade du 500,00\u00a0kr över. I oktober gick det jämnt ut.'],
+    [50000, -30000, 'I november hade du 500,00\u00a0kr över. I oktober fattades 300,00\u00a0kr.'],
+    [0, 10000, 'I november gick det jämnt ut. I oktober hade du 100,00\u00a0kr över.'],
+    [0, 0, 'I november gick det jämnt ut. I oktober gick det jämnt ut.'],
+    [0, -30000, 'I november gick det jämnt ut. I oktober fattades 300,00\u00a0kr.'],
+    [-12300, 10000, 'I november fattades 123,00\u00a0kr. I oktober hade du 100,00\u00a0kr över.'],
+    [-12300, 0, 'I november fattades 123,00\u00a0kr. I oktober gick det jämnt ut.'],
+    [-12300, -30000, 'I november fattades 123,00\u00a0kr. I oktober fattades 300,00\u00a0kr.']
+  ]) {
+    assert.equal(first(leftOre, earlierLeftOre), expected);
+  }
+  assert.equal(first(1, -1, { month: '2027-01', earlierMonth: '2026-12' }), 'I januari hade du 0,01\u00a0kr över. I december fattades 0,01\u00a0kr.');
   const empty = { incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 };
-  assert.equal(first(500, 0, { earlierTotals: empty }), 'I november blev 5,00\u00a0kr över.');
+  assert.equal(first(500, 0, { earlierTotals: empty }), 'I november hade du 5,00\u00a0kr över.');
   for (const field of ['incomeOre', 'expenseOre', 'savingOre']) {
-    assert.equal(first(500, 500, { earlierTotals: { ...empty, leftOre: 500, [field]: 1 } }), 'I november blev 5,00\u00a0kr över. Det är lika mycket som i oktober.', field);
+    assert.equal(first(500, 500, { earlierTotals: { ...empty, leftOre: 500, [field]: 1 } }), 'I november hade du 5,00\u00a0kr över. I oktober hade du 5,00\u00a0kr över.', field);
     assert.equal(isEmptyMonth({ ...empty, [field]: 1 }), false, field);
   }
   assert.equal(isEmptyMonth(empty), true);

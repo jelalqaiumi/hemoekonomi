@@ -135,6 +135,8 @@ test('(UT12) sparandet: Sparat., eller felet med rutorna som användaren satte d
     const call = page.mail().at(-1);
     assert.deepEqual([call.method, call.body], ['PUT', '{"reminders":true,"monthlyReport":false}']);
     assert.deepEqual(card(page), { checked: [true, false], disabled: OFF, status: '', error: '' });
+    // Som i webbläsaren tappar knappen fokus när den slås av.
+    assert.equal(page.dom.document.activeElement === page.dom.document.body, true);
     const sent = page.mail().length;
     await page.submit();
     assert.equal(page.mail().length, sent, 'ett andra klick skickade ett till');
@@ -191,17 +193,20 @@ test('(UT12) stopplänken: adressen är ren före första anropet, och inget ski
       assert.deepEqual([...new Set(page.locationsAtCalls)], ['']);
       assert.equal(page.anrop.some(({ url, body }) => `${url}${body}`.includes(KEY)), false);
 
-      for (const reply of [{ status: 500, json: { error: 'Databasen svarar inte.' } }, new TypeError('Failed to fetch'), { status: 200, json: {} }]) {
+      for (const [reply, text] of [
+        [{ status: 500, json: { error: 'Databasen svarar inte.' } }, GENERAL_ERROR], [new TypeError('Failed to fetch'), GENERAL_ERROR],
+        [{ status: 200, json: {} }, GENERAL_ERROR], [{ status: 404, json: { error: 'Länken är inte hel.' } }, 'Länken är inte hel.'], [{ status: 404, json: {} }, GENERAL_ERROR]
+      ]) {
         page.dom.falt('unsubscribe-submit').focus();
         await page.click('unsubscribe-submit');
         assert.deepEqual([page.dom.falt('unsubscribe-submit').disabled, page.dom.falt('unsubscribe-error').textContent], [true, '']);
         await page.answer(page.stops().at(-1), reply);
-        assert.deepEqual([page.dom.falt('unsubscribe-error').textContent, page.dom.falt('unsubscribe-status').textContent], [GENERAL_ERROR, '']);
+        assert.deepEqual([page.dom.falt('unsubscribe-error').textContent, page.dom.falt('unsubscribe-status').textContent], [text, '']);
         assert.equal(page.dom.document.activeElement.id, 'unsubscribe-submit');
       }
       await page.click('unsubscribe-submit');
       const call = page.stops().at(-1);
-      assert.deepEqual([page.stops().length, call.method, call.url, call.body], [4, 'POST', `/api/avregistrera/${KEY}`, undefined]);
+      assert.deepEqual([page.stops().length, call.method, call.url, call.body], [6, 'POST', `/api/avregistrera/${KEY}`, undefined]);
       await page.answer(call, { status: 204 });
       assert.deepEqual([page.dom.falt('unsubscribe-error').textContent, page.dom.falt('unsubscribe-status').textContent], ['', DONE]);
       assert.deepEqual([page.dom.falt('unsubscribe-question').hidden, page.dom.document.activeElement.id], [true, 'unsubscribe-status']);

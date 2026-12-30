@@ -157,7 +157,7 @@ async function contract(db, userId, id, bindingUntil, name = id) {
 }
 
 // En körning. outcomes är utfallet per mejl i ordning, en funktion eller ett ord för alla.
-async function run(db, { today = TODAY, now = NOW, outcomes = 'sent' } = {}) {
+async function run(db, { today = TODAY, now = NOW, clock = () => now, outcomes = 'sent' } = {}) {
   const mails = [];
   const events = [];
   const send = (kind) => async (email, content) => {
@@ -167,7 +167,7 @@ async function run(db, { today = TODAY, now = NOW, outcomes = 'sent' } = {}) {
     return outcome;
   };
   const result = await runDailyMailings(db, {
-    today, now, sendReminder: send('påminnelse'), sendReport: send('rapport'), pause: async (ms) => { events.push(ms); }
+    today, now, clock, sendReminder: send('påminnelse'), sendReport: send('rapport'), pause: async (ms) => { events.push(ms); }
   });
   return { result, mails, events, to: mails.map(({ to }) => to.split('@')[0]) };
 }
@@ -190,7 +190,7 @@ test('(UT2) två körningar ger ett mejl, och en ny räkning ger dagen efter ett
     text: `Det här närmar sig:\n\nEl: 850,00\u00a0kr, förfaller 2026-12-22\nMobil: bindningstiden går ut 2027-01-10\n\nÖppna appen: ${BASE}/app\n\nDu får mejlet eftersom du har slagit på påminnelser. Stäng av alla sådana mejl: ${BASE}/app#avregistrera=key-anna`,
     unsubscribeUrl: `${BASE}/api/avregistrera/key-anna`
   }]);
-  assert.deepEqual(await itemKeys(db), ['anna bill:item:El', 'anna binding:s-Mobil:2027-01-10']);
+  assert.deepEqual(await itemKeys(db), ['anna bill:item:El:2026-12-22', 'anna binding:s-Mobil:2027-01-10']);
 
   const again = await run(db);
   assert.deepEqual([again.result, again.mails], [{ sent: 0, failed: 0, skipped: 1, stopped: false }, []]);
@@ -214,7 +214,33 @@ test('(UT2) två samtidiga körningar ger ett mejl, och mejlet är bokfört inna
   };
   const both = await Promise.all([run(db, { outcomes }), run(db, { outcomes })]);
   assert.equal(both.flatMap(({ mails }) => mails).length, 1);
-  assert.deepEqual(booked, [['anna bill:item:El'], 1]);
+  assert.deepEqual(booked, [['anna bill:item:El:2026-12-22'], 1]);
+});
+
+// PGlite kör en transaktion i taget, så bara ordningen går att pröva här.
+test('(UT2) låset är första satsen i bokföringen, taken räknas efter det, och mejlet skickas utanför transaktionen', async (t) => {
+  const db = await open(t);
+  await account(db, 'anna');
+  await bill(db, 'anna', 'El');
+  const log = [];
+  const recorded = {
+    run: (sql, params) => {
+      log.push(sql.trim().split('\n')[0]);
+      return db.run(sql, params);
+    },
+    transaction: async (work) => {
+      log.push('BEGIN');
+      const value = await db.transaction(work);
+      log.push('COMMIT');
+      return value;
+    }
+  };
+  await run(recorded, { outcomes: async () => { log.push('mejl'); return 'sent'; } });
+  const booking = log.slice(log.indexOf('BEGIN'));
+  assert.equal(booking[1], 'SELECT pg_advisory_xact_lock(?)');
+  assert.match(booking[2], /^SELECT \(SELECT COUNT\(\*\) FROM mail_sends/);
+  assert.equal(booking.indexOf('COMMIT') < booking.indexOf('mejl'), true);
+  assert.equal(booking.filter((line) => line === 'BEGIN').length, 1);
 });
 
 test('(UT3) failed ger ett nytt försök, unknown och sent inte', async (t) => {
@@ -230,10 +256,21 @@ test('(UT3) failed ger ett nytt försök, unknown och sent inte', async (t) => {
       assert.deepEqual((await run(db, { outcomes: outcome })).result, result);
       // Raden i mail_sends står kvar också efter failed.
       assert.equal(await sendCount(db), 1);
-      assert.equal(await lastMailed(db, 'anna'), outcome === 'failed' ? null : NOW);
+      assert.equal(await lastMailed(db, 'anna'), NOW);
       assert.equal((await run(db)).mails.length, retried);
     });
   }
+});
+
+test('(UT3) ett mejl som misslyckas släpper bara sina egna nycklar', async (t) => {
+  const db = await open(t);
+  await account(db, 'anna');
+  await bill(db, 'anna', 'El');
+  await run(db);
+  await bill(db, 'anna', 'Vatten');
+  assert.equal((await run(db, { outcomes: 'failed' })).result.failed, 1);
+  assert.deepEqual(await itemKeys(db), ['anna bill:item:El:2026-12-22']);
+  assert.deepEqual((await run(db)).mails.map(rows), [['Vatten']]);
 });
 
 test('(UT3) ett konto som kastar räknas, loggas utan uppgifter och stoppar inte nästa', async (t) => {
@@ -280,6 +317,29 @@ test('(UT14) 429 från Resend stoppar körningen, och nästa körning skickar al
   assert.equal(await lastMailed(db, 'anna'), null);
   const second = await run(db, { today: '2026-12-05', now: '2026-12-05T07:00:00.000Z' });
   assert.deepEqual([second.to, second.result.stopped], [['anna'], false]);
+});
+
+test('(UT14) kastar släppet efter 429 slutar körningen ändå', async (t) => {
+  const db = await open(t);
+  for (const id of ['anna', 'berit']) {
+    await account(db, id);
+    await bill(db, id, `${id}s räkning`);
+  }
+  const log = [];
+  t.mock.method(console, 'error', (line) => log.push(line));
+  const broken = {
+    run: (sql, params) => {
+      if (sql.startsWith('DELETE FROM mailings WHERE user_id')) {
+        throw new Error('annas hemlighet');
+      }
+      return db.run(sql, params);
+    },
+    transaction: (work) => db.transaction(work)
+  };
+  const { to, result } = await run(broken, { outcomes: 'limited' });
+  assert.deepEqual([to, result], [['anna'], { sent: 0, failed: 1, skipped: 0, stopped: true }]);
+  assert.equal(log.length, 1);
+  assert.match(log[0], /^Fel: utskick \(DatabaseError, [a-z]+\.js:\d+\)\.$/);
 });
 
 test('(UT14) kontots koder: 429 ger 502 och ingen kod kvar, och ingen länk för Glömt lösenord', async (t) => {
@@ -380,6 +440,23 @@ test('(UT4) varje tak på båda sidor om gränsen, med varje källa för sig', a
   }
 });
 
+test('(UT4) varje mejl bokförs med tiden det skickas, också över midnatt', async (t) => {
+  const db = await open(t);
+  const times = ['2026-12-20T23:59:59.000Z', '2026-12-20T23:59:59.500Z', '2026-12-21T00:00:01.000Z', '2026-12-21T00:00:01.500Z'];
+  for (const id of ['anna', 'berit']) {
+    await account(db, id);
+    await bill(db, id, `${id}s räkning`);
+  }
+  // Räknas från körningens start, men har fallit ur dygnet när Berits mejl ska skickas.
+  await fill(db, 'mail_sends', 39, '2026-12-20T00:00:00.500Z');
+  const left = [...times];
+  const { to } = await run(db, { now: '2026-12-20T23:59:58.000Z', clock: () => left.shift() });
+  assert.deepEqual([to, left], [['anna', 'berit'], []]);
+  assert.deepEqual(await readRows(db, "SELECT created_at FROM mail_sends WHERE id NOT LIKE 'fyll-%' ORDER BY created_at"), [{ created_at: times[0] }, { created_at: times[2] }]);
+  assert.deepEqual(await readRows(db, 'SELECT created_at FROM mailings ORDER BY created_at'), [{ created_at: times[0] }, { created_at: times[2] }]);
+  assert.deepEqual([await lastMailed(db, 'anna'), await lastMailed(db, 'berit')], [times[1], times[3]]);
+});
+
 test('(UT4) koderna för konton stoppas aldrig av taken', async (t) => {
   const db = await open(t);
   await signIn(db, { email: 'anna@example.se', now: NOW });
@@ -472,6 +549,32 @@ test('(UT5) den som stänger av mellan läsningen och bokföringen får inget me
   assert.equal(await sendCount(db), 1);
 });
 
+test('(UT5) den som stänger av ett slag mellan läsningen och bokföringen får bara det andra', async (t) => {
+  for (const [column, expected] of [['reminders', ['rapport']], ['monthly_report', ['påminnelse']]]) {
+    await t.test(column, async (t2) => {
+      const db = await open(t2);
+      await account(db, 'anna');
+      await bill(db, 'anna', 'El', { dueOn: '2026-12-07' });
+      await item(db, 'anna', 'Lön');
+      let bookings = 0;
+      // Rapporten bokförs i den andra transaktionen, när påminnelsen redan är skickad.
+      const interrupted = {
+        run: (sql, params) => db.run(sql, params),
+        transaction: async (work) => {
+          bookings += 1;
+          if (bookings === (column === 'reminders' ? 1 : 2)) {
+            await write(db, `UPDATE mail_settings SET ${column} = 0`);
+          }
+          return db.transaction(work);
+        }
+      };
+      const { mails } = await run(interrupted, { today: '2026-12-05' });
+      assert.equal(bookings, 2);
+      assert.deepEqual(mails.map(({ kind }) => kind), expected);
+    });
+  }
+});
+
 test('(UT6) bara räkningar med påminnelse och bindningstider från i dag till och med om 30 dagar', async (t) => {
   const db = await open(t);
   await account(db, 'anna');
@@ -484,6 +587,23 @@ test('(UT6) bara räkningar med påminnelse och bindningstider från i dag till 
   }
   const { mails } = await run(db);
   assert.deepEqual(mails.map(rows), [['I dag', 'Om tre dagar', 'Bunden i dag', 'Bunden om 30']]);
+});
+
+test('(UT6) ett flyttat förfallodatum ger ett nytt mejl, och samma datum inget', async (t) => {
+  const db = await open(t);
+  await account(db, 'anna');
+  await bill(db, 'anna', 'Tand');
+  await insert(db, 'templates', {
+    id: 'hyra', user_id: 'anna', series_id: 's-hyra', kind: 'expense', name: 'Hyra', amount_ore: 900000, category: 'housing', interval: 'monthly',
+    start_date: '2026-12-21', from_month: '2026-12', created_at: NOW, is_bill: 1, remind_days: 3
+  });
+  assert.deepEqual((await run(db)).mails.map((mail) => rows(mail).sort()), [['Hyra', 'Tand']]);
+  assert.deepEqual((await run(db)).mails, []);
+  await write(db, "UPDATE month_items SET occurred_on = '2026-12-23' WHERE id = 'Tand'");
+  assert.deepEqual((await run(db)).mails.map(rows), [['Tand']]);
+  await write(db, "UPDATE templates SET start_date = '2026-12-22' WHERE id = 'hyra'");
+  assert.deepEqual((await run(db)).mails.map(rows), [['Hyra']]);
+  assert.deepEqual((await run(db)).mails, []);
 });
 
 test('(UT6) en ny bindningstid för samma avtal ger ett nytt mejl', async (t) => {
@@ -531,7 +651,7 @@ test('(UT6) rapporten bygger på förra månadens summor och månaden före', as
     kind: 'rapport',
     to: 'anna@example.se',
     month: '2026-11',
-    text: `I november blev 3\u00a0200,00\u00a0kr över. Det är 800,00\u00a0kr mer än i oktober.\n\nInkomster: 9\u00a0000,00\u00a0kr\nUtgifter: 5\u00a0000,00\u00a0kr\nSparande: 800,00\u00a0kr\n\nÖppna appen: ${BASE}/app\n\nDu får mejlet eftersom du har slagit på månadsrapporten. Stäng av alla sådana mejl: ${BASE}/app#avregistrera=key-anna`,
+    text: `I november hade du 3\u00a0200,00\u00a0kr över. I oktober hade du 2\u00a0400,00\u00a0kr över.\n\nInkomster: 9\u00a0000,00\u00a0kr\nUtgifter: 5\u00a0000,00\u00a0kr\nSparande: 800,00\u00a0kr\n\nÖppna appen: ${BASE}/app\n\nDu får mejlet eftersom du har slagit på månadsrapporten. Stäng av alla sådana mejl: ${BASE}/app#avregistrera=key-anna`,
     unsubscribeUrl: `${BASE}/api/avregistrera/key-anna`
   }]);
 });
@@ -557,6 +677,22 @@ test('(UT7) den som väntat längst får mejl först, och den som inte fick plat
   await fill(db, 'mail_sends', 39, now);
   const second = await run(db, { today: '2026-12-21', now });
   assert.deepEqual([second.to, second.result.stopped], [['anna'], true]);
+});
+
+test('(UT7) ett konto vars mejl alltid nekas flyttas sist, så att nästa får sitt', async (t) => {
+  const db = await open(t);
+  for (const id of ['anna', 'berit']) {
+    await account(db, id);
+    await bill(db, id, `${id}s räkning`);
+  }
+  const outcomes = async (email) => (email.startsWith('anna') ? 'failed' : 'sent');
+  const days = [];
+  for (const now of [NOW, '2026-12-21T06:00:00.000Z']) {
+    await write(db, 'DELETE FROM mail_sends');
+    await fill(db, 'mail_sends', 39, now);
+    days.push((await run(db, { today: now.slice(0, 10), now, outcomes })).to);
+  }
+  assert.deepEqual(days, [['anna'], ['berit']]);
 });
 
 test('(UT7) alla påminnelser går före rapporterna', async (t) => {
@@ -593,8 +729,12 @@ test('(UT8) två konton: vart och ett får bara sina uppgifter, och ett misslyck
     assert.equal(text.includes(ownAmount) && text.includes(`key-${own}`), true, text);
     assert.equal(text.includes(other) || text.includes(otherAmount) || unsubscribeUrl.includes(other), false, text);
   }
-  assert.deepEqual([await lastMailed(db, 'anna'), await lastMailed(db, 'berit')], [null, NOW]);
-  assert.deepEqual(await itemKeys(db), ['berit bill:item:berits räkning', 'berit binding:delad:2026-12-20', 'berit report:2026-11']);
+  assert.deepEqual([await lastMailed(db, 'anna'), await lastMailed(db, 'berit')], [NOW, NOW]);
+  const berits = ['berit bill:item:berits räkning:2026-12-03', 'berit binding:delad:2026-12-20', 'berit report:2026-11'];
+  assert.deepEqual(await itemKeys(db), berits);
+  // Annas nycklar släpps, och Berits lika nycklar står kvar.
+  assert.deepEqual((await run(db, { today: '2026-12-02', outcomes: 'failed' })).to, ['anna', 'anna']);
+  assert.deepEqual(await itemKeys(db), berits);
   assert.deepEqual((await run(db, { today: '2026-12-02' })).to, ['anna', 'anna']);
 });
 
@@ -605,7 +745,7 @@ test('utan appens adress skickas och skrivs inget', async (t) => {
   setEnv(t, { NODE_ENV: 'production', APP_URL: undefined });
   const closed = { run: () => assert.fail('databasen lästes'), transaction: () => assert.fail('databasen lästes') };
   await assert.rejects(() => run(closed), (error) => (
-    error instanceof DatabaseError && error.message === 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.'
+    error instanceof DatabaseError && error.message === 'Servern saknar sin adress. Kontakta den som driftar appen.'
   ));
 });
 

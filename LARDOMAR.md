@@ -6706,3 +6706,34 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome: sparposten sparades men svaret blev `500`, beloppet ändrades och nästa klick gav `422` med texten att förra försöket är sparat och kan ändras i appen. Månaden visade varken posten eller dess belopp förrän sidan laddades om. Knappen är på, så nästa klick lägger till posten en gång till.
 **Varför:** `onAdded` anropas bara efter `201`. Specen säger att listan hämtas om efter `422` och `410` i de tre formulären, men nämner bara texten för Räkna.
 **Regel framåt:** Ett svar som säger att något redan är sparat eller borttaget hämtar om den vy som visar det. I Räkna hämtas månaden och rapporten om också efter `422` och `410`. (ID9) ska kräva det, och mutationen som tar bort omhämtningen ska ge `EXIT=1`. Ändra specen först.
+
+### 2026-12-30 — mejl: en räkning som får ett nytt datum ger ingen ny påminnelse
+**Vad gick fel:** Räkningen `Tand` förföll den 30 och mejlades. Datumet ändrades till den 31 med `PUT /api/poster/<id>`, och körningen den 31 skickade inget. Samma sak för en månadsräkning som flyttades från den 5 till den 27.
+**Varför:** Nyckeln `bill:<id>` saknar datumet, medan `binding:<serie>:<datum>` har det.
+**Regel framåt:** En nyckel som hindrar dubbla mejl ska ha med det mejlet säger om när. Skriv `bill:${key}:${dueDate}` i `ARKITEKTUR.md` och i koden. (UT6) ska flytta en räknings datum och kräva ett nytt mejl, och samma datum inget. Mutationen tillbaka ska ge `EXIT=1`.
+
+### 2026-12-30 — mejl: rapporten säger motsatsen när pengarna inte räckte
+**Vad gick fel:** Oktober 100 kr över och november 123 kr under ger `I november fattades 123,00\u00a0kr. Det är 223,00\u00a0kr mindre än i oktober.` Det läses som att det fattades mindre än i oktober, fast det blev sämre. Fattades 100 kr mot 300 kr månaden före står det `200,00\u00a0kr mer`, fast det blev bättre.
+**Varför:** Jämförelsen gäller det som blev över, men meningen före handlar om det som fattades. Tabellen i specen prövades rad för rad, inte de två meningarna tillsammans, och (UT9) låser den felaktiga texten.
+**Regel framåt:** Texter som sätts ihop av delar ska läsas i varje kombination av tecken innan facit skrivs. Jämförelsen ska säga vad den gäller, till exempel `Det är 223,00\u00a0kr sämre än i oktober.` när någon av månaderna är under noll. Arkitekten väljer lydelsen, och (UT9) får alla nio kombinationer av över, noll och under.
+
+### 2026-12-30 — test: två villkor som hindrar dubbla och oönskade mejl kan tas bort utan att något test faller
+**Vad gick fel:** Två mutationer i `src/server/mailings.js` gav `EXIT=0` med `tests/mailings.test.js`. (1) `AND item_key = ?` i `SQL_RELEASE` → `AND (item_key = ? OR 1 = 1)`: ett misslyckat mejl släpper då också allt som redan har mejlats, och det skickas igen. (2) `AND s.${setting} = 1` → `AND (s.reminders = 1 OR s.monthly_report = 1)`: den som stänger av bara det ena slaget under körningen får det ändå. Koden är rätt.
+**Varför:** (UT8) låter alla Annas mejl misslyckas, så hon har inget bokfört sedan tidigare. (UT5) stänger av båda valen på en gång.
+**Regel framåt:** (UT3) ska ha ett konto med ett skickat mejl följt av ett som misslyckas, och kräva att den första nyckeln står kvar. (UT5) ska stänga av ett val i taget. Båda mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — mejl: adresser som Resend nekar står alltid först i kön
+**Vad gick fel:** 40 konton vars mejl gav `failed` varje dag tog alla 40 platserna tre dagar i rad, och konto 41 fick aldrig sin påminnelse. Varje nekat mejl räknas mot taken.
+**Varför:** `last_mailed_at` sätts bara vid `sent` och `unknown`, och kön börjar med den som inte har något datum.
+**Regel framåt:** Kön ska sorteras på senaste försöket, också ett misslyckat. Pröva med ett konto som alltid misslyckas och ett tak på ett mejl per dag: nästa konto ska få sitt dagen efter. Ändra specen först.
+
+### 2026-12-30 — mejl: körningen fortsätter efter 429 om nyckeln inte går att släppa
+**Vad gick fel:** Resend svarade `429` och databasen kastade när nyckeln skulle tas bort. Körningen gick vidare till nästa konto och svarade `stopped: false`, fast specen säger att den ska sluta direkt.
+**Varför:** Felet från `release` fångas som ett vanligt konto som kastar, och utfallet `limited` går förlorat.
+**Regel framåt:** Ett utfall som stoppar en körning ska bestämmas före städningen. (UT14) ska ha ett fall där släppet kastar och kräva ett enda anrop till Resend.
+
+### 2026-12-30 — gränssnitt: en avkortad stopplänk säger att mejlen är avstängda fast de är på
+**Vad gick fel:** `POST /api/avregistrera/<nyckeln utan sista tecknet>` gav `204` och ändrade ingenting. Sidan skriver då `Mejlen är avstängda.`, och mejlen fortsätter.
+**Varför:** Servern ger samma svar för en okänd nyckel, och sidan läser det som att det lyckades.
+**Regel framåt:** Ett besked om att något är gjort får bara bygga på ett svar som visar det. Nyckeln har 256 bitar, så ett annat svar för en okänd nyckel röjer inget. Arkitekten väljer: `404` med en egen text, eller en text som säger att länken kan vara trasig och att valet finns under Mitt konto.
