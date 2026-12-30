@@ -14,7 +14,7 @@ import {
   renderArticleList,
   renderArticlePage
 } from './articles.js';
-import { isTrustProxyValid } from './auth.js';
+import { isTrustProxyValid, readSessionToken } from './auth.js';
 import { backgroundIdle } from './background.js';
 import { redirectTarget } from './canonical-host.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from './db.js';
@@ -162,6 +162,12 @@ async function readOrNull(filePath) {
   }
 }
 
+// Bakåtcachen sparar sidan med de kontouppgifter som skriptet har fyllt i
+// (ARKITEKTUR.md, "Cache och komprimering").
+function showsAccount(req, pathname) {
+  return pathname === '/app' || (pathname === '/raknare' && readSessionToken(req) !== null);
+}
+
 async function serveStatic(req, res, pathname, today, store) {
   const target = resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
@@ -181,7 +187,7 @@ async function serveStatic(req, res, pathname, today, store) {
   if (NOINDEX_PATHS.includes(pathname)) {
     headers['X-Robots-Tag'] = 'noindex';
   }
-  await sendCacheable(req, res, body, headers);
+  await sendCacheable(req, res, body, headers, { stored: !showsAccount(req, pathname) });
 }
 
 // En SVG som öppnas för sig själv får inte köra skript eller hämta något.

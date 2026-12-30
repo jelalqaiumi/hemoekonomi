@@ -1632,8 +1632,10 @@ tests/         Testsviten som npm test kör.
 - **Sidor, stilmallar, skript, bilder och typsnittet** skickas med
   `Cache-Control: no-cache` och en `ETag`. Webbläsaren frågar vid varje besök om filen
   har ändrats och får `304` utan innehåll om den inte har det. En ny version syns
-  därför direkt efter en publicering. `/app` hör hit, eftersom sidan i sig inte
-  innehåller några uppgifter.
+  därför direkt efter en publicering.
+- **`/app`, och `/raknare` för den som är inloggad,** skickas med `no-store`. Annars kan
+  webbläsarens bakåtknapp en kort stund visa uppgifterna för den som var inloggad före.
+  Bakåt laddar därför om de sidorna.
 - **Allt under `/api/`**, alltså alla kontouppgifter, skickas med `no-store` och sparas
   aldrig av webbläsaren. Det är också förvalet för varje svar som inte har något annat.
 - **HTML, CSS, JavaScript och SVG komprimeras** med Brotli eller gzip. Svaren från

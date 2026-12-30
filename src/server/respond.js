@@ -40,17 +40,17 @@ export function chooseEncoding(header) {
 }
 
 // headers har minst Content-Type. Samma huvuden följer med ett 304, eftersom
-// webbläsaren får uppdatera den sparade sidans huvuden ur det.
-export async function sendCacheable(req, res, body, headers) {
+// webbläsaren får uppdatera den sparade sidans huvuden ur det. Med stored: false sparas
+// svaret inte, inte heller i bakåtcachen, och kan därför aldrig bli ett 304.
+export async function sendCacheable(req, res, body, headers, { stored = true } = {}) {
   const etag = etagOf(body);
   const compressible = COMPRESSED_TYPE_PATTERN.test(headers['Content-Type']);
   const shared = {
     ...headers,
-    'Cache-Control': REVALIDATE,
-    ETag: etag,
+    ...(stored ? { 'Cache-Control': REVALIDATE, ETag: etag } : { 'Cache-Control': 'no-store' }),
     ...(compressible ? { Vary: 'Accept-Encoding' } : {})
   };
-  if (['GET', 'HEAD'].includes(req.method) && matchesEtag(req.headers['if-none-match'], etag)) {
+  if (stored && ['GET', 'HEAD'].includes(req.method) && matchesEtag(req.headers['if-none-match'], etag)) {
     res.writeHead(304, shared);
     res.end();
     return;

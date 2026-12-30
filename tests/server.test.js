@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 import { createArticleStore, insertArticles } from '../src/server/articles.js';
+import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { DatabaseError, closeDatabase, getDatabase, readRows } from '../src/server/db.js';
 import {
   getCoreDir,
@@ -25,6 +26,7 @@ import {
   resolvePort,
   start
 } from '../src/server/server.js';
+import { etagOf } from '../src/server/respond.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
 
 const HOST = '127.0.0.1';
@@ -462,7 +464,7 @@ test('(E2-4) filer och sidor har no-cache och ETag, robots och sitemap max-age, 
   const { slug, image } = await publishedArticle();
   const compressed = (type) => /^text\/(html|css|javascript)|^image\/svg/.test(type);
   for (const väg of [
-    '/', '/app', '/style.css', '/app.js', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt', '/core/entry.js',
+    '/', '/raknare', '/style.css', '/app.js', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt', '/core/entry.js',
     '/bilder/hero.webp', '/bilder/hem-ekonomi-logga.svg', '/artiklar', `/artiklar/${slug}`, `/artiklar/${image}`
   ]) {
     const [first, second] = [await rawRequest(port, väg), await rawRequest(port, väg)];
@@ -500,7 +502,7 @@ test('(E2-4) filer och sidor har no-cache och ETag, robots och sitemap max-age, 
 test('(E2-4) If-None-Match ger 304 utan kropp för GET och HEAD, med samma huvuden som 200', async (t) => {
   const { port } = await useServer(t);
   const { slug } = await publishedArticle();
-  for (const väg of ['/app', '/', `/artiklar/${slug}`, '/style.css']) {
+  for (const väg of ['/', '/raknare', `/artiklar/${slug}`, '/style.css']) {
     const full = await rawRequest(port, väg, 'GET', { 'Accept-Encoding': 'br' });
     const { etag } = full.headers;
     for (const method of ['GET', 'HEAD']) {
@@ -518,6 +520,26 @@ test('(E2-4) If-None-Match ger 304 utan kropp för GET och HEAD, med samma huvud
   assert.equal((await rawRequest(port, '/app')).headers['x-robots-tag'], 'noindex');
   const head = await rawRequest(port, '/style.css', 'HEAD');
   assert.deepEqual([head.status, head.body.length], [200, 0]);
+});
+
+test('(E2-4) en sida med ett kontos uppgifter sparas inte, inte heller i bakåtcachen', async (t) => {
+  const { port } = await useServer(t);
+  const session = { Cookie: `annat=1; ${SESSION_COOKIE_NAME}=vad-som-helst` };
+  for (const [väg, fil, headers] of [['/app', 'index.html', {}], ['/app', 'index.html', session], ['/app?registrera', 'index.html', {}], ['/raknare', null, session]]) {
+    const res = await rawRequest(port, väg, 'GET', headers);
+    assert.deepEqual([res.status, res.headers['cache-control'], res.headers.etag, res.headers.vary], [200, 'no-store', undefined, 'Accept-Encoding'], väg);
+    assert.equal(res.headers['content-security-policy'], PAGE_POLICY, väg);
+    // Webbläsaren kan ha en sida kvar från innan: den får aldrig ett 304.
+    const igen = await rawRequest(port, väg, 'GET', { ...headers, 'If-None-Match': `*, ${etagOf(res.body)}` });
+    assert.equal(igen.status, 200, väg);
+    if (fil !== null) {
+      assert.equal(res.body.equals(await fs.readFile(path.join(getWebDir(), fil))), true, väg);
+    }
+  }
+  for (const väg of ['/raknare', '/app.js', '/style.css']) {
+    const headers = väg === '/raknare' ? { Cookie: `x${SESSION_COOKIE_NAME}=1` } : session;
+    assert.equal((await rawRequest(port, väg, 'GET', headers)).headers['cache-control'], 'no-cache', väg);
+  }
 });
 
 test('(E2-6) br och gzip ger samma innehåll med rätt längd, och bara text och SVG komprimeras', async (t) => {

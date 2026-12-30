@@ -39002,13 +39002,19 @@ export async function sendCacheable(req, res, body, headers)   // skriver hela s
 
 | Svar | `Cache-Control` | `ETag` | Komprimeras |
 |---|---|---|---|
-| filerna i `STATIC_ROUTES`, `/core/`, `/bilder/`, artiklarna, artikellistan och artikelbilderna | `no-cache` | ja | bara `text/html`, `text/css`, `text/javascript` och `image/svg+xml` |
+| filerna i `STATIC_ROUTES`, `/core/`, `/bilder/`, artiklarna, artikellistan och artikelbilderna, utom raden nedan | `no-cache` | ja | bara `text/html`, `text/css`, `text/javascript` och `image/svg+xml` |
+| `/app`, och `/raknare` när anropet har sessionskakan | `no-store` | nej, och aldrig `304` | som `text/html` ovan |
 | `/robots.txt`, `/sitemap.xml` | som förut, `public, max-age=3600` | nej | nej |
 | allt annat: `/api/…`, `/healthz`, 308, 400, 404, 500 | `no-store` | nej | aldrig |
 
 - `setSecurityHeaders` sätter `res.setHeader('Cache-Control', 'no-store');` på varje svar. De andra raderna byter det.
   En väg som glöms bort blir därför aldrig sparad.
-- `/app` är ett tomt skal utan kontouppgifter och får `no-cache` som övriga sidor.
+- **Sidor som visar ett kontos uppgifter sparas inte** (koordinatorns val 2026-12-30). `/app` och `/raknare` är tomma skal,
+  men webbläsarens bakåtcache sparar sidan med det skriptet har fyllt i. Provat i Chrome: bakåt ritade förra kontots
+  uppgifter i ungefär 50 ms innan `pageshow` hade tömt dem. Med `no-store` hamnar sidan inte där, och bakåt laddar om den.
+  Lyssnarna på `pageshow` står kvar som reserv. Att dölja sidan i `pagehide` prövades och räcker inte (`LARDOMAR.md`).
+  `/raknare` utan sessionskakan är som förut, så att en besökare utan konto behåller det som är ifyllt.
+  Kakans värde prövas inte: finns den så får sidan `no-store`. Skript och stil har `no-cache` med `ETag`.
 - **`ETag` räknas på det som skickas**, efter `renderPage` och `insertArticles`, så att en ny artikel, ett nytt år
   eller en annan basadress ger ett nytt värde. Den är svag, eftersom samma värde gäller komprimerat och okomprimerat.
 - **`304`** ges för `GET` och `HEAD` när `If-None-Match` stämmer, annars aldrig. Svaret har tom kropp och samma
@@ -39083,7 +39089,7 @@ det. Överlever en mutation lämnas den till arkitekten. `APPDATA` ligger i scra
 | (E2-1) | `server.test.js` | typsnittet: `font/woff2`, `wOF2` först, byte för byte lika filen. `OFL.txt` börjar med upphovsraden. `/typsnitt/`, `/typsnitt/x.woff2` och `/typsnitt/OFL.TXT` ger 404 | `font/woff2` → `text/plain` |
 | (E2-2) | `tema.test.js` | `@font-face` ordagrant i båda stilmallarna. `font-family` i `landning.css` står bara i `@font-face`, `body` (`--typsnitt`) och `.block` (`--typsnitt-rund`); i `style.css` läser `body` `--typsnitt-rund`. `--typsnitt` är oförändrad | `font-display: swap` → `block`; `font-family: var(--typsnitt);` i `landning.css` → `var(--typsnitt-rund)`; familjenamnet i `--typsnitt-rund` utan ` Variable` |
 | (E2-3) | `respond.test.js` (ny) | `chooseEncoding`: saknas, tom, `gzip`, `br`, `gzip, deflate, br`, `br;q=0, gzip`, `gzip;q=0`, `*`, versaler, `xbr`. `matchesEtag`: lika, stark form av samma värde, lista, `*`, fel värde, saknas | `q=0` räknas som ja; `br` och `gzip` byter plats; listan läses som ett enda värde |
-| (E2-4) | `server.test.js` | cachetabellen, en adress per slag på varje rad, också 308, 400, 404 och 500. `200` två gånger ger samma `ETag`. `If-None-Match` ger `304` utan kropp för `GET` och `HEAD`, `200` för `POST` och fel värde. `304` har samma `Content-Security-Policy`, `X-Robots-Tag`, `Vary` och `Cache-Control` som `200`, prövat på `/app`, `/`, en artikel och `/style.css` | `'no-store'` → `'no-cache'`; raden borttagen; `304` utan `headers`; villkoret på metoden borttaget |
+| (E2-4) | `server.test.js` | cachetabellen, en adress per slag på varje rad, också 308, 400, 404 och 500. `200` två gånger ger samma `ETag`. `If-None-Match` ger `304` utan kropp för `GET` och `HEAD`, `200` för `POST` och fel värde. `304` har samma `Content-Security-Policy`, `X-Robots-Tag`, `Vary` och `Cache-Control` som `200`, prövat på `/`, `/raknare` utan kaka, en artikel och `/style.css`. `/app`, med och utan kaka, och `/raknare` med sessionskakan har `no-store` utan `ETag`, ger `200` också med `If-None-Match`, och är `no-cache` med en annan kaka | `'no-store'` → `'no-cache'`; raden borttagen; `304` utan `headers`; villkoret på metoden borttaget; `/app` borttaget ur villkoret; `/raknare` borttaget; `/raknare` alltid `no-store`; `ETag` kvar vid `no-store`; `304` också vid `no-store` |
 | (E2-5) | `articles.test.js` | en ny artikelfil på samma server ger `/` och `/artiklar` en ny `ETag`, och den gamla ger `200` | `ETag` räknad på filen i stället för på det som skickas |
 | (E2-6) | `server.test.js` | med `br` och med `gzip` är den uppackade kroppen lika den okomprimerade och `Content-Length` lika antalet skickade byte och lika för `HEAD`, för en sida, en stilmall, ett skript, en SVG och en artikel. PNG, WebP och `woff2` har inget `Content-Encoding` | `image/svg+xml` borttaget ur listan; `Vary` borttaget; `Content-Length` på den okomprimerade kroppen |
 | (E2-7) | `api.test.js` | varje inloggad `GET`-väg, läst ur källan som i (FK1), och `/api/valutakurser` med `Accept-Encoding: br, gzip`: inget `Content-Encoding`, `no-store`. `node:zlib` importeras bara i `respond.js` | svaret från `/api/mig` genom `sendCacheable` |
@@ -39354,6 +39360,7 @@ licens, cachetiden och färgbeskrivningen av appen.
 ### Beslutslogg, etapp 2
 
 - **`no-cache` med `ETag` i stället för långa cachetider.** Pris: ett litet anrop per fil vid varje besök. (nej)
+- **`no-store` på `/app`, och på `/raknare` för den som är inloggad.** Pris: bakåt laddar om sidan i stället för att visa den direkt, och det som var ifyllt i räknaren är borta. (ja, 2026-12-29 om bakåtknappen)
 - **`no-store` som förval på varje svar.** Skäl: en ny väg med kontouppgifter ska vara säker utan att någon minns det. (ja, 2026-11-25 om att inget av ett annat kontos uppgifter får visas)
 - **`304` bär sidans egen CSP.** Skäl: förvalet är strängare än sidans. (nej)
 - **Hero blir WebP bara om varje bildpunkt är densamma.** Skäl: hero får inte ändras. (ja, 2026-10-13 om mätningen av hero)
