@@ -1955,20 +1955,21 @@ Säg till den som hjälper dig: filerna `src/server/migration-*.js` och deras st
 
 **Allt som användarna har sparat efter tidpunkten du väljer försvinner, också nya konton.**
 Gör det bara om uppgifter är borta eller fel, och inom 6 timmar. Be gärna någon vara med.
-Neons och Renders menyer nedan är inte provade *(kontrollera)*:
+Stegen följer Neons och Renders egna hjälpsidor den 30 december 2026, men är inte provade:
 
 1. Logga in på [neon.tech](https://neon.tech) och öppna projektet.
 2. Välj **Backup & Restore** i menyn till vänster.
 3. Välj den gren som appen använder. Den heter oftast `production` eller `main`.
 4. Ange dagen och klockslaget du skrev upp. Kontrollera om Neon visar UTC eller svensk tid.
-5. Läs vad Neon säger att det ska göra och bekräfta. Neon brukar spara läget före
-   återställningen som en egen gren, så att det går att ångra.
+   Du kan titta på tabellerna som de såg ut då innan du går vidare.
+5. Klicka på **Restore**, läs vad Neon säger att det ska göra och bekräfta. Neon sparar läget
+   före återställningen som en egen gren, så att det går att ångra.
 6. **Därefter**, inte före: öppna webbtjänsten hos Render, hitta den förra versionen under
    **Events** och välj **Rollback**. Dröj inte. Startar den nya versionen om innan dess
    uppgraderar den databasen igen.
 7. Logga in på sajten och kontrollera att uppgifterna är tillbaka.
-8. Kontrollera hos Render om automatisk publicering stängdes av vid Rollback. Slå på den
-   igen när felet är rättat.
+8. Render stänger av automatisk publicering när du väljer Rollback. Slå på den igen under
+   **Settings** när felet är rättat, annars publiceras inget nytt.
 
 ---
 
