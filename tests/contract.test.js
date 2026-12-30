@@ -8,7 +8,9 @@ import {
   needsUsageAnswer,
   priceChange,
   priceChangeText,
+  remainingOre,
   sameQuarter,
+  savedOre,
   subscriptionTotals,
   whatIfTotals,
   yearlyAmountOre
@@ -17,9 +19,10 @@ import {
 // (BT4) ARKITEKTUR.md, "5.4 Bindningstid och prishistorik".
 
 const MÅNAD = '2026-12';
+const IDAG = '2026-12-29';
 const version = (seriesId, fromMonth, ändringar = {}) => ({
   seriesId, kind: 'expense', name: 'Elavtalet', category: 'electricity', amountOre: 100000, interval: 'monthly',
-  fromMonth, toMonth: null, bindingUntil: null, ...ändringar
+  fromMonth, toMonth: null, bindingUntil: null, startDate: '2025-01-01', isBill: false, ...ändringar
 });
 const pris = (fromMonth, amountOre, interval = 'monthly') => ({ fromMonth, amountOre, interval });
 
@@ -71,7 +74,7 @@ test('(BT4) contractsFromVersions tar serierna som gäller i månaden, med versi
   assert.deepEqual(avtal.map(({ seriesId, endMonth }) => [seriesId, endMonth]), [['slutar nu', '2026-12'], ['börjar nu', null], ['el', '2028-02']]);
   assert.deepEqual(avtal[2], {
     seriesId: 'el', kind: 'expense', name: 'E nu', category: 'electricity', amountOre: 118000, interval: 'monthly',
-    endMonth: '2028-02', bindingUntil: '2027-05-31',
+    endMonth: '2028-02', bindingUntil: '2027-05-31', startDate: '2025-01-01', isBill: false,
     history: [pris('2025-01', 100000), pris('2026-06', 118000), pris('2027-03', 130000)]
   });
 });
@@ -101,13 +104,13 @@ test('(BT4) contractsFromVersions kastar för fel lista och fel månad', () => {
 });
 
 // (AB1) "5.5a Abonnemang".
-const abonnemang = (amountOre, interval = 'yearly', ändringar = {}) => ({ kind: 'expense', category: 'subscription', amountOre, interval, ...ändringar });
+const abonnemang = (amountOre, interval = 'yearly', ändringar = {}) => ({ kind: 'expense', category: 'subscription', amountOre, interval, endMonth: null, ...ändringar });
 
 test('(AB1) facit: månaden räknas ur årssumman och inte ur avrundade rader', () => {
   // 7 öre om året är 1 öre i månaden avrundat, tre rader är 21 öre och 2 öre i månaden.
-  assert.deepEqual(subscriptionTotals([abonnemang(7), abonnemang(7), abonnemang(7)]), { yearOre: 21, monthOre: 2 });
-  assert.deepEqual(subscriptionTotals([abonnemang(12900, 'monthly'), abonnemang(99900)]), { yearOre: 254700, monthOre: 21225 });
-  assert.deepEqual(subscriptionTotals([]), { yearOre: 0, monthOre: 0 });
+  assert.deepEqual(subscriptionTotals([abonnemang(7), abonnemang(7), abonnemang(7)], IDAG), { yearOre: 21, monthOre: 2 });
+  assert.deepEqual(subscriptionTotals([abonnemang(12900, 'monthly'), abonnemang(99900)], IDAG), { yearOre: 254700, monthOre: 21225 });
+  assert.deepEqual(subscriptionTotals([], IDAG), { yearOre: 0, monthOre: 0 });
 });
 
 test('(AB1) bara utgifter i de tre kategorierna räknas', () => {
@@ -115,7 +118,7 @@ test('(AB1) bara utgifter i de tre kategorierna räknas', () => {
   assert.deepEqual(subscriptionTotals([
     abonnemang(100), abonnemang(1000, 'yearly', { category: 'mobile' }), abonnemang(10000, 'yearly', { category: 'internet' }),
     abonnemang(5, 'yearly', { category: 'electricity' }), abonnemang(3, 'yearly', { kind: 'income' }), abonnemang(3, 'yearly', { kind: 'saving' })
-  ]).yearOre, 11100);
+  ], IDAG).yearOre, 11100);
 });
 
 test('(AB1) cancelText för varje läge, med i dag som sista dagen', () => {
@@ -151,14 +154,14 @@ test('(AB1) needsUsageAnswer frågar en gång per kvartal, för serier som börj
 });
 
 // (TO1) "5.5b Tänk om".
-const post = (seriesId, kind, amountOre, interval = 'monthly') => ({ seriesId, kind, amountOre, interval });
+const post = (seriesId, kind, amountOre, interval = 'monthly') => ({ seriesId, kind, amountOre, interval, endMonth: null });
 
 test('(TO1) facit: det som blir kvar och skillnaden mot i dag', () => {
   const poster = [post('lön', 'income', 3000000), post('hyra', 'expense', 1000000), post('tv', 'expense', 99900, 'yearly'), post('spar', 'saving', 50000, 'quarterly')];
-  assert.deepEqual(whatIfTotals(poster, []), {
+  assert.deepEqual(whatIfTotals(poster, [], IDAG), {
     yearOre: 23700100, monthOre: 1975008, fiveYearsOre: 118500500, changeYearOre: 0, changeMonthOre: 0, changeFiveYearsOre: 0
   });
-  assert.deepEqual(whatIfTotals(poster, new Set(['tv', 'spar', 'okänd'])), {
+  assert.deepEqual(whatIfTotals(poster, new Set(['tv', 'spar', 'okänd']), IDAG), {
     yearOre: 24000000, monthOre: 2000000, fiveYearsOre: 120000000, changeYearOre: 299900, changeMonthOre: 24992, changeFiveYearsOre: 1499500
   });
 });
@@ -166,14 +169,57 @@ test('(TO1) facit: det som blir kvar och skillnaden mot i dag', () => {
 test('(TO1) minus kvar, allt av, avrundning av minusbelopp och aldrig -0', () => {
   const poster = [post('lön', 'income', 100, 'yearly'), post('hyra', 'expense', 118, 'yearly')];
   // -18/12 = -1,5 avrundas uppåt till -1, och 118/12 = 9,83 till 10.
-  assert.deepEqual(whatIfTotals(poster, []), { yearOre: -18, monthOre: -1, fiveYearsOre: -90, changeYearOre: 0, changeMonthOre: 0, changeFiveYearsOre: 0 });
-  assert.deepEqual(whatIfTotals(poster, ['hyra']), { yearOre: 100, monthOre: 8, fiveYearsOre: 500, changeYearOre: 118, changeMonthOre: 10, changeFiveYearsOre: 590 });
+  assert.deepEqual(whatIfTotals(poster, [], IDAG), { yearOre: -18, monthOre: -1, fiveYearsOre: -90, changeYearOre: 0, changeMonthOre: 0, changeFiveYearsOre: 0 });
+  assert.deepEqual(whatIfTotals(poster, ['hyra'], IDAG), { yearOre: 100, monthOre: 8, fiveYearsOre: 500, changeYearOre: 118, changeMonthOre: 10, changeFiveYearsOre: 590 });
   for (const [namn, contracts, off] of [
     ['allt av', poster, ['lön', 'hyra']], ['inga poster', [], []], ['några ören i minus', [post('a', 'expense', 1, 'yearly')], []], ['samma tillbaka', [post('a', 'expense', 1, 'yearly')], ['a']]
   ]) {
-    for (const [fält, värde] of Object.entries(whatIfTotals(contracts, off))) {
+    for (const [fält, värde] of Object.entries(whatIfTotals(contracts, off, IDAG))) {
       assert.equal(Object.is(värde, -0), false, `${namn}: ${fält}`);
     }
   }
-  assert.deepEqual(whatIfTotals(poster, ['lön', 'hyra']), { yearOre: 0, monthOre: 0, fiveYearsOre: 0, changeYearOre: 18, changeMonthOre: 2, changeFiveYearsOre: 90 });
+  assert.deepEqual(whatIfTotals(poster, ['lön', 'hyra'], IDAG), { yearOre: 0, monthOre: 0, fiveYearsOre: 0, changeYearOre: 18, changeMonthOre: 2, changeFiveYearsOre: 90 });
+});
+
+// (AB5) Poster med slutmånad, "Poster med slutmånad" i 5.5a.
+const slutar = (endMonth, ändringar = {}) => ({
+  seriesId: 's', kind: 'expense', category: 'subscription', amountOre: 11900, interval: 'monthly', startDate: '2026-01-15', isBill: false, bindingUntil: null, endMonth, ...ändringar
+});
+
+test('(AB5) facit: 119 kr i månaden som slutar i dagens månad är 119 kr per år, inte 1 428', () => {
+  assert.equal(remainingOre(slutar('2026-12'), IDAG, 12), 11900);
+  assert.equal(remainingOre(slutar(null), IDAG, 12), 142800);
+  assert.deepEqual(subscriptionTotals([slutar('2026-12')], IDAG), { yearOre: 11900, monthOre: 992 });
+});
+
+test('(AB5) betalningarna räknas till och med slutmånaden, högst tolv månader fram', () => {
+  for (const [namn, contract, antal] of [
+    ['tre månader kvar', slutar('2027-02'), 3], ['elva efter dagens', slutar('2027-11'), 12], ['efter fönstret', slutar('2030-01'), 12],
+    ['kvartal', slutar('2027-07', { interval: 'quarterly' }), 3], ['kvartal utan betalning kvar', slutar('2026-12', { interval: 'quarterly' }), 0],
+    ['år', slutar('2027-01', { interval: 'yearly' }), 1], ['halvår', slutar('2027-06', { interval: 'semiannual' }), 1],
+    ['räkning som har förfallit', slutar('2027-02', { isBill: true }), 2], ['räkning i dag', slutar('2026-12', { isBill: true, startDate: '2026-01-29' }), 1],
+    ['räkning i går', slutar('2026-12', { isBill: true, startDate: '2026-01-28' }), 0], ['räkning den 31', slutar('2026-12', { isBill: true, startDate: '2026-01-31' }), 1],
+    ['räkning efter fönstret', slutar('2030-01', { isBill: true }), 12]
+  ]) {
+    assert.equal(remainingOre(contract, IDAG, 12), antal * 11900, namn);
+  }
+});
+
+test('(AB5) besparingen är betalningarna efter den tidigaste uppsägningen, och 0 när posten redan är uppsagd', () => {
+  for (const [namn, contract, antal] of [
+    ['utan slut', slutar(null), 12], ['slutar i dagens månad', slutar('2026-12'), 0], ['två månader till', slutar('2027-02'), 2], ['långt fram', slutar('2030-01'), 12],
+    ['bunden längre än slutet', slutar('2027-02', { bindingUntil: '2027-02-10' }), 0], ['bunden till januari', slutar('2027-04', { bindingUntil: '2027-01-31' }), 3],
+    ['bindningen har gått ut', slutar('2027-02', { bindingUntil: '2026-12-28' }), 2]
+  ]) {
+    assert.equal(savedOre(contract, IDAG), antal * 11900, namn);
+  }
+});
+
+test('(AB5) Tänk om räknar inte längre än till slutmånaden, också på fem år', () => {
+  const poster = [post('lön', 'income', 100000), slutar('2028-01', { seriesId: 'tv' })];
+  assert.deepEqual(whatIfTotals(poster, [], IDAG), {
+    yearOre: 1200000 - 142800, monthOre: 88100, fiveYearsOre: 6000000 - 14 * 11900, changeYearOre: 0, changeMonthOre: 0, changeFiveYearsOre: 0
+  });
+  const av = whatIfTotals(poster, ['tv'], IDAG);
+  assert.deepEqual([av.changeYearOre, av.changeFiveYearsOre], [142800, 14 * 11900]);
 });

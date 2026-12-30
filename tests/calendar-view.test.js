@@ -45,19 +45,21 @@ const text = (dom, ...id) => id.map((ett) => dom.falt(ett).textContent);
 const rader = (dom, id) => dom.falt(id).children.map((rad) => rad.children.map(({ textContent }) => textContent));
 const synligt = (dom) => ['calendar-empty', 'calendar-content', 'calendar-undated'].filter((id) => !dom.falt(id).hidden);
 
-test('(VY1) kalendern visar summan, dagarna med antal, listorna och de tunga månaderna', async (t) => {
+test('(VY1), (KL4) kalendern visar summan av de återkommande, dagarna med antal, listorna och de tunga månaderna', async (t) => {
   const { dom, till } = await starta(t, kalender([
     rakning('Bredband', '2026-12-20'),
     rakning('El', '2026-12-14'),
     rakning('Hyran', '2026-12-14', { paid: true, amountOre: 900000 }),
     rakning('Vatten', '2026-12-15'),
     rakning('Tandläkaren', '2026-10-30', { interval: null }),
-    rakning('Gym', null, { amountOre: 30000 })
+    rakning('Gym', null, { amountOre: 30000 }),
+    rakning('Mat', null, { amountOre: 0, category: 'groceries' }),
+    rakning('Okänd', null, { amountOre: 0, category: 'borttagen' })
   ], [manad('2026-12', 970000, ['Tandläkaren']), manad('2027-01', 100000), manad('2027-02', 960000)]));
   assert.equal(till().length, 0);
   await klick(dom, 'show-calendar');
   assert.deepEqual(till().map(({ url }) => url), [`${VAG}2026-12`]);
-  assert.deepEqual(text(dom, 'calendar-label', 'calendar-error', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note'), ['December 2026', '', '9\u00a0700,00\u00a0kr', '', '']);
+  assert.deepEqual(text(dom, 'calendar-label', 'calendar-error', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note'), ['December 2026', '', '9\u00a0600,00\u00a0kr', '', '']);
   assert.deepEqual(synligt(dom), ['calendar-content', 'calendar-undated']);
 
   const veckor = dom.falt('calendar-weeks').children;
@@ -79,7 +81,11 @@ test('(VY1) kalendern visar summan, dagarna med antal, listorna och de tunga må
     ['2026-12-15', 'Vatten', '100,00\u00a0kr'],
     ['2026-12-20', 'Bredband', '100,00\u00a0kr']
   ]);
-  assert.deepEqual(rader(dom, 'calendar-undated-list'), [['Gym', '300,00\u00a0kr']]);
+  assert.deepEqual(rader(dom, 'calendar-undated-list'), [
+    ['Gym', '300,00\u00a0kr', 'Gör posten till en räkning för att få den i kalendern.'],
+    ['Mat', '0,00\u00a0kr', 'Dagen är inte känd.'],
+    ['Okänd', '0,00\u00a0kr', 'Dagen är inte känd.']
+  ]);
   assert.deepEqual(rader(dom, 'calendar-months'), [
     ['December 2026', '9\u00a0700,00\u00a0kr', 'Tung månad', 'Utöver det vanliga: Tandläkaren.'],
     ['Januari 2027', '1\u00a0000,00\u00a0kr'],
@@ -105,10 +111,10 @@ test('(VY1) en månad utan räkningar har sin text, och utan något alls visas b
   for (const del of [
     '<h2>Kalender</h2><button type="button" id="back-from-calendar">Tillbaka till månaden</button>',
     '<button type="button" id="calendar-prev">Föregående</button><h2 id="calendar-label"></h2><button type="button" id="calendar-next">Nästa</button>',
-    '<span class="summary-label">Räkningar och fasta kostnader i månaden</span>',
+    '<span class="summary-label">Återkommande utgifter i månaden</span>',
     `<tr>${['Mån', 'Tis', 'Ons', 'Tors', 'Fre', 'Lör', 'Sön'].map((namn) => `<th scope="col">${namn}</th>`).join('')}</tr>`,
     '<h3>Räkningar per dag</h3>',
-    '<h3>Utan förfallodag</h3><p class="lead">Gör posten till en räkning för att få den i kalendern.</p>',
+    '<h3>Utan förfallodag</h3><ul',
     '<h3>Tolv månader framåt</h3>'
   ]) {
     assert.equal(html.split(del).length, 2, del);

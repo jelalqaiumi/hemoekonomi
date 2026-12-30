@@ -1,4 +1,5 @@
 import { calendarGrid, heavyMonths } from '/core/calendar.js';
+import { findCategory } from '/core/category.js';
 import { compareIsoDates, monthLabel, monthOfIsoDate, shiftMonth } from '/core/dates.js';
 import { formatSek } from '/core/money.js';
 
@@ -7,6 +8,8 @@ import { formatSek } from '/core/money.js';
 
 const EMPTY_TEXT = 'Inga räkningar ännu. Lägg till en räkning i månaden så visas den här.';
 const NO_BILLS_TEXT = 'Inga räkningar i månaden.';
+const MAKE_BILL_TEXT = 'Gör posten till en räkning för att få den i kalendern.';
+const UNKNOWN_DAY_TEXT = 'Dagen är inte känd.';
 const NO_HEAVY_TEXT = 'Ingen månad sticker ut.';
 
 function element(id) {
@@ -51,7 +54,7 @@ function statusText({ paid, dueDate }, day) {
   return compareIsoDates(dueDate, day) < 0 ? 'Förfallen' : null;
 }
 
-export function createCalendarView({ send, sessionExpired, epoch, today, generalText }) {
+export function createCalendarView({ send, sessionExpired, epoch, today, generalText, categories }) {
   // Ökas vid varje hämtning och när vyn töms: bara det senaste svaret skrivs.
   let latestRequest = 0;
   let shownMonth = null;
@@ -98,12 +101,17 @@ export function createCalendarView({ send, sessionExpired, epoch, today, general
     element('calendar-empty').textContent = isEmpty ? EMPTY_TEXT : '';
     element('calendar-empty').hidden = !isEmpty;
     element('calendar-content').hidden = isEmpty;
-    element('calendar-total').textContent = formatSek(items.reduce((sum, { amountOre }) => sum + amountOre, 0));
+    element('calendar-total').textContent = formatSek(
+      items.filter(({ interval }) => interval !== null).reduce((sum, { amountOre }) => sum + amountOre, 0)
+    );
     renderBills(items, day);
     const undated = items.filter(({ dueDate }) => dueDate === null);
     element('calendar-undated').hidden = undated.length === 0;
-    element('calendar-undated-list').replaceChildren(...undated.map(({ name, amountOre }) => (
-      listRow(textElement('span', 'contract-text', name), textElement('span', 'item-amount', formatSek(amountOre)))
+    // Bara en fast kostnad kan bli en återkommande räkning (checkBillRules).
+    element('calendar-undated-list').replaceChildren(...undated.map(({ name, amountOre, category }) => listRow(
+      textElement('span', 'contract-text', name),
+      textElement('span', 'item-amount', formatSek(amountOre)),
+      textElement('p', 'calendar-status', findCategory(categories(), category)?.type === 'fixed' ? MAKE_BILL_TEXT : UNKNOWN_DAY_TEXT)
     )));
     renderMonths(months);
   };

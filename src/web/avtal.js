@@ -7,10 +7,11 @@ import {
   needsUsageAnswer,
   priceChange,
   priceChangeText,
+  remainingOre,
   sameQuarter,
+  savedOre,
   subscriptionTotals,
-  whatIfTotals,
-  yearlyAmountOre
+  whatIfTotals
 } from '/core/contract.js';
 import { approxMonthlyText } from '/core/cost.js';
 import { compareMonths, monthLabel, monthOfIsoDate } from '/core/dates.js';
@@ -24,6 +25,8 @@ const PARTS = Object.freeze(['subscriptions', 'whatif', 'prices']);
 const JSON_HEADERS = Object.freeze({ 'Content-Type': 'application/json' });
 const QUESTION_TEXT = 'Har du använt den här?';
 const USED_TEXT = 'Du har svarat att du använder den.';
+const UNUSED_TEXT = 'Du använder den inte.';
+const CANCELLED_TEXT = 'Den är redan uppsagd.';
 const AFTER_BINDING_TEXT = ' Det gäller efter bindningstiden.';
 const KINDS = Object.freeze(['income', 'expense', 'saving']);
 const WHAT_IF_EMPTY_TEXT = 'Inga återkommande poster ännu. Lägg till en i månaden så kan du prova här.';
@@ -72,12 +75,21 @@ function categoryNames(categories, lastWord) {
   return `${names.slice(0, -1).join(', ')} ${lastWord} ${names.at(-1)}`;
 }
 
-function costText({ amountOre, interval }) {
-  return `${formatSek(yearlyAmountOre(amountOre, interval))} per år, ${approxMonthlyText(amountOre, interval) ?? `${formatSek(amountOre)}/mån`}`;
+function costText(contract, day) {
+  const { amountOre, interval } = contract;
+  return `${formatSek(remainingOre(contract, day, 12))} per år, ${approxMonthlyText(amountOre, interval) ?? `${formatSek(amountOre)}/mån`}`;
+}
+
+function endText(endMonth) {
+  return `Slutar i ${monthLabel(endMonth).toLowerCase()}.`;
 }
 
 function unusedText(contract, day) {
-  const text = `Du använder den inte. Säger du upp den sparar du ${formatSek(yearlyAmountOre(contract.amountOre, contract.interval))} per år.`;
+  const saved = savedOre(contract, day);
+  if (saved === 0) {
+    return `${UNUSED_TEXT} ${CANCELLED_TEXT}`;
+  }
+  const text = `${UNUSED_TEXT} Säger du upp den sparar du ${formatSek(saved)} per år.`;
   return isBound(contract.bindingUntil, day) ? `${text}${AFTER_BINDING_TEXT}` : text;
 }
 
@@ -90,6 +102,8 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
   // Raderna där Ändra svaret visar frågan igen, och raderna vars svar sparas.
   const reopened = new Set();
   const saving = new Set();
+  // Felet när ett svar inte sparades, per serie. Det står i raden tills den besvaras igen.
+  const rowErrors = new Map();
   // Tänk om: posterna i det senaste svaret och de urkryssade. Kryssen sparas inte.
   let shown = [];
   const off = new Set();
@@ -114,7 +128,12 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
         button.disabled = saving.has(seriesId);
         return button;
       }));
-      return [textElement('p', '', QUESTION_TEXT), answers];
+      if (!rowErrors.has(seriesId)) {
+        return [textElement('p', '', QUESTION_TEXT), answers];
+      }
+      const error = textElement('p', 'form-error', rowErrors.get(seriesId));
+      error.setAttribute('role', 'alert');
+      return [textElement('p', '', QUESTION_TEXT), answers, error];
     }
     if (!isAnswered) {
       return [];
@@ -133,15 +152,16 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     row.replaceChildren(
       textElement('p', 'contract-text', contract.name),
       badge(contract.category),
-      textElement('p', '', costText(contract)),
-      textElement('p', '', cancelText(contract.bindingUntil, day)),
+      textElement('p', '', costText(contract, day)),
+      ...(contract.endMonth === null ? [] : [textElement('p', '', endText(contract.endMonth))]),
+      ...(savedOre(contract, day) === 0 ? [] : [textElement('p', '', cancelText(contract.bindingUntil, day))]),
       ...usageElements(contract, row)
     );
   };
 
   const renderSubscriptions = (contracts) => {
     const subscriptions = contracts.filter(isSubscription);
-    const totals = subscriptionTotals(subscriptions);
+    const totals = subscriptionTotals(subscriptions, day);
     element('subscription-lead').textContent = `Återkommande utgifter i ${categoryNames(categories(), 'och')}.`;
     element('subscription-empty').textContent = subscriptions.length === 0
       ? `Inga abonnemang ännu. Lägg till en återkommande utgift i ${categoryNames(categories(), 'eller')} så visas den här.`
@@ -160,7 +180,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
 
   const renderWhatIfTotals = () => {
     const isChanged = shown.some(({ seriesId }) => off.has(seriesId));
-    const totals = whatIfTotals(shown, off);
+    const totals = whatIfTotals(shown, off, day);
     for (const [id, amountOre, changeOre] of [
       ['month', totals.monthOre, totals.changeMonthOre],
       ['year', totals.yearOre, totals.changeYearOre],
@@ -188,7 +208,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
       renderWhatIfTotals();
     });
     const text = document.createElement('span');
-    text.append(textElement('span', 'contract-text', contract.name), textElement('span', '', costText(contract)));
+    text.append(textElement('span', 'contract-text', contract.name), textElement('span', '', costText(contract, day)), ...(contract.endMonth === null ? [] : [textElement('span', '', endText(contract.endMonth))]));
     label.append(box, text);
     row.append(label);
     return row;
@@ -217,6 +237,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     opening += 1;
     reopened.clear();
     saving.clear();
+    rowErrors.clear();
     off.clear();
     shown = [];
     for (const id of [
@@ -236,9 +257,9 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     showPart(PARTS[0]);
   };
 
-  // errorText är texten som visas när hämtningen lyckas: tom, eller felet som gav hämtningen.
-  // Ger true när svaret skrevs.
-  const load = async (errorText = '', beforeRender = () => {}) => {
+  // Ger 'superseded' när en nyare hämtning gäller: då har svaret inte skrivit något, och
+  // inget annat får heller göra det.
+  const load = async (beforeRender = () => {}) => {
     latestRequest += 1;
     const request = latestRequest;
     const requestEpoch = epoch();
@@ -252,32 +273,49 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
       // Ett avvisat anrop och en kropp som inte är JSON ger den allmänna texten nedan.
     }
     if (requestEpoch !== epoch() || request !== latestRequest) {
-      return false;
+      return 'superseded';
     }
     if (response !== null && sessionExpired(response)) {
-      return false;
+      return 'superseded';
     }
     if (response?.status !== 200 || !Array.isArray(body.contracts)) {
       element('contracts-error').textContent = generalText(body);
-      return false;
+      return 'failed';
     }
     day = requestDay;
     beforeRender();
-    element('contracts-error').textContent = errorText;
+    element('contracts-error').textContent = '';
     renderSubscriptions(body.contracts);
     shown = body.contracts;
     renderWhatIf();
     renderPrices(body.contracts);
-    return true;
+    return 'written';
   };
 
   const rowFor = (seriesId) => [...element('subscription-list').children].find((row) => row.getAttribute('data-series') === seriesId);
+
+  // Raderna ur det senaste svaret, med knapparna på igen. En rad användaren har gått
+  // till ritas inte om.
+  const refillSubscriptions = (answeredId) => {
+    for (const contract of shown.filter(isSubscription)) {
+      const row = rowFor(contract.seriesId);
+      if (contract.seriesId === answeredId || !row.contains(document.activeElement)) {
+        fillSubscription(row, contract);
+      }
+    }
+  };
+
+  const hasFocus = (seriesId) => {
+    const focused = document.activeElement;
+    return focused === null || focused === document.body || (rowFor(seriesId)?.contains(focused) ?? false);
+  };
 
   const saveUsage = async (contract, used, clickedRow) => {
     const { seriesId } = contract;
     const saveEpoch = epoch();
     const saveOpening = opening;
     saving.add(seriesId);
+    rowErrors.delete(seriesId);
     fillSubscription(clickedRow, contract);
     let response = null;
     let body = {};
@@ -305,28 +343,27 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
       return;
     }
     saving.delete(seriesId);
-    if (response?.status !== 204 && response?.status !== 404) {
-      element('contracts-error').textContent = generalText(body);
-      const row = rowFor(seriesId);
-      if (row !== undefined) {
-        fillSubscription(row, contract);
+    let keepsFocus = hasFocus(seriesId);
+    if (response?.status === 204) {
+      reopened.delete(seriesId);
+    } else {
+      rowErrors.set(seriesId, generalText(body));
+    }
+    if (response?.status === 204 || response?.status === 404) {
+      const outcome = await load(() => {
+        keepsFocus = hasFocus(seriesId);
+      });
+      if (outcome === 'superseded' || saveEpoch !== epoch() || saveOpening !== opening) {
+        return;
       }
-      return;
+      if (outcome === 'failed') {
+        refillSubscriptions(seriesId);
+      }
+    } else {
+      refillSubscriptions(seriesId);
     }
-    reopened.delete(seriesId);
-    let keepsFocus = false;
-    const isWritten = await load(response.status === 404 ? generalText(body) : '', () => {
-      const focused = document.activeElement;
-      keepsFocus = focused === null || focused === document.body || (rowFor(seriesId)?.contains(focused) ?? false);
-    });
-    const row = rowFor(seriesId);
-    if (row === undefined || saveEpoch !== epoch() || saveOpening !== opening) {
-      return;
-    }
-    if (!isWritten) {
-      fillSubscription(row, contract);
-    } else if (keepsFocus) {
-      row.querySelector('button')?.focus();
+    if (keepsFocus) {
+      rowFor(seriesId)?.querySelector('button')?.focus();
     }
   };
 

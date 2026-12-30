@@ -15,7 +15,7 @@ const UTLOGGAD = Object.freeze({ status: 401, json: { error: 'Du är inte inlogg
 const pris = (fromMonth, amountOre, interval = 'monthly') => ({ fromMonth, amountOre, interval });
 const avtal = (name, history, ändringar = {}) => ({
   seriesId: `s-${name}`, kind: 'expense', name, category: 'electricity', amountOre: history.at(-1).amountOre, interval: 'monthly',
-  endMonth: null, bindingUntil: null, usage: null, history, ...ändringar
+  endMonth: null, bindingUntil: null, usage: null, startDate: '2026-01-01', isBill: false, history, ...ändringar
 });
 const lista = (...contracts) => ({ status: 200, json: { contracts } });
 const EL = avtal('Elavtalet', [pris('2025-01', 100000), pris('2026-12', 118000), pris('2027-03', 30000, 'quarterly')]);
@@ -208,14 +208,21 @@ test('(VY1) ett misslyckat svar visar felet och släpper knapparna, och 404 häm
     knappen(dom, 'Ja').utlos('click');
     avsluta(svaren().at(-1));
     await flush();
-    assert.deepEqual([fel(dom), radens(dom).slice(3), knappen(dom, 'Ja').disabled], [facit, [FRAGAN, 'Ja', 'Nej'], false]);
+    assert.deepEqual([fel(dom), radens(dom).slice(3), knappen(dom, 'Ja').disabled], ['', [FRAGAN, 'Ja', 'Nej', facit], false]);
+    const felraden = dom.falt('subscription-list').children[0].attlingar().at(-1);
+    assert.deepEqual([felraden.className, felraden.getAttribute('role')], ['form-error', 'alert']);
   }
   assert.equal(till().length, 1);
+  knappen(dom, 'Ja').utlos('click');
+  assert.deepEqual(radens(dom).slice(3), [FRAGAN, 'Ja', 'Nej'], 'felet står kvar medan nästa svar väntar');
+  svaren().at(-1).svara({ status: 404, json: { error: 'Posten finns inte.' } });
+  await flush();
+  assert.deepEqual([fel(dom), radens(dom).slice(3), till().length], ['', [FRAGAN, 'Ja', 'Nej', 'Posten finns inte.'], 2]);
   hämtade = lista();
   knappen(dom, 'Ja').utlos('click');
   svaren().at(-1).svara({ status: 404, json: { error: 'Posten finns inte.' } });
   await flush();
-  assert.deepEqual([fel(dom), dom.falt('subscription-list').children.length, till().length], ['Posten finns inte.', 0, 2]);
+  assert.deepEqual([fel(dom), dom.falt('subscription-list').children.length], ['', 0]);
 });
 
 test('(VY1) misslyckas omhämtningen efter svaret går frågan att besvara igen', async (t) => {
@@ -401,4 +408,68 @@ test('(VY1) Tänk om utan poster visar tomtexten utan kort, och uppmärkningen h
   ]) {
     assert.equal(html.split(del).length, 2, del);
   }
+});
+
+test('(AB5) två svar i följd där den första hämtningen kommer sist: båda raderna visar sina svar', async (t) => {
+  const MOBIL = avtal('Mobilen', [pris('2026-01', 19900)], { category: 'mobile' });
+  let oppnad = false;
+  const { dom, till, svaren } = await starta(t, () => {
+    const svar = oppnad ? null : lista(TV, MOBIL);
+    oppnad = true;
+    return svar;
+  });
+  await oppna(dom);
+  knappen(dom, 'Ja').utlos('click');
+  svaren()[0].svara({ status: 204 });
+  await flush();
+  knappen(dom, 'Nej', 1).utlos('click');
+  svaren()[1].svara({ status: 204 });
+  await flush();
+  assert.equal(till().length, 3);
+  const FACIT = [[JA, 'Ändra svaret'], ['Du använder den inte. Säger du upp den sparar du 2\u00a0388,00\u00a0kr per år.', 'Ändra svaret']];
+  till()[2].svara(lista({ ...TV, usage: I_KVARTALET }, { ...MOBIL, usage: { used: false, answeredOn: IDAG } }));
+  await flush();
+  assert.deepEqual([radens(dom).slice(3), radens(dom, 1).slice(3)], FACIT);
+  till()[1].svara(lista({ ...TV, usage: I_KVARTALET }, MOBIL));
+  await flush();
+  assert.deepEqual([radens(dom).slice(3), radens(dom, 1).slice(3)], FACIT);
+});
+
+test('(AB5) misslyckas den sista av två hämtningar går båda raderna att besvara', async (t) => {
+  const MOBIL = avtal('Mobilen', [pris('2026-01', 19900)], { category: 'mobile' });
+  let oppnad = false;
+  const { dom, till, svaren } = await starta(t, () => {
+    const svar = oppnad ? null : lista(TV, MOBIL);
+    oppnad = true;
+    return svar;
+  });
+  await oppna(dom);
+  for (const i of [0, 1]) {
+    knappen(dom, 'Ja', i).utlos('click');
+    svaren()[i].svara({ status: 204 });
+    await flush();
+  }
+  till()[2].svara({ status: 500, json: { error: 'Trasigt.' } });
+  till()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  assert.equal(fel(dom), 'Trasigt.');
+  assert.deepEqual([0, 1].map((i) => knappen(dom, 'Ja', i).disabled), [false, false]);
+});
+
+test('(AB5) ett abonnemang med slutmånad visar vad som återstår, och Nej säger att det är uppsagt', async (t) => {
+  const NEJ_I_KVARTALET = { used: false, answeredOn: '2026-12-01' };
+  const { dom } = await starta(t, lista(
+    { ...TV, endMonth: '2026-12', usage: NEJ_I_KVARTALET },
+    { ...TV, seriesId: 's-2', endMonth: '2027-02', usage: NEJ_I_KVARTALET }
+  ));
+  await oppna(dom);
+  assert.deepEqual(radens(dom), [
+    'Tv-tjänsten', '129,00\u00a0kr per år, 129,00\u00a0kr/mån', 'Slutar i december 2026.', 'Du använder den inte. Den är redan uppsagd.', 'Ändra svaret'
+  ]);
+  assert.deepEqual(radens(dom, 1), [
+    'Tv-tjänsten', '387,00\u00a0kr per år, 129,00\u00a0kr/mån', 'Slutar i februari 2027.', 'Ingen bindningstid ifylld. Kan sägas upp nu om avtalet inte är bundet.',
+    'Du använder den inte. Säger du upp den sparar du 258,00\u00a0kr per år.', 'Ändra svaret'
+  ]);
+  assert.equal(dom.falt('subscription-year').textContent, '516,00\u00a0kr');
+  assert.deepEqual(korten(dom).filter((text) => text !== ''), ['\u221243,00\u00a0kr', '\u2212516,00\u00a0kr', '\u2212516,00\u00a0kr']);
 });

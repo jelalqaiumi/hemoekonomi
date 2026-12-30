@@ -3,7 +3,7 @@ import { monthOfIsoDate, nowIso } from '../core/dates.js';
 import { getDatabase, readRows, write } from './db.js';
 
 const SQL_VERSIONS = `
-SELECT series_id, kind, name, amount_ore, category, interval, from_month, to_month, binding_until
+SELECT series_id, kind, name, amount_ore, category, interval, from_month, to_month, binding_until, start_date, is_bill
   FROM templates
  WHERE user_id = ?
  ORDER BY series_id, from_month`;
@@ -34,7 +34,9 @@ function toVersion(row) {
     interval: row.interval,
     fromMonth: row.from_month,
     toMonth: row.to_month,
-    bindingUntil: row.binding_until
+    bindingUntil: row.binding_until,
+    startDate: row.start_date,
+    isBill: row.is_bill === 1
   };
 }
 

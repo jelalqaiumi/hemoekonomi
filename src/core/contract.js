@@ -1,7 +1,8 @@
 import { MONTHS_PER_YEAR, PAYMENTS_PER_YEAR } from './cost.js';
-import { compareIsoDates, compareMonths, isValidIsoMonth, monthLabel, monthOfIsoDate } from './dates.js';
+import { addMonthsClamped, compareIsoDates, compareMonths, firstDayOfMonth, isValidIsoMonth, monthLabel, monthOfIsoDate, shiftMonth } from './dates.js';
 import { divideRoundHalfUp, normalizeZero } from './money.js';
 import { formatPercent, percentTenths } from './percent.js';
+import { nextDueDate } from './schedule.js';
 
 // Vyn Avtal (ARKITEKTUR.md, "Etapp 5: mål, avtal och kalender"). En serie är en
 // återkommande post med alla sina versioner i templates.
@@ -9,7 +10,7 @@ import { formatPercent, percentTenths } from './percent.js';
 export const SUBSCRIPTION_CATEGORIES = Object.freeze(['subscription', 'mobile', 'internet']);
 
 const QUARTER_MONTHS = 3;
-const WHAT_IF_YEARS = 5;
+const WHAT_IF_MONTHS = 60;
 const NAME_COLLATOR = new Intl.Collator('sv');
 
 export function yearlyAmountOre(amountOre, interval) {
@@ -28,7 +29,7 @@ export function yearlyAmountOre(amountOre, interval) {
 
 // Serierna som har en version i month. versions är alla versioner av alla serier,
 // i valfri ordning: { seriesId, kind, name, category, amountOre, interval, fromMonth,
-// toMonth, bindingUntil }.
+// toMonth, bindingUntil, startDate, isBill }.
 export function contractsFromVersions(versions, month) {
   if (!Array.isArray(versions)) {
     throw new RangeError('contractsFromVersions kräver versionerna som en lista.');
@@ -58,6 +59,8 @@ export function contractsFromVersions(versions, month) {
       interval: current.interval,
       endMonth: sorted.at(-1).toMonth,
       bindingUntil: current.bindingUntil,
+      startDate: current.startDate,
+      isBill: current.isBill,
       history: priceHistory(sorted)
     });
   }
@@ -112,10 +115,46 @@ export function isSubscription({ kind, category }) {
   return kind === 'expense' && SUBSCRIPTION_CATEGORIES.includes(category);
 }
 
+// Betalningarna från och med from, i months månader men inte efter seriens slutmånad.
+function paymentsOre({ amountOre, interval, startDate, endMonth }, from, months) {
+  const limit = addMonthsClamped(from, months);
+  const firstMonth = monthOfIsoDate(from);
+  let count = 0;
+  for (let offset = 0; offset <= months; offset += 1) {
+    const month = shiftMonth(firstMonth, offset);
+    if (compareMonths(month, endMonth) > 0) {
+      break;
+    }
+    const dueDate = nextDueDate({ interval, startDate }, firstDayOfMonth(month));
+    if (monthOfIsoDate(dueDate) === month && compareIsoDates(dueDate, from) >= 0 && compareIsoDates(dueDate, limit) < 0) {
+      count += 1;
+    }
+  }
+  return count * amountOre;
+}
+
+// Det som återstår att betala de närmaste månaderna, i hela år. Bara en räkning har en
+// känd dag: för andra poster räknas hela dagens månad.
+export function remainingOre(contract, today, months) {
+  if (contract.endMonth === null) {
+    return yearlyAmountOre(contract.amountOre, contract.interval) * (months / MONTHS_PER_YEAR);
+  }
+  return paymentsOre(contract, contract.isBill ? today : firstDayOfMonth(monthOfIsoDate(today)), months);
+}
+
+// Betalningarna under tolv månader efter den tidigaste uppsägningen. 0 är redan uppsagd.
+export function savedOre(contract, today) {
+  if (contract.endMonth === null) {
+    return yearlyAmountOre(contract.amountOre, contract.interval);
+  }
+  const lastDay = isBound(contract.bindingUntil, today) ? contract.bindingUntil : today;
+  return paymentsOre(contract, firstDayOfMonth(shiftMonth(monthOfIsoDate(lastDay), 1)), MONTHS_PER_YEAR);
+}
+
 // Månaden räknas ur årssumman, inte ur avrundade rader.
-export function subscriptionTotals(contracts) {
+export function subscriptionTotals(contracts, today) {
   const yearOre = contracts.filter(isSubscription)
-    .reduce((sum, { amountOre, interval }) => sum + yearlyAmountOre(amountOre, interval), 0);
+    .reduce((sum, contract) => sum + remainingOre(contract, today, MONTHS_PER_YEAR), 0);
   return { yearOre, monthOre: divideRoundHalfUp(yearOre, MONTHS_PER_YEAR) };
 }
 
@@ -151,19 +190,21 @@ export function needsUsageAnswer({ history, usage }, today) {
 
 // Vad som blir kvar med de urkryssade raderna borta, och skillnaden mot att ha alla på.
 // Fem år räknas utan ränta och prisökningar.
-export function whatIfTotals(contracts, offSeriesIds) {
+export function whatIfTotals(contracts, offSeriesIds, today) {
   const off = new Set(offSeriesIds);
-  const sumOre = (rows) => rows.reduce((sum, { kind, amountOre, interval }) => (
-    sum + (kind === 'income' ? 1 : -1) * yearlyAmountOre(amountOre, interval)
+  const kept = contracts.filter(({ seriesId }) => !off.has(seriesId));
+  const sumOre = (rows, months) => rows.reduce((sum, contract) => (
+    sum + (contract.kind === 'income' ? 1 : -1) * remainingOre(contract, today, months)
   ), 0);
-  const yearOre = sumOre(contracts.filter(({ seriesId }) => !off.has(seriesId)));
-  const changeYearOre = yearOre - sumOre(contracts);
+  const yearOre = sumOre(kept, MONTHS_PER_YEAR);
+  const fiveYearsOre = sumOre(kept, WHAT_IF_MONTHS);
+  const changeYearOre = yearOre - sumOre(contracts, MONTHS_PER_YEAR);
   return {
     yearOre: normalizeZero(yearOre),
     monthOre: normalizeZero(divideRoundHalfUp(yearOre, MONTHS_PER_YEAR)),
-    fiveYearsOre: normalizeZero(WHAT_IF_YEARS * yearOre),
+    fiveYearsOre: normalizeZero(fiveYearsOre),
     changeYearOre: normalizeZero(changeYearOre),
     changeMonthOre: normalizeZero(divideRoundHalfUp(changeYearOre, MONTHS_PER_YEAR)),
-    changeFiveYearsOre: normalizeZero(WHAT_IF_YEARS * changeYearOre)
+    changeFiveYearsOre: normalizeZero(fiveYearsOre - sumOre(contracts, WHAT_IF_MONTHS))
   };
 }

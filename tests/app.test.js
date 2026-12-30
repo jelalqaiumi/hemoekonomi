@@ -8832,7 +8832,7 @@ const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se'
 function avtalsrad(name, belopp) {
   return {
     seriesId: SERIE_ID, kind: 'expense', name, category: 'mobile', amountOre: belopp.at(-1), interval: 'monthly',
-    endMonth: null, bindingUntil: null, usage: null, history: belopp.map((amountOre, i) => ({ fromMonth: `2026-0${i + 1}`, amountOre, interval: 'monthly' }))
+    endMonth: null, bindingUntil: null, usage: null, startDate: '2026-01-01', isBill: false, history: belopp.map((amountOre, i) => ({ fromMonth: `2026-0${i + 1}`, amountOre, interval: 'monthly' }))
   };
 }
 

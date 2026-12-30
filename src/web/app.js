@@ -3998,6 +3998,7 @@ const contractsView = createContractsView({
 });
 
 const calendarView = createCalendarView({
+  categories: () => categories,
   generalText,
   sessionExpired,
   send: sendWithSession,

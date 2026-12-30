@@ -38712,14 +38712,28 @@ En kommande rad inleds med `Kommande, `. Tomt läge:
 namn ur kontots lista, eftersom de kan ha bytts. Dagens pris gäller; undantag för en månad räknas inte.
 
 ```js
-export function subscriptionTotals(contracts)  // { yearOre, monthOre }
+export function subscriptionTotals(contracts, today)  // { yearOre, monthOre }
+export function remainingOre(contract, today, months)  // betalningarna som återstår
+export function savedOre(contract, today)              // efter den tidigaste uppsägningen, per år
 export function cancelText(bindingUntil, today)
 export function needsUsageAnswer(contract, today)
 export function sameQuarter(a, b)              // två datum, kalenderkvartal
 ```
 
 `yearOre` är summan av årsbeloppen. `monthOre = divideRoundHalfUp(yearOre, 12)`, räknat ur årssumman och inte
-ur avrundade rader. Raden visar `` `${formatSek(år)} per år` `` och `approxMonthlyText`, eller beloppet per
+ur avrundade rader.
+
+**Poster med slutmånad** (koordinatorns val efter granskningen). Utan `endMonth` är årsbeloppet det vanliga.
+Med `endMonth` är det betalningarna som återstår de närmaste tolv månaderna till och med slutmånaden. En
+räkning vars förfallodag har passerat räknas inte; för andra poster är dagen inte känd, så hela dagens månad
+räknas. Raden får `` `Slutar i ${månad}.` ``. Den tidigaste uppsägningen är bindningstidens månad, eller dagens
+månad när bindningen saknas eller har gått ut. Kommer ingen betalning efter den är posten redan uppsagd: texten
+om uppsägning utelämnas, och `nej` ger `Du använder den inte. Den är redan uppsagd.` Annars är besparingen
+betalningarna tolv månader efter uppsägningen till och med slutmånaden. En post vars slutmånad har passerat
+finns inte i svaret. `GET /api/avtal/<dag>` får `startDate` och `isBill` per serie.
+Facit: 119 kr i månaden som slutar i dagens månad ger 119 kr per år, inte 1 428.
+
+Raden visar `` `${formatSek(år)} per år` `` och `approxMonthlyText`, eller beloppet per
 månad när intervallet är månadsvis.
 
 | Bindningstid | Text |
@@ -38777,7 +38791,10 @@ DELETE FROM subscription_checks WHERE user_id = ? AND series_id = ?
 **Fliken.** Rubrik `Abonnemang`, ingress `` `Återkommande utgifter i ${namnen}.` `` (namnen med `, ` och
 `och` före det sista). Kort: `Per år` och `Per månad`. Under dem
 `Uppsägningstiden står i ditt avtal och kommer utöver bindningstiden.` Efter ett svar hämtas vyn om, och
-fokus går till radens `Ändra svaret`, bara om det är kvar i raden eller på `body`. Tomt läge, utan kort:
+fokus går till radens `Ändra svaret`, bara om det är kvar i raden eller på `body`. Sparas svaret inte visas
+serverns text i raden, vid frågan, i `<p class="form-error" role="alert">`, tills raden besvaras igen;
+`#contracts-error` är bara till för hämtningen. En hämtning som är överspelad av en nyare skriver ingenting, och
+en misslyckad hämtning ritar om raderna ur det senaste svaret så att knapparna går att använda. Tomt läge, utan kort:
 `` `Inga abonnemang ännu. Lägg till en återkommande utgift i ${namnen med eller} så visas den här.` ``
 
 ### 5.5b Tänk om
@@ -38787,13 +38804,14 @@ rubrikerna `Inkomster`, `Utgifter` och `Sparande`, och en kryssruta per rad, ikr
 utan rader ritas inte.
 
 ```js
-export function whatIfTotals(contracts, offSeriesIds)
+export function whatIfTotals(contracts, offSeriesIds, today)
 // { yearOre, monthOre, fiveYearsOre, changeYearOre, changeMonthOre, changeFiveYearsOre }
 ```
 
 `yearOre` är årsbeloppen för inkomster minus utgifter minus sparande, för rader som är på.
-`monthOre = divideRoundHalfUp(yearOre, 12)` och `fiveYearsOre = 5 * yearOre`. Skillnaderna räknas likadant
-på årsskillnaden mot alla rader på: `changeYearOre`, dess tolftedel och fem gånger. Varje värde går genom
+`monthOre = divideRoundHalfUp(yearOre, 12)`, och `fiveYearsOre` är betalningarna på 60 månader. En post med
+slutmånad räknas inte längre än till den, som i Abonnemang. Skillnaderna räknas likadant mot alla rader på:
+`changeYearOre`, dess tolftedel och `changeFiveYearsOre`. Varje värde går genom
 `normalizeZero`. Fem år räknas utan ränta och prisökningar.
 
 - Rubrik `Tänk om`. Ingress
@@ -38836,15 +38854,17 @@ och en på 300 000 gör bara den sista tung. Tolv lika ger ingen.
 **Vyn.** Rubrik `Kalender`, egen månadsväljare med samma knappar och namn som i månaden, och start i den månad
 som visas. Månaden i översikten ändras inte. Uppifrån:
 
-1. Kortet `Räkningar och fasta kostnader i månaden` med summan av `items`.
+1. Kortet `Återkommande utgifter i månaden` med summan av de `items` som har `interval`. Engångsräkningar är
+   inte med där, men i listan och i månadssummorna längre ned.
 2. En `<table>` med `Mån`, `Tis`, `Ons`, `Tors`, `Fre`, `Lör`, `Sön`. Rutan har dagens nummer och, när
    något förfaller, antalet i `<span class="calendar-count" aria-hidden="true">` och
    `<span class="visually-hidden">` med `, 1 räkning` eller `` `, ${antal} räkningar` ``. Dagens datum har `aria-current="date"`.
 3. Listan `Räkningar per dag`, i datumordning: datumet, namnet, beloppet och `Betald`, `Förfallen` (obetald
    och före i dag) eller inget. En räkning vars `dueDate` ligger i en annan månad står först i listan och
    inte i tabellen. Tomt: `Inga räkningar i månaden.`
-4. Listan `Utan förfallodag`, med återkommande utgifter som inte är räkningar, och texten
-   `Gör posten till en räkning för att få den i kalendern.` Döljs när den är tom.
+4. Listan `Utan förfallodag`, med återkommande utgifter som inte är räkningar. Har posten en kategori för fasta
+   kostnader, så att den kan bli en räkning, står `Gör posten till en räkning för att få den i kalendern.`
+   under den, annars `Dagen är inte känd.` Döljs när den är tom.
 5. `Tolv månader framåt`: en rad per månad med namn och summa. En tung månad får texten `Tung månad` och
    `` `Utöver det vanliga: ${irregular.join(', ')}.` `` när listan inte är tom. Finns ingen tung månad:
    `Ingen månad sticker ut.`
@@ -38891,7 +38911,9 @@ kryssrad, `APPDATA` i scratchpad och inget `DATABASE_URL`. `U` är `user_id = ?`
 | (KL2) `tests/calendar-api.test.js` | återkommande utan räkning får `null`; hoppad månad, ändrat belopp, betald, kvartal och år; inkomster, sparande och vanliga engångsutgifter är inte med; `2026-12` ger tolv månader och `9999-12` en; tomt konto, `400`, `401`, `405` | `isBill`-villkoret på datumet bort; varje led i `calendarItems` |
 | (KL3) `tests/ownership.test.js` | `/api/avtal/<dag>` (från 5.4) och `/api/kalender/<månad>` i `READ_ROUTES`: Berits svar är lika med och utan Annas data | från 5.4: `U` i satsen i `contracts.js`. 5.6: `U` i `SQL_TEMPLATES` och `SQL_MONTH_ITEMS`, var för sig, med kalenderns väg i utskriften |
 | (VY1) `tests/contracts-view.test.js`, `tests/calendar-view.test.js` | varje text, tomt läge och kort; ett anrop per öppning; `500` och avvisat `fetch`; det äldre av två svar skrivs inte, också när det är ett fel; `401` ger inloggningsvyn; kryssen nollställs; månadsbyte; fokus | löpnumret bort, per vy; felraden töms inte; kryssen nollställs inte |
-| (VY2) `tests/app.test.js`, (KB1) | konto A har öppnat vyerna, med urkryssad rad och vald månad: inget finns kvar för konto B, och ett sent svar för A skrivs inte | `clear()` bort, per vy; `epoch` bort, per vy |
+| (VY2) `tests/app.test.js`, (KB1) | konto A har öppnat vyerna, med urkryssad rad och vald månad: inget finns kvar för konto B, och ett sent svar för A skrivs inte | `clear()` bort, per vy |
+| (AB5) `tests/contract.test.js`, `tests/contracts-view.test.js` | poster med slutmånad: facit, varje intervall, räkning före och efter förfallodagen, bunden, redan uppsagd, fem år; felet i raden; ett överspelat svar skriver inget | slutmånaden läses inte, i år, fem år och besparing var för sig; dagen för en räkning; överspelad som misslyckad; felet i `#contracts-error` |
+| (KL4) `tests/calendar-view.test.js` | texten under varje slags post utan dag, och kortets summa utan engångsräkningar | villkoret på typen; villkoret på `interval` |
 
 **Det testerna inte kan pröva:** layouten, att tabellen läses rätt av en skärmläsare, och tiden för tolv
 `readMonth` mot databasen i drift.

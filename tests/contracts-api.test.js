@@ -40,13 +40,13 @@ test('(BT5) svaret har serierna med prishistoriken, och en rättelse samma måna
   assert.deepEqual(fler, []);
   assert.deepEqual(buffert, {
     seriesId: spar.seriesId, kind: 'saving', name: 'Buffert', category: 'buffer', amountOre: 100000, interval: 'monthly',
-    endMonth: '2027-02', bindingUntil: null, history: [{ fromMonth: '2026-11', amountOre: 100000, interval: 'monthly' }], usage: null
+    endMonth: '2027-02', bindingUntil: null, history: [{ fromMonth: '2026-11', amountOre: 100000, interval: 'monthly' }], usage: null, startDate: '2026-11-01', isBill: false
   });
   assert.deepEqual(elen, {
     seriesId: el.seriesId, kind: 'expense', name: 'Elen', category: 'electricity', amountOre: 118000, interval: 'monthly',
     endMonth: null, bindingUntil: '2027-06-30',
     history: [{ fromMonth: '2026-01', amountOre: 110000, interval: 'monthly' }, { fromMonth: '2026-12', amountOre: 118000, interval: 'monthly' }],
-    usage: null
+    usage: null, startDate: '2026-01-01', isBill: false
   });
 });
 
@@ -65,7 +65,7 @@ test('(BT5) fel dag ger 400, utan inloggning 401 och en annan metod 405', async 
 test('(AB3) svaret på kvartalsfrågan sparas en gång per serie, och fel svar, dag och serie avvisas', async (t) => {
   const { call, cookie, db, skapa, avtal, som } = await rigga(t);
   const { seriesId } = await skapa('2026-01');
-  const spar = await skapa('2026-01', { kind: 'saving', category: 'buffer' });
+  const spar = await skapa('2026-01', { kind: 'saving', name: 'Spar', category: 'buffer' });
   const väg = `/api/avtal/${seriesId}/anvandning`;
   const rader = () => readRows(db, 'SELECT series_id, used, answered_on FROM subscription_checks');
   for (const [body, felet] of [
