@@ -1051,7 +1051,11 @@ button.goal-deposit:hover {
 }
 
 /* Partner: bandet ovanför partnerns budget och kortet i Mitt konto. */
+/* Bandet säger vems beloppen är och syns hela vägen ned. */
 .partner-owner {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0;
   border: 2px solid var(--knapp-kontur-kant);
   font-weight: 700;

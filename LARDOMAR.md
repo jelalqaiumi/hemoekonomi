@@ -6737,3 +6737,23 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `POST /api/avregistrera/<nyckeln utan sista tecknet>` gav `204` och ändrade ingenting. Sidan skriver då `Mejlen är avstängda.`, och mejlen fortsätter.
 **Varför:** Servern ger samma svar för en okänd nyckel, och sidan läser det som att det lyckades.
 **Regel framåt:** Ett besked om att något är gjort får bara bygga på ett svar som visar det. Nyckeln har 256 bitar, så ett annat svar för en okänd nyckel röjer inget. Arkitekten väljer: `404` med en egen text, eller en text som säger att länken kan vara trasig och att valet finns under Mitt konto.
+
+### 2026-12-30 — partner: ett Ja från en utloggad session går igenom efter Glömt lösenordet
+**Vad gick fel:** Provat över HTTP: den gamla sessionen skickade huvudena och början av kroppen till `PUT /api/partner` med `shares: true` och väntade. Anna bytte lösenord med Glömt lösenordet, sessionen spärrades och svaret blev Nej. När resten av kroppen kom svarade servern `204`, och Bert kunde läsa Annas budget igen. Den som tagit över kontot och kopplat sig själv kan alltså behålla läsrätten, tvärt emot beslut 6.
+**Varför:** `answerPartner` prövar sessionen före `readBody`, och `setSharing` ändrar raden utan att pröva den igen. Hur länge kroppen väntar bestämmer den som skickar.
+**Regel framåt:** Ett anrop som ger någon rätt att läsa prövar sessionen i samma transaktion som ändringen, efter att `users`-raden är låst, och `resetPassword` låser samma rad före `closeSharing`. Test: håll kroppen, byt lösenord, skicka resten och kräv `401` och `budget: null`. Samma prov efter Logga ut från alla enheter. Mutationen som tar bort prövningen ska ge `EXIT=1`.
+
+### 2026-12-30 — gränssnitt: "Inbjudan gäller inte längre" står bredvid "Du och anna@example.se är partner" när kortet öppnas igen under Tacka ja
+**Vad gick fel:** Provat i Chrome med ett svar som dröjde: `Tacka ja`, tillbaka till månaden och `Mitt konto` igen. Kortet visade kopplingen och samtidigt felet `Inbjudan gäller inte längre. Be om en ny.`, och felet stod kvar när svaret kom. Kopplingen är rätt.
+**Varför:** Den nya öppningen frågar om inbjudan med ett token som just har använts och visar `410` utan att jämföra med kortet. Hämtningen efter det sena svaret rör inte `#partner-error`.
+**Regel framåt:** Ett `410` på inbjudan visas inte när kontot redan har en partner i samma svar. (PA15) ska hålla svaret på `Tacka ja`, öppna kortet igen och kräva en tom felrad.
+
+### 2026-12-30 — gränssnitt: bandet som säger vems budget det är rullar bort
+**Vad gick fel:** Provat i Chrome på 390 px: vyn är 3 065 px hög med sex rader, och bandet `Budgeten tillhör …` syns bara högst upp. Längre ned står `Utgifter`, `Kommande räkningar` och `Sparmål` som i den egna månaden. Specen säger att bandet alltid syns.
+**Varför:** `.partner-owner` ligger i flödet, och testerna läser bara att elementet inte är dolt.
+**Regel framåt:** Bandet får `position: sticky` och `top: 0` med ogenomskinlig bakgrund. (PA17) läser regeln i `style.css`, och provet i Chrome rullar längst ned på 320 och 390 px och kräver att bandet är inom skärmen.
+
+### 2026-12-30 — gränssnitt: en inbjudningslänk som öppnas i en flik där appen redan är öppen gör ingenting
+**Vad gick fel:** Provat i Chrome: `/app` var öppen och länken `/app#partner=<token>` klistrades in i samma flik. Ingen inbjudan visades, och nyckeln stod kvar i adressfältet och i historiken.
+**Varför:** Bara det som står efter `#` ändras, så sidan laddas inte om, och `app.js` läser det bara vid laddningen.
+**Regel framåt:** `app.js` lyssnar på `hashchange` och gör då samma sak som vid laddningen: sparar nyckeln, rensar adressen och öppnar Mitt konto, eller visar beskedet i inloggningen. (PA16) får fallet. Läs `#avregistrera=` för samma lucka.

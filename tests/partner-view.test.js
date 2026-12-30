@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { accountViewHtml, createDom, createFetch, createSessionStorage, flush, loadApp, partnerViewHtml } from './helpers/dom.js';
@@ -465,6 +466,59 @@ test('(PA16) svaret som nekas eller tappas: kortet säger vad som gäller', asyn
       const { status, error } = page.texts();
       assert.deepEqual([status, error, visible(page), page.focus(), page.storage.varden.has(KEY)], expected);
     });
+  }
+});
+
+test('(PA15) kortet som öppnas igen under Tacka ja visar kopplingen utan att säga att inbjudan är borta', async (t) => {
+  const show = (svar) => ({ url }) => (url === SHOW ? svar : null);
+  // Svaret på Tacka ja har inte kommit, men servern har kopplat ihop dem.
+  const reopen = async (t2, card) => {
+    const page = await open(t2, { hash: HASH, view: null, reply: show(ok({ email: BERIT })) });
+    await page.click('partner-accept');
+    const accept = page.held();
+    page.state.reply = show(failed(410, GONE));
+    page.state.card = card;
+    await page.click('back-from-account');
+    await page.click('show-account');
+    return { page, accept };
+  };
+  const LINKED = [{ status: '', error: '' }, ['linked']];
+  await t.test('kopplingen syns direkt', async (t2) => {
+    const { page, accept } = await reopen(t2, linked());
+    assert.deepEqual([page.texts(), visible(page)], LINKED);
+    accept.svara({ status: 204 });
+    await flush();
+    assert.deepEqual([page.texts(), visible(page)], LINKED);
+  });
+  await t.test('kortet hämtades före kopplingen och rättas av det sena svaret', async (t2) => {
+    const { page, accept } = await reopen(t2, EMPTY);
+    assert.deepEqual([page.texts(), visible(page)], [{ status: '', error: GONE }, ['invite-form']]);
+    page.state.card = linked();
+    accept.svara({ status: 204 });
+    await flush();
+    assert.deepEqual([page.texts(), visible(page)], LINKED);
+  });
+});
+
+test('(PA17) bandet ligger kvar överst när vyn rullas, med ogenomskinlig bakgrund', async () => {
+  const css = (await readFile(new URL('../src/web/style.css', import.meta.url), 'utf8')).replaceAll('\r\n', '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => /partner-owner/.test(selector));
+  assert.equal(rules.length, 1, 'en annan regel kan ta över');
+  const [[, selector, body]] = rules;
+  const declarations = body.split(';').map((line) => line.trim()).filter((line) => line !== '');
+  assert.equal(selector.trim(), '.partner-owner');
+  for (const declaration of ['position: sticky', 'top: 0', 'z-index: 1']) {
+    assert.equal(declarations.filter((line) => line.startsWith(`${declaration.split(':')[0]}:`)).join(), declaration);
+  }
+  // Bakgrunden är kortets, som är en hel färg.
+  assert.equal(/background|opacity/.test(body), false);
+  assert.equal(partnerViewHtml().split('<p class="card partner-owner" id="partner-owner"').length, 2);
+  assert.equal(/(^|\n)\.card \{[^}]*background: var\(--yta\);/.test(css), true);
+  // En förälder med egen rullning skulle hålla kvar bandet i den.
+  for (const [, rule, text] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/#partner-view\b/.test(rule)) {
+      assert.equal(/overflow(-[xy])?:/.test(text), false, rule);
+    }
   }
 });
 

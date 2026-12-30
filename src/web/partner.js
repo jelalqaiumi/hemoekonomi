@@ -106,7 +106,7 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
     if (requestOpening !== opening) {
       // Kortet har öppnats på nytt under tiden och kan ha hämtat före en ändring.
       if (method !== 'GET' && url !== SHOW_PATH) {
-        void load();
+        void reload();
       }
       return null;
     }
@@ -114,6 +114,14 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
       return null;
     }
     return { status: response?.status ?? null, body: answer };
+  };
+
+  // Kortet och felet efter ett sent svar: felet gäller det som visas nu.
+  const reload = async () => {
+    const state = await load();
+    if (state !== null) {
+      element('partner-error').textContent = state.error;
+    }
   };
 
   const renderPartner = () => {
@@ -164,6 +172,10 @@ export function createPartnerCard({ send, sessionExpired, epoch, generalText, as
     const { invite } = card.body;
     partner = card.body.partner;
     if (partner !== null) {
+      // Inbjudan kan vara den som just besvarades: kopplingen är svaret.
+      if (shown?.status === 410) {
+        error = '';
+      }
       renderPartner();
       element('partner-linked').hidden = false;
     } else if (invite !== null) {
