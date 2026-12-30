@@ -1158,7 +1158,7 @@ uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 7.
+något. Den här versionen använder databasversion 11.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -1169,9 +1169,15 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 - **Version 6** lägger till en tabell för valutakurserna och ändrar inget annat.
 - **Version 7** lägger till två tabeller, för gränserna för antalet mejl och för
   koderna i Mitt konto, och ändrar inget annat.
+- **Version 8** lägger till en tabell som hindrar att samma sparning görs två gånger.
+- **Version 9** lägger till bindningstiden på de återkommande posterna. Den är tom
+  från början.
+- **Version 10** lägger till en tabell för svaren om dina abonnemang.
+- **Version 11** lägger till tre tabeller för mejlen med påminnelser och
+  månadsrapport. Båda är av för alla konton.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5, 6 och 7
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 11
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
@@ -1374,10 +1380,10 @@ kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen ann
 ### Om en publicering går fel
 
 **Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
-versionen vägrar starta mot databasversion 7. Gör så här i stället:
+versionen vägrar starta mot databasversion 11. Gör så här i stället:
 
 1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka
-   ändringen, men som behåller filen `src/server/migration-account-codes.js` och dess
+   ändringen, men som behåller filerna `src/server/migration-*.js` och deras
    steg i `MIGRATION_STEPS`. Inga uppgifter går förlorade.
 2. **Neons återställning**, bara om uppgifter är skadade: återställ databasen till en
    tidpunkt före publiceringen (inom 6 timmar på gratisnivån) och välj **därefter**
@@ -1531,7 +1537,10 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
 - **Påminnelser utanför appen.** Inga notiser. Appen mejlar bara om
   själva kontot: koder, beskedet om att ett konto redan finns, länken för nytt
   lösenord och beskedet om att adressen har bytts.
-  Påminnelsen om räkningar syns bara i appen.
+  Mejl med påminnelser om räkningar och bindningstider och en månadsrapport är
+  byggda (`src/server/mailings.js`) men **inte påslagna**: inget startar utskicken,
+  och kortet **Mejl från appen** i Mitt konto är dolt. När de slås på är de av tills
+  du väljer dem, och varje mejl har en länk som stänger av dem utan inloggning.
 - **Ångra en betald räkning.** Det finns ingen knapp för det.
 - **Ändra eller ta bort sparmål och insättningar.** Se [Bra att veta](#bra-att-veta).
 - **Andra valutor än SEK i budgeten.** Valutaräknaren i [Räkna](#räkna) räknar bara

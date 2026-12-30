@@ -135,6 +135,8 @@ test('(UT12) sparandet: Sparat., eller felet med rutorna som användaren satte d
     const call = page.mail().at(-1);
     assert.deepEqual([call.method, call.body], ['PUT', '{"reminders":true,"monthlyReport":false}']);
     assert.deepEqual(card(page), { checked: [true, false], disabled: OFF, status: '', error: '' });
+    // Som i webbläsaren tappar knappen fokus när den slås av.
+    assert.equal(page.dom.document.activeElement === page.dom.document.body, true);
     const sent = page.mail().length;
     await page.submit();
     assert.equal(page.mail().length, sent, 'ett andra klick skickade ett till');

@@ -216,6 +216,32 @@ test('(UT2) två samtidiga körningar ger ett mejl, och mejlet är bokfört inna
   assert.deepEqual(booked, [['anna bill:item:El'], 1]);
 });
 
+// PGlite kör en transaktion i taget, så bara ordningen går att pröva här.
+test('(UT2) låset är första satsen i bokföringen, taken räknas efter det, och mejlet skickas utanför transaktionen', async (t) => {
+  const db = await open(t);
+  await account(db, 'anna');
+  await bill(db, 'anna', 'El');
+  const log = [];
+  const recorded = {
+    run: (sql, params) => {
+      log.push(sql.trim().split('\n')[0]);
+      return db.run(sql, params);
+    },
+    transaction: async (work) => {
+      log.push('BEGIN');
+      const value = await db.transaction(work);
+      log.push('COMMIT');
+      return value;
+    }
+  };
+  await run(recorded, { outcomes: async () => { log.push('mejl'); return 'sent'; } });
+  const booking = log.slice(log.indexOf('BEGIN'));
+  assert.equal(booking[1], 'SELECT pg_advisory_xact_lock(?)');
+  assert.match(booking[2], /^SELECT \(SELECT COUNT\(\*\) FROM mail_sends/);
+  assert.equal(booking.indexOf('COMMIT') < booking.indexOf('mejl'), true);
+  assert.equal(booking.filter((line) => line === 'BEGIN').length, 1);
+});
+
 test('(UT3) failed ger ett nytt försök, unknown och sent inte', async (t) => {
   for (const [outcome, retried, result] of [
     ['failed', 1, { sent: 0, failed: 1, skipped: 0, stopped: false }],
@@ -593,7 +619,11 @@ test('(UT8) två konton: vart och ett får bara sina uppgifter, och ett misslyck
     assert.equal(text.includes(other) || text.includes(otherAmount) || unsubscribeUrl.includes(other), false, text);
   }
   assert.deepEqual([await lastMailed(db, 'anna'), await lastMailed(db, 'berit')], [null, NOW]);
-  assert.deepEqual(await itemKeys(db), ['berit bill:item:berits räkning', 'berit binding:delad:2026-12-20', 'berit report:2026-11']);
+  const berits = ['berit bill:item:berits räkning', 'berit binding:delad:2026-12-20', 'berit report:2026-11'];
+  assert.deepEqual(await itemKeys(db), berits);
+  // Annas nycklar släpps, och Berits lika nycklar står kvar.
+  assert.deepEqual((await run(db, { today: '2026-12-02', outcomes: 'failed' })).to, ['anna', 'anna']);
+  assert.deepEqual(await itemKeys(db), berits);
   assert.deepEqual((await run(db, { today: '2026-12-02' })).to, ['anna', 'anna']);
 });
 
