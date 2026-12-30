@@ -619,6 +619,7 @@
               <label for="import-amount">Belopp</label>
               <select id="import-amount"></select>
               <p class="field-hint" id="import-amount-example"></p>
+              <label class="import-pick" for="import-flipped"><input type="checkbox" id="import-flipped" /> <span>Köp står utan minus i filen</span></label>
             </div>
             <div class="field">
               <label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>
@@ -645,6 +646,7 @@
           <p class="form-error" id="import-load-error" role="alert"></p>
           <button type="button" class="secondary" id="import-retry" hidden>Försök igen</button>
           <div id="import-month-content" hidden>
+            <p class="lead" id="import-sign-note" role="status"></p>
             <p class="lead">Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.</p>
             <ul class="contract-list" id="import-rows"></ul>
             <p class="form-error" id="import-save-error" role="alert"></p>
@@ -654,6 +656,7 @@
 
         <section class="card" id="import-errors" hidden>
           <h3>De här raderna kunde inte läsas</h3>
+          <p id="import-skipped"></p>
           <ul id="import-error-list"></ul>
         </section>
       </section>

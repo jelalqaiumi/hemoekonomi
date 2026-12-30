@@ -780,11 +780,13 @@ Mitt konto.
 2. **Kontrollera kolumnerna.** Appen läser bankens rubriker, till exempel
    `Bokföringsdag`, `Text` och `Belopp`, och visar hur de tre första raderna läses.
    Känner den inte igen rubrikerna väljer du kolumnerna själv. Har banken en egen
-   kolumn för insättningar väljer du den också.
+   kolumn för insättningar väljer du den också. Står köpen utan minus, som i en del
+   kortutdrag, kryssar du i rutan under beloppet.
 3. **Gå igenom en månad i taget** och klicka **Spara**. Högst 200 rader sparas på en gång.
 
 - Kategorin märkt **Förslag** kommer från dina tidigare poster med samma namn, eller
   från vanliga ord som `ICA` och `Hyra`.
+- En rad i en annan valuta läses inte. Lägg in den för hand i kronor.
 - En rad märkt **Finns kanske redan** liknar en post du har i månaden och är inte
   ikryssad.
 - Kryssa ur flyttar mellan dina egna konton. Annars räknas de som inkomst eller utgift.

@@ -1940,6 +1940,12 @@ button.goal-deposit:hover {
   display: none;
 }
 
+.field .import-pick {
+  display: flex;
+  margin: 0;
+  font-weight: 400;
+}
+
 .import-choices .field-hint,
 .import-name {
   overflow-wrap: anywhere;

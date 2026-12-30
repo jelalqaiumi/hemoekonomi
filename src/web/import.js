@@ -9,6 +9,7 @@ import {
   decodeStatement,
   fitsStatement,
   guessColumns,
+  isMostlyIncome,
   markDuplicates,
   parseCsv,
   statementRows,
@@ -27,6 +28,7 @@ const MAX_SHOWN_ERRORS = 50;
 const MAX_SAVED = 200;
 const COLUMNS_TEXT = 'Välj en egen kolumn för datum, text och belopp.';
 const NO_HEADER_TEXT = 'Vi hittade inga rubriker i filen. Välj kolumnerna själv och jämför med exemplen.';
+const MANY_AMOUNTS_TEXT = 'Filen har flera kolumner med belopp. Välj den som är i kronor.';
 const NO_ROWS_TEXT = 'Ingen rad gick att läsa. Kontrollera att rätt kolumner är valda.';
 const NO_CATEGORY_TEXT = 'Välj kategori på varje rad du vill ta med.';
 const NONE_CHOSEN_TEXT = 'Kryssa i minst en rad.';
@@ -63,6 +65,14 @@ function savedText(count, month) {
   return count === 1 ? `En post sparades i ${place}.` : `${count} poster sparades i ${place}.`;
 }
 
+function skippedText(count) {
+  return count === 0 ? '' : `Filen har flera tabeller. Bara den första lästes, ${rowCount(count)} hoppades över.`;
+}
+
+function signText(flipped) {
+  return `Nästan alla belopp är plus. Är det köp, kryssa ${flipped ? 'ur' : 'i'} rutan ovan.`;
+}
+
 function headerText(line, skipped) {
   const found = `Kolumnerna är valda efter rubrikerna på rad ${line}.`;
   if (skipped === 0) {
@@ -78,6 +88,8 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
   let fileRows = [];
   // Rubrikradens index i fileRows, eller null.
   let header = null;
+  // Sant när nästan alla belopp är plus: då är ingen rad ikryssad från början.
+  let isSignUncertain = false;
   // Månaderna i filen, var och en { rows, saveId }. Ändringarna i en lämnad månad finns kvar här.
   let months = new Map();
 
@@ -85,7 +97,7 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
   const chosenRows = () => (shownMonth()?.rows ?? []).filter((row) => row.included);
 
   const setSaving = (value) => {
-    for (const id of ['import-file', ...Object.values(COLUMN_FIELDS), 'import-continue', 'import-month', 'import-save']) {
+    for (const id of ['import-file', ...Object.values(COLUMN_FIELDS), 'import-flipped', 'import-continue', 'import-month', 'import-save']) {
       element(id).disabled = value;
     }
     for (const row of shownMonth()?.rows ?? []) {
@@ -115,7 +127,9 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     element('import-month').replaceChildren();
     element('import-month').value = '';
     element('import-months').hidden = true;
+    element('import-sign-note').textContent = '';
     element('import-errors').hidden = true;
+    element('import-skipped').textContent = '';
     element('import-error-list').replaceChildren();
     element('import-columns-error').textContent = '';
     element('import-status').textContent = '';
@@ -130,7 +144,7 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     if ([date, text, amount].includes('') || new Set(chosen).size !== chosen.length) {
       return null;
     }
-    return { header, date: Number(date), text: Number(text), amount: Number(amount), amountIn: amountIn === '' ? null : Number(amountIn) };
+    return { header, flipped: element('import-flipped').checked, date: Number(date), text: Number(text), amount: Number(amount), amountIn: amountIn === '' ? null : Number(amountIn) };
   };
 
   // Värden ur varje vald kolumn och de första raderna som de kommer att läsas, så att en
@@ -144,14 +158,15 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     }
     const columns = chosenColumns();
     element('import-preview-content').hidden = columns === null;
-    element('import-preview').replaceChildren(...(columns === null ? [] : rows.slice(0, PREVIEW_ROWS)).map((row) => {
-      const { entries: [entry], errors: [error] } = statementRows([row], { ...columns, header: null });
+    const { entries, errors } = columns === null ? { entries: [], errors: [] } : statementRows(fileRows, columns);
+    const first = [...entries, ...errors].sort((a, b) => a.line - b.line).slice(0, PREVIEW_ROWS);
+    element('import-preview').replaceChildren(...first.map(({ line, message, date, name, amountOre }) => {
       const item = document.createElement('li');
       item.className = 'contract-row import-row';
-      if (entry === undefined) {
-        item.append(textElement('span', '', `Rad ${error.line}: ${error.message}`));
+      if (message !== undefined) {
+        item.append(textElement('span', '', `Rad ${line}: ${message}`));
       } else {
-        item.append(textElement('span', 'calendar-date', entry.date), textElement('span', 'import-name', entry.name), textElement('span', 'item-amount', formatSek(entry.amountOre)));
+        item.append(textElement('span', 'calendar-date', date), textElement('span', 'import-name', name), textElement('span', 'item-amount', formatSek(amountOre)));
       }
       return item;
     }));
@@ -166,6 +181,7 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
       element(id).value = '';
     }
     showPreview();
+    element('import-flipped').checked = false;
     element('import-header').textContent = '';
     element('import-file-error').textContent = '';
   };
@@ -176,13 +192,14 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     setSaving(false);
   };
 
-  const showErrors = (errors) => {
+  const showErrors = (errors, skipped) => {
     const lines = errors.slice(0, MAX_SHOWN_ERRORS).map(({ line, message }) => `Rad ${line}: ${message}`);
     if (errors.length > MAX_SHOWN_ERRORS) {
       lines.push(`Och ${errors.length - MAX_SHOWN_ERRORS} till.`);
     }
     element('import-error-list').replaceChildren(...lines.map((line) => textElement('li', '', line)));
-    element('import-errors').hidden = errors.length === 0;
+    element('import-skipped').textContent = skippedText(skipped);
+    element('import-errors').hidden = errors.length === 0 && skipped === 0;
   };
 
   const showColumns = () => {
@@ -198,7 +215,9 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
       );
       element(id).value = guess[column] === null || guess[column] >= width ? '' : String(guess[column]);
     }
-    element('import-header').textContent = header === null ? NO_HEADER_TEXT : headerText(fileRows[header].line, header);
+    element('import-header').textContent = header === null
+      ? NO_HEADER_TEXT
+      : [headerText(fileRows[header].line, header), ...(guess.amount === null ? [MANY_AMOUNTS_TEXT] : [])].join(' ');
     showPreview();
     element('import-columns').hidden = false;
   };
@@ -296,7 +315,7 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     rows.forEach((row, index) => {
       row.isDuplicate = duplicates[index];
       if (!row.isPicked) {
-        row.included = !row.isDuplicate;
+        row.included = !row.isDuplicate && !isSignUncertain;
       }
       if (!row.isCategoryChosen) {
         row.category = suggestCategory(row.entry, history, categories())?.category ?? '';
@@ -359,12 +378,14 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
       element('import-columns-error').textContent = COLUMNS_TEXT;
       return;
     }
-    const { entries, errors } = statementRows(fileRows, columns);
-    showErrors(errors);
+    const { entries, errors, skipped } = statementRows(fileRows, columns);
+    showErrors(errors, skipped);
     if (entries.length === 0) {
       element('import-columns-error').textContent = NO_ROWS_TEXT;
       return;
     }
+    isSignUncertain = isMostlyIncome(entries);
+    element('import-sign-note').textContent = isSignUncertain ? signText(columns.flipped) : '';
     for (const entry of entries) {
       const key = monthOfIsoDate(entry.date);
       const month = months.get(key) ?? { rows: [], saveId: null };
@@ -500,7 +521,7 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     }
     void readFile(file);
   });
-  for (const id of Object.values(COLUMN_FIELDS)) {
+  for (const id of [...Object.values(COLUMN_FIELDS), 'import-flipped']) {
     element(id).addEventListener('change', () => {
       clearMonths();
       showPreview();

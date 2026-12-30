@@ -8,6 +8,7 @@ import {
   decodeStatement,
   fitsStatement,
   guessColumns,
+  isMostlyIncome,
   markDuplicates,
   parseCsv,
   statementKey,
@@ -140,7 +141,8 @@ test('(KU2) felen kommer i ordningen datum, belopp, text, och en felrad stoppar 
   const rows = parsed('Datum;Text;Belopp\n2026-01-01;A;1\nfel;B;2\n\n2026-01-03;C;-3');
   assert.deepEqual(statementRows(rows, { ...COLUMNS, header: 0 }), {
     entries: [{ line: 2, date: '2026-01-01', name: 'A', amountOre: 100 }, { line: 5, date: '2026-01-03', name: 'C', amountOre: -300 }],
-    errors: [{ line: 3, message: NO_DATE }]
+    errors: [{ line: 3, message: NO_DATE }],
+    skipped: 0
   });
   assert.deepEqual(statementRows(rows, COLUMNS).errors.map(({ line }) => line), [1, 3]);
 });
@@ -179,7 +181,7 @@ test('(KU3) sex påhittade filer i bankernas form läses genom hela tolkningen',
   for (const [bank, [file, columns, entries, errors]] of Object.entries(BANKS)) {
     const { rows } = parseCsv(decodeStatement(file).text);
     assert.deepEqual(guessColumns(rows), columns, bank);
-    assert.deepEqual(statementRows(rows, columns), { entries, errors }, bank);
+    assert.deepEqual(statementRows(rows, columns), { entries, errors, skipped: 0 }, bank);
   }
 });
 
@@ -207,8 +209,60 @@ test('(KU3) rubrikernas ord, i ordning, och de som aldrig väljs', () => {
     ...['Saldo', 'Bokfört saldo', 'Radnummer', 'Clearingnummer', 'Kontonummer', 'Verifikationsnummer'].map((name) => ['Datum', name])]) {
     assert.deepEqual(guess(...header), NOTHING, header.join());
   }
+  // Ordet kan stå i en längre rubrik, men beloppsgräns och saldo är inget belopp på raden.
+  for (const name of ['Belopp i SEK', 'Belopp  kr', 'Transaktionsbelopp', 'BELOPP (SEK)']) {
+    assert.equal(guess('Datum', 'Beloppsgräns', 'Saldobelopp', 'Gräns för belopp', name).amount, 4, name);
+  }
+  assert.deepEqual(guess('Datum', 'Beloppsgräns', 'Text'), NOTHING);
+  assert.deepEqual(guess('Datum', 'Beloppstyp', 'Text'), NOTHING);
+  // Två belopp: rubrikraden gäller, men ingen av dem väljs, inte heller Uttag och Insättning.
+  assert.deepEqual(guess('Datum', 'Belopp', 'Text', 'Belopp i SEK'), { header: 0, date: 0, text: 2, amount: null, amountIn: null });
+  assert.deepEqual(guess('Datum', 'Belopp', 'Belopp', 'Uttag', 'Insättning'), { header: 0, date: 0, text: null, amount: null, amountIn: null });
   for (const name of ['Typ', 'Transaktionstyp', 'Valuta']) {
     assert.equal(guess('Datum', 'Belopp', name).text, null, name);
+  }
+});
+
+test('(KU3) en rad i en annan valuta blir ett fel, och kronor läses', () => {
+  const EUR = 'Beloppet är i EUR. Lägg in raden för hand i kronor.';
+  const rows = parsed('Datum;Text;Belopp;Valuta;Belopp i SEK;Belopp i eur\n2026-12-29;HOTEL;-10,00;EUR;-112,50;-10\n2026-12-28;ICA;-5;SEK;-5;-1\n2026-12-27;SL;-6;;-6;-1\n2026-12-26;SJ;-7; kr ;-7;-1\nfel;X;-7;EUR;-7;-1\n2026-12-25;Y;x;EUR;x;-1');
+  assert.deepEqual(guessColumns(rows), { header: 0, date: 0, text: 1, amount: null, amountIn: null });
+  const read = (amount) => {
+    const { entries, errors } = statementRows(rows, { header: 0, date: 0, text: 1, amount, amountIn: null });
+    return [entries.map(({ amountOre }) => amountOre), errors];
+  };
+  assert.deepEqual(read(2), [[-500, -600, -700], [{ line: 2, message: EUR }, { line: 6, message: NO_DATE }, { line: 7, message: EUR }]]);
+  assert.deepEqual(read(4), [[-11250, -500, -600, -700], [{ line: 6, message: NO_DATE }, { line: 7, message: NO_AMOUNT }]]);
+  assert.deepEqual(read(5)[0], []);
+  assert.equal(read(5)[1].filter(({ message }) => message === EUR).length, 5);
+  // Någon av två valutakolumner räcker, och en lång text klipps.
+  const one = (header, line) => statementRows(rowsOf(header, line), { header: 0, date: 0, text: 1, amount: 2, amountIn: null }).errors[0]?.message;
+  assert.equal(one(['Datum', 'Text', 'Belopp', 'Valuta', 'Valutakod'], ['2026-01-01', 'x', '1', 'SEK', 'usd']), 'Beloppet är i usd. Lägg in raden för hand i kronor.');
+  assert.equal(one(['Datum', 'Text', 'Belopp', 'Valuta'], ['2026-01-01', 'x', '1', 'x'.repeat(50)]), `Beloppet är i ${'x'.repeat(10)}. Lägg in raden för hand i kronor.`);
+  assert.equal(one(['Datum', 'Text', 'Belopp valeur'], ['2026-01-01', 'x', '1']), undefined);
+  assert.equal(one(['Datum', 'Text', 'Skript belopp', 'Valuta'], ['2026-01-01', 'x', '1', 'NOK']), 'Beloppet är i NOK. Lägg in raden för hand i kronor.');
+});
+
+test('(KU3) raderna under en ny rubrikrad läses inte, också när rubrikerna är desamma', () => {
+  const read = (text) => {
+    const rows = parsed(text);
+    const { entries, errors, skipped } = statementRows(rows, guessColumns(rows));
+    return [entries.map(({ name }) => name), errors.length, skipped];
+  };
+  assert.deepEqual(read('Datum;Text;Belopp;Saldo\n2026-12-29;ICA;-100,00;900,00\n\nDatum;Text;Saldo;Belopp\n2026-12-28;LIDL;12000,00;-50,00\n2026-12-27;SL;1;-5'), [['ICA'], 0, 2]);
+  assert.deepEqual(read('Datum;Text;Belopp\n2026-12-29;ICA;-1\nDatum;Text;Belopp\n2026-12-28;SL;-2\nDatum;Text;Belopp\n2026-12-27;SJ;-3'), [['ICA'], 0, 2]);
+  assert.deepEqual(read('Datum;Text;Belopp\n2026-12-29;ICA;-1\nDatum;Text;Belopp'), [['ICA'], 0, 0]);
+  // Utan rubrikrad bland de 20 första har användaren valt själv: då läses alla rader.
+  const late = rowsOf(...Array.from({ length: 20 }, () => ['info', '', '']), ['Datum', 'Text', 'Belopp'], ['2026-12-29', 'ICA', '-1']);
+  assert.deepEqual([statementRows(late, COLUMNS).entries.length, statementRows(late, COLUMNS).skipped], [1, 0]);
+});
+
+test('(KU3) tecknet: vändningen, och när nästan alla belopp är plus', () => {
+  const rows = rowsOf(['2026-12-29', 'ICA', '512,35'], ['2026-12-28', 'Betalning', '-3000']);
+  assert.deepEqual(statementRows(rows, { ...COLUMNS, flipped: true }).entries.map(({ amountOre }) => amountOre), [-51235, 300000]);
+  const mix = (plus, minus) => [...Array.from({ length: plus }, () => ({ amountOre: 1 })), ...Array.from({ length: minus }, () => ({ amountOre: -1 }))];
+  for (const [plus, minus, expected] of [[4, 0, false], [5, 0, true], [9, 1, true], [8, 1, false], [89, 11, false], [90, 10, true], [0, 5, false], [0, 0, false]]) {
+    assert.equal(isMostlyIncome(mix(plus, minus)), expected, `${plus} plus, ${minus} minus`);
   }
 });
 

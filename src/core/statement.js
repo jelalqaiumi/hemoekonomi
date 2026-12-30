@@ -19,14 +19,26 @@ const MAX_ROWS = 2000;
 const SAMPLE_ROWS = 20;
 
 // Bankernas rubriker, i den ordning de väljs (ARKITEKTUR.md, "Rubrikerna"). Hela rutan
-// jämförs, så saldon, löpnummer och typer väljs aldrig.
+// jämförs, så saldon, löpnummer och typer väljs aldrig. Beloppet har en egen regel.
 const HEADERS = Object.freeze({
   date: ['Bokföringsdag', 'Bokföringsdatum', 'Bokförd', 'Transaktionsdag', 'Transaktionsdatum', 'Reskontradatum', 'Datum', 'Valutadag', 'Valutadatum'].map(headerKey),
-  amount: ['Belopp'].map(headerKey),
   amountOut: ['Uttag'].map(headerKey),
   amountIn: ['Insättning', 'Insättningar'].map(headerKey),
+  currency: ['Valuta', 'Valutakod'].map(headerKey),
   text: ['Beskrivning', 'Text', 'Rubrik', 'Specifikation', 'Transaktion', 'Meddelande', 'Mottagare', 'Namn', 'Referens'].map(headerKey)
 });
+
+// Rubriken på en beloppskolumn, efter headerKey: ordet slutar med belopp.
+const AMOUNT_HEADER = /belopp(?!\p{L})/u;
+
+const NOT_AMOUNT_HEADER = /saldo|grans/;
+
+const SEK_WORDS = Object.freeze(['sek', 'kr', 'kronor']);
+
+const FOREIGN_WORD = /(?<!\p{L})(?:eur|euro|usd|gbp|nok|dkk|chf|pln)(?!\p{L})/u;
+
+// Färre rader än så säger inget om filens tecken.
+const MIN_SIGN_ROWS = 5;
 
 // I den här ordningen när två ger lika många kolumner.
 const DELIMITERS = Object.freeze([';', '\t', ',']);
@@ -42,6 +54,8 @@ const DATE_DAY_FIRST = /^(\d{2})\.(\d{2})\.(\d{4})$/;
 
 const MAX_AMOUNT_ORE = 999999999;
 
+const MAX_CURRENCY_LENGTH = 10;
+
 const DUPLICATE_DAYS = 3;
 
 const MESSAGES = Object.freeze({
@@ -50,7 +64,8 @@ const MESSAGES = Object.freeze({
   amountZero: 'Beloppet är 0.',
   amountTooLarge: 'Beloppet är för stort.',
   bothAmounts: 'Både uttag och insättning är ifyllda.',
-  text: 'Texten saknas.'
+  text: 'Texten saknas.',
+  currency: (currency) => `Beloppet är i ${currency}. Lägg in raden för hand i kronor.`
 });
 
 export const KEYWORDS = Object.freeze([
@@ -200,18 +215,32 @@ function headerKey(text) {
   return text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 }
 
+// Kolumnerna ur en rubrikrad, eller null när raden inte är en. Med flera kolumner för
+// belopp är amount null: vilken som är i kronor går inte att veta.
+function headerColumns({ cells }) {
+  const names = cells.map(headerKey);
+  const columnOf = (words) => words.map((word) => names.indexOf(word)).find((index) => index !== -1) ?? null;
+  const date = columnOf(HEADERS.date);
+  const text = columnOf(HEADERS.text);
+  const amounts = names.flatMap((name, index) => (AMOUNT_HEADER.test(name) && !NOT_AMOUNT_HEADER.test(name) ? [index] : []));
+  if (date === null) {
+    return null;
+  }
+  if (amounts.length > 0) {
+    return { date, text, amount: amounts.length === 1 ? amounts[0] : null, amountIn: null };
+  }
+  const amount = columnOf(HEADERS.amountOut);
+  const amountIn = columnOf(HEADERS.amountIn);
+  return amount === null || amountIn === null ? null : { date, text, amount, amountIn };
+}
+
 // Rubrikraden avgör kolumnerna. Finns ingen gissas inget: ett löpnummer går också att
 // läsa som ett belopp.
 export function guessColumns(rows) {
-  for (const [header, { cells }] of rows.slice(0, SAMPLE_ROWS).entries()) {
-    const names = cells.map(headerKey);
-    const columnOf = (words) => words.map((word) => names.indexOf(word)).find((index) => index !== -1) ?? null;
-    const date = columnOf(HEADERS.date);
-    const single = columnOf(HEADERS.amount);
-    const amountIn = single === null ? columnOf(HEADERS.amountIn) : null;
-    const amount = amountIn === null ? single : columnOf(HEADERS.amountOut);
-    if (date !== null && amount !== null) {
-      return { header, date, text: columnOf(HEADERS.text), amount, amountIn };
+  for (const [header, row] of rows.slice(0, SAMPLE_ROWS).entries()) {
+    const columns = headerColumns(row);
+    if (columns !== null) {
+      return { header, ...columns };
     }
   }
   return { header: null, date: null, text: null, amount: null, amountIn: null };
@@ -222,9 +251,26 @@ export function dataRows(rows, header) {
   return header === null ? rows : rows.slice(header + 1);
 }
 
-function cleanName(cell) {
+function cleanName(cell, maxLength = NAME_MAX_LENGTH) {
   const text = cell.replace(/[\p{Cc}\s]+/gu, ' ').trim();
-  return [...text].slice(0, NAME_MAX_LENGTH).join('').trimEnd();
+  return [...text].slice(0, maxLength).join('').trimEnd();
+}
+
+// Den främmande valutan för en rad, eller null när beloppet är i kronor. Rubriken på
+// beloppets egen kolumn går före filens valutakolumner.
+function currencyReader(names, amountColumn) {
+  const own = names[amountColumn] ?? '';
+  if (own.split(/[^\p{L}]+/u).some((word) => SEK_WORDS.includes(word))) {
+    return () => null;
+  }
+  const foreign = FOREIGN_WORD.exec(own);
+  if (foreign !== null) {
+    return () => foreign[0].toUpperCase();
+  }
+  const columns = names.flatMap((name, index) => (HEADERS.currency.includes(name) ? [index] : []));
+  return (cells) => columns
+    .map((index) => cleanName(cells[index] ?? '', MAX_CURRENCY_LENGTH))
+    .find((currency) => currency !== '' && !SEK_WORDS.includes(currency.toLowerCase())) ?? null;
 }
 
 // { amountOre } eller { message }. Med en egen kolumn för insättningar avgör kolumnen
@@ -252,24 +298,40 @@ function checkedAmount(amountOre) {
   return Math.abs(amountOre) > MAX_AMOUNT_ORE ? { message: MESSAGES.amountTooLarge } : { amountOre };
 }
 
+// Raderna i filens första tabell. skipped är raderna under en ny rubrikrad: de kan ha
+// kolumnerna på andra platser.
 export function statementRows(rows, columns) {
   const entries = [];
   const errors = [];
-  for (const { line, cells } of dataRows(rows, columns.header)) {
+  const table = dataRows(rows, columns.header);
+  const nextHeader = columns.header === null ? -1 : table.findIndex((row) => headerColumns(row) !== null);
+  const own = nextHeader === -1 ? table : table.slice(0, nextHeader);
+  const skipped = table.slice(own.length).filter((row) => headerColumns(row) === null).length;
+  const currencyOf = currencyReader(columns.header === null ? [] : rows[columns.header].cells.map(headerKey), columns.amount);
+  for (const { line, cells } of own) {
     const date = parseDate(cells[columns.date] ?? '');
+    const currency = currencyOf(cells);
     const { amountOre, message } = rowAmount(cells[columns.amount] ?? '', columns.amountIn === null ? null : cells[columns.amountIn] ?? '');
     const name = cleanName(cells[columns.text] ?? '');
     if (date === null) {
       errors.push({ line, message: MESSAGES.date });
+    } else if (currency !== null) {
+      errors.push({ line, message: MESSAGES.currency(currency) });
     } else if (message !== undefined) {
       errors.push({ line, message });
     } else if (name === '') {
       errors.push({ line, message: MESSAGES.text });
     } else {
-      entries.push({ line, date, name, amountOre });
+      entries.push({ line, date, name, amountOre: columns.flipped ? -amountOre : amountOre });
     }
   }
-  return { entries, errors };
+  return { entries, errors, skipped };
+}
+
+// Sant när nästan alla belopp är plus. Då kan filen ha köp utan minus.
+export function isMostlyIncome(entries) {
+  const income = entries.filter(({ amountOre }) => amountOre > 0).length;
+  return entries.length >= MIN_SIGN_ROWS && income * 10 >= entries.length * 9;
 }
 
 export function statementKey(name) {

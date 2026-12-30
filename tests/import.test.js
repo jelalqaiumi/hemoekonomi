@@ -112,7 +112,7 @@ test('(KU8) vägen in och tillbaka, och uppmärkningen', async (t) => {
     '<label for="import-file">CSV-fil från banken</label>\n            <input type="file" id="import-file" accept=".csv,.txt,text/csv" />',
     '>Filen läses i din webbläsare och skickas aldrig till oss. Bara de rader du väljer att spara sparas.<',
     '<label for="import-date">Datum</label>', '<label for="import-text">Text</label>', '<label for="import-amount">Belopp</label>',
-    '<label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>', '<p>Så läses de tre första raderna:</p>', '>Fortsätt</button>',
+    '<label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>', '<p>Så läses de tre första raderna:</p>', '<input type="checkbox" id="import-flipped" /> <span>Köp står utan minus i filen</span></label>', '>Fortsätt</button>',
     '>Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.<',
     '<h3>De här raderna kunde inte läsas</h3>', 'id="import-status" role="status"', '>Försök igen</button>'
   ]) {
@@ -200,6 +200,58 @@ test('(KU8) raderna ovanför rubrikerna räknas i texten och tas inte med', asyn
   }
 });
 
+test('(KU8) flera belopp i rubrikerna: användaren väljer, och en främmande valuta blir en felrad', async (t) => {
+  const { dom } = await starta(t);
+  await välj(dom, fil('Datum;Text;Belopp;Valuta;Belopp i SEK\n2026-12-20;HOTEL;-10,00;EUR;-112,50\n2026-12-19;ICA;-5;SEK;-5'));
+  assert.equal(text(dom, 'import-header'), 'Kolumnerna är valda efter rubrikerna på rad 1. Filen har flera kolumner med belopp. Välj den som är i kronor.');
+  assert.deepEqual([dom.falt('import-amount').value, läst(dom)], ['', []]);
+  await ändra(dom, 'import-amount', '2');
+  assert.deepEqual(läst(dom), [['Rad 2: Beloppet är i EUR. Lägg in raden för hand i kronor.'], ['2026-12-19', 'ICA', '\u22125,00\u00a0kr']]);
+  await ändra(dom, 'import-amount', '4');
+  await klick(dom, 'import-continue');
+  assert.deepEqual(bild(dom).map(([kryss, , namn, belopp]) => [kryss, namn, belopp]), [[true, 'HOTEL', '\u2212112,50\u00a0kr'], [true, 'ICA', '\u22125,00\u00a0kr']]);
+});
+
+test('(KU8) en andra tabell i filen hoppas över med ett besked', async (t) => {
+  const { dom } = await starta(t);
+  for (const [rader2, antal] of [['2026-12-17;LIDL;12000,00;-50,00', '1 rad'], ['2026-12-17;LIDL;12000,00;-50,00\n2026-12-16;SL;1;-5', '2 rader']]) {
+    await tillRader(dom, fil(`Datum;Text;Belopp;Saldo\n2026-12-20;ICA;-100,00;900,00\n\nDatum;Text;Saldo;Belopp\n${rader2}`));
+    assert.deepEqual(bild(dom).map(([, , namn]) => namn), ['ICA']);
+    assert.deepEqual([text(dom, 'import-skipped'), dom.falt('import-errors').hidden, dom.falt('import-error-list').children.length],
+      [`Filen har flera tabeller. Bara den första lästes, ${antal} hoppades över.`, false, 0]);
+  }
+  await ändra(dom, 'import-text', '');
+  assert.equal(text(dom, 'import-skipped'), '');
+});
+
+test('(KU8) är nästan alla belopp plus kryssas ingen rad i, och rutan vänder tecknen', async (t) => {
+  const { dom } = await starta(t);
+  const KORT = fil(`Datum;Beskrivning;Belopp\n${[1, 2, 3, 4, 5].map((dag) => `2026-12-0${dag};ICA;${dag}00\n`).join('')}2026-11-01;Coop;7`);
+  await välj(dom, KORT);
+  assert.equal(dom.falt('import-flipped').checked, false);
+  await klick(dom, 'import-continue');
+  assert.deepEqual([text(dom, 'import-sign-note'), bild(dom).map(([kryss, , , belopp]) => [kryss, belopp])[0], text(dom, 'import-save')],
+    ['Nästan alla belopp är plus. Är det köp, kryssa i rutan ovan.', [false, '100,00\u00a0kr'], 'Spara 0 poster']);
+  // Filen avgör, inte månaden, som bara har en rad.
+  await ändra(dom, 'import-month', '2026-11');
+  assert.equal(bild(dom)[0][0], false);
+
+  dom.falt('import-flipped').checked = true;
+  dom.falt('import-flipped').utlos('change');
+  await flush();
+  assert.deepEqual([läst(dom)[0][2], text(dom, 'import-sign-note'), synliga(dom)], ['\u2212100,00\u00a0kr', '', ['import-columns']]);
+  await klick(dom, 'import-continue');
+  assert.deepEqual([text(dom, 'import-sign-note'), bild(dom)[0].slice(0, 5)], ['', [true, '2026-12-01', 'ICA', '\u2212100,00\u00a0kr', 'groceries']]);
+
+  // En vanlig fil med rutan ikryssad av misstag. En ny fil börjar utan kryss.
+  await välj(dom, fil(`Datum;Text;Belopp\n${'2026-12-01;ICA;-5\n'.repeat(5)}`));
+  assert.equal(dom.falt('import-flipped').checked, false);
+  dom.falt('import-flipped').checked = true;
+  dom.falt('import-flipped').utlos('change');
+  await klick(dom, 'import-continue');
+  assert.deepEqual([text(dom, 'import-sign-note'), bild(dom)[0][0]], ['Nästan alla belopp är plus. Är det köp, kryssa ur rutan ovan.', false]);
+});
+
 test('(KU8) utan rubriker väljs inget, och inga rader visas förrän användaren har valt och fortsatt', async (t) => {
   const { dom, anrop } = await starta(t);
   await välj(dom, fil('1;2026-12-01;ICA;-5\n2;2026-12-02;SL;-6\n3;2026-12-03;;\n4;2026-12-04;SJ;-7'));
@@ -234,6 +286,7 @@ test('(KU8) månaderna, raderna, förslagen, dubbletterna och felraderna', async
   ]);
   assert.equal(text(dom, 'import-save'), 'Spara 2 poster');
   assert.deepEqual(dom.falt('import-error-list').children.map(({ textContent }) => textContent), ['Rad 6: Datumet går inte att läsa.']);
+  assert.equal(text(dom, 'import-skipped'), '');
 
   // Slaget följer tecknet. Sparmål och dolda kategorier går inte att välja.
   const val = (rad) => rad.kategori.children.map((barn) => (barn.tagName === 'optgroup' ? barn.label : barn.textContent));
@@ -451,7 +504,7 @@ test('(KU8) medan raderna sparas går inget av det som skickas att ändra, och e
   const { dom, importer } = await starta(t, { importen: () => null });
   await tillRader(dom, fil('Datum;Text;Belopp\n2026-12-01;ICA;-5\n2026-12-02;Coop;-6'));
   const fält = () => rader(dom).flatMap(({ kryss, namn, kategori }) => [kryss, namn, kategori]);
-  const avslagna = () => [...new Set([...fält(), ...['import-file', 'import-date', 'import-continue', 'import-month', 'import-save'].map((id) => dom.falt(id))].map(({ disabled }) => disabled === true))];
+  const avslagna = () => [...new Set([...fält(), ...['import-file', 'import-date', 'import-flipped', 'import-continue', 'import-month', 'import-save'].map((id) => dom.falt(id))].map(({ disabled }) => disabled === true))];
   assert.deepEqual([fält().length, avslagna()], [6, [false]]);
   await klick(dom, 'import-save');
   assert.deepEqual(avslagna(), [true]);
@@ -551,7 +604,7 @@ test('(KU8) vyn töms när den lämnas och vid ett kontobyte, också medan rader
       await lämna(dom, läge);
       const tom = () => {
         const rester = ['import-preview', 'import-rows', 'import-error-list', 'import-month', 'import-date', 'import-text', 'import-amount', 'import-amount-in'].flatMap((id) => dom.falt(id).children);
-        const texter = ['import-status', 'import-file-error', 'import-columns-error', 'import-load-error', 'import-save-error'].map((id) => text(dom, id)).join('');
+        const texter = ['import-status', 'import-file-error', 'import-columns-error', 'import-load-error', 'import-save-error', 'import-sign-note', 'import-skipped'].map((id) => text(dom, id)).join('');
         assert.deepEqual([rester.length, texter, dolda(dom).length, dom.falt('import-file').value, dom.falt('import-preview-content').hidden, text(dom, 'import-header') + exempel(dom).join(''), dom.falt('import-continue').disabled], [0, '', 5, '', true, '', false]);
       };
       tom();

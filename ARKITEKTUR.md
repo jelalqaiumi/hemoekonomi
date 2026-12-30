@@ -39876,7 +39876,8 @@ Mätt i paketet mot databasen i minnet: ett år med 100 återkommande poster tog
 export function decodeStatement(bytes)                 // { text } eller { error }
 export function parseCsv(text)                         // { rows: [{ line, cells }] } eller { error }
 export function guessColumns(rows)                     // { header, date, text, amount, amountIn }, index eller null; header är rubrikradens index
-export function statementRows(rows, columns)           // { entries: [{ line, date, name, amountOre }], errors: [{ line, message }] }
+export function statementRows(rows, columns)           // { entries: [{ line, date, name, amountOre }], errors: [{ line, message }], skipped }; columns har också flipped
+export function isMostlyIncome(entries)                // boolean
 export function statementKey(name)                     // för jämförelse av namn
 export function suggestCategory(entry, history, categories)   // { category } eller null
 export function markDuplicates(entries, items)         // [boolean], samma ordning
@@ -39903,8 +39904,19 @@ export function markDuplicates(entries, items)         // [boolean], samma ordni
 | Kolumn | Rubriker |
 |--------|----------|
 | Datum | Bokföringsdag, Bokföringsdatum, Bokförd, Transaktionsdag, Transaktionsdatum, Reskontradatum, Datum, Valutadag, Valutadatum |
-| Belopp | Belopp; annars Uttag tillsammans med Insättning eller Insättningar, som egen kolumn |
+| Belopp | den enda rubriken som innehåller ordet eller ordslutet belopp (`Belopp i SEK`, inte `Beloppsgräns` och inget med saldo eller gräns); finns ingen: Uttag tillsammans med Insättning eller Insättningar, som egen kolumn |
 | Text | Beskrivning, Text, Rubrik, Specifikation, Transaktion, Meddelande, Mottagare, Namn, Referens |
+
+**Den allmänna regeln: är programmet osäkert på beloppet förväljs det inte, och är det osäkert på en rad är den inte ikryssad.**
+
+- Har rubrikraden flera kolumner med belopp väljs ingen av dem. Då står också `Filen har flera kolumner med belopp. Välj den som är i kronor.`
+- Säger beloppskolumnens egen rubrik `SEK` eller `kr` är beloppet i kronor. Säger den en annan valuta, eller har raden något annat än `SEK` eller `kr` i någon
+  kolumn som heter `Valuta` eller `Valutakod`, blir raden ett fel: `Beloppet är i EUR. Lägg in raden för hand i kronor.` En tom valuta räknas som SEK.
+- Kommer en ny rubrikrad längre ner läses bara raderna ovanför den. Ovanför felraderna: `Filen har flera tabeller. Bara den första lästes, 3 rader hoppades över.`
+  (`1 rad`). Rubrikrader räknas inte. Gäller också när rubrikerna är desamma.
+- Under beloppsvalet finns kryssrutan `Köp står utan minus i filen`, aldrig förvald, som vänder alla tecken. Har filen minst fem läsbara rader och är minst
+  nio av tio belopp plus efter vändningen är ingen rad ikryssad, och ovanför raderna står `Nästan alla belopp är plus. Är det köp, kryssa i rutan ovan.`,
+  eller `kryssa ur rutan ovan` när den redan är ikryssad.
 
 Andra rubriker väljs aldrig, till exempel Saldo, Bokfört saldo, Radnummer, Clearingnummer, Kontonummer, Verifikationsnummer, Typ, Transaktionstyp
 och Valuta. Utan rubrikrad är alla fyra `null`, alla rader är data och användaren väljer. Valet är bara förval i väljarna, som visar högst 50 kolumner
@@ -39913,7 +39925,7 @@ och 40 tecken av varje ruta.
 Facit är sex filer i Swedbanks, SEB:s, Handelsbankens, Nordeas, ICA Bankens och Länsförsäkringars form. De är **påhittade**: ingen riktig bankfil är provad.
 
 Fel per rad: `Datumet går inte att läsa.`, `Beloppet går inte att läsa.`, `Beloppet är 0.`, `Beloppet är för stort.` (över 9 999 999,99 kr), `Texten saknas.`,
-`Både uttag och insättning är ifyllda.` Första träff vinner i ordningen datum, belopp, text. En felrad stoppar inte de andra.
+`Både uttag och insättning är ifyllda.` Första träff vinner i ordningen datum, valuta, belopp, text. En felrad stoppar inte de andra.
 
 ### Förslag och dubbletter
 
@@ -39962,7 +39974,7 @@ ger alltså aldrig `410`. Posterna är vanliga engångsposter och går att ändr
 | 3. Månad | en väljare med månaderna i filen, senaste först, `` `${månad}, ${antal} rader` ``. Sedan raderna: kryssruta `Ta med`, datum, namn (går att ändra), belopp och kategoriväljare. Knappen `` `Spara ${antal} poster` `` |
 
 - En rad med förslag märks `Förslag`, som försvinner när användaren väljer själv. En rad utan förslag har `Välj kategori`.
-- En dubblett är inte ikryssad och märks `Finns kanske redan`. Övriga är ikryssade.
+- En dubblett är inte ikryssad och märks `Finns kanske redan`. Övriga är ikryssade, utom när nästan alla belopp är plus.
 - Ovanför raderna: `Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.`
 - Felraderna står i en egen lista, `` `Rad ${line}: ${message}` ``, under rubriken `De här raderna kunde inte läsas`. Högst 50 visas, sedan `` `Och ${antal} till.` ``
 - `1 rad` i månadsväljaren och `Spara 1 post` i singular.
@@ -39999,7 +40011,7 @@ Exporten ändras inte.
 |-------|--------|------------|
 | (KU1) `statement.test.js` | teckenkoderna med `å`, BOM, Excel, noll, varje avgränsare, citattecken med `;` och radbrytning, radnumret efter en sådan rad, 2 000 och 2 001 rader | en per regel |
 | (KU2) samma | varje datumformat, ogiltigt datum, `03/04/2026`; `-1 234,50`, `1.234,50`, `1,234.50`, `\u221250`, `50 kr`, `1.234` och `1,234` (båda 1 234 kr), `12.34.5`, `1.234,567` och `0.500` (fel), `5-`, `\u20135`, `0,00`, största beloppet och ett öre till; två kolumner | `\u2212`, `\u2013` och minus sist borttagna; grupperna prövas inte; blandade tecken godtas; en gräns ett steg |
-| (KU3) samma | de sex påhittade bankfilerna genom hela tolkningen; varje ord i listorna och ordningen mellan dem; rubriken på rad 20 och 21; versaler och `o` för `ö`; Uttag utan Insättning; ingen rubrikrad; 60 och 61 emoji i namnet | `[...text]` till `text.length`; ordningen omkastad; raderna ovanför räknas som data; en gräns ett steg |
+| (KU3) samma | de sex påhittade bankfilerna genom hela tolkningen; varje ord i listorna och ordningen mellan dem; rubriken på rad 20 och 21; versaler och `o` för `ö`; Uttag utan Insättning; ingen rubrikrad; granskningens tre filer (valuta, två tabeller, köp utan minus); fyra och fem rader, 89 och 90 procent plus; 60 och 61 emoji i namnet | `[...text]` till `text.length`; ordningen omkastad; raderna ovanför räknas som data; en gräns ett steg; en per regel om osäkra belopp |
 | (KU4) samma | historik före nyckelord; `ica` i `Monica` ger inget; dold, okänd och fel typ ger inget; positivt och negativt med samma namn | helt ord borttaget; typen prövas inte |
 | (KU5) samma | två likadana köp mot en post; exakt datum före nära; tre och fyra dagar; återkommande; annat slag | varje regel för sig |
 | (KU6) `import-api.test.js` | 200 och 201 poster, varje rad i svarstabellen, en ogiltig sist ger noll sparade, samma anrop två gånger och samtidigt ger en uppsättning, 200 poster med 60 emoji ryms i 100 000 byte | transaktionen borttagen; månadens villkor borttaget; `X-Save-Id` valfritt |
