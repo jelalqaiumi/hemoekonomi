@@ -409,6 +409,8 @@ test('(PA12) svaret och borttagningen kräver den egna kopplingens linkId, och �
     assert.deepEqual(await removeLink(db, { userId: 'berit', linkId }), LINK_GONE, linkId);
   }
   await write(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES ('eva', 'eva@example.se', '', '', ?)", [NOW]);
+  // En annans väntande inbjudan syns inte heller.
+  await write(db, "INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES ('anna', 'inbjuden@example.se', 'h', ?, ?)", [NOW, at(DAY)]);
   assert.deepEqual(await share('eva', 'k-1', true), LINK_GONE);
   assert.deepEqual(await removeLink(db, { userId: 'eva', linkId: 'k-1' }), LINK_GONE);
   assert.deepEqual(await readPartner(db, { userId: 'eva', now: NOW }), { partner: null, invite: null });

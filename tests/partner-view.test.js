@@ -279,7 +279,7 @@ test('(PA15) efter ett avbrutet svar avgör det servern säger, inte felet', asy
         await page.click('show-account');
         await send(page);
         await page.answer(reply, REJECTED);
-        assert.deepEqual([page.texts().error, visible(page)], [GENERAL_ERROR, ['retry']], 'okänt');
+        assert.deepEqual([page.texts(), visible(page)], [{ status: '', error: GENERAL_ERROR }, ['retry']], 'okänt');
       });
     }
   }
@@ -432,6 +432,7 @@ test('(PA16) svaret som nekas eller tappas: kortet säger vad som gäller', asyn
     ['omskickat ja', 'accept', failed(410, GONE), linked(), ok({ email: BERIT }), ['Ni är partner nu.', '', ['linked'], 'partner-status', false]],
     ['410 utan koppling', 'accept', failed(410, GONE), EMPTY, ok({ email: BERIT }), ['', GONE, ['invite-form'], 'partner-status', false]],
     ['tappat ja', 'accept', REJECTED, linked(), failed(410, GONE), ['Ni är partner nu.', '', ['linked'], 'partner-status', false]],
+    ['tappat ja med en annan partner', 'accept', REJECTED, linked({ email: 'cecilia@example.se' }), ok({ email: BERIT }), ['', INTERRUPTED, ['invitation', 'linked'], 'partner-accept', true]],
     ['ja som inte kom fram', 'accept', REJECTED, EMPTY, ok({ email: BERIT }), ['', INTERRUPTED, ['invitation', 'invite-form'], 'partner-accept', true]],
     ['omskickat nej', 'decline', failed(410, GONE), EMPTY, ok({ email: BERIT }), ['Du har tackat nej.', '', ['invite-form'], 'partner-status', false]],
     ['tappat nej', 'decline', REJECTED, EMPTY, failed(410, GONE), ['Du har tackat nej.', '', ['invite-form'], 'partner-status', false]],
