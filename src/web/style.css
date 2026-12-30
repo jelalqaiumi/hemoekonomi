@@ -1568,11 +1568,18 @@ button.goal-deposit:hover {
 #calc-goal-budget-done,
 #login-note,
 #month-error,
+#category-settings-error,
 #account-email,
 #email-note,
 #email-status,
 #delete-note {
   overflow-wrap: anywhere;
+}
+
+/* Flera fel står på var sin rad. */
+#month-error,
+#category-settings-error {
+  white-space: pre-line;
 }
 
 /* .summary-amount håller annars ihop raden, och en adress kan vara 254 tecken. */

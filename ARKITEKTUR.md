@@ -38324,8 +38324,19 @@ sparningen gick igenom** (avvisat `fetch`, `5xx`), och vid `400`, `401` och omta
   objektet som skickades med det som gäller nu.
 - Samma öppning: som i den här specen i övrigt.
 - En annan öppning, eller stängt: formuläret, dess knapp, feltext och fokus rörs inte. Listorna hämtas om efter en
-  lyckad sparning, `422` och `410`. Ett fel skrivs i `#month-error`, för kategorierna i `#category-settings-error`,
-  och står kvar efter omhämtningen.
+  lyckad sparning, `422` och `410`. Ett fel skrivs i `#month-error`, för kategorierna i `#category-settings-error`.
+- **Felraderna** (koordinatorns val efter granskningen av 5.3 till 5.6). Varje rad har platser som töms var för sig
+  och visas på var sin rad i texten: sparfel, åtgärden (`Ta bort`, `Markera som betald` och liknande) och en per
+  hämtning (månaden, sparmålen, räkningarna). En lyckad hämtning tömmer bara sin egen plats. Ett sparfel står kvar
+  tills användaren skickar ett nytt formulär, byter månad, lämnar vyn eller loggar ut. Åtgärdens fel töms då också,
+  och av nästa åtgärd. Sparfelet är `` `${vad} sparades inte: ${serverns text}` ``, där `vad` är postens, sparmålets
+  eller kategorins namn (utan namn `Posten`, `Sparmålet`, `Kategorin`), `Insättningen` eller
+  `` `Taket för ${kategori}` ``. För `422` och `410`, där det tidigare försöket sparades, är texten `` `${vad}: ${text}` ``.
+- **Ett halvt ifyllt datum.** Ett `type="date"` med `validity.badInput` har värdet `''`, som annars betyder tomt.
+  Inget skickas, och `Skriv hela datumet eller töm fältet.` (`PARTIAL_DATE_TEXT` i `core/dates.js`) visas vid fältet,
+  som får fokus. Gäller `item-binding-until`, och `goal-target-date` och `deposit-date`, vars formulär har en
+  gemensam felrad. I Räkna visas texten vid `calc-goal-date` när fältet lämnas. Övriga datum- och månadsfält är
+  textfält, där servern ser det som skrevs.
 - Spärren mot dubbelklick (`pending`) hör till öppningen, så ett nyöppnat formulär går att skicka direkt.
 - Kategoriformuläret står inne i listan som ritas om. Är ett annat formulär öppet när svaret kommer flyttas det med,
   och får tillbaka fokus.
@@ -38477,6 +38488,7 @@ Varje mutation körs för sig i en kopia och ska ge `EXIT=1` med punktens egen k
 | (KN8) samma fil, `fokusanrop` | varje rad i fokustabellen, och inget fokus vid utloggning | en per rad |
 | (KN9) samma fil, i (KB1) | konto A har en insättning med eget belopp, öppen lista och öppet formulär i ändra-läge; inget finns kvar för konto B, och knappen heter `Spara` | `openDepositsGoalId` nollställs inte |
 | (KN11) `tests/app.test.js` | per formulär, med hållet svar: formuläret som öppnats efteråt står orört efter ett lyckat svar, `400`, `500`, `422` och ett avvisat anrop, felet syns utanför, listorna hämtas om, det nya går att skicka, också medan det förra väntar | jämförelsen med öppningen bort, en per formulär; `keepForm` bort |
+| (KN12) `tests/app.test.js`, `tests/rakna.test.js` | ett sparfel står kvar när en annan sparning lyckas och listorna hämtas om, per formulär; ett sparfel och ett hämtningsfel visas båda; vad som tömmer; ett halvt datum stoppar varje formulär med datumfält | en lyckad hämtning tömmer allt; sparfelet töms inte vid nytt formulär, månadsbyte och vybyte, var för sig; `badInput` prövas inte, en per fält |
 | (KN10) `tests/design.test.js` | reglerna under "Stil", ordagrant och utan en senare regel som skriver över dem | `overflow-wrap` bort; `grid-column` bort |
 
 **Det testerna inte kan pröva:** att låset hindrar två verkligt samtidiga anrop (PGlite kör en transaktion i

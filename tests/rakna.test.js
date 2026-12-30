@@ -950,3 +950,21 @@ test('(ID9) sparposten behåller sitt id tills det är känt att den sparades', 
   assert.equal(new Set(id).size, 5, 'konto B fick konto A:s id');
   assert.equal(till(MALLVAG).length, 8);
 });
+
+test('(KN12) ett halvt datum i sparmålet ger sin text när fältet lämnas, och inget resultat', async (t) => {
+  const { dom } = await startaVyn(t);
+  dom.falt('calc-show-goal').utlos('click');
+  skriv(dom, MALET);
+  assert.deepEqual(resultat(dom, 'goal'), ['calc-goal-result']);
+  const datum = dom.falt('calc-goal-date');
+  datum.validity = { badInput: true };
+  datum.focus();
+  skriv(dom, { 'calc-goal-date': '' });
+  assert.equal(text(dom, 'calc-goal-date-error'), '', 'felet visas medan datumet skrivs');
+  dom.falt('calc-goal-target').focus();
+  datum.utlos('blur');
+  assert.deepEqual([text(dom, 'calc-goal-date-error'), ...resultat(dom, 'goal')], ['Skriv hela datumet eller töm fältet.', 'calc-goal-empty']);
+  datum.validity = { badInput: false };
+  skriv(dom, MALET);
+  assert.deepEqual([text(dom, 'calc-goal-date-error'), ...resultat(dom, 'goal')], ['', 'calc-goal-result']);
+});

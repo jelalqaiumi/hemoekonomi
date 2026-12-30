@@ -10167,17 +10167,17 @@ const fyll = (dom, varden) => {
 };
 const FORMULARSKYDD = Object.freeze({
   'en post': {
-    form: 'item-form', kort: 'item-form-card', fel: 'item-form-error', spara: 'item-submit', status: 201, falt: 'item-name', hamtar: MANADSVAG,
+    form: 'item-form', kort: 'item-form-card', fel: 'item-form-error', spara: 'item-submit', status: 201, falt: 'item-name', hamtar: MANADSVAG, vad: 'Ett',
     forsta: (dom) => { klicka(dom.falt('add-variable')); fyllFormularet(dom, { name: 'Ett', amountSek: '10', category: 'groceries' }); },
     andra: (dom) => { klicka(dom.falt('add-income')); fyllFormularet(dom, { name: 'Två', amountSek: '20', category: 'salary' }); }
   },
   'ett sparmål': {
-    form: 'goal-form', kort: 'goal-form', fel: 'goal-form-error', spara: 'goal-submit', status: 201, falt: 'goal-name', hamtar: SPARMALSVAG,
+    form: 'goal-form', kort: 'goal-form', fel: 'goal-form-error', spara: 'goal-submit', status: 201, falt: 'goal-name', hamtar: SPARMALSVAG, vad: 'Ett',
     forsta: (dom) => { klicka(dom.falt('add-goal')); fyll(dom, { 'goal-name': 'Ett', 'goal-target': '10' }); },
     andra: (dom) => { klicka(knapp(sparmalsrader(dom)[1], 'edit')); fyll(dom, { 'goal-name': 'Två' }); }
   },
   'en insättning': {
-    form: 'deposit-form', kort: 'deposit-form', fel: 'deposit-form-error', spara: 'deposit-submit', status: 201, falt: 'deposit-amount', hamtar: MANADSVAG,
+    form: 'deposit-form', kort: 'deposit-form', fel: 'deposit-form-error', spara: 'deposit-submit', status: 201, falt: 'deposit-amount', hamtar: MANADSVAG, vad: 'Insättningen',
     forsta: (dom) => { klicka(knapp(sparmalsrader(dom)[0], 'goal-deposit')); fyll(dom, { 'deposit-amount': '1', 'deposit-date': FRYST_IDAG }); },
     andra: (dom) => {
       const lista = sparmalsrader(dom)[1].children.find(({ className }) => className === 'goal-deposits');
@@ -10186,18 +10186,18 @@ const FORMULARSKYDD = Object.freeze({
     }
   },
   'ett tak': {
-    form: 'budget-form', kort: 'budget-form', fel: 'budget-form-error', spara: 'budget-submit', status: 200, falt: 'budget-amount', hamtar: MANADSVAG,
+    form: 'budget-form', kort: 'budget-form', fel: 'budget-form-error', spara: 'budget-submit', status: 200, falt: 'budget-amount', hamtar: MANADSVAG, vad: 'Taket för Mat & dagligvaror',
     forsta: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'groceries', 'budget-amount': '1' }); },
     andra: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'home', 'budget-amount': 'Två' }); }
   }
 });
 
-for (const [namn, { form, kort, fel, spara, status, falt, hamtar, forsta, andra }] of Object.entries(FORMULARSKYDD)) {
+for (const [namn, { form, kort, fel, spara, status, falt, hamtar, vad, forsta, andra }] of Object.entries(FORMULARSKYDD)) {
   for (const [utfall, svaret, feltext, hamtas] of [
     ['lyckat', { status, json: {} }, '', true],
-    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Trasigt.', false],
-    ['avvisat', null, GENERAL_ERROR, false],
-    ['422', { status: 422, json: { error: REDAN_SPARAT } }, REDAN_SPARAT, true]
+    ['500', { status: 500, json: { error: 'Trasigt.' } }, `${vad} sparades inte: Trasigt.`, false],
+    ['avvisat', null, `${vad} sparades inte: ${GENERAL_ERROR}`, false],
+    ['422', { status: 422, json: { error: REDAN_SPARAT } }, `${vad}: ${REDAN_SPARAT}`, true]
   ].filter(([utfallet]) => utfallet !== '422' || form !== 'budget-form')) {
     test(`(KN11) ${namn}: ett ${utfall} svar på en tidigare sparning rör inte formuläret som är öppet nu`, async (t) => {
       const { dom, anrop } = await startaFokus(t);
@@ -10255,17 +10255,159 @@ for (const [namn, { form, kort, fel, spara, status, falt, hamtar, forsta, andra 
     klicka(dom.falt(AVBRYT[form]));
     skickade()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
     await flush();
-    assert.deepEqual([dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt('month-error').textContent], [true, '', 'Trasigt.']);
+    assert.deepEqual([dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt('month-error').textContent], [true, '', `${vad === 'Taket för Mat & dagligvaror' ? 'Taket för Hem & inredning' : vad === 'Ett' ? 'Två' : vad} sparades inte: Trasigt.`]);
   });
 }
+
+// (KN12) felen från sparningar och hämtningar töms var för sig, och ett halvt datum skickas inte.
+for (const [namn, { form, status, vad, forsta, andra }] of Object.entries(FORMULARSKYDD)) {
+  test(`(KN12) ${namn}: felet från en sparning står kvar när nästa sparning lyckas och allt hämtas om`, async (t) => {
+    const { dom, anrop } = await startaFokus(t);
+    const skickade = () => anrop.filter(({ method }) => method !== 'GET');
+    const skickaIn = async () => {
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+    };
+    const felet = () => dom.falt('month-error').textContent;
+    const FEL = `${vad} sparades inte: Trasigt.`;
+    forsta(dom);
+    await skickaIn();
+    andra(dom);
+    await skickaIn();
+    skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+    await flush();
+    const fore = anrop.length;
+    skickade()[1].svara({ status: skickade()[1].method === 'POST' ? 201 : 200, json: {} });
+    await flush();
+    assert.notEqual(anrop.length, fore, 'listorna hämtades inte om');
+    assert.equal(felet(), FEL);
+
+    // Nästa formulär som skickas tömmer det.
+    forsta(dom);
+    assert.equal(felet(), FEL);
+    await skickaIn();
+    assert.equal(felet(), '');
+    skickade()[2].svara({ status, json: {} });
+    await flush();
+  });
+}
+
+test('(KN12) ett sparfel töms av ett månadsbyte och av varje annan vy', async (t) => {
+  for (const id of ['month-next', 'show-overview', 'show-account', 'show-settings', 'show-calc', 'show-calendar', 'show-contracts']) {
+    await t.test(id, async (t2) => {
+      const { dom, anrop } = await startaFokus(t2);
+      FORMULARSKYDD['en post'].forsta(dom);
+      dom.falt('item-form').utlos('submit', { preventDefault() {} });
+      await flush();
+      klicka(dom.falt('item-cancel'));
+      anrop.find(({ method }) => method === 'POST').svara({ status: 500, json: { error: 'Trasigt.' } });
+      await flush();
+      assert.equal(dom.falt('month-error').textContent, 'Ett sparades inte: Trasigt.');
+      klicka(dom.falt(id));
+      await flush();
+      assert.equal(dom.falt('month-error').textContent.includes('Trasigt.'), false);
+    });
+  }
+});
+
+test('(KN12) två sparfel och ett hämtningsfel visas på var sin rad, och hämtningen tömmer bara sitt eget', async (t) => {
+  let sparmalen = { status: 500, json: { error: 'Sparmålen gick inte att läsa.' } };
+  const { dom, anrop } = await starta(t, (anropet) => {
+    if (anropet.url === '/api/mig') { return MIG_200; }
+    if (anropet.method !== 'GET') { return null; }
+    if (anropet.url.startsWith('/api/manad/')) { return manadssvar([]); }
+    if (anropet.url === SPARMALSVAG) { return sparmalen; }
+    return anropet.url === RAKNINGSVAG ? rakningssvar([], []) : rapportsvar([]);
+  });
+  const felet = () => dom.falt('month-error').textContent;
+  assert.equal(felet(), 'Sparmålen gick inte att läsa.');
+  for (const name of ['Hyra', '']) {
+    klicka(dom.falt('add-variable'));
+    fyllFormularet(dom, { name, amountSek: '1', category: 'groceries' });
+    dom.falt('item-form').utlos('submit', { preventDefault() {} });
+    await flush();
+    klicka(dom.falt('item-cancel'));
+  }
+  const poster = anrop.filter(({ method }) => method === 'POST');
+  poster[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  poster[1].kasta(new TypeError('Failed to fetch'));
+  await flush();
+  const SPARFEL = `Hyra sparades inte: Trasigt.\nPosten sparades inte: ${GENERAL_ERROR}`;
+  assert.equal(felet(), `${SPARFEL}\nSparmålen gick inte att läsa.`);
+
+  sparmalen = sparmalssvar([]);
+  klicka(dom.falt('add-goal'));
+  fyll(dom, { 'goal-name': 'Resa', 'goal-target': '10' });
+  dom.falt('goal-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  assert.equal(felet(), 'Sparmålen gick inte att läsa.', 'hämtningsfelet hör till hämtningen');
+  anrop.at(-1).svara({ status: 201, json: {} });
+  await flush();
+  assert.equal(felet(), '');
+});
+
+test('(KN12) kategorierna: sparfelet står kvar efter en lyckad sparning och efter Dölj, tills nästa formulär skickas', async (t) => {
+  const { dom, anrop } = await oppnaInstallningar(t, { listor: () => listsvar() });
+  const skickaNy = async (grupp, namnet) => {
+    klicka(grupperna(dom)[grupp].children.at(-1));
+    const [form] = formularen(dom);
+    faltet(form, 'name').control.value = namnet;
+    skicka(form);
+    await flush();
+  };
+  const skickade = () => anrop.filter(({ method }) => method !== 'GET');
+  const felet = () => dom.falt('category-settings-error').textContent;
+  await skickaNy(1, 'Ett');
+  await skickaNy(2, 'Två');
+  skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  skickade()[1].svara({ status: 201, json: {} });
+  await flush();
+  assert.equal(felet(), 'Ett sparades inte: Trasigt.');
+  klicka(knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle'));
+  await flush();
+  assert.equal(felet(), 'Ett sparades inte: Trasigt.');
+  await skickaNy(1, 'Tre');
+  assert.equal(felet(), '');
+});
+
+test('(KN12) ett halvt ifyllt datum skickas inte, visar sin text och får fokus', async (t) => {
+  const TEXT = 'Skriv hela datumet eller töm fältet.';
+  for (const [form, datum, fel, oppna] of [
+    ['item-form', 'item-binding-until', 'error-bindingUntil', (dom) => {
+      klicka(dom.falt('add-fixed'));
+      fyllFormularet(dom);
+      kryssaAterkommande(dom, true);
+    }],
+    ['goal-form', 'goal-target-date', 'goal-form-error', FORMULARSKYDD['ett sparmål'].forsta],
+    ['deposit-form', 'deposit-date', 'deposit-form-error', FORMULARSKYDD['en insättning'].forsta]
+  ]) {
+    await t.test(datum, async (t2) => {
+      const { dom, anrop } = await startaFokus(t2);
+      const skickade = () => anrop.filter(({ method }) => method !== 'GET').length;
+      oppna(dom);
+      dom.falt(datum).value = '';
+      dom.falt(datum).validity = { badInput: true };
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+      assert.deepEqual([skickade(), dom.falt(fel).textContent], [0, TEXT]);
+      kravFokus(() => dom.document.activeElement, dom.falt(datum));
+      dom.falt(datum).validity = { badInput: false };
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+      assert.deepEqual([skickade(), dom.falt(fel).textContent], [1, '']);
+    });
+  }
+});
 
 test('(KN11) kategoriformuläret: ett svar på en tidigare sparning rör inte formuläret som är öppet nu', async (t) => {
   for (const [utfall, svaret, feltext, hamtas] of [
     ['lyckat', { status: 201, json: {} }, '', true],
-    ['400', { status: 400, json: { error: 'Namnet är taget.', fieldErrors: [{ field: 'name', message: 'Namnet är taget.' }] } }, 'Namnet är taget.', false],
-    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Trasigt.', false],
-    ['avvisat', null, GENERAL_ERROR, false],
-    ['422', { status: 422, json: { error: REDAN_SPARAT } }, REDAN_SPARAT, true]
+    ['400', { status: 400, json: { error: 'Namnet är taget.', fieldErrors: [{ field: 'name', message: 'Namnet är taget.' }] } }, 'Ett sparades inte: Namnet är taget.', false],
+    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Ett sparades inte: Trasigt.', false],
+    ['avvisat', null, `Ett sparades inte: ${GENERAL_ERROR}`, false],
+    ['422', { status: 422, json: { error: REDAN_SPARAT } }, `Ett: ${REDAN_SPARAT}`, true]
   ]) {
     await t.test(utfall, async (t2) => {
       const { dom, anrop, kategorianrop } = await oppnaInstallningar(t2, { listor: () => listsvar() });

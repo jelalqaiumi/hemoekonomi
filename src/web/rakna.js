@@ -1,4 +1,5 @@
 import {
+  PARTIAL_DATE_TEXT,
   durationText,
   growthLines,
   growthPlan,
@@ -414,6 +415,11 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
     const result = validateSavingDraft(draft, today());
     state.plan = result.ok ? savingPlan(result.value) : null;
     showButton();
+    const dateField = element('calc-goal-date');
+    if (dateField.validity?.badInput === true && document.activeElement !== dateField) {
+      clearResult();
+      return [...result.errors.filter(({ field }) => field !== 'targetDate'), { field: 'targetDate', message: PARTIAL_DATE_TEXT, showBlank: true }];
+    }
     if (!result.ok) {
       clearResult();
       return Number(draft.targetDate.slice(0, 4)) < FIRST_YEAR_WITH_ERROR
@@ -432,6 +438,9 @@ function createGoalCalculator({ generalText, sessionExpired, send, epoch, today,
     showResult('goal', true);
     return [];
   });
+
+  // Ett halvt datum ger ingen change, eftersom värdet är tomt hela tiden.
+  element('calc-goal-date').addEventListener('blur', live.recalculate);
 
   // En ändring gör posten till en ny post, och beskeden gäller den förra.
   const allowNew = () => {

@@ -8,6 +8,9 @@ const UTC_ANCHOR_YEAR = 2000;
 
 const MS_PER_DAY = 86400000;
 
+// Ett datumfält med bara en del av datumet ifylld har värdet '', som annars betyder tomt.
+export const PARTIAL_DATE_TEXT = 'Skriv hela datumet eller töm fältet.';
+
 export function daysInMonth(year, month) {
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
     return 0;
