@@ -73,7 +73,7 @@ Skriv in hela kostnaden i deklarationen. Skatteverket räknar själv bort de fö
 2. Kontrollera att ditt bankkonto är anmält hos Skatteverket. Då kommer återbäringen automatiskt.
 3. Skriv under och spara kvittensen.
 
-Måste du betala mer kallas det kvarskatt. Du har ungefär 90 dagar på dig från beslutet, och den exakta dagen står i beskedet från [Skatteverket](https://www.skatteverket.se/privat/deklaration/betalakvarskatt.4.12815e4f14a62bc048f106ca.html). Lägg gärna in den som en räkning med förfallodag i din budget, så blir den ingen överraskning.
+Måste du betala mer kallas det kvarskatt. Du har ungefär 90 dagar på dig från beslutet, och den exakta dagen står i beskedet från [Skatteverket](https://www.skatteverket.se/privat/deklaration/betalakvarskatt.4.12815e4f14a62bc048f106ca.html). Ränta kan börja räknas före den dagen. Betalar du in pengarna tidigare till skattekontot blir den lägre. Lägg gärna in kvarskatten som en räkning med förfallodag i din budget, så blir den ingen överraskning.
 
 Är du osäker på en regel? Fråga Skatteverket innan du skickar in. Alla avdrag och undantag får inte plats i en checklista.
 

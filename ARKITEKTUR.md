@@ -19994,6 +19994,14 @@ Avkodningen sker efter att taggarna tagits bort, så ett avkodat `&lt;` kan inte
 en tagg. En namngiven referens utanför listan avkodas inte; se "Det spärren inte
 fångar [del 12]".
 
+**Källhänvisning till Finansinspektionen (tillagt 2026-12-30, etapp 8).** På en
+artikel (`/artiklar/<slug>`) eller ett ord (`/ordlista/<slug>`) får namnet stå i ett
+`<p>` eller `<li>` som har en länk till `https://www.fi.se/`, när stycket inte nämner
+appen, Hem och Ekonomi, vi, oss, vår eller våra. Listsidorna, räknarna, startsidan och
+sidorna om tjänsten får aldrig ha namnet, och `tillsyn` och `tillstånd` är förbjudna
+överallt. Mutationer, var och en med `EXIT=1` och (FOT6):s kryssrad: villkoret om sökvägen,
+villkoret om länken och villkoret om appen borttagna, ett i taget.
+
 Varje `<script\b[^>]*>` på sidan har dessutom `type` lika med
 `application/ld+json` (läst med `attributeMap`, i gemener) och inget `src`. Sedan
 del 13 paket 31 gäller det inte `raknare.html`, som har exakt ett skript; se
@@ -39722,8 +39730,8 @@ export function parseWord(slug, source);                       // för testerna,
 
 **De första orden**, som utkast (texterna skrivs av skribenten): `amortering`, `annuitetslan`, `belaningsgrad`, `buffert`,
 `effektiv-ranta`, `isk`, `kalp`, `kontantinsats`, `prisbasbelopp`, `ranta-pa-ranta`, `ranteavdrag`, `skattetabell`. Ett tal som ändras varje
-år skrivs med år och länk till källan. (FOT6) förbjuder bland annat orden tillsyn, tillstånd, betyg och Finansinspektionen, och
-`sidor.test.js` orden lokalt och Plus.
+år skrivs med år och länk till källan. (FOT6) förbjuder bland annat orden tillsyn, tillstånd och betyg, och
+Finansinspektionen utom som källa med länk, och `sidor.test.js` orden lokalt och Plus.
 
 ### Länkarna
 
@@ -39743,8 +39751,8 @@ export function parseWord(slug, source);                       // för testerna,
 |---|---|---|---|
 | (E8-1) | `content.test.js` | (AR5) för ett lager med egna loggtexter; utkast i och utanför drift; en trasig fil bland två hela | `production && item.draft` → `false` |
 | (E8-2) | `glossary.test.js` | varje fält på båda sidor om gränsen, ett block, antalet ord, HTML i `word` | `<= 29` → `<= 30` |
-| (E8-3) | samma | sidan och listan: titel, beskrivning, canonical, JSON-LD, ansvarstext, `noindex` för utkast; ordningen ränta, ärende, ömsint; `404` utan ord och för de otillåtna sökvägarna | sorteringen borttagen |
-| (E8-4) | `calculators.test.js` | ordraden med alla, ett och inget ord; varje slug i `words` har en fil i `src/ordlista` | filtret borttaget |
+| (E8-3) | samma | sidan och listan: titel, beskrivning, canonical, JSON-LD, ansvarstext, `noindex` för utkast; ordningen ränta, ärende, ömsint; `404` utan ord och för de otillåtna sökvägarna. Datorns förvalda språk är engelska i testet | sorteringen borttagen; `'sv'` borttaget |
+| (E8-4) | `calculators.test.js` | ordraden med alla, ett och inget ord; varje slug i `words` har en fil i `src/ordlista`; ett ord med `<` escapas | filtret borttaget; `escapeHtml(entry.word)` till `entry.word` |
 | (E8-5) | `lankar.test.js` (ny) | server i drift med projektets egna filer: varje egen `href` och `src` på varje adress i sitemapen ger `200`. Med en provkatalog där en publicerad artikel länkar till ett utkast redovisas den länken | servern startas utanför drift |
 | (E8-6) | `seo.test.js` | sitemapens ordning med och utan ord | `glossaryPaths` borttaget |
 
@@ -39814,7 +39822,7 @@ metadata. `.gitattributes` skapas med raden `*.pdf -text`. Kommandot står i `RE
 | (E8-7) | `checklists.test.js` | fälten, stycke och block i texten, antalet punkter | kravet på bara rubriker och punkter borttaget |
 | (E8-8) | samma | sidan, listan, `404`; PDF:ens huvuden och byte; utkastets PDF i drift; sidan utan PDF-fil saknar knappen | `Content-Disposition` borttaget |
 | (E8-9) | samma | båda kontrollsummorna; filen börjar med `%PDF-` och är högst 200 000 byte | en punkt ändrad i `flytt.md` |
-| (E8-10) | `design.test.js` | regeln för utskrift, ordagrant och närmast före `[hidden]` i `landning.css` | `.artikel-utkast` borttaget ur den |
+| (E8-10) | `design.test.js` | regeln för utskrift, ordagrant och närmast före `[hidden]` i `landning.css`; rutan `.checklista li::before` ordagrant | `.artikel-utkast` borttaget ur den; `border` borttaget ur rutan |
 
 Ändras: `sidor.test.js` (FOT16) inte (en PDF hoppas över som binär, därför kontrolleras metadata för hand); sitemapens tester som i 8.1.
 

@@ -47,7 +47,7 @@ I verkligheten räknar Skatteverket med värdet vid början av varje kvartal och
 
 **Hur skulle en nedgång kännas?** Tänk dig att 50 000 kr blir 35 000 kr på några månader. Skulle du kunna låta pengarna ligga kvar? Om svaret är nej passar det bättre att ha mer på sparkontot.
 
-**Har du en buffert?** Bygg upp den innan du börjar spara långsiktigt i fonder och aktier. Bufferten ska vara lätt att komma åt och ligga på ett konto med insättningsgaranti. Det rådet ger också myndigheten bakom en [rapport om svenskarnas sparande](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/) från 2025.
+**Har du en buffert?** Bygg upp den innan du börjar spara långsiktigt i fonder och aktier. Bufferten ska vara lätt att komma åt och ligga på ett konto med insättningsgaranti. Det rådet ger också Finansinspektionen i en [rapport från 2025](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/).
 
 ## Du behöver inte välja bara det ena
 

@@ -602,9 +602,40 @@ const FORBJUDET_INNEHALL = [
   /[\u2605\u2606]/
 ];
 
+// En artikel eller ett ord får namnge Finansinspektionen som källa: i ett stycke eller en
+// punkt med en länk till fi.se, som inte handlar om appen. Annars är namnet förbjudet.
+function utanKallhanvisning(html, sokvag) {
+  if (!/^\/(artiklar|ordlista)\/./.test(sokvag)) {
+    return html;
+  }
+  return html.replace(/<(p|li)>[\s\S]*?<\/\1>/g, (del) => (
+    del.includes('<a href="https://www.fi.se/') && !/\bappen\b|hem och ekonomi|\b(vi|oss|vår|våra)\b/i.test(synligText(del))
+      ? del.replaceAll('Finansinspektionen', '')
+      : del));
+}
+
+test('(FOT6) Finansinspektionen får bara nämnas som källa, med länk, i en artikel eller ett ord', () => {
+  const lank = '<a href="https://www.fi.se/sv/">en rapport</a>';
+  const traff = (html, sokvag) => /finansinspektionen/i.test(synligText(utanKallhanvisning(html, sokvag)));
+  for (const [html, sokvag, vantat] of [
+    [`<p>Det säger Finansinspektionen i ${lank}.</p>`, '/artiklar/prov', false],
+    [`<ul><li>Finansinspektionen: ${lank}</li></ul>`, '/ordlista/prov', false],
+    [`<p>Det säger Finansinspektionen i ${lank}.</p>`, '/villkor', true],
+    [`<p>Det säger Finansinspektionen i ${lank}.</p>`, '/artiklar', true],
+    ['<p>Det säger Finansinspektionen.</p>', '/artiklar/prov', true],
+    [`<p>Finansinspektionen.</p><p>${lank}</p>`, '/artiklar/prov', true],
+    [`<h2>Finansinspektionen ${lank}</h2>`, '/artiklar/prov', true],
+    [`<p>Appen är godkänd av Finansinspektionen, se ${lank}.</p>`, '/artiklar/prov', true],
+    [`<p>Hem och Ekonomi följer Finansinspektionen, se ${lank}.</p>`, '/ordlista/prov', true],
+    [`<p>Vi följer Finansinspektionen, se ${lank}.</p>`, '/ordlista/prov', true]
+  ]) {
+    assert.equal(traff(html, sokvag), vantat, `${sokvag}: ${html}`);
+  }
+});
+
 test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarnas och artiklarnas eget', async () => {
   for (const { file, path: sokvag, html } of await readAllPages()) {
-    const text = synligText(html);
+    const text = synligText(utanKallhanvisning(html, sokvag));
     for (const monster of FORBJUDET_INNEHALL) {
       assert.equal(monster.test(text), false, `${file}: ${monster} i "${text.match(monster)?.[0]}"`);
     }

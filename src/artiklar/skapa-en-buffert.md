@@ -12,7 +12,7 @@ draft: true
 ---
 En [buffert](/ordlista/buffert) är pengar som du har sparat för det du inte kan planera. Kylen går sönder, bilen behöver lagas eller tanden börjar värka. Med en buffert betalar du och går vidare. Utan den kan samma sak bli ett dyrt lån.
 
-Många saknar en. Enligt en [rapport från 2025](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/) har varannan person mindre än 10 000 kr på sparkonto. Siffrorna kommer från åren 2020 till 2023. Börjar du från noll är du alltså inte ensam.
+Många saknar en. Enligt en [rapport från 2025](https://www.fi.se/sv/publicerat/rapporter/rapporter/2025/fi-har-kartlagt-svenskars-sparande/) av Finansinspektionen har varannan person mindre än 10 000 kr på sparkonto. Siffrorna kommer från åren 2020 till 2023. Börjar du från noll är du alltså inte ensam.
 
 ## Hur stor ska bufferten vara?
 
@@ -72,7 +72,7 @@ Julklappar, bilskatt och årsavgifter är inte oväntade, även om de känns så
 
 ## Gör så här i appen
 
-I Hem och Ekonomi kan du skapa ett sparmål som heter Buffert, med ett belopp och ett slutdatum. Appen visar hur mycket du behöver spara i månaden och hur långt du har kommit. Vill du prova olika belopp först finns kalkylatorn Sparmål under [Räkna i appen](/app?rakna). När du har satt in pengar på sparkontot skriver du in det på målet, för appen är inte kopplad till din bank.
+I Hem och Ekonomi kan du skapa ett sparmål som heter Buffert, med ett belopp och ett slutdatum. Appen visar hur mycket du behöver spara i månaden och hur långt du har kommit. Vill du prova olika belopp först finns [Räkna i appen](/app?rakna). Fliken Buffert räknar ut en buffert för 3 och 6 månader med utgifterna i din budget, och fliken Sparmål visar vad du behöver spara i månaden. När du har satt in pengar på sparkontot skriver du in det på målet, för appen är inte kopplad till din bank.
 
 ::: knapp
 text: Skapa ditt sparmål gratis

@@ -490,6 +490,23 @@ async function filesUnder(directory, extensions) {
 }
 
 // ARKITEKTUR.md, "Etapp 8, paket 8.2".
+test('(E8-10) checklistans punkter har en ruta med kant, också på papper', async () => {
+  const css = (await fs.readFile(new URL('../src/web/landning.css', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  assert.equal(css.split(`
+.checklista li::before {
+  content: '';
+  position: absolute;
+  top: 0.35em;
+  left: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--text-svag);
+  border-radius: 0.2rem;
+}
+`).length - 1, 1);
+  assert.equal(css.split('.checklista li::before').length - 1, 1);
+});
+
 test('(E8-10) regeln för utskrift står ordagrant och närmast före [hidden] i landning.css', async () => {
   const css = (await fs.readFile(new URL('../src/web/landning.css', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   assert.equal(css.endsWith(`

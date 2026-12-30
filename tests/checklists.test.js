@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { checklistPaths, createChecklistStore, parseChecklist } from '../src/server/checklists.js';
 import { getChecklistDir } from '../src/server/paths.js';
-import { TOMMA_LAGER, provkatalog, startaServer, useEnv, useLog } from './helpers/innehall.js';
+import { TOMMA_LAGER, provkatalog, startaServer, useEnv, useLog, utanSvensktForval } from './helpers/innehall.js';
 
 // ARKITEKTUR.md, "Etapp 8, paket 8.2": (E8-7) till (E8-9).
 
@@ -50,6 +50,7 @@ async function starta(t, filer) {
 }
 
 test('(E8-8) sidan, listan och PDF:en', async (t) => {
+  utanSvensktForval(t);
   const { bas, get } = await starta(t, {
     'prov.md': kalla(), 'prov.pdf': PDF, 'utan.md': kalla({ title: 'Anna-lista utan PDF', draft: 'true' })
   });
@@ -92,6 +93,9 @@ test('(E8-8) sidan, listan och PDF:en', async (t) => {
     assert.ok(alla.body.includes(text), text);
   }
   assert.ok((await get('/artiklar')).body.includes('<p><a href="/checklistor">Checklistor</a></p>'));
+
+  const { get: ordning } = await starta(t, { 'z.md': kalla({ title: 'Zebra, en lista' }), 'a.md': kalla({ title: 'Ängen, en lista' }) });
+  assert.deepEqual([...(await ordning('/checklistor')).body.matchAll(/<li><a href="\/checklistor\/([az])"/g)].map(([, slug]) => slug), ['z', 'a']);
 });
 
 test('(E8-8) utkastet och dess PDF ger 404 i drift, och okända sökvägar alltid', async (t) => {

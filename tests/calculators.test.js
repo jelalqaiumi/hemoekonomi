@@ -16,6 +16,7 @@ import { closeDatabase } from '../src/server/db.js';
 import { createGlossaryStore } from '../src/server/glossary.js';
 import { getWebDir } from '../src/server/paths.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
+import { TOMMA_LAGER } from './helpers/innehall.js';
 import { assertShareImage } from './helpers/png.js';
 import { avkodaTecken, readTemplate, synligText } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
@@ -97,13 +98,13 @@ function setEnv(values) {
 }
 
 // Databasen pekas på en katalog som inte finns, så att det syns om en sida öppnar den.
-async function starta(t, today = () => IDAG) {
+async function starta(t, today = () => IDAG, stores) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hemochekonomi-rakna-'));
   const databas = path.join(dir, 'databas');
   const wanted = { HEMOCHEKONOMI_DB_FILE: databas, DATABASE_URL: undefined, NODE_ENV: undefined, APP_URL: undefined };
   const previous = Object.fromEntries(Object.keys(wanted).map((name) => [name, process.env[name]]));
   setEnv(wanted);
-  const server = createServer(createRequestHandler(today));
+  const server = createServer(createRequestHandler(today, stores));
   t.after(async () => {
     await new Promise((resolve) => {
       server.closeAllConnections();
@@ -199,6 +200,8 @@ test('(E7-6) de inbäddade räknarna får visas i en ram, och allt annat under /
   const vantat = [EMBED_POLICY, undefined, 'noindex', 'no-cache', 'nosniff', 'same-origin'];
   for (const sokvag of EMBED_PATHS) {
     const svar = await get(sokvag);
+    // inbaddad.html kan ha CRLF, beroende på hur filen checkades ut.
+    svar.body = svar.body.replaceAll('\r\n', '\n');
     assert.deepEqual([svar.status, svar.headers['content-type'], ...huvuden(svar)], [200, 'text/html; charset=utf-8', ...vantat], sokvag);
     const andra = await get(sokvag, { 'If-None-Match': svar.headers.etag });
     assert.deepEqual([andra.status, andra.body, ...huvuden(andra)], [304, '', ...vantat], sokvag);
@@ -228,7 +231,8 @@ test('(E7-8) en inbäddad räknare läser inte sessionen, sätter ingen kaka och
 });
 
 test('(E7-9) räknarens sida har koden att kopiera, med adressen från APP_URL, och valutan och läge C har ingen', async (t) => {
-  const { get } = await starta(t);
+  // Utan ordlista: raden med ord prövas i (E8-4).
+  const { get } = await starta(t, () => IDAG, TOMMA_LAGER);
   const koden = (html) => /<pre class="inbaddad-kod" tabindex="0"><code>([^<]*)<\/code><\/pre>/.exec(html);
   Object.assign(process.env, { NODE_ENV: 'production', APP_URL: 'https://exempel.test' });
   for (const { path: sokvag, heading } of CALCULATORS) {
@@ -267,6 +271,8 @@ test('(E8-4) räknarens sida länkar till de ord som finns, och varje ord i list
   assert.ok(sidan('/rakna/lan', alla).includes(raden(LAN)));
   assert.ok(sidan('/rakna/lan', alla.filter(({ slug }) => slug === 'annuitetslan')).includes(raden([LAN[1]])));
   assert.equal(sidan('/rakna/lan', alla.filter(({ slug }) => slug === 'isk')).includes('Ord att känna till'), false);
+  const farligt = [{ slug: 'annuitetslan', word: '<b>"x"</b>&' }];
+  assert.ok(sidan('/rakna/lan', farligt).includes(raden([['annuitetslan', '&lt;b&gt;&quot;x&quot;&lt;/b&gt;&amp;']])));
   assert.equal(sidan('/rakna/elkostnad', alla).includes('Ord att känna till'), false);
   assert.deepEqual(CALCULATORS.flatMap(({ words }) => words).filter((slug) => !alla.some((ord) => ord.slug === slug)), []);
   assert.deepEqual(CALCULATORS.map(({ words }) => words.length), [2, 3, 0, 0, 0, 1, 4, 0, 1]);

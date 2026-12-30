@@ -55,6 +55,7 @@ Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som samma
 | Bostadsförsäljning ska med | https://www.skatteverket.se/privat/fastigheterochbostad/forsaljningavprivatbostad.4.76a43be412206334b89800042922.html (bara sökresultatet lästes) och https://www.skatteverket.se/privat/deklaration/safyllerduidindeklaration.4.3810a01c150939e893f244dd.html |
 | Kryptovaluta, fonder och aktier ska redovisas | https://www.skatteverket.se/privat/deklaration/vemskadeklarera.4.2b543913a42158acf800013571.html |
 | Kvarskatt, ungefär 90 dagar | https://www.skatteverket.se/privat/deklaration/betalakvarskatt.4.12815e4f14a62bc048f106ca.html |
+| Ränta på kvarskatt före förfallodagen, lägre vid tidigare inbetalning (gäller också ordlista, kvarskatt) | Samma sida, avsnittet "Så beräknar vi räntan" (läst 2026-12-30): över 30 000 kr från den 13 februari 2026, annars från den 5 maj 2026 |
 | 31 500, 16 500, 4 950 och 18 000 kr | Exempel, eget skript |
 
 ## kostnad-for-barn
@@ -69,7 +70,8 @@ Märkningen (sammanfattad) betyder att sidan lästes genom ett verktyg som samma
 | Barnbidrag 1 250 kr, flerbarnstillägg 150 och 730 kr | https://www.forsakringskassan.se/privatperson/e-tjanster-blanketter-och-informationsmaterial/aktuella-belopp . Sidan gäller 2026. Inget belopp för 2027 hittat |
 | Skattefritt barnbidrag | https://www.forsakringskassan.se/privatperson/familj-och-barn/barnbidrag-och-flerbarnstillagg/barnbidrag-och-flerbarnstillagg-sa-funkar-det |
 | Föräldrapenning 480, 390 och 90 dagar, 180 kr, ungefär 80 % | https://www.forsakringskassan.se/privatperson/familj-och-barn/foraldrapenning |
-| 1 050 kr och exemplet 4 719 kr | Eget skript |
+| Avgiften gäller bara tid över 525 timmar om året från höstterminen det år barnet fyller tre | https://www.skolverket.se/styrning-och-ansvar/regler-och-ansvar/ansvar-i-skolfragor/avgifter (läst ordagrant 2026-12-30). Samma mening står i ordlista, maxtaxa |
+| 1 050 kr och exemplet: 3 660 (barn 1–3 år utan lunch på vardagar) + 981 + 1 618 = 6 259, minus 1 250 = 5 009 kr | Tabellens tal, eget skript |
 
 ## sag-upp-abonnemang
 
@@ -102,7 +104,7 @@ Källan är länkad i texten för varje ord med en siffra eller regel. Ett ord u
 
 | Fil och påstående | Källa |
 |---|---|
-| amortering, belaningsgrad, bolanetak, kontantinsats: 90 och 80 %, 2 % över 70 %, 1 % över 50 %, nytt värde tidigast efter fem år, undantag för ny bostad | Lag (2026:226), 4, 5, 7, 10 och 13 §§, https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2026226-om-begransning-av-bostadskrediter_sfs-2026-226/ (läst ordagrant). Ersätter länken till FI, eftersom testet (FOT6) förbjuder myndighetens namn på sidorna |
+| amortering, belaningsgrad, bolanetak, kontantinsats: 90 och 80 %, 2 % över 70 %, 1 % över 50 %, nytt värde tidigast efter fem år, undantag för ny bostad, och att 7 § normalt inte gäller lån från före den 1 juni 2016 | Lag (2026:226), 4, 5, 7, 10 och 13 §§ och punkt 2 i övergångsbestämmelserna, https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2026226-om-begransning-av-bostadskrediter_sfs-2026-226/ (läst ordagrant). Lån från andra kreditgivare än banker har gränsen den 1 januari 2019, därför "normalt" och "fråga banken" |
 | annuitetslan: rak amortering | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/amortering |
 | annuitetslan: 1 887, 417 och 8 kr. effektiv-ranta: 10,3 och 8,3 % | Påhittade lån, räknade med `loanPlan` i `src/core/loan.js` (188712, 41667 och 783 öre; 1029 och 830 hundradels procent) |
 | effektiv-ranta: definitionen | https://konsumenternasbankochfinansbyra.se/lan--betalningar/lan/sa-fungerar-ett-lan/ranta-och-avgifter |

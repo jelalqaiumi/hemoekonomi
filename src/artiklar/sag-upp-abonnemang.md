@@ -34,7 +34,7 @@ Här är ett påhittat hushåll:
 - Musik: 99 kr i månaden, 1 188 kr om året
 - Gym: 299 kr i månaden, 3 588 kr om året
 
-Tillsammans blir det 666 kr i månaden, alltså 7 992 kr om året. Om de säger upp den ena streamingtjänsten och gymmet sparar de 418 kr i månaden. Det är 5 016 kr på ett år.
+Tillsammans blir det 666 kr i månaden, alltså 7 992 kr om året. Om de säger upp Streaming 2 och gymmet sparar de 418 kr i månaden. Det är 5 016 kr på ett år.
 
 ## Steg 3: Ställ tre frågor
 

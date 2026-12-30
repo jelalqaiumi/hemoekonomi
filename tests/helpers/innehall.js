@@ -31,6 +31,16 @@ export function useEnv(t, values = {}) {
   });
 }
 
+// Datorns språk kan vara svenska. En sortering som inte säger 'sv' blir här engelsk,
+// så att den ger fel ordning på varje dator.
+export function utanSvensktForval(t) {
+  const { localeCompare } = String.prototype;
+  String.prototype.localeCompare = function (other, locales = 'en', options) {
+    return localeCompare.call(this, other, locales, options);
+  };
+  t.after(() => { String.prototype.localeCompare = localeCompare; });
+}
+
 // Loggraderna i stället för på skärmen.
 export function useLog(t) {
   const rader = [];

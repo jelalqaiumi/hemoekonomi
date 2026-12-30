@@ -49,7 +49,9 @@ Alla kommuner använder maxtaxa. Ni betalar en viss del av inkomsten, men aldrig
 
 Det yngsta barnet räknas som det första. Från det fjärde barnet är det gratis. För fritidshem är taket lägre: 1 078 kr för det första barnet och 539 kr för det andra och det tredje.
 
-Avgiften räknas på hushållets inkomst före skatt, efter att 10 000 kr har dragits bort. Ett hushåll som tjänar 45 000 kr i månaden betalar högst 3 procent av 35 000 kr för ett barn i förskolan. Det blir 1 050 kr. Fråga er kommun vad som gäller hos er.
+Avgiften räknas på hushållets inkomst före skatt, efter att 10 000 kr har dragits bort. Ett hushåll som tjänar 45 000 kr i månaden betalar högst 3 procent av 35 000 kr för ett barn i förskolan. Det blir 1 050 kr.
+
+Från och med höstterminen det år barnet fyller tre får avgiften bara gälla den tid i förskolan som är över 525 timmar om året, enligt [Skolverket](https://www.skolverket.se/styrning-och-ansvar/regler-och-ansvar/ansvar-i-skolfragor/avgifter). Avgiften blir därför ofta lägre för de äldre barnen. Fråga er kommun vad som gäller hos er.
 
 ## Pengarna ni får
 
@@ -61,15 +63,15 @@ Glöm inte att räkna med den lägre inkomsten. Den kan märkas mer i budgeten �
 
 ## Ett exempel
 
-Tänk er en familj med två vuxna och ett barn på fem år som går i förskola. De betalar högsta avgiften. Så här förändras månaden, jämfört med om de inte hade något barn:
+Tänk er en familj med två vuxna och ett barn på två år som går i förskola. De betalar högsta avgiften. Så här förändras månaden, jämfört med om de inte hade något barn:
 
-1. Mat och barnets egna kostnader, utan lunch på vardagar, som ingår i förskolan: 3 370 kr.
+1. Mat och barnets egna kostnader, utan lunch på vardagar, som ingår i förskolan: 3 660 kr.
 2. Mer av hushållets gemensamma kostnader: 981 kr.
 3. Förskolan: 1 618 kr.
-4. Tillsammans: 5 969 kr.
+4. Tillsammans: 6 259 kr.
 5. Barnbidraget drar ner summan med 1 250 kr.
 
-Kvar att betala blir 4 719 kr i månaden. En större bostad, bil och semester är inte med. Punkt 1 och 2 bygger på Konsumentverkets beräkningar för 2027.
+Kvar att betala blir 5 009 kr i månaden. En större bostad, bil och semester är inte med. Punkt 1 och 2 bygger på Konsumentverkets beräkningar för 2027.
 
 ## Så kan ni hålla nere kostnaderna
 

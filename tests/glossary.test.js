@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { createGlossaryStore, glossaryPaths, parseWord, renderGlossaryPage } from '../src/server/glossary.js';
 import { getGlossaryDir } from '../src/server/paths.js';
-import { TOMMA_LAGER, provkatalog, startaServer, useEnv, useLog } from './helpers/innehall.js';
+import { TOMMA_LAGER, provkatalog, startaServer, useEnv, useLog, utanSvensktForval } from './helpers/innehall.js';
 import { readTemplate } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
@@ -59,6 +59,7 @@ async function starta(t, filer) {
 }
 
 test('(E8-3) sidan för ett ord och listan i svensk ordning', async (t) => {
+  utanSvensktForval(t);
   const { bas, get } = await starta(t, {
     'omsint.md': kalla({ word: 'ömsint' }), 'arende.md': kalla({ word: 'ärende' }), 'ranta.md': kalla({ word: 'ränta' }),
     'zebra.md': kalla({ word: 'zebra', draft: 'true' })

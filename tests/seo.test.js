@@ -10,6 +10,7 @@ import { checklistPaths, createChecklistStore } from '../src/server/checklists.j
 import { createGlossaryStore, glossaryPaths, parseWord } from '../src/server/glossary.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, shareTags, sitemapXml } from '../src/server/seo.js';
 import { createRequestHandler, createServer } from '../src/server/server.js';
+import { TOMMA_LAGER } from './helpers/innehall.js';
 import { PUBLIC_PAGES } from './helpers/sidor.js';
 import { attributeMap } from './helpers/tema.js';
 
@@ -375,10 +376,12 @@ test('(E3-8) sitemapen har räknarna efter de fasta sidorna och före artiklarna
     const artiklar = articlePaths(await createArticleStore().read());
     assert.ok(artiklar.length > 1);
     const port = await useSeoServer(t2, { NODE_ENV: undefined, APP_URL: undefined });
-    assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare, ...artiklar]);
+    // Facit räknas ur filerna, eftersom ord och checklistor kommer med när de publiceras.
+    const ovriga = [...glossaryPaths(await createGlossaryStore().read()), ...checklistPaths(await createChecklistStore().read())];
+    assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare, ...artiklar, ...ovriga]);
   });
   await t.test('utan artiklar', async (t2) => {
-    const utan = createRequestHandler(undefined, { articles: { dir: '', read: async () => [] } });
+    const utan = createRequestHandler(undefined, TOMMA_LAGER);
     const port = await useSeoServer(t2, { NODE_ENV: undefined, APP_URL: undefined }, utan);
     assert.deepEqual(await vagar(port), [...INDEXED_PATHS, ...raknare]);
   });
