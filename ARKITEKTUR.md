@@ -39990,10 +39990,11 @@ användaren är bindande ordagrant. Inget nytt beroende.
 
 | Paket | Innehåll | Databas |
 |-------|----------|---------|
-| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | nästa lediga steg, i dag 11 |
-| 6.6b | gemensamma utgifter och vem som är skyldig vem | steget efter, i dag 12 |
+| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | steg 12 |
+| 6.6b | gemensamma utgifter och vem som är skyldig vem | steget efter, i dag 13 |
 
-6.6b byggs först när 6.6a är granskat. 5.7 tar nästa lediga nummer när det byggs.
+6.6b byggs först när 6.6a är granskat. 5.7 är inflätat och har steg 11. Dess tak ligger i `mail_sends`, så villkoret på `mail_requests.purpose` är
+oförändrat sedan steg 7.
 
 ### Beslut
 
@@ -40051,7 +40052,7 @@ ALTER TABLE mail_requests ADD CONSTRAINT mail_requests_purpose_check CHECK (purp
 ```
 
 `shares` är svaret från kontot i `user_id`: får `partner_id` se budgeten. `link_id` är samma i båda raderna, ett nytt `randomUUID` per
-koppling. Namnet på villkoret är PostgreSQL:s förval. Byggaren slår upp det i `pg_constraint` innan steget skrivs.
+koppling. Namnet på villkoret är PostgreSQL:s förval, uppslaget i `pg_constraint` efter steg 11: `mail_requests_purpose_check`.
 
 ### Rätten att läsa
 
