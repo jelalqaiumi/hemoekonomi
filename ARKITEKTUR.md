@@ -40313,32 +40313,46 @@ befintligt test får ändras utan att arkitekten tillfrågas.
 
 En gemensam utgift är en **egen rad**, skild från budgeten. Den som betalade lägger in den, med beloppet och partnerns del. En betalning mellan partnerna är samma sorts rad, där hela beloppet är partnerns del.
 
-- Raderna syns för båda så länge de är partner, **oavsett Ja och Nej**, eftersom de läggs in för att delas. Texten vid formuläret säger det. Nej gäller fortfarande allt annat.
+- Raderna syns för båda, **oavsett Ja och Nej**, eftersom de läggs in för att delas. Texten vid formuläret säger det. Nej gäller fortfarande allt annat.
 - Uppgifterna kan hämtas ur den egna budgeten till formuläret. Raden är en kopia: ändras budgeten ändras inte raden, och tvärtom. Skäl: en skuld ska inte ändras i efterhand för att en återkommande post får nytt belopp.
 - Var och en kan bara lägga in vad hen **själv** har betalat och bara ta bort sina egna rader. En rad ändras inte, den tas bort och läggs in på nytt.
-- Tas kopplingen eller ett konto bort försvinner raderna för båda (förval, fråga P1).
+- Varje utgift skrivs som **två rader, en i vars och ens konto**. Alla rader med samma `link_id` är en lista. Listan är öppen så länge kontots koppling har samma `link_id`, annars är den **avslutad**.
+- En avslutad lista går att läsa med sitt slutsaldo, aldrig att ändra. Var och en kan ta bort sin egen lista, och den andras ändras inte (förval, fråga P1).
+
+| Händelse | Listorna |
+|----------|----------|
+| kopplingen tas bort | inget skrivs. Listan är avslutad för båda, eftersom kopplingen är borta |
+| ett konto raderas | dess egna rader försvinner med `ON DELETE CASCADE`. Den andras står kvar, med `partner_id` `NULL` |
+| en ny partner | ett nytt `link_id`, alltså en ny och tom lista |
+| samma två kopplas ihop igen | också en ny lista. Den gamla står kvar som avslutad, och skulden förs inte över |
+| en tidigare partner byter adress | den nya adressen visas inte: `partner_id` blir `NULL` i de avslutade listorna, som då visar `en tidigare partner` |
 
 ### Databassteget, `migration-shared-entries.js`, `SHARED_ENTRIES_STEP`
 
+Nästa lediga version, i dag 13.
+
 ```sql
 CREATE TABLE shared_entries (
-  id                 TEXT PRIMARY KEY,
-  user_id            TEXT NOT NULL,
-  partner_id         TEXT NOT NULL,
+  user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_id           TEXT NOT NULL,
+  link_id            TEXT NOT NULL,
+  partner_id         TEXT REFERENCES users(id) ON DELETE SET NULL,
+  mine               SMALLINT NOT NULL CHECK (mine IN (0, 1)),
   kind               TEXT NOT NULL CHECK (kind IN ('expense', 'payment')),
   name               TEXT,
   amount_ore         INTEGER NOT NULL CHECK (amount_ore > 0),
   partner_share_ore  INTEGER NOT NULL CHECK (partner_share_ore > 0 AND partner_share_ore <= amount_ore),
   spent_on           TEXT COLLATE "C" NOT NULL CHECK (spent_on …DATE_CHECK),
   created_at         TEXT COLLATE "C" NOT NULL,
-  FOREIGN KEY (user_id, partner_id) REFERENCES partner_links (user_id, partner_id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, entry_id),
+  CHECK (partner_id <> user_id),
   CHECK ((kind = 'expense') = (name IS NOT NULL)),
   CHECK (kind = 'expense' OR partner_share_ore = amount_ore)
 )
 CREATE INDEX idx_shared_entries_partner ON shared_entries (partner_id)
 ```
 
-`user_id` betalade. Främmande nyckeln gör att en rad bara kan finnas mellan två som är partner just nu, och att den följer med när kopplingen försvinner.
+`user_id` äger raden och är den enda som får läsa den. `mine` är 1 när ägaren betalade. `entry_id`, `link_id`, beloppen, namnet och datumen är lika i de två raderna. `partner_share_ore` är alltid delen för den som **inte** betalade. Raderna ändras aldrig, utom `partner_id`, och skrivs och tas bort i samma sats så länge listan är öppen. Därför kan de två inte glida isär.
 
 ### Räkningen, `src/core/shared.js`
 
@@ -40362,6 +40376,16 @@ export function sharedSummary(entries)           // entries: [{ mine, kind, amou
 
 Facit för skulden: Anna betalar 1 000,01 kr och Berit 300,00 kr, båda med 50 procent. Annas `balanceOre` är `35000`, Berits `-35000`. Berit lägger in betalningen 350,00 kr, och båda har `0`. Betalar hon 400,00 kr är Annas `-5000`.
 
+Facit när kopplingen tas bort vid skulden `35000`, utan någon betalning:
+
+| Därefter | Anna | Berit |
+|----------|------|-------|
+| inget mer | avslutad `35000` | avslutad `-35000` |
+| Berit tar bort sin lista | avslutad `35000`, med Berits adress | ingen lista |
+| Berit raderar kontot | avslutad `35000`, utan adress | |
+| Anna får Cecilia som partner och betalar 100,00 kr med 50 procent | öppen `5000`, avslutad `35000` | avslutad `-35000` |
+| Anna och Berit kopplas ihop igen | öppen `0`, avslutad `35000` | öppen `0`, avslutad `-35000` |
+
 | Fel | Fält | Text |
 |-----|------|------|
 | andelen | `percent` | `Andelen måste vara ett helt tal från 1 till 100.` |
@@ -40372,19 +40396,31 @@ Facit för skulden: Anna betalar 1 000,01 kr och Berit 300,00 kr, båda med 50 p
 
 | Väg | Hanterare | Svar |
 |-----|-----------|------|
-| `GET /api/partner/gemensamt` | `handleReadShared` | `200 { shared }`, `null` utan partner |
+| `GET /api/partner/gemensamt` | `handleReadShared` | `200 { shared, former }`, `shared` är `null` utan partner |
 | `POST /api/partner/gemensamt` | `handleCreateShared` | `201 { entry }` genom `savedOrNull`, med `X-Save-Id` |
-| `DELETE /api/partner/gemensamt/<id>` | `handleDeleteShared` | `204`, `404 { error: 'Raden finns inte.' }` |
+| `DELETE /api/partner/gemensamt/<id>` | `handleDeleteShared` | `204`, `404 { error: 'Raden går inte att ta bort längre.' }` |
+| `DELETE /api/partner/gemensamt/listor/<linkId>` | `handleDeleteSharedList` | `204`, `404 { error: 'Listan finns inte.' }` |
 
-`shared` är `{ linkId, email, summary, entries }`, och varje rad `{ id, mine, kind, name, amountOre, partnerShareOre, spentOn }`, nyast först efter `spent_on`, `created_at` och `id`. Kroppen för `POST` är utkastet och `linkId`. De två skrivande vägarna kräver `X-Account`.
+`shared` är `{ linkId, email, summary, entries }`, och varje rad `{ id, mine, kind, name, amountOre, partnerShareOre, spentOn }`, nyast först efter `spent_on`, `created_at` och `entry_id`; `id` är `entry_id`. `former` är de avslutade listorna i samma form, den med senast tillagda rad först, där `email` är `null` när `partner_id` är det. Kroppen för `POST` är utkastet och `linkId`. De tre skrivande vägarna kräver `X-Account`. `listor` läggs i `KNOWN_SEGMENTS`.
+
+`shared.js` äger all SQL mot `shared_entries`, utom steget och exporten:
 
 ```sql
-INSERT INTO shared_entries (…) SELECT … l.user_id, l.partner_id … FROM partner_links l WHERE l.user_id = ? AND l.link_id = ?
-SELECT … FROM shared_entries WHERE user_id = ? OR partner_id = ?
-DELETE FROM shared_entries WHERE user_id = ? AND id = ?
+SELECT s.…, u.email FROM shared_entries s LEFT JOIN users u ON u.id = s.partner_id WHERE s.user_id = ?
+INSERT INTO shared_entries (…) SELECT l.user_id, l.partner_id, l.link_id, CASE WHEN l.user_id = ? THEN 1 ELSE 0 END, … FROM partner_links l
+  WHERE l.link_id = ? AND (l.user_id = ? OR l.partner_id = ?)
+DELETE FROM shared_entries WHERE entry_id = ? AND link_id IN (SELECT link_id FROM partner_links WHERE user_id = ?)
+  AND entry_id IN (SELECT entry_id FROM shared_entries WHERE user_id = ? AND mine = 1)
+DELETE FROM shared_entries WHERE user_id = ? AND link_id = ? AND link_id NOT IN (SELECT link_id FROM partner_links WHERE user_id = ?)
+UPDATE shared_entries SET partner_id = NULL WHERE partner_id = ? AND link_id NOT IN (SELECT link_id FROM partner_links WHERE user_id = ?)
 ```
 
-`partner_id` kommer alltid ur kopplingen, aldrig ur kroppen. Noll skrivna rader ger `404` med `linkGone`. `GET /api/partner` får `balanceOre` i `partner`. (PA8):s lista över filer med `partner_links` får `shared.js` och `migration-shared-entries.js`.
+- **Rätten att läsa** är `s.user_id = ?` i den enda läsningen, `readOwnEntries(db, userId)`. `GET`, saldot och omläsningen för id:t går alla genom den. Ingen läsning går till partnerns rader, så varken Ja, Nej eller kopplingen spelar roll för den.
+- `INSERT` ger två rader eller ingen, eftersom kopplingen har en rad åt varje håll. Ingen rad ger `404` med `linkGone`. `partner_id` kommer alltid ur kopplingen, aldrig ur kroppen.
+- **Låsen.** `saveOnce` låser i dag bara det egna kontot. Två partner som sparar samtidigt skulle då låsa varandra genom `partner_id`. `saveOnce` och `savedOrNull` får därför `alsoLock` (förval `userId`), och låset blir `SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`. Hanteraren läser partnerns id ur den egna kopplingen före och skickar det. `handleDeleteShared` låser båda kontona på samma sätt, som `removeLink`.
+- Den sista satsen är `forgetFormerPartner(db, userId)`. Den anropas i transaktionen i `confirmEmailChange`, efter `changeAddress`.
+- `removeLink`, `deleteAccount` och `closeSharing` ändras inte.
+- `GET /api/partner` får `balanceOre` i `partner`, för den öppna listan. (PA8):s lista över filer med `partner_links` får `shared.js`.
 
 ### Gränssnittet
 
@@ -40396,30 +40432,48 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 - `Jag har betalat min partner` öppnar samma formulär med bara `Belopp (kr)` och `Datum`, med det du är skyldig ifyllt. Text: `Appen flyttar inga pengar. Raden visar bara att du har betalat.`
 - Raderna: namnet eller `` `Betalning till ${email}` `` och `` `Betalning från ${email}` ``, datumet, beloppet, `Du betalade` eller `` `${email} betalade` ``, och partnerns eller din del. Bara egna rader har `Ta bort`, med frågan `Ta bort raden? Den försvinner för er båda, och det ni är skyldiga räknas om.`
 - Tomt: `Inga gemensamma utgifter än.` Formulären följer reglerna i Etapp 5 för öppningar, id:t för sparningen, `422`, `410` och fokus, och frågorna reglerna för `showQuestion`. Knapparna i det här kortet är de enda i vyn utöver de tre; under bandet finns fortfarande inga.
-- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar, och alla gemensamma utgifter tas bort för er båda. ${skulden}` ``, där skulden är meningen överst.
+- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. De gemensamma utgifterna finns kvar hos er båda men går inte längre att ändra. ${skulden}` ``, där skulden är meningen överst.
+- **Avslutade listor** visas i kortet `Tidigare gemensamma utgifter`, direkt under, också utan partner. Kortet är dolt när `former` är tom. Varje lista har:
+  - rubriken `` `Med ${email}` `` eller `Med en tidigare partner`, och `Avslutad. Du kan läsa listan men inte ändra den.`
+  - skulden, med samma meningar som ovan. Saknas adressen: `` `Din tidigare partner är skyldig dig ${belopp}.` ``, `` `Du är skyldig din tidigare partner ${belopp}.` `` eller `Ni är kvitt.`, och i raderna `Din tidigare partner betalade`, `Betalning till din tidigare partner` och `Betalning från din tidigare partner`.
+  - raderna utan knappar, och en enda knapp, `Ta bort listan`, med frågan `Ta bort listan? Den försvinner bara för dig. Din tidigare partners lista ändras inte, och du kan inte få tillbaka din.`
+- Efter ett avbrutet svar eller `404` på en borttagning hämtas listorna om, och är raden eller listan borta visas ingen feltext.
+- `index.html`, kortet Ta bort kontot, får sist i sin första text: `Har du gemensamma utgifter med en partner finns de kvar hos partnern, men utan din e-postadress.` Texterna i mejlet, på startsidan och efter `Skicka kod` ändras inte: de säger vad som händer med det egna kontots innehåll.
 
 ### Export och policy
 
-- `EXPORT_TABLES`: `['shared_entries', 'kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, id']`, alltså bara de egna raderna.
-- `integritet.html`, punkten om partnern får sist: `Gemensamma utgifter sparas med vad, belopp, datum och din partners del, och ni ser båda alla rader. De tas bort för er båda när kopplingen eller något av kontona tas bort.`
-  "Dina rättigheter", punkten om att ändra och ta bort: `och egna kategorier` blir `, egna kategorier och dina gemensamma utgifter`. Punkten om det slumpade numret får `och varje ny gemensam utgift`.
-- README: modellen, att en återkommande utgift läggs in en gång per månad, och databasversionen.
+- `EXPORT_TABLES`: `['shared_entries', 'link_id, mine, kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, entry_id']`. Det är kontots egna listor, både det man själv har betalat och det partnern har betalat. `partner_id` och partnerns adress är inte med. `link_id` är ett slumptal som håller isär listorna.
+
+**Är det förenligt med löftet om radering?** Bara om policyn säger det. I dag står att allt man har lagt in tas bort direkt, och det blir falskt för den andras rader. Den andra behöver vad, belopp, datum och vem som betalade för att kunna visa skulden, och har redan sett det. Adressen och varje annan koppling till det raderade kontot försvinner. Det är arkitektens bedömning och ingen juridisk granskning.
+
+- `integritet.html`, med byggdagens datum:
+  - Punkten om partnern får sist: `Gemensamma utgifter sparas hos er båda med vad, belopp, datum, vem som betalade och partnerns del. De finns kvar när kopplingen tas bort, tills du tar bort listan eller ditt konto. Byter en tidigare partner e-postadress visas inte den nya.`
+  - "Hur länge": `tas kontot och allt du har lagt in bort ur databasen direkt.` får efter sig: `Ett undantag är gemensamma utgifter: din partner eller tidigare partner har kvar sin egen lista, så att den kan se vad ni var skyldiga varandra. Där står vad, belopp, datum och om det var du eller den andra som betalade, även det du själv har skrivit, men inte din e-postadress eller något annat om ditt konto.`
+  - "Dina rättigheter": `budgettak och egna kategorier` blir `budgettak, egna kategorier och gemensamma utgifter som du har lagt in, så länge ni är partner`. Efter punkten om kopplingen: `Du kan ta bort en avslutad lista med gemensamma utgifter. Den försvinner bara för dig.` Punkten `Du kan ta bort kontot och allt innehåll under Mitt konto.` får sist: `Gemensamma utgifter finns kvar hos partnern.`
+  - Punkten om det slumpade numret: `varje ny insättning och varje ny egen kategori` blir `varje ny insättning, varje ny egen kategori och varje ny gemensam utgift`.
+- `villkor.html`, med byggdagens datum, meningen om att ta bort kontot får efter sig: `Gemensamma utgifter finns kvar hos partnern du hade dem med.`
+- README: modellen, vad som händer när kopplingen eller kontot tas bort, att en återkommande utgift läggs in en gång per månad, och databasversionen.
 
 ### Kravlista 6.6b
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (GU1) `shared-migration.test.js` | som (PA1); en rad utan koppling, delen 0 och över beloppet, betalning med annan del avvisas; raderna försvinner med kopplingen och med vart och ett av kontona | varje `CHECK` och främmande nyckeln, en i taget |
+| (GU1) `shared-migration.test.js` | som (PA1); delen 0 och över beloppet, betalning med annan del, samma `entry_id` två gånger i ett konto och sig själv som partner avvisas; ett raderat konto tar sina egna rader och nollar `partner_id` i den andras; en borttagen koppling ändrar ingen rad | varje `CHECK`, `PRIMARY KEY` och främmande nyckel, en i taget; `SET NULL` → `CASCADE` |
 | (GU2) `shared.test.js` | facittabellerna; för varje belopp 1 till 1000 öre och varje andel är delarna heltal med rätt summa; `-0`, `NaN`, `1n`, `Symbol`, gles lista; största beloppet | avrundning uppåt; `mine` omkastat; betalningar i `paidBy…`; en spärr i taget |
 | (GU3) samma | varje fält som sträng och tal, varje text, NFC, `0`, `1`, `100`, `101`, `12,5` | ett villkor i taget |
-| (GU4) `shared-api.test.js` | Annas och Berits svar har samma tal med ombytt tecken efter varje rad och borttagning; samma svar med Ja och Nej | tecknet; ett villkor på `shares` |
-| (GU5) samma | gammalt `linkId`, Cecilias `linkId`, `partner_id` och `userId` i kroppen gör ingenting; utan partner `null` respektive `404` | `AND l.link_id = ?` bort; `U` i `INSERT` |
-| (GU6) `ownership.test.js` | Berit kan inte ta bort Annas rad, och Cecilia ser inget | `U` i `DELETE`; `(user_id = ? OR partner_id = ? OR 1 = 1)`; `OR partner_id = ?` bort |
-| (GU7) `save-requests.test.js` | samma `POST` två gånger ger en rad; `422` och `410` som för de fem | id:t skickas inte vidare |
+| (GU4) `shared-api.test.js` | Annas och Berits svar har samma tal med ombytt tecken efter varje rad och borttagning; samma svar med Ja och Nej; de två raderna är lika utom `user_id`, `partner_id` och `mine` | `CASE` omkastat; ett villkor på `shares`; bara den egna raden tas bort |
+| (GU5) samma | gammalt `linkId`, Cecilias `linkId`, `partner_id` och `userId` i kroppen gör ingenting; utan partner är `shared` `null`, och `POST` ger `404` | `l.link_id = ?` → `(l.link_id = ? OR 1 = 1)`; `(l.user_id = ? OR l.partner_id = ?)` med `OR 1 = 1` |
+| (GU6) `ownership.test.js` | med lika `link_id`: Berit kan inte ta bort raden Anna betalade, Cecilia kan varken se, ta bort eller ta bort listan, och Annas borttagna lista lämnar Berits orörd | `U` i läsningen och i varje `DELETE`; `AND mine = 1` bort |
+| (GU7) `save-requests.test.js` | samma `POST` två gånger ger en rad i varje konto; `422` och `410` som för de fem; inspelade satser: båda kontona låses i ordning före allt annat, och bara det egna för de fem andra | id:t skickas inte vidare; `alsoLock` bort; `ORDER BY id` bort |
 | (GU8) `partner-view.test.js` | meningarna för plus, minus och noll, hämtningen ur budgeten, delarna, båda formulären, `Ta bort` bara på egna rader, frågan med skulden, fokus och sena svar | en per mening; `Ta bort` på alla; budgeten hämtas ur partnerns svar |
-| (GU9) `app.test.js`, (KB1) | raderna och skulden är borta vid kontobyte | tömningen bort |
+| (GU9) `app.test.js`, (KB1) | raderna, skulden och de avslutade listorna är borta vid kontobyte | tömningen bort, en per kort |
+| (GU10) `shared-api.test.js` | facittabellen efter borttagen koppling, rad för rad, med båda kontonas svar | avslutade rader räknas med i `shared`; `former` grupperas inte på `link_id`; `balanceOre` räknar alla rader |
+| (GU11) samma | en avslutad lista är skrivskyddad: `POST` med dess `linkId` och `DELETE` på en egen rad i den ger `404` och ändrar inget, också när kontot har en ny partner; en öppen lista går inte att ta bort som lista | `link_id IN (…)` bort; `link_id NOT IN (…)` bort i listans `DELETE`; `link_id = ?` med `OR 1 = 1` där |
+| (GU12) samma, och `account.test.js` | adressen: visas medan kontot finns; efter raderat konto är `email` `null` och varken adressen eller konto-id:t finns i någon rad i databasen; efter adressbyte visas den nya i den öppna listan men inte i den avslutade | `forgetFormerPartner` bort; `NOT IN (…)` bort där; `U` där |
+| (GU13) `api.test.js` | exporten har de egna raderna av båda slagen, även avslutade, och varken `partner_id` eller partnerns adress | `U`; `partner_id` tillagt |
+| (GU14) `partner-view.test.js` | avslutade listor med och utan adress, utan partner, för plus, minus och noll; exakt en knapp per lista; frågan före; `404` efter omskick | en per mening; `Ta bort` på en rad; listan borta före svaret |
 
-**Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en rad per konto i `createAccount`); `helpers/dom.js`; (KB1); (PA8), (PA15) och (PA17) i 6.6a:s egna filer; `sidor`.
+**Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a, och `partner-migration`; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en öppen och en avslutad rad per konto i `createAccount`, (PA8):s lista); `save-requests` (låsets sats); `helpers/dom.js`; (KB1); (PA15) och (PA17) i `partner-view`; `sidor`; `sidfot` rad 279.
 
 ### Bara en körning avgör, båda paketen
 
@@ -40428,12 +40482,13 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 3. Hur länge transaktionen håller en av de fem anslutningarna med ett års poster. Över en sekund lämnas till arkitekten.
 4. Två profiler i Chrome: hela flödet från mejlets länk, med ett nytt konto, fel konto och en proxy som bryter svaret på `svar`, `PUT` och `DELETE`. Bakåtknappen efter utloggning visar inget av partnerns.
 5. Chrome på 320, 390, 820 och 1280 px, ljust och mörkt, med tangentbord och en adress på 254 tecken: bandet syns alltid ovanför beloppen.
+6. Mot en riktig PostgreSQL, 6.6b: båda sparar en gemensam utgift samtidigt, 50 gånger, och båda raderar sina konton samtidigt. Ingen låsning.
 
 ### Frågor till användaren
 
 | # | Fråga | Spärrar | Förval |
 |---|-------|---------|--------|
-| P1 | När ni inte längre är partner i appen: ska de gemensamma utgifterna försvinna för båda, eller ska var och en behålla sina egna? Tas de bort kan den som är skyldig också ta bort spåret av skulden | 6.6b | de försvinner för båda, och frågan visar skulden först |
+| P1 | När ni inte längre är partner i appen: ska de gemensamma utgifterna finnas kvar hos er båda, eller försvinna för båda? Försvinner de kan den som är skyldig också ta bort spåret av skulden | inget, koordinatorn har valt förvalet | de finns kvar hos båda, avslutade, och var och en tar bort sin egen lista. Väljer användaren det andra räcker det att `removeLink` tar bort raderna med samma `link_id`, och att texterna ändras |
 
 F8 i `PLAN.md` är besvarad i sin första del: hela budgeten, med Ja och Nej.
 
@@ -40449,3 +40504,8 @@ F8 i `PLAN.md` är besvarad i sin första del: hela budgeten, med Ja och Nej.
 - **Hela budgeten, också kommentarer och OCR-nummer.** Skäl: användaren skrev "hela", och en avgränsning hade krävt en fråga. (ja, 2026-12-01 om "ett X per Y")
 - **En skuld är en summa av rader, aldrig ett sparat tal.** Skäl: ett sparat saldo kan glida isär från raderna. (ja, 2026-08-23 om två facit)
 - **Delningen avrundas nedåt för partnern.** Skäl: summan går jämnt ut utan en regel till. (nej)
+- **Två rader per gemensam utgift i stället för en delad lista med medlemmar.** Skäl: varje konto äger sina rader som i alla andra tabeller, så läsrätten, exporten, raderingen och "ta bort bara för mig" följer av `user_id`, och inga rader blir kvar utan ägare. Pris: dubbla rader, som bara skrivs och tas bort tillsammans. (ja, 2026-08-23 om två facit)
+- **En lista är öppen när kopplingen har samma `link_id`, inget sparat läge.** Skäl: ett sparat läge kan glida isär från kopplingen. (ja, 2026-08-23)
+- **En tidigare partners nya adress visas inte.** Skäl: den som har brutit med någon och byter adress ska inte lämna ut den nya. (nej)
+- **Samma två får en ny lista när de kopplas ihop igen.** Skäl: den ena kan ha tagit bort sin gamla lista, och då finns inget gemensamt att fortsätta på. (nej)
+- **Båda kontona låses i ordning vid en gemensam sparning.** (ja, 2026-12-27 om lås)
