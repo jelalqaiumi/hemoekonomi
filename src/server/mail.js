@@ -262,6 +262,20 @@ export async function sendPartnerInviteMail(email, { inviter, link }) {
   });
 }
 
+export async function sendNewsletterConfirmMail(email, confirmLink, endLink) {
+  return sendMail({
+    email,
+    subject: 'Bekräfta nyhetsbrevet från Hem och Ekonomi',
+    text: paragraphs(
+      'Någon (förhoppningsvis du) har anmält den här adressen till nyhetsbrevet från Hem och Ekonomi. Öppna länken för att bekräfta. Den gäller i sju dagar.',
+      confirmLink,
+      'Var det inte du kan du strunta i det här mejlet. Du får inget nyhetsbrev utan att bekräfta.',
+      `Du kan avsluta när du vill med den här länken:\n${endLink}`
+    ),
+    terminalLine: `Bekräfta nyhetsbrevet för ${email}: ${confirmLink}`
+  });
+}
+
 // Mejlen ur utskicken (ARKITEKTUR.md, "Etapp 5.7"). Terminalraden saknar adress och
 // innehåll, eftersom de bär uppgifter ur budgeten.
 async function sendMailing({ email, subject, text, terminalLine, unsubscribeUrl }) {

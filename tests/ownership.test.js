@@ -52,6 +52,9 @@ const SESSION_HANDLERS = Object.freeze([
   'POST handleMailingJob',
   'POST handleInvitePartner',
   'DELETE handleCancelInvite',
+  'POST handleSubscribe',
+  'POST handleConfirmSubscription',
+  'POST handleEndSubscription',
   'GET handleReadExchangeRates'
 ]);
 

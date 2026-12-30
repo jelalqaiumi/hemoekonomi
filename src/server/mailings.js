@@ -7,6 +7,7 @@ import { lockMailRequests, shiftIso } from './auth.js';
 import { readContracts } from './contracts.js';
 import { DatabaseError, readRows, transaction, write } from './db.js';
 import { logError } from './log.js';
+import { isAllMailLimitReached } from './mail-limits.js';
 import { sendReminderMail, sendReportMail } from './mail.js';
 import { readMonth } from './months.js';
 import { publicBaseUrl } from './public-url.js';
@@ -19,9 +20,8 @@ import { collectReminders } from './reminders.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Taken lämnar plats åt kontonas koder, som aldrig stoppas av dem.
+// Utskickens egna tak. Det gemensamma ligger i mail-limits.js.
 export const MAILINGS_PER_DAY = 40;
-export const ALL_MAIL_PER_DAY = 60;
 export const MAILINGS_PER_MONTH = 1200;
 export const MAILING_PAUSE_MS = 250;
 // Så många mejl i rad med okänt utfall tyder på ett avbrott hos mejltjänsten.
@@ -32,14 +32,10 @@ const MAILINGS_RETENTION_DAYS = 400;
 const BINDING_NOTICE_DAYS = 30;
 const REPORT_LAST_DAY = 7;
 
-const SENDS_SINCE = '(SELECT COUNT(*) FROM mail_sends WHERE created_at > ?)';
-// Bytet av adress skickar två mejl per begäran.
-const CODES_SINCE = `(SELECT COUNT(*) FROM login_codes WHERE created_at > ?)
-  + (SELECT COALESCE(SUM(CASE WHEN purpose = 'email' THEN 2 ELSE 1 END), 0) FROM mail_requests WHERE created_at > ?)`;
+const SQL_SENDS_SINCE = 'SELECT COUNT(*) AS antal FROM mail_sends WHERE created_at > ?';
 const LIMIT_CHECKS = Object.freeze([
-  { limit: MAILINGS_PER_DAY, days: 1, count: SENDS_SINCE, windows: 1 },
-  { limit: ALL_MAIL_PER_DAY, days: 1, count: `${SENDS_SINCE} + ${CODES_SINCE}`, windows: 3 },
-  { limit: MAILINGS_PER_MONTH, days: MAILING_MONTH_DAYS, count: SENDS_SINCE, windows: 1 }
+  { limit: MAILINGS_PER_DAY, days: 1 },
+  { limit: MAILINGS_PER_MONTH, days: MAILING_MONTH_DAYS }
 ]);
 
 const SQL_CLEAN_SENDS = 'DELETE FROM mail_sends WHERE created_at < ?';
@@ -70,13 +66,13 @@ SELECT u.email, s.unsubscribe_key
 const LIMIT_REACHED = Symbol('limit reached');
 
 async function isLimitReached(db, now) {
-  for (const { limit, days, count, windows } of LIMIT_CHECKS) {
-    const [{ antal }] = await readRows(db, `SELECT ${count} AS antal`, Array(windows).fill(shiftIso(now, -days * DAY_MS)));
+  for (const { limit, days } of LIMIT_CHECKS) {
+    const [{ antal }] = await readRows(db, SQL_SENDS_SINCE, [shiftIso(now, -days * DAY_MS)]);
     if (antal >= limit) {
       return true;
     }
   }
-  return false;
+  return isAllMailLimitReached(db, now);
 }
 
 // Bokför mejlet. Svaret är mottagaren och de nycklar som inte har mejlats förut, null

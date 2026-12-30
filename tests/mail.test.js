@@ -11,6 +11,7 @@ import {
   sendEmailChangedMail,
   sendNewEmailCodeMail,
   sendNewEmailTakenMail,
+  sendNewsletterConfirmMail,
   sendOldEmailCodeMail,
   sendPartnerInviteMail,
   sendReminderMail,
@@ -34,6 +35,8 @@ const FEL_AVSANDARE = 'RESEND_FROM är ingen giltig avsändare.';
 
 const LANK = 'https://exempel.test/app?aterstall=hemligt-token';
 const INBJUDAN = 'https://exempel.test/app#partner=hemligt-token';
+const BREVLANK = 'https://exempel.test/nyhetsbrev/bekrafta#token=hemligt-token';
+const BREVAVSLUT = 'https://exempel.test/nyhetsbrev/avsluta#token=hemligt-token-2';
 
 // Varje mejl: funktionen, argumentet, ämnet, texten och terminalraden.
 const MEJL = [
@@ -177,6 +180,23 @@ Var det du kan du logga in på det andra kontot, eller välja en annan adress. V
 E-postadressen för kontot ${EPOST} i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.
 
 Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.`
+  },
+  {
+    namn: 'nyhetsbrevet',
+    skicka: (epost, lank) => sendNewsletterConfirmMail(epost, lank, BREVAVSLUT),
+    del: BREVLANK,
+    ämne: 'Bekräfta nyhetsbrevet från Hem och Ekonomi',
+    rad: `Bekräfta nyhetsbrevet för ${EPOST}: ${BREVLANK}`,
+    text: `Hej!
+
+Någon (förhoppningsvis du) har anmält den här adressen till nyhetsbrevet från Hem och Ekonomi. Öppna länken för att bekräfta. Den gäller i sju dagar.
+
+${BREVLANK}
+
+Var det inte du kan du strunta i det här mejlet. Du får inget nyhetsbrev utan att bekräfta.
+
+Du kan avsluta när du vill med den här länken:
+${BREVAVSLUT}`
   }
 ];
 

@@ -43,7 +43,7 @@ const MAIL_LOCK_KEY = 1406;
 // Detsamma för räkningen av misslyckade lösenord i login_attempts.
 const ATTEMPT_LOCK_KEY = 1407;
 // Ingen giltig adress, så den kan inte vara någons.
-const FORGOTTEN_EMAIL = 'borttagen';
+export const FORGOTTEN_EMAIL = 'borttagen';
 export const MAIL_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const HOUR_MS = 60 * 60 * 1000;

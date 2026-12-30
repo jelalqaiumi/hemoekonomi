@@ -39062,13 +39062,13 @@ prövar `=== 'failed'`, så ett nytt utfall där hade räknats som skickat.
 | Konstant | Värde | Räknar |
 |----------|-------|--------|
 | `MAILINGS_PER_DAY` | 40 | `mail_sends` senaste 24 timmarna |
-| `ALL_MAIL_PER_DAY` | 60 | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
+| `ALL_MAIL_PER_DAY` i `mail-limits.js`, se "Mejltaken tillsammans" | 56 (60 till och med 5.8) | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
 | `MAILINGS_PER_MONTH` | 1200 | `mail_sends` senaste 31 dagarna |
 
 Är något nått slutar körningen, och `stopped` blir `true`. Koderna för konton räknar inte mot dessa tak och stoppas aldrig av dem.
 Resends gratisnivå är 100 mejl per dygn och 3 000 per månad (läst 2026-12-29, `utkast/varden/resend.md`). Deras dygn är ett UTC-dygn.
-Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
-Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 40 mejl per dygn ska räcka för
+Taken på 40 och 1200 gäller bara utskicken. Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
+Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 44 mejl per dygn ska räcka för
 dem och för koder som begärs senare samma dygn. Den garanterar inte koderna om fler än så begärs. Rader i `mail_sends` äldre än 31 dagar tas bort först i körningen, och rader i `mailings` äldre
 än 400 dagar.
 
@@ -40419,10 +40419,10 @@ användaren är bindande ordagrant. Inget nytt beroende.
 
 | Paket | Innehåll | Databas |
 |-------|----------|---------|
-| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | steg 12 |
+| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | steg 13 |
 | 6.6b | gemensamma utgifter och vem som är skyldig vem | steget efter, i dag 13 |
 
-6.6b byggs först när 6.6a är granskat. 5.7 är inflätat och har steg 11. Dess tak ligger i `mail_sends`, så villkoret på `mail_requests.purpose` är
+6.6b byggs först när 6.6a är granskat. 5.7 och 5.8 är inflätade och har steg 11 och 12. 5.7:s tak ligger i `mail_sends`, så villkoret på `mail_requests.purpose` är
 oförändrat sedan steg 7.
 
 ### Beslut
@@ -40563,7 +40563,7 @@ därför inte partnern förrän någon skriver in det här.
 | den inbjudna adressen | - | 4 |
 | alla inbjudningar i appen | - | 30 |
 
-Det sista taket finns för att inbjudningar aldrig ska ta kvoten från koderna. Ett borttaget konto nollställer inte taken. Inbjudan gäller i sju dygn (`INVITE_TTL_MS`).
+Dessutom nekas inbjudan med samma `429` när det gemensamma taket är nått, prövat efter `lockMailRequests` ("Mejltaken tillsammans"). Ett borttaget konto nollställer inte taken. Inbjudan gäller i sju dygn (`INVITE_TTL_MS`).
 
 ### Vägarna
 
@@ -40870,3 +40870,213 @@ F8 i `PLAN.md` är besvarad i sin första del: hela budgeten, med Ja och Nej.
 - **Hela budgeten, också kommentarer och OCR-nummer.** Skäl: användaren skrev "hela", och en avgränsning hade krävt en fråga. (ja, 2026-12-01 om "ett X per Y")
 - **En skuld är en summa av rader, aldrig ett sparat tal.** Skäl: ett sparat saldo kan glida isär från raderna. (ja, 2026-08-23 om två facit)
 - **Delningen avrundas nedåt för partnern.** Skäl: summan går jämnt ut utan en regel till. (nej)
+
+## Etapp 8, paket 8.5: nyhetsbrevet, byggt men stängt
+
+Bygger anmälan, bekräftelse och avslut. **Själva utskicket byggs inte**: vem som skriver det, hur ofta och hur många mejl kvoten hos
+Resend räcker till är F11 och hör till 8.6. Det som då krävs står sist.
+
+### Stängt tills användaren säger ja
+
+`isNewsletterOpen(env = process.env)` i `src/server/newsletter.js` är `env.NEWSLETTER_OPEN === 'ja'`, också utanför drift. Stängt betyder att
+fältet och policytexten inte finns på sidorna, och att sidorna, skriptet och API-vägarna ger samma `404` som en okänd adress. Variabeln står
+varken i `render.yaml` eller `.env.example`; `README.md` beskriver den.
+
+### Vägarna
+
+| Väg | Svar när det är öppet |
+|---|---|
+| `POST /api/nyhetsbrev` `{ email }` | `202` utan kropp; `400` `Ange en giltig e-postadress.`; `429` `För många anmälningar just nu. Försök igen senare.` |
+| `POST /api/nyhetsbrev/bekrafta` `{ token }` | `204`; `410` `Länken gäller inte längre. Anmäl dig igen på startsidan.` |
+| `POST /api/nyhetsbrev/avsluta` `{ token }` | `204`; `404` `Adressen finns inte i listan. Du har troligen redan avslutat.` |
+| `GET /nyhetsbrev/bekrafta`, `/nyhetsbrev/avsluta` | en sida med en knapp, `noindex`, inte i sitemapen |
+
+Övriga metoder ger `405`. Ett klick i mejlet gör inget förrän knappen trycks, eftersom mejlprogram öppnar länkar i förväg. Svaret `202` är
+detsamma om adressen är ny, väntar eller redan är med; arbetet görs efter svaret med `runInBackground('nyhetsbrev', …)`.
+
+```js
+export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 20 });
+export async function requestSubscription(db, { email, ip, now, appUrl, makeId, makeToken, send })  // { status, message } | { status: 202, finish }
+export async function confirmSubscription(db, { token, now })
+export async function endSubscription(db, { token })
+```
+
+### Databasen: nästa lediga migreringssteg
+
+`src/server/migration-newsletter.js`. Numret är nästa lediga när paketet byggs, här 14, och
+står bara i den filens `VERSION`. Testerna läser `SCHEMA_VERSION`, utom (d) i `db-migrations.test.js`, som har talet.
+
+```sql
+CREATE TABLE newsletter_subscribers (
+  id                  TEXT PRIMARY KEY,
+  email               TEXT NOT NULL UNIQUE,
+  confirm_token_hash  TEXT NOT NULL UNIQUE,
+  confirm_expires_at  TEXT COLLATE "C" NOT NULL,
+  unsubscribe_token   TEXT NOT NULL UNIQUE,
+  created_at          TEXT COLLATE "C" NOT NULL,
+  confirmed_at        TEXT COLLATE "C"
+)
+```
+
+Dessutom får `CHECK` på `mail_requests.purpose` värdet `'newsletter'` (villkoret tas bort och skapas på nytt med alla värden som då finns).
+Tabellen har ingen koppling till `users`: man kan prenumerera utan konto, och kontots borttagning rör den inte.
+
+### Reglerna
+
+1. **Anmälan:** `normalizeEmail`, `isValidEmail`, sedan `lockMailRequests`, `isAllMailLimitReached` ur `mail-limits.js` ("Mejltaken
+   tillsammans") och `reserveMail` med `purpose` `newsletter` och taken ovan. Allt i en transaktion.
+2. **`finish`:** väntande rader vars tid har gått ut tas bort. Raden skapas, eller får för en väntande adress en ny bekräftelselänk (7 dagar), med
+   `ON CONFLICT (email) DO UPDATE … WHERE newsletter_subscribers.confirmed_at IS NULL RETURNING unsubscribe_token`. Ingen rad tillbaka: adressen är
+   redan med, och inget skickas. Annars skickas mejlet. Ett misslyckat utskick räknas mot taken.
+3. **Bekräftelse:** `UPDATE … SET confirmed_at = COALESCE(confirmed_at, ?)` där hashen stämmer och raden är bekräftad eller tiden inte har gått ut. Två klick ger `204` båda gångerna.
+4. **Avslut:** raden tas bort helt, och adressen byts mot `borttagen` i nyhetsbrevets rader i `mail_requests`, i samma transaktion.
+   IP-adressernas tak står kvar. `unsubscribe_token` sparas i klartext, eftersom länken ska stå i varje mejl; den kan bara avsluta.
+5. **Utfallet av mejlet** (`sent`, `failed`, `unknown`) ändrar inget: raden väntar tills den bekräftas eller går ut, och den som inte fick mejlet
+   anmäler sig igen. Mejlet går inte genom `sendMailing`, så `limited` finns inte här.
+
+**Missbruk:** en IP-adress kan orsaka högst 10 mejl om dygnet, och alla tillsammans högst 20. Nyhetsbrevet nekas också när det
+gemensamma taket är nått ("Mejltaken tillsammans"). Nekade anmälningar räknas inte. Den som fyller det gemensamma taket stoppar bara nyhetsbrevet, aldrig koderna.
+
+**Mejlet**, `sendNewsletterConfirmMail(email, confirmLink, endLink)` i `mail.js`. Ämne `Bekräfta nyhetsbrevet från Hem och Ekonomi`. Stycken efter `Hej!`:
+
+1. `Någon (förhoppningsvis du) har anmält den här adressen till nyhetsbrevet från Hem och Ekonomi. Öppna länken för att bekräfta. Den gäller i sju dagar.`
+2. bekräftelselänken
+3. `Var det inte du kan du strunta i det här mejlet. Du får inget nyhetsbrev utan att bekräfta.`
+4. `Du kan avsluta när du vill med den här länken:` följt av radbrytning och avslutslänken
+
+Länkarna är `<basadress>/nyhetsbrev/bekrafta#token=<nyckel>` och `<basadress>/nyhetsbrev/avsluta#token=<nyckel>`. Nyckeln står efter `#`, som
+stopplänken i 5.7, så att den aldrig når serverns eller Renders logg.
+
+Terminalrad utanför drift: `` `Bekräfta nyhetsbrevet för ${email}: ${confirmLink}` ``.
+
+### Sidorna
+
+`insertNewsletter(html, open)` byter två platshållare, stängt mot ingenting:
+
+**`{{NYHETSBREV}}`** i `landning.html`, direkt före `<section class="faq faq-mjuk"`:
+
+```html
+<section class="nyhetsbrev" id="nyhetsbrev" hidden>
+<div class="block block-smal">
+<h2>Nyhetsbrev</h2>
+<p>Ingen spam. Avprenumerera när du vill.</p>
+<form class="raknare-form" id="newsletter-form" novalidate>
+<div class="raknare-falt">
+  <label for="newsletter-email">E-postadress</label>
+  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" />
+  <p class="raknare-fel" id="newsletter-error" role="alert"></p>
+</div>
+<button class="knapp knapp-fylld" id="newsletter-submit" type="submit">Prenumerera</button>
+</form>
+<p id="newsletter-done" role="status" tabindex="-1"></p>
+<p class="artikel-not">Så hanterar vi din adress: <a href="/integritet">integritetspolicyn</a>.</p>
+</div>
+<script type="module" src="/nyhetsbrev.js"></script>
+</section>
+```
+
+**`{{NYHETSBREVPOLICY}}`** i `integritet.html`, direkt före `<h2>Hur länge sparas de?</h2>`:
+
+```html
+<h2>Nyhetsbrevet</h2>
+<p>Anmäler du dig till nyhetsbrevet sparar vi din e-postadress, när du anmälde dig och när du bekräftade. Vi gör det med ditt samtycke, och adressen används bara till nyhetsbrevet. Du behöver inget konto för att få det, och det påverkas inte om du byter adress på kontot eller tar bort det.</p>
+<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig.</p>
+<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon begär ett mejl.</p>
+<p>Du kan avsluta när du vill med länken som står i varje mejl. Då tas adressen bort ur databasen direkt. Mejlen skickas genom Resend, som lagrar dem i USA i 30 dagar.</p>
+```
+
+Policyns datum ändras den dag nyhetsbrevet öppnas (8.6), inte i det här paketet.
+
+**`/nyhetsbrev/bekrafta`** (mallen, `h1` `Bekräfta nyhetsbrevet`, titel `Bekräfta nyhetsbrevet`) och **`/nyhetsbrev/avsluta`** (`Avsluta nyhetsbrevet`):
+`<button class="knapp knapp-fylld" id="newsletter-action" type="button" data-action="bekrafta" hidden>Ja, jag vill ha nyhetsbrevet</button>` respektive `data-action="avsluta"` och
+`Avsluta nyhetsbrevet`, `<p id="newsletter-result" role="status" tabindex="-1"></p>` och `<noscript><p>Sidan behöver JavaScript.</p></noscript>`. Beskrivningarna är
+`Bekräfta att du vill ha nyhetsbrevet från Hem och Ekonomi.` och `Avsluta nyhetsbrevet från Hem och Ekonomi.`
+
+`src/web/nyhetsbrev.js` tar bort nyckeln ur adressen med `replaceState` före första anropet och visar formuläret eller knappen när lyssnaren finns.
+När formuläret eller knappen döljs går fokus till texten; vid fel går det till fältet eller knappen. Den har egna `fetch` utan kontots id.
+
+| Läge | Vad som syns |
+|---|---|
+| väntar | knappen avslagen |
+| `202` | formuläret döljs: `Kolla din mejl. Är adressen inte redan med får du snart en länk att bekräfta med.` |
+| `204` bekräfta / avsluta | knappen döljs: `Klart. Du får nyhetsbrevet.` / `Klart. Adressen är borttagen och du får inga fler nyhetsbrev.` |
+| `400`, `404`, `410`, `429` | serverns text; fältet och knappen kan användas igen |
+| annat svar eller avvisat | `Det gick inte att nå servern. Försök igen.` |
+| ingen `token` efter `#` i adressen | `Länken är inte komplett. Öppna den direkt från mejlet.` Ingen knapp |
+
+### Testerna
+
+| Punkt | Testfil | Prövar | Mutation |
+|---|---|---|---|
+| (E8-14) | `newsletter-api.test.js` | stängt: båda sidorna och de tre vägarna ger exakt det en okänd adress ger, i och utanför drift, och inget sparas; `/` och `/integritet` saknar texterna och `{{` | `=== 'ja'` → `!== undefined`, med värdet `nej` |
+| (E8-15) | samma | öppet: varje rad i vägtabellen, `405`, `noindex`, inget i sitemapen; `request_ip` är anropets adress | `clientIp(req)` borttaget |
+| (E8-16) | `newsletter.test.js` | samma svar och samma satser före svaret för ny, väntande och bekräftad adress; bara de två första ger ett mejl; en ny anmälan gör den gamla länken ogiltig | villkoret `confirmed_at IS NULL` borttaget |
+| (E8-17) | samma | varje tak på båda sidor om gränsen, med egna värden så att bara det taket avgör; efter ett fullt `allDay` går det att begära en kod för ett konto; 56 mejl av alla slag nekar anmälan och 55 inte; nekad räknas inte; misslyckat utskick räknas; låset är transaktionens första sats | `allDay` borttaget; `isAllMailLimitReached` borttaget |
+| (E8-18) | samma | bekräfta strax före och på tidsgränsen, två gånger, och en bekräftad efter 7 dagar; okänd och tom `token` | `COALESCE` borttaget; `>` → `>=` |
+| (E8-19) | samma | avslut tar bort hela raden, väntande och bekräftad, och rör inte en annan adress; andra gången `404`; kontots borttagning rör inte nyhetsbrevets rader | `DELETE` utan villkor på `unsubscribe_token`; adressen kvar i `mail_requests` |
+| (E8-20) | `newsletter-migration.test.js` | från den version som då är publicerad: gamla rader orörda, kolumnerna, `CHECK` godtar varje gammalt värde och `newsletter` | ett gammalt värde borttaget ur `CHECK` |
+| (E8-21) | `nyhetsbrev.test.js` | varje rad i lägestabellen, dolt före skriptet, `GET` på sidorna ändrar inget, `token` skickas bara när knappen trycks | anropet görs när sidan laddas |
+
+| Test som ändras | Ändring |
+|---|---|
+| `db-migrations`, `account-code-migration`, `login-code-migration`, `rates`, `save-request-migration`, `subscription-migration`, `mailings`, `category-migration` | `SCHEMA_VERSION` och `MIGRATION_STEPS` i stället för talet 11 och en egen lista; `db-migrations` (d) får steget och talet |
+| `db.test.js` | tabellistan |
+| `api.test.js` `FELVÄGAR`, `UTAN_SESSION` | de tre hanterarna, med nyhetsbrevet öppet |
+| `ownership.test.js` (OW1) | de tre hanterarna i `SESSION_HANDLERS`; vägarna följer samma form som de andra |
+| `mail.test.js` | det nya mejlet i tabellen över alla mejl |
+| `sidfot.test.js` (FOT6) | startsidan med nyhetsbrevet har exakt `/nyhetsbrev.js`; `readAllPages` får startsidan, policyn och de två sidorna i öppet läge |
+| `account-view.test.js` (SE2) | `nyhetsbrev.js` får ha `fetch` utan kontots id |
+| `server.test.js`, `articles.test.js` (AR15) | `{{NYHETSBREV}}` borttaget ur det förväntade |
+| `sidor.test.js` (TX1), `sidfot.test.js` och `helpers/sidor.js` där `integritet.html` läses från disk | `{{NYHETSBREVPOLICY}}` byts mot ingenting före jämförelsen; policytexten ovan prövas ordagrant i öppet läge |
+
+**Bara en körning avgör:** namnet på `CHECK`-villkoret i PostgreSQL och PGlite, och hela flödet i Chrome med länkarna ur terminalen.
+
+**Krav på 8.6, inte byggt:** varje utskick har avslutslänken i texten och i huvudena `List-Unsubscribe` och `List-Unsubscribe-Post`, som behöver
+en väg som godtar mejltjänstens egen `POST`; det går bara till bekräftade adresser; ett avbrutet utskick skickar inte dubbelt; antalet per
+dygn ryms i kvoten; och policyns datum ändras.
+
+### Beslutslogg 8.5
+
+- **Nyhetsbrevet delar `mail_requests` med kontots mejl men har egna tak.** (ja, 2026-12-27 om vad en ensam IP-adress kan göra)
+- **Prenumerationen är skild från kontot.** Skäl: man ska kunna ha det ena utan det andra. (nej)
+- **Taket är 20 per dygn, inom det gemensamma.** (ja, 2026-12-27)
+- **Adressen tas också bort ur `mail_requests` vid avslut.** Skäl: policyn säger att den tas bort direkt. Pris: samma adress kan få nya mejl av någon annan samma dygn, inom IP-adressernas tak. (nej)
+- **Nyckeln står efter `#`.** Skäl: den som läser en logg ska inte kunna bekräfta eller avsluta. (nej)
+
+## Mejltaken tillsammans: koder, utskick, partner och nyhetsbrev
+
+Gäller före taken i 5.7, 6.6a och 8.5. Ägaren är `src/server/mail-limits.js`: `ALL_MAIL_PER_DAY` och `isAllMailLimitReached(db, now)`, som anropas efter
+`lockMailRequests` i transaktionen som bokför mejlet. Resends gratisnivå är 100 mejl per UTC-dygn och 3 000 per månad.
+
+| Mejl | Bokförs i | Räknas i det gemensamma taket | Stoppas av det | Egna tak för hela appen |
+|------|-----------|-------------------------------|----------------|-------------------------|
+| kod för nytt konto | `login_codes` | ja | nej | inga |
+| nytt lösenord, ta bort konto | `mail_requests`, `reset` och `delete` | ja | nej | inga |
+| byta adress | `mail_requests`, `email` | ja, som två mejl | nej | inga |
+| besked om bytt adress | ingenstans | nej | nej | inga |
+| påminnelse, månadsrapport | `mail_sends` | ja | ja, körningen slutar | 40 per dygn, 1 200 på 31 dagar |
+| inbjudan till en partner | `mail_requests`, `invite` | ja | ja, `429` | 30 per dygn |
+| nyhetsbrevets bekräftelse | `mail_requests`, `newsletter` | ja | ja, `429` | 20 per dygn |
+
+**Det gemensamma taket är 56 på 24 timmar.** Allt i de tre sista raderna prövar det, så tillsammans blir de högst 56 i varje fönster på 24 timmar och därmed i
+varje UTC-dygn, hur de än fördelas. Kvar för koderna: minst 44 av 100 per dygn. På 31 dagar blir det högst 1 736, så koderna har minst 1 264, alltså 40 om dagen
+hela månaden. Med 60 hade det blivit 36. Beskeden om bytt adress och mejl som Resend tar emot tas ur kodernas del.
+
+Koderna har företräde: de stoppas aldrig av taket men räknas i det, så många koder stoppar allt annat och inte tvärtom. Fler än 44 koder ett dygn när allt annat
+är fullt kan ändå nekas av Resend; då gäller texten för ett mejl som inte gick att skicka.
+
+De egna taken är tillsammans 90, så de tre sorterna får inte alltid plats samma dygn. Först till kvarn gäller: är 30 inbjudningar och 20 anmälningar gjorda blir det
+6 utskick. En påminnelse som inte fick plats är inte bokförd och skickas nästa dag om räkningen ännu är nära.
+
+| Punkt | Testfil | Prövar | Mutation |
+|-------|---------|--------|----------|
+| (MT1) | `mail-limits.test.js` | talen mot 100 och 3 000 | 56 → 57 |
+| (MT2) | samma | tre ordningar där varje sort skickar allt den får, också 3 och 23,9 timmar senare: 56 tillsammans; därefter går 43 koder av alla slag igenom | prövningen borttagen i var och en av de tre |
+| (MT3) | samma | 55 koder släpper fram ett mejl av varje sort, 56 inget | koderna räknas inte |
+| (E8-20) | `newsletter-migration.test.js` | det sista steget som rör `mail_requests.purpose` godtar `reset`, `delete`, `email`, `invite` och `newsletter`, och rader från version 10, 11 och 13 står kvar | ett värde borttaget |
+
+**Databasstegen:** 12 är `job_runs` (5.8), 13 partnern, 14 nyhetsbrevet, och 15 är reserverat för statistiken (7.4). Lägger ett senare steg till ett ändamål skriver
+det om villkoret med alla värden.
+
+**Export och borttagning av konto:** exporten har valen och de skickade mejlen (5.7), kopplingen och inbjudan (6.6a) och nyhetsbrevet till kontots adress (8.5), aldrig
+nycklarna. Borttagningen tar bort allt utom nyhetsbrevet, som hör till adressen och avslutas med sin egen länk.

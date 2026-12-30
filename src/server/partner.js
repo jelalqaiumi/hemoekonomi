@@ -20,6 +20,7 @@ import { readCategories } from './categories.js';
 import { getDatabase, readRows, transaction, write } from './db.js';
 import { readGoals } from './goals.js';
 import { sendPartnerInviteMail } from './mail.js';
+import { isAllMailLimitReached } from './mail-limits.js';
 import { readMonth } from './months.js';
 import { budgetOwnerFor } from './partner-access.js';
 
@@ -56,7 +57,6 @@ const INVITE_LIMIT_CHECKS = Object.freeze([
   { limit: PARTNER_INVITE_LIMITS.emailAndUserDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND email = ? AND account_ref = ?`, keys: ['email', 'accountRef'] },
   { limit: PARTNER_INVITE_LIMITS.emailAndIpDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
   { limit: PARTNER_INVITE_LIMITS.emailDay, window: DAY_MS, from: `${INVITE_REQUESTS} AND email = ?`, keys: ['email'] },
-  // Så att inbjudningar aldrig tar kvoten hos Resend från koderna.
   { limit: PARTNER_INVITE_LIMITS.appDay, window: DAY_MS, from: INVITE_REQUESTS, keys: [] }
 ]);
 
@@ -109,7 +109,7 @@ export async function requestInvite(db, {
     if (await ownLink(db, userId) !== null) {
       return { refused: ALREADY_LINKED };
     }
-    const reserved = await reserveMail(db, {
+    const reserved = !await isAllMailLimitReached(db, now) && await reserveMail(db, {
       id: makeId(), purpose: 'invite', accountRef: userId, email, ip, now, checks: INVITE_LIMIT_CHECKS
     });
     if (!reserved) {

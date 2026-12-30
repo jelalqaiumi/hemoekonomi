@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import { test } from 'node:test';
 
+import { deleteAccount, requestDeleteCode } from '../src/server/account.js';
 import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { backgroundIdle } from '../src/server/background.js';
 import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows, write } from '../src/server/db.js';
@@ -670,6 +671,43 @@ test('(RS16) exporten har räkningskolumnerna i templates och month_items och ta
   assert.deepEqual(data.bills, []);
 });
 
+// (MT4) ARKITEKTUR.md, "Mejltaken tillsammans", "Export och borttagning av konto".
+test('(MT4) exporten har utskicken, partnern och nyhetsbrevet, borttagningen de två första, och bara kontots egna', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  await registrera('berit@example.se');
+  const [anna, berit] = await Promise.all([EPOST, 'berit@example.se'].map(async (epost) => (await prepare(db, 'SELECT id FROM users WHERE email = ?').get(epost)).id));
+  const vem = [[anna, EPOST, berit], [berit, 'berit@example.se', anna]];
+  for (const [id, epost, partner] of vem) {
+    await prepare(db, 'INSERT INTO mail_settings (user_id, reminders, monthly_report, unsubscribe_key) VALUES (?, 1, 0, ?)').run(id, `nyckel-${id}`);
+    await prepare(db, 'INSERT INTO mailings (user_id, item_key, created_at) VALUES (?, ?, ?)').run(id, `report:${epost}`, NU);
+    await prepare(db, 'INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(id, `bjuden-av-${epost}`, `hemlig-${id}`, NU, NU);
+    await prepare(db, 'INSERT INTO partner_links (user_id, partner_id, link_id, shares, created_at) VALUES (?, ?, ?, 1, ?)').run(id, partner, 'hemlig-koppling', NU);
+    await prepare(db, `INSERT INTO newsletter_subscribers (id, email, confirm_token_hash, confirm_expires_at, unsubscribe_token, created_at, confirmed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(`n-${id}`, epost, `hemlig-b-${id}`, NU, `hemlig-a-${id}`, NU, id === anna ? NU : null);
+  }
+  const { res } = await call('GET', '/api/mig/export', { cookie });
+  const { mail_settings: val, mailings, partner_links: koppling, partner_invites: inbjudan, newsletter_subscribers: nyhetsbrev } = res.body;
+  assert.deepEqual({ val, mailings, koppling, inbjudan, nyhetsbrev }, {
+    val: [{ reminders: 1, monthly_report: 0 }],
+    mailings: [{ item_key: `report:${EPOST}`, created_at: NU }],
+    koppling: [{ shares: 1, created_at: NU }],
+    inbjudan: [{ email: `bjuden-av-${EPOST}`, created_at: NU, expires_at: NU }],
+    nyhetsbrev: [{ created_at: NU, confirmed_at: NU }]
+  });
+  assert.equal(/hemlig|nyckel-|berit/.test(res.text), false, res.text);
+
+  const koder = [];
+  const { token } = await requestDeleteCode(db, { userId: anna, password: LOSENORD, ip: 'x', now: NU, send: async (epost, kod) => { koder.push(kod); return 'sent'; } });
+  assert.equal((await deleteAccount(db, { userId: anna, token, code: koder[0], now: NU })).status, 204);
+  for (const [tabell, kolumn, kvar] of [
+    ['mail_settings', 'user_id', [berit]], ['mailings', 'user_id', [berit]], ['partner_links', 'user_id', []], ['partner_invites', 'user_id', [berit]],
+    ['newsletter_subscribers', 'email', [EPOST, 'berit@example.se']]
+  ]) {
+    assert.deepEqual((await prepare(db, `SELECT ${kolumn} AS v FROM ${tabell}`).all()).map(({ v }) => v), kvar, tabell);
+  }
+});
+
 // (KO6) och (KO7) ARKITEKTUR.md, "Etapp 1", "Kontots koder".
 const RADERA_KOD = '/api/mig/radera-kod';
 const EPOST_KOD = '/api/mig/epost-kod';
@@ -840,7 +878,7 @@ test('kontots vägar ger 405 för fel metod, och de borttagna vägarna finns int
 
 // ARKITEKTUR.md, "Etapp 1", (SE1) och (FK1).
 const FEL_KONTO = 'Sidan visar ett annat konto än det du är inloggad på. Inget har ändrats. Ladda om sidan.';
-const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe'];
+const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe', 'handleSubscribe', 'handleConfirmSubscription', 'handleEndSubscription'];
 const KRÄVER_KONTO = ['handleRequestDeleteCode', 'handleDeleteAccount', 'handleRequestEmailChange', 'handleChangeEmail', 'handleLogOutEverywhere',
   'handleSetSharing', 'handleRemovePartner', 'handleInvitePartner', 'handleCancelInvite', 'handleReadInvite', 'handleAnswerInvite'];
 
@@ -1104,6 +1142,9 @@ const FELVÄGAR = [
   ['handleReadMailSettings', 'GET', '/api/mig/utskick'],
   ['handleSaveMailSettings', 'PUT', '/api/mig/utskick', { reminders: true, monthlyReport: false }],
   ['handleUnsubscribe', 'POST', '/api/avregistrera/*'],
+  ['handleSubscribe', 'POST', '/api/nyhetsbrev', { email: EPOST }],
+  ['handleConfirmSubscription', 'POST', '/api/nyhetsbrev/bekrafta', { token: 'x'.repeat(43) }],
+  ['handleEndSubscription', 'POST', '/api/nyhetsbrev/avsluta', { token: 'x'.repeat(43) }],
   ['handleReadCategories', 'GET', '/api/kategorier'],
   ['handleCreateCategory', 'POST', '/api/kategorier', { name: 'Gym', type: 'fixed', icon: 'car', color: 'blue' }],
   ['handleChangeCategory', 'PUT', '/api/kategorier/*', { name: 'Elen' }],
@@ -1169,6 +1210,10 @@ test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const rader = [];
   t.mock.method(console, 'error', (rad) => rader.push(rad));
+  // Stängt finns inte nyhetsbrevets vägar.
+  const { NEWSLETTER_OPEN: förut } = process.env;
+  process.env.NEWSLETTER_OPEN = 'ja';
+  t.after(() => { if (förut === undefined) { delete process.env.NEWSLETTER_OPEN; } else { process.env.NEWSLETTER_OPEN = förut; } });
   for (const [namn, method, mönster, body, ...delar] of FELVÄGAR) {
     if (namn === 'handleMe') {
       await exec(db, 'DROP TABLE sessions CASCADE');

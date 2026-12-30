@@ -206,7 +206,8 @@ test('(PA10) varje tak på båda sidor om gränsen, i antal och i tid, och andra
         [limit, {}, 429],
         [limit, { age: window }, 429],
         [limit, { age: window + 1 }, 202],
-        [limit, { purpose: 'email' }, 202]
+        // Ett mejl var, så att 30 ryms i det gemensamma taket.
+        [limit, { purpose: 'reset' }, 202]
       ]) {
         const db = await database(t2, ['anna']);
         await counted(db, count, { ...same, age, ...extra });

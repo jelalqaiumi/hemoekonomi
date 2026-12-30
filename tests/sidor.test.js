@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { insertMailTexts } from '../src/server/mail-texts.js';
+import { insertNewsletter } from '../src/server/newsletter-pages.js';
 import { APP_PAGE, UPPHOVSNAMN, avkodaTecken, readAllPages, readArticlePages, readPublicPages, synligText } from './helpers/sidor.js';
 import { attributeMap, readCssRules, stripCssComments } from './helpers/tema.js';
 
@@ -203,7 +204,7 @@ test('(TX1) ingen publik sida säger att appen saknar lösenord', async () => {
 const UTSKICKSTEXTER = Object.freeze([
   ['nästa gång du sparar något nytt.</li>', ' <li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.</li>', ' </ul> <h2>Varför sparas de?</h2>'],
   ['alltså utanför EU.', ' Påminnelser och månadsrapporter skickas på samma sätt och innehåller namn och belopp från din budget.', ' Leverantörerna behandlar uppgifterna'],
-  ['kvar hos Resend i 30 dagar, också om du tar bort kontot.', ' Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.', ' </p> <h2>Dina rättigheter</h2>'],
+  ['kvar hos Resend i 30 dagar, också om du tar bort kontot.', ' Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.', ' Det gäller också en inbjudan, som innehåller'],
   ['allt innehåll under Mitt konto.</li>', ' <li>Du kan stänga av påminnelser och månadsrapporter under Mitt konto, eller med länken i varje mejl.</li>', ' <li> Tycker du att dina uppgifter hanteras fel']
 ]);
 
@@ -222,6 +223,27 @@ test('(SU8) policyn har texterna om mejlen bara när utskicken är på, och aldr
   for (const { file, html } of await readAllPages()) {
     const text = file.endsWith('integritet.html') ? av : avkodaTecken(html);
     assert.equal(/månadsrapport|påminnelser[^.]{0,40}mejl|mejl[^.]{0,40}påminnelser/i.test(text), false, file);
+  }
+});
+
+test('policyn har styckena i samma ordning oavsett vilka funktioner som är på, och partnern alltid', async () => {
+  const källa = await fs.readFile(`${WEB}integritet.html`, 'utf8');
+  for (const utskick of [true, false]) {
+    for (const nyhetsbrev of [true, false]) {
+      const html = insertNewsletter(insertMailTexts(källa, utskick), nyhetsbrev).replace(/\s+/g, ' ');
+      const läge = `utskick ${utskick}, nyhetsbrev ${nyhetsbrev}`;
+      const platser = [
+        [true, 'Om du har en partner i appen:'], [true, 'Om du bjuder in någon:'], [utskick, 'Om du slår på mejl från appen:'],
+        [true, '<h2>Varför sparas de?</h2>'], [utskick, 'Påminnelser och månadsrapporter skickas på samma sätt'], [true, '<h2>Kakor</h2>'],
+        [nyhetsbrev, '<h2>Nyhetsbrevet</h2>'], [true, '<h2>Hur länge sparas de?</h2>'], [utskick, 'Detsamma gäller påminnelser'],
+        [true, 'Det gäller också en inbjudan,'], [true, '<h2>Dina rättigheter</h2>'], [true, 'ändra ditt svar till din partner'], [utskick, 'Du kan stänga av påminnelser']
+      ].filter(([på, text]) => {
+        assert.equal(html.split(text).length - 1, på ? 1 : 0, `${läge}: ${text}`);
+        return på;
+      }).map(([, text]) => html.indexOf(text));
+      assert.deepEqual(platser, [...platser].sort((a, b) => a - b), läge);
+      assert.equal(/\{\{NYHETS|utskick:/.test(html), false, läge);
+    }
   }
 });
 

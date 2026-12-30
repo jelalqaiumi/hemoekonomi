@@ -4,9 +4,9 @@ import { test } from 'node:test';
 
 import { requestDeleteCode, requestEmailChange } from '../src/server/account.js';
 import { requestCode, requestPasswordReset } from '../src/server/auth.js';
-import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, openDatabase, readRows, write } from '../src/server/db.js';
+import { DATABASE_MESSAGES, DatabaseError, MEMORY_PATH, MIGRATION_STEPS, SCHEMA_VERSION, openDatabase, readRows, write } from '../src/server/db.js';
 import { saveMailSettings } from '../src/server/mail-settings.js';
-import { ALL_MAIL_PER_DAY, MAILINGS_PER_DAY, MAILINGS_PER_MONTH, MAILING_PAUSE_MS, runDailyMailings } from '../src/server/mailings.js';
+import { MAILINGS_PER_DAY, MAILINGS_PER_MONTH, MAILING_PAUSE_MS, runDailyMailings } from '../src/server/mailings.js';
 import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
 import { QUIET, allRows, columnsByTable, fillEveryTable, insert, newTarget, schema, stepsUpTo, user, version, withDatabase } from './helpers/migration.js';
@@ -25,7 +25,7 @@ const UP_TO_11 = stepsUpTo(11);
 // (UT1) steg 11
 // ---------------------------------------------------------------------------
 
-test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i version 11, också efter en öppning till', async (t) => {
+test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i den senaste versionen, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, UP_TO_11, schema);
   assert.deepEqual(expected.version, [{ version: 11 }]);
@@ -43,7 +43,7 @@ test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i
   }
 });
 
-test('(UT1) data i varje tabell i version 10 är oförändrad i version 11, och de nya tabellerna är tomma', async (t) => {
+test('(UT1) data i varje tabell i version 10 är oförändrad i den senaste versionen, och de nya tabellerna är tomma', async (t) => {
   const target = await newTarget(t);
   const before = await withDatabase(target, stepsUpTo(10), fillEveryTable);
   assert.equal(Object.values(before).every((rows) => rows.length === 1), true);
@@ -238,7 +238,7 @@ test('(UT2) låset är första satsen i bokföringen, taken räknas efter det, o
   await run(recorded, { outcomes: async () => { log.push('mejl'); return 'sent'; } });
   const booking = log.slice(log.indexOf('BEGIN'));
   assert.equal(booking[1], 'SELECT pg_advisory_xact_lock(?)');
-  assert.match(booking[2], /^SELECT \(SELECT COUNT\(\*\) FROM mail_sends/);
+  assert.match(booking[2], /^SELECT COUNT\(\*\) AS antal FROM mail_sends/);
   assert.equal(booking.indexOf('COMMIT') < booking.indexOf('mejl'), true);
   assert.equal(booking.filter((line) => line === 'BEGIN').length, 1);
 });
@@ -456,7 +456,7 @@ async function fill(db, table, count, createdAt, purpose) {
 }
 
 test('(UT4) varje tak på båda sidor om gränsen, med varje källa för sig', async (t) => {
-  assert.deepEqual([MAILINGS_PER_DAY, ALL_MAIL_PER_DAY, MAILINGS_PER_MONTH], [40, 60, 1200]);
+  assert.deepEqual([MAILINGS_PER_DAY, MAILINGS_PER_MONTH], [40, 1200]);
   const db = await open(t);
   await account(db, 'anna');
   await bill(db, 'anna', 'El');
@@ -464,16 +464,16 @@ test('(UT4) varje tak på båda sidor om gränsen, med varje källa för sig', a
     ['39 mejl i dag', [['mail_sends', 39, NOW]], false],
     ['40 mejl i dag', [['mail_sends', 40, JUST_INSIDE_DAY]], true],
     ['40 mejl för ett dygn sedan', [['mail_sends', 40, DAY_AGO]], false],
-    ['59 koder för nya konton', [['login_codes', 59, NOW]], false],
-    ['60 koder för nya konton', [['login_codes', 60, JUST_INSIDE_DAY]], true],
+    ['55 koder för nya konton', [['login_codes', 55, NOW]], false],
+    ['56 koder för nya konton', [['login_codes', 56, JUST_INSIDE_DAY]], true],
     ['60 koder för ett dygn sedan', [['login_codes', 60, DAY_AGO], ['mail_requests', 60, DAY_AGO, 'reset']], false],
-    ['59 nya lösenord', [['mail_requests', 59, NOW, 'reset']], false],
-    ['60 nya lösenord', [['mail_requests', 60, JUST_INSIDE_DAY, 'reset']], true],
-    ['59 borttagningar', [['mail_requests', 59, NOW, 'delete']], false],
-    ['29 adressbyten', [['mail_requests', 29, NOW, 'email']], false],
-    ['30 adressbyten', [['mail_requests', 30, NOW, 'email']], true],
-    ['59 från alla källor', [['mail_sends', 20, NOW], ['login_codes', 20, NOW], ['mail_requests', 1, NOW, 'reset'], ['mail_requests', 9, NOW, 'email']], false],
-    ['60 från alla källor', [['mail_sends', 20, NOW], ['login_codes', 20, NOW], ['mail_requests', 2, NOW, 'reset'], ['mail_requests', 9, NOW, 'email']], true],
+    ['55 nya lösenord', [['mail_requests', 55, NOW, 'reset']], false],
+    ['56 nya lösenord', [['mail_requests', 56, JUST_INSIDE_DAY, 'reset']], true],
+    ['55 borttagningar', [['mail_requests', 55, NOW, 'delete']], false],
+    ['27 adressbyten', [['mail_requests', 27, NOW, 'email']], false],
+    ['28 adressbyten', [['mail_requests', 28, NOW, 'email']], true],
+    ['55 från alla källor', [['mail_sends', 16, NOW], ['login_codes', 20, NOW], ['mail_requests', 1, NOW, 'reset'], ['mail_requests', 9, NOW, 'email']], false],
+    ['56 från alla källor', [['mail_sends', 16, NOW], ['login_codes', 20, NOW], ['mail_requests', 2, NOW, 'reset'], ['mail_requests', 9, NOW, 'email']], true],
     ['1199 mejl på en månad', [['mail_sends', 1199, JUST_INSIDE_MONTH]], false],
     ['1200 mejl på en månad', [['mail_sends', 1200, JUST_INSIDE_MONTH]], true],
     ['1200 mejl för en månad sedan', [['mail_sends', 1200, MONTH_AGO]], false]

@@ -21,6 +21,8 @@ import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
 import { errorLabel, logError, requestLabel } from './log.js';
 import { insertMailTexts } from './mail-texts.js';
 import { MAILING_KEY_WARNING, isMailingKeyMalformed, isMailingOn } from './mailing-job.js';
+import { NEWSLETTER_SCRIPT_PATH, insertNewsletter, isNewsletterPage, renderNewsletterPage } from './newsletter-pages.js';
+import { isNewsletterOpen } from './newsletter.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
@@ -84,6 +86,7 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/kalender.js': { file: 'kalender.js', type: JS_TYPE },
   '/partner.js': { file: 'partner.js', type: JS_TYPE },
   '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
+  [NEWSLETTER_SCRIPT_PATH]: { file: 'nyhetsbrev.js', type: JS_TYPE },
   '/typsnitt/plus-jakarta-sans.woff2': { file: 'typsnitt/plus-jakarta-sans.woff2', type: FONT_TYPE },
   '/typsnitt/OFL.txt': { file: 'typsnitt/OFL.txt', type: TEXT_TYPE }
 }));
@@ -168,7 +171,8 @@ async function readOrNull(filePath) {
 }
 
 async function serveStatic(req, res, pathname, today, store) {
-  const target = resolveStaticFile(pathname);
+  const isClosed = pathname === NEWSLETTER_SCRIPT_PATH && !isNewsletterOpen();
+  const target = isClosed ? null : resolveStaticFile(pathname);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
     sendNotFound(res);
@@ -181,7 +185,8 @@ async function serveStatic(req, res, pathname, today, store) {
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
     const source = content.toString('utf8');
-    const text = insertArticles(pathname === POLICY_PATH ? insertMailTexts(source, isMailingOn()) : source, await store.read());
+    const page = pathname === POLICY_PATH ? insertMailTexts(source, isMailingOn()) : source;
+    const text = insertNewsletter(insertArticles(page, await store.read()), isNewsletterOpen());
     body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
@@ -247,6 +252,21 @@ async function serveArticles(req, res, pathname, today, store) {
   return true;
 }
 
+// Sidorna som länkarna i nyhetsbrevets mejl leder till. Stängt är de okända adresser.
+async function serveNewsletterPage(req, res, pathname, today, store) {
+  if (!isNewsletterPage(pathname) || !isNewsletterOpen()) {
+    return false;
+  }
+  const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
+  const html = insertArticles(renderNewsletterPage(template, pathname), await store.read());
+  await sendCacheable(req, res, renderPage(html, publicBaseUrl(req), today().slice(0, 4)), {
+    'Content-Type': HTML_TYPE,
+    'Content-Security-Policy': PAGE_POLICY,
+    'X-Robots-Tag': 'noindex'
+  });
+  return true;
+}
+
 async function handleRequest(req, res, today, articles) {
   let url;
   try {
@@ -295,6 +315,10 @@ async function handleRequest(req, res, today, articles) {
   }
 
   if (await serveArticles(req, res, pathname, today, articles)) {
+    return;
+  }
+
+  if (await serveNewsletterPage(req, res, pathname, today, articles)) {
     return;
   }
 
