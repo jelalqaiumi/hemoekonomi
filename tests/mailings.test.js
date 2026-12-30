@@ -634,7 +634,7 @@ test('utan appens adress skickas och skrivs inget', async (t) => {
   setEnv(t, { NODE_ENV: 'production', APP_URL: undefined });
   const closed = { run: () => assert.fail('databasen lästes'), transaction: () => assert.fail('databasen lästes') };
   await assert.rejects(() => run(closed), (error) => (
-    error instanceof DatabaseError && error.message === 'Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.'
+    error instanceof DatabaseError && error.message === 'Servern saknar sin adress. Kontakta den som driftar appen.'
   ));
 });
 

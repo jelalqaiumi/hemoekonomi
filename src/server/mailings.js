@@ -195,7 +195,7 @@ export async function runDailyMailings(db, {
 }) {
   const baseUrl = publicBaseUrl(null);
   if (baseUrl === null) {
-    throw new DatabaseError('Servern saknar sin adress (APP_URL). Kontakta den som driftar appen.');
+    throw new DatabaseError('Servern saknar sin adress. Kontakta den som driftar appen.');
   }
   const reportMonth = shiftMonth(monthOfIsoDate(today), -1);
   const kinds = [reminderKind({ today, baseUrl, sendReminder })];
