@@ -78,7 +78,7 @@ async function schemat(db) {
 test('(MI1) en tom databas och databaser i version 2, 3 och 4 får samma schema, också efter en öppning till', async (t) => {
   const mål = await nyKatalog(t);
   const facit = await medDatabas(mål, {}, schemat);
-  assert.deepEqual(facit.version, [{ version: 8 }]);
+  assert.deepEqual(facit.version, [{ version: 10 }]);
   for (const tabell of ['login_attempts', 'password_resets', 'login_codes']) {
     assert.equal(facit.tabeller.includes(tabell), true, tabell);
   }
@@ -226,7 +226,9 @@ async function version4MedData(t) {
 test('(MI2) version 4 med data: varje rad är oförändrad, sessionen gäller och ägaren loggar in med samma lösenord', async (t) => {
   const { target, före } = await version4MedData(t);
   await medDatabas(target, {}, async (db) => {
-    assert.deepEqual(await allaRader(db, Object.keys(före)), före);
+    // Steg 9 lägger till bindningstiden i mallarna.
+    const templates = före.templates.map((rad) => ({ ...rad, binding_until: null }));
+    assert.deepEqual(await allaRader(db, Object.keys(före)), { ...före, templates });
     assert.deepEqual(await readRows(db, 'SELECT * FROM login_codes'), []);
 
     assert.deepEqual(await authenticate(db, { token: 'gäller', now: NU }), { userId: 'u-a', email: 'anna@example.se' });

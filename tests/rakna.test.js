@@ -40,7 +40,7 @@ const USD = Object.freeze({ currency: 'USD', rateE5: 1051086, date: '2026-12-23'
 const EUR = Object.freeze({ currency: 'EUR', rateE5: 1099450, date: '2026-12-23' });
 const HUF = Object.freeze({ currency: 'HUF', rateE5: 2828, date: '2026-12-17' });
 const kurser = (...rates) => ({ status: 200, json: { source: 'Sveriges riksbank', rates } });
-const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'settings-view'];
+const VYER = ['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view'];
 const DELAR = ['growth', 'loan', 'goal', 'currency', 'buffer'];
 const OVERSIKT = '/api/oversikt/2026-12';
 
@@ -115,10 +115,12 @@ test('(C1) menyknappen står på sin plats, och vyn har specens fält, etiketter
   const html = (await fs.readFile(WEB('index.html'), 'utf8')).replace(/\r\n/g, '\n');
   assert.match(html, new RegExp([
     '<button type="button" class="secondary" id="show-overview">Översikt</button>',
+    '<button type="button" class="secondary" id="show-calendar">Kalender</button>',
+    '<button type="button" class="secondary" id="show-contracts">Avtal</button>',
     '<button type="button" class="secondary" id="show-calc">Räkna</button>',
     '<button type="button" class="secondary" id="show-account">Mitt konto</button>'
   ].join('\\s*')));
-  const ordning = ['account-view', 'calc-view', 'settings-view'].map((id) => html.indexOf(`<section id="${id}" hidden>`));
+  const ordning = ['account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view'].map((id) => html.indexOf(`<section id="${id}" hidden>`));
   assert.deepEqual([...ordning].sort((a, b) => a - b), ordning);
   assert.equal(ordning.includes(-1), false);
 
@@ -1122,4 +1124,22 @@ test('(E4-12) konto A:s sena svar skrivs inte hos konto B, och utloggningen töm
     skriv(dom, { 'calc-buffer-saved': '7' });
     assert.deepEqual(bufferten(dom), tom(HAMTAR), 'konto A:s snitt finns kvar');
   });
+});
+
+test('(KN12) ett halvt datum i sparmålet ger sin text när fältet lämnas, och inget resultat', async (t) => {
+  const { dom } = await startaVyn(t);
+  dom.falt('calc-show-goal').utlos('click');
+  skriv(dom, MALET);
+  assert.deepEqual(resultat(dom, 'goal'), ['calc-goal-result']);
+  const datum = dom.falt('calc-goal-date');
+  datum.validity = { badInput: true };
+  datum.focus();
+  skriv(dom, { 'calc-goal-date': '' });
+  assert.equal(text(dom, 'calc-goal-date-error'), '', 'felet visas medan datumet skrivs');
+  dom.falt('calc-goal-target').focus();
+  datum.utlos('blur');
+  assert.deepEqual([text(dom, 'calc-goal-date-error'), ...resultat(dom, 'goal')], ['Skriv hela datumet eller töm fältet.', 'calc-goal-empty']);
+  datum.validity = { badInput: false };
+  skriv(dom, MALET);
+  assert.deepEqual([text(dom, 'calc-goal-date-error'), ...resultat(dom, 'goal')], ['', 'calc-goal-result']);
 });

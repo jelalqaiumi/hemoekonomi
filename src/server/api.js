@@ -31,6 +31,8 @@ import {
 import { runInBackground } from './background.js';
 import { markOccurrencePaid, readUpcomingBills } from './bills.js';
 import { addCategory, changeCategory, readCategories, readCategory, readCategoryUsage, removeCategory } from './categories.js';
+import { readCalendar } from './calendar.js';
+import { readContracts, setUsage } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
@@ -116,6 +118,12 @@ const GOALS_PATH = '/api/sparmal';
 const GOAL_PATH_PREFIX = '/api/sparmal/';
 const GOAL_DEPOSIT_SEGMENT = 'insattning';
 const DEPOSIT_PATH_PREFIX = '/api/insattningar/';
+
+const CONTRACT_PATH_PREFIX = '/api/avtal/';
+
+const USAGE_SEGMENT = 'anvandning';
+
+const CALENDAR_PATH_PREFIX = '/api/kalender/';
 
 const REPORT_PATH_PREFIX = '/api/rapport/';
 const REPORT_CSV_SEGMENT = 'csv';
@@ -295,6 +303,14 @@ function billPaidFromPath(pathname) {
     return null;
   }
   return parts[0];
+}
+
+function usageSeriesFromPath(pathname) {
+  if (!pathname.startsWith(CONTRACT_PATH_PREFIX)) {
+    return null;
+  }
+  const parts = pathname.slice(CONTRACT_PATH_PREFIX.length).split('/');
+  return parts.length === 2 && parts[0] !== '' && parts[1] === USAGE_SEGMENT ? parts[0] : null;
 }
 
 function goalDepositFromPath(pathname) {
@@ -599,6 +615,36 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteDeposit(req, res, now, depositId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const calendarMonth = segmentAfter(pathname, CALENDAR_PATH_PREFIX);
+  if (calendarMonth !== null) {
+    if (req.method === 'GET') {
+      await handleReadCalendar(req, res, now, calendarMonth);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const usageSeriesId = usageSeriesFromPath(pathname);
+  if (usageSeriesId !== null) {
+    if (req.method === 'PUT') {
+      await handleSetUsage(req, res, now, usageSeriesId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const contractDay = segmentAfter(pathname, CONTRACT_PATH_PREFIX);
+  if (contractDay !== null) {
+    if (req.method === 'GET') {
+      await handleReadContracts(req, res, now, contractDay);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1479,6 +1525,73 @@ async function handleReadGoals(req, res, now, today) {
   sendJson(res, 200, { goals });
 }
 
+async function handleReadContracts(req, res, now, today) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoDate(today)) {
+    sendJson(res, 400, { error: MESSAGES.invalidToday });
+    return;
+  }
+  let contracts;
+  try {
+    contracts = await readContracts(userId, today);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { contracts });
+}
+
+async function handleReadCalendar(req, res, now, month) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoMonth(month)) {
+    sendJson(res, 400, { error: MESSAGES.invalidMonth });
+    return;
+  }
+  let calendar;
+  try {
+    calendar = await readCalendar(userId, month);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, calendar);
+}
+
+async function handleSetUsage(req, res, now, seriesId) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (typeof body?.used !== 'boolean') {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  if (!isValidIsoDate(body.today)) {
+    sendJson(res, 400, { error: MESSAGES.invalidToday });
+    return;
+  }
+  let saved;
+  try {
+    saved = await setUsage(userId, seriesId, body.used, body.today, { now });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (!saved) {
+    sendJson(res, 404, { error: MESSAGES.entryNotFound });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
 async function handleCreateGoal(req, res, now, pathname) {
   const session = await goalSessionOrNull(req, res, now);
   if (session === null) {
@@ -1910,7 +2023,7 @@ async function handleDeleteAccount(req, res, now) {
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och
 // en rad per konto.
 const EXPORT_TABLES = Object.freeze([
-  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference', 'created_at, id'],
+  ['templates', 'id, series_id, kind, name, amount_ore, category, interval, start_date, from_month, to_month, created_at, is_bill, remind_days, bill_reference, binding_until', 'created_at, id'],
   ['month_items', 'id, month, kind, name, amount_ore, category, occurred_on, note, created_at, source, is_bill, remind_days, bill_reference, original_due_on', 'created_at, id'],
   ['overrides', 'id, template_id, month, amount_ore, skipped, created_at', 'created_at, id'],
   ['budgets', 'id, month, category, amount_ore, created_at', 'created_at, id'],
@@ -1924,6 +2037,7 @@ const EXPORT_TABLES = Object.freeze([
   ['account_notices', 'kind, month, shown_at, created_at', 'created_at, id'],
   ['goal_counting_start', 'from_month, created_at', 'created_at'],
   ['saving_overlap_dismissals', 'post_key, goal_id, created_at', 'created_at, id'],
+  ['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 

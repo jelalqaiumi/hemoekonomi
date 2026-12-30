@@ -18,7 +18,9 @@ const MESSAGES = Object.freeze({
   billNotExpense: 'Bara en utgift kan vara en räkning.',
   billNotFixed: 'En återkommande räkning måste ha en kategori för fasta kostnader.',
   billWithoutDate: 'En räkning måste ha ett datum: dagen den förfaller.',
-  billOutsideMonth: 'Datumet för en räkning måste ligga i den månad posten gäller.'
+  billOutsideMonth: 'Datumet för en räkning måste ligga i den månad posten gäller.',
+  bindingKind: 'Bindningstid kan bara anges för utgifter.',
+  bindingUntil: 'Bindningstiden måste anges som ÅÅÅÅ-MM-DD.'
 });
 
 export const ITEM_KINDS = Object.freeze(['income', 'expense', 'saving']);
@@ -225,10 +227,34 @@ export function validateTemplateDraft(draft, month, categories) {
 
   checkBillFields(source, value, errors, true, categories);
 
+  // En saknad nyckel lämnas orörd, så att en äldre flik inte tömmer fältet.
+  if (source.bindingUntil !== undefined) {
+    const bindingUntil = checkBindingUntil(source.bindingUntil, source.kind);
+    if (bindingUntil.message) {
+      errors.push({ field: 'bindingUntil', message: bindingUntil.message });
+    } else {
+      value.bindingUntil = bindingUntil.value;
+    }
+  }
+
   if (errors.length > 0) {
     return { ok: false, errors };
   }
   return { ok: true, value };
+}
+
+function checkBindingUntil(raw, kind) {
+  const trimmed = typeof raw === 'string' ? raw.trim() : raw;
+  if (trimmed === null || trimmed === '') {
+    return { value: null };
+  }
+  if (!isValidIsoDate(trimmed)) {
+    return { message: MESSAGES.bindingUntil };
+  }
+  if (kind !== 'expense') {
+    return { message: MESSAGES.bindingKind };
+  }
+  return { value: trimmed };
 }
 
 function checkToMonth(raw, month) {

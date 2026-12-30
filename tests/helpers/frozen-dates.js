@@ -1,6 +1,7 @@
 import { isValidIsoDate } from '../../src/core/dates.js';
 
 export {
+  PARTIAL_DATE_TEXT,
   isValidIsoDate,
   monthLabel,
   monthName,

@@ -673,3 +673,24 @@ test('(RK6) checkBillMonth med första och sista dagen i månaden och dagen för
     assert.equal(checkBillMonth(true, occurredOn, '2026-12'), null, String(occurredOn));
   }
 });
+
+// (BT2) ARKITEKTUR.md, "5.4 Bindningstid och prishistorik".
+test('(BT2) bindningstiden valideras sist, och ett utkast utan nyckeln är oförändrat', () => {
+  const FEL = 'Bindningstiden måste anges som ÅÅÅÅ-MM-DD.';
+  const pröva = (extra) => validateTemplateDraft(mallUtkast(extra), MALL_MANAD, KATEGORIER);
+  assert.equal(Object.hasOwn(pröva({}).value, 'bindingUntil'), false);
+  assert.equal(Object.hasOwn(pröva({ bindingUntil: undefined }).value, 'bindingUntil'), false);
+  for (const bindingUntil of [null, '', '  ']) {
+    assert.equal(pröva({ bindingUntil }).value.bindingUntil, null, String(bindingUntil));
+  }
+  assert.equal(pröva({ bindingUntil: ' 2028-02-29 ' }).value.bindingUntil, '2028-02-29');
+  assert.equal(pröva({ bindingUntil: '2020-01-01' }).value.bindingUntil, '2020-01-01', 'en passerad dag godtas');
+  for (const bindingUntil of ['2027-02-29', '2027-1-1', 'x', 20270101, true, {}, 1n]) {
+    assert.deepEqual(pröva({ bindingUntil }).errors, [{ field: 'bindingUntil', message: FEL }], String(bindingUntil));
+  }
+  const inkomst = { kind: 'income', category: 'salary' };
+  assert.equal(pröva({ ...inkomst, bindingUntil: null }).value.bindingUntil, null);
+  assert.equal(pröva({ ...inkomst, bindingUntil: '' }).value.bindingUntil, null);
+  assert.deepEqual(pröva({ ...inkomst, bindingUntil: '2027-12-31' }).errors, [{ field: 'bindingUntil', message: 'Bindningstid kan bara anges för utgifter.' }]);
+  assert.deepEqual(pröva({ name: '', toMonth: 'x', bindingUntil: 'x' }).errors.map(({ field }) => field), ['name', 'toMonth', 'bindingUntil']);
+});

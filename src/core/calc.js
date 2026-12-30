@@ -17,6 +17,9 @@ import { divideRoundHalfUp, formatSek, normalizeZero, oreToSek } from './money.j
 // sparmål. Belopp i heltal öre och procent i hundradelar. Flyttal används bara i
 // growthPlan och avrundas till öre en gång per år.
 
+// Räkna på /raknare laddar bara tre moduler, så texten går genom den här.
+export { PARTIAL_DATE_TEXT } from './dates.js';
+
 export const GROWTH_MAX_RATE_HUNDREDTHS = 2000;
 export const GROWTH_MAX_YEARS = 60;
 export const AMORTIZATION_MAX_MONTHS = 2400;

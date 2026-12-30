@@ -493,7 +493,8 @@ test('V8: PUT /api/poster/<id> ger 200, och GET visar nytt belopp och nya summor
     billReference: null,
     originalDueOn: null,
     paidAt: null,
-    startDate: null
+    startDate: null,
+    bindingUntil: null
   });
 
   const efter = await call('GET', `/api/manad/${MANAD}`, { cookie });

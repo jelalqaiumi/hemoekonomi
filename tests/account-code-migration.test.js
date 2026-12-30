@@ -127,10 +127,10 @@ async function allRows(db, tables) {
   return data;
 }
 
-test('(MG1) en tom databas och databaser i version 2 till 6 får samma schema i version 8, också efter en öppning till', async (t) => {
+test('(MG1) en tom databas och databaser i version 2 till 6 får samma schema i version 10, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
   const expected = await withDatabase(target, MIGRATION_STEPS, schema);
-  assert.deepEqual(expected.version, [{ version: 8 }]);
+  assert.deepEqual(expected.version, [{ version: 10 }]);
   assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
 
   const of = (list, key) => list.filter((row) => NEW_TABLES.includes(row[key]));
@@ -176,7 +176,9 @@ test('(MG1) version 6 med data: varje rad är oförändrad, sessionen gäller oc
     assert.equal(rows.length, table === 'users' ? 2 : 1, table);
   }
   await withDatabase(target, MIGRATION_STEPS, async (db) => {
-    assert.deepEqual(await allRows(db, Object.keys(before)), before);
+    // Steg 9 lägger till bindningstiden i mallarna.
+    const templates = before.templates.map((row) => JSON.stringify({ ...JSON.parse(row), binding_until: null }));
+    assert.deepEqual(await allRows(db, Object.keys(before)), { ...before, templates });
     assert.deepEqual(await allRows(db, NEW_TABLES), { account_codes: [], mail_requests: [] });
     assert.deepEqual(await authenticate(db, { token: 'token-sessions', now: NOW }), { userId: 'anna', email: 'anna@example.se' });
     assert.equal((await logIn(db, { email: 'berit@example.se', password: PASSWORD, now: NOW })).status, 204);

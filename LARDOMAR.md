@@ -6808,3 +6808,33 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `isFocusFree(question, sentStep)` → `isFocusFree(question, userStep)` i `budgetRow` och i `removeDeposit` i `src/web/app.js` gav var för sig `EXIT=0` med `tests/app.test.js`. Koden är rätt.
 **Varför:** (E2-15) prövar händelserna under väntan för formulären, men inte för varje borttagning med `onDone`.
 **Regel framåt:** (E2-15) ska pröva ett tryck under väntan för borttagning av budgettak, sparmål och insättning var för sig. Båda mutationerna ovan ska ge `EXIT=1`.
+
+### 2026-12-29 — gränssnitt: felet från en sparning försvinner när nästa sparning lyckas
+**Vad gick fel:** Provat i Chrome: posten `A` skickades, ett nytt formulär öppnades och `B` skickades. `A` fick `500`, och texten stod i `#month-error` i ungefär en halv sekund, tills månaden hämtades om efter `B`. Posten `A` finns inte, och inget säger det. Samma sak hände i kategorierna med `#category-settings-error`.
+**Varför:** `loadMonth` och `refreshSettings` tömmer felraden vid varje lyckad hämtning. `reloadKeepingText` skyddar bara texten från den egna sparningen vid `422` och `410`, inte texten från en annan.
+**Regel framåt:** Ett fel från ett formulär som inte längre är öppet ska stå kvar tills användaren öppnar ett formulär, byter vy eller får ett nytt fel, inte tills nästa hämtning lyckas. Spara texten i en egen variabel som hämtningarna inte tömmer. Test: `A` ger `500` medan `B` väntar, `B` ger `201`, och `A`s text ska stå kvar efter omhämtningen. Samma prov för sparmål, insättningar, budgettak och kategorier.
+
+### 2026-12-29 — gränssnitt: ett besvarat abonnemang visar frågan igen när två svar ges i snabb följd
+**Vad gick fel:** Provat i Chrome: `Ja` på `Mobilen` och strax därefter `Nej` på `Netflix`. När den första hämtningen av vyn kom sist byttes `Mobilen` från `Du har svarat att du använder den.` till `Har du använt den här?`. Svaret var sparat och syntes när vyn öppnades igen.
+**Varför:** `saveUsage` fyller raden med `contract` från före svaret när `load` ger `false`. Men `false` betyder också att en nyare hämtning redan har skrivit raden.
+**Regel framåt:** När en hämtning är överspelad ska ingenting skrivas. Skilj "överspelad" från "misslyckad" i svaret från `load`, och fyll raden bara vid ett fel. Test i (VY1): två svar, den andra hämtningen svarar först, och båda raderna ska visa sina svar.
+
+### 2026-12-29 — gränssnitt: felet när ett svar i Abonnemang inte sparas hamnar utanför skärmen
+**Vad gick fel:** Provat i Chrome på 390 × 800 med tre abonnemang: `Ja` på det sista gav `500`. Texten skrevs i `#contracts-error` 579 px ovanför skärmens överkant, och raden visade bara frågan igen.
+**Varför:** Felraden står överst i vyn och följer inte med som `#month-error` gör.
+**Regel framåt:** Ett fel från en knapp i en lista ska synas där användaren är: i raden, eller i en felrad som ligger fast överst. Kontrollera i Chrome på 390 px att felets `top` ligger inom skärmen när den sista raden används.
+
+### 2026-12-29 — gränssnitt: en halvt ifylld bindningstid sparas som tom utan besked
+**Vad gick fel:** Provat i Chrome: bara dagen skrevs i `#item-binding-until` och Spara trycktes. Formuläret stängdes som efter en lyckad sparning, och bindningstiden blev tom. Enligt koden töms också en bindningstid som redan fanns, men det är inte provat.
+**Varför:** Ett `type="date"` med ett ofullständigt datum har värdet `''`, som betyder "töm". Formuläret har `novalidate`, så webbläsaren säger inget.
+**Regel framåt:** Läs `validity.badInput` innan ett datumfält skickas. Är det sant visas `Bindningstiden måste anges som ÅÅÅÅ-MM-DD.` vid fältet och inget skickas. Sök efter `type="date"` och gör samma sak i varje fält där ett tomt värde godtas.
+
+### 2026-12-29 — avtal: ett abonnemang som redan har ett slutdatum räknas som om det fortsätter
+**Vad gick fel:** `Netflix` med Till och med `2026-12` visades den 29 december med `1 428,00 kr per år`, `Kan sägas upp nu om avtalet inte är bundet.` och, efter Nej, `Säger du upp den sparar du 1 428,00 kr per år.` Årssumman räknar också med den, och Tänk om räknar den i fem år. Avtalet kostar ingenting från januari.
+**Varför:** `endMonth` finns i svaret från servern, men ingen kod i `src/web` eller i summorna läser det. Specen säger inte vad det är till för.
+**Regel framåt:** Ett belopp framåt i tiden får inte räkna månader efter postens slut. Arkitekten avgör vad som visas, till exempel `Slutar i december 2026.` utan fråga och utan besparing, och vad summorna och Tänk om gör med sådana poster. Ett fält som servern skickar ska ha en läsare eller tas bort.
+
+### 2026-12-29 — kalender: texten ber användaren göra en post till räkning som servern inte godtar
+**Vad gick fel:** Under `Utan förfallodag` stod `Mat`, med texten `Gör posten till en räkning för att få den i kalendern.` Valideringen svarar `En återkommande räkning måste ha en kategori för fasta kostnader.` för den kategorin. Samma post räknas dessutom in i kortet `Räkningar och fasta kostnader i månaden`, fast den är en rörlig utgift.
+**Varför:** `calendarItems` tar med varje återkommande utgift, medan texterna är skrivna för fasta kostnader.
+**Regel framåt:** En uppmaning prövas mot valideringen för varje slags post den visas vid. Arkitekten väljer: bara fasta kostnader i kalendern, eller texter som stämmer också för rörliga utgifter.

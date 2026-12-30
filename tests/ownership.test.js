@@ -204,6 +204,8 @@ async function createAccount(api, account) {
      VALUES (?, ?, 3, 'budgets', NULL, 'food', 'groceries', ?, ?)`,
     [`log-${account.id}`, userId, account.sek, NOW]
   );
+  // Olika svar på samma serie, så att det ena kontots svar syns hos det andra.
+  await ok(call('PUT', `/api/avtal/${SHARED_SERIES}/anvandning`, { cookie, body: { used: account === ANNA, today: account === ANNA ? '2026-11-19' : '2026-11-18' } }), 204);
   const codes = await accountCodes(db, userId, account);
   return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal, deposit };
 }
@@ -292,6 +294,8 @@ const READ_ROUTES = Object.freeze([
   ['GET handleReadNotices', '/api/notiser'],
   ['GET handleReadBills', `/api/rakningar/${TODAY}`],
   ['GET handleReadGoals', `/api/sparmal/${TODAY}`],
+  ['GET handleReadContracts', `/api/avtal/${TODAY}`],
+  ['GET handleReadCalendar', `/api/kalender/${MONTH}`],
   ['GET handleReadMonth', '/api/manad/2026-09'],
   ['GET handleReadMonth', '/api/manad/2026-10'],
   ['GET handleReadMonth', `/api/manad/${MONTH}`],
@@ -328,6 +332,7 @@ function attacks(anna, berit) {
     ['POST handleDismissSavingOverlap', (id) => ['/api/sparvarning', { postKey: `series:${id}`, goalId: berit.goal.id }], anna.saving.seriesId, 404, OVERLAP_NOT_FOUND],
     ['POST handleMarkOccurrencePaid', (id) => [`/api/rakningar/series:${id}:${MONTH}/betald`], anna.bill.seriesId, 404, BILL_NOT_FOUND],
     ['POST handleMarkOccurrencePaid', (id) => [`/api/rakningar/item:${id}/betald`], anna.itemBill.id, 404, BILL_NOT_FOUND],
+    ['PUT handleSetUsage', (id) => [`/api/avtal/${id}/anvandning`, { used: true, today: TODAY }], anna.bill.seriesId, 404, ITEM_NOT_FOUND],
     ['PUT handleUpdateGoal', (id) => [`/api/sparmal/${id}`, goal], anna.goal.id, 404, GOAL_NOT_FOUND],
     ['DELETE handleDeleteGoal', (id) => [`/api/sparmal/${id}`], anna.goal.id, 404, GOAL_NOT_FOUND],
     ['POST handleCreateDeposit', (id) => [`/api/sparmal/${id}/insattning`, { amountSek: 5, madeOn: TODAY }], anna.goal.id, 404, GOAL_NOT_FOUND],
@@ -362,6 +367,7 @@ function sharedKeyWrites(berit) {
     ['PUT handleSetBudget', `/api/budget/${MONTH}`, { category: 'electricity', amountSek: 1 }, 200],
     ['DELETE handleDeleteBudget', `/api/budget/${MONTH}/electricity`, undefined, 204],
     ['POST handleMarkOccurrencePaid', `/api/rakningar/series:${SHARED_SERIES}:2026-10/betald`, undefined, 204],
+    ['PUT handleSetUsage', `/api/avtal/${SHARED_SERIES}/anvandning`, { used: true, today: TODAY }, 204],
     ['PUT handleChangeTemplate', `/api/mallar/${SHARED_SERIES}/${MONTH}`, { ...item, interval: 'monthly' }, 200],
     ['PUT handleChangeTemplate', `/api/mallar/${SHARED_SERIES}/${MONTH}`, { ...item, amountSek: 9, interval: 'monthly' }, 200],
     ['DELETE handleEndTemplate', `/api/mallar/${SHARED_SERIES}/${MONTH}`, undefined, 204],
@@ -495,7 +501,8 @@ test('två konton med samma standardnyckel, månad och series_id: konto B:s skri
     await readRows(db, 'SELECT month, category, amount_ore FROM budgets WHERE user_id = ? ORDER BY month', [berit.userId]),
     [{ month: MONTH, category: 'mobile', amount_ore: 40600 }]
   );
-  // Hela serien är borta för Berit, också betalningen hon gjorde.
+  // Hela serien är borta för Berit, också betalningen hon gjorde och svaret om den används.
+  assert.deepEqual(await readRows(db, 'SELECT used FROM subscription_checks WHERE user_id = ? AND series_id = ?', [berit.userId, SHARED_SERIES]), []);
   assert.deepEqual(await readRows(db, 'SELECT id FROM templates WHERE user_id = ? AND series_id = ?', [berit.userId, SHARED_SERIES]), []);
   assert.deepEqual(await readRows(db, 'SELECT id FROM bill_payments WHERE user_id = ? AND series_id = ?', [berit.userId, SHARED_SERIES]), []);
 });

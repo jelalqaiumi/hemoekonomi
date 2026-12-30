@@ -718,7 +718,7 @@ test('ett 404 vid Ta bort visar serverns text i månadsvyns allmänna ruta', asy
   knapp(dom.poster('saving')[0], 'remove').utlos('click');
   await flush();
 
-  assert.equal(dom.falt('month-error').textContent, 'Posten finns inte.');
+  assert.equal(dom.falt('month-error').textContent, 'Buffert i september togs inte bort: Posten finns inte.');
   assert.equal(anrop.length, 6);
   assert.equal(dom.poster('saving').length, 1);
 });
@@ -1090,6 +1090,7 @@ test('(64) en ny post med kryssrutan kryssad skapas som en mall med sina sex fä
     category: 'housing',
     interval: 'quarterly',
     toMonth: '',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -1099,6 +1100,53 @@ test('(64) en ny post med kryssrutan kryssad skapas som en mall med sina sex fä
   assert.equal(dom.falt('item-form-card').hidden, true);
   assert.equal(dom.falt('item-recurring').checked, false);
   assert.equal(dom.falt('recurring-fields').hidden, true);
+});
+
+// (BT6) ARKITEKTUR.md, "5.4 Bindningstid och prishistorik". I dag är FRYST_IDAG.
+test('(BT6) bindningstiden visas bara för en återkommande utgift, skickas ordagrant och är null för andra slag', async (t) => {
+  const { dom, anrop } = await starta(t, planInloggad(() => manadssvar([]), () => ({ status: 201, json: { template: null } })));
+  const spara = async (knappen, värde) => {
+    dom.falt(knappen).utlos('click');
+    assert.equal(dom.falt('item-binding-until').value, '', 'förra värdet står kvar');
+    assert.equal(dom.falt('binding-field').hidden, !['add-fixed', 'add-variable'].includes(knappen), knappen);
+    fyllFormularet(dom, { category: dom.falt('item-category').children[0].value });
+    kryssaAterkommande(dom, true);
+    dom.falt('item-binding-until').value = värde;
+    skickaFormularet(dom);
+    await flush();
+    return kropp(anrop.filter(({ method }) => method === 'POST').at(-1)).bindingUntil;
+  };
+  assert.equal(await spara('add-fixed', '2027-12-31'), '2027-12-31');
+  assert.equal(await spara('add-variable', ''), '');
+  assert.equal(await spara('add-income', '2027-12-31'), null);
+  assert.equal(await spara('add-savings', '2027-12-31'), null);
+});
+
+test('(BT6) Från och med fyller i bindningstiden, ett tömt fält skickas tomt och serverns fel visas vid fältet', async (t) => {
+  const FEL = 'Bindningstiden måste anges som ÅÅÅÅ-MM-DD.';
+  const { dom, anrop } = await starta(t, planInloggad(
+    () => manadssvar([mallpost({ bindingUntil: '2027-05-31' })]),
+    () => ({ status: 400, json: { error: FEL, fieldErrors: [{ field: 'bindingUntil', message: FEL }] } })
+  ));
+  knapp(dom.poster('expense')[0], 'edit').utlos('click');
+  valen(dom.poster('expense')[0])[1].utlos('click');
+  assert.equal(dom.falt('item-binding-until').value, '2027-05-31');
+  dom.falt('item-binding-until').value = '';
+  skickaFormularet(dom);
+  await flush();
+  assert.equal(kropp(anrop[5]).bindingUntil, '');
+  assert.equal(dom.faltfel('bindingUntil'), FEL);
+  assert.equal(dom.falt('item-form-error').textContent, '');
+});
+
+test('(BT6) raden visar om bindningen gäller eller har gått ut, med i dag som sista dagen', async (t) => {
+  const { dom } = await starta(t, planInloggad(() => manadssvar([
+    ['2026-09-17'], ['2026-09-16'], ['2026-09-15'], [null], [undefined]
+  ].map(([bindingUntil], i) => mallpost({ id: `${i}${MALL_ID.slice(1)}`, bindingUntil })))));
+  assert.deepEqual(
+    dom.poster('expense').map((rad) => rad.attlingar().filter(({ className }) => className === 'item-binding').map(({ textContent }) => textContent)),
+    [['Bunden till 2026-09-17'], ['Bunden till 2026-09-16'], ['Bindningstiden gick ut 2026-09-15'], [], []]
+  );
 });
 
 test('ett 400 från mallvägen visar fältfelen vid interval och toMonth', async (t) => {
@@ -1259,6 +1307,7 @@ test('(67) Ändra: Bara månaden går till postens månadsväg, Från och med m�
     category: 'housing',
     interval: 'quarterly',
     toMonth: '2027-03',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -1341,6 +1390,7 @@ test('(71) en beloppsändring från och med månaden behåller intervallet', asy
     category: 'housing',
     interval: 'quarterly',
     toMonth: '2027-06',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -1432,7 +1482,7 @@ test('ett 404 på en avslutad serie visar serverns text och lämnar valet släpp
   franOchMed.utlos('click');
   await flush();
 
-  assert.equal(dom.falt('month-error').textContent, serverns);
+  assert.equal(dom.falt('month-error').textContent, `Hyra togs inte bort från och med september: ${serverns}`);
   assert.equal(franOchMed.disabled, false);
   assert.equal(fragan(dom.poster('expense')[0]).hidden, false);
 });
@@ -2211,6 +2261,7 @@ test('en mall skickas utan Datum och Kommentar, också när fälten har värden'
     category: 'housing',
     interval: 'monthly',
     toMonth: '',
+    bindingUntil: '',
     isBill: false,
     remindDays: '3',
     billReference: '',
@@ -2510,6 +2561,7 @@ test('(RG3) en ny mall med växeln på skickar dueDate', async (t) => {
     category: 'internet',
     interval: 'monthly',
     toMonth: '',
+    bindingUntil: '',
     isBill: true,
     remindDays: '3',
     billReference: '',
@@ -6124,7 +6176,7 @@ test('(KG9) ett annat svar än 204 på Det är olika pengar visar texten i #mont
       const antalFore = anrop.length;
       knapp(varningen(dom.poster('saving')[0]), 'secondary overlap-different').utlos('click');
       await flush();
-      assert.equal(dom.falt('month-error').textContent, text, namn);
+      assert.equal(dom.falt('month-error').textContent, `Svaret om Spara till resan i september sparades inte: ${text}`, namn);
       assert.deepEqual(anrop.slice(antalFore).map((anropet) => anropet.method), ['POST'], namn);
     });
   }
@@ -6607,7 +6659,7 @@ test('(KV7) 404 på DELETE hämtar om listan och visar texten', async (t) => {
   dom.falt('category-dialog-confirm').utlos('click');
   await flush();
   assert.equal(kategorianrop.length, fore + 1);
-  assert.deepEqual(fritt(dom), { status: '', fel: FINNS_INTE, dialog: true });
+  assert.deepEqual(fritt(dom), { status: '', fel: `Gym togs inte bort: ${FINNS_INTE}`, dialog: true });
 });
 
 test('(KV8) + Ny kategori öppnar ett formulär med typens reservikon och nextFreeColor, och Spara skickar POST', async (t) => {
@@ -6770,7 +6822,7 @@ test('(KV19) ett 400 med fieldErrors för hidden på Dölj skrivs i #category-se
   const fore = kategorianrop.length;
   knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
   await flush();
-  assert.equal(dom.falt('category-settings-error').textContent, TEXT);
+  assert.equal(dom.falt('category-settings-error').textContent, `Mobil doldes inte: ${TEXT}`);
   assert.equal(kategorianrop.length, fore);
 });
 
@@ -6805,7 +6857,7 @@ test('(KV20) 404 på PUT: dialogen döljs och formuläret stängs, och texten f�
   for (const [vag, omhamtning, text] of [
     ['formuläret', listsvar(), FINNS_INTE],
     ['formuläret, omhämtningen ger 500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL],
-    ['Visa', listsvar(), FINNS_INTE],
+    ['Visa', listsvar(), `El kunde inte visas: ${FINNS_INTE}`],
     ['Visa, omhämtningen ger 500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]
   ]) {
     await t.test(`(KV20) ${vag}`, async (t2) => {
@@ -6835,7 +6887,7 @@ test('(KV20) 404 på PUT efter Dölj i dialogen döljer dialogen', async (t) => 
   knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle').utlos('click');
   dom.falt('category-dialog-confirm').utlos('click');
   await flush();
-  assert.deepEqual(fritt(dom), { status: '', fel: FINNS_INTE, dialog: true });
+  assert.deepEqual(fritt(dom), { status: '', fel: `Mobil doldes inte: ${FINNS_INTE}`, dialog: true });
 });
 
 test('(KV20) 200 på Visa eller Dölj döljer dialogen och hämtar om; varje annat svar och ett avvisat fetch visar texten utan omhämtning', async (t) => {
@@ -6853,7 +6905,7 @@ test('(KV20) 200 på Visa eller Dölj döljer dialogen och hämtar om; varje ann
       const fore = [anrop.length, kategorianrop.length];
       dom.falt('category-dialog-confirm').utlos('click');
       await flush();
-      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+      assert.deepEqual(fritt(dom), { status: '', fel: text === '' ? '' : `Mobil doldes inte: ${text}`, dialog: true });
       assert.deepEqual([anrop.length, kategorianrop.length], [fore[0] + 1, fore[1] + (namn === '200' ? 1 : 0)]);
     });
   }
@@ -6915,14 +6967,14 @@ test('(KV20) DELETE: 400 för target lämnar dialogen öppen med texten i #error
         assert.deepEqual(fritt(dom), { status: '', fel: '', dialog: false });
       } else {
         assert.equal(dom.falt('error-target').textContent, '');
-        assert.deepEqual(fritt(dom), { status: '', fel: namn === '500' ? INSTALLNINGSFEL : GENERAL_ERROR, dialog: true });
+        assert.deepEqual(fritt(dom), { status: '', fel: `Gym togs inte bort: ${namn === '500' ? INSTALLNINGSFEL : GENERAL_ERROR}`, dialog: true });
       }
     });
   }
 });
 
 test('(KV20) DELETE: 404 hämtar om och visar serverns text efter en lyckad omhämtning', async (t) => {
-  for (const [namn, omhamtning, text] of [['lyckad', listsvar([], [EGEN_GYM]), FINNS_INTE], ['500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]]) {
+  for (const [namn, omhamtning, text] of [['lyckad', listsvar([], [EGEN_GYM]), `Gym togs inte bort: ${FINNS_INTE}`], ['500', { status: 500, json: { error: INSTALLNINGSFEL } }, INSTALLNINGSFEL]]) {
     await t.test(`(KV20) ${namn}`, async (t2) => {
       const { dom } = await oppnaInstallningar(t2, {
         listor: (anropet, index) => (index === 2 ? omhamtning : listsvar([], [EGEN_GYM])),
@@ -6983,7 +7035,7 @@ test('(KV21) #show-settings tömmer #month-error, ger ett GET och skriver den gl
 });
 
 test('(KV21) varje annan vy döljer #settings-view', async (t) => {
-  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'back-from-settings', 'log-out']) {
+  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'show-calendar', 'show-contracts', 'back-from-settings', 'log-out']) {
     await t.test(`(KV21) ${knapp}`, async (t2) => {
       const { dom } = await oppnaInstallningar(t2, {
         listor: () => listsvar(),
@@ -7097,7 +7149,7 @@ test('(KV20) DELETE: 400 utan fieldErrors och 500 med fieldErrors ger texten i #
       dom.falt('category-dialog-confirm').utlos('click');
       await flush();
       assert.equal(dom.falt('error-target').textContent, '');
-      assert.deepEqual(fritt(dom), { status: '', fel: text, dialog: true });
+      assert.deepEqual(fritt(dom), { status: '', fel: `Gym togs inte bort: ${text}`, dialog: true });
     });
   }
 });
@@ -8618,7 +8670,7 @@ const KB_TEXT = Object.freeze([
   'total-income', 'total-expense', 'total-saving', 'total-left', 'total-left-state',
   'percent-spent', 'percent-spent-amount', 'percent-saved', 'percent-saved-amount', 'percent-planned', 'percent-change', 'percent-note',
   'month-only-note', 'item-form-error', 'error-name', 'error-amountSek', 'error-category', 'error-occurredOn', 'error-note',
-  'error-interval', 'error-toMonth', 'error-isBill', 'error-remindDays', 'error-billReference', 'error-dueDate',
+  'error-interval', 'error-toMonth', 'error-bindingUntil', 'error-isBill', 'error-remindDays', 'error-billReference', 'error-dueDate',
   'empty-income', 'empty-fixed', 'empty-variable', 'empty-savings', 'bill-empty', 'budget-empty', 'goal-empty',
   'budget-form-error', 'goal-form-error', 'deposit-form-error',
   'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
@@ -8635,18 +8687,23 @@ const KB_TEXT = Object.freeze([
   'calc-goal-monthly', 'calc-goal-period', 'calc-goal-budget-error', 'calc-goal-budget-done',
   'calc-currency-amount-error', 'calc-currency-value', 'calc-currency-rate', 'calc-currency-note',
   'calc-buffer-saved-error', 'calc-buffer-average', 'calc-buffer-low', 'calc-buffer-high', 'calc-buffer-left-low', 'calc-buffer-left-high',
-  'calc-buffer-cover', 'calc-buffer-period'
+  'calc-buffer-cover', 'calc-buffer-period',
+  'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty',
+  'whatif-empty', 'whatif-month', 'whatif-month-change', 'whatif-year', 'whatif-year-change', 'whatif-five', 'whatif-five-change',
+  'calendar-label', 'calendar-error', 'calendar-empty', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
   'cards-income', 'cards-fixed', 'cards-variable', 'cards-savings', 'bill-list', 'budget-list', 'goal-list',
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
   'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
-  'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code'
+  'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
+  'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
+  'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
-  'item-interval', 'item-to-month', 'item-due-date', 'item-remind-days', 'item-bill-reference',
+  'item-interval', 'item-to-month', 'item-binding-until', 'item-due-date', 'item-remind-days', 'item-bill-reference',
   'budget-category', 'budget-amount', 'goal-name', 'goal-target', 'goal-target-date',
   'deposit-amount', 'deposit-date', 'email-new', 'email-old-code', 'email-new-code', 'delete-password', 'delete-code',
   'calc-growth-start', 'calc-growth-monthly', 'calc-growth-rate', 'calc-growth-years',
@@ -8661,7 +8718,7 @@ const KB_FASTA = Object.freeze([
   'month-view', 'show-overview', 'show-account', 'show-settings', 'log-out', 'month-prev', 'month-next',
   'notice-card', 'notice-close', 'reminder-card', 'reminder-close', 'percent-card', 'percent-spent-icon', 'percent-saved-icon',
   'item-form-card', 'item-form-title', 'item-form', 'name-field', 'category-field', 'single-fields', 'item-occurred-on-label',
-  'recurring-field', 'item-recurring', 'recurring-fields', 'bill-field', 'item-is-bill', 'bill-fields', 'due-date-field',
+  'recurring-field', 'item-recurring', 'recurring-fields', 'binding-field', 'bill-field', 'item-is-bill', 'bill-fields', 'due-date-field',
   'item-submit', 'item-cancel',
   'section-income', 'add-income', 'section-fixed', 'add-fixed', 'section-variable', 'add-variable', 'section-savings', 'add-savings',
   'bill-card', 'add-bill', 'budget-card', 'add-budget', 'budget-form', 'budget-submit', 'budget-cancel',
@@ -8679,13 +8736,18 @@ const KB_FASTA = Object.freeze([
   'calc-loan', 'calc-loan-form', 'calc-loan-empty', 'calc-loan-result', 'calc-loan-details', 'calc-loan-months-field', 'calc-loan-amortization-field',
   'calc-goal', 'calc-goal-form', 'calc-goal-empty', 'calc-goal-result', 'calc-goal-budget-form', 'calc-goal-submit',
   'calc-currency', 'calc-currency-form', 'calc-currency-empty', 'calc-currency-result',
-  'calc-buffer', 'calc-buffer-form', 'calc-buffer-empty', 'calc-buffer-result'
+  'calc-buffer', 'calc-buffer-form', 'calc-buffer-empty', 'calc-buffer-result',
+  'show-contracts', 'contracts-view', 'back-from-contracts', 'contracts-prices',
+  'contracts-show-subscriptions', 'contracts-show-prices', 'contracts-subscriptions', 'subscription-result',
+  'contracts-show-whatif', 'contracts-whatif', 'whatif-result', 'whatif-reset', 'whatif-income', 'whatif-expense', 'whatif-saving',
+  'show-calendar', 'calendar-view', 'back-from-calendar', 'calendar-prev', 'calendar-next', 'calendar-content', 'calendar-undated'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
   'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-buffer-result', 'calc-loan-amortization-field',
   'calc-growth-details', 'calc-loan-details',
+  'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result', 'calendar-empty', 'calendar-content', 'calendar-undated',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 
@@ -8772,6 +8834,14 @@ test('(KB1) varje id i index.html är avgjort, och inget av kontots uppgifter st
 
 const MIG_BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se', id: 'konto-berit' } });
 
+// En serie i svaret från GET /api/avtal/<dag>, med ett pris per månad från januari 2026.
+function avtalsrad(name, belopp) {
+  return {
+    seriesId: SERIE_ID, kind: 'expense', name, category: 'mobile', amountOre: belopp.at(-1), interval: 'monthly',
+    endMonth: null, bindingUntil: null, usage: null, startDate: '2026-01-01', isBill: false, history: belopp.map((amountOre, i) => ({ fromMonth: `2026-0${i + 1}`, amountOre, interval: 'monthly' }))
+  };
+}
+
 // Konto A med uppgifter i varje del av sidan, öppna formulär och en öppen dialog.
 // Med lage.konto satt till något annat än 'A' hålls varje svar utom inloggningens;
 // lage.mig är svaret på GET /api/mig.
@@ -8804,7 +8874,16 @@ async function startaKontoA(t) {
       deposits: [{ id: 'ins-a', amountOre: 343400, madeOn: '2026-09-04' }]
     })]),
     rapport: rapportsvar([rapportrad('expense', 'egen-katt', [191900, 191900, 191900], [null, null, null], 0)]),
-    notiser: notissvar([{ kind: 'bills_counted', text: 'Notisen till Nils.' }])
+    notiser: notissvar([{ kind: 'bills_counted', text: 'Notisen till Nils.' }]),
+    kalender: {
+      status: 200,
+      json: {
+        month: '2026-10',
+        items: [{ id: 'k-a', name: 'Garaget Sjövik', category: 'housing', amountOre: 717100, dueDate: '2026-10-05', isBill: true, interval: 'yearly', paid: false }],
+        months: [{ month: '2026-10', amountOre: 717100, irregular: ['Garaget Sjövik'] }, { month: '2026-11', amountOre: 0, irregular: [] }]
+      }
+    },
+    avtal: { status: 200, json: { contracts: [avtalsrad('Elavtal Nord', [44100, 45500])] } }
   };
   const IFYLLT = Object.freeze({
     'item-name': 'Ändrat namn', 'item-amount': '20202', 'item-note': 'Anteckning ett', 'budget-amount': '21212',
@@ -8812,8 +8891,8 @@ async function startaKontoA(t) {
     'email-old-code': '445566', 'email-new-code': '665544', 'delete-code': '778899', 'login-email': 'nils@example.se', 'login-code': '918273'
   });
   const EGNA = Object.freeze([
-    'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.',
-    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, SPARAT_I_AR].map((ore) => formatSek(ore)),
+    'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.', 'Elavtal Nord', 'Garaget Sjövik', 'Oktober 2026',
+    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, 717100, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
@@ -8832,7 +8911,7 @@ async function startaKontoA(t) {
       return null;
     }
     const [, svaret] = [
-      ['/api/manad/', A.manad], [RAKNINGSVAG_PREFIX, A.rakningar], [SPARMALSVAG_PREFIX, A.sparmal], [RAPPORTVAG_PREFIX, A.rapport], ['/api/oversikt/', OVERSIKTSSVAR]
+      ['/api/manad/', A.manad], [RAKNINGSVAG_PREFIX, A.rakningar], [SPARMALSVAG_PREFIX, A.sparmal], [RAPPORTVAG_PREFIX, A.rapport], ['/api/oversikt/', OVERSIKTSSVAR], ['/api/avtal/', A.avtal], ['/api/kalender/', A.kalender]
     ].find(([vag]) => anropet.url.startsWith(vag));
     return svaret;
   }, FRYST_IDAG, {
@@ -8848,6 +8927,16 @@ async function startaKontoA(t) {
   dom.falt('back-from-account').utlos('click');
   await oppnaOversikten(dom);
   dom.falt('back-to-month').utlos('click');
+  dom.falt('show-calendar').utlos('click');
+  dom.falt('calendar-next').utlos('click');
+  await flush();
+  dom.falt('back-from-calendar').utlos('click');
+  dom.falt('show-contracts').utlos('click');
+  await flush();
+  const ruta = dom.falt('whatif-expense-list').attlingar().find(({ tagName }) => tagName === 'input');
+  ruta.checked = false;
+  ruta.utlos('change');
+  dom.falt('back-from-contracts').utlos('click');
   dom.falt('show-settings').utlos('click');
   await flush();
   knappIRaden(radenFor(dom, 'Kattgymmet'), 'remove').utlos('click');
@@ -8907,7 +8996,7 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
   krav('efter 403');
 });
 
-const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'settings-view']);
+const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view']);
 
 function synligaVyer(dom) {
   return KB_VYER.filter((id) => !dom.falt(id).hidden);
@@ -8919,7 +9008,9 @@ test('(KB1) en sida ur bakåtcachen visar inget av konto A efter en utloggning, 
     ['overview-view', (dom) => dom.falt('show-overview').utlos('click')],
     ['settings-view', (dom) => dom.falt('show-settings').utlos('click')],
     ['account-view', (dom) => dom.falt('show-account').utlos('click')],
-    ['calc-view', (dom) => dom.falt('show-calc').utlos('click')]
+    ['calc-view', (dom) => dom.falt('show-calc').utlos('click')],
+    ['calendar-view', (dom) => dom.falt('show-calendar').utlos('click')],
+    ['contracts-view', (dom) => dom.falt('show-contracts').utlos('click')]
   ]) {
     await t.test(vy, async (t2) => {
       const { dom, anrop, kategorianrop, notisanrop, window, lage, krav } = await startaKontoA(t2);
@@ -9527,10 +9618,10 @@ test('(KN5) Ta bort frågar först, med texten för målet, insättningen, uttag
 
 test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart och ett 500 visar texten', async (t) => {
   const { dom, lage, insattningar, rad, takrad, efter } = await startaMalen(t);
-  for (const [hamta, anropet, omhamtning] of [
-    [() => rad('Bil'), 'DELETE /api/sparmal/g-bil', MALENS_OMHAMTNING],
-    [() => insattningar('Resa').children[0], 'DELETE /api/insattningar/ins-2', MALENS_OMHAMTNING],
-    [takrad, `DELETE /api/budget/${MANAD}/groceries`, MALENS_OMHAMTNING.slice(0, 2)]
+  for (const [hamta, anropet, omhamtning, vad] of [
+    [() => rad('Bil'), 'DELETE /api/sparmal/g-bil', MALENS_OMHAMTNING, 'Bil'],
+    [() => insattningar('Resa').children[0], 'DELETE /api/insattningar/ins-2', MALENS_OMHAMTNING, 'Uttaget på 250,50\u00a0kr från 2026-09-02'],
+    [takrad, `DELETE /api/budget/${MANAD}/groceries`, MALENS_OMHAMTNING.slice(0, 2), 'Taket för Mat & dagligvaror i september']
   ]) {
     const bekrafta = async (svar) => {
       lage.svar = svar;
@@ -9539,7 +9630,7 @@ test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart o
       return await efter(() => knapp(ruta(raden), 'danger confirm-remove').utlos('click'));
     };
     assert.deepEqual(await bekrafta({ status: 500, json: { error: 'Databasen svarar inte.' } }), [anropet]);
-    assert.equal(dom.falt('month-error').textContent, 'Databasen svarar inte.');
+    assert.equal(dom.falt('month-error').textContent, `${vad} togs inte bort: Databasen svarar inte.`);
     assert.deepEqual(await bekrafta({ status: 204 }), [anropet, ...omhamtning]);
     assert.equal(dom.falt('month-error').textContent, '');
     assert.deepEqual(await bekrafta({ status: 404, json: { error: 'Finns inte.' } }), [anropet, ...omhamtning]);
@@ -9549,7 +9640,7 @@ test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart o
   // En engångspost visar fortfarande serverns text.
   lage.svar = { status: 404, json: { error: 'Posten finns inte.' } };
   assert.deepEqual(await efter(() => knapp(dom.poster('expense')[0], 'remove').utlos('click')), [`DELETE /api/poster/${TAND_ID}`]);
-  assert.equal(dom.falt('month-error').textContent, 'Posten finns inte.');
+  assert.equal(dom.falt('month-error').textContent, 'Tandläkare i september togs inte bort: Posten finns inte.');
 });
 
 test('(KN5) taket tas bort i månaden raden ritades för, också när en annan månad har valts', async (t) => {
@@ -10224,17 +10315,17 @@ const fyll = (dom, varden) => {
 };
 const FORMULARSKYDD = Object.freeze({
   'en post': {
-    form: 'item-form', kort: 'item-form-card', fel: 'item-form-error', spara: 'item-submit', status: 201, falt: 'item-name', hamtar: MANADSVAG,
+    form: 'item-form', kort: 'item-form-card', fel: 'item-form-error', spara: 'item-submit', status: 201, falt: 'item-name', hamtar: MANADSVAG, vad: 'Ett i september',
     forsta: (dom) => { klicka(dom.falt('add-variable')); fyllFormularet(dom, { name: 'Ett', amountSek: '10', category: 'groceries' }); },
     andra: (dom) => { klicka(dom.falt('add-income')); fyllFormularet(dom, { name: 'Två', amountSek: '20', category: 'salary' }); }
   },
   'ett sparmål': {
-    form: 'goal-form', kort: 'goal-form', fel: 'goal-form-error', spara: 'goal-submit', status: 201, falt: 'goal-name', hamtar: SPARMALSVAG,
+    form: 'goal-form', kort: 'goal-form', fel: 'goal-form-error', spara: 'goal-submit', status: 201, falt: 'goal-name', hamtar: SPARMALSVAG, vad: 'Ett',
     forsta: (dom) => { klicka(dom.falt('add-goal')); fyll(dom, { 'goal-name': 'Ett', 'goal-target': '10' }); },
     andra: (dom) => { klicka(knapp(sparmalsrader(dom)[1], 'edit')); fyll(dom, { 'goal-name': 'Två' }); }
   },
   'en insättning': {
-    form: 'deposit-form', kort: 'deposit-form', fel: 'deposit-form-error', spara: 'deposit-submit', status: 201, falt: 'deposit-amount', hamtar: MANADSVAG,
+    form: 'deposit-form', kort: 'deposit-form', fel: 'deposit-form-error', spara: 'deposit-submit', status: 201, falt: 'deposit-amount', hamtar: MANADSVAG, vad: 'Insättningen i september',
     forsta: (dom) => { klicka(knapp(sparmalsrader(dom)[0], 'goal-deposit')); fyll(dom, { 'deposit-amount': '1', 'deposit-date': FRYST_IDAG }); },
     andra: (dom) => {
       const lista = sparmalsrader(dom)[1].children.find(({ className }) => className === 'goal-deposits');
@@ -10243,18 +10334,18 @@ const FORMULARSKYDD = Object.freeze({
     }
   },
   'ett tak': {
-    form: 'budget-form', kort: 'budget-form', fel: 'budget-form-error', spara: 'budget-submit', status: 200, falt: 'budget-amount', hamtar: MANADSVAG,
+    form: 'budget-form', kort: 'budget-form', fel: 'budget-form-error', spara: 'budget-submit', status: 200, falt: 'budget-amount', hamtar: MANADSVAG, vad: 'Taket för Mat & dagligvaror i september',
     forsta: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'groceries', 'budget-amount': '1' }); },
     andra: (dom) => { klicka(dom.falt('add-budget')); fyll(dom, { 'budget-category': 'home', 'budget-amount': 'Två' }); }
   }
 });
 
-for (const [namn, { form, kort, fel, spara, status, falt, hamtar, forsta, andra }] of Object.entries(FORMULARSKYDD)) {
+for (const [namn, { form, kort, fel, spara, status, falt, hamtar, vad, forsta, andra }] of Object.entries(FORMULARSKYDD)) {
   for (const [utfall, svaret, feltext, hamtas] of [
     ['lyckat', { status, json: {} }, '', true],
-    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Trasigt.', false],
-    ['avvisat', null, GENERAL_ERROR, false],
-    ['422', { status: 422, json: { error: REDAN_SPARAT } }, REDAN_SPARAT, true]
+    ['500', { status: 500, json: { error: 'Trasigt.' } }, `${vad} sparades inte: Trasigt.`, false],
+    ['avvisat', null, `${vad} sparades inte: ${GENERAL_ERROR}`, false],
+    ['422', { status: 422, json: { error: REDAN_SPARAT } }, `${vad}: ${REDAN_SPARAT}`, true]
   ].filter(([utfallet]) => utfallet !== '422' || form !== 'budget-form')) {
     test(`(KN11) ${namn}: ett ${utfall} svar på en tidigare sparning rör inte formuläret som är öppet nu`, async (t) => {
       const { dom, anrop } = await startaFokus(t);
@@ -10312,17 +10403,298 @@ for (const [namn, { form, kort, fel, spara, status, falt, hamtar, forsta, andra 
     klicka(dom.falt(AVBRYT[form]));
     skickade()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
     await flush();
-    assert.deepEqual([dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt('month-error').textContent], [true, '', 'Trasigt.']);
+    assert.deepEqual([dom.falt(kort).hidden, dom.falt(fel).textContent, dom.falt('month-error').textContent], [true, '', `${vad.replace('Ett', 'Två').replace('Mat & dagligvaror', 'Hem & inredning')} sparades inte: Trasigt.`]);
   });
 }
+
+// (KN12) felen från sparningar och hämtningar töms var för sig, och ett halvt datum skickas inte.
+for (const [namn, { form, status, vad, forsta, andra }] of Object.entries(FORMULARSKYDD)) {
+  test(`(KN12) ${namn}: felet från en sparning står kvar när nästa sparning lyckas och allt hämtas om`, async (t) => {
+    const { dom, anrop } = await startaFokus(t);
+    const skickade = () => anrop.filter(({ method }) => method !== 'GET');
+    const skickaIn = async () => {
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+    };
+    const felet = () => dom.falt('month-error').textContent;
+    const FEL = `${vad} sparades inte: Trasigt.`;
+    forsta(dom);
+    await skickaIn();
+    andra(dom);
+    await skickaIn();
+    skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+    await flush();
+    const fore = anrop.length;
+    skickade()[1].svara({ status: skickade()[1].method === 'POST' ? 201 : 200, json: {} });
+    await flush();
+    assert.notEqual(anrop.length, fore, 'listorna hämtades inte om');
+    assert.equal(felet(), FEL);
+
+    // Nästa formulär som skickas tömmer det.
+    forsta(dom);
+    assert.equal(felet(), FEL);
+    await skickaIn();
+    assert.equal(felet(), '');
+    skickade()[2].svara({ status, json: {} });
+    await flush();
+  });
+}
+
+test('(KN12) ett sparfel töms av ett månadsbyte och av varje annan vy', async (t) => {
+  for (const id of ['month-next', 'show-overview', 'show-account', 'show-settings', 'show-calc', 'show-calendar', 'show-contracts']) {
+    await t.test(id, async (t2) => {
+      const { dom, anrop } = await startaFokus(t2);
+      FORMULARSKYDD['en post'].forsta(dom);
+      dom.falt('item-form').utlos('submit', { preventDefault() {} });
+      await flush();
+      klicka(dom.falt('item-cancel'));
+      anrop.find(({ method }) => method === 'POST').svara({ status: 500, json: { error: 'Trasigt.' } });
+      await flush();
+      assert.equal(dom.falt('month-error').textContent, 'Ett i september sparades inte: Trasigt.');
+      klicka(dom.falt(id));
+      await flush();
+      assert.equal(dom.falt('month-error').textContent.includes('Trasigt.'), false);
+    });
+  }
+});
+
+test('(KN12) två sparfel och ett hämtningsfel visas på var sin rad, och hämtningen tömmer bara sitt eget', async (t) => {
+  let sparmalen = { status: 500, json: { error: 'Sparmålen gick inte att läsa.' } };
+  const { dom, anrop } = await starta(t, (anropet) => {
+    if (anropet.url === '/api/mig') { return MIG_200; }
+    if (anropet.method !== 'GET') { return null; }
+    if (anropet.url.startsWith('/api/manad/')) { return manadssvar([]); }
+    if (anropet.url === SPARMALSVAG) { return sparmalen; }
+    return anropet.url === RAKNINGSVAG ? rakningssvar([], []) : rapportsvar([]);
+  });
+  const felet = () => dom.falt('month-error').textContent;
+  assert.equal(felet(), 'Sparmålen gick inte att läsa.');
+  for (const name of ['Hyra', '']) {
+    klicka(dom.falt('add-variable'));
+    fyllFormularet(dom, { name, amountSek: '1', category: 'groceries' });
+    dom.falt('item-form').utlos('submit', { preventDefault() {} });
+    await flush();
+    klicka(dom.falt('item-cancel'));
+  }
+  const poster = anrop.filter(({ method }) => method === 'POST');
+  poster[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  poster[1].kasta(new TypeError('Failed to fetch'));
+  await flush();
+  const SPARFEL = `Hyra i september sparades inte: Trasigt.\nPosten i september sparades inte: ${GENERAL_ERROR}`;
+  assert.equal(felet(), `${SPARFEL}\nSparmålen gick inte att läsa.`);
+
+  sparmalen = sparmalssvar([]);
+  klicka(dom.falt('add-goal'));
+  fyll(dom, { 'goal-name': 'Resa', 'goal-target': '10' });
+  dom.falt('goal-form').utlos('submit', { preventDefault() {} });
+  await flush();
+  assert.equal(felet(), 'Sparmålen gick inte att läsa.', 'hämtningsfelet hör till hämtningen');
+  anrop.at(-1).svara({ status: 201, json: {} });
+  await flush();
+  assert.equal(felet(), '');
+});
+
+test('(KN12) kategorierna: sparfelet står kvar efter en lyckad sparning och efter Dölj, tills nästa formulär skickas', async (t) => {
+  const { dom, anrop } = await oppnaInstallningar(t, { listor: () => listsvar() });
+  const skickaNy = async (grupp, namnet) => {
+    klicka(grupperna(dom)[grupp].children.at(-1));
+    const [form] = formularen(dom);
+    faltet(form, 'name').control.value = namnet;
+    skicka(form);
+    await flush();
+  };
+  const skickade = () => anrop.filter(({ method }) => method !== 'GET');
+  const felet = () => dom.falt('category-settings-error').textContent;
+  await skickaNy(1, 'Ett');
+  await skickaNy(2, 'Två');
+  skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  skickade()[1].svara({ status: 201, json: {} });
+  await flush();
+  assert.equal(felet(), 'Ett sparades inte: Trasigt.');
+  klicka(knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle'));
+  await flush();
+  assert.equal(felet(), 'Ett sparades inte: Trasigt.');
+  await skickaNy(1, 'Tre');
+  assert.equal(felet(), '');
+});
+
+test('(KN12) ett halvt ifyllt datum skickas inte, visar sin text och får fokus', async (t) => {
+  const TEXT = 'Skriv hela datumet eller töm fältet.';
+  for (const [form, datum, fel, oppna] of [
+    ['item-form', 'item-binding-until', 'error-bindingUntil', (dom) => {
+      klicka(dom.falt('add-fixed'));
+      fyllFormularet(dom);
+      kryssaAterkommande(dom, true);
+    }],
+    ['goal-form', 'goal-target-date', 'goal-form-error', FORMULARSKYDD['ett sparmål'].forsta],
+    ['deposit-form', 'deposit-date', 'deposit-form-error', FORMULARSKYDD['en insättning'].forsta]
+  ]) {
+    await t.test(datum, async (t2) => {
+      const { dom, anrop } = await startaFokus(t2);
+      const skickade = () => anrop.filter(({ method }) => method !== 'GET').length;
+      oppna(dom);
+      dom.falt(datum).value = '';
+      dom.falt(datum).validity = { badInput: true };
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+      assert.deepEqual([skickade(), dom.falt(fel).textContent], [0, TEXT]);
+      kravFokus(() => dom.document.activeElement, dom.falt(datum));
+      dom.falt(datum).validity = { badInput: false };
+      dom.falt(form).utlos('submit', { preventDefault() {} });
+      await flush();
+      assert.deepEqual([skickade(), dom.falt(fel).textContent], [1, '']);
+    });
+  }
+});
+
+// Månaden med något av varje slag att ändra. Ändringarna och oktober väntar på testet.
+async function startaAndringar(t) {
+  const engang = post(TAND_ID, 'expense', 'Tandläkare', 95000, 'health', { occurredOn: '2026-09-20', note: null });
+  const hyra = mallpost({ isBill: true, remindDays: 5, billReference: null, startDate: '2026-09-01', dueDate: '2026-09-28', paidAt: null, originalDueOn: null });
+  const sida = await starta(t, planInloggad(
+    (url) => (url === MANADSVAG ? { status: 200, json: { items: [engang, hyra], totals: NOLLOR, budgets: [MATTAK] } } : null),
+    () => null,
+    () => rakningssvar([{ id: 'item:gammal', name: 'El', amountOre: 100, dueDate: '2026-08-28', interval: null, status: 'forfallen', daysUntil: -9 }]),
+    () => sparmalssvar([RESMAL])
+  ));
+  const { dom, anrop } = sida;
+  const rad = (namn) => dom.poster('expense').find((kandidat) => celltext(kandidat, 'item-name') === namn);
+  const bekrafta = (raden) => {
+    klicka(knapp(raden, 'remove'));
+    klicka(knapp(ruta(raden), 'danger confirm-remove'));
+  };
+  const malet = () => sparmalsrader(dom)[0];
+  return {
+    ...sida,
+    felet: () => dom.falt('month-error').textContent,
+    skickade: () => anrop.filter(({ method }) => method !== 'GET'),
+    oktober: () => anrop.find(({ url }) => url === '/api/manad/2026-10'),
+    handlingar: {
+      engang: () => klicka(knapp(rad('Tandläkare'), 'remove')),
+      manaden: () => { klicka(knapp(rad('Hyra'), 'remove')); klicka(valen(rad('Hyra'))[0]); },
+      avsluta: () => { klicka(knapp(rad('Hyra'), 'remove')); klicka(valen(rad('Hyra'))[1]); },
+      betald: () => klicka(knapp(rad('Hyra'), 'bill-mark-paid')),
+      forfallen: () => klicka(dom.falt('bill-list').attlingar().find(({ className }) => className === 'bill-paid')),
+      tak: () => bekrafta(budgetrader(dom)[0]),
+      mal: () => bekrafta(malet()),
+      insattning: () => bekrafta(malet().children.find(({ className }) => className === 'goal-deposits').children[1]),
+      formular: () => {
+        klicka(dom.falt('add-variable'));
+        fyllFormularet(dom, { name: 'Bio', amountSek: '1', category: 'groceries' });
+        dom.falt('item-form').utlos('submit', { preventDefault() {} });
+        klicka(dom.falt('item-cancel'));
+      }
+    }
+  };
+}
+
+const ANDRINGAR = Object.freeze({
+  engang: 'Tandläkare i september togs inte bort', manaden: 'Hyra i september togs inte bort',
+  avsluta: 'Hyra togs inte bort från och med september', betald: 'Hyra i september markerades inte som betald',
+  forfallen: 'El i augusti markerades inte som betald',
+  tak: 'Taket för Mat & dagligvaror i september togs inte bort', mal: 'Resa togs inte bort',
+  insattning: 'Insättningen på 1\u00a0500,00\u00a0kr från 2026-08-20 togs inte bort', formular: 'Bio i september sparades inte'
+});
+
+test('(KN12) ett fel som kommer efter klicket på Nästa står kvar, före och efter månadens svar', async (t) => {
+  for (const [handling, vad] of Object.entries(ANDRINGAR)) {
+    for (const forst of [true, false]) {
+      await t.test(`${handling}, felet ${forst ? 'före' : 'efter'} månaden`, async (t2) => {
+        const { dom, handlingar, skickade, oktober, felet } = await startaAndringar(t2);
+        handlingar[handling]();
+        await flush();
+        klicka(dom.falt('month-next'));
+        await flush();
+        const svaren = [
+          () => skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } }),
+          () => oktober().svara(manadssvar([]))
+        ];
+        for (const svara of forst ? svaren : svaren.toReversed()) {
+          svara();
+          await flush();
+        }
+        assert.equal(felet(), `${vad}: Trasigt.`);
+        klicka(dom.falt('month-next'));
+        assert.equal(felet(), '', 'nästa klick tömmer felet som visas');
+      });
+    }
+  }
+});
+
+test('(KN12) två ändringar som misslyckas visar var sitt fel, och nästa ändring tömmer båda', async (t) => {
+  const { handlingar, skickade, felet } = await startaAndringar(t);
+  handlingar.engang();
+  handlingar.betald();
+  await flush();
+  skickade()[0].kasta(new TypeError('Failed to fetch'));
+  await flush();
+  skickade()[1].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  assert.equal(felet(), `${ANDRINGAR.engang}: ${GENERAL_ERROR}\n${ANDRINGAR.betald}: Trasigt.`);
+  handlingar.mal();
+  assert.equal(felet(), '');
+});
+
+test('(KN12) ett fel som kommer medan översikten väntar står kvar när den har öppnats', async (t) => {
+  const { dom, anrop, handlingar, skickade, felet } = await startaAndringar(t);
+  handlingar.engang();
+  klicka(dom.falt('show-overview'));
+  await flush();
+  skickade()[0].svara({ status: 500, json: { error: 'Trasigt.' } });
+  await flush();
+  const oversikten = anrop.find(({ url }) => url.startsWith('/api/oversikt/'));
+  assert.equal(typeof oversikten.svara, 'function');
+  oversikten.svara({ status: 200, json: { months: [], savedOre: 0, averageLeftOre: 0, bestMonth: null } });
+  await flush();
+  assert.equal(dom.falt('overview-view').hidden, false);
+  assert.equal(felet(), `${ANDRINGAR.engang}: Trasigt.`);
+});
+
+test('(KN12) ett fel från en kategori efter att Inställningar lämnats visas i månaden', async (t) => {
+  for (const [handling, svar, facit] of [
+    ['dölj', { status: 500, json: { error: 'Trasigt.' } }, 'Mobil doldes inte: Trasigt.'],
+    ['dölj', { status: 404, json: { error: 'Finns inte.' } }, 'Mobil doldes inte: Finns inte.'],
+    ['ta bort', { status: 404, json: { error: 'Finns inte.' } }, 'Gym togs inte bort: Finns inte.'],
+    ['ta bort', { status: 500, json: { error: 'Trasigt.' } }, 'Gym togs inte bort: Trasigt.'],
+    ['ta bort', { status: 400, json: { error: 'Välj.', fieldErrors: [{ field: 'target', message: 'Välj.' }] } }, 'Gym togs inte bort: Välj.'],
+    ['ny', { status: 500, json: { error: 'Trasigt.' } }, 'Ett sparades inte: Trasigt.']
+  ]) {
+    await t.test(`${handling} ${svar.status}`, async (t2) => {
+      let trasig = false;
+      const { dom, anrop } = await oppnaInstallningar(t2, {
+        listor: () => (trasig ? { status: 500, json: { error: 'Listan.' } } : listsvar([], [EGEN_GYM]))
+      });
+      if (handling === 'dölj') {
+        klicka(knappIRaden(radenFor(dom, 'Mobil'), 'category-toggle'));
+      } else if (handling === 'ta bort') {
+        klicka(knappIRaden(radenFor(dom, 'Gym'), 'remove'));
+        klicka(dom.falt('category-dialog-confirm'));
+      } else {
+        klicka(grupperna(dom)[1].children.at(-1));
+        const [form] = formularen(dom);
+        faltet(form, 'name').control.value = 'Ett';
+        skicka(form);
+      }
+      await flush();
+      klicka(dom.falt('back-from-settings'));
+      await flush();
+      trasig = true;
+      anrop.find(({ method }) => method !== 'GET').svara(svar);
+      await flush();
+      assert.equal(dom.falt('month-error').textContent, facit);
+    });
+  }
+});
 
 test('(KN11) kategoriformuläret: ett svar på en tidigare sparning rör inte formuläret som är öppet nu', async (t) => {
   for (const [utfall, svaret, feltext, hamtas] of [
     ['lyckat', { status: 201, json: {} }, '', true],
-    ['400', { status: 400, json: { error: 'Namnet är taget.', fieldErrors: [{ field: 'name', message: 'Namnet är taget.' }] } }, 'Namnet är taget.', false],
-    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Trasigt.', false],
-    ['avvisat', null, GENERAL_ERROR, false],
-    ['422', { status: 422, json: { error: REDAN_SPARAT } }, REDAN_SPARAT, true]
+    ['400', { status: 400, json: { error: 'Namnet är taget.', fieldErrors: [{ field: 'name', message: 'Namnet är taget.' }] } }, 'Ett sparades inte: Namnet är taget.', false],
+    ['500', { status: 500, json: { error: 'Trasigt.' } }, 'Ett sparades inte: Trasigt.', false],
+    ['avvisat', null, `Ett sparades inte: ${GENERAL_ERROR}`, false],
+    ['422', { status: 422, json: { error: REDAN_SPARAT } }, `Ett: ${REDAN_SPARAT}`, true]
   ]) {
     await t.test(utfall, async (t2) => {
       const { dom, anrop, kategorianrop } = await oppnaInstallningar(t2, { listor: () => listsvar() });
