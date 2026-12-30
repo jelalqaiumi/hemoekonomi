@@ -24,11 +24,13 @@ const NEW_TABLES = Object.freeze(['mail_sends', 'mail_settings', 'mailings']);
 // (UT1) steg 11
 // ---------------------------------------------------------------------------
 
+const STEPS = stepsUpTo(11);
+
 test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i version 11, också efter en öppning till', async (t) => {
   const target = await newTarget(t);
-  const expected = await withDatabase(target, MIGRATION_STEPS, schema);
+  const expected = await withDatabase(target, STEPS, schema);
   assert.deepEqual(expected.version, [{ version: 11 }]);
-  assert.deepEqual(await withDatabase(target, MIGRATION_STEPS, schema), expected);
+  assert.deepEqual(await withDatabase(target, STEPS, schema), expected);
   const columns = (table) => expected.columns.filter((column) => column.table_name === table).map(({ column_name: name }) => name);
   assert.deepEqual(NEW_TABLES.map(columns), [
     ['created_at', 'id'],
@@ -38,7 +40,7 @@ test('(UT1) en tom databas och databaser i version 2 till 10 får samma schema i
   for (const from of [2, 10]) {
     const older = await newTarget(t);
     await withDatabase(older, stepsUpTo(from), async () => {});
-    assert.deepEqual(await withDatabase(older, MIGRATION_STEPS, schema), expected, `från version ${from}`);
+    assert.deepEqual(await withDatabase(older, STEPS, schema), expected, `från version ${from}`);
   }
 });
 
@@ -46,7 +48,7 @@ test('(UT1) data i varje tabell i version 10 är oförändrad i version 11, och 
   const target = await newTarget(t);
   const before = await withDatabase(target, stepsUpTo(10), fillEveryTable);
   assert.equal(Object.values(before).every((rows) => rows.length === 1), true);
-  await withDatabase(target, MIGRATION_STEPS, async (db) => {
+  await withDatabase(target, STEPS, async (db) => {
     assert.deepEqual(await version(db), [{ version: 11 }]);
     assert.deepEqual(await allRows(db, Object.keys(before)), before);
     assert.deepEqual(await allRows(db, NEW_TABLES), { mail_sends: [], mail_settings: [], mailings: [] });
@@ -638,19 +640,33 @@ test('utan appens adress skickas och skrivs inget', async (t) => {
   ));
 });
 
-test('(UT13) runDailyMailings anropas ingenstans i src', async () => {
+test('(UT13) runDailyMailings importeras bara av mailing-job.js, och jobbet startas bara av sin väg', async () => {
   const root = new URL('../src/', import.meta.url);
   const found = [];
+  const starts = [];
   for (const name of await fs.readdir(root, { recursive: true })) {
     if (name.endsWith('.js')) {
       const source = await fs.readFile(new URL(name.replaceAll('\\', '/'), root), 'utf8');
-      for (const line of source.split(/\r?\n/).filter((row) => /runDailyMailings|mailings\.js/.test(row) && !row.trimStart().startsWith('//'))) {
-        found.push(line);
+      for (const line of source.split(/\r?\n/).filter((row) => !row.trimStart().startsWith('//'))) {
+        if (/runDailyMailings|mailings\.js/.test(line)) {
+          found.push(`${name.replaceAll('\\', '/')}: ${line}`);
+        }
+        if (/runMailingJob|createMailingJob/.test(line)) {
+          starts.push(`${name.replaceAll('\\', '/')}: ${line.trim()}`);
+        }
       }
     }
   }
   assert.deepEqual(found.sort(), [
-    'export async function runDailyMailings(db, {',
-    "import { MAILINGS_STEP } from './migration-mailings.js';"
+    "server/db.js: import { MAILINGS_STEP } from './migration-mailings.js';",
+    'server/mailing-job.js: export function createMailingJob({ run = runDailyMailings } = {}) {',
+    "server/mailing-job.js: import { runDailyMailings } from './mailings.js';",
+    'server/mailings.js: export async function runDailyMailings(db, {'
+  ]);
+  assert.deepEqual(starts.sort(), [
+    "server/api.js: import { areMailingsDelayed, isMailingOn, matchesJobKey, runMailingJob } from './mailing-job.js';",
+    'server/api.js: status = await runMailingJob(getDatabase(), { now });',
+    'server/mailing-job.js: export const runMailingJob = createMailingJob();',
+    'server/mailing-job.js: export function createMailingJob({ run = runDailyMailings } = {}) {'
   ]);
 });

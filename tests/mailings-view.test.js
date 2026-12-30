@@ -12,13 +12,13 @@ const PATH = '/api/mig/utskick';
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const DONE = 'Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.';
 const KEY = 'Ab_9-nyckel';
-const NILS = Object.freeze({ status: 200, json: { email: 'nils@example.se', id: 'konto-nils' } });
-const BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se', id: 'konto-berit' } });
+const NILS = Object.freeze({ status: 200, json: { email: 'nils@example.se', id: 'konto-nils', mailings: true } });
+const BERIT = Object.freeze({ status: 200, json: { email: 'berit@example.se', id: 'konto-berit', mailings: true } });
 const SIGNED_OUT = Object.freeze({ status: 401, json: { error: 'Du är inte inloggad.' } });
-const settings = (reminders, monthlyReport) => ({ status: 200, json: { reminders, monthlyReport } });
+const settings = (reminders, monthlyReport, delayed = false) => ({ status: 200, json: { reminders, monthlyReport, delayed } });
 
 // Sidan. Anropen till valen och stopplänken hålls, så att testet svarar på dem.
-async function open(t, { me = NILS, hash = '', search = '', isCardShown = true } = {}) {
+async function open(t, { me = NILS, hash = '', search = '' } = {}) {
   const dom = createDom();
   const state = { me };
   const locationsAtCalls = [];
@@ -38,9 +38,6 @@ async function open(t, { me = NILS, hash = '', search = '', isCardShown = true }
     }
     return { status: 200, json: { bills: [], reminders: [], goals: [], months: [], rows: [], largest: null } };
   });
-  if (isCardShown) {
-    dom.falt('mail-card').hidden = false;
-  }
   const { historik } = await loadApp(t, { document: dom.document, fetch, idag: TODAY, hash, search });
   await flush();
   const calls = (prefix) => anrop.filter(({ url }) => url.startsWith(prefix));
@@ -82,6 +79,7 @@ test('(UT12) kortet är dolt i index.html, står efter Inloggade enheter och har
   assert.equal(html.split(`        <div class="card" id="mail-card" hidden>
           <h3>Mejl från appen</h3>
           <p class="lead">Båda är av tills du slår på dem. Mejlen innehåller namn och belopp från din budget.</p>
+          <p class="lead" id="mail-delayed" hidden>Mejlen skickas inte just nu. Dina val sparas och gäller när utskicken är igång igen.</p>
 `).length, 2);
   for (const text of ['Påminnelser om räkningar och avtal', 'Månadsrapport', '>Spara<', 'id="mail-status" role="status"', 'id="mail-error" role="alert"']) {
     assert.equal(html.split(text).length, 2, text);
@@ -92,11 +90,48 @@ test('(UT12) kortet är dolt i index.html, står efter Inloggade enheter och har
   assert.equal(index.split('id="unsubscribe-submit">Stäng av mejlen</button>').length, 2);
 });
 
-test('(UT12) med kortet dolt hämtas inga val', async (t) => {
-  const page = await open(t, { isCardShown: false });
+test('(SU9) (UT12) kortet visas bara när servern säger att utskicken är på, och dolt hämtar det inga val', async (t) => {
+  for (const mailings of [true, false, undefined, 'true', 1]) {
+    await t.test(String(mailings), async (t2) => {
+      const page = await open(t2, { me: { status: 200, json: { ...NILS.json, mailings } } });
+      assert.equal(page.dom.falt('mail-card').hidden, mailings !== true);
+      await page.click('show-account');
+      assert.deepEqual([page.mail().length, page.dom.falt('mail-card').hidden, page.dom.falt('unsubscribe-card').hidden], [mailings === true ? 1 : 0, mailings !== true, true]);
+      assert.deepEqual(page.historik, []);
+    });
+  }
+});
+
+test('(SU9) raden om att mejlen inte skickas följer det senaste svaret, och kortet döljs vid utloggning', async (t) => {
+  const page = await open(t);
+  const isDelayed = () => !page.dom.falt('mail-delayed').hidden;
   await page.click('show-account');
-  assert.deepEqual([page.mail().length, page.dom.falt('mail-card').hidden, page.dom.falt('unsubscribe-card').hidden], [0, true, true]);
-  assert.deepEqual(page.historik, []);
+  assert.equal(isDelayed(), false);
+  await page.answer(page.mail()[0], settings(true, false, true));
+  assert.equal(isDelayed(), true);
+  await page.submit();
+  await page.answer(page.mail()[1], settings(true, false, false));
+  assert.equal(isDelayed(), false);
+  await page.submit();
+  await page.answer(page.mail()[2], settings(true, false, true));
+  assert.equal(isDelayed(), true);
+  // En ny öppning börjar utan raden.
+  await page.click('back-from-account');
+  await page.click('show-account');
+  assert.equal(isDelayed(), false);
+  await page.answer(page.mail()[3], settings(true, false, true));
+  assert.equal(isDelayed(), true);
+  page.state.me = SIGNED_OUT;
+  await page.click('log-out');
+  assert.deepEqual([page.dom.falt('mail-card').hidden, isDelayed()], [true, false]);
+});
+
+test('(SU9) ett konto på en server utan utskick ser inte kortet efter ett konto som såg det', async (t) => {
+  const page = await open(t);
+  await page.click('show-account');
+  page.state.me = { status: 200, json: { ...BERIT.json, mailings: false } };
+  await page.answer(page.mail()[0], { status: 409, json: {} });
+  assert.deepEqual([visible(page), page.dom.falt('mail-card').hidden], [['month-view'], true]);
 });
 
 test('(UT12) hämtningen: avslaget medan den pågår och efter ett fel, annars valen', async (t) => {

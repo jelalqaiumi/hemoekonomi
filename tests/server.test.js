@@ -11,6 +11,8 @@ import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 import { createArticleStore, insertArticles } from '../src/server/articles.js';
 import { DatabaseError, closeDatabase, getDatabase, readRows } from '../src/server/db.js';
+import { insertMailTexts } from '../src/server/mail-texts.js';
+import { MAILING_KEY_WARNING } from '../src/server/mailing-job.js';
 import {
   getCoreDir,
   getImageDir,
@@ -74,7 +76,8 @@ const TEMP_ENV = Object.freeze({
   NODE_ENV: undefined,
   DATABASE_URL: undefined,
   HOST: undefined,
-  PORT: undefined
+  PORT: undefined,
+  MAILING_JOB_KEY: undefined
 });
 
 function setEnvValues(values) {
@@ -159,6 +162,33 @@ async function useServer(t) {
   return { port: address.port, filePath };
 }
 
+// ARKITEKTUR.md, "Paket 5.8", (SU8). Nycklarna är påhittade.
+test('(SU8) /integritet har texterna om mejlen bara med en giltig nyckel, och nyckeln syns inte', async (t) => {
+  const { port } = await useServer(t);
+  const key = 'k'.repeat(43);
+  for (const [value, mailings] of [[undefined, false], [key.slice(1), false], [key, true]]) {
+    setEnvValues({ MAILING_JOB_KEY: value });
+    await assertPageServed(port, '/integritet', path.join(getWebDir(), 'integritet.html'), { mailings });
+    const body = (await rawRequest(port, '/integritet')).body.toString('utf8');
+    assert.equal(body.includes('månadsrapporter'), mailings, String(value));
+    assert.equal(body.includes('utskick:') || body.includes(key.slice(1)), false);
+  }
+});
+
+test('(SU2) en nyckel med fel form ger en varning utan värdet vid starten, och servern startar', async (t) => {
+  const lines = [];
+  t.mock.method(console, 'error', (line) => lines.push(line));
+  t.mock.method(console, 'log', () => undefined);
+  await useTempDataFile(t);
+  for (const [value, expected] of [[undefined, []], ['', []], ['k'.repeat(43), []], ['hemlig-men-kort', [MAILING_KEY_WARNING]]]) {
+    lines.length = 0;
+    setEnvValues({ MAILING_JOB_KEY: value });
+    const server = await start(0, HOST);
+    await closeServer(server);
+    assert.deepEqual(lines, expected, String(value));
+  }
+});
+
 async function assertStaticNotFound(port, rawPath) {
   const res = await rawRequest(port, rawPath);
   assert.equal(res.status, 404, rawPath);
@@ -174,8 +204,9 @@ async function assertStaticNotFound(port, rawPath) {
 // {{BASE_URL}} utbytt mot den basadress servern ska ha räknat ut, och med
 // {{YEAR}} utbytt mot fyra siffror. (FOT3) i ARKITEKTUR.md del 12: testet läser
 // ingen klocka, så året jämförs bara mot sin form; värdet prövas av (FOT2).
-async function assertPageServed(port, rawPath, filePath) {
-  const delar = insertArticles(await fs.readFile(filePath, 'utf8'), await createArticleStore().read())
+async function assertPageServed(port, rawPath, filePath, { mailings = false } = {}) {
+  const source = await fs.readFile(filePath, 'utf8');
+  const delar = insertArticles(rawPath === '/integritet' ? insertMailTexts(source, mailings) : source, await createArticleStore().read())
     .split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`)
     .split('{{YEAR}}');
   assert.equal(delar.length, 2, `${filePath} har inte {{YEAR}} exakt en gång`);

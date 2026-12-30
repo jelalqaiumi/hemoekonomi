@@ -38,6 +38,7 @@ import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readG
 import { logError, routeLabel } from './log.js';
 import { readMailSettings, saveMailSettings, unsubscribe } from './mail-settings.js';
 import { sendEmailChangedMail } from './mail.js';
+import { areMailingsDelayed, isMailingOn, matchesJobKey, runMailingJob } from './mailing-job.js';
 import {
   OVERVIEW_MAX_MONTHS,
   OVERVIEW_MIN_MONTHS,
@@ -157,6 +158,7 @@ const EMAIL_PATH = '/api/mig/epost';
 const LOGOUT_EVERYWHERE_PATH = '/api/mig/logga-ut-alla';
 const MAIL_SETTINGS_PATH = '/api/mig/utskick';
 const UNSUBSCRIBE_PATH_PREFIX = '/api/avregistrera/';
+const MAILING_JOB_PATH = '/api/jobb/utskick';
 
 const UNPARSABLE = Symbol('unparsable');
 
@@ -476,6 +478,15 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'PUT') {
       await handleSaveMailSettings(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === MAILING_JOB_PATH && isMailingOn()) {
+    if (req.method === 'POST') {
+      await handleMailingJob(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1943,7 +1954,7 @@ async function handleMe(req, res, now) {
   if (session === null) {
     return;
   }
-  sendJson(res, 200, { email: session.email, id: session.userId });
+  sendJson(res, 200, { email: session.email, id: session.userId, mailings: isMailingOn() });
 }
 
 // Begäran om en kod för kontot: request är requestDeleteCode eller requestEmailChange.
@@ -2046,6 +2057,11 @@ async function handleDeleteAccount(req, res, now) {
   res.end();
 }
 
+// Har något utskick blivit klart nyligen? Utan utskicken är frågan ointressant.
+async function mailSettingsBody(settings, now) {
+  return { ...settings, delayed: isMailingOn() && await areMailingsDelayed(getDatabase(), { now }) };
+}
+
 async function handleReadMailSettings(req, res, now) {
   const userId = await sessionUserId(req, res, now);
   if (userId === null) {
@@ -2053,7 +2069,7 @@ async function handleReadMailSettings(req, res, now) {
   }
   let settings;
   try {
-    settings = await readMailSettings(userId);
+    settings = await mailSettingsBody(await readMailSettings(userId), now);
   } catch (error) {
     sendFailure(res, error);
     return;
@@ -2080,7 +2096,7 @@ async function handleSaveMailSettings(req, res, now) {
   }
   let settings;
   try {
-    settings = await saveMailSettings(userId, body);
+    settings = await mailSettingsBody(await saveMailSettings(userId, body), now);
   } catch (error) {
     sendFailure(res, error);
     return;
@@ -2098,6 +2114,21 @@ async function handleUnsubscribe(res, key) {
     return;
   }
   res.writeHead(204);
+  res.end();
+}
+
+// Startas utifrån med nyckeln i MAILING_JOB_KEY, utan session. Svaret kommer när körningen är klar.
+async function handleMailingJob(req, res, now) {
+  let status = 401;
+  if (matchesJobKey(req.headers.authorization)) {
+    try {
+      status = await runMailingJob(getDatabase(), { now });
+    } catch (error) {
+      sendFailure(res, error);
+      return;
+    }
+  }
+  res.writeHead(status, status === 204 ? undefined : { 'Content-Length': 0 });
   res.end();
 }
 

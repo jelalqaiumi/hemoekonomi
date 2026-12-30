@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { insertMailTexts } from '../src/server/mail-texts.js';
 import { APP_PAGE, UPPHOVSNAMN, avkodaTecken, readAllPages, readArticlePages, readPublicPages, synligText } from './helpers/sidor.js';
 import { attributeMap, readCssRules, stripCssComments } from './helpers/tema.js';
 
@@ -148,7 +149,7 @@ const PUBLIKA_TEXTER = Object.freeze({
     '<p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>'
   ],
   'integritet.html': [
-    '<p>Senast uppdaterad: 29 december 2026.</p>',
+    '<p>Senast uppdaterad: 30 december 2026.</p>',
     '<h2>Vilka uppgifter sparas?</h2> <ul> <li>Din e-postadress, så att du kan logga in och få mejl om kontot: koder, länken om du glömmer lösenordet och besked om adressen byts.</li> <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li>',
     '<li>Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, bindningstider, sparmål, egna kategorier, kommentarer och OCR-nummer. När du ändrar beloppet på en återkommande post från en viss månad sparas det gamla beloppet. Svarar du på om du använder ett abonnemang sparas ditt senaste svar och dagen du svarade.</li> <li>Inloggningsförsök med e-postadress, IP-adress och tidpunkt, också om adressen saknar konto, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar, nästa gång någon försöker logga in.</li>',
     '<li>När kontot skapades, när du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.</li> <li>Varje begäran om en kod för ett nytt konto, också om kontot aldrig blir klart: e-postadressen, IP-adressen, tidpunkten och hashar av koden och lösenordet. De behövs för att skapa kontot och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>',
@@ -165,7 +166,8 @@ const PUBLIKA_TEXTER = Object.freeze({
 
 test('(TX1) (TE1) de publika sidorna har texterna om kontot och uppgifterna, med samma FAQ-svar i JSON-LD och på båda sidorna', async () => {
   for (const [fil, texter] of Object.entries(PUBLIKA_TEXTER)) {
-    const html = (await fs.readFile(`${WEB}${fil}`, 'utf8')).replace(/\s+/g, ' ');
+    const källa = await fs.readFile(`${WEB}${fil}`, 'utf8');
+    const html = (fil === 'integritet.html' ? insertMailTexts(källa, false) : källa).replace(/\s+/g, ' ');
     for (const text of texter) {
       assert.equal(html.split(text).length - 1, 1, `${fil}: ${text}`);
     }
@@ -194,6 +196,42 @@ test('(TE1) ingen publik sida har kvar påståendena om EU, rättslig grund elle
 test('(TX1) ingen publik sida säger att appen saknar lösenord', async () => {
   for (const { file, html } of await readPublicPages()) {
     assert.equal(avkodaTecken(html).replace(/\s+/g, ' ').includes('Behöver jag ett lösenord'), false, file);
+  }
+});
+
+// ARKITEKTUR.md, "Paket 5.8", "Kortet och policyn", med meningen före och efter.
+const UTSKICKSTEXTER = Object.freeze([
+  ['nästa gång du sparar något nytt.</li>', ' <li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.</li>', ' </ul> <h2>Varför sparas de?</h2>'],
+  ['alltså utanför EU.', ' Påminnelser och månadsrapporter skickas på samma sätt och innehåller namn och belopp från din budget.', ' Leverantörerna behandlar uppgifterna'],
+  ['kvar hos Resend i 30 dagar, också om du tar bort kontot.', ' Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.', ' </p> <h2>Dina rättigheter</h2>'],
+  ['allt innehåll under Mitt konto.</li>', ' <li>Du kan stänga av påminnelser och månadsrapporter under Mitt konto, eller med länken i varje mejl.</li>', ' <li> Tycker du att dina uppgifter hanteras fel']
+]);
+
+test('(SU8) policyn har texterna om mejlen bara när utskicken är på, och aldrig markörerna', async () => {
+  const källa = await fs.readFile(`${WEB}integritet.html`, 'utf8');
+  const rensad = (html) => html.replace(/\s+/g, ' ');
+  const [på, av] = [true, false].map((läge) => rensad(insertMailTexts(källa, läge)));
+  for (const [före, text, efter] of UTSKICKSTEXTER) {
+    assert.equal(på.split(`${före}${text}${efter}`).length, 2, text);
+    assert.equal(av.split(`${före}${efter}`).length, 2, text);
+  }
+  assert.equal(UTSKICKSTEXTER.reduce((html, [, text]) => html.replace(text, ''), på), av);
+  for (const html of [på, av]) {
+    assert.equal(html.includes('utskick:'), false);
+  }
+  for (const { file, html } of await readAllPages()) {
+    const text = file.endsWith('integritet.html') ? av : avkodaTecken(html);
+    assert.equal(/månadsrapport|påminnelser[^.]{0,40}mejl|mejl[^.]{0,40}påminnelser/i.test(text), false, file);
+  }
+});
+
+test('(SU8) insertMailTexts kastar för markörer som inte är hela par', () => {
+  const [A, B] = ['<!-- utskick:start -->', '<!-- utskick:end -->'];
+  assert.deepEqual([true, false].map((läge) => insertMailTexts(`a${A}b${B}c${A}d${B}e`, läge)), ['abcde', 'ace']);
+  for (const html of ['a', '', `a${A}b`, `a${B}b`, `${B}a${A}`, `${A}${A}a${B}${B}`, `${A}a${B}${B}`, `${A}a${B}${A}`]) {
+    for (const läge of [true, false]) {
+      assert.throws(() => insertMailTexts(html, läge), { name: 'RangeError', message: 'insertMailTexts kräver hela par av utskicksmarkörer.' }, html);
+    }
   }
 });
 

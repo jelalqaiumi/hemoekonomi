@@ -23,6 +23,7 @@ import { EXCHANGE_RATES_STEP } from '../src/server/migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { SAVE_REQUESTS_STEP } from '../src/server/migration-save-requests.js';
 import { BINDING_STEP } from '../src/server/migration-binding.js';
+import { JOB_RUNS_STEP } from '../src/server/migration-job-runs.js';
 import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
 import { SUBSCRIPTION_CHECKS_STEP } from '../src/server/migration-subscription-checks.js';
 import { insertUser } from './helpers/sql.js';
@@ -179,7 +180,7 @@ const INGEN_RAKNING = Object.freeze({ is_bill: 0, remind_days: null, bill_refere
 test('(a3) en databas i version 2 öppnas med förvalda steg: versionen är 11', async (t) => {
   const { target, före } = await version2MedData(t);
   await medDatabas(target, { ...TYST, today: '2026-11-20' }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 11 }]);
+    assert.deepEqual(await version(db), [{ version: 12 }]);
     const efter = await allData(db);
     // Räkningen bi (El, monthly, 2026-12-01) matchar inte mallen Hyra och blir R6.
     assert.deepEqual(efter.bills, [], 'bills är tom');
@@ -242,8 +243,8 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
 });
 
 test('(d) SCHEMA_VERSION är 11, MIGRATION_STEPS är fryst med kategoristeget, räkningssteget, steget för koder till nya konton, steget för valutakurserna, steget för kontots koder, steget för sparningarnas id, steget för bindningstiden, steget för svaren om abonnemang och steget för mejlen och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 11);
-  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, MAILINGS_STEP]);
+  assert.equal(SCHEMA_VERSION, 12);
+  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, MAILINGS_STEP, JOB_RUNS_STEP]);
   assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
   assert.equal(MIGRATION_STEPS[1], BILLS_STEP);
   assert.equal(MIGRATION_STEPS[2], LOGIN_CODES_STEP);
@@ -253,12 +254,13 @@ test('(d) SCHEMA_VERSION är 11, MIGRATION_STEPS är fryst med kategoristeget, r
   assert.equal(MIGRATION_STEPS[6], BINDING_STEP);
   assert.equal(MIGRATION_STEPS[7], SUBSCRIPTION_CHECKS_STEP);
   assert.equal(MIGRATION_STEPS[8], MAILINGS_STEP);
+  assert.equal(MIGRATION_STEPS[9], JOB_RUNS_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 11 }]);
+    assert.deepEqual(await version(db), [{ version: 12 }]);
   });
   await medDatabas(MEMORY_PATH, { steps: MIGRATION_STEPS }, async (db) => {
-    assert.deepEqual(await version(db), [{ version: 11 }]);
+    assert.deepEqual(await version(db), [{ version: 12 }]);
   });
 });
 

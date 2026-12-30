@@ -358,6 +358,7 @@ const EMAIL_NOTE_TEXT = EMAIL_NOTE.textContent;
 // Kortet Mejl från appen är dolt i index.html tills något skickar mejlen (ARKITEKTUR.md,
 // "Etapp 5.7"). Så länge hämtas inte heller valen.
 const MAIL_CARD = document.querySelector('#mail-card');
+const MAIL_DELAYED = document.querySelector('#mail-delayed');
 const MAIL_FORM = document.querySelector('#mail-form');
 const MAIL_REMINDERS = document.querySelector('#mail-reminders');
 const MAIL_REPORT = document.querySelector('#mail-report');
@@ -735,7 +736,7 @@ function clearAccountView() {
   contractsView.clear();
   calendarView.clear();
   renderUser(''); categories = []; accountId = null;
-  pendingAccount = null; clearAccountCards(); clearMailCard(); renderAccountSteps();
+  pendingAccount = null; clearAccountCards(); clearMailCard(); MAIL_CARD.hidden = true; renderAccountSteps();
   LOGIN_EMAIL.value = '';
 }
 
@@ -982,6 +983,7 @@ function setMailDisabled(isDisabled) {
 
 function clearMailCard() {
   latestMailRequest += 1;
+  MAIL_DELAYED.hidden = true;
   MAIL_REMINDERS.checked = false;
   MAIL_REPORT.checked = false;
   setMailDisabled(true);
@@ -1017,6 +1019,7 @@ async function requestMailSettings(init) {
   }
   MAIL_REMINDERS.checked = body.reminders === true;
   MAIL_REPORT.checked = body.monthlyReport === true;
+  MAIL_DELAYED.hidden = body.delayed !== true;
   return true;
 }
 
@@ -4043,6 +4046,7 @@ async function loadMe() {
     }
     accountId = typeof body.id === 'string' ? body.id : null;
     renderUser(body.email);
+    MAIL_CARD.hidden = body.mailings !== true;
     showMonthView();
     if (startInCalc) {
       startInCalc = false;

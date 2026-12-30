@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { backgroundIdle } from '../src/server/background.js';
-import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows } from '../src/server/db.js';
+import { DATABASE_MESSAGES, closeDatabase, exec, getDatabase, readRows, write } from '../src/server/db.js';
 import { addMonthItem } from '../src/server/months.js';
 import { createServer } from '../src/server/server.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
@@ -52,7 +52,7 @@ class MockResponse {
   }
 }
 
-function makeRequest(method, body, { cookie, account, host, length } = {}) {
+function makeRequest(method, body, { cookie, account, host, length, authorization } = {}) {
   const req = new EventEmitter();
   req.method = method;
   req.headers = {};
@@ -64,6 +64,9 @@ function makeRequest(method, body, { cookie, account, host, length } = {}) {
   }
   if (typeof host === 'string') {
     req.headers.host = host;
+  }
+  if (typeof authorization === 'string') {
+    req.headers.authorization = authorization;
   }
   if (length !== undefined) {
     req.headers['content-length'] = String(length);
@@ -87,7 +90,7 @@ function makeRequest(method, body, { cookie, account, host, length } = {}) {
 
 // Hela filen kör utan nyckel och utanför drift; ett test som sätter något av
 // värdena får dem återställda här.
-const MILJO = ['HEMOCHEKONOMI_DB_FILE', 'APP_URL', 'RESEND_API_KEY', 'RESEND_FROM', 'NODE_ENV'];
+const MILJO = ['HEMOCHEKONOMI_DB_FILE', 'APP_URL', 'RESEND_API_KEY', 'RESEND_FROM', 'NODE_ENV', 'MAILING_JOB_KEY'];
 
 async function riggning(t) {
   const { handleApiRequest } = await import('../src/server/api.js');
@@ -110,9 +113,9 @@ async function riggning(t) {
   });
   return {
     db: getDatabase(),
-    async call(method, pathname, { body, cookie, account, host, length, now = NU } = {}) {
+    async call(method, pathname, { body, cookie, account, host, length, authorization, now = NU } = {}) {
       const res = new MockResponse();
-      const req = makeRequest(method, body, { cookie, account, host, length });
+      const req = makeRequest(method, body, { cookie, account, host, length, authorization });
       const handled = await handleApiRequest(req, res, pathname, now);
       return { handled, res, req };
     }
@@ -210,13 +213,13 @@ test('(LC9) hela vägen: koden ur terminalen skapar kontot, och därefter räcke
   assert.match(res.headers['Set-Cookie'], new RegExp(`^${SESSION_COOKIE_NAME}=[A-Za-z0-9_-]{43}; HttpOnly; Path=/; SameSite=Lax`));
   const mig = await call('GET', '/api/mig', { cookie: res.cookie });
   assert.equal(mig.res.statusCode, 200);
-  assert.deepEqual(mig.res.body, { email: EPOST, id: await idFör() });
+  assert.deepEqual(mig.res.body, { email: EPOST, id: await idFör(), mailings: false });
   assert.equal((await call('GET', '/api/mig', { cookie: `${SESSION_COOKIE_NAME}=${token}` })).res.statusCode, 401);
 
   assert.equal((await call('POST', '/api/auth/logga-ut', { cookie: res.cookie })).res.statusCode, 204);
   const igen = await call('POST', LOGGA_IN, { body: { email: EPOST, password: LOSENORD } });
   assert.equal(igen.res.statusCode, 204);
-  assert.deepEqual((await call('GET', '/api/mig', { cookie: igen.res.cookie })).res.body, { email: EPOST, id: await idFör() });
+  assert.deepEqual((await call('GET', '/api/mig', { cookie: igen.res.cookie })).res.body, { email: EPOST, id: await idFör(), mailings: false });
 });
 
 test('(LC9) ny-kod: ett nytt token och en ny kod till samma adress, som skapar kontot', async (t) => {
@@ -535,12 +538,13 @@ test('(UT11) valen av mejl: av från början, sparas exakt, och bara två booles
   const cookie = await registrera();
   const annans = await registrera('berit@example.se');
   const läs = async (kaka) => (await call('GET', '/api/mig/utskick', { cookie: kaka })).res.body;
-  assert.deepEqual(await läs(cookie), { reminders: false, monthlyReport: false });
+  const AV = { reminders: false, monthlyReport: false, delayed: false };
+  assert.deepEqual(await läs(cookie), AV);
   for (const val of [[true, false], [false, true], [true, true]]) {
     const body = { reminders: val[0], monthlyReport: val[1] };
     const { res } = await call('PUT', '/api/mig/utskick', { cookie, body });
-    assert.deepEqual([res.statusCode, res.body], [200, body]);
-    assert.deepEqual(await läs(cookie), body);
+    assert.deepEqual([res.statusCode, res.body], [200, { ...body, delayed: false }]);
+    assert.deepEqual(await läs(cookie), { ...body, delayed: false });
   }
   const före = await readRows(db, 'SELECT * FROM mail_settings');
   for (const body of [undefined, '{trasig', 'null', '[]', {}, { reminders: true }, { monthlyReport: true }, { reminders: 1, monthlyReport: true },
@@ -550,7 +554,7 @@ test('(UT11) valen av mejl: av från början, sparas exakt, och bara två booles
   }
   assert.deepEqual(await readRows(db, 'SELECT * FROM mail_settings'), före);
   assert.match(före[0].unsubscribe_key, /^[A-Za-z0-9_-]{43}$/);
-  assert.deepEqual(await läs(annans), { reminders: false, monthlyReport: false });
+  assert.deepEqual(await läs(annans), AV);
   for (const [method, väg] of [['POST', '/api/mig/utskick'], ['DELETE', '/api/mig/utskick'], ['GET', '/api/avregistrera/x'], ['HEAD', '/api/avregistrera/x'], ['PUT', '/api/avregistrera/x']]) {
     const { res } = await call(method, väg, { cookie });
     assert.deepEqual([res.statusCode, res.body], [405, { error: METOD }], `${method} ${väg}`);
@@ -571,7 +575,8 @@ test('(UT11) stopplänken stänger av båda för sitt konto utan inloggning, och
   const läs = async (kaka) => (await call('GET', '/api/mig/utskick', { cookie: kaka })).res.body;
   // Mejlprogram öppnar länkar i förväg.
   await call('GET', `/api/avregistrera/${nyckel}`, { cookie: annans });
-  assert.deepEqual([await läs(cookie), await läs(annans)], [båda, båda]);
+  const på = { ...båda, delayed: false };
+  assert.deepEqual([await läs(cookie), await läs(annans)], [på, på]);
 
   const svar = [];
   // Berits kaka spelar ingen roll, och kroppen läses inte.
@@ -582,10 +587,10 @@ test('(UT11) stopplänken stänger av båda för sitt konto utan inloggning, och
   ]) {
     const { res } = await call('POST', väg, val);
     svar.push([res.statusCode, res.headers, res.text]);
-    assert.deepEqual(await läs(annans), båda, väg);
+    assert.deepEqual(await läs(annans), på, väg);
   }
   assert.deepEqual(svar, Array(3).fill([204, null, '']));
-  assert.deepEqual(await läs(cookie), { reminders: false, monthlyReport: false });
+  assert.deepEqual(await läs(cookie), { reminders: false, monthlyReport: false, delayed: false });
 
   // Nyckeln är densamma när mejlen slås på igen, så länken i ett gammalt mejl gäller fortfarande.
   await call('PUT', '/api/mig/utskick', { cookie, body: båda });
@@ -721,7 +726,7 @@ test('(KO6) byta adress hela vägen, och beskedet till den gamla adressen kommer
   assert.equal(mejl.skickade[0].text.includes(NY_EPOST), false);
 
   assert.match(klar.res.headers['Set-Cookie'], /^hemochekonomi_session=[A-Za-z0-9_-]{43}; HttpOnly/);
-  assert.deepEqual((await call('GET', '/api/mig', { cookie: klar.res.cookie })).res.body, { email: NY_EPOST, id: account });
+  assert.deepEqual((await call('GET', '/api/mig', { cookie: klar.res.cookie })).res.body, { email: NY_EPOST, id: account, mailings: false });
   for (const gammal of [cookie, annan]) {
     assert.equal((await call('GET', '/api/mig', { cookie: gammal })).res.statusCode, 401);
   }
@@ -904,7 +909,7 @@ test('(FK1) rätt id svarar som i dag på varje väg, också med en ny session o
   const cookie = await registrera();
   const account = await idFör();
   await exec(db, `UPDATE users SET email = '${NY_EPOST}'`);
-  assert.deepEqual((await call('GET', '/api/mig', { cookie, account })).res.body, { email: NY_EPOST, id: account });
+  assert.deepEqual((await call('GET', '/api/mig', { cookie, account })).res.body, { email: NY_EPOST, id: account, mailings: false });
   for (const { namn, method, väg, body } of INLOGGADE()) {
     // Logga ut överallt återkallar kakan, så varje väg får en egen.
     const egen = await registrera(NY_EPOST);
@@ -1108,10 +1113,13 @@ const FELVÄGAR = [
   ['handleLogout', 'POST', '/api/auth/logga-ut']
 ];
 
+// Hanterare med eget prov av databasfel: jobbet svarar 401 utan sin nyckel, se (SU4).
+const EGNA_FELPROV = ['handleMailingJob'];
+
 test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en rad i loggen', async (t) => {
   const källa = (await fs.readFile(new URL('../src/server/api.js', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   const hanterare = [...källa.matchAll(/\{\n {6}await (handle\w+)\(/g)].map((match) => match[1]);
-  assert.deepEqual([...new Set(hanterare)].sort(), FELVÄGAR.map(([namn]) => namn).sort(), 'en hanterare saknar rad i FELVÄGAR');
+  assert.deepEqual([...new Set(hanterare)].sort(), [...FELVÄGAR.map(([namn]) => namn), ...EGNA_FELPROV].sort(), 'en hanterare saknar rad i FELVÄGAR');
   assert.equal(/sendJson\(res, 500, \{ error: error\./.test(källa), false);
 
   const { db, call } = await riggning(t);
@@ -1139,6 +1147,97 @@ test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en 
     assert.equal(rader[0].startsWith(`Fel: ${method} ${mönster} (DatabaseError, 42P01, `), true, `${namn}: ${rader[0]}`);
     assert.match(rader[0], /, [a-z-]+\.js:\d+\)\.$/, namn);
   }
+});
+
+// ARKITEKTUR.md, "Paket 5.8", (SU4). Nyckeln är påhittad, och inget mejl skickas.
+const JOBB = '/api/jobb/utskick';
+const NYCKEL = 'Ab_-'.repeat(11);
+const MED_NYCKEL = `Bearer ${NYCKEL}`;
+
+test('(SU4) utan nyckel på servern svarar jobbets väg som en okänd adress', async (t) => {
+  const { call } = await riggning(t);
+  for (const värde of [undefined, '', 'för-kort']) {
+    if (värde !== undefined) {
+      process.env.MAILING_JOB_KEY = värde;
+    }
+    for (const method of ['GET', 'POST', 'PUT']) {
+      const [jobb, okänd] = [(await call(method, JOBB, { authorization: `Bearer ${värde}` })).res, (await call(method, '/api/finns-inte')).res];
+      assert.equal(jobb.statusCode, 404);
+      assert.deepEqual([jobb.statusCode, jobb.headers, jobb.text], [okänd.statusCode, okänd.headers, okänd.text], `${method} ${värde}`);
+    }
+  }
+});
+
+test('(SU4) med nyckel: 405, 401 utan databasen, 204, 502 och 500, alltid utan kaka och utan nyckeln', async (t) => {
+  const { call } = await riggning(t);
+  process.env.MAILING_JOB_KEY = NYCKEL;
+  process.env.APP_URL = 'https://exempel.test';
+  const rader = [];
+  for (const ström of ['log', 'error']) {
+    t.mock.method(console, ström, (rad) => rader.push(rad));
+  }
+  const svar = [];
+  const jobb = async (method, val) => {
+    const { res } = await call(method, JOBB, val);
+    svar.push(res);
+    return res;
+  };
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    assert.deepEqual([(await jobb(method, { authorization: MED_NYCKEL })).statusCode, svar.at(-1).body], [405, { error: 'Metoden stöds inte.' }]);
+  }
+  // Med databasen stängd kan inget läsas, så 401 kommer före den.
+  await closeDatabase();
+  process.env.HEMOCHEKONOMI_DB_FILE = 'Z:\\finns\\inte';
+  for (const authorization of [undefined, 'Bearer ', `Bearer ${'x'.repeat(NYCKEL.length)}`, `bearer ${NYCKEL}`, NYCKEL]) {
+    const res = await jobb('POST', { authorization });
+    assert.deepEqual([res.statusCode, res.text], [401, ''], String(authorization));
+  }
+  assert.deepEqual(rader, []);
+  await closeDatabase();
+  process.env.HEMOCHEKONOMI_DB_FILE = ':memory:';
+
+  const nu = getDatabase();
+  const res = await jobb('POST', { authorization: MED_NYCKEL });
+  assert.deepEqual([res.statusCode, res.text], [204, '']);
+  assert.deepEqual(await readRows(nu, 'SELECT * FROM job_runs'), [{ name: 'mailings', finished_at: NU }]);
+  const utskrivet = rader.splice(0).filter((rad) => !rad.startsWith('Migreringssteg'));
+  assert.deepEqual(utskrivet, ['Utskick: 0 skickade, 0 misslyckade, 0 hoppades över.']);
+
+  // Mejltjänsten nekar mejlet: en misslyckad och ingen skickad ger 502, och kortet får veta det.
+  const cookie = await registrera();
+  await write(nu, "INSERT INTO mail_settings (user_id, reminders, monthly_report, unsubscribe_key) VALUES (?, 0, 1, 'nyckel')", [await idFör()]);
+  await write(nu, "INSERT INTO month_items (id, user_id, month, kind, name, amount_ore, category, created_at) VALUES ('p', ?, '2026-10', 'expense', 'Hemligt', 500, 'groceries', ?)", [await idFör(), NU]);
+  process.env.RESEND_API_KEY = 're_pahittad';
+  process.env.RESEND_FROM = 'noreply@example.se';
+  const anrop = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    anrop.push(url);
+    return new Response('{}', { status: 422 });
+  });
+  const senare = '2026-11-01T06:17:00.000Z';
+  const trasigt = await jobb('POST', { authorization: MED_NYCKEL, now: senare });
+  assert.deepEqual([trasigt.statusCode, trasigt.text, anrop.length], [502, '', 1]);
+  assert.deepEqual(await readRows(nu, 'SELECT finished_at FROM job_runs'), [{ finished_at: NU }]);
+  assert.equal((await call('GET', '/api/mig', { cookie, now: NU })).res.body.mailings, true);
+  for (const [now, delayed] of [['2026-10-20T10:00:00.000Z', false], [senare, true]]) {
+    for (const [method, body] of [['GET'], ['PUT', { reminders: false, monthlyReport: true }]]) {
+      assert.deepEqual((await call(method, '/api/mig/utskick', { cookie, body, now })).res.body, { reminders: false, monthlyReport: true, delayed }, `${method} ${now}`);
+    }
+  }
+
+  // Tabellen borta: körningen kastar.
+  rader.length = 0;
+  await exec(nu, 'DROP TABLE mail_settings CASCADE');
+  const fel = await jobb('POST', { authorization: MED_NYCKEL, now: '2026-11-02T06:17:00.000Z' });
+  assert.equal(fel.statusCode, 500);
+  assert.equal(Object.values(DATABASE_MESSAGES).includes(fel.body.error), true);
+  assert.equal(rader.length, 1);
+  assert.match(rader[0], /^Fel: POST \/api\/jobb\/utskick \(DatabaseError, 42P01, [a-z-]+\.js:\d+\)\.$/);
+  for (const { headers, text } of svar) {
+    assert.equal(`${JSON.stringify(headers)}${text}`.includes(NYCKEL), false);
+    assert.equal(headers?.['Set-Cookie'], undefined);
+  }
+  assert.equal(rader.join('').includes(NYCKEL), false);
 });
 
 test('(LO4) ett fel som inte är ett DatabaseError ger den allmänna texten, och värdet i det loggas inte', async (t) => {

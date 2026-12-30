@@ -22,3 +22,5 @@ services:
         sync: false
       - key: RESEND_FROM
         sync: false
+      - key: MAILING_JOB_KEY
+        sync: false

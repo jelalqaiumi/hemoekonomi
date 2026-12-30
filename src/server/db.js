@@ -9,6 +9,7 @@ import { ACCOUNT_CODES_STEP } from './migration-account-codes.js';
 import { BILLS_STEP } from './migration-bills.js';
 import { CATEGORIES_STEP } from './migration-categories.js';
 import { EXCHANGE_RATES_STEP } from './migration-exchange-rates.js';
+import { JOB_RUNS_STEP } from './migration-job-runs.js';
 import { LOGIN_CODES_STEP } from './migration-login-codes.js';
 import { MAILINGS_STEP } from './migration-mailings.js';
 import { SAVE_REQUESTS_STEP } from './migration-save-requests.js';
@@ -33,7 +34,8 @@ export const MIGRATION_STEPS = Object.freeze([
   SAVE_REQUESTS_STEP,
   BINDING_STEP,
   SUBSCRIPTION_CHECKS_STEP,
-  MAILINGS_STEP
+  MAILINGS_STEP,
+  JOB_RUNS_STEP
 ]);
 
 export const SCHEMA_VERSION =

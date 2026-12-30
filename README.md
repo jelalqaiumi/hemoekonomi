@@ -873,8 +873,10 @@ tidigare förfallodag som inte är betald. Raden visar när räkningen förfalle
 antalet dagar du valde, står det överst i månadsvyn när du öppnar appen, till
 exempel `1 räkning förfaller snart.` **Stäng** döljer påminnelsen tills du laddar
 om sidan eller loggar in igen. Samma text står i vyn Översikt, och räkningarna är
-markerade med färg i kortet. Appen skickar inget mejl och ingen notis utanför
-appen.
+markerade med färg i kortet. Appen skickar inga notiser utanför webbläsaren.
+Påminnelser via mejl finns bara när den som driftar appen har slagit på dem, och
+bara för den som själv väljer det i Mitt konto, se
+[Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport).
 
 Klicka **Markera som betald** i kortet eller på räkningens rad i månadsvyn:
 
@@ -1159,7 +1161,7 @@ uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 11.
+något. Den här versionen använder databasversion 12.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -1176,9 +1178,10 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 - **Version 10** lägger till en tabell för svaren om dina abonnemang.
 - **Version 11** lägger till tre tabeller för mejlen med påminnelser och
   månadsrapport. Båda är av för alla konton.
+- **Version 12** lägger till en tabell för när de mejlen senast skickades.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 11
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 12
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
@@ -1218,6 +1221,7 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
+| `MAILING_JOB_KEY` | Nyckeln som startar dagens mejl med påminnelser och månadsrapporter, 43 till 128 tecken. Inte satt: mejlen är avstängda och syns ingenstans i appen. Se [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport). |
 
 ### När `APP_URL` saknas eller är fel
 
@@ -1381,7 +1385,7 @@ kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen ann
 ### Om en publicering går fel
 
 **Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
-versionen vägrar starta mot databasversion 11. Gör så här i stället:
+versionen vägrar starta mot databasversion 12. Gör så här i stället:
 
 1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka
    ändringen, men som behåller filerna `src/server/migration-*.js` och deras
@@ -1393,6 +1397,59 @@ versionen vägrar starta mot databasversion 11. Gör så här i stället:
 
 Skriv upp klockslaget i UTC strax före publiceringen, och publicera när du kan följa
 sajten i 6 timmar.
+
+### 6. Mejl med påminnelser och månadsrapport
+
+**Mejlen är avstängda tills du själv slår på dem med nyckeln `MAILING_JOB_KEY`.** Utan
+den syns varken kortet **Mejl från appen** i Mitt konto eller texterna om mejlen i
+integritetspolicyn, och inget sådant mejl skickas. Arbetsflödet hos GitHub
+(`.github/workflows/utskick.yml`) startar en gång om dagen också utan nyckeln, men skriver
+då bara `Nyckeln är inte inlagd. Inget skickas.` och blir grönt.
+
+Så slår du på dem, i den här ordningen:
+
+1. Publicera. Ingenting syns eller skickas än. Mejl via Resend måste fungera, se
+   [steg 3](#3-mejl-via-resend).
+2. Skapa nyckeln på din dator. Klistra aldrig in den i en chatt eller en fil i projektet.
+
+   ```
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```
+
+3. GitHub, ditt repo: **Settings → Secrets and variables → Actions → New repository
+   secret**. Namnet är `MAILING_JOB_KEY`.
+4. Render, tjänsten: **Environment**, samma namn och värde. Spara och vänta på
+   omstarten. Nu syns kortet och policytexterna. Har nyckeln fel form står
+   `Utskicken är avstängda: MAILING_JOB_KEY ska ha 43 till 128 tecken, …` i Renders logg.
+5. GitHub: **Actions → Dagens utskick → Run workflow**. Jobbet ska bli grönt med
+   `Servern svarade 204.`, och raden `Mejlen skickas inte just nu.` försvinner ur kortet
+   nästa gång du öppnar Mitt konto.
+
+Båda valen är av för varje konto tills användaren slår på dem, och varje mejl har en
+länk som stänger av dem utan inloggning.
+
+**Om jobbet är rött** visar GitHub vad servern svarade:
+
+| Text | Vad du gör |
+|---|---|
+| `Servern svarade 401.` | Nycklarna hos GitHub och Render är olika. |
+| `Servern svarade 404.` | Nyckeln saknas hos Render eller har fel form. |
+| `Servern svarade 502.` | Resend tog inte emot något mejl. Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). |
+| `Servern svarade 500.` eller `000.` | Något gick fel i appen, eller så svarade den inte i tid. Titta i Renders logg. |
+
+Hur många mejl som skickades står bara i Renders logg, på raden som börjar med `Utskick:`.
+
+**Slå på schemat igen.** Säger kortet `Mejlen skickas inte just nu.` har inget utskick
+blivit klart på tre dygn. Öppna **Actions → Dagens utskick** hos GitHub. Är flödet
+avstängt väljer du **Enable workflow** och sedan **Run workflow**. GitHub stänger av
+scheman i öppna repon efter 60 dagar utan aktivitet, och du får kanske inget mejl om
+det. Schemat kan också starta senare än klockslaget i filen.
+
+**Pausa mejlen** gör du hos GitHub med **Disable workflow**, inte genom att ta bort nyckeln
+hos Render. Då försvinner texterna i policyn fast användarnas val ligger kvar.
+
+**Byt nyckel** genom att lägga in ett nytt värde i punkt 3 och 4. Jobbet blir rött med
+`401` tills båda är bytta.
 
 ---
 
@@ -1535,13 +1592,9 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
 ## Inte byggt
 
 - **Delat hushåll.** Varje konto är en person.
-- **Påminnelser utanför appen.** Inga notiser. Appen mejlar bara om
-  själva kontot: koder, beskedet om att ett konto redan finns, länken för nytt
-  lösenord och beskedet om att adressen har bytts.
-  Mejl med påminnelser om räkningar och bindningstider och en månadsrapport är
-  byggda (`src/server/mailings.js`) men **inte påslagna**: inget startar utskicken,
-  och kortet **Mejl från appen** i Mitt konto är dolt. När de slås på är de av tills
-  du väljer dem, och varje mejl har en länk som stänger av dem utan inloggning.
+- **Notiser i telefonen eller datorn.** Påminnelser syns i appen. Via mejl kommer de bara
+  om de är påslagna, se
+  [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport).
 - **Ångra en betald räkning.** Det finns ingen knapp för det.
 - **Ändra eller ta bort sparmål och insättningar.** Se [Bra att veta](#bra-att-veta).
 - **Andra valutor än SEK i budgeten.** Valutaräknaren i [Räkna](#räkna) räknar bara
@@ -1564,6 +1617,7 @@ tests/         Testsviten som npm test kör.
 | `ARKITEKTUR.md` | Bindande beslut: datamodell, felmeddelanden, avrundnings- och datumregler. |
 | `PLAN.md` | Arbetspaketen, del för del, med villkoren för när varje paket är klart. |
 | `render.yaml` | Uppsättningen av webbtjänsten hos Render. |
+| `.github/workflows/utskick.yml` | Schemat som startar dagens mejl. Gör ingenting utan nyckeln. |
 | `scripts/check-deps.js` | Kontrollen av beroenden som `npm run check-deps` kör. |
 | `audit-undantag.json` | Undantagen från den kontrollen. |
 | `.env.example` | Mall för miljövariablerna i drift. |

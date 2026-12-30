@@ -19,6 +19,8 @@ import { backgroundIdle } from './background.js';
 import { redirectTarget } from './canonical-host.js';
 import { closeDatabase, DATABASE_MESSAGES, getDatabase } from './db.js';
 import { errorLabel, logError, requestLabel } from './log.js';
+import { insertMailTexts } from './mail-texts.js';
+import { MAILING_KEY_WARNING, isMailingKeyMalformed, isMailingOn } from './mailing-job.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
@@ -84,6 +86,8 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/typsnitt/plus-jakarta-sans.woff2': { file: 'typsnitt/plus-jakarta-sans.woff2', type: FONT_TYPE },
   '/typsnitt/OFL.txt': { file: 'typsnitt/OFL.txt', type: TEXT_TYPE }
 }));
+
+const POLICY_PATH = '/integritet';
 
 const CORE_PREFIX = '/core/';
 const CORE_FILE_PATTERN = /^[a-z0-9-]+\.js$/;
@@ -175,7 +179,8 @@ async function serveStatic(req, res, pathname, today, store) {
   }
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
-    const text = insertArticles(content.toString('utf8'), await store.read());
+    const source = content.toString('utf8');
+    const text = insertArticles(pathname === POLICY_PATH ? insertMailTexts(source, isMailingOn()) : source, await store.read());
     body = renderPage(text, publicBaseUrl(req), today().slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
@@ -364,6 +369,9 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   }
   if (!isTrustProxyValid()) {
     throw new ServerStartError(START_MESSAGES.invalidTrustProxy);
+  }
+  if (isMailingKeyMalformed()) {
+    console.error(MAILING_KEY_WARNING);
   }
   try {
     await getDatabase();
