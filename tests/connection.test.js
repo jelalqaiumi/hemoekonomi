@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import pg from 'pg';
 
@@ -7,8 +9,10 @@ import {
   CONNECTION_TIMEOUT_MS,
   DATABASE_MESSAGES,
   DatabaseError,
+  MEMORY_PATH,
   QUERY_TIMEOUT_MS,
   STEP_QUERY_TIMEOUT_MS,
+  UpgradeError,
   openDatabase,
   readRows,
   transaction,
@@ -16,12 +20,13 @@ import {
 } from '../src/server/db.js';
 import { startWire } from './helpers/wire.js';
 
-// (AN1)-(AN6) ARKITEKTUR.md, "Etapp 1: brutna anslutningar". Ett 'error' utan lyssnare
+// (AN1)-(AN8) ARKITEKTUR.md, "Etapp 1: brutna anslutningar". Ett 'error' utan lyssnare
 // blir ett ohanterat undantag, som node:test räknar som ett fel i testet.
 
 const RESPONSE_TIMEOUT_MS = 30000;
 const POOL_SIZE = 5;
 const realSetTimeout = setTimeout;
+const realClearTimeout = clearTimeout;
 
 // Ett prov som hänger faller i stället för att vänta.
 function guarded(promise, name) {
@@ -29,7 +34,7 @@ function guarded(promise, name) {
   return Promise.race([
     promise,
     new Promise((resolve, reject) => { timer = realSetTimeout(() => reject(new Error(`${name} hängde`)), RESPONSE_TIMEOUT_MS); })
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => realClearTimeout(timer));
 }
 
 async function open(t) {
@@ -125,6 +130,17 @@ test('(AN2) ett nej från databasen rullas tillbaka och behåller anslutningen',
   assert.deepEqual([await rows(), counts.opened], [['a-a', 'a-b', 'c'], opened]);
 });
 
+test('(AN2) avslutar databasen anslutningen under ROLLBACK används den inte igen', async (t) => {
+  const { db, control, counts } = await open(t);
+  await insertPair(db, 'a');
+  const { opened } = counts;
+  control.fatal = 'ROLLBACK';
+  await assert.rejects(() => transaction(db, () => insertRow(db, 'a-a')), (error) => error.message === DATABASE_MESSAGES.constraintFailed);
+  control.fatal = null;
+  assert.equal((await guarded(readRows(db, 'SELECT id FROM prov'), 'nästa läsning')).length, 2);
+  assert.equal(counts.opened, opened + 1);
+});
+
 test('(AN3) en fråga som aldrig besvaras ger felet efter tidsgränsen, och anslutningen används inte igen', async (t) => {
   assert.equal(QUERY_TIMEOUT_MS, 20000);
   const { db, control, counts, rows } = await open(t);
@@ -172,6 +188,23 @@ test('(AN4) är alla anslutningar upptagna ger nästa anrop felet, och poolen l�
   assert.deepEqual(await rows(), ['efter-a', 'efter-b']);
 });
 
+test('(AN6) schemat får ta lika lång tid som ett steg', async (t) => {
+  const { url, control, counts } = await startWire(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  control.hold = 'CREATE TABLE IF NOT EXISTS users';
+  let isSettled = false;
+  const opening = openDatabase(url, { steps: [], log: () => {} }).finally(() => { isSettled = true; });
+  opening.catch(() => {});
+  await waitFor(() => counts.held === 1, 'schemat');
+  control.hold = null;
+  t.mock.timers.tick(STEP_QUERY_TIMEOUT_MS - 1);
+  await new Promise((resolve) => { realSetTimeout(resolve, 20); });
+  assert.equal(isSettled, false, 'schemat bröts för tidigt');
+  control.release();
+  const db = await guarded(opening, 'öppningen');
+  await db.close();
+});
+
 test('(AN5) sväljer koden ett avbrott i transaktionen skickas ändå inget mer, och inget sparas', async (t) => {
   const { db, control, counts, rows } = await open(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -209,4 +242,103 @@ test('(AN6) en sats i ett migreringssteg får ta längre tid än 20 sekunder, me
   t.after(() => db.close());
   assert.deepEqual(await readRows(db, 'SELECT version FROM schema_version'), [{ version: 3 }]);
   assert.deepEqual(await readRows(db, 'SELECT id FROM steget'), []);
+});
+
+const lost = (code) => Object.assign(new Error('avbruten'), { code });
+
+test('(AN7) ett brott i uppgraderingen får ett försök till, och två ger UpgradeError utan att nästa start hindras', async (t) => {
+  for (const [name, kind, text, opens, runs] of [
+    ['ett brott i steget', 'cutBefore', 'steget', true, 2],
+    ['ett brott när steget sparas', 'cutAfter', 'COMMIT', true, 1],
+    ['två brott', 'cutBefore', 'steget', false, 2]
+  ]) {
+    await t.test(name, async (t2) => {
+      const { url, control } = await startWire(t2);
+      control.once = opens;
+      control[kind] = text;
+      let count = 0;
+      const steps = [{
+        version: 3,
+        up: (query) => {
+          count += 1;
+          return query('CREATE TABLE steget (id TEXT)');
+        }
+      }];
+      const opening = openDatabase(url, { log: () => {}, steps });
+      if (!opens) {
+        await assert.rejects(() => guarded(opening, name), (error) => error instanceof UpgradeError && error.message === DATABASE_MESSAGES.openFailed);
+        assert.equal(count, runs);
+        control[kind] = null;
+      }
+      const db = await guarded(opens ? opening : openDatabase(url, { log: () => {}, steps }), name);
+      t2.after(() => db.close());
+      assert.deepEqual(await readRows(db, 'SELECT version FROM schema_version'), [{ version: 3 }]);
+      assert.deepEqual(await readRows(db, 'SELECT id FROM steget'), []);
+      assert.equal(count, opens ? runs : runs + 1);
+    });
+  }
+});
+
+test('(AN7) bara ett brott görs om, och bryts schemat räknas det också som uppgraderingen', async (t) => {
+  for (const [error, runs] of [
+    [lost('57P01'), 2], [lost('57P03'), 2], [lost('08006'), 2], [lost('ECONNRESET'), 2], [lost('EPIPE'), 2], [new Error('Connection terminated unexpectedly'), 2],
+    [lost('57P04'), 1], [lost('42P07'), 1], [new Error('Query read timeout'), 1], [new TypeError('fel i steget'), 1], [undefined, 1]
+  ]) {
+    let count = 0;
+    const steps = [{ version: 3, up: () => { count += 1; throw error; } }];
+    await assert.rejects(() => openDatabase(MEMORY_PATH, { log: () => {}, steps }), (failure) => failure instanceof UpgradeError && failure.cause === error);
+    assert.equal(count, runs, String(error?.code ?? error));
+  }
+
+  const { url, control } = await startWire(t);
+  control.cutBefore = 'CREATE TABLE IF NOT EXISTS users';
+  await assert.rejects(() => guarded(openDatabase(url, { log: () => {}, steps: [] }), 'schemat'), UpgradeError);
+  control.cutBefore = 'SELECT 1';
+  await assert.rejects(
+    () => guarded(openDatabase(url, { log: () => {}, steps: [] }), 'första frågan'),
+    (error) => error instanceof DatabaseError && !(error instanceof UpgradeError)
+  );
+});
+
+test('(AN7) är databasen borta vid andra försöket är felet ändå avbrottet', async (t) => {
+  const { url, control } = await startWire(t);
+  const steps = [{
+    version: 3,
+    up: (query) => {
+      control.cutBefore = 'SELECT 1';
+      control.cutAfter = 'steget';
+      return query('CREATE TABLE steget (id TEXT)');
+    }
+  }];
+  await assert.rejects(() => guarded(openDatabase(url, { log: () => {}, steps }), 'öppningen'), UpgradeError);
+});
+
+test('(AN8) servern säger att uppgraderingen avbröts och inte att DATABASE_URL är fel, och nästa start går igenom', async (t) => {
+  const { url, control } = await startWire(t);
+  const startServer = () => {
+    const env = { ...process.env, DATABASE_URL: url, PORT: '0' };
+    for (const name of ['NODE_ENV', 'APP_URL', 'TRUST_PROXY', 'HOST', 'RESEND_API_KEY', 'RESEND_FROM', 'MAILING_JOB_KEY']) {
+      delete env[name];
+    }
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../src/server/server.js', import.meta.url))], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    t.after(() => child.kill('SIGKILL'));
+    const output = { stdout: '', stderr: '' };
+    for (const name of ['stdout', 'stderr']) {
+      child[name].setEncoding('utf8');
+      child[name].on('data', (chunk) => { output[name] += chunk; });
+    }
+    return { child, output };
+  };
+
+  control.cutBefore = 'CREATE TABLE partner_links';
+  const failing = startServer();
+  const code = await guarded(new Promise((resolve) => { failing.child.once('close', resolve); }), 'servern');
+  const [text, cause, ...rest] = failing.output.stderr.split('\n');
+  assert.equal(text, 'Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.');
+  assert.match(cause, /^Orsak: DatabaseError, db\.js:\d+\.$/);
+  assert.deepEqual([rest, code], [[''], 1]);
+
+  control.cutBefore = null;
+  const { output } = startServer();
+  await waitFor(() => output.stdout.includes('kör på'), `nästa start: ${output.stderr}`);
 });

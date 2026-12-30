@@ -85,7 +85,7 @@ export async function tellEmailChanged(db, { email, now, send = sendEmailChanged
     return await isMailFull(db, { kind: 'code', now }) ? null : bookMails(db, { kind: 'code', now });
   });
   if (mails === null) {
-    logMailFull();
+    logMailFull('bytt adress', { now });
     return;
   }
   if (await send(email) === 'failed') {

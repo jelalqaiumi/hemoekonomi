@@ -798,6 +798,7 @@ Titta på de här ställena, i den här ordningen:
    | `Mejlet skickades inte: RESEND_API_KEY innehåller otillåtna tecken.` | Kopiera nyckeln från Resend igen, utan mellanslag och citattecken. |
    | `Mejlet skickades inte: RESEND_FROM saknas.` | Lägg in `RESEND_FROM` hos Render. |
    | `Mejlet skickades inte: RESEND_FROM är ingen giltig avsändare.` | Skriv bara adressen, `noreply@hemochekonomi.se`. |
+   | `Mejlet skickades inte: taket för antalet mejl är nått (<sort>).` | Appens eget tak för antalet mejl är nått. Vänta: taket räknar de senaste 24 timmarna och de senaste 31 dagarna. Raden skrivs högst en gång i timmen, med antalet sedan förra raden. |
    | `Mejlet skickades inte: Resend svarade <nummer> (<felnamn>).` | Resend sa nej. Läs hela förklaringen under **Logs** i Resend. Kontrollera att nyckeln finns kvar, att domänen är verifierad och att kvoten för antal mejl inte är slut. |
    | `Oklart om mejlet skickades: inget svar från Resend (<felnamn>).` | Resend svarade inte inom 10 sekunder eller gick inte att nå. Försök igen om en stund. |
    | `Fel: <väg> (<feltyp>, <plats i koden>).` | Något gick fel i appen eller i databasen. Raden säger vilket anrop det gällde och var i koden det hände, aldrig vad användaren skrev. `Fel: <n> rader till skrevs inte ut.` betyder att samma fel kom många gånger. |
@@ -1582,7 +1583,11 @@ Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
-servern startar inte.
+servern startar inte. Bryts anslutningen till databasen under tiden försöker servern
+en gång till av sig själv. Står det ändå
+`Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.`
+är adressen till databasen rätt. Gör som under
+[Om en publicering går fel](#om-en-publicering-går-fel).
 
 **Uppgraderingen går inte att ångra.** Den förra versionen av appen startar inte mot
 en uppgraderad databas, se
@@ -1804,6 +1809,28 @@ Kör kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citatteckne
    Fortsätt med `sista:2` och så vidare tills din egen adress står där, både med och
    utan huvudet `X-Forwarded-For` i punkt 2.
 
+<<<<<<< HEAD
+=======
+### Om en publicering går fel
+
+**Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
+versionen vägrar starta mot databasversion 16. Gör så här i stället:
+
+1. **Starta om en gång**, om loggen säger `Uppgraderingen av databasen avbröts.`: välj
+   **Manual Deploy → Restart service** i Render. De steg som redan är klara görs inte om.
+   Säger loggen samma sak igen: läs raden `Orsak:` och gå vidare till punkt 2.
+2. **Rätta framåt**: en ny commit som rättar felet eller tar tillbaka
+   ändringen, men som behåller filerna `src/server/migration-*.js` och deras
+   steg i `MIGRATION_STEPS`. Inga uppgifter går förlorade.
+3. **Neons återställning**, bara om uppgifter är skadade: återställ databasen till en
+   tidpunkt före publiceringen (inom 6 timmar på gratisnivån) och välj **därefter**
+   Rollback i Render. Allt som någon har sparat efter tidpunkten försvinner, också nya
+   konton.
+
+Skriv upp klockslaget i UTC strax före publiceringen, och publicera när du kan följa
+sajten i 6 timmar.
+
+>>>>>>> slutfix
 ### 6. Mejl med påminnelser och månadsrapport
 
 **Mejlen är avstängda tills du själv slår på dem med nyckeln `MAILING_JOB_KEY`.** Utan

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { confirmEmailChange, requestDeleteCode, requestEmailChange, tellEmailChanged } from '../src/server/account.js';
 import { hashToken, requestCode, requestPasswordReset } from '../src/server/auth.js';
 import { MEMORY_PATH, openDatabase, readRows, write } from '../src/server/db.js';
-import { KIND_LIMITS, MAILS_PER_IP_DAY, MAIL_WINDOWS, bookMails, hasRoom, isIpFull, isMailFull } from '../src/server/mail-limits.js';
+import { KIND_LIMITS, MAILS_PER_IP_DAY, MAIL_WINDOWS, bookMails, hasRoom, isIpFull, isMailFull, logMailFull } from '../src/server/mail-limits.js';
 import { areMailingsDelayed, createMailingJob } from '../src/server/mailing-job.js';
 import { runDailyMailings } from '../src/server/mailings.js';
 import { confirmSubscription, requestSubscription } from '../src/server/newsletter.js';
@@ -14,7 +14,7 @@ import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { insert } from './helpers/migration.js';
 import { insertAccount } from './helpers/sql.js';
 
-// (MT1)-(MT7) ARKITEKTUR.md, "Mejltaken tillsammans". Sändaren är alltid utbytt.
+// (MT1)-(MT8) ARKITEKTUR.md, "Mejltaken tillsammans". Sändaren är alltid utbytt.
 
 const BASE = 'https://exempel.test';
 const NOW = '2026-12-20T22:00:00.000Z';
@@ -393,4 +393,44 @@ test('(MT7) bara mail.js når Resend, och varje modul som skickar mejl bokför d
   const senders = having("'./mail.js'");
   assert.deepEqual(senders, ['account.js', 'auth.js', 'mailings.js', 'newsletter.js', 'partner.js']);
   assert.deepEqual(having('bookMails(db').filter((name) => name !== 'mail-limits.js'), senders);
+});
+
+test('(MT8) är taket nått skrivs en rad per sort och timme, med antalet sedan förra raden', (t) => {
+  const lines = [];
+  t.mock.method(console, 'error', (line) => lines.push(line));
+  const row = (sort) => `Mejlet skickades inte: taket för antalet mejl är nått (${sort}).`;
+  const start = 100 * DAY;
+  const log = (sort, ms) => logMailFull(sort, { now: at(start + ms) });
+  for (let i = 0; i < 20; i += 1) {
+    log('nytt lösenord', i);
+  }
+  log('nyhetsbrev', 1);
+  assert.deepEqual(lines.splice(0), [row('nytt lösenord'), row('nyhetsbrev')]);
+  log('nytt lösenord', HOUR - 1);
+  assert.deepEqual(lines.splice(0), []);
+  log('nytt lösenord', HOUR);
+  assert.deepEqual(lines.splice(0), [`${row('nytt lösenord')} 20 till sedan förra raden.`]);
+  log('nytt lösenord', 2 * HOUR - 1);
+  assert.deepEqual(lines.splice(0), []);
+  log('nytt lösenord', 2 * HOUR);
+  assert.deepEqual(lines.splice(0), [`${row('nytt lösenord')} 1 till sedan förra raden.`]);
+  log('nytt lösenord', 3 * HOUR);
+  log('nytt lösenord', 0);
+  assert.deepEqual(lines, [row('nytt lösenord'), row('nytt lösenord')]);
+});
+
+test('(MT8) nytt lösenord, bytt adress och nyhetsbrev skriver raden för sin egen sort', async (t) => {
+  const db = await open(t, 1);
+  const lines = [];
+  console.error.mock.mockImplementation((line) => lines.push(line));
+  const now = at(300 * DAY);
+  // Taket nås efter att begäran har godtagits.
+  const fill = () => bookMails(db, { kind: 'code', count: 100, now });
+  const { finish: finishReset } = await requestPasswordReset(db, { email: 'konto-0@example.se', ip: nextIp(), now, appUrl: BASE, send: async () => 'sent' });
+  const { finish: finishNewsletter } = await requestSubscription(db, { email: nextEmail(), ip: nextIp(), now, appUrl: BASE, send: async () => 'sent' });
+  await fill();
+  await finishReset();
+  await finishNewsletter();
+  await tellEmailChanged(db, { email: 'konto-0@example.se', now, send: async () => 'sent' });
+  assert.deepEqual(lines, ['nytt lösenord', 'nyhetsbrev', 'bytt adress'].map((sort) => `Mejlet skickades inte: taket för antalet mejl är nått (${sort}).`));
 });

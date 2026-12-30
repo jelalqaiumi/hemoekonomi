@@ -553,7 +553,7 @@ export async function requestPasswordReset(db, {
         return null;
       }
       if (await isMailFull(db, { kind: 'code', now })) {
-        logMailFull();
+        logMailFull('nytt lösenord', { now });
         return null;
       }
       await write(
