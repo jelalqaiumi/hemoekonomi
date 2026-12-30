@@ -281,7 +281,7 @@ test('(AN7) ett brott i uppgraderingen får ett försök till, och två ger Upgr
 
 test('(AN7) bara ett brott görs om, och bryts schemat räknas det också som uppgraderingen', async (t) => {
   for (const [error, runs] of [
-    [lost('57P01'), 2], [lost('57P03'), 2], [lost('08006'), 2], [lost('ECONNRESET'), 2], [lost('EPIPE'), 2], [new Error('Connection terminated unexpectedly'), 2],
+    [lost('57P01'), 2], [lost('57P02'), 2], [lost('57P03'), 2], [lost('08006'), 2], [lost('ECONNRESET'), 2], [lost('EPIPE'), 2], [new Error('Connection terminated unexpectedly'), 2],
     [lost('57P04'), 1], [lost('42P07'), 1], [new Error('Query read timeout'), 1], [new TypeError('fel i steget'), 1], [undefined, 1]
   ]) {
     let count = 0;
@@ -298,6 +298,23 @@ test('(AN7) bara ett brott görs om, och bryts schemat räknas det också som up
     () => guarded(openDatabase(url, { log: () => {}, steps: [] }), 'första frågan'),
     (error) => error instanceof DatabaseError && !(error instanceof UpgradeError)
   );
+});
+
+test('(AN7) ett brott i en fråga mellan schemat och första steget får också ett försök till', async (t) => {
+  for (const text of ['SELECT version FROM schema_version', 'INSERT INTO schema_version', 'information_schema.columns']) {
+    const { url, control } = await startWire(t);
+    const steps = [{ version: 3, up: (query) => query('CREATE TABLE steget (id TEXT)') }];
+    control.once = true;
+    control.cutBefore = text;
+    const db = await guarded(openDatabase(url, { log: () => {}, steps }), text);
+    assert.equal(control.cutBefore, null, `${text} bröts aldrig`);
+    assert.deepEqual(await readRows(db, 'SELECT version FROM schema_version'), [{ version: 3 }], text);
+    await db.close();
+
+    const { url: again, control: twice } = await startWire(t);
+    twice.cutBefore = text;
+    await assert.rejects(() => guarded(openDatabase(again, { log: () => {}, steps }), text), UpgradeError, text);
+  }
 });
 
 test('(AN7) är databasen borta vid andra försöket är felet ändå avbrottet', async (t) => {
@@ -334,7 +351,7 @@ test('(AN8) servern säger att uppgraderingen avbröts och inte att DATABASE_URL
   const failing = startServer();
   const code = await guarded(new Promise((resolve) => { failing.child.once('close', resolve); }), 'servern');
   const [text, cause, ...rest] = failing.output.stderr.split('\n');
-  assert.equal(text, 'Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.');
+  assert.equal(text, 'Uppgraderingen av databasen avbröts. Inget är halvt sparat. Publicera igen. Hjälper det inte: se README.');
   assert.match(cause, /^Orsak: DatabaseError, db\.js:\d+\.$/);
   assert.deepEqual([rest, code], [[''], 1]);
 

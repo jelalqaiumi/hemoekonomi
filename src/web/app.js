@@ -1461,6 +1461,7 @@ function removeItem(item, question, opener, add) {
         method: 'DELETE',
         body: null,
         okStatus: 204,
+        isMissingDone: true,
         onDone: (sentStep) => {
           if (isFocusFree(question, sentStep)) { add.focus(); }
         }
@@ -1475,7 +1476,8 @@ function removeItem(item, question, opener, add) {
         url: `/api/poster/${item.id}/manad/${currentMonth}`,
         method: 'PUT',
         body: { skipped: true },
-        okStatus: 200
+        okStatus: 200,
+        isMissingDone: true
       });
     }],
     ['scope-forward', fromMonthLabel(currentMonth), (choice) => {
@@ -1484,7 +1486,8 @@ function removeItem(item, question, opener, add) {
         url: `/api/mallar/${item.seriesId}/${currentMonth}`,
         method: 'DELETE',
         body: null,
-        okStatus: 204
+        okStatus: 204,
+        isMissingDone: true
       });
     }]
   ]);

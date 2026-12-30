@@ -713,18 +713,19 @@ test('ett avvisat fetch vid sparningen visar den allmänna texten och släpper k
   assert.equal(dom.falt('item-submit').disabled, false);
 });
 
-test('ett 404 vid Ta bort visar serverns text i månadsvyns allmänna ruta', async (t) => {
+test('ett 404 vid Ta bort betyder att posten redan är borta: månaden hämtas om och inget fel visas', async (t) => {
   const { dom, anrop } = await starta(
     t,
-    planInloggad(() => manadssvar(treSlagsposter()), () => ({ status: 404, json: { error: 'Posten finns inte.' } }))
+    planInloggad(ikoordning([manadssvar(treSlagsposter()), manadssvar([])]), () => ({ status: 404, json: { error: 'Posten finns inte.' } }))
   );
 
   bekrafta(dom.poster('saving')[0]).utlos('click');
   await flush();
 
-  assert.equal(dom.falt('month-error').textContent, 'Buffert i september togs inte bort: Posten finns inte.');
-  assert.equal(anrop.length, 6);
-  assert.equal(dom.poster('saving').length, 1);
+  assert.equal(dom.falt('month-error').textContent, '');
+  assert.deepEqual([anrop[5].method, anrop[6].url], ['DELETE', MANADSVAG]);
+  assert.equal(dom.poster('saving').length, 0);
+  assert.equal(dom.document.activeElement?.id, 'add-savings');
 });
 
 test('(54) ett 401 vid en omhämtning visar inloggningsvyn och döljer månadsvyn', async (t) => {
@@ -1480,11 +1481,28 @@ test('valet som utlöser ett anrop är låst tills svaret kommit', async (t) => 
   assert.equal(anrop[6].url, MANADSVAG);
 });
 
-test('ett 404 på en avslutad serie visar serverns text och lämnar valet släppt', async (t) => {
-  const serverns = 'Posten finns inte.';
+test('ett 404 på Bara månaden och på Från och med betyder att posten redan är borta', async (t) => {
+  for (const [index, anropet] of [[0, `PUT /api/poster/${MALL_ID}/manad/${MANAD}`], [1, `DELETE /api/mallar/${SERIE_ID}/${MANAD}`]]) {
+    await t.test(anropet, async (t2) => {
+      const { dom, anrop } = await starta(
+        t2,
+        planInloggad(ikoordning([manadssvar([mallpost()]), manadssvar([])]), () => ({ status: 404, json: { error: 'Posten finns inte.' } }))
+      );
+      knapp(dom.poster('expense')[0], 'remove').utlos('click');
+      valen(dom.poster('expense')[0])[index].utlos('click');
+      await flush();
+      assert.equal(`${anrop[5].method} ${anrop[5].url}`, anropet);
+      assert.equal(anrop[6].url, MANADSVAG);
+      assert.deepEqual([dom.poster('expense').length, dom.falt('month-error').textContent], [0, '']);
+    });
+  }
+});
+
+test('ett 500 på en avslutad serie visar serverns text och lämnar valet släppt', async (t) => {
+  const serverns = 'Databasen svarar inte.';
   const { dom } = await starta(
     t,
-    planInloggad(() => manadssvar([mallpost()]), () => ({ status: 404, json: { error: serverns } }))
+    planInloggad(() => manadssvar([mallpost()]), () => ({ status: 500, json: { error: serverns } }))
   );
 
   knapp(dom.poster('expense')[0], 'remove').utlos('click');
@@ -9849,10 +9867,13 @@ test('(KN5) borttagningen görs efter bekräftelsen, ett 404 räknas som klart o
     assert.equal(dom.falt('month-error').textContent, '');
   }
 
-  // En engångspost visar fortfarande serverns text.
+  // En engångspost: som för de andra är ett 404 klart, och kortet Kommande räkningar hämtas också.
   lage.svar = { status: 404, json: { error: 'Posten finns inte.' } };
-  assert.deepEqual(await efter(() => bekrafta(dom.poster('expense')[0]).utlos('click')), [`DELETE /api/poster/${TAND_ID}`]);
-  assert.equal(dom.falt('month-error').textContent, 'Tandläkare i september togs inte bort: Posten finns inte.');
+  assert.deepEqual(
+    await efter(() => bekrafta(dom.poster('expense')[0]).utlos('click')),
+    [`DELETE /api/poster/${TAND_ID}`, ...MALENS_OMHAMTNING.slice(0, 2), `GET ${RAKNINGSVAG}`]
+  );
+  assert.equal(dom.falt('month-error').textContent, '');
 });
 
 test('(KN5) taket tas bort i månaden raden ritades för, också när en annan månad har valts', async (t) => {
@@ -11005,6 +11026,19 @@ test('(SA3) insättningens formulär står i målets rad, med målets namn, datu
   vaxel('Resa').utlos('click');
   knapp(insattningar('Resa').children[1], 'edit').utlos('click');
   assert.deepEqual([iRaden('Resa'), rubriken(), dom.falt('deposit-date').value], [true, 'Ändra insättningen på Resa', '2026-08-20']);
+
+  // Är målet borta efter en omhämtning står formuläret före listan, med det ifyllda kvar.
+  dom.falt('deposit-amount').value = '123';
+  lage.goals = [BILMAL];
+  lage.svar = { status: 204 };
+  knapp(rad('Bil'), 'edit').utlos('click');
+  await efter(() => skicka('goal-form'));
+  lage.svar = { status: 200, json: {} };
+  await efter(() => skicka('goal-form'));
+  const kortet = dom.falt('goal-card').children;
+  assert.equal(rad('Resa'), undefined);
+  assert.equal(kortet.indexOf(formularet) !== -1 && kortet.indexOf(formularet) === kortet.indexOf(dom.falt('goal-list')) - 1, true);
+  assert.deepEqual([formularet.hidden, dom.falt('deposit-amount').value], [false, '123']);
 
   // En annan månad: insättningen gäller den, från dess första dag.
   dom.falt('month-next').utlos('click');

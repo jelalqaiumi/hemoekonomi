@@ -7097,3 +7097,30 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** 60 samtidiga Glömt lösenord och 60 anmälningar till nyhetsbrevet över taket gav 82 likadana rader `Mejlet skickades inte: taket för antalet mejl är nått.`. Vägarna kräver ingen inloggning.
 **Varför:** `logMailFull` anropar `console.error` direkt och går inte genom gränsen i `logError`. Regeln från 2026-12-28 om loggrader på öppna vägar prövades bara för valutakurserna.
 **Regel framåt:** Skriv raden högst en gång per timme och process. Test: 20 begäranden över taket ger en rad, och en begäran en timme senare ger en till. Sök efter `console.error` i `src/server` när en ny väg utan inloggning byggs.
+
+### 2026-12-30 — README: rådet att starta om efter en avbruten uppgradering startar den gamla versionen, som inte kan läsa databasen
+**Vad gick fel:** README säger **Manual Deploy → Restart service** när loggen säger `Uppgraderingen av databasen avbröts.` Enligt Renders hjälpsida startar Restart alltid samma version som redan kör, och efter en misslyckad publicering är det den gamla. Provat: uppgraderingen bröts i steg 11, databasen stod på version 10, och kod som känner version 6 (som `main` i dag) gav `Databasen gick inte att öppna. Kontrollera DATABASE_URL …`. Den nya koden gick igenom på nästa försök. "Fungerar den för användarna är det ingen brådska" stämmer inte heller då: gratistjänsten vilar efter 15 minuter utan besök, och den gamla versionen startar inte igen.
+**Varför:** "Starta om servern" i loggen översattes till knappen med samma namn. Felet provades med samma kod två gånger, aldrig som en publicering med en gammal version kvar.
+**Regel framåt:** README ska säga **Manual Deploy → Deploy latest commit**, och att det är bråttom när en uppgradering har börjat. Ett råd om en knapp hos Render kontrolleras mot hjälpsidan för just den knappen: vilken version startar den, och med vilka miljövariabler? Ett ändrat värde under **Environment** följer inte heller med vid Restart.
+
+### 2026-12-30 — uppgradering: ett brott mellan schemat och första steget skyller fortfarande på DATABASE_URL
+**Vad gick fel:** Provat på trådnivå: bryts anslutningen vid `SELECT version FROM schema_version` eller vid frågan om `password_hash` i `migrate`, direkt efter `SCHEMA_SQL`, blir det inget omförsök och loggen säger `Kontrollera DATABASE_URL`. Nästa start går bra.
+**Varför:** Bara schemat och stegen slås in i `UpgradeError`. De tre frågorna däremellan ligger utanför, och (AN7) bryter bara i schemat, i ett steg och vid `SELECT 1`.
+**Regel framåt:** Allt efter `SELECT 1` som misslyckas för att anslutningen bryts ska bli `UpgradeError`, men för ny databas och en databas utan lösenord behåller sina svar. (AN7) ska bryta en gång vid var och en av de tre frågorna och kräva att databasen öppnas.
+
+### 2026-12-30 — test: fem villkor i de sista rättningarna kan ändras utan att något test faller
+**Vad gick fel:** Alla gav `EXIT=0`, och koden är rätt. (1) `removeLink` låser bara det egna kontot (`partner`, `partner-api`, `partner-access`, `ownership`, `shared-api`, `partner-socket`, `account`). (2) `57P0[123]` → `57P0[13]` i `isConnectionLost` (`connection`). Med `partner-view`: (3) `!form.pending` borttaget i `render`, (4) `shared = known` borttaget efter en misslyckad hämtning, (5) `if (reopening === opening)` → `if (true)` i `askRemoveLink`.
+**Varför:** Låsen provas i sparningen och borttagningen av en rad men inte i borttagningen av kopplingen. Specen kräver "varje led i `isConnectionLost`", men `57P02` står inte i listan. För (3) till (5) låter inget test två svar komma i fel ordning.
+**Regel framåt:** (GU7) kräver satserna också för `removeLink`. (AN7) får `57P02`. (GU8) låter listan hämtas om med ny koppling medan en sparning väntar, och avbryter ett formulär efter en misslyckad hämtning. (PA15) öppnar kortet igen medan omritningen väntar. Mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — gränssnitt: en post som redan är borta ligger kvar i månaden och i summorna, med beskedet att den inte togs bort
+**Vad gick fel:** Provat i Chrome: `Tåg` togs bort i en annan flik medan frågan var öppen. Ett Ja gav `Tåg i december togs inte bort: Posten finns inte.`, och raden och dess 100 kr stod kvar i summan. Återfall av posten 2026-09-22 om 404. Samma sak händer om webbläsaren skickar om anropet när anslutningen bryts.
+**Varför:** `sendChange` har `isMissingDone`, men `removeItem` skickar det inte för en engångspost. Insättningar och sparmål gör det.
+**Regel framåt:** Varje `sendChange` med `DELETE` skickar `isMissingDone: true`, eller har ett skäl i specen. (SA5) ska svara `404` på borttagningen och kräva att månaden hämtas om och att inget fel visas.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — test: insättningens formulär kan försvinna när målet är borta, utan att något test faller
+**Vad gick fel:** `depositPlaces = new Map();` borttaget ur `renderGoals` gav `EXIT=0` med `tests/app.test.js`. Då ställs formuläret i den gamla, borttagna raden när målet inte finns kvar i svaret, och det ifyllda syns inte längre. Koden är rätt.
+**Varför:** (SA3) ritar om listan med samma två mål, aldrig utan det mål formuläret gäller.
+**Regel framåt:** (SA3) ska rita om listan utan målet medan formuläret är öppet och kräva att det står före listan med beloppet kvar. Mutationen ovan ska ge `EXIT=1`.

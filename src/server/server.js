@@ -50,7 +50,7 @@ const START_MESSAGES = Object.freeze({
     + 'eller sätt PORT till ett annat portnummer och starta om Hem och Ekonomi.',
   accessDenied: (port) => `Port ${port} gick inte att öppna: åtkomst nekades. Sätt PORT till ett annat portnummer.`,
   databaseFailed: 'Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.',
-  upgradeFailed: 'Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.',
+  upgradeFailed: 'Uppgraderingen av databasen avbröts. Inget är halvt sparat. Publicera igen. Hjälper det inte: se README.',
   missingAppUrl: 'APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.',
   invalidTrustProxy: 'TRUST_PROXY har ett ogiltigt värde. Använd 1 eller sista:1 till sista:5.',
   invalidDatabaseUrl: 'DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som börjar med postgresql:// i små bokstäver, utan citattecken, och starta om.',

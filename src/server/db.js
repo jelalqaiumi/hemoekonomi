@@ -58,7 +58,7 @@ export class DatabaseError extends Error {
   }
 }
 
-// Ett fel i schemat eller i ett steg, när databasen har svarat.
+// Ett fel i schemat, i frågorna före första steget eller i ett steg, när databasen har svarat.
 export class UpgradeError extends DatabaseError {
   constructor(cause) {
     super(DATABASE_MESSAGES.openFailed, { cause });
@@ -305,6 +305,14 @@ class Database {
   }
 }
 
+async function queryBeforeSteps(engine, sql, params) {
+  try {
+    return await engine.query(sql, params);
+  } catch (error) {
+    throw new UpgradeError(error);
+  }
+}
+
 async function migrate(engine, { steps, today, now, log }) {
   // Når eller nekar databasen inte härifrån är felet inget avbrott i uppgraderingen.
   await engine.query('SELECT 1', []);
@@ -313,10 +321,10 @@ async function migrate(engine, { steps, today, now, log }) {
   } catch (error) {
     throw new UpgradeError(error);
   }
-  const rows = (await engine.query('SELECT version FROM schema_version', [])).rows;
+  const rows = (await queryBeforeSteps(engine, 'SELECT version FROM schema_version', [])).rows;
   let stored;
   if (rows.length === 0) {
-    await engine.query('INSERT INTO schema_version (version) VALUES ($1)', [BASE_SCHEMA_VERSION]);
+    await queryBeforeSteps(engine, 'INSERT INTO schema_version (version) VALUES ($1)', [BASE_SCHEMA_VERSION]);
     stored = BASE_SCHEMA_VERSION;
   } else {
     stored = rows[0].version;
@@ -327,7 +335,8 @@ async function migrate(engine, { steps, today, now, log }) {
       cause: new Error(`databasen har schemaversion ${stored}, koden känner högst ${highest}`)
     });
   }
-  const passwordColumns = (await engine.query(
+  const passwordColumns = (await queryBeforeSteps(
+    engine,
     `SELECT column_name FROM information_schema.columns
       WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'password_hash'`,
     []

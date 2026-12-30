@@ -38264,17 +38264,19 @@ en post, ett mål, en insättning, en kategori eller en gemensam utgift bär `X-
 ger samma resultat två gånger. Utan spar-id är bara koderna, inloggningen, inbjudan och nyhetsbrevet: där kan ett nytt försök skicka ett mejl till, eller säga att koden är förbrukad.
 
 **Bryts uppgraderingen vid starten.** `migrate` frågar först `SELECT 1`. Går det inte att nå databasen, eller nekar den inloggningen, gäller `databaseFailed` som förut
-(`Kontrollera DATABASE_URL`). Allt som misslyckas därefter, i `SCHEMA_SQL` eller i ett steg, blir ett `UpgradeError`: ett `DatabaseError` med texten `openFailed`
+(`Kontrollera DATABASE_URL`). Allt som misslyckas därefter, i `SCHEMA_SQL`, i frågorna före första steget (versionen, den första raden i
+`schema_version` och kolumnen `password_hash`) eller i ett steg, blir ett `UpgradeError`: ett `DatabaseError` med texten `openFailed`
 och felet i `cause`. En för ny databas och en databas utan lösenord är inga avbrott och har kvar sina svar. `asStartError` ger för `UpgradeError` den här texten, bindande:
 
 ```
-Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.
+Uppgraderingen av databasen avbröts. Inget är halvt sparat. Publicera igen. Hjälper det inte: se README.
 ```
 
 "Halvt", eftersom varje steg är en egen transaktion: steg före det som bröts kan vara klara, och ett brott under `COMMIT` kan ha sparat steget. Raden `Orsak:` följer
 efter båda texterna. Var felet ett brott (`isConnectionLost`: koderna 08xxx, 57P01–57P03, `ECONNRESET`, `EPIPE`, eller `pg`:s `Connection terminated`, som saknar kod) försöker
 `openDatabase` en gång till direkt. Klara steg hoppas över. Misslyckas också det gäller avbrottets text, även när databasen då inte går att nå. En tidsgräns eller ett
-SQL-fel görs inte om. README säger: starta om en gång, inte Rollback.
+SQL-fel görs inte om. README säger: **Manual Deploy → Deploy latest commit**, inte Rollback. Inte heller
+Restart: den startar versionen som kördes senast, och efter en misslyckad publicering är det den gamla, som inte öppnar en delvis uppgraderad databas.
 
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
@@ -38284,7 +38286,7 @@ SQL-fel görs inte om. README säger: starta om en gång, inte Rollback.
 | (AN4) | samma | sjätte anropet när fem hänger får felet vid 15 000 ms | `connectionTimeoutMillis` borttaget |
 | (AN5) | samma | kod som sväljer felet får ändå ingen `COMMIT` | spärren mot fler frågor borttagen |
 | (AN6) | samma | en sats i ett migreringssteg bryts inte efter 20 sekunder men efter tio minuter, steget rullas tillbaka och nästa öppning går igenom; schemat får lika lång tid | stegen får den vanliga gränsen; schemat får den |
-| (AN7) | samma | ett brott i ett steg eller i schemat: ett nytt försök, och databasen öppnas; ett brott vid `COMMIT` kör inte steget två gånger; två brott: `UpgradeError` efter två försök, och nästa start går igenom; databasen borta vid andra försöket: `UpgradeError`; ett annat fel: ett enda försök | inget nytt försök; varje fel görs om; det andra felet visas; schemat utanför; varje led i `isConnectionLost` |
+| (AN7) | samma | ett brott i ett steg eller i schemat: ett nytt försök, och databasen öppnas; ett brott vid `COMMIT` kör inte steget två gånger; två brott: `UpgradeError` efter två försök, och nästa start går igenom; databasen borta vid andra försöket: `UpgradeError`; ett annat fel: ett enda försök; ett brott vid var och en av de tre frågorna före första steget: databasen öppnas | inget nytt försök; varje fel görs om; det andra felet visas; schemat utanför; frågorna före första steget utanför; varje led i `isConnectionLost`, också `57P02` |
 | (AN8) | samma | servern som process: ett brott i steg 13 varje gång ger texten ovan och `Orsak:`, exitkod 1, och nästa start går igenom; en databas som inte går att nå ger `databaseFailed` (`server.test.js`) | grenen i `asStartError` borttagen; `Orsak:` borttagen |
 
 `helpers/wire.js` är en trådserver med PGlite bakom, utan nytt beroende. Tiden är en attrapp; `RESPONSE_TIMEOUT_MS` (30 000) i testfilen är bara en hängningsspärr.
@@ -39952,7 +39954,7 @@ nollställs id:t och knappen blir `Spara`. `404` visas som andra fel i formulär
 
 - Månaden för taket är den raden ritades för, inte den som visas vid klicket: `currentMonth` läses en gång
   när raden ritas. Den skrivs med `monthLabel(…).toLowerCase()`.
-- `sendChange` används. För de tre borttagningarna räknas `404` som klart: listan hämtas om utan feltext,
+- `sendChange` används. För de tre borttagningarna räknas `404` som klart (sedan 2026-12-30 också för posterna, se "`isMissingDone`"): listan hämtas om utan feltext,
   eftersom webbläsaren kan ha skickat om ett anrop som lyckades. Övriga anrop av `sendChange` ändras inte.
 - Ett ändrat mål hämtar om med `reloadAfterDeposit`, eftersom månaden visar målets namn. Ett nytt mål
   hämtar som i dag bara målen.
@@ -40030,7 +40032,7 @@ Varje mutation körs för sig i en kopia och ska ge `EXIT=1` med punktens egen k
 | (KN2) `tests/goal-api.test.js` | de två vägarna enligt tabellen, med uttag, 0 kr, fel datum, trasig kropp, `404` och `405`; månadens sparande före och efter | valideringen bort; `404` → `204` |
 | (KN3) `tests/ownership.test.js` | rader i `attacks` för `PUT` och `DELETE` med Annas insättning; läsningen av målen | `U` i `UPDATE`, `DELETE` och listan |
 | (KN4) `tests/goals.test.js` | ett borttaget mål tar bort sina insättningar och undantag, sänker sparandet i en tidigare månad och lämnar ett annat måls insättning | `REFERENCES goals(id) ON DELETE CASCADE` → `REFERENCES goals(id)` i `goal_deposits` och i `saving_overlap_dismissals`, var för sig, i kopian |
-| (KN5) `tests/app.test.js` | frågorna ordagrant för 0, 1 och 2 insättningar, uttag och tak; inget anrop före bekräftelsen; `Avbryt`; anropen och omhämtningarna i ordning; `404` ger omhämtning och tom `#month-error`; `500` visar texten | anrop direkt vid `Ta bort`; `404` räknas inte som klart; `404` räknas som klart också i `removeItem`; taket använder månaden vid klicket |
+| (KN5) `tests/app.test.js` | frågorna ordagrant för 0, 1 och 2 insättningar, uttag och tak; inget anrop före bekräftelsen; `Avbryt`; anropen och omhämtningarna i ordning; `404` ger omhämtning och tom `#month-error`; `500` visar texten | anrop direkt vid `Ta bort`; `404` räknas inte som klart; taket använder månaden vid klicket |
 | (KN6) samma fil | ändra fyller i, skickar `PUT` och stänger; därefter `+ Nytt sparmål` och `+ Sätt in` skickar `POST` med tomma fält och `Spara`; formuläret stängs när dess mål eller insättning tas bort, och bara då | id:t nollställs varken vid stängning eller när ett nytt formulär öppnas (var för sig ger de samma utfall); villkoret för vems formulär det är, var för sig; `reloadAfterDeposit` → `loadGoals` efter ändrat mål |
 | (KN7) samma fil | listan öppen efter en omhämtning, högst en öppen, `aria-expanded`, knappen saknas utan insättningar, `aria-label` på varje ny knapp | `openDepositsGoalId` läses inte vid ritning; `aria-expanded` fast |
 | (KN8) samma fil, `fokusanrop` | varje rad i fokustabellen, och inget fokus vid utloggning | en per rad |
@@ -40078,7 +40080,7 @@ Etapp 2 ändrar samtidigt `app.js` och `style.css` i en annan kopia. Slås de ih
 - **Lås på kontots rad först**, inte `ON CONFLICT`. Skäl: främmande nyckeln till `users` och låset i `addCategory` kan annars låsa varandra. (ja, 2026-12-28 om samtidiga försök)
 - **Ett ändrat fält behåller id:t, och servern svarar `422`.** Skäl: ett nytt id hade sparat båda versionerna utan att användaren vet om det. (ja, 2026-12-28 om det tappade svaret)
 - **Sju dygn.** Skäl: omskick sker inom sekunder, men en flik kan stå öppen över en helg. Raden innehåller inga uppgifter i klartext. (nej)
-- **`404` vid borttagning räknas som klart bara för de tre nya.** Skäl: samma fel finns för poster, men deras beteende är låst i tester och hör inte till paketet. (ja, 2026-12-28 om det omskickade anropet)
+- **`404` vid borttagning räknas som klart bara för de tre nya.** Skäl: samma fel finns för poster, men deras beteende är låst i tester och hör inte till paketet. (ja, 2026-12-28 om det omskickade anropet) Ändrat 2026-12-30: posterna räknas på samma sätt.
 - **Bekräftelse för mål, insättningar och tak, men inte för engångsposter.** Skäl: ett borttaget mål ändrar tidigare månader. Engångsposterna ändras inte här. (nej)
 
 ## Etapp 5: mål, avtal och kalender, paket 5.3 till 5.6 [planen 2026-12-29]
@@ -41957,6 +41959,7 @@ I vyn Partner, ovanför partnerns budget och synligt också när den är `null`,
 | (GU15) `partner-socket.test.js`, `shared-api.test.js`, `partner.test.js` | en kropp som kommer efter Glömt lösenordet och Logga ut från alla enheter ger `401` och ändrar inget, för en utgift, en betalning och borttagen koppling; borttagen rad med en session som återkallas före transaktionen; en sparning utan `X-Save-Id` prövas också | prövningen bort, en per ställe |
 | (GU16) `shared-api.test.js` | taken på båda sidor om gränsen, två sparningar samtidigt, andras rader och listor räknas inte; 2 000 rader läses i en genomgång | `>=` → `>`; `mine = 1`, tiden, `link_id` och `U` bort |
 | (GU17) samma, `account.test.js` | låsen i `claimCode` och `removeList`: satserna, med partner och tidigare partner | en gren i taget; `ORDER BY id` bort |
+| (PA15), (GU7), (GU8), tillägg 2026-12-30 | kortet som öppnas igen medan det ritas om efter en borttagen koppling; låsen i `removeLink`; listan som hämtas om med en ny koppling medan sparningen väntar; Avbryt efter en misslyckad hämtning | `reopening === opening` → `true`; bara det egna kontot låst; `!form.pending` borta; `shared = known` borta |
 | (GU8), tillägg | formulärets `linkId` och de två texterna, fokus till felet, konto A:s fel efter omhämtningen, vyn stängd under en borttagning; ordningen `spent_on` före `created_at` i (GU4); samma `entry_id` med ett annat `link_id` avvisas i (GU1); (PA15) frågan med ny skuld, utan skuld och med ändrad koppling; (PA17) de tre texterna utan budget | en per regel |
 
 **Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a, och `partner-migration`; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en öppen och en avslutad rad per konto i `createAccount`, (PA8):s lista); `save-requests` (låsets sats); `helpers/dom.js`; (KB1); (PA15) och (PA17) i `partner-view`; `sidor`; `sidfot` rad 279.
@@ -42922,6 +42925,8 @@ Under Mitt konto står två knappar `Spara`, och de heter `Spara valen för mejl
 **Ta bort på en engångspost** frågar först, `Ta bort Bio i december 2026?`, med `askRemoval`: fokus på Avbryt, som lämnar tillbaka det.
 Det andra klicket i ett dubbelklick flyttar inte heller fokus (`mousedown` med `detail` över 1 stoppas i `onSingleClick`). Det gäller också en förfallen
 förekomst och Ta bort sparposten i varningen. När posten är borta får sektionens + Ny-knapp fokus, om användaren inte har gått vidare.
+Ett `404` på borttagningen betyder att den redan är gjord (`isMissingDone`): månaden hämtas om och inget fel visas. Det gäller varje `sendChange` som tar bort, också
+`Bara <månad>` (`PUT` med `skipped`) och `Från och med <månad>` på en återkommande post.
 
 **Datumfälten.** Datum och Första förfallodag är `type="date"`. Ett delvis ifyllt datum skickas inte (`isPartialDate`). Etiketterna är `Datum (valfritt)`, `Förfallodag`
 för en räkning, och `Till och med (ÅÅÅÅ-MM, valfritt)`. Till och med är kvar som text: Firefox och Safari på dator saknar månadsväljare. I `/raknare` är
@@ -42931,7 +42936,7 @@ kontantinsatsen och avgifterna märkta `(kr, valfritt)`.
 |-------|---------|--------|----------|
 | (SA1) | `server.test.js` | sidan med status, huvuden och länkar för `/apps`, `/ordlista`, ett okänt artikelnamn, ett utkast i drift och en stängd sida; samma byte för alla; filer utan kropp, men sidan för den som ber om `text/html`; `HEAD` | `Accept` borta; sidan borta; status 200; noindex borta; punktregeln borta; `core\|bilder` borta |
 | (SA2) | `login.test.js` | raden efter `401`, inte efter `429` eller i Skapa konto; borta vid nästa försök och byte av läge; knappen och fokus | `=== 401` → `!== 204`; `mode === 'login'` borta; döljningen borta; fokus |
-| (SA3) | `app.test.js` | två mål: rubriken, raden, datumet i den här och en annan månad; omritningen behåller värde och fokus; hemma när det stängs | placeringen; datumet; fokus; hem |
+| (SA3) | `app.test.js` | två mål: rubriken, raden, datumet i den här och en annan månad; omritningen behåller värde och fokus, och utan målet står formuläret före listan; hemma när det stängs | placeringen; datumet; fokus; hem |
 | (SA4) | `app.test.js`, `contracts-view.test.js` | inget namn på en radknapp finns två gånger, i månadsvyn och i Inställningar, och de två Spara under Mitt konto; `aria-label` innehåller det som syns | en `describedButton` i taget → `actionButton` |
-| (SA5) | `app.test.js` | fokus på rubrikerna; frågan: inget anrop före svaret, fokus på Avbryt och tillbaka, ett anrop, fokus efteråt, månaden i frågan | varje `focus`; `askRemoval` borta; `preventDefault` borta |
+| (SA5) | `app.test.js` | fokus på rubrikerna; frågan: inget anrop före svaret, fokus på Avbryt och tillbaka, ett anrop, fokus efteråt, månaden i frågan | varje `focus`; `isMissingDone` borta på var och en av de tre; `askRemoval` borta; `preventDefault` borta |
 | (SA6) | `app.test.js`, `sidfot.test.js` | typerna och etiketterna i `index.html`; delvis ifyllt datum och förfallodag skickas inte | varje rad i slingan |

@@ -296,7 +296,7 @@ test('(GU7) samma sparning två gånger ger en rad i varje konto, 422 för ett a
   assert.equal((await api.rows()).length, 2);
 });
 
-test('(GU7) sparningen och borttagningen låser båda kontona i ordning före allt annat', async (t) => {
+test('(GU7) sparningen, borttagningen och den borttagna kopplingen låser båda kontona i ordning före allt annat', async (t) => {
   const api = await open(t);
   const linkId = await api.link('anna', 'berit', 'k-1');
   const real = await api.db;
@@ -315,6 +315,11 @@ test('(GU7) sparningen och borttagningen låser båda kontona i ordning före al
   const locks = statements.findIndex(([sql]) => sql === lock);
   assert.deepEqual(statements[locks][1], [anna.id, berit.id]);
   assert.equal(statements.findIndex(([sql]) => sql.startsWith('DELETE')) > locks, true);
+  statements = [];
+  await api.unlink('berit', linkId);
+  const linkLocks = statements.filter(([sql]) => sql.startsWith('SELECT id, email FROM users') && sql.endsWith('ORDER BY id FOR UPDATE'));
+  assert.deepEqual(linkLocks.map(([, params]) => [...params].sort()), [[anna.id, berit.id].sort()]);
+  assert.equal(statements.indexOf(linkLocks[0]) < statements.findIndex(([sql]) => sql.startsWith('DELETE FROM partner_links')), true);
 });
 
 test('(GU10) efter en borttagen koppling har båda kvar sin egen lista, rad för rad i facit', async (t) => {

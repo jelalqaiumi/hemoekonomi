@@ -301,6 +301,20 @@ test('(PA15) frågan om kopplingen har skulden som den är nu, och inget belopp 
   }
 });
 
+test('(PA15) öppnas kortet igen medan det ritas om efter en borttagen koppling står inget gammalt besked där', async (t) => {
+  const page = await open(t, { card: linked() });
+  const next = [ok(EMPTY), null, ok(linked({ linkId: 'koppling-2' }))];
+  page.state.card = () => next.shift();
+  await page.click('partner-remove');
+  const waiting = page.held();
+  await page.click('back-from-account');
+  await page.click('show-account');
+  waiting.svara(ok(EMPTY));
+  await flush();
+  assert.equal(next.length, 0);
+  assert.deepEqual([visible(page), page.texts(), page.focus()], [['linked'], { status: '', error: '' }, 'back-from-account']);
+});
+
 // Varje anrop: hur det skickas, kortet före, kortet när det önskade är gjort och beskedet då.
 const FLOWS = Object.freeze({
   inbjudan: { card: EMPTY, done: invited(), text: 'Inbjudan är skickad.', button: 'invite-submit', send: async (page) => { page.field('email').value = 'Berit@example.se'; await page.submit('partner-invite-form'); } },
@@ -1124,6 +1138,31 @@ test('(GU8) formuläret hör till partnern det öppnades för, också när en an
   page.state.shared = (sent) => (sent.method === 'GET' ? both(listOf([], 0, { ...CILLA, linkId: 'koppling-3' }))() : failed(404, 'Kopplingen finns inte.'));
   await save(page);
   assert.equal(sharedText(page, 'form-error'), 'Kopplingen till cilla@example.se har gjorts om sedan du började. Betalningen sparades inte.');
+});
+
+test('(GU8) medan sparningen väntar säger en ny koppling inget i formuläret', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES)));
+  await page.click('shared-add');
+  fill(page, { name: 'På väg', amount: '70' });
+  page.state.shared = ({ method }) => (method === 'GET' ? both(listOf([], 0, CILLA))() : method === 'POST' ? null : { status: 204 });
+  const row = page.dom.falt('shared-list').children[0];
+  await save(page);
+  await press(button(row, 'Ta bort'));
+  await press(button(row.children.at(-1), 'Ta bort'));
+  assert.deepEqual([sharedText(page, 'debt'), sharedText(page, 'form-error'), page.dom.falt('shared-form').hidden], ['Ni är kvitt.', '', false]);
+  posts(page).at(-1).svara({ status: 201, json: {} });
+  await flush();
+  assert.deepEqual([page.dom.falt('shared-form').hidden, sharedText(page, 'error')], [true, '']);
+});
+
+test('(GU8) Avbryt efter en misslyckad hämtning lämnar kortet och fokus på + Ny utgift', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES)));
+  await page.click('shared-add');
+  fill(page, { name: 'Kvar', amount: '5' });
+  page.state.shared = ({ method }) => (method === 'POST' ? failed(422, 'Redan sparat.') : failed(500, 'Databasen svarar inte.'));
+  await save(page);
+  await page.click('shared-cancel');
+  assert.deepEqual([cards(page), page.focus(), page.dom.falt('shared-add').hidden], [[true, false, false], 'shared-add', false]);
 });
 
 test('(GU8) efter ett 404 tas inte fokus från den som har gått vidare', async (t) => {

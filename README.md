@@ -808,7 +808,9 @@ Titta på de här ställena, i den här ordningen:
    aldrig koden, länken eller e-postadressen, så du kan inte läsa koden där. Det
    gäller inte terminalen på din egen dator: utan `RESEND_API_KEY` skrivs de ut där.
 
-Har du ändrat något hos Render måste tjänsten starta om innan ändringen gäller.
+Ett ändrat värde under **Environment** hos Render gäller först efter en ny publicering: välj
+**Save, rebuild, and deploy** när du sparar, eller **Manual Deploy → Deploy latest commit**.
+**Restart service** räcker inte, för den startar med de gamla värdena.
 
 ---
 
@@ -1588,8 +1590,8 @@ på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får e
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
 servern startar inte. Bryts anslutningen till databasen under tiden försöker servern
 en gång till av sig själv. Står det ändå
-`Uppgraderingen av databasen avbröts. Inget är halvt sparat. Starta om servern. Hjälper det inte: se README.`
-är adressen till databasen rätt. Gör som under
+`Uppgraderingen av databasen avbröts. Inget är halvt sparat. Publicera igen. Hjälper det inte: se README.`
+är adressen till databasen rätt. På din egen dator räcker det att starta om. På nätet: gör som under
 [Om en publicering går fel](#om-en-publicering-går-fel).
 
 **Uppgraderingen går inte att ångra.** Den förra versionen av appen startar inte mot
@@ -1639,6 +1641,8 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
   APP_URL saknas eller är ingen giltig adress. Sätt den till appens adress med https:// först och inget efter domänen, och starta om.
   ```
 
+  Hos Render gäller ett rättat värde först efter **Save, rebuild, and deploy**.
+
   Giltigt betyder här: börjar med `https://`, har inget efter domänen (ingen
   sökväg som `/app`, ingen frågesträng) och inget användarnamn eller lösenord.
   Ett enda snedstreck direkt efter domänen godtas och tas bort, så
@@ -1660,7 +1664,7 @@ DATABASE_URL saknas eller har fel form. Sätt den till databasens adress, som b�
 ```
 
 Kopiera adressen från Neon igen enligt [Databasen hos Neon](#1-databasen-hos-neon),
-klistra in bara den som `DATABASE_URL` och starta om. Servern visar ett fel i
+klistra in bara den som `DATABASE_URL` och välj **Save, rebuild, and deploy**. Servern visar ett fel i
 taget, så är `APP_URL` också fel står raden om den först.
 
 ---
@@ -1743,9 +1747,8 @@ skapa konton, byta ett glömt lösenord, byta e-postadress eller ta bort kontot.
    och `www.hemochekonomi.se`.
 2. Lägg in de DNS-poster Render visar hos din domänregistrar. Render ordnar
    HTTPS-certifikatet själv.
-3. Sätt `APP_URL` till `https://hemochekonomi.se` och se till att tjänsten
-   startas om. Starta en ny driftsättning för hand (**Manual Deploy**) om den
-   inte startar om av sig själv.
+3. Sätt `APP_URL` till `https://hemochekonomi.se` och välj **Save, rebuild, and
+   deploy**. Värdet gäller när den publiceringen är klar.
 
 **Adressen utan www är den riktiga.** Sidornas canonical-länk och sitemap
 pekar alltid på `https://hemochekonomi.se`. Ställ in att
@@ -1808,7 +1811,8 @@ Kör kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citatteckne
    ```
 
 4. Står din egen adress där är värdet rätt: behåll `1`. Står `203.0.113.99` där: ändra
-   `TRUST_PROXY` till `sista:1` hos Render, vänta på omstarten och gör om punkt 2 och 3.
+   `TRUST_PROXY` till `sista:1` hos Render, välj **Save, rebuild, and deploy**, vänta tills
+   publiceringen är klar och gör om punkt 2 och 3.
    Fortsätt med `sista:2` och så vidare tills din egen adress står där, både med och
    utan huvudet `X-Forwarded-For` i punkt 2.
 
@@ -1833,8 +1837,8 @@ Så slår du på dem, i den här ordningen:
 3. GitHub, ditt repo: **Settings → Secrets and variables → Actions → New repository
    secret**. Namnet är `MAILING_JOB_KEY`. Klistra in nyckeln utan radbrytning eller
    blanksteg efter.
-4. Render, tjänsten: **Environment**, samma namn och värde. Spara och vänta på
-   omstarten. Nu syns kortet och policytexterna. Har nyckeln fel form står
+4. Render, tjänsten: **Environment**, samma namn och värde. Välj **Save, rebuild, and
+   deploy** och vänta tills publiceringen är klar. Nu syns kortet och policytexterna. Har nyckeln fel form står
    `Utskicken är avstängda: MAILING_JOB_KEY ska ha 43 till 128 tecken, …` i Renders logg.
 5. GitHub: **Actions → Dagens utskick → Run workflow**. Jobbet ska bli grönt med
    `Servern svarade 204.`, och raden `Mejlen skickas inte just nu.` försvinner ur kortet
@@ -1930,9 +1934,14 @@ Blir bygget rött, eller startar inte den nya versionen, ligger den förra kvar 
 
 ## Om en publicering går fel
 
-**Säger loggen `Uppgraderingen av databasen avbröts.`?** Starta om en gång först: välj
-**Manual Deploy → Restart service** hos Render. Det som redan är klart görs inte om. Säger
-loggen samma sak igen: läs raden `Orsak:` och fortsätt nedan.
+**Säger loggen `Uppgraderingen av databasen avbröts.`?** Publicera igen direkt: välj
+**Manual Deploy → Deploy latest commit** hos Render. Det som redan är klart görs inte om.
+Vänta inte: den gamla versionen kan fortfarande svara, men tjänsten vilar efter 15 minuter
+utan besök, och den gamla versionen startar inte mot en databas som har börjat uppgraderas.
+Säger loggen samma sak igen: läs raden `Orsak:` och fortsätt nedan.
+
+**Välj inte Restart service.** Den startar versionen som kördes senast, och efter en
+misslyckad publicering är det den gamla.
 
 **Klicka inte på Rollback hos Render direkt.** Rollback sätter tillbaka den gamla koden men
 inte den gamla databasen. Har den nya versionen startat kan den ha uppgraderat databasen, och
@@ -1942,12 +1951,13 @@ versionerna har samma databasversion.
 
 ### Vad du kan göra själv
 
-1. Öppna sajten. Fungerar den för användarna är det ingen brådska.
+1. Öppna sajten. Fungerar den, och loggen inte nämner uppgraderingen av databasen, ligger
+   den förra versionen kvar och du kan ta det lugnt.
 2. Läs de sista raderna under **Logs** hos Render:
 
    | Rad i loggen | Vad du gör |
    |---|---|
-   | `APP_URL saknas …` eller `DATABASE_URL saknas …` | Rätta värdet under **Environment**, se [Miljövariabler](#miljövariabler). |
+   | `APP_URL saknas …` eller `DATABASE_URL saknas …` | Rätta värdet under **Environment** och välj **Save, rebuild, and deploy**, se [Miljövariabler](#miljövariabler). |
    | `Databasen gick inte att öppna. Kontrollera DATABASE_URL och försök igen.` | Titta hos Neon om databasen är igång och om månadens timmar är slut. Samma rad kommer om en gammal version möter en uppgraderad databas. |
    | `<paket>: <allvar>, <adress>` | Ett beroende har en känd sårbarhet och bygget stoppades, se [Kontrollera beroendena](#kontrollera-beroendena). |
    | Mejlen går inte fram | Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). |
