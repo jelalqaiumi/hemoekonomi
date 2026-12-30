@@ -3,11 +3,13 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { NOT_LOGGED_IN_MESSAGE } from '../src/server/auth.js';
+import { NOT_LOGGED_IN_MESSAGE, hashToken } from '../src/server/auth.js';
 import { requestDeleteCode, requestEmailChange } from '../src/server/account.js';
 import { removeCategory } from '../src/server/categories.js';
 import { closeDatabase, getDatabase, readRows, write } from '../src/server/db.js';
+import { PARTNER_MESSAGES } from '../src/server/partner.js';
 import { TEST_PASSWORD, signIn } from './helpers/account.js';
+import { insertAccount } from './helpers/sql.js';
 
 // Det samlade ägartestet (PLAN.md del 13, paket 36): varje väg i API:t prövas
 // med konto B:s session mot konto A:s id:n och nycklar. Konto A:s rader jämförs
@@ -31,6 +33,7 @@ const DEPOSIT_NOT_FOUND = 'Insättningen finns inte.';
 const NOTICE_NOT_FOUND = 'Notisen finns inte.';
 const CODE_GONE = 'Koden gäller inte längre. Börja om.';
 const IMPORT_REJECTED = 'En av raderna går inte att spara. Kontrollera kategorierna och försök igen.';
+const INVITE_GONE = Object.freeze({ status: 410, text: JSON.stringify({ error: PARTNER_MESSAGES.inviteGone }) });
 const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
 
 // Vägarna utan data som hör till ett konto i adressen eller svaret. De prövas i
@@ -46,6 +49,13 @@ const SESSION_HANDLERS = Object.freeze([
   'POST handleRequestDeleteCode',
   'POST handleRequestEmailChange',
   'POST handleLogOutEverywhere',
+  'POST handleUnsubscribe',
+  'POST handleMailingJob',
+  'POST handleInvitePartner',
+  'DELETE handleCancelInvite',
+  'POST handleSubscribe',
+  'POST handleConfirmSubscription',
+  'POST handleEndSubscription',
   'GET handleReadExchangeRates'
 ]);
 
@@ -147,6 +157,38 @@ async function accountCodes(db, userId, account) {
   return { remove: remove.token, change: change.token };
 }
 
+// En egen partner som har svarat Ja och har en post, och en väntande inbjudan till någon annan.
+async function addPartner(db, userId, { id, prefix, sek }) {
+  const partnerId = `partner-${id}`;
+  await insertAccount(db, partnerId, `${partnerId}@example.se`, NOW);
+  await write(
+    db,
+    "INSERT INTO month_items (id, user_id, month, kind, name, amount_ore, category, created_at) VALUES (?, ?, ?, 'income', ?, ?, 'salary', ?)",
+    [`lon-${id}`, partnerId, MONTH, `${prefix} partners lön`, sek * 100 + 900, NOW]
+  );
+  const partner = { linkId: `koppling-${id}`, token: `inbjudan-${id}` };
+  await link(db, partner.linkId, userId, partnerId);
+  await write(
+    db,
+    'INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+    [userId, `${prefix.toLowerCase()}-inbjudna@example.se`, hashToken(partner.token), NOW, '2026-11-27T10:00:00.000Z']
+  );
+  return partner;
+}
+
+// Två konton som är partner och båda har svarat Ja.
+async function link(db, linkId, first, second) {
+  for (const [own, other] of [[first, second], [second, first]]) {
+    await write(db, 'INSERT INTO partner_links (user_id, partner_id, link_id, shares, created_at) VALUES (?, ?, ?, 1, ?)', [own, other, linkId, NOW]);
+  }
+}
+
+// Berit och Anna blir varandras partner i stället för dem de hade.
+async function linkAccounts(db, anna, berit) {
+  await write(db, 'DELETE FROM partner_links');
+  await link(db, 'koppling-ab', anna.userId, berit.userId);
+}
+
 // Ett konto med minst en rad i varje tabell som hör till ett konto. Allt som
 // går att skapa genom API:t skapas så; notiserna och serien med samma series_id
 // i båda kontona skrivs med SQL.
@@ -207,8 +249,11 @@ async function createAccount(api, account) {
   );
   // Olika svar på samma serie, så att det ena kontots svar syns hos det andra.
   await ok(call('PUT', `/api/avtal/${SHARED_SERIES}/anvandning`, { cookie, body: { used: account === ANNA, today: account === ANNA ? '2026-11-19' : '2026-11-18' } }), 204);
+  await put('/api/mig/utskick', { reminders: account === ANNA, monthlyReport: account === BERIT });
+  await write(db, 'INSERT INTO mailings (user_id, item_key, created_at) VALUES (?, ?, ?)', [userId, `report:${account.prefix}`, NOW]);
   const codes = await accountCodes(db, userId, account);
-  return { ...account, cookie, userId, codes, custom, bill, saving, itemBill, savingItem, goal, deposit };
+  const partner = await addPartner(db, userId, account);
+  return { ...account, cookie, userId, codes, partner, custom, bill, saving, itemBill, savingItem, goal, deposit };
 }
 
 // Bara Anna har betalat serien som finns i båda kontona, har en senare version av
@@ -288,10 +333,15 @@ async function snapshot(db, tables, userId) {
   return rows;
 }
 
+// De enda svaren som beror på vem som är partner.
+const PARTNER_ROUTE = '/api/partner';
+const PARTNER_BUDGET_ROUTE = `/api/partner/budget/${MONTH}/${TODAY}`;
+
 const READ_ROUTES = Object.freeze([
   ['GET handleMe', '/api/mig'],
   ['GET handleExport', '/api/mig/export'],
   ['GET handleExportItemsCsv', '/api/mig/poster/2026/csv'],
+  ['GET handleReadMailSettings', '/api/mig/utskick'],
   ['GET handleReadCategories', '/api/kategorier'],
   ['GET handleReadCategoryHistory', '/api/kategoriforslag'],
   ['GET handleReadNotices', '/api/notiser'],
@@ -305,7 +355,9 @@ const READ_ROUTES = Object.freeze([
   ['GET handleReadMonth', '/api/manad/2026-12'],
   ['GET handleReadOverview', '/api/oversikt/2026-12'],
   ['GET handleReadReport', '/api/rapport/2026-12/12'],
-  ['GET handleReadReport', '/api/rapport/2026-12/12/csv']
+  ['GET handleReadReport', '/api/rapport/2026-12/12/csv'],
+  ['GET handleReadPartner', PARTNER_ROUTE],
+  ['GET handleReadPartnerBudget', PARTNER_BUDGET_ROUTE]
 ]);
 
 async function readAll(call, cookie) {
@@ -356,8 +408,15 @@ function attacks(anna, berit) {
     ['PUT handleChangeTemplate', (id) => [`/api/mallar/${berit.bill.seriesId}/${MONTH}`, { ...template, category: id }], anna.custom, 400, null],
     ['DELETE handleEndTemplate', (id) => [`/api/mallar/${id}/${COUNTING_START}`], anna.bill.seriesId, 404, ITEM_NOT_FOUND],
     ['DELETE handleDeleteAccount', (token) => ['/api/mig', { token, code: CODE }], anna.codes.remove, 410, CODE_GONE],
-    ['PUT handleChangeEmail', (token) => ['/api/mig/epost', { token, oldCode: CODE, newCode: CODE }], anna.codes.change, 410, CODE_GONE]
-  ].map(([route, request, id, status, message]) => ({ route, request, id, status, message, missing }));
+    ['PUT handleChangeEmail', (token) => ['/api/mig/epost', { token, oldCode: CODE, newCode: CODE }], anna.codes.change, 410, CODE_GONE],
+    ['PUT handleSetSharing', (linkId) => ['/api/partner', { linkId, shares: false }], anna.partner.linkId, 404, PARTNER_MESSAGES.linkGone],
+    ['DELETE handleRemovePartner', (linkId) => ['/api/partner', { linkId }], anna.partner.linkId, 404, PARTNER_MESSAGES.linkGone],
+    // Den som har länken vet redan att inbjudan finns, så svaret får skilja sig från ett okänt token.
+    ['POST handleReadInvite', (token) => ['/api/partner/inbjudan/visa', { token }], anna.partner.token, 403, PARTNER_MESSAGES.inviteOtherAddress, INVITE_GONE],
+    ...[true, false].map((accept) => (
+      ['POST handleAnswerInvite', (token) => ['/api/partner/inbjudan/svar', { token, accept }], anna.partner.token, 403, PARTNER_MESSAGES.inviteOtherAddress, INVITE_GONE]
+    ))
+  ].map(([route, request, id, status, message, unknownAnswer]) => ({ route, request, id, status, message, missing, unknownAnswer }));
 }
 
 // Anropen där Berit skriver med samma standardnyckel, månad, notisslag eller
@@ -365,6 +424,7 @@ function attacks(anna, berit) {
 function sharedKeyWrites(berit) {
   const item = expense(BERIT, 'electricity');
   return [
+    ['PUT handleSaveMailSettings', '/api/mig/utskick', { reminders: false, monthlyReport: false }, 200],
     ['PUT handleChangeCategory', '/api/kategorier/electricity', { name: 'Elen', hidden: true }, 200],
     ['POST handleCreateCategory', '/api/kategorier', { name: 'Annas garage', type: 'fixed', icon: 'car', color: 'blue' }, 201],
     ['POST handleMarkNoticeShown', '/api/notiser/other_budget_moved/visad', undefined, 204],
@@ -400,7 +460,7 @@ test('(OW1) varje väg i handleApiRequest finns i ägartestet', async () => {
   assert.equal(/\bgetDatabase\s*\(/.test(body), false, 'handleApiRequest anropar getDatabase');
   assert.equal(/\breadRows\s*\(/.test(body), false, 'handleApiRequest anropar readRows');
 
-  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {}, deposit: {}, codes: {} };
+  const account = { bill: {}, saving: {}, itemBill: {}, savingItem: {}, goal: {}, deposit: {}, codes: {}, partner: {} };
   const covered = new Set([
     ...SESSION_HANDLERS,
     ...READ_ROUTES.map(([route]) => route),
@@ -440,12 +500,15 @@ test('konto B:s läsningar är desamma med och utan konto A:s data', async (t) =
   await ok(api.call('POST', `/api/rakningar/series:${SHARED_SERIES}:2026-10/betald`, { cookie: berit.cookie }), 204);
 });
 
-test('konto B:s session kan varken läsa, ändra eller ta bort något med konto A:s id:n och nycklar', async (t) => {
+async function tryAttacks(t, { linked }) {
   const api = await openApi(t);
   const { db, call } = api;
   const anna = await createAccount(api, ANNA);
   const berit = await createAccount(api, BERIT);
   await addOnlyForAnna(api, anna);
+  if (linked) {
+    await linkAccounts(db, anna, berit);
+  }
   const tables = await accountTables(db);
   const annaBefore = await snapshot(db, tables, anna.userId);
   const beritBefore = await snapshot(db, tables, berit.userId);
@@ -453,7 +516,7 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
     assert.notEqual(annaBefore[table].length, 0, `Anna saknar rader i ${table}`);
   }
 
-  for (const { route, request, id, status, message, missing } of attacks(anna, berit)) {
+  for (const { route, request, id, status, message, missing, unknownAnswer } of attacks(anna, berit)) {
     const send = async (value, cookie) => {
       const [path, body, saveId] = request(value);
       return call(methodOf(route), path, { body, cookie, account: berit.userId, saveId });
@@ -468,17 +531,21 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
     assert.deepEqual(await snapshot(db, tables, berit.userId), beritBefore, `${label} ändrade Berits rader`);
 
     const unknown = await send(missing, berit.cookie);
-    assert.equal(unknown.statusCode, res.statusCode, label);
-    assert.equal(unknown.text, res.text, `${label}: svaret röjer att id:t finns`);
+    assert.equal(unknown.statusCode, unknownAnswer?.status ?? res.statusCode, label);
+    assert.equal(unknown.text, unknownAnswer?.text ?? res.text, `${label}: svaret röjer att id:t finns`);
 
     const anonymous = await send(id, undefined);
     assert.equal(anonymous.statusCode, 401, label);
     assert.deepEqual(anonymous.body, { error: NOT_LOGGED_IN_MESSAGE }, label);
     assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore, `${label} utan session`);
   }
-});
+}
 
-test('två konton med samma standardnyckel, månad och series_id: konto B:s skrivningar rör inte konto A:s rader', async (t) => {
+test('konto B:s session kan varken läsa, ändra eller ta bort något med konto A:s id:n och nycklar', (t) => tryAttacks(t, { linked: false }));
+
+test('(PA7) detsamma när kontona är partner och båda har svarat Ja', (t) => tryAttacks(t, { linked: true }));
+
+async function trySharedKeyWrites(t, { linked }) {
   const api = await openApi(t);
   const { db, call } = api;
   const anna = await createAccount(api, ANNA);
@@ -486,6 +553,9 @@ test('två konton med samma standardnyckel, månad och series_id: konto B:s skri
   await addOnlyForAnna(api, anna);
   const tables = await accountTables(db);
   await useBeritsCategory(db, anna, berit);
+  if (linked) {
+    await linkAccounts(db, anna, berit);
+  }
   const annaBefore = await snapshot(db, tables, anna.userId);
   const annaReads = await readAll(call, anna.cookie);
 
@@ -499,7 +569,13 @@ test('två konton med samma standardnyckel, månad och series_id: konto B:s skri
     assert.notDeepEqual(await snapshot(db, tables, berit.userId), beritBefore, `${route} ${path} skrev inget`);
     assert.deepEqual(await snapshot(db, tables, anna.userId), annaBefore, `${route} ${path} ändrade Annas rader`);
   }
-  assert.deepEqual(await readAll(call, anna.cookie), annaReads);
+  const annaReadsAfter = await readAll(call, anna.cookie);
+  if (linked) {
+    // Annas partner är Berit, så hennes ändringar syns där, och bara där.
+    assert.notEqual(annaReadsAfter[PARTNER_BUDGET_ROUTE], annaReads[PARTNER_BUDGET_ROUTE]);
+    annaReadsAfter[PARTNER_BUDGET_ROUTE] = annaReads[PARTNER_BUDGET_ROUTE];
+  }
+  assert.deepEqual(annaReadsAfter, annaReads);
 
   // Annas tak på Mobil får inte ta bort Berits tak när hennes kategori flyttas dit.
   assert.deepEqual(
@@ -510,6 +586,63 @@ test('två konton med samma standardnyckel, månad och series_id: konto B:s skri
   assert.deepEqual(await readRows(db, 'SELECT used FROM subscription_checks WHERE user_id = ? AND series_id = ?', [berit.userId, SHARED_SERIES]), []);
   assert.deepEqual(await readRows(db, 'SELECT id FROM templates WHERE user_id = ? AND series_id = ?', [berit.userId, SHARED_SERIES]), []);
   assert.deepEqual(await readRows(db, 'SELECT id FROM bill_payments WHERE user_id = ? AND series_id = ?', [berit.userId, SHARED_SERIES]), []);
+}
+
+test('två konton med samma standardnyckel, månad och series_id: konto B:s skrivningar rör inte konto A:s rader', (t) => trySharedKeyWrites(t, { linked: false }));
+
+test('(PA7) detsamma för skrivningarna när kontona är partner och båda har svarat Ja', (t) => trySharedKeyWrites(t, { linked: true }));
+
+test('(PA7) med en partner som svarat Ja ändras bara partnerns budget av läsningarna', async (t) => {
+  const api = await openApi(t);
+  const { db, call } = api;
+  const anna = await createAccount(api, ANNA);
+  const berit = await createAccount(api, BERIT);
+  await addOnlyForAnna(api, anna);
+  const before = await readAll(call, berit.cookie);
+  const annaBefore = await readAll(call, anna.cookie);
+  await linkAccounts(db, anna, berit);
+  const after = await readAll(call, berit.cookie);
+  const annaAfter = await readAll(call, anna.cookie);
+  const changed = (first, second) => READ_ROUTES.map(([, path]) => path).filter((path) => first[path] !== second[path]);
+  assert.deepEqual(changed(before, after), [PARTNER_ROUTE, PARTNER_BUDGET_ROUTE]);
+  assert.deepEqual(changed(annaBefore, annaAfter), [PARTNER_ROUTE, PARTNER_BUDGET_ROUTE]);
+  assert.equal(JSON.parse(after[PARTNER_BUDGET_ROUTE]).budget.email, ANNA.email);
+  assert.equal(after[PARTNER_BUDGET_ROUTE].includes('Annas ström'), true);
+  assert.equal(after[PARTNER_BUDGET_ROUTE].includes('Berits'), false);
+});
+
+// (PA8) Rätten att läsa avgörs på ett ställe, och kopplingen läses bara där den ska.
+test('(PA8) källtexten: budgetOwnerFor, partner_links och budgetvägen står bara där de ska', async () => {
+  const root = new URL('../src/', import.meta.url);
+  const found = { budgetOwnerFor: [], partner_links: [], readPartnerBudget: [] };
+  for (const name of await fs.readdir(root, { recursive: true })) {
+    if (name.endsWith('.js')) {
+      const file = name.replaceAll('\\', '/');
+      const source = await fs.readFile(new URL(file, root), 'utf8');
+      for (const [word, files] of Object.entries(found)) {
+        const count = source.split(new RegExp(`\\b${word}\\b`)).length - 1;
+        if (count > 0) {
+          files.push(`${file} ${count}`);
+        }
+      }
+    }
+  }
+  // I partner.js importen och ett anrop; i api.js importen och ett anrop.
+  assert.deepEqual(found.budgetOwnerFor.sort(), ['server/partner-access.js 1', 'server/partner.js 2']);
+  assert.deepEqual(found.readPartnerBudget.sort(), ['server/api.js 2', 'server/partner.js 1']);
+  assert.deepEqual(found.partner_links.map((row) => row.split(' ')[0]).sort(), [
+    'server/api.js', 'server/migration-partner.js', 'server/partner-access.js', 'server/partner.js'
+  ]);
+  assert.equal(found.partner_links.includes('server/api.js 1'), true, 'api.js har partner_links bara i EXPORT_TABLES');
+  const api = (await fs.readFile(new URL('server/api.js', root), 'utf8')).replaceAll('\r\n', '\n');
+  assert.equal(api.includes("\n  ['partner_links', 'shares, created_at', 'created_at'],\n"), true);
+  assert.equal(api.split(`  if (partnerBudget !== null) {
+    if (req.method === 'GET') {
+      await handleReadPartnerBudget(req, res, now, partnerBudget);
+      return true;
+    }
+    sendJson(res, 405,`).length, 2);
+  assert.equal(api.split('partnerBudgetFromPath(').length, 3);
 });
 
 test('(OW2) konto A:s tak syns inte i konto B:s budgetNotice', async (t) => {

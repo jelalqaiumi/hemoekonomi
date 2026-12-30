@@ -38666,6 +38666,866 @@ licens, cachetiden och färgbeskrivningen av appen.
 - **Brytpunkten i sidhuvudet behålls och avståndet krymper.** Skäl: i sidhuvudet får bara de två valen tillkomma. (nej)
 - **Listorna över ändrade tester bygger på sökningar.** (ja, 2026-12-01 och 2026-12-03)
 
+## Etapp 3: öppna räknare, omgång 1 [användarens uppdrag 2026-12-28, Del 1]
+
+Omfattar 3.1 och 3.4 i `PLAN.md`. Lön, bolån, ROT och RUT, CSN och buffert kommer i omgång 2, med samma mall.
+Etapp 2 äger sidhuvud, sidfot, typsnitt och cachetid. Inget av det ändras här. Inga nya beroenden.
+Tal märkta **okört** är räknade för hand av arkitekten. Inget i avsnittet är kört.
+
+### Adresserna
+
+| Adress | `key` | Rubrik (h1) |
+|---|---|---|
+| `/rakna` | | `Räkna` |
+| `/rakna/ranta-pa-ranta` | `growth` | `Ränta på ränta` |
+| `/rakna/lan` | `loan` | `Lån och amortering` |
+| `/rakna/valuta` | `currency` | `Räkna om valuta` |
+| `/rakna/elkostnad` | `electricity` | `Vad kostar elen?` |
+| `/rakna/bilkostnad` | `car` | `Vad kostar bilen?` |
+
+`/raknare` är oförändrad och får ett kort på samlingssidan. Bara exakta sökvägar svarar: `/rakna/`,
+`/rakna/lan/`, `/Rakna` och okända namn ger `404` utan kropp. En frågedel ignoreras.
+
+### Filerna
+
+| Fil | Ansvar |
+|---|---|
+| `src/core/fields.js` (ny) | fältkontroller som flera räknare delar |
+| `src/core/electricity.js`, `src/core/car.js` (nya) | elkostnad och bilkostnad |
+| `src/server/calculators.js` (ny) | listan över räknarna, deras HTML och samlingssidan |
+| `src/web/raknesida.js` (ny) | startar räknaren på en öppen sida |
+| `src/web/rakna.js` | två nya: `createElectricityCalculator`, `createCarCalculator`. De andra ändras inte |
+| `src/server/seo.js` | `fillTemplate` flyttas hit från `articles.js` och exporteras |
+| `src/server/server.js`, `src/server/log.js` | vägarna; `rakna` och `raknesida.js` i `KNOWN_SEGMENTS` |
+
+**Sidmallen är `src/artiklar/mall.html`**, oförändrad och inte kopierad. Den har redan huvud, sidhuvud, sidfot
+och platshållare, så att etapp 2:s ändringar följer med. Ingen ny HTML-fil i `src/web`.
+
+### Kärnan
+
+**`fields.js`.** Från `calc.js` flyttas, oförändrade: `assertValid`, `isWholeWithin`, `isBlank`, `normalizeNumber`,
+`checkAmountOre`, `checkOptionalAmountOre` och `collect`. `exchange.js` tar `assertValid` och `isWholeWithin`
+därifrån och tappar sina kopior. `fields.js` importerar bara `entry.js` och `money.js`. Två nya:
+
+```js
+// Tal med högst två decimaler -> heltal i hundradelar. Första träff vinner:
+// notNumber, negative (v < 0), tooLarge (v > maxHundredths / 100), decimals (avvikelse >= 1e-6).
+export function checkHundredths(raw, { maxHundredths, texts })   // { value } | { message }
+// Heltal. notWhole, tooFew (v < min), tooMany (v > max).
+export function checkWhole(raw, { min, max, texts })             // { value } | { message }
+```
+
+`checkGrowthRate` och `checkGrowthYears` byggs på dem, med samma texter som i dag. `0` godtas av `checkHundredths`,
+så att inget fel blinkar när någon börjar skriva `0,65`. `-0` blir `0`.
+
+**`electricity.js`.** Priset är i öre per kWh med två decimaler, alltså hundradels öre.
+
+```js
+export const ELECTRICITY_MAX_KWH = 1000000;
+export const ELECTRICITY_MAX_PRICE_HUNDREDTHS = 200000;          // 2000 öre
+export function validateElectricityDraft({ usageKwh, fixedPrice, fixedFeeSek, variablePrice, variableFeeSek })
+//   { ok: true, value: { usageKwh, fixed, variable } } där fixed och variable är { priceHundredths, feeOre } | null
+//   { ok: false, errors: [{ field, message }] } i fältens ordning
+export function electricityCost(value)      // { fixed, variable }, var och en { yearOre, monthOre } | null
+export function electricityText(name, cost) // `Fast avtal: 571,92\u00a0kr per månad, 6\u00a0863,00\u00a0kr per år.`
+export function comparisonText(costs)       // text | '' när bara ett avtal finns
+```
+
+```js
+yearOre = divideRoundHalfUp(usageKwh * priceHundredths, 100) + 12 * feeOre
+monthOre = divideRoundHalfUp(yearOre, 12)
+```
+
+- Avgiften är `checkOptionalAmountOre`, med de texterna. Tomt är `0`.
+- Ett avtal med tomt pris och avgiften `0` finns inte (`null`). Saknas båda: fältet `price` (utan ruta),
+  `Fyll i elpriset för minst ett avtal.` Tomt pris men en avgift: avtalets prisfält, `Fyll i elpriset för avtalet också.`
+- `comparisonText`: `Rörligt avtal är 1\u00a0242,50\u00a0kr billigare per år med de här priserna.`, `Fast avtal är … billigare
+  per år med de här priserna.` eller `Avtalen kostar lika mycket med de här priserna.` Skillnaden räknas på `yearOre`.
+
+| Fel | Text |
+|---|---|
+| `usageKwh` | `Förbrukningen måste vara ett helt antal kWh, till exempel 5000.` / `Förbrukningen måste vara minst 1 kWh.` / `Förbrukningen får vara högst 1\u00a0000\u00a0000 kWh.` |
+| priset | `Elpriset måste vara ett tal i öre, till exempel 125,50.` / `Elpriset kan inte vara negativt.` / `Elpriset får vara högst 2000 öre per kWh.` / `Elpriset får ha högst två decimaler.` |
+
+**Exempel (okört):** 5000 kWh. Fast 125,50 öre och 49 kr: 5000 · 12550 / 100 = 627500, plus 12 · 4900 = 58800, ger
+`yearOre` 686300 och `monthOre` 57192 (57191,67). Rörligt 98,25 öre och 59 kr: 491250 + 70800 = 562050, och
+46838 (46837,5, halva uppåt). Skillnad 124250 öre.
+
+**`car.js`.**
+
+```js
+export const CAR_MAX_MIL = 50000;
+export const CAR_MAX_CONSUMPTION_HUNDREDTHS = 10000;             // 100 liter eller kWh per mil
+export const CAR_MAX_FUEL_PRICE_ORE = 100000;                    // 1000 kr
+export function validateCarDraft({ mil, consumption, fuelPrice, insuranceSek, interestSek, taxSek, depreciationSek, otherSek })
+//   value: { mil, consumptionHundredths, fuelPriceOre, insuranceOre, interestOre, taxOre, depreciationOre, otherOre }
+export function carCost(value)
+//   { yearOre, monthOre, perMilOre, parts: [{ label, ore }] } med bara delar större än 0
+```
+
+```js
+fuelOre = divideRoundHalfUp(mil * consumptionHundredths * fuelPriceOre, 100)
+yearOre = fuelOre + depreciationOre + 12 * insuranceOre + 12 * interestOre + taxOre + otherOre
+monthOre = divideRoundHalfUp(yearOre, 12)
+perMilOre = divideRoundHalfUp(yearOre, mil)
+```
+
+- Försäkring och ränta är per månad, skatt, värdeminskning och övrigt per år. Alla fem är `checkOptionalAmountOre`.
+- Förbrukning och pris: båda tomma är `0`. Är bara det ena tomt får det felet `Fyll i förbrukningen per mil också.`
+  respektive `Fyll i priset per liter eller kWh också.`
+- Allt giltigt men `yearOre` skulle bli `0`: fältet `cost` (utan ruta), `Fyll i minst en kostnad.`
+- `label`, i ordning: `Drivmedel`, `Värdeminskning`, `Försäkring`, `Ränta och avgifter på billånet`, `Skatt`, `Övrigt`.
+
+| Fel | Text |
+|---|---|
+| `mil` | `Antalet mil måste vara ett heltal, till exempel 1500.` / `Antalet mil måste vara minst 1.` / `Antalet mil får vara högst 50\u00a0000.` |
+| `consumption` | `Förbrukningen måste vara ett tal, till exempel 0,65.` / `Förbrukningen kan inte vara negativ.` / `Förbrukningen får vara högst 100 per mil.` / `Förbrukningen får ha högst två decimaler.` |
+| `fuelPrice` | `Priset måste vara ett tal, till exempel 18,50.` / `Priset kan inte vara negativt.` / `Priset får vara högst 1000 kr.` / `Priset får ha högst två decimaler.` |
+
+**Exempel (okört):** 1500 mil, 0,65 à 18,49 kr, försäkring 450 kr, ränta 300 kr, skatt 1200, värdeminskning 18000,
+övrigt 4000. `fuelOre` = 1500 · 65 · 1849 / 100 = 1802775. `yearOre` = 1802775 + 1800000 + 540000 + 360000 + 120000 +
+400000 = 5022775. `monthOre` 418565 (418564,58), `perMilOre` 3349 (3348,52). Halva uppåt: 2 mil och bara skatt
+0,05 kr ger `perMilOre` 3 (2,5) och `monthOre` 0.
+
+De exporterade räkne- och textfunktionerna kastar `RangeError` genom `assertValid` för annat än validerad indata, som i `calc.js`.
+
+### Servern
+
+```js
+// calculators.js
+export const CALCULATIONS_PATH = '/rakna';
+export const CALCULATION_NOTE = 'Beräkningarna är förenklade och inte finansiell rådgivning.'; // articles.js importerar den
+export const CALCULATORS;                       // frusna { key, path, title, heading, description, card, ingress }, i ordning
+export const CALCULATOR_PATHS;                  // ['/rakna', ...varje path]
+export function growthBody(); export function currencyBody(currency); export function loanBody();
+export function electricityBody(); export function carBody();
+export function calculatorBox(id, heading, body, attributes)   // rutan med class="artikel-ruta", rubriken h2 och hidden
+export function renderCalculatorPage(template, pathname)       // sidan för en av CALCULATOR_PATHS, annars null
+```
+
+`textField`, `currencyOption`, `renderCurrencyCalculator` och `renderGrowthCalculator` flyttas från `articles.js`,
+som använder `growthBody` och `currencyBody`. **Artikelsidornas HTML ska bli byte för byte densamma.** Varken `calculators.js`
+eller `seo.js` importerar `articles.js`.
+
+`server.js`: efter API:t och före artiklarna. Koden som i dag skickar en artikelsida bryts ut till en funktion som
+båda använder: mallen läses, `insertArticles`, `renderPage`, `PAGE_POLICY` och `Content-Length`. Räknarsidorna har
+inget `X-Robots-Tag`. De öppnar inte databasen. `/sitemap.xml` får `[...CALCULATOR_PATHS, ...articlePaths(…)]`, och
+`INDEXED_PATHS` är oförändrad. `STATIC_ROUTES` får `/raknesida.js`.
+
+**Räknarsidans innehåll**, i mallens `<main>`:
+
+```html
+<article class="artikel">
+<div class="block block-smal">
+<h1><heading></h1>
+<p class="artikel-ingress"><ingress></p>
+<div class="artikel-ruta" id="rakna-ruta" data-rakna="<key>" hidden><h2>Din beräkning</h2> … </div>
+<noscript><p>Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>
+<p class="artikel-ansvar"><CALCULATION_NOTE></p>
+<p><a href="/rakna">Fler räknare</a></p>
+</div>
+</article>
+```
+
+`SKRIPT` är `<script type="module" src="/raknesida.js"></script>`, `OGTYP` är `website`, `JSONLD` är tom och `TITEL`
+är titeln följd av ` | Hem och Ekonomi`. `/rakna/lan` har före ansvarstexten
+`<p>Vill du jämföra två lån, med avgifter och effektiv ränta? <a href="/raknare">Öppna räknaren för lån och avbetalning</a>.</p>`
+
+**Samlingssidan** har inget skript. `<section class="artiklar-sida"><div class="block">`, `<h1>Räkna</h1>`, ingressen
+`Gratis räknare för sparande, lån och vardagens kostnader. Du behöver inget konto.`, en
+`<ul class="artikel-lista">` med korten, `<p>Har du ett konto kan du också räkna ut vad du behöver spara till ett mål, <a href="/app?rakna">i appen</a>.</p>`
+och ansvarstexten. Kortet är `artikel-kort` utan bild, med `h2`, `artikel-kort-ingress` och
+`<p class="artikel-kort-mer" aria-hidden="true">Räkna &#8594;</p>`. `/raknare` står efter lånet, med
+`Jämför två lån` och `Kostnad per månad, totalt och effektiv ränta.`
+
+Provet i Chrome 2026-12-29 visade att två regler behövs i `landning.css`. Texten under korten på `/rakna` låg tätt intill dem, och på 320 px
+klipptes beloppen i bilens tabell, eftersom den längsta kostnaden inte bröts. `(E3-7)` prövar reglerna.
+
+```css
+.artikel-lista + p {
+  margin-top: 1.5rem;
+}
+
+#calc-car-details th:first-child,
+#calc-car-details td:first-child {
+  text-align: left;
+  white-space: normal;
+}
+```
+
+| Sida | `title` | `description` |
+|---|---|---|
+| `/rakna` | `Ekonomiska räknare, gratis och utan konto` | `Räkna på ränta på ränta, lån, valuta, elavtal och vad bilen kostar. Gratis, på svenska och utan konto.` |
+| `growth` | `Ränta på ränta: räkna på ditt sparande` | `Räkna ut vad ett startbelopp och ett månadssparande kan växa till med ränta på ränta. Se beloppet år för år i diagram och tabell.` |
+| `loan` | `Räkna på lån och amortering` | `Räkna ut vad ett lån kostar per månad med löptid eller fast amortering, hur mycket räntan blir totalt och hur skulden minskar år för år.` |
+| `currency` | `Valutaomräknare med Riksbankens kurs` | `Räkna om kronor till dollar, euro, pund och andra valutor, och tillbaka. Med kurs från Sveriges riksbank och datumet för kursen.` |
+| `electricity` | `Elkostnad: fast eller rörligt elavtal` | `Räkna ut vad elen kostar per månad och år, och jämför ett fast och ett rörligt elavtal med din egen förbrukning och dina egna priser.` |
+| `car` | `Vad kostar bilen per mil?` | `Räkna ut vad bilen kostar per mil, per månad och per år med bränsle, försäkring, skatt, värdeminskning och ränta på billånet.` |
+
+| Sida | `card` | `ingress` |
+|---|---|---|
+| `growth` | `Se hur ett sparande kan växa år för år.` | `Skriv in vad du har, vad du sparar varje månad och vilken avkastning du räknar med.` |
+| `loan` | `Månadskostnad, ränta och plan år för år.` | `Skriv in lånet och räntan, och välj löptid eller amortering per månad.` |
+| `currency` | `Kronor till andra valutor och tillbaka.` | `Omräkningen använder den senaste kursen vi har hämtat från Sveriges riksbank.` |
+| `electricity` | `Jämför fast och rörligt elavtal.` | `Skriv in din förbrukning och priserna från dina avtal. Det räcker med ett avtal.` |
+| `car` | `Kostnaden per mil, månad och år.` | `Skriv in det du vet om bilen. Kostnader du lämnar tomma räknas som noll.` |
+
+**Fälten.** `growthBody`, `currencyBody('USD')` och `loanBody` har samma id, `name`, etiketter, tomtexter, tabellhuvuden
+och `Så räknar vi` som `index.html`; lånets tips är `artikel-not`. Lånets resultat följer räntans form
+(`artikel-summor`), med etiketterna från appen. Räknarsidornas formulär har `novalidate`, och `loanBody`, `electricityBody` och
+`carBody` dessutom `autocomplete="off"`, så att webbläsaren inte återställer väljaren utan att räkna om.
+
+| id | `name` | Etikett |
+|---|---|---|
+| `calc-electricity-usage` | `usageKwh` | `Förbrukning per år (kWh)` |
+| `calc-electricity-fixed-price` | `fixedPrice` | `Fast avtal: pris (öre per kWh)` |
+| `calc-electricity-fixed-fee` | `fixedFeeSek` | `Fast avtal: avgift per månad (kr)` |
+| `calc-electricity-variable-price` | `variablePrice` | `Rörligt avtal: pris (öre per kWh)` |
+| `calc-electricity-variable-fee` | `variableFeeSek` | `Rörligt avtal: avgift per månad (kr)` |
+| `calc-car-mil` | `mil` | `Körsträcka per år (mil)` |
+| `calc-car-consumption` | `consumption` | `Förbrukning per mil (liter eller kWh)` |
+| `calc-car-fuel-price` | `fuelPrice` | `Pris per liter eller kWh (kr)` |
+| `calc-car-insurance` | `insuranceSek` | `Försäkring per månad (kr)` |
+| `calc-car-interest` | `interestSek` | `Ränta och avgifter på billånet per månad (kr)` |
+| `calc-car-tax` | `taxSek` | `Fordonsskatt per år (kr)` |
+| `calc-car-depreciation` | `depreciationSek` | `Värdeminskning per år (kr)` |
+| `calc-car-other` | `otherSek` | `Övrigt per år (kr)` |
+
+Varje fält har `<id>-error`. Under formuläret, som `artikel-not`: el `Skriv priserna med moms. 1,25 kr är 125 öre.`, bil
+`Övrigt är till exempel service, däck, besiktning och parkering.`
+
+**Efter granskningen 2026-12-29 (koordinatorns val).** Två fält har en rad som alltid syns under fältet, som `artikel-not`:
+`calc-car-consumption` `6,5 liter per 100 km är 0,65 liter per mil.` och `calc-electricity-variable-price`
+`Räkna in elbolagets påslag, inte bara spotpriset.` Från 600 px har elens förbrukning en egen rad, så att priset och avgiften för samma
+avtal står bredvid varandra (`#calc-electricity-form .raknare-falt:first-child` med `grid-column: 1 / -1`). Artikeln
+`ranta-pa-ranta` länkar till `/rakna/ranta-pa-ranta`, som inte kräver konto, och säger att räknaren för sparmål gör det. (E3-7),
+(E3-11) och (AR9) prövar dem.
+
+- **El:** `calc-electricity-empty` (`Fyll i förbrukningen och minst ett elpris så visas resultatet här.`),
+  `calc-electricity-result` med `<ul class="artikel-summor" id="calc-electricity-rows">`, en `li` per avtal ur `electricityText`
+  (`Fast avtal`, `Rörligt avtal`), och `<p class="artikel-kurs-text" id="calc-electricity-comparison">`.
+  Så räknar vi: `Kostnaden för ett år är förbrukningen gånger elpriset, plus tolv månadsavgifter. Kostnaden per månad är året delat med tolv. Ett rörligt pris ändras hela tiden, så skriv ett snitt från dina fakturor. Elnätet och energiskatten är inte med, eftersom de kostar lika mycket vilket elavtal du än har. Alla priser är de du själv skriver in.`
+- **Bil:** `calc-car-empty` (`Fyll i körsträckan och dina kostnader så visas resultatet här.`), `calc-car-result` med
+  `Per mil:` `calc-car-per-mil`, `Per månad:` `calc-car-month` och `Per år:` `calc-car-year`, samt
+  `calc-car-details` (`Visa vad som kostar`) med tabellen `Kostnad` och `Per år`, `calc-car-rows`.
+  Så räknar vi: `Kostnaden för ett år är drivmedel, värdeminskning, skatt och övrigt, plus tolv månader med försäkring och ränta. Drivmedel är antalet mil gånger förbrukningen gånger priset. Amorteringen på billånet är inte med, eftersom värdeminskningen redan visar vad bilen kostar att äga. Alla uppgifter är de du själv skriver in.`
+
+### Webbläsaren
+
+`raknesida.js` läser `data-rakna` på `#rakna-ruta`, skapar räknaren för nyckeln ur en tabell, tar därefter bort
+`hidden` och anropar för `currency` `load()`. Den importerar bara `/core/dates.js` (`todayIso`) och `/rakna.js` och har inget eget `fetch`.
+
+| Läge | Vad som syns |
+|---|---|
+| tomt formulär, eller flera fält som fattas | tomtexten. Tomma fält får inget fel |
+| exakt ett fel kvar, i ett tomt fält eller i `price` eller `cost` (bara el och bil) | felets text i tomraden i stället för tomtexten |
+| ett fel i ett ifyllt fält | texten vid fältet; resultatet döljs och töms. El, bil och räknarna i omgång 2 har `Rätta fältet som är markerat ovan.` i tomraden, eftersom tomtexten annars ber om fält som redan är ifyllda |
+| giltigt | resultatet. Räknas om vid varje ändring |
+| talet slutar på komma eller punkt | inget fel förrän fältet lämnas, genom `liveForm` |
+
+**Valutan** har kursen, källan och datumet genom `rateText` (`Källa: Sveriges riksbank, <datum>.`), och väntan, felet
+och en gammal kurs som i appen. Kursen är den som `GET /api/valutakurser` har cachad, så sidan kallar den aldrig dagens kurs.
+
+**I appen** får kortet med knapparna i vyn Räkna, efter `.calc-tabs`:
+`<p class="lead">Fler räknare: <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>`
+och `#calc-view a` läggs till i selektorn `.login-privacy a` i `style.css`.
+
+**`/tillganglighet`:** meningen blir `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna.`
+och datumet byggdagens, också i blocket och de två tabellraderna i del 12.
+
+### Årsvärden: formen för omgång 2
+
+Filen `src/core/yearly-values.js` byggs tillsammans med den första räknaren som läser den, aldrig tom. Den har en frusen lista:
+
+```js
+{ key, year, value, unit, source, url, checked }
+```
+
+| Fält | Krav |
+|---|---|
+| `key` | gemener, siffror och bindestreck. `key` och `year` är tillsammans unika |
+| `year` | heltal, året värdet gäller |
+| `value` | ett heltal, eller ett fryst objekt från kod till heltal (till exempel en skattesats per kommun) |
+| `unit` | `ore`, `hundredths` (hundradels procent) eller `count` |
+| `source` | myndighetens namn, som det visas |
+| `url` | `https://`, sidan där värdet står |
+| `checked` | dagen någon läste värdet på sidan, `ÅÅÅÅ-MM-DD` |
+
+- `yearlyValue(key, today)` ger raden för årets år, annars den senaste tidigare. Aldrig en senare. Finns ingen kastas `RangeError`.
+- Räknefunktionerna tar emot värdena som argument och läser aldrig filen själva. Då går varje år att testa.
+- Sidan visar alltid `` `Värden för ${year}. Källa: ${source}.` `` i Så räknar vi, med länk till `url`.
+- Inget tal som ändras varje år får stå någon annanstans i `src`. Ett värde utan läst källa skrivs inte in.
+
+En ny öppen räknare är därmed: en modul i `src/core`, en `create…` i `rakna.js`, en rad i `CALCULATORS`, en `…Body` och en rad i
+tabellen i `raknesida.js`.
+
+### Startsidan och menyerna
+
+`Räkna` i båda menyerna i `landning.html` och i sidfoten på varje publik sida och i `mall.html` leder till `/rakna`.
+Därifrån når man `/raknare` genom kortet och länken på `/rakna/lan`. Ingen annan sida länkar dit. Den tredje raden i
+sektion 3 på startsidan får texterna nedan; bilden är oförändrad. Sidans titel, meta och JSON-LD ändras inte.
+
+- `h3`: `Räkna på vardagens ekonomi`
+- `p`: `Ränta på ränta, lån, valuta, el, bil, lön efter skatt, bolån, rot och rut och studielån. Räknarna är gratis och kräver inget konto.`
+- `p`: `<a href="/rakna">Se alla räknare</a>`
+
+De vanliga frågorna nämner inte räknarna och ändras inte (sökt 2026-12-29 efter `räkn` i `vanliga-fragor.html` och `landning.html`).
+
+### Adressen medan Räkna är öppen i appen
+
+Bakåtknappen från en öppen räknare, och en omladdning, ska visa Räkna igen. Adressen bär därför vyn:
+
+| Händelse | Adressen |
+|---|---|
+| Räkna visas | `/app?rakna` |
+| en annan vy visas medan adressen är `/app?rakna`, också inloggningen efter en utloggning eller ett `401` | `/app` |
+| inloggningen visas medan Räkna väntar på att få öppnas (en ny laddning, eller sidan ur bakåtcachen) | oförändrad, så att en omladdning minns den |
+
+- Bara `history.replaceState`, och bara när adressen ska bli en annan. Inga nya steg i historiken, så bakåt lämnar appen som förut.
+- **Ny laddning:** som i dag. `?rakna` sätter `startInCalc`, och Räkna öppnas när `GET /api/mig` har gett `200`.
+- **Bakåtcachen:** `pageshow` med `persisted: true` läser `?rakna` ur adressen till `startInCalc` **innan** vyn töms. Resten är
+  oförändrat: kontots uppgifter töms och döljs synkront, inloggningsvyn visas, och `GET /api/mig` avgör. `200` öppnar Räkna,
+  `401` visar inloggningen, och Räkna öppnas efter den. Vid ett annat fel står adressen kvar.
+- Efter Logga ut är adressen `/app`, så nästa inloggning visar månaden ((AR13)).
+- Det som var ifyllt i kalkylatorerna finns inte kvar, eftersom allt som hör till kontot töms före kontrollen.
+
+### Paketen
+
+1. **Kärnan:** `fields.js`, `electricity.js`, `car.js`.
+2. **Sidorna** för `growth`, `loan`, `currency` och samlingssidan, `raknesida.js`, sitemap och `/tillganglighet`.
+3. **El och bil** på sidorna och länkarna i appen.
+4. **Menyn, efter att etapp 2 är inflätad:** varje `href="/raknare"` i sidhuvud och sidfot blir `/rakna`. Sökningen
+   `grep -rn 'href="/raknare"' src tests` ger 2026-12-29 en rad per sida i `src/web`, en i `mall.html` och `SIDFOT` i
+   `sidfot.test.js`. Kvar får bara länkarna på `/rakna` och `/rakna/lan` stå. Blocket i del 12 ändras samtidigt.
+   Texterna på startsidan och adressen i appen, enligt de två avsnitten ovan.
+
+Dokumentatorn för in adresserna och de två nya räknarna i `README.md` efter paket 3.
+
+### Testerna
+
+Varje mutation körs en i taget i en kopia, mot varje testfil som laddar den ändrade filen, och ska ge `EXIT=1` med
+punktens kryssrad. Exemplen märkta okört körs först; ger koden ett annat svar än formeln för hand lämnas det till arkitekten.
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E3-1) p1 | `fields.test.js` | `checkHundredths` och `checkWhole` på båda sidor om varje gräns, som sträng och tal: `''`, `null`, `NaN`, `1n`, `'-0'`, `'-1'`, `'1,005'`, `'1,25'`. Samma text för båda formerna, aldrig `-0` | varje gräns ±1; `1e-6` → `1e-2`; `normalizeZero` borttaget |
+| (E3-2) p1 | `electricity.test.js` | varje rad i feltabellen, avtal som saknas, priset utan avgift och tvärtom, felens ordning | `feeOre` utelämnad ur villkoret för `null`; de två texterna om saknat pris omkastade |
+| (E3-3) p1 | samma | exemplet, bara ett avtal, största tillåtna värden mot `BigInt`, de tre jämförelserna | `12 * feeOre` → `feeOre`; `divideRoundHalfUp` → `Math.floor`, en per formel; tecknet i jämförelsen omvänt; jämförelsen på `monthOre` |
+| (E3-4) p1 | `car.test.js` | feltabellen, ena bränslefältet tomt åt båda hållen, `Fyll i minst en kostnad.` med `''` och `'0'` | varje av de tre reglerna borttagen |
+| (E3-5) p1 | samma | exemplet, halva uppåt, varje kostnad ensam (varje fält har ett eget värde), största värden mot `BigInt`, `parts` | varje led borttaget ur `yearOre`; `12 *` borttaget för försäkring och ränta, en i taget; `perMilOre` delat med 12; en del med `0` kvar i `parts` |
+| (E3-6) p2 | `calculators.test.js` | varje adress ger `200`, `text/html`, `PAGE_POLICY`, rätt titel, beskrivning, canonical, `og:`-taggar och ett enda skript; samlingssidan inget. Sökvägarna ovan ger `404` utan kropp. Ingen fråga till databasen. Ansvarstexten står exakt en gång på varje sida | `===` → `startsWith` i sökvägen; `Content-Security-Policy` borttaget; `X-Robots-Tag` tillagt; ansvarstexten borttagen |
+| (E3-7) p2 | samma | titlar 30–60 tecken med tillägget och beskrivningar 70–160. Samlingssidan har ett kort per rad i `CALCULATORS` och ett för `/raknare`, och varje länk ger `200` | en rad i `CALCULATORS` borttagen; kortet för `/raknare` borttaget |
+| (E3-8) p2 | `seo.test.js` | sitemapen har `/rakna` och varje räknare, före artiklarna, också utan artiklar | `...CALCULATOR_PATHS` borttaget |
+| (E3-9) p2 | `raknesida.test.js` | rutan är dold före skriptet och visas efter. Varje nyckel räknar. Bara valutan hämtar, exakt en gång. Kurs, källa och datum syns, och `500`, avvisat, väntan och 11 dagar gammal kurs ger appens texter. Importerna är exakt två | `hidden` borttaget före `create…`; `load()` borttaget; två nycklar omkastade |
+| (E3-10) p2 | samma | lånesidan har samma id, namn, etiketter och texter som appen, prövat som (AR12) | en etikett ändrad |
+| (E3-11) p3 | samma | el och bil: varje rad i lägestabellen, resultatet och tabellen mot kärnan, tömt resultat efter ett fel, bara ett avtal, `0,` under skrivning, och att varje fält går till rätt nyckel (olika värde i varje) | texten i tomraden borttagen; resultatet inte tömt; två fält omkastade |
+| (E3-12) p3 | `rakna.test.js` | raden med länkarna i appen, ordagrant, och regeln i `style.css` | en adress ändrad; selektorn borttagen |
+| (E3-13) p4 | `startsida.test.js` (SS1), (E2-18), (E2-20); `sidfot.test.js` (FOT5) och (E3-13) | den tredje radens texter och länk, båda menyerna och sidfoten. `href="/raknare"` står bara på `/rakna` och `/rakna/lan` | stycket tillbaka; `/rakna` → `/raknare` i sidfoten i `mall.html`; länken på startsidan → `/raknare` |
+| (E3-14) p4 | `artikel.test.js` | adressen för varje rad i tabellen, och varje `replaceState`. Bakåtcachen från Räkna och från månaden, med `200`, `401` och ett avvisat svar: inget av kontots uppgifter syns före svaret, och Räkna är dold. Ny laddning. Inloggning efter `401`. Logga ut från Räkna | `startInCalc` läses inte i `pageshow`; adressen skrivs inte när Räkna visas; skrivs inte när den lämnas; `!startInCalc` borttaget i `showView` |
+
+**Bara en körning i Chrome avgör**, i ljust och mörkt läge på 320, 390, 820 och 1280 px: korten utan bild, `9999999,99` i varje
+beloppsfält på 320 px (jämför `scrollWidth` med `clientWidth`), väljarna efter bakåtknappen, tangentbordet, och att konsolen saknar CSP-fel.
+
+### Befintliga tester som ändras
+
+Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, `artikel.js`, `rakna.js`, `utom räknaren`,
+`href="/raknare"` och importer av `calc.js`. Byggaren kör om sökningarna i varje paket.
+
+| Paket | Fil | Ändring |
+|---|---|---|
+| 1 | `calc.test.js`, `exchange.test.js` | ingen: samma svar och texter |
+| 2 | `helpers/sidor.js` | `readAllPages` tar också med varje sida ur `CALCULATOR_PATHS`, så att (FOT5), (FOT14), (FOT16), (FA7), (H12), (AR6) och (TE1) gäller dem |
+| 2 | `helpers/dom.js` | `loadArtikel` tar emot filens namn, så att samma laddare startar `raknesida.js`; kravet på en levande instans i taget står kvar |
+| 2 | `sidfot.test.js` (FOT6) | sidor under `/rakna/` har exakt skriptet `/raknesida.js`, `/rakna` inget. `calc-loan-mode` godtas bland väljarna på `/rakna/lan`, och valutans två på `/rakna/valuta` |
+| 2 | `sidfot.test.js` `MAIN_TILLGANGLIGHET` | meningen och datumet. Datumraden i `sidor.test.js` gäller `/villkor` och ändras inte |
+| 2 | `seo.test.js` `vantadSitemap`; `articles.test.js` de fyra jämförelserna med `sitemapXml(` | `CALCULATOR_PATHS` före artiklarna. (SEO5) ändras inte |
+| 2 | `articles.test.js`, `artikel.test.js` | ingen: artiklarna är desamma. Byggaren jämför HTML före och efter med `sha256` |
+| 2 | `server.test.js` | `/raknesida.js` bland filerna; `/rakna` och `/rakna/lan` i (SK1) |
+| 2 | `account-view.test.js` (SE2) | `raknesida.js` har inget `fetch` |
+| 3 | `rakna.test.js` (C14) | importlistan i `rakna.js` får de två nya modulerna |
+| 4 | `sidfot.test.js` `SIDFOT`, och etapp 2:s test av menyn | `/rakna` |
+| 4 | `startsida.test.js` (SS1), (E2-20) | de nya texterna och länken |
+| 4 | `artikel.test.js` (AR13) | adressen är kvar på `/app?rakna` när Räkna öppnas direkt, och blir `/app` först när den lämnas |
+
+### Beslutslogg
+
+- **Sidorna byggs på servern ur artiklarnas mall.** Skäl: en HTML-fil per räknare hade gett kopior av sidhuvud och sidfot som etapp 2 ändrar just nu. Undvikna kopior. (ja, 2026-09-02 om en egen, svagare kopia)
+- **Bilen räknar ränta och värdeminskning, inte hela lånebetalningen.** Uppdraget säger "Lån". Skäl: amorteringen och värdeminskningen är samma pengar och hade räknats två gånger. Meddelas användaren. (ja, 2026-11-23 om att inte tolka i det tysta)
+- **Fältet Övrigt läggs till för bilen.** Skäl: utan service och däck blir kostnaden per mil för låg. Det får lämnas tomt. (nej)
+- **El och bil finns bara som öppna sidor, och appen länkar dit.** Skäl: samma räknare i två uppsättningar HTML. Pris: man lämnar appen men är kvar inloggad. (nej)
+- **Filen med årsvärden byggs först när den har en användare.** (ja, 2026-09-07 om en export utan anropare)
+- **Ingen JSON-LD för räknarna.** Den hör till etapp 7. (nej)
+- **Adressen bär vyn Räkna, inte `sessionStorage`.** Skäl: den följer med sidan i bakåtcachen, vid en omladdning och i historiken, och varje flik har sin egen. (ja, 2026-12-29 om bakåt från elkostnad)
+
+## Etapp 3: öppna räknare, omgång 2 [användarens uppdrag 2026-12-28, Del 1]
+
+Omfattar 3.2, 3.3 och 3.5 i `PLAN.md`: lön efter skatt, bolån, rot och rut, återbetalning till CSN och buffert. Bygger på
+omgång 1: sidmallen, `fields.js`, `raknesida.js` och lägestabellen gäller här också. Byggs när omgång 1 är inflätad.
+Inga nya beroenden. Tal märkta **okört** är räknade för hand; inget i avsnittet är kört av arkitekten.
+Underlaget är `varden.md` med citat och `kommunalskatt.csv`, lästa 2026-12-29. Det checkas inte in.
+
+### Adresser och filer
+
+| Adress | `key` | h1 |
+|---|---|---|
+| `/rakna/lon-efter-skatt` | `wage` | `Lön efter skatt` |
+| `/rakna/bolan` | `mortgage` | `Vad har du råd att köpa?` |
+| `/rakna/rot-och-rut` | `rotrut` | `Rotavdrag och rutavdrag` |
+| `/rakna/csn` | `student` | `Återbetalning av studielån` |
+
+De står i den ordningen sist i `CALCULATORS`. Bufferten har ingen egen adress, bara en flik i appens Räkna.
+
+| Fil | Ansvar |
+|---|---|
+| `src/core/yearly-values.js` (ny) | årsvärdena, valet av år och källorna |
+| `src/core/municipalities.js` (ny) | skattesatsen per kommun och år |
+| `src/core/wage.js`, `mortgage.js`, `rotrut.js`, `student-loan.js`, `buffer.js` (nya) | en räknare var |
+| `src/web/rakneregler.js` (ny) | `createWageCalculator`, `createMortgageCalculator`, `createRotRutCalculator`, `createStudentLoanCalculator` |
+| `src/web/rakna.js` | exporterar `element`, `liveForm`, `missingText`, `showResult`, `setTexts` och `tableRow`; bufferten läggs till |
+| `src/web/raknesida.js` | importerar också `/rakneregler.js` och `/core/yearly-values.js` |
+| `src/server/calculators.js`, `server.js`, `log.js` | sidorna; `/rakneregler.js` i `STATIC_ROUTES` och `KNOWN_SEGMENTS` |
+
+**Vad webbläsaren laddar.** `rakna.js` importerar inget av årsvärdena, så artiklarna och appen laddar dem inte.
+`municipalities.js` importeras bara av servern och testerna. Servern skriver kommunerna som `<option>` på lönesidan, så
+listan (290 rader) skickas en gång, bara där.
+
+### Årsvärdena
+
+`yearlyValue` i omgång 1 utgår och ersätts av funktionerna nedan. Skäl: en räknare får aldrig blanda två års värden, och
+2026-12-29 finns bara värden för 2027. Raderna får dessutom fältet `page`, sidans namn, och `unit` får `thousandths`
+(tusendels procent). Övriga krav på raderna gäller.
+
+```js
+export const YEARLY_VALUES;                       // frusna rader { key, year, value, unit, source, page, url, checked }
+// Året som används: bara år där alla keys finns, och som finns i otherYears när den ges.
+// today:s år, annars det senaste tidigare, annars det tidigaste senare. Inget år: RangeError.
+export function valuesYear(keys, today, otherYears = null)
+export function yearlyValues(keys, year)          // { key: value }; saknas en: RangeError
+export function yearSources(keys, year)           // [{ source, page, url, checked }], en per url, i nycklarnas ordning
+export function yearNoteText(year, today)
+```
+
+| Läge | `yearNoteText` |
+|---|---|
+| samma år | `Värdena gäller 2027.` |
+| värdena gäller nästa år | `Värdena gäller från den 1 januari 2027.` |
+| året har passerat | `Vi har inte lagt in värdena för 2028 ännu. Räknaren använder värdena för 2027, så svaret kan vara fel.` |
+
+**Servern väljer året**, en gång per anrop med sin `today`, och skriver `data-ar="2027"` på `#rakna-ruta`. `raknesida.js` läser
+`yearlyValues(<nycklar>, Number(<data-ar>))` och ger dem till räknaren. Webbläsarens klocka används inte. Kärnmodulerna
+importerar aldrig `yearly-values.js`; de exporterar sina nycklar (`WAGE_KEYS`, `MORTGAGE_KEYS`, `ROTRUT_KEYS`, `STUDENT_KEYS`) och
+tar emot värdena som argumentet `rules`.
+
+Alla rader har `year` 2027 och `checked` `2026-12-29`.
+
+| `key` | `unit` | `value` | Källa |
+|---|---|---|---|
+| `prisbasbelopp` | `ore` | `5960000` | BoP |
+| `inkomstbasbelopp` | `ore` | `8660000` | BoP |
+| `skiktgrans` | `ore` | `66030000` | BoP |
+| `grundavdrag` | `hundredths` | `{ grans1: 9900, grans2: 27200, grans3: 31100, grans4: 78800, lagt: 4230, hogt: 7700, hogInkomst: 2930, okning: 2000, minskning: 1000 }` | SKV433 |
+| `jobbskatteavdrag` | `hundredths` | `{ grans1: 9100, grans2: 32400, grans3: 80800, okning1: 3874, niva2: 18130, okning2: 2510, hogst: 30270 }` | SKV433 |
+| `skattesatser` | `hundredths` | `{ statlig: 2000, trossamfund: 116, pensionsavgift: 700, pensionstak: 80700, publicService: 100, publicServiceTak: 14200, forvarv: 75 }` | SKV433 |
+| `forvarvsreduktion` | `ore` | `{ fran: 4000000, hogst: 150000 }` | SKV433 |
+| `bolaneregler` | `hundredths` | `{ tak: 9000, gransHog: 7000, gransLag: 5000, amorteringHog: 200, amorteringLag: 100 }` | LBB |
+| `ranteavdrag` | `hundredths` | `{ lag: 3000, hog: 2100 }` | BoP |
+| `ranteavdrag-grans` | `ore` | `10000000` | BoP |
+| `rot-rut` | `hundredths` | `{ rot: 3000, rut: 5000 }` | ROT |
+| `rot-rut-tak` | `ore` | `{ rot: 5000000, tillsammans: 7500000 }` | ROT |
+| `studielan-ranta` | `thousandths` | `2002` | CSN |
+| `studielan-tid` | `count` | `{ ar: 25, sistaAlder: 64 }` | SSL |
+| `studielan-regler` | `hundredths` | `{ okning: 200, lagst: 1500 }` | SSL |
+| `studielan-avgift` | `ore` | `15000` | CSN |
+
+| Kortnamn | `source` | `page` | `url` |
+|---|---|---|---|
+| BoP | `Skatteverket` | `Belopp och procent 2027` | `https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html` |
+| SKV433 | `Skatteverket` | `Teknisk beskrivning för skattetabeller 2027` | `https://www.skatteverket.se/download/18.57256371a2661eba5b44a/1797273848289/teknisk-beskrivning-skv-433-2027-utgava-37.pdf` |
+| KOMMUN | `Skatteverket` | `Kommunala skattesatser 2027` | `https://www.skatteverket.se/download/18.57256371a2661eba5bf8/1797249657009/Kommunala%20skattesatser%202027.xlsx` |
+| LBB | `Riksdagen` | `Lag om begränsning av bostadskrediter` | `https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2026226_sfs-2026-226/` |
+| ROT | `Skatteverket` | `Så fungerar rotavdraget` | `https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrotavdraget.4.5947400c11f47f7f9dd80004014.html` |
+| CSN | `CSN` | `Räntan på studielån 2027` | `https://www.csn.se/om-csn/aktuellt/nyhetsflode/2026-12-03-rantan-pa-studielan-2027-beslutad.html` |
+| SSL | `Riksdagen` | `Studiestödslagen` | `https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/studiestodslag-19991395_sfs-1999-1395/` |
+
+Rutprocenten står på Skatteverkets sida om rutavdraget; `rot-rut` får därför en andra länk i texten Så räknar vi (nedan).
+
+### Kommunerna
+
+```js
+export const MUNICIPALITY_TAX;      // frusen lista av { year, source, page, url, checked, rows }
+                                    // rows: ['0331', 'Heby', 34503]: kod, namn, summan i tusendels procent
+export function taxTableFor(thousandths)          // skattetabellens nummer
+```
+
+Summan är `summa_exkl_kyrkoavgift_procent` i csv-filen: kommun, region och begravningsavgift. Namnen skrivs med versal först i varje
+ord och efter bindestreck, resten gemener (`Upplands Väsby`, `Dals-Ed`). Filen har kommunkodens ordning; servern sorterar på
+namnet med `localeCompare(…, 'sv')`. Byggaren gör filen med ett skript i scratchpad och redovisar att alla 290 rader är lika med csv-filen,
+också kolumnen `skattetabell_utan_kyrkoavgift` mot `taxTableFor`.
+
+**Regeln** (skatteförfarandeförordningen 13 kap. 5 §): "Är öretalet över femtio" gäller närmaste högre tabell, annars den lägre.
+
+```js
+taxTableFor(t) = Math.floor(t / 1000) + (t % 1000 > 500 ? 1 : 0)
+```
+
+`34500` ger 34 och `34501` ger 35. Heby och Oskarshamn (`34503`, alltså 50,3 öre) får tabell 35. Regeln säger inte om tiondelar av ett öre
+räknas; vi läser det som över femtio. Den som har en annan tabell på lönebeskedet skriver den i fältet Skattetabell.
+
+### Lön efter skatt: `wage.js`
+
+```js
+export const WAGE_KEYS = ['prisbasbelopp', 'inkomstbasbelopp', 'skiktgrans', 'grundavdrag', 'jobbskatteavdrag', 'skattesatser', 'forvarvsreduktion'];
+export const WAGE_MAX_ORE = 100000000;            // 1 000 000 kr
+export const WAGE_MIN_TABLE = 29; export const WAGE_MAX_TABLE = 42;   // tabellerna som formeln är prövad mot
+export function validateWageDraft({ salarySek, municipality, table })  // value: { salaryOre, table }
+export function monthlyDeduction(salaryKr, table, rules)               // avdraget i hela kronor
+export function wageAfterTax(value, rules)
+//   { netOre, taxOre, taxTenths, yearNetOre, yearTaxOre }
+```
+
+`municipality` är värdet på kommunens `<option>`, `<kod>-<tabell>` (`0331-35`), och prövas mot `/^\d{4}-(\d{2})$/`. Är `table` ifylld gäller den
+i stället för kommunen. Fel, i ordning: `salarySek`, `municipality`, `table`.
+
+| Fel | Text |
+|---|---|
+| lönen | texterna ur `checkAmountOre`, och över taket `Räknaren klarar löner upp till 1\u00a0000\u00a0000 kr i månaden.` |
+| `table` tom och ingen giltig kommun (fältet `municipality`, utan ruta) | `Välj din kommun, eller skriv din skattetabell.` |
+| `table` | `Skattetabellen måste vara ett heltal, till exempel 33.` / `Räknaren har skattetabell 29 till 42.` (för låg och för hög) |
+
+**`monthlyDeduction`** är det preliminära avdraget i Skatteverkets månadstabell, kolumn 1. Allt räknas i heltal. `P` är prisbasbeloppet i
+kronor, och en procentsats `p` i hundradelar gånger `P` ger tiotusendels kronor. `ga` och `ja` är `grundavdrag` och `jobbskatteavdrag`.
+
+```js
+upper = salaryKr <= 2100 ? 2100 : salaryKr <= 20000 ? ceil(salaryKr / 100) * 100 : ceil(salaryKr / 200) * 200
+ai  = floor(upper * 12 / 100) * 100;  A = ai * 10000
+G   = A <= ga.grans1*P ? ga.lagt*P
+    : A <= ga.grans2*P ? ga.lagt*P + ga.okning * (A - ga.grans1*P) / 10000
+    : A <= ga.grans3*P ? ga.hogt*P
+    : A <= ga.grans4*P ? ga.hogt*P - ga.minskning * (A - ga.grans3*P) / 10000
+    : ga.hogInkomst*P
+GA  = min(ai, ceil(G / 1000000) * 100)
+BFI = ai - GA
+KI  = table * 100 - trossamfund
+statlig   = max(0, BFI - skiktgrans) * statlig% / 10000
+kommunal  = floor(BFI * KI / 10000)
+begravning = floor(BFI * trossamfund / 10000)
+pension   = A < ga.lagt*P ? 0 : divideRoundHalfUp(min(ai, pensionstak * IBB / 10000) * pensionsavgift, 1000000) * 100
+U   = A <= ja.grans1*P ? A
+    : A <= ja.grans2*P ? ja.grans1*P + ja.okning1 * (A - ja.grans1*P) / 10000
+    : A <= ja.grans3*P ? ja.niva2*P + ja.okning2 * (A - ja.grans2*P) / 10000
+    : ja.hogst*P
+kvar  = kommunal - max(0, min(pension, statlig + kommunal) - statlig)       // pensionsreduktionen tas först av den statliga
+JSA   = min(kvar, max(0, floor((U - GA*10000) * KI / 100000000)))
+forv  = min(kvar - JSA, 1500, max(0, floor((BFI - 40000) * forvarv / 10000)))
+ps    = floor(min(BFI, publicServiceTak * IBB / 10000) * publicService / 10000)
+year  = statlig + kommunal - min(pension, statlig + kommunal) - JSA - forv + begravning + pension + ps
+salaryKr <= 80000: floor(year / 12)
+annars:            floor(salaryKr * divideRoundHalfUp(year * 100, ai) / 100)
+```
+
+40000 och 1500 är `forvarvsreduktion` i kronor. Intervallen 2100, 100, 200 och 80000 är tabellens uppställning och står som namngivna
+konstanter i modulen. SKV 433:s tröskel på 200 kr för statlig skatt och dess avrundning nedåt vid jämna 50 kr för pensionsavgiften
+utelämnas: inget intervall i tabellerna når dem. Procentsatsen gånger lönen avrundas nedåt till hel krona; den regeln är vår, tabellen
+anger bara procenten.
+
+`wageAfterTax`: `salaryKr` är lönen utan ören. `taxOre = 100 * avdraget`, `netOre = salaryOre - taxOre`,
+`taxTenths = divideRoundHalfUp(taxOre * 1000, salaryOre)`, och året är tolv gånger månaden.
+
+Facit ur tabellen: 35000 kr och tabell 33 ger skatt 7127, 27873 kvar, `20,4\u00a0%`, och per år 334476 och 85524.
+62000 och 34: 17206. 80000 och 34: 26926. 100000 och 33 (37 procent): 37000. 2100 och 33: 0.
+
+### Bolån: `mortgage.js`
+
+```js
+export const MORTGAGE_KEYS = ['bolaneregler', 'ranteavdrag', 'ranteavdrag-grans'];
+export const MORTGAGE_MAX_RATE_HUNDREDTHS = 2000;
+export function validateMortgageDraft({ incomeSek, expensesSek, feeSek, downPaymentSek, ratePercent })
+//   value: { roomOre, feeOre, downPaymentOre, rateHundredths }
+export function mortgagePlan(value, rules)        // null när inget lån ryms
+//   { priceOre, loanOre, loanTenths, limitedBy: 'downPayment' | 'cost', reliefOre, amortizationOre, rows }
+//   rows: fyra { rateHundredths, interestOre, costOre, leftOre }, för räntan och +1, +2 och +3 procentenheter
+```
+
+`roomOre` = inkomst - utgifter - avgift. Avgiften är valfri. Utgifterna är obligatoriska, men 0 godtas: tomt ger
+`Fyll i dina andra utgifter, eller skriv 0.` (visas i tomraden när det är det enda som fattas). Är alla fält giltiga men `roomOre < 1`: fältet `room` (utan ruta),
+`Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.` Räntans texter:
+`Räntan måste vara ett tal, till exempel 4,5.` / `Räntan kan inte vara negativ.` / `Räntan får vara högst 20 procent.` / `Räntan får ha högst två decimaler.`
+
+`K` är kontantinsatsen, `R` rummet, `r` räntan. Lånet är det största av tre, ett per amorteringskrav, eftersom ett lägre krav ibland ger ett större lån:
+
+```js
+kandidat(gräns, a) = min(floor(K * gräns / (10000 - gräns)), r + a === 0 ? Infinity : floor(R * 120000 / (r + a)))
+L = max(kandidat(gransLag, 0), kandidat(gransHog, amorteringLag), kandidat(tak, amorteringHog))
+L = floor(L / 100000) * 100000                    // hela tusental kronor; 0 ger null
+ränta(L, r)  = divideRoundHalfUp(L * r, 120000)
+a            = L * 10000 > gransHog * (L + K) ? amorteringHog : L * 10000 > gransLag * (L + K) ? amorteringLag : 0
+amortering   = floor((L * a + 119999) / 120000)   // uppåt
+```
+
+- Går ränta plus amortering över `R` på grund av avrundningen sänks lånet med 100000 öre. `priceOre = L + K`.
+- `costOre` = ränta + amortering + avgift och `leftOre = R - ränta - amortering`; den får bli negativ. Amorteringen är lika i alla rader.
+- `limitedBy` är `downPayment` när `L` är taket för `gräns = tak` nedrundat till tusental, annars `cost`.
+- `loanTenths = divideRoundHalfUp(L * 1000, L + K)`.
+- `reliefOre`: årsräntan `floor(L * r / 10000)`; `lag` på delen till och med gränsen och `hog` på resten, summan delad med 12, nedåt.
+
+**Exempel (okört),** inkomst / utgifter / avgift / kontantinsats / ränta:
+
+| Indata (kr) | Lån | Pris | Gräns | Amortering | Kvar per rad |
+|---|---|---|---|---|---|
+| 45000 / 20000 / 4000 / 300000 / 3,5 | 2 700 000 | 3 000 000 | `downPayment` | 4500 | 8625, 6375, 4125, 1875 |
+| 30000 / 18000 / 3000 / 500000 / 4 | 1 800 000 | 2 300 000 | `cost` | 3000 | 0, -1500, -3000, -4500 |
+| 5000 / 0 / 0 / 500000 / 4 | 1 166 000 | 1 666 000 | `cost` | 971,67 | 141,66 på första raden |
+
+Första raden ger `reliefOre` 236250. Den tredje når 70 procent: med det högre kravet blir lånet bara 1 000 000.
+
+### Rot och rut: `rotrut.js`
+
+```js
+export const ROTRUT_KEYS = ['rot-rut', 'rot-rut-tak'];
+export function validateRotRutDraft({ kind, laborSek, otherSek, usedRotSek, usedRutSek }, rules)
+//   value: { kind: 'rot' | 'rut', laborOre, otherOre, usedRotOre, usedRutOre }
+export function rotRutPlan(value, rules)          // { deductionOre, fullDeductionOre, payOre, roomOre }
+```
+
+```js
+fullDeductionOre = floor(laborOre * procent / 1000000) * 100               // hel krona, nedåt
+gemensamt = max(0, tillsammans - usedRotOre - usedRutOre)
+roomOre   = kind === 'rot' ? min(gemensamt, max(0, rot - usedRotOre)) : gemensamt
+deductionOre = min(fullDeductionOre, roomOre);  payOre = laborOre + otherOre - deductionOre
+```
+
+Alla utom arbetskostnaden är valfria. Okänd `kind` räknas som `rot`. `usedRotSek` över rottaket: `Rotavdraget är högst 50\u00a0000,00\u00a0kr per person och år.`
+Tillsammans över taket, vid `usedRutSek`: `Rot och rut är tillsammans högst 75\u00a0000,00\u00a0kr per person och år.` Beloppen kommer ur `rules` genom `formatSek`.
+
+**Exempel (okört, kr):** rot 100000 och övrigt 20000: avdrag 30000, betala 90000. Rot 200000: 60000 blir 50000. Rut 200000: 100000 blir 75000.
+Rot 100000 med 40000 rot och 30000 rut använt: 5000.
+
+### CSN: `student-loan.js`
+
+```js
+export const STUDENT_KEYS = ['prisbasbelopp', 'studielan-ranta', 'studielan-tid', 'studielan-regler', 'studielan-avgift'];
+export function validateStudentDraft({ debtSek, age, firstYear }, rules, year)   // value: { debtOre, yearsLeft }; year är värdenas år
+export function studentLoanPlan(value, rules)     // { yearOre, feeOre, monthOre, years, kind: 'normal' | 'lowest' | 'all' }
+```
+
+```js
+paid   = firstYear tomt ? 0 : year - firstYear    // år som redan är betalda
+yearsLeft = min(ar - paid, sistaAlder - age + 1)  // åldern man fyller under värdenas år
+minOre = divideRoundHalfUp(prisbasbelopp * lagst, 10000)                    // 894000
+x = years === 1 ? S : r === g ? S * (1 + r) / years : S * (r - g) / (1 - ((1 + g) / (1 + r)) ** years)   // years = yearsLeft
+```
+
+- `S < minOre`: `kind` `all`, `yearOre = S`, `years` 1. Är ett enda år kvar är `yearOre = S`, utan ränta och utan avrundning, som i CSN:s räknare.
+  Annars är `yearOre` `x` avrundat till närmaste tiotal kronor. Blir det under `minOre` används `minOre` och `kind` `lowest` (10 §), och `years` är
+  antalet år tills skulden är noll, när den växer med räntan och beloppet med `g` varje år.
+- Belägg för åren: 4 § ("25 år eller det lägre antal år som återstår till utgången av det år då låntagaren fyller 64 år") och 8 § 3 ("den återstående
+  återbetalningstiden"). `firstYear` är tidigast 2023: lånen är från 2022, och 3 § kräver sex månader före ett årsskifte.
+- Första året: `Året måste vara ett heltal, till exempel 2025.` / `Lån från 2022 började betalas tillbaka tidigast 2023.` / `` `Skriv ett år till och med ${year}.` ``
+  Är allt giltigt men `yearsLeft < 1`: fältet `left` (utan ruta), `Tiden att betala tillbaka är slut. Finns det skuld kvar ska den betalas året efter, så titta i ditt besked från CSN.`
+- `monthOre = divideRoundHalfUp(yearOre + feeOre, 12)`.
+- Ålder: `Åldern måste vara ett heltal.` / `Räknaren gäller från 18 år.` / `Räknaren gäller till och med det år du fyller 64.` (64 ur `rules`.)
+- Formeln är härledd ur studiestödslagen 4 kap. 8 § och är inte CSN:s egen. Mot CSN:s exempel (207000 kr, 14 år, 15202 kr) ger den 15084 kr.
+
+**Exempel:** 207000 kr och 51 år: 14 år, 15080 kr, 1269,17 per månad. 300000 och 30 år: 25 år, 12240. 300000 och 33 år, första året 2024: 22 år, 13910.
+100000 och 30 år: `lowest`, 8940, 12 år. 5000: `all`. 64 år och 207000: ett år, 207000.
+
+**CSN:s egen räknare**, https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html, körd 2026-12-29 med 2,002 procent. Ålder vid
+första inbetalningen, kronor per månad första året och antal år:
+
+| Skuld | Ålder | Per månad | År | | Skuld | Ålder | Per månad | År |
+|---|---|---|---|---|---|---|---|---|
+| 300000 | 44 | 1227 | 21 | | 20000 | 60 | 758 | 3 |
+| 207000 | 51 | 1269 | 14 | | 30000 | 62 | 863 | 3 |
+| 250000 | 60 | 4263 | 5 | | 5000 | 39 | 429 | 1 |
+| 450000 | 64 | 37513 | 1 | | 2000000 | 39 | 6814 | 25 |
+| 100000 | 39 | 758 | 12 | | 207000 | 64 | 17263 | 1 |
+
+### Bufferten: `buffer.js` och fliken i appen
+
+```js
+export function expenseAverage(months, currentMonth)   // { averageOre, from, to, isCurrent } | null
+export function validateBufferDraft({ savedSek })      // value: { savedOre }, tomt är 0
+export function bufferPlan({ averageOre, savedOre })   // { lowOre, highOre, leftLowOre, leftHighOre, coverTenths }
+```
+
+- `months` är svaret från den befintliga vägen `GET /api/oversikt/<innevarande månad>`, tolv `{ month, expenseOre }`. Inget ändras på servern.
+- Snittet är för de avslutade månaderna, från och med den första med utgifter. Finns ingen sådan används innevarande månad, med `isCurrent`.
+  `averageOre = divideRoundHalfUp(summan, antalet månader)`; under 1 ger `null`. Månader utan utgifter mitt i räknas med.
+- `lowOre` och `highOre` är 3 och 6 gånger snittet, kvar är aldrig under 0, `coverTenths = floor(savedOre * 10 / averageOre)`.
+- **Exempel (okört, öre):** oktober 2000000, november 2200001 och december (innevarande) 500000 ger snittet 2100001. Sparat 5000000 ger
+  kvar 1300003 och 7600006, och `coverTenths` 23.
+
+Fliken är den femte knappen, `calc-show-buffer`, `Buffert`, och kortet `calc-buffer` står sist före ansvarstexten. `createBufferCalculator({ generalText,
+sessionExpired, send, epoch, today })` i `rakna.js` svarar med `{ load, clear }`. Hämtningen görs när knappen trycks,
+och när vyn öppnas med Buffert vald. Det gamla snittet tas bort i samma stund, och ett svar från en tidigare hämtning skrivs inte.
+
+| Läge | Vad som syns |
+|---|---|
+| väntar | `calc-buffer-empty` med `Hämtar dina utgifter.` |
+| inga utgifter | `Lägg in dina utgifter i månaden först, så räknar vi ut bufferten här.` |
+| annat svar, avvisat eller trasig kropp | texten ur `generalText`. Nästa tryck försöker igen |
+| `401` | `sessionExpired`, som sparmålet |
+| klart | resultatet, som räknas om när Redan sparat ändras |
+| svar från ett tidigare konto, eller från ett äldre tryck | skrivs inte. Kontot genom `epoch`, trycket genom ett löpnummer |
+
+Fältet `calc-buffer-saved` (`savedSek`), `Redan sparat till buffert (kr, valfritt)`. Raderna: `Snitt per månad` `calc-buffer-average`,
+`Buffert för 3 månader` `-low`, `Buffert för 6 månader` `-high`, `Kvar till 3 månader` `-left-low`, `Kvar till 6 månader` `-left-high`,
+`Pengarna räcker i` `-cover` (`2,3 månader`). Noten `calc-buffer-period`: för flera månader `` `Snitt ${savingPeriodText(from, to)}.` `` (`Snitt från och med oktober 2026 till och med november 2026.`),
+för en `` `Snitt för ${savingPeriodText(from, to)}.` `` (`Snitt för november 2026.`), och för innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
+`Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.`
+
+Länkraden från omgång 1 blir `Fler räknare (öppnas i ny flik): <lön efter skatt>, <bolån>, <rot och rut>, <studielån>, <elkostnad> och <bilkostnad>.`, alla länkar, var och en med
+`target="_blank" rel="noopener"` ((E2-25)).
+
+### Sidornas texter
+
+Rutan (`#rakna-ruta`) börjar, efter `h2`, med `<p class="artikel-not" id="rakna-ar">` och `yearNoteText`. Den slutar med Så räknar vi följt av
+`<p class="artikel-not">Källor:</p><ul class="artikel-summor" id="rakna-kallor">`, en rad per källa:
+`<li><a href="<url>"><source>: <page></a>, läst <checked>.</li>`. För lönen står kommunernas källa sist. Texter med tal ur årsvärdena
+byggs av dem på servern, så att de aldrig säger emot räkningen.
+
+| Sida | `title` | `description` |
+|---|---|---|
+| `wage` | `Lön efter skatt per kommun` | `Räkna ut lönen efter skatt för din kommun, med skatten i kronor och procent. Bygger på Skatteverkets skattetabeller.` |
+| `mortgage` | `Bolånekalkyl: vad har du råd med?` | `Räkna ut hur dyr bostad inkomsten och kontantinsatsen räcker till, och vad månadskostnaden blir om räntan stiger.` |
+| `rotrut` | `Räkna ut rotavdrag och rutavdrag` | `Räkna ut avdraget för rot och rut och vad du betalar själv, med procenten och taken från Skatteverket.` |
+| `student` | `CSN: räkna på återbetalningen` | `Räkna ut ungefär hur mycket du betalar tillbaka på studielånet per år, med din skuld och ålder. Gäller lån från 2022.` |
+
+| Sida | `card` | `ingress` |
+|---|---|---|
+| `wage` | `Vad du får ut per månad och år.` | `Skriv in lönen och välj kommun, så ser du ungefär vad som dras och vad du får ut.` |
+| `mortgage` | `Hur dyr bostad pengarna räcker till.` | `Skriv in inkomsten, utgifterna och kontantinsatsen, så ser du ett räkneexempel och vad som händer om räntan stiger.` |
+| `rotrut` | `Avdraget och vad du betalar själv.` | `Skriv in arbetskostnaden från offerten eller fakturan, med moms.` |
+| `student` | `Ungefär vad du betalar per år.` | `Skriv in studieskulden och din ålder. Svaret är ungefärligt.` |
+
+Samlingssidans beskrivning blir `Räkna på lön efter skatt, bolån, rot och rut, studielån, ränta på ränta, elavtal och vad bilen kostar. Gratis och utan konto.`
+
+| id | `name` | Etikett |
+|---|---|---|
+| `calc-wage-salary` | `salarySek` | `Lön före skatt per månad (kr)` |
+| `calc-wage-municipality` | `municipality` | `Kommun`, `<select>` med `Välj kommun` (tomt värde) först |
+| `calc-wage-table` | `table` | `Skattetabell (valfritt)` |
+| `calc-mortgage-income` | `incomeSek` | `Hushållets inkomst efter skatt per månad (kr)` |
+| `calc-mortgage-expenses` | `expensesSek` | `Andra utgifter per månad (kr)` |
+| `calc-mortgage-fee` | `feeSek` | `Avgift eller drift för bostaden per månad (kr, valfritt)` |
+| `calc-mortgage-down` | `downPaymentSek` | `Kontantinsats (kr)` |
+| `calc-mortgage-rate` | `ratePercent` | `Ränta (%)` |
+| `calc-rotrut-kind` | `kind` | `Avdrag`, `<select>`: `rot` `Rot, till exempel renovering`, `rut` `Rut, till exempel städning` |
+| `calc-rotrut-labor` | `laborSek` | `Arbetskostnad med moms (kr)` |
+| `calc-rotrut-other` | `otherSek` | `Material, resor och annat med moms (kr, valfritt)` |
+| `calc-rotrut-used-rot` | `usedRotSek` | `Rotavdrag du redan har fått i år (kr, valfritt)` |
+| `calc-rotrut-used-rut` | `usedRutSek` | `Rutavdrag du redan har fått i år (kr, valfritt)` |
+| `calc-student-debt` | `debtSek` | `Studieskuld (kr)` |
+| `calc-student-age` | `age` | `` `Ålder du fyller ${year}` `` |
+| `calc-student-first` | `firstYear` | `Första året du betalade tillbaka (valfritt)`, med `` `Lämna tomt om du börjar betala ${year}.` `` som `artikel-not` under |
+
+Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Lämna tomt så väljer vi tabellen för kommunen, utan avgift till Svenska kyrkan eller ett annat trossamfund.`
+
+**Resultaten** följer omgång 1: `calc-<key>-empty`, `calc-<key>-result` med `artikel-summor` och första raden i `strong`.
+
+- **wage.** Tomt: `Fyll i lönen och välj kommun så visas resultatet här.` Rader: `Lön efter skatt per månad` `-net`, `Skatt per månad` `-tax`, `Skatt i procent` `-percent`,
+  `Lön efter skatt per år` `-year-net`, `Skatt per år` `-year-tax`, `Skattetabell` `-used-table`.
+  Så räknar vi: `Räknaren visar det preliminära skatteavdraget enligt Skatteverkets skattetabell, kolumn 1. Det är vad en arbetsgivare normalt drar från månadslönen för den som inte har fyllt 67 år när året börjar. Året är tolv likadana månader. Kommunala avdrag, förmåner, semestertillägg och andra inkomster är inte med. Den slutliga skatten räknas ut i deklarationen och kan skilja sig. Är du medlem i Svenska kyrkan eller ett annat trossamfund kan du ha en högre skattetabell.`
+- **mortgage.** Tomt: `Fyll i inkomsten, andra utgifter, kontantinsatsen och räntan så visas resultatet här.` `null`: `Det som blir kvar räcker inte till ett lån med de här uppgifterna.` i tomraden.
+  Rader: `Högsta pris innan pengarna tar slut` `-price`, direkt därefter i listan noten `-limit`, `Varav lån` `-loan`, `Lånets del av priset` `-share`, `Kostnad per månad med avgiften` `-cost`, `Varav amortering` `-amortization`,
+  `Ungefärligt ränteavdrag per månad` `-relief`. Not `-limit`: `Kontantinsatsen sätter gränsen.` eller
+  `Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.`
+  Första meningen, till och med `i månaden.`, visas bara när `rows[0].leftOre` är under 100 kr. Annars står bara den om banken: vid gränserna för amortering kan
+  flera hundra kronor bli över, och då säger tabellen emot texten (rättat 2026-12-29).
+  Not `-blank`, efter raderna: `Du har inte skrivit någon avgift eller drift, så den räknas som noll.` när fältet är tomt, annars tom. Tabellen `-rows` visas alltid med resultatet
+  (inget `details`): `Ränta`, `Räntekostnad`, `Hela kostnaden`, `Kvar`, per månad. Under den: `Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.`
+  Så räknar vi: `Vi söker det högsta pris där allt som blir kvar av inkomsten räcker till ränta och amortering. Lånet får vara högst 90 procent av priset. Är det över 70 procent amorterar du minst 2 procent av lånet per år, och över 50 procent minst 1 procent. Tabellen visar samma lån om räntan stiger med 1, 2 och 3 procentenheter. Ränteavdraget är räknat för en person och är inte med i kostnaden. Banken gör en egen prövning och kan säga nej eller låna ut mindre. Lagfart, pantbrev och flytt är inte med.`
+- **rotrut.** Tomt: `Fyll i arbetskostnaden så visas resultatet här.` Rader: `Du betalar` `-pay`, `Avdrag` `-deduction`, `Kvar av avdraget i år` `-left` (`roomOre - deductionOre`). Not `-limit`: när
+  `deductionOre < fullDeductionOre` `` `Avdraget stannar vid taket. Utan taket hade det varit ${formatSek(fullDeductionOre)}.` ``, annars tom.
+  Så räknar vi: `Rotavdraget är 30 procent och rutavdraget 50 procent av arbetskostnaden med moms. Material, resor och utrustning ger inget avdrag. Tillsammans är avdragen högst 75 000 kr per person och år, och rot högst 50 000 kr. Delar ni på arbetet har var och en sitt eget tak. Du måste ha tillräckligt med skatt att dra av från. Dagen du betalar fakturan avgör vilket år avdraget hör till.`
+  Därefter `Läs mer om <a href="https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html">rutavdraget hos Skatteverket</a>.`
+- **student.** Tomt: `Fyll i skulden och åldern så visas resultatet här.` Rader: `Ungefär per år` `-year`, `Avgift till CSN per år` `-fee`, `Ungefär per månad med avgiften` `-month`,
+  och under dem `-time`: `` `Du har ${years} år kvar att betala.` ``. Not `-note`: `lowest` `Det är det lägsta årsbeloppet.`, `all` `Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.`, annars tom.
+  Så räknar vi: `Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på 25 år, eller till och med det år du fyller 64, och beloppet ökar med 2 procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Är ett enda år kvar är beloppet hela skulden. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, har du tagit nya lån sedan du började betala kan du ha en annan tid, och har du låg inkomst kan du ansöka om att betala mindre.`
+  Därefter `<a href="https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html">Räkna exakt hos CSN</a>`.
+
+Lägena följer tabellen i omgång 1, men av de fel som visas i tomraden när de är ensamma finns här bara `municipality`, `expensesSek`, `room` och `left`. Fattas ett belopp
+visas tomtexten, eftersom `Beloppet måste vara ett tal.` inte säger vilket fält det gäller. `missingText` får fälten som `ownTexts`.
+Bolånets tabell har rubriken `<caption>Per månad</caption>` och ligger i `raknare-plan`, så att den går att rulla på 320 px. Rubrikerna får brytas
+(`#calc-mortgage-result th`), med mindre luft i cellerna, och då får den plats på 390 px. Taken i texten om rot och rut skrivs med `\u00a0` mellan siffrorna och före `kr`.
+
+### Paketen
+
+1. **Värdena och lönen:** `yearly-values.js`, `municipalities.js`, `wage.js`.
+2. **Bolån, rot och rut, CSN och buffert** i kärnan.
+3. **De fyra sidorna.**
+4. **Bufferten i appen** och länkraden.
+
+Rad 3.5 är klar efter paket 4. Dokumentatorn för in räknarna och hur årsvärdena uppdateras (ny rad per nyckel, ny lista med kommuner, `checked`, facit för lönen) i `README.md`.
+
+### Testerna
+
+Som i omgång 1: en mutation i taget, i en kopia, `EXIT=1` med punktens kryssrad. Exemplen märkta okört körs först; stämmer något inte lämnas det till arkitekten.
+**Facit för lönen** är `tests/helpers/skattetabell-2027.json`, `[tabell, från, till, kolumn 1]`, uttaget med skript ur Skatteverkets data
+(`30B` och `30%`) för tabell 29, 34 och 42 och aldrig uträknat med vår kod. Raderna är de vars "till" är:
+
+| Gräns | "till", före och efter |
+|---|---|
+| ingen skatt | 2100, 2200 |
+| jobbskatteavdraget | 4500, 4600; 16000, 16100; 40000, 40200 |
+| grundavdraget | 4900, 5000; 13500, 13600; 15400, 15500; 39000, 39200, 39400 |
+| förvärvsreduktionen | 5500, 5600, 5700; 23000, 23200 |
+| public service | 14000, 14100 |
+| intervallens bredd | 20000, 20200 |
+| statlig skatt | 56400, 56600 |
+| pensionsavgiftens tak | 58200, 58400 |
+| procent | 80000, och de fem första och den sista raden under 1000000 i `30%` |
+
+| Punkt | Testfil | Prövar | Mutationer |
+|---|---|---|---|
+| (E4-1) p1 | `yearly-values.test.js` | varje rad mot kraven på fälten, `key` och `year` unika, varje värde fryst; `valuesYear` med provrader: i år, tidigare, bara senare, en nyckel som saknas ett år, `otherYears`, inget år; de tre texterna; en källa per url | varje led i ordningen borttaget; kravet på alla nycklar borttaget; `otherYears` läses inte |
+| (E4-2) p1 | `municipalities.test.js` | 290 rader, unika koder och namn, Stockholm 30580, Tranås 34055, Gotland 33893, lägst Österåker 29173, högst Dorotea 35943; `taxTableFor` för 34000, 34500, 34501, 34999; Heby och Oskarshamn 35, Vingåker (34493) 34 | `> 500` till `>= 500` och till `> 503`; en sats ändrad |
+| (E4-3) p1 | `wage.test.js` | varje rad i facit, på både "från" och "till"; `rules` med ett annat prisbasbelopp ger ett annat svar | varje jämförelse mot en gräns bytt till nästa tabellrad; `ceil` till `floor` i `upper` och `GA`; varje `floor` till avrundning; varje `min` borttaget; en siffra i varje årsvärde |
+| (E4-4) p1 | samma | feltabellen, tabellen före kommunen, 2100 och 2101, 80000 och 80001, ören i lönen, taket, exemplen i `wageAfterTax` | tabellens företräde borttaget; ören tas med i `salaryKr`; året gånger 11 |
+| (E4-5) p2 | `mortgage.test.js` | exemplen, räntan 0, tomma utgifter och 0, belåning exakt 50, 70 och 90 procent, sänkningen vid avrundning (byggaren söker en indata), `null`, `room`, ränteavdrag på båda sidor om gränsen | varje kandidat borttagen; varje `>` till `>=`; sänkningen borttagen; `amortering` nedåt; `hog` till `lag` |
+| (E4-6) p2 | `rotrut.test.js` | exemplen, taken exakt och en krona över, avrundningen till krona, feltexterna | varje `min` borttaget; `rot` till `rut` i procenten; `max(0, …)` borttaget |
+| (E4-7) p2 | `student-loan.test.js` | exemplen, CSN:s tabell, första året tomt, 2022, 2023, i år och nästa år, 25 betalda år (år 2048), ett enda år kvar, ålder 17, 18, 40, 41, 64, 65, ett öre under `minOre`, `r === g`; att betalningar som ökar med 2 procent nollar skulden (räknas i testet) | `+ 1` i `years` borttaget; `minOre` borttaget; grenen `r === g` borttagen; tecknet i `r - g` |
+| (E4-8) p2 | `buffer.test.js` | exemplet, bara innevarande månad, tom månad mitt i och före, inga utgifter, 1 öre på elva månader, sparat mer än målet | innevarande månad räknas med; tomma månader före räknas med; `max(0, …)` borttaget |
+| (E4-9) p3 | `calculators.test.js` | sidorna som (E3-6) och (E3-7). Med `today` 2026-12-29, 2027-01-01 och 2028-01-01: `data-ar` och årstexten. Källorna med länk och dag. Kommunernas 290 val i svensk ordning (Ystad före Åre före Älmhult före Öckerö). Ingen annan sida har dem | servern läser `todayIso` i stället för sin `today`; sorteringen borttagen; källorna borttagna |
+| (E4-10) p3 | `raknesida.test.js` | varje räknare: lägena, varje fält till rätt nyckel, resultatet mot kärnan, tömt efter fel, `null`, noterna; `data-ar` styr värdena; inget `fetch` | två fält omkastade; resultatet inte tömt; året hårdkodat |
+| (E4-11) p3 | samma | `artikel.js`, `rakna.js` och `app.js` når inte `yearly-values.js`, och ingen fil i `src/web` når `municipalities.js`, prövat genom att följa importerna | importen tillagd i `rakna.js` |
+| (E4-12) p4 | `rakna.test.js` | fliken: varje läge i tabellen, hämtning vid tryck, och vid öppning bara när Buffert är vald, kontobyte, två tryck där det äldre svaret kommer sist, tömning vid utloggning. Noten för en månad och för flera | en per läge; `from === to` → `true` och → `false`; `epoch` borttaget; löpnumret borttaget; `clear` borttaget |
+
+**Bara en körning avgör:** exemplen ovan; formeln mot alla 6720 rader (byggaren kör den med Skatteverkets hela fil före paket 1:s redovisning); och i Chrome på 320, 390, 820
+och 1280 px: kommunväljaren på mobil, bolånetabellen på 320 px, långa etiketter, den femte fliken och att källänkarna ger `200`.
+
+### Befintliga tester som ändras
+
+Sökt 2026-12-29 i `tests` efter `calc-show-`, `calc-growth`, `DELAR`, `/api/oversikt`, `<select`, `https://` och importer av `src/core`. Testerna från omgång 1 är inte byggda i
+den här kopian; byggaren kör om sökningarna efter inflätningen.
+
+| Paket | Fil | Ändring |
+|---|---|---|
+| 3 | `sidfot.test.js` (FOT6) | `calc-wage-municipality` godtas på `/rakna/lon-efter-skatt` och `calc-rotrut-kind` på `/rakna/rot-och-rut`, ingen annanstans |
+| 3 | `sidfot.test.js` (FOT14) | `https://` godtas också på sidor under `/rakna/`, före ansvarstexten, och bara när adressen står i `YEARLY_VALUES`, `MUNICIPALITY_TAX` eller är sidan om rutavdraget |
+| 3 | `raknesida.test.js` (E3-9), `calculators.test.js`, `server.test.js` | importerna är fyra; de nya raderna; `/rakneregler.js` |
+| 3 | `account-view.test.js` (SE2) | `rakneregler.js` har inget `fetch` |
+| 4 | `rakna.test.js` | `DELAR`, (C1), (C3), (C4) och (C11) får bufferten; importlistan i (C14) får `/core/buffer.js`; länkraden i (E3-12) |
+| 4 | `app.test.js` (KB1) | de nya id:na i `KB_TEXT`-listan, `KB_VARDE`, `KB_FASTA` och `KB_DOLDA` |
+| - | `category-imports.test.js` (KM19) | ingen ändring, men läser de nya kärnfilerna: ordet `process` får inte stå där |
+
+### Beslutslogg
+
+- **Lönen visar tabellens avdrag, inte den slutliga skatten.** Det är vad som dras, och det enda som är prövat mot Skatteverket. (koordinatorn 2026-12-29)
+- **Fältet Skattetabell läggs till.** Skäl: medlemmar i ett trossamfund har ofta en högre tabell, och Heby och Oskarshamn ligger på gränsen. Utan fältet får de fel svar. (nej)
+- **Åldern frågas inte för lönen, fast uppdraget nämner den.** Bara kolumn 1 är prövad. Sidan säger vem den gäller. Meddelas användaren. (ja, 2026-11-23 om att inte tolka i det tysta)
+- **Värden för ett kommande år används med en egen text.** Omgång 1 sade "aldrig en senare". Då hade sidorna inte fungerat före årsskiftet. (nej)
+- **Servern väljer året.** Skäl: kommunerna och årsvärdena kan annars komma från olika år. (nej)
+- **"Vad man har råd med" är det högsta pris där allt som blir kvar går åt.** Vi hittar inte på någon bankränta eller marginal; tabellen visar vad en högre ränta gör. Meddelas användaren. (ja, 2026-11-23)
+- **Lönen är körd 2026-12-29:** alla 6720 rader och procentraderna upp till 1 000 000 kr gav 0 avvikelser. Raderna 5700 och 39400 lades till i facit, eftersom mutationer av gränsen 78800 och av `kvar - JSA` annars överlevde. Villkoren nedan ändrar inte en enda rad i Skatteverkets tabeller med värdena för 2027 och står därför utan test: intervallet 1-2100, hundratalet i `ai`, taket för pensionsavgiften, `min` runt pensionsreduktionen, `statlig` i `kvar`, `min` och `max` i `JSA` och första grenen i `U`. Skäl: pensionsavgiften dras av helt, och jobbskatteavdraget kapas av den kommunala skatten. (ja, 2026-12-22 om likvärdiga mutationer)
+- **`valuesYear`, `yearlyValues` och `yearSources` tar raderna som ett sista argument** med `YEARLY_VALUES` som förval, så att testerna kan pröva andra år. (nej)
+- **`buffer.js` exporterar också `isExpenseMonths`,** så att vyn kan känna igen ett trasigt svar från översikten. (nej)
+- **Exemplen för bolån, rot, rut, CSN och buffert är körda 2026-12-29** mot en egen uträkning (genomsökning av lånet, halvering för CSN, `BigInt` för avdragen), utan avvikelser. (nej)
+- **Ingen statlig tröskel på 200 kr och ingen avrundning nedåt vid jämna 50 kr.** Ingen indata når dem. (ja, 2026-12-21 om en prövning som ingen indata når)
+- **"67 år" och "från 2022" står i sidornas text, inte i årsvärdena.** Åldersgränsen ändrades 2027 och ska läsas om tillsammans med skattetabellerna. (nej)
+- **Bufferten använder översiktens väg.** Skäl: tolv månader finns redan där. Den hämtas först när fliken trycks, eftersom svaret läser många månader. (nej)
+- **CSN:s fribelopp och bidrag är inte med.** Uppdraget gäller återbetalningen. (nej)
+
 ## Etapp 5: dubbelsparning och saknade knappar, paket 5.1 och 5.2 [planen 2026-12-29]
 
 Gäller före allt ovan där de säger emot varandra. Arkitekten har läst koden men inte kört något.
@@ -39530,16 +40390,19 @@ när ett konto tas bort.
 |-----|-----------|------|
 | `GET /api/mig/utskick` | `handleReadMailSettings` | `200 { reminders, monthlyReport }`, booleska |
 | `PUT /api/mig/utskick`, samma kropp | `handleSaveMailSettings` | `200` med det sparade. Annat än exakt två booleska fält: `400 { error: UNPARSABLE_MESSAGE }` |
-| `POST /api/avregistrera/<nyckel>` | `handleUnsubscribe`, utan session | alltid `204`, också för en okänd nyckel. Kroppen läses inte. Kakan rörs inte |
+| `POST /api/avregistrera/<nyckel>` | `handleUnsubscribe`, utan session | `204`. En okänd nyckel ger alltid `404 { error }` med texten nedan, eftersom länken kan ha kortats av. Kroppen läses inte. Kakan rörs inte |
 
-`unsubscribe` gör `UPDATE mail_settings SET reminders = 0, monthly_report = 0 WHERE unsubscribe_key = ?`. En `GET` på vägen ger
+`unsubscribe` gör `UPDATE mail_settings SET reminders = 0, monthly_report = 0 WHERE unsubscribe_key = ?` och svarar `true` när en
+rad träffades. Annars är svaret `Länken är inte hel. Öppna den från mejlet igen, eller stäng av mejlen under Mitt konto.`
+Nyckeln har 256 bitar, så svaret går inte att använda för att gissa en. En `GET` på vägen ger
 `405` och ändrar ingenting, eftersom mejlprogram öppnar länkar i förväg.
 
 ### Utskicket
 
 ```js
-// Ger { sent, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes.
-export async function runDailyMailings(db, { today, now, sendReminder, sendReport, pause })
+// Ger { sent, unknown, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes
+// eller efter MAX_UNKNOWN_IN_A_ROW okända utfall i rad (5.8). now är körningens start, och bara rensningen använder den. clock läses för varje mejl.
+export async function runDailyMailings(db, { today, now, clock = nowIso, sendReminder, sendReport, pause })
 ```
 
 Är `publicBaseUrl(null)` `null` kastas `DatabaseError` före första läsningen, eftersom mejlet då saknar länk.
@@ -39550,7 +40413,7 @@ påminnelser, sedan alla rapporter. Ett konto som kastar räknas i `failed`, log
 
 | Post | Villkor | `item_key` |
 |------|---------|------------|
-| räkning | `collectReminders(userId, today)` med status `paminnelse`. Förfallna räkningar mejlas inte | `` `bill:${key}` `` |
+| räkning | `collectReminders(userId, today)` med status `paminnelse`. Förfallna räkningar mejlas inte | `` `bill:${key}:${dueDate}` ``, så att ett flyttat datum ger en ny påminnelse |
 | bindningstid | raden i `readContracts(userId, today)` har `bindingUntil` från och med `today` till och med 30 dagar senare | `` `binding:${seriesId}:${bindingUntil}` `` |
 
 **Månadsrapporten** gäller förra månaden och skickas dag 1 till 7, med nyckeln `` `report:${månad}` ``. Den bygger på `totals` ur
@@ -39559,14 +40422,25 @@ påminnelser, sedan alla rapporter. Ett konto som kastar räknas i `failed`, log
 **Bokföringen**, per mejl:
 
 1. En transaktion: `lockMailRequests(db)`, taken, inställningen läst på nytt (är den av skickas inget), adressen ur `users`,
-   `INSERT INTO mailings … ON CONFLICT DO NOTHING RETURNING item_key` och en rad i `mail_sends`. Bara de nycklar som kom tillbaka
+   `INSERT INTO mailings … ON CONFLICT DO NOTHING RETURNING item_key` och en rad i `mail_sends`. Tiden i raderna, och den taken räknas från, är `clock()` läst efter låset. Bara de nycklar som kom tillbaka
    är med i mejlet. Kom ingen tillbaka skrivs ingen rad i `mail_sends`, och kontot hoppas över.
 2. Mejlet skickas efter transaktionen.
-3. `sent` och `unknown`: `last_mailed_at = now`. `failed`: mejlets rader i `mailings` tas bort, så att nästa körning försöker igen. Raden i
-   `mail_sends` står kvar. `limited`: som `failed`, och hela körningen slutar direkt med `stopped: true`.
+3. `sent` och `unknown`: `last_mailed_at = clock()`. `failed`: mejlets rader i `mailings` tas bort, så att nästa körning försöker igen, och
+   `last_mailed_at` sätts som för ett skickat mejl, så att en adress som alltid nekas inte står först i kön. Raden i
+   `mail_sends` står kvar. `limited`: raderna tas bort, `last_mailed_at` ändras inte, och hela körningen slutar direkt med
+   `stopped: true`, också när raderna inte går att ta bort.
 
 Avbryts servern mellan 1 och 2 uteblir mejlet. Det är valt. Mejlen skickas ett i taget med minst `MAILING_PAUSE_MS` (250) emellan,
 genom en injicerbar `pause`. Resend godtar tio anrop per sekund för hela kontot, och koderna ska alltid få plats.
+
+**Utfallen för utskicken.** `failed` är bara ett tydligt nej: `4xx` utom `408` och `429`, eller fel i inställningarna. Varje annat felsvar
+(`408`, `500`, `502`, `503`, `504` och övriga utanför `4xx`) kan betyda att mejlet gick iväg. Det ger `unknown` och loggraden
+`` `Oklart om mejlet skickades: Resend svarade ${status} (${namn}).` ``, och mejlet skickas inte igen. Kontots koder får `failed` som förut.
+
+**Okända utfall i rad (5.8).** `unknown` räknas för sig, inte i `sent`. Efter `MAX_UNKNOWN_IN_A_ROW` (3) mejl i rad med `unknown` slutar
+körningen med `stopped: true`, så att ett avbrott hos Resend inte bockar av resten av dagens mejl. Räkningen går över kontona och från
+påminnelserna till rapporterna. `sent` och `failed` nollställer den, och ett konto som hoppas över ändrar den inte.
+De tre mejlen står kvar som skickade. Resten är orörda och tas av nästa körning.
 
 **`429` från Resend** betyder att mejlet varken är skickat eller köat, både när kvoten är slut och vid för många anrop.
 `sendMail` ger därför `failed` för `429`, som i dag, och kontots koder ändras inte: raden med koden tas bort och svaret är `502`. För Glömt
@@ -39578,19 +40452,19 @@ prövar `=== 'failed'`, så ett nytt utfall där hade räknats som skickat.
 | Konstant | Värde | Räknar |
 |----------|-------|--------|
 | `MAILINGS_PER_DAY` | 40 | `mail_sends` senaste 24 timmarna |
-| `ALL_MAIL_PER_DAY` | 60 | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
+| `ALL_MAIL_PER_DAY` i `mail-limits.js`, se "Mejltaken tillsammans" | 56 (60 till och med 5.8) | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
 | `MAILINGS_PER_MONTH` | 1200 | `mail_sends` senaste 31 dagarna |
 
 Är något nått slutar körningen, och `stopped` blir `true`. Koderna för konton räknar inte mot dessa tak och stoppas aldrig av dem.
 Resends gratisnivå är 100 mejl per dygn och 3 000 per månad (läst 2026-12-29, `utkast/varden/resend.md`). Deras dygn är ett UTC-dygn.
-Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
-Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 40 mejl per dygn ska räcka för
+Taken på 40 och 1200 gäller bara utskicken. Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
+Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 44 mejl per dygn ska räcka för
 dem och för koder som begärs senare samma dygn. Den garanterar inte koderna om fler än så begärs. Rader i `mail_sends` äldre än 31 dagar tas bort först i körningen, och rader i `mailings` äldre
 än 400 dagar.
 
 ### Mejlen
 
-Texten är ren text. Beloppen skrivs med `formatSek`, månadsnamn med `monthName`. Ämnet innehåller aldrig belopp eller namn.
+Texten är ren text. Radbrytningar och andra styrtecken i ett namn blir ett blanksteg, så att ett namn aldrig blir fler rader. Beloppen skrivs med `formatSek`, månadsnamn med `monthName`. Ämnet innehåller aldrig belopp eller namn.
 
 | Mejl | Ämne |
 |------|------|
@@ -39612,7 +40486,7 @@ Räkningarna står först, sorterade som `collectReminders`, sedan bindningstide
 `` `Och ${antal} till i appen.` ``. Rapporten:
 
 ```text
-<mening om det som blev över> <jämförelsen>
+<meningen för månaden> <meningen för månaden före>
 
 Inkomster: <belopp>
 Utgifter: <belopp>
@@ -39625,18 +40499,14 @@ Du får mejlet eftersom du har slagit på månadsrapporten. Stäng av alla såda
 
 | `leftOre` | Mening |
 |-----------|--------|
-| över 0 | `` `I ${månad} blev ${belopp} över.` `` |
+| över 0 | `` `I ${månad} hade du ${belopp} över.` `` |
 | 0 | `` `I ${månad} gick det jämnt ut.` `` |
 | under 0 | `` `I ${månad} fattades ${belopp}.` `` med beloppet utan minus |
 
-| Skillnad mot månaden före | Jämförelse |
-|---------------------------|------------|
-| månaden före var tom | ingen |
-| mer, mindre | `` `Det är ${belopp} mer än i ${månad}.` ``, `mindre` i stället för `mer` |
-| lika | `` `Det är lika mycket som i ${månad}.` `` |
+Månaden före får samma mening med sitt eget tal, utan `mer` eller `mindre`. Var den tom utelämnas den.
 
-Facit: november 320 000 öre, oktober 240 000 öre ger
-`I november blev 3\u00a0200,00\u00a0kr över. Det är 800,00\u00a0kr mer än i oktober.`
+Facit: november 320 000 öre, oktober -30 000 öre ger
+`I november hade du 3\u00a0200,00\u00a0kr över. I oktober fattades 300,00\u00a0kr.`
 
 `sendMail` skickar dessutom huvudena `List-Unsubscribe: <{basadress}/api/avregistrera/{nyckel}>` (med vinkelparenteserna) och
 `List-Unsubscribe-Post: List-Unsubscribe=One-Click` för de två mejlen, i Resends fält `headers`. Koderna får inga.
@@ -39659,7 +40529,8 @@ testas med kortet framtaget i testet.
 **Länken** `/app#avregistrera=<nyckel>`. Nyckeln står efter `#` så att den aldrig når serverns eller Renders logg. Appen läser
 den först av allt, tar bort den ur adressen med `replaceState` och visar kortet `#unsubscribe-card` ovanför den vy som annars
 visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
-`POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` Annars `GENERAL_ERROR`, och knappen går att trycka på igen.
+`POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` `404` ger serverns text, annars visas
+`GENERAL_ERROR`. Knappen går att trycka på igen.
 
 ### Export, policy och README
 
@@ -39678,16 +40549,16 @@ visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter
 |-------|--------|------------|
 | (UT1) `mailings.test.js` | steg 11 på en databas i version 10: rader kvar, tabellerna tomma | en sats borttagen |
 | (UT2) samma | två körningar i rad ger ett mejl; två samtidiga ger ett; en ny räkning dagen efter ger ett mejl med bara den | `ON CONFLICT`-raderna räknas som nya; transaktionen lagd efter utskicket |
-| (UT3) samma | `failed` ger ett nytt försök, `unknown` inte; ett konto som kastar stoppar inte nästa | en per utfall |
-| (UT14) samma, `mail.test.js` och `auth.test.js` | `429` med `daily_quota_exceeded`, `monthly_quota_exceeded` och för många anrop: körningen slutar efter ett anrop, nycklarna är fria och nästa körning skickar. Samma tre svar för kod för nytt konto, radering och adressbyte ger `502` och ingen kvarvarande kod; för Glömt lösenord ingen kvarvarande länk. Pausen ligger mellan två mejl | `limited` också för koderna; körningen fortsätter efter `limited`; pausen borttagen |
-| (UT4) samma | varje tak på båda sidor om gränsen, tre källor för sig, och `reset` mot `email`; en kod går att begära när taken är nådda; kontot raderas och räkningen står kvar | varje källa borttagen; `>=` till `>` per tak; `2` till `1` |
-| (UT5) samma | inget val, bara det ena, båda; avstängt mellan läsningen och bokföringen ger inget mejl; adressen är den som gäller då | den nya läsningen borttagen; ett val per sort omkastat |
-| (UT6) samma | räkning med `paminnelse` och `forfallen`; bindningstid i går, i dag, om 30 och 31 dagar; rapport dag 1, 7 och 8, i januari, tom månad | en per gräns |
-| (UT7) samma | ordningen: taket når två av tre konton, nästa dag får det tredje sitt; påminnelser före rapporter | `NULLS FIRST` borttaget; ordningen omkastad |
+| (UT3) samma | `failed` ger ett nytt försök, `unknown` inte, och ett tidigare skickat mejls nyckel står kvar; ett konto som kastar stoppar inte nästa | en per utfall; `item_key` borttagen ur `SQL_RELEASE` |
+| (UT14) samma, `mail.test.js` och `auth.test.js` | `429` med `daily_quota_exceeded`, `monthly_quota_exceeded` och för många anrop: körningen slutar efter ett anrop, nycklarna är fria och nästa körning skickar. Samma tre svar för kod för nytt konto, radering och adressbyte ger `502` och ingen kvarvarande kod; för Glömt lösenord ingen kvarvarande länk. Släppet kastar: ändå ett enda anrop. `500` till `504` och `408` ger `unknown` bara för utskicken. Pausen ligger mellan två mejl | felet från släppet inte fångat; en status i taget; `limited` också för koderna; körningen fortsätter efter `limited`; pausen borttagen |
+| (UT4) samma | varje tak på båda sidor om gränsen, tre källor för sig, och `reset` mot `email`; en kod går att begära när taken är nådda; kontot raderas och räkningen står kvar; tiden är mejlets egen | `now` i stället för `clock()`; varje källa borttagen; `>=` till `>` per tak; `2` till `1` |
+| (UT5) samma | inget val, bara det ena, båda; ett slag i taget avstängt mellan läsningen och bokföringen ger inget mejl av det slaget; adressen är den som gäller då | den nya läsningen borttagen; ett val per sort omkastat |
+| (UT6) samma | räkning med `paminnelse` och `forfallen`; ett flyttat förfallodatum ger ett nytt mejl, samma datum inget; bindningstid i går, i dag, om 30 och 31 dagar; rapport dag 1, 7 och 8, i januari, tom månad | en per gräns |
+| (UT7) samma | ordningen: taket når två av tre konton, nästa dag får det tredje sitt; ett konto som alltid nekas flyttas sist; påminnelser före rapporter | `NULLS FIRST` borttaget; ordningen omkastad |
 | (UT8) samma | två konton med olika uppgifter: vart och ett får bara sina namn och belopp | `U` i varje sats i `mailings.js` och `mail-settings.js` |
-| (UT9) `mail-text.test.js` | varje rad i texttabellerna, facit, 20 och 21 rader | en per rad; `Math.abs` borttaget |
+| (UT9) `mail-text.test.js` | varje rad i texttabellerna, de nio kombinationerna av över, jämnt och under, 20 och 21 rader, styrtecken i namn | en per rad; `Math.abs` borttaget; styrtecknen kvar |
 | (UT10) `mail.test.js` | huvudena bara på de två mejlen; loggen saknar adress, namn, belopp och nyckel | huvudena på en kod; nyckeln i loggraden |
-| (UT11) `api.test.js` | vägarna; okänd och känd nyckel ger samma svar; `GET` ändrar inget; annat kontos val orört; samma nyckel två gånger | `WHERE` borttaget; svaret `404` för en okänd nyckel |
+| (UT11) `api.test.js` | vägarna; varje okänd nyckel ger samma `404`; `GET` ändrar inget; annat kontos val orört; samma nyckel två gånger | `WHERE` borttaget; `204` för en okänd nyckel |
 | (UT12) `app.test.js` | kortet dolt och inget `GET /api/mig/utskick`; framtaget: varje läge; länken: adressen ren före första anropet, inget `POST` före klicket, inloggad och utloggad, `500` | `hidden` borttaget; `POST` vid laddningen; `replaceState` borttaget |
 | (UT13) samma som (OW1) | `runDailyMailings` anropas ingenstans i `src` | ett anrop i `server.js` |
 
@@ -39712,9 +40583,242 @@ utskicket ska köras när det är samma dag i Sverige, till exempel klockan 6 UT
 
 - **En inställningsrad och en nyckel per konto, som stänger av allt.** Skäl: den som klickar på Stäng av ska slippa mejl, inte välja bland sorter. (nej)
 - **Bokföring före utskicket.** (ja, 2026-12-27 om gränserna i del 14: "inget svar" kan betyda att mejlet gick iväg)
+- **Månaderna jämförs inte i rapporten.** Skäl: `mer` och `mindre` blir fel när någon av dem är under noll. (ja, 2026-12-30)
+- **En okänd stopplänk ger `404`.** Skäl: `204` sade att mejlen var avstängda fast inget hade ändrats. (ja, 2026-12-30)
 - **Taken räknas i en tabell utan konto.** (ja, 2026-12-28 om taket som nollställdes när kontot raderades)
 - **Kortet är dolt tills utskicken startar.** (ja, 2026-10-12 om löften som inte stämmer)
 - **Förfallna räkningar mejlas inte.** Skäl: appen vet inte om de är betalda utanför appen, och mejlet kan komma varje månad i onödan. (nej)
+
+## Paket 5.8 och 7.4: gemensamt [användarens beslut 2026-12-30: bara gratis lösningar]
+
+Gäller före det som står ovan, också före "5.8: vad som kan starta utskicken" och policytexterna under "Etapp 5.7".
+"Etapp 5.7 till 6.5: gemensamt" gäller också här. Arkitekten har läst koden men inte kört något. Inget nytt beroende och inget nytt
+konto. **[ANTAGANDE n]** är något om GitHub, Render eller Neon. De är samlade sist, med vad som är kontrollerat.
+
+**Ny export i `src/core/dates.js`**, som skapas av det paket som byggs först: `stockholmDay(timestamp)`. Den får en tidpunkt från
+`nowIso` och ger datumet i Sverige som `ÅÅÅÅ-MM-DD`, med `Intl.DateTimeFormat` och tidszonen `Europe/Stockholm`. Den läser inte klockan.
+Allt annat än en sträng som `new Date(x).toISOString()` ger tillbaka oförändrad kastar `RangeError`
+`` `stockholmDay kräver en tidpunkt från nowIso, fick "${String(timestamp)}".` ``
+
+| Tidpunkt | Datum |
+|----------|-------|
+| `2026-12-30T22:59:59.999Z`, `2026-12-30T23:00:00.000Z` | `2026-12-30`, `2026-12-31` |
+| `2027-07-01T21:59:59.999Z`, `2027-07-01T22:00:00.000Z` | `2027-07-01`, `2027-07-02` |
+
+(SD1) i `dates.test.js`: tabellen, `''`, `null`, `'2026-12-30'` och ett `Date`. Mutationer: tidszonen → `UTC`; spärren borttagen.
+
+## Paket 5.8: schemalagda utskick
+
+### Beslut
+
+1. GitHub Actions anropar `POST /api/jobb/utskick` en gång om dagen med nyckeln `MAILING_JOB_KEY`.
+2. **En inställning styr allt:** `isMailingOn()` är sant när `MAILING_JOB_KEY` på servern har rätt form. Då finns vägen, kortet i Mitt
+   konto och policytexterna. Annars finns inget av dem.
+3. Nyckeln på servern bevisar inte att något anropar den. Har inget utskick blivit klart på tre dygn säger kortet det.
+4. Dagen är Sveriges dag när jobbet körs. Sommartid och ett försenat jobb ändrar alltså ingenting i urvalet.
+
+### Migreringssteg, nästa lediga nummer: `src/server/migration-job-runs.js`, `JOB_RUNS_STEP`
+
+```sql
+CREATE TABLE job_runs (
+  name         TEXT PRIMARY KEY,
+  finished_at  TEXT COLLATE "C" NOT NULL
+)
+```
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `.github/workflows/utskick.yml` (ny) | schemat, ordagrant nedan |
+| `src/server/mailing-job.js` (ny) | nyckeln, körningen och frågan om utskicken står still |
+| `src/server/mail-texts.js` (ny) | `insertMailTexts(html, isOn)`: policytexterna |
+| `src/server/migration-job-runs.js` (ny), `db.js` | steget |
+| `src/server/api.js`, `server.js`, `log.js` (`jobb`) | vägen, sidan och startraden |
+| `src/web/app.js`, `index.html`, `integritet.html` | kortet och texterna |
+| `render.yaml`, `.env.example`, `README.md` | `- key: MAILING_JOB_KEY` med `sync: false`; raden `MAILING_JOB_KEY=` utan värde; stegen nedan |
+
+### Gränssnitt i `mailing-job.js`
+
+```js
+export const MAILING_JOB_KEY_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;  // 43 tecken = 32 slumpade byte
+export const MAILING_JOB_PAUSE_MS = 600000;                        // 10 minuter
+export const MAILING_DELAY_MS = 259200000;                         // 3 dygn
+export const MAILING_KEY_WARNING = 'Utskicken är avstängda: MAILING_JOB_KEY ska ha 43 till 128 tecken, bara a-z, A-Z, 0-9, - och _.';
+
+export function mailingJobKey(env = process.env)            // det trimmade värdet, eller null
+export function isMailingOn(env = process.env)              // boolean
+export function isMailingKeyMalformed(env = process.env)    // satt och inte tomt, men fel form
+export function matchesJobKey(authorization, env = process.env)
+export function createMailingJob({ run = runDailyMailings } = {}) // ger job(db, { now }) => Promise<204 | 502>
+export const runMailingJob = createMailingJob();
+export async function areMailingsDelayed(db, { now })       // boolean
+```
+
+- **Jämförelsen:** huvudet ska vara exakt `Bearer <nyckel>`. SHA-256 av båda nycklarna jämförs med `crypto.timingSafeEqual`, så att
+  varken tiden eller olika längd säger något. Ett huvud som saknas eller har annan form ger `false`.
+- **Fel form på nyckeln** stoppar inte servern. `MAILING_KEY_WARNING` skrivs en gång till stderr i `start()`, aldrig med värdet.
+
+### Vägen
+
+I `routeApiRequest` står `if (pathname === MAILING_JOB_PATH && isMailingOn())`, med formen `if (req.method === 'POST') { await handleMailingJob(…) }`
+som de andra vägarna. Utan nyckel faller anropet alltså vidare till samma `404` som en okänd adress, för varje metod.
+
+| Läge | Svar |
+|------|------|
+| nyckeln saknas eller har fel form på servern | `404 { error: 'Okänd adress.' }` |
+| annan metod än `POST` | `405`, som i dag |
+| huvudet saknas eller nyckeln är fel | `401` utan kropp. Databasen, sessionen och kroppen läses inte, och inget loggas |
+| körningen blev klar | `204` |
+| körningen blev klar, `sent` är 0 och `failed` eller `unknown` är över 0 | `502` utan kropp |
+| körningen kastade | `500` genom `sendFailure` |
+
+Ingen session läses och ingen kaka sätts. En gissningsgräns behövs inte: nyckeln har 256 slumpade bitar, och fel nyckel kostar bara en hash.
+
+**Upprepade anrop.** Ett anrop som kommer medan en körning pågår väntar på samma körning och får dess svar. Inom `MAILING_JOB_PAUSE_MS`
+efter en körning som gav `204` eller `502` ges samma svar utan ny körning. En körning som kastade minns inte: nästa anrop
+försöker igen. Pausen ligger i processens minne. Två processer samtidigt, som vid en publicering, skyddas av bokföringen i `mailings` och av taken i 5.7.
+
+**Körningen:** `run(db, { today: stockholmDay(now), now })`. Efter `204` skrivs `job_runs` med `name = 'mailings'` och `finished_at = now`
+(`INSERT … ON CONFLICT (name) DO UPDATE`). Sedan en rad på stdout, bara i Renders logg:
+`` `Utskick: ${sent} skickade, ${unknown} okända, ${failed} misslyckade, ${skipped} hoppades över.` ``, och är `stopped` sant
+` Körningen stannade: ett tak nåddes eller mejltjänsten svarade inte som den ska. Resten tas vid nästa körning.` direkt efter. `areMailingsDelayed` är sant när raden saknas eller är äldre än `MAILING_DELAY_MS`.
+
+| Händelse | Följd |
+|----------|-------|
+| jobbet körs två gånger | inget mejl dubbelt: nycklarna i `mailings` |
+| jobbet uteblir en dag | nästa dag tar det som fortfarande gäller. En räkning med påminnelse 0 dagar före missas, och rapporten har sju dagar på sig |
+| jobbet blir sent | dagen räknas när det körs |
+| servern stoppas mitt i | högst ett mejl uteblir (5.7). Jobbet försöker igen och resten skickas |
+
+### Arbetsflödet, ordagrant
+
+```yaml
+name: Dagens utskick
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: utskick
+
+jobs:
+  utskick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Starta dagens utskick
+        env:
+          MAILING_JOB_KEY: ${{ secrets.MAILING_JOB_KEY }}
+        run: |
+          if [ -z "$MAILING_JOB_KEY" ]; then
+            echo "Nyckeln är inte inlagd. Inget skickas."
+            exit 0
+          fi
+          curl --silent --show-error --fail --output /dev/null --max-time 60 \
+            --retry 10 --retry-delay 15 --retry-all-errors \
+            https://hemochekonomi.se/healthz
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --max-time 100 --retry 3 --retry-delay 30 \
+            --request POST --header "Authorization: Bearer $MAILING_JOB_KEY" \
+            https://hemochekonomi.se/api/jobb/utskick || true)
+          echo "Servern svarade $status."
+          [ "$status" = "204" ]
+```
+
+- `6.17 UTC` är 7.17 i Sverige på vintern och 8.17 på sommaren. Minuten är inte jämn, eftersom många scheman startar på hel timme.
+- `/healthz` väcker tjänsten. Den rör inte databasen. Sedan görs anropet, med tre omförsök vid tidsgräns och `5xx`.
+- **Loggen är öppen för alla** när repot är det. Den innehåller bara statuskoden och två fasta texter. Svarets kropp kastas, `set -x` används inte,
+  antalen står bara hos Render, och nyckeln maskeras av GitHub **[ANTAGANDE 1]**.
+- Ingen åtgärd (`uses:`), ingen hämtning av koden, inga rättigheter för jobbets token och ingen start från en pull request.
+- Utan hemlighet hos GitHub blir jobbet grönt och gör ingenting. Finns den bara hos GitHub blir jobbet rött med `404`.
+
+**När schemat stannar.** GitHub stänger av scheman i öppna repon efter 60 dagar utan aktivitet **[ANTAGANDE 2]**. Räkna inte med något
+mejl om det: skyddet är kortet i Mitt konto, som säger till efter tre dygn. Flödet står också som avstängt under Actions. Ett schemalagt jobb som misslyckas
+mejlas till den som senast ändrade cron-raden **[ANTAGANDE 3]**.
+
+### Kortet och policyn
+
+- `GET /api/mig` får fältet `mailings: isMailingOn()`. `loadMe` sätter `MAIL_CARD.hidden = body.mailings !== true` innan någon vy visas,
+  och `clearAccountView` döljer kortet. `hidden` står kvar i `index.html`. Hämtningen av valen sker som i 5.7, bara när kortet syns.
+- `GET` och `PUT /api/mig/utskick` svarar också med `delayed`, och bara när `isMailingOn()` läses `job_runs`. Annars är den `false`.
+  `PUT` godtar fortfarande exakt de två fälten.
+- Under ingressen i kortet: `<p class="lead" id="mail-delayed" hidden>Mejlen skickas inte just nu. Dina val sparas och gäller när utskicken är igång igen.</p>`
+  Den visas när `delayed` är `true` och döljs i `clearMailCard`. Den syns alltså från att nyckeln läggs in tills första körningen är klar.
+- `/api/avregistrera/<nyckel>` fungerar alltid, också utan `MAILING_JOB_KEY`.
+
+**Policytexterna** står i `integritet.html`, var och en mellan `<!-- utskick:start -->` och `<!-- utskick:end -->`. De ersätter 5.7:s tre
+policytexter. Inga befintliga meningar ändras.
+
+| Plats | Text |
+|-------|------|
+| sist i "Vilka uppgifter sparas?" | `<li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.</li>` |
+| "Var sparas de?", efter meningen som slutar med `utanför EU.` | `Påminnelser och månadsrapporter skickas på samma sätt och innehåller namn och belopp från din budget.` |
+| sist i stycket under "Hur länge sparas de?" | `Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.` |
+| "Dina rättigheter", före punkten om IMY | `<li>Du kan stänga av påminnelser och månadsrapporter under Mitt konto, eller med länken i varje mejl.</li>` |
+
+`insertMailTexts(html, isOn)` tar bort markörerna när `isOn` är sant, och markörerna med innehåll annars. Är antalet start- och
+slutmarkörer inte lika och minst ett, eller står de i fel ordning, kastas `RangeError` `insertMailTexts kräver hela par av utskicksmarkörer.`
+`serveStatic` anropar den bara för `/integritet`, före `renderPage`. Datumet på sidan är byggdagen, inte dagen nyckeln läggs in.
+
+**Pausa utskicken** gör man hos GitHub (**Disable workflow**), aldrig genom att ta bort nyckeln hos Render: då försvinner policytexten
+fast valen ligger kvar i databasen. Det står i README.
+
+### Användarens steg, i den här ordningen i README
+
+1. Publicera. Ingenting syns eller skickas än.
+2. Skapa nyckeln på din dator: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Klistra aldrig in den i en chatt eller en fil i projektet.
+3. GitHub, repot: **Settings → Secrets and variables → Actions → New repository secret**, namnet `MAILING_JOB_KEY`.
+4. Render, tjänsten: **Environment**, samma namn och värde. Spara och vänta på omstarten. Nu syns kortet och policytexterna.
+5. GitHub: **Actions → Dagens utskick → Run workflow**. Jobbet ska bli grönt med `Servern svarade 204.` och raden om mejlen försvinner ur kortet.
+6. Byta nyckel: nytt värde i steg 3 och 4. Jobbet är rött med `401` tills båda är bytta.
+7. Säger kortet `Mejlen skickas inte just nu.`: öppna **Actions → Dagens utskick**. Är flödet avstängt, välj **Enable workflow** och sedan **Run workflow**. GitHub stänger av
+   scheman efter 60 dagar utan ändringar i repot, och du får kanske inget mejl om det.
+
+### Tester
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (SU1) `mailing-job.test.js` | steget från versionen före: rader kvar, tabellen tom | satsen borttagen |
+| (SU2) samma | nyckeln: 42, 43, 128 och 129 tecken, blanksteg runt, `å` inuti, tom, saknas; varningen utan värdet | `43` → `42`; `128` → `129`; `^` och `$` borttagna, en i taget; `trim` borttagen |
+| (SU3) samma | huvudet: rätt, fel nyckel med samma längd, kortare, `bearer`, två blanksteg, utan `Bearer`, saknas. Källtexten har `timingSafeEqual` och jämför inte nyckeln med `===` | jämförelsen → `true`; `timingSafeEqual` → `===` |
+| (SU4) `api.test.js` | utan nyckel samma svar som `/api/finns-inte` för `GET`, `POST` och `PUT`; med nyckel `405`, `401`, `204`, `502`, `500`; vid `401` anropas databasen inte; ingen `Set-Cookie`; kroppen tom | `&& isMailingOn()` borttaget; kontrollen av huvudet flyttad efter körningen; `sent === 0` borttaget; `unknown > 0` borttaget |
+| (SU5) `mailing-job.test.js` | två samtidiga anrop ger en körning; 9.59 och 10.00 minuter efter `204` och efter `502`; direkt efter ett kast; en äldre `now` | den pågående körningen inte delad; `<` → `<=`; `502` minns inte; kastet minns |
+| (SU6) samma | `today` är Sveriges dag vid `22:30Z` i juli och `23:30Z` i december; raden på stdout utan adresser, med och utan tak | `stockholmDay(now)` → `now.slice(0, 10)`; `stopped` utelämnat |
+| (SU11) `mailings.test.js` | två okända i rad och ett lyckat eller nekat emellan: körningen går vidare; tre i rad: den slutar, det fjärde mejlet är orört och nästa körning tar det; ett överhoppat konto emellan ändrar inget; raden går från påminnelser till rapporter | `3` → `2` och `4`; nollställningen borttagen för `sent` och för `failed`; nollställd av ett överhoppat konto och mellan slagen; `unknown` räknat i `sent` |
+| (SU7) samma som (SU6) | `delayed`: ingen rad, exakt tre dygn, en millisekund mer; `502` och kast skriver ingen rad | `>` → `>=`; raden skriven också vid `502` |
+| (SU8) `server.test.js`, `sidor.test.js` | policyn med och utan nyckel, ordagrant och utan markörer i svaret; nyckel med fel form ger sidan utan texterna; ett trasigt par kastar; ingen annan publik sida nämner påminnelser via mejl | `isOn` alltid sant; ett par utan slutmarkör i filen; spärren borttagen |
+| (SU9) `app.test.js` | kortet för `mailings` sant, falskt och saknat; inget anrop till `utskick` när det är dolt; `delayed` sant och sedan falskt; utloggning och ett annat konto | `!== true` → `=== false`; raden i `clearAccountView` borttagen; `#mail-delayed` döljs inte |
+| (SU10) `workflow.test.js` (ny) | filen är blocket ovan, tecken för tecken; vägen och nyckelns namn är de i `src/server`; ingen `uses:`, `pull_request` eller `set -x` | `permissions: {}` borttaget; vägen ändrad i `api.js` |
+
+(UT13) skrivs om: `runDailyMailings` importeras bara av `mailing-job.js`, och `runMailingJob` anropas bara i `handleMailingJob`. Mutation: ett anrop i `server.js`.
+
+**Befintliga tester som ändras** (sökta i `tests` här och i kopian där 5.7 byggs):
+
+- tabellistan i `db.test.js`, och varje träff för `version: <nuvarande>`, `SCHEMA_VERSION, ` och `MAILINGS_STEP` (i 5.7:s kopia
+  `account-code-`, `category-`, `login-code-`, `save-request-` och `subscription-migration`, `db-migrations`, `mailings` och `rates`)
+- `api.test.js`: jämförelserna av hela svaret från `GET /api/mig` (tre med `{ email: …, id: … }`) får `mailings: false`, svaren från `/api/mig/utskick`
+  får `delayed: false`. (LO4) får en egen lista, `EGNA_FELPROV`, med `handleMailingJob`, som prövas i (SU4). Den läggs inte i `FELVÄGAR` eller
+  `UTAN_SESSION`, eftersom ett annat test jämför de två listornas längd
+- `ownership.test.js`: `SESSION_HANDLERS` får `POST handleMailingJob`
+- `sidor.test.js`: `integritet.html` läses genom `insertMailTexts(html, false)` i (TX1). Datumet blir byggdagens
+- `app.test.js` (UT12): kortet tas fram med `mailings: true` i svaret, inte genom att testet rör elementet. `helpers/dom.js` får `mail-delayed` om elementen inte läses ur `index.html`
+- `log.test.js`, om listan över kända ord prövas, får `jobb`
+
+### Beslutslogg 5.8
+
+- **Okända utfall räknas för sig, tre i rad stoppar körningen, och `502` när inget säkert skickades** (koordinatorn 2026-12-30, efter granskningen av 5.7).
+  Skäl: ett avbrott hos Resend skulle annars bocka av alla dagens mejl med ett grönt jobb. (nej)
+- **GitHub Actions i samma repo.** Skäl: gratis, inget nytt konto, och nyckeln stannar hos två tjänster som redan används. Pris: schemat kan bli sent eller stängas av. (nej)
+- **Nyckeln på servern är den enda inställningen.** Skäl: två inställningar kan säga emot varandra. (ja, 2026-10-12 om löften som inte stämmer)
+- **Kortet säger till när utskicken står still.** Skäl: servern kan inte se om GitHub har nyckeln eller har stängt av schemat. (ja, samma)
+- **Svaret väntar på körningen.** Skäl: jobbet blir rött när något gick fel. Ett svar direkt hade varit grönt varje dag. (nej)
+- **`401` för fel nyckel men `404` utan nyckel.** Skäl: användaren kan skilja en felskriven nyckel från en som saknas. Att vägen finns är ingen hemlighet, eftersom koden är öppen. (nej)
+- **Fel form på nyckeln stoppar inte starten.** Skäl: ett skrivfel får inte släcka hela sajten. (nej)
 
 ## Etapp 6.1: inkomst, utgifter och sparande över tolv månader
 
@@ -40157,865 +41261,466 @@ med varje tal att jämföra med PDF:en, som (JF1) prövar mot koden, och årets 
 - **Restauranger räknas inte in i Mat & dagligvaror.** Skäl: källans siffra omfattar inte café och restaurang. (nej)
 - **Hellre ingen siffra än en tolkad.** Avdraget för barn under 8 år går inte att läsa säkert. Pris: familjer med små barn får en rad mindre. (ja, 2026-11-23 om att inte tolka i det tysta)
 
-## Etapp 3: öppna räknare, omgång 1 [användarens uppdrag 2026-12-28, Del 1]
+## Etapp 6.6: partner [användarens beslut 2026-12-30]
 
-Omfattar 3.1 och 3.4 i `PLAN.md`. Lön, bolån, ROT och RUT, CSN och buffert kommer i omgång 2, med samma mall.
-Etapp 2 äger sidhuvud, sidfot, typsnitt och cachetid. Inget av det ändras här. Inga nya beroenden.
-Tal märkta **okört** är räknade för hand av arkitekten. Inget i avsnittet är kört.
+Användarens ord: "partnern ska se hela budgeten och man ska kunna kryssa i de om man vill att ens partner ska kunna se hela
+budgeten. de ska finnas ruta för de ja och nej!" Allt är gratis. Avsnittet "Etapp 5.7 till 6.5: gemensamt" gäller också här, och det
+här avsnittet gäller före allt ovan där de säger emot varandra. Arkitekten har läst koden men inte kört något. Texter i kodstil mot
+användaren är bindande ordagrant. Inget nytt beroende.
 
-### Adresserna
+| Paket | Innehåll | Databas |
+|-------|----------|---------|
+| 6.6a | inbjudan, koppling, Ja och Nej, partnerns budget | steg 13 |
+| 6.6b | gemensamma utgifter och vem som är skyldig vem | steget efter, i dag 13 |
 
-| Adress | `key` | Rubrik (h1) |
-|---|---|---|
-| `/rakna` | | `Räkna` |
-| `/rakna/ranta-pa-ranta` | `growth` | `Ränta på ränta` |
-| `/rakna/lan` | `loan` | `Lån och amortering` |
-| `/rakna/valuta` | `currency` | `Räkna om valuta` |
-| `/rakna/elkostnad` | `electricity` | `Vad kostar elen?` |
-| `/rakna/bilkostnad` | `car` | `Vad kostar bilen?` |
+6.6b byggs först när 6.6a är granskat. 5.7 och 5.8 är inflätade och har steg 11 och 12. 5.7:s tak ligger i `mail_sends`, så villkoret på `mail_requests.purpose` är
+oförändrat sedan steg 7.
 
-`/raknare` är oförändrad och får ett kort på samlingssidan. Bara exakta sökvägar svarar: `/rakna/`,
-`/rakna/lan/`, `/Rakna` och okända namn ger `404` utan kropp. En frågedel ignoreras.
+### Beslut
 
-### Filerna
+1. Ett konto har högst en partner. Kopplingen består av två rader, en per konto, och varje rad bär det kontots **eget** svar. Nej är förvalt.
+2. Att tacka ja till inbjudan visar ingenting. Var och en svarar för sin egen budget.
+3. Inbjudan kräver **både** länken i mejlet och att den inloggades adress är den inbjudna. Skäl: konton från före del 14 har inte bevisat sin
+   adress, så adressen ensam räcker inte.
+4. Partnern ser **hela** budgeten: varje månad med inkomster, utgifter, sparande, kommentarer, OCR-nummer, räkningar, bindningstider, budgettak och
+   sparmål. Frågan säger det, så att svaret är givet med vetskap. Partnern ser aldrig e-postkoder, sessioner, inloggningsförsök, export, notiser, svaren om
+   abonnemang, varningar om samma pengar, kategoriinställningar eller id:n.
+5. Partnerns budget läses på **en** väg, som bara har `GET`. Inga andra vägar tar emot något som pekar på ett annat konto. Kalender, rapport, avtalsvyn och
+   diagram byggs inte för partnern: de räknar på samma uppgifter som månaderna visar.
+6. Ett nytt lösenord genom Glömt lösenordet? sätter kontots eget svar till Nej och tar bort dess inbjudan. Skäl: den som tagit över ett konto kan
+   annars ha kopplat sig själv och läsa vidare efteråt.
+7. Partnern får inget mejl när svaret ändras eller kopplingen tas bort. Skäl: kvoten hos Resend. Det syns i appen.
+
+## Etapp 6.6a: koppla ihop två konton
+
+### Filer
 
 | Fil | Ansvar |
-|---|---|
-| `src/core/fields.js` (ny) | fältkontroller som flera räknare delar |
-| `src/core/electricity.js`, `src/core/car.js` (nya) | elkostnad och bilkostnad |
-| `src/server/calculators.js` (ny) | listan över räknarna, deras HTML och samlingssidan |
-| `src/web/raknesida.js` (ny) | startar räknaren på en öppen sida |
-| `src/web/rakna.js` | två nya: `createElectricityCalculator`, `createCarCalculator`. De andra ändras inte |
-| `src/server/seo.js` | `fillTemplate` flyttas hit från `articles.js` och exporteras |
-| `src/server/server.js`, `src/server/log.js` | vägarna; `rakna` och `raknesida.js` i `KNOWN_SEGMENTS` |
+|-----|--------|
+| `src/server/migration-partner.js` (ny) | `PARTNER_STEP`, sist i `MIGRATION_STEPS` |
+| `src/server/partner-access.js` (ny) | **den enda platsen som avgör rätten att läsa ett annat kontos budget.** Importerar bara `db.js` |
+| `src/server/partner.js` (ny) | inbjudan, svar, koppling, det egna svaret och den tillåtna formen av budgeten |
+| `src/server/auth.js` | `resetPassword` anropar `closeSharing` |
+| `src/server/mail.js` | `sendPartnerInviteMail(email, { inviter, link })` ovanpå `sendMail` |
+| `src/server/api.js`, `log.js`, `server.js` | vägarna, `partner`, `inbjudan`, `visa`, `svar` och `partner.js` i `KNOWN_SEGMENTS`, `/partner.js` i `STATIC_ROUTES` |
+| `src/web/partner.js` (ny) | kortet i Mitt konto och vyn Partner |
+| `src/web/app.js`, `index.html`, `style.css`, `integritet.html`, `README.md` | nedan |
 
-**Sidmallen är `src/artiklar/mall.html`**, oförändrad och inte kopierad. Den har redan huvud, sidhuvud, sidfot
-och platshållare, så att etapp 2:s ändringar följer med. Ingen ny HTML-fil i `src/web`.
+### Databassteget
 
-### Kärnan
+En sats per `query`. Villkoret på `mail_requests.purpose` byts, och inga rader ändras.
 
-**`fields.js`.** Från `calc.js` flyttas, oförändrade: `assertValid`, `isWholeWithin`, `isBlank`, `normalizeNumber`,
-`checkAmountOre`, `checkOptionalAmountOre` och `collect`. `exchange.js` tar `assertValid` och `isWholeWithin`
-därifrån och tappar sina kopior. `fields.js` importerar bara `entry.js` och `money.js`. Två nya:
-
-```js
-// Tal med högst två decimaler -> heltal i hundradelar. Första träff vinner:
-// notNumber, negative (v < 0), tooLarge (v > maxHundredths / 100), decimals (avvikelse >= 1e-6).
-export function checkHundredths(raw, { maxHundredths, texts })   // { value } | { message }
-// Heltal. notWhole, tooFew (v < min), tooMany (v > max).
-export function checkWhole(raw, { min, max, texts })             // { value } | { message }
+```sql
+CREATE TABLE partner_links (
+  user_id     TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  partner_id  TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  link_id     TEXT NOT NULL,
+  shares      SMALLINT NOT NULL DEFAULT 0 CHECK (shares IN (0, 1)),
+  created_at  TEXT COLLATE "C" NOT NULL,
+  UNIQUE (user_id, partner_id),
+  CHECK (user_id <> partner_id)
+)
+CREATE TABLE partner_invites (
+  user_id     TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email       TEXT NOT NULL,
+  token_hash  TEXT NOT NULL UNIQUE,
+  created_at  TEXT COLLATE "C" NOT NULL,
+  expires_at  TEXT COLLATE "C" NOT NULL
+)
+ALTER TABLE mail_requests DROP CONSTRAINT mail_requests_purpose_check
+ALTER TABLE mail_requests ADD CONSTRAINT mail_requests_purpose_check CHECK (purpose IN ('reset', 'delete', 'email', 'invite'))
 ```
 
-`checkGrowthRate` och `checkGrowthYears` byggs på dem, med samma texter som i dag. `0` godtas av `checkHundredths`,
-så att inget fel blinkar när någon börjar skriva `0,65`. `-0` blir `0`.
+`shares` är svaret från kontot i `user_id`: får `partner_id` se budgeten. `link_id` är samma i båda raderna, ett nytt `randomUUID` per
+koppling. Namnet på villkoret är PostgreSQL:s förval, uppslaget i `pg_constraint` efter steg 11: `mail_requests_purpose_check`.
 
-**`electricity.js`.** Priset är i öre per kWh med två decimaler, alltså hundradels öre.
-
-```js
-export const ELECTRICITY_MAX_KWH = 1000000;
-export const ELECTRICITY_MAX_PRICE_HUNDREDTHS = 200000;          // 2000 öre
-export function validateElectricityDraft({ usageKwh, fixedPrice, fixedFeeSek, variablePrice, variableFeeSek })
-//   { ok: true, value: { usageKwh, fixed, variable } } där fixed och variable är { priceHundredths, feeOre } | null
-//   { ok: false, errors: [{ field, message }] } i fältens ordning
-export function electricityCost(value)      // { fixed, variable }, var och en { yearOre, monthOre } | null
-export function electricityText(name, cost) // `Fast avtal: 571,92\u00a0kr per månad, 6\u00a0863,00\u00a0kr per år.`
-export function comparisonText(costs)       // text | '' när bara ett avtal finns
-```
+### Rätten att läsa
 
 ```js
-yearOre = divideRoundHalfUp(usageKwh * priceHundredths, 100) + 12 * feeOre
-monthOre = divideRoundHalfUp(yearOre, 12)
+// src/server/partner-access.js
+// Kontot vars budget userId får läsa just nu, eller null. Anropas i en transaktion.
+export async function budgetOwnerFor(db, userId)
+export async function closeSharing(db, userId)   // UPDATE partner_links SET shares = 0 WHERE user_id = ?
 ```
 
-- Avgiften är `checkOptionalAmountOre`, med de texterna. Tomt är `0`.
-- Ett avtal med tomt pris och avgiften `0` finns inte (`null`). Saknas båda: fältet `price` (utan ruta),
-  `Fyll i elpriset för minst ett avtal.` Tomt pris men en avgift: avtalets prisfält, `Fyll i elpriset för avtalet också.`
-- `comparisonText`: `Rörligt avtal är 1\u00a0242,50\u00a0kr billigare per år med de här priserna.`, `Fast avtal är … billigare
-  per år med de här priserna.` eller `Avtalen kostar lika mycket med de här priserna.` Skillnaden räknas på `yearOre`.
+```sql
+SELECT user_id FROM partner_links WHERE partner_id = ? AND shares = 1 FOR SHARE
+```
 
-| Fel | Text |
-|---|---|
-| `usageKwh` | `Förbrukningen måste vara ett helt antal kWh, till exempel 5000.` / `Förbrukningen måste vara minst 1 kWh.` / `Förbrukningen får vara högst 1\u00a0000\u00a0000 kWh.` |
-| priset | `Elpriset måste vara ett tal i öre, till exempel 125,50.` / `Elpriset kan inte vara negativt.` / `Elpriset får vara högst 2000 öre per kWh.` / `Elpriset får ha högst två decimaler.` |
-
-**Exempel (okört):** 5000 kWh. Fast 125,50 öre och 49 kr: 5000 · 12550 / 100 = 627500, plus 12 · 4900 = 58800, ger
-`yearOre` 686300 och `monthOre` 57192 (57191,67). Rörligt 98,25 öre och 59 kr: 491250 + 70800 = 562050, och
-46838 (46837,5, halva uppåt). Skillnad 124250 öre.
-
-**`car.js`.**
+Ägarens egen rad avgör, aldrig läsarens. `FOR SHARE` gör att ett Nej, en borttagen koppling och en raderad ägare väntar på en läsning som redan pågår, och att
+varje läsning som börjar efteråt nekas.
 
 ```js
-export const CAR_MAX_MIL = 50000;
-export const CAR_MAX_CONSUMPTION_HUNDREDTHS = 10000;             // 100 liter eller kWh per mil
-export const CAR_MAX_FUEL_PRICE_ORE = 100000;                    // 1000 kr
-export function validateCarDraft({ mil, consumption, fuelPrice, insuranceSek, interestSek, taxSek, depreciationSek, otherSek })
-//   value: { mil, consumptionHundredths, fuelPriceOre, insuranceOre, interestOre, taxOre, depreciationOre, otherOre }
-export function carCost(value)
-//   { yearOre, monthOre, perMilOre, parts: [{ label, ore }] } med bara delar större än 0
+// src/server/partner.js
+export async function readPartnerBudget(userId, month, today, { db = getDatabase() } = {})
 ```
 
-```js
-fuelOre = divideRoundHalfUp(mil * consumptionHundredths * fuelPriceOre, 100)
-yearOre = fuelOre + depreciationOre + 12 * insuranceOre + 12 * interestOre + taxOre + otherOre
-monthOre = divideRoundHalfUp(yearOre, 12)
-perMilOre = divideRoundHalfUp(yearOre, mil)
-```
+En transaktion: `budgetOwnerFor` är första satsen. `null` ger `null`, och inget mer läses. Annars läses ägarens adress, `readCategories`, `readMonth`,
+`readUpcomingBills` och `readGoals` med ägarens id och samma `db`. Svaret byggs **fält för fält**, aldrig genom att kopiera ett objekt:
 
-- Försäkring och ränta är per månad, skatt, värdeminskning och övrigt per år. Alla fem är `checkOptionalAmountOre`.
-- Förbrukning och pris: båda tomma är `0`. Är bara det ena tomt får det felet `Fyll i förbrukningen per mil också.`
-  respektive `Fyll i priset per liter eller kWh också.`
-- Allt giltigt men `yearOre` skulle bli `0`: fältet `cost` (utan ruta), `Fyll i minst en kostnad.`
-- `label`, i ordning: `Drivmedel`, `Värdeminskning`, `Försäkring`, `Ränta och avgifter på billånet`, `Skatt`, `Övrigt`.
+| Del | Fält |
+|-----|------|
+| rot | `email`, `month`, `totals`, `items`, `budgets`, `bills`, `goals` |
+| `totals` | `incomeOre`, `expenseOre`, `savingOre`, `leftOre` |
+| `items[]` | `kind`, `name`, `amountOre`, `category`, `occurredOn`, `dueDate`, `note`, `recurring`, `interval`, `toMonth`, `bindingUntil`, `isBill`, `paid`, `billReference`, `deposit` |
+| `budgets[]` | `category`, `amountOre`, `spentOre`, `leftOre` |
+| `bills[]` | `name`, `amountOre`, `category`, `dueDate`, `status`, `billReference` |
+| `goals[]` | `name`, `targetOre`, `savedOre`, `targetDate` |
 
-| Fel | Text |
-|---|---|
-| `mil` | `Antalet mil måste vara ett heltal, till exempel 1500.` / `Antalet mil måste vara minst 1.` / `Antalet mil får vara högst 50\u00a0000.` |
-| `consumption` | `Förbrukningen måste vara ett tal, till exempel 0,65.` / `Förbrukningen kan inte vara negativ.` / `Förbrukningen får vara högst 100 per mil.` / `Förbrukningen får ha högst två decimaler.` |
-| `fuelPrice` | `Priset måste vara ett tal, till exempel 18,50.` / `Priset kan inte vara negativt.` / `Priset får vara högst 1000 kr.` / `Priset får ha högst två decimaler.` |
+`category` är kategorins **namn** ur ägarens lista, annars `Okänd kategori`. `paid` är `paidAt !== null`, `deposit` är `goalId !== null`. Ett nytt fält i `readMonth` når
+därför inte partnern förrän någon skriver in det här.
 
-**Exempel (okört):** 1500 mil, 0,65 à 18,49 kr, försäkring 450 kr, ränta 300 kr, skatt 1200, värdeminskning 18000,
-övrigt 4000. `fuelOre` = 1500 · 65 · 1849 / 100 = 1802775. `yearOre` = 1802775 + 1800000 + 540000 + 360000 + 120000 +
-400000 = 5022775. `monthOre` 418565 (418564,58), `perMilOre` 3349 (3348,52). Halva uppåt: 2 mil och bara skatt
-0,05 kr ger `perMilOre` 3 (2,5) och `monthOre` 0.
+### Övriga funktioner i `partner.js`
 
-De exporterade räkne- och textfunktionerna kastar `RangeError` genom `assertValid` för annat än validerad indata, som i `calc.js`.
+`userId` kommer alltid ur sessionen. Låsordning: mejltakens lås, sedan `users`, sedan övriga rader. Två konton låses alltid med
+`SELECT id, email FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE`.
 
-### Servern
+- **`requestInvite(db, { userId, email, ip, now, appUrl, makeId, makeToken, send })`.** Adressen normaliseras och prövas som i `requestEmailChange`. Transaktionen:
+  `lockMailRequests`, det egna kontots rad med `FOR UPDATE`, egen adress nekas, en befintlig partner nekas, `reserveMail` med `purpose` `'invite'`, `DELETE` av utgångna inbjudningar och den egna gamla,
+  `INSERT`. Mejlet skickas efteråt. `failed` tar bort raden med just den `token_hash`; `unknown` lämnar den. Funktionen slår **aldrig** upp om den inbjudna adressen har ett konto.
+- **`readInvite(db, { userId, token, now })`** och **`answerInvite(db, { userId, token, accept, now, makeId })`** prövar i ordning:
 
-```js
-// calculators.js
-export const CALCULATIONS_PATH = '/rakna';
-export const CALCULATION_NOTE = 'Beräkningarna är förenklade och inte finansiell rådgivning.'; // articles.js importerar den
-export const CALCULATORS;                       // frusna { key, path, title, heading, description, card, ingress }, i ordning
-export const CALCULATOR_PATHS;                  // ['/rakna', ...varje path]
-export function growthBody(); export function currencyBody(currency); export function loanBody();
-export function electricityBody(); export function carBody();
-export function calculatorBox(id, heading, body, attributes)   // rutan med class="artikel-ruta", rubriken h2 och hidden
-export function renderCalculatorPage(template, pathname)       // sidan för en av CALCULATOR_PATHS, annars null
-```
+| Villkor | Svar |
+|---------|------|
+| tokenet är inte `isCodeToken`, raden saknas, `expires_at <= now` eller den som bjöd in är samma konto | `410`, `inviteGone` |
+| den inloggades adress i `users` är inte `email` i raden | `403`, `inviteOtherAddress`. Raden står kvar |
+| bara `answerInvite`, `accept` sant: den inloggade har en partner | `422`, `alreadyLinked`. Raden står kvar |
+| `answerInvite`, `accept` falskt | raden tas bort, `204` |
+| `accept` sant | de två raderna skrivs med `shares` 0, båda kontonas egna inbjudningar tas bort, `204` |
 
-`textField`, `currencyOption`, `renderCurrencyCalculator` och `renderGrowthCalculator` flyttas från `articles.js`,
-som använder `growthBody` och `currencyBody`. **Artikelsidornas HTML ska bli byte för byte densamma.** Varken `calculators.js`
-eller `seo.js` importerar `articles.js`.
+  `answerInvite` läser raden, låser båda kontona, och läser raden igen med `FOR UPDATE` innan något prövas. Har den som bjöd in fått en partner under tiden är dess inbjudan borttagen, och svaret är `410`.
+- **`setSharing(db, { userId, linkId, shares })`**: `UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?`. Ingen rad ger `404`.
+- **`removeLink(db, { userId, linkId })`**: läser den egna raden, låser båda kontona och kör `DELETE FROM partner_links WHERE link_id = ? AND (user_id = ? OR partner_id = ?)`. Ingen rad ger `404`.
+- **`readPartner(db, { userId, now })`**: svaret för `GET /api/partner`.
 
-`server.js`: efter API:t och före artiklarna. Koden som i dag skickar en artikelsida bryts ut till en funktion som
-båda använder: mallen läses, `insertArticles`, `renderPage`, `PAGE_POLICY` och `Content-Length`. Räknarsidorna har
-inget `X-Robots-Tag`. De öppnar inte databasen. `/sitemap.xml` får `[...CALCULATOR_PATHS, ...articlePaths(…)]`, och
-`INDEXED_PATHS` är oförändrad. `STATIC_ROUTES` får `/raknesida.js`.
+`linkId` i kroppen gör att en gammal flik som visar en tidigare partner inte kan svara Ja till en ny.
 
-**Räknarsidans innehåll**, i mallens `<main>`:
+| Fall | Utfall |
+|------|--------|
+| kontot raderas | båda raderna och kontots inbjudan försvinner med `ON DELETE CASCADE`. Partnern har ingen partner |
+| någon byter adress | kopplingen står kvar, och den nya adressen visas. En väntande inbjudan **till** den gamla adressen går inte att besvara |
+| A och B bjuder in varandra | den första som svarar kopplar ihop dem, och den andras inbjudan är borta |
+| två inbjudningar till samma person | den första gäller. Den andra ger `alreadyLinked` tills kopplingen tas bort |
+| A bjuder in någon ny innan svaret kommit | den gamla länken slutar gälla |
+
+**Taken** i `PARTNER_INVITE_LIMITS`, prövade av `reserveMail` på rader med `purpose = 'invite'`:
+
+| Räknar | Per timme | Per dygn |
+|--------|-----------|----------|
+| kontot (`account_ref`) | 3 | 5 |
+| IP-adressen | 5 | 10 |
+| den inbjudna adressen och kontot | - | 2 |
+| den inbjudna adressen och IP-adressen | - | 2 |
+| den inbjudna adressen | - | 4 |
+| alla inbjudningar i appen | - | 30 |
+
+Dessutom nekas inbjudan med samma `429` när det gemensamma taket är nått, prövat efter `lockMailRequests` ("Mejltaken tillsammans"). Ett borttaget konto nollställer inte taken. Inbjudan gäller i sju dygn (`INVITE_TTL_MS`).
+
+### Vägarna
+
+| Väg | Hanterare | Kropp | Svar |
+|-----|-----------|-------|------|
+| `GET /api/partner` | `handleReadPartner` | | `200 { partner, invite }` |
+| `PUT /api/partner` | `handleSetSharing` | `{ linkId, shares }`, `shares` boolesk | `204` |
+| `DELETE /api/partner` | `handleRemovePartner` | `{ linkId }` | `204` |
+| `POST /api/partner/inbjudan` | `handleInvitePartner` | `{ email }` | `202 { invite }`, med `uncertain: true` när Resend inte svarade |
+| `DELETE /api/partner/inbjudan` | `handleCancelInvite` | | `204`, också utan inbjudan |
+| `POST /api/partner/inbjudan/visa` | `handleReadInvite` | `{ token }` | `200 { email }`, adressen till den som bjöd in |
+| `POST /api/partner/inbjudan/svar` | `handleAnswerInvite` | `{ token, accept }`, `accept` boolesk | `204` |
+| `GET /api/partner/budget/<månad>/<dag>` | `handleReadPartnerBudget` | | `200 { budget }`, `null` utan rätt |
+
+`partner` är `null` eller `{ linkId, email, shares, partnerShares }`; `invite` är `null` eller `{ email, expiresAt }`, och en utgången är `null`. Alla kräver session. De sex som
+ändrar eller tar emot ett token kräver också `X-Account` (`requireAccount: true`). Fel kropp ger `400 { error: UNPARSABLE_MESSAGE }`, fel månad och dag de befintliga texterna. `budget: null` är samma svar när kontot
+saknar partner och när partnern svarat Nej. `no-store` är serverns förval och ändras inte. Tokenet står i kroppen, aldrig i en sökväg.
+
+| Nyckel | Status | Text |
+|--------|--------|------|
+| ogiltig adress | `400`, fält `email` | `AUTH_MESSAGES.invalidEmail` |
+| `ownAddress` | `400`, fält `email` | `Det är din egen adress. Skriv din partners.` |
+| `alreadyLinked` | `422` | `Du har redan en partner. Ta bort den kopplingen först.` |
+| `tooManyInvites` | `429` | `För många inbjudningar har skickats. Vänta en stund och försök igen.` |
+| mejlet nekades | `502` | `AUTH_MESSAGES.mailSendFailed` |
+| `inviteGone` | `410` | `Inbjudan gäller inte längre. Be om en ny.` |
+| `inviteOtherAddress` | `403` | `Inbjudan gäller en annan e-postadress än den du är inloggad med. Logga ut och logga in med adressen som fick mejlet.` |
+| `linkGone` | `404` | `Kopplingen finns inte längre.` |
+
+### Mejlet
+
+Ämne `Inbjudan till Hem och Ekonomi`, genom `paragraphs`:
+
+1. `` `${inviter} vill koppla ihop sitt konto i Hem och Ekonomi med ditt, som partner.` ``
+2. `Öppna länken för att svara. Logga in eller skapa ett konto med den här e-postadressen. Länken gäller i sju dagar.`
+3. länken, `<basadress>/app#partner=<token>`
+4. `Att tacka ja visar ingenting av din budget. Var och en väljer sedan själv om partnern får se den.`
+5. `Känner du inte igen adressen kan du strunta i det här mejlet. Då händer ingenting.`
+
+Terminalraden utanför drift: `` `Inbjudan till ${email}: ${link}` ``. Saknas basadressen svarar vägen `500` med `missingAppUrl`, som registreringen.
+
+### Kortet i Mitt konto
+
+Kortet `<div class="card" id="partner-card">` med `<h3>Partner</h3>` står mellan `Inloggade enheter` och `Dina uppgifter`. Det hämtas med `GET /api/partner` varje gång Mitt konto öppnas, och efter varje svar på
+ett anrop från kortet. Bara en del syns åt gången:
+
+| Läge | Innehåll |
+|------|----------|
+| hämtningen väntar | ingen del |
+| hämtningen misslyckas | serverns text eller `GENERAL_ERROR` i `#partner-error`, och knappen `Försök igen` (`#partner-retry`) |
+| varken partner eller inbjudan, `#partner-invite-form` | `Bjud in din partner med e-post. Att ni är partner visar ingenting av din budget. Det väljer du själv sedan.`, fältet `Din partners e-postadress` (`#partner-email`), knappen `Skicka inbjudan` |
+| väntande inbjudan, `#partner-pending` | `` `Vi har skickat en inbjudan till ${email}. Den gäller till och med ${datum}.` ``, knappen `Dra tillbaka inbjudan` |
+| partner, `#partner-linked` | `` `Du och ${email} är partner.` ``, frågan nedan, `` `${email} låter dig se sin budget.` `` med knappen `Visa partnerns budget`, eller `` `${email} har inte valt att visa sin budget för dig.` ``, och knappen `Ta bort kopplingen` |
+| inbjudan öppnad ur ett mejl, `#partner-invitation`, ovanför övriga delar | `` `${email} vill bli din partner. Att tacka ja visar ingenting av din budget.` ``, knapparna `Tacka ja` och `Tacka nej` |
+
+Kom inget svar från Resend är texten i väntläget `` `Mejltjänsten svarade inte, så vi vet inte om mejlet till ${email} har skickats. Kommer det inte inom några minuter drar du tillbaka inbjudan och skickar en ny.` `` Datumet är `expiresAt`:s tio första tecken.
+
+**Frågan** är ett formulär med två rutor av typen `radio` i en `fieldset`:
 
 ```html
-<article class="artikel">
-<div class="block block-smal">
-<h1><heading></h1>
-<p class="artikel-ingress"><ingress></p>
-<div class="artikel-ruta" id="rakna-ruta" data-rakna="<key>" hidden><h2>Din beräkning</h2> … </div>
-<noscript><p>Räknaren behöver JavaScript. Slå på JavaScript i webbläsaren för att använda den.</p></noscript>
-<p class="artikel-ansvar"><CALCULATION_NOTE></p>
-<p><a href="/rakna">Fler räknare</a></p>
-</div>
-</article>
+<form id="partner-share-form" novalidate>
+  <fieldset>
+    <legend>Får din partner se hela din budget?</legend>
+    <label><input type="radio" name="shares" id="partner-share-yes" value="ja" /> Ja</label>
+    <label><input type="radio" name="shares" id="partner-share-no" value="nej" /> Nej</label>
+  </fieldset>
+  <p class="field-hint">Ja: partnern ser allt i din budget, också tidigare månader. Det är inkomster, utgifter och sparande med kommentarer och OCR-nummer, räkningar, bindningstider, budgettak och sparmål. Partnern kan aldrig ändra något.</p>
+  <p class="field-hint">Nej: partnern ser inget av det. Du kan ändra dig när du vill, och det gäller från nästa gång partnern hämtar något. Byter du lösenord med Glömt lösenordet? blir svaret Nej.</p>
+  <button type="submit" class="primary" id="partner-share-save">Spara</button>
+</form>
 ```
 
-`SKRIPT` är `<script type="module" src="/raknesida.js"></script>`, `OGTYP` är `website`, `JSONLD` är tom och `TITEL`
-är titeln följd av ` | Hem och Ekonomi`. `/rakna/lan` har före ansvarstexten
-`<p>Vill du jämföra två lån, med avgifter och effektiv ränta? <a href="/raknare">Öppna räknaren för lån och avbetalning</a>.</p>`
+Rutorna visar serverns svar, aldrig ett förslag, och `Nej` för en ny koppling. Inget sparas förrän `Spara`, eftersom piltangenterna byter ruta. Därefter står i `#partner-status`
+`` `Sparat. ${email} kan se hela din budget.` `` eller `` `Sparat. ${email} kan inte se din budget.` ``
 
-**Samlingssidan** har inget skript. `<section class="artiklar-sida"><div class="block">`, `<h1>Räkna</h1>`, ingressen
-`Gratis räknare för sparande, lån och vardagens kostnader. Du behöver inget konto.`, en
-`<ul class="artikel-lista">` med korten, `<p>Har du ett konto kan du också räkna ut vad du behöver spara till ett mål, <a href="/app?rakna">i appen</a>.</p>`
-och ansvarstexten. Kortet är `artikel-kort` utan bild, med `h2`, `artikel-kort-ingress` och
-`<p class="artikel-kort-mer" aria-hidden="true">Räkna &#8594;</p>`. `/raknare` står efter lånet, med
-`Jämför två lån` och `Kostnad per månad, totalt och effektiv ränta.`
+- **Ta bort kopplingen** frågar först, med `showQuestion`: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar. Era egna budgetar ändras inte.` `` Knapparna är `Ta bort` och `Avbryt`.
+- **Avbrutna svar.** Webbläsaren kan skicka om ett anrop som lyckades. Efter ett avvisat anrop, `5xx`, `404` och `410` hämtas kortet, och det servern säger visas. Är det önskade redan gjort (partnern finns, svaret är sparat,
+  kopplingen eller inbjudan är borta) visas ingen feltext. Annars visas serverns text, eller `Anslutningen bröts. Det som visas här är det som gäller. Försök igen om det inte blev som du ville.`
+- **Fokus.** Fältfel: fältet. Annat fel: knappen som trycktes. Lyckat, och när delen byts: `#partner-status` (`role="status"`, `tabindex="-1"`). Frågan: `Avbryt`, och `Avbryt` tillbaka till knappen.
+  `#partner-error` har `role="alert"`. Texter: `Inbjudan är skickad.`, `Inbjudan är tillbakadragen.`, `Ni är partner nu.`, `Du har tackat nej.`, `Kopplingen är borttagen.`
+- Knapparna i kortet är avslagna medan ett av kortets anrop väntar. Varje anrop går genom `sendWithSession`, och `401` och `409` genom `sessionExpired`.
 
-Provet i Chrome 2026-12-29 visade att två regler behövs i `landning.css`. Texten under korten på `/rakna` låg tätt intill dem, och på 320 px
-klipptes beloppen i bilens tabell, eftersom den längsta kostnaden inte bröts. `(E3-7)` prövar reglerna.
+**Länken.** `app.js` läser `#partner=<token>` först av allt, sparar tokenet i `sessionStorage` under `hemochekonomi_partner` och tar bort det ur adressen med `replaceState`, så att det
+överlever inloggning och ett nytt konto i samma flik. När `loadMe` har lyckats och ett token finns öppnas Mitt konto, `inbjudan/visa` skickas och `#partner-invitation` får fokus. Tokenet tas bort efter `204` och `410`, och när användaren
+klickar på `Stäng`, som visas i läget `inviteOtherAddress`. Är ingen inloggad står i `#login-note`: `Logga in eller skapa ett konto med adressen som fick inbjudan, så kan du svara.`
 
-```css
-.artikel-lista + p {
-  margin-top: 1.5rem;
-}
+### Vyn Partner
 
-#calc-car-details th:first-child,
-#calc-car-details td:first-child {
-  text-align: left;
-  white-space: normal;
-}
+Knappen `Partner` (`#show-partner`) står i menyn efter `Avtal`. Vyn `<section id="partner-view" hidden>` ligger direkt efter `#month-view` och öppnas med `openView` på den månad som visas. `Visa partnerns budget` öppnar samma vy.
+
+- Överst `<h2>Partner</h2>` och `Tillbaka till månaden` (`#back-from-partner`). Därunder bandet `#partner-owner`, som alltid syns när en budget visas:
+  `` `Budgeten tillhör ${email}. Du kan titta men inte ändra något.` `` Adressen tas ur **samma svar** som beloppen, aldrig ur kortet.
+- `Föregående` och `Nästa` runt månadens namn, de fyra summorna, listorna `Inkomster`, `Utgifter` och `Sparande`, sedan `Kommande räkningar`, `Budget` och `Sparmål`. Raderna är text utan knappar. En insättning visas med `DEPOSIT_TEXT`.
+- Vyn har **exakt tre** knappar: tillbaka, föregående och nästa. Inga formulär.
+
+| Läge | Vyn |
+|------|-----|
+| hämtningen väntar, också vid månadsbyte | allt från förra svaret är borta, bara rubriken och månaden syns |
+| `budget: null` | `Ingen budget att visa. Du har ingen partner i appen än, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.` Bandet och månadsknapparna är dolda |
+| fel | serverns text eller `GENERAL_ERROR` i `#partner-view-error` |
+| tom lista | `Inget här den månaden.`; för räkningar, tak och mål `Inga obetalda räkningar.`, `Inga budgettak den månaden.` och `Inga sparmål.` |
+
+Bara det senaste svaret skrivs, med löpnummer och `accountEpoch`. Vyn töms när den lämnas och i `clearAccountView`. Kortet töms också där. Uppgifterna sparas aldrig i webbläsaren. Det partnern redan har på skärmen
+försvinner när vyn lämnas eller månaden byts; ett Nej kan inte släcka en skärm.
+
+### Export, policy och README
+
+- `EXPORT_TABLES` får `['partner_links', 'shares, created_at', 'created_at']` och `['partner_invites', 'email, created_at, expires_at', 'created_at']`. Partnerns uppgifter, `link_id` och `token_hash` är inte med.
+- `integritet.html`, datumet byggdagens. Efter punkten "Det du själv lägger in":
+  `Om du har en partner i appen: vem det är, när ni kopplades ihop och ditt svar på om partnern får se din budget.` och
+  `Om du bjuder in någon: den inbjudnas e-postadress, tills inbjudan besvaras, dras tillbaka eller har gått ut och nästa inbjudan skickas. Varje inbjudan räknas också, med adressen, din IP-adress och tidpunkten, för att stoppa den som skickar många mejl. Det rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto.`
+- "Varför sparas de?", sist: `Din partner ser din budget bara om du själv har svarat Ja, och aldrig dina inloggningar eller ditt lösenord.`
+- "Var sparas de?": `Mejlen om kontot skickas` blir `Mejlen om kontot och inbjudningarna skickas`. "Hur länge", sist:
+  `Det gäller också en inbjudan, som innehåller både din och den inbjudnas e-postadress. Tar du bort kontot försvinner kopplingen till din partner.`
+- "Kakor", sist i andra stycket: `Öppnar du en inbjudan från en partner minns fliken en tillfällig nyckel tills du har svarat eller stänger den.`
+- "Dina rättigheter", efter punkten om adressen: `Du kan när som helst ändra ditt svar till din partner eller ta bort kopplingen under Mitt konto.`
+- `README.md` (dokumentatorn): avsnittet Partner, databasversionen, de nya filerna, och raden `Delat hushåll` under "Inte byggt" tas bort.
+
+### Kravlista 6.6a
+
+`U` är som i det gemensamma avsnittet. Annas partner är Berit; Cecilia hör inte ihop med någon.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (PA1) `partner-migration.test.js` | alla tidigare versioner ger samma schema; rader i varje tabell, också `mail_requests`, är oförändrade; `invite` godtas och `annat` avvisas; samma konto i två kopplingar och sig själv avvisas; ett steg som kastar rullas tillbaka | varje `UNIQUE`, `CHECK`, `PRIMARY KEY` och `ON DELETE CASCADE` bort, en i taget |
+| (PA2) `partner-access.test.js` | alla fyra kombinationer av Ja och Nej, åt båda hållen; Cecilia; ingen koppling; `closeSharing` ändrar bara det egna | `AND shares = 1` bort; `partner_id = ?` → `(partner_id = ? OR 1 = 1)`; `partner_id` → `user_id`; `U` i `closeSharing` |
+| (PA3) samma, med inspelade satser | `budgetOwnerFor` är transaktionens första sats, har `FOR SHARE`, och vid `null` körs ingen sats till | kontrollen efter läsningen; `FOR SHARE` bort |
+| (PA4) `partner-api.test.js` | budgeten fält för fält, exakt nyckellista på varje nivå, varje fält med ett eget värde: undantag, hoppad månad, insättning, betald och förfallen räkning, tak, egen och dold kategori, tidigare och kommande månad | ett fält i taget läst ur ett annat; `...item` i stället för fälten; läsarens kategorier i stället för ägarens |
+| (PA5) samma | svaret saknar id:n, `link_id`, sessioner, koder, notiser, svar om abonnemang, varningar och Annas övriga tabeller, sökt som text med unika värden | ett id tillagt i svaret |
+| (PA6) samma | varje övergång ger `null` på nästa anrop: Nej, borttagen av den ena och av den andra, ägaren raderad, läsaren kopplad till Cecilia, ägarens nya lösenord. Byte av adress och utloggning ändrar inte rätten | raden med `closeSharing` i `resetPassword` bort; `DELETE` tar bara den egna raden |
+| (PA7) `ownership.test.js` | med Berit kopplad till Anna och Annas svar Ja: **varje** väg i `attacks`, `sharedKeyWrites` och `READ_ROUTES` ger samma svar och lika orörda rader som utan koppling. Bara budgetvägen skiljer sig | `userId` bytt mot ägarens id i en läsväg och i en skrivväg |
+| (PA8) samma | källtexten: `budgetOwnerFor` anropas bara i `partner.js`, `partner_links` står bara i `partner-access.js`, `partner.js`, steget och `EXPORT_TABLES`; `/api/partner/budget/` har bara `GET` | ett anrop i `api.js`; en `PUT` på vägen |
+| (PA9) `partner.test.js` | inbjudan till en adress med och utan konto: samma svar, samma satser och ett likadant mejl | en uppslagning av kontot före svaret |
+| (PA10) samma | varje tak på båda sidor om gränsen; borttaget konto nollställer dem inte; en främling kan inte fylla adressens tak ensam; `failed` tar bort raden men räknas, `unknown` lämnar den | ett tak i taget bort; `purpose = 'invite'` bort; raden kvar efter `failed` |
+| (PA11) samma | varje rad i tabellen för svaret, med rätt token och fel adress, fel token och rätt adress, sju dygn på båda sidor, eget token efter adressbyte, två svar samtidigt, korsade inbjudningar, två inbjudningar till samma person, Tacka nej | ett villkor i taget bort; `<=` → `<`; `shares` 1 från början; inbjudningarna står kvar |
+| (PA12) samma | `linkId` från en tidigare koppling och från Cecilias koppling ger `404` och ändrar inget, för `PUT` och `DELETE`; Berit kan inte ändra Annas svar | `AND link_id = ?` bort; `U` i varje sats |
+| (PA13) `partner-api.test.js` | varje statuskod och text; kropp med `shares` `1`, `'ja'` och utan `linkId`; tokenet, adresserna och kroppen står aldrig i loggen | `typeof` bort; tokenet i sökvägen |
+| (PA14) `mail.test.js` | mejlet ordagrant, länken med `#`, terminalraden bara utanför drift | `#` → `?` |
+| (PA15) `partner-view.test.js` | varje läge i kortets tabell; förvalet Nej; inget anrop förrän `Spara`; frågan före borttagningen; avbrutna svar; dubbelklick; fokusraderna | rutan Ja förvald; anrop vid `change`; ett läge i taget; en per fokusrad |
+| (PA16) samma | länken: ren adress före första anropet; inloggad, utloggad, ny registrering i samma flik, fel adress, `410`; tokenet borta efteråt; inget svar skickas före klicket | `replaceState` bort; tokenet kvar efter `204`; svaret skickas vid laddning |
+| (PA17) samma | vyn: varje fält och läge; bandet ur svaret; exakt tre knappar och inget formulär; två månadsbyten med omkastade svar; vyn tom medan nästa väntar och när den lämnas | adressen ur kortet; löpnumret bort; tömningen bort; en knapp till |
+| (PA18) `app.test.js`, (KB1) | partnerns namn, belopp och adress är borta vid utloggning, `401`, kontobyte och ur bakåtcachen | tömningen av kortet och av vyn, var för sig |
+| (PA19) `api.test.js` | exporten har den egna kopplingen och inbjudan, och inget av partnerns | `U` i exporten; `partner_id` tillagt |
+
+### Befintliga tester som ändras, 6.6a
+
+Funna med sökningar efter `version: 10`, `SCHEMA_VERSION`, `SUBSCRIPTION_CHECKS_STEP`, `FELVÄGAR`, `INLOGGADE`, `KRÄVER_KONTO`, `show-contracts`, `calendar-view`, `Inloggade enheter`, `purpose` och policyns meningar. Inget annat
+befintligt test får ändras utan att arkitekten tillfrågas.
+
+| Fil | Ändring |
+|-----|---------|
+| `db-migrations`, `account-code-migration`, `login-code-migration`, `rates`, `save-request-migration`, `subscription-migration` | versionen där de förvalda stegen körs, och (d):s lista och namn. Det avbrutna steg 10 är oförändrat |
+| `category-migration` rad 426 och 427 | `PARTNER_STEP`, nästa version och `slice` |
+| `db` rad 40 | de två tabellerna |
+| `api` | `FELVÄGAR`, `KRÄVER_KONTO` med de sex (och "fem" ur testets namn), exportens nycklar |
+| `ownership` | `SESSION_HANDLERS` (`handleInvitePartner`, `handleCancelInvite`), `READ_ROUTES`, `attacks` för `PUT`, `DELETE`, `visa` och `svar`. `createAccount` ger varje konto en egen partner som svarat Ja, med en post, och en egen väntande inbjudan skriven med SQL |
+| `helpers/dom.js` | vyn, menyknappen, och `GET /api/partner` i en egen lista `partneranrop`, så att numreringen i `anrop` är oförändrad |
+| `app` | (KB1):s listor, `startaKontoA` och `KB_VYER`; rad 7090 får `show-partner` |
+| `account-view` | rubriklistan rad 272, och `route` för kortet |
+| `rakna` rad 43 och 112 | vyn och menyknappen |
+| `design` rad 209, 383 och 404 | `#partner-view` i samma regler som `#calendar-view` |
+| `server` rad 220 | `/partner.js` |
+| `sidor` rad 151 till 162 | policyn |
+
+## Etapp 6.6b: gemensamma utgifter
+
+### Modellen
+
+En gemensam utgift är en **egen rad**, skild från budgeten. Den som betalade lägger in den, med beloppet och partnerns del. En betalning mellan partnerna är samma sorts rad, där hela beloppet är partnerns del.
+
+- Raderna syns för båda så länge de är partner, **oavsett Ja och Nej**, eftersom de läggs in för att delas. Texten vid formuläret säger det. Nej gäller fortfarande allt annat.
+- Uppgifterna kan hämtas ur den egna budgeten till formuläret. Raden är en kopia: ändras budgeten ändras inte raden, och tvärtom. Skäl: en skuld ska inte ändras i efterhand för att en återkommande post får nytt belopp.
+- Var och en kan bara lägga in vad hen **själv** har betalat och bara ta bort sina egna rader. En rad ändras inte, den tas bort och läggs in på nytt.
+- Tas kopplingen eller ett konto bort försvinner raderna för båda (förval, fråga P1).
+
+### Databassteget, `migration-shared-entries.js`, `SHARED_ENTRIES_STEP`
+
+```sql
+CREATE TABLE shared_entries (
+  id                 TEXT PRIMARY KEY,
+  user_id            TEXT NOT NULL,
+  partner_id         TEXT NOT NULL,
+  kind               TEXT NOT NULL CHECK (kind IN ('expense', 'payment')),
+  name               TEXT,
+  amount_ore         INTEGER NOT NULL CHECK (amount_ore > 0),
+  partner_share_ore  INTEGER NOT NULL CHECK (partner_share_ore > 0 AND partner_share_ore <= amount_ore),
+  spent_on           TEXT COLLATE "C" NOT NULL CHECK (spent_on …DATE_CHECK),
+  created_at         TEXT COLLATE "C" NOT NULL,
+  FOREIGN KEY (user_id, partner_id) REFERENCES partner_links (user_id, partner_id) ON DELETE CASCADE,
+  CHECK ((kind = 'expense') = (name IS NOT NULL)),
+  CHECK (kind = 'expense' OR partner_share_ore = amount_ore)
+)
+CREATE INDEX idx_shared_entries_partner ON shared_entries (partner_id)
 ```
 
-| Sida | `title` | `description` |
-|---|---|---|
-| `/rakna` | `Ekonomiska räknare, gratis och utan konto` | `Räkna på ränta på ränta, lån, valuta, elavtal och vad bilen kostar. Gratis, på svenska och utan konto.` |
-| `growth` | `Ränta på ränta: räkna på ditt sparande` | `Räkna ut vad ett startbelopp och ett månadssparande kan växa till med ränta på ränta. Se beloppet år för år i diagram och tabell.` |
-| `loan` | `Räkna på lån och amortering` | `Räkna ut vad ett lån kostar per månad med löptid eller fast amortering, hur mycket räntan blir totalt och hur skulden minskar år för år.` |
-| `currency` | `Valutaomräknare med Riksbankens kurs` | `Räkna om kronor till dollar, euro, pund och andra valutor, och tillbaka. Med kurs från Sveriges riksbank och datumet för kursen.` |
-| `electricity` | `Elkostnad: fast eller rörligt elavtal` | `Räkna ut vad elen kostar per månad och år, och jämför ett fast och ett rörligt elavtal med din egen förbrukning och dina egna priser.` |
-| `car` | `Vad kostar bilen per mil?` | `Räkna ut vad bilen kostar per mil, per månad och per år med bränsle, försäkring, skatt, värdeminskning och ränta på billånet.` |
+`user_id` betalade. Främmande nyckeln gör att en rad bara kan finnas mellan två som är partner just nu, och att den följer med när kopplingen försvinner.
 
-| Sida | `card` | `ingress` |
-|---|---|---|
-| `growth` | `Se hur ett sparande kan växa år för år.` | `Skriv in vad du har, vad du sparar varje månad och vilken avkastning du räknar med.` |
-| `loan` | `Månadskostnad, ränta och plan år för år.` | `Skriv in lånet och räntan, och välj löptid eller amortering per månad.` |
-| `currency` | `Kronor till andra valutor och tillbaka.` | `Omräkningen använder den senaste kursen vi har hämtat från Sveriges riksbank.` |
-| `electricity` | `Jämför fast och rörligt elavtal.` | `Skriv in din förbrukning och priserna från dina avtal. Det räcker med ett avtal.` |
-| `car` | `Kostnaden per mil, månad och år.` | `Skriv in det du vet om bilen. Kostnader du lämnar tomma räknas som noll.` |
-
-**Fälten.** `growthBody`, `currencyBody('USD')` och `loanBody` har samma id, `name`, etiketter, tomtexter, tabellhuvuden
-och `Så räknar vi` som `index.html`; lånets tips är `artikel-not`. Lånets resultat följer räntans form
-(`artikel-summor`), med etiketterna från appen. Räknarsidornas formulär har `novalidate`, och `loanBody`, `electricityBody` och
-`carBody` dessutom `autocomplete="off"`, så att webbläsaren inte återställer väljaren utan att räkna om.
-
-| id | `name` | Etikett |
-|---|---|---|
-| `calc-electricity-usage` | `usageKwh` | `Förbrukning per år (kWh)` |
-| `calc-electricity-fixed-price` | `fixedPrice` | `Fast avtal: pris (öre per kWh)` |
-| `calc-electricity-fixed-fee` | `fixedFeeSek` | `Fast avtal: avgift per månad (kr)` |
-| `calc-electricity-variable-price` | `variablePrice` | `Rörligt avtal: pris (öre per kWh)` |
-| `calc-electricity-variable-fee` | `variableFeeSek` | `Rörligt avtal: avgift per månad (kr)` |
-| `calc-car-mil` | `mil` | `Körsträcka per år (mil)` |
-| `calc-car-consumption` | `consumption` | `Förbrukning per mil (liter eller kWh)` |
-| `calc-car-fuel-price` | `fuelPrice` | `Pris per liter eller kWh (kr)` |
-| `calc-car-insurance` | `insuranceSek` | `Försäkring per månad (kr)` |
-| `calc-car-interest` | `interestSek` | `Ränta och avgifter på billånet per månad (kr)` |
-| `calc-car-tax` | `taxSek` | `Fordonsskatt per år (kr)` |
-| `calc-car-depreciation` | `depreciationSek` | `Värdeminskning per år (kr)` |
-| `calc-car-other` | `otherSek` | `Övrigt per år (kr)` |
-
-Varje fält har `<id>-error`. Under formuläret, som `artikel-not`: el `Skriv priserna med moms. 1,25 kr är 125 öre.`, bil
-`Övrigt är till exempel service, däck, besiktning och parkering.`
-
-**Efter granskningen 2026-12-29 (koordinatorns val).** Två fält har en rad som alltid syns under fältet, som `artikel-not`:
-`calc-car-consumption` `6,5 liter per 100 km är 0,65 liter per mil.` och `calc-electricity-variable-price`
-`Räkna in elbolagets påslag, inte bara spotpriset.` Från 600 px har elens förbrukning en egen rad, så att priset och avgiften för samma
-avtal står bredvid varandra (`#calc-electricity-form .raknare-falt:first-child` med `grid-column: 1 / -1`). Artikeln
-`ranta-pa-ranta` länkar till `/rakna/ranta-pa-ranta`, som inte kräver konto, och säger att räknaren för sparmål gör det. (E3-7),
-(E3-11) och (AR9) prövar dem.
-
-- **El:** `calc-electricity-empty` (`Fyll i förbrukningen och minst ett elpris så visas resultatet här.`),
-  `calc-electricity-result` med `<ul class="artikel-summor" id="calc-electricity-rows">`, en `li` per avtal ur `electricityText`
-  (`Fast avtal`, `Rörligt avtal`), och `<p class="artikel-kurs-text" id="calc-electricity-comparison">`.
-  Så räknar vi: `Kostnaden för ett år är förbrukningen gånger elpriset, plus tolv månadsavgifter. Kostnaden per månad är året delat med tolv. Ett rörligt pris ändras hela tiden, så skriv ett snitt från dina fakturor. Elnätet och energiskatten är inte med, eftersom de kostar lika mycket vilket elavtal du än har. Alla priser är de du själv skriver in.`
-- **Bil:** `calc-car-empty` (`Fyll i körsträckan och dina kostnader så visas resultatet här.`), `calc-car-result` med
-  `Per mil:` `calc-car-per-mil`, `Per månad:` `calc-car-month` och `Per år:` `calc-car-year`, samt
-  `calc-car-details` (`Visa vad som kostar`) med tabellen `Kostnad` och `Per år`, `calc-car-rows`.
-  Så räknar vi: `Kostnaden för ett år är drivmedel, värdeminskning, skatt och övrigt, plus tolv månader med försäkring och ränta. Drivmedel är antalet mil gånger förbrukningen gånger priset. Amorteringen på billånet är inte med, eftersom värdeminskningen redan visar vad bilen kostar att äga. Alla uppgifter är de du själv skriver in.`
-
-### Webbläsaren
-
-`raknesida.js` läser `data-rakna` på `#rakna-ruta`, skapar räknaren för nyckeln ur en tabell, tar därefter bort
-`hidden` och anropar för `currency` `load()`. Den importerar bara `/core/dates.js` (`todayIso`) och `/rakna.js` och har inget eget `fetch`.
-
-| Läge | Vad som syns |
-|---|---|
-| tomt formulär, eller flera fält som fattas | tomtexten. Tomma fält får inget fel |
-| exakt ett fel kvar, i ett tomt fält eller i `price` eller `cost` (bara el och bil) | felets text i tomraden i stället för tomtexten |
-| ett fel i ett ifyllt fält | texten vid fältet; resultatet döljs och töms. El, bil och räknarna i omgång 2 har `Rätta fältet som är markerat ovan.` i tomraden, eftersom tomtexten annars ber om fält som redan är ifyllda |
-| giltigt | resultatet. Räknas om vid varje ändring |
-| talet slutar på komma eller punkt | inget fel förrän fältet lämnas, genom `liveForm` |
-
-**Valutan** har kursen, källan och datumet genom `rateText` (`Källa: Sveriges riksbank, <datum>.`), och väntan, felet
-och en gammal kurs som i appen. Kursen är den som `GET /api/valutakurser` har cachad, så sidan kallar den aldrig dagens kurs.
-
-**I appen** får kortet med knapparna i vyn Räkna, efter `.calc-tabs`:
-`<p class="lead">Fler räknare: <a href="/rakna/elkostnad">elkostnad</a> och <a href="/rakna/bilkostnad">bilkostnad</a>.</p>`
-och `#calc-view a` läggs till i selektorn `.login-privacy a` i `style.css`.
-
-**`/tillganglighet`:** meningen blir `Startsidan, artiklarna och sidorna om tjänsten fungerar utan JavaScript, utom räknarna.`
-och datumet byggdagens, också i blocket och de två tabellraderna i del 12.
-
-### Årsvärden: formen för omgång 2
-
-Filen `src/core/yearly-values.js` byggs tillsammans med den första räknaren som läser den, aldrig tom. Den har en frusen lista:
+### Räkningen, `src/core/shared.js`
 
 ```js
-{ key, year, value, unit, source, url, checked }
+export function validateSharedDraft(draft)      // { ok, value: { kind, name, amountOre, partnerShareOre, spentOn } } eller { ok: false, errors }
+export function partnerShareOre(amountOre, percent)
+export function sharedSummary(entries)           // entries: [{ mine, kind, amountOre, partnerShareOre }]
 ```
 
-| Fält | Krav |
-|---|---|
-| `key` | gemener, siffror och bindestreck. `key` och `year` är tillsammans unika |
-| `year` | heltal, året värdet gäller |
-| `value` | ett heltal, eller ett fryst objekt från kod till heltal (till exempel en skattesats per kommun) |
-| `unit` | `ore`, `hundredths` (hundradels procent) eller `count` |
-| `source` | myndighetens namn, som det visas |
-| `url` | `https://`, sidan där värdet står |
-| `checked` | dagen någon läste värdet på sidan, `ÅÅÅÅ-MM-DD` |
+- `partnerShareOre` är `(n - n % 100) / 100` där `n = amountOre * percent`. Den egna delen är `amountOre - partnerShareOre`, så delarna går alltid jämnt ut, och ett udda öre stannar hos den som betalade.
+- `sharedSummary` ger `{ paidByMeOre, paidByPartnerOre, balanceOre }`. De två första räknar bara `expense`, med hela beloppet. `balanceOre` är summan av `partnerShareOre` i de egna raderna minus summan i partnerns. Över noll: partnern är
+  skyldig dig. Partnerns svar har alltid samma tal med ombytt tecken. Varje delsumma är ett säkert heltal, annars `RangeError`, och inget är `-0`.
+- Utkastet är `{ kind, name, amountSek, percent, spentOn }`. Namnet och beloppet prövas med `checkName` (och NFC som i `item.js`) och `checkAmountSek`, datumet med `isValidIsoDate`. `percent` är ett heltal 1 till 100, som sträng eller tal. För `payment` är `name` och `percent` `null`.
 
-- `yearlyValue(key, today)` ger raden för årets år, annars den senaste tidigare. Aldrig en senare. Finns ingen kastas `RangeError`.
-- Räknefunktionerna tar emot värdena som argument och läser aldrig filen själva. Då går varje år att testa.
-- Sidan visar alltid `` `Värden för ${year}. Källa: ${source}.` `` i Så räknar vi, med länk till `url`.
-- Inget tal som ändras varje år får stå någon annanstans i `src`. Ett värde utan läst källa skrivs inte in.
+| Belopp | Andel | Partnerns del | Egen del |
+|--------|-------|---------------|----------|
+| 100001 öre | 50 | 50000 | 50001 |
+| 10000 öre | 33 | 3300 | 6700 |
+| 10000 öre | 100 | 10000 | 0 |
+| 1 öre | 99 | 0, alltså fel | |
 
-En ny öppen räknare är därmed: en modul i `src/core`, en `create…` i `rakna.js`, en rad i `CALCULATORS`, en `…Body` och en rad i
-tabellen i `raknesida.js`.
+Facit för skulden: Anna betalar 1 000,01 kr och Berit 300,00 kr, båda med 50 procent. Annas `balanceOre` är `35000`, Berits `-35000`. Berit lägger in betalningen 350,00 kr, och båda har `0`. Betalar hon 400,00 kr är Annas `-5000`.
 
-### Startsidan och menyerna
+| Fel | Fält | Text |
+|-----|------|------|
+| andelen | `percent` | `Andelen måste vara ett helt tal från 1 till 100.` |
+| delen blir 0 öre | `percent` | `Din partners del blir 0 kr. Ändra beloppet eller andelen.` |
+| datumet | `spentOn` | `Datumet måste anges som ÅÅÅÅ-MM-DD.` |
 
-`Räkna` i båda menyerna i `landning.html` och i sidfoten på varje publik sida och i `mall.html` leder till `/rakna`.
-Därifrån når man `/raknare` genom kortet och länken på `/rakna/lan`. Ingen annan sida länkar dit. Den tredje raden i
-sektion 3 på startsidan får texterna nedan; bilden är oförändrad. Sidans titel, meta och JSON-LD ändras inte.
+### Vägarna, `src/server/shared.js`
 
-- `h3`: `Räkna på vardagens ekonomi`
-- `p`: `Ränta på ränta, lån, valuta, el, bil, lön efter skatt, bolån, rot och rut och studielån. Räknarna är gratis och kräver inget konto.`
-- `p`: `<a href="/rakna">Se alla räknare</a>`
+| Väg | Hanterare | Svar |
+|-----|-----------|------|
+| `GET /api/partner/gemensamt` | `handleReadShared` | `200 { shared }`, `null` utan partner |
+| `POST /api/partner/gemensamt` | `handleCreateShared` | `201 { entry }` genom `savedOrNull`, med `X-Save-Id` |
+| `DELETE /api/partner/gemensamt/<id>` | `handleDeleteShared` | `204`, `404 { error: 'Raden finns inte.' }` |
 
-De vanliga frågorna nämner inte räknarna och ändras inte (sökt 2026-12-29 efter `räkn` i `vanliga-fragor.html` och `landning.html`).
+`shared` är `{ linkId, email, summary, entries }`, och varje rad `{ id, mine, kind, name, amountOre, partnerShareOre, spentOn }`, nyast först efter `spent_on`, `created_at` och `id`. Kroppen för `POST` är utkastet och `linkId`. De två skrivande vägarna kräver `X-Account`.
 
-### Adressen medan Räkna är öppen i appen
-
-Bakåtknappen från en öppen räknare, och en omladdning, ska visa Räkna igen. Adressen bär därför vyn:
-
-| Händelse | Adressen |
-|---|---|
-| Räkna visas | `/app?rakna` |
-| en annan vy visas medan adressen är `/app?rakna`, också inloggningen efter en utloggning eller ett `401` | `/app` |
-| inloggningen visas medan Räkna väntar på att få öppnas (en ny laddning, eller sidan ur bakåtcachen) | oförändrad, så att en omladdning minns den |
-
-- Bara `history.replaceState`, och bara när adressen ska bli en annan. Inga nya steg i historiken, så bakåt lämnar appen som förut.
-- **Ny laddning:** som i dag. `?rakna` sätter `startInCalc`, och Räkna öppnas när `GET /api/mig` har gett `200`.
-- **Bakåtcachen:** `pageshow` med `persisted: true` läser `?rakna` ur adressen till `startInCalc` **innan** vyn töms. Resten är
-  oförändrat: kontots uppgifter töms och döljs synkront, inloggningsvyn visas, och `GET /api/mig` avgör. `200` öppnar Räkna,
-  `401` visar inloggningen, och Räkna öppnas efter den. Vid ett annat fel står adressen kvar.
-- Efter Logga ut är adressen `/app`, så nästa inloggning visar månaden ((AR13)).
-- Det som var ifyllt i kalkylatorerna finns inte kvar, eftersom allt som hör till kontot töms före kontrollen.
-
-### Paketen
-
-1. **Kärnan:** `fields.js`, `electricity.js`, `car.js`.
-2. **Sidorna** för `growth`, `loan`, `currency` och samlingssidan, `raknesida.js`, sitemap och `/tillganglighet`.
-3. **El och bil** på sidorna och länkarna i appen.
-4. **Menyn, efter att etapp 2 är inflätad:** varje `href="/raknare"` i sidhuvud och sidfot blir `/rakna`. Sökningen
-   `grep -rn 'href="/raknare"' src tests` ger 2026-12-29 en rad per sida i `src/web`, en i `mall.html` och `SIDFOT` i
-   `sidfot.test.js`. Kvar får bara länkarna på `/rakna` och `/rakna/lan` stå. Blocket i del 12 ändras samtidigt.
-   Texterna på startsidan och adressen i appen, enligt de två avsnitten ovan.
-
-Dokumentatorn för in adresserna och de två nya räknarna i `README.md` efter paket 3.
-
-### Testerna
-
-Varje mutation körs en i taget i en kopia, mot varje testfil som laddar den ändrade filen, och ska ge `EXIT=1` med
-punktens kryssrad. Exemplen märkta okört körs först; ger koden ett annat svar än formeln för hand lämnas det till arkitekten.
-
-| Punkt | Testfil | Prövar | Mutationer |
-|---|---|---|---|
-| (E3-1) p1 | `fields.test.js` | `checkHundredths` och `checkWhole` på båda sidor om varje gräns, som sträng och tal: `''`, `null`, `NaN`, `1n`, `'-0'`, `'-1'`, `'1,005'`, `'1,25'`. Samma text för båda formerna, aldrig `-0` | varje gräns ±1; `1e-6` → `1e-2`; `normalizeZero` borttaget |
-| (E3-2) p1 | `electricity.test.js` | varje rad i feltabellen, avtal som saknas, priset utan avgift och tvärtom, felens ordning | `feeOre` utelämnad ur villkoret för `null`; de två texterna om saknat pris omkastade |
-| (E3-3) p1 | samma | exemplet, bara ett avtal, största tillåtna värden mot `BigInt`, de tre jämförelserna | `12 * feeOre` → `feeOre`; `divideRoundHalfUp` → `Math.floor`, en per formel; tecknet i jämförelsen omvänt; jämförelsen på `monthOre` |
-| (E3-4) p1 | `car.test.js` | feltabellen, ena bränslefältet tomt åt båda hållen, `Fyll i minst en kostnad.` med `''` och `'0'` | varje av de tre reglerna borttagen |
-| (E3-5) p1 | samma | exemplet, halva uppåt, varje kostnad ensam (varje fält har ett eget värde), största värden mot `BigInt`, `parts` | varje led borttaget ur `yearOre`; `12 *` borttaget för försäkring och ränta, en i taget; `perMilOre` delat med 12; en del med `0` kvar i `parts` |
-| (E3-6) p2 | `calculators.test.js` | varje adress ger `200`, `text/html`, `PAGE_POLICY`, rätt titel, beskrivning, canonical, `og:`-taggar och ett enda skript; samlingssidan inget. Sökvägarna ovan ger `404` utan kropp. Ingen fråga till databasen. Ansvarstexten står exakt en gång på varje sida | `===` → `startsWith` i sökvägen; `Content-Security-Policy` borttaget; `X-Robots-Tag` tillagt; ansvarstexten borttagen |
-| (E3-7) p2 | samma | titlar 30–60 tecken med tillägget och beskrivningar 70–160. Samlingssidan har ett kort per rad i `CALCULATORS` och ett för `/raknare`, och varje länk ger `200` | en rad i `CALCULATORS` borttagen; kortet för `/raknare` borttaget |
-| (E3-8) p2 | `seo.test.js` | sitemapen har `/rakna` och varje räknare, före artiklarna, också utan artiklar | `...CALCULATOR_PATHS` borttaget |
-| (E3-9) p2 | `raknesida.test.js` | rutan är dold före skriptet och visas efter. Varje nyckel räknar. Bara valutan hämtar, exakt en gång. Kurs, källa och datum syns, och `500`, avvisat, väntan och 11 dagar gammal kurs ger appens texter. Importerna är exakt två | `hidden` borttaget före `create…`; `load()` borttaget; två nycklar omkastade |
-| (E3-10) p2 | samma | lånesidan har samma id, namn, etiketter och texter som appen, prövat som (AR12) | en etikett ändrad |
-| (E3-11) p3 | samma | el och bil: varje rad i lägestabellen, resultatet och tabellen mot kärnan, tömt resultat efter ett fel, bara ett avtal, `0,` under skrivning, och att varje fält går till rätt nyckel (olika värde i varje) | texten i tomraden borttagen; resultatet inte tömt; två fält omkastade |
-| (E3-12) p3 | `rakna.test.js` | raden med länkarna i appen, ordagrant, och regeln i `style.css` | en adress ändrad; selektorn borttagen |
-| (E3-13) p4 | `startsida.test.js` (SS1), (E2-18), (E2-20); `sidfot.test.js` (FOT5) och (E3-13) | den tredje radens texter och länk, båda menyerna och sidfoten. `href="/raknare"` står bara på `/rakna` och `/rakna/lan` | stycket tillbaka; `/rakna` → `/raknare` i sidfoten i `mall.html`; länken på startsidan → `/raknare` |
-| (E3-14) p4 | `artikel.test.js` | adressen för varje rad i tabellen, och varje `replaceState`. Bakåtcachen från Räkna och från månaden, med `200`, `401` och ett avvisat svar: inget av kontots uppgifter syns före svaret, och Räkna är dold. Ny laddning. Inloggning efter `401`. Logga ut från Räkna | `startInCalc` läses inte i `pageshow`; adressen skrivs inte när Räkna visas; skrivs inte när den lämnas; `!startInCalc` borttaget i `showView` |
-
-**Bara en körning i Chrome avgör**, i ljust och mörkt läge på 320, 390, 820 och 1280 px: korten utan bild, `9999999,99` i varje
-beloppsfält på 320 px (jämför `scrollWidth` med `clientWidth`), väljarna efter bakåtknappen, tangentbordet, och att konsolen saknar CSP-fel.
-
-### Befintliga tester som ändras
-
-Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `articlePaths`, `readAllPages`, `artikel.js`, `rakna.js`, `utom räknaren`,
-`href="/raknare"` och importer av `calc.js`. Byggaren kör om sökningarna i varje paket.
-
-| Paket | Fil | Ändring |
-|---|---|---|
-| 1 | `calc.test.js`, `exchange.test.js` | ingen: samma svar och texter |
-| 2 | `helpers/sidor.js` | `readAllPages` tar också med varje sida ur `CALCULATOR_PATHS`, så att (FOT5), (FOT14), (FOT16), (FA7), (H12), (AR6) och (TE1) gäller dem |
-| 2 | `helpers/dom.js` | `loadArtikel` tar emot filens namn, så att samma laddare startar `raknesida.js`; kravet på en levande instans i taget står kvar |
-| 2 | `sidfot.test.js` (FOT6) | sidor under `/rakna/` har exakt skriptet `/raknesida.js`, `/rakna` inget. `calc-loan-mode` godtas bland väljarna på `/rakna/lan`, och valutans två på `/rakna/valuta` |
-| 2 | `sidfot.test.js` `MAIN_TILLGANGLIGHET` | meningen och datumet. Datumraden i `sidor.test.js` gäller `/villkor` och ändras inte |
-| 2 | `seo.test.js` `vantadSitemap`; `articles.test.js` de fyra jämförelserna med `sitemapXml(` | `CALCULATOR_PATHS` före artiklarna. (SEO5) ändras inte |
-| 2 | `articles.test.js`, `artikel.test.js` | ingen: artiklarna är desamma. Byggaren jämför HTML före och efter med `sha256` |
-| 2 | `server.test.js` | `/raknesida.js` bland filerna; `/rakna` och `/rakna/lan` i (SK1) |
-| 2 | `account-view.test.js` (SE2) | `raknesida.js` har inget `fetch` |
-| 3 | `rakna.test.js` (C14) | importlistan i `rakna.js` får de två nya modulerna |
-| 4 | `sidfot.test.js` `SIDFOT`, och etapp 2:s test av menyn | `/rakna` |
-| 4 | `startsida.test.js` (SS1), (E2-20) | de nya texterna och länken |
-| 4 | `artikel.test.js` (AR13) | adressen är kvar på `/app?rakna` när Räkna öppnas direkt, och blir `/app` först när den lämnas |
-
-### Beslutslogg
-
-- **Sidorna byggs på servern ur artiklarnas mall.** Skäl: en HTML-fil per räknare hade gett kopior av sidhuvud och sidfot som etapp 2 ändrar just nu. Undvikna kopior. (ja, 2026-09-02 om en egen, svagare kopia)
-- **Bilen räknar ränta och värdeminskning, inte hela lånebetalningen.** Uppdraget säger "Lån". Skäl: amorteringen och värdeminskningen är samma pengar och hade räknats två gånger. Meddelas användaren. (ja, 2026-11-23 om att inte tolka i det tysta)
-- **Fältet Övrigt läggs till för bilen.** Skäl: utan service och däck blir kostnaden per mil för låg. Det får lämnas tomt. (nej)
-- **El och bil finns bara som öppna sidor, och appen länkar dit.** Skäl: samma räknare i två uppsättningar HTML. Pris: man lämnar appen men är kvar inloggad. (nej)
-- **Filen med årsvärden byggs först när den har en användare.** (ja, 2026-09-07 om en export utan anropare)
-- **Ingen JSON-LD för räknarna.** Den hör till etapp 7. (nej)
-- **Adressen bär vyn Räkna, inte `sessionStorage`.** Skäl: den följer med sidan i bakåtcachen, vid en omladdning och i historiken, och varje flik har sin egen. (ja, 2026-12-29 om bakåt från elkostnad)
-
-## Etapp 3: öppna räknare, omgång 2 [användarens uppdrag 2026-12-28, Del 1]
-
-Omfattar 3.2, 3.3 och 3.5 i `PLAN.md`: lön efter skatt, bolån, rot och rut, återbetalning till CSN och buffert. Bygger på
-omgång 1: sidmallen, `fields.js`, `raknesida.js` och lägestabellen gäller här också. Byggs när omgång 1 är inflätad.
-Inga nya beroenden. Tal märkta **okört** är räknade för hand; inget i avsnittet är kört av arkitekten.
-Underlaget är `varden.md` med citat och `kommunalskatt.csv`, lästa 2026-12-29. Det checkas inte in.
-
-### Adresser och filer
-
-| Adress | `key` | h1 |
-|---|---|---|
-| `/rakna/lon-efter-skatt` | `wage` | `Lön efter skatt` |
-| `/rakna/bolan` | `mortgage` | `Vad har du råd att köpa?` |
-| `/rakna/rot-och-rut` | `rotrut` | `Rotavdrag och rutavdrag` |
-| `/rakna/csn` | `student` | `Återbetalning av studielån` |
-
-De står i den ordningen sist i `CALCULATORS`. Bufferten har ingen egen adress, bara en flik i appens Räkna.
-
-| Fil | Ansvar |
-|---|---|
-| `src/core/yearly-values.js` (ny) | årsvärdena, valet av år och källorna |
-| `src/core/municipalities.js` (ny) | skattesatsen per kommun och år |
-| `src/core/wage.js`, `mortgage.js`, `rotrut.js`, `student-loan.js`, `buffer.js` (nya) | en räknare var |
-| `src/web/rakneregler.js` (ny) | `createWageCalculator`, `createMortgageCalculator`, `createRotRutCalculator`, `createStudentLoanCalculator` |
-| `src/web/rakna.js` | exporterar `element`, `liveForm`, `missingText`, `showResult`, `setTexts` och `tableRow`; bufferten läggs till |
-| `src/web/raknesida.js` | importerar också `/rakneregler.js` och `/core/yearly-values.js` |
-| `src/server/calculators.js`, `server.js`, `log.js` | sidorna; `/rakneregler.js` i `STATIC_ROUTES` och `KNOWN_SEGMENTS` |
-
-**Vad webbläsaren laddar.** `rakna.js` importerar inget av årsvärdena, så artiklarna och appen laddar dem inte.
-`municipalities.js` importeras bara av servern och testerna. Servern skriver kommunerna som `<option>` på lönesidan, så
-listan (290 rader) skickas en gång, bara där.
-
-### Årsvärdena
-
-`yearlyValue` i omgång 1 utgår och ersätts av funktionerna nedan. Skäl: en räknare får aldrig blanda två års värden, och
-2026-12-29 finns bara värden för 2027. Raderna får dessutom fältet `page`, sidans namn, och `unit` får `thousandths`
-(tusendels procent). Övriga krav på raderna gäller.
-
-```js
-export const YEARLY_VALUES;                       // frusna rader { key, year, value, unit, source, page, url, checked }
-// Året som används: bara år där alla keys finns, och som finns i otherYears när den ges.
-// today:s år, annars det senaste tidigare, annars det tidigaste senare. Inget år: RangeError.
-export function valuesYear(keys, today, otherYears = null)
-export function yearlyValues(keys, year)          // { key: value }; saknas en: RangeError
-export function yearSources(keys, year)           // [{ source, page, url, checked }], en per url, i nycklarnas ordning
-export function yearNoteText(year, today)
+```sql
+INSERT INTO shared_entries (…) SELECT … l.user_id, l.partner_id … FROM partner_links l WHERE l.user_id = ? AND l.link_id = ?
+SELECT … FROM shared_entries WHERE user_id = ? OR partner_id = ?
+DELETE FROM shared_entries WHERE user_id = ? AND id = ?
 ```
 
-| Läge | `yearNoteText` |
-|---|---|
-| samma år | `Värdena gäller 2027.` |
-| värdena gäller nästa år | `Värdena gäller från den 1 januari 2027.` |
-| året har passerat | `Vi har inte lagt in värdena för 2028 ännu. Räknaren använder värdena för 2027, så svaret kan vara fel.` |
-
-**Servern väljer året**, en gång per anrop med sin `today`, och skriver `data-ar="2027"` på `#rakna-ruta`. `raknesida.js` läser
-`yearlyValues(<nycklar>, Number(<data-ar>))` och ger dem till räknaren. Webbläsarens klocka används inte. Kärnmodulerna
-importerar aldrig `yearly-values.js`; de exporterar sina nycklar (`WAGE_KEYS`, `MORTGAGE_KEYS`, `ROTRUT_KEYS`, `STUDENT_KEYS`) och
-tar emot värdena som argumentet `rules`.
-
-Alla rader har `year` 2027 och `checked` `2026-12-29`.
-
-| `key` | `unit` | `value` | Källa |
-|---|---|---|---|
-| `prisbasbelopp` | `ore` | `5960000` | BoP |
-| `inkomstbasbelopp` | `ore` | `8660000` | BoP |
-| `skiktgrans` | `ore` | `66030000` | BoP |
-| `grundavdrag` | `hundredths` | `{ grans1: 9900, grans2: 27200, grans3: 31100, grans4: 78800, lagt: 4230, hogt: 7700, hogInkomst: 2930, okning: 2000, minskning: 1000 }` | SKV433 |
-| `jobbskatteavdrag` | `hundredths` | `{ grans1: 9100, grans2: 32400, grans3: 80800, okning1: 3874, niva2: 18130, okning2: 2510, hogst: 30270 }` | SKV433 |
-| `skattesatser` | `hundredths` | `{ statlig: 2000, trossamfund: 116, pensionsavgift: 700, pensionstak: 80700, publicService: 100, publicServiceTak: 14200, forvarv: 75 }` | SKV433 |
-| `forvarvsreduktion` | `ore` | `{ fran: 4000000, hogst: 150000 }` | SKV433 |
-| `bolaneregler` | `hundredths` | `{ tak: 9000, gransHog: 7000, gransLag: 5000, amorteringHog: 200, amorteringLag: 100 }` | LBB |
-| `ranteavdrag` | `hundredths` | `{ lag: 3000, hog: 2100 }` | BoP |
-| `ranteavdrag-grans` | `ore` | `10000000` | BoP |
-| `rot-rut` | `hundredths` | `{ rot: 3000, rut: 5000 }` | ROT |
-| `rot-rut-tak` | `ore` | `{ rot: 5000000, tillsammans: 7500000 }` | ROT |
-| `studielan-ranta` | `thousandths` | `2002` | CSN |
-| `studielan-tid` | `count` | `{ ar: 25, sistaAlder: 64 }` | SSL |
-| `studielan-regler` | `hundredths` | `{ okning: 200, lagst: 1500 }` | SSL |
-| `studielan-avgift` | `ore` | `15000` | CSN |
-
-| Kortnamn | `source` | `page` | `url` |
-|---|---|---|---|
-| BoP | `Skatteverket` | `Belopp och procent 2027` | `https://www.skatteverket.se/privat/skatter/beloppochprocent/2027.4.259bdaed1a2157281e36c1.html` |
-| SKV433 | `Skatteverket` | `Teknisk beskrivning för skattetabeller 2027` | `https://www.skatteverket.se/download/18.57256371a2661eba5b44a/1797273848289/teknisk-beskrivning-skv-433-2027-utgava-37.pdf` |
-| KOMMUN | `Skatteverket` | `Kommunala skattesatser 2027` | `https://www.skatteverket.se/download/18.57256371a2661eba5bf8/1797249657009/Kommunala%20skattesatser%202027.xlsx` |
-| LBB | `Riksdagen` | `Lag om begränsning av bostadskrediter` | `https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2026226_sfs-2026-226/` |
-| ROT | `Skatteverket` | `Så fungerar rotavdraget` | `https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrotavdraget.4.5947400c11f47f7f9dd80004014.html` |
-| CSN | `CSN` | `Räntan på studielån 2027` | `https://www.csn.se/om-csn/aktuellt/nyhetsflode/2026-12-03-rantan-pa-studielan-2027-beslutad.html` |
-| SSL | `Riksdagen` | `Studiestödslagen` | `https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/studiestodslag-19991395_sfs-1999-1395/` |
-
-Rutprocenten står på Skatteverkets sida om rutavdraget; `rot-rut` får därför en andra länk i texten Så räknar vi (nedan).
-
-### Kommunerna
-
-```js
-export const MUNICIPALITY_TAX;      // frusen lista av { year, source, page, url, checked, rows }
-                                    // rows: ['0331', 'Heby', 34503]: kod, namn, summan i tusendels procent
-export function taxTableFor(thousandths)          // skattetabellens nummer
-```
-
-Summan är `summa_exkl_kyrkoavgift_procent` i csv-filen: kommun, region och begravningsavgift. Namnen skrivs med versal först i varje
-ord och efter bindestreck, resten gemener (`Upplands Väsby`, `Dals-Ed`). Filen har kommunkodens ordning; servern sorterar på
-namnet med `localeCompare(…, 'sv')`. Byggaren gör filen med ett skript i scratchpad och redovisar att alla 290 rader är lika med csv-filen,
-också kolumnen `skattetabell_utan_kyrkoavgift` mot `taxTableFor`.
-
-**Regeln** (skatteförfarandeförordningen 13 kap. 5 §): "Är öretalet över femtio" gäller närmaste högre tabell, annars den lägre.
-
-```js
-taxTableFor(t) = Math.floor(t / 1000) + (t % 1000 > 500 ? 1 : 0)
-```
-
-`34500` ger 34 och `34501` ger 35. Heby och Oskarshamn (`34503`, alltså 50,3 öre) får tabell 35. Regeln säger inte om tiondelar av ett öre
-räknas; vi läser det som över femtio. Den som har en annan tabell på lönebeskedet skriver den i fältet Skattetabell.
-
-### Lön efter skatt: `wage.js`
-
-```js
-export const WAGE_KEYS = ['prisbasbelopp', 'inkomstbasbelopp', 'skiktgrans', 'grundavdrag', 'jobbskatteavdrag', 'skattesatser', 'forvarvsreduktion'];
-export const WAGE_MAX_ORE = 100000000;            // 1 000 000 kr
-export const WAGE_MIN_TABLE = 29; export const WAGE_MAX_TABLE = 42;   // tabellerna som formeln är prövad mot
-export function validateWageDraft({ salarySek, municipality, table })  // value: { salaryOre, table }
-export function monthlyDeduction(salaryKr, table, rules)               // avdraget i hela kronor
-export function wageAfterTax(value, rules)
-//   { netOre, taxOre, taxTenths, yearNetOre, yearTaxOre }
-```
-
-`municipality` är värdet på kommunens `<option>`, `<kod>-<tabell>` (`0331-35`), och prövas mot `/^\d{4}-(\d{2})$/`. Är `table` ifylld gäller den
-i stället för kommunen. Fel, i ordning: `salarySek`, `municipality`, `table`.
-
-| Fel | Text |
-|---|---|
-| lönen | texterna ur `checkAmountOre`, och över taket `Räknaren klarar löner upp till 1\u00a0000\u00a0000 kr i månaden.` |
-| `table` tom och ingen giltig kommun (fältet `municipality`, utan ruta) | `Välj din kommun, eller skriv din skattetabell.` |
-| `table` | `Skattetabellen måste vara ett heltal, till exempel 33.` / `Räknaren har skattetabell 29 till 42.` (för låg och för hög) |
-
-**`monthlyDeduction`** är det preliminära avdraget i Skatteverkets månadstabell, kolumn 1. Allt räknas i heltal. `P` är prisbasbeloppet i
-kronor, och en procentsats `p` i hundradelar gånger `P` ger tiotusendels kronor. `ga` och `ja` är `grundavdrag` och `jobbskatteavdrag`.
-
-```js
-upper = salaryKr <= 2100 ? 2100 : salaryKr <= 20000 ? ceil(salaryKr / 100) * 100 : ceil(salaryKr / 200) * 200
-ai  = floor(upper * 12 / 100) * 100;  A = ai * 10000
-G   = A <= ga.grans1*P ? ga.lagt*P
-    : A <= ga.grans2*P ? ga.lagt*P + ga.okning * (A - ga.grans1*P) / 10000
-    : A <= ga.grans3*P ? ga.hogt*P
-    : A <= ga.grans4*P ? ga.hogt*P - ga.minskning * (A - ga.grans3*P) / 10000
-    : ga.hogInkomst*P
-GA  = min(ai, ceil(G / 1000000) * 100)
-BFI = ai - GA
-KI  = table * 100 - trossamfund
-statlig   = max(0, BFI - skiktgrans) * statlig% / 10000
-kommunal  = floor(BFI * KI / 10000)
-begravning = floor(BFI * trossamfund / 10000)
-pension   = A < ga.lagt*P ? 0 : divideRoundHalfUp(min(ai, pensionstak * IBB / 10000) * pensionsavgift, 1000000) * 100
-U   = A <= ja.grans1*P ? A
-    : A <= ja.grans2*P ? ja.grans1*P + ja.okning1 * (A - ja.grans1*P) / 10000
-    : A <= ja.grans3*P ? ja.niva2*P + ja.okning2 * (A - ja.grans2*P) / 10000
-    : ja.hogst*P
-kvar  = kommunal - max(0, min(pension, statlig + kommunal) - statlig)       // pensionsreduktionen tas först av den statliga
-JSA   = min(kvar, max(0, floor((U - GA*10000) * KI / 100000000)))
-forv  = min(kvar - JSA, 1500, max(0, floor((BFI - 40000) * forvarv / 10000)))
-ps    = floor(min(BFI, publicServiceTak * IBB / 10000) * publicService / 10000)
-year  = statlig + kommunal - min(pension, statlig + kommunal) - JSA - forv + begravning + pension + ps
-salaryKr <= 80000: floor(year / 12)
-annars:            floor(salaryKr * divideRoundHalfUp(year * 100, ai) / 100)
-```
-
-40000 och 1500 är `forvarvsreduktion` i kronor. Intervallen 2100, 100, 200 och 80000 är tabellens uppställning och står som namngivna
-konstanter i modulen. SKV 433:s tröskel på 200 kr för statlig skatt och dess avrundning nedåt vid jämna 50 kr för pensionsavgiften
-utelämnas: inget intervall i tabellerna når dem. Procentsatsen gånger lönen avrundas nedåt till hel krona; den regeln är vår, tabellen
-anger bara procenten.
-
-`wageAfterTax`: `salaryKr` är lönen utan ören. `taxOre = 100 * avdraget`, `netOre = salaryOre - taxOre`,
-`taxTenths = divideRoundHalfUp(taxOre * 1000, salaryOre)`, och året är tolv gånger månaden.
-
-Facit ur tabellen: 35000 kr och tabell 33 ger skatt 7127, 27873 kvar, `20,4\u00a0%`, och per år 334476 och 85524.
-62000 och 34: 17206. 80000 och 34: 26926. 100000 och 33 (37 procent): 37000. 2100 och 33: 0.
-
-### Bolån: `mortgage.js`
-
-```js
-export const MORTGAGE_KEYS = ['bolaneregler', 'ranteavdrag', 'ranteavdrag-grans'];
-export const MORTGAGE_MAX_RATE_HUNDREDTHS = 2000;
-export function validateMortgageDraft({ incomeSek, expensesSek, feeSek, downPaymentSek, ratePercent })
-//   value: { roomOre, feeOre, downPaymentOre, rateHundredths }
-export function mortgagePlan(value, rules)        // null när inget lån ryms
-//   { priceOre, loanOre, loanTenths, limitedBy: 'downPayment' | 'cost', reliefOre, amortizationOre, rows }
-//   rows: fyra { rateHundredths, interestOre, costOre, leftOre }, för räntan och +1, +2 och +3 procentenheter
-```
-
-`roomOre` = inkomst - utgifter - avgift. Avgiften är valfri. Utgifterna är obligatoriska, men 0 godtas: tomt ger
-`Fyll i dina andra utgifter, eller skriv 0.` (visas i tomraden när det är det enda som fattas). Är alla fält giltiga men `roomOre < 1`: fältet `room` (utan ruta),
-`Utgifterna är lika stora som inkomsten eller större, så inget blir kvar till ett lån.` Räntans texter:
-`Räntan måste vara ett tal, till exempel 4,5.` / `Räntan kan inte vara negativ.` / `Räntan får vara högst 20 procent.` / `Räntan får ha högst två decimaler.`
-
-`K` är kontantinsatsen, `R` rummet, `r` räntan. Lånet är det största av tre, ett per amorteringskrav, eftersom ett lägre krav ibland ger ett större lån:
-
-```js
-kandidat(gräns, a) = min(floor(K * gräns / (10000 - gräns)), r + a === 0 ? Infinity : floor(R * 120000 / (r + a)))
-L = max(kandidat(gransLag, 0), kandidat(gransHog, amorteringLag), kandidat(tak, amorteringHog))
-L = floor(L / 100000) * 100000                    // hela tusental kronor; 0 ger null
-ränta(L, r)  = divideRoundHalfUp(L * r, 120000)
-a            = L * 10000 > gransHog * (L + K) ? amorteringHog : L * 10000 > gransLag * (L + K) ? amorteringLag : 0
-amortering   = floor((L * a + 119999) / 120000)   // uppåt
-```
-
-- Går ränta plus amortering över `R` på grund av avrundningen sänks lånet med 100000 öre. `priceOre = L + K`.
-- `costOre` = ränta + amortering + avgift och `leftOre = R - ränta - amortering`; den får bli negativ. Amorteringen är lika i alla rader.
-- `limitedBy` är `downPayment` när `L` är taket för `gräns = tak` nedrundat till tusental, annars `cost`.
-- `loanTenths = divideRoundHalfUp(L * 1000, L + K)`.
-- `reliefOre`: årsräntan `floor(L * r / 10000)`; `lag` på delen till och med gränsen och `hog` på resten, summan delad med 12, nedåt.
-
-**Exempel (okört),** inkomst / utgifter / avgift / kontantinsats / ränta:
-
-| Indata (kr) | Lån | Pris | Gräns | Amortering | Kvar per rad |
-|---|---|---|---|---|---|
-| 45000 / 20000 / 4000 / 300000 / 3,5 | 2 700 000 | 3 000 000 | `downPayment` | 4500 | 8625, 6375, 4125, 1875 |
-| 30000 / 18000 / 3000 / 500000 / 4 | 1 800 000 | 2 300 000 | `cost` | 3000 | 0, -1500, -3000, -4500 |
-| 5000 / 0 / 0 / 500000 / 4 | 1 166 000 | 1 666 000 | `cost` | 971,67 | 141,66 på första raden |
-
-Första raden ger `reliefOre` 236250. Den tredje når 70 procent: med det högre kravet blir lånet bara 1 000 000.
-
-### Rot och rut: `rotrut.js`
-
-```js
-export const ROTRUT_KEYS = ['rot-rut', 'rot-rut-tak'];
-export function validateRotRutDraft({ kind, laborSek, otherSek, usedRotSek, usedRutSek }, rules)
-//   value: { kind: 'rot' | 'rut', laborOre, otherOre, usedRotOre, usedRutOre }
-export function rotRutPlan(value, rules)          // { deductionOre, fullDeductionOre, payOre, roomOre }
-```
-
-```js
-fullDeductionOre = floor(laborOre * procent / 1000000) * 100               // hel krona, nedåt
-gemensamt = max(0, tillsammans - usedRotOre - usedRutOre)
-roomOre   = kind === 'rot' ? min(gemensamt, max(0, rot - usedRotOre)) : gemensamt
-deductionOre = min(fullDeductionOre, roomOre);  payOre = laborOre + otherOre - deductionOre
-```
-
-Alla utom arbetskostnaden är valfria. Okänd `kind` räknas som `rot`. `usedRotSek` över rottaket: `Rotavdraget är högst 50\u00a0000,00\u00a0kr per person och år.`
-Tillsammans över taket, vid `usedRutSek`: `Rot och rut är tillsammans högst 75\u00a0000,00\u00a0kr per person och år.` Beloppen kommer ur `rules` genom `formatSek`.
-
-**Exempel (okört, kr):** rot 100000 och övrigt 20000: avdrag 30000, betala 90000. Rot 200000: 60000 blir 50000. Rut 200000: 100000 blir 75000.
-Rot 100000 med 40000 rot och 30000 rut använt: 5000.
-
-### CSN: `student-loan.js`
-
-```js
-export const STUDENT_KEYS = ['prisbasbelopp', 'studielan-ranta', 'studielan-tid', 'studielan-regler', 'studielan-avgift'];
-export function validateStudentDraft({ debtSek, age, firstYear }, rules, year)   // value: { debtOre, yearsLeft }; year är värdenas år
-export function studentLoanPlan(value, rules)     // { yearOre, feeOre, monthOre, years, kind: 'normal' | 'lowest' | 'all' }
-```
-
-```js
-paid   = firstYear tomt ? 0 : year - firstYear    // år som redan är betalda
-yearsLeft = min(ar - paid, sistaAlder - age + 1)  // åldern man fyller under värdenas år
-minOre = divideRoundHalfUp(prisbasbelopp * lagst, 10000)                    // 894000
-x = years === 1 ? S : r === g ? S * (1 + r) / years : S * (r - g) / (1 - ((1 + g) / (1 + r)) ** years)   // years = yearsLeft
-```
-
-- `S < minOre`: `kind` `all`, `yearOre = S`, `years` 1. Är ett enda år kvar är `yearOre = S`, utan ränta och utan avrundning, som i CSN:s räknare.
-  Annars är `yearOre` `x` avrundat till närmaste tiotal kronor. Blir det under `minOre` används `minOre` och `kind` `lowest` (10 §), och `years` är
-  antalet år tills skulden är noll, när den växer med räntan och beloppet med `g` varje år.
-- Belägg för åren: 4 § ("25 år eller det lägre antal år som återstår till utgången av det år då låntagaren fyller 64 år") och 8 § 3 ("den återstående
-  återbetalningstiden"). `firstYear` är tidigast 2023: lånen är från 2022, och 3 § kräver sex månader före ett årsskifte.
-- Första året: `Året måste vara ett heltal, till exempel 2025.` / `Lån från 2022 började betalas tillbaka tidigast 2023.` / `` `Skriv ett år till och med ${year}.` ``
-  Är allt giltigt men `yearsLeft < 1`: fältet `left` (utan ruta), `Tiden att betala tillbaka är slut. Finns det skuld kvar ska den betalas året efter, så titta i ditt besked från CSN.`
-- `monthOre = divideRoundHalfUp(yearOre + feeOre, 12)`.
-- Ålder: `Åldern måste vara ett heltal.` / `Räknaren gäller från 18 år.` / `Räknaren gäller till och med det år du fyller 64.` (64 ur `rules`.)
-- Formeln är härledd ur studiestödslagen 4 kap. 8 § och är inte CSN:s egen. Mot CSN:s exempel (207000 kr, 14 år, 15202 kr) ger den 15084 kr.
-
-**Exempel:** 207000 kr och 51 år: 14 år, 15080 kr, 1269,17 per månad. 300000 och 30 år: 25 år, 12240. 300000 och 33 år, första året 2024: 22 år, 13910.
-100000 och 30 år: `lowest`, 8940, 12 år. 5000: `all`. 64 år och 207000: ett år, 207000.
-
-**CSN:s egen räknare**, https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html, körd 2026-12-29 med 2,002 procent. Ålder vid
-första inbetalningen, kronor per månad första året och antal år:
-
-| Skuld | Ålder | Per månad | År | | Skuld | Ålder | Per månad | År |
-|---|---|---|---|---|---|---|---|---|
-| 300000 | 44 | 1227 | 21 | | 20000 | 60 | 758 | 3 |
-| 207000 | 51 | 1269 | 14 | | 30000 | 62 | 863 | 3 |
-| 250000 | 60 | 4263 | 5 | | 5000 | 39 | 429 | 1 |
-| 450000 | 64 | 37513 | 1 | | 2000000 | 39 | 6814 | 25 |
-| 100000 | 39 | 758 | 12 | | 207000 | 64 | 17263 | 1 |
-
-### Bufferten: `buffer.js` och fliken i appen
-
-```js
-export function expenseAverage(months, currentMonth)   // { averageOre, from, to, isCurrent } | null
-export function validateBufferDraft({ savedSek })      // value: { savedOre }, tomt är 0
-export function bufferPlan({ averageOre, savedOre })   // { lowOre, highOre, leftLowOre, leftHighOre, coverTenths }
-```
-
-- `months` är svaret från den befintliga vägen `GET /api/oversikt/<innevarande månad>`, tolv `{ month, expenseOre }`. Inget ändras på servern.
-- Snittet är för de avslutade månaderna, från och med den första med utgifter. Finns ingen sådan används innevarande månad, med `isCurrent`.
-  `averageOre = divideRoundHalfUp(summan, antalet månader)`; under 1 ger `null`. Månader utan utgifter mitt i räknas med.
-- `lowOre` och `highOre` är 3 och 6 gånger snittet, kvar är aldrig under 0, `coverTenths = floor(savedOre * 10 / averageOre)`.
-- **Exempel (okört, öre):** oktober 2000000, november 2200001 och december (innevarande) 500000 ger snittet 2100001. Sparat 5000000 ger
-  kvar 1300003 och 7600006, och `coverTenths` 23.
-
-Fliken är den femte knappen, `calc-show-buffer`, `Buffert`, och kortet `calc-buffer` står sist före ansvarstexten. `createBufferCalculator({ generalText,
-sessionExpired, send, epoch, today })` i `rakna.js` svarar med `{ load, clear }`. Hämtningen görs när knappen trycks,
-och när vyn öppnas med Buffert vald. Det gamla snittet tas bort i samma stund, och ett svar från en tidigare hämtning skrivs inte.
-
-| Läge | Vad som syns |
-|---|---|
-| väntar | `calc-buffer-empty` med `Hämtar dina utgifter.` |
-| inga utgifter | `Lägg in dina utgifter i månaden först, så räknar vi ut bufferten här.` |
-| annat svar, avvisat eller trasig kropp | texten ur `generalText`. Nästa tryck försöker igen |
-| `401` | `sessionExpired`, som sparmålet |
-| klart | resultatet, som räknas om när Redan sparat ändras |
-| svar från ett tidigare konto, eller från ett äldre tryck | skrivs inte. Kontot genom `epoch`, trycket genom ett löpnummer |
-
-Fältet `calc-buffer-saved` (`savedSek`), `Redan sparat till buffert (kr, valfritt)`. Raderna: `Snitt per månad` `calc-buffer-average`,
-`Buffert för 3 månader` `-low`, `Buffert för 6 månader` `-high`, `Kvar till 3 månader` `-left-low`, `Kvar till 6 månader` `-left-high`,
-`Pengarna räcker i` `-cover` (`2,3 månader`). Noten `calc-buffer-period`: för flera månader `` `Snitt ${savingPeriodText(from, to)}.` `` (`Snitt från och med oktober 2026 till och med november 2026.`),
-för en `` `Snitt för ${savingPeriodText(from, to)}.` `` (`Snitt för november 2026.`), och för innevarande månad, `` `Bygger bara på ${savingPeriodText(from, to)}, som inte är slut än.` `` Så räknar vi:
-`Vi tar snittet av utgifterna i din budget, för de avslutade månaderna det senaste året. Sparande räknas inte som utgift. En vanlig tumregel är en buffert på tre till sex månaders utgifter, men hur stor den behöver vara beror på hur du bor och lever.`
-
-Länkraden från omgång 1 blir `Fler räknare (öppnas i ny flik): <lön efter skatt>, <bolån>, <rot och rut>, <studielån>, <elkostnad> och <bilkostnad>.`, alla länkar, var och en med
-`target="_blank" rel="noopener"` ((E2-25)).
-
-### Sidornas texter
-
-Rutan (`#rakna-ruta`) börjar, efter `h2`, med `<p class="artikel-not" id="rakna-ar">` och `yearNoteText`. Den slutar med Så räknar vi följt av
-`<p class="artikel-not">Källor:</p><ul class="artikel-summor" id="rakna-kallor">`, en rad per källa:
-`<li><a href="<url>"><source>: <page></a>, läst <checked>.</li>`. För lönen står kommunernas källa sist. Texter med tal ur årsvärdena
-byggs av dem på servern, så att de aldrig säger emot räkningen.
-
-| Sida | `title` | `description` |
-|---|---|---|
-| `wage` | `Lön efter skatt per kommun` | `Räkna ut lönen efter skatt för din kommun, med skatten i kronor och procent. Bygger på Skatteverkets skattetabeller.` |
-| `mortgage` | `Bolånekalkyl: vad har du råd med?` | `Räkna ut hur dyr bostad inkomsten och kontantinsatsen räcker till, och vad månadskostnaden blir om räntan stiger.` |
-| `rotrut` | `Räkna ut rotavdrag och rutavdrag` | `Räkna ut avdraget för rot och rut och vad du betalar själv, med procenten och taken från Skatteverket.` |
-| `student` | `CSN: räkna på återbetalningen` | `Räkna ut ungefär hur mycket du betalar tillbaka på studielånet per år, med din skuld och ålder. Gäller lån från 2022.` |
-
-| Sida | `card` | `ingress` |
-|---|---|---|
-| `wage` | `Vad du får ut per månad och år.` | `Skriv in lönen och välj kommun, så ser du ungefär vad som dras och vad du får ut.` |
-| `mortgage` | `Hur dyr bostad pengarna räcker till.` | `Skriv in inkomsten, utgifterna och kontantinsatsen, så ser du ett räkneexempel och vad som händer om räntan stiger.` |
-| `rotrut` | `Avdraget och vad du betalar själv.` | `Skriv in arbetskostnaden från offerten eller fakturan, med moms.` |
-| `student` | `Ungefär vad du betalar per år.` | `Skriv in studieskulden och din ålder. Svaret är ungefärligt.` |
-
-Samlingssidans beskrivning blir `Räkna på lön efter skatt, bolån, rot och rut, studielån, ränta på ränta, elavtal och vad bilen kostar. Gratis och utan konto.`
-
-| id | `name` | Etikett |
-|---|---|---|
-| `calc-wage-salary` | `salarySek` | `Lön före skatt per månad (kr)` |
-| `calc-wage-municipality` | `municipality` | `Kommun`, `<select>` med `Välj kommun` (tomt värde) först |
-| `calc-wage-table` | `table` | `Skattetabell (valfritt)` |
-| `calc-mortgage-income` | `incomeSek` | `Hushållets inkomst efter skatt per månad (kr)` |
-| `calc-mortgage-expenses` | `expensesSek` | `Andra utgifter per månad (kr)` |
-| `calc-mortgage-fee` | `feeSek` | `Avgift eller drift för bostaden per månad (kr, valfritt)` |
-| `calc-mortgage-down` | `downPaymentSek` | `Kontantinsats (kr)` |
-| `calc-mortgage-rate` | `ratePercent` | `Ränta (%)` |
-| `calc-rotrut-kind` | `kind` | `Avdrag`, `<select>`: `rot` `Rot, till exempel renovering`, `rut` `Rut, till exempel städning` |
-| `calc-rotrut-labor` | `laborSek` | `Arbetskostnad med moms (kr)` |
-| `calc-rotrut-other` | `otherSek` | `Material, resor och annat med moms (kr, valfritt)` |
-| `calc-rotrut-used-rot` | `usedRotSek` | `Rotavdrag du redan har fått i år (kr, valfritt)` |
-| `calc-rotrut-used-rut` | `usedRutSek` | `Rutavdrag du redan har fått i år (kr, valfritt)` |
-| `calc-student-debt` | `debtSek` | `Studieskuld (kr)` |
-| `calc-student-age` | `age` | `` `Ålder du fyller ${year}` `` |
-| `calc-student-first` | `firstYear` | `Första året du betalade tillbaka (valfritt)`, med `` `Lämna tomt om du börjar betala ${year}.` `` som `artikel-not` under |
-
-Under skattetabellen, som `artikel-not`: `Den står ofta på lönebeskedet. Lämna tomt så väljer vi tabellen för kommunen, utan avgift till Svenska kyrkan eller ett annat trossamfund.`
-
-**Resultaten** följer omgång 1: `calc-<key>-empty`, `calc-<key>-result` med `artikel-summor` och första raden i `strong`.
-
-- **wage.** Tomt: `Fyll i lönen och välj kommun så visas resultatet här.` Rader: `Lön efter skatt per månad` `-net`, `Skatt per månad` `-tax`, `Skatt i procent` `-percent`,
-  `Lön efter skatt per år` `-year-net`, `Skatt per år` `-year-tax`, `Skattetabell` `-used-table`.
-  Så räknar vi: `Räknaren visar det preliminära skatteavdraget enligt Skatteverkets skattetabell, kolumn 1. Det är vad en arbetsgivare normalt drar från månadslönen för den som inte har fyllt 67 år när året börjar. Året är tolv likadana månader. Kommunala avdrag, förmåner, semestertillägg och andra inkomster är inte med. Den slutliga skatten räknas ut i deklarationen och kan skilja sig. Är du medlem i Svenska kyrkan eller ett annat trossamfund kan du ha en högre skattetabell.`
-- **mortgage.** Tomt: `Fyll i inkomsten, andra utgifter, kontantinsatsen och räntan så visas resultatet här.` `null`: `Det som blir kvar räcker inte till ett lån med de här uppgifterna.` i tomraden.
-  Rader: `Högsta pris innan pengarna tar slut` `-price`, direkt därefter i listan noten `-limit`, `Varav lån` `-loan`, `Lånets del av priset` `-share`, `Kostnad per månad med avgiften` `-cost`, `Varav amortering` `-amortization`,
-  `Ungefärligt ränteavdrag per månad` `-relief`. Not `-limit`: `Kontantinsatsen sätter gränsen.` eller
-  `Då går hela din inkomst åt, och inget blir över i månaden. Banken räknar med högre ränta och egna marginaler och kan låna ut mindre.`
-  Första meningen, till och med `i månaden.`, visas bara när `rows[0].leftOre` är under 100 kr. Annars står bara den om banken: vid gränserna för amortering kan
-  flera hundra kronor bli över, och då säger tabellen emot texten (rättat 2026-12-29).
-  Not `-blank`, efter raderna: `Du har inte skrivit någon avgift eller drift, så den räknas som noll.` när fältet är tomt, annars tom. Tabellen `-rows` visas alltid med resultatet
-  (inget `details`): `Ränta`, `Räntekostnad`, `Hela kostnaden`, `Kvar`, per månad. Under den: `Kvar är det som återstår av inkomsten när alla utgifter är betalda. Ett minustecken betyder att pengarna inte räcker.`
-  Så räknar vi: `Vi söker det högsta pris där allt som blir kvar av inkomsten räcker till ränta och amortering. Lånet får vara högst 90 procent av priset. Är det över 70 procent amorterar du minst 2 procent av lånet per år, och över 50 procent minst 1 procent. Tabellen visar samma lån om räntan stiger med 1, 2 och 3 procentenheter. Ränteavdraget är räknat för en person och är inte med i kostnaden. Banken gör en egen prövning och kan säga nej eller låna ut mindre. Lagfart, pantbrev och flytt är inte med.`
-- **rotrut.** Tomt: `Fyll i arbetskostnaden så visas resultatet här.` Rader: `Du betalar` `-pay`, `Avdrag` `-deduction`, `Kvar av avdraget i år` `-left` (`roomOre - deductionOre`). Not `-limit`: när
-  `deductionOre < fullDeductionOre` `` `Avdraget stannar vid taket. Utan taket hade det varit ${formatSek(fullDeductionOre)}.` ``, annars tom.
-  Så räknar vi: `Rotavdraget är 30 procent och rutavdraget 50 procent av arbetskostnaden med moms. Material, resor och utrustning ger inget avdrag. Tillsammans är avdragen högst 75 000 kr per person och år, och rot högst 50 000 kr. Delar ni på arbetet har var och en sitt eget tak. Du måste ha tillräckligt med skatt att dra av från. Dagen du betalar fakturan avgör vilket år avdraget hör till.`
-  Därefter `Läs mer om <a href="https://www.skatteverket.se/privat/fastigheterochbostad/rotarbeteochrutarbete/safungerarrutavdraget.4.d5e04db14b6fef2c866097.html">rutavdraget hos Skatteverket</a>.`
-- **student.** Tomt: `Fyll i skulden och åldern så visas resultatet här.` Rader: `Ungefär per år` `-year`, `Avgift till CSN per år` `-fee`, `Ungefär per månad med avgiften` `-month`,
-  och under dem `-time`: `` `Du har ${years} år kvar att betala.` ``. Not `-note`: `lowest` `Det är det lägsta årsbeloppet.`, `all` `Skulden är mindre än det lägsta årsbeloppet, så hela betalas första året.`, annars tom.
-  Så räknar vi: `Räknaren gäller lån du har tagit från 2022. De betalas tillbaka på 25 år, eller till och med det år du fyller 64, och beloppet ökar med 2 procent per år. CSN visar inte sin exakta formel, så vi har räknat fram beloppet ur studiestödslagen och årets ränta. Det är därför ungefärligt och avrundat till tiotal kronor. Är ett enda år kvar är beloppet hela skulden. Ditt riktiga belopp står på Mina sidor hos CSN. Har du äldre lån gäller andra regler, har du tagit nya lån sedan du började betala kan du ha en annan tid, och har du låg inkomst kan du ansöka om att betala mindre.`
-  Därefter `<a href="https://www.csn.se/betala-tillbaka/betala-tillbaka-studielan.html">Räkna exakt hos CSN</a>`.
-
-Lägena följer tabellen i omgång 1, men av de fel som visas i tomraden när de är ensamma finns här bara `municipality`, `expensesSek`, `room` och `left`. Fattas ett belopp
-visas tomtexten, eftersom `Beloppet måste vara ett tal.` inte säger vilket fält det gäller. `missingText` får fälten som `ownTexts`.
-Bolånets tabell har rubriken `<caption>Per månad</caption>` och ligger i `raknare-plan`, så att den går att rulla på 320 px. Rubrikerna får brytas
-(`#calc-mortgage-result th`), med mindre luft i cellerna, och då får den plats på 390 px. Taken i texten om rot och rut skrivs med `\u00a0` mellan siffrorna och före `kr`.
-
-### Paketen
-
-1. **Värdena och lönen:** `yearly-values.js`, `municipalities.js`, `wage.js`.
-2. **Bolån, rot och rut, CSN och buffert** i kärnan.
-3. **De fyra sidorna.**
-4. **Bufferten i appen** och länkraden.
-
-Rad 3.5 är klar efter paket 4. Dokumentatorn för in räknarna och hur årsvärdena uppdateras (ny rad per nyckel, ny lista med kommuner, `checked`, facit för lönen) i `README.md`.
-
-### Testerna
-
-Som i omgång 1: en mutation i taget, i en kopia, `EXIT=1` med punktens kryssrad. Exemplen märkta okört körs först; stämmer något inte lämnas det till arkitekten.
-**Facit för lönen** är `tests/helpers/skattetabell-2027.json`, `[tabell, från, till, kolumn 1]`, uttaget med skript ur Skatteverkets data
-(`30B` och `30%`) för tabell 29, 34 och 42 och aldrig uträknat med vår kod. Raderna är de vars "till" är:
-
-| Gräns | "till", före och efter |
-|---|---|
-| ingen skatt | 2100, 2200 |
-| jobbskatteavdraget | 4500, 4600; 16000, 16100; 40000, 40200 |
-| grundavdraget | 4900, 5000; 13500, 13600; 15400, 15500; 39000, 39200, 39400 |
-| förvärvsreduktionen | 5500, 5600, 5700; 23000, 23200 |
-| public service | 14000, 14100 |
-| intervallens bredd | 20000, 20200 |
-| statlig skatt | 56400, 56600 |
-| pensionsavgiftens tak | 58200, 58400 |
-| procent | 80000, och de fem första och den sista raden under 1000000 i `30%` |
-
-| Punkt | Testfil | Prövar | Mutationer |
-|---|---|---|---|
-| (E4-1) p1 | `yearly-values.test.js` | varje rad mot kraven på fälten, `key` och `year` unika, varje värde fryst; `valuesYear` med provrader: i år, tidigare, bara senare, en nyckel som saknas ett år, `otherYears`, inget år; de tre texterna; en källa per url | varje led i ordningen borttaget; kravet på alla nycklar borttaget; `otherYears` läses inte |
-| (E4-2) p1 | `municipalities.test.js` | 290 rader, unika koder och namn, Stockholm 30580, Tranås 34055, Gotland 33893, lägst Österåker 29173, högst Dorotea 35943; `taxTableFor` för 34000, 34500, 34501, 34999; Heby och Oskarshamn 35, Vingåker (34493) 34 | `> 500` till `>= 500` och till `> 503`; en sats ändrad |
-| (E4-3) p1 | `wage.test.js` | varje rad i facit, på både "från" och "till"; `rules` med ett annat prisbasbelopp ger ett annat svar | varje jämförelse mot en gräns bytt till nästa tabellrad; `ceil` till `floor` i `upper` och `GA`; varje `floor` till avrundning; varje `min` borttaget; en siffra i varje årsvärde |
-| (E4-4) p1 | samma | feltabellen, tabellen före kommunen, 2100 och 2101, 80000 och 80001, ören i lönen, taket, exemplen i `wageAfterTax` | tabellens företräde borttaget; ören tas med i `salaryKr`; året gånger 11 |
-| (E4-5) p2 | `mortgage.test.js` | exemplen, räntan 0, tomma utgifter och 0, belåning exakt 50, 70 och 90 procent, sänkningen vid avrundning (byggaren söker en indata), `null`, `room`, ränteavdrag på båda sidor om gränsen | varje kandidat borttagen; varje `>` till `>=`; sänkningen borttagen; `amortering` nedåt; `hog` till `lag` |
-| (E4-6) p2 | `rotrut.test.js` | exemplen, taken exakt och en krona över, avrundningen till krona, feltexterna | varje `min` borttaget; `rot` till `rut` i procenten; `max(0, …)` borttaget |
-| (E4-7) p2 | `student-loan.test.js` | exemplen, CSN:s tabell, första året tomt, 2022, 2023, i år och nästa år, 25 betalda år (år 2048), ett enda år kvar, ålder 17, 18, 40, 41, 64, 65, ett öre under `minOre`, `r === g`; att betalningar som ökar med 2 procent nollar skulden (räknas i testet) | `+ 1` i `years` borttaget; `minOre` borttaget; grenen `r === g` borttagen; tecknet i `r - g` |
-| (E4-8) p2 | `buffer.test.js` | exemplet, bara innevarande månad, tom månad mitt i och före, inga utgifter, 1 öre på elva månader, sparat mer än målet | innevarande månad räknas med; tomma månader före räknas med; `max(0, …)` borttaget |
-| (E4-9) p3 | `calculators.test.js` | sidorna som (E3-6) och (E3-7). Med `today` 2026-12-29, 2027-01-01 och 2028-01-01: `data-ar` och årstexten. Källorna med länk och dag. Kommunernas 290 val i svensk ordning (Ystad före Åre före Älmhult före Öckerö). Ingen annan sida har dem | servern läser `todayIso` i stället för sin `today`; sorteringen borttagen; källorna borttagna |
-| (E4-10) p3 | `raknesida.test.js` | varje räknare: lägena, varje fält till rätt nyckel, resultatet mot kärnan, tömt efter fel, `null`, noterna; `data-ar` styr värdena; inget `fetch` | två fält omkastade; resultatet inte tömt; året hårdkodat |
-| (E4-11) p3 | samma | `artikel.js`, `rakna.js` och `app.js` når inte `yearly-values.js`, och ingen fil i `src/web` når `municipalities.js`, prövat genom att följa importerna | importen tillagd i `rakna.js` |
-| (E4-12) p4 | `rakna.test.js` | fliken: varje läge i tabellen, hämtning vid tryck, och vid öppning bara när Buffert är vald, kontobyte, två tryck där det äldre svaret kommer sist, tömning vid utloggning. Noten för en månad och för flera | en per läge; `from === to` → `true` och → `false`; `epoch` borttaget; löpnumret borttaget; `clear` borttaget |
-
-**Bara en körning avgör:** exemplen ovan; formeln mot alla 6720 rader (byggaren kör den med Skatteverkets hela fil före paket 1:s redovisning); och i Chrome på 320, 390, 820
-och 1280 px: kommunväljaren på mobil, bolånetabellen på 320 px, långa etiketter, den femte fliken och att källänkarna ger `200`.
-
-### Befintliga tester som ändras
-
-Sökt 2026-12-29 i `tests` efter `calc-show-`, `calc-growth`, `DELAR`, `/api/oversikt`, `<select`, `https://` och importer av `src/core`. Testerna från omgång 1 är inte byggda i
-den här kopian; byggaren kör om sökningarna efter inflätningen.
-
-| Paket | Fil | Ändring |
-|---|---|---|
-| 3 | `sidfot.test.js` (FOT6) | `calc-wage-municipality` godtas på `/rakna/lon-efter-skatt` och `calc-rotrut-kind` på `/rakna/rot-och-rut`, ingen annanstans |
-| 3 | `sidfot.test.js` (FOT14) | `https://` godtas också på sidor under `/rakna/`, före ansvarstexten, och bara när adressen står i `YEARLY_VALUES`, `MUNICIPALITY_TAX` eller är sidan om rutavdraget |
-| 3 | `raknesida.test.js` (E3-9), `calculators.test.js`, `server.test.js` | importerna är fyra; de nya raderna; `/rakneregler.js` |
-| 3 | `account-view.test.js` (SE2) | `rakneregler.js` har inget `fetch` |
-| 4 | `rakna.test.js` | `DELAR`, (C1), (C3), (C4) och (C11) får bufferten; importlistan i (C14) får `/core/buffer.js`; länkraden i (E3-12) |
-| 4 | `app.test.js` (KB1) | de nya id:na i `KB_TEXT`-listan, `KB_VARDE`, `KB_FASTA` och `KB_DOLDA` |
-| - | `category-imports.test.js` (KM19) | ingen ändring, men läser de nya kärnfilerna: ordet `process` får inte stå där |
-
-### Beslutslogg
-
-- **Lönen visar tabellens avdrag, inte den slutliga skatten.** Det är vad som dras, och det enda som är prövat mot Skatteverket. (koordinatorn 2026-12-29)
-- **Fältet Skattetabell läggs till.** Skäl: medlemmar i ett trossamfund har ofta en högre tabell, och Heby och Oskarshamn ligger på gränsen. Utan fältet får de fel svar. (nej)
-- **Åldern frågas inte för lönen, fast uppdraget nämner den.** Bara kolumn 1 är prövad. Sidan säger vem den gäller. Meddelas användaren. (ja, 2026-11-23 om att inte tolka i det tysta)
-- **Värden för ett kommande år används med en egen text.** Omgång 1 sade "aldrig en senare". Då hade sidorna inte fungerat före årsskiftet. (nej)
-- **Servern väljer året.** Skäl: kommunerna och årsvärdena kan annars komma från olika år. (nej)
-- **"Vad man har råd med" är det högsta pris där allt som blir kvar går åt.** Vi hittar inte på någon bankränta eller marginal; tabellen visar vad en högre ränta gör. Meddelas användaren. (ja, 2026-11-23)
-- **Lönen är körd 2026-12-29:** alla 6720 rader och procentraderna upp till 1 000 000 kr gav 0 avvikelser. Raderna 5700 och 39400 lades till i facit, eftersom mutationer av gränsen 78800 och av `kvar - JSA` annars överlevde. Villkoren nedan ändrar inte en enda rad i Skatteverkets tabeller med värdena för 2027 och står därför utan test: intervallet 1-2100, hundratalet i `ai`, taket för pensionsavgiften, `min` runt pensionsreduktionen, `statlig` i `kvar`, `min` och `max` i `JSA` och första grenen i `U`. Skäl: pensionsavgiften dras av helt, och jobbskatteavdraget kapas av den kommunala skatten. (ja, 2026-12-22 om likvärdiga mutationer)
-- **`valuesYear`, `yearlyValues` och `yearSources` tar raderna som ett sista argument** med `YEARLY_VALUES` som förval, så att testerna kan pröva andra år. (nej)
-- **`buffer.js` exporterar också `isExpenseMonths`,** så att vyn kan känna igen ett trasigt svar från översikten. (nej)
-- **Exemplen för bolån, rot, rut, CSN och buffert är körda 2026-12-29** mot en egen uträkning (genomsökning av lånet, halvering för CSN, `BigInt` för avdragen), utan avvikelser. (nej)
-- **Ingen statlig tröskel på 200 kr och ingen avrundning nedåt vid jämna 50 kr.** Ingen indata når dem. (ja, 2026-12-21 om en prövning som ingen indata når)
-- **"67 år" och "från 2022" står i sidornas text, inte i årsvärdena.** Åldersgränsen ändrades 2027 och ska läsas om tillsammans med skattetabellerna. (nej)
-- **Bufferten använder översiktens väg.** Skäl: tolv månader finns redan där. Den hämtas först när fliken trycks, eftersom svaret läser många månader. (nej)
-- **CSN:s fribelopp och bidrag är inte med.** Uppdraget gäller återbetalningen. (nej)
+`partner_id` kommer alltid ur kopplingen, aldrig ur kroppen. Noll skrivna rader ger `404` med `linkGone`. `GET /api/partner` får `balanceOre` i `partner`. (PA8):s lista över filer med `partner_links` får `shared.js` och `migration-shared-entries.js`.
+
+### Gränssnittet
+
+I vyn Partner, ovanför partnerns budget och synligt också när den är `null`, kortet `Gemensamma utgifter`. Utan partner är det dolt.
+
+- Överst en mening: `` `${email} är skyldig dig ${belopp}.` ``, `` `Du är skyldig ${email} ${belopp}.` `` eller `Ni är kvitt.` Därunder `` `Du har betalat ${belopp}. ${email} har betalat ${belopp}.` ``
+- `+ Ny gemensam utgift` öppnar formuläret: `Hämta från min budget (valfritt)`, en lista med de egna utgifterna i månaden som visas, som fyller i fälten; `Vad`, `Belopp (kr)`, `Datum`, `Din partners del (%)` med `50` ifyllt.
+  Text: `Lägg in det du själv har betalat. Din partner ser raden, också om du har svarat Nej om budgeten.` Medan fälten är giltiga: `` `Din partners del: ${belopp}. Din del: ${belopp}.` ``
+- `Jag har betalat min partner` öppnar samma formulär med bara `Belopp (kr)` och `Datum`, med det du är skyldig ifyllt. Text: `Appen flyttar inga pengar. Raden visar bara att du har betalat.`
+- Raderna: namnet eller `` `Betalning till ${email}` `` och `` `Betalning från ${email}` ``, datumet, beloppet, `Du betalade` eller `` `${email} betalade` ``, och partnerns eller din del. Bara egna rader har `Ta bort`, med frågan `Ta bort raden? Den försvinner för er båda, och det ni är skyldiga räknas om.`
+- Tomt: `Inga gemensamma utgifter än.` Formulären följer reglerna i Etapp 5 för öppningar, id:t för sparningen, `422`, `410` och fokus, och frågorna reglerna för `showQuestion`. Knapparna i det här kortet är de enda i vyn utöver de tre; under bandet finns fortfarande inga.
+- Frågan före `Ta bort kopplingen` blir: `` `Ta bort kopplingen till ${email}? Ni kan inte längre se varandras budgetar, och alla gemensamma utgifter tas bort för er båda. ${skulden}` ``, där skulden är meningen överst.
+
+### Export och policy
+
+- `EXPORT_TABLES`: `['shared_entries', 'kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, id']`, alltså bara de egna raderna.
+- `integritet.html`, punkten om partnern får sist: `Gemensamma utgifter sparas med vad, belopp, datum och din partners del, och ni ser båda alla rader. De tas bort för er båda när kopplingen eller något av kontona tas bort.`
+  "Dina rättigheter", punkten om att ändra och ta bort: `och egna kategorier` blir `, egna kategorier och dina gemensamma utgifter`. Punkten om det slumpade numret får `och varje ny gemensam utgift`.
+- README: modellen, att en återkommande utgift läggs in en gång per månad, och databasversionen.
+
+### Kravlista 6.6b
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (GU1) `shared-migration.test.js` | som (PA1); en rad utan koppling, delen 0 och över beloppet, betalning med annan del avvisas; raderna försvinner med kopplingen och med vart och ett av kontona | varje `CHECK` och främmande nyckeln, en i taget |
+| (GU2) `shared.test.js` | facittabellerna; för varje belopp 1 till 1000 öre och varje andel är delarna heltal med rätt summa; `-0`, `NaN`, `1n`, `Symbol`, gles lista; största beloppet | avrundning uppåt; `mine` omkastat; betalningar i `paidBy…`; en spärr i taget |
+| (GU3) samma | varje fält som sträng och tal, varje text, NFC, `0`, `1`, `100`, `101`, `12,5` | ett villkor i taget |
+| (GU4) `shared-api.test.js` | Annas och Berits svar har samma tal med ombytt tecken efter varje rad och borttagning; samma svar med Ja och Nej | tecknet; ett villkor på `shares` |
+| (GU5) samma | gammalt `linkId`, Cecilias `linkId`, `partner_id` och `userId` i kroppen gör ingenting; utan partner `null` respektive `404` | `AND l.link_id = ?` bort; `U` i `INSERT` |
+| (GU6) `ownership.test.js` | Berit kan inte ta bort Annas rad, och Cecilia ser inget | `U` i `DELETE`; `(user_id = ? OR partner_id = ? OR 1 = 1)`; `OR partner_id = ?` bort |
+| (GU7) `save-requests.test.js` | samma `POST` två gånger ger en rad; `422` och `410` som för de fem | id:t skickas inte vidare |
+| (GU8) `partner-view.test.js` | meningarna för plus, minus och noll, hämtningen ur budgeten, delarna, båda formulären, `Ta bort` bara på egna rader, frågan med skulden, fokus och sena svar | en per mening; `Ta bort` på alla; budgeten hämtas ur partnerns svar |
+| (GU9) `app.test.js`, (KB1) | raderna och skulden är borta vid kontobyte | tömningen bort |
+
+**Befintliga tester som ändras, 6.6b:** samma filer med version och tabell som i 6.6a; `api` (`FELVÄGAR`, `KRÄVER_KONTO`, exporten); `ownership` (listorna och en rad per konto i `createAccount`); `helpers/dom.js`; (KB1); (PA8), (PA15) och (PA17) i 6.6a:s egna filer; `sidor`.
+
+### Bara en körning avgör, båda paketen
+
+1. Namnet på villkoret i `mail_requests`, i PGlite och i PostgreSQL. En databas i drift har samma steg, men en kontroll i `pg_constraint` behövs.
+2. Mot en riktig PostgreSQL: ett Nej under en pågående läsning, två svar samtidigt, borttagen koppling mot ett raderat konto. Ingen låsning, och ingen läsning efter Nej. PGlite kör en transaktion i taget och kan inte visa det.
+3. Hur länge transaktionen håller en av de fem anslutningarna med ett års poster. Över en sekund lämnas till arkitekten.
+4. Två profiler i Chrome: hela flödet från mejlets länk, med ett nytt konto, fel konto och en proxy som bryter svaret på `svar`, `PUT` och `DELETE`. Bakåtknappen efter utloggning visar inget av partnerns.
+5. Chrome på 320, 390, 820 och 1280 px, ljust och mörkt, med tangentbord och en adress på 254 tecken: bandet syns alltid ovanför beloppen.
+
+### Frågor till användaren
+
+| # | Fråga | Spärrar | Förval |
+|---|-------|---------|--------|
+| P1 | När ni inte längre är partner i appen: ska de gemensamma utgifterna försvinna för båda, eller ska var och en behålla sina egna? Tas de bort kan den som är skyldig också ta bort spåret av skulden | 6.6b | de försvinner för båda, och frågan visar skulden först |
+
+F8 i `PLAN.md` är besvarad i sin första del: hela budgeten, med Ja och Nej.
+
+### Beslutslogg, etapp 6.6
+
+- **Två rader per koppling i stället för ett hushåll med medlemmar.** Skäl: en primärnyckel ger högst en partner, och svaret står på ägarens egen rad. Fler än två personer byggs inte. (nej)
+- **En enda läsväg med egen form, inte `X-Account` eller en parameter på de vanliga vägarna.** Skäl: varje befintlig väg är låst till sessionens konto, och det ska den vara. (ja, 2026-11-25 om att inget av ett annat kontos uppgifter får visas)
+- **Svaret byggs fält för fält.** (ja, 2026-08-18 om `isEntry` som släppte igenom okända fält)
+- **`200` med `null` i stället för `403`.** Skäl: Nej och ingen partner ska se likadana ut på servern, och vyn har ett enda tomt läge. (nej)
+- **Länken bär tokenet efter `#`.** Skäl: det som står efter `#` når aldrig serverns logg. (nej)
+- **Inget mejl när partnern tackar ja.** Skäl: kvoten. Det syns i Mitt konto. (ja, 2026-12-27 om mejltaken)
+- **Radioknappar med `Spara`, inte en växel.** Skäl: användaren bad om en ruta för ja och en för nej, och ett samtycke ska inte ges av en piltangent. (nej)
+- **Hela budgeten, också kommentarer och OCR-nummer.** Skäl: användaren skrev "hela", och en avgränsning hade krävt en fråga. (ja, 2026-12-01 om "ett X per Y")
+- **En skuld är en summa av rader, aldrig ett sparat tal.** Skäl: ett sparat saldo kan glida isär från raderna. (ja, 2026-08-23 om två facit)
+- **Delningen avrundas nedåt för partnern.** Skäl: summan går jämnt ut utan en regel till. (nej)
 
 ## Etapp 7 och 8: gemensamt [användarens uppdrag 2026-12-28, Del 3 och Del 6]
 
@@ -41044,6 +41749,20 @@ Sökt 2026-12-29 i `tests` efter `sitemapXml(`, `og:image`, `ld+json|ldScripts`,
 `createArticleStore(`, `{{`, `X-Frame-Options`, `version: 7|SCHEMA_VERSION`, `mail_requests`, `SESSION_HANDLERS` och
 `sendDeleteCodeMail`. Testerna från etapp 2 och 3 finns inte i kopian; byggaren kör om sökningarna i varje paket och lämnar
 en träff som inte står i paketets lista till arkitekten.
+
+### Beslutslogg, etapp 7 och 8
+
+- **Delningsbilder för innehållssidor och räknare, inte för juridiska sidor.** De delas sällan, och `hero.png` finns redan. (nej)
+- **Räknarna bäddas in från egna adresser.** Skäl: då behöver ingen sida med konto eller formulär lätta på skyddet. (nej)
+- **Valutan bäddas inte in.** Skäl: utan `connect-src` kan en inbäddad sida bevisligen inte anropa något. (nej)
+- **Premiumflaggan byggs inte.** Meddelas användaren. (ja, 2026-09-07 om en export utan anropare)
+- **Ord, checklistor och tips är filer med samma tolk som artiklarna.** Skäl: samma skydd mot HTML och samma sätt att godkänna. (ja, 2026-09-02 om en egen, svagare kopia)
+- **PDF:en görs ur sidan med Chrome.** Skäl: ett enda original. Pris: ett steg för hand, som ett test påminner om. (nej)
+- **Tolv tips som återkommer varje år.** Skäl: en fil per månad och år hade tagit slut och lämnat rutan tom. (nej)
+- **Döda länkar till utkast stoppas av ett test, inte i sidan.** Skäl: en länk som tyst försvinner syns inte för den som skriver. (nej)
+- **Inga nya länkar i sidfoten.** Ordlistan och checklistorna nås från artiklarna och räknarna. (nej)
+- **Nyhetsbrevet delar `mail_requests` med kontots mejl men har egna tak.** (ja, 2026-12-27 om vad en ensam IP-adress kan göra)
+- **Prenumerationen är skild från kontot.** Skäl: man ska kunna ha det ena utan det andra. Policyn säger det. (nej)
 
 ## Etapp 7, paket 7.1: strukturerad data och delningsbilder
 
@@ -41205,6 +41924,213 @@ trots `base-uri 'none'`; och `/rakna/lan` i en ram stoppas.
 
 Säger användaren ändå ja: nästa lediga migreringssteg med `ALTER TABLE users ADD COLUMN premium_until TEXT COLLATE "C"`, kolumnen i
 exportens `account`, och en rad i policyn. Inget paket byggs förrän dess.
+
+## Sammanslagningen av etapperna [2026-12-30]
+
+- **Databasstegen** är 11 mejlen, 12 `job_runs`, 13 partner, 14 nyhetsbrevet och 15 statistiken. En databas i version 6, den publicerade, får alla steg och
+  behåller varje rad: (a4) i `tests/db-migrations.test.js`.
+- **Länkarna i mejlen läses på ett ställe,** `readMailLink` i `app.js`, när sidan laddas och vid `hashchange`. En länk som öppnas i en flik där appen redan
+  visas laddar inte om sidan. Ett svar på en tidigare stopplänk skrivs inte. (PA16) och (UT12).
+- **Mejlvalen och kortet Partner följer appens regler för sena svar:** har användaren skrivit, rullat eller klickat under tiden flyttas inte fokus, och ett fel
+  som kommer när Mitt konto har lämnats visas i månaden. (PA15) och (UT12).
+- **`loadApp` i `tests/helpers/dom.js` skriver modulerna som filer och släpper sidans element efter testet.** Med koden i adressen tog minnet slut i `app.test.js`.
+
+## Paket 7.4: besöksstatistik utan kakor
+
+### Beslut
+
+1. En egen räkning på servern, i den egna databasen. Två saker räknas per dag i Sverige: visningar av varje publicerad publik sida, också räknarnas
+   egna sidor, och skapade konton. Bara summor sparas. Inget skript, inget extra anrop och inget som lagras i eller hämtas ur webbläsaren.
+2. IP-adress, kaka, webbläsarsträng, hänvisande sida, frågedelen i adressen och id för besök eller konto läses inte av räknaren, sparas
+   inte och loggas inte. Den kan alltså visa **visningar, inte besökare**. Huvudena den läser, `Sec-Fetch-Dest`, `Sec-Fetch-Mode`
+   och `Sec-Purpose`, skickar webbläsaren själv med varje sida. De avgör bara om visningen räknas och sparas inte.
+3. Vyerna i `/app` räknas inte, och inte vad någon gör där.
+4. Siffrorna läses i Neons SQL Editor. Ingen ny väg, nyckel eller sida.
+
+Byggs den före etapp 3 och 7.2 räknas de sidor som finns, och nya sidor läggs till i samma paket som skapar dem.
+
+### Migreringssteg, nästa lediga nummer: `src/server/migration-visit-counts.js`, `VISIT_COUNTS_STEP`
+
+```sql
+CREATE TABLE visit_counts (
+  day    TEXT COLLATE "C" NOT NULL CHECK (day ${DATE_CHECK}),
+  item   TEXT NOT NULL,
+  total  INTEGER NOT NULL CHECK (total > 0),
+  PRIMARY KEY (day, item)
+)
+```
+
+`item` är `` `sida ${sökväg}` `` eller `konto skapat`. Tabellen har ingen koppling till något konto och är inte med i exporten.
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `src/server/visits.js` (ny) | räkningen i minnet och skrivningen |
+| `src/server/migration-visit-counts.js` (ny), `db.js` | steget |
+| `src/server/server.js`, `api.js` | anropen nedan och stängningen |
+| `scripts/statistik.sql` (ny) | frågan, ordagrant nedan |
+| `integritet.html`, `cookies.html`, `README.md` | texterna |
+
+### `visits.js`
+
+```js
+export const FLUSH_IDLE_MS = 600000;      // 10 minuter efter den senaste räkningen
+export const FLUSH_MAX_MS = 3600000;      // högst 60 minuter efter den första som väntar
+export const FLUSH_GAP_MS = 1800000;      // minst 30 minuter mellan två försök att skriva
+export const MAX_PER_MINUTE = 120;        // per item och minut
+export const KEPT_MONTHS = 25;
+
+export function createVisitCounter({ now = nowIso, openDatabase = getDatabase, setTimer = setTimeout, clearTimer = clearTimeout } = {})
+// { countPage(req, pathname), countRegistration(), flush() }
+export const visits = createVisitCounter();
+```
+
+**När databasen rörs.** Räkningen sker i en `Map` i minnet och gör inget anrop. En timer (`unref`) skriver när `FLUSH_IDLE_MS` har gått sedan den
+senaste räkningen, dock senast `FLUSH_MAX_MS` efter den första som väntar och aldrig tidigare än `FLUSH_GAP_MS` efter förra försöket. Är inget räknat
+finns ingen timer. Render lägger tjänsten i vila efter 15 minuter utan anrop **[ANTAGANDE 4]**, så ett ensamt besök hinner skrivas. Ett besök strax efter en
+skrivning kan tappas om det sedan blir tyst. Vid ständig trafik blir det en skrivning i timmen, som mest två. Varje skrivning håller Neon vaken i ungefär fem minuter, alltså som mest
+cirka 124 av 400 timmar i månaden **[ANTAGANDE 5]**.
+
+**Skrivningen** är en transaktion: en `INSERT … ON CONFLICT (day, item) DO UPDATE SET total = visit_counts.total + EXCLUDED.total` med alla rader,
+sorterade på `day` och `item`, och sedan `DELETE FROM visit_counts WHERE day < ?` med dagen `KEPT_MONTHS` månader före `stockholmDay(now)`. Kartan
+byts mot en tom innan databasen anropas, så att det som räknas under tiden hamnar i nästa skrivning. `flush()` avvisas aldrig.
+Misslyckas den läggs talen tillbaka, `logError('statistik', error)` skrivs och timern startas om. Ett `flush()` under en pågående skrivning
+väntar på den och skriver sedan resten.
+
+I `shutdown` skrivs statistiken efter `backgroundIdle()` och före `closeDatabase()`.
+
+**Vad som kan tappas:** det som väntar när processen stoppas utan att `shutdown` körs, alltså högst 60 minuters räkning. Render får starta om
+när som helst, och att `SIGTERM` kommer före vila är inte bekräftat **[ANTAGANDE 4b]**. Skrivningen vid stängning är en förbättring, inget skydd. Bryts anslutningen efter att databasen har sparat kan ett
+tal i stället räknas två gånger. Båda är godtagna: siffrorna är ungefärliga.
+
+**Vad som räknas som en visning.** `countPage` anropas efter `sendCacheable`, i `serveStatic` för `INDEXED_PATHS` och där räknarnas, artiklarnas,
+ordlistans och checklistornas sidor skickas, bara när sidan får indexeras. Bilder, PDF:er, `/app`, `/badda-in/…`, utkast och `404` räknas alltså
+inte. Sökvägen är den som matchade en känd sida, så en påhittad adress kan aldrig bli en rad. Alla villkor ska gälla:
+
+| Villkor | Tar bort |
+|---------|----------|
+| metoden är `GET` | `HEAD` och annat |
+| `Sec-Fetch-Dest` är `document`, eller `empty` med `Sec-Fetch-Mode` `navigate` (genom service workern) | enkla robotar, `curl`, länkförhandsvisningar och sidor i en ram, som inte skickar det värdet |
+| `Sec-Purpose` saknas | sidor som webbläsaren hämtar i förväg |
+
+`304` räknas, eftersom webbläsaren frågar vid varje besök. Webbläsarens bakåtknapp räknas inte. Gamla webbläsare utan `Sec-Fetch-Dest` räknas inte,
+och en robot som kör en riktig webbläsare räknas. Webbläsarsträngen läses inte för att sålla bort den.
+
+**Gränsen mot påhittade anrop:** högst `MAX_PER_MINUTE` per `item` och klockminut. Resten kastas tyst. Någon som vill kan fortfarande
+blåsa upp siffrorna; att hindra det kräver att besökaren känns igen, och det gör vi inte.
+
+**Skapade konton:** `countRegistration()` anropas i `handleConfirmCode` när resultatet är `204`.
+
+### Frågan, `scripts/statistik.sql`
+
+```sql
+SELECT item AS "Vad",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '7 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "7 dagar",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '30 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "30 dagar",
+       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '365 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "365 dagar"
+  FROM visit_counts
+ GROUP BY item
+ ORDER BY 3 DESC, 1
+```
+
+README: logga in hos Neon, öppna **SQL Editor**, klistra in frågan och kör. Dagens siffror kan vara upp till en timme gamla. Siffrorna är
+visningar, inte personer, och dina egna besök räknas med.
+
+### Texterna
+
+`integritet.html`, nytt avsnitt efter "Kakor", före "Hur länge sparas de?":
+
+```html
+          <h2>Statistik</h2>
+          <p>
+            Vi räknar hur många gånger de öppna sidorna visas och hur många
+            konton som skapas. Vi sparar bara antalet per dag. I statistiken
+            finns ingen IP-adress, inget om din webbläsare och inget namn eller
+            id. Den visar alltså inte vem som har besökt en sida eller om två
+            besök kommer från samma person. Vad du gör i appen räknas inte.
+            Siffrorna sparas i ungefär två år.
+          </p>
+```
+
+`cookies.html`, nytt stycke sist under "Inga andra kakor":
+`<p>Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare. Mer om det står i <a href="/integritet">integritetspolicyn</a>.</p>`
+
+Datumen på båda sidorna blir byggdagens. `Inga kakor för statistik eller reklam används.` stämmer fortfarande och ändras inte. Ingen banner
+införs (öppen punkt 9). Texterna säger bara vad som räknas och sparas, aldrig att det är tillåtet eller anonymt enligt lag. Blocket för `cookies.html` och dess datumrad i påståendetabellen i del 12 ändras i samma paket.
+
+### Tester
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (BS1) `visits.test.js` | steget från versionen före; `total` 0 och en ogiltig dag avvisas | satsen borttagen; en `CHECK` i taget |
+| (BS2) samma | varje villkor för sig: `HEAD`, `Sec-Fetch-Dest` saknas, `iframe` och `empty` utan `navigate`, `Sec-Purpose` `prefetch` | ett villkor i taget borttaget |
+| (BS3) `server.test.js` | `200` och `304` räknas; `/app`, okänd adress, bild, utkast, okänd artikel, `/badda-in/…` räknas inte; frågedelen är inte med; varje sida i `sitemap.xml` räknas under sin sökväg | `countPage` före kontrollen av sidan; `req.url` i stället för sökvägen; anropet borttaget, ett per plats |
+| (BS4) `visits.test.js` | med egen klocka och timer: inget databasanrop vid räkning; skrivning vid exakt 10 minuter efter den senaste, 60 efter den första och tidigast 30 efter förra försöket, också när det misslyckades; ingen timer utan räkning; timern är `unref` | `FLUSH_MAX_MS` borttaget; `FLUSH_GAP_MS` borttaget; timern inte flyttad vid ny räkning; `unref` borttaget |
+| (BS5) samma | två skrivningar samma dag summeras; dagen byts kl. 23:00Z i december; ett fel ger talen vid nästa skrivning och en loggrad; en räkning under skrivningen tappas inte; dagen 25 månader bort står kvar och den före tas bort | `+ EXCLUDED.total` borttaget; kartan bytt efter skrivningen; talen inte återlagda; `<` → `<=` |
+| (BS6) samma | 120 och 121 i samma minut, nästa minut, två olika `item` | `<` → `<=`; gränsen gemensam för alla |
+| (BS7) `api.test.js` | ett skapat konto räknas en gång, en fel kod och en inloggning ingen gång | `countRegistration` före kontrollen av `204`; anropet borttaget |
+| (BS8) `visits.test.js` | `scripts/statistik.sql` körs i PGlite mot rader 6, 7, 29, 30, 364 och 365 dagar gamla | `>` → `>=`, en per kolumn |
+| (BS9) samma | efter anrop med adress, kaka, webbläsarsträng, hänvisning och frågedel finns inget av dem i tabellen eller loggen. `visits.js` nämner inte `user-agent`, `cookie`, `referer`, `clientIp` eller `remoteAddress` | sökvägen ersatt av `req.url`; `user-agent` tillagd i `item` |
+| (BS10) `server.test.js` | en server som får `shutdown` med en räkning som väntar har skrivit den före stängningen | anropet flyttat efter `closeDatabase` |
+
+På Windows kan (BS10) inte skicka en riktig `SIGTERM`. Ordningen i `shutdown` prövas då på källtexten, och skriv ut det i testet.
+
+**Befintliga tester som ändras** (sökta här och i kopian med etapp 7):
+
+- versionerna och tabellistan, som i 5.8
+- `sidfot.test.js`: `MAIN_COOKIES`. `sidor.test.js`: datumet och det nya avsnittet i `integritet.html`
+- `log.test.js`, om listan över kända ord prövas, får `statistik`
+
+### Beslutslogg 7.4
+
+- **Egen räknare i stället för en tjänst.** Skäl: gratis, inget konto och inga uppgifter till någon annan. Pris: inga unika besökare, länder eller hänvisningar. (nej)
+- **`Sec-Fetch-Dest` i stället för webbläsarsträngen.** Skäl: den säger bara att en sida öppnades och pekar inte ut någon. (nej)
+- **Skriv efter tio minuters tystnad, men högst en gång per halvtimme.** Skäl: en ren timtimer hade tappat nästan allt på en tjänst som somnar efter femton minuter, och utan
+  halvtimmen kunde besök med drygt tio minuters mellanrum hålla Neon vaken i upp till 372 av månadens 400 timmar. Pris: lite mer kan tappas. (nej)
+- **Användningen av räknarna räknas inte.** Den fanns i specens första version, med ett skript och ett eget anrop. PTS underrättelse till Folkhälsomyndigheten
+  2023-06-26 underkände statistik som registrerade besök utan godkända kakor: 9 kap. 28 § lagen om elektronisk kommunikation gäller att lagra eller
+  hämta uppgifter i besökarens utrustning, oavsett om de är personuppgifter. Räknarnas egna sidor räknas som andra sidor. (nej)
+- **Neons SQL Editor i stället för en egen väg.** Skäl: den är redan skyddad av användarens inloggning, och inget nytt kan läcka. (nej)
+- **Servern avgör vad som får räknas, inte webbläsaren.** (ja, 2026-10-14 om spärrar som bara känner igen sin egen stavning)
+
+### Antagandena, att kontrollera
+
+| # | Antagande | Om det är fel |
+|---|-----------|---------------|
+Koordinatorn kontrollerade 2 till 5 och 9 den 2026-12-30 i sökresultat från GitHubs, Renders, Neons och PTS egna webbplatser: sammanfattningar, inte hela sidorna.
+
+| # | Antagande | Läge | Om det är fel |
+|---|-----------|------|---------------|
+| 1 | GitHub döljer en hemlighet som `***` i loggen, också i ett öppet repo, och skickar den inte till kopior av repot | okontrollerat | nyckeln skrivs ändå aldrig ut av flödet |
+| 2 | scheman i öppna repon stängs av efter 60 dagar utan aktivitet i repot | stämmer | byt talet här och i README |
+| 3 | GitHub mejlar den som senast ändrade cron-raden när ett schemalagt jobb misslyckas | stämmer. Inget hittades om mejl när schemat stängs av, så inget sådant lovas | kortet i Mitt konto är skyddet, efter tre dygn |
+| 4 | Renders gratistjänst vilar efter 15 minuter utan anrop och vaknar på ungefär en minut. 750 timmar i månaden räcker för en tjänst | stämmer | är tiden kortare sänks `FLUSH_IDLE_MS` under den |
+| 4b | Render skickar `SIGTERM` före vila, och räknar inte sina egna hälsokontroller som anrop | obekräftat. Render får starta om när som helst | inget bygger på det: det som väntar i minnet kan tappas |
+| 5 | Neons gratisnivå ger 100 CU-timmar per projekt och månad, alltså 400 timmar vid 0,25 CU, och vilar efter 5 minuter | stämmer. Att projektet är begränsat till 0,25 CU är inte kontrollerat | höj `FLUSH_GAP_MS` om gränsen närmar sig |
+| 6 | Render och dess proxy låter ett anrop ta 100 sekunder och släpper igenom `Authorization`, `Sec-Fetch-Dest` och `Sec-Purpose` | okontrollerat | utan `Sec-Fetch-Dest` räknas ingen sidvisning; utan `Authorization` svarar vägen `401` |
+| 7 | GitHub Actions är gratis för repot: utan gräns i ett öppet repo, med ett antal minuter i ett stängt | okontrollerat | flödet tar någon minut om dagen |
+| 8 | `curl` på `ubuntu-latest` skriver statuskoden en gång också efter omförsök, och har `--retry-all-errors` | okontrollerat | jobbet blir rött fast mejlen skickades |
+
+**Öppen punkt 9, juridiken.** Att en ren räkning på servern får göras utan samtycke är vår egen bedömning, inte ett besked från en myndighet. Skäl: inget lagras
+i eller hämtas från besökarens utrustning utöver det webbläsaren ändå skickar när den ber om sidan, och bara summor sparas. Säger PTS eller
+IMY något annat stängs räkningen av tills frågan är löst.
+
+**Bara en körning eller publicering avgör:** `curl`-delen mot en lokal server som svarar `503` två gånger och sedan `204` (antagande 8); frågan med
+`Europe/Stockholm` i PGlite och hos Neon; att en vilande tjänst väcks och jobbet blir grönt; att en vanlig sidvisning i Chrome, Safari och Firefox mot
+den riktiga adressen blir en rad efter tio minuter; hur många CU-timmar Neon använder per dygn.
+
+### Byggt 2026-12-30
+
+- Steget har version 15, efter mejlen (11), schemat (12), partner (13) och nyhetsbrevet (14). Talet står i `src/server/migration-visit-counts.js`.
+- **Vid omnumrering ändras:** `VERSION` i stegets fil, listan `MIGRATION_STEPS` i `db.js` och (d) i `tests/db-migrations.test.js` (talet och listan). Får databasen fler tabeller
+  ändras också listan i `tests/db.test.js`. (BS1) och övriga tester räknar versionen ur steget eller `SCHEMA_VERSION`.
+- **En sidvisning genom service workern räknas också.** Uppmätt i Chrome: när `sw.js` skickar en navigering vidare är `Sec-Fetch-Dest` `empty`, inte `document`,
+  och `Sec-Fetch-Mode` är `navigate`. Villkoret är därför `document`, eller `empty` med `navigate`. Ett `fetch` från en sida har aldrig `navigate`.
+  `/offline.html`, `/sw.js` och manifestet räknas inte, eftersom de inte står i `INDEXED_PATHS`.
+- `countPage` anropas på två ställen: i `serveStatic` och i `sendTemplatePage`, som skickar räknarnas, artiklarnas, ordlistans och checklistornas sidor.
+- Väntan till nästa skrivning är aldrig längre än `FLUSH_MAX_MS`, också om datorns klocka ställs tillbaka.
+- (BS10) kör en riktig server och `SIGTERM`-lyssnaren i den, genom `tests/helpers/avsluta.js`. Ordningen mot `closeDatabase` prövas dessutom på källtexten, eftersom en senare skrivning öppnar databasen igen.
 
 ## Etapp 8, paket 8.1: ordlistan
 
@@ -41436,8 +42362,16 @@ Resend räcker till är F11 och hör till 8.6. Det som då krävs står sist.
 
 ### Stängt tills användaren säger ja
 
-`isNewsletterOpen(env = process.env)` i `src/server/newsletter.js` är `env.NEWSLETTER_OPEN === 'ja'`, också utanför drift. Stängt betyder att
-fältet och policytexten inte finns på sidorna, och att sidorna och API-vägarna ger samma `404` som en okänd adress. Variabeln står
+`NEWSLETTER_OPEN` har tre lägen, också utanför drift, prövade av `isNewsletterOpen` och `canEndNewsletter` i `src/server/newsletter.js`:
+
+| Värde | Anmälan, bekräftelsen och formuläret | Avslutssidan, avslutsvägen, `/nyhetsbrev.js` och policytexten |
+|---|---|---|
+| `ja` | finns | finns |
+| `stangt` | finns inte | finns |
+| osatt och allt annat | finns inte | finns inte |
+
+`stangt` är för ett nyhetsbrev som har varit öppet: det som tar bort uppgifter får inte försvinna så länge uppgifter finns. Finns inte betyder att
+fältet och policytexten inte finns på sidorna, och att sidorna, skriptet och API-vägarna ger samma `404` som en okänd adress. Variabeln står
 varken i `render.yaml` eller `.env.example`; `README.md` beskriver den.
 
 ### Vägarna
@@ -41446,22 +42380,23 @@ varken i `render.yaml` eller `.env.example`; `README.md` beskriver den.
 |---|---|
 | `POST /api/nyhetsbrev` `{ email }` | `202` utan kropp; `400` `Ange en giltig e-postadress.`; `429` `För många anmälningar just nu. Försök igen senare.` |
 | `POST /api/nyhetsbrev/bekrafta` `{ token }` | `204`; `410` `Länken gäller inte längre. Anmäl dig igen på startsidan.` |
-| `POST /api/nyhetsbrev/avsluta` `{ token }` | `204`; `404` `Adressen finns inte i listan. Du har troligen redan avslutat.` |
+| `POST /api/nyhetsbrev/avsluta` `{ token }` | `204`; `404` `Länken är inte hel, eller så har du redan avslutat. Öppna länken från mejlet igen om du är osäker.` |
 | `GET /nyhetsbrev/bekrafta`, `/nyhetsbrev/avsluta` | en sida med en knapp, `noindex`, inte i sitemapen |
 
 Övriga metoder ger `405`. Ett klick i mejlet gör inget förrän knappen trycks, eftersom mejlprogram öppnar länkar i förväg. Svaret `202` är
 detsamma om adressen är ny, väntar eller redan är med; arbetet görs efter svaret med `runInBackground('nyhetsbrev', …)`.
 
 ```js
-export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 40 });
+export const NEWSLETTER_LIMITS = Object.freeze({ emailAndIpHour: 2, emailAndIpDay: 3, emailDay: 6, ipHour: 5, ipDay: 10, allDay: 20 });
 export async function requestSubscription(db, { email, ip, now, appUrl, makeId, makeToken, send })  // { status, message } | { status: 202, finish }
 export async function confirmSubscription(db, { token, now })
-export async function endSubscription(db, { token })
+export async function endSubscription(db, { token, now })
 ```
 
 ### Databasen: nästa lediga migreringssteg
 
-`src/server/migration-newsletter.js`. Numret är nästa lediga när paketet byggs.
+`src/server/migration-newsletter.js`. Numret är nästa lediga när paketet byggs, här 14, och
+står bara i den filens `VERSION`. Testerna läser `SCHEMA_VERSION`, utom (d) i `db-migrations.test.js`, som har talet.
 
 ```sql
 CREATE TABLE newsletter_subscribers (
@@ -41480,15 +42415,21 @@ Tabellen har ingen koppling till `users`: man kan prenumerera utan konto, och ko
 
 ### Reglerna
 
-1. **Anmälan:** `normalizeEmail`, `isValidEmail`, sedan `lockMailRequests` och `reserveMail` med `purpose` `newsletter` och taken ovan. Allt i en transaktion.
-2. **`finish`:** väntande rader vars tid har gått ut tas bort. Raden skapas, eller får för en väntande adress en ny bekräftelselänk (7 dagar), med
+1. **Anmälan:** `normalizeEmail`, `isValidEmail`, sedan `lockMailRequests`, rensningen av begäranden äldre än ett dygn och av väntande rader vars tid
+   har gått ut (före taken, så att den görs också när anmälan nekas), `isAllMailLimitReached` ur `mail-limits.js` ("Mejltaken
+   tillsammans") och `reserveMail` med `purpose` `newsletter` och taken ovan. Allt i en transaktion.
+2. **`finish`:** raden skapas, eller får för en väntande adress en ny bekräftelselänk (7 dagar), med
    `ON CONFLICT (email) DO UPDATE … WHERE newsletter_subscribers.confirmed_at IS NULL RETURNING unsubscribe_token`. Ingen rad tillbaka: adressen är
    redan med, och inget skickas. Annars skickas mejlet. Ett misslyckat utskick räknas mot taken.
 3. **Bekräftelse:** `UPDATE … SET confirmed_at = COALESCE(confirmed_at, ?)` där hashen stämmer och raden är bekräftad eller tiden inte har gått ut. Två klick ger `204` båda gångerna.
-4. **Avslut:** raden tas bort helt. `unsubscribe_token` sparas i klartext, eftersom länken ska stå i varje mejl; den kan bara avsluta.
+4. **Avslut:** raden tas bort helt, och adressen byts mot `borttagen` i nyhetsbrevets rader i `mail_requests`, i samma transaktion.
+   IP-adressernas tak står kvar. Väntande rader som har gått ut tas bort också här. En okänd nyckel säger bara att länken inte känns igen, aldrig att adressen är borta. `unsubscribe_token` sparas i klartext, eftersom länken ska stå i varje mejl; den kan bara avsluta.
+5. **Utfallet av mejlet:** vid `failed` läggs den förra länkens hash och sluttid tillbaka, om raden ännu har den nya hashen. Vid `sent` och `unknown`
+   gäller den nya. Båda vid `unknown` hade krävt två kolumner till. Raden väntar tills den bekräftas eller går ut, och den som inte fick mejlet
+   anmäler sig igen. Mejlet går inte genom `sendMailing`, så `limited` finns inte här.
 
-**Missbruk:** en IP-adress kan orsaka högst 10 mejl om dygnet, och alla tillsammans högst 40, så att koderna för konton inte tar slut hos
-Resend. Nekade anmälningar räknas inte. Den som fyller det gemensamma taket stoppar bara nyhetsbrevet, aldrig koderna.
+**Missbruk:** en IP-adress kan orsaka högst 10 mejl om dygnet, och alla tillsammans högst 20. Nyhetsbrevet nekas också när det
+gemensamma taket är nått ("Mejltaken tillsammans"). Nekade anmälningar räknas inte. Den som fyller det gemensamma taket stoppar också påminnelserna och inbjudningarna, aldrig koderna.
 
 **Mejlet**, `sendNewsletterConfirmMail(email, confirmLink, endLink)` i `mail.js`. Ämne `Bekräfta nyhetsbrevet från Hem och Ekonomi`. Stycken efter `Hej!`:
 
@@ -41496,6 +42437,9 @@ Resend. Nekade anmälningar räknas inte. Den som fyller det gemensamma taket st
 2. bekräftelselänken
 3. `Var det inte du kan du strunta i det här mejlet. Du får inget nyhetsbrev utan att bekräfta.`
 4. `Du kan avsluta när du vill med den här länken:` följt av radbrytning och avslutslänken
+
+Länkarna är `<basadress>/nyhetsbrev/bekrafta#token=<nyckel>` och `<basadress>/nyhetsbrev/avsluta#token=<nyckel>`. Nyckeln står efter `#`, som
+stopplänken i 5.7, så att den aldrig når serverns eller Renders logg.
 
 Terminalrad utanför drift: `` `Bekräfta nyhetsbrevet för ${email}: ${confirmLink}` ``.
 
@@ -41513,12 +42457,12 @@ Terminalrad utanför drift: `` `Bekräfta nyhetsbrevet för ${email}: ${confirmL
 <form class="raknare-form" id="newsletter-form" novalidate>
 <div class="raknare-falt">
   <label for="newsletter-email">E-postadress</label>
-  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" />
+  <input id="newsletter-email" name="email" type="email" inputmode="email" autocomplete="email" aria-describedby="newsletter-error" />
   <p class="raknare-fel" id="newsletter-error" role="alert"></p>
 </div>
 <button class="knapp knapp-fylld" id="newsletter-submit" type="submit">Prenumerera</button>
 </form>
-<p id="newsletter-done" role="status"></p>
+<p id="newsletter-done" role="status" tabindex="-1"></p>
 <p class="artikel-not">Så hanterar vi din adress: <a href="/integritet">integritetspolicyn</a>.</p>
 </div>
 <script type="module" src="/nyhetsbrev.js"></script>
@@ -41530,8 +42474,8 @@ Terminalrad utanför drift: `` `Bekräfta nyhetsbrevet för ${email}: ${confirmL
 ```html
 <h2>Nyhetsbrevet</h2>
 <p>Anmäler du dig till nyhetsbrevet sparar vi din e-postadress, när du anmälde dig och när du bekräftade. Vi gör det med ditt samtycke, och adressen används bara till nyhetsbrevet. Du behöver inget konto för att få det, och det påverkas inte om du byter adress på kontot eller tar bort det.</p>
-<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig.</p>
-<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon begär ett mejl.</p>
+<p>Du får inget nyhetsbrev förrän du har bekräftat med länken i mejlet vi skickar. Länken gäller i sju dagar. Bekräftar du inte tas adressen bort efter det, nästa gång någon anmäler sig eller avslutar.</p>
+<p>För att stoppa den som skickar många mejl sparar vi också e-postadressen, IP-adressen och tidpunkten för varje anmälan. De rensas när ett dygn har gått, nästa gång någon anmäler sig eller begär ett mejl om sitt konto.</p>
 <p>Du kan avsluta när du vill med länken som står i varje mejl. Då tas adressen bort ur databasen direkt. Mejlen skickas genom Resend, som lagrar dem i USA i 30 dagar.</p>
 ```
 
@@ -41539,10 +42483,12 @@ Policyns datum ändras den dag nyhetsbrevet öppnas (8.6), inte i det här paket
 
 **`/nyhetsbrev/bekrafta`** (mallen, `h1` `Bekräfta nyhetsbrevet`, titel `Bekräfta nyhetsbrevet`) och **`/nyhetsbrev/avsluta`** (`Avsluta nyhetsbrevet`):
 `<button class="knapp knapp-fylld" id="newsletter-action" type="button" data-action="bekrafta" hidden>Ja, jag vill ha nyhetsbrevet</button>` respektive `data-action="avsluta"` och
-`Avsluta nyhetsbrevet`, `<p id="newsletter-result" role="status"></p>` och `<noscript><p>Sidan behöver JavaScript.</p></noscript>`. Beskrivningarna är
+`Avsluta nyhetsbrevet`, `<p id="newsletter-result" role="status" tabindex="-1"></p>` och `<noscript><p>Sidan behöver JavaScript.</p></noscript>`. Beskrivningarna är
 `Bekräfta att du vill ha nyhetsbrevet från Hem och Ekonomi.` och `Avsluta nyhetsbrevet från Hem och Ekonomi.`
 
-`src/web/nyhetsbrev.js` visar formuläret eller knappen när lyssnaren finns. Den har egna `fetch` utan kontots id.
+`src/web/nyhetsbrev.js` tar bort nyckeln ur adressen med `replaceState` före första anropet och visar formuläret eller knappen när lyssnaren finns.
+Vid `hashchange` läses den nya nyckeln på samma sätt, den gamla glöms och ett sent svar för den skrivs inte.
+När formuläret eller knappen döljs går fokus till texten; vid fel går det till fältet eller knappen. Den har egna `fetch` utan kontots id.
 
 | Läge | Vad som syns |
 |---|---|
@@ -41551,24 +42497,26 @@ Policyns datum ändras den dag nyhetsbrevet öppnas (8.6), inte i det här paket
 | `204` bekräfta / avsluta | knappen döljs: `Klart. Du får nyhetsbrevet.` / `Klart. Adressen är borttagen och du får inga fler nyhetsbrev.` |
 | `400`, `404`, `410`, `429` | serverns text; fältet och knappen kan användas igen |
 | annat svar eller avvisat | `Det gick inte att nå servern. Försök igen.` |
-| ingen `token` i adressen | `Länken är inte komplett. Öppna den direkt från mejlet.` Ingen knapp |
+| ingen `token` efter `#` i adressen | `Länken är inte komplett. Öppna den direkt från mejlet.` Ingen knapp |
 
 ### Testerna
 
 | Punkt | Testfil | Prövar | Mutation |
 |---|---|---|---|
-| (E8-14) | `newsletter-api.test.js` | stängt: båda sidorna och de tre vägarna ger exakt det en okänd adress ger, i och utanför drift, och inget sparas; `/` och `/integritet` saknar texterna och `{{` | `=== 'ja'` → `!== undefined`, med värdet `nej` |
+| (E8-14) | `newsletter-api.test.js` | `stangt`: anmäl med öppet, stäng och avsluta; osatt: båda sidorna och de tre vägarna ger exakt det en okänd adress ger, i och utanför drift, och inget sparas; `/` och `/integritet` saknar texterna och `{{` | `=== 'ja'` → `!== undefined`, med värdet `nej` |
 | (E8-15) | samma | öppet: varje rad i vägtabellen, `405`, `noindex`, inget i sitemapen; `request_ip` är anropets adress | `clientIp(req)` borttaget |
 | (E8-16) | `newsletter.test.js` | samma svar och samma satser före svaret för ny, väntande och bekräftad adress; bara de två första ger ett mejl; en ny anmälan gör den gamla länken ogiltig | villkoret `confirmed_at IS NULL` borttaget |
-| (E8-17) | samma | varje tak på båda sidor om gränsen, med egna värden så att bara det taket avgör; efter ett fullt `allDay` går det att begära en kod för ett konto; nekad räknas inte; misslyckat utskick räknas; låset är transaktionens första sats | `allDay` borttaget |
+| (E8-17) | samma | varje tak på båda sidor om gränsen, med egna värden så att bara det taket avgör; efter ett fullt `allDay` går det att begära en kod för ett konto; 56 mejl av alla slag nekar anmälan och 55 inte; nekad räknas inte; misslyckat utskick räknas; låset är transaktionens första sats | `allDay` borttaget; `isAllMailLimitReached` borttaget |
 | (E8-18) | samma | bekräfta strax före och på tidsgränsen, två gånger, och en bekräftad efter 7 dagar; okänd och tom `token` | `COALESCE` borttaget; `>` → `>=` |
-| (E8-19) | samma | avslut tar bort hela raden, väntande och bekräftad, och rör inte en annan adress; andra gången `404`; kontots borttagning rör inte prenumerationen | `DELETE` utan villkor på `unsubscribe_token` |
+| (E8-19) | samma | avslut tar bort hela raden, väntande och bekräftad, och rör inte en annan adress; andra gången `404`; kontots borttagning rör inte nyhetsbrevets rader | `DELETE` utan villkor på `unsubscribe_token`; adressen kvar i `mail_requests` |
 | (E8-20) | `newsletter-migration.test.js` | från den version som då är publicerad: gamla rader orörda, kolumnerna, `CHECK` godtar varje gammalt värde och `newsletter` | ett gammalt värde borttaget ur `CHECK` |
 | (E8-21) | `nyhetsbrev.test.js` | varje rad i lägestabellen, dolt före skriptet, `GET` på sidorna ändrar inget, `token` skickas bara när knappen trycks | anropet görs när sidan laddas |
 
 | Test som ändras | Ändring |
 |---|---|
-| `db-migrations`, `account-code-migration`, `login-code-migration`, `rates`, `db` | versionen, stegen och tabellistan |
+| `db-migrations`, `account-code-migration`, `login-code-migration`, `rates`, `save-request-migration`, `subscription-migration`, `mailings`, `category-migration` | `SCHEMA_VERSION` och `MIGRATION_STEPS` i stället för talet 11 och en egen lista; `db-migrations` (d) får steget och talet |
+| `db.test.js` | tabellistan |
+| `api.test.js` `FELVÄGAR`, `UTAN_SESSION` | de tre hanterarna, med nyhetsbrevet öppet |
 | `ownership.test.js` (OW1) | de tre hanterarna i `SESSION_HANDLERS`; vägarna följer samma form som de andra |
 | `mail.test.js` | det nya mejlet i tabellen över alla mejl |
 | `sidfot.test.js` (FOT6) | startsidan med nyhetsbrevet har exakt `/nyhetsbrev.js`; `readAllPages` får startsidan, policyn och de två sidorna i öppet läge |
@@ -41582,213 +42530,48 @@ Policyns datum ändras den dag nyhetsbrevet öppnas (8.6), inte i det här paket
 en väg som godtar mejltjänstens egen `POST`; det går bara till bekräftade adresser; ett avbrutet utskick skickar inte dubbelt; antalet per
 dygn ryms i kvoten; och policyns datum ändras.
 
-### Beslutslogg, etapp 7 och 8
+### Beslutslogg 8.5
 
-- **Delningsbilder för innehållssidor och räknare, inte för juridiska sidor.** De delas sällan, och `hero.png` finns redan. (nej)
-- **Räknarna bäddas in från egna adresser.** Skäl: då behöver ingen sida med konto eller formulär lätta på skyddet. (nej)
-- **Valutan bäddas inte in.** Skäl: utan `connect-src` kan en inbäddad sida bevisligen inte anropa något. (nej)
-- **Premiumflaggan byggs inte.** Meddelas användaren. (ja, 2026-09-07 om en export utan anropare)
-- **Ord, checklistor och tips är filer med samma tolk som artiklarna.** Skäl: samma skydd mot HTML och samma sätt att godkänna. (ja, 2026-09-02 om en egen, svagare kopia)
-- **PDF:en görs ur sidan med Chrome.** Skäl: ett enda original. Pris: ett steg för hand, som ett test påminner om. (nej)
-- **Tolv tips som återkommer varje år.** Skäl: en fil per månad och år hade tagit slut och lämnat rutan tom. (nej)
-- **Döda länkar till utkast stoppas av ett test, inte i sidan.** Skäl: en länk som tyst försvinner syns inte för den som skriver. (nej)
-- **Inga nya länkar i sidfoten.** Ordlistan och checklistorna nås från artiklarna och räknarna. (nej)
 - **Nyhetsbrevet delar `mail_requests` med kontots mejl men har egna tak.** (ja, 2026-12-27 om vad en ensam IP-adress kan göra)
-- **Prenumerationen är skild från kontot.** Skäl: man ska kunna ha det ena utan det andra. Policyn säger det. (nej)
+- **Prenumerationen är skild från kontot.** Skäl: man ska kunna ha det ena utan det andra. (nej)
+- **Taket är 20 per dygn, inom det gemensamma.** (ja, 2026-12-27)
+- **Adressen tas också bort ur `mail_requests` vid avslut.** Skäl: policyn säger att den tas bort direkt. Pris: samma adress kan få nya mejl av någon annan samma dygn, inom IP-adressernas tak. (nej)
+- **Nyckeln står efter `#`.** Skäl: den som läser en logg ska inte kunna bekräfta eller avsluta. (nej)
 
-## Paket 7.4: besöksstatistik utan kakor
+## Mejltaken tillsammans: koder, utskick, partner och nyhetsbrev
 
-### Beslut
+Gäller före taken i 5.7, 6.6a och 8.5. Ägaren är `src/server/mail-limits.js`: `ALL_MAIL_PER_DAY` och `isAllMailLimitReached(db, now)`, som anropas efter
+`lockMailRequests` i transaktionen som bokför mejlet. Resends gratisnivå är 100 mejl per UTC-dygn och 3 000 per månad.
 
-1. En egen räkning på servern, i den egna databasen. Två saker räknas per dag i Sverige: visningar av varje publicerad publik sida, också räknarnas
-   egna sidor, och skapade konton. Bara summor sparas. Inget skript, inget extra anrop och inget som lagras i eller hämtas ur webbläsaren.
-2. IP-adress, kaka, webbläsarsträng, hänvisande sida, frågedelen i adressen och id för besök eller konto läses inte av räknaren, sparas
-   inte och loggas inte. Den kan alltså visa **visningar, inte besökare**. Huvudena den läser, `Sec-Fetch-Dest`, `Sec-Fetch-Mode`
-   och `Sec-Purpose`, skickar webbläsaren själv med varje sida. De avgör bara om visningen räknas och sparas inte.
-3. Vyerna i `/app` räknas inte, och inte vad någon gör där.
-4. Siffrorna läses i Neons SQL Editor. Ingen ny väg, nyckel eller sida.
+| Mejl | Bokförs i | Räknas i det gemensamma taket | Stoppas av det | Egna tak för hela appen |
+|------|-----------|-------------------------------|----------------|-------------------------|
+| kod för nytt konto | `login_codes` | ja | nej | inga |
+| nytt lösenord, ta bort konto | `mail_requests`, `reset` och `delete` | ja | nej | inga |
+| byta adress | `mail_requests`, `email` | ja, som två mejl | nej | inga |
+| besked om bytt adress | ingenstans | nej | nej | inga |
+| påminnelse, månadsrapport | `mail_sends` | ja | ja, körningen slutar | 40 per dygn, 1 200 på 31 dagar |
+| inbjudan till en partner | `mail_requests`, `invite` | ja | ja, `429` | 30 per dygn |
+| nyhetsbrevets bekräftelse | `mail_requests`, `newsletter` | ja | ja, `429` | 20 per dygn |
 
-Byggs den före etapp 3 och 7.2 räknas de sidor som finns, och nya sidor läggs till i samma paket som skapar dem.
+**Det gemensamma taket är 56 på 24 timmar.** Allt i de tre sista raderna prövar det, så tillsammans blir de högst 56 i varje fönster på 24 timmar och därmed i
+varje UTC-dygn, hur de än fördelas. Kvar för koderna: minst 44 av 100 per dygn. På 31 dagar blir det högst 1 736, så koderna har minst 1 264, alltså 40 om dagen
+hela månaden. Med 60 hade det blivit 36. Beskeden om bytt adress och mejl som Resend tar emot tas ur kodernas del.
 
-### Migreringssteg, nästa lediga nummer: `src/server/migration-visit-counts.js`, `VISIT_COUNTS_STEP`
+Koderna har företräde: de stoppas aldrig av taket men räknas i det, så många koder stoppar allt annat och inte tvärtom. Fler än 44 koder ett dygn när allt annat
+är fullt kan ändå nekas av Resend; då gäller texten för ett mejl som inte gick att skicka.
 
-```sql
-CREATE TABLE visit_counts (
-  day    TEXT COLLATE "C" NOT NULL CHECK (day ${DATE_CHECK}),
-  item   TEXT NOT NULL,
-  total  INTEGER NOT NULL CHECK (total > 0),
-  PRIMARY KEY (day, item)
-)
-```
+De egna taken är tillsammans 90, så de tre sorterna får inte alltid plats samma dygn. Först till kvarn gäller: är 30 inbjudningar och 20 anmälningar gjorda blir det
+6 utskick. En påminnelse som inte fick plats är inte bokförd och skickas nästa dag om räkningen ännu är nära.
 
-`item` är `` `sida ${sökväg}` `` eller `konto skapat`. Tabellen har ingen koppling till något konto och är inte med i exporten.
+| Punkt | Testfil | Prövar | Mutation |
+|-------|---------|--------|----------|
+| (MT1) | `mail-limits.test.js` | talen mot 100 och 3 000 | 56 → 57 |
+| (MT2) | samma | tre ordningar där varje sort skickar allt den får, också 3 och 23,9 timmar senare: 56 tillsammans; därefter går 43 koder av alla slag igenom | prövningen borttagen i var och en av de tre |
+| (MT3) | samma | 55 koder släpper fram ett mejl av varje sort, 56 inget | koderna räknas inte |
+| (E8-20) | `newsletter-migration.test.js` | det sista steget som rör `mail_requests.purpose` godtar `reset`, `delete`, `email`, `invite` och `newsletter`, och rader från version 10, 11 och 13 står kvar | ett värde borttaget |
 
-### Filer
+**Databasstegen:** 12 är `job_runs` (5.8), 13 partnern, 14 nyhetsbrevet, och 15 är reserverat för statistiken (7.4). Lägger ett senare steg till ett ändamål skriver
+det om villkoret med alla värden.
 
-| Fil | Ansvar |
-|-----|--------|
-| `src/server/visits.js` (ny) | räkningen i minnet och skrivningen |
-| `src/server/migration-visit-counts.js` (ny), `db.js` | steget |
-| `src/server/server.js`, `api.js` | anropen nedan och stängningen |
-| `scripts/statistik.sql` (ny) | frågan, ordagrant nedan |
-| `integritet.html`, `cookies.html`, `README.md` | texterna |
-
-### `visits.js`
-
-```js
-export const FLUSH_IDLE_MS = 600000;      // 10 minuter efter den senaste räkningen
-export const FLUSH_MAX_MS = 3600000;      // högst 60 minuter efter den första som väntar
-export const FLUSH_GAP_MS = 1800000;      // minst 30 minuter mellan två försök att skriva
-export const MAX_PER_MINUTE = 120;        // per item och minut
-export const KEPT_MONTHS = 25;
-
-export function createVisitCounter({ now = nowIso, openDatabase = getDatabase, setTimer = setTimeout, clearTimer = clearTimeout } = {})
-// { countPage(req, pathname), countRegistration(), flush() }
-export const visits = createVisitCounter();
-```
-
-**När databasen rörs.** Räkningen sker i en `Map` i minnet och gör inget anrop. En timer (`unref`) skriver när `FLUSH_IDLE_MS` har gått sedan den
-senaste räkningen, dock senast `FLUSH_MAX_MS` efter den första som väntar och aldrig tidigare än `FLUSH_GAP_MS` efter förra försöket. Är inget räknat
-finns ingen timer. Render lägger tjänsten i vila efter 15 minuter utan anrop **[ANTAGANDE 4]**, så ett ensamt besök hinner skrivas. Ett besök strax efter en
-skrivning kan tappas om det sedan blir tyst. Vid ständig trafik blir det en skrivning i timmen, som mest två. Varje skrivning håller Neon vaken i ungefär fem minuter, alltså som mest
-cirka 124 av 400 timmar i månaden **[ANTAGANDE 5]**.
-
-**Skrivningen** är en transaktion: en `INSERT … ON CONFLICT (day, item) DO UPDATE SET total = visit_counts.total + EXCLUDED.total` med alla rader,
-sorterade på `day` och `item`, och sedan `DELETE FROM visit_counts WHERE day < ?` med dagen `KEPT_MONTHS` månader före `stockholmDay(now)`. Kartan
-byts mot en tom innan databasen anropas, så att det som räknas under tiden hamnar i nästa skrivning. `flush()` avvisas aldrig.
-Misslyckas den läggs talen tillbaka, `logError('statistik', error)` skrivs och timern startas om. Ett `flush()` under en pågående skrivning
-väntar på den och skriver sedan resten.
-
-I `shutdown` skrivs statistiken efter `backgroundIdle()` och före `closeDatabase()`.
-
-**Vad som kan tappas:** det som väntar när processen stoppas utan att `shutdown` körs, alltså högst 60 minuters räkning. Render får starta om
-när som helst, och att `SIGTERM` kommer före vila är inte bekräftat **[ANTAGANDE 4b]**. Skrivningen vid stängning är en förbättring, inget skydd. Bryts anslutningen efter att databasen har sparat kan ett
-tal i stället räknas två gånger. Båda är godtagna: siffrorna är ungefärliga.
-
-**Vad som räknas som en visning.** `countPage` anropas efter `sendCacheable`, i `serveStatic` för `INDEXED_PATHS` och där räknarnas, artiklarnas,
-ordlistans och checklistornas sidor skickas, bara när sidan får indexeras. Bilder, PDF:er, `/app`, `/badda-in/…`, utkast och `404` räknas alltså
-inte. Sökvägen är den som matchade en känd sida, så en påhittad adress kan aldrig bli en rad. Alla villkor ska gälla:
-
-| Villkor | Tar bort |
-|---------|----------|
-| metoden är `GET` | `HEAD` och annat |
-| `Sec-Fetch-Dest` är `document`, eller `empty` med `Sec-Fetch-Mode` `navigate` (genom service workern) | enkla robotar, `curl`, länkförhandsvisningar och sidor i en ram, som inte skickar det värdet |
-| `Sec-Purpose` saknas | sidor som webbläsaren hämtar i förväg |
-
-`304` räknas, eftersom webbläsaren frågar vid varje besök. Webbläsarens bakåtknapp räknas inte. Gamla webbläsare utan `Sec-Fetch-Dest` räknas inte,
-och en robot som kör en riktig webbläsare räknas. Webbläsarsträngen läses inte för att sålla bort den.
-
-**Gränsen mot påhittade anrop:** högst `MAX_PER_MINUTE` per `item` och klockminut. Resten kastas tyst. Någon som vill kan fortfarande
-blåsa upp siffrorna; att hindra det kräver att besökaren känns igen, och det gör vi inte.
-
-**Skapade konton:** `countRegistration()` anropas i `handleConfirmCode` när resultatet är `204`.
-
-### Frågan, `scripts/statistik.sql`
-
-```sql
-SELECT item AS "Vad",
-       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '7 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "7 dagar",
-       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '30 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "30 dagar",
-       SUM(CASE WHEN day > to_char((now() AT TIME ZONE 'Europe/Stockholm') - interval '365 days', 'YYYY-MM-DD') THEN total ELSE 0 END) AS "365 dagar"
-  FROM visit_counts
- GROUP BY item
- ORDER BY 3 DESC, 1
-```
-
-README: logga in hos Neon, öppna **SQL Editor**, klistra in frågan och kör. Dagens siffror kan vara upp till en timme gamla. Siffrorna är
-visningar, inte personer, och dina egna besök räknas med.
-
-### Texterna
-
-`integritet.html`, nytt avsnitt efter "Kakor", före "Hur länge sparas de?":
-
-```html
-          <h2>Statistik</h2>
-          <p>
-            Vi räknar hur många gånger de öppna sidorna visas och hur många
-            konton som skapas. Vi sparar bara antalet per dag. I statistiken
-            finns ingen IP-adress, inget om din webbläsare och inget namn eller
-            id. Den visar alltså inte vem som har besökt en sida eller om två
-            besök kommer från samma person. Vad du gör i appen räknas inte.
-            Siffrorna sparas i ungefär två år.
-          </p>
-```
-
-`cookies.html`, nytt stycke sist under "Inga andra kakor":
-`<p>Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare. Mer om det står i <a href="/integritet">integritetspolicyn</a>.</p>`
-
-Datumen på båda sidorna blir byggdagens. `Inga kakor för statistik eller reklam används.` stämmer fortfarande och ändras inte. Ingen banner
-införs (öppen punkt 9). Texterna säger bara vad som räknas och sparas, aldrig att det är tillåtet eller anonymt enligt lag. Blocket för `cookies.html` och dess datumrad i påståendetabellen i del 12 ändras i samma paket.
-
-### Tester
-
-| Punkt | Prövar | Mutationer |
-|-------|--------|------------|
-| (BS1) `visits.test.js` | steget från versionen före; `total` 0 och en ogiltig dag avvisas | satsen borttagen; en `CHECK` i taget |
-| (BS2) samma | varje villkor för sig: `HEAD`, `Sec-Fetch-Dest` saknas, `iframe` och `empty` utan `navigate`, `Sec-Purpose` `prefetch` | ett villkor i taget borttaget |
-| (BS3) `server.test.js` | `200` och `304` räknas; `/app`, okänd adress, bild, utkast, okänd artikel, `/badda-in/…` räknas inte; frågedelen är inte med; varje sida i `sitemap.xml` räknas under sin sökväg | `countPage` före kontrollen av sidan; `req.url` i stället för sökvägen; anropet borttaget, ett per plats |
-| (BS4) `visits.test.js` | med egen klocka och timer: inget databasanrop vid räkning; skrivning vid exakt 10 minuter efter den senaste, 60 efter den första och tidigast 30 efter förra försöket, också när det misslyckades; ingen timer utan räkning; timern är `unref` | `FLUSH_MAX_MS` borttaget; `FLUSH_GAP_MS` borttaget; timern inte flyttad vid ny räkning; `unref` borttaget |
-| (BS5) samma | två skrivningar samma dag summeras; dagen byts kl. 23:00Z i december; ett fel ger talen vid nästa skrivning och en loggrad; en räkning under skrivningen tappas inte; dagen 25 månader bort står kvar och den före tas bort | `+ EXCLUDED.total` borttaget; kartan bytt efter skrivningen; talen inte återlagda; `<` → `<=` |
-| (BS6) samma | 120 och 121 i samma minut, nästa minut, två olika `item` | `<` → `<=`; gränsen gemensam för alla |
-| (BS7) `api.test.js` | ett skapat konto räknas en gång, en fel kod och en inloggning ingen gång | `countRegistration` före kontrollen av `204`; anropet borttaget |
-| (BS8) `visits.test.js` | `scripts/statistik.sql` körs i PGlite mot rader 6, 7, 29, 30, 364 och 365 dagar gamla | `>` → `>=`, en per kolumn |
-| (BS9) samma | efter anrop med adress, kaka, webbläsarsträng, hänvisning och frågedel finns inget av dem i tabellen eller loggen. `visits.js` nämner inte `user-agent`, `cookie`, `referer`, `clientIp` eller `remoteAddress` | sökvägen ersatt av `req.url`; `user-agent` tillagd i `item` |
-| (BS10) `server.test.js` | en server som får `shutdown` med en räkning som väntar har skrivit den före stängningen | anropet flyttat efter `closeDatabase` |
-
-På Windows kan (BS10) inte skicka en riktig `SIGTERM`. Ordningen i `shutdown` prövas då på källtexten, och skriv ut det i testet.
-
-**Befintliga tester som ändras** (sökta här och i kopian med etapp 7):
-
-- versionerna och tabellistan, som i 5.8
-- `sidfot.test.js`: `MAIN_COOKIES`. `sidor.test.js`: datumet och det nya avsnittet i `integritet.html`
-- `log.test.js`, om listan över kända ord prövas, får `statistik`
-
-### Beslutslogg 7.4
-
-- **Egen räknare i stället för en tjänst.** Skäl: gratis, inget konto och inga uppgifter till någon annan. Pris: inga unika besökare, länder eller hänvisningar. (nej)
-- **`Sec-Fetch-Dest` i stället för webbläsarsträngen.** Skäl: den säger bara att en sida öppnades och pekar inte ut någon. (nej)
-- **Skriv efter tio minuters tystnad, men högst en gång per halvtimme.** Skäl: en ren timtimer hade tappat nästan allt på en tjänst som somnar efter femton minuter, och utan
-  halvtimmen kunde besök med drygt tio minuters mellanrum hålla Neon vaken i upp till 372 av månadens 400 timmar. Pris: lite mer kan tappas. (nej)
-- **Användningen av räknarna räknas inte.** Den fanns i specens första version, med ett skript och ett eget anrop. PTS underrättelse till Folkhälsomyndigheten
-  2023-06-26 underkände statistik som registrerade besök utan godkända kakor: 9 kap. 28 § lagen om elektronisk kommunikation gäller att lagra eller
-  hämta uppgifter i besökarens utrustning, oavsett om de är personuppgifter. Räknarnas egna sidor räknas som andra sidor. (nej)
-- **Neons SQL Editor i stället för en egen väg.** Skäl: den är redan skyddad av användarens inloggning, och inget nytt kan läcka. (nej)
-- **Servern avgör vad som får räknas, inte webbläsaren.** (ja, 2026-10-14 om spärrar som bara känner igen sin egen stavning)
-
-### Antagandena, att kontrollera
-
-| # | Antagande | Om det är fel |
-|---|-----------|---------------|
-Koordinatorn kontrollerade 2 till 5 och 9 den 2026-12-30 i sökresultat från GitHubs, Renders, Neons och PTS egna webbplatser: sammanfattningar, inte hela sidorna.
-
-| # | Antagande | Läge | Om det är fel |
-|---|-----------|------|---------------|
-| 1 | GitHub döljer en hemlighet som `***` i loggen, också i ett öppet repo, och skickar den inte till kopior av repot | okontrollerat | nyckeln skrivs ändå aldrig ut av flödet |
-| 2 | scheman i öppna repon stängs av efter 60 dagar utan aktivitet i repot | stämmer | byt talet här och i README |
-| 3 | GitHub mejlar den som senast ändrade cron-raden när ett schemalagt jobb misslyckas | stämmer. Inget hittades om mejl när schemat stängs av, så inget sådant lovas | kortet i Mitt konto är skyddet, efter tre dygn |
-| 4 | Renders gratistjänst vilar efter 15 minuter utan anrop och vaknar på ungefär en minut. 750 timmar i månaden räcker för en tjänst | stämmer | är tiden kortare sänks `FLUSH_IDLE_MS` under den |
-| 4b | Render skickar `SIGTERM` före vila, och räknar inte sina egna hälsokontroller som anrop | obekräftat. Render får starta om när som helst | inget bygger på det: det som väntar i minnet kan tappas |
-| 5 | Neons gratisnivå ger 100 CU-timmar per projekt och månad, alltså 400 timmar vid 0,25 CU, och vilar efter 5 minuter | stämmer. Att projektet är begränsat till 0,25 CU är inte kontrollerat | höj `FLUSH_GAP_MS` om gränsen närmar sig |
-| 6 | Render och dess proxy låter ett anrop ta 100 sekunder och släpper igenom `Authorization`, `Sec-Fetch-Dest` och `Sec-Purpose` | okontrollerat | utan `Sec-Fetch-Dest` räknas ingen sidvisning; utan `Authorization` svarar vägen `401` |
-| 7 | GitHub Actions är gratis för repot: utan gräns i ett öppet repo, med ett antal minuter i ett stängt | okontrollerat | flödet tar någon minut om dagen |
-| 8 | `curl` på `ubuntu-latest` skriver statuskoden en gång också efter omförsök, och har `--retry-all-errors` | okontrollerat | jobbet blir rött fast mejlen skickades |
-
-**Öppen punkt 9, juridiken.** Att en ren räkning på servern får göras utan samtycke är vår egen bedömning, inte ett besked från en myndighet. Skäl: inget lagras
-i eller hämtas från besökarens utrustning utöver det webbläsaren ändå skickar när den ber om sidan, och bara summor sparas. Säger PTS eller
-IMY något annat stängs räkningen av tills frågan är löst.
-
-**Bara en körning eller publicering avgör:** `curl`-delen mot en lokal server som svarar `503` två gånger och sedan `204` (antagande 8); frågan med
-`Europe/Stockholm` i PGlite och hos Neon; att en vilande tjänst väcks och jobbet blir grönt; att en vanlig sidvisning i Chrome, Safari och Firefox mot
-den riktiga adressen blir en rad efter tio minuter; hur många CU-timmar Neon använder per dygn.
-
-### Byggt 2026-12-30
-
-- Steget har version 11, och talet står bara i `src/server/migration-visit-counts.js`. `stockholmDay` och (SD1) är tagna oförändrade från grenen med 5.8.
-- **Vid omnumrering ändras:** `VERSION` i stegets fil, listan `MIGRATION_STEPS` i `db.js` och (d) i `tests/db-migrations.test.js` (talet och listan). Får databasen fler tabeller
-  ändras också listan i `tests/db.test.js`. (BS1) och övriga tester räknar versionen ur steget eller `SCHEMA_VERSION`.
-- **En sidvisning genom service workern räknas också.** Uppmätt i Chrome: när `sw.js` skickar en navigering vidare är `Sec-Fetch-Dest` `empty`, inte `document`,
-  och `Sec-Fetch-Mode` är `navigate`. Villkoret är därför `document`, eller `empty` med `navigate`. Ett `fetch` från en sida har aldrig `navigate`.
-  `/offline.html`, `/sw.js` och manifestet räknas inte, eftersom de inte står i `INDEXED_PATHS`.
-- `countPage` anropas på två ställen: i `serveStatic` och i `sendTemplatePage`, som skickar räknarnas, artiklarnas, ordlistans och checklistornas sidor.
-- Väntan till nästa skrivning är aldrig längre än `FLUSH_MAX_MS`, också om datorns klocka ställs tillbaka.
-- (BS10) kör en riktig server och `SIGTERM`-lyssnaren i den, genom `tests/helpers/avsluta.js`. Ordningen mot `closeDatabase` prövas dessutom på källtexten, eftersom en senare skrivning öppnar databasen igen.
+**Export och borttagning av konto:** exporten har valen och de skickade mejlen (5.7), kopplingen och inbjudan (6.6a) och nyhetsbrevet till kontots adress (8.5), aldrig
+nycklarna. Borttagningen tar bort allt utom nyhetsbrevet, som hör till adressen och avslutas med sin egen länk.

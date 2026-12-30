@@ -6,6 +6,7 @@ import { isValidIsoDate, monthOfIsoDate } from '../core/dates.js';
 import { readRows, transaction, write } from './db.js';
 import { isProduction } from './env.js';
 import { sendAccountExistsMail, sendCodeMail, sendResetMail } from './mail.js';
+import { closeSharing } from './partner-access.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -42,7 +43,7 @@ const MAIL_LOCK_KEY = 1406;
 // Detsamma för räkningen av misslyckade lösenord i login_attempts.
 const ATTEMPT_LOCK_KEY = 1407;
 // Ingen giltig adress, så den kan inte vara någons.
-const FORGOTTEN_EMAIL = 'borttagen';
+export const FORGOTTEN_EMAIL = 'borttagen';
 export const MAIL_REQUEST_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -259,8 +260,12 @@ export async function reserveAttempt(db, { email, ip, now, makeId }) {
 
 // Räknar ett mejl mot taken i checks och sparar det. Anropas i en transaktion efter
 // lockMailRequests. Falskt när ett tak är nått, och då sparas ingen rad.
-export async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
+export async function cleanMailRequests(db, now) {
   await write(db, 'DELETE FROM mail_requests WHERE created_at < ?', [shiftIso(now, -MAIL_REQUEST_RETENTION_MS)]);
+}
+
+export async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
+  await cleanMailRequests(db, now);
   if (await limitReached(db, checks, { email, ip, accountRef }, now)) {
     return false;
   }
@@ -608,6 +613,8 @@ export async function resetPassword(db, {
     await write(db, 'UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
     await write(db, 'UPDATE account_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now, userId]);
     await write(db, 'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [hash, salt, userId]);
+    // Den som tagit över kontot kan ha kopplat sig själv, och ska inte kunna läsa vidare.
+    await closeSharing(db, userId);
     await write(db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now, userId]);
     const sessionToken = await createSession(db, userId, now, makeId, makeToken);
     return { status: 204, token: sessionToken };

@@ -33,10 +33,10 @@ class MockResponse {
   }
 }
 
-function makeRequest(method, body, cookie, saveId) {
+function makeRequest(method, body, cookie, saveId, account) {
   const req = new EventEmitter();
   req.method = method;
-  req.headers = { ...(cookie !== undefined && { cookie }), ...(saveId !== undefined && { 'x-save-id': saveId }) };
+  req.headers = { ...(cookie !== undefined && { cookie }), ...(saveId !== undefined && { 'x-save-id': saveId }), ...(account !== undefined && { 'x-account': account }) };
   req.socket = { remoteAddress: '198.51.100.7' };
   setImmediate(() => {
     if (body !== undefined) {
@@ -65,9 +65,9 @@ export async function openApi(t, now) {
       process.env.DATABASE_URL = previousUrl;
     }
   });
-  const call = async (method, pathname, { body, cookie, saveId } = {}) => {
+  const call = async (method, pathname, { body, cookie, saveId, account } = {}) => {
     const res = new MockResponse();
-    assert.equal(await handleApiRequest(makeRequest(method, body, cookie, saveId), res, pathname, now), true);
+    assert.equal(await handleApiRequest(makeRequest(method, body, cookie, saveId, account), res, pathname, now), true);
     return res;
   };
   return {

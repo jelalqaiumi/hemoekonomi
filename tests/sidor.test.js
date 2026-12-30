@@ -5,6 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { insertMailTexts } from '../src/server/mail-texts.js';
+import { insertNewsletter } from '../src/server/newsletter-pages.js';
 import { APP_PAGE, UPPHOVSNAMN, avkodaTecken, readAllPages, readArticlePages, readPublicPages, synligText } from './helpers/sidor.js';
 import { attributeMap, readCssRules, stripCssComments } from './helpers/tema.js';
 
@@ -150,24 +152,25 @@ const PUBLIKA_TEXTER = Object.freeze({
   'integritet.html': [
     '<p>Senast uppdaterad: 30 december 2026.</p>',
     '</p> <p> Appen sparar en sida på enheten som visas när du saknar internet. Den innehåller inga uppgifter om dig. </p> <h2>Statistik</h2>',
-    '<h2>Statistik</h2> <p> Vi räknar hur många gånger de öppna sidorna visas och hur många konton som skapas. Vi sparar bara antalet per dag. I statistiken finns ingen IP-adress, inget om din webbläsare och inget namn eller id. Den visar alltså inte vem som har besökt en sida eller om två besök kommer från samma person. Vad du gör i appen räknas inte. Siffrorna sparas i ungefär två år. </p> <h2>Hur länge sparas de?</h2>',
+    '<h2>Statistik</h2> <p> Vi räknar hur många gånger de öppna sidorna visas och hur många konton som skapas. Vi sparar bara antalet per dag. I statistiken finns ingen IP-adress, inget om din webbläsare och inget namn eller id. Den visar alltså inte vem som har besökt en sida eller om två besök kommer från samma person. Vad du gör i appen räknas inte. Siffrorna sparas i ungefär två år. </p> {{NYHETSBREVPOLICY}} <h2>Hur länge sparas de?</h2>',
     '<h2>Vilka uppgifter sparas?</h2> <ul> <li>Din e-postadress, så att du kan logga in och få mejl om kontot: koder, länken om du glömmer lösenordet och besked om adressen byts.</li> <li>Ditt lösenord, men aldrig i klartext. Det sparas som en hash som inte går att räkna tillbaka.</li>',
-    '<li>Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, bindningstider, sparmål, egna kategorier, kommentarer och OCR-nummer. När du ändrar beloppet på en återkommande post från en viss månad sparas det gamla beloppet. Svarar du på om du använder ett abonnemang sparas ditt senaste svar och dagen du svarade. Hämtar du in ett kontoutdrag läses filen bara i din webbläsare. Bara de rader du väljer sparas.</li> <li>Inloggningsförsök med e-postadress, IP-adress och tidpunkt, också om adressen saknar konto, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar, nästa gång någon försöker logga in.</li>',
+    '<li>Det du själv lägger in: inkomster, utgifter, sparande, budgettak, räkningar, bindningstider, sparmål, egna kategorier, kommentarer och OCR-nummer. När du ändrar beloppet på en återkommande post från en viss månad sparas det gamla beloppet. Svarar du på om du använder ett abonnemang sparas ditt senaste svar och dagen du svarade. Hämtar du in ett kontoutdrag läses filen bara i din webbläsare. Bara de rader du väljer sparas.</li> <li>Om du har en partner i appen: vem det är, när ni kopplades ihop och ditt svar på om partnern får se din budget.</li> <li>Om du bjuder in någon: den inbjudnas e-postadress, tills inbjudan besvaras, dras tillbaka eller har gått ut och nästa inbjudan skickas. Varje inbjudan räknas också, med adressen, din IP-adress och tidpunkten, för att stoppa den som skickar många mejl. Det rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto.</li> <li>Inloggningsförsök med e-postadress, IP-adress och tidpunkt, också om adressen saknar konto, för att stoppa den som försöker gissa lösenord. De rensas efter 30 dagar, nästa gång någon försöker logga in.</li>',
     '<li>När kontot skapades, när du loggade in och hur länge inloggningen gäller. Det sparas så länge du har ett konto.</li> <li>Varje begäran om en kod för ett nytt konto, också om kontot aldrig blir klart: e-postadressen, IP-adressen, tidpunkten och hashar av koden och lösenordet. De behövs för att skapa kontot och för att stoppa den som gissar koder eller skickar många. De rensas när ett dygn har gått, nästa gång någon begär en kod.</li>',
     '<li>Varje begäran om ett nytt lösenord, också om adressen saknar konto: e-postadressen, IP-adressen och tidpunkten. Den behövs för att stoppa den som skickar många mejl. Den rensas när ett dygn har gått, nästa gång någon begär ett mejl om sitt konto. Har du ett konto sparas också en hash av länken, tidpunkten och IP-adressen i minst 30 dagar, tills nästa gång någon försöker logga in.</li>',
     '<li>Varje begäran om att ta bort kontot eller byta e-postadress: e-postadressen, IP-adressen, tidpunkten och hashar av koderna. Den rensas när ett dygn har gått, nästa gång någon gör en sådan begäran.</li> <li>Ett slumpat nummer för varje ny post, varje nytt sparmål, varje ny insättning och varje ny egen kategori, med tidpunkten och en hash av det du sparade. Det hindrar att samma sak sparas två gånger om nätet bryts. Det rensas när sju dygn har gått, nästa gång du sparar något nytt.</li> </ul> <h2>Varför sparas de?</h2>',
-    '<h2>Varför sparas de?</h2> <p> För att appen ska fungera: du har ett konto, och appen visar det du har lagt in. Inloggningsförsök och begäranden sparas för att skydda kontona. Uppgifterna används inte till reklam, säljs inte och delas inte med någon för deras egna syften. </p>',
-    '<h2>Var sparas de?</h2> <p> Databasen ligger hos Neon och servern hos Render, båda i Frankfurt i Tyskland. Mejlen om kontot skickas genom Resend från Irland, men Resend lagrar mejlen och uppgifter om utskicket i USA, alltså utanför EU. Leverantörerna behandlar uppgifterna för att tjänsten ska fungera. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS). </p>',
-    'Inga kakor för statistik eller reklam används. </p> <p> Medan du väntar på koden för ett nytt konto minns webbläsaren din e-postadress och en tillfällig nyckel i den öppna fliken, men aldrig lösenordet. De tas bort när kontot är skapat, när du går tillbaka eller när fliken stängs. På samma sätt minns webbläsaren ett påbörjat byte av adress eller en påbörjad borttagning av kontot tills det är klart, du loggar ut eller fliken stängs. </p>',
-    '<h2>Hur länge sparas de?</h2> <p> Så länge du har ett konto, om inget annat står ovan. Tar du bort kontot tas kontot och allt du har lagt in bort ur databasen direkt. IP-adressen och tidpunkten för de koder och länkar du har begärt finns kvar i minst ett dygn, tills de rensas, och likaså den nya adressen om du har begärt ett byte. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge kan dina uppgifter finnas kvar där. Mejlen om kontot, med din e-postadress, finns kvar hos Resend i 30 dagar, också om du tar bort kontot. </p>',
+    '<h2>Varför sparas de?</h2> <p> För att appen ska fungera: du har ett konto, och appen visar det du har lagt in. Inloggningsförsök och begäranden sparas för att skydda kontona. Uppgifterna används inte till reklam, säljs inte och delas inte med någon för deras egna syften. Din partner ser din budget bara om du själv har svarat Ja, och aldrig dina inloggningar eller ditt lösenord. </p>',
+    '<h2>Var sparas de?</h2> <p> Databasen ligger hos Neon och servern hos Render, båda i Frankfurt i Tyskland. Mejlen om kontot och inbjudningarna skickas genom Resend från Irland, men Resend lagrar mejlen och uppgifter om utskicket i USA, alltså utanför EU. Leverantörerna behandlar uppgifterna för att tjänsten ska fungera. All trafik mellan din webbläsare och tjänsten är krypterad (HTTPS). </p>',
+    'Inga kakor för statistik eller reklam används. </p> <p> Medan du väntar på koden för ett nytt konto minns webbläsaren din e-postadress och en tillfällig nyckel i den öppna fliken, men aldrig lösenordet. De tas bort när kontot är skapat, när du går tillbaka eller när fliken stängs. På samma sätt minns webbläsaren ett påbörjat byte av adress eller en påbörjad borttagning av kontot tills det är klart, du loggar ut eller fliken stängs. Öppnar du en inbjudan från en partner minns fliken en tillfällig nyckel tills du har svarat eller stänger den. </p>',
+    '<h2>Hur länge sparas de?</h2> <p> Så länge du har ett konto, om inget annat står ovan. Tar du bort kontot tas kontot och allt du har lagt in bort ur databasen direkt. IP-adressen och tidpunkten för de koder och länkar du har begärt finns kvar i minst ett dygn, tills de rensas, och likaså den nya adressen om du har begärt ett byte. De är inte kopplade till något konto. Databasens leverantör kan återställa en äldre version av databasen en kort tid, och så länge kan dina uppgifter finnas kvar där. Mejlen om kontot, med din e-postadress, finns kvar hos Resend i 30 dagar, också om du tar bort kontot. Det gäller också en inbjudan, som innehåller både din och den inbjudnas e-postadress. Tar du bort kontot försvinner kopplingen till din partner. </p>',
     '<h2>Dina rättigheter</h2> <ul> <li>Du kan ladda ner allt du har lagt in under Mitt konto i appen, tillsammans med dina inloggningar. Begäranden om koder och länkar är inte med, och inte heller numren som hindrar dubbla sparningar. Posterna finns också som CSV-fil, ett år i taget.</li> <li>Du kan ändra eller ta bort inkomster, utgifter, sparande, räkningar, sparmål, insättningar, budgettak och egna kategorier i appen.</li>',
-    '<li>Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.</li> <li>Du kan ta bort kontot och allt innehåll under Mitt konto.</li>'
+    '<li>Du kan byta e-postadress och logga ut från alla enheter under Mitt konto.</li> <li>Du kan när som helst ändra ditt svar till din partner eller ta bort kopplingen under Mitt konto.</li> <li>Du kan ta bort kontot och allt innehåll under Mitt konto.</li>'
   ]
 });
 
 test('(TX1) (TE1) de publika sidorna har texterna om kontot och uppgifterna, med samma FAQ-svar i JSON-LD och på båda sidorna', async () => {
   for (const [fil, texter] of Object.entries(PUBLIKA_TEXTER)) {
-    const html = (await fs.readFile(`${WEB}${fil}`, 'utf8')).replace(/\s+/g, ' ');
+    const källa = await fs.readFile(`${WEB}${fil}`, 'utf8');
+    const html = (fil === 'integritet.html' ? insertMailTexts(källa, false) : källa).replace(/\s+/g, ' ');
     for (const text of texter) {
       assert.equal(html.split(text).length - 1, 1, `${fil}: ${text}`);
     }
@@ -196,6 +199,63 @@ test('(TE1) ingen publik sida har kvar påståendena om EU, rättslig grund elle
 test('(TX1) ingen publik sida säger att appen saknar lösenord', async () => {
   for (const { file, html } of await readPublicPages()) {
     assert.equal(avkodaTecken(html).replace(/\s+/g, ' ').includes('Behöver jag ett lösenord'), false, file);
+  }
+});
+
+// ARKITEKTUR.md, "Paket 5.8", "Kortet och policyn", med meningen före och efter.
+const UTSKICKSTEXTER = Object.freeze([
+  ['nästa gång du sparar något nytt.</li>', ' <li>Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.</li>', ' </ul> <h2>Varför sparas de?</h2>'],
+  ['alltså utanför EU.', ' Påminnelser och månadsrapporter skickas på samma sätt och innehåller namn och belopp från din budget.', ' Leverantörerna behandlar uppgifterna'],
+  ['kvar hos Resend i 30 dagar, också om du tar bort kontot.', ' Detsamma gäller påminnelser och månadsrapporter, med namnen och beloppen i dem.', ' Det gäller också en inbjudan, som innehåller'],
+  ['allt innehåll under Mitt konto.</li>', ' <li>Du kan stänga av påminnelser och månadsrapporter under Mitt konto, eller med länken i varje mejl.</li>', ' <li> Tycker du att dina uppgifter hanteras fel']
+]);
+
+test('(SU8) policyn har texterna om mejlen bara när utskicken är på, och aldrig markörerna', async () => {
+  const källa = await fs.readFile(`${WEB}integritet.html`, 'utf8');
+  const rensad = (html) => html.replace(/\s+/g, ' ');
+  const [på, av] = [true, false].map((läge) => rensad(insertMailTexts(källa, läge)));
+  for (const [före, text, efter] of UTSKICKSTEXTER) {
+    assert.equal(på.split(`${före}${text}${efter}`).length, 2, text);
+    assert.equal(av.split(`${före}${efter}`).length, 2, text);
+  }
+  assert.equal(UTSKICKSTEXTER.reduce((html, [, text]) => html.replace(text, ''), på), av);
+  for (const html of [på, av]) {
+    assert.equal(html.includes('utskick:'), false);
+  }
+  for (const { file, html } of await readAllPages()) {
+    const text = file.endsWith('integritet.html') ? av : avkodaTecken(html);
+    assert.equal(/månadsrapport|påminnelser[^.]{0,40}mejl|mejl[^.]{0,40}påminnelser/i.test(text), false, file);
+  }
+});
+
+test('policyn har styckena i samma ordning oavsett vilka funktioner som är på, och partnern alltid', async () => {
+  const källa = await fs.readFile(`${WEB}integritet.html`, 'utf8');
+  for (const utskick of [true, false]) {
+    for (const nyhetsbrev of [true, false]) {
+      const html = insertNewsletter(insertMailTexts(källa, utskick), nyhetsbrev).replace(/\s+/g, ' ');
+      const läge = `utskick ${utskick}, nyhetsbrev ${nyhetsbrev}`;
+      const platser = [
+        [true, 'Om du har en partner i appen:'], [true, 'Om du bjuder in någon:'], [utskick, 'Om du slår på mejl från appen:'],
+        [true, '<h2>Varför sparas de?</h2>'], [utskick, 'Påminnelser och månadsrapporter skickas på samma sätt'], [true, '<h2>Kakor</h2>'],
+        [nyhetsbrev, '<h2>Nyhetsbrevet</h2>'], [true, '<h2>Hur länge sparas de?</h2>'], [utskick, 'Detsamma gäller påminnelser'],
+        [true, 'Det gäller också en inbjudan,'], [true, '<h2>Dina rättigheter</h2>'], [true, 'ändra ditt svar till din partner'], [utskick, 'Du kan stänga av påminnelser']
+      ].filter(([på, text]) => {
+        assert.equal(html.split(text).length - 1, på ? 1 : 0, `${läge}: ${text}`);
+        return på;
+      }).map(([, text]) => html.indexOf(text));
+      assert.deepEqual(platser, [...platser].sort((a, b) => a - b), läge);
+      assert.equal(/\{\{NYHETS|utskick:/.test(html), false, läge);
+    }
+  }
+});
+
+test('(SU8) insertMailTexts kastar för markörer som inte är hela par', () => {
+  const [A, B] = ['<!-- utskick:start -->', '<!-- utskick:end -->'];
+  assert.deepEqual([true, false].map((läge) => insertMailTexts(`a${A}b${B}c${A}d${B}e`, läge)), ['abcde', 'ace']);
+  for (const html of ['a', '', `a${A}b`, `a${B}b`, `${B}a${A}`, `${A}${A}a${B}${B}`, `${A}a${B}${B}`, `${A}a${B}${A}`]) {
+    for (const läge of [true, false]) {
+      assert.throws(() => insertMailTexts(html, läge), { name: 'RangeError', message: 'insertMailTexts kräver hela par av utskicksmarkörer.' }, html);
+    }
   }
 });
 

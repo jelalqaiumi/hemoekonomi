@@ -54,6 +54,7 @@ import { createImportView } from '/import.js';
 import { createComparison } from '/jamforelse.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
+import { createPartnerCard, createPartnerView } from '/partner.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
 const CHART_EMPTY_TEXT = 'Inga utgifter att visa i diagrammet ännu.';
@@ -79,6 +80,10 @@ const LOGIN_MODES = Object.freeze({
 });
 const RESET_SENT_TEXT = 'Om adressen har ett konto har vi skickat en länk dit. Den gäller i en timme. Titta också i skräpposten.';
 const RESET_PARAM = 'aterstall';
+const UNSUBSCRIBE_HASH = '#avregistrera=';
+const PARTNER_HASH = '#partner=';
+const PARTNER_KEY = 'hemochekonomi_partner';
+const PARTNER_NOTE = 'Logga in eller skapa ett konto med adressen som fick inbjudan, så kan du svara.';
 const REGISTER_PARAM = 'registrera';
 const CALC_PARAM = 'rakna';
 const CALC_ADDRESS = `/app?${CALC_PARAM}`;
@@ -367,6 +372,23 @@ const DELETE_SUBMIT = document.querySelector('#delete-submit');
 const DELETE_RESTART = document.querySelector('#delete-restart');
 const EMAIL_NOTE_TEXT = EMAIL_NOTE.textContent;
 
+// Kortet Mejl från appen är dolt i index.html tills något skickar mejlen (ARKITEKTUR.md,
+// "Etapp 5.7"). Så länge hämtas inte heller valen.
+const MAIL_CARD = document.querySelector('#mail-card');
+const MAIL_DELAYED = document.querySelector('#mail-delayed');
+const MAIL_FORM = document.querySelector('#mail-form');
+const MAIL_REMINDERS = document.querySelector('#mail-reminders');
+const MAIL_REPORT = document.querySelector('#mail-report');
+const MAIL_SAVE = document.querySelector('#mail-save');
+const MAIL_STATUS = document.querySelector('#mail-status');
+const MAIL_ERROR = document.querySelector('#mail-error');
+
+const UNSUBSCRIBE_CARD = document.querySelector('#unsubscribe-card');
+const UNSUBSCRIBE_QUESTION = document.querySelector('#unsubscribe-question');
+const UNSUBSCRIBE_SUBMIT = document.querySelector('#unsubscribe-submit');
+const UNSUBSCRIBE_STATUS = document.querySelector('#unsubscribe-status');
+const UNSUBSCRIBE_ERROR = document.querySelector('#unsubscribe-error');
+
 // Korten Byt e-postadress och Ta bort kontot. fields är fälten per namn i serverns
 // fieldErrors, med sin felrad; start och code är stegens första fält.
 const ACCOUNT_CARDS = Object.freeze({
@@ -400,6 +422,9 @@ const BACK_FROM_CALENDAR = document.querySelector('#back-from-calendar');
 const CONTRACTS_VIEW = document.querySelector('#contracts-view');
 const SHOW_CONTRACTS = document.querySelector('#show-contracts');
 const BACK_FROM_CONTRACTS = document.querySelector('#back-from-contracts');
+const PARTNER_VIEW = document.querySelector('#partner-view');
+const SHOW_PARTNER = document.querySelector('#show-partner');
+const BACK_FROM_PARTNER = document.querySelector('#back-from-partner');
 
 const SETTINGS_VIEW = document.querySelector('#settings-view');
 const SHOW_SETTINGS = document.querySelector('#show-settings');
@@ -415,7 +440,7 @@ const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm
 const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
 const CATEGORY_GROUPS = document.querySelector('#category-groups');
 
-const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, IMPORT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
+const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, IMPORT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, PARTNER_VIEW, SETTINGS_VIEW]);
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
@@ -589,6 +614,11 @@ let latestBillsRequest = 0;
 // Ökas när användaren trycker, skriver, rullar eller byter månad: då flyttar ett svar på en
 // tidigare sparning inte fokus. Klicket eller Enter som skickar kommer före submit.
 let userStep = 0;
+let latestMailRequest = 0;
+// Nyckeln ur länken i ett mejl, eller null.
+let unsubscribeKey = null;
+// Nyckeln ur en inbjudan från en partner, bara när webbläsaren nekar sessionStorage.
+let partnerTokenInMemory = null;
 
 let goalOpening = formOpening();
 let depositOpening = formOpening();
@@ -756,8 +786,9 @@ function clearAccountView() {
   calendarView.clear();
   importView.clear();
   comparison.clear();
+  partnerView.clear(); partnerCard.clear();
   renderUser(''); categories = []; accountId = null;
-  pendingAccount = null; clearAccountCards(); renderAccountSteps();
+  pendingAccount = null; clearAccountCards(); clearMailCard(); MAIL_CARD.hidden = true; renderAccountSteps();
   LOGIN_EMAIL.value = '';
 }
 
@@ -785,6 +816,28 @@ function setPendingLogin(login) {
     }
   } catch {
     // Tillståndet finns kvar i minnet.
+  }
+}
+
+// Inbjudan från en partner överlever inloggningen och ett nytt konto i samma flik.
+function readPartnerToken() {
+  try {
+    return sessionStorage.getItem(PARTNER_KEY) ?? partnerTokenInMemory;
+  } catch {
+    return partnerTokenInMemory;
+  }
+}
+
+function setPartnerToken(token) {
+  partnerTokenInMemory = null;
+  try {
+    if (token === null) {
+      sessionStorage.removeItem(PARTNER_KEY);
+    } else {
+      sessionStorage.setItem(PARTNER_KEY, token);
+    }
+  } catch {
+    partnerTokenInMemory = token;
   }
 }
 
@@ -819,6 +872,10 @@ function setPendingAccount(pending) {
   }
 }
 
+function loginNoteText(mode) {
+  return (mode === 'login' || mode === 'register') && readPartnerToken() !== null ? PARTNER_NOTE : '';
+}
+
 function setLoginMode(mode) {
   loginStep += 1;
   loginMode = mode;
@@ -844,7 +901,7 @@ function setLoginMode(mode) {
   // Texten säger mejl och inte kod: den som redan har ett konto får ett annat mejl.
   LOGIN_NOTE.textContent = mode === 'code'
     ? `Vi har skickat ett mejl till ${pendingLogin.email}. Skriv in koden som står där. Den gäller i 15 minuter. Titta också i skräpposten.`
-    : '';
+    : loginNoteText(mode);
   clearLoginErrors();
 }
 
@@ -982,7 +1039,7 @@ function renderAccountSteps() {
   DELETE_NOTE.textContent = deleting ? deleteNoteText(pendingAccount) : '';
 }
 
-function showAccountView() {
+function showAccountView({ isFromLink = false } = {}) {
   showView(ACCOUNT_VIEW);
   accountStep += 1;
   clearAccountCards();
@@ -995,6 +1052,121 @@ function showAccountView() {
   }
   renderAccountSteps();
   BACK_FROM_ACCOUNT.focus();
+  void loadMailSettings();
+  void partnerCard.open({ isFromLink });
+}
+
+function setMailDisabled(isDisabled) {
+  for (const control of [MAIL_REMINDERS, MAIL_REPORT, MAIL_SAVE]) {
+    control.disabled = isDisabled;
+  }
+}
+
+function clearMailCard() {
+  latestMailRequest += 1;
+  MAIL_DELAYED.hidden = true;
+  MAIL_REMINDERS.checked = false;
+  MAIL_REPORT.checked = false;
+  setMailDisabled(true);
+  MAIL_STATUS.textContent = '';
+  MAIL_ERROR.textContent = '';
+}
+
+// Hämtar eller sparar valen med rutorna och knappen avslagna. Svaret är true eller false,
+// eller null när det hör till ett tidigare konto eller en tidigare öppning av vyn.
+async function requestMailSettings(init) {
+  latestMailRequest += 1;
+  const mailRequest = latestMailRequest;
+  const mailEpoch = accountEpoch;
+  setMailDisabled(true);
+  MAIL_STATUS.textContent = '';
+  MAIL_ERROR.textContent = '';
+  let response = null;
+  try {
+    response = await sendWithSession('/api/mig/utskick', init);
+  } catch {
+    // Noteras; skrivs först efter kontrollen av kontot nedan.
+  }
+  const body = response === null ? {} : await readJson(response);
+  if (mailEpoch !== accountEpoch || mailRequest !== latestMailRequest) {
+    return null;
+  }
+  if (response !== null && sessionExpired(response)) {
+    return null;
+  }
+  if (response?.status !== 200) {
+    MAIL_ERROR.textContent = generalText(body);
+    return false;
+  }
+  MAIL_REMINDERS.checked = body.reminders === true;
+  MAIL_REPORT.checked = body.monthlyReport === true;
+  MAIL_DELAYED.hidden = body.delayed !== true;
+  return true;
+}
+
+async function loadMailSettings() {
+  if (MAIL_CARD.hidden) {
+    return;
+  }
+  clearMailCard();
+  if (await requestMailSettings()) {
+    setMailDisabled(false);
+  }
+}
+
+async function saveMailSettings() {
+  const sentStep = userStep;
+  const isSaved = await requestMailSettings({
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reminders: MAIL_REMINDERS.checked, monthlyReport: MAIL_REPORT.checked })
+  });
+  if (isSaved === null) {
+    return;
+  }
+  setMailDisabled(false);
+  if (isSaved) {
+    MAIL_STATUS.textContent = 'Sparat.';
+  } else if (ACCOUNT_VIEW.hidden) {
+    monthErrors.add('save', `Valen för mejl sparades inte: ${MAIL_ERROR.textContent}`);
+  }
+  // Knappen tappade fokus när den slogs av.
+  if (isFocusFree(MAIL_FORM, sentStep)) {
+    MAIL_SAVE.focus();
+  }
+}
+
+// Länken i ett mejl fungerar utan inloggning, och först klicket stänger av något.
+async function unsubscribeFromMail() {
+  const key = unsubscribeKey;
+  UNSUBSCRIBE_SUBMIT.disabled = true;
+  UNSUBSCRIBE_ERROR.textContent = '';
+  let isDone = false;
+  let text = GENERAL_ERROR;
+  try {
+    const response = await fetch(`/api/avregistrera/${encodeURIComponent(key)}`, { method: 'POST' });
+    isDone = response.status === 204;
+    if (response.status === 404) { text = generalText(await readJson(response)); }
+  } catch {
+    // Samma text som för ett fel från servern.
+  }
+  // En annan länk har öppnats i fliken under tiden, och frågan gäller nu den.
+  if (key !== unsubscribeKey) {
+    return;
+  }
+  if (!isDone) {
+    UNSUBSCRIBE_SUBMIT.disabled = false;
+    UNSUBSCRIBE_ERROR.textContent = text;
+    UNSUBSCRIBE_SUBMIT.focus();
+    return;
+  }
+  UNSUBSCRIBE_QUESTION.hidden = true;
+  UNSUBSCRIBE_STATUS.textContent = 'Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.';
+  UNSUBSCRIBE_STATUS.focus();
+  // Rutorna i Mitt konto kan visa valen från före klicket.
+  if (!ACCOUNT_VIEW.hidden) {
+    void loadMailSettings();
+  }
 }
 
 function accountHeaders() {
@@ -4104,10 +4276,14 @@ async function loadMe() {
     }
     accountId = typeof body.id === 'string' ? body.id : null;
     renderUser(body.email);
+    MAIL_CARD.hidden = body.mailings !== true;
     showMonthView();
     if (startInCalc) {
       startInCalc = false;
       showCalcView();
+    }
+    if (readPartnerToken() !== null) {
+      showAccountView({ isFromLink: true });
     }
     await loadCategories();
     if (loadMeEpoch !== accountEpoch) {
@@ -4195,6 +4371,33 @@ const calendarView = createCalendarView({
   today: todayIso
 });
 
+const partnerView = createPartnerView({
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  today: todayIso,
+  setCardAmount,
+  depositText: DEPOSIT_TEXT
+});
+
+function openPartnerView() {
+  openView(PARTNER_VIEW, BACK_FROM_PARTNER, () => partnerView.open(currentMonth));
+}
+
+const partnerCard = createPartnerCard({
+  generalText,
+  sessionExpired,
+  askRemoval,
+  onLateError: (text) => monthErrors.add('save', text),
+  userStep: () => userStep,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  token: readPartnerToken,
+  forgetToken: () => setPartnerToken(null),
+  showBudget: openPartnerView
+});
+
 fillOptions('#item-interval', INTERVAL_LABELS);
 
 REMIND_DAYS_FIELD.setAttribute('min', String(REMIND_DAYS_MIN));
@@ -4280,6 +4483,17 @@ DELETE_RESTART.addEventListener('click', () => {
   restartAccountCard('delete').focus();
 });
 
+MAIL_FORM.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!MAIL_SAVE.disabled) {
+    void saveMailSettings();
+  }
+});
+
+UNSUBSCRIBE_SUBMIT.addEventListener('click', () => {
+  void unsubscribeFromMail();
+});
+
 LOGOUT_ALL.addEventListener('click', () => {
   void logOutEverywhere();
 });
@@ -4360,6 +4574,14 @@ SHOW_CONTRACTS.addEventListener('click', () => {
 BACK_FROM_CONTRACTS.addEventListener('click', () => {
   showMonthView();
   SHOW_CONTRACTS.focus();
+});
+
+SHOW_PARTNER.addEventListener('click', openPartnerView);
+
+BACK_FROM_PARTNER.addEventListener('click', () => {
+  partnerView.clear();
+  showMonthView();
+  SHOW_PARTNER.focus();
 });
 
 SHOW_SETTINGS.addEventListener('click', () => {
@@ -4475,6 +4697,49 @@ FORM.addEventListener('submit', (event) => {
     return;
   }
   void submitForm(SUBMIT_BUTTON);
+});
+
+// Enda stället som läser nycklarna ur ett mejls länk. De ska inte stå kvar i adressen eller
+// historiken. Svarar med länkens prefix när en nyckel lästes, annars null.
+function readMailLink() {
+  const { hash } = location;
+  if (hash.startsWith(UNSUBSCRIBE_HASH)) {
+    history.replaceState(null, '', `/app${location.search}`);
+    unsubscribeKey = hash.slice(UNSUBSCRIBE_HASH.length);
+    UNSUBSCRIBE_CARD.hidden = unsubscribeKey === '';
+    UNSUBSCRIBE_QUESTION.hidden = false;
+    UNSUBSCRIBE_SUBMIT.disabled = false;
+    UNSUBSCRIBE_STATUS.textContent = '';
+    UNSUBSCRIBE_ERROR.textContent = '';
+    return unsubscribeKey === '' ? null : UNSUBSCRIBE_HASH;
+  }
+  if (!hash.startsWith(PARTNER_HASH)) {
+    return null;
+  }
+  history.replaceState(null, '', `/app${location.search}`);
+  const token = hash.slice(PARTNER_HASH.length);
+  if (token === '') {
+    return null;
+  }
+  setPartnerToken(token);
+  return PARTNER_HASH;
+}
+
+// Först av allt, före det första anropet.
+readMailLink();
+
+// En länk som öppnas i en flik där appen redan visas laddar inte om sidan.
+window.addEventListener('hashchange', () => {
+  const link = readMailLink();
+  if (link === UNSUBSCRIBE_HASH) {
+    UNSUBSCRIBE_SUBMIT.focus();
+  } else if (link === null) {
+    return;
+  } else if (accountId !== null) {
+    showAccountView({ isFromLink: true });
+  } else if (signedOut && loginNoteText(loginMode) !== '') {
+    LOGIN_NOTE.textContent = loginNoteText(loginMode);
+  }
 });
 
 {

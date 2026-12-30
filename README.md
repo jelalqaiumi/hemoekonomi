@@ -761,6 +761,7 @@ du:
   med en rad per post och månad, som appen visar dem. Den är gjord för Excel och
   andra kalkylprogram, på samma sätt som [rapportens fil](#rapport-och-csv-export).
 - **Hämta in ett kontoutdrag**, se [nedan](#hämta-in-ett-kontoutdrag).
+- **Bjuda in din partner**, se [Partner](#partner).
 - **Ta bort kontot** och allt som hör till det för gott. Skriv lösenordet och klicka
   **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra.
 
@@ -769,6 +770,20 @@ e-post kan du inte byta adress själv. Lokalt skrivs koderna i terminalen.
 
 Loggar någon in på ett annat konto i en annan flik säger appen ifrån vid nästa klick
 och visar det konto som är inloggat. Inget sparas i fel konto.
+
+### Partner
+
+Två konton kan kopplas ihop, och var och en väljer om den andra får se budgeten.
+
+1. Skriv din partners e-postadress i kortet **Partner** och klicka **Skicka inbjudan**.
+   Partnern får ett mejl med en länk och svarar i appen, inloggad med den adressen.
+2. Svara på **Får din partner se hela din budget?** med **Ja** eller **Nej** och klicka
+   **Spara**. Svaret är Nej tills du ändrar det.
+
+Med Ja ser partnern allt i din budget, också tidigare månader, men kan inte ändra
+något. Du ser partnerns budget med knappen **Partner** i sidomenyn, om partnern har
+svarat Ja. Ta bort kopplingen gör du i samma kort. Byter du lösenord med **Glömt
+lösenordet?** blir ditt svar Nej.
 
 ### Hämta in ett kontoutdrag
 
@@ -1051,8 +1066,10 @@ tidigare förfallodag som inte är betald. Raden visar när räkningen förfalle
 antalet dagar du valde, står det överst i månadsvyn när du öppnar appen, till
 exempel `1 räkning förfaller snart.` **Stäng** döljer påminnelsen tills du laddar
 om sidan eller loggar in igen. Samma text står i vyn Översikt, och räkningarna är
-markerade med färg i kortet. Appen skickar inget mejl och ingen notis utanför
-appen.
+markerade med färg i kortet. Appen skickar inga notiser utanför webbläsaren.
+Påminnelser via mejl finns bara när den som driftar appen har slagit på dem, och
+bara för den som själv väljer det i Mitt konto, se
+[Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport).
 
 Klicka **Markera som betald** i kortet eller på räkningens rad i månadsvyn:
 
@@ -1076,6 +1093,9 @@ också hur mycket du behöver spara i månaden för att nå det.
 Knappen **+ Sätt in** på ett mål öppnar ett formulär med belopp och datum. **Ett
 negativt belopp är ett uttag.** Noll avvisas med
 `Beloppet får inte vara 0 kr. Skriv ett minustecken framför för ett uttag.`
+
+Ett mål har knapparna **Ändra** och **Ta bort**, och det har också varje insättning.
+Budgettaken tar du bort på samma sätt i kortet **Budget**.
 
 **En insättning räknas som sparande i månaden.** Den syns under **Sparande** i
 kategorin Sparmål i den månad insättningen har datum, från och med den månad du
@@ -1337,7 +1357,7 @@ uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 7.
+något. Den här versionen använder databasversion 15.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -1348,9 +1368,21 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 - **Version 6** lägger till en tabell för valutakurserna och ändrar inget annat.
 - **Version 7** lägger till två tabeller, för gränserna för antalet mejl och för
   koderna i Mitt konto, och ändrar inget annat.
+- **Version 8** lägger till en tabell som hindrar att samma sparning görs två gånger.
+- **Version 9** lägger till bindningstiden på de återkommande posterna. Den är tom
+  från början.
+- **Version 10** lägger till en tabell för svaren om dina abonnemang.
+- **Version 11** lägger till tre tabeller för mejlen med påminnelser och
+  månadsrapport. Båda är av för alla konton.
+- **Version 12** lägger till en tabell för när de mejlen senast skickades.
+- **Version 13** lägger till två tabeller för partnern: kopplingen och inbjudan. Ingen är
+  kopplad när den körs.
+- **Version 14** lägger till en tabell för nyhetsbrevets prenumeranter. Den är tom
+  tills nyhetsbrevet öppnas.
+- **Version 15** lägger till en tabell för [besöksstatistiken](#se-hur-många-som-besöker-sidorna).
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5, 6 och 7
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 15
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
@@ -1390,6 +1422,8 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `RESEND_FROM` | Adressen mejlet skickas från, `noreply@hemochekonomi.se`. Domänen måste vara verifierad i Resend. Appen lägger själv till namnet Hem och Ekonomi. **Krävs i drift**, och överallt där `RESEND_API_KEY` är satt. |
 | `NODE_ENV` | `production` i drift: sätter `Secure` på inloggningscookien och låter servern lyssna på alla nätverkskort. Kräver giltiga värden i `APP_URL` och `DATABASE_URL`. **Sätt den inte lokalt**: över `http://127.0.0.1` skickar webbläsaren då aldrig tillbaka cookien, och du kan inte logga in. |
 | `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
+| `MAILING_JOB_KEY` | Nyckeln som startar dagens mejl med påminnelser och månadsrapporter, 43 till 128 tecken. Inte satt: mejlen är avstängda och syns ingenstans i appen. Se [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport). |
+| `NEWSLETTER_OPEN` | `ja` öppnar anmälan till nyhetsbrevet. `stangt` tar inte emot nya anmälningar, men den som är med kan avsluta. Har nyhetsbrevet varit öppet: byt till `stangt`, ta inte bort variabeln, så länge någon adress finns kvar. Allt annat, och ingen variabel alls: nyhetsbrevet finns inte. **Sätt den inte än**: inget nyhetsbrev skickas. |
 
 ### När `APP_URL` saknas eller är fel
 
@@ -1571,10 +1605,10 @@ kommandona i Kommandotolken (`cmd`), eftersom PowerShell läser citattecknen ann
 ### Om en publicering går fel
 
 **Render → Rollback fungerar inte efter att databasen har uppgraderats.** Den förra
-versionen vägrar starta mot databasversion 7. Gör så här i stället:
+versionen vägrar starta mot databasversion 14. Gör så här i stället:
 
 1. **Rätta framåt**, i första hand: en ny commit som rättar felet eller tar tillbaka
-   ändringen, men som behåller filen `src/server/migration-account-codes.js` och dess
+   ändringen, men som behåller filerna `src/server/migration-*.js` och deras
    steg i `MIGRATION_STEPS`. Inga uppgifter går förlorade.
 2. **Neons återställning**, bara om uppgifter är skadade: återställ databasen till en
    tidpunkt före publiceringen (inom 6 timmar på gratisnivån) och välj **därefter**
@@ -1583,6 +1617,59 @@ versionen vägrar starta mot databasversion 7. Gör så här i stället:
 
 Skriv upp klockslaget i UTC strax före publiceringen, och publicera när du kan följa
 sajten i 6 timmar.
+
+### 6. Mejl med påminnelser och månadsrapport
+
+**Mejlen är avstängda tills du själv slår på dem med nyckeln `MAILING_JOB_KEY`.** Utan
+den syns varken kortet **Mejl från appen** i Mitt konto eller texterna om mejlen i
+integritetspolicyn, och inget sådant mejl skickas. Arbetsflödet hos GitHub
+(`.github/workflows/utskick.yml`) startar en gång om dagen också utan nyckeln, men skriver
+då bara `Nyckeln är inte inlagd. Inget skickas.` och blir grönt.
+
+Så slår du på dem, i den här ordningen:
+
+1. Publicera. Ingenting syns eller skickas än. Mejl via Resend måste fungera, se
+   [steg 3](#3-mejl-via-resend).
+2. Skapa nyckeln på din dator. Klistra aldrig in den i en chatt eller en fil i projektet.
+
+   ```
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```
+
+3. GitHub, ditt repo: **Settings → Secrets and variables → Actions → New repository
+   secret**. Namnet är `MAILING_JOB_KEY`.
+4. Render, tjänsten: **Environment**, samma namn och värde. Spara och vänta på
+   omstarten. Nu syns kortet och policytexterna. Har nyckeln fel form står
+   `Utskicken är avstängda: MAILING_JOB_KEY ska ha 43 till 128 tecken, …` i Renders logg.
+5. GitHub: **Actions → Dagens utskick → Run workflow**. Jobbet ska bli grönt med
+   `Servern svarade 204.`, och raden `Mejlen skickas inte just nu.` försvinner ur kortet
+   nästa gång du öppnar Mitt konto.
+
+Båda valen är av för varje konto tills användaren slår på dem, och varje mejl har en
+länk som stänger av dem utan inloggning.
+
+**Om jobbet är rött** visar GitHub vad servern svarade:
+
+| Text | Vad du gör |
+|---|---|
+| `Servern svarade 401.` | Nycklarna hos GitHub och Render är olika. |
+| `Servern svarade 404.` | Nyckeln saknas hos Render eller har fel form. |
+| `Servern svarade 502.` | Inget mejl skickades säkert: Resend sa nej eller svarade inte som den ska. Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). Efter tre mejl i rad utan säkert svar stannar körningen, och nästa körning tar resten. |
+| `Servern svarade 500.` eller `000.` | Något gick fel i appen, eller så svarade den inte i tid. Titta i Renders logg. |
+
+Hur många mejl som skickades står bara i Renders logg, på raden som börjar med `Utskick:`.
+
+**Slå på schemat igen.** Säger kortet `Mejlen skickas inte just nu.` har inget utskick
+blivit klart på tre dygn. Öppna **Actions → Dagens utskick** hos GitHub. Är flödet
+avstängt väljer du **Enable workflow** och sedan **Run workflow**. GitHub stänger av
+scheman i öppna repon efter 60 dagar utan aktivitet, och du får kanske inget mejl om
+det. Schemat kan också starta senare än klockslaget i filen.
+
+**Pausa mejlen** gör du hos GitHub med **Disable workflow**, inte genom att ta bort nyckeln
+hos Render. Då försvinner texterna i policyn fast användarnas val ligger kvar.
+
+**Byt nyckel** genom att lägga in ett nytt värde i punkt 3 och 4. Jobbet blir rött med
+`401` tills båda är bytta.
 
 ---
 
@@ -1717,12 +1804,6 @@ Lokalt räknas dina besök på samma sätt, i din egen databas.
 **Öppna inte appen i två flikar samtidigt.** Flikarna uppdaterar inte varandra.
 Har du ändrat något i en annan flik: ladda om sidan.
 
-**Sparmål, insättningar och tak går inte att ta bort från sidan.** Gränssnittet
-har ingen knapp för att ändra eller ta bort ett sparmål eller en insättning, eller
-för att ta bort ett tak. Det du kan göra är att rätta en insättning med ett uttag
-på samma belopp och ersätta ett tak med ett nytt. En räkning ändrar du och tar
-bort på dess rad i månadsvyn, som andra utgifter.
-
 **Räkningar och sparmål räknas mot dagens datum** när sidan laddas. Står sidan
 öppen över midnatt: ladda om den.
 
@@ -1742,13 +1823,15 @@ månadsbetalningen för ett lån och värdet i Ränta på ränta.
 
 ## Inte byggt
 
-- **Delat hushåll.** Varje konto är en person.
-- **Påminnelser utanför appen.** Inga notiser. Appen mejlar bara om
-  själva kontot: koder, beskedet om att ett konto redan finns, länken för nytt
-  lösenord och beskedet om att adressen har bytts.
-  Påminnelsen om räkningar syns bara i appen.
+- **Gemensamma utgifter.** Varje konto är en person. Partnern kan få se din budget, se
+  [Partner](#partner), men inte lägga in något i den.
+- **Notiser i telefonen eller datorn.** Påminnelser syns i appen. Via mejl kommer de bara
+  om de är påslagna, se
+  [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport).
+- **Nyhetsbrevet.** Anmälan, bekräftelse och avslut är byggda (`src/server/newsletter.js`)
+  men **stängda**: utan `NEWSLETTER_OPEN=ja` finns varken formulär, vägar eller text på
+  sidorna, och ingen adress kan sparas. Själva utskicket är inte byggt.
 - **Ångra en betald räkning.** Det finns ingen knapp för det.
-- **Ändra eller ta bort sparmål och insättningar.** Se [Bra att veta](#bra-att-veta).
 - **Andra valutor än SEK i budgeten.** Valutaräknaren i [Räkna](#räkna) räknar bara
   om ett belopp och sparar inget.
 
@@ -1777,6 +1860,7 @@ tests/         Testsviten som npm test kör.
 | `src/web/typsnitt/OFL.txt` | Typsnittets licens. Den måste följa med filen. |
 | `src/web/bilder/` | Loggan, skärmbilderna och bilden överst på landningssidan. |
 | `scripts/statistik.sql` | Frågan som visar [besöksstatistiken](#se-hur-många-som-besöker-sidorna). |
+| `.github/workflows/utskick.yml` | Schemat som startar dagens mejl. Gör ingenting utan nyckeln. |
 | `scripts/check-deps.js` | Kontrollen av beroenden som `npm run check-deps` kör. |
 | `audit-undantag.json` | Undantagen från den kontrollen. |
 | `.env.example` | Mall för miljövariablerna i drift. |

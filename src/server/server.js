@@ -24,6 +24,10 @@ import { closeDatabase, DATABASE_MESSAGES, getDatabase, hasPostgresUrl } from '.
 import { isProduction } from './env.js';
 import { GLOSSARY_LINK, GLOSSARY_PATH, createGlossaryStore, glossaryPaths, renderGlossaryPage } from './glossary.js';
 import { errorLabel, logError, requestLabel } from './log.js';
+import { insertMailTexts } from './mail-texts.js';
+import { MAILING_KEY_WARNING, isMailingKeyMalformed, isMailingOn } from './mailing-job.js';
+import { NEWSLETTER_END_PAGE, NEWSLETTER_SCRIPT_PATH, insertNewsletter, isNewsletterPage, renderNewsletterPage } from './newsletter-pages.js';
+import { canEndNewsletter, isNewsletterOpen } from './newsletter.js';
 import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
@@ -95,6 +99,7 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/import.js': { file: 'import.js', type: JS_TYPE },
   '/jamforelse.js': { file: 'jamforelse.js', type: JS_TYPE },
   '/kalender.js': { file: 'kalender.js', type: JS_TYPE },
+  '/partner.js': { file: 'partner.js', type: JS_TYPE },
   '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
   '/raknesida.js': { file: 'raknesida.js', type: JS_TYPE },
   '/rakneregler.js': { file: 'rakneregler.js', type: JS_TYPE },
@@ -102,9 +107,12 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/app.webmanifest': { file: 'app.webmanifest', type: MANIFEST_TYPE },
   '/offline.html': { file: 'offline.html', type: HTML_TYPE },
   '/offline.css': { file: 'offline.css', type: CSS_TYPE },
+  [NEWSLETTER_SCRIPT_PATH]: { file: 'nyhetsbrev.js', type: JS_TYPE },
   '/typsnitt/plus-jakarta-sans.woff2': { file: 'typsnitt/plus-jakarta-sans.woff2', type: FONT_TYPE },
   '/typsnitt/OFL.txt': { file: 'typsnitt/OFL.txt', type: TEXT_TYPE }
 }));
+
+const POLICY_PATH = '/integritet';
 
 const CORE_PREFIX = '/core/';
 // Talen som jämförelsen använder lämnas inte ut så länge den är avstängd.
@@ -192,7 +200,8 @@ function showsAccount(req, pathname) {
 }
 
 async function serveStatic(req, res, pathname, today, stores, comparisonVisible) {
-  const target = resolveStaticFile(pathname, comparisonVisible);
+  const isClosed = pathname === NEWSLETTER_SCRIPT_PATH && !canEndNewsletter();
+  const target = isClosed ? null : resolveStaticFile(pathname, comparisonVisible);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
     sendNotFound(res);
@@ -206,7 +215,9 @@ async function serveStatic(req, res, pathname, today, stores, comparisonVisible)
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
     const day = today();
-    const text = insertTip(insertArticles(content.toString('utf8'), await stores.articles.read()), await stores.tips.read(), day);
+    const source = content.toString('utf8');
+    const page = insertArticles(pathname === POLICY_PATH ? insertMailTexts(source, isMailingOn()) : source, await stores.articles.read());
+    const text = insertNewsletter(insertTip(page, await stores.tips.read(), day), isNewsletterOpen(), canEndNewsletter());
     body = renderPage(text, publicBaseUrl(req), day.slice(0, 4));
   }
   if (NOINDEX_PATHS.includes(pathname)) {
@@ -347,6 +358,22 @@ async function serveArticles(req, res, pathname, today, stores) {
   return true;
 }
 
+// Sidorna som länkarna i nyhetsbrevets mejl leder till. Stängt är de okända adresser.
+async function serveNewsletterPage(req, res, pathname, today, stores) {
+  const isServed = pathname === NEWSLETTER_END_PAGE ? canEndNewsletter() : isNewsletterOpen();
+  if (!isNewsletterPage(pathname) || !isServed) {
+    return false;
+  }
+  const template = await fs.readFile(path.join(getArticleDir(), 'mall.html'), 'utf8');
+  const html = insertArticles(renderNewsletterPage(template, pathname), await stores.articles.read());
+  await sendCacheable(req, res, renderPage(html, publicBaseUrl(req), today().slice(0, 4)), {
+    'Content-Type': HTML_TYPE,
+    'Content-Security-Policy': PAGE_POLICY,
+    'X-Robots-Tag': 'noindex'
+  });
+  return true;
+}
+
 async function handleRequest(req, res, today, stores, comparisonVisible) {
   let url;
   try {
@@ -416,6 +443,10 @@ async function handleRequest(req, res, today, stores, comparisonVisible) {
   }
 
   if (await serveChecklists(req, res, pathname, today, stores)) {
+    return;
+  }
+
+  if (await serveNewsletterPage(req, res, pathname, today, stores)) {
     return;
   }
 
@@ -501,6 +532,9 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
   // En lokal databas i drift försvinner när servern startar om.
   if (isProduction() && !hasPostgresUrl()) {
     throw new ServerStartError(START_MESSAGES.invalidDatabaseUrl);
+  }
+  if (isMailingKeyMalformed()) {
+    console.error(MAILING_KEY_WARNING);
   }
   try {
     await getDatabase();

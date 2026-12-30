@@ -208,6 +208,7 @@ const LAYOUT_RULES = `
 #import-view,
 #settings-view,
 #calendar-view,
+#partner-view,
 #contracts-view,
 #calc-view {
   display: grid;
@@ -383,6 +384,7 @@ const LAYOUT_RULES = `
 #import-view,
 #settings-view,
 #calendar-view,
+#partner-view,
 #contracts-view,
 #calc-view {
   animation: vy-in 0.25s ease-out;
@@ -405,6 +407,7 @@ button:active {
   #import-view,
   #settings-view,
   #calendar-view,
+  #partner-view,
   #contracts-view,
   #calc-view {
     animation: none;
@@ -706,6 +709,7 @@ const ACCOUNT_RULES = `
 #logout-all,
 #account-export,
 #account-csv,
+#show-import,
 #email-restart,
 #delete-restart {
   margin-left: 0;

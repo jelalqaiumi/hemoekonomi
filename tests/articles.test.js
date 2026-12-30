@@ -20,6 +20,7 @@ import { closeDatabase, exec, getDatabase, write } from '../src/server/db.js';
 import { getArticleDir, getWebDir } from '../src/server/paths.js';
 import { readCachedExchangeRates } from '../src/server/rates.js';
 import { renderPage, sitemapXml } from '../src/server/seo.js';
+import { insertNewsletter } from '../src/server/newsletter-pages.js';
 import { createRequestHandler, createServer, start } from '../src/server/server.js';
 import { TOMMA_LAGER } from './helpers/innehall.js';
 import { assertShareImage } from './helpers/png.js';
@@ -573,7 +574,7 @@ test('(AR8) ett utkast syns lokalt, märkt och utan indexering, och ingenstans i
 
 const MENYLANK = '<a href="/artiklar">Artiklar</a>';
 const LANK = `<li>${MENYLANK}</li>`;
-const landningsfilen = () => fs.readFile(path.join(getWebDir(), 'landning.html'), 'utf8');
+const landningsfilen = async () => insertNewsletter(await fs.readFile(path.join(getWebDir(), 'landning.html'), 'utf8'), false);
 
 test('(AR15) startsidan har de tre nyaste korten mellan skärmbilderna och fördelarna', async (t) => {
   const { port, get } = await starta(t, {

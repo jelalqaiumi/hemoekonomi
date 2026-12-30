@@ -37,7 +37,10 @@ import { readContracts, setUsage } from './contracts.js';
 import { DatabaseError, getDatabase, readRows } from './db.js';
 import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readGoals, removeDeposit, removeGoal, updateDeposit, updateGoal } from './goals.js';
 import { logError, routeLabel } from './log.js';
+import { canEndNewsletter, confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from './newsletter.js';
+import { readMailSettings, saveMailSettings, unsubscribe } from './mail-settings.js';
 import { sendEmailChangedMail } from './mail.js';
+import { areMailingsDelayed, isMailingOn, matchesJobKey, runMailingJob } from './mailing-job.js';
 import {
   OVERVIEW_MAX_MONTHS,
   OVERVIEW_MIN_MONTHS,
@@ -59,6 +62,7 @@ import {
   updateMonthItem
 } from './months.js';
 import { markNoticeShown, readNotices } from './notices.js';
+import { answerInvite, cancelInvite, readInvite, readPartner, readPartnerBudget, removeLink, requestInvite, setSharing } from './partner.js';
 import { publicBaseUrl } from './public-url.js';
 import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
@@ -71,6 +75,7 @@ export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
 export const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
 
 const MESSAGES = Object.freeze({
+  brokenUnsubscribeLink: 'Länken är inte hel. Öppna den från mejlet igen, eller stäng av mejlen under Mitt konto.',
   unknownPath: 'Okänd adress.',
   methodNotAllowed: 'Metoden stöds inte.',
   entryNotFound: 'Posten finns inte.',
@@ -167,6 +172,17 @@ const DELETE_CODE_PATH = '/api/mig/radera-kod';
 const EMAIL_CODE_PATH = '/api/mig/epost-kod';
 const EMAIL_PATH = '/api/mig/epost';
 const LOGOUT_EVERYWHERE_PATH = '/api/mig/logga-ut-alla';
+const MAIL_SETTINGS_PATH = '/api/mig/utskick';
+const NEWSLETTER_PATH = '/api/nyhetsbrev';
+const NEWSLETTER_CONFIRM_PATH = '/api/nyhetsbrev/bekrafta';
+const NEWSLETTER_END_PATH = '/api/nyhetsbrev/avsluta';
+const UNSUBSCRIBE_PATH_PREFIX = '/api/avregistrera/';
+const MAILING_JOB_PATH = '/api/jobb/utskick';
+const PARTNER_PATH = '/api/partner';
+const PARTNER_INVITE_PATH = '/api/partner/inbjudan';
+const PARTNER_INVITE_SHOW_PATH = '/api/partner/inbjudan/visa';
+const PARTNER_INVITE_ANSWER_PATH = '/api/partner/inbjudan/svar';
+const PARTNER_BUDGET_PATH_PREFIX = '/api/partner/budget/';
 
 const UNPARSABLE = Symbol('unparsable');
 
@@ -382,6 +398,15 @@ function itemsYearFromPath(pathname) {
   return year < ITEMS_CSV_FIRST_YEAR || year > ITEMS_CSV_LAST_YEAR ? null : parts[0];
 }
 
+// Partnerns budget läses med månaden och dagens datum, som i webbläsaren.
+function partnerBudgetFromPath(pathname) {
+  if (!pathname.startsWith(PARTNER_BUDGET_PATH_PREFIX)) {
+    return null;
+  }
+  const parts = pathname.slice(PARTNER_BUDGET_PATH_PREFIX.length).split('/');
+  return parts.length === 2 && parts[0] !== '' && parts[1] !== '' ? { month: parts[0], today: parts[1] } : null;
+}
+
 export async function handleApiRequest(req, res, pathname, now = nowIso()) {
   if (pathname !== '/api' && !pathname.startsWith(API_PREFIX)) {
     return false;
@@ -492,6 +517,38 @@ async function routeApiRequest(req, res, pathname, now) {
   if (pathname === LOGOUT_EVERYWHERE_PATH) {
     if (req.method === 'POST') {
       await handleLogOutEverywhere(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === MAIL_SETTINGS_PATH) {
+    if (req.method === 'GET') {
+      await handleReadMailSettings(req, res, now);
+      return true;
+    }
+    if (req.method === 'PUT') {
+      await handleSaveMailSettings(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === MAILING_JOB_PATH && isMailingOn()) {
+    if (req.method === 'POST') {
+      await handleMailingJob(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const unsubscribeKey = segmentAfter(pathname, UNSUBSCRIBE_PATH_PREFIX);
+  if (unsubscribeKey !== null) {
+    if (req.method === 'POST') {
+      await handleUnsubscribe(res, unsubscribeKey);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -808,6 +865,91 @@ async function routeApiRequest(req, res, pathname, now) {
     }
     if (req.method === 'DELETE') {
       await handleDeleteMonthItem(req, res, now, itemId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_PATH) {
+    if (req.method === 'GET') {
+      await handleReadPartner(req, res, now);
+      return true;
+    }
+    if (req.method === 'PUT') {
+      await handleSetSharing(req, res, now);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleRemovePartner(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_INVITE_PATH) {
+    if (req.method === 'POST') {
+      await handleInvitePartner(req, res, now);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleCancelInvite(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_INVITE_SHOW_PATH) {
+    if (req.method === 'POST') {
+      await handleReadInvite(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === PARTNER_INVITE_ANSWER_PATH) {
+    if (req.method === 'POST') {
+      await handleAnswerInvite(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const partnerBudget = partnerBudgetFromPath(pathname);
+  if (partnerBudget !== null) {
+    if (req.method === 'GET') {
+      await handleReadPartnerBudget(req, res, now, partnerBudget);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === NEWSLETTER_PATH && isNewsletterOpen()) {
+    if (req.method === 'POST') {
+      await handleSubscribe(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === NEWSLETTER_CONFIRM_PATH && isNewsletterOpen()) {
+    if (req.method === 'POST') {
+      await handleConfirmSubscription(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === NEWSLETTER_END_PATH && canEndNewsletter()) {
+    if (req.method === 'POST') {
+      await handleEndSubscription(req, res, now);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -2037,7 +2179,7 @@ async function handleMe(req, res, now) {
   if (session === null) {
     return;
   }
-  sendJson(res, 200, { email: session.email, id: session.userId });
+  sendJson(res, 200, { email: session.email, id: session.userId, mailings: isMailingOn() });
 }
 
 // Begäran om en kod för kontot: request är requestDeleteCode eller requestEmailChange.
@@ -2140,6 +2282,266 @@ async function handleDeleteAccount(req, res, now) {
   res.end();
 }
 
+// Har något utskick blivit klart nyligen? Utan utskicken är frågan ointressant.
+async function mailSettingsBody(settings, now) {
+  return { ...settings, delayed: isMailingOn() && await areMailingsDelayed(getDatabase(), { now }) };
+}
+
+async function handleReadMailSettings(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let settings;
+  try {
+    settings = await mailSettingsBody(await readMailSettings(userId), now);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, settings);
+}
+
+function isMailSettings(body) {
+  return isPlainObject(body)
+    && Object.keys(body).length === 2
+    && typeof body.reminders === 'boolean'
+    && typeof body.monthlyReport === 'boolean';
+}
+
+async function handleSaveMailSettings(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  if (!isMailSettings(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let settings;
+  try {
+    settings = await mailSettingsBody(await saveMailSettings(userId, body), now);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, settings);
+}
+
+// Utan session: nyckeln i länken räcker, och den kan bara stänga av. Svaret är detsamma
+// för en okänd nyckel.
+async function handleUnsubscribe(res, key) {
+  let isKnown;
+  try {
+    isKnown = await unsubscribe(key);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (!isKnown) {
+    sendJson(res, 404, { error: MESSAGES.brokenUnsubscribeLink });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+// Startas utifrån med nyckeln i MAILING_JOB_KEY, utan session. Svaret kommer när körningen är klar.
+async function handleMailingJob(req, res, now) {
+  let status = 401;
+  if (matchesJobKey(req.headers.authorization)) {
+    try {
+      status = await runMailingJob(getDatabase(), { now });
+    } catch (error) {
+      sendFailure(res, error);
+      return;
+    }
+  }
+  res.writeHead(status, status === 204 ? undefined : { 'Content-Length': 0 });
+  res.end();
+}
+
+async function handleReadPartner(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let partner;
+  try {
+    partner = await readPartner(getDatabase(), { userId, now });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, partner);
+}
+
+// Anropen som ändrar något hos partnern eller bär ett token. De kräver X-Account. isValid
+// prövar kroppen, som är null för ett anrop utan kropp. run svarar med { status, … }.
+async function answerPartner(req, res, now, { isValid, run }) {
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
+  if (session === null) {
+    return;
+  }
+  const body = isValid === null ? null : parseBody(await readBody(req));
+  if (isValid !== null && !(isPlainObject(body) && isValid(body))) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await run(session.userId, body);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  const { status, message, ...answer } = result;
+  if (message !== undefined) {
+    sendAuthError(res, result);
+    return;
+  }
+  if (status === 204) {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  sendJson(res, status, answer);
+}
+
+async function handleSetSharing(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: ({ linkId, shares }) => typeof linkId === 'string' && typeof shares === 'boolean',
+    run: (userId, { linkId, shares }) => setSharing(getDatabase(), { userId, linkId, shares })
+  });
+}
+
+async function handleRemovePartner(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: ({ linkId }) => typeof linkId === 'string',
+    run: (userId, { linkId }) => removeLink(getDatabase(), { userId, linkId })
+  });
+}
+
+async function handleInvitePartner(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: () => true,
+    run: (userId, { email }) => {
+      const appUrl = publicBaseUrl(req);
+      return appUrl === null
+        ? { status: 500, message: MESSAGES.missingAppUrl }
+        : requestInvite(getDatabase(), { userId, email, ip: clientIp(req), now, appUrl });
+    }
+  });
+}
+
+async function handleCancelInvite(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: null,
+    run: async (userId) => {
+      await cancelInvite(getDatabase(), { userId });
+      return { status: 204 };
+    }
+  });
+}
+
+async function handleReadInvite(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: () => true,
+    run: (userId, { token }) => readInvite(getDatabase(), { userId, token, now })
+  });
+}
+
+async function handleAnswerInvite(req, res, now) {
+  await answerPartner(req, res, now, {
+    isValid: ({ accept }) => typeof accept === 'boolean',
+    run: (userId, { token, accept }) => answerInvite(getDatabase(), { userId, token, accept, now })
+  });
+}
+
+// Den enda vägen som lämnar ut uppgifter ur ett annat konto. Rätten avgörs i
+// partner-access.js, och budget är null både utan partner och när partnern svarat Nej.
+async function handleReadPartnerBudget(req, res, now, { month, today }) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoMonth(month)) {
+    sendJson(res, 400, { error: MESSAGES.invalidMonth });
+    return;
+  }
+  if (!isValidIsoDate(today)) {
+    sendJson(res, 400, { error: MESSAGES.invalidToday });
+    return;
+  }
+  let budget;
+  try {
+    budget = await readPartnerBudget(userId, month, today);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { budget });
+}
+
+async function handleSubscribe(req, res, now) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const url = publicBaseUrl(req);
+  if (url === null) {
+    sendJson(res, 500, { error: MESSAGES.missingAppUrl });
+    return;
+  }
+  let result;
+  try {
+    result = await requestSubscription(getDatabase(), { email: body.email, ip: clientIp(req), now, appUrl: url });
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 202) {
+    sendJson(res, result.status, { error: result.message });
+    return;
+  }
+  res.writeHead(202);
+  res.end();
+  // Efter svaret, så att varken svaret eller svarstiden visar om adressen redan är med.
+  runInBackground('nyhetsbrev', result.finish);
+}
+
+// Bekräftelsen och avslutet: nyckeln i kroppen, och 204 eller ett fel med text.
+async function answerSubscriptionToken(req, res, work) {
+  const body = parseBody(await readBody(req));
+  if (!isPlainObject(body)) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  let result;
+  try {
+    result = await work(body.token);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 204) {
+    sendJson(res, result.status, { error: result.message });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+async function handleConfirmSubscription(req, res, now) {
+  await answerSubscriptionToken(req, res, (token) => confirmSubscription(getDatabase(), { token, now }));
+}
+
+async function handleEndSubscription(req, res, now) {
+  await answerSubscriptionToken(req, res, (token) => endSubscription(getDatabase(), { token, now }));
+}
+
 // Tabell, kolumner och sortering. goal_counting_start har ingen kolumn id och
 // en rad per konto.
 const EXPORT_TABLES = Object.freeze([
@@ -2158,6 +2560,10 @@ const EXPORT_TABLES = Object.freeze([
   ['goal_counting_start', 'from_month, created_at', 'created_at'],
   ['saving_overlap_dismissals', 'post_key, goal_id, created_at', 'created_at, id'],
   ['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id'],
+  ['mail_settings', 'reminders, monthly_report', 'user_id'],
+  ['mailings', 'item_key, created_at', 'created_at, item_key'],
+  ['partner_links', 'shares, created_at', 'created_at'],
+  ['partner_invites', 'email, created_at, expires_at', 'created_at'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 
@@ -2195,6 +2601,12 @@ async function handleExport(req, res, now) {
     for (const [table, columns, orderBy] of EXPORT_TABLES) {
       data[table] = await readRows(getDatabase(), `SELECT ${columns} FROM ${table} WHERE user_id = ? ORDER BY ${orderBy}`, [session.userId]);
     }
+    // Nyhetsbrevet hör till adressen, inte till kontot.
+    data.newsletter_subscribers = await readRows(
+      getDatabase(),
+      'SELECT created_at, confirmed_at FROM newsletter_subscribers WHERE email = ?',
+      [session.email]
+    );
     // Ett misslyckat försök kan vara någon annans, och då är IP-adressen den personens uppgift.
     data.login_attempts = await readRows(
       getDatabase(),

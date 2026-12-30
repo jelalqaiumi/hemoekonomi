@@ -17,6 +17,15 @@
     </header>
 
     <main>
+      <section class="card" id="unsubscribe-card" hidden>
+        <div id="unsubscribe-question">
+          <h2>Vill du sluta få påminnelser och månadsrapporter?</h2>
+          <button type="button" class="primary" id="unsubscribe-submit">Stäng av mejlen</button>
+        </div>
+        <p id="unsubscribe-status" role="status" tabindex="-1"></p>
+        <p class="form-error" id="unsubscribe-error" role="alert"></p>
+      </section>
+
       <section class="card" id="login-view">
         <h2 id="login-title">Logga in</h2>
 
@@ -72,6 +81,7 @@
           <button type="button" class="secondary" id="show-overview">Översikt</button>
           <button type="button" class="secondary" id="show-calendar">Kalender</button>
           <button type="button" class="secondary" id="show-contracts">Avtal</button>
+          <button type="button" class="secondary" id="show-partner">Partner</button>
           <button type="button" class="secondary" id="show-calc">Räkna</button>
           <button type="button" class="secondary" id="show-account">Mitt konto</button>
           <button type="button" class="secondary" id="show-settings">Inställningar</button>
@@ -412,6 +422,81 @@
         </div>
       </section>
 
+      <section id="partner-view" hidden>
+        <div class="card overview-head">
+          <h2>Partner</h2>
+          <button type="button" id="back-from-partner">Tillbaka till månaden</button>
+        </div>
+
+        <p class="card partner-owner" id="partner-owner" role="status" hidden></p>
+
+        <div class="card month-picker">
+          <button type="button" id="partner-prev">Föregående</button>
+          <h2 id="partner-label"></h2>
+          <button type="button" id="partner-next">Nästa</button>
+        </div>
+
+        <p class="form-error" id="partner-view-error" role="alert"></p>
+        <p class="card empty-state" id="partner-view-empty" role="status" hidden></p>
+
+        <div class="contracts-part" id="partner-content" hidden>
+          <div class="summary-cards">
+            <p class="card summary-card">
+              <span class="summary-label">Kvar att leva på</span>
+              <span class="summary-amount" id="partner-left"></span>
+            </p>
+            <p class="card summary-card">
+              <span class="summary-label">Inkomster</span>
+              <span class="summary-amount" id="partner-income"></span>
+            </p>
+            <p class="card summary-card">
+              <span class="summary-label">Utgifter</span>
+              <span class="summary-amount" id="partner-expense"></span>
+            </p>
+            <p class="card summary-card">
+              <span class="summary-label">Sparande</span>
+              <span class="summary-amount" id="partner-saving"></span>
+            </p>
+          </div>
+
+          <section class="card">
+            <h3>Inkomster</h3>
+            <ul class="contract-list" id="partner-income-list"></ul>
+            <p class="empty-state" id="partner-income-list-empty"></p>
+          </section>
+
+          <section class="card">
+            <h3>Utgifter</h3>
+            <ul class="contract-list" id="partner-expense-list"></ul>
+            <p class="empty-state" id="partner-expense-list-empty"></p>
+          </section>
+
+          <section class="card">
+            <h3>Sparande</h3>
+            <ul class="contract-list" id="partner-saving-list"></ul>
+            <p class="empty-state" id="partner-saving-list-empty"></p>
+          </section>
+
+          <section class="card">
+            <h3>Kommande räkningar</h3>
+            <ul class="contract-list" id="partner-bill-list"></ul>
+            <p class="empty-state" id="partner-bill-list-empty"></p>
+          </section>
+
+          <section class="card">
+            <h3>Budget</h3>
+            <ul class="contract-list" id="partner-budget-list"></ul>
+            <p class="empty-state" id="partner-budget-list-empty"></p>
+          </section>
+
+          <section class="card">
+            <h3>Sparmål</h3>
+            <ul class="contract-list" id="partner-goal-list"></ul>
+            <p class="empty-state" id="partner-goal-list-empty"></p>
+          </section>
+        </div>
+      </section>
+
       <section id="overview-view" hidden>
         <div class="card overview-head">
           <h2 id="overview-label"></h2>
@@ -545,6 +630,77 @@
           <p class="lead">Loggar ut dig i alla webbläsare och på alla enheter, också här.</p>
           <button type="button" class="secondary" id="logout-all">Logga ut från alla enheter</button>
           <p class="form-error" id="logout-all-error" role="alert"></p>
+        </div>
+
+        <div class="card" id="mail-card" hidden>
+          <h3>Mejl från appen</h3>
+          <p class="lead">Båda är av tills du slår på dem. Mejlen innehåller namn och belopp från din budget.</p>
+          <p class="lead" id="mail-delayed" hidden>Mejlen skickas inte just nu. Dina val sparas och gäller när utskicken är igång igen.</p>
+          <form id="mail-form" novalidate>
+            <div class="field field-checkbox">
+              <label for="mail-reminders">
+                <input id="mail-reminders" name="reminders" type="checkbox" disabled />
+                Påminnelser om räkningar och avtal
+              </label>
+            </div>
+            <div class="field field-checkbox">
+              <label for="mail-report">
+                <input id="mail-report" name="monthlyReport" type="checkbox" disabled />
+                Månadsrapport
+              </label>
+            </div>
+            <button type="submit" class="primary" id="mail-save" disabled>Spara</button>
+            <p class="lead" id="mail-status" role="status"></p>
+            <p class="form-error" id="mail-error" role="alert"></p>
+          </form>
+        </div>
+
+        <div class="card" id="partner-card">
+          <h3>Partner</h3>
+
+          <div id="partner-invitation" tabindex="-1" hidden>
+            <p class="lead" id="partner-invitation-text"></p>
+            <button type="button" class="primary" id="partner-accept">Tacka ja</button>
+            <button type="button" class="secondary" id="partner-decline">Tacka nej</button>
+            <button type="button" class="secondary" id="partner-close" hidden>Stäng</button>
+          </div>
+
+          <form id="partner-invite-form" novalidate hidden>
+            <p class="lead">Bjud in din partner med e-post. Att ni är partner visar ingenting av din budget. Det väljer du själv sedan.</p>
+            <div class="field">
+              <label for="partner-email">Din partners e-postadress</label>
+              <input id="partner-email" name="email" type="email" inputmode="email" autocomplete="off" />
+              <p class="field-error" id="partner-email-error" role="alert"></p>
+            </div>
+            <button type="submit" class="primary" id="partner-invite-submit">Skicka inbjudan</button>
+          </form>
+
+          <div id="partner-pending" hidden>
+            <p class="lead" id="partner-pending-text"></p>
+            <button type="button" class="secondary" id="partner-cancel">Dra tillbaka inbjudan</button>
+          </div>
+
+          <div id="partner-linked" hidden>
+            <p class="lead" id="partner-linked-text"></p>
+            <form id="partner-share-form" novalidate>
+              <fieldset>
+                <legend>Får din partner se hela din budget?</legend>
+                <label><input type="radio" name="shares" id="partner-share-yes" value="ja" /> Ja</label>
+                <label><input type="radio" name="shares" id="partner-share-no" value="nej" /> Nej</label>
+              </fieldset>
+              <p class="field-hint">Ja: partnern ser allt i din budget, också tidigare månader. Det är inkomster, utgifter och sparande med kommentarer och OCR-nummer, räkningar, bindningstider, budgettak och sparmål. Partnern kan aldrig ändra något.</p>
+              <p class="field-hint">Nej: partnern ser inget av det. Du kan ändra dig när du vill, och det gäller från nästa gång partnern hämtar något. Byter du lösenord med Glömt lösenordet? blir svaret Nej.</p>
+              <button type="submit" class="primary" id="partner-share-save">Spara</button>
+            </form>
+            <p class="lead" id="partner-theirs"></p>
+            <button type="button" class="secondary" id="partner-show" hidden>Visa partnerns budget</button>
+            <button type="button" class="secondary" id="partner-remove">Ta bort kopplingen</button>
+            <div class="item-question" id="partner-question" hidden></div>
+          </div>
+
+          <p class="lead" id="partner-status" role="status" tabindex="-1"></p>
+          <p class="form-error" id="partner-error" role="alert"></p>
+          <button type="button" class="secondary" id="partner-retry" hidden>Försök igen</button>
         </div>
 
         <div class="card">

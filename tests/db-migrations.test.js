@@ -23,8 +23,13 @@ import { EXCHANGE_RATES_STEP } from '../src/server/migration-exchange-rates.js';
 import { LOGIN_CODES_STEP } from '../src/server/migration-login-codes.js';
 import { SAVE_REQUESTS_STEP } from '../src/server/migration-save-requests.js';
 import { BINDING_STEP } from '../src/server/migration-binding.js';
+import { JOB_RUNS_STEP } from '../src/server/migration-job-runs.js';
+import { MAILINGS_STEP } from '../src/server/migration-mailings.js';
+import { NEWSLETTER_STEP } from '../src/server/migration-newsletter.js';
+import { PARTNER_STEP } from '../src/server/migration-partner.js';
 import { SUBSCRIPTION_CHECKS_STEP } from '../src/server/migration-subscription-checks.js';
 import { VISIT_COUNTS_STEP } from '../src/server/migration-visit-counts.js';
+import { allRows, fillEveryTable, newTarget, stepsUpTo, withDatabase } from './helpers/migration.js';
 import { insertUser } from './helpers/sql.js';
 
 // Proven (a)-(l) för migreringarna i ARKITEKTUR.md del 13, "Tillägg för paket 2".
@@ -173,6 +178,20 @@ test('(a2) en databas i version 2 öppnas med kategoristeget: versionen är 3 oc
   });
 });
 
+test('(a4) en databas i version 6, den publicerade, får alla steg och behåller varje rad', async (t) => {
+  const target = await newTarget(t);
+  const före = await withDatabase(target, stepsUpTo(6), fillEveryTable);
+  await withDatabase(target, MIGRATION_STEPS, async (db) => {
+    assert.deepEqual(await version(db), [{ version: SCHEMA_VERSION }]);
+    const efter = await allRows(db, Object.keys(före));
+    for (const [tabell, rader] of Object.entries(före)) {
+      const kolumner = Object.keys(JSON.parse(rader[0]));
+      const kvar = efter[tabell].map((rad) => JSON.parse(rad)).map((rad) => JSON.stringify(Object.fromEntries(kolumner.map((kolumn) => [kolumn, rad[kolumn]]))));
+      assert.deepEqual(kvar, rader, tabell);
+    }
+  });
+});
+
 // Värdena i de nya kolumnerna för en post som inte är räkning.
 const INGEN_RAKNING = Object.freeze({ is_bill: 0, remind_days: null, bill_reference: null });
 
@@ -241,9 +260,9 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
-test('(d) SCHEMA_VERSION är 11, MIGRATION_STEPS är fryst med kategoristeget, räkningssteget, steget för koder till nya konton, steget för valutakurserna, steget för kontots koder, steget för sparningarnas id, steget för bindningstiden, steget för svaren om abonnemang och steget för statistiken och klarar spärrarna', async () => {
-  assert.equal(SCHEMA_VERSION, 11);
-  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, VISIT_COUNTS_STEP]);
+test('(d) SCHEMA_VERSION är 15, MIGRATION_STEPS är fryst med stegen i ordning och klarar spärrarna', async () => {
+  assert.equal(SCHEMA_VERSION, 15);
+  assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, MAILINGS_STEP, JOB_RUNS_STEP, PARTNER_STEP, NEWSLETTER_STEP, VISIT_COUNTS_STEP]);
   assert.equal(MIGRATION_STEPS[0], CATEGORIES_STEP);
   assert.equal(MIGRATION_STEPS[1], BILLS_STEP);
   assert.equal(MIGRATION_STEPS[2], LOGIN_CODES_STEP);
@@ -252,7 +271,11 @@ test('(d) SCHEMA_VERSION är 11, MIGRATION_STEPS är fryst med kategoristeget, r
   assert.equal(MIGRATION_STEPS[5], SAVE_REQUESTS_STEP);
   assert.equal(MIGRATION_STEPS[6], BINDING_STEP);
   assert.equal(MIGRATION_STEPS[7], SUBSCRIPTION_CHECKS_STEP);
-  assert.equal(MIGRATION_STEPS[8], VISIT_COUNTS_STEP);
+  assert.equal(MIGRATION_STEPS[8], MAILINGS_STEP);
+  assert.equal(MIGRATION_STEPS[9], JOB_RUNS_STEP);
+  assert.equal(MIGRATION_STEPS[10], PARTNER_STEP);
+  assert.equal(MIGRATION_STEPS[11], NEWSLETTER_STEP);
+  assert.equal(MIGRATION_STEPS[12], VISIT_COUNTS_STEP);
   assert.equal(Object.isFrozen(MIGRATION_STEPS), true);
   await medDatabas(MEMORY_PATH, undefined, async (db) => {
     assert.deepEqual(await version(db), [{ version: SCHEMA_VERSION }]);

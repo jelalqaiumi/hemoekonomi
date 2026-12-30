@@ -6885,3 +6885,60 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome med tre påhittade filer. (1) `Datum;Text;Belopp;Valuta;Belopp i SEK`: köpet på 10 EUR blev en utgift på 10,00 kr i stället för 112,50. (2) Två tabeller i samma fil, den andra med `Saldo` före `Belopp`: köpet på 50 kr blev en insättning på `12 000,00 kr`. Förhandsvisningen visar bara de tre första raderna och avslöjar det inte. (3) Ett kortutdrag där köp står utan minus: köpen blev inkomster. Alla rader var ikryssade.
 **Varför:** `guessColumns` nöjer sig med den första kolumnen som heter `Belopp` och den första rubrikraden. Kolumnen `Valuta` läses aldrig, och inget frågar vad ett belopp utan minus betyder.
 **Regel framåt:** Ett belopp förväljs bara när det finns en enda kolumn vars rubrik innehåller `belopp`, bortsett från `Beloppsgräns`. En rad med en annan valuta än SEK i en kolumn som heter `Valuta` blir en felrad. Raderna under en ny rubrikrad med kolumnerna på andra platser läses med sina egna kolumner eller hamnar bland felraderna. Är alla eller nästan alla belopp positiva ska vyn säga att de räknas som insättningar och ha ett val som vänder tecknet. (KU3) ska ha de tre filerna. Ändra specen först.
+
+### 2026-12-30 — mejl: en räkning som får ett nytt datum ger ingen ny påminnelse
+**Vad gick fel:** Räkningen `Tand` förföll den 30 och mejlades. Datumet ändrades till den 31 med `PUT /api/poster/<id>`, och körningen den 31 skickade inget. Samma sak för en månadsräkning som flyttades från den 5 till den 27.
+**Varför:** Nyckeln `bill:<id>` saknar datumet, medan `binding:<serie>:<datum>` har det.
+**Regel framåt:** En nyckel som hindrar dubbla mejl ska ha med det mejlet säger om när. Skriv `bill:${key}:${dueDate}` i `ARKITEKTUR.md` och i koden. (UT6) ska flytta en räknings datum och kräva ett nytt mejl, och samma datum inget. Mutationen tillbaka ska ge `EXIT=1`.
+
+### 2026-12-30 — mejl: rapporten säger motsatsen när pengarna inte räckte
+**Vad gick fel:** Oktober 100 kr över och november 123 kr under ger `I november fattades 123,00\u00a0kr. Det är 223,00\u00a0kr mindre än i oktober.` Det läses som att det fattades mindre än i oktober, fast det blev sämre. Fattades 100 kr mot 300 kr månaden före står det `200,00\u00a0kr mer`, fast det blev bättre.
+**Varför:** Jämförelsen gäller det som blev över, men meningen före handlar om det som fattades. Tabellen i specen prövades rad för rad, inte de två meningarna tillsammans, och (UT9) låser den felaktiga texten.
+**Regel framåt:** Texter som sätts ihop av delar ska läsas i varje kombination av tecken innan facit skrivs. Jämförelsen ska säga vad den gäller, till exempel `Det är 223,00\u00a0kr sämre än i oktober.` när någon av månaderna är under noll. Arkitekten väljer lydelsen, och (UT9) får alla nio kombinationer av över, noll och under.
+
+### 2026-12-30 — test: två villkor som hindrar dubbla och oönskade mejl kan tas bort utan att något test faller
+**Vad gick fel:** Två mutationer i `src/server/mailings.js` gav `EXIT=0` med `tests/mailings.test.js`. (1) `AND item_key = ?` i `SQL_RELEASE` → `AND (item_key = ? OR 1 = 1)`: ett misslyckat mejl släpper då också allt som redan har mejlats, och det skickas igen. (2) `AND s.${setting} = 1` → `AND (s.reminders = 1 OR s.monthly_report = 1)`: den som stänger av bara det ena slaget under körningen får det ändå. Koden är rätt.
+**Varför:** (UT8) låter alla Annas mejl misslyckas, så hon har inget bokfört sedan tidigare. (UT5) stänger av båda valen på en gång.
+**Regel framåt:** (UT3) ska ha ett konto med ett skickat mejl följt av ett som misslyckas, och kräva att den första nyckeln står kvar. (UT5) ska stänga av ett val i taget. Båda mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — mejl: adresser som Resend nekar står alltid först i kön
+**Vad gick fel:** 40 konton vars mejl gav `failed` varje dag tog alla 40 platserna tre dagar i rad, och konto 41 fick aldrig sin påminnelse. Varje nekat mejl räknas mot taken.
+**Varför:** `last_mailed_at` sätts bara vid `sent` och `unknown`, och kön börjar med den som inte har något datum.
+**Regel framåt:** Kön ska sorteras på senaste försöket, också ett misslyckat. Pröva med ett konto som alltid misslyckas och ett tak på ett mejl per dag: nästa konto ska få sitt dagen efter. Ändra specen först.
+
+### 2026-12-30 — mejl: körningen fortsätter efter 429 om nyckeln inte går att släppa
+**Vad gick fel:** Resend svarade `429` och databasen kastade när nyckeln skulle tas bort. Körningen gick vidare till nästa konto och svarade `stopped: false`, fast specen säger att den ska sluta direkt.
+**Varför:** Felet från `release` fångas som ett vanligt konto som kastar, och utfallet `limited` går förlorat.
+**Regel framåt:** Ett utfall som stoppar en körning ska bestämmas före städningen. (UT14) ska ha ett fall där släppet kastar och kräva ett enda anrop till Resend.
+
+### 2026-12-30 — gränssnitt: en avkortad stopplänk säger att mejlen är avstängda fast de är på
+**Vad gick fel:** `POST /api/avregistrera/<nyckeln utan sista tecknet>` gav `204` och ändrade ingenting. Sidan skriver då `Mejlen är avstängda.`, och mejlen fortsätter.
+**Varför:** Servern ger samma svar för en okänd nyckel, och sidan läser det som att det lyckades.
+**Regel framåt:** Ett besked om att något är gjort får bara bygga på ett svar som visar det. Nyckeln har 256 bitar, så ett annat svar för en okänd nyckel röjer inget. Arkitekten väljer: `404` med en egen text, eller en text som säger att länken kan vara trasig och att valet finns under Mitt konto.
+
+### 2026-12-30 — nyhetsbrevet: en avkortad avslutslänk säger att adressen inte finns i listan
+**Vad gick fel:** Återfall av posten 2026-12-30 om den avkortade stopplänken. Provat i Chrome med en bekräftad adress och avslutslänken utan sista tecknet: sidan skrev `Adressen finns inte i listan. Du har troligen redan avslutat.`, och raden fanns kvar.
+**Varför:** En okänd nyckel visar bara att länken inte känns igen, inte att adressen är borta. Specen ändrade texten för 5.7 men inte för 8.5.
+**Regel framåt:** Texten för en okänd nyckel ska säga att länken kan vara trasig eller redan använd, och vad man gör om breven fortsätter. Arkitekten väljer lydelsen. (E8-19) ska pröva en avkortad nyckel och kräva att raden står kvar.
+
+### 2026-12-30 — nyhetsbrevet: en hel länk i samma flik läses inte, och nyckeln blir kvar i adressen
+**Vad gick fel:** Provat i Chrome: `/nyhetsbrev/bekrafta` utan nyckel visade `Länken är inte komplett. Öppna den direkt från mejlet.` Den hela länken öppnades sedan i samma flik. Texten stod kvar, ingen knapp kom, och nyckeln låg kvar i adressfältet. En omladdning hjälpte.
+**Varför:** Bara delen efter `#` skiljer adresserna, så sidan laddas inte om, och skriptet läser nyckeln en gång.
+**Regel framåt:** En sida som läser något efter `#` ska också lyssna på `hashchange`. (E8-21) ska ha fallen ingen nyckel och sedan en hel, och en avkortad och sedan en hel, och kräva att knappen skickar den nya och att adressen är tömd.
+
+### 2026-12-30 — nyhetsbrevet: stängs det igen går det inte att avsluta
+**Vad gick fel:** En adress anmäldes med nyhetsbrevet öppet. Med `NEWSLETTER_OPEN=nej` gav både avslutssidan och `POST /api/nyhetsbrev/avsluta` `404`, raden stod kvar och policytexten var borta.
+**Varför:** Samma villkor stänger anmälan och avslut. Specen räknar bara med ett nyhetsbrev som aldrig har varit öppet.
+**Regel framåt:** Det som tar bort uppgifter får inte stängas så länge uppgifter finns. Arkitekten avgör före 8.6: avslut och policytext finns kvar så länge tabellen har rader, eller så töms tabellen när det stängs. Ett test öppnar, anmäler, stänger och avslutar.
+
+### 2026-12-30 — nyhetsbrevet: ett misslyckat andra mejl gör den första länken ogiltig
+**Vad gick fel:** Samma adress anmäldes två gånger och det andra mejlet gav `failed`. Länken i det första mejlet gav `410`, och någon ny kom aldrig fram.
+**Varför:** Den nya nyckeln ersätter den gamla innan mejlet skickas, och utfallet läses inte.
+**Regel framåt:** En nyckel som någon redan har fått ska gälla tills den nya har skickats. Vid `failed` läggs den gamla hashen och tiden tillbaka, om raden fortfarande har den nya hashen. Vid `unknown` kan den nya ha kommit fram. (E8-17) ska pröva länken i det första mejlet efter ett `failed`.
+
+### 2026-12-30 — test: tre regler i nyhetsbrevet kan ändras utan att något test faller
+**Vad gick fel:** Var och en gav `EXIT=0`. (1) `, confirm_expires_at = excluded.confirm_expires_at` borttaget: en ny länk får den gamla sluttiden, fast mejlet säger sju dagar. (2) `RESET_REQUESTS` räknar också `newsletter`: ett fullt nyhetsbrev stoppar Glömt lösenord. (3) `EMAIL_REQUESTS` i `account.js` gör det: bytet av adress stoppas. Koden är rätt.
+**Varför:** (E8-16) bekräftar den andra länken innan den första har gått ut. (E8-17) prövar bara koden för ett nytt konto och för borttagning.
+**Regel framåt:** (E8-16) ska bekräfta länken från dag 1 på dag 7,5. (E8-17) ska begära alla fyra slagen av mejl om kontot, från samma adress och IP som fyllt taket. Mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.

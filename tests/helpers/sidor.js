@@ -7,6 +7,8 @@ import { articlePath, createArticleStore, insertArticles, parseArticle, rateCurr
 import { CALCULATOR_PATHS, renderCalculatorPage } from '../../src/server/calculators.js';
 import { CHECKLISTS_LINK, checklistPath, createChecklistStore, parseChecklist, renderChecklistPage } from '../../src/server/checklists.js';
 import { GLOSSARY_LINK, createGlossaryStore, parseWord, renderGlossaryPage, wordPath } from '../../src/server/glossary.js';
+import { insertMailTexts } from '../../src/server/mail-texts.js';
+import { insertNewsletter, renderNewsletterPage } from '../../src/server/newsletter-pages.js';
 import { getArticleDir } from '../../src/server/paths.js';
 import { insertTip, parseTip } from '../../src/server/tips.js';
 
@@ -41,7 +43,22 @@ export async function readPublicPages() {
   assert.deepEqual(hittade, listade, `src/web har de publika sidorna ${hittade}, PUBLIC_PAGES har ${listade}`);
   const pages = [];
   for (const [file, pagePath] of PUBLIC_PAGES) {
-    pages.push({ file, path: pagePath, html: await fs.readFile(path.join(WEB_DIR, file), 'utf8') });
+    pages.push({ file, path: pagePath, html: insertNewsletter(await fs.readFile(path.join(WEB_DIR, file), 'utf8'), false) });
+  }
+  return pages;
+}
+
+// Sidorna som nyhetsbrevet ändrar eller lägger till när det är öppet (paket 8.5).
+export async function readNewsletterPages() {
+  const pages = [];
+  for (const [file, pagePath] of PUBLIC_PAGES.slice(0, 2)) {
+    const source = await fs.readFile(path.join(WEB_DIR, file), 'utf8');
+    const html = pagePath === '/integritet' ? insertMailTexts(source, false) : source;
+    pages.push({ file: `${file} med nyhetsbrev`, path: pagePath, html: insertNewsletter(html, true) });
+  }
+  const template = await readTemplate();
+  for (const pagePath of ['/nyhetsbrev/bekrafta', '/nyhetsbrev/avsluta']) {
+    pages.push({ file: pagePath, path: pagePath, html: renderNewsletterPage(template, pagePath) });
   }
   return pages;
 }
@@ -170,14 +187,16 @@ export async function readAllPages() {
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
   const medKort = { ...landning, file: 'landning.html med kort och tips', html: insertTip(insertArticles(landning.html, prov), [PROVTIPS], PROVDAG) };
-  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages(), ...await readChecklistPages()];
+  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages(), ...await readChecklistPages(), ...await readNewsletterPages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara
 // SEO-blockets två markörer tas bort, en gång var, och därefter får varken <!--
-// eller --> stå kvar.
+// eller --> stå kvar. Policyns utskicksmarkörer tas bort som servern gör det, med
+// texterna kvar, så att de prövas som resten av sidan (Paket 5.8).
 export function utanSeoMarkorer(html, file) {
-  const text = html.replace('<!-- seo:start -->', '').replace('<!-- seo:end -->', '');
+  const source = file === 'integritet.html' ? insertMailTexts(html, true) : html;
+  const text = source.replace('<!-- seo:start -->', '').replace('<!-- seo:end -->', '');
   assert.ok(
     !text.includes('<!--') && !text.includes('-->'),
     `${file} har en HTML-kommentar utöver SEO-blockets markörer`

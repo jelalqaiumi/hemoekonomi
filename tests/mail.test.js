@@ -11,7 +11,11 @@ import {
   sendEmailChangedMail,
   sendNewEmailCodeMail,
   sendNewEmailTakenMail,
+  sendNewsletterConfirmMail,
   sendOldEmailCodeMail,
+  sendPartnerInviteMail,
+  sendReminderMail,
+  sendReportMail,
   sendResetMail
 } from '../src/server/mail.js';
 
@@ -30,6 +34,9 @@ const SAKNAR_AVSANDARE = 'RESEND_FROM saknas.';
 const FEL_AVSANDARE = 'RESEND_FROM är ingen giltig avsändare.';
 
 const LANK = 'https://exempel.test/app?aterstall=hemligt-token';
+const INBJUDAN = 'https://exempel.test/app#partner=hemligt-token';
+const BREVLANK = 'https://exempel.test/nyhetsbrev/bekrafta#token=hemligt-token';
+const BREVAVSLUT = 'https://exempel.test/nyhetsbrev/avsluta#token=hemligt-token-2';
 
 // Varje mejl: funktionen, argumentet, ämnet, texten och terminalraden.
 const MEJL = [
@@ -81,6 +88,25 @@ Någon (förhoppningsvis du) har bett om ett nytt lösenord till Hem och Ekonomi
 ${LANK}
 
 Har du inte bett om det kan du strunta i det här mejlet. Ditt lösenord är oförändrat.`
+  },
+  // (PA14), "Etapp 6.6a"
+  {
+    namn: 'inbjudan till partner',
+    skicka: sendPartnerInviteMail,
+    del: { inviter: 'berit@example.se', link: INBJUDAN },
+    ämne: 'Inbjudan till Hem och Ekonomi',
+    rad: `Inbjudan till ${EPOST}: ${INBJUDAN}`,
+    text: `Hej!
+
+berit@example.se vill koppla ihop sitt konto i Hem och Ekonomi med ditt, som partner.
+
+Öppna länken för att svara. Logga in eller skapa ett konto med den här e-postadressen. Länken gäller i sju dagar.
+
+${INBJUDAN}
+
+Att tacka ja visar ingenting av din budget. Var och en väljer sedan själv om partnern får se den.
+
+Känner du inte igen adressen kan du strunta i det här mejlet. Då händer ingenting.`
   },
   // (ML5)
   {
@@ -154,6 +180,23 @@ Var det du kan du logga in på det andra kontot, eller välja en annan adress. V
 E-postadressen för kontot ${EPOST} i Hem och Ekonomi har bytts. Du loggar nu in med den nya adressen, och den här adressen används inte längre.
 
 Var det inte du? Skriv till info@hemochekonomi.se så fort du kan.`
+  },
+  {
+    namn: 'nyhetsbrevet',
+    skicka: (epost, lank) => sendNewsletterConfirmMail(epost, lank, BREVAVSLUT),
+    del: BREVLANK,
+    ämne: 'Bekräfta nyhetsbrevet från Hem och Ekonomi',
+    rad: `Bekräfta nyhetsbrevet för ${EPOST}: ${BREVLANK}`,
+    text: `Hej!
+
+Någon (förhoppningsvis du) har anmält den här adressen till nyhetsbrevet från Hem och Ekonomi. Öppna länken för att bekräfta. Den gäller i sju dagar.
+
+${BREVLANK}
+
+Var det inte du kan du strunta i det här mejlet. Du får inget nyhetsbrev utan att bekräfta.
+
+Du kan avsluta när du vill med den här länken:
+${BREVAVSLUT}`
   }
 ];
 
@@ -422,4 +465,73 @@ test('(ML4) render.yaml och .env.example har RESEND_FROM, och exempelvärdet är
   const exempel = await läs('.env.example');
   assert.match(exempel, /^RESEND_FROM=noreply@hemochekonomi\.se\r?$/m);
   assert.equal(exempel.includes('EMAIL_FROM'), false);
+});
+
+// (UT10) och (UT14) ARKITEKTUR.md, "Etapp 5.7": mejlen ur utskicken.
+const STOPPLANK = 'https://exempel.test/api/avregistrera/hemlig-nyckel';
+const BUDGETTEXT = 'Hyra: 9 876,00 kr\n\nhttps://exempel.test/app#avregistrera=hemlig-nyckel';
+const UTSKICK = [
+  { namn: 'påminnelsen', skicka: sendReminderMail, ämne: 'Påminnelse från Hem och Ekonomi', rad: 'En påminnelse skulle ha mejlats.' },
+  { namn: 'rapporten', skicka: sendReportMail, ämne: 'Din månadsrapport för november 2026', rad: 'En månadsrapport skulle ha mejlats.' }
+].map((mejl) => ({ ...mejl, del: { month: '2026-11', text: BUDGETTEXT, unsubscribeUrl: STOPPLANK } }));
+
+test('(UT10) utskicken har huvudena för att stänga av, och inget annat mejl har några', async (t) => {
+  for (const mejl of UTSKICK) {
+    const { svar, anrop } = await skicka(t, { svara: resend(200, {}), mejl });
+    assert.equal(svar, 'sent');
+    assert.deepEqual(JSON.parse(anrop[0].init.body), {
+      from: VISAD_AVSANDARE,
+      to: [EPOST],
+      subject: mejl.ämne,
+      text: BUDGETTEXT,
+      headers: { 'List-Unsubscribe': `<${STOPPLANK}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+    });
+    assert.equal(mejl.ämne.includes('Hyra'), false);
+  }
+  for (const mejl of MEJL) {
+    const { anrop } = await skicka(t, { svara: resend(200, {}), mejl });
+    assert.equal('headers' in JSON.parse(anrop[0].init.body), false, mejl.namn);
+  }
+});
+
+test('(UT10) utskickens utfall, och loggen utan adress, namn, belopp och nyckel', async (t) => {
+  for (const mejl of UTSKICK) {
+    const message = `${EPOST} ${BUDGETTEXT} ${NYCKEL}`;
+    for (const [val, utfall, fel, ut] of [
+      [{ key: undefined, drift: false }, 'sent', [], [mejl.rad]],
+      [{ key: undefined }, 'failed', [`Mejlet skickades inte: ${SAKNAR_NYCKEL}`], []],
+      [{ svara: async () => { throw new TypeError(message); } }, 'unknown', ['Oklart om mejlet skickades: inget svar från Resend (TypeError).'], []],
+      [{ svara: resend(422, { name: 'validation_error', message }) }, 'failed', ['Mejlet skickades inte: Resend svarade 422 (validation_error).'], []]
+    ]) {
+      const resultat = await skicka(t, { ...val, mejl });
+      assert.deepEqual([resultat.svar, resultat.fel, resultat.ut], [utfall, fel, ut], mejl.namn);
+      kravInget([...resultat.fel, ...resultat.ut], [EPOST, 'Hyra', '876', 'hemlig-nyckel', NYCKEL]);
+    }
+  }
+});
+
+test('(UT14) ett svar som inte är ett tydligt nej ger unknown bara för utskicken', async (t) => {
+  for (const [status, utfall] of [
+    [302, 'unknown'], [400, 'failed'], [403, 'failed'], [407, 'failed'], [408, 'unknown'], [409, 'failed'], [422, 'failed'], [499, 'failed'],
+    [500, 'unknown'], [502, 'unknown'], [503, 'unknown'], [504, 'unknown']
+  ]) {
+    for (const mejl of [...UTSKICK, ...MEJL]) {
+      const väntat = UTSKICK.includes(mejl) ? utfall : 'failed';
+      const { svar, fel } = await skicka(t, { svara: resend(status, { name: 'fel_hos_resend', message: EPOST }), mejl });
+      assert.equal(svar, väntat, `${mejl.namn} ${status}`);
+      const början = väntat === 'unknown' ? 'Oklart om mejlet skickades' : 'Mejlet skickades inte';
+      assert.deepEqual(fel, [`${början}: Resend svarade ${status} (fel_hos_resend).`]);
+    }
+  }
+});
+
+test('(UT14) 429 ger limited bara för utskicken; kontots koder får failed', async (t) => {
+  for (const name of ['daily_quota_exceeded', 'monthly_quota_exceeded', 'rate_limit_exceeded']) {
+    for (const [mejl, utfall] of [...UTSKICK.map((rad) => [rad, 'limited']), ...MEJL.map((rad) => [rad, 'failed'])]) {
+      const { svar, fel, anrop } = await skicka(t, { svara: resend(429, { name }), mejl });
+      assert.equal(svar, utfall, `${mejl.namn} ${name}`);
+      assert.equal(anrop.length, 1);
+      assert.deepEqual(fel, [`Mejlet skickades inte: Resend svarade 429 (${name}).`]);
+    }
+  }
 });

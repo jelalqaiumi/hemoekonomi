@@ -63,7 +63,7 @@ const VALUES = Object.freeze({
   made_on: '2026-12-04', original_due_on: null, icon: 'bolt', color: 'blue', skipped: 0, hidden: 0, succeeded: 1, is_bill: 1,
   save_id: '00000000-0000-4000-8000-000000000001', remind_days: 3, bill_reference: null, amount_ore: 100, target_ore: 1000, month_item_id: null, category_key: 'electricity',
   version: 3, attempts: 0, row_count: 1, template_id: 'templates', goal_id: 'goals', purpose: 'delete', new_email: null,
-  new_code_hash: null, note: 'åäö', source: 'manual', rates: '{}', binding_until: '2027-12-31', used: 1, answered_on: '2026-12-29', reminders: 1, monthly_report: 0, post_key: 'item:x', revoked_at: null, used_at: null, shown_at: null
+  new_code_hash: null, note: 'åäö', source: 'manual', rates: '{}', binding_until: '2027-12-31', used: 1, answered_on: '2026-12-29', reminders: 1, monthly_report: 0, shares: 1, partner_id: 'berit', post_key: 'item:x', revoked_at: null, used_at: null, shown_at: null
 });
 const KINDS = Object.freeze({ account_notices: 'bills_counted', migration_log: null });
 
@@ -100,6 +100,10 @@ export async function fillEveryTable(db) {
   const first = ['users', 'templates', 'goals', 'month_items'];
   for (const table of [...first, ...[...tables.keys()].filter((name) => !first.includes(name))]) {
     const row = table === 'users' ? user('anna') : Object.fromEntries(tables.get(table).map((column) => [column, valueFor(table, column)]));
+    // partner_links har två konton.
+    if (table === 'partner_links') {
+      await insert(db, 'users', user('berit'));
+    }
     await insert(db, table, row);
   }
   return allRows(db, tables.keys());

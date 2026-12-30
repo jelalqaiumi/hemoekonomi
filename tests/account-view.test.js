@@ -275,7 +275,7 @@ test('(MK1) uppmärkningen är ordagrant den i specen, och korten står i ordnin
   assert.equal(html.split(EXPORT_BUTTON).length - 1, 1, 'Dina uppgifter');
   assert.equal(html.indexOf('Inloggad som') < html.indexOf('<h3>'), true);
   assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map(([, title]) => title), [
-    'Byt e-postadress', 'Inloggade enheter', 'Dina uppgifter', 'Kontoutdrag', 'Ta bort kontot'
+    'Byt e-postadress', 'Inloggade enheter', 'Mejl från appen', 'Partner', 'Dina uppgifter', 'Kontoutdrag', 'Ta bort kontot'
   ]);
 });
 
@@ -1005,7 +1005,7 @@ test('(SE2) varje fetch i app.js går genom sendWithSession, utom de undantagna,
   )))];
   const strip = (code) => code.replace(/^\s*\/\/.*$/gm, '');
   const app = strip(await source('app.js'));
-  assert.deepEqual(functionsWithFetch(app).sort(), ['askAccount', 'logOut', 'sendJson', 'sendWithSession']);
+  assert.deepEqual(functionsWithFetch(app).sort(), ['askAccount', 'logOut', 'sendJson', 'sendWithSession', 'unsubscribeFromMail']);
   assert.equal([...app.matchAll(/\bfetch\b/g)].length, [...app.matchAll(/\bfetch\(/g)].length, 'fetch används utan att anropas');
   assert.equal([...app.matchAll(/\bsendJson\(/g)].length, 3, 'sendJson används av något annat än inloggningen och Mitt konto');
   const rakna = strip(await source('rakna.js'));
@@ -1013,6 +1013,8 @@ test('(SE2) varje fetch i app.js går genom sendWithSession, utom de undantagna,
   for (const name of ['artikel.js', 'raknesida.js', 'rakneregler.js']) {
     assert.deepEqual([...strip(await source(name)).matchAll(/\bfetch\b/g)], [], name);
   }
+  // Nyhetsbrevet hör inte till något konto.
+  assert.deepEqual([...strip(await source('nyhetsbrev.js')).matchAll(/\bfetch\b.*/g)].map(([match]) => match), ['fetch(path, {']);
 });
 
 // ---------------------------------------------------------------------------

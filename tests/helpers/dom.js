@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { CATEGORY_TYPES, KIND_BY_CATEGORY_TYPE, resolveCategories } from '../../src/core/category.js';
 import { setFrozenDay, snapshotFrozenDay } from './frozen-dates.js';
@@ -14,7 +16,7 @@ const RAKNA_SPECIFIER = "'/rakna.js'";
 const REGLER_SPECIFIER = "'/rakneregler.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
-const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import', 'jamforelse']);
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import', 'jamforelse', 'partner']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const WEB_PATH = fileURLToPath(new URL('../../src/web/', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
@@ -122,6 +124,16 @@ class FakeElement {
       listener(event);
     }
     return true;
+  }
+
+  // app.js håller sina element så länge processen lever. Utan band till varandra och utan
+  // lyssnare tar de nästan inget minne efter testet.
+  slapp() {
+    for (const element of [this, ...this.attlingar()].filter((nod) => nod instanceof FakeElement)) {
+      element.#parent = null;
+      element.children = [];
+      element.listeners.clear();
+    }
   }
 
   attlingar() {
@@ -558,6 +570,8 @@ export function createDom() {
   const calendarView = elementsFromHtml(calendarViewHtml(), registry);
   monthView.append(skapa('button', 'show-contracts', { type: 'button', className: 'secondary', textContent: 'Avtal' }));
   const contractsView = elementsFromHtml(contractsViewHtml(), registry);
+  monthView.append(skapa('button', 'show-partner', { type: 'button', className: 'secondary', textContent: 'Partner' }));
+  const partnerView = elementsFromHtml(partnerViewHtml(), registry);
 
   const klick = [];
 
@@ -565,7 +579,9 @@ export function createDom() {
   const body = new FakeElement('body');
   body.arSidan = true;
   body.fokus = body;
-  body.append(loginView, monthView, overviewView, accountView, importView, calcView, calendarView, contractsView, settingsView);
+  // Frågan ur länken i ett mejl, överst på sidan ("Etapp 5.7").
+  const unsubscribeCard = elementsFromHtml(unsubscribeCardHtml(), registry);
+  body.append(unsubscribeCard, loginView, monthView, partnerView, overviewView, accountView, importView, calcView, calendarView, contractsView, settingsView);
 
   const document = {
     body,
@@ -599,6 +615,7 @@ export function createDom() {
 
   return {
     document,
+    window: new FakeElement('window'),
     klick,
     form,
     loginView,
@@ -642,10 +659,15 @@ export const KATEGORIER_200 = Object.freeze({
 export const NOTISVAG = '/api/notiser';
 export const NOTISER_TOMMA = Object.freeze({ status: 200, json: { notices: [] } });
 
-export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser = () => NOTISER_TOMMA } = {}) {
+// Partnerns vägar ("Etapp 6.6a") på samma sätt, med ett konto utan partner som förval.
+const PARTNERVAG = '/api/partner';
+export const PARTNER_TOM = Object.freeze({ status: 200, json: { partner: null, invite: null } });
+
+export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser = () => NOTISER_TOMMA, partner = () => PARTNER_TOM } = {}) {
   const anrop = [];
   const kategorianrop = [];
   const notisanrop = [];
+  const partneranrop = [];
 
   const svarsobjekt = (svar) => ({
     status: svar.status,
@@ -674,7 +696,8 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
     };
     const kategori = post.method === 'GET' && url === KATEGORIVAG;
     const notis = url === NOTISVAG || url.startsWith(`${NOTISVAG}/`);
-    const lista = kategori ? kategorianrop : notis ? notisanrop : anrop;
+    const arPartner = url === PARTNERVAG || url.startsWith(`${PARTNERVAG}/`);
+    const lista = kategori ? kategorianrop : notis ? notisanrop : arPartner ? partneranrop : anrop;
     lista.push(post);
 
     let svar;
@@ -682,6 +705,8 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
       svar = kategorier(post, lista.length - 1);
     } else if (notis) {
       svar = notiser(post, lista.length - 1);
+    } else if (arPartner) {
+      svar = partner(post, lista.length - 1);
     } else {
       svar = plan(post, lista.length - 1);
     }
@@ -697,7 +722,7 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
     return Promise.resolve(svarsobjekt(svar));
   };
 
-  return { fetch: fetchAttrapp, anrop, kategorianrop, notisanrop };
+  return { fetch: fetchAttrapp, anrop, kategorianrop, notisanrop, partneranrop };
 }
 
 // Den öppnande taggen som HTML, för de element app.js och ikoner.js bygger: typ,
@@ -745,6 +770,20 @@ export function createSessionStorage(sparat = {}) {
   };
 }
 
+// En modul per laddning, som en egen fil: en modul går inte att ladda ur, och med koden i
+// adressen (data:) fick app.test.js slut på minne.
+let moduleDir = null;
+
+function moduleFile(source) {
+  if (moduleDir === null) {
+    moduleDir = mkdtempSync(path.join(os.tmpdir(), 'hemochekonomi-moduler-'));
+    process.once('exit', () => rmSync(moduleDir, { recursive: true, force: true }));
+  }
+  const file = path.join(moduleDir, `${randomUUID()}.mjs`);
+  writeFileSync(file, source);
+  return pathToFileURL(file).href;
+}
+
 // rakna.js som en egen modul med /core/ ompekat, också för en sida utan app.js.
 export async function raknaUrl() {
   return moduleUrl(RAKNA_PATH);
@@ -760,7 +799,7 @@ async function moduleUrl(modulePath, konsumenttal = null) {
   const medCore = kalla.replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`);
   assert.notEqual(medCore, kalla, `${modulePath} importerar inget under ${CORE_SPECIFIER}…`);
   const kod = `${medCore}\n// ${randomUUID()}\n`;
-  return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
+  return moduleFile(kod);
 }
 
 // rakneregler.js importerar rakna.js, som ska vara samma instans som sidans.
@@ -768,10 +807,10 @@ async function rakneReglerUrl(rakna) {
   const kod = (await fs.readFile(`${WEB_PATH}rakneregler.js`, 'utf8'))
     .replaceAll(CORE_SPECIFIER, `'${CORE_DIR}`)
     .replace(RAKNA_SPECIFIER, `'${rakna}'`);
-  return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
+  return moduleFile(kod);
 }
 
-export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage(), visaJamforelse = false, konsumenttal = null }) {
+export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', hash = '', sessionStorage = createSessionStorage(), visaJamforelse = false, konsumenttal = null }) {
   if (appLaddad) {
     throw new Error(
       'loadApp har redan en levande instans av src/web/app.js: ett andra anrop ger två instanser som delar globalThis och laddarens dag. Ett underordnat test har en egen testkontext men samma process.'
@@ -831,6 +870,7 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
   const aterstallDag = snapshotFrozenDay();
   t.after(() => {
     appLaddad = false;
+    document.body?.slapp();
     globalThis.document = tidigareDocument;
     globalThis.fetch = tidigareFetch;
     globalThis.window = tidigareWindow;
@@ -850,17 +890,18 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
   globalThis.window = window;
   URL.createObjectURL = createObjectURL;
   const historik = [];
-  globalThis.location = { search };
+  globalThis.location = { search, hash };
   globalThis.history = {
     replaceState: (state, title, url) => {
       historik.push(url);
-      globalThis.location.search = new URL(url, 'http://attrapp').search;
+      const next = new URL(url, 'http://attrapp');
+      Object.assign(globalThis.location, { search: next.search, hash: next.hash });
     }
   };
   Object.defineProperty(globalThis, 'sessionStorage', { value: sessionStorage, configurable: true, writable: true });
   setFrozenDay(idag);
 
-  const url = `data:text/javascript;base64,${Buffer.from(omskriven, 'utf8').toString('base64')}`;
+  const url = moduleFile(omskriven);
   const modul = await import(url);
   return { modul, bytDag: setFrozenDay, historik };
 }
@@ -891,6 +932,8 @@ function elementsFromHtml(html, registry) {
         element.type = value;
       } else if (name === 'hidden') {
         element.hidden = true;
+      } else if (name === 'disabled') {
+        element.disabled = true;
       } else {
         element.setAttribute(name, value);
       }
@@ -938,10 +981,22 @@ export function importViewHtml() {
   return html.slice(html.indexOf('<section id="import-view"'), html.indexOf('<section id="calc-view"'));
 }
 
+// Kortet för länken som stänger av mejlen, ur index.html.
+export function unsubscribeCardHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section class="card" id="unsubscribe-card"'), html.indexOf('<section class="card" id="login-view"'));
+}
+
 // Vyn Räkna ur index.html (ARKITEKTUR.md del 16 A).
 export function calcViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8');
   return html.slice(html.indexOf('<section id="calc-view"'), html.indexOf('<section id="calendar-view"'));
+}
+
+// Vyn Partner ur index.html ("Etapp 6.6a").
+export function partnerViewHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  return html.slice(html.indexOf('<section id="partner-view"'), html.indexOf('<section id="overview-view"'));
 }
 
 // Vyn Avtal ur index.html ("Etapp 5: mål, avtal och kalender").
@@ -1034,7 +1089,17 @@ export async function loadRaknare(t, { document, window, fetch, idag, reload = o
   setFrozenDay(idag);
 
   const kod = `${medCore.replace(CORE_DAY_SPECIFIER, FROZEN_DAY_SPECIFIER)}\n// ${randomUUID()}\n`;
-  return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
+  return import(moduleFile(kod));
+}
+
+// Nyhetsbrevet (ARKITEKTUR.md, "Etapp 8, paket 8.5"). Skriptet importerar inget. location
+// och history finns inte i Node, och Object.assign räcker för att ta bort dem efteråt.
+export async function loadNyhetsbrev(t, { document, location, history, fetch, window }) {
+  const tidigare = { window: globalThis.window, document: globalThis.document, location: globalThis.location, history: globalThis.history, fetch: globalThis.fetch };
+  t.after(() => Object.assign(globalThis, tidigare));
+  Object.assign(globalThis, { document, location, history, fetch, window });
+  const kod = `${await fs.readFile(`${WEB_PATH}nyhetsbrev.js`, 'utf8')}\n// ${randomUUID()}\n`;
+  return import(moduleFile(kod));
 }
 
 // Startar artikel.js, eller raknesida.js på en av räknarnas sidor.
@@ -1065,5 +1130,5 @@ export async function loadArtikel(t, { document, window, fetch, idag, fil = 'art
     .replace(RAKNA_SPECIFIER, `'${rakna}'`)
     .replace(REGLER_SPECIFIER, `'${await rakneReglerUrl(rakna)}'`);
   const kod = `${medFiler}\n// ${randomUUID()}\n`;
-  return import(`data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`);
+  return import(moduleFile(kod));
 }

@@ -97,7 +97,7 @@ function manadssvar(items, totals = NOLLOR, budgets = []) {
   return { status: 200, json: { items, totals, budgets } };
 }
 
-async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier, notiser } = {}) {
+async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier, notiser, partner } = {}) {
   const dom = createDom();
   const forstaSvaretMasteKomma = (anropet, index) => {
     const svar = plan(anropet, index);
@@ -112,6 +112,9 @@ async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier,
   }
   if (notiser !== undefined) {
     valfria.notiser = notiser;
+  }
+  if (partner !== undefined) {
+    valfria.partner = partner;
   }
   const { fetch, anrop, kategorianrop, notisanrop } = createFetch(forstaSvaretMasteKomma, valfria);
   const { bytDag } = await loadApp(t, { document: dom.document, fetch, idag, createObjectURL });
@@ -3121,7 +3124,7 @@ test('(E2-12) summeringskorten står ordagrant i månadsvyn och i Översikt', as
   const manadens = blocketStar(rader, MANADENS_KORT_HTML);
   assert.equal(manadens > rader.indexOf('<section id="month-view" hidden>') && manadens < oversikten, true);
   assert.equal(blocketStar(rader, OVERSIKTENS_KORT_HTML) > oversikten, true);
-  assert.equal(rader.filter((rad) => rad === '<div class="summary-cards">').length, 2);
+  assert.equal(rader.filter((rad) => rad === '<div class="summary-cards">').length, 3, 'den tredje är partnerns summor');
 });
 
 test('(RG9) markeringen följer den senaste hämtningen och visningen av Översikt hämtar ingenting', async (t) => {
@@ -7115,7 +7118,7 @@ test('(KV21) #show-settings tömmer #month-error, ger ett GET och skriver den gl
 });
 
 test('(KV21) varje annan vy döljer #settings-view', async (t) => {
-  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'show-calendar', 'show-contracts', 'back-from-settings', 'log-out']) {
+  for (const knapp of ['show-overview', 'show-account', 'show-calc', 'show-calendar', 'show-contracts', 'show-partner', 'back-from-settings', 'log-out']) {
     await t.test(`(KV21) ${knapp}`, async (t2) => {
       const { dom } = await oppnaInstallningar(t2, {
         listor: () => listsvar(),
@@ -8770,7 +8773,11 @@ const KB_TEXT = Object.freeze([
   'calc-buffer-cover', 'calc-buffer-period',
   'contracts-error', 'subscription-lead', 'subscription-empty', 'subscription-year', 'subscription-month', 'price-empty',
   'whatif-empty', 'whatif-month', 'whatif-month-change', 'whatif-year', 'whatif-year-change', 'whatif-five', 'whatif-five-change',
-  'calendar-label', 'calendar-error', 'calendar-empty', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note'
+  'calendar-label', 'calendar-error', 'calendar-empty', 'calendar-total', 'calendar-bills-empty', 'calendar-months-note',
+  'mail-status', 'mail-error',
+  'partner-invitation-text', 'partner-email-error', 'partner-pending-text', 'partner-linked-text', 'partner-theirs', 'partner-status', 'partner-error',
+  'partner-owner', 'partner-label', 'partner-view-error', 'partner-view-empty', 'partner-left', 'partner-income', 'partner-expense', 'partner-saving',
+  'partner-income-list-empty', 'partner-expense-list-empty', 'partner-saving-list-empty', 'partner-bill-list-empty', 'partner-budget-list-empty', 'partner-goal-list-empty'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8780,7 +8787,8 @@ const KB_BARN = Object.freeze([
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
   'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
   'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months',
-  'comparison-people', 'comparison-rows', 'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month'
+  'comparison-people', 'comparison-rows', 'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month',
+  'partner-question', 'partner-income-list', 'partner-expense-list', 'partner-saving-list', 'partner-bill-list', 'partner-budget-list', 'partner-goal-list'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
@@ -8791,7 +8799,7 @@ const KB_VARDE = Object.freeze([
   'calc-loan-amount', 'calc-loan-rate', 'calc-loan-mode', 'calc-loan-months', 'calc-loan-amortization',
   'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
   'calc-currency-amount', 'calc-currency-direction', 'calc-currency-code',
-  'calc-buffer-saved'
+  'calc-buffer-saved', 'partner-email'
 ]);
 const KB_FASTA = Object.freeze([
   'login-view', 'login-title', 'login-intro', 'login-tabs', 'tab-login', 'tab-register', 'login-form', 'login-email-field',
@@ -8811,6 +8819,9 @@ const KB_FASTA = Object.freeze([
   'account-view', 'back-from-account', 'account-export', 'account-csv', 'account-csv-field',
   'show-import', 'import-view', 'back-from-import', 'import-continue', 'import-retry', 'import-save',
   'import-columns', 'import-flipped', 'import-preview-content', 'import-months', 'import-month-content', 'import-errors',
+  // Frågan ur ett mejls länk hör till nyckeln i den, inte till kontot.
+  'unsubscribe-card', 'unsubscribe-question', 'unsubscribe-submit', 'unsubscribe-status', 'unsubscribe-error',
+  'mail-card', 'mail-delayed', 'mail-form', 'mail-reminders', 'mail-report', 'mail-save',
   'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',
@@ -8824,7 +8835,11 @@ const KB_FASTA = Object.freeze([
   'show-contracts', 'contracts-view', 'back-from-contracts', 'contracts-prices',
   'contracts-show-subscriptions', 'contracts-show-prices', 'contracts-subscriptions', 'subscription-result',
   'contracts-show-whatif', 'contracts-whatif', 'whatif-result', 'whatif-reset', 'whatif-income', 'whatif-expense', 'whatif-saving',
-  'show-calendar', 'calendar-view', 'back-from-calendar', 'calendar-prev', 'calendar-next', 'calendar-content', 'calendar-undated'
+  'show-calendar', 'calendar-view', 'back-from-calendar', 'calendar-prev', 'calendar-next', 'calendar-content', 'calendar-undated',
+  'partner-card', 'partner-invitation', 'partner-accept', 'partner-decline', 'partner-close', 'partner-invite-form', 'partner-invite-submit',
+  'partner-pending', 'partner-cancel', 'partner-linked', 'partner-share-form', 'partner-share-yes', 'partner-share-no', 'partner-share-save',
+  'partner-show', 'partner-remove', 'partner-retry',
+  'show-partner', 'partner-view', 'back-from-partner', 'partner-prev', 'partner-next', 'partner-content'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
@@ -8834,6 +8849,8 @@ const KB_DOLDA = Object.freeze([
   'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result', 'calendar-empty', 'calendar-content', 'calendar-undated',
   'import-columns', 'import-months', 'import-month-content', 'import-errors', 'import-retry',
   'comparison-card', 'comparison-retry', 'comparison-result', 'comparison-young',
+  'partner-invitation', 'partner-invite-form', 'partner-pending', 'partner-linked', 'partner-question', 'partner-retry',
+  'partner-owner', 'partner-view-empty', 'partner-content',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 
@@ -8969,7 +8986,21 @@ async function startaKontoA(t) {
         months: [{ month: '2026-10', amountOre: 717100, irregular: ['Garaget Sjövik'] }, { month: '2026-11', amountOre: 0, irregular: [] }]
       }
     },
-    avtal: { status: 200, json: { contracts: [avtalsrad('Elavtal Nord', [44100, 45500])] } }
+    avtal: { status: 200, json: { contracts: [avtalsrad('Elavtal Nord', [44100, 45500])] } },
+    partner: { status: 200, json: { partner: { linkId: 'koppling-a', email: 'partner-siv@example.se', shares: true, partnerShares: true }, invite: null } },
+    partnerbudget: {
+      status: 200,
+      json: {
+        budget: {
+          email: 'partner-siv@example.se', month: MANAD, totals: { incomeOre: 3111700, expenseOre: 81900, savingOre: 0, leftOre: 3029800 },
+          items: [{
+            kind: 'expense', name: 'Sivs hemliga köp', amountOre: 81900, category: 'Sivs kategori', occurredOn: '2026-09-05', dueDate: null, note: 'Sivs anteckning', recurring: false,
+            interval: null, toMonth: null, bindingUntil: null, isBill: false, paid: false, billReference: null, deposit: false
+          }],
+          budgets: [], bills: [], goals: [{ name: 'Sivs segel', targetOre: 6161600, savedOre: 0, targetDate: null }]
+        }
+      }
+    }
   };
   const IFYLLT = Object.freeze({
     'item-name': 'Ändrat namn', 'item-amount': '20202', 'item-note': 'Anteckning ett', 'budget-amount': '21212',
@@ -8978,7 +9009,8 @@ async function startaKontoA(t) {
   });
   const EGNA = Object.freeze([
     'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.', 'Elavtal Nord', 'Garaget Sjövik', 'Oktober 2026',
-    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, 717100, SPARAT_I_AR].map((ore) => formatSek(ore)),
+    'partner-siv@example.se', 'Sivs hemliga köp', 'Sivs kategori', 'Sivs anteckning', 'Sivs segel',
+    ...[5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, 717100, 3111700, 81900, 6161600, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
@@ -9002,7 +9034,8 @@ async function startaKontoA(t) {
     return svaret;
   }, FRYST_IDAG, {
     kategorier: () => (lage.konto !== 'A' ? null : A.kategorier),
-    notiser: (anropet) => (lage.konto !== 'A' ? null : anropet.method === 'GET' ? A.notiser : { status: 204 })
+    notiser: (anropet) => (lage.konto !== 'A' ? null : anropet.method === 'GET' ? A.notiser : { status: 204 }),
+    partner: (anropet) => (lage.konto !== 'A' ? null : anropet.url === '/api/partner' ? A.partner : A.partnerbudget)
   });
   const { dom } = startad;
 
@@ -9013,6 +9046,9 @@ async function startaKontoA(t) {
   dom.falt('back-from-account').utlos('click');
   await oppnaOversikten(dom);
   dom.falt('back-to-month').utlos('click');
+  dom.falt('show-partner').utlos('click');
+  await flush();
+  // Sidan lämnas utan Tillbaka, som tömmer vyn.
   dom.falt('show-calendar').utlos('click');
   dom.falt('calendar-next').utlos('click');
   await flush();
@@ -9082,7 +9118,7 @@ test('(KB1) konto A:s namn och belopp finns varken efter utloggningen eller i n�
   krav('efter 403');
 });
 
-const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'settings-view']);
+const KB_VYER = Object.freeze(['login-view', 'month-view', 'overview-view', 'account-view', 'calc-view', 'calendar-view', 'contracts-view', 'partner-view', 'settings-view']);
 
 function synligaVyer(dom) {
   return KB_VYER.filter((id) => !dom.falt(id).hidden);
@@ -9096,7 +9132,8 @@ test('(KB1) en sida ur bakåtcachen visar inget av konto A efter en utloggning, 
     ['account-view', (dom) => dom.falt('show-account').utlos('click')],
     ['calc-view', (dom) => dom.falt('show-calc').utlos('click')],
     ['calendar-view', (dom) => dom.falt('show-calendar').utlos('click')],
-    ['contracts-view', (dom) => dom.falt('show-contracts').utlos('click')]
+    ['contracts-view', (dom) => dom.falt('show-contracts').utlos('click')],
+    ['partner-view', (dom) => dom.falt('show-partner').utlos('click')]
   ]) {
     await t.test(vy, async (t2) => {
       const { dom, anrop, kategorianrop, notisanrop, window, lage, krav } = await startaKontoA(t2);

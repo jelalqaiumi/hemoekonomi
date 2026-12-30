@@ -3,7 +3,7 @@ import { DATE_CHECK } from './sql-checks.js';
 // Räkningen av sidvisningar och nya konton (ARKITEKTUR.md, "Paket 7.4"). Tabellen har
 // bara summor per dag och ingen koppling till något konto. Steget är en enda SQL-sats.
 
-const VERSION = 11;
+const VERSION = 15;
 
 const CREATE_VISIT_COUNTS = `
 CREATE TABLE visit_counts (

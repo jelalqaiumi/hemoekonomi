@@ -15,6 +15,9 @@ import { CALCULATOR_PATHS } from '../src/server/calculators.js';
 import { createChecklistStore } from '../src/server/checklists.js';
 import { DatabaseError, closeDatabase, exec, getDatabase, openDatabase, readRows } from '../src/server/db.js';
 import { createGlossaryStore } from '../src/server/glossary.js';
+import { insertNewsletter } from '../src/server/newsletter-pages.js';
+import { insertMailTexts } from '../src/server/mail-texts.js';
+import { MAILING_KEY_WARNING } from '../src/server/mailing-job.js';
 import {
   getCoreDir,
   getImageDir,
@@ -83,7 +86,8 @@ const TEMP_ENV = Object.freeze({
   NODE_ENV: undefined,
   DATABASE_URL: undefined,
   HOST: undefined,
-  PORT: undefined
+  PORT: undefined,
+  MAILING_JOB_KEY: undefined
 });
 
 function setEnvValues(values) {
@@ -168,6 +172,33 @@ async function useServer(t, handler) {
   return { port: address.port, filePath };
 }
 
+// ARKITEKTUR.md, "Paket 5.8", (SU8). Nycklarna är påhittade.
+test('(SU8) /integritet har texterna om mejlen bara med en giltig nyckel, och nyckeln syns inte', async (t) => {
+  const { port } = await useServer(t);
+  const key = 'k'.repeat(43);
+  for (const [value, mailings] of [[undefined, false], [key.slice(1), false], [key, true]]) {
+    setEnvValues({ MAILING_JOB_KEY: value });
+    await assertPageServed(port, '/integritet', path.join(getWebDir(), 'integritet.html'), { mailings });
+    const body = (await rawRequest(port, '/integritet')).body.toString('utf8');
+    assert.equal(body.includes('månadsrapporter'), mailings, String(value));
+    assert.equal(body.includes('utskick:') || body.includes(key.slice(1)), false);
+  }
+});
+
+test('(SU2) en nyckel med fel form ger en varning utan värdet vid starten, och servern startar', async (t) => {
+  const lines = [];
+  t.mock.method(console, 'error', (line) => lines.push(line));
+  t.mock.method(console, 'log', () => undefined);
+  await useTempDataFile(t);
+  for (const [value, expected] of [[undefined, []], ['', []], ['k'.repeat(43), []], ['hemlig-men-kort', [MAILING_KEY_WARNING]]]) {
+    lines.length = 0;
+    setEnvValues({ MAILING_JOB_KEY: value });
+    const server = await start(0, HOST);
+    await closeServer(server);
+    assert.deepEqual(lines, expected, String(value));
+  }
+});
+
 async function assertStaticNotFound(port, rawPath) {
   const res = await rawRequest(port, rawPath);
   assert.equal(res.status, 404, rawPath);
@@ -183,14 +214,15 @@ async function assertStaticNotFound(port, rawPath) {
 // {{BASE_URL}} utbytt mot den basadress servern ska ha räknat ut, och med
 // {{YEAR}} utbytt mot fyra siffror. (FOT3) i ARKITEKTUR.md del 12: testet läser
 // ingen klocka, så året jämförs bara mot sin form; värdet prövas av (FOT2).
-async function assertPageServed(port, rawPath, filePath) {
+async function assertPageServed(port, rawPath, filePath, { mailings = false } = {}) {
   const res = await rawRequest(port, rawPath);
   const body = res.body.toString('utf8');
   // Månaden läses ur svaret, av samma skäl som året. Rätt månad prövas av (E8-12).
   const tips = await createTipStore().read();
   const manad = tips.find(({ title }) => body.includes(`<h3>${title}</h3>`))?.slug;
-  const text = insertArticles(await fs.readFile(filePath, 'utf8'), await createArticleStore().read());
-  const delar = insertTip(text, tips, `2026-${manad}-01`)
+  const source = await fs.readFile(filePath, 'utf8');
+  const text = insertArticles(rawPath === '/integritet' ? insertMailTexts(source, mailings) : source, await createArticleStore().read());
+  const delar = insertNewsletter(insertTip(text, tips, `2026-${manad}-01`), false)
     .split('{{BASE_URL}}').join(`http://127.0.0.1:${port}`)
     .split('{{YEAR}}');
   assert.equal(delar.length, 2, `${filePath} har inte {{YEAR}} exakt en gång`);
@@ -233,6 +265,7 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/import.js', path.join(getWebDir(), 'import.js'), JS_TYPE);
   await assertFileServed(port, '/jamforelse.js', path.join(getWebDir(), 'jamforelse.js'), JS_TYPE);
   await assertFileServed(port, '/kalender.js', path.join(getWebDir(), 'kalender.js'), JS_TYPE);
+  await assertFileServed(port, '/partner.js', path.join(getWebDir(), 'partner.js'), JS_TYPE);
   await assertFileServed(port, '/artikel.js', path.join(getWebDir(), 'artikel.js'), JS_TYPE);
   await assertFileServed(port, '/raknesida.js', path.join(getWebDir(), 'raknesida.js'), JS_TYPE);
   await assertFileServed(port, '/rakneregler.js', path.join(getWebDir(), 'rakneregler.js'), JS_TYPE);
