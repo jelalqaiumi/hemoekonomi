@@ -52,7 +52,7 @@ class MockResponse {
   }
 }
 
-function makeRequest(method, body, { cookie, account, host, length } = {}) {
+function makeRequest(method, body, { cookie, account, host, length, saveId } = {}) {
   const req = new EventEmitter();
   req.method = method;
   req.headers = {};
@@ -64,6 +64,9 @@ function makeRequest(method, body, { cookie, account, host, length } = {}) {
   }
   if (typeof host === 'string') {
     req.headers.host = host;
+  }
+  if (typeof saveId === 'string') {
+    req.headers['x-save-id'] = saveId;
   }
   if (length !== undefined) {
     req.headers['content-length'] = String(length);
@@ -110,9 +113,9 @@ async function riggning(t) {
   });
   return {
     db: getDatabase(),
-    async call(method, pathname, { body, cookie, account, host, length, now = NU } = {}) {
+    async call(method, pathname, { body, cookie, account, host, length, saveId, now = NU } = {}) {
       const res = new MockResponse();
-      const req = makeRequest(method, body, { cookie, account, host, length });
+      const req = makeRequest(method, body, { cookie, account, host, length, saveId });
       const handled = await handleApiRequest(req, res, pathname, now);
       return { handled, res, req };
     }
@@ -879,6 +882,50 @@ test('(E2-7) node:zlib importeras bara i respond.js', async () => {
   assert.deepEqual(träffar, ['server/respond.js']);
 });
 
+// ARKITEKTUR.md, "Etapp 6.3", (CP3).
+test('(CP3) årets poster som CSV: undantag, hoppade månader och insättningar som i appen, januari till december', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  await exec(db, "UPDATE goal_counting_start SET from_month = '2026-01'");
+  const ok = async (method, väg, body) => {
+    const { res } = await call(method, väg, { cookie, body });
+    assert.equal([200, 201, 204].includes(res.statusCode), true, `${väg}: ${res.text}`);
+    return res.text === '' ? null : res.body;
+  };
+  for (const [månad, name] of [['2025-12', 'Före'], ['2026-01', 'Januari'], ['2026-12', 'December'], ['2027-01', 'Efter']]) {
+    await ok('POST', `/api/manad/${månad}`, { kind: 'expense', name, amountSek: 10, category: 'groceries', occurredOn: `${månad}-09` });
+  }
+  const { template } = await ok('POST', '/api/mallar/2026-10', { kind: 'expense', name: '=Hyra', amountSek: 5000, category: 'housing', interval: 'monthly', toMonth: '2026-12' });
+  await ok('PUT', `/api/poster/${template.id}/manad/2026-11`, { amountSek: 4000.5 });
+  await ok('PUT', `/api/poster/${template.id}/manad/2026-12`, { skipped: true });
+  const { goal } = await ok('POST', '/api/sparmal', { name: 'Resa', targetSek: 1000, targetDate: null });
+  await ok('POST', `/api/sparmal/${goal.id}/insattning`, { amountSek: 250, madeOn: '2026-11-05' });
+
+  const hämta = async (år) => (await call('GET', `/api/mig/poster/${år}/csv`, { cookie })).res;
+  const res = await hämta('2026');
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual([res.headers['Content-Type'], res.headers['Content-Disposition']], ['text/csv; charset=utf-8', 'attachment; filename="hemochekonomi-poster-2026.csv"']);
+  const RUBRIK = '\ufeffMånad;Datum;Slag;Kategori;Namn;Belopp;Återkommande;Räkning;Betald;Kommentar';
+  assert.deepEqual(res.text.split('\r\n'), [
+    RUBRIK,
+    '2026-01;2026-01-09;Utgift;Mat & dagligvaror;Januari;10,00;Nej;Nej;;',
+    "2026-10;;Utgift;Boende;'=Hyra;5000,00;Ja;Nej;;",
+    "2026-11;;Utgift;Boende;'=Hyra;4000,50;Ja;Nej;;",
+    '2026-11;2026-11-05;Sparande;Sparmål;Resa;250,00;Nej;Nej;;',
+    '2026-12;2026-12-09;Utgift;Mat & dagligvaror;December;10,00;Nej;Nej;;',
+    ''
+  ]);
+  for (const år of ['2000', '2024', '2100']) {
+    assert.equal((await hämta(år)).text, `${RUBRIK}\r\n`, år);
+  }
+  for (const väg of ['1999/csv', '2101/csv', '26/csv', '2026a/csv', '02026/csv', '2026', '2026/', '2026/json', '2026/csv/', '/csv']) {
+    const svar = (await call('GET', `/api/mig/poster/${väg}`, { cookie })).res;
+    assert.deepEqual([svar.statusCode, svar.body], [404, { error: OKAND }], väg);
+  }
+  assert.equal((await call('POST', '/api/mig/poster/2026/csv', { cookie, body: {} })).res.statusCode, 405);
+  assert.equal((await call('GET', '/api/mig/poster/2026/csv')).res.statusCode, 401);
+});
+
 test('en sökväg utanför /api hanteras inte', async (t) => {
   const { call } = await riggning(t);
   assert.equal((await call('GET', '/app')).handled, false);
@@ -988,6 +1035,7 @@ const FELVÄGAR = [
   ['handleForgotPassword', 'POST', '/api/auth/glomt-losenord', { email: EPOST }],
   ['handleResetPassword', 'POST', '/api/auth/nytt-losenord', { token: 'x'.repeat(43), password: LOSENORD }],
   ['handleExport', 'GET', '/api/mig/export'],
+  ['handleExportItemsCsv', 'GET', '/api/mig/poster/*/csv', undefined, '2026'],
   ['handleDeleteAccount', 'DELETE', '/api/mig', { token: 'x'.repeat(43), code: '123456' }],
   ['handleRequestDeleteCode', 'POST', '/api/mig/radera-kod', { password: LOSENORD }],
   ['handleRequestEmailChange', 'POST', '/api/mig/epost-kod', { email: 'ny@example.se' }],
@@ -1015,6 +1063,8 @@ const FELVÄGAR = [
   ['handleSetBudget', 'PUT', '/api/budget/*', { category: 'groceries', amountSek: '5' }],
   ['handleReadMonth', 'GET', '/api/manad/*'],
   ['handleCreateMonthItem', 'POST', '/api/manad/*', POST],
+  ['handleImportItems', 'POST', '/api/manad/*/import', { items: [{ ...POST, occurredOn: '2026-11-20' }] }],
+  ['handleReadCategoryHistory', 'GET', '/api/kategoriforslag'],
   ['handleReadOverview', 'GET', '/api/oversikt/*'],
   ['handleReadReport', 'GET', '/api/rapport/*/*', undefined, '2026-11', '12'],
   ['handleCreateTemplate', 'POST', '/api/mallar/*', MALL],
@@ -1053,7 +1103,9 @@ test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en 
     const väg = fyllVäg(mönster, delar);
     t.mock.timers.tick(60000);
     rader.length = 0;
-    const { res } = await call(method, väg, { cookie, account, body });
+    // Importen kräver id:t för sparningen.
+    const saveId = namn === 'handleImportItems' ? '00000000-0000-4000-8000-000000000001' : undefined;
+    const { res } = await call(method, väg, { cookie, account, body, saveId });
     assert.equal(res.statusCode, 500, `${namn}: ${res.statusCode} ${res.text}`);
     assert.equal(Object.values(DATABASE_MESSAGES).includes(res.body.error), true, `${namn}: ${res.text}`);
     assert.equal(rader.length, 1, `${namn}: ${rader.join('\n')}`);

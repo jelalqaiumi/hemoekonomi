@@ -63,6 +63,26 @@ function isAmountOre(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+// Det största beloppet i Översikts diagram över inkomster, utgifter och sparande
+// (ARKITEKTUR.md, "Etapp 6.1"). 0 när listan är tom eller alla belopp är noll.
+export function largestFlowOre(months) {
+  if (!Array.isArray(months)) {
+    throw new RangeError('largestFlowOre kräver månaderna som en lista.');
+  }
+  let largestOre = 0;
+  for (let i = 0; i < months.length; i += 1) {
+    const row = months[i];
+    if (!isPlainObject(row) || !isValidIsoMonth(row.month)) {
+      throw new RangeError('largestFlowOre kräver att varje rad har en månad på formen ÅÅÅÅ-MM.');
+    }
+    if (!isAmountOre(row.incomeOre) || !isAmountOre(row.expenseOre) || !isAmountOre(row.savingOre)) {
+      throw new RangeError('largestFlowOre kräver inkomster, utgifter och sparande i öre som säkra heltal som inte är negativa.');
+    }
+    largestOre = Math.max(largestOre, row.incomeOre, row.expenseOre, row.savingOre);
+  }
+  return largestOre;
+}
+
 export function trendSummary(months) {
   if (!Array.isArray(months)) {
     throw new RangeError('trendSummary kräver månaderna som en lista.');

@@ -1361,6 +1361,7 @@ button.goal-deposit:hover {
 
 #overview-view,
 #account-view,
+#import-view,
 #settings-view,
 #calendar-view,
 #contracts-view,
@@ -1376,6 +1377,10 @@ button.goal-deposit:hover {
 }
 
 @media (max-width: 39.99rem) {
+  /* Bildens mått räknas om med bredden, så texten behöver ett större mått här. */
+  #overview-flows .flow-graph { max-width: 26rem; }
+  #overview-flows .flow-label { font-size: 5.8px; }
+
   /* Plats för tre rader, så att knapparna under inte flyttas när felet töms. */
   #error-code {
     min-height: 4.5em;
@@ -1385,6 +1390,50 @@ button.goal-deposit:hover {
     flex: 1 1 8rem;
     margin-left: 0;
   }
+
+  /* Jämförelsen: varje rad ett block, med etiketten intill värdet. */
+  #comparison-card table,
+  #comparison-card tbody,
+  #comparison-card tbody tr,
+  #comparison-card tbody th { display: block; }
+
+  #comparison-card thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #comparison-card tbody tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--kant);
+  }
+
+  #comparison-card tbody th { padding: 0; }
+
+  #comparison-card tbody th,
+  #comparison-card tbody td {
+    border-bottom: none;
+    overflow-wrap: anywhere;
+  }
+
+  #comparison-card tbody td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    padding: 0.25rem 0 0;
+    white-space: normal;
+  }
+
+  #comparison-card tbody td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    color: var(--text-svag);
+  }
+
+  #comparison-card tbody td:empty { display: none; }
 
   .month-picker {
     gap: 0.35rem;
@@ -1574,6 +1623,42 @@ button.goal-deposit:hover {
   overflow: hidden;
 }
 
+/* Inkomster, utgifter och sparande per månad i Översikt. */
+.flow-graph {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+}
+
+.flow-bar-income { fill: var(--typ-income); }
+.flow-bar-expense { fill: var(--typ-variable); }
+.flow-bar-saving { fill: var(--typ-savings); }
+
+.flow-label {
+  fill: var(--text-svag);
+  font-size: 3px;
+}
+
+.flow-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.75rem 0 0;
+}
+
+.flow-key::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+  background: var(--typ-income);
+}
+
+.flow-key-expense::before { background: var(--typ-variable); }
+.flow-key-saving::before { background: var(--typ-savings); }
+
 /* Namn och texter som användaren har skrivit: ett långt ord bryts i stället för att
    göra sidan bredare än skärmen. Rapportens tabell rullar i sidled och är inte med. */
 .section-card,
@@ -1609,6 +1694,7 @@ button.goal-deposit:hover {
 /* Mitt konto: Börja om hamnar rakt under när knapparna inte får plats bredvid varandra. */
 #logout-all,
 #account-export,
+#account-csv,
 #email-restart,
 #delete-restart {
   margin-left: 0;
@@ -1630,10 +1716,16 @@ button.goal-deposit:hover {
   margin-bottom: 0.25rem;
 }
 
+#account-csv-field {
+  max-width: 20rem;
+  margin: 1.25rem 0 0.75rem;
+}
+
 #email-error,
 #delete-error,
 #logout-all-error,
-#account-export-error {
+#account-export-error,
+#account-csv-error {
   margin: 0.5rem 0 0;
   min-height: 0;
 }
@@ -1641,7 +1733,8 @@ button.goal-deposit:hover {
 #email-error:empty,
 #delete-error:empty,
 #logout-all-error:empty,
-#account-export-error:empty {
+#account-export-error:empty,
+#account-csv-error:empty {
   margin: 0;
 }
 
@@ -1829,6 +1922,138 @@ button.goal-deposit:hover {
   color: var(--text-svag);
 }
 
+/* Vyn Kontoutdrag (ARKITEKTUR.md, "Etapp 6.4: hämta in ett kontoutdrag"). */
+.import-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0 1rem;
+}
+
+.import-choices select,
+#import-month {
+  width: 100%;
+  max-width: 100%;
+}
+
+.import-status:empty,
+#import-view .form-error:empty {
+  display: none;
+}
+
+.import-choices .field-hint,
+.import-name {
+  overflow-wrap: anywhere;
+}
+
+#import-header {
+  margin-bottom: 1rem;
+}
+
+#import-continue {
+  margin-top: 1rem;
+}
+
+.import-status {
+  margin: 0;
+  font-weight: 600;
+}
+
+.import-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.import-row .item-amount {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.import-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--traffyta);
+  cursor: pointer;
+}
+
+.import-pick input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.import-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+#import-save {
+  margin-top: 1rem;
+}
+
+#import-error-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* Jämförelsen med Konsumentverket i Översikt (ARKITEKTUR.md, "Etapp 6.5"). */
+.comparison-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 0 1rem;
+  margin-top: 1rem;
+}
+
+.comparison-people .field span {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.comparison-people select {
+  width: 100%;
+}
+
+.comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.comparison-table th,
+.comparison-table td {
+  padding: 0.4rem 1rem 0.4rem 0;
+  border-bottom: 1px solid var(--kant);
+  text-align: left;
+}
+
+.comparison-table tbody th {
+  min-width: 7rem;
+  white-space: normal;
+}
+
+.comparison-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.comparison-notes {
+  color: var(--text-svag);
+  font-size: 0.9rem;
+}
+
+.comparison-notes a {
+  color: var(--lank);
+}
+
+#comparison-card .empty-state:empty,
+#comparison-card .form-error:empty,
+#comparison-year:empty {
+  display: none;
+}
+
 /* Rörelse. Varje animation, övergång och förflyttning stängs av i blocket sist. */
 @keyframes vy-in {
   from {
@@ -1841,6 +2066,7 @@ button.goal-deposit:hover {
 #month-view,
 #overview-view,
 #account-view,
+#import-view,
 #settings-view,
 #calendar-view,
 #contracts-view,
@@ -1862,6 +2088,7 @@ button:active {
   #month-view,
   #overview-view,
   #account-view,
+  #import-view,
   #settings-view,
   #calendar-view,
   #contracts-view,

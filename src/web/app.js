@@ -21,7 +21,7 @@ import {
   nextFreeColor,
   removalConfirmationText
 } from '/core/category.js';
-import { expenseSlices, trendSummary } from '/core/chart.js';
+import { expenseSlices, largestFlowOre, trendSummary } from '/core/chart.js';
 import {
   PARTIAL_DATE_TEXT,
   isValidIsoDate,
@@ -45,9 +45,13 @@ import {
   percentChangeText,
   totalsPercent
 } from '/core/percent.js';
+import { itemsFileName } from '/core/items-csv.js';
+import { COMPARISON_VISIBLE } from '/core/comparison-visible.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
 import { createContractsView } from '/avtal.js';
+import { createImportView } from '/import.js';
+import { createComparison } from '/jamforelse.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
 
@@ -200,6 +204,18 @@ const TREND_BASELINE = 40;
 const TREND_HEIGHT = 48;
 const TREND_BAR_WIDTH = 8;
 const OVERVIEW_CHART_TITLE = 'Kvar att leva på per månad';
+const FLOW_CHART_TITLE = 'Inkomster, utgifter och sparande per månad';
+const FLOW_EMPTY_TEXT = 'Inget att visa än. Lägg till inkomster och utgifter så visas de här.';
+const FLOW_WIDTH = 120;
+const FLOW_BASELINE = 40;
+const FLOW_HEIGHT = 48;
+const FLOW_BAR_WIDTH = 2.6;
+// Staplarna i en månad, i ordning från vänster.
+const FLOWS = Object.freeze([
+  Object.freeze({ field: 'incomeOre', className: 'flow-bar-income', label: 'inkomster' }),
+  Object.freeze({ field: 'expenseOre', className: 'flow-bar-expense', label: 'utgifter' }),
+  Object.freeze({ field: 'savingOre', className: 'flow-bar-saving', label: 'sparande' })
+]);
 const OVERVIEW_BAR_POSITIVE = 'overview-bar overview-bar-positive';
 const OVERVIEW_BAR_NEGATIVE = 'overview-bar overview-bar-negative';
 
@@ -311,10 +327,15 @@ const OVERVIEW_BILLS_TEXT = document.querySelector('#overview-bills-text');
 const OVERVIEW_SAVED = document.querySelector('#overview-saved');
 const OVERVIEW_AVERAGE = document.querySelector('#overview-average');
 const OVERVIEW_BEST = document.querySelector('#overview-best');
+const OVERVIEW_FLOWS = document.querySelector('#overview-flows');
+const OVERVIEW_FLOWS_KEY = document.querySelector('#overview-flows-key');
 const OVERVIEW_CHART = document.querySelector('#overview-chart');
 const OVERVIEW_ROWS = document.querySelector('#overview-rows');
 
 const ACCOUNT_VIEW = document.querySelector('#account-view');
+const IMPORT_VIEW = document.querySelector('#import-view');
+const SHOW_IMPORT = document.querySelector('#show-import');
+const BACK_FROM_IMPORT = document.querySelector('#back-from-import');
 const SHOW_ACCOUNT = document.querySelector('#show-account');
 const BACK_FROM_ACCOUNT = document.querySelector('#back-from-account');
 const ACCOUNT_EMAIL = document.querySelector('#account-email');
@@ -332,6 +353,9 @@ const LOGOUT_ALL = document.querySelector('#logout-all');
 const LOGOUT_ALL_ERROR = document.querySelector('#logout-all-error');
 const ACCOUNT_EXPORT = document.querySelector('#account-export');
 const ACCOUNT_EXPORT_ERROR = document.querySelector('#account-export-error');
+const ACCOUNT_CSV_YEAR = document.querySelector('#account-csv-year');
+const ACCOUNT_CSV = document.querySelector('#account-csv');
+const ACCOUNT_CSV_ERROR = document.querySelector('#account-csv-error');
 const DELETE_FORM = document.querySelector('#delete-form');
 const DELETE_PASSWORD_FIELD = document.querySelector('#delete-password-field');
 const DELETE_PASSWORD = document.querySelector('#delete-password');
@@ -391,7 +415,7 @@ const CATEGORY_DIALOG_CONFIRM = document.querySelector('#category-dialog-confirm
 const CATEGORY_DIALOG_CANCEL = document.querySelector('#category-dialog-cancel');
 const CATEGORY_GROUPS = document.querySelector('#category-groups');
 
-const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
+const VIEWS = Object.freeze([LOGIN_VIEW, MONTH_VIEW, OVERVIEW_VIEW, ACCOUNT_VIEW, IMPORT_VIEW, CALC_VIEW, CALENDAR_VIEW, CONTRACTS_VIEW, SETTINGS_VIEW]);
 
 const FORM_CARD = document.querySelector('#item-form-card');
 const FORM = document.querySelector('#item-form');
@@ -495,7 +519,9 @@ const MODE_MONTH = 'month';
 const MODE_SERIES = 'series';
 
 const TODAY = todayIso();
-
+const THIS_YEAR = TODAY.slice(0, 4);
+// Åren som posterna kan laddas ner för: i år och de fyra före.
+const CSV_YEARS = 5;
 const monthErrors = errorLine(MONTH_ERROR);
 const settingsErrors = errorLine(SETTINGS_ERROR);
 let currentMonth = monthOfIsoDate(TODAY);
@@ -697,6 +723,8 @@ function clearOverview() {
   OVERVIEW_SAVED.textContent = '';
   OVERVIEW_AVERAGE.textContent = '';
   OVERVIEW_BEST.textContent = '';
+  OVERVIEW_FLOWS.replaceChildren();
+  OVERVIEW_FLOWS_KEY.hidden = true;
   OVERVIEW_CHART.replaceChildren();
   OVERVIEW_ROWS.replaceChildren();
 }
@@ -726,6 +754,8 @@ function clearAccountView() {
   calcView.clear();
   contractsView.clear();
   calendarView.clear();
+  importView.clear();
+  comparison.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -919,6 +949,8 @@ function clearAccountCards() {
   EMAIL_STATUS.textContent = '';
   LOGOUT_ALL_ERROR.textContent = '';
   ACCOUNT_EXPORT_ERROR.textContent = '';
+  ACCOUNT_CSV_YEAR.value = THIS_YEAR;
+  ACCOUNT_CSV_ERROR.textContent = '';
 }
 
 function emailNoteText({ newEmail, uncertain }) {
@@ -3876,6 +3908,51 @@ function renderOverviewTotals(months, savedThisYear) {
   OVERVIEW_BEST.textContent = best === null ? '' : monthLabel(best.month);
 }
 
+function flowBar({ className, label }, month, x, amountOre, largestOre) {
+  // Ett belopp över noll syns alltid, hur litet det än är bredvid det största.
+  const height = amountOre === 0 ? 0 : Math.max(1, Math.round((amountOre * FLOW_BASELINE) / largestOre));
+  const bar = svgElement('rect', { class: className, x, y: FLOW_BASELINE - height, width: FLOW_BAR_WIDTH, height });
+  const title = svgElement('title', {});
+  title.textContent = `${monthLabel(month)}, ${label}: ${formatSek(amountOre)}`;
+  bar.append(title);
+  return bar;
+}
+
+function renderOverviewFlows(rows) {
+  const months = rows.map((row) => ({
+    month: row.month,
+    incomeOre: oreFromResponse(row.incomeOre),
+    expenseOre: oreFromResponse(row.expenseOre),
+    savingOre: oreFromResponse(row.savingOre)
+  }));
+  const largestOre = largestFlowOre(months);
+  OVERVIEW_FLOWS_KEY.hidden = largestOre === 0;
+  if (largestOre === 0) {
+    OVERVIEW_FLOWS.replaceChildren(cell('empty-state', FLOW_EMPTY_TEXT, 'p'));
+    return;
+  }
+
+  const svg = svgElement('svg', { class: 'flow-graph', role: 'img', viewBox: `0 0 ${FLOW_WIDTH} ${FLOW_HEIGHT}` });
+  const title = svgElement('title', {});
+  title.textContent = FLOW_CHART_TITLE;
+  svg.append(title);
+  const monthWidth = FLOW_WIDTH / months.length;
+  const barsLeft = (monthWidth - FLOWS.length * FLOW_BAR_WIDTH) / 2;
+  for (const [index, row] of months.entries()) {
+    const left = index * monthWidth;
+    svg.append(...FLOWS.map((flow, place) => (
+      flowBar(flow, row.month, left + barsLeft + place * FLOW_BAR_WIDTH, row[flow.field], largestOre)
+    )));
+    // Tolv texter går inte att läsa på en telefon. Den sista månaden har alltid sin.
+    if ((months.length - 1 - index) % 2 === 0) {
+      const label = svgElement('text', { class: 'flow-label', x: left + monthWidth / 2, y: FLOW_HEIGHT - 2, 'text-anchor': 'middle' });
+      label.textContent = monthLabel(row.month).slice(0, 3);
+      svg.append(label);
+    }
+  }
+  OVERVIEW_FLOWS.replaceChildren(svg);
+}
+
 function renderOverviewChart(months) {
   OVERVIEW_CHART.replaceChildren();
   if (months.length === 0) {
@@ -3944,6 +4021,7 @@ function renderOverview(body) {
   const months = Array.isArray(body.months) ? body.months : [];
   OVERVIEW_LABEL.textContent = overviewHeadingText(currentMonth);
   renderOverviewTotals(months, body.savedThisYear);
+  renderOverviewFlows(months);
   renderOverviewChart(months);
   renderOverviewRows(months);
 }
@@ -3987,6 +4065,7 @@ async function showOverview(button) {
 
     renderOverview(body);
     showOverviewView();
+    comparison.open();
   } finally {
     button.disabled = false;
   }
@@ -4078,6 +4157,32 @@ const contractsView = createContractsView({
   userStep: () => userStep,
   onSingleClick,
   setCardAmount
+});
+
+const importView = createImportView({
+  categories: () => categories,
+  loadCategories,
+  saveHeaders,
+  isSaveIdSpent,
+  saveErrorText,
+  onLateError: (text) => monthErrors.add('save', text),
+  userStep: () => userStep,
+  onSingleClick,
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  epoch: () => accountEpoch,
+  onSaved: () => {
+    void loadMonthAndReport();
+  }
+});
+
+const comparison = createComparison({
+  visible: COMPARISON_VISIBLE,
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  today: todayIso
 });
 
 const calendarView = createCalendarView({
@@ -4183,6 +4288,19 @@ ACCOUNT_EXPORT.addEventListener('click', () => {
   void downloadFile(ACCOUNT_EXPORT, '/api/mig/export', 'hem-och-ekonomi.json', ACCOUNT_EXPORT_ERROR);
 });
 
+for (let back = 0; back < CSV_YEARS; back += 1) {
+  const year = String(Number(THIS_YEAR) - back);
+  const option = document.createElement('option');
+  option.value = year;
+  option.textContent = year;
+  ACCOUNT_CSV_YEAR.append(option);
+}
+
+ACCOUNT_CSV.addEventListener('click', () => {
+  const year = ACCOUNT_CSV_YEAR.value;
+  void downloadFile(ACCOUNT_CSV, `/api/mig/poster/${year}/csv`, itemsFileName(year), ACCOUNT_CSV_ERROR);
+});
+
 LOG_OUT.addEventListener('click', () => {
   void logOut(LOG_OUT);
 });
@@ -4204,6 +4322,17 @@ SHOW_ACCOUNT.addEventListener('click', () => {
 BACK_FROM_ACCOUNT.addEventListener('click', () => {
   showMonthView();
   SHOW_ACCOUNT.focus();
+});
+
+SHOW_IMPORT.addEventListener('click', () => {
+  openView(IMPORT_VIEW, BACK_FROM_IMPORT, importView.open);
+});
+
+// Filen och raderna finns bara så länge vyn är öppen.
+BACK_FROM_IMPORT.addEventListener('click', () => {
+  importView.clear();
+  showAccountView();
+  SHOW_IMPORT.focus();
 });
 
 SHOW_CALC.addEventListener('click', () => {
@@ -4383,3 +4512,7 @@ if (resetToken !== null) {
 } else {
   await loadMe();
 }
+
+// Sidan som visas utan internet (ARKITEKTUR.md, "Etapp 6.2"). Appen fungerar lika bra
+// utan den, så ett fel visas inte.
+navigator.serviceWorker?.register('/sw.js').catch(() => {});

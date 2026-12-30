@@ -226,10 +226,16 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/raknare.js', path.join(getWebDir(), 'raknare.js'), JS_TYPE);
   await assertFileServed(port, '/rakna.js', path.join(getWebDir(), 'rakna.js'), JS_TYPE);
   await assertFileServed(port, '/avtal.js', path.join(getWebDir(), 'avtal.js'), JS_TYPE);
+  await assertFileServed(port, '/import.js', path.join(getWebDir(), 'import.js'), JS_TYPE);
+  await assertFileServed(port, '/jamforelse.js', path.join(getWebDir(), 'jamforelse.js'), JS_TYPE);
   await assertFileServed(port, '/kalender.js', path.join(getWebDir(), 'kalender.js'), JS_TYPE);
   await assertFileServed(port, '/artikel.js', path.join(getWebDir(), 'artikel.js'), JS_TYPE);
   await assertFileServed(port, '/raknesida.js', path.join(getWebDir(), 'raknesida.js'), JS_TYPE);
   await assertFileServed(port, '/rakneregler.js', path.join(getWebDir(), 'rakneregler.js'), JS_TYPE);
+  await assertFileServed(port, '/sw.js', path.join(getWebDir(), 'sw.js'), JS_TYPE);
+  await assertFileServed(port, '/app.webmanifest', path.join(getWebDir(), 'app.webmanifest'), 'application/manifest+json; charset=utf-8');
+  await assertFileServed(port, '/offline.html', path.join(getWebDir(), 'offline.html'), HTML_TYPE);
+  await assertFileServed(port, '/offline.css', path.join(getWebDir(), 'offline.css'), CSS_TYPE);
   // ARKITEKTUR.md del 12, (FOT11): varje publik sida.
   for (const [file, sokvag] of PUBLIC_PAGES) {
     await assertPageServed(port, sokvag, path.join(getWebDir(), file));
@@ -280,10 +286,13 @@ test('(H9) landning.css pekar ut typsnittet och hero-bilden, och adresserna ger 
   await assertFileServed(port, pathnames[1], path.join(getImageDir(), 'hero.webp'), WEBP_TYPE);
 });
 
-test('(H7) src/web/bilder har exakt loggorna, hero-bilden i två format, skärmbilderna och delningsbilderna, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
+test('(H7) src/web/bilder har exakt loggorna, hero-bilden i två format, skärmbilderna, delningsbilderna och appens tre ikoner, och varje bild levereras under /bilder/ med sitt eget innehåll', async (t) => {
   const imageDir = getImageDir();
   const names = (await fs.readdir(imageDir)).sort();
   assert.deepEqual(names, [
+    'app-192.png',
+    'app-512-maskbar.png',
+    'app-512.png',
     'app-kategorier.webp',
     'app-manad.webp',
     'app-rakna.webp',
@@ -345,12 +354,65 @@ test('en sökväg utanför /bilder/ ger 404 även när dess svans är ett bildfi
 
 test('varje modul i src/core levereras under /core/ med sitt eget innehåll', async (t) => {
   const coreDir = getCoreDir();
-  const names = (await fs.readdir(coreDir)).filter((name) => name.endsWith('.js')).sort();
+  // Talen för den avstängda jämförelsen prövas i (JF7).
+  const names = (await fs.readdir(coreDir)).filter((name) => name.endsWith('.js') && name !== 'consumer-costs.js').sort();
   assert.ok(names.length >= 4, `förväntade minst fyra moduler i ${coreDir}, fick ${names.join(', ')}`);
   const { port } = await useServer(t);
   for (const name of names) {
     await assertFileServed(port, `/core/${name}`, path.join(coreDir, name), JS_TYPE);
   }
+});
+
+// (JF7) ARKITEKTUR.md, "Etapp 6.5".
+test('(JF7) talen för jämförelsen ger 404 så länge den är avstängd, och filen när den är på', async (t) => {
+  const { port } = await useServer(t);
+  await assertStaticNotFound(port, '/core/consumer-costs.js');
+  await assertFileServed(port, '/core/comparison-visible.js', path.join(getCoreDir(), 'comparison-visible.js'), JS_TYPE);
+
+  const server = createServer(createRequestHandler(undefined, { comparisonVisible: true }));
+  t.after(() => closeServer(server));
+  await new Promise((resolve) => {
+    server.listen(0, HOST, resolve);
+  });
+  await assertFileServed(server.address().port, '/core/consumer-costs.js', path.join(getCoreDir(), 'consumer-costs.js'), JS_TYPE);
+});
+
+// (IN5) ARKITEKTUR.md, "Etapp 6.2".
+test('(IN5) manifestet har appens namn, temats färger och ikoner i den storlek det anger, och appen pekar ut det', async (t) => {
+  const { port } = await useServer(t);
+  const { icons, ...manifest } = JSON.parse((await rawRequest(port, '/app.webmanifest')).body.toString('utf8'));
+  const bakgrund = /--bakgrund:\s*(#[0-9a-f]{6});/.exec(await fs.readFile(path.join(getWebDir(), 'tema.css'), 'utf8'))[1];
+  assert.deepEqual(manifest, {
+    name: 'Hem och Ekonomi', short_name: 'Ekonomi', lang: 'sv', id: '/app', start_url: '/app', scope: '/', display: 'standalone',
+    background_color: bakgrund, theme_color: bakgrund
+  });
+  assert.deepEqual(icons.map(({ src, purpose }) => [src, purpose]), [
+    ['/bilder/app-192.png', undefined], ['/bilder/app-512.png', undefined], ['/bilder/app-512-maskbar.png', 'maskable']
+  ]);
+  for (const { src, sizes, type } of icons) {
+    const res = await rawRequest(port, src);
+    assert.deepEqual([res.status, res.headers['content-type'], type], [200, PNG_TYPE, PNG_TYPE], src);
+    assert.equal(`${res.body.readUInt32BE(16)}x${res.body.readUInt32BE(20)}`, sizes, src);
+  }
+  const app = (await rawRequest(port, '/app')).body.toString('utf8');
+  assert.equal(app.split('<link rel="manifest" href="/app.webmanifest" />').length, 2);
+  assert.equal(app.split('<link rel="apple-touch-icon" href="/bilder/app-512-maskbar.png" />').length, 2);
+  for (const [, sokvag] of PUBLIC_PAGES) {
+    assert.equal((await rawRequest(port, sokvag)).body.includes('app.webmanifest'), false, sokvag);
+  }
+});
+
+test('(IN4) offline-sidan har texten och länken men inget skript, och bara stilmallarna som sw.js sparar', async () => {
+  const html = (await fs.readFile(path.join(getWebDir(), 'offline.html'), 'utf8')).replaceAll('\r\n', '\n');
+  for (const del of [
+    '<title>Ingen anslutning | Hem och Ekonomi</title>', '<h1>Du är inte ansluten</h1>',
+    '<p>Appen behöver internet för att visa din budget. Inget av det du har lagt in sparas på enheten.</p>',
+    '<p><a href="/app">Försök igen</a></p>'
+  ]) {
+    assert.equal(html.split(del).length, 2, del);
+  }
+  assert.deepEqual([...html.matchAll(/(?:href|src)="([^"]*)"/g)].map((match) => match[1]), ['/tema.css', '/offline.css', '/app']);
+  assert.equal(/<script|\son[a-z]+\s*=|style/i.test(html.replaceAll('rel="stylesheet"', '')), false);
 });
 
 test('en okänd statisk sökväg ger 404 utan kropp och utan Content-Type', async (t) => {
@@ -367,6 +429,8 @@ test('en okänd statisk sökväg ger 404 utan kropp och utan Content-Type', asyn
     '/landning.html',
     '/tema.css.map',
     '/App',
+    '/offline',
+    '/manifest.json',
     '/app/',
     '/app/index.html'
   ]) {
@@ -400,7 +464,8 @@ test('GET /healthz svarar 200 ok för värdtjänstens hälsokontroll', async (t)
 
 // ARKITEKTUR.md, "Etapp 1", (SK1).
 const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *";
-const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const WORKER_POLICY = "default-src 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const IMAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
@@ -427,6 +492,10 @@ test('(SK1) varje svar bär säkerhetshuvudena ordagrant', async (t) => {
     [`/artiklar/${articles[0].slug}`, 200, PAGE_POLICY],
     [`/artiklar/${articles[0].image}`, 200, IMAGE_POLICY],
     ['/app.js', 200, DEFAULT_POLICY],
+    ['/offline.html', 200, PAGE_POLICY],
+    ['/sw.js', 200, WORKER_POLICY],
+    ['/app.webmanifest', 200, DEFAULT_POLICY],
+    ['/offline.css', 200, DEFAULT_POLICY],
     ['/bilder/hero.png', 200, DEFAULT_POLICY],
     ['/api/mig', 401, DEFAULT_POLICY],
     ['/healthz', 200, DEFAULT_POLICY],
@@ -495,7 +564,7 @@ test('(E2-4) filer och sidor har no-cache och ETag, robots och sitemap max-age, 
   const { slug, image } = await publishedArticle();
   const compressed = (type) => /^text\/(html|css|javascript)|^image\/svg/.test(type);
   for (const väg of [
-    '/', '/raknare', '/style.css', '/app.js', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt', '/core/entry.js',
+    '/', '/raknare', '/style.css', '/app.js', '/sw.js', '/app.webmanifest', '/offline.html', '/offline.css', '/typsnitt/plus-jakarta-sans.woff2', '/typsnitt/OFL.txt', '/core/entry.js',
     '/bilder/hero.webp', '/bilder/hem-ekonomi-logga.svg', '/artiklar', `/artiklar/${slug}`, `/artiklar/${image}`,
     '/raknesida.js', '/rakneregler.js', ...CALCULATOR_PATHS
   ]) {

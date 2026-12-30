@@ -1,0 +1,52 @@
+/* Sidan som visas utan internet (ARKITEKTUR.md, "Etapp 6.2"). Ändras den här filen,
+   offline.html eller tema.css får CACHE i sw.js ett nytt namn; tests/sw.test.js säger vilket. */
+body {
+  margin: 0;
+  padding: 1.25rem;
+  color: var(--text);
+  background: var(--bakgrund);
+  font-family: var(--typsnitt);
+  line-height: 1.6;
+}
+
+main {
+  max-width: 32rem;
+  margin: 15vh auto 0;
+  padding: 1.5rem;
+  border: 1px solid var(--kant);
+  border-radius: 1rem;
+  background: var(--yta);
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+p:last-child {
+  margin: 0;
+}
+
+a {
+  display: inline-block;
+  padding: 0.7rem 1.25rem;
+  border-radius: 999px;
+  color: var(--knapp-fylld-text);
+  background: var(--knapp-fylld-yta);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a:hover {
+  background: var(--knapp-fylld-yta-hover);
+}
+
+a:focus-visible {
+  outline: 3px solid var(--lank);
+  outline-offset: 2px;
+}

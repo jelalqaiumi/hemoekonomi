@@ -28,11 +28,14 @@ export const PUBLIC_PAGES = Object.freeze([
 
 export const APP_PAGE = 'index.html';
 
+// Sidan utan internet visas av sw.js och har varken header, sidfot eller logga (etapp 6.2).
+const OFFLINE_PAGE = 'offline.html';
+
 export async function readPublicPages() {
   const names = await fs.readdir(WEB_DIR, { recursive: true });
   const hittade = names
     .map((name) => name.split(path.sep).join('/'))
-    .filter((name) => name.endsWith('.html') && name !== APP_PAGE)
+    .filter((name) => name.endsWith('.html') && ![APP_PAGE, OFFLINE_PAGE].includes(name))
     .sort();
   const listade = PUBLIC_PAGES.map(([file]) => file).sort();
   assert.deepEqual(hittade, listade, `src/web har de publika sidorna ${hittade}, PUBLIC_PAGES har ${listade}`);

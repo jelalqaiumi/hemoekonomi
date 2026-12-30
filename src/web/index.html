@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Hem och Ekonomi</title>
     <link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/bilder/app-512-maskbar.png" />
+    <link rel="manifest" href="/app.webmanifest" />
     <link rel="stylesheet" href="/tema.css" />
     <link rel="stylesheet" href="/style.css" />
   </head>
@@ -436,6 +438,13 @@
         </div>
 
         <div class="card">
+          <h3>Inkomster, utgifter och sparande</h3>
+          <div id="overview-flows"></div>
+          <p class="flow-keys" id="overview-flows-key" hidden><span class="flow-key flow-key-income">Inkomster</span><span class="flow-key flow-key-expense">Utgifter</span><span class="flow-key flow-key-saving">Sparande</span></p>
+        </div>
+
+        <div class="card">
+          <h3>Kvar varje månad</h3>
           <div id="overview-chart" class="chart"></div>
         </div>
 
@@ -454,6 +463,38 @@
           </table>
         </div>
 
+        <section class="card" id="comparison-card" hidden>
+          <h3>Jämför med Konsumentverkets beräkningar</h3>
+          <p class="lead" id="comparison-lead"></p>
+          <p class="lead" id="comparison-year"></p>
+          <div class="comparison-people" id="comparison-people"></div>
+          <p class="field-hint">Vi sparar inte vad du väljer.</p>
+          <p class="empty-state" id="comparison-message" role="status"></p>
+          <p class="form-error" id="comparison-error" role="alert"></p>
+          <button type="button" class="secondary" id="comparison-retry" hidden>Försök igen</button>
+          <div id="comparison-result" hidden>
+            <div class="calc-table" role="region" aria-label="Jämförelsen" tabindex="0">
+              <table class="comparison-table" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th scope="col" role="columnheader">Område</th>
+                    <th scope="col" role="columnheader">Ditt snitt</th>
+                    <th scope="col" role="columnheader">Konsumentverket</th>
+                    <th scope="col" role="columnheader">Skillnad</th>
+                  </tr>
+                </thead>
+                <tbody id="comparison-rows" role="rowgroup"></tbody>
+              </table>
+            </div>
+            <div class="comparison-notes">
+              <p id="comparison-young" hidden>Konsumentverket räknar av en del för barn under 8 år. Därför visar vi ingen siffra för mobil och internet när någon är 10 år eller yngre.</p>
+              <p><a href="https://www.konsumentverket.se" id="comparison-source" target="_blank" rel="noopener"></a> (öppnas i ny flik)</p>
+              <p>Ditt snitt gäller de senaste tre månaderna. Egna kategorier räknas inte med.</p>
+              <p>Mat: vuxna äter alla mål hemma, och barn under 18 år äter lunch någon annanstans på vardagar. Hygienartiklar ingår inte.</p>
+              <p>El: siffran gäller en lägenhet. Har du elvärme går den inte att jämföra med din.</p>
+            </div>
+          </div>
+        </section>
       </section>
 
       <section id="account-view" hidden>
@@ -510,7 +551,19 @@
           <h3>Dina uppgifter</h3>
           <p class="lead">Ladda ner allt du har sparat som en fil.</p>
           <button type="button" class="secondary" id="account-export">Ladda ner mina uppgifter</button>
+          <div class="field" id="account-csv-field">
+            <label for="account-csv-year">Poster för ett år, till kalkylprogram</label>
+            <select id="account-csv-year"></select>
+          </div>
+          <button type="button" class="secondary" id="account-csv">Ladda ner som CSV</button>
           <p class="form-error" id="account-export-error" role="alert"></p>
+          <p class="form-error" id="account-csv-error" role="alert"></p>
+        </div>
+
+        <div class="card">
+          <h3>Kontoutdrag</h3>
+          <p class="lead">Hämta in köp och insättningar från en CSV-fil som du har laddat ner från din bank.</p>
+          <button type="button" class="secondary" id="show-import">Hämta in kontoutdrag</button>
         </div>
 
         <div class="card">
@@ -531,6 +584,78 @@
             <p class="form-error" id="delete-error" role="alert"></p>
           </form>
         </div>
+      </section>
+
+      <section id="import-view" hidden>
+        <div class="card overview-head">
+          <h2>Kontoutdrag</h2>
+          <button type="button" id="back-from-import">Tillbaka till Mitt konto</button>
+        </div>
+
+        <section class="card">
+          <div class="field">
+            <label for="import-file">CSV-fil från banken</label>
+            <input type="file" id="import-file" accept=".csv,.txt,text/csv" />
+            <p class="field-hint">Filen läses i din webbläsare och skickas aldrig till oss. Bara de rader du väljer att spara sparas.</p>
+          </div>
+          <p class="form-error" id="import-file-error" role="alert"></p>
+        </section>
+
+        <section class="card" id="import-columns" hidden>
+          <h3>Kolumner</h3>
+          <p class="lead" id="import-header"></p>
+          <div class="import-choices">
+            <div class="field">
+              <label for="import-date">Datum</label>
+              <select id="import-date"></select>
+              <p class="field-hint" id="import-date-example"></p>
+            </div>
+            <div class="field">
+              <label for="import-text">Text</label>
+              <select id="import-text"></select>
+              <p class="field-hint" id="import-text-example"></p>
+            </div>
+            <div class="field">
+              <label for="import-amount">Belopp</label>
+              <select id="import-amount"></select>
+              <p class="field-hint" id="import-amount-example"></p>
+            </div>
+            <div class="field">
+              <label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>
+              <select id="import-amount-in"></select>
+              <p class="field-hint" id="import-amount-in-example"></p>
+            </div>
+          </div>
+          <div id="import-preview-content" hidden>
+            <p>Så läses de tre första raderna:</p>
+            <ul class="contract-list" id="import-preview"></ul>
+          </div>
+          <p class="form-error" id="import-columns-error" role="alert"></p>
+          <button type="button" class="primary" id="import-continue">Fortsätt</button>
+        </section>
+
+        <p class="card import-status" id="import-status" role="status"></p>
+
+        <section class="card" id="import-months" hidden>
+          <h3>Rader att spara</h3>
+          <div class="field">
+            <label for="import-month">Månad</label>
+            <select id="import-month"></select>
+          </div>
+          <p class="form-error" id="import-load-error" role="alert"></p>
+          <button type="button" class="secondary" id="import-retry" hidden>Försök igen</button>
+          <div id="import-month-content" hidden>
+            <p class="lead">Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.</p>
+            <ul class="contract-list" id="import-rows"></ul>
+            <p class="form-error" id="import-save-error" role="alert"></p>
+            <button type="button" class="primary" id="import-save"></button>
+          </div>
+        </section>
+
+        <section class="card" id="import-errors" hidden>
+          <h3>De här raderna kunde inte läsas</h3>
+          <ul id="import-error-list"></ul>
+        </section>
       </section>
 
       <section id="calc-view" hidden>

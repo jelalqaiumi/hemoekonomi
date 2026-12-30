@@ -30,6 +30,7 @@ const GOAL_NOT_FOUND = 'Sparmålet finns inte.';
 const DEPOSIT_NOT_FOUND = 'Insättningen finns inte.';
 const NOTICE_NOT_FOUND = 'Notisen finns inte.';
 const CODE_GONE = 'Koden gäller inte längre. Börja om.';
+const IMPORT_REJECTED = 'En av raderna går inte att spara. Kontrollera kategorierna och försök igen.';
 const OVERLAP_NOT_FOUND = 'Sparposten eller sparmålet finns inte.';
 
 // Vägarna utan data som hör till ett konto i adressen eller svaret. De prövas i
@@ -130,7 +131,7 @@ function expense(account, category, extra = {}) {
 
 // Samma id:n för sparningarna i båda kontona, så att bara kontot skiljer dem åt.
 const SAVE_IDS = Object.freeze(Object.fromEntries(
-  ['category', 'bill', 'saving', 'itemBill', 'savingItem', 'goal', 'deposit'].map((name, index) => [name, `00000000-0000-4000-8000-00000000000${index}`])
+  ['category', 'bill', 'saving', 'itemBill', 'savingItem', 'goal', 'deposit', 'import'].map((name, index) => [name, `00000000-0000-4000-8000-00000000000${index}`])
 ));
 
 const CODE = '123456';
@@ -290,7 +291,9 @@ async function snapshot(db, tables, userId) {
 const READ_ROUTES = Object.freeze([
   ['GET handleMe', '/api/mig'],
   ['GET handleExport', '/api/mig/export'],
+  ['GET handleExportItemsCsv', '/api/mig/poster/2026/csv'],
   ['GET handleReadCategories', '/api/kategorier'],
+  ['GET handleReadCategoryHistory', '/api/kategoriforslag'],
   ['GET handleReadNotices', '/api/notiser'],
   ['GET handleReadBills', `/api/rakningar/${TODAY}`],
   ['GET handleReadGoals', `/api/sparmal/${TODAY}`],
@@ -342,6 +345,7 @@ function attacks(anna, berit) {
     ['DELETE handleDeleteBudget', (id) => [`/api/budget/${MONTH}/${id}`], anna.custom, 404, ITEM_NOT_FOUND],
     ['DELETE handleDeleteBudget', (id) => [`/api/budget/${MONTH}/${id}`], 'mobile', 404, ITEM_NOT_FOUND],
     ['POST handleCreateMonthItem', (id) => [`/api/manad/${MONTH}`, { ...item, category: id }], anna.custom, 400, null],
+    ['POST handleImportItems', (id) => [`/api/manad/${MONTH}/import`, { items: [{ ...item, occurredOn: TODAY, category: id }] }, SAVE_IDS.import], anna.custom, 400, IMPORT_REJECTED],
     ['PUT handleUpdateMonthItem', (id) => [`/api/poster/${id}`, item], anna.savingItem.id, 404, ITEM_NOT_FOUND],
     ['PUT handleUpdateMonthItem', (id) => [`/api/poster/${berit.savingItem.id}`, { ...item, category: id }], anna.custom, 400, null],
     ['DELETE handleDeleteMonthItem', (id) => [`/api/poster/${id}`], anna.savingItem.id, 404, ITEM_NOT_FOUND],
@@ -373,6 +377,7 @@ function sharedKeyWrites(berit) {
     ['DELETE handleEndTemplate', `/api/mallar/${SHARED_SERIES}/${MONTH}`, undefined, 204],
     ['DELETE handleEndTemplate', `/api/mallar/${SHARED_SERIES}/2026-09`, undefined, 204],
     ['POST handleCreateMonthItem', `/api/manad/${MONTH}`, item, 201],
+    ['POST handleImportItems', `/api/manad/${MONTH}/import`, { items: [{ ...item, occurredOn: TODAY }] }, 201, SAVE_IDS.import],
     ['POST handleCreateTemplate', `/api/mallar/${MONTH}`, { ...item, interval: 'monthly' }, 201],
     ['POST handleCreateGoal', '/api/sparmal', { name: 'Annas resa', targetSek: 10, targetDate: null }, 201],
     ['DELETE handleRemoveCategory', `/api/kategorier/${berit.custom}`, { target: 'mobile' }, 200]
@@ -450,8 +455,8 @@ test('konto B:s session kan varken läsa, ändra eller ta bort något med konto 
 
   for (const { route, request, id, status, message, missing } of attacks(anna, berit)) {
     const send = async (value, cookie) => {
-      const [path, body] = request(value);
-      return call(methodOf(route), path, { body, cookie, account: berit.userId });
+      const [path, body, saveId] = request(value);
+      return call(methodOf(route), path, { body, cookie, account: berit.userId, saveId });
     };
     const label = `${route} ${request(id)[0]}`;
     const res = await send(id, berit.cookie);
@@ -484,11 +489,11 @@ test('två konton med samma standardnyckel, månad och series_id: konto B:s skri
   const annaBefore = await snapshot(db, tables, anna.userId);
   const annaReads = await readAll(call, anna.cookie);
 
-  for (const [route, path, body, status] of sharedKeyWrites(berit)) {
-    const anonymous = await call(methodOf(route), path, { body });
+  for (const [route, path, body, status, saveId] of sharedKeyWrites(berit)) {
+    const anonymous = await call(methodOf(route), path, { body, saveId });
     assert.equal(anonymous.statusCode, 401, `${route} ${path}`);
     const beritBefore = await snapshot(db, tables, berit.userId);
-    const res = await call(methodOf(route), path, { body, cookie: berit.cookie });
+    const res = await call(methodOf(route), path, { body, cookie: berit.cookie, saveId });
     assert.equal(res.statusCode, status, `${route} ${path}: ${res.text}`);
     assert.equal(res.text.includes('Annas försäkring'), false, `${route} ${path}`);
     assert.notDeepEqual(await snapshot(db, tables, berit.userId), beritBefore, `${route} ${path} skrev inget`);

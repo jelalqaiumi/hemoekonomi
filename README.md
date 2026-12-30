@@ -685,6 +685,66 @@ Har du ändrat något hos Render måste tjänsten starta om innan ändringen gä
 
 ---
 
+## Jämförelsen med Konsumentverket (avstängd)
+
+Översikt har ett kort som jämför dina utgifter med Konsumentverkets beräkningar för
+2027. Det är byggt men **syns inte**, eftersom ingen har jämfört siffrorna med
+Konsumentverkets PDF ännu. De är hämtade med ett sökverktyg. Så länge kortet är avstängt
+laddas siffrorna inte ner av appen, och servern svarar `404` på filen med dem.
+
+### Siffrorna att jämföra
+
+Öppna https://publikationer.konsumentverket.se/downloads/beraknade-hushallskostnader/2989/view
+(Hushållskostnader 2027) och jämför varje tal nedan. Underlaget säger inte vilka sidor tabellerna står
+på: den ena är per person och ålder, den andra per hushåll. Allt är kronor per månad.
+
+**Per person**
+
+| Post | 0 år | 1–3 år | 4–6 år | 7–10 år | 11–14 år | 15–17 år | 18–24 år | 25–50 år | 51–70 år | 71+ år |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Livsmedel, all mat lagas hemma | 1 050 | 1 120 | 1 730 | 2 160 | 2 680 | 3 090 | 2 870 | 2 760 | 2 530 | 2 480 |
+| Livsmedel, utom lunch på vardagar | 720 | 840 | 1 340 | 1 670 | 2 070 | 2 390 | 2 220 | 2 130 | 1 950 | 1 920 |
+| Kläder och skor | 1 090 | 1 070 | 1 170 | 1 150 | 1 020 | 970 | 880 | 840 | 800 | 730 |
+| Fritid och lek | 130 | 240 | 420 | 470 | 410 | 530 | 640 | 620 | 610 | 570 |
+| Mobiltelefon | – | – | – | 80 | 80 | 140 | 140 | 140 | 110 | 110 |
+| Personlig hygien | 530 | 690 | 180 | 180 | 400 | 610 | 630 | 650 | 630 | 570 |
+| Barn- och ungdomsförsäkring | 240 | 240 | 240 | 240 | 240 | 240 | – | – | – | – |
+| Övrig barnutrustning | 1 040 | 580 | 20 | 20 | – | – | – | – | – | – |
+
+**Per hushåll, efter antal personer**
+
+| Post | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Förbrukningsvaror | 210 | 310 | 470 | 570 | 700 | 800 | 910 |
+| Hemutrustning | 930 | 1 040 | 1 320 | 1 580 | 1 800 | 1 970 | 2 070 |
+| Internet- och mobilabonnemang | 1 010 | 1 240 | 1 470 | 1 710 | 1 940 | 2 170 | 2 410 |
+| Övriga medietjänster | 730 | 780 | 830 | 830 | 830 | 830 | 980 |
+| Hushållsel | 500 | 660 | 880 | 1 090 | 1 270 | 1 440 | 1 610 |
+| Vatten och avlopp | 230 | 460 | 690 | 930 | 1 140 | 1 380 | 1 610 |
+| Hemförsäkring | 150 | 170 | 210 | 260 | 300 | 350 | 390 |
+
+Kontrollera också:
+
+- **Strecken.** Raderna med tomma rutor (mobiltelefon, barnförsäkring och barnutrustning)
+  är de osäkraste.
+- **Att två tal inte har bytt plats** mellan två rader i samma kolumn. Summorna stämmer
+  ändå då.
+- **Avdraget för barn under 8 år** på internet och mobil, 229 kr. Gäller det per barn?
+  Tills det är klart visar appen ingen siffra för mobil och internet när någon är 10 år
+  eller yngre.
+
+Stämmer allt ändras `COMPARISON_VISIBLE` i `src/core/comparison-visible.js` till `true`,
+och testet som kräver `false` ändras i samma steg.
+
+### Varje år
+
+När Konsumentverket ger ut nya beräkningar: byt siffrorna, `year`, `page`, `url` och
+`checked` i `src/core/consumer-costs.js` och i `utkast/varden/konsumentverket.json`, stäng av
+kortet och jämför siffrorna på nytt. Källan och datumet ska alltid stå vid siffrorna, och
+de får inte ingå i något man betalar för utan att Konsumentverket har tillfrågats.
+
+---
+
 ## Mitt konto
 
 Knappen **Mitt konto** i sidomenyn visar vilken adress du är inloggad med. Här kan
@@ -697,6 +757,10 @@ du:
 - **Ladda ner mina uppgifter.** Du får filen `hem-och-ekonomi.json` med det du har
   lagt in (poster, tak, räkningar och betalningar, sparmål och kategorier) och dina
   inloggningar.
+- **Ladda ner som CSV.** Välj ett år och få filen `hemochekonomi-poster-<år>.csv`
+  med en rad per post och månad, som appen visar dem. Den är gjord för Excel och
+  andra kalkylprogram, på samma sätt som [rapportens fil](#rapport-och-csv-export).
+- **Hämta in ett kontoutdrag**, se [nedan](#hämta-in-ett-kontoutdrag).
 - **Ta bort kontot** och allt som hör till det för gott. Skriv lösenordet och klicka
   **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra.
 
@@ -705,6 +769,58 @@ e-post kan du inte byta adress själv. Lokalt skrivs koderna i terminalen.
 
 Loggar någon in på ett annat konto i en annan flik säger appen ifrån vid nästa klick
 och visar det konto som är inloggat. Inget sparas i fel konto.
+
+### Hämta in ett kontoutdrag
+
+Ladda ner utdraget som CSV från din bank och klicka **Hämta in kontoutdrag** under
+Mitt konto.
+
+1. **Välj filen.** Den läses i webbläsaren och skickas aldrig till servern. Högst
+   1 MB och 2 000 rader. En Excel-fil sparar du först som CSV.
+2. **Kontrollera kolumnerna.** Appen läser bankens rubriker, till exempel
+   `Bokföringsdag`, `Text` och `Belopp`, och visar hur de tre första raderna läses.
+   Känner den inte igen rubrikerna väljer du kolumnerna själv. Har banken en egen
+   kolumn för insättningar väljer du den också.
+3. **Gå igenom en månad i taget** och klicka **Spara**. Högst 200 rader sparas på en gång.
+
+- Kategorin märkt **Förslag** kommer från dina tidigare poster med samma namn, eller
+  från vanliga ord som `ICA` och `Hyra`.
+- En rad märkt **Finns kanske redan** liknar en post du har i månaden och är inte
+  ikryssad.
+- Kryssa ur flyttar mellan dina egna konton. Annars räknas de som inkomst eller utgift.
+- **En återbetalning blir en inkomst** om du tar med den, eftersom appen inte har
+  negativa utgifter. Du kan i stället kryssa ur den och minska köpet för hand.
+- Det du har sparat är vanliga poster som du kan ändra och ta bort i månaden. Stänger
+  du vyn försvinner filen och raderna du inte har sparat.
+
+Importen är provad med påhittade filer i Swedbanks, SEB:s, Handelsbankens, Nordeas,
+ICA Bankens och Länsförsäkringars form, men inte med någon riktig fil från en bank.
+
+### Installera appen på telefonen eller datorn
+
+Öppna `/app` och välj:
+
+| Webbläsare | Så gör du |
+|---|---|
+| Chrome på Android | Menyn, **Lägg till på startskärmen** eller **Installera app**. |
+| Chrome och Edge på datorn | Installationsikonen i adressfältet, eller menyn och **Installera**. |
+| Safari på iPhone och iPad | **Dela**, **Lägg till på hemskärmen**. |
+
+Appen behöver internet också när den är installerad. Utan internet visas en sida som
+säger det. Bara den sidan och dess utseende sparas på enheten, aldrig din budget.
+
+**Stänga av service workern** (för dig som driftar appen): byt hela innehållet i
+`src/web/sw.js` mot skriptet nedan och ta bort raden med `serviceWorker` i
+`src/web/app.js`. Ta inte bara bort `sw.js`: då fortsätter den gamla att köras hos dem
+som redan har den.
+
+```js
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const name of await caches.keys()) await caches.delete(name);
+  await self.registration.unregister();
+})()));
+```
 
 ---
 
@@ -1025,9 +1141,10 @@ Filen är gjord för Excel och andra kalkylprogram:
 
 Knappen **Översikt** i sidomenyn visar de tolv månader som slutar med den månad
 du står på. Överst står **Sparat hittills i år**, **Snitt kvar per månad** och
-**Bästa månaden**. Under dem finns ett stapeldiagram över *kvar att leva på* per
-månad, där en månad som gick back ritas nedåt, och en tabell med inkomst, utgift,
-sparande och kvar för varje månad. **Tillbaka till månaden** tar dig tillbaka.
+**Bästa månaden**. Under dem finns två stapeldiagram: ett över inkomster, utgifter
+och sparande sida vid sida, och ett över *kvar att leva på* per månad, där en
+månad som gick back ritas nedåt. Sist står en tabell med inkomst, utgift, sparande
+och kvar för varje månad. **Tillbaka till månaden** tar dig tillbaka.
 
 ---
 

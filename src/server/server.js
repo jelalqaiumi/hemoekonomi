@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { COMPARISON_VISIBLE } from '../core/comparison-visible.js';
 import { todayIso } from '../core/dates.js';
 import { UNEXPECTED_MESSAGE, UNPARSABLE_MESSAGE, handleApiRequest } from './api.js';
 import {
@@ -56,7 +57,9 @@ const SHUTDOWN_LIMIT_MS = 15000;
 // Varje svar får DEFAULT_POLICY, och sidorna byter den mot PAGE_POLICY (ARKITEKTUR.md,
 // "Etapp 1", "Säkerhetshuvuden").
 const DEFAULT_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// Service workerns egna hämtningar styrs av huvudet på sw.js, inte av sidans.
+const WORKER_POLICY = "default-src 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 // En inbäddad räknare får visas på andras sidor. Utan connect-src kan den inte anropa något.
 const EMBED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *";
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()';
@@ -66,6 +69,7 @@ const CSS_TYPE = 'text/css; charset=utf-8';
 const JS_TYPE = 'text/javascript; charset=utf-8';
 const TEXT_TYPE = 'text/plain; charset=utf-8';
 const FONT_TYPE = 'font/woff2';
+const MANIFEST_TYPE = 'application/manifest+json; charset=utf-8';
 const SITEMAP_TYPE = 'application/xml; charset=utf-8';
 const SEO_CACHE_CONTROL = 'public, max-age=3600';
 
@@ -87,15 +91,23 @@ const STATIC_ROUTES = Object.freeze(Object.assign(Object.create(null), {
   '/raknare.js': { file: 'raknare.js', type: JS_TYPE },
   '/rakna.js': { file: 'rakna.js', type: JS_TYPE },
   '/avtal.js': { file: 'avtal.js', type: JS_TYPE },
+  '/import.js': { file: 'import.js', type: JS_TYPE },
+  '/jamforelse.js': { file: 'jamforelse.js', type: JS_TYPE },
   '/kalender.js': { file: 'kalender.js', type: JS_TYPE },
   '/artikel.js': { file: 'artikel.js', type: JS_TYPE },
   '/raknesida.js': { file: 'raknesida.js', type: JS_TYPE },
   '/rakneregler.js': { file: 'rakneregler.js', type: JS_TYPE },
+  '/sw.js': { file: 'sw.js', type: JS_TYPE, policy: WORKER_POLICY },
+  '/app.webmanifest': { file: 'app.webmanifest', type: MANIFEST_TYPE },
+  '/offline.html': { file: 'offline.html', type: HTML_TYPE },
+  '/offline.css': { file: 'offline.css', type: CSS_TYPE },
   '/typsnitt/plus-jakarta-sans.woff2': { file: 'typsnitt/plus-jakarta-sans.woff2', type: FONT_TYPE },
   '/typsnitt/OFL.txt': { file: 'typsnitt/OFL.txt', type: TEXT_TYPE }
 }));
 
 const CORE_PREFIX = '/core/';
+// Talen som jämförelsen använder lämnas inte ut så länge den är avstängd.
+const COMPARISON_FILE = 'consumer-costs.js';
 const CORE_FILE_PATTERN = /^[a-z0-9-]+\.js$/;
 
 const IMAGE_PREFIX = '/bilder/';
@@ -138,15 +150,15 @@ function sendUnexpectedError(req, res, error) {
   sendJsonError(res, 500, UNEXPECTED_MESSAGE);
 }
 
-function resolveStaticFile(pathname) {
+function resolveStaticFile(pathname, comparisonVisible) {
   const route = STATIC_ROUTES[pathname];
   if (route !== undefined) {
-    return { filePath: path.join(getWebDir(), route.file), type: route.type };
+    return { filePath: path.join(getWebDir(), route.file), type: route.type, policy: route.policy };
   }
 
   if (pathname.startsWith(CORE_PREFIX)) {
     const name = pathname.slice(CORE_PREFIX.length);
-    if (!CORE_FILE_PATTERN.test(name)) {
+    if (!CORE_FILE_PATTERN.test(name) || (name === COMPARISON_FILE && !comparisonVisible)) {
       return null;
     }
     return { filePath: path.join(getCoreDir(), name), type: JS_TYPE };
@@ -178,16 +190,17 @@ function showsAccount(req, pathname) {
   return pathname === '/app' || (pathname === '/raknare' && readSessionToken(req) !== null);
 }
 
-async function serveStatic(req, res, pathname, today, stores) {
-  const target = resolveStaticFile(pathname);
+async function serveStatic(req, res, pathname, today, stores, comparisonVisible) {
+  const target = resolveStaticFile(pathname, comparisonVisible);
   const content = target === null ? null : await readOrNull(target.filePath);
   if (content === null) {
     sendNotFound(res);
     return;
   }
   const headers = { 'Content-Type': target.type };
-  if (target.type === HTML_TYPE) {
-    headers['Content-Security-Policy'] = PAGE_POLICY;
+  const policy = target.type === HTML_TYPE ? PAGE_POLICY : target.policy;
+  if (policy !== undefined) {
+    headers['Content-Security-Policy'] = policy;
   }
   let body = content;
   if (INDEXED_PATHS.includes(pathname)) {
@@ -327,7 +340,7 @@ async function serveArticles(req, res, pathname, today, stores) {
   return true;
 }
 
-async function handleRequest(req, res, today, stores) {
+async function handleRequest(req, res, today, stores, comparisonVisible) {
   let url;
   try {
     url = new URL(req.url, 'http://127.0.0.1');
@@ -399,7 +412,7 @@ async function handleRequest(req, res, today, stores) {
     return;
   }
 
-  await serveStatic(req, res, pathname, today, stores);
+  await serveStatic(req, res, pathname, today, stores, comparisonVisible);
 }
 
 function setSecurityHeaders(res) {
@@ -421,10 +434,10 @@ function createStores() {
 
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,
 // beslut 2), så att klockan bara läses i todayIso och ett test kan injicera den.
-// stores är innehållet som ska användas i stället för projektets egna filer.
-export function createRequestHandler(today = todayIso, stores = {}) {
+// De övriga alternativen är innehållet som ska användas i stället för projektets egna filer.
+export function createRequestHandler(today = todayIso, { comparisonVisible = COMPARISON_VISIBLE, ...stores } = {}) {
   const all = { ...createStores(), ...stores };
-  return (req, res) => handleRequest(req, res, today, all);
+  return (req, res) => handleRequest(req, res, today, all, comparisonVisible);
 }
 
 export function createServer(handler = createRequestHandler()) {

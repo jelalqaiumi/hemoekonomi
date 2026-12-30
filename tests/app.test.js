@@ -1901,6 +1901,86 @@ test('(77) en andra hämtning ersätter tabellen och diagrammet i stället för 
   assert.equal(dom.falt('overview-saved').textContent, formatSek(0));
 });
 
+// (TV2) och (TV3): Översikts diagram över inkomster, utgifter och sparande (ARKITEKTUR.md, "Etapp 6.1").
+const FLODEN = Object.freeze([
+  ['incomeOre', 'flow-bar-income', 'inkomster'], ['expenseOre', 'flow-bar-expense', 'utgifter'], ['savingOre', 'flow-bar-saving', 'sparande']
+]);
+const FLODESTEXT = 'Inget att visa än. Lägg till inkomster och utgifter så visas de här.';
+const oversiktMed = (months) => Object.freeze({ status: 200, json: { months, savedThisYear: 0 } });
+
+test('(TV2) diagrammet har tre staplar per månad med rätt klass, höjd och titel', async (t) => {
+  // Olika belopp i alla fält. Höjderna är räknade för hand mot det största, 10 000 000,00 kr.
+  const manader = OVERSIKTSMANADER.map(({ month }, i) => ({ month, incomeOre: 100000000 * (i + 1), expenseOre: 1000000 + i, savingOre: 200000000 + i, leftOre: 0 }));
+  Object.assign(manader[11], { incomeOre: 1000000000, expenseOre: 1, savingOre: 0 });
+  Object.assign(manader[10], { incomeOre: 250000000, expenseOre: 500000000, savingOre: 987500000 });
+  const { dom } = await starta(t, planOversikt(oversiktMed(manader)));
+  await oppnaOversikten(dom);
+
+  const [svg, ...fler] = dom.falt('overview-flows').children;
+  assert.equal(fler.length, 0);
+  assert.deepEqual([svg.namespace, svg.getAttribute('role'), svg.children[0].tagName, svg.children[0].textContent], ['http://www.w3.org/2000/svg', 'img', 'title', 'Inkomster, utgifter och sparande per månad']);
+  assert.equal(dom.falt('overview-flows-key').hidden, false);
+  const staplar = svg.children.filter(({ tagName }) => tagName === 'rect');
+  assert.deepEqual(
+    staplar.map((stapel) => [stapel.getAttribute('class'), stapel.children[0].textContent]),
+    manader.flatMap((manad) => FLODEN.map(([falt, klass, ord]) => [klass, `${monthLabel(manad.month)}, ${ord}: ${formatSek(manad[falt])}`]))
+  );
+  const hojder = staplar.map((stapel) => Number(stapel.getAttribute('height')));
+  assert.deepEqual([hojder.slice(0, 3), hojder.slice(30, 33), hojder.slice(33)], [[4, 1, 8], [10, 20, 40], [40, 1, 0]]);
+  for (const [index, stapel] of staplar.entries()) {
+    assert.equal(Number(stapel.getAttribute('y')) + hojder[index], 40, 'staplarna har inte en gemensam nollinje');
+    if (index > 0) {
+      const forra = staplar[index - 1];
+      assert.ok(Number(stapel.getAttribute('x')) >= Number(forra.getAttribute('x')) + Number(forra.getAttribute('width')) - 1e-9, 'staplarna ligger över varandra');
+    }
+  }
+  assert.ok(Number(staplar[35].getAttribute('x')) + Number(staplar[35].getAttribute('width')) <= 120);
+  assert.deepEqual(
+    svg.children.filter(({ tagName }) => tagName === 'text').map(({ textContent }) => textContent),
+    ['Nov', 'Jan', 'Mar', 'Maj', 'Jul', 'Sep']
+  );
+});
+
+test('(TV3) utan belopp visas texten i stället för diagrammet och förklaringen, och den försvinner när det finns tal', async (t) => {
+  const tomma = OVERSIKTSMANADER.map(({ month }) => ({ month, incomeOre: 0, expenseOre: 0, savingOre: 0, leftOre: 0 }));
+  const bara = tomma.with(3, { ...tomma[3], savingOre: 1 });
+  const { dom } = await starta(t, ikoordningFor(OVERSIKTSVAG, [oversiktMed(tomma), oversiktMed(bara), oversiktMed([])]));
+  const lage = () => [dom.falt('overview-flows').children.map(({ tagName, className, textContent }) => [tagName, className, textContent]), dom.falt('overview-flows-key').hidden];
+  const TOMT = [[['p', 'empty-state', FLODESTEXT]], true];
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), TOMT);
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), [[['svg', '', '']], false]);
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), TOMT);
+});
+
+// (IN6): sidan som visas utan internet (ARKITEKTUR.md, "Etapp 6.2").
+function medServiceWorker(t, serviceWorker) {
+  const tidigare = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => Object.defineProperty(globalThis, 'navigator', tidigare));
+  Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker }, configurable: true });
+}
+
+test('(IN6) appen registrerar sw.js en gång, efter starten, och startar lika bra när det inte går', async (t) => {
+  const registrerat = [];
+  for (const [namn, serviceWorker, antal] of [
+    ['det går', { register: async (...args) => { registrerat.push(args); } }, 1],
+    ['det avvisas', { register: (...args) => { registrerat.push(args); return Promise.reject(new Error('nekad')); } }, 1],
+    ['webbläsaren saknar det', undefined, 0]
+  ]) {
+    await t.test(namn, async (t2) => {
+      registrerat.length = 0;
+      medServiceWorker(t2, serviceWorker);
+      const { dom } = await starta(t2, planOversikt());
+      await flush();
+      await ettMakrovarv();
+      assert.deepEqual(registrerat, Array(antal).fill(['/sw.js']));
+      assert.deepEqual([dom.falt('month-view').hidden, dom.falt('month-label').textContent, dom.falt('month-error').textContent], [false, 'September 2026', '']);
+    });
+  }
+});
+
 const BUDGETRADER = Object.freeze([
   Object.freeze({ category: 'housing', amountOre: 900000, spentOre: 930000, leftOre: -30000 }),
   Object.freeze({ category: 'transport', amountOre: 150000, spentOre: 42000, leftOre: 108000 }),
@@ -8677,7 +8757,7 @@ const KB_TEXT = Object.freeze([
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
   'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
   'email-note', 'email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'email-status',
-  'logout-all-error', 'account-export-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
+  'logout-all-error', 'account-export-error', 'account-csv-error', 'import-file-error', 'import-header', 'import-date-example', 'import-text-example', 'import-amount-example', 'import-amount-in-example', 'import-columns-error', 'import-status', 'import-load-error', 'import-save-error', 'comparison-message', 'comparison-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
   'calc-growth-start-error', 'calc-growth-monthly-error', 'calc-growth-rate-error', 'calc-growth-years-error',
   'calc-growth-final', 'calc-growth-paid', 'calc-growth-return', 'calc-growth-end',
   'calc-loan-amount-error', 'calc-loan-rate-error', 'calc-loan-months-error', 'calc-loan-amortization-error',
@@ -8696,16 +8776,17 @@ const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
   'cards-income', 'cards-fixed', 'cards-variable', 'cards-savings', 'bill-list', 'budget-list', 'goal-list',
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
-  'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
+  'overview-flows', 'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
   'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
-  'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months'
+  'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months',
+  'comparison-people', 'comparison-rows', 'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
   'item-interval', 'item-to-month', 'item-binding-until', 'item-due-date', 'item-remind-days', 'item-bill-reference',
   'budget-category', 'budget-amount', 'goal-name', 'goal-target', 'goal-target-date',
-  'deposit-amount', 'deposit-date', 'email-new', 'email-old-code', 'email-new-code', 'delete-password', 'delete-code',
+  'deposit-amount', 'deposit-date', 'email-new', 'email-old-code', 'email-new-code', 'account-csv-year', 'import-file', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month', 'delete-password', 'delete-code',
   'calc-growth-start', 'calc-growth-monthly', 'calc-growth-rate', 'calc-growth-years',
   'calc-loan-amount', 'calc-loan-rate', 'calc-loan-mode', 'calc-loan-months', 'calc-loan-amortization',
   'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
@@ -8725,8 +8806,11 @@ const KB_FASTA = Object.freeze([
   'goal-card', 'add-goal', 'goal-form', 'goal-submit', 'goal-cancel', 'deposit-form', 'deposit-submit', 'deposit-cancel',
   'report-card', 'report-period-3', 'report-period-6', 'report-period-12', 'report-download',
   'ring-table', 'trend-key', 'trend-table', 'trend-summary',
-  'overview-view', 'back-to-month', 'overview-bills',
-  'account-view', 'back-from-account', 'account-export',
+  'overview-view', 'back-to-month', 'overview-bills', 'overview-flows-key',
+  'comparison-card', 'comparison-lead', 'comparison-year', 'comparison-retry', 'comparison-result', 'comparison-young', 'comparison-source',
+  'account-view', 'back-from-account', 'account-export', 'account-csv', 'account-csv-field',
+  'show-import', 'import-view', 'back-from-import', 'import-continue', 'import-retry', 'import-save',
+  'import-columns', 'import-preview-content', 'import-months', 'import-month-content', 'import-errors',
   'email-card', 'email-form', 'email-new-field', 'email-codes', 'email-submit', 'email-restart', 'logout-all',
   'delete-form', 'delete-password-field', 'delete-code-field', 'delete-submit', 'delete-restart',
   'settings-view', 'back-from-settings', 'category-settings', 'category-dialog', 'category-dialog-target-field',
@@ -8744,10 +8828,12 @@ const KB_FASTA = Object.freeze([
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
-  'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'category-dialog',
+  'report-card', 'ring-table', 'trend-key', 'trend-table', 'trend-summary', 'overview-bills', 'overview-flows-key', 'category-dialog',
   'calc-growth-result', 'calc-loan-result', 'calc-goal-result', 'calc-currency-result', 'calc-buffer-result', 'calc-loan-amortization-field',
   'calc-growth-details', 'calc-loan-details',
   'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result', 'calendar-empty', 'calendar-content', 'calendar-undated',
+  'import-columns', 'import-months', 'import-month-content', 'import-errors', 'import-retry',
+  'comparison-card', 'comparison-retry', 'comparison-result', 'comparison-young',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 

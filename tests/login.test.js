@@ -915,7 +915,7 @@ test('(E2-25) en länk i appen öppnas i en ny flik, så att det ifyllda är kva
   for (const stycke of stycken) {
     assert.ok(stycke.includes('(öppnas i ny flik)'), stycke);
     for (const lank of lankar(stycke)) {
-      assert.match(lank, /^<a href="[^"]+" target="_blank" rel="noopener">$/);
+      assert.match(lank, /^<a href="[^"]+"(?: id="[a-z-]+")? target="_blank" rel="noopener">$/);
     }
   }
 });

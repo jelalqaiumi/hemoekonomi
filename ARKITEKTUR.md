@@ -39455,6 +39455,693 @@ något av dem för att det räknar radens alla barn läggs `goal-forecast` till 
 - **Kalendern skiljer på räkningar och poster utan egen förfallodag.** Skäl: den första i månaden är appens påhitt för de senare. (nej)
 - **Löpnummer och `epoch` i varje vy.** (ja, 2026-12-22 om sena svar för en annan månad och 2026-12-03 om kontobyte)
 
+## Etapp 5.7 till 6.5: gemensamt [planen 2026-12-29]
+
+Gäller före allt ovan där de säger emot varandra. Arkitekten har läst koden men inte kört något; varje facit är
+räknat för hand och körs innan testet skrivs. Varje text i kodstil mot användaren är bindande ordagrant.
+Inget nytt beroende. Paketen byggs ovanpå etapp 2, 5.1 till 5.6 och kan annars byggas var för sig, i valfri ordning.
+
+- **Migreringssteg.** Bara 5.7 har ett, steg 11. Är numret taget används nästa lediga, och numret skrivs om här i samma paket.
+- **`U`** betyder mutationen `user_id = ?` till `(user_id = ? OR 1 = 1)`, en sats i taget. Varje mutation i listorna körs en i
+  taget i en kopia och ska ge `EXIT=1` med punktens egen kryssrad. `APPDATA` ligger i scratchpad, och `DATABASE_URL` och
+  `RESEND_API_KEY` saknas.
+- **Nya vägar i `api.js`** får sin rad i `FELVÄGAR` (`api.test.js`), i ägartestets listor (`ownership.test.js`) och i
+  `KNOWN_SEGMENTS` (`log.js`) i samma paket. Nya filer som webbläsaren hämtar får sin rad i `STATIC_ROUTES`, `KNOWN_SEGMENTS` och i
+  `server.test.js`. De svarar med `no-cache` och `ETag` genom `sendCacheable`.
+- **Nya vyer och kort** följer etapp 2: fokus, tomma lägen som skrivs först när svaret kommit, och tömning i
+  `clearAccountView`. Allt som visar kontots uppgifter får en rad i (KB1). Sena svar kastas med `accountEpoch` och löpnummer.
+- **Nya CSS-klasser** innehåller varken `chart` eller `category` (KG4).
+- **Policyn.** När `integritet.html` ändras blir datumet byggdagens, och raderna i `sidor.test.js` ändras i samma paket.
+- **Bara en körning avgör, för varje paket med gränssnitt:** Chrome på 320, 390, 820 och 1280 px, ljust och mörkt, tangentbord,
+  namn på 60 `W` och 9 999 999,99 kr. Sidan får inte bli bredare än skärmen.
+
+## Etapp 5.7: påminnelser och månadsrapport via mejl
+
+### Beslut
+
+1. Ett kort i Mitt konto har två val, båda av från början. Ingen får ett mejl utan att själv ha slagit på det.
+2. Det finns en funktion som kör dagens utskick, `runDailyMailings`. **Ingenting i `src` anropar den i 5.7.** Den prövas bara i test.
+   Hellre ett uteblivet mejl än två: utskicket bokförs innan mejlet skickas.
+3. En länk i varje mejl stänger av båda sorterna, utan inloggning. Länken kan bara stänga av.
+
+### Migreringssteg 11, `src/server/migration-mailings.js`, `MAILINGS_STEP`
+
+```sql
+CREATE TABLE mail_settings (
+  user_id          TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  reminders        INTEGER NOT NULL CHECK (reminders IN (0, 1)),
+  monthly_report   INTEGER NOT NULL CHECK (monthly_report IN (0, 1)),
+  unsubscribe_key  TEXT NOT NULL UNIQUE,
+  last_mailed_at   TEXT COLLATE "C"
+)
+CREATE TABLE mailings (
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_key    TEXT NOT NULL,
+  created_at  TEXT COLLATE "C" NOT NULL,
+  PRIMARY KEY (user_id, item_key)
+)
+CREATE TABLE mail_sends (
+  id          TEXT PRIMARY KEY,
+  created_at  TEXT COLLATE "C" NOT NULL
+)
+```
+
+Saknas raden i `mail_settings` är båda av. `unsubscribe_key` skapas med `generateToken()` när raden skapas och ändras inte.
+Den står i klartext, eftersom den ska in i varje mejl. `mail_sends` saknar koppling till kontot, så att taken inte nollställs
+när ett konto tas bort.
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `src/server/migration-mailings.js` (ny) | steg 11, sist i `MIGRATION_STEPS` |
+| `src/server/mail-settings.js` (ny) | `readMailSettings(userId, { db })`, `saveMailSettings(userId, settings, { db })`, `unsubscribe(key, { db })` |
+| `src/server/mailings.js` (ny) | `runDailyMailings`, taken och bokföringen |
+| `src/core/mail-text.js` (ny) | `reminderText`, `reportText`: mejlens text ur färdiga tal |
+| `src/server/mail.js` | `sendReminderMail`, `sendReportMail` ovanpå `sendMail`, som får ett valfritt `headers` |
+| `src/server/api.js`, `src/web/app.js`, `index.html`, `integritet.html`, `README.md` | nedan |
+
+### Vägarna
+
+| Väg | Hanterare | Svar |
+|-----|-----------|------|
+| `GET /api/mig/utskick` | `handleReadMailSettings` | `200 { reminders, monthlyReport }`, booleska |
+| `PUT /api/mig/utskick`, samma kropp | `handleSaveMailSettings` | `200` med det sparade. Annat än exakt två booleska fält: `400 { error: UNPARSABLE_MESSAGE }` |
+| `POST /api/avregistrera/<nyckel>` | `handleUnsubscribe`, utan session | alltid `204`, också för en okänd nyckel. Kroppen läses inte. Kakan rörs inte |
+
+`unsubscribe` gör `UPDATE mail_settings SET reminders = 0, monthly_report = 0 WHERE unsubscribe_key = ?`. En `GET` på vägen ger
+`405` och ändrar ingenting, eftersom mejlprogram öppnar länkar i förväg.
+
+### Utskicket
+
+```js
+// Ger { sent, failed, skipped, stopped }, bara antal. stopped är true när ett tak nåddes.
+export async function runDailyMailings(db, { today, now, sendReminder, sendReport, pause })
+```
+
+Är `publicBaseUrl(null)` `null` kastas `DatabaseError` före första läsningen, eftersom mejlet då saknar länk.
+Kontona tas i ordningen `last_mailed_at NULLS FIRST, user_id`, så att ett nått tak inte alltid drabbar samma. Först alla
+påminnelser, sedan alla rapporter. Ett konto som kastar räknas i `failed`, loggas utan adress och stoppar inte nästa.
+
+**Påminnelser**, ett mejl per konto och körning med allt som är nytt:
+
+| Post | Villkor | `item_key` |
+|------|---------|------------|
+| räkning | `collectReminders(userId, today)` med status `paminnelse`. Förfallna räkningar mejlas inte | `` `bill:${key}` `` |
+| bindningstid | raden i `readContracts(userId, today)` har `bindingUntil` från och med `today` till och med 30 dagar senare | `` `binding:${seriesId}:${bindingUntil}` `` |
+
+**Månadsrapporten** gäller förra månaden och skickas dag 1 till 7, med nyckeln `` `report:${månad}` ``. Den bygger på `totals` ur
+`readMonth` för förra månaden och månaden före. Har förra månaden varken inkomst, utgift eller sparande skickas inget.
+
+**Bokföringen**, per mejl:
+
+1. En transaktion: `lockMailRequests(db)`, taken, inställningen läst på nytt (är den av skickas inget), adressen ur `users`,
+   `INSERT INTO mailings … ON CONFLICT DO NOTHING RETURNING item_key` och en rad i `mail_sends`. Bara de nycklar som kom tillbaka
+   är med i mejlet. Kom ingen tillbaka skrivs ingen rad i `mail_sends`, och kontot hoppas över.
+2. Mejlet skickas efter transaktionen.
+3. `sent` och `unknown`: `last_mailed_at = now`. `failed`: mejlets rader i `mailings` tas bort, så att nästa körning försöker igen. Raden i
+   `mail_sends` står kvar. `limited`: som `failed`, och hela körningen slutar direkt med `stopped: true`.
+
+Avbryts servern mellan 1 och 2 uteblir mejlet. Det är valt. Mejlen skickas ett i taget med minst `MAILING_PAUSE_MS` (250) emellan,
+genom en injicerbar `pause`. Resend godtar tio anrop per sekund för hela kontot, och koderna ska alltid få plats.
+
+**`429` från Resend** betyder att mejlet varken är skickat eller köat, både när kvoten är slut och vid för många anrop.
+`sendMail` ger därför `failed` för `429`, som i dag, och kontots koder ändras inte: raden med koden tas bort och svaret är `502`. För Glömt
+lösenord tas länken bort och svaret är `202`, som i dag. `limited` är **bara** utfall för `sendReminderMail` och `sendReportMail`. Kontokoderna
+prövar `=== 'failed'`, så ett nytt utfall där hade räknats som skickat.
+
+**Taken**, namngivna konstanter i `mailings.js`. Steg 1 räknar rader med `created_at` efter gränsen:
+
+| Konstant | Värde | Räknar |
+|----------|-------|--------|
+| `MAILINGS_PER_DAY` | 40 | `mail_sends` senaste 24 timmarna |
+| `ALL_MAIL_PER_DAY` | 60 | `mail_sends` + `login_codes` + `mail_requests` senaste 24 timmarna, där en begäran med `purpose = 'email'` räknas som två mejl |
+| `MAILINGS_PER_MONTH` | 1200 | `mail_sends` senaste 31 dagarna |
+
+Är något nått slutar körningen, och `stopped` blir `true`. Koderna för konton räknar inte mot dessa tak och stoppas aldrig av dem.
+Resends gratisnivå är 100 mejl per dygn och 3 000 per månad (läst 2026-12-29, `utkast/varden/resend.md`). Deras dygn är ett UTC-dygn.
+Räkningen här gäller de senaste 24 timmarna, vilket är strängare: ryms mejlen i varje sådant fönster ryms de också i varje UTC-dygn.
+Mottagna mejl räknas in hos Resend, och beskeden om bytt adress räknas inte här. Marginalen på 40 mejl per dygn ska räcka för
+dem och för koder som begärs senare samma dygn. Den garanterar inte koderna om fler än så begärs. Rader i `mail_sends` äldre än 31 dagar tas bort först i körningen, och rader i `mailings` äldre
+än 400 dagar.
+
+### Mejlen
+
+Texten är ren text. Beloppen skrivs med `formatSek`, månadsnamn med `monthName`. Ämnet innehåller aldrig belopp eller namn.
+
+| Mejl | Ämne |
+|------|------|
+| påminnelse | `Påminnelse från Hem och Ekonomi` |
+| rapport | `` `Din månadsrapport för ${månad} ${år}` `` |
+
+```text
+Det här närmar sig:
+
+<namn>: <belopp>, förfaller <ÅÅÅÅ-MM-DD>
+<namn>: bindningstiden går ut <ÅÅÅÅ-MM-DD>
+
+Öppna appen: <basadress>/app
+
+Du får mejlet eftersom du har slagit på påminnelser. Stäng av alla sådana mejl: <basadress>/app#avregistrera=<nyckel>
+```
+
+Räkningarna står först, sorterade som `collectReminders`, sedan bindningstiderna på datum. Högst 20 rader; resten blir
+`` `Och ${antal} till i appen.` ``. Rapporten:
+
+```text
+<mening om det som blev över> <jämförelsen>
+
+Inkomster: <belopp>
+Utgifter: <belopp>
+Sparande: <belopp>
+
+Öppna appen: <basadress>/app
+
+Du får mejlet eftersom du har slagit på månadsrapporten. Stäng av alla sådana mejl: <basadress>/app#avregistrera=<nyckel>
+```
+
+| `leftOre` | Mening |
+|-----------|--------|
+| över 0 | `` `I ${månad} blev ${belopp} över.` `` |
+| 0 | `` `I ${månad} gick det jämnt ut.` `` |
+| under 0 | `` `I ${månad} fattades ${belopp}.` `` med beloppet utan minus |
+
+| Skillnad mot månaden före | Jämförelse |
+|---------------------------|------------|
+| månaden före var tom | ingen |
+| mer, mindre | `` `Det är ${belopp} mer än i ${månad}.` ``, `mindre` i stället för `mer` |
+| lika | `` `Det är lika mycket som i ${månad}.` `` |
+
+Facit: november 320 000 öre, oktober 240 000 öre ger
+`I november blev 3\u00a0200,00\u00a0kr över. Det är 800,00\u00a0kr mer än i oktober.`
+
+`sendMail` skickar dessutom huvudena `List-Unsubscribe: <{basadress}/api/avregistrera/{nyckel}>` (med vinkelparenteserna) och
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click` för de två mejlen, i Resends fält `headers`. Koderna får inga.
+
+### Gränssnittet
+
+**Kortet** i `#account-view`, mellan `Inloggade enheter` och `Dina uppgifter`, rubrik `Mejl från appen`, ingress
+`Båda är av tills du slår på dem. Mejlen innehåller namn och belopp från din budget.`
+Två kryssrutor, `Påminnelser om räkningar och avtal` (`#mail-reminders`) och `Månadsrapport` (`#mail-report`), knappen `Spara`
+(`#mail-save`), `#mail-status` (`role="status"`) och `#mail-error` (`role="alert"`). Så länge 5.8 inte är byggt är kortet
+**`hidden`** och appen hämtar inte inställningen, eftersom ett val som inte gör något vore ett falskt löfte. Allt annat byggs och
+testas med kortet framtaget i testet.
+
+| Läge | Kortet |
+|------|--------|
+| hämtningen pågår eller misslyckas | rutorna och knappen avslagna; vid fel serverns text eller `GENERAL_ERROR` |
+| sparat | `Sparat.` |
+| sparandet misslyckas | texten i `#mail-error`, rutorna står som användaren satte dem |
+
+**Länken** `/app#avregistrera=<nyckel>`. Nyckeln står efter `#` så att den aldrig når serverns eller Renders logg. Appen läser
+den först av allt, tar bort den ur adressen med `replaceState` och visar kortet `#unsubscribe-card` ovanför den vy som annars
+visas, inloggad eller inte: `Vill du sluta få påminnelser och månadsrapporter?` och knappen `Stäng av mejlen`. Först klicket gör
+`POST`. `204` ger `Mejlen är avstängda. Du kan slå på dem igen under Mitt konto.` Annars `GENERAL_ERROR`, och knappen går att trycka på igen.
+
+### Export, policy och README
+
+- Exporten får `mail_settings` med `reminders, monthly_report` och `mailings` med `item_key, created_at`. Nyckeln är inte med.
+- `integritet.html`, ny punkt sist i "Vilka uppgifter sparas?":
+  `Om du slår på mejl från appen: vilka du har valt, en nyckel för länken som stänger av dem, och vad vi har mejlat om och när, så att du inte får samma sak två gånger. Det rensas efter ungefär ett år.`
+- "Var sparas de?": `Mejlen om kontot` blir `Mejlen`, och efter den meningen läggs
+  `Slår du på påminnelser eller månadsrapport innehåller mejlen namn och belopp från din budget.`
+- "Hur länge": `Mejlen om kontot, med din e-postadress,` blir `Mejlen, med din e-postadress och det som står i dem,`.
+- Texterna i policyn förs in med 5.8, när kortet visas. I 5.7 ändras inte policyn. README beskriver funktionen och
+  att den inte är påslagen, och den nya databasversionen.
+
+### Testerna
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (UT1) `mailings.test.js` | steg 11 på en databas i version 10: rader kvar, tabellerna tomma | en sats borttagen |
+| (UT2) samma | två körningar i rad ger ett mejl; två samtidiga ger ett; en ny räkning dagen efter ger ett mejl med bara den | `ON CONFLICT`-raderna räknas som nya; transaktionen lagd efter utskicket |
+| (UT3) samma | `failed` ger ett nytt försök, `unknown` inte; ett konto som kastar stoppar inte nästa | en per utfall |
+| (UT14) samma, `mail.test.js` och `auth.test.js` | `429` med `daily_quota_exceeded`, `monthly_quota_exceeded` och för många anrop: körningen slutar efter ett anrop, nycklarna är fria och nästa körning skickar. Samma tre svar för kod för nytt konto, radering och adressbyte ger `502` och ingen kvarvarande kod; för Glömt lösenord ingen kvarvarande länk. Pausen ligger mellan två mejl | `limited` också för koderna; körningen fortsätter efter `limited`; pausen borttagen |
+| (UT4) samma | varje tak på båda sidor om gränsen, tre källor för sig, och `reset` mot `email`; en kod går att begära när taken är nådda; kontot raderas och räkningen står kvar | varje källa borttagen; `>=` till `>` per tak; `2` till `1` |
+| (UT5) samma | inget val, bara det ena, båda; avstängt mellan läsningen och bokföringen ger inget mejl; adressen är den som gäller då | den nya läsningen borttagen; ett val per sort omkastat |
+| (UT6) samma | räkning med `paminnelse` och `forfallen`; bindningstid i går, i dag, om 30 och 31 dagar; rapport dag 1, 7 och 8, i januari, tom månad | en per gräns |
+| (UT7) samma | ordningen: taket når två av tre konton, nästa dag får det tredje sitt; påminnelser före rapporter | `NULLS FIRST` borttaget; ordningen omkastad |
+| (UT8) samma | två konton med olika uppgifter: vart och ett får bara sina namn och belopp | `U` i varje sats i `mailings.js` och `mail-settings.js` |
+| (UT9) `mail-text.test.js` | varje rad i texttabellerna, facit, 20 och 21 rader | en per rad; `Math.abs` borttaget |
+| (UT10) `mail.test.js` | huvudena bara på de två mejlen; loggen saknar adress, namn, belopp och nyckel | huvudena på en kod; nyckeln i loggraden |
+| (UT11) `api.test.js` | vägarna; okänd och känd nyckel ger samma svar; `GET` ändrar inget; annat kontos val orört; samma nyckel två gånger | `WHERE` borttaget; svaret `404` för en okänd nyckel |
+| (UT12) `app.test.js` | kortet dolt och inget `GET /api/mig/utskick`; framtaget: varje läge; länken: adressen ren före första anropet, inget `POST` före klicket, inloggad och utloggad, `500` | `hidden` borttaget; `POST` vid laddningen; `replaceState` borttaget |
+| (UT13) samma som (OW1) | `runDailyMailings` anropas ingenstans i `src` | ett anrop i `server.js` |
+
+**Befintliga tester som ändras:** tabellistan i `db.test.js` och varje test som jämför version 10 (sökningen `version: 10` och
+`SCHEMA_VERSION` i `tests`); `api.test.js` `FELVÄGAR`, `UTAN_SESSION` (`handleUnsubscribe`), `INLOGGADE` och exporten;
+`ownership.test.js` `READ_ROUTES`, `SESSION_HANDLERS` (`POST handleUnsubscribe`), `sharedKeyWrites`, och en rad per ny tabell i `createAccount`;
+rubriklistan i (MK1) i `account-view.test.js` får `Mejl från appen`; `helpers/dom.js` får de nya id:na.
+
+### 5.8: vad som kan starta utskicken (väntar på F5)
+
+| Sätt utan kostnad | Risk |
+|-------------------|------|
+| ett schemalagt jobb hos GitHub, där koden redan ligger, som anropar en skyddad väg med en hemlighet | kan bli sent eller utebli; GitHub kan stänga av det när projektet varit stilla länge; en väg på nätet att skydda |
+| en gratis tjänst som anropar samma väg | ett konto till hos någon annan, som då håller hemligheten |
+| appen kör utskicken vid dagens första besök | inga besök, inga mejl. Den som mest behöver påminnelsen är den som inte öppnar appen |
+| en timer i servern | fungerar inte på Renders gratisplan, där servern somnar |
+
+Alternativ med kostnad tas fram av koordinatorn. 5.8 ska också avgöra vilken dag `today` är: servern går på UTC, och
+utskicket ska köras när det är samma dag i Sverige, till exempel klockan 6 UTC.
+
+### Beslutslogg 5.7
+
+- **En inställningsrad och en nyckel per konto, som stänger av allt.** Skäl: den som klickar på Stäng av ska slippa mejl, inte välja bland sorter. (nej)
+- **Bokföring före utskicket.** (ja, 2026-12-27 om gränserna i del 14: "inget svar" kan betyda att mejlet gick iväg)
+- **Taken räknas i en tabell utan konto.** (ja, 2026-12-28 om taket som nollställdes när kontot raderades)
+- **Kortet är dolt tills utskicken startar.** (ja, 2026-10-12 om löften som inte stämmer)
+- **Förfallna räkningar mejlas inte.** Skäl: appen vet inte om de är betalda utanför appen, och mejlet kan komma varje månad i onödan. (nej)
+
+## Etapp 6.1: inkomst, utgifter och sparande över tolv månader
+
+Ingen ny väg och ingen lagring: `GET /api/oversikt/<månad>` har redan talen, och tabellen i Översikt är diagrammets text.
+
+- Nytt kort i `index.html` före kortet med `#overview-chart`: `<h3>Inkomster, utgifter och sparande</h3>`,
+  `<div id="overview-flows"></div>` och förklaringen, tre `<span class="flow-key flow-key-…">` med `Inkomster`, `Utgifter`, `Sparande`.
+  Kortet med `#overview-chart` får rubriken `<h3>Kvar varje månad</h3>`.
+- Ny export i `core/chart.js`: `largestFlowOre(months)`, det största av `incomeOre`, `expenseOre` och `savingOre`. `0` när alla är noll eller
+  listan är tom. Den kastar `RangeError` på samma sätt som `trendSummary`, med de egna texterna `largestFlowOre kräver …`, också för `savingOre`.
+- `renderOverviewFlows(months)` i `app.js` ritar en `svg` med `role="img"` och titeln `Inkomster, utgifter och sparande per månad`. Tre staplar per
+  månad från en gemensam nollinje, höjden `Math.round(belopp * H / största)`, minst 1 när beloppet är över 0. Varje stapel har en `<title>`
+  `` `${monthLabel(month)}, inkomster: ${formatSek(ore)}` `` (`utgifter`, `sparande`). Under varannan grupp står månadens tre första
+  bokstäver, i `<text>`.
+- Klasserna `flow-bar-income`, `flow-bar-expense`, `flow-bar-saving` och `flow-key-…` använder `--typ-income`, `--typ-variable` och `--typ-savings`.
+- Är största beloppet 0 visas i stället för diagrammet och förklaringen: `Inget att visa än. Lägg till inkomster och utgifter så visas de här.`
+- Förklaringen har `id="overview-flows-key"` och är `hidden` när diagrammet inte visas.
+- Varannan månads text visas, på alla bredder: Chrome gav åtta bildpunkter höga bokstäver på 320 px med alla tolv.
+- `clearOverview` tömmer `#overview-flows` och döljer förklaringen.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (TV1) `chart.test.js` | största värdet i vart och ett av fälten, tom lista, bara nollor, gles lista, varje ogiltigt fält | ett fält i taget borttaget ur `max`; en spärr i taget |
+| (TV2) `app.test.js` | 36 staplar med rätt klass, höjd och titel, olika belopp i alla fält; 1 öre bredvid 10 miljoner syns; nolla ger höjd 0 | två fält omkastade; `minst 1` borttaget |
+| (TV3) samma | tomt läge, sedan en månad med tal: texten är borta | texten inte tömd |
+| (TV4) samma, (KB1) | diagrammet töms vid utloggning | raden i `clearOverview` borttagen |
+| (TV5) `tema.test.js`-mönstret | klasserna har de tre tokenerna | en token bytt |
+
+**Ändras:** `helpers/dom.js` och (KB1)-listan i `app.test.js` får `overview-flows` och `overview-flows-key`. `#overview-chart` och dess tester ändras inte.
+Prövat i Chrome på 320, 390, 639, 820 och 1280 px i paketet: staplarna och varannan månads text går att läsa.
+
+- **Beslut:** Kvar står kvar i ett eget diagram, eftersom det kan vara negativt. Ingen ny väg. (nej)
+
+## Etapp 6.2: installera som app
+
+### Beslut
+
+1. Service workern finns bara för offline-sidan. Den sparar **aldrig** ett svar som webbläsaren hämtar när användaren använder appen,
+   och den svarar aldrig ur sin cache när nätet svarar. Etapp 2:s `no-cache` med `ETag` gäller därför oförändrat.
+2. Den registreras bara av `app.js`. Startsidan (H12) och artiklarna får inga nya `<link>`.
+
+### Filer
+
+| Fil | Innehåll |
+|-----|----------|
+| `src/web/sw.js` på `/sw.js` | nedan |
+| `src/web/app.webmanifest` på `/app.webmanifest` | `application/manifest+json; charset=utf-8` |
+| `src/web/offline.html` på `/offline.html`, `src/web/offline.css` på `/offline.css` | sidan, utan skript, med `/tema.css` och `/offline.css`. `noindex` genom `NOINDEX_PATHS` |
+| `src/web/bilder/app-192.png`, `app-512.png`, `app-512-maskbar.png` | ur loggans SVG. Den maskbara har motivet inom de mittersta 80 procenten och hel bakgrund |
+
+```json
+{ "name": "Hem och Ekonomi", "short_name": "Ekonomi", "lang": "sv", "id": "/app", "start_url": "/app", "scope": "/", "display": "standalone",
+  "background_color": "…", "theme_color": "…", "icons": [ … ] }
+```
+
+De två färgerna är värdet av `--bakgrund` i ljust läge, skrivet som hexkod; ett test jämför dem med `tema.css`. `index.html` får
+`<link rel="manifest" href="/app.webmanifest" />` och `<link rel="apple-touch-icon" href="/bilder/app-512-maskbar.png" />`: iPhone fyller genomskinliga hörn med svart, och den
+maskbara har hel bakgrund.
+`PAGE_POLICY` får `manifest-src 'self'; worker-src 'self'; ` efter `connect-src 'self'; `.
+
+`/sw.js` svarar med en egen policy, `WORKER_POLICY`: `DEFAULT_POLICY` med `connect-src 'self'`. En service worker följer policyn i sitt eget
+svar, och `DEFAULT_POLICY` ensam hade stoppat dess hämtningar.
+
+**`offline.html`:** `<title>Ingen anslutning | Hem och Ekonomi</title>`, `<h1>Du är inte ansluten</h1>`,
+`<p>Appen behöver internet för att visa din budget. Inget av det du har lagt in sparas på enheten.</p>` och
+`<p><a href="/app">Försök igen</a></p>`.
+
+**`sw.js`:**
+
+```js
+const CACHE = 'offline-<tolv första hextecknen av sha256 över filerna i OFFLINE_FILES, i ordning>';
+const OFFLINE_FILES = ['/offline.html', '/offline.css', '/tema.css'];
+```
+
+- `install`: `cache.addAll` med `new Request(url, { cache: 'reload' })`, sedan `skipWaiting()`.
+- `activate`: varje cache som inte heter `CACHE` tas bort, sedan `clients.claim()`.
+- `fetch`: bara `GET` på den egna adressen. Är `request.mode` `navigate`: `fetch(request)`, och bara om den avvisas svaras `/offline.html` ur cachen.
+  Är sökvägen `/offline.css` eller `/tema.css`: nätet först, cachen om det avvisas. Allt annat rörs inte (`respondWith` anropas inte).
+- Ett svar med `4xx` eller `5xx` är ett svar och ersätts inte.
+- `cache.put` finns inte i filen.
+
+`app.js`: `navigator.serviceWorker?.register('/sw.js')` efter att sidan startat. Ett fel sväljs utan text.
+
+**Texterna.** Avsnittet `Inga andra kakor` i `cookies.html` och avsnittet Kakor i `integritet.html` får sist:
+`Appen sparar en sida på enheten som visas när du saknar internet. Den innehåller inga uppgifter om dig.` README beskriver
+installationen i Chrome, Edge och Safari (Dela, Lägg till på hemskärmen).
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (IN1) `sw.test.js`, `sw.js` körd i `node:vm` med attrapper | nätet svarar: nätets svar, också `500`; nätet avvisas: offline-sidan; `/api/manad/…`, `/app.js`, `POST` och en annan adress rörs inte | cachen före nätet; villkoret på `navigate` borttaget; ett `/api/`-svar sparat |
+| (IN2) samma | gamla cacher tas bort, den egna står kvar; `cache.put` och `cache.add(` med annat än listan finns inte i filen | rensningen borttagen |
+| (IN3) samma | `CACHE` stämmer med filernas innehåll | ett tecken i `offline.css` ändrat |
+| (IN4) `server.test.js` | filernas typ, `no-cache`, `ETag`, `noindex` på offline-sidan, `PAGE_POLICY` | en per rad |
+| (IN5) samma | manifestet: varje ikon ger `200`, PNG:ns verkliga bredd är den uppgivna, färgen ur `tema.css` | storleken ändrad |
+| (IN6) `app.test.js` | registreringen sker en gång; utan `serviceWorker` och med ett avvisat löfte startar appen som vanligt | `?.` borttaget; felet sväljs inte |
+
+**Ändras:** (H7) i `server.test.js` (tre bilder), 404-listan och (SK1) (`PAGE_POLICY`), `readPublicPages` i `helpers/sidor.js` (undantar också
+`offline.html`), `seo.test.js` `NOINDEX_SOKVAGAR`, låsta texter i `sidor.test.js` och `sidfot.test.js` för de två sidorna.
+**Bara Chrome avgör:** att appen går att installera utan fel i konsolen, offline-sidan med nätet avstängt på `/app` och `/`, att en ny version av
+`app.js` syns vid nästa laddning, och utloggning följt av offline. iPhone går inte att pröva här.
+
+- **Avstängningen** står i README: `/sw.js` byts mot ett skript som tömmer cachen och avregistrerar sig. Tas filen bara bort fortsätter den gamla att köras.
+- **Undvikt:** att cacha appens filer. Skäl: en gammal `app.js` mot en ny server, och risken att kontots uppgifter blir kvar på en delad enhet. (ja, 2026-12-22 om bakåtcachen)
+
+## Etapp 6.3: alla poster som CSV
+
+JSON-filen är fortfarande den fullständiga exporten. CSV-filen är till för kalkylprogram. Excel-filer byggs inte (F6).
+
+**Vägen** `GET /api/mig/poster/<år>/csv`, `handleExportItemsCsv`. `<år>` är fyra siffror, `2000` till `2100`; annars `404` som en okänd adress.
+Den läser `readMonth` för årets tolv månader i följd, så att varje belopp är det appen visar (undantag, insättningar), och svarar genom `sendCsv` med
+filnamnet `` `hemochekonomi-poster-${år}.csv` ``. Exporten är `itemsCsvRows(months, categories)` i nya `src/core/items-csv.js`:
+
+| Kolumn | Värde |
+|--------|-------|
+| `Månad` | `ÅÅÅÅ-MM` |
+| `Datum` | `occurredOn`, annars `dueDate` om `isBill` är `true`, annars tomt. `readMonth` ger ett `dueDate` också för en återkommande post som inte är en räkning; det har användaren aldrig angett |
+| `Slag`, `Kategori` | `ITEM_KIND_LABELS`, namnet ur `findCategory`, annars `Okänd kategori` |
+| `Namn`, `Belopp` | namnet; `{ amountOre }` |
+| `Återkommande`, `Räkning` | `Ja` eller `Nej` |
+| `Betald` | dagen i Sverige (`swedishDay` i `dates.js`, `Europe/Stockholm`) ur `paidAt` för en räkning, `Nej` för en obetald, tomt för övriga |
+| `Kommentar` | `note` eller tomt |
+
+Alla texter går genom `toCsv`, som redan sätter en apostrof framför `= + - @`, tabb och radbrytning. Ingen egen kopia av skyddet.
+Ett år utan poster ger filen med bara rubrikerna.
+
+**Gränssnittet.** I kortet `Dina uppgifter`, efter JSON-knappen: `<label for="account-csv-year">Poster för ett år, till kalkylprogram</label>`,
+`<select id="account-csv-year">` med innevarande år och de fyra före, `<button … id="account-csv">Ladda ner som CSV</button>` och
+`#account-csv-error`. Kortets båda felrader står sist, efter knapparna, som (AV1) kräver. Klicket går genom `downloadFile`. Policyns punkt om nedladdning får sist: `Posterna finns också som CSV-fil, ett år i taget.`
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (CP1) `items-csv.test.js` | varje kolumn och varje fall ovan, alla fält olika, med poster i den form `readMonth` ger; betald strax före och efter midnatt i Sverige, sommar och vinter; okänd och dold kategori | en per kolumn; `occurredOn` och `dueDate` omkastade; villkoret på `isBill` borttaget; UTC i stället för svensk tid |
+| (CP2) samma, genom `toCsv` | namn och kommentar som börjar med vart och ett av de sex tecknen, `;`, citattecken och radbrytning | `toCsv` ersatt av `join(';')` |
+| (CP3) `api.test.js` | ett undantag, en hoppad månad och en insättning syns som i appen, och den återkommande posten har tomt datum; januari och december är med; `1999`, `2101`, `26`, `2026a` ger `404`; tomt år | en månad mindre; gränserna ett steg |
+| (CP4) `ownership.test.js` | `READ_ROUTES` | vägen läser med ett annat `userId` |
+| (CP5) `account-view.test.js` | adressen följer det valda året, filnamnet, fel, dubbelklick och kontobyte | året alltid innevarande |
+
+**Ändras:** `EXPORT_BUTTON` i (MK1), regeln `#account-export` i samma fil (`#account-csv` läggs till), `FELVÄGAR`, `helpers/dom.js`.
+Mätt i paketet mot databasen i minnet: ett år med 100 återkommande poster tog 0,5 till 0,9 sekunder.
+
+- **Ett år i taget.** Skäl: antalet frågor till databasen får en gräns. (nej)
+- **`readMonth` och ingen egen sats.** (ja, 2026-08-23 om två facit för samma belopp)
+
+## Etapp 6.4: hämta in ett kontoutdrag
+
+### Beslut
+
+1. Filen läses och tolkas i webbläsaren och skickas aldrig. Servern får bara de poster användaren väljer att spara.
+2. Rubrikraden avgör förvalen. Utan en känd rubrikrad pekar användaren själv ut kolumnerna; inget gissas ur innehållet, eftersom ett löpnummer då kan bli ett belopp.
+3. Användaren går igenom **en månad i taget** och sparar den. Då räcker månadens egna poster för att hitta dubbletter, och en sparning lyckas eller misslyckas i sin helhet.
+
+### Filer
+
+| Fil | Ansvar |
+|-----|--------|
+| `src/core/statement.js` (ny) | tolkning, rader, dubbletter, förslag. Rena funktioner |
+| `src/web/import.js` (ny) | `createImportView(deps)` som ger `{ open(), clear() }`, samma form som `avtal.js` |
+| `src/server/statement-import.js` (ny) | `importItems(userId, month, items, { db, now })` och `readCategoryHistory(userId, { db })` |
+| `api.js`, `app.js`, `index.html`, `style.css`, `integritet.html`, `README.md` | nedan |
+
+```js
+export function decodeStatement(bytes)                 // { text } eller { error }
+export function parseCsv(text)                         // { rows: [{ line, cells }] } eller { error }
+export function guessColumns(rows)                     // { header, date, text, amount, amountIn }, index eller null; header är rubrikradens index
+export function statementRows(rows, columns)           // { entries: [{ line, date, name, amountOre }], errors: [{ line, message }] }
+export function statementKey(name)                     // för jämförelse av namn
+export function suggestCategory(entry, history, categories)   // { category } eller null
+export function markDuplicates(entries, items)         // [boolean], samma ordning
+```
+
+### Tolkningen
+
+| Sak | Regel |
+|-----|-------|
+| storlek | högst 1 000 000 byte, prövat på `file.size` innan filen läses |
+| teckenkod | UTF-8 med `fatal`, annars Windows-1252. BOM tas bort |
+| fel sorts fil | börjar med `PK` eller med `D0 CF 11 E0`: Excel-texten. Innehåller en nolla: feltexten för en oläslig fil |
+| avgränsare | den av `;`, tabb och `,` som ger flest kolumner på flest av de 20 första raderna med innehåll. Minst två kolumner |
+| citattecken | som RFC 4180: `""` inom citattecken, radbrytning inom citattecken, `CRLF` eller `LF`. Avslutas ett citattecken aldrig är hela filen oläslig, så att inga rader försvinner tyst |
+| rader | högst 2 000 med innehåll |
+| rubrikrad | den första av de 20 första raderna som har en rubrik för datum och en för belopp ur ordlistan nedan. Rader ovanför hoppas över |
+| datum | `ÅÅÅÅ-MM-DD`, `ÅÅÅÅ/MM/DD`, `ÅÅÅÅMMDD`, `DD.MM.ÅÅÅÅ`, de två första också följda av ett klockslag. Prövas med `isValidIsoDate`. `DD/MM/ÅÅÅÅ` godtas inte, eftersom det kan vara månaden först |
+| belopp | blanksteg (också `\u00a0`, `\u202f`) och `kr` eller `SEK` tas bort, `\u2212` och `\u2013` blir minus, och ett minus sist flyttas först. Sist `,` eller `.` med en eller två siffror är decimaler; övriga ska vara samma tecken, ett annat än decimaltecknet, och dela i grupper om tre utan inledande nolla. `1.234,567` och `0.500` är därför fel. Allt räknas i heltal öre |
+| en eller två beloppskolumner | utan `amountIn` avgör tecknet. Med `amountIn` är den ena uttag och den andra insättningar, oavsett tecken; båda ifyllda är ett fel. `0,00` räknas som tomt när den andra är ifylld |
+| namn | kontrolltecken blir blanksteg, blanksteg i rad blir ett, klipps till 60 tecken räknat som `[...text]` |
+
+**Rubrikerna.** Hela rutan jämförs, utan hänsyn till versaler, blanksteg i kanterna och prickar och ringar. Första ordet i listan som finns vinner:
+
+| Kolumn | Rubriker |
+|--------|----------|
+| Datum | Bokföringsdag, Bokföringsdatum, Bokförd, Transaktionsdag, Transaktionsdatum, Reskontradatum, Datum, Valutadag, Valutadatum |
+| Belopp | Belopp; annars Uttag tillsammans med Insättning eller Insättningar, som egen kolumn |
+| Text | Beskrivning, Text, Rubrik, Specifikation, Transaktion, Meddelande, Mottagare, Namn, Referens |
+
+Andra rubriker väljs aldrig, till exempel Saldo, Bokfört saldo, Radnummer, Clearingnummer, Kontonummer, Verifikationsnummer, Typ, Transaktionstyp
+och Valuta. Utan rubrikrad är alla fyra `null`, alla rader är data och användaren väljer. Valet är bara förval i väljarna, som visar högst 50 kolumner
+och 40 tecken av varje ruta.
+
+Facit är sex filer i Swedbanks, SEB:s, Handelsbankens, Nordeas, ICA Bankens och Länsförsäkringars form. De är **påhittade**: ingen riktig bankfil är provad.
+
+Fel per rad: `Datumet går inte att läsa.`, `Beloppet går inte att läsa.`, `Beloppet är 0.`, `Beloppet är för stort.` (över 9 999 999,99 kr), `Texten saknas.`,
+`Både uttag och insättning är ifyllda.` Första träff vinner i ordningen datum, belopp, text. En felrad stoppar inte de andra.
+
+### Förslag och dubbletter
+
+- `statementKey`: `normalizeName`, sedan tas siffror och `*` `/` `:` `#` bort och blanksteg i rad blir ett.
+- Ett negativt belopp får en kategori av typen `fixed`, `variable` eller `savings`; ett positivt av typen `income`. Slaget kommer ur
+  `KIND_BY_CATEGORY_TYPE`, och beloppet sparas utan tecken. Sparmål och dolda kategorier är inte med i väljaren.
+- Förslaget är, första träff vinner: kontots senaste post med samma `statementKey` och en tillåten kategori; annars ett ord i `KEYWORDS`
+  som står som helt ord i namnet. `KEYWORDS` står fryst i `statement.js`: `groceries` (ica, coop, willys, hemköp, lidl, `city gross`),
+  `restaurants` (restaurang, pizzeria, café), `transport` (sl, sj, västtrafik, skånetrafiken, preem, okq8, `circle k`), `subscription` (netflix, spotify),
+  `mobile` (telia, telenor, tele2), `health` (apotek, apoteket, tandläkare), `housing` (hyra), `insurance` (försäkring), och för positiva `salary` (lön).
+  Är kategorin dold ges inget förslag.
+- En post i månaden, ur `GET /api/manad/<månad>`, motsvarar en rad när slag och belopp är lika och datumet (`occurredOn`, annars `dueDate`) ligger högst
+  tre dagar bort, eller när posten är återkommande. Slaget för en negativ rad är här utgift eller sparande. Varje post motsvarar högst en rad: först paras rader med
+  exakt samma datum, sedan övriga i filens ordning, var och en med den närmaste posten i tid och en återkommande sist. Så blir två likadana köp samma dag inte dubbletter av en enda post.
+
+### Vägarna
+
+**`GET /api/kategoriforslag`**, `handleReadCategoryHistory`: `200 { history: [{ name, kind, category }] }`, ur
+
+```sql
+SELECT name, kind, category FROM month_items WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1000
+```
+
+**`POST /api/manad/<månad>/import`**, `handleImportItems`, kropp `{ items: [utkast] }` och huvudet `X-Save-Id`, som här **krävs**:
+
+| Prövas, i ordning | Svar |
+|-------------------|------|
+| session, månad | som `POST /api/manad/<månad>` |
+| `items` är ingen lista, är tom eller har över 200, eller id:t saknas eller har fel form | `400 { error: UNPARSABLE_MESSAGE }` |
+| varje post genom `validateMonthItemDraft`; den får bara ha `kind`, `name`, `amountSek`, `category`, `occurredOn`, och `occurredOn` ska ligga i månaden | `400 { error: 'En av raderna går inte att spara. Kontrollera kategorierna och försök igen.' }`, inget sparas |
+| sparat, eller samma id och samma innehåll igen | `201 { saved: antal }` |
+| samma id, annat innehåll | `422` som i 5.1 |
+
+Allt sparas i en transaktion genom `saveOnce`: `create` anropar `addMonthItem` per post och ger första radens id, `find` ger `{ saved: value.length }`. Import
+ger alltså aldrig `410`. Posterna är vanliga engångsposter och går att ändra och ta bort som andra.
+
+### Vyn
+
+Öppnas av ett nytt kort sist före `Ta bort kontot` i Mitt konto: `<h3>Kontoutdrag</h3>`,
+`<p class="lead">Hämta in köp och insättningar från en CSV-fil som du har laddat ner från din bank.</p>` och knappen `Hämta in kontoutdrag` (`#show-import`).
+
+| Steg | Innehåll |
+|------|----------|
+| 1. Fil | `<label>CSV-fil från banken</label>`, `<input type="file" accept=".csv,.txt,text/csv">`, `Filen läses i din webbläsare och skickas aldrig till oss. Bara de rader du väljer att spara sparas.` |
+| 2. Kolumner | väljarna `Datum`, `Text`, `Belopp`, `Insättningar i egen kolumn (valfritt)`, var och en med upp till tre värden ur kolumnen under (`Till exempel: … · …`). Alternativen heter som rubrikraden, annars `Kolumn N`. Överst `Kolumnerna är valda efter rubrikerna på rad N.` med `En rad ovanför tas inte med.` eller `N rader ovanför tas inte med.`, eller `Vi hittade inga rubriker i filen. Välj kolumnerna själv och jämför med exemplen.` Under `Så läses de tre första raderna:` visas deras datum, namn och belopp, eller radens fel. Knappen `Fortsätt` bekräftar, och först då visas raderna |
+| 3. Månad | en väljare med månaderna i filen, senaste först, `` `${månad}, ${antal} rader` ``. Sedan raderna: kryssruta `Ta med`, datum, namn (går att ändra), belopp och kategoriväljare. Knappen `` `Spara ${antal} poster` `` |
+
+- En rad med förslag märks `Förslag`, som försvinner när användaren väljer själv. En rad utan förslag har `Välj kategori`.
+- En dubblett är inte ikryssad och märks `Finns kanske redan`. Övriga är ikryssade.
+- Ovanför raderna: `Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.`
+- Felraderna står i en egen lista, `` `Rad ${line}: ${message}` ``, under rubriken `De här raderna kunde inte läsas`. Högst 50 visas, sedan `` `Och ${antal} till.` ``
+- `1 rad` i månadsväljaren och `Spara 1 post` i singular.
+- Ett namn som inte går att spara stoppas före anropet: `Rad ${line}: ${felet ur valideringen}`, med fokus på namnet.
+- Efter `422` är ett tidigare försök sparat: serverns text visas, månadens poster hämtas om, dubbletterna märks på nytt och nästa försök får ett nytt id.
+- Kontots kategorier hämtas igen om listan är tom när en månad öppnas.
+- **Reglerna ur Etapp 2, paket 2.3, gäller också här (2026-12-30).** `Fortsätt` och Spara går genom `onSingleClick`. Fokus flyttas efter en sparning bara om
+  `userStep()` är detsamma som när den skickades. Lämnas vyn medan svaret väntar visas ett fel i månadens felrad, genom `saveErrorText`:
+  `Kontoutdraget för december 2026 sparades inte: …`. Källänken i 6.5 öppnas i en ny flik och säger det ((E2-25)).
+- Medan raderna sparas är allt som ingår avslaget, också radernas kryssruta, namn och kategori. De är på igen efter ett fel.
+- Ändras kolumnerna eller filen börjar steg 3 om. Byts månaden hämtas månadens poster på nytt; ändringar i den lämnade månaden behålls i minnet.
+
+| Läge | Text |
+|------|------|
+| för stor fil, för många rader | `Filen är för stor. Ladda ner en kortare period från banken.` |
+| Excel-fil | `Det här är en Excel-fil. Ladda ner utdraget som CSV från banken, eller öppna filen och spara den som CSV.` |
+| inga kolumner, nollor, inget innehåll | `Filen går inte att läsa. Välj en CSV-fil.` |
+| ingen läsbar rad med valda kolumner | `Ingen rad gick att läsa. Kontrollera att rätt kolumner är valda.` |
+| en kolumn vald två gånger, eller datum, text eller belopp saknas | `Välj en egen kolumn för datum, text och belopp.` |
+| månadens poster eller förslagen går inte att hämta | `GENERAL_ERROR` eller serverns text och knappen `Försök igen`. Inga rader visas, eftersom dubbletterna då är okända |
+| ikryssad rad utan kategori | `Välj kategori på varje rad du vill ta med.`, fokus på den första |
+| inga eller över 200 ikryssade | `Kryssa i minst en rad.`, `Högst 200 rader kan sparas på en gång. Kryssa ur några och spara dem efteråt.` |
+| sparat | `` `${antal} poster sparades i ${månad}.` `` (`En post sparades i …`), månaden med liten bokstav. Raderna tas bort ur vyn, månaden hämtas om |
+| okänt utfall eller fel | texten vid knappen, raderna kvar, samma id vid nästa försök |
+
+Filen, raderna och id:t finns bara i minnet. De släpps när vyn lämnas, vid utloggning och när sidan återställs ur bakåtcachen.
+
+**Policyn**, sist i punkten om det du själv lägger in: `Hämtar du in ett kontoutdrag läses filen bara i din webbläsare. Bara de rader du väljer sparas.`
+Exporten ändras inte.
+
+### Testerna
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (KU1) `statement.test.js` | teckenkoderna med `å`, BOM, Excel, noll, varje avgränsare, citattecken med `;` och radbrytning, radnumret efter en sådan rad, 2 000 och 2 001 rader | en per regel |
+| (KU2) samma | varje datumformat, ogiltigt datum, `03/04/2026`; `-1 234,50`, `1.234,50`, `1,234.50`, `\u221250`, `50 kr`, `1.234` och `1,234` (båda 1 234 kr), `12.34.5`, `1.234,567` och `0.500` (fel), `5-`, `\u20135`, `0,00`, största beloppet och ett öre till; två kolumner | `\u2212`, `\u2013` och minus sist borttagna; grupperna prövas inte; blandade tecken godtas; en gräns ett steg |
+| (KU3) samma | de sex påhittade bankfilerna genom hela tolkningen; varje ord i listorna och ordningen mellan dem; rubriken på rad 20 och 21; versaler och `o` för `ö`; Uttag utan Insättning; ingen rubrikrad; 60 och 61 emoji i namnet | `[...text]` till `text.length`; ordningen omkastad; raderna ovanför räknas som data; en gräns ett steg |
+| (KU4) samma | historik före nyckelord; `ica` i `Monica` ger inget; dold, okänd och fel typ ger inget; positivt och negativt med samma namn | helt ord borttaget; typen prövas inte |
+| (KU5) samma | två likadana köp mot en post; exakt datum före nära; tre och fyra dagar; återkommande; annat slag | varje regel för sig |
+| (KU6) `import-api.test.js` | 200 och 201 poster, varje rad i svarstabellen, en ogiltig sist ger noll sparade, samma anrop två gånger och samtidigt ger en uppsättning, 200 poster med 60 emoji ryms i 100 000 byte | transaktionen borttagen; månadens villkor borttaget; `X-Save-Id` valfritt |
+| (KU7) `ownership.test.js` | historiken i `READ_ROUTES`; import med Annas kategori ger `400`; Berits import rör inte Annas rader | `U` i satsen för historiken |
+| (KU8) `import.test.js`, vyn | varje rad i lägestabellen; det skickade har rätt månad, slag och öre; urkryssad rad skickas inte; **inget anrop innehåller en osparad rads text**; dubbelklick; sent svar för en annan månad och efter kontobyte; tömning; förhandsvisningen och exemplen följer valen; `detail` 2 på `Fortsätt` och Spara gör inget; fokus står kvar efter en rullning; ett fel efter att vyn lämnats står i månaden; radernas fält avslagna under sparningen | en per läge; radernas fält hoppas över; en osparad rad med i kroppen; löpnumret borttaget; `clear` borttaget |
+
+**Ändras:** rubriklistan i (MK1), `FELVÄGAR`, `INLOGGADE`, `ownership.test.js`-listorna (`sharedKeyWrites` får importen), `helpers/dom.js` (en fil med
+`arrayBuffer()` i ett fält), importlistorna för `app.js`, (KB1).
+200 poster med de längsta namnen ryms i 100 000 byte, prövat i (KU6). **Bara en körning avgör** tiden för 200 poster mot
+PostgreSQL och riktiga filer från bankerna. Användaren kan lämna en exempelfil (F7), men paketet väntar inte på den.
+
+### Beslutslogg 6.4
+
+- **Tolkning i webbläsaren.** Skäl: filen med alla köp, ofta kontonummer, når aldrig servern, och löftet i policyn blir enkelt att hålla. (nej)
+- **Ingen kolumn som märker importerade poster.** Skäl: inget i appen skulle läsa den, och ett migreringssteg sparas. (ja, 2026-09-07 om en export utan anropare)
+- **En väg för alla rader i stället för en `POST` per rad.** Skäl: ett avbrott mitt i hade lämnat halva månaden sparad. (ja, 2026-12-28 om posten som sparades två gånger)
+- **Återbetalningar blir inkomst om de tas med.** Appen har inga negativa utgifter. Pris: användaren kan hellre minska köpet för hand. README säger det. (nej)
+
+## Etapp 6.5: jämförelse med Konsumentverkets siffror
+
+Siffrorna för 2027 är hämtade och står i `utkast/varden/konsumentverket.json`, med begränsningarna i `konsumentverket.md` bredvid. Inget belopp får gissas,
+avrundas eller räknas upp.
+
+**Villkor:**
+
+- **Får byggas men inte visas** förrän användaren har jämfört varje tal med PDF:en. Talen kommer ur ett sökverktygs text, och ingen människa
+  har läst tabellen. Kontrollsummorna utesluter inte att två tal har bytt plats.
+- **Brytaren** är `export const COMPARISON_VISIBLE = false;` i den egna modulen `core/comparison-visible.js`, som bara har den. Är den `false` är
+  kortet `hidden`, inget hämtas, och talen når aldrig webbläsaren: `jamforelse.js` laddar `/core/consumer-costs.js` med `import()` först när
+  kortet öppnas, ingen annan modul i appen importerar den, och servern svarar `404` på adressen. Brytaren ändras
+  bara i ett eget paket, efter användarens skriftliga besked om att talen är jämförda.
+- **Funktionen får inte ingå i en betald plan** utan att Konsumentverket har tillfrågats. Deras villkor förbjuder att materialet mångfaldigas för att säljas.
+- Källa och datum står alltid vid siffrorna. Villkoren kräver det.
+
+### Beslut
+
+1. Uppgifterna om hushållet sparas inte. De väljs i vyn, finns bara i minnet och skickas aldrig. Skäl: barns ålder är personuppgifter om
+   andra, och jämförelsen görs några gånger om året. Därför behövs varken tabell, väg eller ny punkt om lagring i policyn.
+2. Siffrorna är vägledning, inte rätt svar. Ingen färg eller text säger att användaren gör fel.
+
+### Siffrorna: `src/core/consumer-costs.js` (ny)
+
+Egen fil och inte `yearly-values.js`, eftersom (E4-11) förbjuder appen att ladda den. Fälten `year`, `source`, `page`, `url` och `checked` har samma krav som där.
+
+```js
+export const CONSUMER_COSTS = {   // fryst, också inuti
+  year, source: 'Konsumentverket', page, url, checked,
+  people: [{ key, label }],                               // Konsumentverkets åldersgrupper, i deras ordning och med deras ord
+  maxHousehold: 7,                                        // största hushållet de har siffror för
+  posts: [{ key, label, perPerson: { [people.key]: ore } }   // antingen; 0 betyder ingen kostnad i åldern
+        , { key, label, perHousehold: [ore för 1 person, 2, …] }]   // eller
+};
+```
+
+Innehållet är JSON-filens, tal för tal och med alla poster, så att källans summor kan prövas. Tankstrecket i åldrarna skrivs `\u2013` i koden.
+
+### Vad som jämförs
+
+`COMPARISONS` i `src/core/comparison.js` (ny), en rad per `{ key, label, categories, posts }`. `categories` är appens standardnycklar, `posts` nycklar i
+`CONSUMER_COSTS` eller `food`, som är livsmedel enligt lunchregeln:
+
+| `label` | `categories` | `posts` |
+|---------|--------------|---------|
+| `Mat & dagligvaror` | `groceries` | `food`, `consumables` |
+| `Kläder` | `clothing` | `clothing` |
+| `Mobil och internet` | `mobile`, `internet` | `internetMobile` |
+| `Streaming & prenumerationer` | `subscription` | `otherMedia` |
+| `El` | `electricity` | `electricity` |
+| `Hem` | `home` | `homeEquipment` |
+
+Regler: en kategori och en post står i högst en rad. Boende, lån, resor och sparande jämförs aldrig. Hygien, fritid, vatten, barnutrustning, mobiltelefon och
+försäkringar jämförs inte, eftersom appens kategorier är bredare eller smalare. Egna kategorier räknas inte med, och det sägs i vyn.
+
+**Lunchregeln.** Personer från 18 år räknas med `foodAllMeals`, barn upp till och med 17 år med `foodWithoutWeekdayLunch`. Det följer källans eget exempel.
+Det finns inget annat val, och regeln står i vyn. De två posterna läggs aldrig ihop för samma person.
+
+**Barn under 8 år.** Källan drar av 229 kr för internet och mobil, men det är oklart om det gäller per barn. Har hushållet någon i `age0`, `age1to3`, `age4to6` eller
+`age7to10` (gruppen har barn på båda sidor om gränsen) är `theirsOre` och `differenceOre` `null` för den raden. Avdraget skrivs inte in i koden.
+
+```js
+export function householdCosts(household, costs)   // { [post]: ore }; household = { [people.key]: antal }
+export function compareCosts(rows, months, household, costs)   // [{ key, label, yoursOre, theirsOre, differenceOre }]
+```
+
+- `perPerson` summeras gånger antalet, `perHousehold` läses på antalet personer. Ett tomt hushåll eller ett större än `maxHousehold` kastar `RangeError`; vyn hindrar det.
+- `yoursOre` är snittet per månad ur `GET /api/rapport/<förra månaden>/3`: summan av `perMonthOre` för utgifter i kategorierna, över de månader där kontot har någon utgift alls,
+  delat med antalet sådana månader med `divideRoundHalfUp`.
+- Facit: två i `age25to50`, en i `age4to6` och en i `age7to10` ger `food` `853000`, som i källans exempel, `Mat & dagligvaror` `910000`, `Hem` `158000` och `null` för
+  `Mobil och internet`. En ensam i `age18to24` ger `Mobil och internet` `101000`. Provtal: utgifter 600 000, 0 och 700 001 öre, där mittenmånaden är helt tom,
+  ger `yoursOre` `650001`. Saknar alla tre månaderna utgifter ger `compareCosts` en tom lista.
+
+### Vyn
+
+Kortet `Jämför med Konsumentverkets beräkningar` sist i Översikt, byggt av `src/web/jamforelse.js` med `createComparison(deps)`, `{ open(), clear() }`. `deps.visible` är
+`COMPARISON_VISIBLE`, så att testet kan slå på kortet.
+Ingress: `` `Beräkningarna gäller ${year} och ett hushåll i lägenhet. De är uppskattningar, inte ett facit. Boende, transporter, vård och restaurangbesök ingår inte.` ``
+Orden rimlig och skälig används inte, eftersom källans ordval inte är läst.
+Ett `<select>` med 0 till 7 per grupp i `people`, med gruppens `label`, och `Vi sparar inte vad du väljer.` Valen finns kvar när Översikt öppnas igen och
+töms vid utloggning och kontobyte. Kortets fasta text står i `index.html` i ett `hidden` kort. Går modulen med talen inte att hämta visas `GENERAL_ERROR` och `Försök igen`.
+
+**Under 640 px** (blocket `@media (max-width: 39.99rem)`) är varje rad ett block: området överst, och under det de tre värdena, vart och ett på en rad
+med sin etikett till vänster, som i summeringskorten. Etiketten är cellens `data-label`, samma ord som kolumnrubriken, och ritas med `::before` med tom
+alternativtext så att en skärmläsare inte läser den två gånger. En tom cell visar ingen etikett. Kolumnrubrikerna döljs bara för ögat. Eftersom
+`display` ändras har tabellen sina roller utskrivna: `table`, `rowgroup`, `row`, `columnheader`, `rowheader` och `cell`.
+
+| Läge | Vad som syns |
+|------|--------------|
+| inga personer valda | `Välj vilka som bor i hushållet.` |
+| för många | `` `Beräkningarna finns för högst ${maxHousehold} personer.` `` |
+| ingen utgift på tre månader | `Det finns inga utgifter att jämföra de senaste tre månaderna.` |
+| hämtningen misslyckas | serverns text eller `GENERAL_ERROR`, och `Försök igen` |
+| resultat | en tabell: `Område`, `Ditt snitt`, `Konsumentverket`, `Skillnad`. Skillnaden är `` `${belopp} mer` ``, `` `${belopp} mindre` `` eller `Lika` |
+| en rad där `theirsOre` är `null` | `Jämförs inte` i Konsumentverkets kolumn, tomt i Skillnad. Under tabellen: `Konsumentverket räknar av en del för barn under 8 år. Därför visar vi ingen siffra för mobil och internet när någon är 10 år eller yngre.` |
+| en annan rad där `yoursOre` är 0 | `Inget inlagt` i kolumnen Skillnad |
+
+Direkt under tabellen, alltid när den visas, ett stycke var:
+
+- `` `Källa: ${source}, ${page}, hämtad ${checked}.` `` med länk till `url`
+- `Ditt snitt gäller de senaste tre månaderna. Egna kategorier räknas inte med.`
+- `Mat: vuxna äter alla mål hemma, och barn under 18 år äter lunch någon annanstans på vardagar. Hygienartiklar ingår inte.`
+- `El: siffran gäller en lägenhet. Har du elvärme går den inte att jämföra med din.`
+
+Är `year` ett tidigare år än innevarande: `` `Siffrorna för ${årets år} är inte inlagda ännu.` `` Gäller de nästa år räcker året i ingressen.
+
+| Punkt | Prövar | Mutationer |
+|-------|--------|------------|
+| (JF1) `consumer-costs.test.js` | formen: varje post har exakt en sort, varje åldersgrupp finns med ett säkert heltal från och med 0, varje hushållsstorlek 1 till 7 med ett över 0, allt fryst, `https://`, giltigt `checked`. Källans kolumnsummor och exempel ur `kontroll.mjs` stämmer. `COMPARISON_VISIBLE` är `false` | ett tal ändrat; en grupp borttagen; brytaren `true` |
+| (JF2) `comparison.test.js` | facit, båda sorterna, tomt, 7 och 8 personer, tom månad, okänd nyckel; 15\u201317 mot 18\u201324 år i lunchregeln; `null` för var och en av de fyra yngsta grupperna för sig, och inte för 11\u201314 | antalet används inte; tom månad räknas; avrundningen; en åldersgrupp på fel sida, i var regel |
+| (JF3) samma | varje kategori och post i `COMPARISONS` finns och står en gång; varje kategori är en utgift | en nyckel dubblerad |
+| (JF6) `jamforelse.test.js` | med brytaren av är kortet dolt och inget anrop görs; källraden och de tre styckena syns med varje tabell | `hidden` borttaget; källraden borttagen |
+| (JF7) `jamforelse.test.js`, `server.test.js` | ingen modul som appen laddar importerar `consumer-costs.js` utom genom `import()` i `jamforelse.js`, som bara körs när kortet är på; `404` med brytaren av, filen med den på; ett fel vid laddningen | en vanlig import; laddningen före brytaren; `404` borttaget |
+| (JF8) `jamforelse.test.js`, `design.test.js` | varje roll och `data-label`; reglerna under 640 px | en roll eller etikett borttagen; en regel borttagen |
+| (JF4) `jamforelse.test.js` | varje läge; ett val räknar om utan nytt anrop; inget anrop innehåller hushållet; sent svar efter kontobyte; tömning vid utloggning, med valen | en per läge; `clear` borttaget; hushållet i adressen |
+| (JF5) samma | `app.js` når inte `yearly-values.js` | importen tillagd |
+
+**Ändras:** `server.test.js` (de nya filerna), `helpers/dom.js`, (KB1), importlistorna för `app.js`. Policyn ändras inte. README får avsnittet `Jämförelsen med Konsumentverket (avstängd)`
+med varje tal att jämföra med PDF:en, som (JF1) prövar mot koden, och årets rutin. Underlaget anger inga sidnummer.
+
+- **Plats i Översikt, inte i Räkna.** Skäl: den bygger på kontots egna utgifter. (nej)
+- **Restauranger räknas inte in i Mat & dagligvaror.** Skäl: källans siffra omfattar inte café och restaurang. (nej)
+- **Hellre ingen siffra än en tolkad.** Avdraget för barn under 8 år går inte att läsa säkert. Pris: familjer med små barn får en rad mindre. (ja, 2026-11-23 om att inte tolka i det tysta)
+
 ## Etapp 3: öppna räknare, omgång 1 [användarens uppdrag 2026-12-28, Del 1]
 
 Omfattar 3.1 och 3.4 i `PLAN.md`. Lön, bolån, ROT och RUT, CSN och buffert kommer i omgång 2, med samma mall.

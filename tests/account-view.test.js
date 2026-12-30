@@ -28,7 +28,7 @@ const DELETE_UNCERTAIN = 'Mejltjänsten svarade inte, så vi vet inte om mejlet 
 
 const BUTTONS = Object.freeze(['email-submit', 'email-restart', 'delete-submit', 'delete-restart', 'logout-all', 'log-out']);
 const FIELDS = Object.freeze(['email-new', 'email-old-code', 'email-new-code', 'delete-password', 'delete-code']);
-const ERRORS = Object.freeze(['email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'logout-all-error', 'account-export-error', 'delete-error']);
+const ERRORS = Object.freeze(['email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'logout-all-error', 'account-export-error', 'account-csv-error', 'delete-error']);
 const PARTS = Object.freeze(['email-new-field', 'email-codes', 'email-restart', 'delete-password-field', 'delete-code-field', 'delete-restart']);
 
 const FLOWS = Object.freeze({
@@ -259,7 +259,13 @@ const DELETE_FORM = `          <form id="delete-form" novalidate>
           </form>
 `;
 const EXPORT_BUTTON = `          <button type="button" class="secondary" id="account-export">Ladda ner mina uppgifter</button>
+          <div class="field" id="account-csv-field">
+            <label for="account-csv-year">Poster för ett år, till kalkylprogram</label>
+            <select id="account-csv-year"></select>
+          </div>
+          <button type="button" class="secondary" id="account-csv">Ladda ner som CSV</button>
           <p class="form-error" id="account-export-error" role="alert"></p>
+          <p class="form-error" id="account-csv-error" role="alert"></p>
 `;
 
 test('(MK1) uppmärkningen är ordagrant den i specen, och korten står i ordning', () => {
@@ -269,7 +275,7 @@ test('(MK1) uppmärkningen är ordagrant den i specen, och korten står i ordnin
   assert.equal(html.split(EXPORT_BUTTON).length - 1, 1, 'Dina uppgifter');
   assert.equal(html.indexOf('Inloggad som') < html.indexOf('<h3>'), true);
   assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map(([, title]) => title), [
-    'Byt e-postadress', 'Inloggade enheter', 'Dina uppgifter', 'Ta bort kontot'
+    'Byt e-postadress', 'Inloggade enheter', 'Dina uppgifter', 'Kontoutdrag', 'Ta bort kontot'
   ]);
 });
 
@@ -278,7 +284,7 @@ test('(MK1) style.css bryter långa adresser och lägger Börja om rakt under', 
   for (const rule of [
     '#login-note,\n#month-error,\n#account-email,\n#email-note,\n#email-status,\n#delete-note {\n  overflow-wrap: anywhere;\n}',
     '#account-email {\n  white-space: normal;\n}',
-    '#logout-all,\n#account-export,\n#email-restart,\n#delete-restart {\n  margin-left: 0;\n}',
+    '#logout-all,\n#account-export,\n#account-csv,\n#email-restart,\n#delete-restart {\n  margin-left: 0;\n}',
     '#email-submit,\n#delete-submit {\n  margin: 0 0.5rem 0.5rem 0;\n}'
   ]) {
     assert.equal(css.split(rule).length - 1, 1, rule);
@@ -1072,6 +1078,12 @@ const SWITCHES = Object.freeze([
       page.dom.falt('account-export').utlos('click');
     }
   },
+  {
+    name: 'årets poster', call: ['GET', '/api/mig/poster/'], send: (page) => {
+      page.dom.falt('show-account').utlos('click');
+      page.dom.falt('account-csv').utlos('click');
+    }
+  },
   { name: 'sparposten i Räkna', call: ['POST', '/api/mallar/'], send: (page) => { fillSaving(page); submitSaving(page); } },
   ...REQUESTS.map(({ name, send, storage }) => ({ name, storage, call: ['', '/api/mig'], send: (page) => { page.dom.falt('show-account').utlos('click'); send(page); } }))
 ]);
@@ -1278,6 +1290,50 @@ test('(FK2) en export som blir klar efter ett kontobyte sparas inte', async (t) 
       assert.deepEqual([page.dom.klick, text(page, 'account-export-error')], [[], '']);
     });
   }
+});
+
+test('(CP5) CSV-filen hämtas för det valda året, med sitt namn, och ett fel står vid knappen', async (t) => {
+  const files = [];
+  const page = await open(t, { createObjectURL: (blob) => { files.push(blob); return 'blob:csv'; } });
+  const button = page.dom.falt('account-csv');
+  const year = page.dom.falt('account-csv-year');
+  const held = () => page.to('GET', '/api/mig/poster/').at(-1);
+  assert.deepEqual([year.value, year.children.map(({ value, textContent }) => [value, textContent])], ['2026', ['2026', '2025', '2024', '2023', '2022'].map((ar) => [ar, ar])]);
+  const click = async (reply) => {
+    button.utlos('click');
+    button.utlos('click');
+    await flush();
+    assert.equal(button.disabled, true);
+    await answer(page, reply, held());
+    assert.equal(button.disabled, false);
+  };
+  year.value = '2024';
+  for (const [reply, message] of [[{ status: 500, json: { error: 'Databasen svarar inte.' } }, 'Databasen svarar inte.'], [REJECTED, GENERAL_ERROR], [{ status: 200 }, GENERAL_ERROR]]) {
+    await click(reply);
+    assert.deepEqual([text(page, 'account-csv-error'), text(page, 'account-export-error')], [message, '']);
+  }
+  assert.equal(files.length, 0);
+  const file = new Blob(['Månad;Datum']);
+  await click({ status: 200, blob: file });
+  year.value = '2026';
+  await click({ status: 200, blob: file });
+  assert.equal(files.length, 2);
+  assert.deepEqual(page.dom.klick.map(({ href, download }) => [href, download]), [['blob:csv', 'hemochekonomi-poster-2024.csv'], ['blob:csv', 'hemochekonomi-poster-2026.csv']]);
+  assert.deepEqual(page.to('GET', '/api/mig/poster/').map(({ url, headers }) => [url, headers['X-Account']]), [
+    ...Array(4).fill(['/api/mig/poster/2024/csv', NILS_ID]), ['/api/mig/poster/2026/csv', NILS_ID]
+  ]);
+  assert.equal(text(page, 'account-csv-error'), '');
+
+  // Kontot byts medan filen hämtas: filen hör till det förra kontot och sparas inte.
+  year.value = '2023';
+  button.utlos('click');
+  await flush();
+  const [late] = page.to('GET', '/api/mig/poster/2023');
+  Object.assign(page.state, { account: BERIT, id: BERIT_ID });
+  globalThis.window.utlos('pageshow', { persisted: true });
+  await flush();
+  await answer(page, { status: 200, blob: new Blob(['Annas']) }, late);
+  assert.deepEqual([files.length, year.value], [2, '2026']);
 });
 
 test('(FK2) omtaget efter ett 401 bär kontot från det första försöket', async (t) => {
@@ -1572,7 +1628,7 @@ test('(TS1) bakåtknappen behåller steget för samma konto', async (t) => {
 
 test('(AV1) kortets felrad står efter knapparna i alla fyra korten', () => {
   const html = accountViewHtml();
-  for (const [button, error] of [['email-restart', 'email-error'], ['logout-all', 'logout-all-error'], ['account-export', 'account-export-error'], ['delete-restart', 'delete-error']]) {
+  for (const [button, error] of [['email-restart', 'email-error'], ['logout-all', 'logout-all-error'], ['account-csv', 'account-export-error'], ['account-csv', 'account-csv-error'], ['delete-restart', 'delete-error']]) {
     const between = html.slice(html.indexOf(`id="${button}"`), html.indexOf(`id="${error}"`));
     assert.equal(between.length > 0 && !between.includes('<h3>'), true, error);
     assert.equal(html.slice(html.indexOf(`id="${error}"`)).split('</div>')[0].includes('<button'), false, error);

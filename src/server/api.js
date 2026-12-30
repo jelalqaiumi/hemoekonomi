@@ -12,6 +12,7 @@ import {
   validateOverrideDraft,
   validateTemplateDraft
 } from '../core/item.js';
+import { itemsCsvRows, itemsFileName } from '../core/items-csv.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
 import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange } from './account.js';
 import {
@@ -63,6 +64,7 @@ import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
 import { SAVE_ID_PATTERN, saveOnce } from './save-requests.js';
+import { importItems, readCategoryHistory } from './statement-import.js';
 
 export const UNPARSABLE_MESSAGE = 'Kunde inte tolka anropet.';
 export const UNEXPECTED_MESSAGE = 'Ett oväntat fel inträffade. Försök igen.';
@@ -72,6 +74,7 @@ const MESSAGES = Object.freeze({
   methodNotAllowed: 'Metoden stöds inte.',
   entryNotFound: 'Posten finns inte.',
   invalidMonth: 'Månaden måste anges som ÅÅÅÅ-MM.',
+  importRejected: 'En av raderna går inte att spara. Kontrollera kategorierna och försök igen.',
   invalidToday: 'Dagens datum måste anges som ÅÅÅÅ-MM-DD.',
   billNotFound: 'Räkningen finns inte.',
   overdueItemLocked: 'En förfallen räkning kan inte ändras. Markera den som betald eller ta bort den.',
@@ -96,7 +99,13 @@ const SAVE_REJECTIONS = Object.freeze({
 
 const API_PREFIX = '/api/';
 
+const CATEGORY_HISTORY_PATH = '/api/kategoriforslag';
+
 const MONTH_PATH_PREFIX = '/api/manad/';
+const IMPORT_SEGMENT = 'import';
+// Så många rader ur ett kontoutdrag sparas på en gång: med de längsta namnen ryms de i MAX_BODY_BYTES.
+const IMPORT_MAX_ITEMS = 200;
+const IMPORT_FIELDS = Object.freeze(['kind', 'name', 'amountSek', 'category', 'occurredOn']);
 // Den tidigaste månaden servern godtar; den har ingen månad före sig, så
 // previousTotals är null för den (spec delsteg 4, "Servern").
 const FIRST_MONTH = '0000-01';
@@ -126,7 +135,7 @@ const USAGE_SEGMENT = 'anvandning';
 const CALENDAR_PATH_PREFIX = '/api/kalender/';
 
 const REPORT_PATH_PREFIX = '/api/rapport/';
-const REPORT_CSV_SEGMENT = 'csv';
+const CSV_SEGMENT = 'csv';
 const REPORT_COUNT_PATTERN = /^(0|[1-9][0-9]*)$/;
 
 const EXCHANGE_RATES_PATH = '/api/valutakurser';
@@ -147,6 +156,9 @@ const AUTH_CONFIRM_PATH = '/api/auth/bekrafta';
 const AUTH_FORGOT_PATH = '/api/auth/glomt-losenord';
 const AUTH_RESET_PATH = '/api/auth/nytt-losenord';
 const EXPORT_PATH = '/api/mig/export';
+const ITEMS_CSV_PATH_PREFIX = '/api/mig/poster/';
+const ITEMS_CSV_FIRST_YEAR = 2000;
+const ITEMS_CSV_LAST_YEAR = 2100;
 const AUTH_LOGIN_PATH = '/api/auth/logga-in';
 const AUTH_LOGOUT_PATH = '/api/auth/logga-ut';
 const ME_PATH = '/api/mig';
@@ -340,7 +352,7 @@ function reportFromPath(pathname) {
     return null;
   }
   const parts = pathname.slice(REPORT_PATH_PREFIX.length).split('/');
-  const csv = parts.length === 3 && parts[2] === REPORT_CSV_SEGMENT;
+  const csv = parts.length === 3 && parts[2] === CSV_SEGMENT;
   if (parts.length !== 2 && !csv) {
     return null;
   }
@@ -348,6 +360,25 @@ function reportFromPath(pathname) {
     return null;
   }
   return { month: parts[0], count: Number(parts[1]), csv };
+}
+
+// Månaden i /api/manad/<månad>/import, eller null.
+function importMonthFromPath(pathname) {
+  const parts = pathname.startsWith(MONTH_PATH_PREFIX) ? pathname.slice(MONTH_PATH_PREFIX.length).split('/') : [];
+  return parts.length === 2 && parts[0] !== '' && parts[1] === IMPORT_SEGMENT ? parts[0] : null;
+}
+
+// Året i /api/mig/poster/<år>/csv, eller null.
+function itemsYearFromPath(pathname) {
+  if (!pathname.startsWith(ITEMS_CSV_PATH_PREFIX)) {
+    return null;
+  }
+  const parts = pathname.slice(ITEMS_CSV_PATH_PREFIX.length).split('/');
+  if (parts.length !== 2 || !/^\d{4}$/.test(parts[0]) || parts[1] !== CSV_SEGMENT) {
+    return null;
+  }
+  const year = Number(parts[0]);
+  return year < ITEMS_CSV_FIRST_YEAR || year > ITEMS_CSV_LAST_YEAR ? null : parts[0];
 }
 
 export async function handleApiRequest(req, res, pathname, now = nowIso()) {
@@ -469,6 +500,16 @@ async function routeApiRequest(req, res, pathname, now) {
   if (pathname === EXPORT_PATH) {
     if (req.method === 'GET') {
       await handleExport(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const itemsYear = itemsYearFromPath(pathname);
+  if (itemsYear !== null) {
+    if (req.method === 'GET') {
+      await handleExportItemsCsv(req, res, now, itemsYear);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -665,6 +706,25 @@ async function routeApiRequest(req, res, pathname, now) {
   if (budgetMonth !== null) {
     if (req.method === 'PUT') {
       await handleSetBudget(req, res, now, budgetMonth);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === CATEGORY_HISTORY_PATH) {
+    if (req.method === 'GET') {
+      await handleReadCategoryHistory(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const importMonth = importMonthFromPath(pathname);
+  if (importMonth !== null) {
+    if (req.method === 'POST') {
+      await handleImportItems(req, res, now, importMonth, pathname);
       return true;
     }
     sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
@@ -1192,6 +1252,64 @@ async function handleDeleteMonthItem(req, res, now, itemId) {
   }
   res.writeHead(204);
   res.end();
+}
+
+async function handleReadCategoryHistory(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let history;
+  try {
+    history = await readCategoryHistory(userId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { history });
+}
+
+// Posten ur en rad i kontoutdraget, eller null när den inte går att spara i månaden.
+function importedItem(draft, month, categories) {
+  if (!isPlainObject(draft) || !Object.keys(draft).every((key) => IMPORT_FIELDS.includes(key))) {
+    return null;
+  }
+  const result = validateMonthItemDraft(draft, categories);
+  const isInMonth = result.ok && result.value.occurredOn !== null && monthOfIsoDate(result.value.occurredOn) === month;
+  return isInMonth ? result.value : null;
+}
+
+async function handleImportItems(req, res, now, month, pathname) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  if (!isValidIsoMonth(month)) {
+    sendJson(res, 400, { error: MESSAGES.invalidMonth });
+    return;
+  }
+  const body = parseBody(await readBody(req));
+  const drafts = isPlainObject(body) && Array.isArray(body.items) ? body.items : [];
+  if (drafts.length === 0 || drafts.length > IMPORT_MAX_ITEMS || req.headers['x-save-id'] === undefined) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const categories = await categoriesOrNull(res, userId);
+  if (categories === null) {
+    return;
+  }
+  const items = drafts.map((draft) => importedItem(draft, month, categories));
+  if (items.includes(null)) {
+    sendJson(res, 400, { error: MESSAGES.importRejected });
+    return;
+  }
+  const saved = await savedOrNull(req, res, { userId, pathname, value: items, now }, {
+    create: async (db) => ({ id: await importItems(userId, month, items, { db, now }), result: { saved: items.length } }),
+    find: async () => ({ saved: items.length })
+  });
+  if (saved !== null) {
+    sendJson(res, 201, saved.result);
+  }
 }
 
 async function handleCreateMonthItem(req, res, now, month, pathname) {
@@ -2040,6 +2158,29 @@ const EXPORT_TABLES = Object.freeze([
   ['subscription_checks', 'series_id, used, answered_on, created_at', 'series_id'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
+
+// Årets poster som appen visar dem, med undantag och insättningar (ARKITEKTUR.md, "Etapp 6.3").
+async function handleExportItemsCsv(req, res, now, year) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  const categories = await categoriesOrNull(res, userId);
+  if (categories === null) {
+    return;
+  }
+  const months = [];
+  try {
+    for (let offset = 0; offset < 12; offset += 1) {
+      const month = shiftMonth(`${year}-01`, offset);
+      months.push({ month, items: (await readMonth(userId, month)).items });
+    }
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendCsv(res, itemsFileName(year), toCsv(itemsCsvRows(months, categories)));
+}
 
 async function handleExport(req, res, now) {
   const session = await sessionOrNull(req, res, now);
