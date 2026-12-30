@@ -23,7 +23,7 @@ import { attributeMap } from './helpers/tema.js';
 
 // ARKITEKTUR.md, "Etapp 3": (E3-6), (E3-7) och, för omgång 2, (E4-9).
 
-const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const IDAG = '2026-12-29';
 const SKRIPT = '<script type="module" src="/raknesida.js"></script>';
 
