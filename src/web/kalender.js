@@ -54,7 +54,7 @@ function statusText({ paid, dueDate }, day) {
   return compareIsoDates(dueDate, day) < 0 ? 'Förfallen' : null;
 }
 
-export function createCalendarView({ send, sessionExpired, epoch, today, generalText, categories }) {
+export function createCalendarView({ send, sessionExpired, epoch, today, generalText, categories, setCardAmount }) {
   // Ökas vid varje hämtning och när vyn töms: bara det senaste svaret skrivs.
   let latestRequest = 0;
   let shownMonth = null;
@@ -101,9 +101,9 @@ export function createCalendarView({ send, sessionExpired, epoch, today, general
     element('calendar-empty').textContent = isEmpty ? EMPTY_TEXT : '';
     element('calendar-empty').hidden = !isEmpty;
     element('calendar-content').hidden = isEmpty;
-    element('calendar-total').textContent = formatSek(
+    setCardAmount(element('calendar-total'), formatSek(
       items.filter(({ interval }) => interval !== null).reduce((sum, { amountOre }) => sum + amountOre, 0)
-    );
+    ));
     renderBills(items, day);
     const undated = items.filter(({ dueDate }) => dueDate === null);
     element('calendar-undated').hidden = undated.length === 0;

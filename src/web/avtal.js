@@ -60,13 +60,6 @@ function priceRow({ name, history }, month) {
   return row;
 }
 
-function actionButton(text, onClick) {
-  const button = textElement('button', 'secondary', text);
-  button.type = 'button';
-  button.addEventListener('click', onClick);
-  return button;
-}
-
 // Namnen på abonnemangens kategorier, som kontot kan ha döpt om.
 function categoryNames(categories, lastWord) {
   const names = SUBSCRIPTION_CATEGORIES.map((key) => (
@@ -93,7 +86,16 @@ function unusedText(contract, day) {
   return isBound(contract.bindingUntil, day) ? `${text}${AFTER_BINDING_TEXT}` : text;
 }
 
-export function createContractsView({ send, sessionExpired, epoch, today, generalText, categories, badge, onLateError }) {
+export function createContractsView({
+  send, sessionExpired, epoch, today, generalText, categories, badge, onLateError, userStep, onSingleClick, setCardAmount
+}) {
+  const actionButton = (text, onClick) => {
+    const button = textElement('button', 'secondary', text);
+    button.type = 'button';
+    onSingleClick(button, onClick);
+    return button;
+  };
+
   // Ökas vid varje hämtning och när vyn töms: bara det senaste svaret skrivs.
   let latestRequest = 0;
   // Ökas när vyn öppnas eller töms, så att ett svar från förra öppningen inte skriver sitt fel.
@@ -167,8 +169,8 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
       ? `Inga abonnemang ännu. Lägg till en återkommande utgift i ${categoryNames(categories(), 'eller')} så visas den här.`
       : '';
     element('subscription-result').hidden = subscriptions.length === 0;
-    element('subscription-year').textContent = formatSek(totals.yearOre);
-    element('subscription-month').textContent = formatSek(totals.monthOre);
+    setCardAmount(element('subscription-year'), formatSek(totals.yearOre));
+    setCardAmount(element('subscription-month'), formatSek(totals.monthOre));
     element('subscription-list').replaceChildren(...subscriptions.map((contract) => {
       const row = document.createElement('li');
       row.className = 'contract-row';
@@ -186,7 +188,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
       ['year', totals.yearOre, totals.changeYearOre],
       ['five', totals.fiveYearsOre, totals.changeFiveYearsOre]
     ]) {
-      element(`whatif-${id}`).textContent = formatSek(amountOre);
+      setCardAmount(element(`whatif-${id}`), formatSek(amountOre));
       element(`whatif-${id}-change`).textContent = isChanged ? `${changeOre > 0 ? '+' : ''}${formatSek(changeOre)} mot i dag` : '';
     }
     element('whatif-reset').disabled = !isChanged;
@@ -305,7 +307,11 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     }
   };
 
-  const hasFocus = (seriesId) => {
+  // Sant när fokus får flyttas till raden: användaren har inte gjort något sedan svaret skickades.
+  const isFocusFree = (seriesId, sentStep) => {
+    if (sentStep !== userStep()) {
+      return false;
+    }
     const focused = document.activeElement;
     return focused === null || focused === document.body || (rowFor(seriesId)?.contains(focused) ?? false);
   };
@@ -314,6 +320,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     const { seriesId } = contract;
     const saveEpoch = epoch();
     const saveOpening = opening;
+    const sentStep = userStep();
     saving.add(seriesId);
     rowErrors.delete(seriesId);
     fillSubscription(clickedRow, contract);
@@ -355,7 +362,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
       return;
     }
     saving.delete(seriesId);
-    let keepsFocus = hasFocus(seriesId);
+    let movesFocus = isFocusFree(seriesId, sentStep);
     if (response?.status === 204) {
       reopened.delete(seriesId);
     } else {
@@ -363,7 +370,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     }
     if (response?.status === 204 || response?.status === 404) {
       const outcome = await load(() => {
-        keepsFocus = hasFocus(seriesId);
+        movesFocus = isFocusFree(seriesId, sentStep);
       });
       if (outcome === 'superseded' || saveEpoch !== epoch() || saveOpening !== opening) {
         return;
@@ -374,7 +381,7 @@ export function createContractsView({ send, sessionExpired, epoch, today, genera
     } else {
       refillSubscriptions(seriesId);
     }
-    if (keepsFocus) {
+    if (movesFocus) {
       rowFor(seriesId)?.querySelector('button')?.focus();
     }
   };

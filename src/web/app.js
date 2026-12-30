@@ -4074,10 +4074,14 @@ const contractsView = createContractsView({
   sessionExpired,
   send: sendWithSession,
   epoch: () => accountEpoch,
-  today: todayIso
+  today: todayIso,
+  userStep: () => userStep,
+  onSingleClick,
+  setCardAmount
 });
 
 const calendarView = createCalendarView({
+  setCardAmount,
   categories: () => categories,
   generalText,
   sessionExpired,

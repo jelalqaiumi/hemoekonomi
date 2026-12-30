@@ -492,3 +492,55 @@ test('(KN12) ett svar som inte sparas efter att Avtal lämnats visas i månaden,
   await flush();
   assert.deepEqual([radens(dom).at(-1), fel(dom), dom.falt('month-error').textContent], ['Trasigt.', '', '']);
 });
+
+// (VY3) Reglerna ur Etapp 2, paket 2.3, i vyn Avtal.
+test('(VY3) korten märker långa belopp, så att de ryms på en telefon', async (t) => {
+  const { dom } = await starta(t, lista(
+    { ...TV, amountOre: 999999999, history: [pris('2026-01', 999999999)] },
+    avtal('Lönen', [pris('2026-01', 1000)], { kind: 'income', category: 'salary' })
+  ));
+  await oppna(dom);
+  const KORTEN = ['subscription-year', 'subscription-month', 'whatif-month', 'whatif-year', 'whatif-five'];
+  const markta = () => KORTEN.map((id) => dom.falt(id).getAttribute('data-long'));
+  assert.deepEqual(markta(), ['true', 'true', 'true', 'true', 'true']);
+  kryssa(dom, 'expense', 0, false);
+  assert.deepEqual(markta(), ['true', 'true', 'false', 'false', 'false']);
+});
+
+test('(VY3) det andra klicket i ett dubbelklick svarar inte på frågan och öppnar den inte', async (t) => {
+  const { dom, svaren } = await starta(t, lista(TV, { ...TV, seriesId: 's-2', usage: I_KVARTALET }));
+  await oppna(dom);
+  for (const [text, rad] of [['Ja', 0], ['Nej', 0], ['Ändra svaret', 1]]) {
+    const fore = radens(dom, rad);
+    knappen(dom, text, rad).utlos('click', { detail: 2 });
+    assert.deepEqual([radens(dom, rad), svaren().length], [fore, 0], text);
+  }
+  knappen(dom, 'Ändra svaret', 1).utlos('click', { detail: 1 });
+  knappen(dom, 'Ja', 1).utlos('click', { detail: 2 });
+  assert.equal(svaren().length, 0);
+  knappen(dom, 'Ja', 1).utlos('click', { detail: 1 });
+  assert.equal(svaren().length, 1);
+});
+
+test('(VY3) den som gör något annat medan svaret väntar eller vyn hämtas om får inget nytt fokus', async (t) => {
+  for (const handling of ['pointerdown', 'keydown', 'wheel', 'touchmove']) {
+    for (const nar of ['svaret', 'hämtningen']) {
+      await t.test(`${handling} under ${nar}`, async (t2) => {
+        const hämtade = [lista(TV), null];
+        const { dom, till, svaren } = await starta(t2, () => hämtade.shift());
+        await oppna(dom);
+        // Det som sker före svaret räknas inte.
+        window.utlos(handling);
+        knappen(dom, 'Ja').utlos('click');
+        if (nar === 'svaret') { window.utlos(handling); }
+        svaren()[0].svara({ status: 204 });
+        await flush();
+        if (nar === 'hämtningen') { window.utlos(handling); }
+        till()[1].svara(lista({ ...TV, usage: I_KVARTALET }));
+        await flush();
+        assert.deepEqual(radens(dom).slice(3), [JA, 'Ändra svaret']);
+        assert.notEqual(fokus(dom), 'Ändra svaret');
+      });
+    }
+  }
+});

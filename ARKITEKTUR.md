@@ -39030,6 +39030,11 @@ export function createCalendarView(deps)    // { open(month), clear() }
 // send är sendWithSession, epoch() ger accountEpoch, today är todayIso, categories() ger kontots lista
 ```
 
+- **Reglerna ur Etapp 2, paket 2.3, gäller också här (2026-12-30).** Beloppen i korten sätts med `setCardAmount`, så att
+  långa belopp ryms. Avtals knappar i raderna går genom `onSingleClick`: annars träffar det andra klicket i ett
+  dubbelklick på `Ändra svaret` knappen `Ja`, som då sparas. Fokus efter ett svar flyttas bara om `userStep()` är
+  detsamma som när svaret skickades. De tre kommer från `app.js` genom `deps` ((VY3)).
+
 - `open` hämtar alltid på nytt. Ett svar skrivs bara om både `epoch()` och vyns eget löpnummer är
   oförändrade när kroppen är läst, också för ett avvisat anrop. Vyn är tom medan den väntar.
 - Ett fel visas i vyns egen felrad (`form-error`, `role="alert"`): serverns text, eller `GENERAL_ERROR`.
@@ -39372,6 +39377,7 @@ kryssrad, `APPDATA` i scratchpad och inget `DATABASE_URL`. `U` är `user_id = ?`
 | (KL1) `tests/calendar.test.js` | facit; februari med 4 och med 5 veckor; måndag och söndag som första dag; exakt 25 procent är inte tung; inga pengar ger ingen tung | ankardatumet en dag fel; `>` → `>=`; normaliseringen bort |
 | (KL2) `tests/calendar-api.test.js` | återkommande utan räkning får `null`; hoppad månad, ändrat belopp, betald, kvartal och år; inkomster, sparande och vanliga engångsutgifter är inte med; `2026-12` ger tolv månader och `9999-12` en; tomt konto, `400`, `401`, `405` | `isBill`-villkoret på datumet bort; varje led i `calendarItems` |
 | (KL3) `tests/ownership.test.js` | `/api/avtal/<dag>` (från 5.4) och `/api/kalender/<månad>` i `READ_ROUTES`: Berits svar är lika med och utan Annas data | från 5.4: `U` i satsen i `contracts.js`. 5.6: `U` i `SQL_TEMPLATES` och `SQL_MONTH_ITEMS`, var för sig, med kalenderns väg i utskriften |
+| (VY3) `tests/contracts-view.test.js`, `tests/calendar-view.test.js` | `data-long` på varje kort, för 13 och fler tecken; `detail` 2 på `Ja`, `Nej` och `Ändra svaret` gör inget; en rullning, ett tryck eller en tangent medan svaret väntar eller medan vyn hämtas om ger inget nytt fokus | `setCardAmount` → `textContent`, ett ställe i taget; `onSingleClick` → `addEventListener`; `step` bort ur `hasFocus` |
 | (VY1) `tests/contracts-view.test.js`, `tests/calendar-view.test.js` | varje text, tomt läge och kort; ett anrop per öppning; `500` och avvisat `fetch`; det äldre av två svar skrivs inte, också när det är ett fel; `401` ger inloggningsvyn; kryssen nollställs; månadsbyte; fokus | löpnumret bort, per vy; felraden töms inte; kryssen nollställs inte |
 | (VY2) `tests/app.test.js`, (KB1) | konto A har öppnat vyerna, med urkryssad rad och vald månad: inget finns kvar för konto B, och ett sent svar för A skrivs inte | `clear()` bort, per vy |
 | (AB5) `tests/contract.test.js`, `tests/contracts-view.test.js` | poster med slutmånad: facit, varje intervall, räkning före och efter förfallodagen, bunden, redan uppsagd, fem år; felet i raden; ett överspelat svar skriver inget | slutmånaden läses inte, i år, fem år och besparing var för sig; dagen för en räkning; en överspelad hämtning räknas som misslyckad och raden fylls ur svaret från före den; felet i `#contracts-error` |
