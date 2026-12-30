@@ -281,7 +281,7 @@ class Database {
 }
 
 async function migrate(engine, { steps, today, now, log }) {
-  await engine.exec(SCHEMA_SQL);
+  await engine.exec(SCHEMA_SQL, { timeout: STEP_QUERY_TIMEOUT_MS });
   const rows = (await engine.query('SELECT version FROM schema_version', [])).rows;
   let stored;
   if (rows.length === 0) {
@@ -323,7 +323,7 @@ async function migrate(engine, { steps, today, now, log }) {
         });
         await step.up(query, context);
         await query('UPDATE schema_version SET version = ?', [step.version]);
-      });
+      }, { timeout: STEP_QUERY_TIMEOUT_MS });
     } catch (error) {
       throw new DatabaseError(DATABASE_MESSAGES.openFailed, { cause: error });
     }
@@ -400,6 +400,9 @@ function checkOpenArguments(target, options) {
 // (ARKITEKTUR.md, "Etapp 1: brutna anslutningar"). Neon vaknar på några sekunder.
 export const CONNECTION_TIMEOUT_MS = 15000;
 export const QUERY_TIMEOUT_MS = 20000;
+// En sats i ett migreringssteg läser hela tabeller och kan vänta på en annan process som
+// uppgraderar. Bröts den startade servern aldrig.
+export const STEP_QUERY_TIMEOUT_MS = 600000;
 
 async function openPostgres(connectionString) {
   const { default: pg } = await import('pg');
@@ -422,10 +425,10 @@ async function openPostgres(connectionString) {
       const result = await pool.query(sql, params);
       return { rows: result.rows, rowCount: result.rowCount ?? 0 };
     },
-    exec: async (sql) => {
-      await pool.query(sql);
+    exec: async (sql, { timeout = QUERY_TIMEOUT_MS } = {}) => {
+      await pool.query({ text: sql, query_timeout: timeout });
     },
-    transaction: async (work) => {
+    transaction: async (work, { timeout = QUERY_TIMEOUT_MS } = {}) => {
       const client = await pool.connect();
       // Felet som gjorde anslutningen oanvändbar: brott eller tidsgräns, inte ett nej från
       // databasen. Då skickas inget mer på den, och poolen kastar den.
@@ -435,7 +438,7 @@ async function openPostgres(connectionString) {
           throw broken;
         }
         try {
-          const result = await client.query(sql, params);
+          const result = await client.query({ text: sql, values: params, query_timeout: timeout });
           return { rows: result.rows, rowCount: result.rowCount ?? 0 };
         } catch (error) {
           if (!(error instanceof pg.DatabaseError)) {
@@ -452,7 +455,9 @@ async function openPostgres(connectionString) {
       } catch (error) {
         try {
           await query('ROLLBACK');
-        } catch {
+        } catch (rollbackError) {
+          // Också FATAL, som databasen svarar när den själv avslutar anslutningen.
+          broken ??= rollbackError;
         }
         throw error;
       } finally {

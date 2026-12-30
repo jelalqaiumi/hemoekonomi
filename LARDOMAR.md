@@ -6696,3 +6696,19 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat med den riktiga servern mot en Postgres på trådnivå (PGlite): anslutningen bröts när statistiken skrevs, och processen avslutades med exitkod 1 och `Unhandled 'error' event`. Nästa besökare fick `ECONNREFUSED`, och det som väntade i räknaren försvann. Samma sak hände vid `POST /api/auth/registrera`, så felet är äldre än paket 7.4 och gäller varje transaktion.
 **Varför:** `pool.on('error')` gäller bara lediga anslutningar. En utlånad från `pool.connect()` har ingen lyssnare, och `pg` skickar `error` på den när den bryts.
 **Regel framåt:** Sätt lyssnaren en gång per anslutning, `pool.on('connect', (client) => client.on('error', …))`, inte vid varje lån, för då växer antalet. Ett test bryter anslutningen under en transaktion och kräver att processen svarar på nästa anrop. PGlite i minnet kan inte visa felet.
+
+### 2026-12-30 — databas: avslutar databasen anslutningen under ROLLBACK får nästa anrop den trasiga anslutningen
+**Vad gick fel:** Provat på trådnivå: svaret på `ROLLBACK` var `FATAL 57P01`. Nästa läsning, som inte hade med saken att göra, gav `500`, och när databasen inte stängde sin sida väntade den i 20 sekunder först. Anropet därefter gick bra, och processen levde.
+**Varför:** `FATAL` kommer som ett `pg.DatabaseError`, som räknas som ett nej från databasen. `broken` sätts inte, så anslutningen lämnas tillbaka som hel. För `BEGIN`, frågor och `COMMIT` räddas det av att den `ROLLBACK` som följer misslyckas.
+**Regel framåt:** En anslutning vars `ROLLBACK` misslyckas, oavsett feltyp, ska kastas: `catch (rollbackError) { broken ??= rollbackError; }` (provat: nästa läsning går igenom). (AN2) ska få fallet `FATAL` på `ROLLBACK`, och mutationen som tar bort raden ska ge `EXIT=1`.
+
+### 2026-12-30 — migrering: tidsgränsen på 20 sekunder gäller också varje sats i schemat och i migreringsstegen
+**Vad gick fel:** Provat på trådnivå: ett steg vars sats tog 22 sekunder gav `Databasen kunde inte öppnas.` efter 20, steget rullades tillbaka, och nästa start föll likadant. Samma sak hände när `SCHEMA_SQL` tog 22 sekunder. Före ändringen väntade starten tills satsen var klar. Dagens steg är korta, så felet kommer först med ett stort steg eller ett lås som hålls länge.
+**Varför:** `query_timeout` sätts på hela poolen, och specen nämner bara anropen från användare.
+**Regel framåt:** En tidsgräns för användarnas anrop ska inte gälla migreringen. Ge schemat och stegen en egen, längre gräns (`query_timeout` går att skicka per fråga) och skriv den i tabellen i `ARKITEKTUR.md`. Testet låter ett steg ta längre tid än `QUERY_TIMEOUT_MS` och kräver att det går igenom.
+
+### 2026-12-30 — dokumentation: hängningsspärren i connection.test.js saknar sin rad i tabellen
+**Vad gick fel:** Stycket under "Inget test asserterar på körtid" i `ARKITEKTUR.md` fick `RESPONSE_TIMEOUT_MS` i `tests/connection.test.js`, men tabellen direkt under, som ska ha en rad per spärr, har ingen rad för filen.
+**Varför:** Bara meningen ändrades. Samma fel som posten 2026-11-17 om tabellen över hängningsspärrar.
+**Regel framåt:** Lägg till raden för `guarded()` i tabellen. Kör `grep -c "tests/connection.test.js" ARKITEKTUR.md` före och efter en ny spärr och kontrollera att en av träffarna är en tabellrad.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
