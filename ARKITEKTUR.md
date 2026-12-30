@@ -39286,6 +39286,7 @@ installationen i Chrome, Edge och Safari (Dela, Lägg till på hemskärmen).
 **Bara Chrome avgör:** att appen går att installera utan fel i konsolen, offline-sidan med nätet avstängt på `/app` och `/`, att en ny version av
 `app.js` syns vid nästa laddning, och utloggning följt av offline. iPhone går inte att pröva här.
 
+- **Avstängningen** står i README: `/sw.js` byts mot ett skript som tömmer cachen och avregistrerar sig. Tas filen bara bort fortsätter den gamla att köras.
 - **Undvikt:** att cacha appens filer. Skäl: en gammal `app.js` mot en ny server, och risken att kontots uppgifter blir kvar på en delad enhet. (ja, 2026-12-22 om bakåtcachen)
 
 ## Etapp 6.3: alla poster som CSV
@@ -39299,11 +39300,11 @@ filnamnet `` `hemochekonomi-poster-${år}.csv` ``. Exporten är `itemsCsvRows(mo
 | Kolumn | Värde |
 |--------|-------|
 | `Månad` | `ÅÅÅÅ-MM` |
-| `Datum` | `occurredOn`, annars `dueDate` för en räkning, annars tomt |
+| `Datum` | `occurredOn`, annars `dueDate` om `isBill` är `true`, annars tomt. `readMonth` ger ett `dueDate` också för en återkommande post som inte är en räkning; det har användaren aldrig angett |
 | `Slag`, `Kategori` | `ITEM_KIND_LABELS`, namnet ur `findCategory`, annars `Okänd kategori` |
 | `Namn`, `Belopp` | namnet; `{ amountOre }` |
 | `Återkommande`, `Räkning` | `Ja` eller `Nej` |
-| `Betald` | datumet ur `paidAt` för en räkning, `Nej` för en obetald, tomt för övriga |
+| `Betald` | dagen i Sverige (`swedishDay` i `dates.js`, `Europe/Stockholm`) ur `paidAt` för en räkning, `Nej` för en obetald, tomt för övriga |
 | `Kommentar` | `note` eller tomt |
 
 Alla texter går genom `toCsv`, som redan sätter en apostrof framför `= + - @`, tabb och radbrytning. Ingen egen kopia av skyddet.
@@ -39315,9 +39316,9 @@ Ett år utan poster ger filen med bara rubrikerna.
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
-| (CP1) `items-csv.test.js` | varje kolumn och varje fall ovan, alla fält olika; okänd och dold kategori | en per kolumn; `occurredOn` och `dueDate` omkastade |
+| (CP1) `items-csv.test.js` | varje kolumn och varje fall ovan, alla fält olika, med poster i den form `readMonth` ger; betald strax före och efter midnatt i Sverige, sommar och vinter; okänd och dold kategori | en per kolumn; `occurredOn` och `dueDate` omkastade; villkoret på `isBill` borttaget; UTC i stället för svensk tid |
 | (CP2) samma, genom `toCsv` | namn och kommentar som börjar med vart och ett av de sex tecknen, `;`, citattecken och radbrytning | `toCsv` ersatt av `join(';')` |
-| (CP3) `api.test.js` | ett undantag, en hoppad månad och en insättning syns som i appen; januari och december är med; `1999`, `2101`, `26`, `2026a` ger `404`; tomt år | en månad mindre; gränserna ett steg |
+| (CP3) `api.test.js` | ett undantag, en hoppad månad och en insättning syns som i appen, och den återkommande posten har tomt datum; januari och december är med; `1999`, `2101`, `26`, `2026a` ger `404`; tomt år | en månad mindre; gränserna ett steg |
 | (CP4) `ownership.test.js` | `READ_ROUTES` | vägen läser med ett annat `userId` |
 | (CP5) `account-view.test.js` | adressen följer det valda året, filnamnet, fel, dubbelklick och kontobyte | året alltid innevarande |
 
@@ -39332,7 +39333,7 @@ Mätt i paketet mot databasen i minnet: ett år med 100 återkommande poster tog
 ### Beslut
 
 1. Filen läses och tolkas i webbläsaren och skickas aldrig. Servern får bara de poster användaren väljer att spara.
-2. Användaren pekar själv ut kolumnerna. Inget format för någon bank antas.
+2. Rubrikraden avgör förvalen. Utan en känd rubrikrad pekar användaren själv ut kolumnerna; inget gissas ur innehållet, eftersom ett löpnummer då kan bli ett belopp.
 3. Användaren går igenom **en månad i taget** och sparar den. Då räcker månadens egna poster för att hitta dubbletter, och en sparning lyckas eller misslyckas i sin helhet.
 
 ### Filer
@@ -39347,7 +39348,7 @@ Mätt i paketet mot databasen i minnet: ett år med 100 återkommande poster tog
 ```js
 export function decodeStatement(bytes)                 // { text } eller { error }
 export function parseCsv(text)                         // { rows: [{ line, cells }] } eller { error }
-export function guessColumns(rows)                     // { header, date, text, amount, amountIn }, index eller null
+export function guessColumns(rows)                     // { header, date, text, amount, amountIn }, index eller null; header är rubrikradens index
 export function statementRows(rows, columns)           // { entries: [{ line, date, name, amountOre }], errors: [{ line, message }] }
 export function statementKey(name)                     // för jämförelse av namn
 export function suggestCategory(entry, history, categories)   // { category } eller null
@@ -39364,16 +39365,25 @@ export function markDuplicates(entries, items)         // [boolean], samma ordni
 | avgränsare | den av `;`, tabb och `,` som ger flest kolumner på flest av de 20 första raderna med innehåll. Minst två kolumner |
 | citattecken | som RFC 4180: `""` inom citattecken, radbrytning inom citattecken, `CRLF` eller `LF`. Avslutas ett citattecken aldrig är hela filen oläslig, så att inga rader försvinner tyst |
 | rader | högst 2 000 med innehåll |
-| rubrikrad | `header` är `true` när inget av fälten i första raden går att läsa som datum |
+| rubrikrad | den första av de 20 första raderna som har en rubrik för datum och en för belopp ur ordlistan nedan. Rader ovanför hoppas över |
 | datum | `ÅÅÅÅ-MM-DD`, `ÅÅÅÅ/MM/DD`, `ÅÅÅÅMMDD`, `DD.MM.ÅÅÅÅ`, de två första också följda av ett klockslag. Prövas med `isValidIsoDate`. `DD/MM/ÅÅÅÅ` godtas inte, eftersom det kan vara månaden först |
-| belopp | blanksteg (också `\u00a0`, `\u202f`) och `kr` eller `SEK` tas bort, `\u2212` blir minus. Sist `,` eller `.` med en eller två siffror är decimaler; övriga `,` och `.` ska dela i grupper om tre. Allt räknas i heltal öre |
+| belopp | blanksteg (också `\u00a0`, `\u202f`) och `kr` eller `SEK` tas bort, `\u2212` och `\u2013` blir minus, och ett minus sist flyttas först. Sist `,` eller `.` med en eller två siffror är decimaler; övriga ska vara samma tecken, ett annat än decimaltecknet, och dela i grupper om tre utan inledande nolla. `1.234,567` och `0.500` är därför fel. Allt räknas i heltal öre |
 | en eller två beloppskolumner | utan `amountIn` avgör tecknet. Med `amountIn` är den ena uttag och den andra insättningar, oavsett tecken; båda ifyllda är ett fel. `0,00` räknas som tomt när den andra är ifylld |
 | namn | kontrolltecken blir blanksteg, blanksteg i rad blir ett, klipps till 60 tecken räknat som `[...text]` |
 
-`guessColumns` väljer första kolumnen där minst hälften av raderna är datum, sedan första där minst hälften är belopp men inte
-datum, sedan den övriga kolumnen med längst text i snitt. En kolumn där minst hälften är datum eller belopp är aldrig text. Beloppet är aldrig en
-kolumn vars värden alla är heltal utan tecken (radnummer, kontonummer) när en annan kolumn har ett belopp med decimaler eller minus; finns då ingen
-kolumn kvar väljs ingen. Gissningen är bara förval i väljarna, som visar högst 50 kolumner och 40 tecken av varje ruta.
+**Rubrikerna.** Hela rutan jämförs, utan hänsyn till versaler, blanksteg i kanterna och prickar och ringar. Första ordet i listan som finns vinner:
+
+| Kolumn | Rubriker |
+|--------|----------|
+| Datum | Bokföringsdag, Bokföringsdatum, Bokförd, Transaktionsdag, Transaktionsdatum, Reskontradatum, Datum, Valutadag, Valutadatum |
+| Belopp | Belopp; annars Uttag tillsammans med Insättning eller Insättningar, som egen kolumn |
+| Text | Beskrivning, Text, Rubrik, Specifikation, Transaktion, Meddelande, Mottagare, Namn, Referens |
+
+Andra rubriker väljs aldrig, till exempel Saldo, Bokfört saldo, Radnummer, Clearingnummer, Kontonummer, Verifikationsnummer, Typ, Transaktionstyp
+och Valuta. Utan rubrikrad är alla fyra `null`, alla rader är data och användaren väljer. Valet är bara förval i väljarna, som visar högst 50 kolumner
+och 40 tecken av varje ruta.
+
+Facit är sex filer i Swedbanks, SEB:s, Handelsbankens, Nordeas, ICA Bankens och Länsförsäkringars form. De är **påhittade**: ingen riktig bankfil är provad.
 
 Fel per rad: `Datumet går inte att läsa.`, `Beloppet går inte att läsa.`, `Beloppet är 0.`, `Beloppet är för stort.` (över 9 999 999,99 kr), `Texten saknas.`,
 `Både uttag och insättning är ifyllda.` Första träff vinner i ordningen datum, belopp, text. En felrad stoppar inte de andra.
@@ -39421,7 +39431,7 @@ ger alltså aldrig `410`. Posterna är vanliga engångsposter och går att ändr
 | Steg | Innehåll |
 |------|----------|
 | 1. Fil | `<label>CSV-fil från banken</label>`, `<input type="file" accept=".csv,.txt,text/csv">`, `Filen läses i din webbläsare och skickas aldrig till oss. Bara de rader du väljer att spara sparas.` |
-| 2. Kolumner | väljarna `Datum`, `Text`, `Belopp`, `Insättningar i egen kolumn (valfritt)`, kryssrutan `Första raden är rubriker`, och de fem första raderna i en tabell. Knappen `Fortsätt` |
+| 2. Kolumner | väljarna `Datum`, `Text`, `Belopp`, `Insättningar i egen kolumn (valfritt)`, var och en med upp till tre värden ur kolumnen under (`Till exempel: … · …`). Alternativen heter som rubrikraden, annars `Kolumn N`. Överst `Kolumnerna är valda efter rubrikerna på rad N.` med `En rad ovanför tas inte med.` eller `N rader ovanför tas inte med.`, eller `Vi hittade inga rubriker i filen. Välj kolumnerna själv och jämför med exemplen.` Under `Så läses de tre första raderna:` visas deras datum, namn och belopp, eller radens fel. Knappen `Fortsätt` bekräftar, och först då visas raderna |
 | 3. Månad | en väljare med månaderna i filen, senaste först, `` `${månad}, ${antal} rader` ``. Sedan raderna: kryssruta `Ta med`, datum, namn (går att ändra), belopp och kategoriväljare. Knappen `` `Spara ${antal} poster` `` |
 
 - En rad med förslag märks `Förslag`, som försvinner när användaren väljer själv. En rad utan förslag har `Välj kategori`.
@@ -39432,6 +39442,7 @@ ger alltså aldrig `410`. Posterna är vanliga engångsposter och går att ändr
 - Ett namn som inte går att spara stoppas före anropet: `Rad ${line}: ${felet ur valideringen}`, med fokus på namnet.
 - Efter `422` är ett tidigare försök sparat: serverns text visas, månadens poster hämtas om, dubbletterna märks på nytt och nästa försök får ett nytt id.
 - Kontots kategorier hämtas igen om listan är tom när en månad öppnas.
+- Medan raderna sparas är allt som ingår avslaget, också radernas kryssruta, namn och kategori. De är på igen efter ett fel.
 - Ändras kolumnerna eller filen börjar steg 3 om. Byts månaden hämtas månadens poster på nytt; ändringar i den lämnade månaden behålls i minnet.
 
 | Läge | Text |
@@ -39457,13 +39468,13 @@ Exporten ändras inte.
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
 | (KU1) `statement.test.js` | teckenkoderna med `å`, BOM, Excel, noll, varje avgränsare, citattecken med `;` och radbrytning, radnumret efter en sådan rad, 2 000 och 2 001 rader | en per regel |
-| (KU2) samma | varje datumformat, ogiltigt datum, `03/04/2026`; `-1 234,50`, `1.234,50`, `1,234.50`, `\u221250`, `50 kr`, `1.234` och `1,234` (båda 1 234 kr), `12.34.5` (fel), `0,00`, största beloppet och ett öre till; två kolumner | `\u2212` borttaget; grupperna prövas inte; en gräns ett steg |
-| (KU3) samma | gissningen med och utan rubrik, saldokolumn efter beloppet, radnummer och kontonummer före det, 60 och 61 emoji i namnet | `[...text]` till `text.length`; första till sista; villkoret om heltal utan tecken borttaget, och satt också när ingen kolumn har decimaler eller minus |
+| (KU2) samma | varje datumformat, ogiltigt datum, `03/04/2026`; `-1 234,50`, `1.234,50`, `1,234.50`, `\u221250`, `50 kr`, `1.234` och `1,234` (båda 1 234 kr), `12.34.5`, `1.234,567` och `0.500` (fel), `5-`, `\u20135`, `0,00`, största beloppet och ett öre till; två kolumner | `\u2212`, `\u2013` och minus sist borttagna; grupperna prövas inte; blandade tecken godtas; en gräns ett steg |
+| (KU3) samma | de sex påhittade bankfilerna genom hela tolkningen; varje ord i listorna och ordningen mellan dem; rubriken på rad 20 och 21; versaler och `o` för `ö`; Uttag utan Insättning; ingen rubrikrad; 60 och 61 emoji i namnet | `[...text]` till `text.length`; ordningen omkastad; raderna ovanför räknas som data; en gräns ett steg |
 | (KU4) samma | historik före nyckelord; `ica` i `Monica` ger inget; dold, okänd och fel typ ger inget; positivt och negativt med samma namn | helt ord borttaget; typen prövas inte |
 | (KU5) samma | två likadana köp mot en post; exakt datum före nära; tre och fyra dagar; återkommande; annat slag | varje regel för sig |
 | (KU6) `import-api.test.js` | 200 och 201 poster, varje rad i svarstabellen, en ogiltig sist ger noll sparade, samma anrop två gånger och samtidigt ger en uppsättning, 200 poster med 60 emoji ryms i 100 000 byte | transaktionen borttagen; månadens villkor borttaget; `X-Save-Id` valfritt |
 | (KU7) `ownership.test.js` | historiken i `READ_ROUTES`; import med Annas kategori ger `400`; Berits import rör inte Annas rader | `U` i satsen för historiken |
-| (KU8) `import.test.js`, vyn | varje rad i lägestabellen; det skickade har rätt månad, slag och öre; urkryssad rad skickas inte; **inget anrop innehåller en osparad rads text**; dubbelklick; sent svar för en annan månad och efter kontobyte; tömning | en per läge; en osparad rad med i kroppen; löpnumret borttaget; `clear` borttaget |
+| (KU8) `import.test.js`, vyn | varje rad i lägestabellen; det skickade har rätt månad, slag och öre; urkryssad rad skickas inte; **inget anrop innehåller en osparad rads text**; dubbelklick; sent svar för en annan månad och efter kontobyte; tömning; förhandsvisningen och exemplen följer valen; radernas fält avslagna under sparningen | en per läge; radernas fält hoppas över; en osparad rad med i kroppen; löpnumret borttaget; `clear` borttaget |
 
 **Ändras:** rubriklistan i (MK1), `FELVÄGAR`, `INLOGGADE`, `ownership.test.js`-listorna (`sharedKeyWrites` får importen), `helpers/dom.js` (en fil med
 `arrayBuffer()` i ett fält), importlistorna för `app.js`, (KB1).

@@ -21,8 +21,9 @@ test('(CP1) varje kolumn har sitt värde, i postens ordning och månad för mån
   const rows = itemsCsvRows([
     { month: '2026-01', items: [
       post({ kind: 'income', category: 'salary', name: 'Lön', amountOre: 3000000, occurredOn: '2026-01-25', note: 'från jobbet' }),
-      post({ kind: 'expense', category: 'electricity', name: 'El', amountOre: 1, dueDate: '2026-01-31', recurring: true, isBill: true, paidAt: '2026-02-03T22:59:00.000Z' }),
-      post({ kind: 'saving', category: 'buffer', name: 'Buffert', recurring: true })
+      post({ kind: 'expense', category: 'electricity', name: 'El', amountOre: 1, dueDate: '2026-01-31', recurring: true, isBill: true, paidAt: '2026-02-03T22:59:59.999Z' }),
+      // readMonth ger ett dueDate också för en återkommande post som inte är en räkning.
+      post({ kind: 'saving', category: 'buffer', name: 'Buffert', recurring: true, dueDate: '2026-01-01' })
     ] },
     { month: '2026-02', items: [] },
     { month: '2026-03', items: [
@@ -41,6 +42,16 @@ test('(CP1) varje kolumn har sitt värde, i postens ordning och månad för mån
   assert.deepEqual(rows.map((row) => row.findIndex((cell) => 'amountOre' in cell)), [-1, 5, 5, 5, 5, 5]);
   assert.deepEqual(varden(itemsCsvRows([], KATEGORIER)), [RUBRIK]);
   assert.equal(itemsFileName('2026'), 'hemochekonomi-poster-2026.csv');
+});
+
+test('(CP1) betald är dagen i Sverige, sommar och vinter', () => {
+  for (const [paidAt, dag] of [
+    ['2026-02-03T22:59:59.999Z', '2026-02-03'], ['2026-02-03T23:00:00.000Z', '2026-02-04'],
+    ['2026-07-03T21:59:59.999Z', '2026-07-03'], ['2026-07-03T22:00:00.000Z', '2026-07-04'], ['2026-12-31T23:30:00.000Z', '2027-01-01']
+  ]) {
+    const [, rad] = varden(itemsCsvRows([{ month: '2026-01', items: [post({ isBill: true, paidAt })] }], KATEGORIER));
+    assert.equal(rad[8], dag, paidAt);
+  }
 });
 
 test('(CP2) en text som ser ut som en formel får en apostrof, och avgränsare, citattecken och radbrytning citeras', () => {

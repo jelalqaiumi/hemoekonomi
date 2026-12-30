@@ -1,4 +1,5 @@
 import { findCategory } from './category.js';
+import { swedishDay } from './dates.js';
 import { ITEM_KIND_LABELS } from './item.js';
 
 // Årets poster som rader till toCsv (ARKITEKTUR.md, "Etapp 6.3").
@@ -13,7 +14,13 @@ function paidText({ isBill, paidAt }) {
   if (!isBill) {
     return '';
   }
-  return paidAt === null ? 'Nej' : paidAt.slice(0, 10);
+  return paidAt === null ? 'Nej' : swedishDay(paidAt);
+}
+
+// Bara en räkning har ett datum som användaren har angett: readMonth ger också andra
+// återkommande poster ett dueDate.
+function dateText({ occurredOn, isBill, dueDate }) {
+  return occurredOn ?? (isBill ? dueDate : null) ?? '';
 }
 
 // months är [{ month, items }], med posterna ur readMonth.
@@ -23,7 +30,7 @@ export function itemsCsvRows(months, categories) {
     for (const item of items) {
       rows.push([
         { text: month },
-        { text: item.occurredOn ?? item.dueDate ?? '' },
+        { text: dateText(item) },
         { text: ITEM_KIND_LABELS[item.kind] },
         { text: findCategory(categories, item.category)?.name ?? UNKNOWN_CATEGORY },
         { text: item.name },

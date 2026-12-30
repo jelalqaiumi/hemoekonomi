@@ -181,6 +181,13 @@ export function overdueSinceText(dueDate, today) {
   return due.year === now.year ? text : `${text} ${due.year}`;
 }
 
+const SWEDISH_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// Dagen i Sverige för en tidpunkt ur nowIso().
+export function swedishDay(timestamp) {
+  return SWEDISH_DAY.format(new Date(timestamp));
+}
+
 export function todayIso(now = new Date()) {
   if (!(now instanceof Date)) {
     throw new RangeError(`todayIso kräver ett Date, fick "${String(now)}".`);

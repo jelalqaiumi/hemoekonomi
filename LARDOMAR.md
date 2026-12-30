@@ -6706,3 +6706,18 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome: sparposten sparades men svaret blev `500`, beloppet ändrades och nästa klick gav `422` med texten att förra försöket är sparat och kan ändras i appen. Månaden visade varken posten eller dess belopp förrän sidan laddades om. Knappen är på, så nästa klick lägger till posten en gång till.
 **Varför:** `onAdded` anropas bara efter `201`. Specen säger att listan hämtas om efter `422` och `410` i de tre formulären, men nämner bara texten för Räkna.
 **Regel framåt:** Ett svar som säger att något redan är sparat eller borttaget hämtar om den vy som visar det. I Räkna hämtas månaden och rapporten om också efter `422` och `410`. (ID9) ska kräva det, och mutationen som tar bort omhämtningen ska ge `EXIT=1`. Ändra specen först.
+
+### 2026-12-30 — import: ett löpnummer gissas som belopp, och varje köp blir en inkomst på 1, 2 och 3 kr
+**Vad gick fel:** Provat i Chrome med en fil i Swedbanks form (en rad om utdraget, sedan `Radnummer,Clearingnummer,…,Beskrivning,Belopp,Bokfört saldo`): Belopp förvaldes till `Radnummer`, så ett köp på 512,35 kr visades som en insättning på `1,00 kr` och lönen på 32 100 kr som `3,00 kr`. Kolumnerna hette `2. ` till `12. ` i väljarna, eftersom namnen togs ur raden om utdraget. I SEB:s form valdes `Verifikationsnummer`, och ingen rad gick att läsa. När `Typ` har längre text än `Text` blir namnet `Korttransaktion`.
+**Varför:** `guessColumns` tar första kolumnen som går att läsa som belopp och läser aldrig rubrikerna. Testerna har bara filer utan löpnummer och utan en rad före rubrikerna.
+**Regel framåt:** Hitta rubrikraden bland de första raderna och låt rubrikens ord avgöra först (`belopp`; `text`, `beskrivning`, `meddelande`, `rubrik`; `datum`, `dag`). Utan rubrik får en kolumn med bara heltal utan tecken och decimaler inte gissas som belopp när en annan passar. Väljarna visar rubrikradens namn. (KU3) ska ha en påhittad fil i varje banks form, med Radnummer, Kontonummer, Verifikationsnummer och Typ. Ändra specen först.
+
+### 2026-12-30 — export: CSV-filen skriver den första i månaden som datum på poster utan datum
+**Vad gick fel:** En återkommande hyra eller lön som inte är en räkning får `2026-01-01`, `2026-02-01` och så vidare i kolumnen `Datum`. Användaren har aldrig angett något datum, och appen visar inget. Specen säger tomt.
+**Varför:** `readMonth` ger ett `dueDate` för varje återkommande post, och `itemsCsvRows` prövar inte `isBill`. (CP1) har `dueDate: null` på en sådan post, vilket `readMonth` aldrig ger, och (CP3) låser det felaktiga datumet.
+**Regel framåt:** `dueDate` skrivs bara när `isBill` är sant. (CP1) och (CP3) ska kräva tomt datum för en återkommande post som inte är en räkning. Testdata för en funktion som läser `readMonth` ska ha den form `readMonth` ger, och ett förväntat värde jämförs med specens tabell, inte med det koden skrev ut.
+
+### 2026-12-30 — gränssnitt: ett namn som ändras medan raderna sparas försvinner utan besked
+**Vad gick fel:** Provat i Chrome med ett svar som dröjde 0,9 sekunder: Spara trycktes och namnet på raden skrevs om till `Rättat namn`. Raden försvann och `En post sparades` visades, men posten heter som förut.
+**Varför:** `setSaving` slår av filen, kolumnerna, månaden och Spara, men inte radernas kryssruta, namn och kategori.
+**Regel framåt:** Allt som ingår i det som skickas ska vara avslaget medan svaret väntar, också fält som skapas av koden. (KU8) ska hålla svaret och kräva `disabled` på radernas fält, och att de är på igen efter ett fel. Mutationen som hoppar över raderna ska ge `EXIT=1`.

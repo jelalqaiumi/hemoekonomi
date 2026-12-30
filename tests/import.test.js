@@ -112,7 +112,7 @@ test('(KU8) vägen in och tillbaka, och uppmärkningen', async (t) => {
     '<label for="import-file">CSV-fil från banken</label>\n            <input type="file" id="import-file" accept=".csv,.txt,text/csv" />',
     '>Filen läses i din webbläsare och skickas aldrig till oss. Bara de rader du väljer att spara sparas.<',
     '<label for="import-date">Datum</label>', '<label for="import-text">Text</label>', '<label for="import-amount">Belopp</label>',
-    '<label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>', '/> Första raden är rubriker</label>', '>Fortsätt</button>',
+    '<label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>', '<p>Så läses de tre första raderna:</p>', '>Fortsätt</button>',
     '>Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.<',
     '<h3>De här raderna kunde inte läsas</h3>', 'id="import-status" role="status"', '>Försök igen</button>'
   ]) {
@@ -150,10 +150,13 @@ test('(KU8) kolumnerna: gissningen, förhandsvisningen och de fel som går att g
   const { dom, anrop } = await starta(t);
   await välj(dom, fil(FIL));
   assert.deepEqual(['import-date', 'import-text', 'import-amount', 'import-amount-in'].map((id) => dom.falt(id).value), ['0', '1', '2', '']);
-  assert.deepEqual(dom.falt('import-text').children.map(({ value, textContent }) => [value, textContent]), [['', 'Välj kolumn'], ['0', '1. Datum'], ['1', '2. Text'], ['2', '3. Belopp'], ['3', '4. Saldo']]);
+  assert.deepEqual(dom.falt('import-text').children.map(({ value, textContent }) => [value, textContent]), [['', 'Välj kolumn'], ['0', 'Datum'], ['1', 'Text'], ['2', 'Belopp'], ['3', 'Saldo']]);
   assert.equal(dom.falt('import-amount-in').children[0].textContent, 'Ingen');
-  assert.equal(dom.falt('import-header').checked, true);
-  assert.deepEqual(dom.falt('import-preview').children.map((rad) => rad.children.map(({ textContent }) => textContent)), FIL.split('\n').slice(0, 5).map((rad) => rad.split(';')));
+  assert.equal(text(dom, 'import-header'), 'Kolumnerna är valda efter rubrikerna på rad 1.');
+  assert.deepEqual([dom.falt('import-preview-content').hidden, läst(dom)], [false, [
+    ['2026-12-05', 'ICA MAXI KISTA', '\u2212123,45\u00a0kr'], ['2026-12-04', 'Hemligt gym', '\u2212300,00\u00a0kr'], ['2026-12-03', 'Arbetsgivaren', '30\u00a0000,00\u00a0kr']
+  ]]);
+  assert.deepEqual(exempel(dom), ['Till exempel: 2026-12-05 · 2026-12-04 · 2026-12-03', 'Till exempel: ICA MAXI KISTA · Hemligt gym · Arbetsgivaren', 'Till exempel: -123,45 · -300,00 · 30 000,00', '']);
 
   const VÄLJ = 'Välj en egen kolumn för datum, text och belopp.';
   for (const [id, värde] of [['import-date', ''], ['import-text', ''], ['import-amount', ''], ['import-text', '0'], ['import-amount', '1'], ['import-amount-in', '2']]) {
@@ -161,20 +164,59 @@ test('(KU8) kolumnerna: gissningen, förhandsvisningen och de fel som går att g
     await ändra(dom, id, värde);
     await klick(dom, 'import-continue');
     assert.deepEqual([text(dom, 'import-columns-error'), synliga(dom)], [VÄLJ, ['import-columns']], `${id} ${värde}`);
+    assert.deepEqual([dom.falt('import-preview-content').hidden, läst(dom)], [true, []], `${id} ${värde}`);
     await ändra(dom, id, före);
     assert.equal(text(dom, 'import-columns-error'), '', id);
   }
   // Saldot som datum: ingen rad går att läsa, och raderna visas.
   await ändra(dom, 'import-date', '3');
+  assert.deepEqual([läst(dom)[0], exempel(dom)[0]], [['Rad 2: Datumet går inte att läsa.'], 'Till exempel: 900 · 1000 · 1300']);
   await klick(dom, 'import-continue');
   assert.deepEqual([text(dom, 'import-columns-error'), synliga(dom)], ['Ingen rad gick att läsa. Kontrollera att rätt kolumner är valda.', ['import-columns', 'import-errors']]);
   assert.equal(anrop.length, 0);
 
   // Bara de 50 första kolumnerna och 40 första tecknen visas.
-  await välj(dom, fil(`${'x'.repeat(41)};${'y;'.repeat(60)}z`));
+  await välj(dom, fil(`Datum;Belopp;${'x'.repeat(41)};;${'y;'.repeat(60)}z\n;;${'z'.repeat(41)}`));
   assert.equal(dom.falt('import-date').children.length, 51);
-  assert.equal(dom.falt('import-date').children[1].textContent, `1. ${'x'.repeat(40)}\u2026`);
-  assert.equal(dom.falt('import-preview').children[0].children.length, 50);
+  assert.equal(dom.falt('import-date').children[3].textContent, `${'x'.repeat(40)}\u2026`);
+  assert.equal(dom.falt('import-date').children[4].textContent, 'Kolumn 4');
+  await ändra(dom, 'import-text', '2');
+  assert.equal(exempel(dom)[1], `Till exempel: ${'z'.repeat(40)}\u2026`);
+});
+
+const läst = (dom) => dom.falt('import-preview').children.map((rad) => rad.children.map(({ textContent }) => textContent));
+const exempel = (dom) => ['import-date', 'import-text', 'import-amount', 'import-amount-in'].map((id) => text(dom, `${id}-example`));
+
+test('(KU8) raderna ovanför rubrikerna räknas i texten och tas inte med', async (t) => {
+  const { dom } = await starta(t);
+  for (const [ovanför, meddelande] of [
+    ['Utdrag;1\n', 'Kolumnerna är valda efter rubrikerna på rad 2. En rad ovanför tas inte med.'],
+    ['Utdrag;1\n\nKonto;2\n', 'Kolumnerna är valda efter rubrikerna på rad 4. 2 rader ovanför tas inte med.']
+  ]) {
+    await välj(dom, fil(`${ovanför}Datum;Text;Belopp\n2026-12-01;ICA;-5\n2026-12-02;SL;-6`));
+    assert.equal(text(dom, 'import-header'), meddelande);
+    await klick(dom, 'import-continue');
+    assert.deepEqual([bild(dom).map(([, , namn]) => namn), dom.falt('import-errors').hidden], [['ICA', 'SL'], true]);
+  }
+});
+
+test('(KU8) utan rubriker väljs inget, och inga rader visas förrän användaren har valt och fortsatt', async (t) => {
+  const { dom, anrop } = await starta(t);
+  await välj(dom, fil('1;2026-12-01;ICA;-5\n2;2026-12-02;SL;-6\n3;2026-12-03;;\n4;2026-12-04;SJ;-7'));
+  assert.equal(text(dom, 'import-header'), 'Vi hittade inga rubriker i filen. Välj kolumnerna själv och jämför med exemplen.');
+  assert.deepEqual(['import-date', 'import-text', 'import-amount', 'import-amount-in'].map((id) => dom.falt(id).value), ['', '', '', '']);
+  assert.deepEqual(dom.falt('import-date').children.map(({ textContent }) => textContent), ['Välj kolumn', 'Kolumn 1', 'Kolumn 2', 'Kolumn 3', 'Kolumn 4']);
+  assert.deepEqual([exempel(dom), dom.falt('import-preview-content').hidden, läst(dom)], [['', '', '', ''], true, []]);
+  await ändra(dom, 'import-amount', '0');
+  assert.equal(exempel(dom)[2], 'Till exempel: 1 · 2 · 3');
+  await ändra(dom, 'import-amount', '3');
+  assert.equal(exempel(dom)[2], 'Till exempel: -5 · -6 · -7');
+  await ändra(dom, 'import-date', '1');
+  await ändra(dom, 'import-text', '2');
+  assert.deepEqual(läst(dom), [['2026-12-01', 'ICA', '\u22125,00\u00a0kr'], ['2026-12-02', 'SL', '\u22126,00\u00a0kr'], ['Rad 3: Beloppet går inte att läsa.']]);
+  assert.deepEqual([synliga(dom), dom.falt('import-rows').children.length, anrop.length], [['import-columns'], 0, 0]);
+  await klick(dom, 'import-continue');
+  assert.deepEqual(bild(dom).map(([kryss, , namn]) => [kryss, namn]), [[true, 'ICA'], [true, 'SL'], [true, 'SJ']]);
 });
 
 test('(KU8) månaderna, raderna, förslagen, dubbletterna och felraderna', async (t) => {
@@ -221,14 +263,14 @@ test('(KU8) månaderna, raderna, förslagen, dubbletterna och felraderna', async
   assert.deepEqual(bild(dom)[0], [false, '2026-12-05', 'Mitt namn', '\u2212123,45\u00a0kr', 'health']);
 
   // Andra kolumner börjar om.
-  await ändra(dom, 'import-header', '');
+  await ändra(dom, 'import-text', '3');
   assert.deepEqual([synliga(dom), dom.falt('import-rows').children.length, dom.falt('import-error-list').children.length], [['import-columns'], 0, 0]);
 });
 
 test('(KU8) högst 50 felrader visas, sedan antalet', async (t) => {
   const { dom } = await starta(t);
-  for (const [antal, sist] of [[50, 'Rad 51: Beloppet är 0.'], [51, 'Och 1 till.']]) {
-    await tillRader(dom, fil(`2026-12-01;a;1\n${'2026-12-01;b;0\n'.repeat(antal)}`));
+  for (const [antal, sist] of [[50, 'Rad 52: Beloppet är 0.'], [51, 'Och 1 till.']]) {
+    await tillRader(dom, fil(`Datum;Text;Belopp\n2026-12-01;a;1\n${'2026-12-01;b;0\n'.repeat(antal)}`));
     const lista = dom.falt('import-error-list').children;
     assert.deepEqual([lista.length, lista.at(-1).textContent], [antal, sist]);
   }
@@ -237,9 +279,9 @@ test('(KU8) högst 50 felrader visas, sedan antalet', async (t) => {
 test('(KU8) innehåll som ser ut som HTML skrivs bara som text', async (t) => {
   const { dom } = await starta(t);
   const HTML = '<img src=x onerror=alert(1)>';
-  await tillRader(dom, fil(`${HTML};${HTML};${HTML}\n2026-12-01;${HTML};-5\n${HTML};b;c`));
+  await tillRader(dom, fil(`Datum;${HTML};Belopp;Text\n2026-12-01;${HTML};-5;${HTML}\n${HTML};b;c;d`));
   assert.equal(rader(dom)[0].namn.value, HTML);
-  assert.equal(dom.falt('import-text').children[1].textContent, `1. ${HTML}`);
+  assert.deepEqual([dom.falt('import-text').children[2].textContent, exempel(dom)[1], läst(dom)[0][1]], [HTML, `Till exempel: ${HTML} · d`, HTML]);
   const taggar = new Set(['import-preview', 'import-rows', 'import-text', 'import-error-list'].flatMap((id) => dom.falt(id).attlingar().map(({ tagName }) => tagName)));
   assert.equal(taggar.has('img'), false);
   const { readFile } = await import('node:fs/promises');
@@ -306,7 +348,7 @@ test('(KU8) bara de ikryssade raderna skickas, med rätt månad, slag och belopp
 
 test('(KU8) när allt är sparat göms raderna', async (t) => {
   const { dom } = await starta(t);
-  await tillRader(dom, fil('2026-12-01;ICA;-5'));
+  await tillRader(dom, fil('Datum;Text;Belopp\n2026-12-01;ICA;-5'));
   await klick(dom, 'import-save');
   assert.deepEqual([synliga(dom), text(dom, 'import-status'), dom.falt('import-file').fokusanrop], [['import-columns'], 'En post sparades i december 2026.', 1]);
 });
@@ -335,7 +377,7 @@ test('(KU8) spärrarna före sparningen: ingen rad, för många, ingen kategori 
   assert.match(text(dom, 'import-save-error'), /^Rad 2: Namnet /);
   assert.equal(ica.namn.fokusanrop, 1);
 
-  await tillRader(dom, fil('2026-12-01;ICA;-5\n'.repeat(201)));
+  await tillRader(dom, fil(`Datum;Text;Belopp\n${'2026-12-01;ICA;-5\n'.repeat(201)}`));
   await klick(dom, 'import-save');
   assert.equal(text(dom, 'import-save-error'), 'Högst 200 rader kan sparas på en gång. Kryssa ur några och spara dem efteråt.');
   assert.equal(importer().length, 0);
@@ -381,7 +423,7 @@ test('(KU8) ett fel vid sparningen behåller raderna och id:t, och 422 märker r
   let importen = () => { throw new TypeError('Failed to fetch'); };
   let items = [];
   const { dom, importer } = await starta(t, { importen: (anropet) => importen(anropet), items: () => items });
-  await tillRader(dom, fil('2026-12-01;ICA;-5'));
+  await tillRader(dom, fil('Datum;Text;Belopp\n2026-12-01;ICA;-5'));
   await klick(dom, 'import-save');
   assert.deepEqual([text(dom, 'import-save-error'), bild(dom).length, dom.falt('import-save').disabled, dom.falt('import-month').disabled], [NATFEL, 1, false, false]);
   importen = () => ({ status: 500, json: { error: 'Databasen svarar inte.' } });
@@ -403,6 +445,19 @@ test('(KU8) ett fel vid sparningen behåller raderna och id:t, och 422 märker r
   importen = () => ({ status: 201, json: { saved: 1 } });
   await klick(dom, 'import-save');
   assert.equal(new Set(importer().map(({ headers }) => headers['X-Save-Id'])).size, 2);
+});
+
+test('(KU8) medan raderna sparas går inget av det som skickas att ändra, och efter ett fel går det igen', async (t) => {
+  const { dom, importer } = await starta(t, { importen: () => null });
+  await tillRader(dom, fil('Datum;Text;Belopp\n2026-12-01;ICA;-5\n2026-12-02;Coop;-6'));
+  const fält = () => rader(dom).flatMap(({ kryss, namn, kategori }) => [kryss, namn, kategori]);
+  const avslagna = () => [...new Set([...fält(), ...['import-file', 'import-date', 'import-continue', 'import-month', 'import-save'].map((id) => dom.falt(id))].map(({ disabled }) => disabled === true))];
+  assert.deepEqual([fält().length, avslagna()], [6, [false]]);
+  await klick(dom, 'import-save');
+  assert.deepEqual(avslagna(), [true]);
+  importer()[0].svara({ status: 500, json: { error: 'Databasen svarar inte.' } });
+  await flush();
+  assert.deepEqual([avslagna(), text(dom, 'import-save-error')], [[false], 'Databasen svarar inte.']);
 });
 
 // En läsning som hålls tills provet släpper den.
@@ -449,14 +504,14 @@ test('(KU8) vyn töms när den lämnas och vid ett kontobyte, också medan rader
   ]) {
     await t.test(namn, async (t2) => {
       const { dom, läge, anrop, importer } = await starta(t2, { importen: () => null });
-      await tillRader(dom, fil('2026-12-01;ICA Hemlig;-5\n2026-11-01;Hyra Hemlig;-5\nx;Hemlig;1'));
+      await tillRader(dom, fil('Datum;Text;Belopp\n2026-12-01;ICA Hemlig;-5\n2026-11-01;Hyra Hemlig;-5\nx;Hemlig;1'));
       await klick(dom, 'import-save');
       const [sparning] = importer();
       await lämna(dom, läge);
       const tom = () => {
         const rester = ['import-preview', 'import-rows', 'import-error-list', 'import-month', 'import-date', 'import-text', 'import-amount', 'import-amount-in'].flatMap((id) => dom.falt(id).children);
         const texter = ['import-status', 'import-file-error', 'import-columns-error', 'import-load-error', 'import-save-error'].map((id) => text(dom, id)).join('');
-        assert.deepEqual([rester.length, texter, dolda(dom).length, dom.falt('import-file').value, dom.falt('import-header').checked, dom.falt('import-continue').disabled], [0, '', 5, '', false, false]);
+        assert.deepEqual([rester.length, texter, dolda(dom).length, dom.falt('import-file').value, dom.falt('import-preview-content').hidden, text(dom, 'import-header') + exempel(dom).join(''), dom.falt('import-continue').disabled], [0, '', 5, '', true, '', false]);
       };
       tom();
       anrop.length = 0;

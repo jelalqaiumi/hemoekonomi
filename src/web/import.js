@@ -5,6 +5,7 @@ import { formatSek, oreToSek } from '/core/money.js';
 import {
   STATEMENT_MAX_BYTES,
   STATEMENT_MESSAGES,
+  dataRows,
   decodeStatement,
   fitsStatement,
   guessColumns,
@@ -19,12 +20,13 @@ import {
 // hon klickar på Spara. Allt ur filen skrivs med textContent eller value, aldrig som HTML.
 
 const COLUMN_FIELDS = Object.freeze({ date: 'import-date', text: 'import-text', amount: 'import-amount', amountIn: 'import-amount-in' });
-const PREVIEW_ROWS = 5;
+const PREVIEW_ROWS = 3;
 const MAX_COLUMNS = 50;
 const MAX_CELL_TEXT = 40;
 const MAX_SHOWN_ERRORS = 50;
 const MAX_SAVED = 200;
 const COLUMNS_TEXT = 'Välj en egen kolumn för datum, text och belopp.';
+const NO_HEADER_TEXT = 'Vi hittade inga rubriker i filen. Välj kolumnerna själv och jämför med exemplen.';
 const NO_ROWS_TEXT = 'Ingen rad gick att läsa. Kontrollera att rätt kolumner är valda.';
 const NO_CATEGORY_TEXT = 'Välj kategori på varje rad du vill ta med.';
 const NONE_CHOSEN_TEXT = 'Kryssa i minst en rad.';
@@ -61,11 +63,21 @@ function savedText(count, month) {
   return count === 1 ? `En post sparades i ${place}.` : `${count} poster sparades i ${place}.`;
 }
 
+function headerText(line, skipped) {
+  const found = `Kolumnerna är valda efter rubrikerna på rad ${line}.`;
+  if (skipped === 0) {
+    return found;
+  }
+  return `${found} ${skipped === 1 ? 'En rad' : `${skipped} rader`} ovanför tas inte med.`;
+}
+
 export function createImportView({ send, sessionExpired, epoch, generalText, saveHeaders, isSaveIdSpent, categories, loadCategories, onSaved }) {
   // Ökas när filen, kolumnerna eller månaden byts och när vyn töms: ett svar från ett
   // tidigare läge skrivs inte.
   let step = 0;
   let fileRows = [];
+  // Rubrikradens index i fileRows, eller null.
+  let header = null;
   // Månaderna i filen, var och en { rows, saveId }. Ändringarna i en lämnad månad finns kvar här.
   let months = new Map();
 
@@ -73,8 +85,13 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
   const chosenRows = () => (shownMonth()?.rows ?? []).filter((row) => row.included);
 
   const setSaving = (value) => {
-    for (const id of ['import-file', ...Object.values(COLUMN_FIELDS), 'import-header', 'import-continue', 'import-month', 'import-save']) {
+    for (const id of ['import-file', ...Object.values(COLUMN_FIELDS), 'import-continue', 'import-month', 'import-save']) {
       element(id).disabled = value;
+    }
+    for (const row of shownMonth()?.rows ?? []) {
+      for (const field of Object.values(row.fields ?? {})) {
+        field.disabled = value;
+      }
     }
   };
 
@@ -105,16 +122,51 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     hideRows();
   };
 
+  // De valda kolumnerna, eller null när någon saknas eller är vald två gånger.
+  const chosenColumns = () => {
+    const values = Object.values(COLUMN_FIELDS).map((id) => element(id).value);
+    const [date, text, amount, amountIn] = values;
+    const chosen = values.filter((value) => value !== '');
+    if ([date, text, amount].includes('') || new Set(chosen).size !== chosen.length) {
+      return null;
+    }
+    return { header, date: Number(date), text: Number(text), amount: Number(amount), amountIn: amountIn === '' ? null : Number(amountIn) };
+  };
+
+  // Värden ur varje vald kolumn och de första raderna som de kommer att läsas, så att en
+  // fel kolumn syns före Fortsätt.
+  const showPreview = () => {
+    const rows = dataRows(fileRows, header);
+    for (const id of Object.values(COLUMN_FIELDS)) {
+      const { value } = element(id);
+      const examples = value === '' ? [] : rows.map(({ cells }) => (cells[Number(value)] ?? '').trim()).filter((text) => text !== '').slice(0, PREVIEW_ROWS);
+      element(`${id}-example`).textContent = examples.length === 0 ? '' : `Till exempel: ${examples.map(shortText).join(' · ')}`;
+    }
+    const columns = chosenColumns();
+    element('import-preview-content').hidden = columns === null;
+    element('import-preview').replaceChildren(...(columns === null ? [] : rows.slice(0, PREVIEW_ROWS)).map((row) => {
+      const { entries: [entry], errors: [error] } = statementRows([row], { ...columns, header: null });
+      const item = document.createElement('li');
+      item.className = 'contract-row import-row';
+      if (entry === undefined) {
+        item.append(textElement('span', '', `Rad ${error.line}: ${error.message}`));
+      } else {
+        item.append(textElement('span', 'calendar-date', entry.date), textElement('span', 'import-name', entry.name), textElement('span', 'item-amount', formatSek(entry.amountOre)));
+      }
+      return item;
+    }));
+  };
+
   const clearFile = () => {
     clearMonths();
     fileRows = [];
     element('import-columns').hidden = true;
-    element('import-preview').replaceChildren();
     for (const id of Object.values(COLUMN_FIELDS)) {
       element(id).replaceChildren();
       element(id).value = '';
     }
-    element('import-header').checked = false;
+    showPreview();
+    element('import-header').textContent = '';
     element('import-file-error').textContent = '';
   };
 
@@ -135,8 +187,10 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
 
   const showColumns = () => {
     const width = Math.min(MAX_COLUMNS, fileRows.reduce((widest, { cells }) => Math.max(widest, cells.length), 0));
-    const labels = Array.from({ length: width }, (_, index) => `${index + 1}. ${shortText((fileRows[0].cells[index] ?? '').trim())}`);
     const guess = guessColumns(fileRows);
+    header = guess.header;
+    const names = header === null ? [] : fileRows[header].cells;
+    const labels = Array.from({ length: width }, (_, index) => shortText((names[index] ?? '').trim()) || `Kolumn ${index + 1}`);
     for (const [column, id] of Object.entries(COLUMN_FIELDS)) {
       element(id).replaceChildren(
         optionElement('', column === 'amountIn' ? 'Ingen' : 'Välj kolumn'),
@@ -144,12 +198,8 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
       );
       element(id).value = guess[column] === null || guess[column] >= width ? '' : String(guess[column]);
     }
-    element('import-header').checked = guess.header;
-    element('import-preview').replaceChildren(...fileRows.slice(0, PREVIEW_ROWS).map(({ cells }) => {
-      const row = document.createElement('tr');
-      row.append(...labels.map((_, index) => textElement('td', '', shortText(cells[index] ?? ''))));
-      return row;
-    }));
+    element('import-header').textContent = header === null ? NO_HEADER_TEXT : headerText(fileRows[header].line, header);
+    showPreview();
     element('import-columns').hidden = false;
   };
 
@@ -236,7 +286,7 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     if (row.isDuplicate) {
       item.append(textElement('p', 'calendar-status', 'Finns kanske redan'));
     }
-    row.fields = { name, select };
+    row.fields = { include, name, select };
     return item;
   };
 
@@ -304,20 +354,12 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
 
   const continueToMonths = () => {
     clearMonths();
-    const values = Object.values(COLUMN_FIELDS).map((id) => element(id).value);
-    const [date, text, amount, amountIn] = values;
-    const chosen = values.filter((value) => value !== '');
-    if ([date, text, amount].includes('') || new Set(chosen).size !== chosen.length) {
+    const columns = chosenColumns();
+    if (columns === null) {
       element('import-columns-error').textContent = COLUMNS_TEXT;
       return;
     }
-    const { entries, errors } = statementRows(fileRows, {
-      header: element('import-header').checked,
-      date: Number(date),
-      text: Number(text),
-      amount: Number(amount),
-      amountIn: amountIn === '' ? null : Number(amountIn)
-    });
+    const { entries, errors } = statementRows(fileRows, columns);
     showErrors(errors);
     if (entries.length === 0) {
       element('import-columns-error').textContent = NO_ROWS_TEXT;
@@ -448,8 +490,11 @@ export function createImportView({ send, sessionExpired, epoch, generalText, sav
     }
     void readFile(file);
   });
-  for (const id of [...Object.values(COLUMN_FIELDS), 'import-header']) {
-    element(id).addEventListener('change', clearMonths);
+  for (const id of Object.values(COLUMN_FIELDS)) {
+    element(id).addEventListener('change', () => {
+      clearMonths();
+      showPreview();
+    });
   }
   element('import-continue').addEventListener('click', continueToMonths);
   element('import-month').addEventListener('change', () => {

@@ -1914,8 +1914,13 @@ button.goal-deposit:hover {
   display: none;
 }
 
-#import-columns td {
-  padding: 0.2rem 1rem 0.2rem 0;
+.import-choices .field-hint,
+.import-name {
+  overflow-wrap: anywhere;
+}
+
+#import-header {
+  margin-bottom: 1rem;
 }
 
 #import-continue {

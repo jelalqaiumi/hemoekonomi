@@ -18,6 +18,16 @@ const MAX_ROWS = 2000;
 
 const SAMPLE_ROWS = 20;
 
+// Bankernas rubriker, i den ordning de väljs (ARKITEKTUR.md, "Rubrikerna"). Hela rutan
+// jämförs, så saldon, löpnummer och typer väljs aldrig.
+const HEADERS = Object.freeze({
+  date: ['Bokföringsdag', 'Bokföringsdatum', 'Bokförd', 'Transaktionsdag', 'Transaktionsdatum', 'Reskontradatum', 'Datum', 'Valutadag', 'Valutadatum'].map(headerKey),
+  amount: ['Belopp'].map(headerKey),
+  amountOut: ['Uttag'].map(headerKey),
+  amountIn: ['Insättning', 'Insättningar'].map(headerKey),
+  text: ['Beskrivning', 'Text', 'Rubrik', 'Specifikation', 'Transaktion', 'Meddelande', 'Mottagare', 'Namn', 'Referens'].map(headerKey)
+});
+
 // I den här ordningen när två ger lika många kolumner.
 const DELIMITERS = Object.freeze([';', '\t', ',']);
 
@@ -29,8 +39,6 @@ const DATE_YEAR_FIRST = /^(\d{4})([-/])(\d{2})\2(\d{2})(?:[ T]\d{2}[:.]\d{2}(?:[
 const DATE_COMPACT = /^(\d{4})(\d{2})(\d{2})$/;
 
 const DATE_DAY_FIRST = /^(\d{2})\.(\d{2})\.(\d{4})$/;
-
-const WHOLE_NUMBER = /^\d+$/;
 
 const MAX_AMOUNT_ORE = 999999999;
 
@@ -175,10 +183,11 @@ function parseDate(cell) {
   return isValidIsoDate(date) ? date : null;
 }
 
-// Beloppet i öre med sitt tecken, eller null. \s täcker också U+00A0 och U+202F.
+// Beloppet i öre med sitt tecken, eller null. \s täcker också U+00A0 och U+202F. Grupperna
+// har samma tecken, som inte får komma igen före decimalerna.
 function parseAmount(cell) {
-  const value = cell.replace(/\s/g, '').replace(/^(?:kr|sek)|(?:kr|sek)$/i, '').replace('\u2212', '-');
-  const match = /^([+-]?)(\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,](\d{1,2}))?$/.exec(value);
+  const value = cell.replace(/\s/g, '').replace(/^(?:kr|sek)|(?:kr|sek)$/i, '').replace(/[\u2212\u2013]/, '-').replace(/^(.+)-$/, '-$1');
+  const match = /^([+-]?)(\d+|[1-9]\d{0,2}(?:(?:\.\d{3})+(?!\.)|(?:,\d{3})+(?!,)))(?:[.,](\d{1,2}))?$/.exec(value);
   if (match === null) {
     return null;
   }
@@ -187,40 +196,30 @@ function parseAmount(cell) {
   return sign === '-' && ore !== 0 ? -ore : ore;
 }
 
-const isDate = (cell) => parseDate(cell) !== null;
+function headerKey(text) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+}
 
-const isAmount = (cell) => parseAmount(cell) !== null && !isDate(cell);
-
+// Rubrikraden avgör kolumnerna. Finns ingen gissas inget: ett löpnummer går också att
+// läsa som ett belopp.
 export function guessColumns(rows) {
-  const header = rows.length > 0 && !rows[0].cells.some(isDate);
-  const data = header ? rows.slice(1) : rows;
-  const width = data.reduce((widest, { cells }) => Math.max(widest, cells.length), 0);
-  const columns = Array.from({ length: width }, (_, index) => index);
-
-  const firstWhere = (matches, taken) => columns.find((index) => (
-    !taken.includes(index) && data.filter(({ cells }) => matches(cells[index] ?? '')).length * 2 >= data.length
-  )) ?? null;
-  const date = firstWhere(isDate, []);
-  // Ett radnummer eller ett kontonummer är heltal utan tecken. Har någon annan kolumn
-  // decimaler eller minus är det aldrig beloppet.
-  const cellsOf = (index) => data.map(({ cells }) => cells[index] ?? '').filter((cell) => cell.trim() !== '');
-  const isNumbering = (index) => cellsOf(index).every((cell) => WHOLE_NUMBER.test(cell.replace(/\s/g, '')));
-  const hasAmounts = columns.some((index) => cellsOf(index).some((cell) => isAmount(cell) && !WHOLE_NUMBER.test(cell.replace(/\s/g, ''))));
-  const amount = firstWhere(isAmount, hasAmounts ? [date, ...columns.filter(isNumbering)] : [date]);
-
-  let text = null;
-  let longest = 0;
-  // En andra datumkolumn och saldot är inte text.
-  const isTextColumn = (column) => firstWhere(isDate, columns.filter((other) => other !== column)) === null
-    && firstWhere(isAmount, columns.filter((other) => other !== column)) === null;
-  for (const index of columns.filter(isTextColumn)) {
-    const length = data.reduce((sum, { cells }) => sum + (cells[index] ?? '').trim().length, 0);
-    if (length > longest) {
-      text = index;
-      longest = length;
+  for (const [header, { cells }] of rows.slice(0, SAMPLE_ROWS).entries()) {
+    const names = cells.map(headerKey);
+    const columnOf = (words) => words.map((word) => names.indexOf(word)).find((index) => index !== -1) ?? null;
+    const date = columnOf(HEADERS.date);
+    const single = columnOf(HEADERS.amount);
+    const amountIn = single === null ? columnOf(HEADERS.amountIn) : null;
+    const amount = amountIn === null ? single : columnOf(HEADERS.amountOut);
+    if (date !== null && amount !== null) {
+      return { header, date, text: columnOf(HEADERS.text), amount, amountIn };
     }
   }
-  return { header, date, text, amount, amountIn: null };
+  return { header: null, date: null, text: null, amount: null, amountIn: null };
+}
+
+// Raderna under rubrikraden, eller alla när det inte finns någon.
+export function dataRows(rows, header) {
+  return header === null ? rows : rows.slice(header + 1);
 }
 
 function cleanName(cell) {
@@ -256,7 +255,7 @@ function checkedAmount(amountOre) {
 export function statementRows(rows, columns) {
   const entries = [];
   const errors = [];
-  for (const { line, cells } of columns.header ? rows.slice(1) : rows) {
+  for (const { line, cells } of dataRows(rows, columns.header)) {
     const date = parseDate(cells[columns.date] ?? '');
     const { amountOre, message } = rowAmount(cells[columns.amount] ?? '', columns.amountIn === null ? null : cells[columns.amountIn] ?? '');
     const name = cleanName(cells[columns.text] ?? '');

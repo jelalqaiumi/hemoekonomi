@@ -83,7 +83,7 @@ test('(KU1) 2 000 rader med innehåll går, 2 001 är för många, och tomma rad
   assert.equal(parsed('a;b\n'.repeat(1999) + 'c;d').at(-1).cells[0], 'c');
 });
 
-const COLUMNS = Object.freeze({ header: false, date: 0, text: 1, amount: 2, amountIn: null });
+const COLUMNS = Object.freeze({ header: null, date: 0, text: 1, amount: 2, amountIn: null });
 const rowsOf = (...lines) => lines.map((line, index) => ({ line: index + 1, cells: line }));
 const one = (line, columns = {}) => {
   const { entries, errors } = statementRows(rowsOf(line), { ...COLUMNS, ...columns });
@@ -110,11 +110,11 @@ test('(KU2) datumen', () => {
 
 test('(KU2) beloppen', () => {
   for (const [cell, ore] of [
-    ['-1 234,50', -123450], ['-1\u00a0234,50', -123450], ['1\u202f234,5', 123450], ['1.234,50', 123450], ['1,234.50', 123450], ['1234.50', 123450], ['\u221250', -5000], ['+50', 5000],
+    ['-1 234,50', -123450], ['-1\u00a0234,50', -123450], ['1\u202f234,5', 123450], ['1.234,50', 123450], ['1,234.50', 123450], ['1234.50', 123450], ['\u221250', -5000], ['+50', 5000], ['\u201350', -5000], ['512,35-', -51235], ['1 234,50 -', -123450], ['50\u2212', -5000], ['50,00- kr', -5000], ['-1\u202f512,35', -151235],
     ['50 kr', 5000], ['50 SEK', 5000], ['kr -50', -5000], ['1.234', 123400], ['1,234', 123400], ['12.345.678,90', TOO_BIG], ['1.234.567', 123456700],
     ['0,01', 1], ['-0,1', -10], ['9999999,99', 999999999], ['-9 999 999,99', -999999999], ['10000000,00', TOO_BIG], ['-10000000', TOO_BIG], ['9'.repeat(400), TOO_BIG],
     ['0,00', ZERO], ['-0', ZERO], ['0', ZERO],
-    ['12.34.5', NO_AMOUNT], ['1234.567', NO_AMOUNT], ['1.23.456', NO_AMOUNT], ['', NO_AMOUNT], ['abc', NO_AMOUNT], [',50', NO_AMOUNT], ['50,', NO_AMOUNT], ['--5', NO_AMOUNT], ['5-', NO_AMOUNT], ['1e3', NO_AMOUNT], ['50 EUR', NO_AMOUNT]
+    ['12.34.5', NO_AMOUNT], ['1234.567', NO_AMOUNT], ['1.23.456', NO_AMOUNT], ['', NO_AMOUNT], ['abc', NO_AMOUNT], [',50', NO_AMOUNT], ['50,', NO_AMOUNT], ['--5', NO_AMOUNT], ['-5-', NO_AMOUNT], ['+5-', NO_AMOUNT], ['-', NO_AMOUNT], ['1.234,567', NO_AMOUNT], ['1,234.567', NO_AMOUNT], ['1.234.56', NO_AMOUNT], ['1,234,56', NO_AMOUNT], ['1.234,567,89', NO_AMOUNT], ['0.500', NO_AMOUNT], ['012.345', NO_AMOUNT], ['1e3', NO_AMOUNT], ['50 EUR', NO_AMOUNT]
   ]) {
     const result = one(['2026-01-01', 'x', cell]);
     assert.equal(typeof result === 'string' ? result : result.amountOre, ore, cell);
@@ -138,7 +138,7 @@ test('(KU2) felen kommer i ordningen datum, belopp, text, och en felrad stoppar 
   assert.equal(one(['2026-01-01', ' ', '1']), 'Texten saknas.');
   assert.equal(one([]), NO_DATE);
   const rows = parsed('Datum;Text;Belopp\n2026-01-01;A;1\nfel;B;2\n\n2026-01-03;C;-3');
-  assert.deepEqual(statementRows(rows, { ...COLUMNS, header: true }), {
+  assert.deepEqual(statementRows(rows, { ...COLUMNS, header: 0 }), {
     entries: [{ line: 2, date: '2026-01-01', name: 'A', amountOre: 100 }, { line: 5, date: '2026-01-03', name: 'C', amountOre: -300 }],
     errors: [{ line: 3, message: NO_DATE }]
   });
@@ -154,28 +154,74 @@ test('(KU3) namnet: kontrolltecken och blanksteg i rad blir ett blanksteg, och 6
   assert.equal(name('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>');
 });
 
-test('(KU3) gissningen: rubrik, första datumet, första beloppet och den längsta texten', () => {
-  const guess = (text) => guessColumns(parsed(text));
-  assert.deepEqual(guess('Bokförd;Valuta;Typ;Text;Belopp;Saldo\n2026-01-02;2026-01-01;Kort;ICA MAXI KISTA;-12,50;100,00\n2026-01-03;2026-01-01;Kort;SL;-1;99'), {
-    header: true, date: 0, text: 3, amount: 4, amountIn: null
+// De sex filerna är påhittade i bankernas form: ingen riktig bankfil är provad.
+const latin1 = (text) => Uint8Array.from([...text].map((char) => char.charCodeAt(0)));
+const ICA_ROW = { date: '2026-12-29', name: 'ICA NÄRA', amountOre: -51235 };
+const PAY_ROW = { date: '2026-12-23', name: 'Lön', amountOre: 3210000 };
+const BANKS = Object.freeze({
+  Swedbank: [latin1('* Transaktionsrapport Period 2026-11-01 - 2026-12-29 Skapad 2026-12-30 10:00 CET\r\nRadnummer,Clearingnummer,Kontonummer,Produkt,Valuta,Bokföringsdag,Transaktionsdag,Valutadag,Referens,Beskrivning,Belopp,Bokfört saldo\r\n1,81059,9043211234,Privatkonto,SEK,2026-12-29,2026-12-28,2026-12-27,"KORT 1234, MALMÖ","ICA NÄRA",-512.35,10234.10\r\n2,81059,9043211234,Privatkonto,SEK,2026-12-23,2026-12-22,2026-12-21,Referensen är lång,Lön,32100.00,10746.45\r\n'),
+    { header: 1, date: 5, text: 9, amount: 10, amountIn: null }, [{ line: 3, ...ICA_ROW }, { line: 4, ...PAY_ROW }], []],
+  SEB: [utf8('\ufeffBokföringsdatum;Valutadatum;Verifikationsnummer;Text;Belopp;Saldo\r\n2026-12-29;2026-12-28;5490990004;ICA NÄRA;-512,35;10234,10\r\n2026-12-23;2026-12-22;5490990005;Lön;32100,00;10746,45\r\n'),
+    { header: 0, date: 0, text: 3, amount: 4, amountIn: null }, [{ line: 2, ...ICA_ROW }, { line: 3, ...PAY_ROW }], []],
+  'SEB med två beloppskolumner': [utf8('Bokförd;Valutadatum;Text;Typ;Insättningar;Uttag;Bokfört saldo\r\n2026-12-29;2026-12-28;ICA NÄRA;Korttransaktion;;-512,35;10234,10\r\n2026-12-23;2026-12-22;Lön;Insättning;32 100,00;;10746,45\r\n'),
+    { header: 0, date: 0, text: 2, amount: 5, amountIn: 4 }, [{ line: 2, ...ICA_ROW }, { line: 3, ...PAY_ROW }], []],
+  Handelsbanken: [latin1('Kontonummer:\t123 456 789\t\t\t\r\n\r\nReskontradatum\tTransaktionsdatum\tText\tBelopp\tSaldo\r\n2026-12-30\t2026-12-29\tICA NÄRA\t-512,35\t10\u00a0234,10\r\n2026-12-24\t2026-12-23\tLön\t32 100,00\t10 746,45\r\n'),
+    { header: 1, date: 1, text: 2, amount: 3, amountIn: null }, [{ line: 4, ...ICA_ROW }, { line: 5, ...PAY_ROW }], []],
+  Nordea: [utf8('\ufeffBokföringsdag;Belopp;Avsändare;Mottagare;Namn;Rubrik;Saldo;Valuta;\r\nReserverad;-99,00;;;;Reservation Kortköp;;SEK;\r\n2026/12/29;-512,35;1234 56 78901;;Namnet;ICA NÄRA;10234,10;SEK;\r\n2026/12/23;32100,00;;1234 56 78901;;Lön;10746,45;SEK;\r\n'),
+    { header: 0, date: 0, text: 5, amount: 1, amountIn: null }, [{ line: 3, ...ICA_ROW }, { line: 4, ...PAY_ROW }], [{ line: 2, message: NO_DATE }]],
+  'ICA Banken': [utf8('Datum;Text;Typ;Budgetgrupp;Belopp;Saldo\r\n2026-12-29;ICA NÄRA;Korttransaktion;Mat;-512,35 kr;10 234,10 kr\r\n2026-12-23;Lön;Insättning;;32\u00a0100,00 kr;10\u00a0746,45 kr\r\n'),
+    { header: 0, date: 0, text: 1, amount: 4, amountIn: null }, [{ line: 2, ...ICA_ROW }, { line: 3, ...PAY_ROW }], []],
+  Länsförsäkringar: [latin1('"9024-1234567";"Privatkonto";"Saldo";"10 234,10"\r\n"Bokföringsdatum";"Transaktionsdatum";"Transaktionstyp";"Meddelande";"Belopp"\r\n"2026-12-29";"2026-12-28";"Kortköp i butik";"ICA NÄRA";"-512,35"\r\n"2026-12-23";"2026-12-22";"Insättning";"Lön";"32100,00"\r\n'),
+    { header: 1, date: 0, text: 3, amount: 4, amountIn: null }, [{ line: 3, ...ICA_ROW }, { line: 4, ...PAY_ROW }], []]
+});
+
+test('(KU3) sex påhittade filer i bankernas form läses genom hela tolkningen', () => {
+  for (const [bank, [file, columns, entries, errors]] of Object.entries(BANKS)) {
+    const { rows } = parseCsv(decodeStatement(file).text);
+    assert.deepEqual(guessColumns(rows), columns, bank);
+    assert.deepEqual(statementRows(rows, columns), { entries, errors }, bank);
+  }
+});
+
+const NOTHING = Object.freeze({ header: null, date: null, text: null, amount: null, amountIn: null });
+
+test('(KU3) rubrikernas ord, i ordning, och de som aldrig väljs', () => {
+  const guess = (...header) => guessColumns(rowsOf(header));
+  const DATES = ['Bokföringsdag', 'Bokföringsdatum', 'Bokförd', 'Transaktionsdag', 'Transaktionsdatum', 'Reskontradatum', 'Datum', 'Valutadag', 'Valutadatum'];
+  const TEXTS = ['Beskrivning', 'Text', 'Rubrik', 'Specifikation', 'Transaktion', 'Meddelande', 'Mottagare', 'Namn', 'Referens'];
+  // Omvänd ordning i filen: listans ordning avgör, inte filens.
+  DATES.forEach((_, index) => {
+    const header = [...DATES.slice(index)].reverse();
+    assert.equal(guess('Belopp', ...header).date, header.length, DATES[index]);
   });
-  assert.deepEqual(guess('-5,00;Lunch;2026-01-02\n7;Lön;2026-01-03'), { header: false, date: 2, text: 1, amount: 0, amountIn: null });
-  // Radnummer och kontonummer före beloppet, också med blanksteg och med en tom ruta.
-  assert.deepEqual(guess('Rad;Konto;Datum;Text;Belopp\n1;8327 123 456;2026-01-02;ICA;-12,50\n2;;2026-01-03;Lön;30000'), { header: true, date: 2, text: 3, amount: 4, amountIn: null });
-  assert.equal(guess('1;2026-01-02;ICA;12,50\n2;2026-01-03;SL;30').amount, 3);
-  assert.equal(guess('1;2026-01-02;ICA;-12\n2;2026-01-03;SL;30').amount, 3);
-  // Beloppen är ifyllda på färre än hälften av raderna: hellre inget än radnumret.
-  assert.equal(guess('1;2026-01-02;ICA;-1,50\n2;2026-01-03;SL;\n3;2026-01-04;SJ;').amount, null);
-  // Bara heltal utan tecken: den första.
-  assert.equal(guess('2026-01-02;ICA;12;100\n2026-01-03;SL;30;70').amount, 2);
-  // Ett datum utan streck är också ett tal, men aldrig beloppet.
-  assert.deepEqual(guess('20260102;20260101;ICA;-5'), { header: false, date: 0, text: 2, amount: 3, amountIn: null });
-  // Två lika långa texter: den första.
-  assert.deepEqual(guess('ab;cd;;2026-01-01;5'), { header: false, date: 3, text: 0, amount: 4, amountIn: null });
-  // Hälften räcker, en tredjedel gör det inte.
-  assert.deepEqual(guess('2026-01-01;a;1\nx;b;y'), { header: false, date: 0, text: 1, amount: 2, amountIn: null });
-  assert.deepEqual(guess('2026-01-01;a;1\nx;b;y\nx;b;y'), { header: false, date: null, text: 0, amount: null, amountIn: null });
-  assert.deepEqual(guess('Datum;Text;Belopp'), { header: true, date: null, text: null, amount: null, amountIn: null });
+  TEXTS.forEach((_, index) => {
+    const header = [...TEXTS.slice(index)].reverse();
+    assert.equal(guess('Datum', 'Belopp', ...header).text, header.length + 1, TEXTS[index]);
+  });
+  assert.deepEqual(guess(' DATUM ', 'text', 'BELOPP\u00a0'), { header: 0, date: 0, text: 1, amount: 2, amountIn: null });
+  assert.equal(guess('Bokforingsdag', 'Belopp').date, 0);
+  assert.equal(guess('Bokfo\u0308ringsdag', 'Belopp').date, 0);
+  assert.deepEqual(guess('Datum', 'Uttag', 'Insattning'), { header: 0, date: 0, text: null, amount: 1, amountIn: 2 });
+  assert.deepEqual(guess('Datum', 'Insättning', 'Uttag', 'Belopp'), { header: 0, date: 0, text: null, amount: 3, amountIn: null });
+  for (const header of [['Datum', 'Uttag'], ['Datum', 'Insättning'], ['Belopp', 'Text'], ['Date', 'Amount'],
+    ...['Saldo', 'Bokfört saldo', 'Radnummer', 'Clearingnummer', 'Kontonummer', 'Verifikationsnummer'].map((name) => ['Datum', name])]) {
+    assert.deepEqual(guess(...header), NOTHING, header.join());
+  }
+  for (const name of ['Typ', 'Transaktionstyp', 'Valuta']) {
+    assert.equal(guess('Datum', 'Belopp', name).text, null, name);
+  }
+});
+
+test('(KU3) rubrikraden är den första av de 20 första, och utan den väljs inget', () => {
+  const filler = (count) => Array.from({ length: count }, () => ['Utdrag', '1', '2']);
+  const at = (count) => guessColumns(rowsOf(...filler(count), ['Datum', 'Text', 'Belopp'], ['Belopp', 'Text', 'Datum']));
+  assert.deepEqual([at(0).header, at(0).date, at(19).header], [0, 0, 19]);
+  assert.deepEqual(at(20), NOTHING);
+  assert.deepEqual(guessColumns([]), NOTHING);
+  // Ett löpnummer, ett datum, en text och ett belopp, men inga rubriker: inget gissas.
+  const rows = rowsOf(['1', '2026-01-02', 'ICA', '-12,50'], ['2', '2026-01-03', 'SL', '-30']);
+  assert.deepEqual(guessColumns(rows), NOTHING);
+  assert.equal(statementRows(rows, { header: null, date: 1, text: 2, amount: 3, amountIn: null }).entries.length, 2);
 });
 
 const HIDDEN_CAR = Object.freeze({ id: 'egen-hobby', type: 'variable', name: 'Hobby', icon: 'ticket', color: 'teal', hidden: false });

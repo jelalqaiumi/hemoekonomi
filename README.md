@@ -728,8 +728,10 @@ Mitt konto.
 
 1. **Välj filen.** Den läses i webbläsaren och skickas aldrig till servern. Högst
    1 MB och 2 000 rader. En Excel-fil sparar du först som CSV.
-2. **Kontrollera kolumnerna.** Appen gissar vilka som är datum, text och belopp. Har
-   banken en egen kolumn för insättningar väljer du den också.
+2. **Kontrollera kolumnerna.** Appen läser bankens rubriker, till exempel
+   `Bokföringsdag`, `Text` och `Belopp`, och visar hur de tre första raderna läses.
+   Känner den inte igen rubrikerna väljer du kolumnerna själv. Har banken en egen
+   kolumn för insättningar väljer du den också.
 3. **Gå igenom en månad i taget** och klicka **Spara**. Högst 200 rader sparas på en gång.
 
 - Kategorin märkt **Förslag** kommer från dina tidigare poster med samma namn, eller
@@ -741,6 +743,9 @@ Mitt konto.
   negativa utgifter. Du kan i stället kryssa ur den och minska köpet för hand.
 - Det du har sparat är vanliga poster som du kan ändra och ta bort i månaden. Stänger
   du vyn försvinner filen och raderna du inte har sparat.
+
+Importen är provad med påhittade filer i Swedbanks, SEB:s, Handelsbankens, Nordeas,
+ICA Bankens och Länsförsäkringars form, men inte med någon riktig fil från en bank.
 
 ### Installera appen på telefonen eller datorn
 
@@ -754,6 +759,19 @@ Mitt konto.
 
 Appen behöver internet också när den är installerad. Utan internet visas en sida som
 säger det. Bara den sidan och dess utseende sparas på enheten, aldrig din budget.
+
+**Stänga av service workern** (för dig som driftar appen): byt hela innehållet i
+`src/web/sw.js` mot skriptet nedan och ta bort raden med `serviceWorker` i
+`src/web/app.js`. Ta inte bara bort `sw.js`: då fortsätter den gamla att köras hos dem
+som redan har den.
+
+```js
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const name of await caches.keys()) await caches.delete(name);
+  await self.registration.unregister();
+})()));
+```
 
 ---
 

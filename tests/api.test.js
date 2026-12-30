@@ -909,8 +909,8 @@ test('(CP3) årets poster som CSV: undantag, hoppade månader och insättningar 
   assert.deepEqual(res.text.split('\r\n'), [
     RUBRIK,
     '2026-01;2026-01-09;Utgift;Mat & dagligvaror;Januari;10,00;Nej;Nej;;',
-    "2026-10;2026-10-01;Utgift;Boende;'=Hyra;5000,00;Ja;Nej;;",
-    "2026-11;2026-11-01;Utgift;Boende;'=Hyra;4000,50;Ja;Nej;;",
+    "2026-10;;Utgift;Boende;'=Hyra;5000,00;Ja;Nej;;",
+    "2026-11;;Utgift;Boende;'=Hyra;4000,50;Ja;Nej;;",
     '2026-11;2026-11-05;Sparande;Sparmål;Resa;250,00;Nej;Nej;;',
     '2026-12;2026-12-09;Utgift;Mat & dagligvaror;December;10,00;Nej;Nej;;',
     ''

@@ -603,31 +603,32 @@
 
         <section class="card" id="import-columns" hidden>
           <h3>Kolumner</h3>
+          <p class="lead" id="import-header"></p>
           <div class="import-choices">
             <div class="field">
               <label for="import-date">Datum</label>
               <select id="import-date"></select>
+              <p class="field-hint" id="import-date-example"></p>
             </div>
             <div class="field">
               <label for="import-text">Text</label>
               <select id="import-text"></select>
+              <p class="field-hint" id="import-text-example"></p>
             </div>
             <div class="field">
               <label for="import-amount">Belopp</label>
               <select id="import-amount"></select>
+              <p class="field-hint" id="import-amount-example"></p>
             </div>
             <div class="field">
               <label for="import-amount-in">Insättningar i egen kolumn (valfritt)</label>
               <select id="import-amount-in"></select>
+              <p class="field-hint" id="import-amount-in-example"></p>
             </div>
           </div>
-          <div class="field field-checkbox">
-            <label for="import-header"><input type="checkbox" id="import-header" /> Första raden är rubriker</label>
-          </div>
-          <div class="calc-table" role="region" aria-label="De första raderna i filen" tabindex="0">
-            <table>
-              <tbody id="import-preview"></tbody>
-            </table>
+          <div id="import-preview-content" hidden>
+            <p>Så läses de tre första raderna:</p>
+            <ul class="contract-list" id="import-preview"></ul>
           </div>
           <p class="form-error" id="import-columns-error" role="alert"></p>
           <button type="button" class="primary" id="import-continue">Fortsätt</button>
