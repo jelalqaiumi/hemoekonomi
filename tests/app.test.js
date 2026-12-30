@@ -10408,7 +10408,7 @@ async function startaAndringar(t) {
   const sida = await starta(t, planInloggad(
     (url) => (url === MANADSVAG ? { status: 200, json: { items: [engang, hyra], totals: NOLLOR, budgets: [MATTAK] } } : null),
     () => null,
-    () => RAKNINGAR_TOM,
+    () => rakningssvar([{ id: 'item:gammal', name: 'El', amountOre: 100, dueDate: '2026-08-28', interval: null, status: 'forfallen', daysUntil: -9 }]),
     () => sparmalssvar([RESMAL])
   ));
   const { dom, anrop } = sida;
@@ -10428,6 +10428,7 @@ async function startaAndringar(t) {
       manaden: () => { klicka(knapp(rad('Hyra'), 'remove')); klicka(valen(rad('Hyra'))[0]); },
       avsluta: () => { klicka(knapp(rad('Hyra'), 'remove')); klicka(valen(rad('Hyra'))[1]); },
       betald: () => klicka(knapp(rad('Hyra'), 'bill-mark-paid')),
+      forfallen: () => klicka(dom.falt('bill-list').attlingar().find(({ className }) => className === 'bill-paid')),
       tak: () => bekrafta(budgetrader(dom)[0]),
       mal: () => bekrafta(malet()),
       insattning: () => bekrafta(malet().children.find(({ className }) => className === 'goal-deposits').children[1]),
@@ -10444,6 +10445,7 @@ async function startaAndringar(t) {
 const ANDRINGAR = Object.freeze({
   engang: 'Tandläkare i september togs inte bort', manaden: 'Hyra i september togs inte bort',
   avsluta: 'Hyra togs inte bort från och med september', betald: 'Hyra i september markerades inte som betald',
+  forfallen: 'El i augusti markerades inte som betald',
   tak: 'Taket för Mat & dagligvaror i september togs inte bort', mal: 'Resa togs inte bort',
   insattning: 'Insättningen på 1\u00a0500,00\u00a0kr från 2026-08-20 togs inte bort', formular: 'Bio i september sparades inte'
 });
@@ -10506,6 +10508,7 @@ test('(KN12) ett fel från en kategori efter att Inställningar lämnats visas i
   for (const [handling, svar, facit] of [
     ['dölj', { status: 500, json: { error: 'Trasigt.' } }, 'Mobil doldes inte: Trasigt.'],
     ['dölj', { status: 404, json: { error: 'Finns inte.' } }, 'Mobil doldes inte: Finns inte.'],
+    ['ta bort', { status: 404, json: { error: 'Finns inte.' } }, 'Gym togs inte bort: Finns inte.'],
     ['ta bort', { status: 500, json: { error: 'Trasigt.' } }, 'Gym togs inte bort: Trasigt.'],
     ['ta bort', { status: 400, json: { error: 'Välj.', fieldErrors: [{ field: 'target', message: 'Välj.' }] } }, 'Gym togs inte bort: Välj.'],
     ['ny', { status: 500, json: { error: 'Trasigt.' } }, 'Ett sparades inte: Trasigt.']

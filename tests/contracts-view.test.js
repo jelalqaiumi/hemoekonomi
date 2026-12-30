@@ -246,7 +246,7 @@ test('(VY1) ett svar som kommer efter en ny öppning skriver inget fel men hämt
   knappen(dom, 'Nej').utlos('click');
   svaren()[0].svara({ status: 500, json: { error: 'Gammalt fel.' } });
   await flush();
-  assert.deepEqual([fel(dom), till().length], ['', 2]);
+  assert.deepEqual([fel(dom), till().length, radens(dom).includes('Gammalt fel.')], ['', 2, false]);
   await oppna(dom);
   svaren()[1].svara({ status: 204 });
   await flush();
