@@ -190,3 +190,13 @@ test('(VY1) 401 ger inloggningsvyn', async (t) => {
   await klick(dom, 'show-calendar');
   assert.deepEqual([dom.falt('login-view').hidden, dom.falt('calendar-view').hidden], [false, true]);
 });
+
+test('(VY3) kortet märker ett långt belopp', async (t) => {
+  for (const [amountOre, langt] of [[99999999, 'false'], [100000000, 'true']]) {
+    await t.test(langt, async (t2) => {
+      const { dom } = await starta(t2, kalender([rakning('Hyran', '2026-12-14', { amountOre })], [manad('2026-12', amountOre)]));
+      await klick(dom, 'show-calendar');
+      assert.equal(dom.falt('calendar-total').getAttribute('data-long'), langt);
+    });
+  }
+});
