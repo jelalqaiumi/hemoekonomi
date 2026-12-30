@@ -15,7 +15,7 @@ import {
 import { itemsCsvRows, itemsFileName } from '../core/items-csv.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
 import { validateSharedDraft } from '../core/shared.js';
-import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange } from './account.js';
+import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange, tellEmailChanged } from './account.js';
 import {
   clearedSessionCookie,
   clientIp,
@@ -40,7 +40,6 @@ import { addDeposit, addGoal, dismissSavingOverlap, readDeposit, readGoal, readG
 import { logError, routeLabel } from './log.js';
 import { canEndNewsletter, confirmSubscription, endSubscription, isNewsletterOpen, requestSubscription } from './newsletter.js';
 import { readMailSettings, saveMailSettings, unsubscribe } from './mail-settings.js';
-import { sendEmailChangedMail } from './mail.js';
 import { areMailingsDelayed, isMailingOn, matchesJobKey, runMailingJob } from './mailing-job.js';
 import {
   OVERVIEW_MAX_MONTHS,
@@ -2279,7 +2278,7 @@ async function handleChangeEmail(req, res, now) {
     return;
   }
   sendJson(res, 200, { email: result.email }, { 'Set-Cookie': sessionCookie(result.token) });
-  runInBackground('epost-bytt', () => sendEmailChangedMail(result.previousEmail));
+  runInBackground('epost-bytt', () => tellEmailChanged(getDatabase(), { email: result.previousEmail, now }));
 }
 
 async function handleLogOutEverywhere(req, res, now) {

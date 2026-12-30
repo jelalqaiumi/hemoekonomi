@@ -584,8 +584,8 @@ Bra att veta om koden för ett nytt konto:
   in med ditt lösenord.
 - Till samma adress från samma internetuppkoppling skickas högst 5 koder i timmen
   och 10 per dygn. Räknat på alla uppkopplingar får en adress högst 10 i timmen
-  och 30 per dygn, och räknat på alla adresser får en uppkoppling högst 20 i
-  timmen och 40 per dygn. När taket är nått står
+  och 30 per dygn, och räknat på alla adresser får en uppkoppling högst 20
+  mejl per dygn, med nytt lösenord och kontots andra mejl inräknade. När taket är nått står
   `För många koder har skickats. Vänta en stund och försök igen.`
 
 ### Glömt lösenord
@@ -1651,13 +1651,17 @@ Så slår du på dem, i den här ordningen:
    ```
 
 3. GitHub, ditt repo: **Settings → Secrets and variables → Actions → New repository
-   secret**. Namnet är `MAILING_JOB_KEY`.
+   secret**. Namnet är `MAILING_JOB_KEY`. Klistra in nyckeln utan radbrytning eller
+   blanksteg efter.
 4. Render, tjänsten: **Environment**, samma namn och värde. Spara och vänta på
    omstarten. Nu syns kortet och policytexterna. Har nyckeln fel form står
    `Utskicken är avstängda: MAILING_JOB_KEY ska ha 43 till 128 tecken, …` i Renders logg.
 5. GitHub: **Actions → Dagens utskick → Run workflow**. Jobbet ska bli grönt med
    `Servern svarade 204.`, och raden `Mejlen skickas inte just nu.` försvinner ur kortet
    nästa gång du öppnar Mitt konto.
+
+Byter appen domän måste adressen ändras på två ställen i
+`.github/workflows/utskick.yml`.
 
 Båda valen är av för varje konto tills användaren slår på dem, och varje mejl har en
 länk som stänger av dem utan inloggning.
@@ -1668,8 +1672,12 @@ länk som stänger av dem utan inloggning.
 |---|---|
 | `Servern svarade 401.` | Nycklarna hos GitHub och Render är olika. |
 | `Servern svarade 404.` | Nyckeln saknas hos Render eller har fel form. |
-| `Servern svarade 502.` | Inget mejl skickades säkert: Resend sa nej eller svarade inte som den ska. Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). Efter tre mejl i rad utan säkert svar stannar körningen, och nästa körning tar resten. |
+| `Servern svarade 502.` | Inget mejl skickades säkert: nyckeln eller avsändaren hos Resend är fel, dygnets mejl är slut eller Resend svarade inte som den ska. Se [Om mejlet inte kommer](#om-mejlet-inte-kommer). Rätta felet, **vänta tio minuter** och välj **Run workflow** igen: under den tiden svarar servern detsamma utan att försöka. |
+| Ingen rad med `Servern svarade` | Appen vaknade inte eller svarar inte på adressen i `utskick.yml`. Titta på tjänsten hos Render och kör igen. |
 | `Servern svarade 500.` eller `000.` | Något gick fel i appen, eller så svarade den inte i tid. Titta i Renders logg. |
+
+Ett nej om en enda mottagare gör inte jobbet rött. Utskicken har alltid plats för 20 mejl
+per dygn, och får skicka 40 när koderna och övriga mejl inte tar platsen.
 
 Hur många mejl som skickades står bara i Renders logg, på raden som börjar med `Utskick:`.
 

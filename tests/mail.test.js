@@ -501,7 +501,8 @@ test('(UT10) utskickens utfall, och loggen utan adress, namn, belopp och nyckel'
       [{ key: undefined, drift: false }, 'sent', [], [mejl.rad]],
       [{ key: undefined }, 'failed', [`Mejlet skickades inte: ${SAKNAR_NYCKEL}`], []],
       [{ svara: async () => { throw new TypeError(message); } }, 'unknown', ['Oklart om mejlet skickades: inget svar från Resend (TypeError).'], []],
-      [{ svara: resend(422, { name: 'validation_error', message }) }, 'failed', ['Mejlet skickades inte: Resend svarade 422 (validation_error).'], []]
+      [{ svara: resend(422, { name: 'validation_error', message }) }, 'refused', ['Mejlet skickades inte: Resend svarade 422 (validation_error).'], []],
+      [{ svara: resend(422, { name: 'invalid_from_address', message }) }, 'failed', ['Mejlet skickades inte: Resend svarade 422 (invalid_from_address).'], []]
     ]) {
       const resultat = await skicka(t, { ...val, mejl });
       assert.deepEqual([resultat.svar, resultat.fel, resultat.ut], [utfall, fel, ut], mejl.namn);
@@ -510,9 +511,9 @@ test('(UT10) utskickens utfall, och loggen utan adress, namn, belopp och nyckel'
   }
 });
 
-test('(UT14) ett svar som inte är ett tydligt nej ger unknown bara för utskicken', async (t) => {
+test('(UT14) varje status har sitt utfall för utskicken, och ger failed för kontots koder', async (t) => {
   for (const [status, utfall] of [
-    [302, 'unknown'], [400, 'failed'], [403, 'failed'], [407, 'failed'], [408, 'unknown'], [409, 'failed'], [422, 'failed'], [499, 'failed'],
+    [302, 'unknown'], [400, 'refused'], [401, 'failed'], [403, 'failed'], [407, 'failed'], [408, 'unknown'], [409, 'failed'], [422, 'refused'], [499, 'failed'],
     [500, 'unknown'], [502, 'unknown'], [503, 'unknown'], [504, 'unknown']
   ]) {
     for (const mejl of [...UTSKICK, ...MEJL]) {

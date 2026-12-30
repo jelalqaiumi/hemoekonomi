@@ -65,7 +65,7 @@ const VALUES = Object.freeze({
   version: 3, attempts: 0, row_count: 1, template_id: 'templates', goal_id: 'goals', purpose: 'delete', new_email: null,
   new_code_hash: null, note: 'åäö', source: 'manual', rates: '{}', binding_until: '2027-12-31', used: 1, answered_on: '2026-12-29', reminders: 1, monthly_report: 0, shares: 1, mine: 1, partner_share_ore: 50, spent_on: '2026-12-05', day: '2026-12-29', total: 1, partner_id: 'berit', post_key: 'item:x', revoked_at: null, used_at: null, shown_at: null
 });
-const KINDS = Object.freeze({ account_notices: 'bills_counted', migration_log: null });
+const KINDS = Object.freeze({ account_notices: 'bills_counted', mail_sends: 'code', migration_log: null });
 
 function valueFor(table, column) {
   if (column === 'id') {

@@ -6983,3 +6983,23 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Varför:** Testerna får alltid hela skrivningen att misslyckas, aldrig bara rensningen, och läser raderna sorterade ur databasen.
 **Regel framåt:** (BS5) ska låta bara `DELETE` misslyckas en gång och kräva rätt tal efter nästa skrivning, läsa ordningen på parametrarna till `INSERT`, och ha minst två visningar av samma sida före felet. Mutationerna ska ge `EXIT=1`.
 **⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-30 — mejl: en främling kan stoppa alla utskick, och jobbet är ändå grönt
+**Vad gick fel:** En enda IP-adress begärde 40 registreringskoder och 20 nya lösenord till påhittade adresser mellan klockan 3 och 5. Jobbet skickade sedan inget, svarade `204` och skrev `job_runs`. Kortet säger alltså inget, och det går att upprepa varje natt. Med två IP-adresser tar det en halv sekund.
+**Varför:** `ALL_MAIL_PER_DAY` (60) räknar alla begäranden från alla, och en IP-adress får göra just 60 på ett dygn. Begäran om nytt lösenord räknas också när inget mejl skickas. `stopped` utan ett enda skickat mejl räknas som en färdig körning.
+**Regel framåt:** Ett tak som delas mellan en öppen väg och ett jobb får inte kunna fyllas av en ensam IP-adress: räkna bara det som verkligen mejlades, och ge jobbet en egen del. En körning som stannar vid ett tak utan att skicka något ger `502` och skriver ingen rad i `job_runs`. Test: 60 begäranden från en adress, sedan jobbet. Ändra specen först.
+
+### 2026-12-30 — gränssnitt: en enda trasig adress får alla att läsa att mejlen inte skickas
+**Vad gick fel:** Ett konto vars adress Resend nekar var det enda med något att skicka. Jobbet gav `502` fyra dagar i rad, och från tredje dagen stod `Mejlen skickas inte just nu.` hos alla konton, fast utskicken fungerade. Rapporten försöks om dag 1 till 7, så det räcker med en sådan adress i början av en månad.
+**Varför:** `502` ges när inget skickades och något nekades, utan att skilja på en nekad mottagare och ett fel hos appen eller Resend. Bara `204` räknas som en färdig körning.
+**Regel framåt:** Ett besked till alla får inte styras av en mottagare. Skilj ett nej om mottagaren (`422`) från ett fel i inställningarna, `401`, `403` och `429`, och låt bara det senare stoppa `job_runs`. Test: ett nekat konto fyra dagar i rad ger `delayed: false`.
+
+### 2026-12-30 — policy: valen och stoppnyckeln rensas inte efter ett år
+**Vad gick fel:** Integritetspolicyn räknar upp valen, nyckeln i länken och vad som har mejlats, och säger `Det rensas efter ungefär ett år.` Bara raderna om vad som har mejlats tas bort. Valen och nyckeln i `mail_settings` ligger kvar tills kontot tas bort.
+**Varför:** En mening om rensning sattes sist i en uppräkning av tre saker, fast den gäller en. Ingen jämförde den med satserna `DELETE` i koden.
+**Regel framåt:** En mening om rensning ska säga vad som rensas: `Listan över vad vi har mejlat rensas efter ungefär ett år. Valen och nyckeln finns kvar tills du tar bort kontot.` Kontrollen är `grep -n "DELETE FROM" src/server/*.js` för varje tabell som policyn nämner.
+
+### 2026-12-30 — README: ett nytt försök efter 502 ger samma röda svar i tio minuter
+**Vad gick fel:** Jobbet gav `502`, felet rättades hos Resend och jobbet startades igen efter fem minuter. Det svarade `502` utan att försöka. README säger inget om att vänta. Den säger inte heller vad ett rött jobb utan raden `Servern svarade …` betyder, alltså att appen inte vaknade.
+**Varför:** Servern minns svaret i `MAILING_JOB_PAUSE_MS`, vilket bara står i `ARKITEKTUR.md`.
+**Regel framåt:** Skriv i raden för `502`: `Rätta felet, vänta tio minuter och välj Run workflow igen.` Lägg till en rad för ett rött jobb utan svar. En väntetid som användaren kan stöta på ska stå i felsökningstabellen.

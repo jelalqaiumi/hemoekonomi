@@ -23,19 +23,20 @@ import {
   passwordMatches,
   reserveAttempt,
   reserveMail,
-  shiftIso
 } from './auth.js';
 import { readRows, transaction, write } from './db.js';
 import { forgetFormerPartner } from './shared.js';
-import { sendDeleteCodeMail, sendNewEmailCodeMail, sendNewEmailTakenMail, sendOldEmailCodeMail } from './mail.js';
+import { bookMails, isMailFull, logMailFull, releaseMails } from './mail-limits.js';
+import { sendDeleteCodeMail, sendEmailChangedMail, sendNewEmailCodeMail, sendNewEmailTakenMail, sendOldEmailCodeMail } from './mail.js';
+import { shiftIso } from './time.js';
 
 // Kontots koder (ARKITEKTUR.md, "Etapp 1", "Kontots koder"): radera kontot, byta
 // adress och logga ut överallt. userId kommer alltid ur sessionen.
 //
 // Låsordningen är mejltakens lås, sedan users med FOR UPDATE, sedan övriga rader.
 export const ACCOUNT_CODE_LIMITS = Object.freeze({
-  userHour: 5, userDay: 10, ipHour: 10, ipDay: 20,
-  newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailAndIpDay: 6, newEmailHour: 6
+  userHour: 5, userDay: 10, ipHour: 10,
+  newEmailAndUserHour: 3, newEmailAndUserDay: 6, newEmailAndIpHour: 3, newEmailHour: 6
 });
 
 const DELETE_PURPOSE = 'delete';
@@ -52,15 +53,13 @@ const EMAIL_REQUESTS = "mail_requests WHERE purpose = 'email'";
 const LIMIT_CHECKS = Object.freeze([
   { limit: ACCOUNT_CODE_LIMITS.userHour, window: HOUR_MS, from: `${ACCOUNT_REQUESTS} AND account_ref = ?`, keys: ['accountRef'] },
   { limit: ACCOUNT_CODE_LIMITS.userDay, window: DAY_MS, from: `${ACCOUNT_REQUESTS} AND account_ref = ?`, keys: ['accountRef'] },
-  { limit: ACCOUNT_CODE_LIMITS.ipHour, window: HOUR_MS, from: `${ACCOUNT_REQUESTS} AND request_ip = ?`, keys: ['ip'] },
-  { limit: ACCOUNT_CODE_LIMITS.ipDay, window: DAY_MS, from: `${ACCOUNT_REQUESTS} AND request_ip = ?`, keys: ['ip'] }
+  { limit: ACCOUNT_CODE_LIMITS.ipHour, window: HOUR_MS, from: `${ACCOUNT_REQUESTS} AND request_ip = ?`, keys: ['ip'] }
 ]);
 const EMAIL_LIMIT_CHECKS = Object.freeze([
   ...LIMIT_CHECKS,
   { limit: ACCOUNT_CODE_LIMITS.newEmailAndUserHour, window: HOUR_MS, from: `${EMAIL_REQUESTS} AND email = ? AND account_ref = ?`, keys: ['email', 'accountRef'] },
   { limit: ACCOUNT_CODE_LIMITS.newEmailAndUserDay, window: DAY_MS, from: `${EMAIL_REQUESTS} AND email = ? AND account_ref = ?`, keys: ['email', 'accountRef'] },
   { limit: ACCOUNT_CODE_LIMITS.newEmailAndIpHour, window: HOUR_MS, from: `${EMAIL_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
-  { limit: ACCOUNT_CODE_LIMITS.newEmailAndIpDay, window: DAY_MS, from: `${EMAIL_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
   { limit: ACCOUNT_CODE_LIMITS.newEmailHour, window: HOUR_MS, from: `${EMAIL_REQUESTS} AND email = ?`, keys: ['email'] }
 ]);
 
@@ -75,6 +74,21 @@ function hashAccountCode(purpose, userId, token, code) {
   return hashToken(`${purpose}:${userId}:${token}:${code}`);
 }
 
+// Beskedet till den gamla adressen efter ett byte.
+export async function tellEmailChanged(db, { email, now, send = sendEmailChangedMail }) {
+  const mails = await transaction(db, async () => {
+    await lockMailRequests(db);
+    return await isMailFull(db, { kind: 'code', now }) ? null : bookMails(db, { kind: 'code', now });
+  });
+  if (mails === null) {
+    logMailFull();
+    return;
+  }
+  if (await send(email) === 'failed') {
+    await releaseMails(db, mails);
+  }
+}
+
 // Sparar en begäran och dess kod. user är kontot som det såg ut när begäran prövades;
 // har det ändrats sedan dess nekas den.
 async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, makeId, makeToken, makeCode, mail }) {
@@ -82,6 +96,9 @@ async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, m
   const token = makeToken();
   const code = makeCode();
   const newCode = newEmail === null ? null : makeCode();
+  // Bytet av adress mejlar båda adresserna.
+  const count = newEmail === null ? 1 : 2;
+  let mails;
   const refused = await transaction(db, async () => {
     await lockMailRequests(db);
     const rows = await readRows(db, 'SELECT email, password_hash FROM users WHERE id = ? FOR UPDATE', [user.id]);
@@ -92,7 +109,7 @@ async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, m
       return CODE_GONE;
     }
     await write(db, 'DELETE FROM account_codes WHERE created_at < ?', [shiftIso(now, -CODE_RETENTION_MS)]);
-    const reserved = await reserveMail(db, {
+    const reserved = !await isMailFull(db, { kind: 'code', count, now }) && await reserveMail(db, {
       id: makeId(),
       purpose,
       accountRef: user.id,
@@ -120,6 +137,7 @@ async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, m
         shiftIso(now, CODE_TTL_MS)
       ]
     );
+    mails = await bookMails(db, { kind: 'code', count, now });
     return null;
   });
   if (refused !== null) {
@@ -128,6 +146,7 @@ async function issueAccountCode(db, { user, purpose, newEmail = null, ip, now, m
 
   const outcomes = await mail(code, newCode);
   if (outcomes.includes('failed')) {
+    await releaseMails(db, mails.slice(0, outcomes.filter((outcome) => outcome === 'failed').length));
     await write(db, 'DELETE FROM account_codes WHERE id = ?', [id]);
     return { status: 502, message: AUTH_MESSAGES.accountMailFailed };
   }

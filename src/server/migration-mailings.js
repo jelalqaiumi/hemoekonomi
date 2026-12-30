@@ -21,10 +21,12 @@ CREATE TABLE mailings (
   PRIMARY KEY (user_id, item_key)
 )`;
 
-// Har medvetet ingen koppling till kontot: taken ska gälla också när kontot har raderats.
+// En rad per mejl av alla sorter, för taken i mail-limits.js. Har medvetet ingen koppling
+// till kontot: taken ska gälla också när kontot har raderats.
 const CREATE_MAIL_SENDS = `
 CREATE TABLE mail_sends (
   id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL CHECK (kind IN ('code', 'mailing', 'invite', 'newsletter')),
   created_at  TEXT COLLATE "C" NOT NULL
 )`;
 

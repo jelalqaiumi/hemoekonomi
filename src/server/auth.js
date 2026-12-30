@@ -5,7 +5,9 @@ import { promisify } from 'node:util';
 import { isValidIsoDate, monthOfIsoDate } from '../core/dates.js';
 import { readRows, transaction, write } from './db.js';
 import { isProduction } from './env.js';
+import { bookMails, isIpFull, isMailFull, logMailFull, releaseMails } from './mail-limits.js';
 import { sendAccountExistsMail, sendCodeMail, sendResetMail } from './mail.js';
+import { shiftIso } from './time.js';
 import { closeSharing } from './partner-access.js';
 
 const scrypt = promisify(crypto.scrypt);
@@ -22,23 +24,21 @@ export const LOGIN_MAX_FAILURES_PER_EMAIL = 10;
 export const LOGIN_MAX_FAILURES_PER_IP = 50;
 
 export const RESET_TTL_MS = 60 * 60 * 1000;
-export const RESET_LIMITS = Object.freeze({ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, ipHour: 10, ipDay: 20 });
+export const RESET_LIMITS = Object.freeze({ emailAndIpHour: 3, emailAndIpDay: 6, emailHour: 6, ipHour: 10 });
 
 // Koden för ett nytt konto (ARKITEKTUR.md del 14, "Servern: auth.js").
 export const CODE_TTL_MS = 15 * 60 * 1000;
 export const CODE_MAX_ATTEMPTS = 5;
 export const CODE_RETENTION_MS = 24 * 60 * 60 * 1000;
 export const CODE_LIMITS = Object.freeze({
-  emailAndIpHour: 5, emailAndIpDay: 10, emailHour: 10, emailDay: 30, ipHour: 20, ipDay: 40
+  emailAndIpHour: 5, emailAndIpDay: 10, emailHour: 10, emailDay: 30
 });
 
 const CODE_LENGTH = 6;
 const CODE_PATTERN = /^[0-9]{6}$/;
 const CODE_INPUT_MAX_LENGTH = 50;
 const TOKEN_INPUT_MAX_LENGTH = 200;
-// Ett fast tal, bara för det rådgivande låset i issueCode.
-const CODE_LOCK_KEY = 1405;
-// Detsamma för mail_requests.
+// Ett fast tal, bara för det rådgivande låset kring varje räkning av mejl.
 const MAIL_LOCK_KEY = 1406;
 // Detsamma för räkningen av misslyckade lösenord i login_attempts.
 const ATTEMPT_LOCK_KEY = 1407;
@@ -154,14 +154,6 @@ function hashCode(token, code) {
   return hashToken(`${token}:${code}`);
 }
 
-export function shiftIso(now, ms) {
-  const base = Date.parse(now);
-  if (!Number.isFinite(base)) {
-    throw new RangeError(`auth kräver en tidsstämpel på formen ÅÅÅÅ-MM-DDTHH:MM:SS.sssZ, fick "${String(now)}".`);
-  }
-  return new Date(base + ms).toISOString();
-}
-
 export async function findUserByEmail(db, email) {
   const rows = await readRows(
     db,
@@ -193,15 +185,14 @@ export async function createSession(db, userId, now, makeId, makeToken) {
 
 export const ATTEMPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-// Taken för begäranden om kod och om nytt lösenord. from är alltid en konstant här i
+// Taken för begäranden om kod och om nytt lösenord. Dygnstaket per IP-adress är gemensamt
+// för alla sorters mejl och ligger i mail-limits.js. from är alltid en konstant här i
 // koden; keys är namnen på de värden villkoret tar, i ordning.
 const CODE_LIMIT_CHECKS = Object.freeze([
   { limit: CODE_LIMITS.emailAndIpHour, window: HOUR_MS, from: 'login_codes WHERE email = ? AND request_ip = ?', keys: ['email', 'ip'] },
   { limit: CODE_LIMITS.emailAndIpDay, window: DAY_MS, from: 'login_codes WHERE email = ? AND request_ip = ?', keys: ['email', 'ip'] },
   { limit: CODE_LIMITS.emailHour, window: HOUR_MS, from: 'login_codes WHERE email = ?', keys: ['email'] },
-  { limit: CODE_LIMITS.emailDay, window: DAY_MS, from: 'login_codes WHERE email = ?', keys: ['email'] },
-  { limit: CODE_LIMITS.ipHour, window: HOUR_MS, from: 'login_codes WHERE request_ip = ?', keys: ['ip'] },
-  { limit: CODE_LIMITS.ipDay, window: DAY_MS, from: 'login_codes WHERE request_ip = ?', keys: ['ip'] }
+  { limit: CODE_LIMITS.emailDay, window: DAY_MS, from: 'login_codes WHERE email = ?', keys: ['email'] }
 ]);
 
 const RESET_REQUESTS = "mail_requests WHERE purpose = 'reset'";
@@ -209,8 +200,7 @@ const RESET_LIMIT_CHECKS = Object.freeze([
   { limit: RESET_LIMITS.emailAndIpHour, window: HOUR_MS, from: `${RESET_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
   { limit: RESET_LIMITS.emailAndIpDay, window: DAY_MS, from: `${RESET_REQUESTS} AND email = ? AND request_ip = ?`, keys: ['email', 'ip'] },
   { limit: RESET_LIMITS.emailHour, window: HOUR_MS, from: `${RESET_REQUESTS} AND email = ?`, keys: ['email'] },
-  { limit: RESET_LIMITS.ipHour, window: HOUR_MS, from: `${RESET_REQUESTS} AND request_ip = ?`, keys: ['ip'] },
-  { limit: RESET_LIMITS.ipDay, window: DAY_MS, from: `${RESET_REQUESTS} AND request_ip = ?`, keys: ['ip'] }
+  { limit: RESET_LIMITS.ipHour, window: HOUR_MS, from: `${RESET_REQUESTS} AND request_ip = ?`, keys: ['ip'] }
 ]);
 
 const ATTEMPT_LIMIT_CHECKS = Object.freeze([
@@ -266,7 +256,7 @@ export async function cleanMailRequests(db, now) {
 
 export async function reserveMail(db, { id, purpose, accountRef, email, ip, now, checks }) {
   await cleanMailRequests(db, now);
-  if (await limitReached(db, checks, { email, ip, accountRef }, now)) {
+  if (await isIpFull(db, { ip, purpose, now }) || await limitReached(db, checks, { email, ip, accountRef }, now)) {
     return false;
   }
   await write(
@@ -292,7 +282,7 @@ export async function forgetAddress(db, { email }) {
   await write(db, "UPDATE mail_requests SET email = ? WHERE email = ? AND purpose IN ('reset', 'delete')", [FORGOTTEN_EMAIL, email]);
 }
 
-// Första satsen i varje transaktion som räknar i mail_requests, så att varje
+// Första satsen i varje transaktion som räknar mejl eller begäranden, så att varje
 // räkning ser de rader som den förra skrev.
 export async function lockMailRequests(db) {
   await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [MAIL_LOCK_KEY]);
@@ -304,13 +294,15 @@ async function issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeT
   const id = makeId();
   const token = makeToken();
   const code = makeCode();
-  const accepted = await transaction(db, async () => {
-    // Låset är första satsen: begäranden räknas en i taget, och räkningen ser
-    // varje rad som föregående begäran skrev. Det släpps när transaktionen är slut.
-    await readRows(db, 'SELECT pg_advisory_xact_lock(?)', [CODE_LOCK_KEY]);
+  const mails = await transaction(db, async () => {
+    await lockMailRequests(db);
     await write(db, 'DELETE FROM login_codes WHERE created_at < ?', [shiftIso(now, -CODE_RETENTION_MS)]);
-    if (await limitReached(db, CODE_LIMIT_CHECKS, { email, ip }, now)) {
-      return false;
+    if (
+      await isIpFull(db, { ip, now })
+      || await limitReached(db, CODE_LIMIT_CHECKS, { email, ip }, now)
+      || await isMailFull(db, { kind: 'code', now })
+    ) {
+      return null;
     }
     await write(
       db,
@@ -318,9 +310,9 @@ async function issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeT
        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL)`,
       [id, hashToken(token), email, ip, hashCode(token, code), hash, salt, now, shiftIso(now, CODE_TTL_MS)]
     );
-    return true;
+    return bookMails(db, { kind: 'code', now });
   });
-  if (!accepted) {
+  if (mails === null) {
     return { status: 429, message: AUTH_MESSAGES.tooManyCodes };
   }
 
@@ -328,6 +320,7 @@ async function issueCode(db, { email, hash, salt, ip, now, appUrl, makeId, makeT
   const outcome = user === null ? await send(email, code) : await sendExists(email, `${appUrl}/app`);
   if (outcome === 'failed') {
     await write(db, 'DELETE FROM login_codes WHERE id = ?', [id]);
+    await releaseMails(db, mails);
     return { status: 502, message: AUTH_MESSAGES.mailSendFailed };
   }
   if (outcome === 'unknown') {
@@ -551,12 +544,17 @@ export async function requestPasswordReset(db, {
   const finish = async () => {
     const id = makeId();
     const token = makeToken();
-    const created = await transaction(db, async () => {
-      // Låset gör att ett samtidigt byte av adress antingen är klart, och då hittas
+    const mails = await transaction(db, async () => {
+      await lockMailRequests(db);
+      // Låset på raden gör att ett samtidigt byte av adress antingen är klart, och då hittas
       // inget konto, eller väntar och sedan märker den här länken som använd.
       const users = await readRows(db, 'SELECT id FROM users WHERE email = ? FOR UPDATE', [email]);
       if (users.length === 0) {
-        return false;
+        return null;
+      }
+      if (await isMailFull(db, { kind: 'code', now })) {
+        logMailFull();
+        return null;
       }
       await write(
         db,
@@ -564,10 +562,11 @@ export async function requestPasswordReset(db, {
          VALUES (?, ?, ?, ?, ?, NULL, ?)`,
         [id, users[0].id, hashToken(token), now, shiftIso(now, RESET_TTL_MS), ip]
       );
-      return true;
+      return bookMails(db, { kind: 'code', now });
     });
-    if (created && await send(email, `${appUrl}/app?aterstall=${token}`) === 'failed') {
+    if (mails !== null && await send(email, `${appUrl}/app?aterstall=${token}`) === 'failed') {
       await write(db, 'DELETE FROM password_resets WHERE id = ?', [id]);
+      await releaseMails(db, mails);
     }
   };
   return { status: 202, finish };

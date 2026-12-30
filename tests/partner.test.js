@@ -197,7 +197,7 @@ async function counted(db, count, { purpose = 'invite', account = null, email = 
 }
 
 test('(PA10) varje tak på båda sidor om gränsen, i antal och i tid, och andra mejl räknas inte', async (t) => {
-  assert.deepEqual(PARTNER_INVITE_LIMITS, { userHour: 3, userDay: 5, ipHour: 5, ipDay: 10, emailAndUserDay: 2, emailAndIpDay: 2, emailDay: 4, appDay: 30 });
+  assert.deepEqual(PARTNER_INVITE_LIMITS, { userHour: 3, userDay: 5, ipHour: 5, ipDay: 10, emailAndUserDay: 2, emailAndIpDay: 2, emailDay: 4 });
   const email = address('berit');
   const ip = '10.0.0.1';
   for (const [name, limit, same, window] of [
@@ -207,8 +207,7 @@ test('(PA10) varje tak på båda sidor om gränsen, i antal och i tid, och andra
     ['IP-adressen per dygn', 10, { ip }, DAY],
     ['adressen och kontot per dygn', 2, { email, account: 'anna' }, DAY],
     ['adressen och IP-adressen per dygn', 2, { email, ip }, DAY],
-    ['adressen per dygn', 4, { email }, DAY],
-    ['hela appen per dygn', 30, {}, DAY]
+    ['adressen per dygn', 4, { email }, DAY]
   ]) {
     await t.test(name, async (t2) => {
       // Ett dygnstak prövas med rader äldre än en timme, så att timtaket inte svarar.
@@ -218,7 +217,6 @@ test('(PA10) varje tak på båda sidor om gränsen, i antal och i tid, och andra
         [limit, {}, 429],
         [limit, { age: window }, 429],
         [limit, { age: window + 1 }, 202],
-        // Ett mejl var, så att 30 ryms i det gemensamma taket.
         [limit, { purpose: 'delete' }, 202]
       ]) {
         const db = await database(t2, ['anna']);
@@ -263,7 +261,7 @@ test('(PA10) ett konto kan inte ensamt fylla den inbjudna adressens tak', async 
 
 test('(PA10) inbjudningarna tar inte av taken för nytt lösenord och kontots koder', async (t) => {
   const db = await database(t);
-  await counted(db, 29, { email: address('berit'), ip: '10.0.0.1' });
+  await counted(db, 19, { email: address('berit'), ip: '10.0.0.1' });
   const { status } = await requestPasswordReset(db, { email: address('berit'), ip: '10.0.0.1', now: NOW, appUrl: URL_BASE, send: async () => 'sent' });
   assert.equal(status, 202);
 });
