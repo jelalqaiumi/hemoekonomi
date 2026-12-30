@@ -6788,3 +6788,23 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat i Chrome: fliken Buffert utan utgifter, tillbaka till månaden, en utgift läggs till och Räkna öppnas igen. Samma text stod kvar tills knappen `Buffert` trycktes en gång till. På samma sätt står ett gammalt snitt kvar efter att utgifterna ändrats.
 **Varför:** Utgifterna hämtas bara när knappen trycks, men vyn öppnas igen med den senast valda fliken.
 **Regel framåt:** När Räkna öppnas och Buffert är vald ska utgifterna hämtas. Hämtning vid tryck räcker aldrig för en flik som kan vara vald när vyn öppnas. (E4-12) ska öppna vyn igen med Buffert vald och kräva en ny hämtning.
+
+### 2026-12-30 — gränssnitt: adressen i Skapa konto försvinner när man läser integritetspolicyn och går tillbaka
+**Vad gick fel:** Provat i Chrome: `/app?registrera`, adressen ifylld, länken `integritetspolicy` och bakåt. Skapa konto visades, men e-postadressen var tom. Sidan laddades om, eftersom `/app` nu har `no-store`.
+**Varför:** Priset för `no-store` skrevs bara för räknaren. Formuläret länkar själv till en annan sida mitt i ifyllandet, och ingen följde den länken. Återfall av posten 2026-12-22 ("bakåt från integritetspolicyn …").
+**Regel framåt:** En länk inuti ett formulär på en sida med `no-store` öppnas i en ny flik: `target="_blank" rel="noopener"`, med `(öppnas i ny flik)` i texten. Ett test läser uppmärkningen, och mutationen som tar bort `target` ska ge `EXIT=1`.
+
+### 2026-12-30 — gränssnitt: bakåtknappen ritar fortfarande kontots uppgifter i /raknare om sidan öppnades före inloggningen
+**Vad gick fel:** Provat i Chrome med inspelade bildrutor: `/raknare` utan konto, vidare till en annan sida, inloggning, bakåt (delen `I din budget` fylls i), vidare, utloggning och bakåt. Den första bildrutan visade kontots del, och nästa, 58 ms senare, var tömd.
+**Varför:** `no-store` avgörs av kakan när sidan hämtas, men en sida ur bakåtcachen hämtas inte igen när kakan har kommit till. Lyssnaren på `pageshow` fyller då i kontots uppgifter på en sida som får sparas.
+**Regel framåt:** Visar `GET /api/mig` ett konto på en återställd sida (`persisted`) ska `raknare.js` ladda om sidan i stället för att fylla i, så att den får `no-store`. Provat i en kopia: ingen bildruta med uppgifterna. Test: `persisted: true` och svaret `200` ger en omladdning och en tom, dold del.
+
+### 2026-12-30 — gränssnitt: ett fel försvinner när månaden byts, och en post som inte togs bort ser borttagen ut
+**Vad gick fel:** Provat i Chrome: Ta bort på en utgift och direkt `Nästa`. Borttagningen gav `500` och texten visades, men försvann när den nya månaden hade hämtats. Posten var kvar. Samma sak för Markera som betald, och för Spara följt av Avbryt och `Nästa`, där det man skrivit är borta. Felet är äldre än paketet.
+**Varför:** `loadMonth` tömmer `#month-error` vid varje lyckat svar, också text som en ändring skrev medan svaret väntade. `reloadKeepingText` skyddar bara texten när sparningen själv hämtar om.
+**Regel framåt:** `loadMonth` tömmer bara en text som fanns när hämtningen startade. En text från `sendChange`, `submitForm`, `submitGoal` eller `submitDeposit` som skrivs under väntan står kvar. Test: håll månadens svar, låt ändringen ge `500`, släpp månaden och kräv texten. Mutationen som alltid tömmer ska ge `EXIT=1`.
+
+### 2026-12-30 — test: fokus efter ett borttaget budgettak eller en borttagen insättning kan flyttas fast användaren gått vidare utan att något test faller
+**Vad gick fel:** `isFocusFree(question, sentStep)` → `isFocusFree(question, userStep)` i `budgetRow` och i `removeDeposit` i `src/web/app.js` gav var för sig `EXIT=0` med `tests/app.test.js`. Koden är rätt.
+**Varför:** (E2-15) prövar händelserna under väntan för formulären, men inte för varje borttagning med `onDone`.
+**Regel framåt:** (E2-15) ska pröva ett tryck under väntan för borttagning av budgettak, sparmål och insättning var för sig. Båda mutationerna ovan ska ge `EXIT=1`.
