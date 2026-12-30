@@ -257,7 +257,7 @@ test('(PA15) Ta bort kopplingen frågar först, med fokus på Avbryt och tillbak
   const question = page.field('question');
   assert.deepEqual([question.hidden, question.children.map(({ textContent }) => textContent)], [false, [REMOVE, 'Ta bort', 'Avbryt']]);
   assert.equal(page.dom.document.activeElement.textContent, 'Avbryt');
-  assert.equal(page.calls().length, 1);
+  assert.equal(page.calls().length, 2, 'skulden hämtades');
   question.children[2].utlos('click');
   assert.deepEqual([question.hidden, page.focus()], [true, 'partner-remove']);
   await page.click('partner-remove');
@@ -266,6 +266,39 @@ test('(PA15) Ta bort kopplingen frågar först, med fokus på Avbryt och tillbak
   assert.deepEqual(page.calls().at(-1), ['DELETE', PATH, { linkId: 'koppling-1' }]);
   await page.answer({ status: 204 }, EMPTY);
   assert.deepEqual([visible(page), page.texts(), page.focus()], [['invite-form'], { status: 'Kopplingen är borttagen.', error: '' }, 'partner-status']);
+});
+
+test('(PA15) frågan om kopplingen har skulden som den är nu, och inget belopp när den inte går att hämta', async (t) => {
+  const page = await open(t, { card: linked() });
+  const question = page.field('question');
+  const text = () => question.children[0].textContent;
+  page.state.card = null;
+  await page.click('partner-remove');
+  assert.deepEqual([question.hidden, isBusy(page)], [true, true], 'frågan väntar på skulden');
+  await page.answer(ok(linked({ balanceOre: -20000 })));
+  assert.deepEqual([question.hidden, isBusy(page)], [false, false]);
+  assert.equal(text().endsWith(`går inte längre att ändra. Du är skyldig ${BERIT} ${kr('200,00')}.`), true, text());
+
+  for (const svar of [REJECTED, failed(500, 'Databasen svarar inte.'), ok({ invite: null }), ok(linked({ balanceOre: undefined }))]) {
+    page.state.card = svar;
+    await page.click('partner-remove');
+    assert.deepEqual([question.hidden, text().endsWith('går inte längre att ändra.'), page.texts()], [false, true, { status: '', error: '' }]);
+  }
+  page.state.card = null;
+  await page.click('partner-remove');
+  assert.equal(question.hidden, true, 'en gammal fråga står inte kvar');
+  page.dom.falt('email-new').focus();
+  await page.answer(ok(linked()));
+  assert.deepEqual([question.hidden, page.focus()], [false, 'email-new'], 'fokus i ett annat kort');
+
+  for (const next of [EMPTY, linked({ linkId: 'koppling-2', email: 'cilla@example.se' })]) {
+    page.state.card = linked();
+    await page.click('back-from-account');
+    await page.click('show-account');
+    page.state.card = next;
+    await page.click('partner-remove');
+    assert.deepEqual([visible(page), page.texts(), page.focus()], [[next === EMPTY ? 'invite-form' : 'linked'], { status: 'Kopplingen finns inte längre.', error: '' }, 'partner-status']);
+  }
 });
 
 // Varje anrop: hur det skickas, kortet före, kortet när det önskade är gjort och beskedet då.
@@ -768,7 +801,7 @@ test('(PA17) tomma listor, ingen budget och fel har sina texter', async (t) => {
   await page.click('partner-prev');
   assert.deepEqual(shown(page), {
     ...WAITING('Mars 2027'), months: [false, false],
-    empty: 'Ingen budget att visa. Du har ingen partner i appen än, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.'
+    empty: 'Ingen budget att visa. Du har ingen partner i appen. Du bjuder in under Mitt konto.'
   });
   nothingLeft(page);
   assert.equal(page.focus(), 'back-from-partner', 'knappen som doldes hade fokus');
@@ -776,6 +809,30 @@ test('(PA17) tomma listor, ingen budget och fel har sina texter', async (t) => {
   page.state.reply = () => ok({ budget: budgetOf(BERIT) });
   await page.click('show-partner');
   assert.deepEqual([shown(page).months, shown(page).label], [[true, true], 'December 2026']);
+});
+
+test('(PA17) texten utan budget säger bara det som är känt om partnern, i vilken ordning svaren än kommer', async (t) => {
+  const none = 'Ingen budget att visa. Du har ingen partner i appen. Du bjuder in under Mitt konto.';
+  const unknown = 'Ingen budget att visa. Du har ingen partner i appen, eller så har din partner svarat Nej. Du bjuder in under Mitt konto.';
+  const kept = `${BERIT} har inte valt att visa sin budget för dig. Era gemensamma utgifter finns kvar här.`;
+  for (const [svar, text] of [[both(null)(), none], [both(listOf([]))(), kept], [failed(500, 'Databasen svarar inte.'), unknown], [REJECTED, unknown]]) {
+    for (const first of ['budgeten', 'listan']) await t.test(`${svar.status ?? 'avvisat'}, ${first} först`, async (t2) => {
+      const page = await openShared(t2, () => null, { reply: () => null });
+      const answers = { budgeten: () => page.held().svara(ok({ budget: null })), listan: () => (svar instanceof Error ? page.sharedCalls()[0].kasta(svar) : page.sharedCalls()[0].svara(svar)) };
+      answers[first]();
+      await flush();
+      if (first === 'budgeten') {
+        assert.equal(shown(page).empty, unknown);
+      }
+      answers[first === 'budgeten' ? 'listan' : 'budgeten']();
+      await flush();
+      assert.equal(shown(page).empty, text, first);
+      await page.click('back-from-partner');
+      page.state.reply = () => ok({ budget: null });
+      await page.click('show-partner');
+      assert.equal(shown(page).empty, unknown, 'den förra partnern är glömd');
+    });
+  }
 });
 
 test('(PA17) ett månadsbyte tömmer vyn direkt, och bara det senaste svaret skrivs', async (t) => {
@@ -1029,11 +1086,90 @@ test('(GU8) fel vid sparningen: texten står i formuläret, id:t behålls tills 
   assert.notEqual(posts(page).at(-1).headers['X-Save-Id'], ids[4]);
   assert.equal(sharedText(page, 'form-error'), '', 'felet töms när ett nytt anrop går');
 
-  // 404: kopplingen är borttagen. Formuläret stängs, och listan har flyttat till de avslutade.
+  // 404: kopplingen är borttagen. Texten står kvar, och listan har flyttat till de avslutade.
   page.state.shared = both(null, [listOf(ENTRIES)]);
   posts(page).at(-1).svara(failed(404, 'Kopplingen finns inte.'));
   await flush();
-  assert.deepEqual([cards(page), sharedText(page, 'error')], [[false, true, false], 'Middag, december 2026: Kopplingen finns inte.']);
+  assert.deepEqual([cards(page), sharedText(page, 'error'), sharedText(page, 'form-error'), page.dom.falt('shared-name').value], [[true, true, true], '', LOST, 'Middag']);
+  assert.deepEqual([page.focus(), page.dom.falt('shared-add').hidden, page.dom.falt('shared-settle').hidden], ['shared-form-error', true, true]);
+  await page.click('shared-cancel');
+  assert.deepEqual([cards(page), page.focus()], [[false, true, false], 'back-from-partner']);
+});
+
+const LOST = `Du och ${BERIT} är inte längre partner. Utgiften sparades inte.`;
+const CILLA = { linkId: 'koppling-2', email: 'cilla@example.se' };
+
+test('(GU8) formuläret hör till partnern det öppnades för, också när en annan har kommit till', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES)));
+  await page.click('shared-add');
+  fill(page, { name: 'Till Bert', amount: '70' });
+  // Listan hämtas om efter en borttagen rad, och partnern är en annan.
+  page.state.shared = (sent) => (sent.method === 'GET' ? both(listOf([], 0, CILLA))() : sent.method === 'POST' ? failed(404, 'Kopplingen finns inte.') : { status: 204 });
+  const row = page.dom.falt('shared-list').children[0];
+  await press(button(row, 'Ta bort'));
+  await press(button(row.children.at(-1), 'Ta bort'));
+  assert.deepEqual([cards(page), page.dom.falt('shared-name').value, sharedText(page, 'form-error'), sharedText(page, 'debt')], [[true, false, true], 'Till Bert', LOST, 'Ni är kvitt.']);
+  await save(page);
+  assert.equal(JSON.parse(posts(page).at(-1).body).linkId, 'koppling-1');
+  assert.deepEqual([page.dom.falt('shared-name').value, sharedText(page, 'form-error'), page.focus()], ['Till Bert', LOST, 'shared-form-error']);
+  await page.click('shared-cancel');
+  assert.deepEqual([cards(page), page.focus(), page.dom.falt('shared-add').hidden], [[true, false, false], 'shared-add', false]);
+  // Ett nytt formulär går till den nya.
+  await page.click('shared-settle');
+  fill(page, { amount: '5' });
+  await save(page);
+  assert.equal(JSON.parse(posts(page).at(-1).body).linkId, 'koppling-2');
+  assert.equal(sharedText(page, 'form-error'), 'Du och cilla@example.se är inte längre partner. Betalningen sparades inte.');
+  // Samma adress men en ny koppling.
+  page.state.shared = (sent) => (sent.method === 'GET' ? both(listOf([], 0, { ...CILLA, linkId: 'koppling-3' }))() : failed(404, 'Kopplingen finns inte.'));
+  await save(page);
+  assert.equal(sharedText(page, 'form-error'), 'Kopplingen till cilla@example.se har gjorts om sedan du började. Betalningen sparades inte.');
+});
+
+test('(GU8) efter ett 404 tas inte fokus från den som har gått vidare', async (t) => {
+  const page = await openShared(t, both(listOf([])));
+  await page.click('shared-add');
+  fill(page, { name: 'Middag', amount: '10' });
+  page.state.shared = (sent) => (sent.method === 'GET' ? both(null)() : null);
+  await save(page);
+  page.window.utlos('wheel');
+  posts(page).at(-1).svara(failed(404, 'Kopplingen finns inte.'));
+  await flush();
+  assert.deepEqual([sharedText(page, 'form-error'), page.focus() === 'shared-form-error'], [LOST, false]);
+});
+
+test('(GU8) konto A:s fel skrivs inte hos konto B när omhämtningen efter 404 väntade', async (t) => {
+  const page = await openShared(t, both(listOf([])));
+  await page.click('shared-add');
+  fill(page, { name: 'Hemlig', amount: '10' });
+  page.state.shared = () => null;
+  await save(page);
+  await page.click('shared-cancel');
+  posts(page).at(-1).svara(failed(404, 'Kopplingen finns inte.'));
+  await flush();
+  const reload = page.sharedCalls().at(-1);
+  assert.equal(reload.method, 'GET');
+  await page.click('log-out');
+  page.state.shared = both(listOf([]));
+  await page.submit('login-form');
+  await page.click('show-partner');
+  reload.svara(both(null)());
+  await flush();
+  assert.deepEqual([sharedText(page, 'error'), page.dom.falt('month-error').textContent], ['', '']);
+});
+
+test('(GU8) en borttagning som blir klar när vyn är stängd hämtar inget', async (t) => {
+  const page = await openShared(t, both(listOf(ENTRIES)));
+  page.state.shared = () => null;
+  const row = page.dom.falt('shared-list').children[0];
+  await press(button(row, 'Ta bort'));
+  await press(button(row.children.at(-1), 'Ta bort'));
+  const call = page.sharedCalls().at(-1);
+  await page.click('back-from-partner');
+  const before = page.sharedCalls().length;
+  call.svara({ status: 204 });
+  await flush();
+  assert.deepEqual([page.sharedCalls().length, sharedText(page, 'status')], [before, '']);
 });
 
 test('(GU8) ett sent svar stänger inte ett nytt formulär, och felet säger vad det gäller', async (t) => {
@@ -1194,7 +1330,7 @@ test('(GU8) hämtningen: fel tömmer raderna men inte ett ifyllt formulär, och 
   assert.deepEqual(sharedRows(page), []);
 });
 
-test('(GU8) listan som avslutas medan formuläret är öppet stänger det', async (t) => {
+test('(GU8) listan som avslutas medan formuläret är öppet lämnar texten kvar', async (t) => {
   const page = await openShared(t, both(listOf(ENTRIES)));
   await page.click('shared-add');
   fill(page, { name: 'Aldrig sparat', amount: '5' });
@@ -1202,7 +1338,7 @@ test('(GU8) listan som avslutas medan formuläret är öppet stänger det', asyn
   const row = page.dom.falt('shared-list').children[0];
   await press(button(row, 'Ta bort'));
   await press(button(row.children.at(-1), 'Ta bort'));
-  assert.deepEqual([cards(page), page.dom.falt('shared-name').value], [[false, true, false], '']);
+  assert.deepEqual([cards(page), page.dom.falt('shared-name').value, sharedText(page, 'form-error')], [[true, true, true], 'Aldrig sparat', LOST]);
 });
 
 test('(GU8) konto A:s borttagning gör inget i konto B:s öppna vy', async (t) => {

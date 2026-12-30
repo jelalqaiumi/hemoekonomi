@@ -4,13 +4,15 @@ import { test } from 'node:test';
 import { confirmEmailChange, deleteAccount, requestDeleteCode, requestEmailChange } from '../src/server/account.js';
 import { readRows, write } from '../src/server/db.js';
 import { PARTNER_MESSAGES } from '../src/server/partner.js';
-import { readShared } from '../src/server/shared.js';
+import { SHARED_LIMITS, lockWithPartners, readShared, removeEntry, removeList } from '../src/server/shared.js';
 import { TEST_PASSWORD, sessionFor, signIn } from './helpers/account.js';
 import { openApi } from './helpers/api.js';
 
 // (GU4)-(GU7) och (GU10)-(GU12) ARKITEKTUR.md, "Etapp 6.6b", genom vägarna.
 
 const NOW = '2026-12-30T10:00:00.000Z';
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const PATH = '/api/partner/gemensamt';
 const LISTS = '/api/partner/gemensamt/listor/';
 const SAVE_ID = '11111111-1111-4111-8111-111111111111';
@@ -99,6 +101,143 @@ test('(GU4) båda har samma rader och samma skuld med ombytt tecken, efter varje
   await api.ok('berit', 204, 'DELETE', `${PATH}/${second.id}`);
   assert.equal((await assertMirrored(api)).balanceOre, 0);
   assert.deepEqual(await api.rows(), []);
+});
+
+test('(GU4) raderna står efter utgiftens datum, inte efter när de lades in', async (t) => {
+  const api = await open(t);
+  const linkId = await api.link('anna', 'berit', 'k-1');
+  await api.pay('anna', linkId, 1, { name: 'Ny', spentOn: '2026-12-09' });
+  await api.pay('anna', linkId, 1, { name: 'Gammal', spentOn: '2026-12-01' });
+  await write(api.db, "UPDATE shared_entries SET created_at = '2026-12-30T11:00:00.000Z' WHERE name = 'Gammal'");
+  await api.pay('anna', linkId, 1, { name: 'Samma dag, först', spentOn: '2026-12-01' });
+  assert.deepEqual((await api.get('berit')).shared.entries.map(({ name }) => name), ['Ny', 'Gammal', 'Samma dag, först']);
+  // Den avslutade listans plats avgörs av raden som lades in sist, inte av den som står överst.
+  await api.unlink('anna', linkId);
+  await api.pay('anna', await api.link('anna', 'berit', 'k-2'), 1, { name: 'Mellan' });
+  await write(api.db, "UPDATE shared_entries SET created_at = '2026-12-30T10:30:00.000Z' WHERE name = 'Mellan'");
+  await api.unlink('anna', 'k-2');
+  assert.deepEqual((await api.get('anna')).former.map((list) => list.linkId), ['k-1', 'k-2']);
+});
+
+// Fyller en lista. ago är hur länge sedan raderna lades in, i ms.
+async function fill(api, count, { linkId = 'k-1', own = 'anna', partner = 'berit', mine = 0, ago = 48 * HOUR, prefix = 'f' } = {}) {
+  const created = new Date(Date.parse(NOW) - ago).toISOString();
+  await write(api.db, `INSERT INTO shared_entries (user_id, entry_id, link_id, partner_id, mine, kind, name, amount_ore, partner_share_ore, spent_on, created_at)
+    SELECT ?, ? || n, ?, ?, ?::int, 'expense', 'Rad', 200, 100, '2026-12-01', ? FROM generate_series(1, ?::int) AS n`,
+  [api.accounts[own].id, prefix, linkId, api.accounts[partner].id, mine, created, count]);
+}
+
+test('(GU16) en lista tar 2 000 rader, bådas tillsammans, och bara den listan räknas', async (t) => {
+  assert.deepEqual(SHARED_LIMITS, { listRows: 2000, ownRowsPerDay: 100 });
+  const api = await open(t);
+  const linkId = await api.link('anna', 'berit', 'k-1');
+  const body = { linkId, kind: 'expense', name: 'Sist', amountSek: 2, percent: 50, spentOn: '2026-12-05' };
+  await fill(api, 1999);
+  await fill(api, 2000, { linkId: 'k-gammal', prefix: 'g' });
+  await fill(api, 2000, { own: 'berit', partner: 'anna', linkId: 'k-gammal', prefix: 'g' });
+  // Två samtidigt på den sista platsen: en ryms.
+  const answers = await Promise.all([1, 2].map((n) => api.send('anna', 'POST', PATH, body, { saveId: SAVE_ID.replace(/1$/, String(n)) })));
+  assert.deepEqual(answers.map(({ statusCode }) => statusCode).sort(), [201, 400]);
+  const full = await api.send('anna', 'POST', PATH, body);
+  assert.deepEqual([full.statusCode, full.body], [400, { error: 'Listan är full. Ta bort rader som du har lagt in, men tänk på att skulden räknas om. Eller börja med en tom lista: ta bort kopplingen och bjud in igen. Den gamla listan går att läsa, men skulden följer inte med.' }]);
+  // Båda råden är sanna.
+  const { shared } = await api.get('anna');
+  assert.equal(shared.entries.length, 2000);
+  await api.ok('anna', 204, 'DELETE', `${PATH}/${shared.entries.find(({ mine }) => mine).id}`);
+  await api.pay('anna', linkId, 2);
+  assert.equal((await api.send('anna', 'POST', PATH, body)).statusCode, 400);
+  await api.unlink('anna', linkId);
+  const next = await api.link('anna', 'berit', 'k-2');
+  await api.pay('anna', next, 2);
+  const after = await api.get('anna');
+  assert.deepEqual([after.shared.entries.length, after.shared.summary.balanceOre, after.former.map(({ entries }) => entries.length)], [1, 100, [2000, 2000]]);
+});
+
+test('(GU16) ett konto lägger in 100 rader per dygn, i alla sina listor, och partnerns räknas inte', async (t) => {
+  const api = await open(t);
+  const linkId = await api.link('anna', 'berit', 'k-1');
+  await fill(api, 60, { mine: 1, ago: DAY - 1, prefix: 'a' });
+  await fill(api, 39, { mine: 1, ago: 0, prefix: 'b', linkId: 'k-gammal' });
+  await fill(api, 50, { mine: 1, ago: DAY, prefix: 'c' });
+  await fill(api, 150, { mine: 0, ago: 0, prefix: 'd' });
+  await fill(api, 150, { own: 'berit', partner: 'anna', mine: 0, ago: 0, prefix: 'e' });
+  await api.pay('anna', linkId, 1);
+  const before = await api.rows();
+  for (const kind of ['expense', 'payment']) {
+    const res = await api.send('anna', 'POST', PATH, { linkId, kind, name: 'En till', amountSek: 2, percent: 50, spentOn: '2026-12-05' });
+    assert.deepEqual([res.statusCode, res.body], [429, { error: 'Du har lagt in 100 rader det senaste dygnet. Försök igen senare.' }]);
+  }
+  assert.deepEqual(await api.rows(), before);
+  await api.pay('berit', linkId, 1);
+});
+
+test('(GU16) listorna gås igenom en gång: 2 000 rader ger 2 000 läsningar av fältet, inte fler', async () => {
+  let reads = 0;
+  const rows = Array.from({ length: 2000 }, (_, i) => ({
+    entry_id: `e-${i}`, get link_id() { reads += 1; return i % 2 === 0 ? 'k-1' : 'k-2'; }, mine: 1, kind: 'payment', name: null, amount_ore: 1, partner_share_ore: 1, spent_on: '2026-12-01', created_at: NOW, email: null
+  }));
+  const copied = Array.prototype[Symbol.iterator];
+  let steps = 0;
+  const db = { run: async (sql) => ({ rows: sql.includes('shared_entries') ? rows : [], changes: 0 }) };
+  Array.prototype[Symbol.iterator] = function counted() {
+    const inner = copied.call(this);
+    return { next: () => { steps += 1; return inner.next(); }, [Symbol.iterator]() { return this; } };
+  };
+  let answer;
+  try {
+    answer = await readShared(db, 'anna');
+  } finally {
+    Array.prototype[Symbol.iterator] = copied;
+  }
+  assert.deepEqual(answer.former.map(({ linkId, entries }) => [linkId, entries.length]), [['k-2', 1000], ['k-1', 1000]]);
+  assert.equal(reads <= 3 * rows.length && steps <= 3 * rows.length, true, `${reads} läsningar, ${steps} steg`);
+});
+
+test('(GU15) en borttagen rad: sessionen prövas igen under låset, och en sparning utan X-Save-Id också', async (t) => {
+  const api = await open(t);
+  const { anna } = api.accounts;
+  const linkId = await api.link('anna', 'berit', 'k-1');
+  const entry = await api.pay('anna', linkId, 100);
+  const before = await api.rows();
+  const real = await api.db;
+  const sessionToken = anna.cookie.split('=')[1];
+  // Sessionen återkallas när vägen redan har prövat den.
+  const begin = real.engine.transaction.bind(real.engine);
+  t.mock.method(real.engine, 'transaction', async (work) => {
+    await write(api.db, 'UPDATE sessions SET revoked_at = ? WHERE user_id = ?', [NOW, anna.id]);
+    return begin(work);
+  });
+  const active = () => write(api.db, 'UPDATE sessions SET revoked_at = NULL');
+  const body = { linkId, kind: 'payment', amountSek: 1, spentOn: '2026-12-05' };
+  for (const [method, path, sent, extra] of [['DELETE', `${PATH}/${entry.id}`], ['POST', PATH, body], ['POST', PATH, body, { saveId: SAVE_ID }], ['DELETE', '/api/partner', { linkId }]]) {
+    await active();
+    const res = await api.send('anna', method, path, sent, extra);
+    assert.deepEqual([res.statusCode, res.body], [401, { error: 'Du är inte inloggad.' }], `${method} ${path}`);
+    assert.deepEqual(await api.rows(), before);
+  }
+  assert.equal((await readRows(api.db, 'SELECT user_id FROM partner_links')).length, 2);
+  assert.equal(await removeEntry(real, { userId: anna.id, sessionToken: api.accounts.berit.cookie.split('=')[1], entryId: entry.id, now: NOW }).then(({ status }) => status), 401, 'en annans session');
+  t.mock.restoreAll();
+  await active();
+  assert.deepEqual(await removeEntry(real, { userId: anna.id, sessionToken, entryId: entry.id, now: NOW }), { status: 204 });
+});
+
+test('(GU17) bytet, borttagningen och Ta bort listan låser kontona före raderna, i id-ordning', async (t) => {
+  const api = await open(t, ['anna', 'berit', 'cecilia', 'david']);
+  const { anna, berit, cecilia } = api.accounts;
+  // Berit är Annas partner utan någon rad, Cecilia en tidigare partner och David ingetdera.
+  await fill(api, 1, { own: 'cecilia', partner: 'anna', linkId: 'k-gammal' });
+  await api.link('anna', 'berit', 'k-1');
+  await fill(api, 1, { own: 'david', partner: 'cecilia', linkId: 'k-annan' });
+  const statements = [];
+  const real = await api.db;
+  const recorder = { run: async (sql, params) => { const result = await real.run(sql, params); statements.push([sql.trim(), result.rows]); return result; }, transaction: (work) => real.transaction(work) };
+  assert.deepEqual((await lockWithPartners(recorder, anna.id)).map(({ id }) => id), [anna.id, berit.id, cecilia.id].sort());
+  assert.match(statements[0][0], /ORDER BY id FOR UPDATE$/);
+  statements.length = 0;
+  assert.equal(await removeList(recorder, { userId: cecilia.id, linkId: 'k-gammal' }), true);
+  assert.deepEqual(statements.map(([sql]) => sql.split(' ').slice(0, 3).join(' ')), ['SELECT id FROM', 'DELETE FROM shared_entries\n']);
+  assert.deepEqual(statements[0], ['SELECT id FROM users WHERE id = ? FOR UPDATE', [{ id: cecilia.id }]]);
 });
 
 test('(GU5) kopplingen är alltid sessionens egen, och partnern kommer aldrig ur kroppen', async (t) => {

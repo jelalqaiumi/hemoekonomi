@@ -228,13 +228,12 @@ export async function setSharing(db, { userId, sessionToken, linkId, shares, now
   });
 }
 
-export async function removeLink(db, { userId, linkId }) {
+export async function removeLink(db, { userId, sessionToken, linkId, now }) {
   return transaction(db, async () => {
-    const link = await ownLink(db, userId);
-    if (link === null) {
-      return LINK_GONE;
+    await readRows(db, SQL_LOCK_USERS, [userId, (await ownLink(db, userId))?.partner_id ?? userId]);
+    if (!(await isSessionActive(db, { userId, sessionToken, now }))) {
+      return NOT_LOGGED_IN;
     }
-    await readRows(db, SQL_LOCK_USERS, [userId, link.partner_id]);
     const { changes } = await write(
       db,
       'DELETE FROM partner_links WHERE link_id = ? AND (user_id = ? OR partner_id = ?)',

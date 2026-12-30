@@ -4427,6 +4427,7 @@ const sharedView = createSharedView({
   send: sendWithSession,
   epoch: () => accountEpoch,
   today: todayIso,
+  onPartner: partnerView.setPartner,
   month: partnerView.month,
   userStep: () => userStep,
   onLateError: (text) => monthErrors.add('save', text)
