@@ -415,8 +415,8 @@ test('(PA12) svaret och borttagningen kr√§ver den egna kopplingens linkId, och √
   const expected = [['anna', 'berit', 1], ['berit', 'anna', 0], ['cecilia', 'doris', 0], ['doris', 'cecilia', 0]];
   assert.deepEqual(await links(db), expected);
   assert.deepEqual([await budgetOwnerFor(db, 'berit'), await budgetOwnerFor(db, 'anna')], ['anna', null]);
-  assert.deepEqual(await readPartner(db, { userId: 'anna', now: NOW }), { partner: { linkId: 'k-1', email: address('berit'), shares: true, partnerShares: false }, invite: null });
-  assert.deepEqual(await readPartner(db, { userId: 'berit', now: NOW }), { partner: { linkId: 'k-1', email: address('anna'), shares: false, partnerShares: true }, invite: null });
+  assert.deepEqual(await readPartner(db, { userId: 'anna', now: NOW }), { partner: { linkId: 'k-1', email: address('berit'), shares: true, partnerShares: false, balanceOre: 0 }, invite: null });
+  assert.deepEqual(await readPartner(db, { userId: 'berit', now: NOW }), { partner: { linkId: 'k-1', email: address('anna'), shares: false, partnerShares: true, balanceOre: 0 }, invite: null });
 
   for (const linkId of ['k-0', 'k-2', '']) {
     assert.deepEqual(await share('berit', linkId, true), LINK_GONE, linkId);
