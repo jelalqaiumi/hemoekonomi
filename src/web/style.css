@@ -1926,6 +1926,59 @@ button.goal-deposit:hover {
   padding-left: 1.25rem;
 }
 
+/* Jämförelsen med Konsumentverket i Översikt (ARKITEKTUR.md, "Etapp 6.5"). */
+.comparison-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 0 1rem;
+  margin-top: 1rem;
+}
+
+.comparison-people .field span {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.comparison-people select {
+  width: 100%;
+}
+
+.comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.comparison-table th,
+.comparison-table td {
+  padding: 0.4rem 1rem 0.4rem 0;
+  border-bottom: 1px solid var(--kant);
+  text-align: left;
+}
+
+.comparison-table tbody th {
+  min-width: 7rem;
+  white-space: normal;
+}
+
+.comparison-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.comparison-notes {
+  color: var(--text-svag);
+  font-size: 0.9rem;
+}
+
+.comparison-notes a {
+  color: var(--lank);
+}
+
+#comparison-card .empty-state:empty,
+#comparison-card .form-error:empty,
+#comparison-year:empty {
+  display: none;
+}
+
 /* Rörelse. Varje animation, övergång och förflyttning stängs av i blocket sist. */
 @keyframes vy-in {
   from {

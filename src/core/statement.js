@@ -30,6 +30,8 @@ const DATE_COMPACT = /^(\d{4})(\d{2})(\d{2})$/;
 
 const DATE_DAY_FIRST = /^(\d{2})\.(\d{2})\.(\d{4})$/;
 
+const WHOLE_NUMBER = /^\d+$/;
+
 const MAX_AMOUNT_ORE = 999999999;
 
 const DUPLICATE_DAYS = 3;
@@ -199,7 +201,12 @@ export function guessColumns(rows) {
     !taken.includes(index) && data.filter(({ cells }) => matches(cells[index] ?? '')).length * 2 >= data.length
   )) ?? null;
   const date = firstWhere(isDate, []);
-  const amount = firstWhere(isAmount, [date]);
+  // Ett radnummer eller ett kontonummer är heltal utan tecken. Har någon annan kolumn
+  // decimaler eller minus är det aldrig beloppet.
+  const cellsOf = (index) => data.map(({ cells }) => cells[index] ?? '').filter((cell) => cell.trim() !== '');
+  const isNumbering = (index) => cellsOf(index).every((cell) => WHOLE_NUMBER.test(cell.replace(/\s/g, '')));
+  const hasAmounts = columns.some((index) => cellsOf(index).some((cell) => isAmount(cell) && !WHOLE_NUMBER.test(cell.replace(/\s/g, ''))));
+  const amount = firstWhere(isAmount, hasAmounts ? [date, ...columns.filter(isNumbering)] : [date]);
 
   let text = null;
   let longest = 0;

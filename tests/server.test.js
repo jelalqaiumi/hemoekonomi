@@ -218,6 +218,7 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/rakna.js', path.join(getWebDir(), 'rakna.js'), JS_TYPE);
   await assertFileServed(port, '/avtal.js', path.join(getWebDir(), 'avtal.js'), JS_TYPE);
   await assertFileServed(port, '/import.js', path.join(getWebDir(), 'import.js'), JS_TYPE);
+  await assertFileServed(port, '/jamforelse.js', path.join(getWebDir(), 'jamforelse.js'), JS_TYPE);
   await assertFileServed(port, '/kalender.js', path.join(getWebDir(), 'kalender.js'), JS_TYPE);
   await assertFileServed(port, '/artikel.js', path.join(getWebDir(), 'artikel.js'), JS_TYPE);
   await assertFileServed(port, '/sw.js', path.join(getWebDir(), 'sw.js'), JS_TYPE);
@@ -364,7 +365,7 @@ test('(IN5) manifestet har appens namn, temats färger och ikoner i den storlek 
   }
   const app = (await rawRequest(port, '/app')).body.toString('utf8');
   assert.equal(app.split('<link rel="manifest" href="/app.webmanifest" />').length, 2);
-  assert.equal(app.split('<link rel="apple-touch-icon" href="/bilder/app-192.png" />').length, 2);
+  assert.equal(app.split('<link rel="apple-touch-icon" href="/bilder/app-512-maskbar.png" />').length, 2);
   for (const [, sokvag] of PUBLIC_PAGES) {
     assert.equal((await rawRequest(port, sokvag)).body.includes('app.webmanifest'), false, sokvag);
   }

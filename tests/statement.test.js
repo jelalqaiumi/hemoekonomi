@@ -160,6 +160,14 @@ test('(KU3) gissningen: rubrik, första datumet, första beloppet och den längs
     header: true, date: 0, text: 3, amount: 4, amountIn: null
   });
   assert.deepEqual(guess('-5,00;Lunch;2026-01-02\n7;Lön;2026-01-03'), { header: false, date: 2, text: 1, amount: 0, amountIn: null });
+  // Radnummer och kontonummer före beloppet, också med blanksteg och med en tom ruta.
+  assert.deepEqual(guess('Rad;Konto;Datum;Text;Belopp\n1;8327 123 456;2026-01-02;ICA;-12,50\n2;;2026-01-03;Lön;30000'), { header: true, date: 2, text: 3, amount: 4, amountIn: null });
+  assert.equal(guess('1;2026-01-02;ICA;12,50\n2;2026-01-03;SL;30').amount, 3);
+  assert.equal(guess('1;2026-01-02;ICA;-12\n2;2026-01-03;SL;30').amount, 3);
+  // Beloppen är ifyllda på färre än hälften av raderna: hellre inget än radnumret.
+  assert.equal(guess('1;2026-01-02;ICA;-1,50\n2;2026-01-03;SL;\n3;2026-01-04;SJ;').amount, null);
+  // Bara heltal utan tecken: den första.
+  assert.equal(guess('2026-01-02;ICA;12;100\n2026-01-03;SL;30;70').amount, 2);
   // Ett datum utan streck är också ett tal, men aldrig beloppet.
   assert.deepEqual(guess('20260102;20260101;ICA;-5'), { header: false, date: 0, text: 2, amount: 3, amountIn: null });
   // Två lika långa texter: den första.

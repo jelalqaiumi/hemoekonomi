@@ -8755,7 +8755,7 @@ const KB_TEXT = Object.freeze([
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
   'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
   'email-note', 'email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'email-status',
-  'logout-all-error', 'account-export-error', 'account-csv-error', 'import-file-error', 'import-columns-error', 'import-status', 'import-load-error', 'import-save-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
+  'logout-all-error', 'account-export-error', 'account-csv-error', 'import-file-error', 'import-columns-error', 'import-status', 'import-load-error', 'import-save-error', 'comparison-message', 'comparison-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
   'calc-growth-start-error', 'calc-growth-monthly-error', 'calc-growth-rate-error', 'calc-growth-years-error',
   'calc-growth-final', 'calc-growth-paid', 'calc-growth-return', 'calc-growth-end',
   'calc-loan-amount-error', 'calc-loan-rate-error', 'calc-loan-months-error', 'calc-loan-amortization-error',
@@ -8776,7 +8776,7 @@ const KB_BARN = Object.freeze([
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
   'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
   'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months',
-  'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month'
+  'comparison-people', 'comparison-rows', 'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
@@ -8802,6 +8802,7 @@ const KB_FASTA = Object.freeze([
   'report-card', 'report-period-3', 'report-period-6', 'report-period-12', 'report-download',
   'ring-table', 'trend-key', 'trend-table', 'trend-summary',
   'overview-view', 'back-to-month', 'overview-bills', 'overview-flows-key',
+  'comparison-card', 'comparison-lead', 'comparison-year', 'comparison-retry', 'comparison-result', 'comparison-young', 'comparison-source',
   'account-view', 'back-from-account', 'account-export', 'account-csv', 'account-csv-field',
   'show-import', 'import-view', 'back-from-import', 'import-continue', 'import-retry', 'import-save',
   'import-columns', 'import-header', 'import-months', 'import-month-content', 'import-errors',
@@ -8826,6 +8827,7 @@ const KB_DOLDA = Object.freeze([
   'calc-growth-details', 'calc-loan-details', 'contracts-prices', 'subscription-result', 'contracts-whatif', 'whatif-result',
   'calendar-empty', 'calendar-content', 'calendar-undated',
   'import-columns', 'import-months', 'import-month-content', 'import-errors', 'import-retry',
+  'comparison-card', 'comparison-retry', 'comparison-result', 'comparison-young',
   'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
 ]);
 

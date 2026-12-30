@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Hem och Ekonomi</title>
     <link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/bilder/app-192.png" />
+    <link rel="apple-touch-icon" href="/bilder/app-512-maskbar.png" />
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="stylesheet" href="/tema.css" />
     <link rel="stylesheet" href="/style.css" />
@@ -463,6 +463,38 @@
           </table>
         </div>
 
+        <section class="card" id="comparison-card" hidden>
+          <h3>Jämför med Konsumentverkets beräkningar</h3>
+          <p class="lead" id="comparison-lead"></p>
+          <p class="lead" id="comparison-year"></p>
+          <div class="comparison-people" id="comparison-people"></div>
+          <p class="field-hint">Vi sparar inte vad du väljer.</p>
+          <p class="empty-state" id="comparison-message" role="status"></p>
+          <p class="form-error" id="comparison-error" role="alert"></p>
+          <button type="button" class="secondary" id="comparison-retry" hidden>Försök igen</button>
+          <div id="comparison-result" hidden>
+            <div class="calc-table" role="region" aria-label="Jämförelsen" tabindex="0">
+              <table class="comparison-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Område</th>
+                    <th scope="col">Ditt snitt</th>
+                    <th scope="col">Konsumentverket</th>
+                    <th scope="col">Skillnad</th>
+                  </tr>
+                </thead>
+                <tbody id="comparison-rows"></tbody>
+              </table>
+            </div>
+            <div class="comparison-notes">
+              <p id="comparison-young" hidden>Konsumentverket räknar av en del för barn under 8 år. Därför visar vi ingen siffra för mobil och internet när någon är 10 år eller yngre.</p>
+              <p><a id="comparison-source" target="_blank" rel="noopener noreferrer"></a></p>
+              <p>Ditt snitt gäller de senaste tre månaderna. Egna kategorier räknas inte med.</p>
+              <p>Mat: vuxna äter alla mål hemma, och barn under 18 år äter lunch någon annanstans på vardagar. Hygienartiklar ingår inte.</p>
+              <p>El: siffran gäller en lägenhet. Har du elvärme går den inte att jämföra med din.</p>
+            </div>
+          </div>
+        </section>
       </section>
 
       <section id="account-view" hidden>

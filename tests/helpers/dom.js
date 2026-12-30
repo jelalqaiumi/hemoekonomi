@@ -13,7 +13,7 @@ const ICONS_FILE_SPECIFIER = `'${new URL('../../src/web/ikoner.js', import.meta.
 const RAKNA_SPECIFIER = "'/rakna.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
-const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import']);
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import', 'jamforelse']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const ARTIKEL_PATH = fileURLToPath(new URL('../../src/web/artikel.js', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
@@ -517,7 +517,8 @@ export function createDom() {
     skapa('div', 'overview-flows'),
     skapa('p', 'overview-flows-key', { className: 'flow-keys', hidden: true }),
     skapa('div', 'overview-chart', { className: 'chart' }),
-    skapa('tbody', 'overview-rows')
+    skapa('tbody', 'overview-rows'),
+    elementsFromHtml(comparisonCardHtml(), registry)
   );
 
   // Vyn Mitt konto ur index.html (ARKITEKTUR.md, "Etapp 1", "Mitt konto").
@@ -756,7 +757,7 @@ async function moduleUrl(modulePath) {
   return `data:text/javascript;base64,${Buffer.from(kod, 'utf8').toString('base64')}`;
 }
 
-export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage() }) {
+export async function loadApp(t, { document, window = new FakeElement('window'), fetch, idag, createObjectURL = forvaldCreateObjectURL, search = '', sessionStorage = createSessionStorage(), visaJamforelse = false }) {
   if (appLaddad) {
     throw new Error(
       'loadApp har redan en levande instans av src/web/app.js: ett andra anrop ger två instanser som delar globalThis och laddarens dag. Ett underordnat test har en egen testkontext men samma process.'
@@ -770,7 +771,12 @@ export async function loadApp(t, { document, window = new FakeElement('window'),
     throw new Error('loadApp: en instans av src/web/artikel.js lever redan och delar globalThis och laddarens dag.');
   }
 
-  const kalla = await fs.readFile(APP_PATH, 'utf8');
+  let kalla = await fs.readFile(APP_PATH, 'utf8');
+  if (visaJamforelse) {
+    // Som när COMPARISON_VISIBLE är true.
+    assert.equal(kalla.split('visible: COMPARISON_VISIBLE').length, 2);
+    kalla = kalla.replace('visible: COMPARISON_VISIBLE', 'visible: true');
+  }
   const antal = kalla.split(CORE_SPECIFIER).length - 1;
   assert.notEqual(
     antal,
@@ -903,6 +909,13 @@ function elementsFromHtml(html, registry) {
 export function accountViewHtml() {
   const html = readFileSync(INDEX_PATH, 'utf8').replaceAll('\r\n', '\n');
   return html.slice(html.indexOf('<section id="account-view"'), html.indexOf('<section id="import-view"'));
+}
+
+// Kortet med Konsumentverkets beräkningar ur index.html ("Etapp 6.5").
+export function comparisonCardHtml() {
+  const html = readFileSync(INDEX_PATH, 'utf8');
+  const start = html.indexOf('<section class="card" id="comparison-card"');
+  return html.slice(start, html.indexOf('</section>', start) + '</section>'.length);
 }
 
 // Vyn Kontoutdrag ur index.html ("Etapp 6.4: hämta in ett kontoutdrag").

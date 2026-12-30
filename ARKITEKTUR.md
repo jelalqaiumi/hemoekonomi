@@ -39197,11 +39197,13 @@ Ingen ny väg och ingen lagring: `GET /api/oversikt/<månad>` har redan talen, o
   listan är tom. Den kastar `RangeError` på samma sätt som `trendSummary`, med de egna texterna `largestFlowOre kräver …`, också för `savingOre`.
 - `renderOverviewFlows(months)` i `app.js` ritar en `svg` med `role="img"` och titeln `Inkomster, utgifter och sparande per månad`. Tre staplar per
   månad från en gemensam nollinje, höjden `Math.round(belopp * H / största)`, minst 1 när beloppet är över 0. Varje stapel har en `<title>`
-  `` `${monthLabel(month)}, inkomster: ${formatSek(ore)}` `` (`utgifter`, `sparande`). Under varje grupp står månadens tre första
+  `` `${monthLabel(month)}, inkomster: ${formatSek(ore)}` `` (`utgifter`, `sparande`). Under varannan grupp står månadens tre första
   bokstäver, i `<text>`.
 - Klasserna `flow-bar-income`, `flow-bar-expense`, `flow-bar-saving` och `flow-key-…` använder `--typ-income`, `--typ-variable` och `--typ-savings`.
 - Är största beloppet 0 visas i stället för diagrammet och förklaringen: `Inget att visa än. Lägg till inkomster och utgifter så visas de här.`
-- `clearOverview` tömmer `#overview-flows`.
+- Förklaringen har `id="overview-flows-key"` och är `hidden` när diagrammet inte visas.
+- Varannan månads text visas, på alla bredder: Chrome gav åtta bildpunkter höga bokstäver på 320 px med alla tolv.
+- `clearOverview` tömmer `#overview-flows` och döljer förklaringen.
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
@@ -39211,8 +39213,8 @@ Ingen ny väg och ingen lagring: `GET /api/oversikt/<månad>` har redan talen, o
 | (TV4) samma, (KB1) | diagrammet töms vid utloggning | raden i `clearOverview` borttagen |
 | (TV5) `tema.test.js`-mönstret | klasserna har de tre tokenerna | en token bytt |
 
-**Ändras:** `helpers/dom.js` och (KB1)-listan i `app.test.js` får `overview-flows`. `#overview-chart` och dess tester ändras inte.
-**Bara Chrome avgör** om 36 staplar och månadernas text går att läsa på 320 px. Gör de inte det visas varannan månads text.
+**Ändras:** `helpers/dom.js` och (KB1)-listan i `app.test.js` får `overview-flows` och `overview-flows-key`. `#overview-chart` och dess tester ändras inte.
+Prövat i Chrome på 320, 390, 639, 820 och 1280 px i paketet: staplarna och varannan månads text går att läsa.
 
 - **Beslut:** Kvar står kvar i ett eget diagram, eftersom det kan vara negativt. Ingen ny väg. (nej)
 
@@ -39239,8 +39241,12 @@ Ingen ny väg och ingen lagring: `GET /api/oversikt/<månad>` har redan talen, o
 ```
 
 De två färgerna är värdet av `--bakgrund` i ljust läge, skrivet som hexkod; ett test jämför dem med `tema.css`. `index.html` får
-`<link rel="manifest" href="/app.webmanifest" />` och `<link rel="apple-touch-icon" href="/bilder/app-192.png" />`.
+`<link rel="manifest" href="/app.webmanifest" />` och `<link rel="apple-touch-icon" href="/bilder/app-512-maskbar.png" />`: iPhone fyller genomskinliga hörn med svart, och den
+maskbara har hel bakgrund.
 `PAGE_POLICY` får `manifest-src 'self'; worker-src 'self'; ` efter `connect-src 'self'; `.
+
+`/sw.js` svarar med en egen policy, `WORKER_POLICY`: `DEFAULT_POLICY` med `connect-src 'self'`. En service worker följer policyn i sitt eget
+svar, och `DEFAULT_POLICY` ensam hade stoppat dess hämtningar.
 
 **`offline.html`:** `<title>Ingen anslutning | Hem och Ekonomi</title>`, `<h1>Du är inte ansluten</h1>`,
 `<p>Appen behöver internet för att visa din budget. Inget av det du har lagt in sparas på enheten.</p>` och
@@ -39262,7 +39268,7 @@ const OFFLINE_FILES = ['/offline.html', '/offline.css', '/tema.css'];
 
 `app.js`: `navigator.serviceWorker?.register('/sw.js')` efter att sidan startat. Ett fel sväljs utan text.
 
-**Texterna.** `cookies.html` och avsnittet Kakor i `integritet.html` får sist:
+**Texterna.** Avsnittet `Inga andra kakor` i `cookies.html` och avsnittet Kakor i `integritet.html` får sist:
 `Appen sparar en sida på enheten som visas när du saknar internet. Den innehåller inga uppgifter om dig.` README beskriver
 installationen i Chrome, Edge och Safari (Dela, Lägg till på hemskärmen).
 
@@ -39305,7 +39311,7 @@ Ett år utan poster ger filen med bara rubrikerna.
 
 **Gränssnittet.** I kortet `Dina uppgifter`, efter JSON-knappen: `<label for="account-csv-year">Poster för ett år, till kalkylprogram</label>`,
 `<select id="account-csv-year">` med innevarande år och de fyra före, `<button … id="account-csv">Ladda ner som CSV</button>` och
-`#account-csv-error`. Klicket går genom `downloadFile`. Policyns punkt om nedladdning får sist: `Posterna finns också som CSV-fil, ett år i taget.`
+`#account-csv-error`. Kortets båda felrader står sist, efter knapparna, som (AV1) kräver. Klicket går genom `downloadFile`. Policyns punkt om nedladdning får sist: `Posterna finns också som CSV-fil, ett år i taget.`
 
 | Punkt | Prövar | Mutationer |
 |-------|--------|------------|
@@ -39316,7 +39322,7 @@ Ett år utan poster ger filen med bara rubrikerna.
 | (CP5) `account-view.test.js` | adressen följer det valda året, filnamnet, fel, dubbelklick och kontobyte | året alltid innevarande |
 
 **Ändras:** `EXPORT_BUTTON` i (MK1), regeln `#account-export` i samma fil (`#account-csv` läggs till), `FELVÄGAR`, `helpers/dom.js`.
-**Bara en körning avgör:** tiden för ett år med 100 återkommande poster. Över två sekunder lämnas till arkitekten.
+Mätt i paketet mot databasen i minnet: ett år med 100 återkommande poster tog 0,5 till 0,9 sekunder.
 
 - **Ett år i taget.** Skäl: antalet frågor till databasen får en gräns. (nej)
 - **`readMonth` och ingen egen sats.** (ja, 2026-08-23 om två facit för samma belopp)
@@ -39356,16 +39362,18 @@ export function markDuplicates(entries, items)         // [boolean], samma ordni
 | teckenkod | UTF-8 med `fatal`, annars Windows-1252. BOM tas bort |
 | fel sorts fil | börjar med `PK` eller med `D0 CF 11 E0`: Excel-texten. Innehåller en nolla: feltexten för en oläslig fil |
 | avgränsare | den av `;`, tabb och `,` som ger flest kolumner på flest av de 20 första raderna med innehåll. Minst två kolumner |
-| citattecken | som RFC 4180: `""` inom citattecken, radbrytning inom citattecken, `CRLF` eller `LF` |
+| citattecken | som RFC 4180: `""` inom citattecken, radbrytning inom citattecken, `CRLF` eller `LF`. Avslutas ett citattecken aldrig är hela filen oläslig, så att inga rader försvinner tyst |
 | rader | högst 2 000 med innehåll |
 | rubrikrad | `header` är `true` när inget av fälten i första raden går att läsa som datum |
 | datum | `ÅÅÅÅ-MM-DD`, `ÅÅÅÅ/MM/DD`, `ÅÅÅÅMMDD`, `DD.MM.ÅÅÅÅ`, de två första också följda av ett klockslag. Prövas med `isValidIsoDate`. `DD/MM/ÅÅÅÅ` godtas inte, eftersom det kan vara månaden först |
 | belopp | blanksteg (också `\u00a0`, `\u202f`) och `kr` eller `SEK` tas bort, `\u2212` blir minus. Sist `,` eller `.` med en eller två siffror är decimaler; övriga `,` och `.` ska dela i grupper om tre. Allt räknas i heltal öre |
-| en eller två beloppskolumner | utan `amountIn` avgör tecknet. Med `amountIn` är den ena uttag och den andra insättningar, oavsett tecken; båda ifyllda är ett fel |
+| en eller två beloppskolumner | utan `amountIn` avgör tecknet. Med `amountIn` är den ena uttag och den andra insättningar, oavsett tecken; båda ifyllda är ett fel. `0,00` räknas som tomt när den andra är ifylld |
 | namn | kontrolltecken blir blanksteg, blanksteg i rad blir ett, klipps till 60 tecken räknat som `[...text]` |
 
 `guessColumns` väljer första kolumnen där minst hälften av raderna är datum, sedan första där minst hälften är belopp men inte
-datum, sedan den övriga kolumnen med längst text i snitt. Gissningen är bara förval i väljarna.
+datum, sedan den övriga kolumnen med längst text i snitt. En kolumn där minst hälften är datum eller belopp är aldrig text. Beloppet är aldrig en
+kolumn vars värden alla är heltal utan tecken (radnummer, kontonummer) när en annan kolumn har ett belopp med decimaler eller minus; finns då ingen
+kolumn kvar väljs ingen. Gissningen är bara förval i väljarna, som visar högst 50 kolumner och 40 tecken av varje ruta.
 
 Fel per rad: `Datumet går inte att läsa.`, `Beloppet går inte att läsa.`, `Beloppet är 0.`, `Beloppet är för stort.` (över 9 999 999,99 kr), `Texten saknas.`,
 `Både uttag och insättning är ifyllda.` Första träff vinner i ordningen datum, belopp, text. En felrad stoppar inte de andra.
@@ -39382,7 +39390,7 @@ Fel per rad: `Datumet går inte att läsa.`, `Beloppet går inte att läsa.`, `B
   Är kategorin dold ges inget förslag.
 - En post i månaden, ur `GET /api/manad/<månad>`, motsvarar en rad när slag och belopp är lika och datumet (`occurredOn`, annars `dueDate`) ligger högst
   tre dagar bort, eller när posten är återkommande. Slaget för en negativ rad är här utgift eller sparande. Varje post motsvarar högst en rad: först paras rader med
-  exakt samma datum, sedan övriga i filens ordning. Så blir två likadana köp samma dag inte dubbletter av en enda post.
+  exakt samma datum, sedan övriga i filens ordning, var och en med den närmaste posten i tid och en återkommande sist. Så blir två likadana köp samma dag inte dubbletter av en enda post.
 
 ### Vägarna
 
@@ -39420,6 +39428,10 @@ ger alltså aldrig `410`. Posterna är vanliga engångsposter och går att ändr
 - En dubblett är inte ikryssad och märks `Finns kanske redan`. Övriga är ikryssade.
 - Ovanför raderna: `Kontrollera kategorierna innan du sparar. Kryssa ur flyttar mellan dina egna konton, annars räknas de som inkomst eller utgift.`
 - Felraderna står i en egen lista, `` `Rad ${line}: ${message}` ``, under rubriken `De här raderna kunde inte läsas`. Högst 50 visas, sedan `` `Och ${antal} till.` ``
+- `1 rad` i månadsväljaren och `Spara 1 post` i singular.
+- Ett namn som inte går att spara stoppas före anropet: `Rad ${line}: ${felet ur valideringen}`, med fokus på namnet.
+- Efter `422` är ett tidigare försök sparat: serverns text visas, månadens poster hämtas om, dubbletterna märks på nytt och nästa försök får ett nytt id.
+- Kontots kategorier hämtas igen om listan är tom när en månad öppnas.
 - Ändras kolumnerna eller filen börjar steg 3 om. Byts månaden hämtas månadens poster på nytt; ändringar i den lämnade månaden behålls i minnet.
 
 | Läge | Text |
@@ -39432,7 +39444,7 @@ ger alltså aldrig `410`. Posterna är vanliga engångsposter och går att ändr
 | månadens poster eller förslagen går inte att hämta | `GENERAL_ERROR` eller serverns text och knappen `Försök igen`. Inga rader visas, eftersom dubbletterna då är okända |
 | ikryssad rad utan kategori | `Välj kategori på varje rad du vill ta med.`, fokus på den första |
 | inga eller över 200 ikryssade | `Kryssa i minst en rad.`, `Högst 200 rader kan sparas på en gång. Kryssa ur några och spara dem efteråt.` |
-| sparat | `` `${antal} poster sparades i ${månad}.` `` (`En post sparades i …`). Raderna tas bort ur vyn, månaden hämtas om |
+| sparat | `` `${antal} poster sparades i ${månad}.` `` (`En post sparades i …`), månaden med liten bokstav. Raderna tas bort ur vyn, månaden hämtas om |
 | okänt utfall eller fel | texten vid knappen, raderna kvar, samma id vid nästa försök |
 
 Filen, raderna och id:t finns bara i minnet. De släpps när vyn lämnas, vid utloggning och när sidan återställs ur bakåtcachen.
@@ -39446,7 +39458,7 @@ Exporten ändras inte.
 |-------|--------|------------|
 | (KU1) `statement.test.js` | teckenkoderna med `å`, BOM, Excel, noll, varje avgränsare, citattecken med `;` och radbrytning, radnumret efter en sådan rad, 2 000 och 2 001 rader | en per regel |
 | (KU2) samma | varje datumformat, ogiltigt datum, `03/04/2026`; `-1 234,50`, `1.234,50`, `1,234.50`, `\u221250`, `50 kr`, `1.234` och `1,234` (båda 1 234 kr), `12.34.5` (fel), `0,00`, största beloppet och ett öre till; två kolumner | `\u2212` borttaget; grupperna prövas inte; en gräns ett steg |
-| (KU3) samma | gissningen med och utan rubrik, saldokolumn efter beloppet, 60 och 61 emoji i namnet | `[...text]` till `text.length`; första till sista |
+| (KU3) samma | gissningen med och utan rubrik, saldokolumn efter beloppet, radnummer och kontonummer före det, 60 och 61 emoji i namnet | `[...text]` till `text.length`; första till sista; villkoret om heltal utan tecken borttaget, och satt också när ingen kolumn har decimaler eller minus |
 | (KU4) samma | historik före nyckelord; `ica` i `Monica` ger inget; dold, okänd och fel typ ger inget; positivt och negativt med samma namn | helt ord borttaget; typen prövas inte |
 | (KU5) samma | två likadana köp mot en post; exakt datum före nära; tre och fyra dagar; återkommande; annat slag | varje regel för sig |
 | (KU6) `import-api.test.js` | 200 och 201 poster, varje rad i svarstabellen, en ogiltig sist ger noll sparade, samma anrop två gånger och samtidigt ger en uppsättning, 200 poster med 60 emoji ryms i 100 000 byte | transaktionen borttagen; månadens villkor borttaget; `X-Save-Id` valfritt |
@@ -39455,8 +39467,8 @@ Exporten ändras inte.
 
 **Ändras:** rubriklistan i (MK1), `FELVÄGAR`, `INLOGGADE`, `ownership.test.js`-listorna (`sharedKeyWrites` får importen), `helpers/dom.js` (en fil med
 `arrayBuffer()` i ett fält), importlistorna för `app.js`, (KB1).
-**Ryms inte 200 poster** i 100 000 byte sänks gränsen, inte tvärtom. **Bara en körning avgör** det, tiden för 200 poster mot
-PostgreSQL, och riktiga filer från bankerna. Användaren kan lämna en exempelfil (F7), men paketet väntar inte på den.
+200 poster med de längsta namnen ryms i 100 000 byte, prövat i (KU6). **Bara en körning avgör** tiden för 200 poster mot
+PostgreSQL och riktiga filer från bankerna. Användaren kan lämna en exempelfil (F7), men paketet väntar inte på den.
 
 ### Beslutslogg 6.4
 
@@ -39534,7 +39546,7 @@ export function compareCosts(rows, months, household, costs)   // [{ key, label,
   delat med antalet sådana månader med `divideRoundHalfUp`.
 - Facit: två i `age25to50`, en i `age4to6` och en i `age7to10` ger `food` `853000`, som i källans exempel, `Mat & dagligvaror` `910000`, `Hem` `158000` och `null` för
   `Mobil och internet`. En ensam i `age18to24` ger `Mobil och internet` `101000`. Provtal: utgifter 600 000, 0 och 700 001 öre, där mittenmånaden är helt tom,
-  ger `yoursOre` `650001`.
+  ger `yoursOre` `650001`. Saknar alla tre månaderna utgifter ger `compareCosts` en tom lista.
 
 ### Vyn
 
@@ -39542,7 +39554,9 @@ Kortet `Jämför med Konsumentverkets beräkningar` sist i Översikt, byggt av `
 `COMPARISON_VISIBLE`, så att testet kan slå på kortet.
 Ingress: `` `Beräkningarna gäller ${year} och ett hushåll i lägenhet. De är uppskattningar, inte ett facit. Boende, transporter, vård och restaurangbesök ingår inte.` ``
 Orden rimlig och skälig används inte, eftersom källans ordval inte är läst.
-Ett `<select>` med 0 till 7 per grupp i `people`, med gruppens `label`, och `Vi sparar inte vad du väljer.`
+Ett `<select>` med 0 till 7 per grupp i `people`, med gruppens `label`, och `Vi sparar inte vad du väljer.` Valen finns kvar när Översikt öppnas igen och
+töms vid utloggning och kontobyte. Kortets fasta text står i `index.html` i ett `hidden` kort. Talen laddas med appen som andra moduler i `/core/`,
+också när brytaren är av; det är anropet och kortet som uteblir.
 
 | Läge | Vad som syns |
 |------|--------------|
@@ -39572,8 +39586,8 @@ Direkt under tabellen, alltid när den visas, ett stycke var:
 | (JF4) `jamforelse.test.js` | varje läge; ett val räknar om utan nytt anrop; inget anrop innehåller hushållet; sent svar efter kontobyte; tömning vid utloggning, med valen | en per läge; `clear` borttaget; hushållet i adressen |
 | (JF5) samma | `app.js` når inte `yearly-values.js` | importen tillagd |
 
-**Ändras:** `server.test.js` (de nya filerna), `helpers/dom.js`, (KB1), importlistorna för `app.js`. Policyn ändras inte. README får en rad och årets rutin: byt filen när
-Konsumentverket ger ut nya beräkningar.
+**Ändras:** `server.test.js` (de nya filerna), `helpers/dom.js`, (KB1), importlistorna för `app.js`. Policyn ändras inte. README får avsnittet `Jämförelsen med Konsumentverket (avstängd)`
+med varje tal att jämföra med PDF:en, som (JF1) prövar mot koden, och årets rutin. Underlaget anger inga sidnummer.
 
 - **Plats i Översikt, inte i Räkna.** Skäl: den bygger på kontots egna utgifter. (nej)
 - **Restauranger räknas inte in i Mat & dagligvaror.** Skäl: källans siffra omfattar inte café och restaurang. (nej)

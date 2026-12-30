@@ -636,6 +636,65 @@ Har du ändrat något hos Render måste tjänsten starta om innan ändringen gä
 
 ---
 
+## Jämförelsen med Konsumentverket (avstängd)
+
+Översikt har ett kort som jämför dina utgifter med Konsumentverkets beräkningar för
+2027. Det är byggt men **syns inte**, eftersom ingen har jämfört siffrorna med
+Konsumentverkets PDF ännu. De är hämtade med ett sökverktyg.
+
+### Siffrorna att jämföra
+
+Öppna https://publikationer.konsumentverket.se/downloads/beraknade-hushallskostnader/2989/view
+(Hushållskostnader 2027) och jämför varje tal nedan. Underlaget säger inte vilka sidor tabellerna står
+på: den ena är per person och ålder, den andra per hushåll. Allt är kronor per månad.
+
+**Per person**
+
+| Post | 0 år | 1–3 år | 4–6 år | 7–10 år | 11–14 år | 15–17 år | 18–24 år | 25–50 år | 51–70 år | 71+ år |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Livsmedel, all mat lagas hemma | 1 050 | 1 120 | 1 730 | 2 160 | 2 680 | 3 090 | 2 870 | 2 760 | 2 530 | 2 480 |
+| Livsmedel, utom lunch på vardagar | 720 | 840 | 1 340 | 1 670 | 2 070 | 2 390 | 2 220 | 2 130 | 1 950 | 1 920 |
+| Kläder och skor | 1 090 | 1 070 | 1 170 | 1 150 | 1 020 | 970 | 880 | 840 | 800 | 730 |
+| Fritid och lek | 130 | 240 | 420 | 470 | 410 | 530 | 640 | 620 | 610 | 570 |
+| Mobiltelefon | – | – | – | 80 | 80 | 140 | 140 | 140 | 110 | 110 |
+| Personlig hygien | 530 | 690 | 180 | 180 | 400 | 610 | 630 | 650 | 630 | 570 |
+| Barn- och ungdomsförsäkring | 240 | 240 | 240 | 240 | 240 | 240 | – | – | – | – |
+| Övrig barnutrustning | 1 040 | 580 | 20 | 20 | – | – | – | – | – | – |
+
+**Per hushåll, efter antal personer**
+
+| Post | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Förbrukningsvaror | 210 | 310 | 470 | 570 | 700 | 800 | 910 |
+| Hemutrustning | 930 | 1 040 | 1 320 | 1 580 | 1 800 | 1 970 | 2 070 |
+| Internet- och mobilabonnemang | 1 010 | 1 240 | 1 470 | 1 710 | 1 940 | 2 170 | 2 410 |
+| Övriga medietjänster | 730 | 780 | 830 | 830 | 830 | 830 | 980 |
+| Hushållsel | 500 | 660 | 880 | 1 090 | 1 270 | 1 440 | 1 610 |
+| Vatten och avlopp | 230 | 460 | 690 | 930 | 1 140 | 1 380 | 1 610 |
+| Hemförsäkring | 150 | 170 | 210 | 260 | 300 | 350 | 390 |
+
+Kontrollera också:
+
+- **Strecken.** Raderna med tomma rutor (mobiltelefon, barnförsäkring och barnutrustning)
+  är de osäkraste.
+- **Att två tal inte har bytt plats** mellan två rader i samma kolumn. Summorna stämmer
+  ändå då.
+- **Avdraget för barn under 8 år** på internet och mobil, 229 kr. Gäller det per barn?
+  Tills det är klart visar appen ingen siffra för mobil och internet när någon är 10 år
+  eller yngre.
+
+Stämmer allt ändras `COMPARISON_VISIBLE` i `src/core/consumer-costs.js` till `true`,
+och testet som kräver `false` ändras i samma steg.
+
+### Varje år
+
+När Konsumentverket ger ut nya beräkningar: byt siffrorna, `year`, `page`, `url` och
+`checked` i `src/core/consumer-costs.js` och i `utkast/varden/konsumentverket.json`, stäng av
+kortet och jämför siffrorna på nytt. Källan och datumet ska alltid stå vid siffrorna, och
+de får inte ingå i något man betalar för utan att Konsumentverket har tillfrågats.
+
+---
+
 ## Mitt konto
 
 Knappen **Mitt konto** i sidomenyn visar vilken adress du är inloggad med. Här kan

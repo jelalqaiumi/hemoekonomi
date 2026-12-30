@@ -45,10 +45,12 @@ import {
   totalsPercent
 } from '/core/percent.js';
 import { itemsFileName } from '/core/items-csv.js';
+import { COMPARISON_VISIBLE } from '/core/consumer-costs.js';
 import { reportFileName } from '/core/report-csv.js';
 import { iconElement } from '/ikoner.js';
 import { createContractsView } from '/avtal.js';
 import { createImportView } from '/import.js';
+import { createComparison } from '/jamforelse.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
 
@@ -726,6 +728,7 @@ function clearAccountView() {
   contractsView.clear();
   calendarView.clear();
   importView.clear();
+  comparison.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -3897,6 +3900,7 @@ async function showOverview(button) {
     MONTH_ERROR.textContent = '';
     renderOverview(body);
     showOverviewView();
+    comparison.open();
   } finally {
     button.disabled = false;
   }
@@ -3998,6 +4002,14 @@ const importView = createImportView({
   onSaved: () => {
     void loadMonthAndReport();
   }
+});
+
+const comparison = createComparison({
+  visible: COMPARISON_VISIBLE,
+  generalText,
+  sessionExpired,
+  send: sendWithSession,
+  today: todayIso
 });
 
 const calendarView = createCalendarView({
