@@ -660,6 +660,18 @@ export async function requireSession(db, { token, now }) {
   return { session };
 }
 
+// Om sessionen fortfarande gäller. Den som skriver något efter en väntan på ett lås frågar
+// igen i transaktionen, efter låset på users: då vinner ett nytt lösenord och Logga ut från
+// alla enheter över ett anrop som redan hade godkänts.
+export async function isSessionActive(db, { userId, sessionToken, now }) {
+  const rows = await readRows(
+    db,
+    'SELECT id FROM sessions WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? FOR SHARE',
+    [hashToken(sessionToken), userId, now]
+  );
+  return rows.length === 1;
+}
+
 function trustProxy() {
   return typeof process.env.TRUST_PROXY === 'string' ? process.env.TRUST_PROXY.trim() : '';
 }

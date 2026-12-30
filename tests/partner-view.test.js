@@ -469,6 +469,58 @@ test('(PA16) när webbläsaren nekar sessionStorage finns inbjudan kvar i sidan'
   assert.equal(page.calls().filter(([, url]) => url === SHOW).length, 1);
 });
 
+// Länken klistras in i den öppna fliken: webbläsaren byter bara det som står efter #.
+async function paste(page, hash) {
+  globalThis.location.hash = hash;
+  globalThis.window.utlos('hashchange');
+  await flush();
+}
+
+test('(PA16) länken i en öppen flik: ren adress, och den nya inbjudan visas för den som är inloggad', async (t) => {
+  const page = await open(t, { view: null, reply: show(ok({ email: BERIT })) });
+  await page.click('show-calc');
+  await paste(page, HASH);
+  assert.deepEqual([globalThis.location.hash, page.historik], ['', ['/app']]);
+  assert.deepEqual(page.calls(), [['GET', PATH], ['POST', SHOW, { token: TOKEN }]]);
+  assert.deepEqual([page.dom.falt('account-view').hidden, page.dom.falt('calc-view').hidden, page.focus()], [false, true, 'partner-invitation']);
+
+  // En andra länk medan svaret på den första väntar.
+  await page.click('partner-accept');
+  const first = page.held();
+  await paste(page, '#partner=nasta');
+  assert.deepEqual(page.calls().at(-1), ['POST', SHOW, { token: 'nasta' }]);
+  first.svara({ status: 204 });
+  await flush();
+  assert.equal(page.storage.varden.get(KEY), 'nasta', 'svaret på den första länken glömde den andra');
+
+  const before = page.calls().length;
+  await paste(page, '#partner=');
+  await paste(page, '#annat');
+  assert.deepEqual([page.calls().length, page.storage.varden.get(KEY), page.historik.length, globalThis.location.hash], [before, 'nasta', 3, '#annat']);
+});
+
+test('(PA16) länken i en öppen flik utan inloggning ger beskedet, och inbjudan visas efter inloggningen', async (t) => {
+  const page = await open(t, { view: null, me: () => ({ status: 401, json: {} }), reply: show(ok({ email: BERIT })) });
+  page.dom.falt('login-email').value = 'nils@example.se';
+  page.dom.falt('login-password').value = 'ett långt lösenord';
+  await paste(page, HASH);
+  assert.deepEqual([page.dom.falt('login-note').textContent, page.calls(), page.dom.falt('login-email').value], [NOTE, [], 'nils@example.se']);
+  page.state.me = () => ok({ email: 'nils@example.se', id: 'konto-nils' });
+  await page.submit('login-form');
+  assert.deepEqual([visible(page), page.focus()], [['invitation', 'invite-form'], 'partner-invitation']);
+});
+
+test('(PA16) beskedet i kodsteget står kvar när en länk klistras in', async (t) => {
+  const page = await open(t, { view: null, search: '?registrera', me: () => ({ status: 401, json: {} }) });
+  page.dom.falt('login-email').value = 'nils@example.se';
+  page.dom.falt('login-password').value = 'ett långt lösenord';
+  await page.submit('login-form');
+  const note = page.dom.falt('login-note').textContent;
+  assert.notEqual(note, '');
+  await paste(page, HASH);
+  assert.deepEqual([page.dom.falt('login-note').textContent, page.storage.varden.get(KEY)], [note, TOKEN]);
+});
+
 test('(PA16) en länk utan nyckel gör inget', async (t) => {
   const page = await open(t, { hash: '#partner=', view: null });
   assert.deepEqual([page.calls(), page.storage.varden.size, page.dom.falt('month-view').hidden, page.historik], [[], 0, false, ['/app']]);

@@ -1086,18 +1086,48 @@ async function saveMailSettings() {
   }
 }
 
+// Nyckeln ur en länk i ett mejl, som tas bort ur adressen. Svarar med länkens slag, eller
+// null utan nyckel.
+function readHashLink() {
+  const link = [UNSUBSCRIBE_HASH, PARTNER_HASH].find((start) => location.hash.startsWith(start));
+  if (link === undefined) {
+    return null;
+  }
+  const key = location.hash.slice(link.length);
+  history.replaceState(null, '', `/app${location.search}`);
+  if (key === '') {
+    return null;
+  }
+  if (link === PARTNER_HASH) {
+    setPartnerToken(key);
+    return link;
+  }
+  unsubscribeKey = key;
+  UNSUBSCRIBE_CARD.hidden = false;
+  UNSUBSCRIBE_QUESTION.hidden = false;
+  UNSUBSCRIBE_SUBMIT.disabled = false;
+  UNSUBSCRIBE_STATUS.textContent = '';
+  UNSUBSCRIBE_ERROR.textContent = '';
+  return link;
+}
+
 // Länken i ett mejl fungerar utan inloggning, och först klicket stänger av något.
 async function unsubscribeFromMail() {
+  const key = unsubscribeKey;
   UNSUBSCRIBE_SUBMIT.disabled = true;
   UNSUBSCRIBE_ERROR.textContent = '';
   let isDone = false;
   let text = GENERAL_ERROR;
   try {
-    const response = await fetch(`/api/avregistrera/${encodeURIComponent(unsubscribeKey)}`, { method: 'POST' });
+    const response = await fetch(`/api/avregistrera/${encodeURIComponent(key)}`, { method: 'POST' });
     isDone = response.status === 204;
     if (response.status === 404) { text = generalText(await readJson(response)); }
   } catch {
     // Samma text som för ett fel från servern.
+  }
+  // En ny länk har klistrats in under tiden, och kortet gäller den.
+  if (key !== unsubscribeKey) {
+    return;
   }
   if (!isDone) {
     UNSUBSCRIBE_SUBMIT.disabled = false;
@@ -4444,18 +4474,19 @@ FORM.addEventListener('submit', (event) => {
 });
 
 // Först av allt: nyckeln ska inte stå kvar i adressen eller historiken.
-if (location.hash.startsWith(UNSUBSCRIBE_HASH)) {
-  unsubscribeKey = location.hash.slice(UNSUBSCRIBE_HASH.length);
-  history.replaceState(null, '', `/app${location.search}`);
-  UNSUBSCRIBE_CARD.hidden = unsubscribeKey === '';
-}
-if (location.hash.startsWith(PARTNER_HASH)) {
-  const token = location.hash.slice(PARTNER_HASH.length);
-  history.replaceState(null, '', `/app${location.search}`);
-  if (token !== '') {
-    setPartnerToken(token);
+readHashLink();
+
+// En länk som klistras in i en öppen flik laddar inte om sidan.
+window.addEventListener('hashchange', () => {
+  const link = readHashLink();
+  if (link === UNSUBSCRIBE_HASH) {
+    UNSUBSCRIBE_SUBMIT.focus();
+  } else if (link === PARTNER_HASH && accountId !== null) {
+    showAccountView({ isFromLink: true });
+  } else if (link === PARTNER_HASH && LOGIN_NOTE.textContent === '') {
+    LOGIN_NOTE.textContent = loginNoteText(loginMode);
   }
-}
+});
 
 {
   const params = new URLSearchParams(location.search);

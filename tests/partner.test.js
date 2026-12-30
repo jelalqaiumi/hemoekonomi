@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { deleteAccount, requestDeleteCode } from '../src/server/account.js';
-import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, hashToken, lockMailRequests, requestPasswordReset, resetPassword } from '../src/server/auth.js';
+import { logOutEverywhere, deleteAccount, requestDeleteCode } from '../src/server/account.js';
+import { AUTH_MESSAGES, NOT_LOGGED_IN_MESSAGE, hashToken, lockMailRequests, requestPasswordReset, requireSession, resetPassword } from '../src/server/auth.js';
 import { MEMORY_PATH, openDatabase, readRows, write } from '../src/server/db.js';
 import { budgetOwnerFor } from '../src/server/partner-access.js';
 import {
@@ -33,15 +33,25 @@ const LINKED = { status: 422, message: PARTNER_MESSAGES.alreadyLinked };
 const LINK_GONE = { status: 404, message: PARTNER_MESSAGES.linkGone };
 const TOO_MANY = { status: 429, message: PARTNER_MESSAGES.tooManyInvites };
 const DONE = { status: 204 };
+const LOGGED_OUT = { status: 401, message: NOT_LOGGED_IN_MESSAGE };
+const SESSION_LOCK = 'SELECT id FROM sessions WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? FOR SHARE';
 
 const at = (ms) => new Date(Date.parse(NOW) + ms).toISOString();
 const address = (id) => `${id}@example.se`;
+
+const sessionOf = (id) => `session-${id}`;
+
+// Ett konto med en session som gäller i alla testens tider.
+async function account(db, id) {
+  await insertAccount(db, id, address(id), NOW);
+  await write(db, 'INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', [sessionOf(id), id, hashToken(sessionOf(id)), NOW, at(60 * DAY)]);
+}
 
 async function database(t, ids = ['anna', 'berit', 'cecilia', 'doris']) {
   const db = await openDatabase(MEMORY_PATH, { log: () => undefined });
   t.after(() => db.close());
   for (const id of ids) {
-    await insertAccount(db, id, address(id), NOW);
+    await account(db, id);
   }
   return db;
 }
@@ -50,7 +60,7 @@ async function database(t, ids = ['anna', 'berit', 'cecilia', 'doris']) {
 async function invite(db, from, to, { now = NOW, ip = '10.0.0.1', outcome = 'sent' } = {}) {
   const mails = [];
   const answer = await requestInvite(db, {
-    userId: from, email: to, ip, now, appUrl: URL_BASE,
+    userId: from, sessionToken: sessionOf(from), email: to, ip, now, appUrl: URL_BASE,
     send: async (email, content) => {
       mails.push([email, content]);
       return outcome;
@@ -59,7 +69,8 @@ async function invite(db, from, to, { now = NOW, ip = '10.0.0.1', outcome = 'sen
   return { answer, mails, token: mails[0]?.[1].link.split('#partner=')[1] };
 }
 
-const answerAs = (db, userId, token, accept = true, now = NOW) => answerInvite(db, { userId, token, accept, now });
+const answerAs = (db, userId, token, accept = true, now = NOW) => answerInvite(db, { userId, sessionToken: sessionOf(userId), token, accept, now });
+const shareAs = (db, userId, linkId, shares, sessionToken = sessionOf(userId), now = NOW) => setSharing(db, { userId, sessionToken, linkId, shares, now });
 const all = (db, table) => readRows(db, `SELECT * FROM ${table} ORDER BY 1`);
 const invited = async (db) => (await all(db, 'partner_invites')).map((row) => row.user_id);
 const links = async (db) => (await all(db, 'partner_links')).map((row) => [row.user_id, row.partner_id, row.shares]);
@@ -105,6 +116,7 @@ test('(PA9) en adress med och utan konto ger samma svar, samma satser och ett li
   // Mejltakens lås är först, och kontot låses före allt annat.
   assert.match(seen[0][0], /pg_advisory_xact_lock/);
   assert.equal(seen[0][1], 'SELECT email FROM users WHERE id = ? FOR UPDATE');
+  assert.equal(seen[0][2], SESSION_LOCK);
   assert.equal(seen[0].filter((sql) => /\busers\b/.test(sql)).length, 1, 'den inbjudna adressen slås upp');
   assert.equal(INVITE_TTL_MS, 7 * DAY);
 });
@@ -162,7 +174,7 @@ test('(PA10) failed tar bort inbjudan men räknas, unknown lämnar den, och en s
   const db2 = await database(t);
   let newer;
   const answer = await requestInvite(db2, {
-    userId: 'anna', email: address('berit'), now: NOW, appUrl: URL_BASE,
+    userId: 'anna', sessionToken: sessionOf('anna'), email: address('berit'), now: NOW, appUrl: URL_BASE,
     send: async () => {
       newer = await invite(db2, 'anna', 'annan@example.se');
       return 'failed';
@@ -226,7 +238,8 @@ test('(PA10) ett borttaget konto nollställer inte taken för adressen och IP-ad
   const db = await database(t, []);
   await signIn(db, { email: 'anna@example.se', now: NOW });
   const [{ id: anna }] = await readRows(db, 'SELECT id FROM users');
-  await insertAccount(db, 'cecilia', address('cecilia'), NOW);
+  await write(db, 'INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', ['s', anna, hashToken(sessionOf(anna)), NOW, at(DAY)]);
+  await account(db, 'cecilia');
   for (let i = 0; i < 2; i += 1) {
     assert.equal((await invite(db, anna, address('berit'))).answer.status, 202);
   }
@@ -265,7 +278,7 @@ test('(PA11) Tacka ja kopplar ihop båda med Nej, och tar bort bådas inbjudning
   await invite(db, 'cecilia', address('doris'), { ip: '10.0.0.3' });
   assert.deepEqual(await readInvite(db, { userId: 'berit', token, now: NOW }), { status: 200, email: address('anna') });
   assert.deepEqual(await links(db), [], 'att läsa inbjudan kopplar ingen');
-  assert.deepEqual(await answerInvite(db, { userId: 'berit', token, accept: true, now: NOW, makeId: () => 'koppling' }), DONE);
+  assert.deepEqual(await answerInvite(db, { userId: 'berit', sessionToken: sessionOf('berit'), token, accept: true, now: NOW, makeId: () => 'koppling' }), DONE);
   assert.deepEqual(await all(db, 'partner_links'), [
     { user_id: 'anna', partner_id: 'berit', link_id: 'koppling', shares: 0, created_at: NOW },
     { user_id: 'berit', partner_id: 'anna', link_id: 'koppling', shares: 0, created_at: NOW }
@@ -288,18 +301,18 @@ test('(PA11) både länken och adressen krävs, också för att se vem som bjöd
   const db = await database(t);
   const { token } = await invite(db, 'anna', address('berit'));
   const before = await all(db, 'partner_invites');
-  for (const [name, userId, given, expected] of [
+  for (const [name, userId, given, expected, answered = expected] of [
     ['rätt länk och fel adress', 'cecilia', token, OTHER],
     ['fel länk och rätt adress', 'berit', 'x'.repeat(43), GONE],
     ['tom länk', 'berit', '', GONE],
     ['länken är inget', 'berit', undefined, GONE],
     ['för lång länk', 'berit', 'x'.repeat(201), GONE],
     ['den som bjöd in', 'anna', token, GONE],
-    ['ett borttaget konto', 'borta', token, OTHER]
+    ['ett borttaget konto', 'borta', token, OTHER, LOGGED_OUT]
   ]) {
     assert.deepEqual(await readInvite(db, { userId, token: given, now: NOW }), expected, `${name}: visa`);
     for (const accept of [true, false]) {
-      assert.deepEqual(await answerAs(db, userId, given, accept), expected, `${name}: ${accept}`);
+      assert.deepEqual(await answerAs(db, userId, given, accept), answered, `${name}: ${accept}`);
     }
   }
   assert.deepEqual([await all(db, 'partner_invites'), await links(db)], [before, []]);
@@ -350,9 +363,10 @@ test('(PA11) båda kontona låses i ordning, och inbjudan läses igen under lås
   const { token } = await invite(db, 'berit', address('anna'));
   const spied = spy(db);
   assert.deepEqual(await answerAs(spied, 'anna', token), DONE);
-  assert.deepEqual(spied.statements.slice(0, 3), [
+  assert.deepEqual(spied.statements.slice(0, 4), [
     'SELECT user_id, email, expires_at FROM partner_invites WHERE token_hash = ?',
     'SELECT id, email FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE',
+    SESSION_LOCK,
     'SELECT user_id, email, expires_at FROM partner_invites WHERE token_hash = ? FOR UPDATE'
   ]);
   // Inbjudan försvinner mellan de två läsningarna.
@@ -396,7 +410,7 @@ test('(PA12) svaret och borttagningen kräver den egna kopplingens linkId, och �
   const db = await database(t);
   await link(db, 'anna', 'berit', 'k-1');
   await link(db, 'cecilia', 'doris', 'k-2');
-  const share = (userId, linkId, shares) => setSharing(db, { userId, linkId, shares });
+  const share = (userId, linkId, shares) => shareAs(db, userId, linkId, shares);
   assert.deepEqual(await share('anna', 'k-1', true), DONE);
   const expected = [['anna', 'berit', 1], ['berit', 'anna', 0], ['cecilia', 'doris', 0], ['doris', 'cecilia', 0]];
   assert.deepEqual(await links(db), expected);
@@ -408,7 +422,7 @@ test('(PA12) svaret och borttagningen kräver den egna kopplingens linkId, och �
     assert.deepEqual(await share('berit', linkId, true), LINK_GONE, linkId);
     assert.deepEqual(await removeLink(db, { userId: 'berit', linkId }), LINK_GONE, linkId);
   }
-  await write(db, "INSERT INTO users (id, email, password_hash, password_salt, created_at) VALUES ('eva', 'eva@example.se', '', '', ?)", [NOW]);
+  await account(db, 'eva');
   // En annans väntande inbjudan syns inte heller.
   await write(db, "INSERT INTO partner_invites (user_id, email, token_hash, created_at, expires_at) VALUES ('anna', 'inbjuden@example.se', 'h', ?, ?)", [NOW, at(DAY)]);
   assert.deepEqual(await share('eva', 'k-1', true), LINK_GONE);
@@ -429,7 +443,7 @@ test('(PA12) en gammal flik kan inte svara Ja till en ny partner', async (t) => 
   await link(db, 'anna', 'berit', 'k-1');
   await removeLink(db, { userId: 'anna', linkId: 'k-1' });
   await link(db, 'anna', 'cecilia', 'k-3');
-  assert.deepEqual(await setSharing(db, { userId: 'anna', linkId: 'k-1', shares: true }), LINK_GONE);
+  assert.deepEqual(await shareAs(db, 'anna', 'k-1', true), LINK_GONE);
   assert.deepEqual(await removeLink(db, { userId: 'anna', linkId: 'k-1' }), LINK_GONE);
   assert.deepEqual(await links(db), [['anna', 'cecilia', 0], ['cecilia', 'anna', 0]]);
 });
@@ -456,6 +470,99 @@ test('(PA6) ett nytt lösenord genom Glömt lösenordet? gör svaret till Nej oc
     assert.equal((await resetPassword(db, { token: resetLink.split('aterstall=')[1], password: TEST_PASSWORD, now: NOW })).status, 204);
     assert.deepEqual([await links(db), await invited(db)], [expectedLinks, expectedInvites]);
   }
+});
+
+// De tre skrivningarna som ger eller ändrar rätten att läsa Annas budget eller Berits, var
+// och en gjord av Berit, och det som ska stå kvar när den nekas.
+const RIGHTS = Object.freeze({
+  svaret: {
+    prepare: (db) => link(db, 'anna', 'berit', 'k-1'),
+    run: (db, sessionToken, now) => shareAs(db, 'berit', 'k-1', true, sessionToken, now)
+  },
+  'ja till en inbjudan': {
+    prepare: async (db) => (await invite(db, 'anna', address('berit'))).token,
+    run: (db, sessionToken, now, token) => answerInvite(db, { userId: 'berit', sessionToken, token, accept: true, now })
+  },
+  'en ny inbjudan': {
+    prepare: () => undefined,
+    run: (db, sessionToken, now) => requestInvite(db, {
+      userId: 'berit', sessionToken, email: address('cecilia'), ip: '10.0.0.9', now, appUrl: URL_BASE,
+      send: async () => { throw new Error('ett nekat anrop skickade ett mejl'); }
+    })
+  }
+});
+
+// Som databasen, men transaktionens första sats väntar tills release anropas.
+function heldDatabase(db) {
+  let release;
+  let markReached;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const reached = new Promise((resolve) => { markReached = resolve; });
+  return {
+    release,
+    reached,
+    db: {
+      async run(sql, params) {
+        markReached();
+        await gate;
+        return db.run(sql, params);
+      },
+      transaction: (work) => db.transaction(work)
+    }
+  };
+}
+
+test('(PA11) ett nytt lösenord och Logga ut från alla enheter vinner över en skrivning som redan var godkänd', async (t) => {
+  for (const [name, { prepare, run }] of Object.entries(RIGHTS)) {
+    for (const way of ['nytt lösenord', 'logga ut överallt']) {
+      await t.test(`${name}, ${way}`, async (t2) => {
+        const db = await database(t2);
+        const token = await prepare(db);
+        let resetLink;
+        const { finish } = await requestPasswordReset(db, { email: address('berit'), now: NOW, appUrl: URL_BASE, send: async (_, sent) => { resetLink = sent; return 'sent'; } });
+        await finish();
+        const before = [await links(db), await invited(db)];
+        // Anropet är godkänt innan den andra transaktionen börjar.
+        assert.equal((await requireSession(db, { token: sessionOf('berit'), now: NOW })).session.userId, 'berit');
+
+        const held = heldDatabase(db);
+        const closing = way === 'nytt lösenord'
+          ? resetPassword(held.db, { token: resetLink.split('aterstall=')[1], password: TEST_PASSWORD, now: NOW })
+          : logOutEverywhere(held.db, { userId: 'berit', now: NOW });
+        await Promise.race([held.reached, closing]);
+        const writing = run(db, sessionOf('berit'), NOW, token);
+        held.release();
+        const [, answer] = await Promise.all([closing, writing]);
+        assert.deepEqual(answer, LOGGED_OUT);
+        assert.deepEqual([await links(db), await invited(db)], before);
+      });
+    }
+  }
+});
+
+test('(PA11) en annans, en okänd och en utgången session ger 401 och skriver inget', async (t) => {
+  for (const [name, { prepare, run }] of Object.entries(RIGHTS)) {
+    await t.test(name, async (t2) => {
+      const db = await database(t2);
+      const token = await prepare(db);
+      await write(db, "UPDATE sessions SET expires_at = ? WHERE user_id = 'berit'", [at(1)]);
+      const before = [await links(db), await invited(db)];
+      for (const [session, now] of [[sessionOf('anna'), NOW], ['okänd', NOW], [sessionOf('berit'), at(1)]]) {
+        assert.deepEqual(await run(db, session, now, token), LOGGED_OUT, session);
+      }
+      assert.deepEqual([await links(db), await invited(db)], before);
+    });
+  }
+});
+
+test('(PA12) svaret låser kontot och prövar sessionen innan något skrivs', async (t) => {
+  const db = await database(t);
+  await link(db, 'anna', 'berit', 'k-1');
+  const spied = spy(db);
+  assert.deepEqual(await shareAs(spied, 'anna', 'k-1', true), DONE);
+  assert.deepEqual(spied.statements, [
+    'SELECT id FROM users WHERE id = ? FOR UPDATE', SESSION_LOCK, 'UPDATE partner_links SET shares = ? WHERE user_id = ? AND link_id = ?'
+  ]);
 });
 
 test('låset för mejltaken är detsamma som för kontots andra mejl', async (t) => {

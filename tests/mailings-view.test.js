@@ -233,6 +233,35 @@ test('(UT12) stopplänken behåller resten av adressen, och en tom nyckel visar 
   });
 });
 
+test('(UT12) stopplänken i en öppen flik: ren adress, kortet från början, och svaret på den förra skrivs inte', async (t) => {
+  const paste = async (key) => {
+    globalThis.location.hash = `#avregistrera=${key}`;
+    globalThis.window.utlos('hashchange');
+    await flush();
+  };
+  const page = await open(t);
+  const shown = () => ['unsubscribe-card', 'unsubscribe-question'].map((id) => !page.dom.falt(id).hidden)
+    .concat(page.dom.falt('unsubscribe-submit').disabled, page.dom.falt('unsubscribe-status').textContent, page.dom.falt('unsubscribe-error').textContent, page.dom.document.activeElement.id);
+  const FRESH = [true, true, false, '', '', 'unsubscribe-submit'];
+  await paste('ett');
+  assert.deepEqual([shown(), globalThis.location.hash, page.historik, page.stops().length], [FRESH, '', ['/app'], 0]);
+  await page.click('unsubscribe-submit');
+  await page.answer(page.stops()[0], { status: 204 });
+  assert.equal(page.dom.falt('unsubscribe-question').hidden, true);
+
+  await paste('två');
+  assert.deepEqual(shown(), FRESH);
+  await page.click('unsubscribe-submit');
+  await paste('tre');
+  assert.deepEqual(shown(), FRESH);
+  await page.answer(page.stops()[1], { status: 204 });
+  assert.deepEqual(shown(), FRESH);
+  await page.click('unsubscribe-submit');
+  assert.equal(page.stops()[2].url, '/api/avregistrera/tre');
+  await paste('');
+  assert.equal(page.dom.falt('unsubscribe-card').hidden, false);
+});
+
 test('(UT12) valen i ett öppet Mitt konto hämtas om när mejlen stängs av', async (t) => {
   const page = await open(t, { hash: `#avregistrera=${KEY}` });
   await page.click('show-account');

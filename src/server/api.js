@@ -2196,7 +2196,8 @@ async function handleReadPartner(req, res, now) {
 }
 
 // Anropen som ändrar något hos partnern eller bär ett token. De kräver X-Account. isValid
-// prövar kroppen, som är null för ett anrop utan kropp. run svarar med { status, … }.
+// prövar kroppen, som är null för ett anrop utan kropp. run får sessionens token, som
+// prövas igen i transaktionen, och svarar med { status, … }.
 async function answerPartner(req, res, now, { isValid, run }) {
   const session = await sessionOrNull(req, res, now, { requireAccount: true });
   if (session === null) {
@@ -2209,7 +2210,7 @@ async function answerPartner(req, res, now, { isValid, run }) {
   }
   let result;
   try {
-    result = await run(session.userId, body);
+    result = await run(session.userId, body, readSessionToken(req));
   } catch (error) {
     sendFailure(res, error);
     return;
@@ -2230,7 +2231,7 @@ async function answerPartner(req, res, now, { isValid, run }) {
 async function handleSetSharing(req, res, now) {
   await answerPartner(req, res, now, {
     isValid: ({ linkId, shares }) => typeof linkId === 'string' && typeof shares === 'boolean',
-    run: (userId, { linkId, shares }) => setSharing(getDatabase(), { userId, linkId, shares })
+    run: (userId, { linkId, shares }, sessionToken) => setSharing(getDatabase(), { userId, sessionToken, linkId, shares, now })
   });
 }
 
@@ -2244,11 +2245,11 @@ async function handleRemovePartner(req, res, now) {
 async function handleInvitePartner(req, res, now) {
   await answerPartner(req, res, now, {
     isValid: () => true,
-    run: (userId, { email }) => {
+    run: (userId, { email }, sessionToken) => {
       const appUrl = publicBaseUrl(req);
       return appUrl === null
         ? { status: 500, message: MESSAGES.missingAppUrl }
-        : requestInvite(getDatabase(), { userId, email, ip: clientIp(req), now, appUrl });
+        : requestInvite(getDatabase(), { userId, sessionToken, email, ip: clientIp(req), now, appUrl });
     }
   });
 }
@@ -2273,7 +2274,7 @@ async function handleReadInvite(req, res, now) {
 async function handleAnswerInvite(req, res, now) {
   await answerPartner(req, res, now, {
     isValid: ({ accept }) => typeof accept === 'boolean',
-    run: (userId, { token, accept }) => answerInvite(getDatabase(), { userId, token, accept, now })
+    run: (userId, { token, accept }, sessionToken) => answerInvite(getDatabase(), { userId, sessionToken, token, accept, now })
   });
 }
 
