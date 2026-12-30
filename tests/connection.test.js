@@ -22,6 +22,7 @@ import { startWire } from './helpers/wire.js';
 const RESPONSE_TIMEOUT_MS = 30000;
 const POOL_SIZE = 5;
 const realSetTimeout = setTimeout;
+const realClearTimeout = clearTimeout;
 
 // Ett prov som hänger faller i stället för att vänta.
 function guarded(promise, name) {
@@ -29,7 +30,7 @@ function guarded(promise, name) {
   return Promise.race([
     promise,
     new Promise((resolve, reject) => { timer = realSetTimeout(() => reject(new Error(`${name} hängde`)), RESPONSE_TIMEOUT_MS); })
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => realClearTimeout(timer));
 }
 
 async function open(t) {
@@ -125,6 +126,17 @@ test('(AN2) ett nej från databasen rullas tillbaka och behåller anslutningen',
   assert.deepEqual([await rows(), counts.opened], [['a-a', 'a-b', 'c'], opened]);
 });
 
+test('(AN2) avslutar databasen anslutningen under ROLLBACK används den inte igen', async (t) => {
+  const { db, control, counts } = await open(t);
+  await insertPair(db, 'a');
+  const { opened } = counts;
+  control.fatal = 'ROLLBACK';
+  await assert.rejects(() => transaction(db, () => insertRow(db, 'a-a')), (error) => error.message === DATABASE_MESSAGES.constraintFailed);
+  control.fatal = null;
+  assert.equal((await guarded(readRows(db, 'SELECT id FROM prov'), 'nästa läsning')).length, 2);
+  assert.equal(counts.opened, opened + 1);
+});
+
 test('(AN3) en fråga som aldrig besvaras ger felet efter tidsgränsen, och anslutningen används inte igen', async (t) => {
   assert.equal(QUERY_TIMEOUT_MS, 20000);
   const { db, control, counts, rows } = await open(t);
@@ -170,6 +182,23 @@ test('(AN4) är alla anslutningar upptagna ger nästa anrop felet, och poolen l�
   control.hang = null;
   await guarded(insertPair(db, 'efter'), 'efteråt');
   assert.deepEqual(await rows(), ['efter-a', 'efter-b']);
+});
+
+test('(AN6) schemat får ta lika lång tid som ett steg', async (t) => {
+  const { url, control, counts } = await startWire(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  control.hold = 'CREATE TABLE IF NOT EXISTS users';
+  let isSettled = false;
+  const opening = openDatabase(url, { steps: [], log: () => {} }).finally(() => { isSettled = true; });
+  opening.catch(() => {});
+  await waitFor(() => counts.held === 1, 'schemat');
+  control.hold = null;
+  t.mock.timers.tick(STEP_QUERY_TIMEOUT_MS - 1);
+  await new Promise((resolve) => { realSetTimeout(resolve, 20); });
+  assert.equal(isSettled, false, 'schemat bröts för tidigt');
+  control.release();
+  const db = await guarded(opening, 'öppningen');
+  await db.close();
 });
 
 test('(AN5) sväljer koden ett avbrott i transaktionen skickas ändå inget mer, och inget sparas', async (t) => {

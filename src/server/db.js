@@ -299,7 +299,7 @@ class Database {
 }
 
 async function migrate(engine, { steps, today, now, log }) {
-  await engine.exec(SCHEMA_SQL);
+  await engine.exec(SCHEMA_SQL, { timeout: STEP_QUERY_TIMEOUT_MS });
   const rows = (await engine.query('SELECT version FROM schema_version', [])).rows;
   let stored;
   if (rows.length === 0) {
@@ -443,8 +443,8 @@ async function openPostgres(connectionString) {
       const result = await pool.query(sql, params);
       return { rows: result.rows, rowCount: result.rowCount ?? 0 };
     },
-    exec: async (sql) => {
-      await pool.query(sql);
+    exec: async (sql, { timeout = QUERY_TIMEOUT_MS } = {}) => {
+      await pool.query({ text: sql, query_timeout: timeout });
     },
     transaction: async (work, { timeout = QUERY_TIMEOUT_MS } = {}) => {
       const client = await pool.connect();
@@ -473,7 +473,9 @@ async function openPostgres(connectionString) {
       } catch (error) {
         try {
           await query('ROLLBACK');
-        } catch {
+        } catch (rollbackError) {
+          // Också FATAL, som databasen svarar när den själv avslutar anslutningen.
+          broken ??= rollbackError;
         }
         throw error;
       } finally {

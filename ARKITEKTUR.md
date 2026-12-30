@@ -3590,6 +3590,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/account-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i `hold`, etapp 1 (KS2), runt väntan på att servern prövar sessionen och på svaret över en rå socket | ett anrop som aldrig läser kroppen eller aldrig svarar ger ett fel i stället för en hängning |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
   | `tests/partner-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i hjälpfunktionen `guard`, för svaret på ett anrop vars kropp hålls och för att servern har prövat sessionen, etapp 6.6a | prövningen av sessionen under låset i `setSharing`, `answerInvite` och `requestInvite`. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
+  | `tests/connection.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `guarded()`, kapplöpt med `Promise.race` mot ett anrop till databasen, i (AN1) och (AN3)-(AN6). `realSetTimeout` på 5 och 20 ms ger bara andra händelser en chans att köras | att ett anrop avslutas när en anslutning bryts eller gränsen går ut: hänger det faller testet i stället för att vänta. Databasens egna gränser går på en låtsad klocka, så spärren kan inte påverka ett prov som blir av |
 
   Ett anrop i samma process som svarar, svarar på millisekunder, och ett barn som
   gör det det ska avslutas eller skriver sin rad så fort Node har laddat
@@ -38238,14 +38239,15 @@ eftersom `pool.query` har en egen lyssnare. Allt gäller `openPostgres` i `src/s
 1. **En lyssnare per anslutning**, satt i `pool.on('connect')`. Den gör inget: felet når anropet genom frågan. En lyssnare per lån hade blivit fler för varje lån.
 2. **En trasig anslutning används aldrig igen.** Ett fel från `client.query` som inte är ett `pg.DatabaseError` är ett brott eller en tidsgräns. Då skickas inget
    mer på den, varken `COMMIT` eller `ROLLBACK`, och den lämnas tillbaka med `release(fel)` så att poolen stänger den. Postgres rullar tillbaka när den försvinner.
-   Misslyckas `ROLLBACK` på samma sätt gäller detsamma. Ett nej från databasen, till exempel ett villkor, rullas tillbaka och anslutningen behålls.
+   Misslyckas `ROLLBACK` kastas anslutningen också, vilket fel det än blev: `FATAL 57P01` är ett `pg.DatabaseError` men betyder att databasen
+   har avslutat anslutningen. Ett annat nej från databasen, till exempel ett villkor, rullas tillbaka och anslutningen behålls.
 3. **Tidsgränser**, så att en databas som inte svarar aldrig låser de fem anslutningarna för alltid:
 
 | Konstant | Värde | Gäller |
 |----------|-------|--------|
 | `CONNECTION_TIMEOUT_MS` | 15 000 | väntan på en ledig anslutning eller att en ny öppnas. Neon vaknar på några sekunder |
 | `QUERY_TIMEOUT_MS` | 20 000 | varje fråga, mätt i appen. `statement_timeout` används inte, eftersom Neons poolade adress inte säkert godtar den |
-| `STEP_QUERY_TIMEOUT_MS` | 600 000 | varje fråga i ett migreringssteg i stället för de 20 sekunderna: en sats kan läsa hela tabeller eller vänta på en annan process som uppgraderar. Bröts steget startade servern aldrig, eftersom samma sats tar lika lång tid nästa gång |
+| `STEP_QUERY_TIMEOUT_MS` | 600 000 | varje fråga i `SCHEMA_SQL` och i ett migreringssteg i stället för de 20 sekunderna: en sats kan läsa hela tabeller eller vänta på en annan process som uppgraderar. Bröts steget startade servern aldrig, eftersom samma sats tar lika lång tid nästa gång |
 
 Mätt 2026-12-30 i PGlite, som är långsammare än Postgres, med 500 konton, 170 000 poster och 110 000 betalningar: version 6 till 16 tar 0,9 sekunder och längsta satsen
 30 ms. Med 20 000 poster i ett konto är längsta satsen 1,1 sekunder i exporten, 15 ms i en import av 200 rader (400 satser) och 36 ms i dagens utskick.
@@ -38254,18 +38256,19 @@ En väntan som går ut ger `500` med `Det gick inte att spara. Försök igen.` e
 frågor kan ta en tidsgräns per fråga, men bara tills den första går ut.
 
 **När `COMMIT` blev osäkert.** Bryts anslutningen efter att `COMMIT` skickats vet appen inte om databasen hann spara. Användaren ser
-`Det gick inte att spara. Försök igen.`, också när det sparades. Det är aldrig halvt: antingen allt eller inget. Varje anrop som skapar
+`Det gick inte att spara. Försök igen.`, också när det sparades. Det är aldrig halvt: antingen allt eller inget. En ensam
+skrivning utanför en transaktion har samma osäkerhet, eftersom databasen sparar den direkt. Varje anrop som skapar
 en post, ett mål, en insättning, en kategori eller en gemensam utgift bär `X-Save-Id`, så ett nytt försök utan att ladda om ger ingen dubblett. Ändringar och borttagningar
 ger samma resultat två gånger. Utan spar-id är bara koderna, inloggningen, inbjudan och nyhetsbrevet: där kan ett nytt försök skicka ett mejl till, eller säga att koden är förbrukad.
 
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
 | (AN1) | `connection.test.js`, med `helpers/wire.js` | brott före `BEGIN`, före och efter en `INSERT`, före och efter `COMMIT`, och i en vanlig fråga, 28 brott: felet, inget halvt, nästa anrop går igenom, anslutningarna växer inte | lyssnaren borttagen |
-| (AN2) | samma | antalet lyssnare efter 20 lån; ett villkor som bryts behåller anslutningen och rullas tillbaka | lyssnaren per lån; varje fel räknas som ett brott; `ROLLBACK` borttaget |
+| (AN2) | samma | antalet lyssnare efter 20 lån; ett villkor som bryts behåller anslutningen och rullas tillbaka; `FATAL 57P01` på `ROLLBACK`: nästa läsning går igenom på en ny anslutning | lyssnaren per lån; `broken ??= rollbackError` borttaget; varje fel räknas som ett brott; `ROLLBACK` borttaget |
 | (AN3) | samma | ingen svarar på `BEGIN`, `INSERT`, `COMMIT` eller `ROLLBACK`: felet vid 20 000 ms och inte före, nästa anrop går igenom | `query_timeout` borttaget; `release()` utan felet |
 | (AN4) | samma | sjätte anropet när fem hänger får felet vid 15 000 ms | `connectionTimeoutMillis` borttaget |
 | (AN5) | samma | kod som sväljer felet får ändå ingen `COMMIT` | spärren mot fler frågor borttagen |
-| (AN6) | samma | en sats i ett migreringssteg bryts inte efter 20 sekunder men efter tio minuter, steget rullas tillbaka och nästa öppning går igenom | stegen får den vanliga gränsen |
+| (AN6) | samma | en sats i ett migreringssteg bryts inte efter 20 sekunder men efter tio minuter, steget rullas tillbaka och nästa öppning går igenom; schemat får lika lång tid | stegen får den vanliga gränsen; schemat får den |
 
 `helpers/wire.js` är en trådserver med PGlite bakom, utan nytt beroende. Tiden är en attrapp; `RESPONSE_TIMEOUT_MS` (30 000) i testfilen är bara en hängningsspärr.
 

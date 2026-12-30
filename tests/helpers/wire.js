@@ -6,11 +6,18 @@ import { PGlite } from '@electric-sql/pglite';
 // socket. PGlite har en enda session, så en transaktion har den för sig själv.
 //
 // control styr vad som händer med nästa meddelande som innehåller texten: cutBefore bryter
-// anslutningen innan det har körts, cutAfter när det har körts men inte besvarats, och hang
-// svarar aldrig.
+// anslutningen innan det har körts, cutAfter när det har körts men inte besvarats, hang
+// svarar aldrig, hold väntar på release() och fatal svarar som när Postgres stänger av.
 const READY_IDLE = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
 const AUTHENTICATED = Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]);
 const READY = 0x5a;
+
+function fatalError() {
+  const fields = Buffer.from('SFATAL\0VFATAL\0C57P01\0Mterminating connection\0\0', 'latin1');
+  const head = Buffer.from([0x45, 0, 0, 0, 0]);
+  head.writeInt32BE(fields.length + 4, 1);
+  return Buffer.concat([head, fields]);
+}
 
 function splitMessages(bytes) {
   const messages = [];
@@ -24,8 +31,8 @@ function splitMessages(bytes) {
 
 export async function startWire(t) {
   const pglite = await PGlite.create();
-  const control = { cutBefore: null, cutAfter: null, hang: null };
-  const counts = { opened: 0, open: 0, hung: 0 };
+  const control = { cutBefore: null, cutAfter: null, hang: null, hold: null, fatal: null, release: () => {} };
+  const counts = { opened: 0, open: 0, hung: 0, held: 0 };
   const sockets = new Set();
   let turn = Promise.resolve();
 
@@ -72,6 +79,16 @@ export async function startWire(t) {
       freeSession ??= await takeSession();
       if (matches('hang')) {
         counts.hung += 1;
+        return;
+      }
+      if (matches('hold')) {
+        await new Promise((resolve) => {
+          control.release = resolve;
+          counts.held += 1;
+        });
+      }
+      if (matches('fatal')) {
+        socket.write(fatalError());
         return;
       }
       if (matches('cutBefore')) {
