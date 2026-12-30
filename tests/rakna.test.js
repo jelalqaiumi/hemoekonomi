@@ -818,7 +818,8 @@ test('(C15) ett långt namn bryts överallt där det visas, och diagrammens text
   }
   assert.deepEqual(
     rules.filter(({ body }) => /overflow-wrap|word-break/.test(body) && !/overflow-wrap: anywhere;/.test(body)).map(({ selector }) => selector),
-    [],
+    // De här bryter bara ett ord som är bredare än hela raden (ARKITEKTUR.md, "Etapp 2: putsning efter bildgenomgången").
+    ['.item-name, .budget-category, .bill-name', '.category-name'],
     'en regel tar tillbaka brytningen'
   );
 });

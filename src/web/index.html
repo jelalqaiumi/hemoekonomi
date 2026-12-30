@@ -430,6 +430,7 @@
           <p class="card summary-card">
             <span class="summary-label">Snitt kvar per månad</span>
             <span class="summary-amount" id="overview-average"></span>
+            <span class="summary-state" id="overview-average-note"></span>
           </p>
           <p class="card summary-card">
             <span class="summary-label">Bästa månaden</span>
@@ -446,20 +447,21 @@
         <div class="card">
           <h3>Kvar varje månad</h3>
           <div id="overview-chart" class="chart"></div>
+          <div class="month-ticks" id="overview-chart-ticks" aria-hidden="true"></div>
         </div>
 
-        <div class="card">
-          <table class="overview-table">
-            <thead>
-              <tr>
-                <th scope="col">Månad</th>
-                <th scope="col">Inkomst</th>
-                <th scope="col">Utgift</th>
-                <th scope="col">Sparande</th>
-                <th scope="col">Kvar</th>
+        <div class="card" id="overview-table-card">
+          <table class="overview-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Månad</th>
+                <th scope="col" role="columnheader">Inkomst</th>
+                <th scope="col" role="columnheader">Utgift</th>
+                <th scope="col" role="columnheader">Sparande</th>
+                <th scope="col" role="columnheader">Kvar</th>
               </tr>
             </thead>
-            <tbody id="overview-rows"></tbody>
+            <tbody id="overview-rows" role="rowgroup"></tbody>
           </table>
         </div>
 

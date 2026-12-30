@@ -362,7 +362,7 @@ export function renderArticleList(template, articles, links = []) {
     INNEHALL: `<section class="artiklar-sida">
 <div class="block">
 <h1>${LIST_HEADING}</h1>
-<p class="artikel-ingress">Om budget, sparande och valuta, på enkel svenska.</p>
+<p class="artikel-ingress">Om budget, sparande, boende, skatt, familj och valuta, på enkel svenska.</p>
 ${list}${links.map((link) => `\n${linkRow(link)}`).join('')}
 </div>
 </section>`

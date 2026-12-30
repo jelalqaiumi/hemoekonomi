@@ -35651,7 +35651,7 @@ en rad om räknarna (texten ägs av etapp 3, "Startsidan och menyerna"), och men
 **4. Gratis att använda** (`h2`, ingen ingress)
 
 - `Gratis` / `0 kr. Alla funktioner ingår, utan provperiod och utan kort.`
-- `Ingen bankkoppling behövs` / `Du lägger in posterna själv. Appen ansluter aldrig till din bank.`
+- `Ingen bankkoppling behövs` / `Du lägger in posterna själv eller hämtar in dem från ett kontoutdrag. Appen ansluter aldrig till din bank.`
 - `Din data är bara din` / `Uppgifterna säljs aldrig och används inte till reklam. Du kan ladda ner det du har lagt in, eller ta bort kontot med allt innehåll, när du vill.`
 
 **5. Kom igång på en minut** (`h2`), `Skapa ett konto och lägg in din första post. Det är gratis, och du kan ta bort kontot när du vill.`
@@ -36723,7 +36723,7 @@ width="800" height="450" decoding="async" />`, `<div class="artikel-text">` med 
 och sist `<p><a href="/artiklar">Fler artiklar</a></p>`. Ett utkast har först
 `<p class="artikel-utkast">Utkast. Syns inte på hemochekonomi.se.</p>`.
 
-Listan har `h1` `Artiklar`, ingressen `Om budget, sparande och valuta, på enkel svenska.` och
+Listan har `h1` `Artiklar`, ingressen `Om budget, sparande, boende, skatt, familj och valuta, på enkel svenska.` och
 `<ul class="artikel-lista">` med samma kort som startsidan, men `h2` i stället för `h3`.
 
 ### Korten och startsidan (paket 9)
@@ -38666,6 +38666,70 @@ licens, cachetiden och färgbeskrivningen av appen.
 - **Brytpunkten i sidhuvudet behålls och avståndet krymper.** Skäl: i sidhuvudet får bara de två valen tillkomma. (nej)
 - **Listorna över ändrade tester bygger på sökningar.** (ja, 2026-12-01 och 2026-12-03)
 
+## Etapp 2: putsning efter bildgenomgången
+
+Rättar det som syntes i bilderna på 320, 390, 820 och 1280 px. Inga nya filer på servern, inga nya färger och ingen
+ändring i API:et. Höjden på partnerns vy och ytan bredvid Inkomst rörs inte.
+
+### Texter och tal
+
+- **Snittet.** `core/chart.js` får `averageLeft(months)`. Den räknar bara månader med inkomst eller utgift över noll, med
+  samma funktion som `trendSummary` (`hasIncomeOrExpense`), och ger `{ countedMonths, averageLeftOre }`, eller `null` när ingen månad räknas.
+  Spärrarna är `averageLeft kräver månaderna som en lista.`, `averageLeft kräver att varje rad har en månad på formen ÅÅÅÅ-MM.` och
+  `averageLeft kräver inkomster och utgifter i öre som säkra heltal som inte är negativa, och kvar i öre som ett säkert heltal.`
+  Under **Snitt kvar per månad** står samma mening som under De senaste sex månaderna, i `#overview-average-note`:
+  `Snittet räknas på 7 månader med inkomster eller utgifter.` Räknas ingen månad visas `\u2013` och ingen mening.
+- **Tomma månader** i Översikts tabell, alltså utan inkomst, utgift och sparande, visar `\u2013` i alla fyra kolumner, och Kvar har ingen färg.
+- **Månadsnamn mitt i en mening** har liten bokstav: `Översikt till och med december 2026`, `Bara december 2026`,
+  `Från och med december 2026`, `Ändrar bara beloppet för december 2026.` och `Kommande, mars 2027: …` i Avtal.
+- **OCR** står före numret i Kommande räkningar: `OCR 4471 2290 118`. Börjar det sparade med `OCR` läggs inget till.
+- **Startsidan:** `Du lägger in posterna själv eller hämtar in dem från ett kontoutdrag. Appen ansluter aldrig till din bank.`
+- **Artikellistan:** `Om budget, sparande, boende, skatt, familj och valuta, på enkel svenska.`
+- **Offline-sidan** får samma `<link rel="icon">` som de andra sidorna, och `CACHE` i `sw.js` nytt namn.
+
+### Översikt
+
+- Tabellens kort är `#overview-table-card`. Tabellen har rollerna `table`, `rowgroup`, `row`, `columnheader`, `rowheader` och `cell`, och månaden
+  i ett `<th scope="row">`. Under 640 px är varje månad ett block, med samma regler som jämförelsen: `data-label` är
+  `Inkomst`, `Utgift`, `Sparande` och `Kvar`.
+- Båda diagrammen fyller kortets bredd, och det första är högst 18 rem högt. Månadernas namn står inte längre i bilden utan i en rad under den,
+  `<div class="month-ticks" aria-hidden="true">` med en `<span class="month-tick">` per månad, så att texten har samma storlek på varje
+  bredd. Från 640 px visas alla. Under det döljs varannan (`month-tick-extra`), och den sista månaden har alltid sitt namn.
+  Raden för Kvar varje månad är `#overview-chart-ticks`.
+
+### Rader
+
+- `.category-icon` krymper aldrig. Namn på poster, tak och räkningar har `min-width: auto`, `max-width: 100%` och `overflow-wrap: break-word`: ordet
+  bryts bara när det är bredare än hela raden, annars flyttas beloppet till nästa rad.
+- `\u21bb` står direkt efter beloppet, före det ungefärliga månadsbeloppet och statusen, och tar ingen egen bredd i raden, så att det aldrig hamnar ensamt. Beloppet har plats för det i sin marginal.
+- Sparmålets rad är `flex`: namn och belopp, stapel och procent, texterna, och sedan alla knappar i samma rad när de ryms.
+- Kalender och förhandsvisningen av kontoutdraget: under 640 px står datumet på egen rad, och namnet till vänster med beloppet till höger i varje rad. Raderna som ska
+  sparas har Ta med på egen rad och sedan datum och belopp. Bufferten har beloppet till höger i varje rad, och etiketten bryts i stället.
+  Beloppen i kalendern delar rad med namnet också när beloppet är 9 999 999,99 kr, och då kan ett långt ord brytas på 320 px.
+- Stäng i påminnelsen och notisen och `Hämta in kontoutdrag` linjerar med texten. Påminnelsens text har ingen luft över sig.
+- Knapparna på månadens band har kanten `--band-text`, så att Föregående syns lika tydligt som Nästa i mörkt läge.
+
+### Oförändrat
+
+Startsidans topp behåller sitt typsnitt (etapp 2, beslut 4). Staplarna och ringen i månadsvyn behåller sina bredder.
+
+### Skärmbilderna på startsidan
+
+Byts först när den slutliga versionen finns. De tas i Chrome på en lokal server med ett påhittat konto, i ljust läge, 1200 × 800 px och
+sparas som WebP på högst 200 000 byte: `app-manad.webp` (summeringskorten och Spenderat och sparat), `app-kategorier.webp` (Fast kostnad och Rörlig
+utgift) och `app-rakna.webp` (Ränta på ränta med 10 000 kr, 500 kr i månaden, 5 % och 10 år). Sidomenyn och e-postadressen är dolda.
+Talen i `alt` i `landning.html` ska stämma med bilden, så exemplet är: lön 34 000 kr, utgifter 17 399 kr och sparande 3 000 kr.
+
+### Kravpunkter
+
+| Punkt | Testfil | Prövar | Mutationer |
+|-------|---------|--------|-----------|
+| (PU1) | `chart.test.js` | snittet med facit: tomma månader och månader med bara sparande räknas inte, minus räknas, `null`, spärrarna | delas på alla månader; `||` till `&&` i regeln; månaden med bara sparande räknas i summan |
+| (PU2) | `app.test.js` | snittet, meningen, ental och `\u2013`; tomma månader; roller och `data-label`; månadsnamnens rad | varje regel för sig |
+| (PU3) | `app.test.js`, `avtal.test.js` | liten bokstav, OCR | `toLowerCase()` borta; ledet för `OCR` borta |
+| (PU4) | `design.test.js` | reglerna under Rader och Översikt finns en gång och skrivs inte över | en deklaration bort |
+| (PU5) | `server.test.js`, `startsida.test.js`, `articles.test.js` | ikonen på offline-sidan och de två texterna | länken borta |
+
 ## Etapp 5: dubbelsparning och saknade knappar, paket 5.1 och 5.2 [planen 2026-12-29]
 
 Gäller före allt ovan där de säger emot varandra. Arkitekten har läst koden men inte kört något.
@@ -39728,11 +39792,11 @@ Ingen ny väg och ingen lagring: `GET /api/oversikt/<månad>` har redan talen, o
 - `renderOverviewFlows(months)` i `app.js` ritar en `svg` med `role="img"` och titeln `Inkomster, utgifter och sparande per månad`. Tre staplar per
   månad från en gemensam nollinje, höjden `Math.round(belopp * H / största)`, minst 1 när beloppet är över 0. Varje stapel har en `<title>`
   `` `${monthLabel(month)}, inkomster: ${formatSek(ore)}` `` (`utgifter`, `sparande`). Under varannan grupp står månadens tre första
-  bokstäver, i `<text>`.
+  bokstäver, i `<text>` (ändrat, se "Etapp 2: putsning efter bildgenomgången").
 - Klasserna `flow-bar-income`, `flow-bar-expense`, `flow-bar-saving` och `flow-key-…` använder `--typ-income`, `--typ-variable` och `--typ-savings`.
 - Är största beloppet 0 visas i stället för diagrammet och förklaringen: `Inget att visa än. Lägg till inkomster och utgifter så visas de här.`
 - Förklaringen har `id="overview-flows-key"` och är `hidden` när diagrammet inte visas.
-- Varannan månads text visas, på alla bredder: Chrome gav åtta bildpunkter höga bokstäver på 320 px med alla tolv.
+- Månadernas text ligger sedan "Etapp 2: putsning efter bildgenomgången" i en rad under bilden. Före det visades varannan, på alla bredder: Chrome gav åtta bildpunkter höga bokstäver på 320 px med alla tolv.
 - `clearOverview` tömmer `#overview-flows` och döljer förklaringen.
 
 | Punkt | Prövar | Mutationer |

@@ -361,6 +361,7 @@ test('(46) en mallpost märks med tecknet och titeln, en engångspost saknar dem
   assert.equal(celltext(hyra, 'item-amount'), formatSek(1200000));
 
   const marke = hyra.children.find((barn) => barn.className === 'item-recurring');
+  assert.equal(hyra.children.indexOf(marke), hyra.children.findIndex((barn) => barn.className === 'item-amount') + 1, 'märket står inte direkt efter beloppet');
   assert.notEqual(marke, undefined, 'mallposten saknar märket');
   assert.equal(marke.textContent, RECURRING_MARK);
   assert.equal(marke.title, RECURRING_TITLE);
@@ -1004,8 +1005,8 @@ test('(63) #month-error töms vid en lyckad hämtning', async (t) => {
 
 const EDIT_QUESTION = 'Vad ska ändras?';
 const REMOVE_QUESTION = 'Vad ska tas bort?';
-const BARA_MANADEN = `Bara ${MANAD_RUBRIK}`;
-const FRAN_OCH_MED_MANADEN = `Från och med ${MANAD_RUBRIK}`;
+const BARA_MANADEN = 'Bara september 2026';
+const FRAN_OCH_MED_MANADEN = 'Från och med september 2026';
 
 const MALL_ID = '11111111-1111-4111-8111-111111111111';
 const SERIE_ID = '22222222-2222-4222-8222-222222222222';
@@ -1418,7 +1419,7 @@ test('(72) Bara månaden döljer de fält som inte går att ändra och visar sin
   assert.equal(dom.falt('recurring-fields').hidden, true);
   assert.equal(dom.falt('item-amount').value, '12000');
   assert.equal(dom.falt('month-only-note').hidden, false);
-  assert.equal(dom.falt('month-only-note').textContent, `Ändrar bara beloppet för ${MANAD_RUBRIK}.`);
+  assert.equal(dom.falt('month-only-note').textContent, 'Ändrar bara beloppet för september 2026.');
 
   assert.equal(dom.falt('item-cancel').utlos('click'), true);
   assert.equal(dom.falt('name-field').hidden, false);
@@ -1629,11 +1630,12 @@ const OVERSIKTSMANADER = Object.freeze([
 
 const SPARAT_I_AR = 900000;
 const SUMMA_LEFT = 17700007;
-const SNITT_LEFT = 1475001;
+// Februari är tom, så snittet delas på elva månader.
+const SNITT_LEFT = 1609092;
 
 const OVERSIKTSVAG = `/api/oversikt/${MANAD}`;
 const OVERSIKTSVAG_FOREGAENDE = `/api/oversikt/${FOREGAENDE_MANAD}`;
-const OVERSIKTSRUBRIK = 'Översikt till och med September 2026';
+const OVERSIKTSRUBRIK = 'Översikt till och med september 2026';
 const OVERSIKT_DIAGRAMTITEL = 'Kvar att leva på per månad';
 const OVERSIKTSSVAR = Object.freeze({
   status: 200,
@@ -1768,11 +1770,12 @@ test('(75) de tre talen kommer ur svaret, och snittet avrundas av money.js', asy
   assert.equal(dom.falt('overview-saved').textContent, formatSek(SPARAT_I_AR));
   assert.notEqual(formatSek(SPARAT_I_AR), formatSek(1600000));
 
-  assert.equal(dom.falt('overview-average').textContent, formatSek(divideRoundHalfUp(SUMMA_LEFT, 12)));
+  assert.equal(dom.falt('overview-average').textContent, formatSek(divideRoundHalfUp(SUMMA_LEFT, 11)));
   assert.equal(dom.falt('overview-average').textContent, formatSek(SNITT_LEFT));
   // (E2-23)
   assert.deepEqual(['overview-saved', 'overview-average'].map((id) => dom.falt(id).getAttribute('data-long')), ['false', 'false']);
-  assert.notEqual(formatSek(SNITT_LEFT), formatSek(Math.floor(SUMMA_LEFT / 12)));
+  assert.equal(dom.falt('overview-average-note').textContent, 'Snittet räknas på 11 månader med inkomster eller utgifter.');
+  assert.notEqual(formatSek(SNITT_LEFT), formatSek(Math.floor(SUMMA_LEFT / 11)));
 
   assert.equal(dom.falt('overview-best').textContent, monthLabel('2026-09'));
 });
@@ -1795,7 +1798,7 @@ test('(75) app.js räknar aldrig fram översiktens tal själv', async () => {
   }
 
   assert.equal(kalla.includes('savedThisYear'), true, 'app.js läser inte savedThisYear ur svaret');
-  assert.equal(kalla.includes('divideRoundHalfUp('), true, 'app.js avrundar inte snittet med divideRoundHalfUp');
+  assert.equal(kalla.includes('averageLeft('), true, 'app.js räknar inte snittet med averageLeft');
   assert.equal(kalla.includes('Math.round(sum'), false, 'app.js avrundar snittet med Math.round');
 });
 
@@ -1846,16 +1849,19 @@ test('(77) tabellen har en rad per månad, i samma ordning som diagrammet', asyn
   const { staplar } = diagrammet(dom);
   for (const [index, rad] of rader.entries()) {
     const manaden = OVERSIKTSMANADER[index];
+    const skrivet = (ore) => (manaden.month === '2026-02' ? '\u2013' : formatSek(ore));
     assert.equal(celltext(rad, 'overview-month'), monthLabel(manaden.month), manaden.month);
+    assert.deepEqual([rad, ...rad.children].map((cell) => cell.getAttribute('role')), ['row', 'rowheader', 'cell', 'cell', 'cell', 'cell']);
+    assert.deepEqual(rad.children.map((cell) => [cell.tagName, cell.getAttribute('data-label')]), [['th', null], ['td', 'Inkomst'], ['td', 'Utgift'], ['td', 'Sparande'], ['td', 'Kvar']]);
     assert.equal(
       staplar[index].children[0].textContent,
       `${monthLabel(manaden.month)}: ${formatSek(manaden.leftOre)}`,
       manaden.month
     );
-    assert.equal(celltext(rad, 'overview-income'), formatSek(manaden.incomeOre), manaden.month);
-    assert.equal(celltext(rad, 'overview-expense'), formatSek(manaden.expenseOre), manaden.month);
-    assert.equal(celltext(rad, 'overview-saving'), formatSek(manaden.savingOre), manaden.month);
-    assert.equal(kvarcell(rad).textContent, formatSek(manaden.leftOre), manaden.month);
+    assert.equal(celltext(rad, 'overview-income'), skrivet(manaden.incomeOre), manaden.month);
+    assert.equal(celltext(rad, 'overview-expense'), skrivet(manaden.expenseOre), manaden.month);
+    assert.equal(celltext(rad, 'overview-saving'), skrivet(manaden.savingOre), manaden.month);
+    assert.equal(kvarcell(rad).textContent, skrivet(manaden.leftOre), manaden.month);
   }
 
   assert.equal(celltext(rader[4], 'overview-month'), monthLabel('2026-02'));
@@ -1866,11 +1872,11 @@ test('(77) tabellen har en rad per månad, i samma ordning som diagrammet', asyn
       celltext(rader[4], 'overview-saving'),
       kvarcell(rader[4]).textContent
     ],
-    [formatSek(0), formatSek(0), formatSek(0), formatSek(0)]
+    ['\u2013', '\u2013', '\u2013', '\u2013']
   );
 
   assert.equal(kvarcell(rader[2]).className, 'overview-left left-negative');
-  assert.equal(kvarcell(rader[4]).className, 'overview-left left-positive');
+  assert.equal(kvarcell(rader[4]).className, 'overview-left');
   assert.equal(kvarcell(rader[11]).className, 'overview-left left-positive');
 });
 
@@ -1901,6 +1907,28 @@ test('(77) en andra hämtning ersätter tabellen och diagrammet i stället för 
   assert.equal(dom.falt('overview-saved').textContent, formatSek(0));
 });
 
+test('(PU2) översiktens tabell har sina roller i index.html, så att den läses som en tabell också som block', async () => {
+  const html = await fs.readFile(INDEX_PATH, 'utf8');
+  const tabellen = html.slice(html.indexOf('id="overview-table-card"'), html.indexOf('id="comparison-card"'));
+  assert.deepEqual([...tabellen.matchAll(/<(table|thead|tbody|tr|th)\b[^>]*role="([a-z]+)"/g)].map(([, tagg, roll]) => `${tagg} ${roll}`), [
+    'table table', 'thead rowgroup', 'tr row', ...Array(5).fill('th columnheader'), 'tbody rowgroup'
+  ]);
+});
+
+// (PU2): ARKITEKTUR.md, "Etapp 2: putsning efter bildgenomgången".
+test('(PU2) snittet kvar räknas på månader med inkomster eller utgifter, och utan sådana visas ett streck', async (t) => {
+  const manad = (month, incomeOre, expenseOre, savingOre) => ({ month, incomeOre, expenseOre, savingOre, leftOre: incomeOre - expenseOre - savingOre });
+  const en = [manad('2026-07', 0, 0, 0), manad('2026-08', 0, 0, 50000), manad('2026-09', 0, 10001, 0)];
+  const { dom } = await starta(t, ikoordningFor(OVERSIKTSVAG, [oversiktMed(en), oversiktMed(en.slice(0, 2))]));
+  const lage = () => ['overview-average', 'overview-average-note'].map((id) => dom.falt(id).textContent);
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), ['\u2212100,01\u00a0kr', 'Snittet räknas på 1 månad med inkomster eller utgifter.']);
+  // En månad med bara sparande är inte tom.
+  assert.deepEqual(dom.rader('overview-rows').map((rad) => kvarcell(rad).textContent), ['\u2013', '\u2212500,00\u00a0kr', '\u2212100,01\u00a0kr']);
+  await oppnaOversikten(dom);
+  assert.deepEqual(lage(), ['\u2013', '']);
+});
+
 // (TV2) och (TV3): Översikts diagram över inkomster, utgifter och sparande (ARKITEKTUR.md, "Etapp 6.1").
 const FLODEN = Object.freeze([
   ['incomeOre', 'flow-bar-income', 'inkomster'], ['expenseOre', 'flow-bar-expense', 'utgifter'], ['savingOre', 'flow-bar-saving', 'sparande']
@@ -1917,7 +1945,10 @@ test('(TV2) diagrammet har tre staplar per månad med rätt klass, höjd och tit
   await oppnaOversikten(dom);
 
   const [svg, ...fler] = dom.falt('overview-flows').children;
-  assert.equal(fler.length, 0);
+  // Bilden har bara staplar, så den får bli lägre än sina mått utan att bli smalare.
+  assert.equal(svg.getAttribute('preserveAspectRatio'), 'none');
+  assert.deepEqual(fler.map(({ tagName, className }) => [tagName, className]), [['div', 'month-ticks']]);
+  assert.equal(fler[0].getAttribute('aria-hidden'), 'true');
   assert.deepEqual([svg.namespace, svg.getAttribute('role'), svg.children[0].tagName, svg.children[0].textContent], ['http://www.w3.org/2000/svg', 'img', 'title', 'Inkomster, utgifter och sparande per månad']);
   assert.equal(dom.falt('overview-flows-key').hidden, false);
   const staplar = svg.children.filter(({ tagName }) => tagName === 'rect');
@@ -1935,10 +1966,12 @@ test('(TV2) diagrammet har tre staplar per månad med rätt klass, höjd och tit
     }
   }
   assert.ok(Number(staplar[35].getAttribute('x')) + Number(staplar[35].getAttribute('width')) <= 120);
-  assert.deepEqual(
-    svg.children.filter(({ tagName }) => tagName === 'text').map(({ textContent }) => textContent),
-    ['Nov', 'Jan', 'Mar', 'Maj', 'Jul', 'Sep']
-  );
+  // Varje månad har sitt namn under båda diagrammen, och varannat döljs på en telefon.
+  for (const rad of [fler[0], dom.falt('overview-chart-ticks')]) {
+    assert.equal(rad.children.map(({ textContent }) => textContent).join(' '), 'Okt Nov Dec Jan Feb Mar Apr Maj Jun Jul Aug Sep');
+    assert.deepEqual(rad.children.filter(({ className }) => className === 'month-tick').map(({ textContent }) => textContent), ['Nov', 'Jan', 'Mar', 'Maj', 'Jul', 'Sep']);
+    assert.equal(rad.children.filter(({ className }) => className === 'month-tick month-tick-extra').length, 6);
+  }
 });
 
 test('(TV3) utan belopp visas texten i stället för diagrammet och förklaringen, och den försvinner när det finns tal', async (t) => {
@@ -1950,7 +1983,7 @@ test('(TV3) utan belopp visas texten i stället för diagrammet och förklaringe
   await oppnaOversikten(dom);
   assert.deepEqual(lage(), TOMT);
   await oppnaOversikten(dom);
-  assert.deepEqual(lage(), [[['svg', '', '']], false]);
+  assert.deepEqual(lage(), [[['svg', '', ''], ['div', 'month-ticks', '']], false]);
   await oppnaOversikten(dom);
   assert.deepEqual(lage(), TOMT);
 });
@@ -2734,7 +2767,8 @@ test('(RG4) postens rad har statusen med hela taggen och knappen bara när poste
     const rad = rader[index];
     assert.equal(oppningstagg(status(rad)), tagg, `rad ${index}`);
     assert.equal(status(rad).textContent, text, `rad ${index}`);
-    const klasser = rad.children.map((barn) => barn.className);
+    // Märket för en återkommande post hör till beloppet och står före statusen.
+    const klasser = rad.children.map((barn) => barn.className).filter((klass) => klass !== 'item-recurring');
     const belopp = klasser.indexOf('item-amount');
     assert.equal(klasser[belopp + 1], status(rad).className, `statusen står direkt efter beloppet, rad ${index}`);
     const betala = rad.children.find((barn) => barn.className === 'bill-mark-paid');
@@ -2788,7 +2822,7 @@ const KORTETS_RAKNINGAR = Object.freeze([
     originalDueOn: '2026-07-14'
   }),
   rakning(HYRA_NYCKEL, 'Hyra', 1250000, '2026-09-01', -15, 'forfallen', { category: 'housing', billReference: 'OCR 123' }),
-  rakning(TAND_NYCKEL, 'Tandläkare', 95000, '2026-09-18', 2, 'paminnelse', { category: 'health', remindDays: 5 }),
+  rakning(TAND_NYCKEL, 'Tandläkare', 95000, '2026-09-18', 2, 'paminnelse', { category: 'health', remindDays: 5, billReference: '5050-1055' }),
   rakning(`series:${EL_SERIE}:2026-10`, 'Bredband', 39900, '2026-10-28', 42, 'kommande', { category: 'internet' })
 ]);
 
@@ -2800,7 +2834,7 @@ test('(RG5) kortet har en rad per förekomst med cellerna i ordning och hela tag
   const forvantat = [
     ['forfallen', 'El', '2026-07-14', overdueSinceText('2026-07-14', FRYST_IDAG), null],
     ['forfallen', 'Hyra', '2026-09-01', overdueSinceText('2026-09-01', FRYST_IDAG), 'OCR 123'],
-    ['paminnelse', 'Tandläkare', '2026-09-18', 'Förfaller om 2 dagar', null],
+    ['paminnelse', 'Tandläkare', '2026-09-18', 'Förfaller om 2 dagar', 'OCR 5050-1055'],
     ['kommande', 'Bredband', '2026-10-28', 'Förfaller om 42 dagar', null]
   ];
   for (const [index, [status, name, dueDate, dagar, referens]] of forvantat.entries()) {
@@ -3110,7 +3144,7 @@ const MANADENS_KORT_HTML = Object.freeze([
 const OVERSIKTENS_KORT_HTML = Object.freeze([
   '<div class="summary-cards">',
   ...summeringskort('Sparat hittills i år', 'overview-saved'),
-  ...summeringskort('Snitt kvar per månad', 'overview-average'),
+  ...summeringskort('Snitt kvar per månad', 'overview-average').toSpliced(3, 0, '<span class="summary-state" id="overview-average-note"></span>'),
   ...summeringskort('Bästa månaden', 'overview-best'),
   '</div>'
 ]);
@@ -7519,7 +7553,7 @@ test('(RV6) en kvartalsmall har det ungefärliga månadsbeloppet direkt efter be
   const rader = dom.poster('expense');
   assert.deepEqual(rader.map((rad) => celltext(rad, 'item-name')), ['Kvartal', 'Månad', 'Engång']);
   const klasser = rader[0].children.map((barn) => barn.className);
-  assert.equal(klasser.indexOf('item-approx'), klasser.indexOf('item-amount') + 1);
+  assert.deepEqual(klasser.slice(klasser.indexOf('item-amount'), klasser.indexOf('item-approx') + 1), ['item-amount', 'item-recurring', 'item-approx']);
   assert.equal(celltext(rader[0], 'item-approx'), '\u2248 133,33\u00a0kr/mån');
   assert.equal(rader[1].children.some((barn) => barn.className === 'item-approx'), false, 'månadsmallen');
   assert.equal(rader[2].children.some((barn) => barn.className === 'item-approx'), false, 'engångsposten');
@@ -8755,7 +8789,7 @@ const KB_TEXT = Object.freeze([
   'budget-form-error', 'goal-form-error', 'deposit-form-error',
   'report-chart-empty', 'report-empty', 'report-error', 'ring-hint', 'ring-empty', 'chart-empty',
   'trend-average-income', 'trend-average-expense', 'trend-highest', 'trend-note', 'trend-empty',
-  'overview-label', 'overview-saved', 'overview-average', 'overview-best', 'overview-bills-text',
+  'overview-label', 'overview-saved', 'overview-average', 'overview-average-note', 'overview-best', 'overview-bills-text',
   'email-note', 'email-new-error', 'email-old-code-error', 'email-new-code-error', 'email-error', 'email-status',
   'logout-all-error', 'account-export-error', 'account-csv-error', 'import-file-error', 'import-header', 'import-sign-note', 'import-skipped', 'import-date-example', 'import-text-example', 'import-amount-example', 'import-amount-in-example', 'import-columns-error', 'import-status', 'import-load-error', 'import-save-error', 'comparison-message', 'comparison-error', 'delete-note', 'delete-error', 'category-settings-status', 'category-settings-error', 'category-dialog-text', 'error-target',
   'calc-growth-start-error', 'calc-growth-monthly-error', 'calc-growth-rate-error', 'calc-growth-years-error',
@@ -8776,7 +8810,7 @@ const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
   'cards-income', 'cards-fixed', 'cards-variable', 'cards-savings', 'bill-list', 'budget-list', 'goal-list',
   'report-chart', 'report-rows', 'ring-chart', 'ring-legend', 'ring-rows', 'chart', 'trend-chart', 'trend-rows',
-  'overview-flows', 'overview-chart', 'overview-rows', 'category-groups', 'category-dialog-target',
+  'overview-flows', 'overview-chart', 'overview-chart-ticks', 'overview-rows', 'category-groups', 'category-dialog-target',
   'calc-growth-chart', 'calc-growth-rows', 'calc-loan-rows', 'calc-currency-code',
   'subscription-list', 'price-list', 'whatif-income-list', 'whatif-expense-list', 'whatif-saving-list',
   'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months',
@@ -8806,7 +8840,7 @@ const KB_FASTA = Object.freeze([
   'goal-card', 'add-goal', 'goal-form', 'goal-submit', 'goal-cancel', 'deposit-form', 'deposit-submit', 'deposit-cancel',
   'report-card', 'report-period-3', 'report-period-6', 'report-period-12', 'report-download',
   'ring-table', 'trend-key', 'trend-table', 'trend-summary',
-  'overview-view', 'back-to-month', 'overview-bills', 'overview-flows-key',
+  'overview-view', 'back-to-month', 'overview-bills', 'overview-flows-key', 'overview-table-card',
   'comparison-card', 'comparison-lead', 'comparison-year', 'comparison-retry', 'comparison-result', 'comparison-young', 'comparison-source',
   'account-view', 'back-from-account', 'account-export', 'account-csv', 'account-csv-field',
   'show-import', 'import-view', 'back-from-import', 'import-continue', 'import-retry', 'import-save',

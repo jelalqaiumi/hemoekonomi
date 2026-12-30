@@ -415,7 +415,8 @@ test('(IN4) offline-sidan har texten och länken men inget skript, och bara stil
   ]) {
     assert.equal(html.split(del).length, 2, del);
   }
-  assert.deepEqual([...html.matchAll(/(?:href|src)="([^"]*)"/g)].map((match) => match[1]), ['/tema.css', '/offline.css', '/app']);
+  assert.deepEqual([...html.matchAll(/(?:href|src)="([^"]*)"/g)].map((match) => match[1]), ['/bilder/hem-ekonomi-ikon.svg', '/tema.css', '/offline.css', '/app']);
+  assert.equal(html.split('<link rel="icon" href="/bilder/hem-ekonomi-ikon.svg" type="image/svg+xml" />').length, 2);
   assert.equal(/<script|\son[a-z]+\s*=|style/i.test(html.replaceAll('rel="stylesheet"', '')), false);
 });
 

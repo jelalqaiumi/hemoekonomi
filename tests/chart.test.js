@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { expenseSlices, largestFlowOre, trendSummary } from '../src/core/chart.js';
+import { averageLeft, expenseSlices, largestFlowOre, trendSummary } from '../src/core/chart.js';
 
 // Del 13, paket 27 och 28 (spec delsteg 5): kravlistan (DK1) till (DK3).
 
@@ -192,6 +192,40 @@ test('(TV1) largestFlowOre: varje ogiltig indata har sin text', () => {
     kastar(() => largestFlowOre([flode(value, 1, 1)]), F3, `incomeOre ${String(value)}`);
     kastar(() => largestFlowOre([flode(1, value, 1)]), F3, `expenseOre ${String(value)}`);
     kastar(() => largestFlowOre([flode(1, 1, value)]), F3, `savingOre ${String(value)}`);
+  }
+});
+
+// ARKITEKTUR.md, "Etapp 2: putsning efter bildgenomgången".
+test('(PU1) averageLeft delar på månader med inkomst eller utgift', () => {
+  const rad = (month, incomeOre, expenseOre, savingOre) => ({ month, incomeOre, expenseOre, savingOre, leftOre: incomeOre - expenseOre - savingOre });
+  const tom = rad('2026-07', 0, 0, 0);
+  const baraSparande = rad('2026-08', 0, 0, 90000);
+  for (const [label, months, expected] of [
+    ['ingen månad', [], null],
+    ['bara tomma', [tom, tom], null],
+    ['bara sparande', [baraSparande], null],
+    ['tomma räknas inte', [tom, rad('2026-08', 300000, 100000, 0), tom, rad('2026-09', 300000, 200000, 50000)], { countedMonths: 2, averageLeftOre: 125000 }],
+    ['sparande utan inkomst räknas inte i summan heller', [baraSparande, rad('2026-09', 300000, 100000, 0)], { countedMonths: 1, averageLeftOre: 200000 }],
+    ['bara utgift räknas', [rad('2026-08', 0, 100001, 0), rad('2026-09', 0, 100000, 0)], { countedMonths: 2, averageLeftOre: -100000 }],
+    ['halva öret uppåt', [rad('2026-08', 3, 0, 0), rad('2026-09', 2, 0, 0)], { countedMonths: 2, averageLeftOre: 3 }]
+  ]) {
+    assert.deepEqual(averageLeft(months), expected, label);
+  }
+});
+
+test('(PU1) averageLeft: spärrarna', () => {
+  const rad = { month: '2026-09', incomeOre: 1, expenseOre: 1, leftOre: 0 };
+  for (const value of [undefined, null, 'abc', {}]) {
+    kastar(() => averageLeft(value), 'averageLeft kräver månaderna som en lista.', String(value));
+  }
+  for (const value of [null, [], new Array(1)[0], { ...rad, month: '2026-13' }]) {
+    kastar(() => averageLeft([value]), 'averageLeft kräver att varje rad har en månad på formen ÅÅÅÅ-MM.', String(value));
+  }
+  kastar(() => averageLeft(new Array(1)), 'averageLeft kräver att varje rad har en månad på formen ÅÅÅÅ-MM.', 'gles');
+  for (const field of ['incomeOre', 'expenseOre', 'leftOre']) {
+    for (const value of [undefined, null, '1', 0.5, NaN, Infinity, 1n, Symbol('x'), ...(field === 'leftOre' ? [] : [-1])]) {
+      kastar(() => averageLeft([{ ...rad, [field]: value }]), 'averageLeft kräver inkomster och utgifter i öre som säkra heltal som inte är negativa, och kvar i öre som ett säkert heltal.', `${field} ${String(value)}`);
+    }
   }
 });
 
