@@ -146,7 +146,7 @@ const PUBLIKA_TEXTER = Object.freeze({
   ],
   'vanliga-fragor.html': [`<summary>${FAQ_FRAGA}</summary> <p> ${FAQ_SVAR} </p>`, LAGRING_HTML],
   'villkor.html': [
-    '<p>Senast uppdaterad: 30 december 2026.</p>',
+    '<p>Senast uppdaterad: 31 december 2026.</p>',
     '<p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.</p>',
     '<p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>'
   ],

@@ -74,7 +74,6 @@ const SIDFOT = `
         <div class="sidfot-om">
           <h2 class="sidfot-om-rubrik">Om tjänsten</h2>
           <p class="sidfot-fin">Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.</p>
-          <p class="sidfot-fin">Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.</p>
         </div>
 
         <details class="sidfot-kakor">
@@ -275,10 +274,10 @@ const MAIN_VILLKOR = `
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Användarvillkor</h1>
-          <p>Senast uppdaterad: 30 december 2026.</p>
+          <p>Senast uppdaterad: 31 december 2026.</p>
 
           <h2>Tjänsten</h2>
-          <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget och ett portfolioprojekt. Tjänsten är gratis att använda. Ingen betalning dras.</p>
+          <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget. Tjänsten är gratis att använda.</p>
 
           <h2>Ditt konto</h2>
           <p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
@@ -601,6 +600,7 @@ const FORBJUDET_INNEHALL = [
   // (?!kr): valutakursen 10,51086 kr är ingen postadress (del 16 B).
   /\b\d{3}\s?\d{2}\s+(?!kr\b)[a-zåäö]+/i,
   /[a-zåäö]*(gatan|vägen|gränd|torget|backen)\s+\d/i,
+  /portfolio/i,
   /stjärn|betyg|recension|omdöme/i,
   /[\u2605\u2606]/
 ];
