@@ -1629,4 +1629,22 @@ Förval: påminnelser och månadsrapport är avstängda tills användaren slår 
 - **Byggt och samlat i grenen `slutlig`:** etapp 1, 2, 3, 5.1 till 5.8, 6.1 till 6.6, 7.1, 7.2, 7.4 och 8.1 till 8.5. Databasen uppgraderas från version 6 till 16.
 - **Byggt men avstängt:** mejlen (5.8), nyhetsbrevet (8.5), jämförelsen med Konsumentverket (5.7) och alla texter som är utkast.
 - **Inte byggt:** premium och betalning (7.3, 7.5), annonslänkar (7.6), Excel-fil (F6), utskicket av nyhetsbrevet (8.6) och dagliga säkerhetskopior (F15).
-- **Väntar på användaren:** publicering (F14), hur `DATABASE_URL` börjar hos Render och personuppgiftsansvarig (F13), om knappen Kom igång får leda till Skapa konto, och genomläsning av utkasten (F12).
+- **Väntar på användaren:** se svaren 2026-12-31 nedan.
+
+## Användarens svar 2026-12-31
+
+- `DATABASE_URL` hos Render börjar med `postgresql://`. Formen godtas av den nya versionen.
+- Kom igång i hero leder till Skapa konto. Klart.
+- Ja till dagliga säkerhetskopior: gratis, krypterade, sparade 14 till 30 dagar, med en beskrivning av återställningen. Inga konton skapas utan att användaren har tillfrågats.
+- Personuppgiftsansvarig är en privatperson. Namn och e-postadress lämnades som platshållare och är efterfrågade.
+- Väntar: namn och kontaktadress i policyn, ja till ett privat repo för kopiorna och ja till publicering.
+
+## Provat mot PostgreSQL 17.8 (2026-12-31)
+
+Uppgraderingen 6 till 16, samtidighet mellan två servrar, 97 API-anrop och avbrott i databasen är provade lokalt på 1c5a0cf och godkända. Oprövat: Neons poolade adress och krypterad anslutning.
+
+Kvar att rätta, inget av det hindrar publiceringen:
+
+1. Tas en kategori bort i samma ögonblick som en post eller ett tak sparas i den kan posten hamna i en kategori som inte finns, och taket ge `500`. Lås kategorin när posten eller taket sparas.
+2. En sparning medan det egna kontot raderas ger `500` i stället för `401`.
+3. Startar flera servrar samtidigt mot en tom databas avslutas alla utom en.
