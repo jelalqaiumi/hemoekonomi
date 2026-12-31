@@ -19110,8 +19110,8 @@ de besluten.
 
 ### Användarens beslut 2026-11-19
 
-1. Det andra stycket under "Om tjänsten" lyder ordagrant: `Hem och Ekonomi är
-   ett portfolioprojekt och gratis att använda. Ingen betalning dras.`
+1. Upphävt av användaren 2026-12-31: det andra stycket under "Om tjänsten" är borttaget,
+   och ordet portfolio får inte stå på någon sida ((FOT6)).
 2. Länken heter `Om kakor`, inte `Cookieinställningar`. Den är understruken och
    öppnar en enkel ruta som säger att tjänsten bara använder en nödvändig kaka för
    inloggningen.
@@ -19340,7 +19340,6 @@ tjänsten` och före raden med årtalet, inte i någon kolumn.
         <div class="sidfot-om">
           <h2 class="sidfot-om-rubrik">Om tjänsten</h2>
           <p class="sidfot-fin">Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer. Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.</p>
-          <p class="sidfot-fin">Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.</p>
         </div>
 
         <details class="sidfot-kakor">
@@ -19637,10 +19636,10 @@ sida som inte finns vore ett andra facit.
       <section class="faq">
         <div class="block block-smal policy">
           <h1>Användarvillkor</h1>
-          <p>Senast uppdaterad: 30 december 2026.</p>
+          <p>Senast uppdaterad: 31 december 2026.</p>
 
           <h2>Tjänsten</h2>
-          <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget och ett portfolioprojekt. Tjänsten är gratis att använda. Ingen betalning dras.</p>
+          <p>Hem och Ekonomi är en budgetapp för hushållets månadsbudget. Tjänsten är gratis att använda.</p>
 
           <h2>Ditt konto</h2>
           <p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
@@ -19707,7 +19706,6 @@ påstående om appen står med "inget påstående".
 | sidfot, Om kakor | `Inga kakor för statistik eller reklam används.` | ingen annan kaka | som raden ovan; samma mening i `src/web/integritet.html` |
 | sidfot | `Hem och Ekonomi hjälper dig att få överblick över hushållets fasta utgifter, räkningar och prenumerationer.` | fasta utgifter, räkningar och prenumerationer i appen | `id="item-recurring"` och `<h3>Räkningar</h3>` i `src/web/index.html`; `subscription: 'Prenumeration'` i `src/core/entry.js`; `fillOptions('#item-category', CATEGORY_LABELS);` i `src/web/app.js` (de två sista beläggen gällde till och med del 13 paket 5; sedan dess `subscription` i `STANDARD_CATEGORIES` i `src/core/category.js`, kategorin `Streaming & prenumerationer`, se del 13, spec delsteg 1, "Meningar i tidigare delar som delsteg 1 gör osanna") |
 | sidfot | `Tjänsten ger ingen finansiell rådgivning och förmedlar inga lån eller krediter.` | frånvaro av råd och av förmedling | inget påstående om en funktion; ingen väg i `src/server/api.js` och ingen text i `src/web/` förmedlar lån eller krediter, och appen har ingen funktion som föreslår något (användarens beslut 6) |
-| sidfot | `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning dras.` | gratis, ingen betalväg | användarens beslut 1; del 10 beslut 2 och "Vad som togs bort" |
 | sidfot | `&#169; {{YEAR}} Hem &amp; Ekonomi` (del 15) | året är dagens | `renderPage` och `createRequestHandler`, prövas av (FOT1) och (FOT2) |
 | sidfot, länkar | varje `href` | målet finns | prövas av (FOT14) |
 | `/cookies` | `Senast uppdaterad: 30 december 2026.` (paket 7.4) | inget påstående om appen | inget |
@@ -19721,7 +19719,7 @@ påstående om appen står med "inget påstående".
 | `/cookies` | `Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare.` | `src/server/visits.js` räknar i serverns minne och sätter inget huvud i svaret | (BS3), (BS9) |
 | `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
 | `/villkor` | `Senast uppdaterad: 30 december 2026.` (etapp 6.6b) | inget påstående om appen | inget |
-| `/villkor` | `Hem och Ekonomi är en budgetapp … Ingen betalning dras.` | som i sidfoten | som i sidfoten |
+| `/villkor` | `Hem och Ekonomi är en budgetapp för hushållets månadsbudget. Tjänsten är gratis att använda.` | gratis | del 10 beslut 2 och "Vad som togs bort" |
 | `/villkor` | `Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit.` (del 14) | registreringen | `id="login-email"`, `id="login-password"` och `id="login-code"` i `src/web/index.html` |
 | `/villkor` | `Du ansvarar för att hålla lösenordet hemligt …` | inget påstående om appen | inget |
 | `/villkor` | `Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.` | export och borttagning | `<h2>Mitt konto</h2>`, `id="account-export"` och `id="delete-submit"` i `src/web/index.html`; samma löfte i `src/web/integritet.html` |
@@ -19983,6 +19981,7 @@ förbud, inte i ordet användaren använde (ändrat 2026-11-19 efter granskninge
 | myndighet och tillstånd | `/finansinspektionen/i`, `/tillsyn/i`, `/tillstånd/i` |
 | appbutik | `/app\s*store\|google\s*play/i` |
 | postadress | `/\b\d{3}\s?\d{2}\s+[a-zåäö]+/i` (postnummer och ort) och `/[a-zåäö]*(gatan\|vägen\|gränd\|torget\|backen)\s+\d/i` (gata och nummer) |
+| portfolio (användaren 2026-12-31) | `/portfolio/i` |
 | betyg och recensioner | `/stjärn\|betyg\|recension\|omdöme/i` och en teckenklass med U+2605 och U+2606 (stjärntecknen), skriven med JavaScript-escaper i testet |
 | landsväljare | `<select` i den råa filen, se ovan; utom de två väljarna i en artikels valutaräknare (del 16 B) |
 
@@ -20378,11 +20377,9 @@ Det här avsnittet bär resten. Arbetet är paket 7 i `PLAN.md` del 12.
 1. **Upphovspersonens namn står ingenstans:** inte i `src/`, `tests/`,
    `ARKITEKTUR.md`, `PLAN.md` eller någon annan fil i projektet. Sidfotens sista rad
    blir `&#169; {{YEAR}} Hem och Ekonomi &#183; Alla rättigheter förbehållna.` På
-   `/villkor` står `… månadsbudget och ett portfolioprojekt.` utan namnet. (Sidan
+   `/villkor` står inget namn. (Sidan
    `/om` fick först en första mening utan namnet. Den togs sedan bort helt enligt
-   beslut 5.) Stycket
-   `Hem och Ekonomi är ett portfolioprojekt och gratis att använda. Ingen betalning
-   dras.` står kvar. I det här dokumentet kallas namnet "upphovspersonens namn".
+   beslut 5.) Stycket om portfolioprojektet togs bort 2026-12-31. I det här dokumentet kallas namnet "upphovspersonens namn".
 2. **Ny sida `/kontakt`.** Sidfotens länk Kontakt går dit, inte till `mailto:`.
    Sidan lovar svar inom en arbetsdag. Meningen på `/villkor` om support skrivs om,
    eftersom den motsade det löftet.
