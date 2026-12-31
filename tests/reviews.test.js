@@ -26,6 +26,35 @@ function heldDatabase() {
 const fixed = (rows) => ({ run: async () => ({ rows }) });
 const settle = () => new Promise((resolve) => { setImmediate(resolve); });
 
+// PGlite kör en transaktion i taget, så låsen syns bara i satserna och deras ordning.
+test('sparningen, borttagningen och avgörandet låser users först, och avgörandet låser recensionen före ändringen', async (t) => {
+  const api = await openReviews(t);
+  const real = await api.db;
+  const begin = real.engine.transaction.bind(real.engine);
+  let statements = [];
+  t.mock.method(real.engine, 'transaction', (work) => begin((query) => work((sql, params) => {
+    statements.push([sql.trim(), params]);
+    return query(sql, params);
+  })));
+  const lock = 'SELECT email FROM users WHERE id = $1 FOR UPDATE';
+  const change = (start) => statements.findIndex(([sql]) => sql.startsWith(start));
+  await api.save('anna');
+  assert.deepEqual(statements[0], [lock, [api.accounts.anna.id]]);
+  assert.equal(change('INSERT INTO reviews') > 0, true);
+
+  statements = [];
+  await api.judge('anna', 'approved');
+  assert.deepEqual(statements[0], [lock, [api.accounts.agaren.id]]);
+  const read = statements.findIndex(([sql]) => sql === 'SELECT user_id FROM reviews WHERE id = $1 FOR UPDATE');
+  assert.equal(read > 0 && read < change('UPDATE reviews'), true, 'recensionen läses utan lås eller efter ändringen');
+  assert.deepEqual(statements[read][1], [await api.idOf('anna')]);
+
+  statements = [];
+  await api.ok(204, 'anna', 'DELETE', REVIEW);
+  assert.deepEqual(statements[0], [lock, [api.accounts.anna.id]]);
+  assert.equal(change('DELETE FROM reviews') > 0, true);
+});
+
 test('(RE7) högst tolv, senast godkända först och sedan id, oberoende av stjärnorna, och bara de tre fälten', async (t) => {
   const { db } = await openReviews(t, ['agaren']);
   assert.deepEqual([REVIEWS_SHOWN, REVIEWS_REREAD_MS], [12, 180000]);

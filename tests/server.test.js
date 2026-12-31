@@ -261,6 +261,7 @@ test('varje rad i STATIC_ROUTES ger 200 med exakt den Content-Type tabellen ange
   await assertFileServed(port, '/jamforelse.js', path.join(getWebDir(), 'jamforelse.js'), JS_TYPE);
   await assertFileServed(port, '/kalender.js', path.join(getWebDir(), 'kalender.js'), JS_TYPE);
   await assertFileServed(port, '/partner.js', path.join(getWebDir(), 'partner.js'), JS_TYPE);
+  await assertFileServed(port, '/recension.js', path.join(getWebDir(), 'recension.js'), JS_TYPE);
   await assertFileServed(port, '/gemensamt.js', path.join(getWebDir(), 'gemensamt.js'), JS_TYPE);
   await assertFileServed(port, '/artikel.js', path.join(getWebDir(), 'artikel.js'), JS_TYPE);
   await assertFileServed(port, '/raknesida.js', path.join(getWebDir(), 'raknesida.js'), JS_TYPE);

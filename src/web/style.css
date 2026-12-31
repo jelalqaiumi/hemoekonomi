@@ -102,7 +102,8 @@ main {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-height: var(--traffyta);
   padding: 0.5rem 0.6rem;
@@ -119,7 +120,8 @@ input[type="date"] {
 }
 
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: 2px solid var(--lank);
   outline-offset: 1px;
 }
@@ -1948,6 +1950,69 @@ button.goal-deposit:hover {
 #unsubscribe-error:empty,
 #unsubscribe-status:empty {
   margin: 0;
+}
+
+/* Recensionerna i Mitt konto. */
+#review-form {
+  margin-top: 1rem;
+}
+
+#review-form a {
+  color: var(--lank);
+}
+
+#review-form button,
+#review-card > button {
+  margin: 1rem 0 0;
+}
+
+#review-body {
+  resize: vertical;
+}
+
+#review-own p,
+.review-row p {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+#review-own-name,
+.review-row-name {
+  font-weight: 700;
+}
+
+.review-row-written {
+  color: var(--text-svag);
+}
+
+#review-error,
+#review-admin-error {
+  margin: 0.75rem 0 0;
+  min-height: 0;
+}
+
+#review-error:empty,
+#review-admin-error:empty {
+  margin: 0;
+}
+
+#review-admin-card h4 {
+  margin: 1.5rem 0 0;
+}
+
+.review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-row {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--kant);
+}
+
+.review-row button {
+  margin: 0.75rem 0.5rem 0 0;
 }
 
 /* Vyn Räkna (ARKITEKTUR.md del 16 A, "Vyn (paket 4)"). */

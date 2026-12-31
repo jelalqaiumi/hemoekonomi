@@ -55,6 +55,7 @@ import { createComparison } from '/jamforelse.js';
 import { createCalendarView } from '/kalender.js';
 import { createCalcView } from '/rakna.js';
 import { createPartnerCard, createPartnerView } from '/partner.js';
+import { createReviews } from '/recension.js';
 import { createSharedView } from '/gemensamt.js';
 
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
@@ -802,6 +803,7 @@ function clearAccountView() {
   importView.clear();
   comparison.clear();
   partnerView.clear(); partnerCard.clear(); sharedView.clear();
+  reviews.clear();
   renderUser(''); categories = []; accountId = null;
   pendingAccount = null; clearAccountCards(); clearMailCard(); MAIL_CARD.hidden = true; renderAccountSteps();
   LOGIN_EMAIL.value = '';
@@ -1072,6 +1074,7 @@ function showAccountView({ isFromLink = false } = {}) {
   BACK_FROM_ACCOUNT.focus();
   void loadMailSettings();
   void partnerCard.open({ isFromLink });
+  reviews.open();
 }
 
 function setMailDisabled(isDisabled) {
@@ -4358,6 +4361,7 @@ async function loadMe() {
     accountId = typeof body.id === 'string' ? body.id : null;
     renderUser(body.email);
     MAIL_CARD.hidden = body.mailings !== true;
+    reviews.start(body.reviewOwner === true);
     showMonthView();
     if (startInCalc) {
       startInCalc = false;
@@ -4500,6 +4504,19 @@ const partnerCard = createPartnerCard({
   token: readPartnerToken,
   forgetToken: () => setPartnerToken(null),
   showBudget: openPartnerView
+});
+
+const reviews = createReviews({
+  generalText,
+  sessionExpired,
+  askRemoval,
+  describedButton,
+  cell,
+  isFocusFree,
+  onLateError: (text) => monthErrors.add('save', text),
+  userStep: () => userStep,
+  send: sendWithSession,
+  epoch: () => accountEpoch
 });
 
 fillOptions('#item-interval', INTERVAL_LABELS);

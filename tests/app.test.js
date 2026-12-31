@@ -97,7 +97,7 @@ function manadssvar(items, totals = NOLLOR, budgets = []) {
   return { status: 200, json: { items, totals, budgets } };
 }
 
-async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier, notiser, partner } = {}) {
+async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier, notiser, partner, recension } = {}) {
   const dom = createDom();
   const forstaSvaretMasteKomma = (anropet, index) => {
     const svar = plan(anropet, index);
@@ -115,6 +115,9 @@ async function starta(t, plan, idag = FRYST_IDAG, { createObjectURL, kategorier,
   }
   if (partner !== undefined) {
     valfria.partner = partner;
+  }
+  if (recension !== undefined) {
+    valfria.recension = recension;
   }
   const { fetch, anrop, kategorianrop, notisanrop } = createFetch(forstaSvaretMasteKomma, valfria);
   const { bytDag } = await loadApp(t, { document: dom.document, fetch, idag, createObjectURL });
@@ -8866,7 +8869,9 @@ const KB_TEXT = Object.freeze([
   'partner-invitation-text', 'partner-email-error', 'partner-pending-text', 'partner-linked-text', 'partner-theirs', 'partner-status', 'partner-error',
   'partner-owner', 'partner-label', 'partner-view-error', 'partner-view-empty', 'partner-left', 'partner-income', 'partner-expense', 'partner-saving',
   'partner-income-list-empty', 'partner-expense-list-empty', 'partner-saving-list-empty', 'partner-bill-list-empty', 'partner-budget-list-empty', 'partner-goal-list-empty',
-  'shared-status', 'shared-error', 'shared-debt', 'shared-paid', 'shared-split', 'shared-form-error', 'shared-list-empty'
+  'shared-status', 'shared-error', 'shared-debt', 'shared-paid', 'shared-split', 'shared-form-error', 'shared-list-empty',
+  'review-status', 'review-error', 'error-review-stars', 'error-review-name', 'error-review-body', 'review-own-stars', 'review-own-name', 'review-own-body',
+  'review-admin-error', 'review-admin-waiting-empty', 'review-admin-approved-empty', 'review-admin-denied-empty', 'review-waiting'
 ]);
 const KB_BARN = Object.freeze([
   'notice-list', 'percent-bar', 'item-category', 'item-category-preview', 'budget-category',
@@ -8878,7 +8883,8 @@ const KB_BARN = Object.freeze([
   'calendar-weeks', 'calendar-bills', 'calendar-undated-list', 'calendar-months',
   'comparison-people', 'comparison-rows', 'import-preview', 'import-rows', 'import-error-list', 'import-date', 'import-text', 'import-amount', 'import-amount-in', 'import-month',
   'partner-question', 'partner-income-list', 'partner-expense-list', 'partner-saving-list', 'partner-bill-list', 'partner-budget-list', 'partner-goal-list',
-  'shared-budget', 'shared-list', 'former-lists'
+  'shared-budget', 'shared-list', 'former-lists',
+  'review-question', 'review-admin-waiting', 'review-admin-approved', 'review-admin-denied'
 ]);
 const KB_VARDE = Object.freeze([
   'login-email', 'login-password', 'login-code', 'item-name', 'item-amount', 'item-category', 'item-occurred-on', 'item-note',
@@ -8890,7 +8896,8 @@ const KB_VARDE = Object.freeze([
   'calc-goal-target', 'calc-goal-date', 'calc-goal-start', 'calc-goal-name',
   'calc-currency-amount', 'calc-currency-direction', 'calc-currency-code',
   'calc-buffer-saved', 'partner-email',
-  'shared-name', 'shared-amount', 'shared-date', 'shared-percent'
+  'shared-name', 'shared-amount', 'shared-date', 'shared-percent',
+  'review-stars', 'review-name', 'review-body'
 ]);
 const KB_FASTA = Object.freeze([
   'login-view', 'login-title', 'login-new', 'login-new-register', 'login-intro', 'login-tabs', 'tab-login', 'tab-register', 'login-form', 'login-email-field',
@@ -8932,7 +8939,9 @@ const KB_FASTA = Object.freeze([
   'partner-show', 'partner-remove', 'partner-retry',
   'show-partner', 'partner-view', 'back-from-partner', 'partner-prev', 'partner-next', 'partner-content',
   'shared-part', 'shared-card', 'shared-add', 'shared-settle', 'shared-form', 'shared-note', 'shared-budget-field', 'shared-name-field', 'shared-percent-field',
-  'shared-submit', 'shared-cancel', 'former-card'
+  'shared-submit', 'shared-cancel', 'former-card',
+  'review-card', 'review-title', 'review-intro', 'review-form', 'review-name-hint', 'review-body-hint', 'review-submit', 'review-own', 'review-remove', 'review-retry',
+  'review-admin-card', 'review-admin-title', 'review-admin-lists'
 ]);
 const KB_DOLDA = Object.freeze([
   'notice-card', 'reminder-card', 'percent-card', 'item-form-card', 'budget-form', 'goal-card', 'goal-form', 'deposit-form',
@@ -8944,7 +8953,8 @@ const KB_DOLDA = Object.freeze([
   'comparison-card', 'comparison-retry', 'comparison-result', 'comparison-young',
   'partner-invitation', 'partner-invite-form', 'partner-pending', 'partner-linked', 'partner-question', 'partner-retry',
   'partner-owner', 'partner-view-empty', 'partner-content', 'shared-card', 'shared-form', 'former-card',
-  'email-codes', 'email-restart', 'delete-code-field', 'delete-restart'
+  'email-codes', 'email-restart', 'delete-code-field', 'delete-restart',
+  'review-card', 'review-status', 'review-form', 'review-own', 'review-remove', 'review-question', 'review-retry', 'review-admin-card', 'review-admin-lists', 'review-waiting'
 ]);
 
 // Var en text står i dokumentet: i ett element med id eller en av dess ättlingar,
@@ -9106,7 +9116,9 @@ async function startaKontoA(t) {
           budgets: [], bills: [], goals: [{ name: 'Sivs segel', targetOre: 6161600, savedOre: 0, targetDate: null }]
         }
       }
-    }
+    },
+    recension: { status: 200, json: { review: { stars: 5, name: 'Nils på ön', body: 'Nils egen recension', status: 'waiting', updatedAt: '2026-09-01T08:00:00.000Z' } } },
+    recensioner: { status: 200, json: { waiting: 1, reviews: [{ id: 'rec-1', stars: 2, name: 'Olga i Umeå', body: 'Olgas recension', status: 'waiting', updatedAt: '2026-09-02T08:00:00.000Z' }] } }
   };
   const IFYLLT = Object.freeze({
     'item-name': 'Ändrat namn', 'item-amount': '20202', 'item-note': 'Anteckning ett', 'budget-amount': '21212',
@@ -9117,11 +9129,13 @@ async function startaKontoA(t) {
     'nils@example.se', 'segling@example.se', 'Kattgymmet', 'Alviks lön', 'Lindgatans hyra', 'Olles middag', 'Kajakspar', 'Tandläkare Ek', 'OCR 9161', 'Segelbåten', 'Notisen till Nils.', 'Elavtal Nord', 'Garaget Sjövik', 'Oktober 2026',
     'partner-siv@example.se', 'Sivs hemliga köp', 'Sivs kategori', 'Sivs anteckning', 'Sivs segel',
     'Bastun vid sjön', 'forra@example.se', 'Gamla soffan',
+    'Nils på ön', 'Nils egen recension', 'Olga i Umeå', 'Olgas recension', '1 recension väntar på dig',
     ...[6262600, 3131300, 7373700, 3636300, 5111100, 1222200, 722200, 614400, 815500, 9171700, 343400, 191900, 44100, 45500, 717100, 3111700, 81900, 6161600, SPARAT_I_AR].map((ore) => formatSek(ore)),
     '1 räkning har förfallit.', ...Object.values(IFYLLT)
   ]);
 
-  const lage = { konto: 'A', mig: MIG_200 };
+  // Konto A godkänner recensioner.
+  const lage = { konto: 'A', mig: { status: 200, json: { ...MIG_200.json, reviewOwner: true } } };
   const startad = await starta(t, (anropet) => {
     if (anropet.url === '/api/mig') {
       return lage.mig;
@@ -9142,7 +9156,8 @@ async function startaKontoA(t) {
   }, FRYST_IDAG, {
     kategorier: () => (lage.konto !== 'A' ? null : A.kategorier),
     notiser: (anropet) => (lage.konto !== 'A' ? null : anropet.method === 'GET' ? A.notiser : { status: 204 }),
-    partner: (anropet) => (lage.konto !== 'A' ? null : ({ '/api/partner': A.partner, '/api/partner/gemensamt': A.gemensamt })[anropet.url] ?? A.partnerbudget)
+    partner: (anropet) => (lage.konto !== 'A' ? null : ({ '/api/partner': A.partner, '/api/partner/gemensamt': A.gemensamt })[anropet.url] ?? A.partnerbudget),
+    recension: (anropet) => (lage.konto !== 'A' ? null : anropet.url === '/api/recension' ? A.recension : A.recensioner)
   });
   const { dom } = startad;
 

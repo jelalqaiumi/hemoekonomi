@@ -262,6 +262,12 @@ test('(c) en andra öppning med samma steg anropar inget up och ändrar ingentin
   });
 });
 
+test('README.md säger samma databasversion som koden, på båda ställena', async () => {
+  const readme = await fs.readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const versions = [...readme.matchAll(/Den här versionen (?:använder databasversion|uppgraderar databasen till version) (\d+)\./g)].map(([, version]) => Number(version));
+  assert.deepEqual(versions, [SCHEMA_VERSION, SCHEMA_VERSION]);
+});
+
 test('(d) SCHEMA_VERSION är 17, MIGRATION_STEPS är fryst med stegen i ordning och klarar spärrarna', async () => {
   assert.equal(SCHEMA_VERSION, 17);
   assert.deepEqual(MIGRATION_STEPS, [CATEGORIES_STEP, BILLS_STEP, LOGIN_CODES_STEP, EXCHANGE_RATES_STEP, ACCOUNT_CODES_STEP, SAVE_REQUESTS_STEP, BINDING_STEP, SUBSCRIPTION_CHECKS_STEP, MAILINGS_STEP, JOB_RUNS_STEP, PARTNER_STEP, NEWSLETTER_STEP, VISIT_COUNTS_STEP, SHARED_ENTRIES_STEP, REVIEWS_STEP]);

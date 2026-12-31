@@ -140,7 +140,7 @@ test('(PA15) frågan är ordagrant den i specen, och kortet står mellan Inlogga
   for (const part of [
     '<p class="lead">Bjud in din partner med e-post. Att ni är partner visar ingenting av din budget. Det väljer du själv sedan.</p>',
     '<label for="partner-email">Din partners e-postadress</label>', '>Skicka inbjudan</button>', '>Dra tillbaka inbjudan</button>', '>Visa partnerns budget</button>',
-    '>Ta bort kopplingen</button>', '>Tacka ja</button>', '>Tacka nej</button>', '>Försök igen</button>',
+    '>Ta bort kopplingen</button>', '>Tacka ja</button>', '>Tacka nej</button>', 'id="partner-retry" hidden>Försök igen</button>',
     'id="partner-status" role="status" tabindex="-1"', 'id="partner-error" role="alert"', 'id="partner-email-error" role="alert"'
   ]) {
     assert.equal(html.split(part).length, 2, part);

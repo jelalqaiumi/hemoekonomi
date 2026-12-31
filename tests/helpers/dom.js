@@ -16,7 +16,7 @@ const RAKNA_SPECIFIER = "'/rakna.js'";
 const REGLER_SPECIFIER = "'/rakneregler.js'";
 const RAKNA_PATH = fileURLToPath(new URL('../../src/web/rakna.js', import.meta.url));
 // Vyerna i egna moduler, som laddas med dagens datum och /core/ ompekat.
-const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import', 'jamforelse', 'partner', 'gemensamt']);
+const VIEW_MODULES = Object.freeze(['avtal', 'kalender', 'import', 'jamforelse', 'partner', 'gemensamt', 'recension']);
 const RAKNARE_PATH = fileURLToPath(new URL('../../src/web/raknare.js', import.meta.url));
 const WEB_PATH = fileURLToPath(new URL('../../src/web/', import.meta.url));
 const RAKNARE_HTML_PATH = fileURLToPath(new URL('../../src/web/raknare.html', import.meta.url));
@@ -296,6 +296,10 @@ export function createDom() {
     skapa('button', 'reminder-close', { type: 'button', className: 'secondary', textContent: 'Stäng' })
   );
   monthView.append(reminderCard);
+
+  const reviewWaiting = skapa('p', 'review-waiting', { className: 'card', hidden: true });
+  reviewWaiting.setAttribute('role', 'status');
+  monthView.append(reviewWaiting);
 
   // Kortet Spenderat och sparat (del 13, spec delsteg 4, paket 25).
   const percentCard = skapa('section', 'percent-card', { className: 'card', hidden: true });
@@ -679,11 +683,17 @@ export const NOTISER_TOMMA = Object.freeze({ status: 200, json: { notices: [] } 
 const PARTNERVAG = '/api/partner';
 export const PARTNER_TOM = Object.freeze({ status: 200, json: { partner: null, invite: null } });
 
-export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser = () => NOTISER_TOMMA, partner = () => PARTNER_TOM } = {}) {
+// Recensionernas vägar på samma sätt, med ett konto utan recension som förval.
+const RECENSIONSVAG = '/api/recension';
+const RECENSIONSLISTA = '/api/recensioner';
+const RECENSION_TOM = Object.freeze({ status: 200, json: { review: null } });
+
+export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser = () => NOTISER_TOMMA, partner = () => PARTNER_TOM, recension = () => RECENSION_TOM } = {}) {
   const anrop = [];
   const kategorianrop = [];
   const notisanrop = [];
   const partneranrop = [];
+  const recensionsanrop = [];
 
   const svarsobjekt = (svar) => ({
     status: svar.status,
@@ -713,7 +723,8 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
     const kategori = post.method === 'GET' && url === KATEGORIVAG;
     const notis = url === NOTISVAG || url.startsWith(`${NOTISVAG}/`);
     const arPartner = url === PARTNERVAG || url.startsWith(`${PARTNERVAG}/`);
-    const lista = kategori ? kategorianrop : notis ? notisanrop : arPartner ? partneranrop : anrop;
+    const arRecension = url === RECENSIONSVAG || url === RECENSIONSLISTA || url.startsWith(`${RECENSIONSLISTA}/`);
+    const lista = kategori ? kategorianrop : notis ? notisanrop : arPartner ? partneranrop : arRecension ? recensionsanrop : anrop;
     lista.push(post);
 
     let svar;
@@ -723,6 +734,8 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
       svar = notiser(post, lista.length - 1);
     } else if (arPartner) {
       svar = partner(post, lista.length - 1);
+    } else if (arRecension) {
+      svar = recension(post, lista.length - 1);
     } else {
       svar = plan(post, lista.length - 1);
     }
@@ -738,7 +751,7 @@ export function createFetch(plan, { kategorier = () => KATEGORIER_200, notiser =
     return Promise.resolve(svarsobjekt(svar));
   };
 
-  return { fetch: fetchAttrapp, anrop, kategorianrop, notisanrop, partneranrop };
+  return { fetch: fetchAttrapp, anrop, kategorianrop, notisanrop, partneranrop, recensionsanrop };
 }
 
 // Den öppnande taggen som HTML, för de element app.js och ikoner.js bygger: typ,

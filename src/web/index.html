@@ -111,6 +111,8 @@
             <button type="button" class="secondary" id="reminder-close">Stäng</button>
           </div>
 
+          <p class="card" id="review-waiting" role="status" hidden></p>
+
           <div class="summary-cards">
             <p class="card summary-card summary-main">
               <span class="summary-label">Kvar att leva på</span>
@@ -763,6 +765,68 @@
           <p class="lead" id="partner-status" role="status" tabindex="-1"></p>
           <p class="form-error" id="partner-error" role="alert"></p>
           <button type="button" class="secondary" id="partner-retry" hidden>Försök igen</button>
+        </div>
+
+        <div class="card" id="review-card" hidden>
+          <h3 id="review-title" tabindex="-1">Din recension</h3>
+          <p class="lead" id="review-intro">Berätta vad du tycker om appen. Beröm och kritik är lika välkomna.</p>
+          <p class="lead" id="review-status" role="status" tabindex="-1" hidden></p>
+          <form id="review-form" novalidate hidden>
+            <div class="field">
+              <label for="review-stars">Stjärnor</label>
+              <select id="review-stars" name="stars" aria-describedby="error-review-stars">
+                <option value="">Välj</option>
+                <option value="5">5 stjärnor</option>
+                <option value="4">4 stjärnor</option>
+                <option value="3">3 stjärnor</option>
+                <option value="2">2 stjärnor</option>
+                <option value="1">1 stjärna</option>
+              </select>
+              <p class="field-error" id="error-review-stars" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="review-name">Namn som visas</label>
+              <input id="review-name" name="name" type="text" autocomplete="off" aria-describedby="review-name-hint error-review-name" />
+              <p class="field-hint" id="review-name-hint">Till exempel ditt förnamn. Högst 30 tecken.</p>
+              <p class="field-error" id="error-review-name" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="review-body">Recension</label>
+              <textarea id="review-body" name="body" rows="3" aria-describedby="review-body-hint error-review-body"></textarea>
+              <p class="field-hint" id="review-body-hint">10 till 80 tecken, utan länkar.</p>
+              <p class="field-error" id="error-review-body" role="alert"></p>
+            </div>
+            <p class="field-hint">När vi har godkänt recensionen visas stjärnorna, namnet och texten öppet på startsidan. Din e-postadress visas aldrig. Ändrar du en godkänd recension döljs den tills vi har godkänt den igen.</p>
+            <p class="field-hint"><a href="/villkor#recensioner" target="_blank" rel="noopener">Så väljer vi recensioner (öppnas i ny flik)</a></p>
+            <button type="submit" class="primary" id="review-submit">Spara recensionen</button>
+          </form>
+          <div id="review-own" hidden>
+            <p class="lead">Den här recensionen skrev du själv. Den visas inte, eftersom du godkänner recensionerna.</p>
+            <p id="review-own-stars"></p>
+            <p id="review-own-name"></p>
+            <p id="review-own-body"></p>
+          </div>
+          <button type="button" class="secondary" id="review-remove" hidden>Ta bort recensionen</button>
+          <div class="item-question" id="review-question" hidden></div>
+          <p class="form-error" id="review-error" role="alert"></p>
+          <button type="button" class="secondary" id="review-retry" hidden>Försök igen</button>
+        </div>
+
+        <div class="card" id="review-admin-card" hidden>
+          <h3 id="review-admin-title" tabindex="-1">Recensioner att granska</h3>
+          <p class="lead">Godkänn både positiva och kritiska recensioner. Neka bara det som är kränkande, handlar om någon annan, är reklam eller inte handlar om appen.</p>
+          <p class="form-error" id="review-admin-error" role="alert"></p>
+          <div id="review-admin-lists" hidden>
+            <h4>Väntar</h4>
+            <ul class="review-list" id="review-admin-waiting"></ul>
+            <p class="empty-state" id="review-admin-waiting-empty"></p>
+            <h4>Godkända</h4>
+            <ul class="review-list" id="review-admin-approved"></ul>
+            <p class="empty-state" id="review-admin-approved-empty"></p>
+            <h4>Nekade</h4>
+            <ul class="review-list" id="review-admin-denied"></ul>
+            <p class="empty-state" id="review-admin-denied-empty"></p>
+          </div>
         </div>
 
         <div class="card">
