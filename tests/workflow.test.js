@@ -61,3 +61,10 @@ test('(SU10) vägen och nyckelns namn är serverns, och nyckeln har inget värde
   assert.equal((await read('render.yaml')).includes('      - key: MAILING_JOB_KEY\n        sync: false\n'), true);
   assert.equal((await read('.env.example')).split('\n').includes('MAILING_JOB_KEY='), true);
 });
+
+// ARKITEKTUR.md, "Recensioner", "Ägaren".
+test('adressen till den som godkänner recensioner har ett namn men inget värde i projektets filer', async () => {
+  assert.equal((await read('src/server/reviews.js')).includes('env.REVIEW_OWNER_EMAIL'), true);
+  assert.equal((await read('render.yaml')).includes('      - key: REVIEW_OWNER_EMAIL\n        sync: false\n'), true);
+  assert.equal((await read('.env.example')).split('\n').includes('REVIEW_OWNER_EMAIL='), true);
+});

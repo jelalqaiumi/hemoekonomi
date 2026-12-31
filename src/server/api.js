@@ -14,6 +14,7 @@ import {
 } from '../core/item.js';
 import { itemsCsvRows, itemsFileName } from '../core/items-csv.js';
 import { reportCsvRows, reportFileName } from '../core/report-csv.js';
+import { REVIEW_STATUSES, validateReviewDraft } from '../core/review.js';
 import { validateSharedDraft } from '../core/shared.js';
 import { confirmEmailChange, deleteAccount, logOutEverywhere, requestDeleteCode, requestEmailChange, tellEmailChanged } from './account.js';
 import {
@@ -69,6 +70,17 @@ import { publicBaseUrl } from './public-url.js';
 import { readExchangeRates } from './rates.js';
 import { collectReminders } from './reminders.js';
 import { readReport } from './reports.js';
+import {
+  OWNER_CANNOT_WRITE,
+  REVIEW_MESSAGES,
+  isReviewOwner,
+  judgeReview,
+  readReview,
+  readReviewsToJudge,
+  refreshPublished,
+  removeReview,
+  saveReview
+} from './reviews.js';
 import { SAVE_ID_PATTERN, saveOnce } from './save-requests.js';
 import { importItems, readCategoryHistory } from './statement-import.js';
 import { visits } from './visits.js';
@@ -190,6 +202,9 @@ const PARTNER_BUDGET_PATH_PREFIX = '/api/partner/budget/';
 const SHARED_PATH = '/api/partner/gemensamt';
 const SHARED_PATH_PREFIX = '/api/partner/gemensamt/';
 const SHARED_LIST_PATH_PREFIX = '/api/partner/gemensamt/listor/';
+const REVIEW_PATH = '/api/recension';
+const REVIEWS_PATH = '/api/recensioner';
+const REVIEW_PATH_PREFIX = '/api/recensioner/';
 
 const UNPARSABLE = Symbol('unparsable');
 
@@ -969,6 +984,42 @@ async function routeApiRequest(req, res, pathname, now) {
     return true;
   }
 
+  if (pathname === REVIEW_PATH) {
+    if (req.method === 'GET') {
+      await handleReadReview(req, res, now);
+      return true;
+    }
+    if (req.method === 'PUT') {
+      await handleSaveReview(req, res, now);
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      await handleRemoveReview(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  if (pathname === REVIEWS_PATH) {
+    if (req.method === 'GET') {
+      await handleReadReviewsToJudge(req, res, now);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
+  const reviewId = segmentAfter(pathname, REVIEW_PATH_PREFIX);
+  if (reviewId !== null) {
+    if (req.method === 'PUT') {
+      await handleJudgeReview(req, res, now, reviewId);
+      return true;
+    }
+    sendJson(res, 405, { error: MESSAGES.methodNotAllowed });
+    return true;
+  }
+
   if (pathname === NEWSLETTER_PATH && isNewsletterOpen()) {
     if (req.method === 'POST') {
       await handleSubscribe(req, res, now);
@@ -1024,7 +1075,8 @@ async function handleReadExchangeRates(req, res, now) {
 // Sessionen, eller null när svaret redan är skickat. Kakan delas av alla flikar, så sidan
 // talar i X-Account om vilket konto den visar (ARKITEKTUR.md, "Etapp 1", "Fel konto i en
 // gammal flik"). Utan huvudet godtas anropet, utom på vägarna som ändrar själva kontot.
-async function sessionOrNull(req, res, now, { requireAccount = false } = {}) {
+// Med ownerOnly får alla utom recensionernas ägare svaret för en okänd väg, före allt annat.
+async function sessionOrNull(req, res, now, { requireAccount = false, ownerOnly = false } = {}) {
   let guard;
   try {
     guard = await requireSession(getDatabase(), { token: readSessionToken(req), now });
@@ -1034,6 +1086,10 @@ async function sessionOrNull(req, res, now, { requireAccount = false } = {}) {
   }
   if (guard.unauthorized === true) {
     sendJson(res, 401, { error: guard.message });
+    return null;
+  }
+  if (ownerOnly && !isReviewOwner(guard.session.email)) {
+    sendJson(res, 404, { error: MESSAGES.unknownPath });
     return null;
   }
   const shown = req.headers['x-account'];
@@ -2219,7 +2275,22 @@ async function handleMe(req, res, now) {
   if (session === null) {
     return;
   }
-  sendJson(res, 200, { email: session.email, id: session.userId, mailings: isMailingOn() });
+  sendJson(res, 200, {
+    email: session.email,
+    id: session.userId,
+    mailings: isMailingOn(),
+    ...(isReviewOwner(session.email) && { reviewOwner: true })
+  });
+}
+
+// Efter en ändring som kan röra startsidans recensioner läses de om, också när ändringen
+// kastar: den kan ha sparats fast svaret försvann.
+async function withFreshReviews(work) {
+  try {
+    return await work();
+  } finally {
+    await refreshPublished(getDatabase());
+  }
 }
 
 // Begäran om en kod för kontot: request är requestDeleteCode eller requestEmailChange.
@@ -2263,14 +2334,14 @@ async function handleChangeEmail(req, res, now) {
   }
   let result;
   try {
-    result = await confirmEmailChange(getDatabase(), {
+    result = await withFreshReviews(() => confirmEmailChange(getDatabase(), {
       userId: session.userId,
       sessionToken: readSessionToken(req),
       token: body.token,
       oldCode: body.oldCode,
       newCode: body.newCode,
       now
-    });
+    }));
   } catch (error) {
     sendFailure(res, error);
     return;
@@ -2310,7 +2381,9 @@ async function handleDeleteAccount(req, res, now) {
   }
   let result;
   try {
-    result = await deleteAccount(getDatabase(), { userId: session.userId, sessionToken: readSessionToken(req), token: body.token, code: body.code, now });
+    result = await withFreshReviews(() => (
+      deleteAccount(getDatabase(), { userId: session.userId, sessionToken: readSessionToken(req), token: body.token, code: body.code, now })
+    ));
   } catch (error) {
     sendFailure(res, error);
     return;
@@ -2606,6 +2679,118 @@ async function handleDeleteSharedList(req, res, now, linkId) {
   });
 }
 
+async function handleReadReview(req, res, now) {
+  const userId = await sessionUserId(req, res, now);
+  if (userId === null) {
+    return;
+  }
+  let review;
+  try {
+    review = await readReview(getDatabase(), userId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, { review });
+}
+
+async function handleSaveReview(req, res, now) {
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
+  if (session === null) {
+    return;
+  }
+  if (isReviewOwner(session.email)) {
+    sendAuthError(res, OWNER_CANNOT_WRITE);
+    return;
+  }
+  const draft = parseBody(await readBody(req));
+  if (draft === UNPARSABLE) {
+    sendJson(res, 400, { error: UNPARSABLE_MESSAGE });
+    return;
+  }
+  const { ok, value, errors } = validateReviewDraft(draft);
+  if (!ok) {
+    sendJson(res, 400, { error: errors[0].message, fieldErrors: errors });
+    return;
+  }
+  let result;
+  try {
+    result = await withFreshReviews(() => saveReview(getDatabase(), { userId: session.userId, sessionToken: readSessionToken(req), value, now }));
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 200) {
+    sendAuthError(res, result);
+    return;
+  }
+  sendJson(res, 200, { review: result.review });
+}
+
+async function handleRemoveReview(req, res, now) {
+  const session = await sessionOrNull(req, res, now, { requireAccount: true });
+  if (session === null) {
+    return;
+  }
+  let result;
+  try {
+    result = await withFreshReviews(() => removeReview(getDatabase(), { userId: session.userId, sessionToken: readSessionToken(req), now }));
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 204) {
+    sendAuthError(res, result);
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
+async function handleReadReviewsToJudge(req, res, now) {
+  const session = await sessionOrNull(req, res, now, { ownerOnly: true });
+  if (session === null) {
+    return;
+  }
+  await refreshPublished(getDatabase());
+  let list;
+  try {
+    list = await readReviewsToJudge(getDatabase(), session.userId);
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  sendJson(res, 200, list);
+}
+
+async function handleJudgeReview(req, res, now, reviewId) {
+  const session = await sessionOrNull(req, res, now, { requireAccount: true, ownerOnly: true });
+  if (session === null) {
+    return;
+  }
+  // En kropp som inte går att tolka har inte heller någon status.
+  const status = parseBody(await readBody(req))?.status;
+  if (!REVIEW_STATUSES.includes(status)) {
+    sendJson(res, 400, { error: REVIEW_MESSAGES.invalidStatus });
+    return;
+  }
+  let result;
+  try {
+    result = await withFreshReviews(() => (
+      judgeReview(getDatabase(), { userId: session.userId, sessionToken: readSessionToken(req), reviewId, status, now })
+    ));
+  } catch (error) {
+    sendFailure(res, error);
+    return;
+  }
+  if (result.status !== 204) {
+    sendAuthError(res, { message: MESSAGES.unknownPath, ...result });
+    return;
+  }
+  res.writeHead(204);
+  res.end();
+}
+
 async function handleSubscribe(req, res, now) {
   const body = parseBody(await readBody(req));
   if (!isPlainObject(body)) {
@@ -2687,6 +2872,7 @@ const EXPORT_TABLES = Object.freeze([
   ['partner_links', 'shares, created_at', 'created_at'],
   ['partner_invites', 'email, created_at, expires_at', 'created_at'],
   ['shared_entries', 'link_id, mine, kind, name, amount_ore, partner_share_ore, spent_on, created_at', 'created_at, entry_id'],
+  ['reviews', 'stars, name, body, status, created_at, updated_at, decided_at', 'created_at'],
   ['sessions', 'created_at, expires_at, revoked_at', 'created_at, id']
 ]);
 

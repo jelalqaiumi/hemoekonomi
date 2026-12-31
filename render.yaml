@@ -24,3 +24,5 @@ services:
         sync: false
       - key: MAILING_JOB_KEY
         sync: false
+      - key: REVIEW_OWNER_EMAIL
+        sync: false

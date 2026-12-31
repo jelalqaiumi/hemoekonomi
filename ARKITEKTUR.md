@@ -42980,7 +42980,7 @@ sekvens. Filen läses till slutet innan databasen rörs, eftersom gpg upptäcker
 räknas raderna till kvittot, och sist nollställs det som inte får gälla igen, i en egen transaktion. Misslyckas räkningen eller nollställningen säger felet att databasen inte får användas.
 
 **Det som nollställs.** Ett samtycke som tagits tillbaka, eller en nyckel som förbrukats, efter kopian ska inte gälla igen. Skriptet kan inte veta vilka, så alla nollställs.
-En tabell som saknas hoppas över, eftersom en äldre kopia kan ha ett äldre schema. Hela schema 16, tabell för tabell:
+En tabell som saknas hoppas över, eftersom en äldre kopia kan ha ett äldre schema. Hela schema 17, tabell för tabell:
 
 | Tabell | Efter återställningen | Skäl |
 |--------|-----------------------|------|
@@ -42990,6 +42990,7 @@ En tabell som saknas hoppas över, eftersom en äldre kopia kan ha ett äldre sc
 | `partner_links` | `shares = 0` för alla | budgeten får inte visas efter ett tillbakataget Ja. Kopplingen står kvar: utan ett Ja visar den bara partnerns adress, och utan den blir de gemensamma utgifterna en avslutad lista. En koppling som tagits bort efter kopian kommer alltså tillbaka, och README säger det |
 | `mail_settings` | `reminders = 0`, `monthly_report = 0` | mejl till den som stängt av. Nyckeln står kvar: den kan bara stänga av |
 | `newsletter_subscribers` | töms, bekräftade också | ingen kan veta vem som har avslutat, och den som avslutat är lovad att adressen är borta. Att bara ta bort bekräftelsen hade sparat adresser som skulle vara raderade. Pris: alla får anmäla sig igen. Inget nyhetsbrev har skickats än |
+| `reviews` | godkända blir väntande | en recension kan ha ändrats eller tagits bort efter kopian. Nekade och väntande står kvar |
 | `users` | oförändrad | lösenordet är det från kopian. Borttagna konton tas bort för hand, se README |
 | `templates`, `overrides`, `month_items`, `budgets`, `goals`, `goal_deposits`, `goal_counting_start`, `bills`, `bill_payments`, `categories`, `category_settings`, `subscription_checks`, `saving_overlap_dismissals`, `shared_entries` | oförändrade | innehållet som ska tillbaka |
 | `save_requests` | oförändrad | hindrar dubbla sparningar och ger ingen åtkomst |

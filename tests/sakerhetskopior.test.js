@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { openDatabase, readRows, write } from '../src/server/db.js';
-import { allRows, columnsByTable, fillEveryTable } from './helpers/migration.js';
+import { NOW, allRows, columnsByTable, fillEveryTable, insert, user } from './helpers/migration.js';
 
 // ARKITEKTUR.md, "Dagliga säkerhetskopior", (SK1)-(SK5). Verktygen är utbytta mot små
 // skript, och adresserna och lösenorden är påhittade.
@@ -245,7 +245,7 @@ test('(SK3) kopian återställs i en transaktion, och samtycken och nycklar noll
   const { run, save } = setup(t);
   save('kopia.gpg', 'LÅST\nKLARTEXT\n');
   const { status, out, log } = run('aterstall.sh', ['kopia.gpg']);
-  assert.deepEqual([status, out], [0, 'Kopian är återställd: 2 tabeller och 5 rader. Alla är utloggade, och delning, mejl och nyhetsbrev är avslagna.']);
+  assert.deepEqual([status, out], [0, 'Kopian är återställd: 2 tabeller och 5 rader. Alla är utloggade. Delning, mejl och nyhetsbrev är avslagna, och ingen recension är godkänd.']);
   const host = '[ep-ny-2.eu-central-1.aws.neon.tech verify-full]';
   assert.ok(log.includes(`pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname appen ${host}`));
   assert.ok(log.includes('läste KLARTEXT'));
@@ -263,13 +263,14 @@ test('(SK3) kopian återställs i en transaktion, och samtycken och nycklar noll
 // samtycke eller en nyckel läggs i SQL_NOLLSTALL, här och i ARKITEKTUR.md.
 const EMPTIED = ['account_codes', 'login_codes', 'newsletter_subscribers', 'partner_invites', 'password_resets', 'sessions'];
 const SWITCHED_OFF = { mail_settings: ['reminders', 'monthly_report'], partner_links: ['shares'] };
+const UNAPPROVED = 'reviews';
 const KEPT = [
   'account_notices', 'bill_payments', 'bills', 'budgets', 'categories', 'category_settings', 'exchange_rate_cache', 'goal_counting_start', 'goal_deposits',
   'goals', 'job_runs', 'login_attempts', 'mail_requests', 'mail_sends', 'mailings', 'migration_log', 'month_items', 'overrides', 'save_requests',
   'saving_overlap_dismissals', 'schema_version', 'shared_entries', 'subscription_checks', 'templates', 'users', 'visit_counts'
 ];
 
-test('(SK3) nollställningen tar samtycken och nycklar, rör inget annat och tål ett äldre schema', async (t) => {
+test('(SK3) (RE8) nollställningen tar samtycken, nycklar och godkännanden av recensioner, rör inget annat och tål ett äldre schema', async (t) => {
   const script = read('sakerhetskopior/skript/aterstall.sh');
   const sql = /SQL_NOLLSTALL="\n([\s\S]*?)"\n/.exec(script)[1].replaceAll('\\$', '$');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kopior-db-'));
@@ -279,7 +280,7 @@ test('(SK3) nollställningen tar samtycken och nycklar, rör inget annat och tå
     fs.rmSync(dir, { recursive: true, force: true });
   });
   const tables = [...(await columnsByTable(db)).keys(), 'schema_version'].sort();
-  assert.deepEqual(tables, [...EMPTIED, ...Object.keys(SWITCHED_OFF), ...KEPT].sort(), 'varje tabell är bedömd');
+  assert.deepEqual(tables, [...EMPTIED, ...Object.keys(SWITCHED_OFF), UNAPPROVED, ...KEPT].sort(), 'varje tabell är bedömd');
   const spec = read('ARKITEKTUR.md').split('**Det som nollställs.**')[1].split('**Tomt mål.**')[0];
   assert.deepEqual([...new Set(spec.split('\n').filter((line) => line.startsWith('| `')).flatMap((line) => line.split(' | ')[0].match(/\w+/g)))].sort(), tables);
 
@@ -287,6 +288,11 @@ test('(SK3) nollställningen tar samtycken och nycklar, rör inget annat och tå
   await write(db, "UPDATE newsletter_subscribers SET confirmed_at = created_at");
   await write(db, 'UPDATE mail_settings SET reminders = 1, monthly_report = 1');
   await write(db, 'UPDATE partner_links SET shares = 1');
+  // (RE8) Bredvid den godkända en nekad och en väntande.
+  for (const [id, status, decidedAt] of [['cecilia', 'denied', '2026-12-29T10:00:00.000Z'], ['doris', 'waiting', null]]) {
+    await insert(db, 'users', user(id));
+    await insert(db, 'reviews', { user_id: id, id, stars: 1, name: id, body: 'Tio tecken eller mer', status, created_at: NOW, updated_at: NOW, decided_at: decidedAt });
+  }
   const before = await allRows(db, tables);
   await write(db, sql);
   const after = await allRows(db, tables);
@@ -299,12 +305,18 @@ test('(SK3) nollställningen tar samtycken och nycklar, rör inget annat och tå
     assert.notDeepEqual(before[table], expected.sort(), table);
     assert.deepEqual(after[table], expected.sort(), table);
   }
+  // Bara den godkända väntar på nytt. Allt annat står kvar.
+  assert.deepEqual(before.reviews.map((row) => JSON.parse(row).status).sort(), ['approved', 'denied', 'waiting']);
+  assert.deepEqual(after.reviews, before.reviews.map((row) => {
+    const review = JSON.parse(row);
+    return JSON.stringify(review.status === 'approved' ? { ...review, status: 'waiting', decided_at: null } : review);
+  }).sort());
   for (const table of KEPT) {
     assert.deepEqual(after[table], before[table], table);
   }
 
-  // En kopia från före partnern och nyhetsbrevet.
-  for (const table of ['partner_links', 'newsletter_subscribers']) {
+  // En kopia från före partnern, nyhetsbrevet och recensionerna.
+  for (const table of ['partner_links', 'newsletter_subscribers', 'reviews']) {
     await write(db, `DROP TABLE ${table}`);
   }
   await write(db, "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at) VALUES ('ny', 'anna', 'ny', '2026', '2027')");
@@ -395,7 +407,8 @@ test('(SK5) en kopia som är borttagen och ett avbrott hos GitHub ger en svensk 
 
 test('(SK1) README säger vad som nollställs och låter ingen kopia bli äldre än 30 dagar', () => {
   const guide = read('sakerhetskopior/README.md').replace(/\s+/g, ' ');
-  for (const text of ['svarar Ja igen under Mitt konto', 'slår på dem igen under Mitt konto', 'anmäler sig igen på startsidan', '**Kasta den inom 30 dagar**', '**Slå inte på Neon Auth**', 'lägger du tillbaka det gamla lösenordet']) {
+  for (const text of ['svarar Ja igen under Mitt konto', 'slår på dem igen under Mitt konto', 'anmäler sig igen på startsidan', '**Kasta den inom 30 dagar**', '**Slå inte på Neon Auth**', 'lägger du tillbaka det gamla lösenordet',
+    'Ingen recension är godkänd. Läs dem igen under Mitt konto. En recension som togs bort efter kopian kan ha kommit tillbaka.']) {
     assert.ok(guide.includes(text), text);
   }
   assert.doesNotMatch(guide, /utom den från provet|när du laddar ner nästa/);

@@ -32,6 +32,7 @@ import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
 import { sendCacheable } from './respond.js';
+import { refreshPublished, scheduleReread } from './reviews.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
 import { createTipStore, insertTip } from './tips.js';
 import { visits } from './visits.js';
@@ -546,7 +547,8 @@ export function asStartError(port, error) {
   return new ServerStartError(START_MESSAGES.unexpected(port), { cause: error });
 }
 
-export async function start(port = resolvePort(process.env), host = resolveHost(process.env)) {
+// timers är setTimer och clearTimer för omläsningen av recensionerna, så att ett test kan skicka in sina egna.
+export async function start(port = resolvePort(process.env), host = resolveHost(process.env), timers = {}) {
   if (publicBaseUrl(null) === null) {
     throw new ServerStartError(START_MESSAGES.missingAppUrl);
   }
@@ -565,11 +567,13 @@ export async function start(port = resolvePort(process.env), host = resolveHost(
     // Läses före listen, så att en trasig fil syns i startloggen.
     const stores = createStores();
     await Promise.all(Object.values(stores).map((store) => store.read()));
+    await refreshPublished(getDatabase());
     const server = createServer(createRequestHandler(todayIso, stores));
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, host, resolve);
     });
+    server.once('close', scheduleReread(timers));
     return server;
   } catch (error) {
     throw asStartError(port, error);

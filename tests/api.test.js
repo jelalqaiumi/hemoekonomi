@@ -95,7 +95,7 @@ function makeRequest(method, body, { cookie, account, host, length, saveId, auth
 
 // Hela filen kör utan nyckel och utanför drift; ett test som sätter något av
 // värdena får dem återställda här.
-const MILJO = ['HEMOCHEKONOMI_DB_FILE', 'APP_URL', 'RESEND_API_KEY', 'RESEND_FROM', 'NODE_ENV', 'MAILING_JOB_KEY'];
+const MILJO = ['HEMOCHEKONOMI_DB_FILE', 'APP_URL', 'RESEND_API_KEY', 'RESEND_FROM', 'NODE_ENV', 'MAILING_JOB_KEY', 'REVIEW_OWNER_EMAIL'];
 
 async function riggning(t) {
   const { handleApiRequest } = await import('../src/server/api.js');
@@ -664,6 +664,22 @@ test('(GU13) exporten har kontots egna gemensamma utgifter av båda slagen, ocks
   assert.equal(res.text.includes(berit) || res.text.toLowerCase().includes('berit'), false);
 });
 
+test('exporten har den egna recensionen, utan id och utan andras', async (t) => {
+  const { db, call } = await riggning(t);
+  const cookie = await registrera();
+  await registrera('berit@example.se');
+  assert.deepEqual((await call('GET', '/api/mig/export', { cookie })).res.body.reviews, []);
+  for (const [epost, namn, stjärnor] of [[EPOST, 'Anna', 2], ['berit@example.se', 'Berit', 5]]) {
+    await prepare(db, `INSERT INTO reviews (user_id, id, stars, name, body, status, created_at, updated_at, decided_at)
+      SELECT id, ?, ?, ?, ?, 'approved', ?, ?, ? FROM users WHERE email = ?`).run(`hemligt-${namn}`, stjärnor, namn, `${namn}s recension`, NU, '2026-10-18T10:00:00.000Z', '2026-10-19T10:00:00.000Z', epost);
+  }
+  const { res } = await call('GET', '/api/mig/export', { cookie });
+  assert.deepEqual(res.body.reviews, [{
+    stars: 2, name: 'Anna', body: 'Annas recension', status: 'approved', created_at: NU, updated_at: '2026-10-18T10:00:00.000Z', decided_at: '2026-10-19T10:00:00.000Z'
+  }]);
+  assert.equal(/hemligt|Berit/.test(res.text), false);
+});
+
 test('(PA19) exporten har den egna kopplingen och den egna inbjudan, och inget av partnerns', async (t) => {
   const { db, call } = await riggning(t);
   const cookie = await registrera();
@@ -929,7 +945,7 @@ const FEL_KONTO = 'Sidan visar ett annat konto än det du är inloggad på. Inge
 const UTAN_SESSION = ['handleRegister', 'handleResendCode', 'handleConfirmCode', 'handleLogin', 'handleForgotPassword', 'handleResetPassword', 'handleReadExchangeRates', 'handleLogout', 'handleUnsubscribe', 'handleSubscribe', 'handleConfirmSubscription', 'handleEndSubscription'];
 const KRÄVER_KONTO = ['handleRequestDeleteCode', 'handleDeleteAccount', 'handleRequestEmailChange', 'handleChangeEmail', 'handleLogOutEverywhere',
   'handleSetSharing', 'handleRemovePartner', 'handleInvitePartner', 'handleCancelInvite', 'handleReadInvite', 'handleAnswerInvite',
-  'handleCreateShared', 'handleDeleteShared', 'handleDeleteSharedList'];
+  'handleCreateShared', 'handleDeleteShared', 'handleDeleteSharedList', 'handleSaveReview', 'handleRemoveReview', 'handleJudgeReview'];
 
 function fyllVäg(mönster, delar) {
   let kvar = delar.length > 0 ? delar : [mönster.startsWith('/api/kategorier/') ? 'electricity' : '2026-11', 'groceries'];
@@ -938,6 +954,17 @@ function fyllVäg(mönster, delar) {
     kvar = resten;
     return först;
   });
+}
+
+// Två av recensionernas vägar finns bara för ägaren, och ägaren kan inte spara en egen recension.
+const BARA_ÄGAREN = ['handleReadReviewsToJudge', 'handleJudgeReview'];
+
+function låtÄgaVägen(namn, epost) {
+  if (BARA_ÄGAREN.includes(namn)) {
+    process.env.REVIEW_OWNER_EMAIL = epost;
+  } else {
+    delete process.env.REVIEW_OWNER_EMAIL;
+  }
 }
 
 const INLOGGADE = () => FELVÄGAR.filter(([namn]) => !UTAN_SESSION.includes(namn))
@@ -989,6 +1016,7 @@ test('(FK1) Berits kaka med Annas id ger 409 på varje inloggad väg, innan någ
   const före = await allaRader(db);
   assert.equal(INLOGGADE().length, FELVÄGAR.length - UTAN_SESSION.length);
   for (const { namn, method, väg, body } of INLOGGADE()) {
+    låtÄgaVägen(namn, 'berit@example.se');
     for (const kropp of [body, '{trasig', [Buffer.alloc(100001, 'x')]]) {
       const { res } = await call(method, väg, { cookie, account, body: kropp });
       assert.equal(res.statusCode, 409, `${namn}: ${res.statusCode}`);
@@ -1011,12 +1039,14 @@ test('(FK1) utan huvudet svarar bara vägarna för själva kontot och för partn
   const vägar = INLOGGADE();
   for (const namn of KRÄVER_KONTO) {
     const { method, väg, body } = vägar.find((rad) => rad.namn === namn);
+    låtÄgaVägen(namn, EPOST);
     const { res } = await call(method, väg, { cookie, body });
     assert.equal(res.statusCode, 409, namn);
     assert.deepEqual(res.body, { error: FEL_KONTO }, namn);
   }
   assert.deepEqual(await allaRader(db), före);
   for (const { namn, method, väg, body } of vägar.filter((rad) => !KRÄVER_KONTO.includes(rad.namn))) {
+    låtÄgaVägen(namn, EPOST);
     const utan = await call(method, väg, { cookie, body });
     assert.equal([200, 201, 204, 400, 404].includes(utan.res.statusCode), true, `${namn}: ${utan.res.statusCode} ${utan.res.text}`);
   }
@@ -1031,8 +1061,11 @@ test('(FK1) rätt id svarar som i dag på varje väg, också med en ny session o
   for (const { namn, method, väg, body } of INLOGGADE()) {
     // Logga ut överallt återkallar kakan, så varje väg får en egen.
     const egen = await registrera(NY_EPOST);
+    låtÄgaVägen(namn, NY_EPOST);
     const { res } = await call(method, väg, { cookie: egen, account, body: namn === 'handleRequestDeleteCode' ? { password: 'fel lösenord här' } : body });
-    assert.equal([200, 201, 202, 204, 400, 404, 410].includes(res.statusCode), true, `${namn}: ${res.statusCode} ${res.text}`);
+    // Ett id som inte finns betyder för ägaren att listan är gammal.
+    const ärGammal = namn === 'handleJudgeReview' && res.statusCode === 409 && res.body.error !== FEL_KONTO;
+    assert.equal(ärGammal || [200, 201, 202, 204, 400, 404, 410].includes(res.statusCode), true, `${namn}: ${res.statusCode} ${res.text}`);
   }
 });
 
@@ -1053,6 +1086,7 @@ test('(E2-7) inget svar från en inloggad väg eller valutakurserna komprimeras 
   });
   const vägar = INLOGGADE().filter(({ method }) => method === 'GET').map(({ väg }) => väg);
   assert.equal(vägar.includes('/api/mig'), true);
+  process.env.REVIEW_OWNER_EMAIL = EPOST;
   for (const väg of [...vägar, '/api/valutakurser']) {
     const res = await new Promise((resolve, reject) => {
       const headers = { Cookie: cookie, 'Accept-Encoding': 'br, gzip' };
@@ -1288,6 +1322,11 @@ const FELVÄGAR = [
   ['handleCreateShared', 'POST', '/api/partner/gemensamt', { linkId: 'x', kind: 'expense', name: 'Mat', amountSek: 10, percent: 50, spentOn: '2026-11-20' }],
   ['handleDeleteSharedList', 'DELETE', '/api/partner/gemensamt/listor/*', undefined, 'x'],
   ['handleDeleteShared', 'DELETE', '/api/partner/gemensamt/*', undefined, 'x'],
+  ['handleReadReview', 'GET', '/api/recension'],
+  ['handleSaveReview', 'PUT', '/api/recension', { stars: 5, name: 'Anna', body: 'En bra app' }],
+  ['handleRemoveReview', 'DELETE', '/api/recension'],
+  ['handleReadReviewsToJudge', 'GET', '/api/recensioner'],
+  ['handleJudgeReview', 'PUT', '/api/recensioner/*', { status: 'approved' }],
   ['handleMe', 'GET', '/api/mig'],
   ['handleLogOutEverywhere', 'POST', '/api/mig/logga-ut-alla'],
   ['handleLogout', 'POST', '/api/auth/logga-ut']
@@ -1295,6 +1334,9 @@ const FELVÄGAR = [
 
 // Hanterare med eget prov av databasfel: jobbet svarar 401 utan sin nyckel, se (SU4).
 const EGNA_FELPROV = ['handleMailingJob'];
+
+// Dessa vägar läser om startsidans recensioner före svaret, och den läsningen har en egen rad.
+const OMLÄSNINGAR = ['handleDeleteAccount', 'handleChangeEmail', 'handleSaveReview', 'handleRemoveReview', 'handleReadReviewsToJudge', 'handleJudgeReview'];
 
 test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en rad i loggen', async (t) => {
   const källa = (await fs.readFile(new URL('../src/server/api.js', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
@@ -1322,6 +1364,7 @@ test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en 
       await exec(db, 'DROP TABLE sessions CASCADE');
     }
     const väg = fyllVäg(mönster, delar);
+    låtÄgaVägen(namn, EPOST);
     t.mock.timers.tick(60000);
     rader.length = 0;
     // Importen kräver id:t för sparningen.
@@ -1329,9 +1372,11 @@ test('(LO4) ett databasfel i varje hanterare ger 500 med databasens text och en 
     const { res } = await call(method, väg, { cookie, account, body, saveId });
     assert.equal(res.statusCode, 500, `${namn}: ${res.statusCode} ${res.text}`);
     assert.equal(Object.values(DATABASE_MESSAGES).includes(res.body.error), true, `${namn}: ${res.text}`);
-    assert.equal(rader.length, 1, `${namn}: ${rader.join('\n')}`);
-    assert.equal(rader[0].startsWith(`Fel: ${method} ${mönster} (DatabaseError, 42P01, `), true, `${namn}: ${rader[0]}`);
-    assert.match(rader[0], /, [a-z-]+\.js:\d+\)\.$/, namn);
+    const egna = rader.filter((rad) => !rad.startsWith('Fel: recensioner (DatabaseError, 42P01, reviews.js:'));
+    assert.equal(rader.length - egna.length, OMLÄSNINGAR.includes(namn) ? 1 : 0, `${namn}: ${rader.join('\n')}`);
+    assert.equal(egna.length, 1, `${namn}: ${rader.join('\n')}`);
+    assert.equal(egna[0].startsWith(`Fel: ${method} ${mönster} (DatabaseError, 42P01, `), true, `${namn}: ${egna[0]}`);
+    assert.match(egna[0], /, [a-z-]+\.js:\d+\)\.$/, namn);
   }
 });
 

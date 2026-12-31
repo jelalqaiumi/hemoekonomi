@@ -56,7 +56,9 @@ const SESSION_HANDLERS = Object.freeze([
   'POST handleSubscribe',
   'POST handleConfirmSubscription',
   'POST handleEndSubscription',
-  'GET handleReadExchangeRates'
+  'GET handleReadExchangeRates',
+  // Ägarens lista prövas i tests/review-api.test.js.
+  'GET handleReadReviewsToJudge'
 ]);
 
 class MockResponse {
@@ -268,7 +270,9 @@ async function createAccount(api, account) {
   await write(db, 'INSERT INTO mailings (user_id, item_key, created_at) VALUES (?, ?, ?)', [userId, `report:${account.prefix}`, NOW]);
   const codes = await accountCodes(db, userId, account);
   const partner = await addPartner(db, userId, account);
-  return { ...account, cookie, userId, codes, partner, custom, bill, saving, itemBill, savingItem, goal, deposit };
+  await ok(call('PUT', '/api/recension', { cookie, account: userId, body: { stars: 4, name: account.prefix, body: `${account.prefix} recension av appen` } }), 200);
+  const reviewId = (await readRows(db, 'SELECT id FROM reviews WHERE user_id = ?', [userId]))[0].id;
+  return { ...account, cookie, userId, codes, partner, reviewId, custom, bill, saving, itemBill, savingItem, goal, deposit };
 }
 
 // Bara Anna har betalat serien som finns i båda kontona, har en senare version av
@@ -374,7 +378,8 @@ const READ_ROUTES = Object.freeze([
   ['GET handleReadReport', '/api/rapport/2026-12/12/csv'],
   ['GET handleReadPartner', PARTNER_ROUTE],
   ['GET handleReadPartnerBudget', PARTNER_BUDGET_ROUTE],
-  ['GET handleReadShared', SHARED_ROUTE]
+  ['GET handleReadShared', SHARED_ROUTE],
+  ['GET handleReadReview', '/api/recension']
 ]);
 
 async function readAll(call, cookie) {
@@ -434,6 +439,9 @@ function attacks(anna, berit) {
     ['DELETE handleDeleteShared', (id) => [`${SHARED_ROUTE}/${id}`], anna.partner.entryId, 404, SHARED_GONE],
     ['DELETE handleDeleteShared', (id) => [`${SHARED_ROUTE}/${id}`], 'gemensam-ab', 404, SHARED_GONE],
     ['DELETE handleDeleteSharedList', (linkId) => [`${SHARED_ROUTE}/listor/${linkId}`], anna.partner.formerLinkId, 404, 'Listan finns inte.'],
+    ...['approved', 'denied', 'waiting'].map((status) => (
+      ['PUT handleJudgeReview', (id) => [`/api/recensioner/${id}`, { status }], anna.reviewId, 404, 'Okänd adress.']
+    )),
     // Den som har länken vet redan att inbjudan finns, så svaret får skilja sig från ett okänt token.
     ['POST handleReadInvite', (token) => ['/api/partner/inbjudan/visa', { token }], anna.partner.token, 403, PARTNER_MESSAGES.inviteOtherAddress, INVITE_GONE],
     ...[true, false].map((accept) => (
@@ -447,6 +455,8 @@ function attacks(anna, berit) {
 function sharedKeyWrites(berit) {
   const item = expense(BERIT, 'electricity');
   return [
+    ['PUT handleSaveReview', '/api/recension', { stars: 1, name: 'Annas', body: 'Annas recension av appen' }, 200],
+    ['DELETE handleRemoveReview', '/api/recension', undefined, 204],
     ['PUT handleSaveMailSettings', '/api/mig/utskick', { reminders: false, monthlyReport: false }, 200],
     ['PUT handleChangeCategory', '/api/kategorier/electricity', { name: 'Elen', hidden: true }, 200],
     ['POST handleCreateCategory', '/api/kategorier', { name: 'Annas garage', type: 'fixed', icon: 'car', color: 'blue' }, 201],
@@ -586,7 +596,7 @@ async function trySharedKeyWrites(t, { linked }) {
     const anonymous = await call(methodOf(route), path, { body, saveId });
     assert.equal(anonymous.statusCode, 401, `${route} ${path}`);
     const beritBefore = await snapshot(db, tables, berit.userId);
-    const res = await call(methodOf(route), path, { body, cookie: berit.cookie, saveId });
+    const res = await call(methodOf(route), path, { body, cookie: berit.cookie, account: berit.userId, saveId });
     assert.equal(res.statusCode, status, `${route} ${path}: ${res.text}`);
     assert.equal(res.text.includes('Annas försäkring'), false, `${route} ${path}`);
     assert.notDeepEqual(await snapshot(db, tables, berit.userId), beritBefore, `${route} ${path} skrev inget`);

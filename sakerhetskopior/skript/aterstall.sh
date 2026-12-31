@@ -20,7 +20,8 @@ DECLARE
     ['partner_invites', 'DELETE FROM partner_invites'],
     ['partner_links', 'UPDATE partner_links SET shares = 0'],
     ['mail_settings', 'UPDATE mail_settings SET reminders = 0, monthly_report = 0'],
-    ['newsletter_subscribers', 'DELETE FROM newsletter_subscribers']
+    ['newsletter_subscribers', 'DELETE FROM newsletter_subscribers'],
+    ['reviews', 'UPDATE reviews SET status = ''waiting'', decided_at = NULL WHERE status = ''approved''']
   ];
 BEGIN
   FOREACH sats SLICE 1 IN ARRAY satser LOOP
@@ -54,4 +55,4 @@ aterstall_ur "$fil" || forklara_fel 'Återställningen avbröts, och den nya dat
 rakna_rader > "$arbete/efter" || forklara_fel 'Använd inte den nya databasen: raderna gick inte att räkna, och gamla inloggningar och samtycken är inte nollställda. Skapa en ny och kör igen'
 # Efter räkningen, så att kvittot går att jämföra med kopians.
 fraga "$SQL_NOLLSTALL" > /dev/null || forklara_fel 'Använd inte den nya databasen: gamla inloggningar och samtycken gick inte att nollställa. Skapa en ny och kör igen'
-echo "Kopian är återställd: $(sammanfatta "$arbete/efter"). Alla är utloggade, och delning, mejl och nyhetsbrev är avslagna."
+echo "Kopian är återställd: $(sammanfatta "$arbete/efter"). Alla är utloggade. Delning, mejl och nyhetsbrev är avslagna, och ingen recension är godkänd."

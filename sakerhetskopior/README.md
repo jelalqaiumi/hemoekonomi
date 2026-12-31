@@ -156,6 +156,9 @@ allt som kräver ett Ja. Var och en får göra det igen:
 Den som tog bort sin partner efter kopian har kopplingen igen, men ingen ser den andras
 budget. Den går att ta bort på nytt under Mitt konto.
 
+Ingen recension är godkänd. Läs dem igen under Mitt konto. En recension som togs bort efter
+kopian kan ha kommit tillbaka.
+
 ### Konton som var borttagna kommer tillbaka
 
 Den som tog bort sitt konto efter kopian finns i databasen igen. Så gör du:
