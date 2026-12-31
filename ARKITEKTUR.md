@@ -43061,3 +43061,454 @@ med ljusa och mörka sidor, blek sol, en snöhylla och en vandrare med ryggsäck
 | (HB1) | `hero.test.js` | svg:n står före `hero-inre` med sina attribut; bara tillåtna element och attribut; varje `.berg-`-regel ordagrant och samma klasser i svg:n; vandraren framför snön; toningens id | `aria-hidden` borta; `fill="red"`; en klass bytt; id:t bytt; ett annat värde i en regel |
 | (FA7) | `tema.test.js` | inga färgattribut i sidorna utom hänvisningen | `url(#berg-tona)` → `url(#annan)` |
 | (H12), (H13) | `hero.test.js` | telefonen i `.hero::before`, `.hero-berg` och ordningen med `z-index` | `z-index: -2` → `0`; bilden tillbaka i `.hero` |
+
+## Recensioner (2026-12-31)
+
+Användarens beslut 1–5 står i `PLAN.md` under samma rubrik. Specen är skriven ur en läsning av koden; arkitekten har inte kört något. Måtten under "Raden i hero" är uträknade
+och mäts i R3. Inga nya beroenden.
+
+### Fälten, spärrarna och texterna (R1)
+
+`src/core/review.js`, utan importer: `REVIEW_NAME_MAX = 30`, `REVIEW_BODY_MIN = 10`, `REVIEW_BODY_MAX = 90`, `REVIEW_STATUSES = ['waiting', 'approved', 'denied']` och
+`validateReviewDraft(draft)`, som ger `{ ok: true, value: { stars, name, body } }` eller `{ ok: false, errors: [{ field, message }] }`, med högst ett fel per fält, i ordningen
+`stars`, `name`, `body`. Är `draft` inget objekt behandlas alla fält som saknade.
+
+| Fält | Regel, i ordning; första träff vinner | Text |
+|------|---------------------------------------|------|
+| `stars` | talet 1, 2, 3, 4 eller 5, eller strängen `'1'` till `'5'`; lagras som tal | `Välj mellan 1 och 5 stjärnor.` |
+| `name` | ingen sträng, eller tom efter normaliseringen | `Skriv det namn som ska visas.` |
+| | över 1000 kodenheter före normaliseringen, eller över 30 tecken efter | `Namnet får vara högst 30 tecken.` |
+| | förbjudet tecken | `Namnet innehåller tecken som inte går att visa.` |
+| | ingen bokstav (`\p{L}`) | `Namnet måste innehålla minst en bokstav.` |
+| | länk eller adress | `Namnet får inte innehålla länkar eller e-postadresser. Ha ett mellanslag efter varje punkt.` |
+| `body` | ingen sträng, eller under 10 tecken efter normaliseringen | `Texten måste vara minst 10 tecken.` |
+| | över 1000 kodenheter före, eller över 90 tecken efter | `Texten får vara högst 90 tecken.` |
+| | förbjudet tecken | `Texten innehåller tecken som inte går att visa.` |
+| | länk eller adress | `Texten får inte innehålla länkar eller e-postadresser. Ha ett mellanslag efter varje punkt.` |
+
+- **Normaliseringen:** NFC, varje följd av `\s` blir ett U+0020, sedan `trim()`. En radbrytning blir alltså ett mellanslag. Längden är `[...text].length`.
+- **Förbjudet tecken:** `/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]|\p{M}{3}/u`. Det tar styrtecken, omvänd skrivriktning, nollbredd och staplade accenter. En emoji som är ihopsatt med U+200D avvisas också.
+- **Länk eller adress:** `/@|:\/\/|www\.|[\p{L}\p{N}-]{2,}\.\p{L}{2,}/iu`. `t.ex.` och `bl.a.` går igenom, `bra.Den` gör det inte, därav textens andra mening.
+- **90 tecken** är ett överslag: kortets textyta är ungefär 178 px bred och har tre rader. Ryms inte 90 vanliga tecken i Chrome lämnas paketet tillbaka.
+- **Långa ord** bryts (`overflow-wrap: anywhere`), och text efter tredje raden klipps på kortet. Skärmläsaren, appen och ägaren får hela texten.
+
+### Tabellen (R1)
+
+`src/server/migration-reviews.js`, `REVIEWS_STEP` med version 17, sist i `MIGRATION_STEPS`. Ett enda `CREATE TABLE`; inga befintliga rader rörs.
+
+```sql
+CREATE TABLE reviews (
+  user_id     TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  id          TEXT NOT NULL UNIQUE,
+  stars       SMALLINT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  name        TEXT NOT NULL,
+  body        TEXT NOT NULL,
+  status      TEXT NOT NULL CHECK (status IN ('waiting', 'approved', 'denied')),
+  created_at  TEXT COLLATE "C" NOT NULL,
+  updated_at  TEXT COLLATE "C" NOT NULL,
+  decided_at  TEXT COLLATE "C",
+  CHECK ((status = 'waiting') = (decided_at IS NULL))
+)
+```
+
+`id` är ett slumpat id (`randomUUID()`) som byts **varje gång innehållet ändras**. Det är därmed också versionen: ett avgörande gäller bara den text ägaren såg, och en recension
+som tagits bort och skrivits på nytt får aldrig samma id.
+
+### Ägaren (R1)
+
+- Miljövariabeln `REVIEW_OWNER_EMAIL`. `isReviewOwner(email, env = process.env)` i `src/server/reviews.js` jämför `normalizeEmail` av båda. Saknas variabeln, eller är den tom efter
+  normaliseringen, är svaret alltid `false`. Variabeln läses vid varje anrop.
+- Jämförelsen gäller kontots **nuvarande** adress i `users`. Byter ägaren adress upphör rätten tills variabeln ändras.
+- `render.yaml` får `- key: REVIEW_OWNER_EMAIL` med `sync: false`, och `.env.example` får `REVIEW_OWNER_EMAIL=` utan värde. Ingen riktig adress står i någon fil.
+- `GET /api/mig` får fältet `reviewOwner: true` **bara** för ägaren. Andra konton får inget nytt fält.
+
+### Vägarna (R1)
+
+Alla kräver inloggning (`401` som i dag) och ger `500` med lagringens text vid databasfel. `PUT` och `DELETE` kräver `X-Account` (`409` `otherAccount`). Övriga metoder ger `405`.
+
+| Väg | Lyckat svar | Övriga svar |
+|-----|-------------|-------------|
+| `GET /api/recension` | `200 { "review": null }` eller `200 { "review": { stars, name, body, status, updatedAt } }` | |
+| `PUT /api/recension` med `{ stars, name, body }` | `200 { "review": … }`, samma form | `400` med `fieldErrors` ur tabellen eller för en otolkbar kropp, `413` |
+| `DELETE /api/recension` | `204` | `404 { "error": "Recensionen finns inte." }` |
+| `GET /api/recensioner` (ägaren) | `200 { "waiting": <antal>, "reviews": [{ id, stars, name, body, status, updatedAt }] }` | `404` för andra |
+| `PUT /api/recensioner/<id>` med `{ status }` (ägaren) | `204` | `404` för andra, `400 { "error": "Ogiltigt val." }`, `413`, `409 { "error": "Recensionen har ändrats eller tagits bort. Listan är hämtad på nytt." }` |
+
+- **Den som inte är ägare** får `404` med `MESSAGES.unknownPath`, samma svar som en okänd väg, för varje id och innan kroppen läses. Skäl: svaret säger inte att vägen finns.
+- **Skrivningarna** följer `setSharing` i `partner.js`: i en transaktion låses `users`-raden med `FOR UPDATE`, `isSessionActive` prövas igen (`401`), och för ägarens väg prövas
+  `isReviewOwner` igen mot adressen i den låsta raden (`404`).
+- **`PUT /api/recension`** är en sats: `INSERT … ON CONFLICT (user_id) DO UPDATE SET … WHERE (reviews.stars, reviews.name, reviews.body) IS DISTINCT FROM (excluded.stars, excluded.name, excluded.body)`.
+  Ny eller ändrad rad får nytt `id`, `status` `waiting`, `decided_at` `NULL` och `updated_at` `now`; `created_at` behålls. Samma innehåll igen ändrar ingenting, så ett omskickat
+  anrop tar inte bort ett godkännande. Därför behövs inget `X-Save-Id`.
+- **Avgörandet** är `UPDATE reviews SET status = ?, decided_at = ? WHERE id = ?`; noll rader ger `409`. `waiting` är Ångra och sätter `decided_at` till `NULL`. Varje status får sättas från varje annan.
+- **Ägarens lista** har aldrig e-postadress eller `user_id`. Ordningen är väntande (äldsta `updated_at` först), godkända och nekade (senaste `decided_at` först), sedan `id`, med högst
+  100 per status. `waiting` räknar alla väntande. Listan sorteras aldrig efter stjärnor.
+- **Exporten** får `['reviews', 'stars, name, body, status, created_at, updated_at, decided_at', 'created_at']` i `EXPORT_TABLES`.
+
+### Listan i minnet (R1)
+
+I `src/server/reviews.js`: `REVIEWS_SHOWN = 12`, `publishedReviews()` som ger listan ur minnet, och `refreshPublished(db)`.
+
+- Frågan är `SELECT stars, name, body FROM reviews WHERE status = 'approved' ORDER BY decided_at DESC, id LIMIT ${REVIEWS_SHOWN}`. Urvalet beror aldrig på antalet stjärnor.
+- `refreshPublished` kastar aldrig. Ett fel loggas med `logError` och ger en **tom** lista, så att en borttagen recension aldrig kan ligga kvar.
+- Varje anrop tar ett löpnummer före frågan, `const mine = ++started;`, och skriver bara när `mine > applied`. Ett äldre svar kan då inte skriva över ett nyare.
+- Den körs, efter att den egna ändringen är sparad och innan svaret skickas: efter `PUT` och `DELETE /api/recension`, efter ett avgörande och efter att ett konto har raderats
+  (`handleDeleteAccount`). Den körs också vid start, före `listen`, och vid `GET /api/recensioner`, så att listan kommer tillbaka efter ett tillfälligt fel. Ett besök kör den aldrig.
+- När Render byter version kan den gamla processen visa sin lista tills den stängs.
+
+### Säkerhetskopiorna (R1)
+
+`SQL_NOLLSTALL` i `sakerhetskopior/skript/aterstall.sh` får satsen `UPDATE reviews SET status = 'waiting', decided_at = NULL WHERE status = 'approved'`. Nekade står kvar. Tabellen
+"Det som nollställs" i delen om säkerhetskopior får en rad för `reviews` i samma paket, och sista `echo` nämner recensionerna. `sakerhetskopior/README.md` får raden: `Ingen recension
+är godkänd. Läs dem igen under Mitt konto. En recension som togs bort efter kopian kan ha kommit tillbaka.`
+
+### Appen (R2)
+
+Ny modul `src/web/recension.js`, byggd som `partner.js` (`opening`-räknare, `epoch()`, sena svar ger ingenting), med rad i `STATIC_ROUTES`. Två kort i `#account-view` direkt efter
+`#partner-card`. `clear()` anropas i `clearAccountView` och tömmer och döljer allt nedan.
+
+**`#review-card`, `Din recension`.** Hämtas när Mitt konto öppnas. Under hämtningen syns ingressen men inte formuläret; vid fel visas serverns text i `#review-error` och `#review-retry` (`Försök igen`).
+
+| Del | Text |
+|-----|------|
+| Ingress | `Berätta vad du tycker om appen. Beröm och kritik är lika välkomna.` |
+| `#review-status` utan recension | tom och dold |
+| `waiting` | `Recensionen väntar på att godkännas. Den visas inte än.` |
+| `approved` | `Recensionen är godkänd. Startsidan visar de tolv senast godkända.` |
+| `denied` | `Recensionen godkändes inte och visas inte. Du kan ändra den och spara igen.` |
+| `#review-stars`, en `select` | etikett `Stjärnor`; valen `Välj` (tomt värde), `5 stjärnor`, `4 stjärnor`, `3 stjärnor`, `2 stjärnor`, `1 stjärna` |
+| `#review-name` | etikett `Namn som visas`; hjälptext `Till exempel ditt förnamn. Högst 30 tecken.` |
+| `#review-body`, en `textarea` | etikett `Recension`; hjälptext `10 till 90 tecken, utan länkar.` |
+| Före knappen, alltid synlig | `När vi har godkänt recensionen visas stjärnorna, namnet och texten öppet på startsidan. Din e-postadress visas aldrig. Ändrar du en godkänd recension döljs den tills vi har godkänt den igen.` |
+| Länk, `target="_blank" rel="noopener"`, till `/villkor#recensioner` | `Så väljer vi recensioner (öppnas i ny flik)` |
+| Knappar | `Spara recensionen`, `Ta bort recensionen` (bara när en finns) |
+| Frågan, med `askRemoval` | `Ta bort din recension? Den försvinner från startsidan.` |
+
+- Efter `200` fylls kortet ur svaret. Valet av stjärnor är aldrig förifyllt för en ny recension. `404` vid borttagning räknas som gjort. Fältfel visas vid sina fält (`#error-review-stars`,
+  `#error-review-name`, `#error-review-body`).
+- Knapparna är avslagna medan anropet pågår. Det som skrivs medan svaret väntar skrivs inte över: fälten fylls bara när de är oförändrade sedan anropet skickades. Fokus följer `isFocusFree`.
+
+**`#review-admin-card`, `Recensioner att granska`.** Syns bara när `reviewOwner` är `true`. Ingress: `Godkänn både positiva och kritiska recensioner. Neka bara det som är kränkande, handlar om någon annan, är reklam eller inte handlar om appen.`
+
+- Tre listor med rubrikerna `Väntar`, `Godkända` och `Nekade`; en tom lista har texten `Inga.` Varje rad: `<n> av 5 stjärnor`, namnet, texten och `Skriven <ÅÅÅÅ-MM-DD>` (dagen ur `updatedAt`). Allt sätts med `textContent`,
+  och namn och text har `overflow-wrap: anywhere`.
+- Knapparna: `Godkänn` och `Neka` i Väntar, `Ångra` och `Neka` i Godkända, `Ångra` och `Godkänn` i Nekade. Det tillgängliga namnet är `<knappen> recension <nr> av <namn>`, där numret är radens plats bland alla rader, så att två
+  Siv inte får samma namn. `onSingleClick` gäller.
+- Efter `204`, och efter `409`, hämtas listan på nytt. Texten från `409` står kvar i `#review-admin-error`. Under anropet är alla knappar i kortet avslagna. Fokus går till kortets rubrik (`tabindex="-1"`) om `isFocusFree`.
+
+**`#review-waiting`** i månadsvyn, bara för ägaren: `1 recension väntar på dig under Mitt konto.` eller `<n> recensioner väntar på dig under Mitt konto.` Dold vid noll och vid fel. Antalet hämtas en gång efter `loadMe` och
+uppdateras varje gång ägarens lista hämtas. Den som inte är ägare skickar aldrig `GET /api/recensioner`. Mejl till ägaren byggs inte.
+
+### Raden i hero (R3)
+
+`src/server/review-row.js` har `insertReviews(html, reviews)`. `serveStatic` anropar den för `/`, **efter** `renderPage` (en text med `{{BASE_URL}}` skulle annars fälla sidan) och före `sendCacheable`. Listan kommer ur lagret
+`reviews` i `createStores()`, `{ read: async () => publishedReviews() }`, så att tester kan skicka in sin egen.
+
+- Tom lista: **samma sträng tillbaka**. `landning.html` ändras inte i det här paketet.
+- Annars sätts raden in före `<svg class="hero-vag"` och remsan före `<section class="fordelar"`, med `indexOf` och `slice`, aldrig `replace` med en sträng (`$&` i en text). Finns ett ankare inte exakt en gång kastas `RangeError`.
+- `name` och `body` går genom `escapeHtml`. Ingen JSON-LD för recensioner eller betyg.
+
+```html
+<div class="roster" role="region" aria-label="Recensioner från användare" tabindex="0">
+  <div class="roster-band">
+    <ul class="roster-grupp"><li class="rost">…</li><li class="rost rost-kopia" aria-hidden="true">…</li></ul>
+    <ul class="roster-grupp rost-kopia" aria-hidden="true">…</ul>
+  </div>
+</div>
+```
+
+```html
+<li class="rost"><svg class="rost-stjarnor" viewBox="0 0 68 12" aria-hidden="true" focusable="false">…</svg><span class="rost-dold">4 av 5 stjärnor</span><p class="rost-text">…</p><p class="rost-namn">…</p></li>
+```
+
+```html
+<div class="roster-remsa">
+  <label class="roster-val"><input type="checkbox" class="roster-paus" /> Pausa recensionerna</label>
+  <p>Skrivna av personer med konto i appen. Vi läser dem före visning men kontrollerar inte att personen har använt appen. <a href="/villkor#recensioner">Så väljer vi recensioner</a></p>
+</div>
+```
+
+- **Stjärnorna:** fem `path` med `d="M6 .8 7.6 4.2 11.3 4.6 8.5 7.1 9.3 10.8 6 8.9 2.7 10.8 3.5 7.1 .7 4.6 4.4 4.2Z"` och `transform="translate(0)"`, `14`, `28`, `42`, `56`. De första `stars` har klassen `rost-full`, resten `rost-tom`.
+- **Upprepningen:** listan upprepas hel tills gruppen har minst 18 kort, `Math.ceil(18 / n)` gånger. 18 kort är ungefär 3830 px, bredare än 3440. Bara första omgången i första gruppen läses upp; alla andra är kopior.
+- **Remsan** ligger under vågen på sidans bakgrund, där den inte krockar med knapparna i hero.
+
+**CSS**, ordagrant i `landning.css`, direkt efter hero-blockets `@media (min-width: 960px)`:
+
+```css
+.hero:has(.roster) {
+  --roster-lyft: 4.75rem;
+  padding-bottom: calc(56.25% + var(--vag-hojd) + var(--roster-lyft));
+}
+
+.hero:has(.roster)::before {
+  bottom: calc(var(--vag-hojd) + var(--roster-lyft));
+}
+
+@media (min-width: 960px) {
+  .hero:has(.roster) {
+    --roster-lyft: max(0rem, 6.4rem - 0.7 * var(--vag-hojd) - 2.4vw);
+    padding-bottom: var(--vag-hojd);
+    min-height: calc(28.125vw + var(--vag-hojd) + var(--roster-lyft));
+  }
+}
+
+.roster {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--vag-hojd) * 0.3);
+  left: 0;
+  padding-top: 0.5rem;
+  overflow-x: auto;
+}
+
+.roster:focus-visible {
+  outline-offset: -3px;
+}
+
+.roster-band {
+  display: flex;
+  width: max-content;
+}
+
+.roster-grupp {
+  display: flex;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0 0.8rem 0 0;
+  list-style: none;
+}
+
+.rost {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 12.5rem;
+  height: 6.1rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--hero-knapp-text);
+  color: var(--hero-text);
+  box-shadow: var(--skugga-kort);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+.rost-stjarnor {
+  flex: none;
+  width: 3.6rem;
+  height: auto;
+  margin-bottom: 0.25rem;
+}
+
+.rost-full {
+  fill: var(--rost-guld);
+}
+
+.rost-tom {
+  fill: none;
+  stroke: var(--rost-guld);
+}
+
+.rost-dold {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rost-text {
+  max-height: 4.05em;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.rost-namn {
+  margin: auto 0 0;
+  overflow: hidden;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rost-kopia {
+  display: none;
+}
+
+.roster-remsa {
+  max-width: var(--sidbredd);
+  margin: 0 auto;
+  padding: 0.5rem 1rem 0;
+  color: var(--text-svag);
+  font-size: 0.85rem;
+}
+
+.roster-remsa p {
+  margin: 0;
+}
+
+.roster-remsa a {
+  color: inherit;
+}
+
+.roster-val {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(:has(a)) {
+    .roster {
+      overflow: hidden;
+    }
+
+    .rost-kopia {
+      display: flex;
+    }
+
+    .roster-val {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: max-content;
+      min-height: var(--traffyta);
+    }
+
+    .roster-band {
+      animation: roster-flytt 160s linear infinite;
+    }
+
+    .roster:hover .roster-band,
+    .roster:focus-visible .roster-band,
+    main:has(.roster-paus:checked) .roster-band {
+      animation-play-state: paused;
+    }
+  }
+}
+
+@keyframes roster-flytt {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roster-band,
+  .roster:hover .roster-band,
+  .roster:focus-visible .roster-band,
+  main:has(.roster-paus:checked) .roster-band {
+    animation: none;
+  }
+}
+```
+
+- **Lagren:** bergen `-2`, telefonen `-1`, därefter raden och sist vågen, genom ordningen i DOM. Raden får inget `z-index`.
+- **Rörelse** finns bara när den inte är avvald och webbläsaren kan `:has()`, eftersom kryssrutan annars inte pausar. I övriga fall står raden still, visar varje recension en gång och rullas i sidled, också med piltangenterna.
+- **`--roster-lyft` från 960 px** lyfter telefonen så mycket att korten inte täcker dess nederkant: uträknat ungefär 46 px vid 960 och 0 från ungefär 1970. Förhandsvisningen hade inget lyft där, och korten låg över telefonens tomma nederdel.
+- **Färgerna** är lika i ljust och mörkt läge, eftersom hero är det. En ny token i det ljusa blocket i `tema.css`: `--rost-guld: #b8862b;`. Guldet mot vitt räknades till ungefär 3,24:1 för hand; kravet är 3:1.
+- `tema.css` ingår i namnet i `sw.js`: sätt `CACHE` till det namn `tests/sw.test.js` väntar sig.
+
+### Villkoren och policyn (R3)
+
+Lagen: 12 c § marknadsföringslagen (2008:486) kräver, enligt läsningen på riksdagen.se 2026-12-31, att den som visar konsumentrecensioner säger om och på vilket sätt det säkerställs att de kommer från konsumenter som har använt
+produkten, och enligt 10 § är den upplysningen väsentlig. Bilaga I punkt 23b och 23c gick inte att läsa, och Konsumentverkets sidor är inte lästa. Texterna säger därför rakt ut att användningen inte kontrolleras.
+
+Nytt avsnitt i `villkor.html`, efter `Ditt konto`, ordagrant:
+
+```html
+          <h2 id="recensioner">Recensioner</h2>
+          <p>Bara den som har ett konto kan skriva en recension, och högst en per konto. Vi kontrollerar inte att personen har använt appen.</p>
+          <p>Vi läser varje recension innan den visas på startsidan. Både positiva och kritiska recensioner godkänns. Vi nekar aldrig en recension för att den är kritisk eller har få stjärnor.</p>
+          <p>Vi nekar en recension som är kränkande, lämnar ut uppgifter om någon annan, är reklam eller inte handlar om appen.</p>
+          <p>Startsidan visar de tolv senast godkända, oavsett antalet stjärnor.</p>
+          <p>Du kan ändra eller ta bort din recension under Mitt konto. En ändrad recension visas igen först när vi har läst och godkänt den.</p>
+```
+
+I `integritet.html`, ordagrant:
+
+| Var | Text |
+|-----|------|
+| Vilka uppgifter sparas, efter punkten `Om du bjuder in någon` | `<li>Om du skriver en recension: stjärnorna, texten, namnet du väljer, när den skrevs och ändrades och om den är godkänd. När vi har godkänt den visas stjärnorna, texten och namnet öppet på startsidan, för alla. Din e-postadress visas aldrig där.</li>` |
+| Varför sparas de, efter `för deras egna syften.` | ` Ett undantag är din recension, om du har skrivit en: den visar vi öppet på startsidan när den är godkänd.` |
+| Hur länge sparas de, sist i stycket | ` En recension försvinner från startsidan när du tar bort den eller kontot.` |
+| Dina rättigheter, efter punkten om att byta e-postadress | `<li>Du kan ändra eller ta bort din recension under Mitt konto. En ändrad recension döljs tills vi har godkänt den igen.</li>` |
+
+Båda sidorna får `Senast uppdaterad` med dagen då R3 byggs. Blocket för `/villkor` och datumraden i del 12 ändras i samma paket.
+
+### Befintliga tester som ändras
+
+Byggt på sökningar i `tests/` efter tabellnamn, `MIGRATION_STEPS`, `show-account`, `STATIC_ROUTES`, `TOMMA_LAGER`, `HERO_RULES`, `CONTRAST_ROWS`, `readAllPages`, `MAIN_VILLKOR` och `Senast uppdaterad`. Går ett annat test sönder lämnas det till arkitekten.
+
+| Paket | Fil | Ändring |
+|-------|-----|---------|
+| R1 | `db.test.js` | `reviews` i `TABELLER` |
+| R1 | `db-migrations.test.js` | (d): version 17, `REVIEWS_STEP` sist; varje version som väntas vara den senaste |
+| R1 | `helpers/migration.js` | `VALUES` får `stars: 5` och `status: 'approved'` |
+| R1 | `sakerhetskopior.test.js` | `reviews` bland tabellerna som ändras, satsen i (SK3), raden i README |
+| R1 | `ownership.test.js` | `SESSION_HANDLERS`, Annas rad i `reviews`, `GET /api/recension` i `READ_ROUTES`, de tre ändrande vägarna i `attacks` och `sharedKeyWrites` |
+| R1 | `api.test.js` | exporten får `reviews`; `/api/mig` är oförändrad för den som inte är ägare |
+| R1 | `workflow.test.js` | raderna i `render.yaml` och `.env.example`, som för `MAILING_JOB_KEY` |
+| R2 | `server.test.js` | `/recension.js` bland de statiska filerna |
+| R2 | `helpers/dom.js` | modulen laddas som `partner.js`; attrappens förval för `GET /api/recension` är `{ review: null }` |
+| R2 | `app.test.js` | de nya id:na i listorna i (KB1), med Annas recension och ägarens lista fyllda före kontobytet |
+| R2 | `account-view.test.js`, `partner-view.test.js`, `mailings-view.test.js`, `import.test.js`, `login.test.js`, `rakna.test.js` | där anrop räknas eller besvaras när Mitt konto öppnas: ett `GET /api/recension` till |
+| R3 | `hero.test.js` | de tre reglerna med `.hero:has(.roster)` i `HERO_RULES`, i filens ordning |
+| R3 | `tema.test.js` | rader från FK162 för `--rost-guld` (3), `--hero-text` (4,5) mot `--hero-knapp-text` i båda lägena, med testets egna tal |
+| R3 | `helpers/innehall.js` | `reviews: tomt` i `TOMMA_LAGER` |
+| R3 | `helpers/sidor.js` | varianten `landning.html med recensioner` i `readAllPages`, med tre påhittade provrecensioner som bara finns där |
+| R3 | `sidfot.test.js` | `MAIN_VILLKOR`, och (FOT6) enligt nedan |
+| R3 | `sidor.test.js` | styckena i `PUBLIKA_TEXTER` och datumen |
+| R3 | `sw.js` | `CACHE` (ingen testfil) |
+
+**(FOT6) avgränsas så här.** `FORBJUDET_INNEHALL` ändras inte. Före prövningen tas exakt de här strängarna bort, var och en bara på sin sida, och testet kräver att varje sträng finns exakt en gång: raden och remsan som `insertReviews` skapar (bara i
+varianten med recensioner), hela avsnittet `Recensioner` ovan i `villkor.html`, och de fyra texterna ovan i `integritet.html`. Allt annat på sidorna prövas som i dag.
+
+### Kravlista
+
+Varje mutation körs i en kopia i scratchpad, med `APPDATA` där och utan `DATABASE_URL`, och ska ge `EXIT=1` med punktens egen kryssrad. Ankaret kontrolleras med `grep -c -F` och ska ge 1 innan mutationen körs.
+
+| Punkt | Testfil | Prövar | Mutation |
+|-------|---------|--------|----------|
+| (RE1) R1 | `review.test.js` | varje rad i tabellen över fälten, på båda sidor om gränserna 1, 5, 10, 30 och 90, också med emoji; `t.ex.` godkänns, `bra.Den`, `exempel.test`, `a@b` avvisas; U+202E, U+200B, U+0000; tre accenter i rad; radbrytning blir mellanslag; 1 000 000 tecken; `null`, `[]` | varje gräns ett steg; `\p{Cf}` borta; `{2,}\.` → `{1,}\.`; `.normalize('NFC')` borta |
+| (RE2) R1 | `review-migration.test.js` | från version 16 behålls varje rad i varje tabell; villkoren i tabellen avvisar 0 och 6 stjärnor, okänd status och `approved` utan `decided_at` | varje `CHECK` borta |
+| (RE3) R1 | `review-api.test.js` | varje rad och statuskod i tabellen över vägarna; två samtidiga `PUT` ger en rad; samma innehåll behåller `approved` och `id`; ändrat namn, ändrad text och ändrade stjärnor var för sig ger `waiting` och nytt `id` | `WHERE (…) IS DISTINCT FROM (…)` borta; `name` borta ur jämförelsen; `status = 'waiting'` borta ur `DO UPDATE` |
+| (RE4) R1 | `review-api.test.js` | ägaren: saknad variabel, tom, bara blanksteg, versaler och blanksteg runt; bytt adress mister rätten; `404` lika för okänt och känt id; `/api/mig` | tom variabel likställs med tom adress; `normalizeEmail` borta på den ena sidan |
+| (RE5) R1 | `review-api.test.js` | avgörande med ett gammalt `id` ger `409`, efter ändring och efter ta bort och skriv ny; en och fem stjärnor kan godkännas, nekas och ångras; listan saknar adress och `user_id`; ordningen | `WHERE id = ?` → `WHERE user_id = (…)`; `decided_at` behålls vid `waiting` |
+| (RE6) R1 | `review-api.test.js` | `PUT`, `DELETE` och avgörandet med en session som spärras medan kroppen väntar ger `401`; ägaren byter adress medan kroppen väntar ger `404` | varje prövning i transaktionen borta, en i taget |
+| (RE7) R1 | `reviews.test.js` | högst tolv, senast godkända först, oberoende av stjärnor; listan ändras före svaret vid ändring, borttagning, nekande, Ångra och kontoborttagning; databasfel ger tom lista och ett svar; ett äldre svar som kommer sist skrivs inte | `mine > applied` → `true`; varje anrop av `refreshPublished` borta, ett i taget; felet behåller listan |
+| (RE8) R1 | `sakerhetskopior.test.js` | efter återställningen är ingen godkänd, nekade och väntande står kvar | satsen borta; `WHERE status = 'approved'` borta |
+| (RV1) R2 | `review-view.test.js` | varje status och text i tabellen; upplysningen är synlig före Spara; fältfel; `500`; avvisat anrop; borttagning med fråga, `204` och `404` | varje statustext bytt mot en annan; `isMissingDone` borta |
+| (RV2) R2 | `review-view.test.js` | det som skrivs under ett väntande svar står kvar; dubbelklick ger ett anrop; stängd och öppnad vy skriver inte över; svar till konto A skrivs inte hos B, också när kroppen dröjer | varje jämförelse av `opening` och `epoch()` borta, en i taget |
+| (RV3) R2 | `review-view.test.js` | den som inte är ägare ser inget av ägarens delar och skickar inget `GET /api/recensioner`; knapparna per lista; unika namn med två Siv; HTML i namn och text visas som text; `409` hämtar om och texten står kvar | `reviewOwner === true` → `true`; numret borta ur namnet; `textContent` → `innerHTML` |
+| (RV4) R2 | `review-view.test.js` | `#review-waiting` vid 0, 1 och 2, efter ett avgörande, vid fel och efter utloggning | `1` → `<= 2` i valet av text; döljningen vid noll borta |
+| (RR1) R3 | `review-row.test.js` | tom lista ger samma sträng, och `GET /` är byte för byte som före; 1, 3, 11 och 12 recensioner ger minst 18 kort i varje grupp; bara de riktiga saknar `aria-hidden`; stjärnor som text och `rost-full` för 1 till 5 | `18` → `6`; `aria-hidden` borta på en kopia; `rost-full` på alla |
+| (RR2) R3 | `review-row.test.js` | `<script>`, `"`, `&`, `$&`, `{{BASE_URL}}` och `<svg class="hero-vag"` i namn och text visas som text; raden står före vågen och efter `hero-inre`; saknat ankare kastar | `escapeHtml` borta för namn och text, en i taget; `insertReviews` före `renderPage` |
+| (RR3) R3 | `review-row.test.js` | CSS-blocket ovan står ordagrant exakt en gång, och ingen selektor i det finns i en annan regel utanför blocket | `.roster:focus-visible .roster-band` borta; `:checked` borta; `overflow-x: auto` borta |
+| (RR4) R3 | `review-row.test.js` | 100 `GET /` ger noll frågor (räknande databas); ny `ETag` när listan ändras och `304` när den är oförändrad; `br` och `gzip` | en fråga per besök |
+| (RR5) R3 | `review-row.test.js` | `tolv` i villkoren och i appens text är `REVIEWS_SHOWN`; ingen fil i `src/` innehåller en färdig recension: `insertReviews` får sin lista bara ur lagret | `REVIEWS_SHOWN = 12` → `10` |
+| (FOT6) R3 | `sidfot.test.js` | avgränsningen ovan; `5 stjärnor` tillagt i sidfoten, i `<h1>` i villkoren och före raden i hero fälls | borttagningen görs med ett mönster i stället för den exakta strängen |
+
+**I Chrome (R2, R3).** R2: 320, 390 och 1280 px, ljust och mörkt, 30 och 90 `W` utan mellanslag, bara tangentbord; `scrollWidth` lika med `clientWidth`. R3: 1, 3 och 12 recensioner på 320, 390, 820, 960, 1280, 1920 och 3440 px, mätt med
+elementens rutor: korten täcker varken text, knappar eller telefonens ram, vågen ligger framför, remsan syns, och inget hopp eller glapp när rörelsen börjar om. Paus med mus, Tab till raden och Tab och mellanslag i rutan samt tryck med pek. Minskad rörelse: still, varje recension en
+gång, rullning med pil. Utan recensioner: skärmbilden är lika med dagens. Skärmbilderna visas för användaren.
+
+### Det testerna inte kan pröva
+
+- Mått, rörelse, klippning och `:has()` i en webbläsare; kontrolleras i Chrome enligt ovan. Safari och Firefox är inte prövade.
+- Att ägaren verkligen godkänner kritiska recensioner. `README.md` (R4) säger det, och att ägaren inte ska godkänna en recension av sig själv eller någon närstående.
+- Att adressen i `REVIEW_OWNER_EMAIL` tillhör ägaren. `README.md` varnar för en adress som någon annan kan registrera.
+
+### Beslutslogg
+
+- **En rad per konto med `user_id` som nyckel.** Skäl: databasen hindrar två, också vid samtidiga anrop. (nej)
+- **Nytt `id` vid varje ändring.** Skäl: ett avgörande får bara gälla den text ägaren såg. (nej)
+- **`404` och inte `403` för den som inte är ägare.** Skäl: samma svar som en okänd väg. (nej)
+- **Rollen prövas igen i transaktionen.** Skäl: kroppen kan hållas kvar tills sessionen är spärrad. (ja, 2026-12-30)
+- **Ingen spärr på att kontot har använts.** Skäl: beslut 1 säger alla som registrerar sig. Pris: upplysningen måste säga att användningen inte kontrolleras. (nej)
+- **Tom lista vid databasfel.** Skäl: en borttagen recension får inte synas. Pris: raden kan saknas tills nästa ändring, omstart eller tills ägaren öppnar listan. (nej)
+- **Kryssruta under vågen.** Skäl: paus måste gå med pek utan skript, och i hero finns ingen plats bredvid knapparna. (nej)
+- **Rörelsen läggs till i stället för att stängas av.** Skäl: en webbläsare utan `:has()` får en rad som står still och aldrig en som inte går att stoppa. (nej)
+- **Godkända blir väntande vid återställning.** Skäl: ingen vet vad som har ändrats efter kopian. (ja, 2026-12-31)
