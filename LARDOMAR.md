@@ -7144,3 +7144,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Provat mot PostgreSQL 17.8 med ett avbrott när raderna räknades: `Kopian är återställd men gick inte att räkna: databasen svarade inte.` Då hade ingenting nollställts: delad budget, mejl, sessioner och nyhetsbrev stod kvar som i kopian. Texten låter som att databasen går att använda. Avbryts körningen i samma lucka visas ingen text alls, och beskrivningen säger inte vad man gör när körningen är röd.
 **Varför:** Räkningen flyttades före nollställningen för kvittots skull, och felet för den lästes inte om. (SK3) prövar bara att nollställningen misslyckas.
 **Regel framåt:** Varje stopp efter att uppgifterna är inlästa säger `Använd inte den nya databasen` och att en ny ska skapas. Beskrivningens steg 5 säger att en databas från en röd körning aldrig används. (SK3) låter räkningen misslyckas och kräver texten; mutationen som tar bort `|| forklara_fel` på den raden gav `EXIT=0` och ska ge `EXIT=1`.
+
+### 2026-12-31 — dokumentation: specen för bergen nämner bara den ena av två borttagna kantlinjer i hero.webp
+**Vad gick fel:** "Bergen i hero" säger att den frilagda bilden är lik `hero.png` "utom en ljus kantlinje på en bildpunkt i högerkanten". Jämförd i Chrome, lagd på heros blå, skiljer sig också en hel rad på en bildpunkt i underkanten: 1 080 bildpunkter i högerkanten och 1 919 längs underkanten. Allt annat avviker högst 2 steg av 255, och telefonen är lik.
+**Varför:** Jämförelsen läste de största skillnaderna och nämnde den kant som syntes först.
+**Regel framåt:** Ett påstående om att två bilder är lika utom på ett ställe skrivs med antalet avvikande bildpunkter per kant och den största avvikelsen i resten.

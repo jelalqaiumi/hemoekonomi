@@ -43045,7 +43045,7 @@ illustrationen följer användarens beskrivning. **Ingenting annat i hero eller 
 - **`<svg class="hero-berg">`** står först i `<section class="hero">`. Den är dekor (`aria-hidden="true"`, `focusable="false"`, `pointer-events: none`) och ligger
   absolut, så den ändrar inga mått. `.hero` har `isolation: isolate`; bergen har `z-index: -2`, telefonen `-1`, och text, knappar och våg ligger framför.
 - **Telefonen** ritas av `.hero::before` med samma storlek och plats som den hade som bakgrund i `.hero`. `hero.webp` är frilagd: utanför telefonen är heros blå
-  genomskinlig och skuggan halvgenomskinlig. Lagd på `--hero-yta` är den lika med `hero.png`, utom en ljus kantlinje på en bildpunkt i högerkanten som är borta.
+  genomskinlig och skuggan halvgenomskinlig. Lagd på `--hero-yta` är den lika med `hero.png`, utom ljusa kantlinjer på en bildpunkt i högerkanten och underkanten som är borta.
   `hero.png` är orörd och används av `og:image`.
 - **Färgerna** är temats: `--bla-ljus`, `--bla-mellan`, `--bla-primar`, `--hero-knapp-text` (vitt), `--hero-text` och `--guld`, i lager med `opacity`. `berg-grund` är
   `--hero-yta` under ett lager, så att lagret bakom inte lyser igenom. Inga nya tokener. (FA4) förbjuder färgfunktioner, så `color-mix` används inte.
