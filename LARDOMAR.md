@@ -7201,3 +7201,18 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `README.md` säger på två ställen att den här versionen använder databasversion 16, bland annat i stycket om Rollback. Koden uppgraderar till 17. Specen för recensionerna nämner inte raderna, varken i R1 eller R4.
 **Varför:** Sökningen efter det som ändras gjordes i `tests/` och `ARKITEKTUR.md`, inte i `README.md`.
 **Regel framåt:** Ett nytt migreringssteg ändrar också `README.md`: kör `grep -nE "(databasversion|till version) [0-9]+" README.md`. Ett test jämför talen med `SCHEMA_VERSION`.
+
+### 2026-12-31 — gränssnitt: recensionen sparas inte och ingen får veta det, om Mitt konto stängs och öppnas medan svaret väntar
+**Vad gick fel:** Provat i Chrome: **Spara recensionen**, tillbaka till månaden och **Mitt konto** igen, och sedan `500`. Fälten var tomma och ingen text syntes, varken i kortet eller i månaden. Samma sak när texten var för kort. Ägarens Godkänn, Neka och Ångra är lika tysta.
+**Varför:** Ett svar till en tidigare öppning hämtar bara om kortet. `request` i `recension.js` läser inte om ändringen gick igenom, och (RV2) prövar bara ett svar som lyckades.
+**Regel framåt:** Ett svar till en tidigare öppning skriver inte i fälten, men ett fel från en ändring visas efter omhämtningen: `Recensionen sparades inte: …` i kortet, eller i månaden om vyn är stängd. (RV2) ska pröva `500`, fältfel och avvisat anrop efter stängd och öppnad vy, för båda korten. `partner.js` har samma form och ska prövas likadant.
+
+### 2026-12-31 — gränssnitt: ägaren får "Uppgifterna kunde inte läsas." om en recension som just godkändes, och "Okänd adress." i fel konto
+**Vad gick fel:** Provat i Chrome. Godkänn gick igenom men listan gick inte att hämta: månaden visade `Recensionen av Siv: Uppgifterna kunde inte läsas.`, fast den var godkänd. När ett annat konto hade loggat in i webbläsaren stod det bara `Okänd adress.` och listan försvann.
+**Varför:** Felet från hämtningen används som om det gällde avgörandet, och svaret för en okänd väg visas ordagrant.
+**Regel framåt:** Efter `204` ska texten säga att valet är sparat men att listan inte gick att hämta. Ett `404` på ägarens vägar får en egen text som säger att kontot inte godkänner recensioner och att sidan ska laddas om. Arkitekten skriver texterna, och (RV3) prövar dem.
+
+### 2026-12-31 — test: långa ord i recensionerna kan göra Mitt konto bredare utan att något test faller
+**Vad gick fel:** `overflow-wrap: anywhere;` borttaget ur regeln för `#review-own p, .review-row p` gav `EXIT=0` med `review-view`, `design` och `tema`. Koden är rätt.
+**Varför:** Regeln provades bara i Chrome.
+**Regel framåt:** (RV3) läser regeln i `style.css`. Mutationen ovan ska ge `EXIT=1`.

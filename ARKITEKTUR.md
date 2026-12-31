@@ -43209,6 +43209,12 @@ Ny modul `src/web/recension.js`, byggd som `partner.js` (`opening`-räknare, `ep
 **`#review-waiting`** i månadsvyn, bara för ägaren: `1 recension väntar på dig under Mitt konto.` eller `<n> recensioner väntar på dig under Mitt konto.` Dold vid noll och vid fel. Antalet hämtas en gång efter `loadMe` och
 uppdateras varje gång ägarens lista hämtas. Den som inte är ägare skickar aldrig `GET /api/recensioner`. Mejl till ägaren byggs inte.
 
+**Sena svar (rättat efter granskningen av R2).** Stängs och öppnas Mitt konto medan en ändring väntar hämtas kortet om när svaret kommer. Gick ändringen inte igenom skrivs texten därefter i kortets felrad: `Recensionen sparades inte: <text>`, `Recensionen togs inte bort: <text>` eller `Recensionen av <namn>: <text>`. Är vyn stängd skrivs den i månaden. `200`, `204`, `401`, `404` på `DELETE` av den egna recensionen, och `409` för fel konto ger ingen text där. Har kontot bytts skrivs ingenting.
+
+**Ägarens två svar.** Gick avgörandet igenom men inte hämtningen av listan: `Valet sparades, men listan gick inte att hämta. Öppna Mitt konto igen.` `404` på listan eller avgörandet tömmer listan: `Kontot du är inloggad med godkänner inte recensioner. Ladda om sidan.`
+
+(RV2) prövar `500`, fältfel och avvisat anrop efter stängd och öppnad vy, för båda korten. (RV3) prövar de två texterna ovan och läser `overflow-wrap: anywhere` i regeln för `#review-own p, .review-row p`. Mutationerna som tar bort texterna, regeln eller utskriften efter omhämtningen ska ge `EXIT=1`.
+
 ### Raden i hero (R3)
 
 `src/server/review-row.js` har `insertReviews(html, reviews)`. `serveStatic` anropar den för `/`, **efter** `renderPage` (en text med `{{BASE_URL}}` skulle annars fälla sidan) och före `sendCacheable`. Listan kommer ur lagret
