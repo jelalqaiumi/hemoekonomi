@@ -226,6 +226,7 @@ finstilta styckena ordagrant, och sist kommer raden med upphovsrätt och årtal,
 där årtalet hämtas automatiskt. Sidfoten får **inte** innehålla
 organisationsnummer, "AB", adress, text om tillstånd, Finansinspektionen eller
 tillsyn, appbutiksknappar, landsväljare, betyg, recensioner eller medialoggor.
+(Förbudet gäller sidfoten. Recensioner i hero: se "Recensioner (2026-12-31)" sist i filen.)
 Inget annat på sidorna ändras.
 
 **Användarens beslut (2026-11-20), bindande** (se `ARKITEKTUR.md` del 12,
@@ -1648,3 +1649,54 @@ Kvar att rätta, inget av det hindrar publiceringen:
 1. Tas en kategori bort i samma ögonblick som en post eller ett tak sparas i den kan posten hamna i en kategori som inte finns, och taket ge `500`. Lås kategorin när posten eller taket sparas.
 2. En sparning medan det egna kontot raderas ger `500` i stället för `401`.
 3. Startar flera servrar samtidigt mot en tom databas avslutas alla utom en.
+
+## Recensioner (2026-12-31)
+
+**Mål:** den som har ett konto kan lämna en recension, ägaren godkänner den, och godkända recensioner rör sig som små kort nederst i hero.
+
+**Användarens beslut 2026-12-31:**
+
+1. Alla som registrerar sig kan lämna en recension.
+2. Ägaren godkänner varje recension innan den visas. Både positiva och kritiska ska kunna godkännas.
+3. På startsidan: små vita kort med guldstjärnor, text och namn, som rör sig från höger till vänster nederst i hero. De syns i det blå och går bakom den vita vågen. Små, tar lite plats.
+4. Påhittade recensioner får aldrig förekomma. Utan godkända recensioner syns ingen rad, och hero ser ut exakt som i dag.
+5. Allt är gratis. Publicering, push och nya konton hos andra kräver ett uttryckligt ja.
+
+**Koordinatorns ramar, inte användarbeslut:** ägaren pekas ut med en miljövariabel med e-postadressen, som aldrig står i koden eftersom repot är öppet, och godkänner i appen. En recension per konto. Startsidan läser inte databasen vid varje besök (Neons gratistimmar).
+
+**Följer av beslut 2:** en ändrad recension döljs tills ägaren har godkänt den nya texten.
+
+Förbudet mot recensioner i del 12 gäller sidfoten och står kvar där. (FOT6) i `tests/sidfot.test.js` förbjuder i dag orden och stjärntecknen på alla publika sidor, så specen avgränsar det.
+
+### Lärdomar som gäller här
+
+- 2026-12-31, "en återställning delar budgeten med en tidigare partner igen": ett godkännande i en gammal kopia får inte gälla igen.
+- 2026-12-22, "en mutation öppnade användarens riktiga databas": varje körning har `APPDATA` i scratchpad och saknar `DATABASE_URL` och `RESEND_API_KEY`.
+- 2026-12-03, om sena svar efter ett kontobyte, och 2026-12-22, om bakåtknappen: gäller den nya delen i appen och särskilt ägarens lista.
+- 2026-12-03, "Befintliga tester som ändras": listan bygger på sökningar. Hero, kaskaden, ägartestet och säkerhetskopiornas tabeller är låsta i tester.
+- 2026-12-31, "menyraden kapar den högsta bergstoppen": raden mäts mot hero på 320 till 3440 px.
+
+### Arbetspaket (recensioner)
+
+Paketen görs i ordning. Nästa startar först när granskaren har godkänt det förra.
+
+| # | Uppgift | Agent | Klar när |
+|---|---------|-------|----------|
+| R0 | **Spec.** Skriv delen i `ARKITEKTUR.md`: fält och gränser, tillstånd, vägar och svar, ägarens miljövariabel, hur startsidan får recensionerna, rörelsen, alla texter, ändrade tester och en kravlista med mutationer. | arkitekt, sedan granskare | Varje beslut och ram ovan har en regel. Marknadsföringsreglerna om kundrecensioner är lästa hos Konsumentverket med adressen angiven, och texterna följer dem. Frågan nedan är besvarad eller förvalet inskrivet. Granskaren har godkänt. |
+| R1 | **Databas och API.** Bygg migreringssteget, vägarna för att läsa, skriva, ändra och ta bort sin egen recension, ägarens vägar för att läsa och avgöra recensioner, och ta med recensionen i exporten, borttagningen av kontot och återställningen av säkerhetskopior. | byggare, sedan granskare | Test visar: högst en recension per konto, också vid samtidiga anrop; en ny eller ändrad recension är aldrig godkänd; ett annat konto kan varken läsa, ändra eller avgöra den; saknas miljövariabeln är ingen ägare; ägaren kan godkänna, neka och ångra oavsett antal stjärnor. Exporten har recensionen, ett borttaget konto lämnar ingen kvar, och efter en återställning är ingen godkänd. Uppgraderingen från närmast föregående databasversion behåller alla rader. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. |
+| R2 | **Appen.** Bygg delen där man skriver, ändrar och tar bort sin recension och ser om den väntar, visas eller är nekad, och ägarens lista där recensioner godkänns, nekas och ångras. | byggare, sedan granskare | Formuläret säger före Spara att text, stjärnor och namn visas öppet efter godkännande, och e-postadressen visas aldrig öppet. Bara ägaren ser listan, och den är tömd efter utloggning och kontobyte. Långa ord och HTML i texten visas som vanlig text utan att göra sidan bredare. Provat i Chrome på 320, 390 och 1280 px, i ljust och mörkt läge och med tangentbord. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. |
+| R3 | **Startsidan och texterna.** Bygg raden med kort i hero, och skriv in recensionerna i integritetspolicyn och användarvillkoren med nytt datum. | byggare, sedan granskare | Utan godkända recensioner är startsidans HTML och skärmbilderna av hero lika som före. Med en, tre och många rör sig korten från höger till vänster bakom vågen, utan att täcka text, knappar eller telefon, på 320, 390, 820, 1280, 1920 och 3440 px. Rörelsen går att pausa, också med tangentbord, och står still vid minskad rörelse. 100 besök i följd ger ingen databasfråga för recensionerna. En recension som ändras, tas bort eller nekas försvinner från nästa hämtning av sidan, liksom när kontot tas bort. Inga recensioner finns i koden utanför testerna. Policyn säger vad som visas öppet och hur man tar bort det. Mutationerna ger `EXIT=1`. `npm test` ger `fail 0` och exit 0. |
+| R4 | **Avslut.** Granska helheten, och beskriv miljövariabeln och godkännandet i `README.md`. | granskare, sedan dokumentator | Flödet skriva, godkänna, synas, ändra, försvinna är provat i Chrome mot en lokal server. `README.md` säger hur ägaren sätter variabeln hos Render, godkänner och ångrar, utan någon riktig adress. Användaren har fått skärmbilder på mobil och dator. Inget är pushat eller publicerat. |
+
+### Risker (recensioner)
+
+- **Bara positiva godkänns.** Då kan raden bli vilseledande. Ägarens lista visar alla lika, och `README.md` säger att kritiska också ska godkännas.
+- **Hero blir rörig, särskilt på mobil.** Skärmbilder från R3 visas för användaren innan paketet räknas som klart.
+- **Vågen täcker kortens text där den är hög.** Mäts på varje bredd i R3; varje kort ska gå att läsa någon gång på sin väg.
+- **Fel adress i miljövariabeln** ger ingen eller fel ägare. Testas i R1 med tom variabel, versaler och blanksteg.
+
+### Öppen fråga till användaren (recensioner)
+
+| Fråga | Spärrar | Förval tills svaret kommer |
+|-------|---------|-----------------------------|
+| Vilket namn ska stå på kortet? Appen har i dag bara e-postadresser. | Inget | Den som skriver fyller i ett namn själv, till exempel ett förnamn |
