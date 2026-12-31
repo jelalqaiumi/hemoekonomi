@@ -7159,3 +7159,34 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `id="berg-tona"` → `id="berg-tonad"` i `landning.html` gav `EXIT=0` med `hero` och `tema`. Då försvinner alla mörka bergssidor. Koden är rätt.
 **Varför:** (HB1) prövar vilka attribut toningen får ha, inte att id:t är det som `fill` pekar på.
 **Regel framåt:** (HB1) kräver exakt en `linearGradient` med `id="berg-tona"`. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-31 — recensioner: en recension som tas bort medan Render byter version kan visas igen utan slut
+**Vad gick fel:** Specen läser listan i minnet en gång vid start. Startar den nya processen, och en användare sedan tar bort eller ändrar sin recension i den gamla, har den nya processen kvar den gamla texten och visar den tills någon annan ändring görs. Dessutom körs `refreshPublished` bara efter en lyckad ändring: bryts anslutningen vid `COMMIT` kan ändringen vara gjord utan att listan läses om. Läst i specen, inte kört.
+**Varför:** Specen räknade bara med att den gamla processen kan visa en gammal lista, inte den nya.
+**Regel framåt:** En lista i minnet som avgör vad som visas öppet läses om en gång tre minuter efter `listen`, när den gamla processen är borta, och i `finally` efter varje skrivning, också en som misslyckas. (RE7) startar en lista, ändrar raden förbi processen, flyttar klockan och kräver att raden är borta.
+
+### 2026-12-31 — recensioner: raden heter "Recensioner från användare", fast texten under säger att ingen kontrollerar det
+**Vad gick fel:** Regionens namn i specen, som en skärmläsare läser upp, säger att recensionerna kommer från användare. Upplysningen säger att vi inte kontrollerar att personen har använt appen.
+**Varför:** Namnet lästes inte som en text mot användaren.
+**Regel framåt:** `aria-label` och andra dolda texter prövas mot samma krav som den synliga texten. Här: `Recensioner`.
+
+### 2026-12-31 — recensioner: med minskad rörelse syns aldrig namnet på de första korten
+**Vad gick fel:** Provat i Chrome på 1280 px med 1, 3 och 12 recensioner: raden står still från vänsterkanten, där vågen är som högst. Namnen på de två, tre första korten täcks, och de går inte att rulla fram. Raden var dessutom tänkt att visa varje recension hel någon gång.
+**Varför:** Kravet att varje kort går att läsa prövades bara för rörelsen.
+**Regel framåt:** Den stillastående raden börjar i vågens dal: `.roster-band { padding: 0 12vw 0 50vw; }`, och `padding: 0` där rörelsen slås på. Provat på 390, 1280, 1920 och 3440 px. Chrome-provet kräver att namnet syns på varje kort också i stillastående läge.
+
+### 2026-12-31 — recensioner: 90 tecken får inte alltid plats, och resten försvinner utan tecken på det
+**Vad gick fel:** Av 745 svenska texter på 87 till 90 tecken blev 9 fyra rader med Segoe UI och Arial, och 34 med Plus Jakarta Sans. Den fjärde raden klipps bort, så att en mening kan sluta före det viktigaste ordet, och ägaren har inte sett det.
+**Varför:** Gränsen räknades ut för hand.
+**Regel framåt:** Högst 80 tecken (0, 0 och 1 av 766 fick fyra rader), och `-webkit-line-clamp: 3` så att det som ändå inte ryms slutar med tre punkter.
+
+### 2026-12-31 — startsida: telefonen lyfts på breda skärmar fast korten inte når den
+**Vad gick fel:** Specen lyfter telefonen med upp till 46 px från 960 px. Mätt utan lyftet är det 124 px luft vid 960, 47 vid 1280, 4 vid 1920 och 55 vid 3440 mellan telefonens ram och korten. Som minst är det -1 px, runt 1824. Förhandsvisningen som användaren godkände hade inget lyft där.
+**Varför:** Uträkningen räknade med att bilden fyller hela höjden. Den är centrerad, och texten gör hero högre än bilden.
+**Regel framåt:** Ett mått som flyttar något användaren har godkänt mäts i webbläsaren innan det skrivs i specen. Lyftet tas bort från 960 px.
+
+### 2026-12-31 — test: specen för recensioner saknar en källfil, och fem punkter i kravlistan kan inte fälla sitt fel
+**Vad gick fel:** Ändringarna byggdes in i en kopia och hela sviten kördes. (LO2) föll, eftersom `KNOWN_SEGMENTS` i `src/server/log.js` saknar de nya orden, och specen nämner inte filen. I kravlistan: (RE1) tre accenter på `a` går igenom, eftersom NFC gör den första till `á` (provat: tre godtas, fyra avvisas). (RE4) mutationen "tom variabel likställs med tom adress" ger samma svar för varje konto med en adress. (RE6) `DELETE` har ingen kropp att vänta på. (RE7) kräver att varje anrop av `refreshPublished` fälls men prövar inte starten och `GET /api/recensioner`. Satsen för återställningen står med enkla citattecken, som avslutar strängen i `DO`-blocket.
+**Varför:** Listan byggdes på sökningar i `tests/`, inte på en körning, och mutationerna följdes inte rad för rad.
+**Regel framåt:** En ny väg eller fil läggs till i `KNOWN_SEGMENTS` i samma paket, och specen nämner det. Varje mutation i en kravlista skrivs med det indata där bara den gör skillnad.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
