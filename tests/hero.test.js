@@ -594,3 +594,12 @@ test('(H13) vågen i hero finns, har nästa sektions bakgrund i båda lägena oc
     t.diagnostic(`${mode}: vågen (${nextToken[1]}, ${vag.hex}) mot --hero-yta (${yta.hex}) ${ratio.toFixed(2)}:1`);
   }
 });
+
+test('(SA7) hero har knapparna Kom igång till Skapa konto och Se hur det fungerar', async () => {
+  const html = await fs.readFile(LANDNING_HTML_PATH, 'utf8');
+  const section = html.slice(html.indexOf('<section class="hero">')).split('</section>')[0];
+  assert.deepEqual(
+    [...section.matchAll(/(<a\b[^>]*>)([^<]*)<\/a>/gi)].map(([, tag, label]) => [label.trim(), attributeMap(tag).get('href')]),
+    [['Kom igång', '/app?registrera'], ['Se hur det fungerar', '#sa-fungerar-det']]
+  );
+});

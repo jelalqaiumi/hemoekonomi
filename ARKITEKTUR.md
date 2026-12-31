@@ -42928,6 +42928,9 @@ förekomst och Ta bort sparposten i varningen. När posten är borta får sektio
 Ett `404` på borttagningen betyder att den redan är gjord (`isMissingDone`): månaden hämtas om och inget fel visas. Det gäller varje `sendChange` som tar bort, också
 `Bara <månad>` (`PUT` med `skipped`) och `Från och med <månad>` på en återkommande post.
 
+**Kom igång i hero** leder till `/app?registrera` (användarens beslut 2026-12-31). Bara adressen ändras; hero är i övrigt låst. Den som redan är inloggad
+kommer till sin månad som förut.
+
 **Datumfälten.** Datum och Första förfallodag är `type="date"`. Ett delvis ifyllt datum skickas inte (`isPartialDate`). Etiketterna är `Datum (valfritt)`, `Förfallodag`
 för en räkning, och `Till och med (ÅÅÅÅ-MM, valfritt)`. Till och med är kvar som text: Firefox och Safari på dator saknar månadsväljare. I `/raknare` är
 kontantinsatsen och avgifterna märkta `(kr, valfritt)`.
@@ -42939,4 +42942,5 @@ kontantinsatsen och avgifterna märkta `(kr, valfritt)`.
 | (SA3) | `app.test.js` | två mål: rubriken, raden, datumet i den här och en annan månad; omritningen behåller värde och fokus, och utan målet står formuläret före listan; hemma när det stängs | placeringen; datumet; fokus; hem |
 | (SA4) | `app.test.js`, `contracts-view.test.js` | inget namn på en radknapp finns två gånger, i månadsvyn och i Inställningar, och de två Spara under Mitt konto; `aria-label` innehåller det som syns | en `describedButton` i taget → `actionButton` |
 | (SA5) | `app.test.js` | fokus på rubrikerna; frågan: inget anrop före svaret, fokus på Avbryt och tillbaka, ett anrop, fokus efteråt, månaden i frågan | varje `focus`; `isMissingDone` borta på var och en av de tre; `askRemoval` borta; `preventDefault` borta |
+| (SA7) | `hero.test.js` | hero har två knappar: `Kom igång` till `/app?registrera` och `Se hur det fungerar` till `#sa-fungerar-det` | `/app?registrera` → `/app` |
 | (SA6) | `app.test.js`, `sidfot.test.js` | typerna och etiketterna i `index.html`; delvis ifyllt datum och förfallodag skickas inte | varje rad i slingan |
