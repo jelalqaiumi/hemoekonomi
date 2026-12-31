@@ -13126,6 +13126,7 @@ körningen visar, lämnas paketet tillbaka till arkitekten innan det redovisas
 
 Del 7 ersätter del 6 i sin helhet. Där de två skiljer sig gäller del 7.
 
+**Ändrat av "Bergen i hero" (2026-12-31):** bilden ritas av `.hero::before` och är genomskinlig utanför telefonen.
 **Ändrat av etapp 2, "Bilderna":** `landning.css` hämtar `bilder/hero.webp`, en förlustfri kopia av `hero.png`,
 och servern godtar `webp`. `hero.png` är kvar som förlaga och delningsbild.
 
@@ -38395,7 +38396,7 @@ export async function sendCacheable(req, res, body, headers)   // skriver hela s
 
 - `IMAGE_FILE_PATTERN` är `/^[a-z0-9-]+\.(png|svg|webp)$/`, och `IMAGE_TYPES` får `webp: 'image/webp'`. Artiklarnas
   `IMAGE_PATTERN` ändras inte; det hör till etapp 4.
-- **`hero.webp`** är en förlustfri kopia av `hero.png`, 1920 × 1080, och används bara av `.hero` i `landning.css`:
+- **`hero.webp`** (ändrad 2026-12-31, se "Bergen i hero") är en förlustfri kopia av `hero.png`, 1920 × 1080, och används bara av `.hero` i `landning.css`:
   `background-image: url("bilder/hero.webp");`. Inget annat i hero ändras. Alla `og:image` pekar kvar på `hero.png`.
   **Stoppvillkor:** noll avvikande bildpunkter mot `hero.png` när båda ritas i Chrome, och en mindre fil än
   279 561 byte. Uppfylls inte båda stannar `hero.png` i CSS, och paketet lämnas till arkitekten för den raden.
@@ -43035,3 +43036,23 @@ Neon och hämtningen med `gh`.
 - **`verify-full`.** Skäl: hela databasen och lösenordet går över nätet. Pris: byter Neon till en okänd utfärdare blir körningen röd. (nej)
 - **Samtycken och nycklar nollställs vid återställningen, för alla.** Skäl: ingen vet vem som har ångrat sig efter kopian. Pris: alla loggar in, svarar Ja och slår på mejlen igen. (ja, 2026-12-31)
 - **Numret efter # i stället för GitHubs id.** Skäl: det är det enda ägaren ser i listan. (nej)
+
+## Bergen i hero (2026-12-31)
+
+Användarens beslut: ett illustrerat bergslandskap med en liten person på en topp, efter designförslag nummer 10. Bilden till förslaget fanns inte att tillgå, så
+illustrationen följer användarens beskrivning. **Ingenting annat i hero eller på sidan ändras:** färger, texter, knappar, telefon, mått och layout är som förut.
+
+- **`<svg class="hero-berg">`** står först i `<section class="hero">`. Den är dekor (`aria-hidden="true"`, `focusable="false"`, `pointer-events: none`) och ligger
+  absolut, så den ändrar inga mått. `.hero` har `isolation: isolate`; bergen har `z-index: -2`, telefonen `-1`, och text, knappar och våg ligger framför.
+- **Telefonen** ritas av `.hero::before` med samma storlek och plats som den hade som bakgrund i `.hero`. `hero.webp` är frilagd: utanför telefonen är heros blå
+  genomskinlig och skuggan halvgenomskinlig. Lagd på `--hero-yta` är den lika med `hero.png`, utom en ljus kantlinje på en bildpunkt i högerkanten som är borta.
+  `hero.png` är orörd och används av `og:image`.
+- **Färgerna** är temats: `--bla-ljus`, `--bla-mellan`, `--bla-primar`, `--hero-knapp-text` (vitt), `--hero-text` och `--guld`, i lager med `opacity`. `berg-grund` är
+  `--hero-yta` under ett lager, så att lagret bakom inte lyser igenom. Inga nya tokener. (FA4) förbjuder färgfunktioner, så `color-mix` används inte.
+- **Storlek:** hela bredden, `24 / 7` från 960 bildpunkter och `8 / 5` under det, med `xMaxYMax slice`. På smal skärm syns alltså den högra delen, i området under texten.
+- **Texten är fri:** mätt i Chrome på 320, 390, 820, 960, 1280 och 1920 bildpunkter ändrades ingen bildpunkt i textens ruta, och inget utanför hero.
+
+| Punkt | Testfil | Prövar | Mutation |
+|-------|---------|--------|----------|
+| (HB1) | `hero.test.js` | svg:n står före `hero-inre` med sina attribut, lagren i ordning, inga färger i uppmärkningen, och varje `.berg-`-regel ordagrant | `aria-hidden` borta; två lager i fel ordning; `fill` i svg:n; ett annat värde i en regel |
+| (H12), (H13) | samma | telefonen i `.hero::before`, `.hero-berg` och ordningen med `z-index` | `z-index: -2` → `0`; bilden tillbaka i `.hero` |

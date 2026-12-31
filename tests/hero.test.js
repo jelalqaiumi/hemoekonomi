@@ -274,21 +274,27 @@ test('(H12) landning.css har bilden utan slöja, och texten kan inte hamna på b
     list,
     '',
     '.hero',
+    ['isolation: isolate;', 'background-color: var(--hero-yta);', 'color: var(--hero-text);'],
+    'landning.css'
+  );
+  assert.equal(/gradient|url\(/i.test(top.body), false, '.hero innehåller en gradient eller en bild');
+  assertSingleRule(
+    list,
+    '',
+    '.hero::before',
     [
-      'background-color: var(--hero-yta);',
+      'z-index: -1;',
       'background-image: url("bilder/hero.webp");',
       'background-repeat: no-repeat;',
-      'background-size: 100% auto;',
-      'color: var(--hero-text);'
+      'background-size: 100% auto;'
     ],
     'landning.css'
   );
-  assert.equal(/gradient/i.test(top.body), false, '.hero innehåller en gradient');
 
   assertSingleRule(
     list,
     WIDE,
-    '.hero',
+    '.hero::before',
     ['background-size: 50% auto;', 'background-position: right center;'],
     'landning.css'
   );
@@ -441,7 +447,17 @@ const HERO_RULES = [
   [
     '',
     '.hero',
-    'position: relative; --vag-hojd: max(1.5rem, 5vw); background-color: var(--hero-yta); background-image: url("bilder/hero.webp"); background-repeat: no-repeat; background-size: 100% auto; background-position: center bottom var(--vag-hojd); padding-bottom: calc(56.25% + var(--vag-hojd)); color: var(--hero-text);'
+    'position: relative; --vag-hojd: max(1.5rem, 5vw); isolation: isolate; background-color: var(--hero-yta); padding-bottom: calc(56.25% + var(--vag-hojd)); color: var(--hero-text);'
+  ],
+  [
+    '',
+    '.hero::before',
+    'content: ""; position: absolute; inset: 0 0 var(--vag-hojd); z-index: -1; background-image: url("bilder/hero.webp"); background-repeat: no-repeat; background-size: 100% auto; background-position: center bottom; pointer-events: none;'
+  ],
+  [
+    '',
+    '.hero-berg',
+    'position: absolute; right: 0; bottom: 0; z-index: -2; display: block; width: 100%; aspect-ratio: 8 / 5; pointer-events: none;'
   ],
   ['', '.hero :focus-visible', 'outline-color: var(--hero-fokus);'],
   [
@@ -469,8 +485,10 @@ const HERO_RULES = [
   [
     '@media (min-width: 960px)',
     '.hero',
-    '--vag-hojd: clamp(3rem, 4vw, 6rem); background-size: 50% auto; background-position: right center; background-origin: content-box; padding-bottom: var(--vag-hojd); min-height: calc(28.125vw + var(--vag-hojd));'
+    '--vag-hojd: clamp(3rem, 4vw, 6rem); padding-bottom: var(--vag-hojd); min-height: calc(28.125vw + var(--vag-hojd));'
   ],
+  ['@media (min-width: 960px)', '.hero::before', 'background-size: 50% auto; background-position: right center;'],
+  ['@media (min-width: 960px)', '.hero-berg', 'aspect-ratio: 24 / 7;'],
   ['@media (min-width: 960px)', '.hero-text', 'max-width: min(46rem, 48%);']
 ];
 
@@ -498,8 +516,7 @@ test('(H13) vågen i hero finns, har nästa sektions bakgrund i båda lägena oc
     [
       'position: relative;',
       '--vag-hojd: max(1.5rem, 5vw);',
-      'padding-bottom: calc(56.25% + var(--vag-hojd));',
-      'background-position: center bottom var(--vag-hojd);'
+      'padding-bottom: calc(56.25% + var(--vag-hojd));'
     ],
     'landning.css'
   );
@@ -509,7 +526,6 @@ test('(H13) vågen i hero finns, har nästa sektions bakgrund i båda lägena oc
     '.hero',
     [
       '--vag-hojd: clamp(3rem, 4vw, 6rem);',
-      'background-origin: content-box;',
       'padding-bottom: var(--vag-hojd);',
       'min-height: calc(28.125vw + var(--vag-hojd));'
     ],
@@ -602,4 +618,49 @@ test('(SA7) hero har knapparna Kom igång till Skapa konto och Se hur det funger
     [...section.matchAll(/(<a\b[^>]*>)([^<]*)<\/a>/gi)].map(([, tag, label]) => [label.trim(), attributeMap(tag).get('href')]),
     [['Kom igång', '/app?registrera'], ['Se hur det fungerar', '#sa-fungerar-det']]
   );
+});
+
+const BERG_RULES = [
+  ['.berg-grund', 'fill: var(--hero-yta);'],
+  ['.berg-lager-1', 'fill: var(--bla-ljus); opacity: 0.14;'],
+  ['.berg-lager-2', 'fill: var(--bla-mellan); opacity: 0.3;'],
+  ['.berg-lager-3', 'fill: var(--bla-primar); opacity: 0.46;'],
+  ['.berg-sno-1', 'fill: var(--hero-knapp-text); opacity: 0.32;'],
+  ['.berg-sno-2', 'fill: var(--hero-knapp-text); opacity: 0.8;'],
+  ['.berg-person', 'fill: var(--hero-text);'],
+  [
+    '.berg-arm',
+    'fill: none; stroke: var(--hero-text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;'
+  ],
+  ['.berg-flagga', 'fill: var(--guld);']
+];
+
+test('(HB1) bergen i hero är dekor bakom innehållet och har bara temats färger', async () => {
+  const html = await fs.readFile(LANDNING_HTML_PATH, 'utf8');
+  const section = html.slice(html.indexOf('<section class="hero">')).split('</section>')[0];
+  const [, tag, art] = /^<section class="hero">\s*(<svg\b[^>]*>)([\s\S]*?)<\/svg>\s*<div class="hero-inre">/.exec(section);
+  assert.deepEqual(Object.fromEntries(attributeMap(tag)), {
+    class: 'hero-berg',
+    viewbox: '0 0 1440 420',
+    preserveaspectratio: 'xMaxYMax slice',
+    'aria-hidden': 'true',
+    focusable: 'false'
+  });
+  const shapes = [...art.matchAll(/<[a-z]+\b[^>]*>/gi)].map(([shape]) => attributeMap(shape));
+  assert.deepEqual(
+    shapes.map((shape) => shape.get('class')).filter(Boolean),
+    [
+      'berg-lager-1', 'berg-sno-1', 'berg-grund', 'berg-lager-2', 'berg-sno-2', 'berg-grund', 'berg-lager-3',
+      'berg-person', 'berg-arm', 'berg-arm', 'berg-flagga'
+    ]
+  );
+  for (const shape of shapes) {
+    for (const name of shape.keys()) {
+      assert.ok(['class', 'd', 'cx', 'cy', 'r'].includes(name), `bergen har attributet ${name}`);
+    }
+  }
+  const rules = ruleList(stripComments(await fs.readFile(LANDNING_CSS_PATH, 'utf8')))
+    .filter(({ selector }) => selector.includes('.berg-'))
+    .map(({ context, selector, body }) => [`${context} ${selector}`.trim(), body]);
+  assert.deepEqual(rules, BERG_RULES);
 });

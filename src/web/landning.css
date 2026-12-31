@@ -364,13 +364,81 @@ a:hover {
 .hero {
   position: relative;
   --vag-hojd: max(1.5rem, 5vw);
+  isolation: isolate;
   background-color: var(--hero-yta);
+  padding-bottom: calc(56.25% + var(--vag-hojd));
+  color: var(--hero-text);
+}
+
+/* Telefonen, framför bergen och bakom texten. */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 var(--vag-hojd);
+  z-index: -1;
   background-image: url("bilder/hero.webp");
   background-repeat: no-repeat;
   background-size: 100% auto;
-  background-position: center bottom var(--vag-hojd);
-  padding-bottom: calc(56.25% + var(--vag-hojd));
-  color: var(--hero-text);
+  background-position: center bottom;
+  pointer-events: none;
+}
+
+/* Bergen i hero: temats egna färger, genomskinliga så att avstånden syns. berg-grund
+   är heros blå under ett lager, så att lagret bakom inte lyser igenom. */
+.hero-berg {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: -2;
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  pointer-events: none;
+}
+
+.berg-grund {
+  fill: var(--hero-yta);
+}
+
+.berg-lager-1 {
+  fill: var(--bla-ljus);
+  opacity: 0.14;
+}
+
+.berg-lager-2 {
+  fill: var(--bla-mellan);
+  opacity: 0.3;
+}
+
+.berg-lager-3 {
+  fill: var(--bla-primar);
+  opacity: 0.46;
+}
+
+.berg-sno-1 {
+  fill: var(--hero-knapp-text);
+  opacity: 0.32;
+}
+
+.berg-sno-2 {
+  fill: var(--hero-knapp-text);
+  opacity: 0.8;
+}
+
+.berg-person {
+  fill: var(--hero-text);
+}
+
+.berg-arm {
+  fill: none;
+  stroke: var(--hero-text);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.berg-flagga {
+  fill: var(--guld);
 }
 
 .hero :focus-visible {
@@ -443,11 +511,17 @@ a:hover {
 @media (min-width: 960px) {
   .hero {
     --vag-hojd: clamp(3rem, 4vw, 6rem);
-    background-size: 50% auto;
-    background-position: right center;
-    background-origin: content-box;
     padding-bottom: var(--vag-hojd);
     min-height: calc(28.125vw + var(--vag-hojd));
+  }
+
+  .hero::before {
+    background-size: 50% auto;
+    background-position: right center;
+  }
+
+  .hero-berg {
+    aspect-ratio: 24 / 7;
   }
 
   .hero-text {
