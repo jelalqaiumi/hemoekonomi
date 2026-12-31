@@ -126,7 +126,9 @@ inte är tom, så du kan inte förstöra något genom att klicka fel.
    numret och klicka på den gröna knappen. Lämnar du rutan tom används den senaste.
 5. **Kontrollera.** Körningen ska bli grön och säga `Kopian är återställd: … tabeller och
    … rader`. Siffrorna räknas innan något nollställs, så de
-   ska vara desamma som i körningen du valde.
+   ska vara desamma som i körningen du valde. **Blir körningen röd eller avbryts den: använd
+   aldrig den nya databasen.** Ta bort projektet hos Neon och börja om från steg 1. Annars kan
+   gamla val om delning och mejl gälla igen.
 6. **Byt databas i appen.** Öppna webbtjänsten hos Render, **Environment**. Spara det gamla
    värdet på `DATABASE_URL` i lösenordshanteraren, klistra in det nya och välj **Save,
    rebuild, and deploy**.

@@ -7139,3 +7139,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** Under "Två gånger om året: prova", punkt 5, ska ägaren ladda ner en kopia och behålla den tills nästa, alltså ungefär sex månader. Policytexten i `ARKITEKTUR.md` och "Borttagna konton" i samma README säger högst 30 dagar.
 **Varför:** Rådet lades till för att GitHub-kontot kan försvinna, och löftet lästes inte om.
 **Regel framåt:** Stryk undantaget eller låt ägaren kasta den nedladdade kopian inom 30 dagar. Ett råd om att spara uppgifter jämförs med varje tid i `integritet.html` och i den färdiga policytexten.
+
+### 2026-12-31 — säkerhetskopior: felet mellan återställningen och nollställningen säger att kopian är återställd
+**Vad gick fel:** Provat mot PostgreSQL 17.8 med ett avbrott när raderna räknades: `Kopian är återställd men gick inte att räkna: databasen svarade inte.` Då hade ingenting nollställts: delad budget, mejl, sessioner och nyhetsbrev stod kvar som i kopian. Texten låter som att databasen går att använda. Avbryts körningen i samma lucka visas ingen text alls, och beskrivningen säger inte vad man gör när körningen är röd.
+**Varför:** Räkningen flyttades före nollställningen för kvittots skull, och felet för den lästes inte om. (SK3) prövar bara att nollställningen misslyckas.
+**Regel framåt:** Varje stopp efter att uppgifterna är inlästa säger `Använd inte den nya databasen` och att en ny ska skapas. Beskrivningens steg 5 säger att en databas från en röd körning aldrig används. (SK3) låter räkningen misslyckas och kräver texten; mutationen som tar bort `|| forklara_fel` på den raden gav `EXIT=0` och ska ge `EXIT=1`.

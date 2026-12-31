@@ -115,6 +115,7 @@ const FAKES = {
   *'DELETE FROM sessions'*) [[ \${FEL:-} != nollstall ]] || exit 1;;
   *'SELECT count(*)'*) echo "$EGET";;
   *'--file -'*)
+    [[ \${FEL:-} != rakna ]] || exit 1
     while IFS= read -r rad; do
       case $rad in
         *pg_export_snapshot*) echo 00000003-1; export BILD=ja;;
@@ -250,9 +251,11 @@ test('(SK3) kopian återställs i en transaktion, och samtycken och nycklar noll
   assert.ok(log.includes('läste KLARTEXT'));
   assert.match(log.at(-1), /^psql .*--command DO \$\$ .*DELETE FROM sessions.*\[ep-ny-2/);
   assert.match(log.at(-2), /^psql .*--file - /, 'raderna räknas före nollställningen');
-  const broken = run('aterstall.sh', ['kopia.gpg'], { FEL: 'nollstall' });
-  assert.equal(broken.status, 1);
-  assert.match(broken.out, /Använd inte den nya databasen/);
+  for (const [FEL, text] of [['nollstall', /^Stopp: Använd inte den nya databasen: gamla/], ['rakna', /^Stopp: Använd inte den nya databasen: raderna/]]) {
+    const broken = run('aterstall.sh', ['kopia.gpg'], { FEL });
+    assert.equal(broken.status, 1, FEL);
+    assert.match(broken.out, text);
+  }
   assert.equal(log.some((line) => line.includes('ep-lugn')), false, 'appens databas rörs aldrig');
 });
 

@@ -51,7 +51,7 @@ antal=$(fraga "SELECT count(*) $EGNA_TABELLER") || forklara_fel 'Den nya databas
 [[ $antal == 0 ]] || stoppa 'Databasen i RESTORE_DATABASE_URL är inte tom. Skapa en ny, tom databas utan Neon Auth. Inget är ändrat.'
 
 aterstall_ur "$fil" || forklara_fel 'Återställningen avbröts, och den nya databasen är fortfarande tom'
-rakna_rader > "$arbete/efter" || forklara_fel 'Kopian är återställd men gick inte att räkna'
+rakna_rader > "$arbete/efter" || forklara_fel 'Använd inte den nya databasen: raderna gick inte att räkna, och gamla inloggningar och samtycken är inte nollställda. Skapa en ny och kör igen'
 # Efter räkningen, så att kvittot går att jämföra med kopians.
 fraga "$SQL_NOLLSTALL" > /dev/null || forklara_fel 'Använd inte den nya databasen: gamla inloggningar och samtycken gick inte att nollställa. Skapa en ny och kör igen'
 echo "Kopian är återställd: $(sammanfatta "$arbete/efter"). Alla är utloggade, och delning, mejl och nyhetsbrev är avslagna."

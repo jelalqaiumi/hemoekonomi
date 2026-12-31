@@ -42976,7 +42976,7 @@ repots `.github/workflows`. Ägaren kopierar dem för hand på webben, och `sake
 
 **Återställningen.** Vägrar om värd och databas är desamma som i `DATABASE_URL` (utan `-pooler`, skiftläge och port), och om målet har något eget i sig: tabell, vy,
 sekvens. Filen läses till slutet innan databasen rörs, eftersom gpg upptäcker en skada först där. Allt sker i en transaktion. Därefter
-räknas raderna till kvittot, och sist nollställs det som inte får gälla igen, i en egen transaktion. Misslyckas den säger felet att databasen inte får användas.
+räknas raderna till kvittot, och sist nollställs det som inte får gälla igen, i en egen transaktion. Misslyckas räkningen eller nollställningen säger felet att databasen inte får användas.
 
 **Det som nollställs.** Ett samtycke som tagits tillbaka, eller en nyckel som förbrukats, efter kopian ska inte gälla igen. Skriptet kan inte veta vilka, så alla nollställs.
 En tabell som saknas hoppas över, eftersom en äldre kopia kan ha ett äldre schema. Hela schema 16, tabell för tabell:
