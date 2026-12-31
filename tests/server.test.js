@@ -1423,7 +1423,13 @@ test('(BS3) en databas som inte svarar märks inte för besökaren', async (t) =
   const { port } = await useServer(t);
   await visits.flush();
   const rader = [];
-  t.mock.method(console, 'error', (...delar) => rader.push(delar.join(' ')));
+  t.mock.method(console, 'error', (...delar) => {
+    const rad = delar.join(' ');
+    // Loggens egen rad om det den höll inne tidigare kommer när en minut har gått, och hör inte hit.
+    if (!/^Fel: \d+ rader till skrevs inte ut\.$/.test(rad)) {
+      rader.push(rad);
+    }
+  });
   await exec(await getDatabase(), 'ALTER TABLE visit_counts RENAME TO undan');
   assert.equal((await rawRequest(port, '/villkor', 'GET', OPPNAD)).status, 200);
   await visits.flush();
