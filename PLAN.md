@@ -1637,7 +1637,7 @@ Förval: påminnelser och månadsrapport är avstängda tills användaren slår 
 - `DATABASE_URL` hos Render börjar med `postgresql://`. Formen godtas av den nya versionen.
 - Kom igång i hero leder till Skapa konto. Klart.
 - Ja till dagliga säkerhetskopior: gratis, krypterade, sparade 14 till 30 dagar, med en beskrivning av återställningen. Inga konton skapas utan att användaren har tillfrågats.
-- Personuppgiftsansvarig är en privatperson. Namn och e-postadress lämnades som platshållare och är efterfrågade.
+- Personuppgiftsansvarig är en privatperson. Beslut 2026-12-31: inget för- och efternamn i policyn, bara info@hemochekonomi.se.
 - Väntar: namn och kontaktadress i policyn, ja till ett privat repo för kopiorna och ja till publicering.
 
 ## Provat mot PostgreSQL 17.8 (2026-12-31)
