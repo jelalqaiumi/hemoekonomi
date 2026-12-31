@@ -488,7 +488,7 @@ const HERO_RULES = [
     '--vag-hojd: clamp(3rem, 4vw, 6rem); padding-bottom: var(--vag-hojd); min-height: calc(28.125vw + var(--vag-hojd));'
   ],
   ['@media (min-width: 960px)', '.hero::before', 'background-size: 50% auto; background-position: right center;'],
-  ['@media (min-width: 960px)', '.hero-berg', 'aspect-ratio: 24 / 7;'],
+  ['@media (min-width: 960px)', '.hero-berg', 'aspect-ratio: 36 / 13;'],
   ['@media (min-width: 960px)', '.hero-text', 'max-width: min(46rem, 48%);']
 ];
 
@@ -622,17 +622,23 @@ test('(SA7) hero har knapparna Kom igång till Skapa konto och Se hur det funger
 
 const BERG_RULES = [
   ['.berg-grund', 'fill: var(--hero-yta);'],
-  ['.berg-lager-1', 'fill: var(--bla-ljus); opacity: 0.14;'],
-  ['.berg-lager-2', 'fill: var(--bla-mellan); opacity: 0.3;'],
-  ['.berg-lager-3', 'fill: var(--bla-primar); opacity: 0.46;'],
-  ['.berg-sno-1', 'fill: var(--hero-knapp-text); opacity: 0.32;'],
-  ['.berg-sno-2', 'fill: var(--hero-knapp-text); opacity: 0.8;'],
+  ['.berg-sol, .berg-is, .berg-sno, .berg-vit', 'fill: var(--hero-knapp-text);'],
+  ['.berg-sol', 'opacity: 0.13;'],
+  ['.berg-is', 'opacity: 0.42;'],
+  ['.berg-sno', 'opacity: 0.84;'],
+  ['.berg-dis', 'fill: var(--bla-ljus); opacity: 0.13;'],
+  ['.berg-mellan', 'fill: var(--bla-ljus); opacity: 0.26;'],
+  ['.berg-skugga', 'opacity: 0.62;'],
+  ['.berg-djup', 'opacity: 1;'],
+  ['.berg-tona-topp', 'stop-color: var(--bla-primar);'],
+  ['.berg-tona-botten', 'stop-color: var(--bla-ljus); stop-opacity: 0.35;'],
   ['.berg-person', 'fill: var(--hero-text);'],
+  ['.berg-sack', 'fill: var(--bla-ljus);'],
   [
-    '.berg-arm',
-    'fill: none; stroke: var(--hero-text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;'
+    '.berg-arm, .berg-stav',
+    'fill: none; stroke: var(--hero-text); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round;'
   ],
-  ['.berg-flagga', 'fill: var(--guld);']
+  ['.berg-stav', 'stroke-width: 0.9;']
 ];
 
 test('(HB1) bergen i hero är dekor bakom innehållet och har bara temats färger', async () => {
@@ -641,26 +647,31 @@ test('(HB1) bergen i hero är dekor bakom innehållet och har bara temats färge
   const [, tag, art] = /^<section class="hero">\s*(<svg\b[^>]*>)([\s\S]*?)<\/svg>\s*<div class="hero-inre">/.exec(section);
   assert.deepEqual(Object.fromEntries(attributeMap(tag)), {
     class: 'hero-berg',
-    viewbox: '0 0 1440 420',
+    viewbox: '0 0 1440 520',
     preserveaspectratio: 'xMaxYMax slice',
     'aria-hidden': 'true',
     focusable: 'false'
   });
-  const shapes = [...art.matchAll(/<[a-z]+\b[^>]*>/gi)].map(([shape]) => attributeMap(shape));
-  assert.deepEqual(
-    shapes.map((shape) => shape.get('class')).filter(Boolean),
-    [
-      'berg-lager-1', 'berg-sno-1', 'berg-grund', 'berg-lager-2', 'berg-sno-2', 'berg-grund', 'berg-lager-3',
-      'berg-person', 'berg-arm', 'berg-arm', 'berg-flagga'
-    ]
-  );
-  for (const shape of shapes) {
-    for (const name of shape.keys()) {
-      assert.ok(['class', 'd', 'cx', 'cy', 'r'].includes(name), `bergen har attributet ${name}`);
+  const allowed = {
+    defs: [], lineargradient: ['id', 'x1', 'x2', 'y1', 'y2'], stop: ['class', 'offset'],
+    circle: ['class', 'cx', 'cy', 'r'], g: ['class', 'transform'], path: ['class', 'd', 'fill']
+  };
+  const used = new Set();
+  for (const [shape, name] of art.matchAll(/<([a-z]+)\b[^>]*>/gi)) {
+    const attributes = attributeMap(shape);
+    assert.ok(Object.hasOwn(allowed, name.toLowerCase()), `bergen har elementet ${name}`);
+    for (const key of attributes.keys()) {
+      assert.ok(allowed[name.toLowerCase()].includes(key), `${name} har attributet ${key}`);
+    }
+    assert.ok([undefined, 'url(#berg-tona)'].includes(attributes.get('fill')), `${name} har en egen färg`);
+    if (attributes.has('class')) {
+      used.add(`.${attributes.get('class')}`);
     }
   }
   const rules = ruleList(stripComments(await fs.readFile(LANDNING_CSS_PATH, 'utf8')))
     .filter(({ selector }) => selector.includes('.berg-'))
     .map(({ context, selector, body }) => [`${context} ${selector}`.trim(), body]);
   assert.deepEqual(rules, BERG_RULES);
+  assert.deepEqual([...used].sort(), [...new Set(rules.flatMap(([selector]) => selector.split(', ')))].sort(), 'klasserna och reglerna');
+  assert.ok(art.lastIndexOf('class="berg-person"') > art.lastIndexOf('class="berg-sno"'), 'vandraren står framför snön');
 });

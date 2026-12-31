@@ -43039,20 +43039,24 @@ Neon och hämtningen med `gh`.
 
 ## Bergen i hero (2026-12-31)
 
-Användarens beslut: ett illustrerat bergslandskap med en liten person på en topp, efter designförslag nummer 10. Bilden till förslaget fanns inte att tillgå, så
-illustrationen följer användarens beskrivning. **Ingenting annat i hero eller på sidan ändras:** färger, texter, knappar, telefon, mått och layout är som förut.
+Användarens beslut: ett bergslandskap med en person på en topp. Efter en första version med mjuka kullar pekade användaren ut en illustration, kantiga snöberg med en
+vandrare, och ville ha den "såhär exakt". Bilden kommer från en sökträff utan källa eller licens och används därför inte. Teckningen är egen, i samma stil: isiga toppar
+med ljusa och mörka sidor, blek sol, en snöhylla och en vandrare med ryggsäck och stavar. **Ingenting annat på sidan ändras:** färger, texter, knappar, telefon, mått och layout.
 
 - **`<svg class="hero-berg">`** står först i `<section class="hero">`. Den är dekor (`aria-hidden="true"`, `focusable="false"`, `pointer-events: none`) och ligger
   absolut, så den ändrar inga mått. `.hero` har `isolation: isolate`; bergen har `z-index: -2`, telefonen `-1`, och text, knappar och våg ligger framför.
 - **Telefonen** ritas av `.hero::before` med samma storlek och plats som den hade som bakgrund i `.hero`. `hero.webp` är frilagd: utanför telefonen är heros blå
   genomskinlig och skuggan halvgenomskinlig. Lagd på `--hero-yta` är den lika med `hero.png`, utom ljusa kantlinjer på en bildpunkt i högerkanten och underkanten som är borta.
   `hero.png` är orörd och används av `og:image`.
-- **Färgerna** är temats: `--bla-ljus`, `--bla-mellan`, `--bla-primar`, `--hero-knapp-text` (vitt), `--hero-text` och `--guld`, i lager med `opacity`. `berg-grund` är
-  `--hero-yta` under ett lager, så att lagret bakom inte lyser igenom. Inga nya tokener. (FA4) förbjuder färgfunktioner, så `color-mix` används inte.
-- **Storlek:** hela bredden, `24 / 7` från 960 bildpunkter och `8 / 5` under det, med `xMaxYMax slice`. På smal skärm syns alltså den högra delen, i området under texten.
-- **Texten är fri:** mätt i Chrome på 320, 390, 820, 960, 1280 och 1920 bildpunkter ändrades ingen bildpunkt i textens ruta, och inget utanför hero.
+- **Färgerna** är temats: vitt (`--hero-knapp-text`), `--bla-ljus`, `--bla-primar`, `--hero-text` och `--hero-yta`, i olika `opacity`. `berg-grund` är `--hero-yta` under en
+  yta, så att det bakom inte lyser igenom. De mörka sidorna har toningen `#berg-tona` med två av temats blå. Inga nya tokener. (FA4) förbjuder färgfunktioner och `url()` i en
+  färg, så hänvisningen står som `fill="url(#berg-tona)"` i svg:n. Den är det enda undantaget i (FA7).
+- **Storlek:** hela bredden, `36 / 13` från 960 bildpunkter och `8 / 5` under det, med `xMaxYMax slice`. På smal skärm syns alltså den högra delen, i området under texten.
+- **Texten är fri:** mätt i Chrome på 390, 820, 1280 och 1920 bildpunkter med alla bilder laddade ändrades ingen bildpunkt i textens ruta, och inget utanför hero. 320 och 960
+  mättes med samma utfall för textrutan.
 
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
-| (HB1) | `hero.test.js` | svg:n står före `hero-inre` med sina attribut, lagren i ordning, inga färger i uppmärkningen, och varje `.berg-`-regel ordagrant | `aria-hidden` borta; två lager i fel ordning; `fill` i svg:n; ett annat värde i en regel |
-| (H12), (H13) | samma | telefonen i `.hero::before`, `.hero-berg` och ordningen med `z-index` | `z-index: -2` → `0`; bilden tillbaka i `.hero` |
+| (HB1) | `hero.test.js` | svg:n står före `hero-inre` med sina attribut; bara tillåtna element och attribut; varje `.berg-`-regel ordagrant och samma klasser i svg:n; vandraren framför snön | `aria-hidden` borta; `fill="red"`; en klass bytt; ett annat värde i en regel |
+| (FA7) | `tema.test.js` | inga färgattribut i sidorna utom hänvisningen | `url(#berg-tona)` → `url(#annan)` |
+| (H12), (H13) | `hero.test.js` | telefonen i `.hero::before`, `.hero-berg` och ordningen med `z-index` | `z-index: -2` → `0`; bilden tillbaka i `.hero` |

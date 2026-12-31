@@ -400,45 +400,71 @@ a:hover {
   fill: var(--hero-yta);
 }
 
-.berg-lager-1 {
+.berg-sol,
+.berg-is,
+.berg-sno,
+.berg-vit {
+  fill: var(--hero-knapp-text);
+}
+
+.berg-sol {
+  opacity: 0.13;
+}
+
+.berg-is {
+  opacity: 0.42;
+}
+
+.berg-sno {
+  opacity: 0.84;
+}
+
+.berg-dis {
   fill: var(--bla-ljus);
-  opacity: 0.14;
+  opacity: 0.13;
 }
 
-.berg-lager-2 {
-  fill: var(--bla-mellan);
-  opacity: 0.3;
+.berg-mellan {
+  fill: var(--bla-ljus);
+  opacity: 0.26;
 }
 
-.berg-lager-3 {
-  fill: var(--bla-primar);
-  opacity: 0.46;
+.berg-skugga {
+  opacity: 0.62;
 }
 
-.berg-sno-1 {
-  fill: var(--hero-knapp-text);
-  opacity: 0.32;
+.berg-djup {
+  opacity: 1;
 }
 
-.berg-sno-2 {
-  fill: var(--hero-knapp-text);
-  opacity: 0.8;
+.berg-tona-topp {
+  stop-color: var(--bla-primar);
+}
+
+.berg-tona-botten {
+  stop-color: var(--bla-ljus);
+  stop-opacity: 0.35;
 }
 
 .berg-person {
   fill: var(--hero-text);
 }
 
-.berg-arm {
+.berg-sack {
+  fill: var(--bla-ljus);
+}
+
+.berg-arm,
+.berg-stav {
   fill: none;
   stroke: var(--hero-text);
-  stroke-width: 3;
+  stroke-width: 3.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.berg-flagga {
-  fill: var(--guld);
+.berg-stav {
+  stroke-width: 0.9;
 }
 
 .hero :focus-visible {
@@ -521,7 +547,7 @@ a:hover {
   }
 
   .hero-berg {
-    aspect-ratio: 24 / 7;
+    aspect-ratio: 36 / 13;
   }
 
   .hero-text {

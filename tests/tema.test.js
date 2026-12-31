@@ -396,7 +396,8 @@ test('(FA7) varje sida i src/web har ingen egen färg och laddar bara sina stilm
   for (const [name, html, stylesheets] of await pages()) {
     const style = /<style\b/i.exec(html);
     assert.equal(style, null, `${name} har ett <style>-element`);
-    const attribute = /\s(fill|stroke|color|bgcolor|stop-color|flood-color|lighting-color|style)\s*=/i.exec(html);
+    // Bergen i hero hänvisar till sin egen toning, som har temats färger ((HB1)).
+    const attribute = /\s(?!fill="url\(#berg-tona\)")(fill|stroke|color|bgcolor|stop-color|flood-color|lighting-color|style)\s*=/i.exec(html);
     assert.equal(attribute, null, `${name} har attributet ${attribute?.[1]}`);
     const hex = html.match(/(?<!&)#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})\b/gi);
     assert.equal(hex, null, `${name} har hexkoden ${hex?.[0]}`);
