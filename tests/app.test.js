@@ -3814,7 +3814,7 @@ async function startaUtanAttVanta(t, plan, kategorier) {
 }
 
 async function tills(villkor) {
-  for (let varv = 0; varv < 200 && !villkor(); varv += 1) {
+  for (let varv = 0; varv < 100000 && !villkor(); varv += 1) {
     await ettMakrovarv();
   }
   assert.equal(villkor(), true, 'villkoret uppfylldes aldrig');

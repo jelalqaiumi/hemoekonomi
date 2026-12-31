@@ -455,7 +455,8 @@ test('(KG14-1) knappen är på när app.js har körts, också medan GET /api/mig
   assert.equal(dom.falt('login-submit').disabled, true, 'attrappen följer inte index.html');
   const { fetch, anrop } = createFetch(() => null);
   const laddningen = loadApp(t, { document: dom.document, fetch, idag: IDAG });
-  for (let varv = 0; varv < 200 && anrop.length === 0; varv += 1) {
+  // Många varv: importen läser filer, och på en upptagen dator räcker inte några hundra.
+  for (let varv = 0; varv < 100000 && anrop.length === 0; varv += 1) {
     await ettMakrovarv();
   }
   assert.equal(anrop.length, 1);

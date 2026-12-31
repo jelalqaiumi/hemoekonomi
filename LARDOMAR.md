@@ -7124,3 +7124,8 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `depositPlaces = new Map();` borttaget ur `renderGoals` gav `EXIT=0` med `tests/app.test.js`. Då ställs formuläret i den gamla, borttagna raden när målet inte finns kvar i svaret, och det ifyllda syns inte längre. Koden är rätt.
 **Varför:** (SA3) ritar om listan med samma två mål, aldrig utan det mål formuläret gäller.
 **Regel framåt:** (SA3) ska rita om listan utan målet medan formuläret är öppet och kräva att det står före listan med beloppet kvar. Mutationen ovan ska ge `EXIT=1`.
+
+### 2026-12-31 — test: en väntan på 200 varv räcker inte på en upptagen dator
+**Vad gick fel:** `(KG14-1) knappen är på när app.js har körts` föll en gång med sex testfiler igång samtidigt och var grönt tre gånger ensamt. 200 varv tar ungefär 40 ms, och importen av `app.js` var inte klar.
+**Varför:** Antalet varv valdes på en ledig dator. Varvet mäter händelseloopen, inte att filerna är lästa.
+**Regel framåt:** En väntan i varv på en import eller en fil har minst 100 000 varv. Den slutar när villkoret är sant, så ett grönt test blir inte långsammare. Sök `varv < ` i `tests/` när en ny sådan väntan skrivs.
