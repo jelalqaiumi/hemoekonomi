@@ -74,6 +74,7 @@ besöken ökar.
 - [Var dina uppgifter sparas](#var-dina-uppgifter-sparas)
 - [Miljövariabler](#miljövariabler)
 - [Lägga ut appen på nätet](#lägga-ut-appen-på-nätet)
+- [Dagliga säkerhetskopior](#dagliga-säkerhetskopior)
 - [Sökmotorer och Google](#sökmotorer-och-google)
 
 **Sidorna och appen**
@@ -1996,6 +1997,23 @@ Stegen följer Neons och Renders egna hjälpsidor den 30 december 2026, men är 
 
 ---
 
+## Dagliga säkerhetskopior
+
+Neon kan bara gå 6 timmar bakåt på gratisnivån. Därför finns färdiga filer för en krypterad
+kopia varje natt, som sparas i 30 dagar och provas varje gång. **De är inte igång förrän du
+lägger in dem i ett eget, privat repo hos GitHub.** Hela beskrivningen, steg för steg, står i
+[sakerhetskopior/README.md](sakerhetskopior/README.md): sätta igång, vad du gör när en
+körning blir röd, och hur du återställer till en ny, tom databas.
+
+Tre saker att komma ihåg:
+
+- Spara lösenordet till kopiorna i en lösenordshanterare. Utan det går de inte att öppna.
+- Ett borttaget konto finns kvar i kopiorna i högst 30 dagar, och kommer tillbaka om du
+  återställer. Integritetspolicyn ska säga att kopiorna finns, från samma dag.
+- Prova en återställning två gånger om året.
+
+---
+
 ## Sökmotorer och Google
 
 ### Vad som får indexeras
@@ -2208,6 +2226,7 @@ tests/         Testsviten som npm test kör.
 | `src/web/bilder/` | Loggan, skärmbilderna och bilden överst på landningssidan. |
 | `scripts/statistik.sql` | Frågan som visar [besöksstatistiken](#se-hur-många-som-besöker-sidorna). |
 | `.github/workflows/utskick.yml` | Schemat som startar dagens mejl. Gör ingenting utan nyckeln. |
+| `sakerhetskopior/` | Filerna för [dagliga säkerhetskopior](#dagliga-säkerhetskopior). De körs i ett eget, privat repo. |
 | `scripts/check-deps.js` | Kontrollen av beroenden som `npm run check-deps` kör. |
 | `audit-undantag.json` | Undantagen från den kontrollen. |
 | `.env.example` | Mall för miljövariablerna i drift. |
