@@ -7190,3 +7190,14 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Varför:** Listan byggdes på sökningar i `tests/`, inte på en körning, och mutationerna följdes inte rad för rad.
 **Regel framåt:** En ny väg eller fil läggs till i `KNOWN_SEGMENTS` i samma paket, och specen nämner det. Varje mutation i en kravlista skrivs med det indata där bara den gör skillnad.
 **⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-31 — test: låsen i recensionernas transaktioner kan tas bort utan att något test faller
+**Vad gick fel:** Två mutationer i `src/server/reviews.js` gav `EXIT=0` med `reviews`, `review-api`, `review` och `review-migration`: `FOR UPDATE` borttaget ur `SQL_LOCK_USER`, och borttaget ur `SELECT user_id FROM reviews WHERE id = ?`. Provat mot PostgreSQL 17.8: utan det andra låset får ägaren `204` fast texten hann bytas och inget godkändes, i stället för `409`. Fel text visas inte. Koden är rätt.
+**Varför:** PGlite kör en transaktion i taget, så samtidigheten går inte att pröva där, och kravlistan har ingen rad för låsen.
+**Regel framåt:** Ett test spelar in satserna i `saveReview`, `removeReview` och `judgeReview`, som (GU7) gör, och kräver att den första är `SELECT … FROM users … FOR UPDATE` och att avgörandet läser recensionen med `FOR UPDATE` före `UPDATE`. Båda mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2026-12-31 — README: databasversionen står kvar som 16 efter steg 17
+**Vad gick fel:** `README.md` säger på två ställen att den här versionen använder databasversion 16, bland annat i stycket om Rollback. Koden uppgraderar till 17. Specen för recensionerna nämner inte raderna, varken i R1 eller R4.
+**Varför:** Sökningen efter det som ändras gjordes i `tests/` och `ARKITEKTUR.md`, inte i `README.md`.
+**Regel framåt:** Ett nytt migreringssteg ändrar också `README.md`: kör `grep -nE "(databasversion|till version) [0-9]+" README.md`. Ett test jämför talen med `SCHEMA_VERSION`.

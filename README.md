@@ -1575,7 +1575,7 @@ uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
 
 En ny version av appen kan behöva ändra hur uppgifterna lagras. **Det sker
 automatiskt när servern startar**, både lokalt och på nätet. Du behöver inte köra
-något. Den här versionen använder databasversion 16.
+något. Den här versionen använder databasversion 17.
 
 En databas från en äldre version går igenom de steg den saknar vid första starten:
 
@@ -1947,7 +1947,7 @@ misslyckad publicering är det den gamla.
 **Klicka inte på Rollback hos Render direkt.** Rollback sätter tillbaka den gamla koden men
 inte den gamla databasen. Har den nya versionen startat kan den ha uppgraderat databasen, och
 då vägrar den gamla koden att starta. I stället för ett fel har du en sajt som är helt nere.
-Den här versionen uppgraderar databasen till version 16. Rollback fungerar bara om båda
+Den här versionen uppgraderar databasen till version 17. Rollback fungerar bara om båda
 versionerna har samma databasversion.
 
 ### Vad du kan göra själv
