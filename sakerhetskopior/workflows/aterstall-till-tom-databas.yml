@@ -1,0 +1,50 @@
+name: Återställ till en tom databas
+
+on:
+  workflow_dispatch:
+    inputs:
+      korning:
+        description: 'Numret efter # på körningen av Daglig säkerhetskopia. Tomt: den senaste kopian.'
+        required: false
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: aterstallning
+
+jobs:
+  aterstall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Hämta skripten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" | tar --extract --gzip --strip-components=1
+          sed -i 's/\r$//' skript/*.sh
+      - name: Hitta kopian
+        id: kopia
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KORNING: ${{ inputs.korning }}
+        run: bash skript/hitta-korning.sh
+      - name: Hämta kopian
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sakerhetskopia
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.kopia.outputs.id }}
+      - name: Återställ till den tomma databasen
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RESTORE_DATABASE_URL: ${{ secrets.RESTORE_DATABASE_URL }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: bash skript/aterstall.sh sakerhetskopia.dump.gpg

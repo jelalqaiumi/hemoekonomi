@@ -3586,6 +3586,7 @@ rad 1 i tabellen "Beteende vid start" är omskriven efter det.
   | `tests/server.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `hangGuard()` i hjälpfunktionen `sendBytes`, som (KS1) och (SK4) i etapp 1 använder, kapplöpt mot att servern stänger anslutningen när kroppen aldrig avslutas | räkningen av byten i `readBody`: utan den väntar servern på resten och svarar aldrig. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder |
   | `tests/api.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` i hjälpfunktionen `inomTidsgränsen`, kapplöpt med `Promise.race` mot ett anrop medan mejlet hålls, etapp 1 (GL3) | att svaret går före mejlet: väntar hanteraren på utskicket kommer inget svar. Spärren kan inte påverka ett prov som blir av, eftersom svaret då kommer på millisekunder. Det hållna mejlet släpps före assertionen |
   | `tests/check-deps.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `timeout` i `spawnSync` runt `scripts/check-deps.js`, etapp 1 | att skriptet avslutas när npm har svarat. Spärren kan inte påverka ett prov som blir av, eftersom npm-attrappen svarar direkt. `HANGING_NPM_MS` i samma fil är ingen spärr utan det prövade värdet: tidsgränsen skickas in i `runAudit` |
+  | `tests/sakerhetskopior.test.js` | `SCRIPT_TIMEOUT_MS` (60 000 ms) | `timeout` i `spawnSync` runt skripten i (SK2) till (SK5) | läsningen av svaren från psql: ett skript som väntar på en rad som aldrig kommer. Ett prov som blir av avslutas av sig självt |
   | `tests/public-url.test.js` | `CHILD_START_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i väntan på barnets `close` i (SEO3), del 11, och (DB1), etapp 1, kapplöpt mot `error` | `if (publicBaseUrl(null) === null) {` först i `start()`, spärren för `DATABASE_URL` där och `catch` i autostarten, som skriver felet och sätter `process.exitCode = 1`: ett barn som felaktigt startar, lyssnar och aldrig avslutas. Spärren kan inte påverka ett prov som blir av, eftersom barnet avvisar innan databasen öppnas och innan något `listen`, och alltså avslutas så fort Node har laddat modulerna; i de fall av (DB1) som går förbi spärren nekar en stängd lokal port anslutningen. Ett barn som dör av ett annat skäl fångas av `close`-grenen med sin avslutskod och sin stderr, utan att spärren behövs |
   | `tests/account-socket.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `AbortSignal.timeout` i `hold`, etapp 1 (KS2), runt väntan på att servern prövar sessionen och på svaret över en rå socket | ett anrop som aldrig läser kroppen eller aldrig svarar ger ett fel i stället för en hängning |
   | `tests/auth.test.js` | `RESPONSE_TIMEOUT_MS` (30 000 ms) | `setTimeout` kapplöpt med `Promise.race` mot en begäran om kod, i testet `(LC7) send anropas utanför transaktionen …` i del 14 | `send` efter transaktionen i `requestCode`: anropas den inne i transaktionen håller den låset, och begäran för en annan adress får inget svar. Spärren kan inte påverka ett prov som blir av, eftersom begäran då svarar på millisekunder. Det hållna löftet släpps före assertionen och före `db.close()` |
@@ -36940,7 +36941,7 @@ kört något. Varje text i kodstil mot användaren är bindande ordagrant.
 3. Byta adress kräver en kod från den gamla **och** en från den nya. Den som inte når sin gamla
    adress hänvisas till `info@hemochekonomi.se`. (uppdraget, koordinatorn)
 4. Inget nytt beroende, ingen ny tjänst, ingen kostnad.
-5. **Öppet:** säkerhetskopior. Inget i den här delen bygger på svaret.
+5. **Säkerhetskopior:** avgjort 2026-12-31, se "Dagliga säkerhetskopior". Inget i den här delen bygger på svaret.
 
 ### Teknikval och filer
 
@@ -42944,3 +42945,72 @@ kontantinsatsen och avgifterna märkta `(kr, valfritt)`.
 | (SA5) | `app.test.js` | fokus på rubrikerna; frågan: inget anrop före svaret, fokus på Avbryt och tillbaka, ett anrop, fokus efteråt, månaden i frågan | varje `focus`; `isMissingDone` borta på var och en av de tre; `askRemoval` borta; `preventDefault` borta |
 | (SA7) | `hero.test.js` | hero har två knappar: `Kom igång` till `/app?registrera` och `Se hur det fungerar` till `#sa-fungerar-det` | `/app?registrera` → `/app` |
 | (SA6) | `app.test.js`, `sidfot.test.js` | typerna och etiketterna i `index.html`; delvis ifyllt datum och förfallodag skickas inte | varje rad i slingan |
+
+## Dagliga säkerhetskopior
+
+Beslutat 2026-12-31 (användaren: dagligen, gratis, krypterat, 14 till 30 dagar, och en återställning som går att klicka fram). Byggt men **inte igång**: användaren
+lägger in filerna och hemligheterna.
+
+**Ett eget, privat repo.** `hemochekonomi` är öppet, och en artifact där kan laddas ner av andra. Filerna ligger färdiga i `sakerhetskopior/` men aldrig i det här
+repots `.github/workflows`. Ägaren kopierar dem för hand på webben, och `sakerhetskopior/README.md` är beskrivningen.
+
+| Fil | Ansvar |
+|-----|--------|
+| `skript/gemensamt.sh` | adressen, verktygen, gpg, räkningen av rader, felen |
+| `skript/kopiera.sh <fil>` | kopian, krypteringen och provet |
+| `skript/aterstall.sh <fil>` | återställningen till en tom databas |
+| `skript/hitta-korning.sh` | från numret efter # till GitHubs id |
+| `workflows/*.yml` | schemat, hemligheterna och filen in och ut; ingen logik |
+
+**Kopian.** 01.23 UTC varje natt och när ägaren vill.
+
+1. `BACKUP_PASSWORD` ska ha minst 20 tecken på en rad.
+2. `-pooler` tas bort ur värdnamnet. Utom för `localhost` och `127.0.0.1` krävs `sslmode=verify-full`, vad adressen än säger.
+3. Serverns huvudversion läses, och verktygen är av samma version ur dockerbilden `postgres:<version>`. `KOPIA_PG_BIN` byter dem mot en katalog på datorn.
+4. En transaktion med `REPEATABLE READ` exporterar sin ögonblicksbild och räknar raderna i varje tabell. `pg_dump --snapshot` läser samma bild medan transaktionen
+   hålls öppen. Talen är alltså exakt kopians, också när appen används, och ingen skillnad behöver tålas.
+5. `pg_dump -Fc --no-owner --no-privileges` skriver rakt in i `gpg --symmetric` (AES256, SHA512, högsta antalet varv). Klartexten finns aldrig på disk, så det finns
+   inget att radera.
+6. **Provet** läser den krypterade filen, som en riktig återställning, in i en tillfällig PostgreSQL. Antalet rader ska vara lika i varje tabell. Annars sparas inget.
+7. Bara den krypterade filen laddas upp, i 30 dagar.
+
+**Återställningen.** Vägrar om värd och databas är desamma som i `DATABASE_URL` (utan `-pooler`, skiftläge och port), och om målet har något eget i sig: tabell, vy,
+sekvens. Filen läses till slutet innan databasen rörs, eftersom gpg upptäcker en skada först där. Allt sker i en transaktion. Efteråt töms `sessions`: en inloggning som
+avslutats efter kopian skulle annars gälla igen.
+
+**Hemligheterna.** De når bara steget som behöver dem, och verktygen genom miljön eller en fil, aldrig som argument. Verktygens egna fel visas aldrig, eftersom de kan ha
+servern, användaren eller en rad ur databasen. `forklara_fel` väljer en av våra texter. Utskriften har bara summan av tabeller och rader och filens storlek.
+
+**Behörigheter.** `permissions: {}` överst. Jobben får `contents: read` för att läsa skripten i det privata repot, och återställningen `actions: read`. Skripten hämtas
+med `gh`, så `actions/checkout` behövs inte. Bara `actions/upload-artifact` och `actions/download-artifact`, låsta till v7.0.2 och v8.0.2 (lästa ur GitHubs API 2026-12-31).
+
+### Policytexten
+
+**Inte inlagd.** Läggs in i `integritet.html` samma dag som kopiorna slås på, och `Senast uppdaterad` får den dagens datum.
+
+| Var | Ordagrant |
+|-----|-----------|
+| sist i första stycket under "Var sparas de?" | `Varje natt görs en krypterad säkerhetskopia av hela databasen. Den ligger hos GitHub i USA, alltså utanför EU, i högst 30 dagar. GitHub har inte lösenordet och kan inte öppna den.` |
+| under "Hur länge sparas de?", före `Mejlen om kontot, med din e-postadress, finns` | `I säkerhetskopiorna kan dina uppgifter finnas kvar i högst 30 dagar efter att du har tagit bort kontot. De används bara om databasen måste återställas. Då kan ett borttaget konto komma tillbaka, och vi tar bort det igen när vi vet om det.` |
+
+### Testerna
+
+`tests/sakerhetskopior.test.js` kör skripten mot utbytta verktyg och behöver bash. Saknas det hoppas de testen över, och bara filernas innehåll prövas.
+
+| Punkt | Prövar | Mutation |
+|-------|--------|----------|
+| (SK1) | inget arbetsflöde i det här repot rör databasen; arbetsflödenas utlösare, behörigheter, låsta actions, 30 dagar, bara den krypterade filen, hemligheterna i ett enda steg | en per regel |
+| (SK2) | kopian: lösenordet, adressens form, `-pooler`, `verify-full`, ögonblicksbilden, ordningen, olika antal rader, tom databas, ett fel i varje led | en per regel |
+| (SK3) | återställningen: samma databas i varje stavning, inte tom, skadad fil före databasen, `sessions` | en per regel |
+| (SK4) | inget hemligt i utskriften eller bland argumenten, i något av fallen | verktygets fel visat; lösenordet som argument |
+| (SK5) | `hitta-korning.sh`: tomt, med och utan #, okänt och fel form | en per regel |
+
+Provat för hand 2026-12-31 mot PostgreSQL 17.8 med schemaversion 16 och skrivningar under kopian. **Inte provat:** GitHubs maskiner, docker (bara argumenten, mot en attrapp),
+Neon och hämtningen med `gh`.
+
+### Beslutslogg
+
+- **Provet varje natt i stället för en kontrollsumma.** Skäl: det visar att lösenordet, filen och schemat går att använda. Pris: ungefär en minut. (nej)
+- **`verify-full`.** Skäl: hela databasen och lösenordet går över nätet. Pris: byter Neon till en okänd utfärdare blir körningen röd. (nej)
+- **`sessions` töms vid återställningen.** Skäl: en utloggad enhet ska inte bli inloggad igen. (nej)
+- **Numret efter # i stället för GitHubs id.** Skäl: det är det enda ägaren ser i listan. (nej)
