@@ -43051,12 +43051,13 @@ med ljusa och mörka sidor, blek sol, en snöhylla och en vandrare med ryggsäck
 - **Färgerna** är temats: vitt (`--hero-knapp-text`), `--bla-ljus`, `--bla-primar`, `--hero-text` och `--hero-yta`, i olika `opacity`. `berg-grund` är `--hero-yta` under en
   yta, så att det bakom inte lyser igenom. De mörka sidorna har toningen `#berg-tona` med två av temats blå. Inga nya tokener. (FA4) förbjuder färgfunktioner och `url()` i en
   färg, så hänvisningen står som `fill="url(#berg-tona)"` i svg:n. Den är det enda undantaget i (FA7).
-- **Storlek:** hela bredden, `36 / 13` från 960 bildpunkter och `8 / 5` under det, med `xMaxYMax slice`. På smal skärm syns alltså den högra delen, i området under texten.
+- **Storlek:** `36 / 13`, fäst nere till höger med `xMaxYMax meet`. Från 960 bildpunkter är den lika bred som sidan men aldrig högre än hero (`max-height: 100%`), så att toppen
+  inte kapas på breda skärmar; kullarna är ritade till `x = -400` för att fylla till vänster. Under 960 är den 173,08 % bred: den högra delen syns, i området under texten.
 - **Texten är fri:** mätt i Chrome på 390, 820, 1280 och 1920 bildpunkter med alla bilder laddade ändrades ingen bildpunkt i textens ruta, och inget utanför hero. 320 och 960
   mättes med samma utfall för textrutan.
 
 | Punkt | Testfil | Prövar | Mutation |
 |-------|---------|--------|----------|
-| (HB1) | `hero.test.js` | svg:n står före `hero-inre` med sina attribut; bara tillåtna element och attribut; varje `.berg-`-regel ordagrant och samma klasser i svg:n; vandraren framför snön | `aria-hidden` borta; `fill="red"`; en klass bytt; ett annat värde i en regel |
+| (HB1) | `hero.test.js` | svg:n står före `hero-inre` med sina attribut; bara tillåtna element och attribut; varje `.berg-`-regel ordagrant och samma klasser i svg:n; vandraren framför snön; toningens id | `aria-hidden` borta; `fill="red"`; en klass bytt; id:t bytt; ett annat värde i en regel |
 | (FA7) | `tema.test.js` | inga färgattribut i sidorna utom hänvisningen | `url(#berg-tona)` → `url(#annan)` |
 | (H12), (H13) | `hero.test.js` | telefonen i `.hero::before`, `.hero-berg` och ordningen med `z-index` | `z-index: -2` → `0`; bilden tillbaka i `.hero` |

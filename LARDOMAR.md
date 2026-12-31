@@ -7149,3 +7149,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** "Bergen i hero" säger att den frilagda bilden är lik `hero.png` "utom en ljus kantlinje på en bildpunkt i högerkanten". Jämförd i Chrome, lagd på heros blå, skiljer sig också en hel rad på en bildpunkt i underkanten: 1 080 bildpunkter i högerkanten och 1 919 längs underkanten. Allt annat avviker högst 2 steg av 255, och telefonen är lik.
 **Varför:** Jämförelsen läste de största skillnaderna och nämnde den kant som syntes först.
 **Regel framåt:** Ett påstående om att två bilder är lika utom på ett ställe skrivs med antalet avvikande bildpunkter per kant och den största avvikelsen i resten.
+
+### 2026-12-31 — startsida: menyraden kapar den högsta bergstoppen och solen på breda skärmar
+**Vad gick fel:** Provat i Chrome: på 1920 px ligger toppen 13 px och solens överkant 15 px ovanför hero, bakom menyraden. Toppen ser avhuggen ut. Vid 1800 px är det 5 px, vid 2560 px 23 px och vid 3440 px 64 px. Upp till 1700 px syns allt.
+**Varför:** Bergens höjd följer skärmens bredd (`36 / 13`), men heros höjd styrs av texten och telefonen och växer långsammare. Proven jämförde bara textens ruta och det som ligger utanför hero, så en kapad topp gav inget utslag.
+**Regel framåt:** En bild som ligger absolut i en sektion mäts mot sektionens kant på varje bredd: dess högsta punkt ska ligga under sektionens överkant på 960 till 3440 px, med marginal.
+
+### 2026-12-31 — test: bergens toning kan tappa sitt id utan att något test faller
+**Vad gick fel:** `id="berg-tona"` → `id="berg-tonad"` i `landning.html` gav `EXIT=0` med `hero` och `tema`. Då försvinner alla mörka bergssidor. Koden är rätt.
+**Varför:** (HB1) prövar vilka attribut toningen får ha, inte att id:t är det som `fill` pekar på.
+**Regel framåt:** (HB1) kräver exakt en `linearGradient` med `id="berg-tona"`. Mutationen ovan ska ge `EXIT=1`.

@@ -457,7 +457,7 @@ const HERO_RULES = [
   [
     '',
     '.hero-berg',
-    'position: absolute; right: 0; bottom: 0; z-index: -2; display: block; width: 100%; aspect-ratio: 8 / 5; pointer-events: none;'
+    'position: absolute; right: 0; bottom: 0; z-index: -2; display: block; width: 173.08%; max-width: none; aspect-ratio: 36 / 13; pointer-events: none;'
   ],
   ['', '.hero :focus-visible', 'outline-color: var(--hero-fokus);'],
   [
@@ -488,7 +488,7 @@ const HERO_RULES = [
     '--vag-hojd: clamp(3rem, 4vw, 6rem); padding-bottom: var(--vag-hojd); min-height: calc(28.125vw + var(--vag-hojd));'
   ],
   ['@media (min-width: 960px)', '.hero::before', 'background-size: 50% auto; background-position: right center;'],
-  ['@media (min-width: 960px)', '.hero-berg', 'aspect-ratio: 36 / 13;'],
+  ['@media (min-width: 960px)', '.hero-berg', 'width: 100%; max-height: 100%;'],
   ['@media (min-width: 960px)', '.hero-text', 'max-width: min(46rem, 48%);']
 ];
 
@@ -648,7 +648,7 @@ test('(HB1) bergen i hero är dekor bakom innehållet och har bara temats färge
   assert.deepEqual(Object.fromEntries(attributeMap(tag)), {
     class: 'hero-berg',
     viewbox: '0 0 1440 520',
-    preserveaspectratio: 'xMaxYMax slice',
+    preserveaspectratio: 'xMaxYMax meet',
     'aria-hidden': 'true',
     focusable: 'false'
   });
@@ -656,6 +656,7 @@ test('(HB1) bergen i hero är dekor bakom innehållet och har bara temats färge
     defs: [], lineargradient: ['id', 'x1', 'x2', 'y1', 'y2'], stop: ['class', 'offset'],
     circle: ['class', 'cx', 'cy', 'r'], g: ['class', 'transform'], path: ['class', 'd', 'fill']
   };
+  assert.deepEqual([...art.matchAll(/\bid="([^"]*)"/g)].map(([, id]) => id), ['berg-tona'], 'toningen som bergen hänvisar till');
   const used = new Set();
   for (const [shape, name] of art.matchAll(/<([a-z]+)\b[^>]*>/gi)) {
     const attributes = attributeMap(shape);
