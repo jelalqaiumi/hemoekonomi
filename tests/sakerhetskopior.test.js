@@ -6,6 +6,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { openDatabase, readRows, write } from '../src/server/db.js';
+import { allRows, columnsByTable, fillEveryTable } from './helpers/migration.js';
+
 // ARKITEKTUR.md, "Dagliga säkerhetskopior", (SK1)-(SK5). Verktygen är utbytta mot små
 // skript, och adresserna och lösenorden är påhittade.
 
@@ -109,7 +112,7 @@ const FAKES = {
   psql: `case "$*" in
   *server_version_num*) echo 170008;;
   *'SELECT 1'*) echo 1;;
-  *'DELETE FROM sessions'*) ;;
+  *'DELETE FROM sessions'*) [[ \${FEL:-} != nollstall ]] || exit 1;;
   *'SELECT count(*)'*) echo "$EGET";;
   *'--file -'*)
     while IFS= read -r rad; do
@@ -128,7 +131,10 @@ esac`,
   gpg: `hemligt=$(cat <&3); echo "lösenord \${#hemligt}" >> "$LOGG"
 ut=; for a in "$@"; do [[ \${last:-} != --output ]] || ut=$a; last=$a; done
 if [[ $* == *--symmetric* ]]; then { echo "LÅST"; cat; } > "$ut"; else [[ $(head -n 1 "$last") == LÅST ]] || exit 2; tail -n +2 "$last"; fi`,
-  gh: `printf '%b' "$KORNINGAR"`
+  gh: `case "$*" in
+  */artifacts*) [[ \${FEL:-} != artifacts ]] || exit 1; echo "\${KVAR-7}";;
+  *) printf '%b' "$KORNINGAR";;
+esac`
 };
 
 function setup(t) {
@@ -138,7 +144,7 @@ function setup(t) {
   fs.mkdirSync(path.join(dir, 'bin'));
   for (const [name, body] of Object.entries(FAKES)) {
     fs.writeFileSync(path.join(dir, 'bin', name), `#!/usr/bin/env bash
-echo "${name} $* [$PGHOST $PGSSLMODE]" >> "$LOGG"
+echo "${name} $(tr -s ' \\n' ' ' <<< "$*")[$PGHOST $PGSSLMODE]" >> "$LOGG"
 if [[ \${FEL:-} == ${name} ]]; then echo '${LEAK}' >&2; exit 1; fi
 ${body}
 `, { mode: 0o755 });
@@ -234,16 +240,73 @@ test('(SK2) bara en databas på den egna datorn slipper certifikatet', { skip },
   }
 });
 
-test('(SK3) kopian återställs i en transaktion, och de gamla inloggningarna tas bort', { skip }, (t) => {
+test('(SK3) kopian återställs i en transaktion, och samtycken och nycklar nollställs efter räkningen', { skip }, (t) => {
   const { run, save } = setup(t);
   save('kopia.gpg', 'LÅST\nKLARTEXT\n');
   const { status, out, log } = run('aterstall.sh', ['kopia.gpg']);
-  assert.deepEqual([status, out], [0, 'Kopian är återställd: 2 tabeller och 5 rader. Alla är utloggade och får logga in igen.']);
+  assert.deepEqual([status, out], [0, 'Kopian är återställd: 2 tabeller och 5 rader. Alla är utloggade, och delning, mejl och nyhetsbrev är avslagna.']);
   const host = '[ep-ny-2.eu-central-1.aws.neon.tech verify-full]';
   assert.ok(log.includes(`pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname appen ${host}`));
   assert.ok(log.includes('läste KLARTEXT'));
-  assert.match(log.at(-1), /--command DELETE FROM sessions \[ep-ny-2/);
+  assert.match(log.at(-1), /^psql .*--command DO \$\$ .*DELETE FROM sessions.*\[ep-ny-2/);
+  assert.match(log.at(-2), /^psql .*--file - /, 'raderna räknas före nollställningen');
+  const broken = run('aterstall.sh', ['kopia.gpg'], { FEL: 'nollstall' });
+  assert.equal(broken.status, 1);
+  assert.match(broken.out, /Använd inte den nya databasen/);
   assert.equal(log.some((line) => line.includes('ep-lugn')), false, 'appens databas rörs aldrig');
+});
+
+// Skriptets egen SQL mot appens schema. Varje tabell ska vara bedömd: en ny tabell med ett
+// samtycke eller en nyckel läggs i SQL_NOLLSTALL, här och i ARKITEKTUR.md.
+const EMPTIED = ['account_codes', 'login_codes', 'newsletter_subscribers', 'partner_invites', 'password_resets', 'sessions'];
+const SWITCHED_OFF = { mail_settings: ['reminders', 'monthly_report'], partner_links: ['shares'] };
+const KEPT = [
+  'account_notices', 'bill_payments', 'bills', 'budgets', 'categories', 'category_settings', 'exchange_rate_cache', 'goal_counting_start', 'goal_deposits',
+  'goals', 'job_runs', 'login_attempts', 'mail_requests', 'mail_sends', 'mailings', 'migration_log', 'month_items', 'overrides', 'save_requests',
+  'saving_overlap_dismissals', 'schema_version', 'shared_entries', 'subscription_checks', 'templates', 'users', 'visit_counts'
+];
+
+test('(SK3) nollställningen tar samtycken och nycklar, rör inget annat och tål ett äldre schema', async (t) => {
+  const script = read('sakerhetskopior/skript/aterstall.sh');
+  const sql = /SQL_NOLLSTALL="\n([\s\S]*?)"\n/.exec(script)[1].replaceAll('\\$', '$');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kopior-db-'));
+  const db = await openDatabase(path.join(dir, 'databas'), { log: () => undefined });
+  t.after(async () => {
+    await db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const tables = [...(await columnsByTable(db)).keys(), 'schema_version'].sort();
+  assert.deepEqual(tables, [...EMPTIED, ...Object.keys(SWITCHED_OFF), ...KEPT].sort(), 'varje tabell är bedömd');
+  const spec = read('ARKITEKTUR.md').split('**Det som nollställs.**')[1].split('**Tomt mål.**')[0];
+  assert.deepEqual([...new Set(spec.split('\n').filter((line) => line.startsWith('| `')).flatMap((line) => line.split(' | ')[0].match(/\w+/g)))].sort(), tables);
+
+  await fillEveryTable(db);
+  await write(db, "UPDATE newsletter_subscribers SET confirmed_at = created_at");
+  await write(db, 'UPDATE mail_settings SET reminders = 1, monthly_report = 1');
+  await write(db, 'UPDATE partner_links SET shares = 1');
+  const before = await allRows(db, tables);
+  await write(db, sql);
+  const after = await allRows(db, tables);
+  for (const table of EMPTIED) {
+    assert.ok(before[table].length > 0, table);
+    assert.deepEqual(after[table], [], table);
+  }
+  for (const [table, columns] of Object.entries(SWITCHED_OFF)) {
+    const expected = before[table].map((row) => JSON.stringify({ ...JSON.parse(row), ...Object.fromEntries(columns.map((column) => [column, 0])) }));
+    assert.notDeepEqual(before[table], expected.sort(), table);
+    assert.deepEqual(after[table], expected.sort(), table);
+  }
+  for (const table of KEPT) {
+    assert.deepEqual(after[table], before[table], table);
+  }
+
+  // En kopia från före partnern och nyhetsbrevet.
+  for (const table of ['partner_links', 'newsletter_subscribers']) {
+    await write(db, `DROP TABLE ${table}`);
+  }
+  await write(db, "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at) VALUES ('ny', 'anna', 'ny', '2026', '2027')");
+  await write(db, sql);
+  assert.deepEqual(await readRows(db, 'SELECT id FROM sessions'), []);
 });
 
 test('(SK3) samma databas som appens vägras i varje stavning, innan något verktyg körs', { skip }, (t) => {
@@ -307,7 +370,30 @@ test('(SK5) numret efter # ger körningens id, och tomt ger den senaste', { skip
       assert.match(out, /Skriv bara körningens nummer/);
     }
     if (id !== null) {
+      assert.match(log[1], new RegExp(`^gh api repos/a/b/actions/runs/${id}/artifacts --jq \\.artifacts\\[\\] \\| select\\(\\.name == "sakerhetskopia" and \\.expired == false\\)`));
       assert.match(log[0], /^gh api repos\/a\/b\/actions\/workflows\/daglig-sakerhetskopia\.yml\/runs\?status=success&per_page=100 --jq /);
     }
   }
+});
+
+test('(SK5) en kopia som är borttagen och ett avbrott hos GitHub ger en svensk text och inget id', { skip }, (t) => {
+  const { dir, run } = setup(t);
+  for (const [env, text] of [
+    [{ KVAR: '' }, '::error::Kopian från körning 41 finns inte längre. Kopior sparas i 30 dagar. Välj en nyare körning.'],
+    [{ FEL: 'artifacts' }, '::error::GitHub svarade inte. Kör igen.']
+  ]) {
+    fs.writeFileSync(path.join(dir, 'ut'), '');
+    const { status, out } = run('hitta-korning.sh', [], {
+      KORNING: '41', KORNINGAR: '41 9000000041\\n', GITHUB_REPOSITORY: 'a/b', GITHUB_OUTPUT: `${dir.replaceAll('\\', '/')}/ut`, ...env
+    });
+    assert.deepEqual([status, out, fs.readFileSync(path.join(dir, 'ut'), 'utf8')], [1, text, '']);
+  }
+});
+
+test('(SK1) README säger vad som nollställs och låter ingen kopia bli äldre än 30 dagar', () => {
+  const guide = read('sakerhetskopior/README.md').replace(/\s+/g, ' ');
+  for (const text of ['svarar Ja igen under Mitt konto', 'slår på dem igen under Mitt konto', 'anmäler sig igen på startsidan', '**Kasta den inom 30 dagar**', '**Slå inte på Neon Auth**', 'lägger du tillbaka det gamla lösenordet']) {
+    assert.ok(guide.includes(text), text);
+  }
+  assert.doesNotMatch(guide, /utom den från provet|när du laddar ner nästa/);
 });

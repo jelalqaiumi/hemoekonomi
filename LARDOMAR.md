@@ -7129,3 +7129,13 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `(KG14-1) knappen är på när app.js har körts` föll en gång med sex testfiler igång samtidigt och var grönt tre gånger ensamt. 200 varv tar ungefär 40 ms, och importen av `app.js` var inte klar.
 **Varför:** Antalet varv valdes på en ledig dator. Varvet mäter händelseloopen, inte att filerna är lästa.
 **Regel framåt:** En väntan i varv på en import eller en fil har minst 100 000 varv. Den slutar när villkoret är sant, så ett grönt test blir inte långsammare. Sök `varv < ` i `tests/` när en ny sådan väntan skrivs.
+
+### 2026-12-31 — säkerhetskopior: en återställning delar budgeten med en tidigare partner igen
+**Vad gick fel:** Kopian hade en delad budget och påslagna påminnelser. Efter `aterstall.sh` mot PostgreSQL 17.8 stod `partner_links.shares` kvar som 1 för båda och `mail_settings.reminders` som 1. Den som har slutat dela, tagit bort kopplingen eller stängt av mejlen efter kopian får alltså sin budget visad för partnern och mejlen påslagna, utan att få veta det. Bara `sessions` töms, och beskrivningen nämner bara borttagna konton och nyhetsbrevet.
+**Varför:** Regeln "det som avslutats efter kopian ska inte gälla igen" prövades mot inloggningar och konton, inte mot varje samtycke i databasen.
+**Regel framåt:** Återställningen sätter `shares = 0`, tar bort inbjudningar till partner och stänger av `reminders` och `monthly_report`, i samma transaktion som `sessions` töms. Beskrivningen säger att var och en får slå på dem igen. (SK3) kräver satserna. En ny tabell med ett samtycke läggs till på samma ställe.
+
+### 2026-12-31 — säkerhetskopior: beskrivningen ber ägaren spara en kopia i ett halvår, men policytexten lovar högst 30 dagar
+**Vad gick fel:** Under "Två gånger om året: prova", punkt 5, ska ägaren ladda ner en kopia och behålla den tills nästa, alltså ungefär sex månader. Policytexten i `ARKITEKTUR.md` och "Borttagna konton" i samma README säger högst 30 dagar.
+**Varför:** Rådet lades till för att GitHub-kontot kan försvinna, och löftet lästes inte om.
+**Regel framåt:** Stryk undantaget eller låt ägaren kasta den nedladdade kopian inom 30 dagar. Ett råd om att spara uppgifter jämförs med varje tid i `integritet.html` och i den färdiga policytexten.

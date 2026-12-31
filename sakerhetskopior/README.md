@@ -16,7 +16,8 @@ Låt din lösenordshanterare skapa ett lösenord med minst 20 tecken, gärna 40,
 där. Skriv också upp det på ett papper som du förvarar hemma.
 
 **Utan lösenordet är kopiorna värdelösa.** Ingen kan öppna dem åt dig, inte heller GitHub.
-Byter du lösenord senare ska du behålla det gamla i 30 dagar: äldre kopior öppnas med det.
+Byter du lösenord senare ska du behålla det gamla i 30 dagar: äldre kopior öppnas bara med
+det, se steg 3 under [Återställ från en kopia](#återställ-från-en-kopia).
 
 ### 2. Skapa det privata repot
 
@@ -111,24 +112,47 @@ inte är tom, så du kan inte förstöra något genom att klicka fel.
 
 1. **Ny databas.** Logga in på [neon.tech](https://neon.tech) och skapa ett nytt projekt.
    Välj regionen **AWS Europe Central 1 (Frankfurt)** och samma eller en nyare
-   Postgres-version. Öppna **Connect** och kopiera adressen. Rör inte det gamla projektet.
+   Postgres-version. **Slå inte på Neon Auth** eller någon annan inloggningstjänst om Neon
+   erbjuder det: då är databasen inte tom, och återställningen vägrar. Öppna **Connect** och kopiera adressen. Rör inte det gamla projektet.
 2. **Adressen till den nya.** I det privata repot: **Settings → Secrets and variables →
    Actions → New repository secret**. Namnet är `RESTORE_DATABASE_URL`. Finns den redan:
    klicka på pennan och byt värdet.
 3. **Välj kopia.** Under **Actions → Daglig säkerhetskopia** står alla körningar med datum
-   och ett nummer, till exempel `#41`. Välj den senaste från *innan* det gick fel.
+   och ett nummer, till exempel `#41`. Välj den senaste från *innan* det gick fel, och ingen som
+   är äldre än 30 dagar: då är kopian borttagen. Har du bytt `BACKUP_PASSWORD` efter den
+   körningen lägger du tillbaka det gamla lösenordet i hemligheten nu, och det nya när
+   återställningen är klar.
 4. **Kör.** Välj **Återställ till en tom databas** till vänster, **Run workflow**, skriv
    numret och klicka på den gröna knappen. Lämnar du rutan tom används den senaste.
 5. **Kontrollera.** Körningen ska bli grön och säga `Kopian är återställd: … tabeller och
-   … rader`. Siffrorna ska vara desamma som i körningen du valde.
+   … rader`. Siffrorna räknas innan något nollställs, så de
+   ska vara desamma som i körningen du valde.
 6. **Byt databas i appen.** Öppna webbtjänsten hos Render, **Environment**. Spara det gamla
    värdet på `DATABASE_URL` i lösenordshanteraren, klistra in det nya och välj **Save,
    rebuild, and deploy**.
-7. **Titta.** Vänta tills sajten svarar och logga in. Alla är utloggade och behöver göra
-   det. Den som har bytt lösenord efter kopian har sitt gamla igen.
+7. **Titta.** Vänta tills sajten svarar och logga in. Den som har bytt lösenord efter kopian
+   har sitt gamla igen. Berätta för användarna vad som är
+   [nollställt](#det-här-är-nollställt-för-alla).
 8. **Byt också hemligheten** `DATABASE_URL` i det privata repot, annars fortsätter kopiorna
    att göras av den gamla databasen. Ta bort `RESTORE_DATABASE_URL`.
 9. Ta bort det gamla projektet hos Neon först när allt har fungerat i några dagar.
+
+### Det här är nollställt för alla
+
+Någon kan ha ångrat sig efter kopian, och det syns inte i den. Därför slår återställningen av
+allt som kräver ett Ja. Var och en får göra det igen:
+
+| Nollställt | Vad användaren gör |
+|---|---|
+| Inloggningarna på alla enheter | loggar in |
+| Att partnern får se budgeten | svarar Ja igen under Mitt konto, båda två om båda delade |
+| Inbjudningar till en partner som inte är besvarade | skickar en ny |
+| Påminnelser och månadsrapport med mejl | slår på dem igen under Mitt konto |
+| Koder och länkar i mejl som skickats | begär nya |
+| Alla prenumerationer på nyhetsbrevet | anmäler sig igen på startsidan |
+
+Den som tog bort sin partner efter kopian har kopplingen igen, men ingen ser den andras
+budget. Den går att ta bort på nytt under Mitt konto.
 
 ### Konton som var borttagna kommer tillbaka
 
@@ -141,12 +165,6 @@ Den som tog bort sitt konto efter kopian finns i databasen igen. Så gör du:
 
   ```sql
   DELETE FROM users WHERE email = 'adressen@example.se';
-  ```
-
-- Ta på samma sätt bort dem som har lämnat nyhetsbrevet efter kopian:
-
-  ```sql
-  DELETE FROM newsletter_subscribers WHERE email = 'adressen@example.se';
   ```
 
 - Skriv till alla på startsidan eller via mejl att databasen är återställd från ett visst
@@ -162,14 +180,14 @@ kalendern, till exempel 1 februari och 1 augusti:
 3. Ta bort det nya projektet hos Neon och hemligheten `RESTORE_DATABASE_URL`.
 4. Kontrollera att lösenordet fortfarande finns i lösenordshanteraren.
 5. Ladda gärna ner den senaste kopian från **Artifacts** och lägg den på din dator. Då har du
-   något kvar även om GitHub-kontot skulle försvinna. Filen är låst med lösenordet. Kasta den
-   när du laddar ner nästa.
+   något kvar om GitHub-kontot försvinner de närmaste veckorna. Filen är låst med lösenordet.
+   **Kasta den inom 30 dagar**: policyn lovar att inga kopior är äldre än så.
 
 ## Bra att veta
 
 - **30 dagar.** Äldre kopior tas bort av GitHub och går inte att få tillbaka.
 - **Borttagna konton** finns kvar i kopiorna i högst 30 dagar. Därför ska du inte spara
-  nedladdade kopior längre än så, utom den från provet.
+  nedladdade kopior längre än så.
 - **Du kan förlora upp till ett dygn.** Kopian görs en gång per natt. GitHub kan starta den
   senare än klockan i filen, och någon enstaka natt inte alls.
 - **Vem som kommer åt.** Den som kan logga in på ditt GitHub-konto kan ladda ner kopiorna men

@@ -42975,8 +42975,29 @@ repots `.github/workflows`. Ägaren kopierar dem för hand på webben, och `sake
 7. Bara den krypterade filen laddas upp, i 30 dagar.
 
 **Återställningen.** Vägrar om värd och databas är desamma som i `DATABASE_URL` (utan `-pooler`, skiftläge och port), och om målet har något eget i sig: tabell, vy,
-sekvens. Filen läses till slutet innan databasen rörs, eftersom gpg upptäcker en skada först där. Allt sker i en transaktion. Efteråt töms `sessions`: en inloggning som
-avslutats efter kopian skulle annars gälla igen.
+sekvens. Filen läses till slutet innan databasen rörs, eftersom gpg upptäcker en skada först där. Allt sker i en transaktion. Därefter
+räknas raderna till kvittot, och sist nollställs det som inte får gälla igen, i en egen transaktion. Misslyckas den säger felet att databasen inte får användas.
+
+**Det som nollställs.** Ett samtycke som tagits tillbaka, eller en nyckel som förbrukats, efter kopian ska inte gälla igen. Skriptet kan inte veta vilka, så alla nollställs.
+En tabell som saknas hoppas över, eftersom en äldre kopia kan ha ett äldre schema. Hela schema 16, tabell för tabell:
+
+| Tabell | Efter återställningen | Skäl |
+|--------|-----------------------|------|
+| `sessions` | töms | en utloggad enhet blir annars inloggad igen |
+| `password_resets`, `login_codes`, `account_codes` | töms | länkar och koder, även de som redan använts; en ny går att begära |
+| `partner_invites` | töms | en inbjudan kan vara tillbakadragen |
+| `partner_links` | `shares = 0` för alla | budgeten får inte visas efter ett tillbakataget Ja. Kopplingen står kvar: utan ett Ja visar den bara partnerns adress, och utan den blir de gemensamma utgifterna en avslutad lista. En koppling som tagits bort efter kopian kommer alltså tillbaka, och README säger det |
+| `mail_settings` | `reminders = 0`, `monthly_report = 0` | mejl till den som stängt av. Nyckeln står kvar: den kan bara stänga av |
+| `newsletter_subscribers` | töms, bekräftade också | ingen kan veta vem som har avslutat, och den som avslutat är lovad att adressen är borta. Att bara ta bort bekräftelsen hade sparat adresser som skulle vara raderade. Pris: alla får anmäla sig igen. Inget nyhetsbrev har skickats än |
+| `users` | oförändrad | lösenordet är det från kopian. Borttagna konton tas bort för hand, se README |
+| `templates`, `overrides`, `month_items`, `budgets`, `goals`, `goal_deposits`, `goal_counting_start`, `bills`, `bill_payments`, `categories`, `category_settings`, `subscription_checks`, `saving_overlap_dismissals`, `shared_entries` | oförändrade | innehållet som ska tillbaka |
+| `save_requests` | oförändrad | hindrar dubbla sparningar och ger ingen åtkomst |
+| `mailings` | oförändrad | hindrar att samma sak mejlas två gånger |
+| `login_attempts`, `mail_requests`, `mail_sends` | oförändrade | underlag för tak, som rensar sig själva |
+| `account_notices`, `migration_log`, `schema_version`, `job_runs`, `visit_counts`, `exchange_rate_cache` | oförändrade | driftens egna uppgifter |
+
+**Tomt mål.** Systemets scheman och allt som hör till ett tillägg räknas inte. Slår man på Neon Auth i projektet skapas vanliga tabeller, som inte går att skilja från någon
+annans data. De räknas därför, och README säger att det inte ska slås på.
 
 **Hemligheterna.** De når bara steget som behöver dem, och verktygen genom miljön eller en fil, aldrig som argument. Verktygens egna fel visas aldrig, eftersom de kan ha
 servern, användaren eller en rad ur databasen. `forklara_fel` väljer en av våra texter. Utskriften har bara summan av tabeller och rader och filens storlek.
@@ -43001,9 +43022,9 @@ med `gh`, så `actions/checkout` behövs inte. Bara `actions/upload-artifact` oc
 |-------|--------|----------|
 | (SK1) | inget arbetsflöde i det här repot rör databasen; arbetsflödenas utlösare, behörigheter, låsta actions, 30 dagar, bara den krypterade filen, hemligheterna i ett enda steg | en per regel |
 | (SK2) | kopian: lösenordet, adressens form, `-pooler`, `verify-full`, ögonblicksbilden, ordningen, olika antal rader, tom databas, ett fel i varje led | en per regel |
-| (SK3) | återställningen: samma databas i varje stavning, inte tom, skadad fil före databasen, `sessions` | en per regel |
+| (SK3) | återställningen: samma databas i varje stavning, inte tom, skadad fil före databasen, räkningen före nollställningen; nollställningens SQL mot appens schema, och varje tabell är bedömd | en per regel och en per tabell |
 | (SK4) | inget hemligt i utskriften eller bland argumenten, i något av fallen | verktygets fel visat; lösenordet som argument |
-| (SK5) | `hitta-korning.sh`: tomt, med och utan #, okänt och fel form | en per regel |
+| (SK5) | `hitta-korning.sh`: tomt, med och utan #, okänt, fel form, en kopia som är borttagen efter 30 dagar och ett avbrott hos GitHub | en per regel |
 
 Provat för hand 2026-12-31 mot PostgreSQL 17.8 med schemaversion 16 och skrivningar under kopian. **Inte provat:** GitHubs maskiner, docker (bara argumenten, mot en attrapp),
 Neon och hämtningen med `gh`.
@@ -43012,5 +43033,5 @@ Neon och hämtningen med `gh`.
 
 - **Provet varje natt i stället för en kontrollsumma.** Skäl: det visar att lösenordet, filen och schemat går att använda. Pris: ungefär en minut. (nej)
 - **`verify-full`.** Skäl: hela databasen och lösenordet går över nätet. Pris: byter Neon till en okänd utfärdare blir körningen röd. (nej)
-- **`sessions` töms vid återställningen.** Skäl: en utloggad enhet ska inte bli inloggad igen. (nej)
+- **Samtycken och nycklar nollställs vid återställningen, för alla.** Skäl: ingen vet vem som har ångrat sig efter kopian. Pris: alla loggar in, svarar Ja och slår på mejlen igen. (ja, 2026-12-31)
 - **Numret efter # i stället för GitHubs id.** Skäl: det är det enda ägaren ser i listan. (nej)
