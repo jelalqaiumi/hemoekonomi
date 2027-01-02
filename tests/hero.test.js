@@ -489,7 +489,14 @@ const HERO_RULES = [
   ],
   ['@media (min-width: 960px)', '.hero::before', 'background-size: 50% auto; background-position: right center;'],
   ['@media (min-width: 960px)', '.hero-berg', 'width: 100%; max-height: 100%;'],
-  ['@media (min-width: 960px)', '.hero-text', 'max-width: min(46rem, 48%);']
+  ['@media (min-width: 960px)', '.hero-text', 'max-width: min(46rem, 48%);'],
+  [
+    '',
+    '.hero:has(.roster)',
+    '--roster-lyft: 4.75rem; padding-bottom: calc(56.25% + var(--vag-hojd) + var(--roster-lyft));'
+  ],
+  ['', '.hero:has(.roster)::before', 'bottom: calc(var(--vag-hojd) + var(--roster-lyft));'],
+  ['@media (min-width: 960px)', '.hero:has(.roster)', '--roster-lyft: 0rem; padding-bottom: var(--vag-hojd);']
 ];
 
 test('(H13) vågen i hero finns, har nästa sektions bakgrund i båda lägena och täcker varken bilden eller texten', async (t) => {

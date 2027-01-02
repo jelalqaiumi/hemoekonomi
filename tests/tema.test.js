@@ -174,7 +174,11 @@ const CONTRAST_ROWS = [
   ['FK158', 'ljust', '--text-pa-mork', '--bla-primar', 4.5, '9,29'],
   ['FK159', 'mörkt', '--text-pa-mork', '--bla-primar', 4.5, '9,29'],
   ['FK160', 'ljust', '--knapp-guld-yta', '--bla-primar', 3, '4,56'],
-  ['FK161', 'mörkt', '--knapp-guld-yta', '--bla-primar', 3, '4,56']
+  ['FK161', 'mörkt', '--knapp-guld-yta', '--bla-primar', 3, '4,56'],
+  ['FK162', 'ljust', '--rost-guld', '--hero-knapp-text', 3, '3,24'],
+  ['FK163', 'mörkt', '--rost-guld', '--hero-knapp-text', 3, '3,24'],
+  ['FK164', 'ljust', '--hero-text', '--hero-knapp-text', 4.5, '13,51'],
+  ['FK165', 'mörkt', '--hero-text', '--hero-knapp-text', 4.5, '13,51']
 ];
 
 const CONTRAST_UNTESTED = ['2,22'];

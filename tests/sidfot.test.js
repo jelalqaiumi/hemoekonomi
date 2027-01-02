@@ -9,8 +9,11 @@ import { YEARLY_VALUES } from '../src/core/yearly-values.js';
 import { SESSION_COOKIE_NAME } from '../src/server/auth.js';
 import { RUT_PAGE, STUDENT_PAGE } from '../src/server/calculators.js';
 import { INDEXED_PATHS, sitemapXml } from '../src/server/seo.js';
+import { insertReviews } from '../src/server/review-row.js';
 import { createServer } from '../src/server/server.js';
-import { APP_PAGE, PUBLIC_PAGES, readAllPages, readPublicPages, synligText, utanSeoMarkorer } from './helpers/sidor.js';
+import {
+  APP_PAGE, PROVRECENSIONER, PUBLIC_PAGES, RECENSIONSVARIANT, readAllPages, readPublicPages, synligText, utanSeoMarkorer
+} from './helpers/sidor.js';
 import { attributeMap, contrast, parseHex, readThemes, resolveToken, stripCssComments } from './helpers/tema.js';
 import { assertUnknown } from './helpers/saknas.js';
 
@@ -268,6 +271,16 @@ const MAIN_COOKIES = `
     </main>
 `;
 
+// Avsnittet i villkoren (ARKITEKTUR.md, "Recensioner", "Villkoren och policyn").
+const VILLKOR_RECENSIONER = `          <h2 id="recensioner">Recensioner</h2>
+          <p>Bara den som har ett konto kan skriva en recension, och högst en per konto. Vi kontrollerar inte att personen har använt appen.</p>
+          <p>Den som driver sajten kan inte lämna en recension från det konto som godkänner recensionerna.</p>
+          <p>Vi läser varje recension innan den visas på startsidan. Både positiva och kritiska recensioner godkänns. Vi nekar aldrig en recension för att den är kritisk eller har få stjärnor.</p>
+          <p>Vi nekar en recension som är kränkande, lämnar ut uppgifter om någon annan, är reklam eller inte handlar om appen.</p>
+          <p>Startsidan visar de tolv senast godkända, oavsett antalet stjärnor.</p>
+          <p>Du kan ändra eller ta bort din recension under Mitt konto. En ändrad recension visas igen först när vi har läst och godkänt den.</p>
+`;
+
 // Blocket för villkor.html under "De nya sidorna, ordagrant" i ARKITEKTUR.md del 12.
 const MAIN_VILLKOR = `
     <main id="innehall">
@@ -283,6 +296,7 @@ const MAIN_VILLKOR = `
           <p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
           <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.</p>
 
+${VILLKOR_RECENSIONER}
           <h2>Ingen rådgivning</h2>
           <p>Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, och besluten om din ekonomi fattar du själv.</p>
 
@@ -636,12 +650,67 @@ test('(FOT6) Finansinspektionen får bara nämnas som källa, med länk, i en ar
   }
 });
 
+// Texterna om recensioner som får stå på en publik sida, ordagrant och bara på sin sida
+// (ARKITEKTUR.md, "Recensioner", "(FOT6) avgränsas så här").
+const POLICY_RECENSIONER = Object.freeze([
+  '<li>Om du skriver en recension: stjärnorna, texten, namnet du väljer, när den skrevs och ändrades och om den är godkänd. När vi har godkänt den visas stjärnorna, texten och namnet öppet på startsidan, för alla. Din e-postadress visas aldrig där.</li>',
+  ' Ett undantag är din recension, om du har skrivit en: den visar vi öppet på startsidan när den är godkänd.',
+  ' En recension försvinner från startsidan när du tar bort den eller kontot.',
+  '<li>Du kan ändra eller ta bort din recension under Mitt konto. En ändrad recension döljs tills vi har godkänt den igen.</li>'
+]);
+
+function tillatnaRecensionstexter(file, sokvag) {
+  if (file === RECENSIONSVARIANT) {
+    const [rad, remsa] = insertReviews('<svg class="hero-vag"|<section class="fordelar"', PROVRECENSIONER)
+      .split('<section class="fordelar"')[0].split('<svg class="hero-vag"|');
+    return [rad, remsa];
+  }
+  return { '/villkor': [VILLKOR_RECENSIONER], '/integritet': POLICY_RECENSIONER }[sokvag] ?? [];
+}
+
+// Sidan utan de tillåtna texterna, som var och en ska finnas exakt en gång.
+function utanRecensionstexter(html, file, sokvag) {
+  return tillatnaRecensionstexter(file, sokvag).reduce((rest, text) => {
+    assert.equal(occurrences(rest, text), 1, `${file}: texten finns inte exakt en gång: ${text.slice(0, 80)}`);
+    return rest.replace(text, () => '');
+  }, html.replaceAll('\r\n', '\n'));
+}
+
+function forbjudet(html, file, sokvag) {
+  const text = synligText(utanKallhanvisning(utanRecensionstexter(html, file, sokvag), sokvag));
+  return FORBJUDET_INNEHALL.filter((monster) => monster.test(text)).map((monster) => `${monster} i "${text.match(monster)[0]}"`);
+}
+
+test('(FOT6) texterna om recensioner är bara tillåtna ordagrant och på sin plats', async () => {
+  const sidor = new Map((await readAllPages()).map(({ file, path: sokvag, html }) => [file, { sokvag, html }]));
+  const stjarnor = ['/stjärn|betyg|recension|omdöme/i i "stjärn"'];
+  for (const [file, fore, efter] of [
+    [RECENSIONSVARIANT, '<p class="sidfot-rad">', '<p>5 stjärnor</p><p class="sidfot-rad">'],
+    [RECENSIONSVARIANT, '<div class="roster" ', '<p>5 stjärnor</p><div class="roster" '],
+    ['villkor.html', '<h1>Användarvillkor</h1>', '<h1>Användarvillkor, 5 stjärnor</h1>'],
+    ['integritet.html', '<h1>Integritetspolicy</h1>', '<h1>Integritetspolicy, 5 stjärnor</h1>'],
+    ['landning.html', '<p class="sidfot-rad">', '<p>5 stjärnor</p><p class="sidfot-rad">']
+  ]) {
+    const { sokvag, html } = sidor.get(file);
+    assert.deepEqual(forbjudet(html, file, sokvag), [], file);
+    assert.equal(occurrences(html, fore), 1, fore);
+    assert.deepEqual(forbjudet(html.replace(fore, () => efter), file, sokvag), stjarnor, `${file}: ${efter}`);
+  }
+  // Ett tillägg inne i en tillåten text gör att den inte längre är den ordagranna.
+  for (const [file, fore, efter] of [
+    ['villkor.html', '<p>Startsidan visar de tolv', '<p>5 stjärnor av alla.</p>\n          <p>Startsidan visar de tolv'],
+    ['integritet.html', '<li>Om du skriver en recension:', '<li>Vi har 5 stjärnor. Om du skriver en recension:'],
+    [RECENSIONSVARIANT, '<p>Skrivna av personer', '<p>5 stjärnor. Skrivna av personer']
+  ]) {
+    const { sokvag, html } = sidor.get(file);
+    assert.equal(occurrences(html, fore), 1, fore);
+    assert.throws(() => forbjudet(html.replace(fore, () => efter), file, sokvag), { name: 'AssertionError' }, `${file}: ${efter}`);
+  }
+});
+
 test('(FOT6) ingen publik sida har förbjudet innehåll eller ett körbart skript, utom räknarnas och artiklarnas eget', async () => {
   for (const { file, path: sokvag, html } of await readAllPages()) {
-    const text = synligText(utanKallhanvisning(html, sokvag));
-    for (const monster of FORBJUDET_INNEHALL) {
-      assert.equal(monster.test(text), false, `${file}: ${monster} i "${text.match(monster)?.[0]}"`);
-    }
+    assert.deepEqual(forbjudet(html, file, sokvag), [], file);
     // Artikelsidorna börjar med /artiklar; räknarna där har två väljare och ett skript.
     // Räknarna under /rakna/ har var sitt skript, och två av dem har väljare.
     const harRaknare = sokvag.startsWith('/artiklar/') && html.includes('<form class="raknare-form"');

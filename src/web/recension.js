@@ -15,12 +15,19 @@ const STATUS_TEXTS = Object.freeze({
 });
 const REMOVE_QUESTION = 'Ta bort din recension? Den försvinner från startsidan.';
 const OWNER_REMOVE_QUESTION = 'Ta bort din recension?';
+const LIST_LOST_TEXT = 'Valet sparades, men listan gick inte att hämta. Öppna Mitt konto igen.';
+const NOT_OWNER_TEXT = 'Kontot du är inloggad med godkänner inte recensioner. Ladda om sidan.';
 
 const EMPTY_LIST_TEXT = 'Inga.';
 const APPROVE = Object.freeze({ label: 'Godkänn', status: 'approved' });
 const DENY = Object.freeze({ label: 'Neka', status: 'denied' });
 const UNDO = Object.freeze({ label: 'Ångra', status: 'waiting' });
 const CHOICES = Object.freeze({ waiting: [APPROVE, DENY], approved: [UNDO, DENY], denied: [UNDO, APPROVE] });
+
+// Vad som hände med hämtningen av ägarens lista.
+const KNOWN = 'known';
+const FAILED = 'failed';
+const NOT_OWNER = 'notOwner';
 
 // Elementen står i index.html och byts aldrig ut, så varje id söks en gång.
 const elements = new Map();
@@ -62,6 +69,8 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
   // Det servern senast fyllde fälten med. Ett fält som skiljer sig har användaren ändrat.
   let filled = {};
   let rowButtons = [];
+  // Sant när ägarens felrad gäller hämtningen av listan. Bara det felet tar nästa hämtning bort.
+  let isListError = false;
 
   const setBusy = (isBusy) => {
     for (const id of ['review-submit', 'review-remove', 'review-retry']) {
@@ -79,6 +88,7 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
   const reset = () => {
     opening += 1;
     rowButtons = [];
+    isListError = false;
     filled = Object.fromEntries(FIELDS.map((field) => [field, '']));
     setBusy(false);
     clearErrors();
@@ -113,9 +123,9 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
   };
 
   // Ett anrop. status är null när det avvisades. Svaret är null när det hör till en tidigare
-  // öppning eller ett tidigare konto, eller när kontot inte är inloggat längre. Efter en
-  // ändring hämtar den nya öppningen då om med reload: den kan ha hämtat före ändringen.
-  const request = async (method, url, { body, reload, isExpired = sessionExpired } = {}) => {
+  // öppning eller ett tidigare konto, eller när kontot inte är inloggat längre. onStale får
+  // svaret på en ändring som en tidigare öppning av samma konto skickade.
+  const request = async (method, url, { body, onStale, isExpired = sessionExpired } = {}) => {
     const requestOpening = opening;
     const requestEpoch = epoch();
     let response = null;
@@ -129,7 +139,7 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
       return null;
     }
     if (requestOpening !== opening) {
-      void reload?.();
+      void onStale?.({ status: response?.status ?? null, body: answer });
       return null;
     }
     if (response !== null && isExpired(response)) {
@@ -173,9 +183,26 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
       element('review-retry').hidden = false;
       return;
     }
-    element('review-retry').hidden = true;
-    element('review-error').textContent = '';
+    if (!element('review-retry').hidden) {
+      element('review-retry').hidden = true;
+      element('review-error').textContent = '';
+    }
     renderReview(answer.body.review, filled);
+  };
+
+  // Hämtar om efter ett svar till en tidigare öppning, som kan ha hämtat före ändringen, och
+  // säger sedan till om ändringen inte gick igenom. failure ger felet, eller tom text.
+  const lateAnswer = (load, label, failure, show) => async (answer) => {
+    const lateEpoch = epoch();
+    const text = failure(answer, await load());
+    if (text === '' || lateEpoch !== epoch()) {
+      return;
+    }
+    if (element('account-view').hidden) {
+      onLateError(`${label}: ${text}`);
+    } else {
+      show(text, `${label}: ${text}`);
+    }
   };
 
   const focusFirst = (...targets) => {
@@ -195,12 +222,24 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
     element('review-question').hidden = true;
     clearErrors();
     setBusy(true);
-    const answer = await request(method, REVIEW_PATH, { body, reload: loadReview });
+    const isRemovedBy = ({ status }) => status === 204 || (isMissingDone && status === 404);
+    const answer = await request(method, REVIEW_PATH, {
+      body,
+      onStale: lateAnswer(
+        loadReview,
+        failed,
+        // 401 och 409, ett annat konto, visar hämtningen.
+        (late) => (isRemovedBy(late) || [200, 401, 409].includes(late.status) ? '' : generalText(late.body)),
+        (text, labelled) => {
+          element('review-error').textContent = labelled;
+        }
+      )
+    });
     if (answer === null) {
       return;
     }
     setBusy(false);
-    const isRemoved = answer.status === 204 || (isMissingDone && answer.status === 404);
+    const isRemoved = isRemovedBy(answer);
     const isSaved = answer.status === 200 && answer.body.review !== undefined;
     const targets = [element('review-status'), element('review-title'), element('review-admin-title')];
     let failure = '';
@@ -264,7 +303,14 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
     }
   };
 
-  // Ger null när svaret inte ska skrivas, annars om listan är känd.
+  // Kontot godkänner inte recensioner, eller inte längre.
+  const showNotOwner = () => {
+    renderWaiting(0);
+    renderList(null);
+    element('review-admin-error').textContent = NOT_OWNER_TEXT;
+  };
+
+  // Ger null när svaret inte ska skrivas, annars KNOWN, FAILED eller NOT_OWNER.
   const loadList = async () => {
     latestList += 1;
     const listRequest = latestList;
@@ -272,11 +318,39 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
     if (answer === null || listRequest !== latestList) {
       return null;
     }
+    if (answer.status === 404) {
+      isListError = true;
+      showNotOwner();
+      return NOT_OWNER;
+    }
     const isKnown = answer.status === 200 && Array.isArray(answer.body.reviews) && Number.isSafeInteger(answer.body.waiting);
     renderWaiting(isKnown ? answer.body.waiting : 0);
     renderList(isKnown ? answer.body.reviews : null);
-    element('review-admin-error').textContent = isKnown ? '' : generalText(answer.body);
-    return isKnown;
+    if (!isKnown || isListError) {
+      element('review-admin-error').textContent = isKnown ? '' : generalText(answer.body);
+      isListError = !isKnown;
+    }
+    return isKnown ? KNOWN : FAILED;
+  };
+
+  // Vad ägaren ska få veta efter avgörandet och hämtningen av listan, eller tom text.
+  const judgeFailure = ({ status, body }, listState) => {
+    if (status === 404 || listState === NOT_OWNER) {
+      return NOT_OWNER_TEXT;
+    }
+    if (status === 204) {
+      return listState === FAILED ? LIST_LOST_TEXT : '';
+    }
+    // Texten för 409 säger att listan är hämtad. Är den inte det gäller felet från hämtningen.
+    return status === 409 && listState === FAILED ? element('review-admin-error').textContent : generalText(body);
+  };
+
+  const showJudgeFailure = (text, shown = text) => {
+    if (text === NOT_OWNER_TEXT) {
+      showNotOwner();
+    } else {
+      element('review-admin-error').textContent = text === LIST_LOST_TEXT ? text : shown;
+    }
   };
 
   const judge = async (button, review, status) => {
@@ -285,7 +359,12 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
     element('review-admin-error').textContent = '';
     const answer = await request('PUT', `${LIST_PATH}/${encodeURIComponent(review.id)}`, {
       body: { status },
-      reload: loadList,
+      onStale: lateAnswer(
+        loadList,
+        `Recensionen av ${review.name}`,
+        (late, listState) => (late.status === 401 ? '' : judgeFailure(late, listState)),
+        showJudgeFailure
+      ),
       // 409 betyder här att recensionen har ändrats. Hör kakan till ett annat konto säger
       // hämtningen av listan det.
       isExpired: (response) => response.status !== 409 && sessionExpired(response)
@@ -293,28 +372,17 @@ export function createReviews({ send, sessionExpired, epoch, generalText, askRem
     if (answer === null) {
       return;
     }
-    let failure = answer.status === 204 ? '' : generalText(answer.body);
-    let target = element('review-admin-title');
+    let listState = KNOWN;
     if (answer.status === 204 || answer.status === 409) {
-      const isKnown = await loadList();
-      if (isKnown === null) {
+      listState = await loadList();
+      if (listState === null) {
         return;
       }
-      if (isKnown) {
-        element('review-admin-error').textContent = failure;
-      } else {
-        failure = element('review-admin-error').textContent;
-      }
-    } else if (answer.status === 404) {
-      // Kontot godkänner inte recensioner längre.
-      renderWaiting(0);
-      renderList(null);
-      element('review-admin-error').textContent = failure;
-    } else {
-      element('review-admin-error').textContent = failure;
-      setListBusy(false);
-      target = button;
     }
+    const failure = judgeFailure(answer, listState);
+    showJudgeFailure(failure);
+    setListBusy(false);
+    const target = [204, 404, 409].includes(answer.status) ? element('review-admin-title') : button;
     if (element('account-view').hidden) {
       if (failure !== '') {
         onLateError(`Recensionen av ${review.name}: ${failure}`);

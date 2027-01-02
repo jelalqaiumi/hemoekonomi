@@ -32,7 +32,8 @@ import { getArticleDir, getCoreDir, getImageDir, getWebDir } from './paths.js';
 import { publicBaseUrl } from './public-url.js';
 import { readCachedExchangeRates } from './rates.js';
 import { sendCacheable } from './respond.js';
-import { refreshPublished, scheduleReread } from './reviews.js';
+import { publishedReviews, refreshPublished, scheduleReread } from './reviews.js';
+import { insertReviews } from './review-row.js';
 import { INDEXED_PATHS, NOINDEX_PATHS, renderPage, robotsTxt, sitemapXml } from './seo.js';
 import { createTipStore, insertTip } from './tips.js';
 import { visits } from './visits.js';
@@ -241,7 +242,9 @@ async function serveStatic(req, res, pathname, today, stores, comparisonVisible)
     const source = content.toString('utf8');
     const page = insertArticles(pathname === POLICY_PATH ? insertMailTexts(source, isMailingOn()) : source, await stores.articles.read());
     const text = insertNewsletter(insertTip(page, await stores.tips.read(), day), isNewsletterOpen(), canEndNewsletter());
-    body = renderPage(text, publicBaseUrl(req), day.slice(0, 4));
+    const rendered = renderPage(text, publicBaseUrl(req), day.slice(0, 4));
+    // Efter renderPage: det någon har skrivit i en recension får aldrig läsas som en platshållare.
+    body = pathname === '/' ? insertReviews(rendered, await stores.reviews.read()) : rendered;
   }
   if (NOINDEX_PATHS.includes(pathname)) {
     headers['X-Robots-Tag'] = 'noindex';
@@ -490,7 +493,7 @@ function setSecurityHeaders(res) {
 }
 
 function createStores() {
-  return { articles: createArticleStore(), glossary: createGlossaryStore(), checklists: createChecklistStore(), tips: createTipStore() };
+  return { articles: createArticleStore(), glossary: createGlossaryStore(), checklists: createChecklistStore(), tips: createTipStore(), reviews: { read: async () => publishedReviews() } };
 }
 
 // Dagen kommer som en funktion med todayIso som förval (ARKITEKTUR.md del 12,

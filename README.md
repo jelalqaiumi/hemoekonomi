@@ -31,6 +31,7 @@ Allt i tabellen är byggt men avstängt eller osynligt på nätet.
 | **Ordlistan** | 26 ord, alla utkast. | Samma sak, i `src/ordlista/`. Publicera orden före artiklarna som länkar till dem. |
 | **Checklistorna** | Tre, alla utkast. | Samma sak, i `src/checklistor/`. |
 | **Månadens spartips** | Tolv, ett per månad, alla utkast. | Samma sak, i `src/spartips/`. |
+| **Recensioner på startsidan** | Kan skrivas i appen, men ingen visas förrän du har godkänt den. | Du lägger in adressen till ditt konto som `REVIEW_OWNER_EMAIL` hos Render och godkänner i appen, se [Recensionerna](#recensionerna). |
 
 ---
 
@@ -62,6 +63,7 @@ besöken ökar.
 - [Byt årets värden](#byt-årets-värden)
 - [Artiklarna](#artiklarna)
 - [Jämförelsen med Konsumentverket](#jämförelsen-med-konsumentverket-avstängd)
+- [Recensionerna](#recensionerna)
 - [Se hur många som besöker sidorna](#se-hur-många-som-besöker-sidorna)
 - [Testa att koden kommer fram](#testa-att-koden-kommer-fram)
 
@@ -876,6 +878,65 @@ de får inte ingå i något man betalar för utan att Konsumentverket har tillfr
 
 ---
 
+## Recensionerna
+
+Den som har ett konto kan skriva en recension i appen, se [Din recension](#din-recension).
+Ingen visas förrän du som äger sajten har godkänt den. De godkända rör sig som små kort
+nederst i bilden överst på startsidan. Där visas de tolv du har godkänt senast, oavsett
+antalet stjärnor. Utan godkända recensioner syns ingen rad alls.
+
+### Välj vem som godkänner
+
+1. Skapa ditt eget konto i appen först, om du inte redan har ett.
+2. Öppna webbtjänsten hos Render, välj **Environment** och lägg till
+   `REVIEW_OWNER_EMAIL`. Värdet är adressen du loggar in i appen med, utan citattecken.
+   Stora och små bokstäver spelar ingen roll.
+3. Välj **Save, rebuild, and deploy** och vänta tills publiceringen är klar.
+4. Ladda om appen och öppna **Mitt konto**. Nu finns kortet **Recensioner att granska**.
+
+- Ta en adress som bara du kommer åt. Den som har kontot med den adressen avgör vad som
+  visas på startsidan.
+- Byter du e-postadress i appen måste du ändra variabeln också. Annars försvinner kortet.
+- Skriv aldrig adressen i en fil i projektet. Koden ligger öppet på nätet.
+- Ditt eget konto kan inte lämna en recension. Har det redan en visas den inte och går
+  bara att ta bort.
+
+Lokalt sätter du variabeln i terminalen innan du startar, på samma sätt som `PORT` i
+[Starta](#starta).
+
+### Godkänn, neka och ångra
+
+När något väntar säger månadsvyn till, till exempel
+`1 recension väntar på dig under Mitt konto.` Du får inget mejl. Öppna **Mitt konto** och
+kortet **Recensioner att granska**:
+
+| Lista | Knappar | Vad som händer |
+|---|---|---|
+| **Väntar** | **Godkänn**, **Neka** | En godkänd visas på startsidan. En nekad visas inte, och den som skrev den ser det i sitt kort och kan ändra och spara igen. |
+| **Godkända** | **Ångra**, **Neka** | Båda tar bort den från startsidan. **Ångra** lägger den i **Väntar**. |
+| **Nekade** | **Ångra**, **Godkänn** | **Ångra** lägger den i **Väntar**. **Godkänn** visar den på startsidan. |
+
+En besökare som redan har startsidan öppen ser ändringen när sidan laddas om. Ändrar någon
+sin recension kommer den tillbaka till **Väntar**. Hinner den ändras eller tas bort medan du
+läser den säger appen ifrån och hämtar listan på nytt, så du godkänner aldrig en text du
+inte har sett.
+
+**Så här väljer du.** Reglerna står också på `/villkor`, och du måste följa dem:
+
+- Godkänn både positiva och kritiska recensioner. Neka aldrig en för att den är kritisk
+  eller har få stjärnor. Visas bara beröm blir startsidan vilseledande.
+- Neka bara det som är kränkande, handlar om någon annan, är reklam eller inte handlar om
+  appen.
+- **Påhittade recensioner får aldrig förekomma.** Skriv ingen från ett annat konto, be ingen
+  skriva åt dig och godkänn ingen från någon som står dig nära. Koden kan inte upptäcka det.
+
+**Försvinner raden från startsidan** fast du har godkända recensioner kunde servern
+troligen inte läsa databasen en stund. Öppna **Mitt konto**, så läses listan om, och ladda
+sedan om startsidan. Efter en återställning av databasen ska listan alltid gås igenom, se
+[Återställ databasen hos Neon](#återställ-databasen-hos-neon-bara-om-uppgifter-är-skadade).
+
+---
+
 ## Mitt konto
 
 Knappen **Mitt konto** i sidomenyn visar vilken adress du är inloggad med. Här kan
@@ -887,13 +948,14 @@ du:
 - **Logga ut från alla enheter**, också den du använder. Koder för att byta adress eller
   ta bort kontot slutar gälla, och en väntande partnerinbjudan dras tillbaka.
 - **Ladda ner mina uppgifter.** Du får filen `hem-och-ekonomi.json` med det du har
-  lagt in (poster, tak, räkningar och betalningar, sparmål och kategorier) och dina
-  inloggningar.
+  lagt in (bland annat poster, tak, räkningar och betalningar, sparmål, kategorier och
+  din recension) och dina inloggningar.
 - **Ladda ner som CSV.** Välj ett år och få filen `hemochekonomi-poster-<år>.csv`
   med en rad per post och månad, som appen visar dem. Den är gjord för Excel och
   andra kalkylprogram, på samma sätt som [rapportens fil](#rapport-och-csv-export).
 - **Hämta in ett kontoutdrag**, se [nedan](#hämta-in-ett-kontoutdrag).
 - **Bjuda in din partner**, se [Partner](#partner).
+- **Lämna en recension av appen**, se [Din recension](#din-recension).
 - **Ta bort kontot** och allt som hör till det för gott. Skriv lösenordet och klicka
   **Skicka kod**, och skriv sedan in koden från mejlet. Det går inte att ångra. Har du
   gemensamma utgifter med en partner finns de kvar hos partnern, utan din adress.
@@ -930,6 +992,29 @@ lösenordet?** blir ditt svar Nej.
   har lagt in, och då försvinner de för er båda.
 - Tar ni bort kopplingen finns listan kvar hos er båda men går inte att ändra. Var och
   en tar bort sin egen lista.
+
+### Din recension
+
+Alla med ett konto kan lämna en recension av appen, högst en per konto. Beröm och kritik
+är lika välkomna.
+
+1. Öppna **Mitt konto** och gå till kortet **Din recension**.
+2. Välj 1 till 5 stjärnor, skriv **Namn som visas** (högst 30 tecken, till exempel ditt
+   förnamn) och din **Recension** (10 till 80 tecken). Länkar och e-postadresser går inte
+   att ha med.
+3. Klicka **Spara recensionen**.
+
+Recensionen visas inte förrän den som driver appen har godkänt den. Då syns stjärnorna,
+namnet och texten öppet på startsidan, för alla. Din e-postadress visas aldrig. Kortet
+säger om recensionen väntar, är godkänd eller inte godkändes.
+
+- **Ändra:** skriv om i samma kort och klicka **Spara recensionen**. Den ändrade
+  recensionen döljs tills den har godkänts igen. Det gäller också om du bara ändrar
+  stjärnorna eller namnet.
+- **Ta bort:** klicka **Ta bort recensionen** och svara på frågan. Den försvinner från
+  startsidan. Den försvinner också om du tar bort kontot.
+
+Kontot som godkänner recensionerna har inget formulär, se [Recensionerna](#recensionerna).
 
 ### Hämta in ett kontoutdrag
 
@@ -1569,7 +1654,9 @@ HEMOCHEKONOMI_DB_FILE=/tmp/prov npm start
 
 **På nätet** ligger allt i PostgreSQL-databasen som `DATABASE_URL` pekar på.
 Allt du sparar hör till ditt konto, och den som är inloggad ser bara sina egna
-uppgifter. Valutakurserna är gemensamma och hör inte till något konto.
+uppgifter. Undantagen är det du delar med en [partner](#partner) och din
+[recension](#din-recension): den läses av den som driver appen och visas öppet när den är
+godkänd. Valutakurserna är gemensamma och hör inte till något konto.
 
 ### När databasen uppgraderas
 
@@ -1581,11 +1668,11 @@ En databas från en äldre version går igenom de steg den saknar vid första st
 
 - **Version 3** ger posterna de nya kategorierna.
 - **Version 4** gör räkningarna till vanliga utgifter i månadens budget.
-- **Version 5 till 16** lägger till plats för nya funktioner. Det som redan är sparat
+- **Version 5 till 17** lägger till plats för nya funktioner. Det som redan är sparat
   ändras inte, och alla konton och lösenord fungerar som förut.
 
 Steg 3 och 4 skriver var sin rad i terminalen, eller i Renders logg, som börjar med
-`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 16
+`Migreringssteg`. Där står antal men inga namn eller belopp. Steg 5 till 17
 skriver ingen rad. Den som hade ett tak
 på den gamla kategorin Övrigt, eller vars räkningar blev nya utgifter, får en
 notis om det i appen en gång. Misslyckas ett steg ångras det i sin helhet, och
@@ -1632,6 +1719,7 @@ du köra lokalt med värden ur en egen `.env` i projektroten använder du
 | `TRUST_PROXY` | Var besökarens IP-adress står när appen kör bakom en proxy, som på Render. `1` är det första värdet i `X-Forwarded-For`, och `sista:1` till `sista:5` räknar från slutet. Vilket som är rätt visar [provet av IP-adressen](#5-prova-ip-adressen-för-den-som-kan). Ett annat värde stoppar starten. Ska inte vara satt lokalt. |
 | `MAILING_JOB_KEY` | Nyckeln som startar dagens mejl med påminnelser och månadsrapporter, 43 till 128 tecken. Inte satt: mejlen är avstängda och syns ingenstans i appen. Se [Mejl med påminnelser och månadsrapport](#6-mejl-med-påminnelser-och-månadsrapport). |
 | `NEWSLETTER_OPEN` | `ja` öppnar anmälan till nyhetsbrevet. `stangt` tar inte emot nya anmälningar, men den som är med kan avsluta. Har nyhetsbrevet varit öppet: byt till `stangt`, ta inte bort variabeln, så länge någon adress finns kvar. Allt annat, och ingen variabel alls: nyhetsbrevet finns inte. **Sätt den inte än**: inget nyhetsbrev skickas. |
+| `REVIEW_OWNER_EMAIL` | E-postadressen till kontot som godkänner recensioner, samma som ägaren loggar in med i appen. En enda adress. Inte satt: recensioner kan skrivas men ingen kan godkänna dem, så inga nya visas. Ägarens eget konto kan inte lämna en recension. Skriv aldrig adressen i en fil i projektet. Se [Recensionerna](#recensionerna). |
 
 ### När `APP_URL` saknas eller är fel
 
@@ -1707,6 +1795,7 @@ Tabellerna skapas automatiskt första gången appen startar.
    `RESEND_API_KEY` och `RESEND_FROM` får du i
    [steg 3](#3-mejl-via-resend). Appen startar utan dem,
    och befintliga konton kan logga in, men inga nya konton kan skapas.
+   `REVIEW_OWNER_EMAIL` kan du vänta med, se [Recensionerna](#recensionerna).
    `NODE_ENV=production` och `TRUST_PROXY=1` är redan satta av `render.yaml`.
 4. När driftsättningen är klar svarar `https://<din-tjänst>.onrender.com/healthz`
    med `ok`. Render använder samma adress som hälsokontroll (`healthCheckPath`
@@ -1992,7 +2081,10 @@ Stegen följer Neons och Renders egna hjälpsidor den 30 december 2026, men är 
    **Events** och välj **Rollback**. Dröj inte. Startar den nya versionen om innan dess
    uppgraderar den databasen igen.
 7. Logga in på sajten och kontrollera att uppgifterna är tillbaka.
-8. Render stänger av automatisk publicering när du väljer Rollback. Slå på den igen under
+8. Gamla godkännanden av recensioner gäller igen. Öppna **Mitt konto** direkt, gå igenom
+   listan och välj **Ångra** eller **Neka** för det som inte ska visas. Saknas listan har
+   versionen du gick tillbaka till inga recensioner. Gör det då när en nyare är publicerad.
+9. Render stänger av automatisk publicering när du väljer Rollback. Slå på den igen under
    **Settings** när felet är rättat, annars publiceras inget nytt.
 
 ---
@@ -2127,10 +2219,11 @@ med adressen `https://hemochekonomi.se/`.
 - Ingen inställning i appen eller i Search Console kan garantera en placering i
   Google. Inlämnad sitemap betyder bara att Google vet att sidorna finns.
 - Det kan ta dagar eller veckor innan sidan syns i sökresultaten.
-- Utökade resultat visas sällan. Google visar appbetyg bara när det finns betyg
-  eller recensioner, och appen har inga. Utökade resultat för vanliga frågor
+- Utökade resultat visas sällan. Räkna inte med stjärnor i sökresultaten: de
+  [godkända recensionerna](#recensionerna) syns på startsidan men ingår avsiktligt
+  inte i den strukturerade datan. Utökade resultat för vanliga frågor
   visar Google i stort sett bara för myndigheter och vårdgivare. Den
-  strukturerade datan är korrekt, men ger troligen inga stjärnor eller
+  strukturerade datan är korrekt, men ger troligen inga
   utfällbara frågor i sökresultaten.
 
 ### Se hur många som besöker sidorna

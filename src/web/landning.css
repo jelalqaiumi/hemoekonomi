@@ -557,6 +557,184 @@ a:hover {
   }
 }
 
+/* Raden med recensioner i hero. Den rör sig bara när rörelse inte är avvald och rutan för
+   paus fungerar. Annars står den still, visar varje recension en gång och rullas i sidled. */
+.hero:has(.roster) {
+  --roster-lyft: 4.75rem;
+  padding-bottom: calc(56.25% + var(--vag-hojd) + var(--roster-lyft));
+}
+
+.hero:has(.roster)::before {
+  bottom: calc(var(--vag-hojd) + var(--roster-lyft));
+}
+
+@media (min-width: 960px) {
+  .hero:has(.roster) {
+    --roster-lyft: 0rem;
+    padding-bottom: var(--vag-hojd);
+  }
+}
+
+.roster {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--vag-hojd) * 0.3);
+  left: 0;
+  padding-top: 0.5rem;
+  overflow-x: auto;
+}
+
+.roster:focus-visible {
+  outline-offset: -3px;
+}
+
+.roster-band {
+  display: flex;
+  width: max-content;
+  padding: 0 12vw 0 58vw;
+}
+
+.roster-grupp {
+  display: flex;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0 0.8rem 0 0;
+  list-style: none;
+}
+
+.rost {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 12.5rem;
+  height: 6.1rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--hero-knapp-text);
+  color: var(--hero-text);
+  box-shadow: var(--skugga-kort);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+.rost-stjarnor {
+  flex: none;
+  width: 3.6rem;
+  height: auto;
+  margin-bottom: 0.25rem;
+}
+
+.rost-full {
+  fill: var(--rost-guld);
+}
+
+.rost-tom {
+  fill: none;
+  stroke: var(--rost-guld);
+}
+
+.rost-dold {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rost-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.rost-namn {
+  margin: auto 0 0;
+  overflow: hidden;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rost-kopia {
+  display: none;
+}
+
+.roster-remsa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.5rem;
+  max-width: var(--sidbredd);
+  margin: 0 auto;
+  padding: 0.5rem 1rem 0;
+  color: var(--text-svag);
+  font-size: 0.85rem;
+}
+
+.roster-remsa p {
+  margin: 0;
+}
+
+.roster-remsa a {
+  color: inherit;
+}
+
+.roster-val {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(:has(a)) {
+    .roster {
+      overflow: hidden;
+    }
+
+    .rost-kopia {
+      display: flex;
+    }
+
+    .roster-val {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: max-content;
+      min-height: var(--traffyta);
+    }
+
+    .roster-band {
+      padding: 0;
+      animation: roster-flytt 160s linear infinite;
+    }
+
+    .roster:hover .roster-band,
+    .roster:focus-visible .roster-band,
+    main:has(.roster-paus:checked) .roster-band {
+      animation-play-state: paused;
+    }
+  }
+}
+
+@keyframes roster-flytt {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roster-band,
+  .roster:hover .roster-band,
+  .roster:focus-visible .roster-band,
+  main:has(.roster-paus:checked) .roster-band {
+    animation: none;
+  }
+}
+
 .block-luft {
   padding-top: 4rem;
   padding-bottom: 4rem;

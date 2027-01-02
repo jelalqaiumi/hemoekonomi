@@ -10,6 +10,8 @@ const TODAY = '2026-12-31';
 const REVIEW = '/api/recension';
 const LIST = '/api/recensioner';
 const GENERAL_ERROR = 'Det gick inte att nå appens server. Försök igen.';
+const LIST_LOST = 'Valet sparades, men listan gick inte att hämta. Öppna Mitt konto igen.';
+const NOT_OWNER = 'Kontot du är inloggad med godkänner inte recensioner. Ladda om sidan.';
 const CHANGED = 'Recensionen har ändrats eller tagits bort. Listan är hämtad på nytt.';
 const WAITING = 'Recensionen väntar på att godkännas. Den visas inte än.';
 const APPROVED = 'Recensionen är godkänd. Startsidan visar de tolv senast godkända.';
@@ -313,6 +315,163 @@ test('(RV2) konto A:s svar skrivs inte hos konto B, också när kroppen dröjer,
   });
 });
 
+const TOO_SHORT = Object.freeze({ status: 400, json: { error: 'Texten måste vara minst 10 tecken.', fieldErrors: [{ field: 'body', message: 'Texten måste vara minst 10 tecken.' }] } });
+const LATE_FAILURES = Object.freeze([
+  ['500', failed(500, 'Uppgifterna kunde inte sparas.'), 'Uppgifterna kunde inte sparas.'],
+  ['fältfel', TOO_SHORT, 'Texten måste vara minst 10 tecken.'],
+  ['avvisat', REJECTED, GENERAL_ERROR]
+]);
+
+test('(RV2) en egen ändring som misslyckas efter att vyn stängts och öppnats säger det efter omhämtningen', async (t) => {
+  const send = async (t2, method) => {
+    const page = await open(t2, { mine: own() });
+    if (method === 'PUT') {
+      await page.submit();
+    } else {
+      await page.click('review-remove');
+      await page.confirm();
+    }
+    return page;
+  };
+  for (const [method, label] of [['PUT', 'Recensionen sparades inte'], ['DELETE', 'Recensionen togs inte bort']]) {
+    for (const [name, given, text] of LATE_FAILURES) {
+      await t.test(`${method}, ${name}`, async (t2) => {
+        const page = await send(t2, method);
+        await page.reopen();
+        page.field('name').value = 'Pågående';
+        page.state.mine = null;
+        await answer(page.held(method, REVIEW)[0], given);
+        assert.equal(page.errors()[0], '', 'texten står före omhämtningen');
+        await answer(page.held('GET', REVIEW)[0], own());
+        assert.deepEqual([page.errors(), page.form(), page.status(), page.dom.falt('month-error').textContent], [
+          [`${label}: ${text}`, '', '', ''], ['4', 'Pågående', 'Enkel att använda'], WAITING, ''
+        ]);
+      });
+      await t.test(`${method}, ${name}, stängd igen`, async (t2) => {
+        const page = await send(t2, method);
+        await page.reopen();
+        await page.click('back-from-account');
+        await answer(page.held(method, REVIEW)[0], given);
+        assert.equal(page.dom.falt('month-error').textContent, `${label}: ${text}`);
+      });
+    }
+  }
+  for (const [method, given] of [['PUT', own()], ['DELETE', { status: 204 }], ['DELETE', failed(404, 'Recensionen finns inte.')], ['PUT', failed(409, 'Fel konto.')], ['PUT', failed(401, 'Logga in.')]]) {
+    await t.test(`${method} ${given.status} ger ingen text`, async (t2) => {
+      const page = await send(t2, method);
+      await page.reopen();
+      await answer(page.held(method, REVIEW)[0], given);
+      assert.deepEqual([page.errors(), page.dom.falt('month-error').textContent], [['', '', '', ''], '']);
+    });
+  }
+  await t.test('409 för fel konto: hämtningen byter konto, och inget skrivs', async (t2) => {
+    const page = await send(t2, 'DELETE');
+    await page.reopen();
+    page.state.mine = failed(409, 'Fel konto.');
+    page.state.me = ok({ email: 'berit@example.se', id: 'konto-berit' });
+    await answer(page.held('DELETE', REVIEW)[0], failed(500, 'Uppgifterna kunde inte sparas.'));
+    assert.deepEqual([page.dom.falt('user-email').textContent, page.errors()[0], page.dom.falt('month-error').textContent.includes('Recensionen')], ['berit@example.se', '', false]);
+  });
+  await t.test('texten står kvar när vyn har öppnats en gång till under omhämtningen', async (t2) => {
+    const page = await send(t2, 'PUT');
+    await page.reopen();
+    page.state.mine = null;
+    await answer(page.held('PUT', REVIEW)[0], REJECTED);
+    await page.reopen();
+    const [first, second] = page.held('GET', REVIEW);
+    await answer(first, own());
+    await answer(second, own());
+    assert.deepEqual([page.errors()[0], page.status()], [`Recensionen sparades inte: ${GENERAL_ERROR}`, WAITING]);
+  });
+});
+
+test('(RV2) ett avgörande som misslyckas efter att vyn stängts och öppnats säger det efter omhämtningen', async (t) => {
+  const listing = list(listed('r1', 'waiting', { name: 'Siv' }));
+  const send = async (t2) => {
+    const page = await open(t2, { me: OWNER, listing });
+    await page.press(page.button('Godkänn recension 1 av Siv'));
+    await page.reopen();
+    return page;
+  };
+  const error = (page) => page.field('admin-error').textContent;
+  const late = (page) => page.held('PUT', `${LIST}/r1`)[0];
+  for (const [name, given, text] of [...LATE_FAILURES, ['409', failed(409, CHANGED), CHANGED]]) {
+    await t.test(name, async (t2) => {
+      const page = await send(t2);
+      page.state.listing = null;
+      await answer(late(page), given);
+      assert.equal(error(page), '');
+      await answer(page.held('GET', LIST)[0], listing);
+      assert.deepEqual([error(page), page.rows('waiting').length], [`Recensionen av Siv: ${text}`, 1]);
+    });
+    await t.test(`${name}, stängd igen`, async (t2) => {
+      const page = await send(t2);
+      await page.click('back-from-account');
+      await answer(late(page), given);
+      assert.equal(page.dom.falt('month-error').textContent, `Recensionen av Siv: ${text}`);
+    });
+  }
+  for (const [name, given, next, text, shown] of [
+    ['204', { status: 204 }, listing, '', ['admin-card', 'admin-lists', 'waiting']],
+    ['401', failed(401, 'Logga in.'), listing, '', ['admin-card', 'admin-lists', 'waiting']],
+    ['204 utan lista', { status: 204 }, REJECTED, LIST_LOST, ['admin-card']],
+    ['404', failed(404, 'Okänd adress.'), listing, NOT_OWNER, ['admin-card']],
+    ['500 och 404 på listan', failed(500, 'Fel.'), failed(404, 'Okänd adress.'), NOT_OWNER, ['admin-card']]
+  ]) {
+    await t.test(name, async (t2) => {
+      const page = await send(t2);
+      page.state.listing = next;
+      await answer(late(page), given);
+      assert.deepEqual([error(page), visible(page)], [text, shown]);
+    });
+  }
+  await t.test('texten står kvar när vyn har öppnats en gång till, och ett fel från hämtningen försvinner', async (t2) => {
+    const page = await send(t2);
+    page.state.listing = null;
+    await answer(late(page), REJECTED);
+    await page.reopen();
+    const [first, second] = page.held('GET', LIST);
+    await answer(first, listing);
+    await answer(second, listing);
+    assert.deepEqual([error(page), page.rows('waiting').length], [`Recensionen av Siv: ${GENERAL_ERROR}`, 1]);
+  });
+  await t.test('en ny hämtning som lyckas tar bort felet från den förra', async (t2) => {
+    const page = await open(t2, { me: OWNER, listing });
+    await page.press(page.button('Godkänn recension 1 av Siv'));
+    page.state.listing = REJECTED;
+    await page.reopen();
+    assert.equal(error(page), GENERAL_ERROR);
+    page.state.listing = listing;
+    await answer(late(page), { status: 204 });
+    assert.deepEqual([error(page), page.rows('waiting').length], ['', 1]);
+  });
+  await t.test('listans fel i en tidigare öppning tar inte bort avgörandets text', async (t2) => {
+    const page = await open(t2, { me: OWNER, listing });
+    await page.press(page.button('Godkänn recension 1 av Siv'));
+    page.state.listing = failed(500, 'Uppgifterna kunde inte läsas.');
+    await page.reopen();
+    assert.equal(error(page), 'Uppgifterna kunde inte läsas.');
+    page.state.listing = null;
+    await answer(late(page), REJECTED);
+    await page.reopen();
+    const [first, second] = page.held('GET', LIST);
+    await answer(first, listing);
+    assert.equal(error(page), `Recensionen av Siv: ${GENERAL_ERROR}`);
+    await answer(second, listing);
+    assert.deepEqual([error(page), page.rows('waiting').length], [`Recensionen av Siv: ${GENERAL_ERROR}`, 1]);
+  });
+  await t.test('404 på listan försvinner när nästa hämtning lyckas', async (t2) => {
+    const page = await open(t2, { me: OWNER, listing });
+    await page.press(page.button('Godkänn recension 1 av Siv'));
+    page.state.listing = failed(404, 'Okänd adress.');
+    await page.reopen();
+    assert.equal(error(page), NOT_OWNER);
+    page.state.listing = listing;
+    await answer(late(page), { status: 204 });
+    assert.deepEqual([error(page), page.rows('waiting').length], ['', 1]);
+  });
+});
+
 test('(RV2) ett fel som kommer när vyn är stängd står i månaden', async (t) => {
   const page = await open(t, { me: OWNER, listing: list(listed('r1', 'waiting', { name: 'Siv' })) });
   await page.press(page.button('Neka recension 1 av Siv'));
@@ -418,12 +577,42 @@ test('(RV3) 409 hämtar om och texten står kvar, 404 tömmer listan och 500 lä
   await page.reopen();
   await press();
   await answer(last(), failed(404, 'Okänd adress.'));
-  assert.deepEqual([page.field('admin-error').textContent, page.rows('waiting').length, visible(page)], ['Okänd adress.', 0, ['admin-card']]);
+  assert.deepEqual([page.field('admin-error').textContent, page.rows('waiting').length, visible(page), page.focus()], [NOT_OWNER, 0, ['admin-card'], 'review-admin-title']);
 
   await page.reopen();
   await press();
   await answer(last(), failed(401, 'Logga in.'));
   assert.equal(page.dom.falt('login-view').hidden, false);
+});
+
+test('(RV3) ett sparat val vars lista inte går att hämta säger det, och 404 på listan säger att kontot inte godkänner', async (t) => {
+  const page = await open(t, { me: OWNER, listing: list(listed('r1', 'waiting', { name: 'Siv' })) });
+  const fail = async (listing, isClosed) => {
+    page.state.listing = list(listed('r1', 'waiting', { name: 'Siv' }));
+    await page.reopen();
+    await page.press(page.button('Godkänn recension 1 av Siv'));
+    page.state.listing = listing;
+    if (isClosed) {
+      await page.click('back-from-account');
+    }
+    await answer(page.held('PUT', `${LIST}/r1`).at(-1), { status: 204 });
+    return [page.field('admin-error').textContent, visible(page), page.dom.falt('month-error').textContent];
+  };
+  for (const listing of [failed(500, 'Uppgifterna kunde inte läsas.'), REJECTED]) {
+    assert.deepEqual(await fail(listing, false), [LIST_LOST, ['admin-card'], '']);
+  }
+  assert.deepEqual(await fail(failed(404, 'Okänd adress.'), false), [NOT_OWNER, ['admin-card'], '']);
+  assert.equal((await fail(REJECTED, true))[2], `Recensionen av Siv: ${LIST_LOST}`);
+  await page.click('show-account');
+  page.state.listing = failed(404, 'Okänd adress.');
+  await page.reopen();
+  assert.deepEqual([page.field('admin-error').textContent, visible(page)], [NOT_OWNER, ['admin-card']]);
+});
+
+test('(RV3) långa ord bryts i ägarens egen recension och i listan', async () => {
+  const css = (await readFile(new URL('../src/web/style.css', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  assert.equal(css.split('\n#review-own p,\n.review-row p {\n  margin: 0.35rem 0 0;\n  overflow-wrap: anywhere;\n}\n').length, 2);
+  assert.equal(css.split('.review-row p').length, 2, 'en senare regel kan skriva över');
 });
 
 test('(RV3) ett äldre svar på listan skrivs inte över ett nyare', async (t) => {

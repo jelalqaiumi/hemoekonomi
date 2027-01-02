@@ -19645,6 +19645,14 @@ sida som inte finns vore ett andra facit.
           <p>Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit. Du ansvarar för att hålla lösenordet hemligt och för det du lägger in i appen.</p>
           <p>Du kan ladda ner allt du har sparat, och ta bort kontot med allt innehåll, under Mitt konto i appen när du vill. Gemensamma utgifter finns kvar hos partnern du hade dem med.</p>
 
+          <h2 id="recensioner">Recensioner</h2>
+          <p>Bara den som har ett konto kan skriva en recension, och högst en per konto. Vi kontrollerar inte att personen har använt appen.</p>
+          <p>Den som driver sajten kan inte lämna en recension från det konto som godkänner recensionerna.</p>
+          <p>Vi läser varje recension innan den visas på startsidan. Både positiva och kritiska recensioner godkänns. Vi nekar aldrig en recension för att den är kritisk eller har få stjärnor.</p>
+          <p>Vi nekar en recension som är kränkande, lämnar ut uppgifter om någon annan, är reklam eller inte handlar om appen.</p>
+          <p>Startsidan visar de tolv senast godkända, oavsett antalet stjärnor.</p>
+          <p>Du kan ändra eller ta bort din recension under Mitt konto. En ändrad recension visas igen först när vi har läst och godkänt den.</p>
+
           <h2>Ingen rådgivning</h2>
           <p>Appen räknar på de uppgifter du själv lägger in. Den ger ingen ekonomisk rådgivning, och besluten om din ekonomi fattar du själv.</p>
 
@@ -19718,7 +19726,7 @@ påstående om appen står med "inget påstående".
 | `/cookies` | `Därför finns det inga kakor att välja bort.` | följer av raderna ovan | inget |
 | `/cookies` | `Vi räknar hur ofta sidorna visas, men utan kakor och utan att spara något i din webbläsare.` | `src/server/visits.js` räknar i serverns minne och sätter inget huvud i svaret | (BS3), (BS9) |
 | `/cookies` | `Hur dina uppgifter hanteras står i integritetspolicyn. Frågor tas emot på …` | länkarna | prövas av (FOT14) |
-| `/villkor` | `Senast uppdaterad: 30 december 2026.` (etapp 6.6b) | inget påstående om appen | inget |
+| `/villkor` | `Senast uppdaterad: 31 december 2026.` (Recensioner, R3) | inget påstående om appen | inget |
 | `/villkor` | `Hem och Ekonomi är en budgetapp för hushållets månadsbudget. Tjänsten är gratis att använda.` | gratis | del 10 beslut 2 och "Vad som togs bort" |
 | `/villkor` | `Du skapar ett konto med e-postadress och lösenord och bekräftar adressen med en kod som mejlas dit.` (del 14) | registreringen | `id="login-email"`, `id="login-password"` och `id="login-code"` i `src/web/index.html` |
 | `/villkor` | `Du ansvarar för att hålla lösenordet hemligt …` | inget påstående om appen | inget |
@@ -20596,10 +20604,10 @@ mutationen körs. Varje mutation ska ge `EXIT=1` med kryssraden för testfallet
   `mal/node_modules/x.txt` och `mal/.git/y.txt` läses och hamnar i `lasta`.
 
 **`/villkor`, datumet.** Blocket för `villkor.html` hade från 2026-11-20
-`Senast uppdaterad: 20 november 2026.`, eftersom texten ändrades den dagen, och har från
-del 14 `28 december 2026` av samma skäl. (FOT13)
+`Senast uppdaterad: 20 november 2026.`, eftersom texten ändrades den dagen, och har
+fått ett nytt datum vid varje ändring sedan dess, senast `31 december 2026` (Recensioner, R3). (FOT13)
 jämför `<main>` mot blocket, så datumet prövas där. Mutation:
-`<p>Senast uppdaterad: 28 december 2026.</p>` i `villkor.html` →
+`<p>Senast uppdaterad: 31 december 2026.</p>` i `villkor.html` →
 `<p>Senast uppdaterad: 19 november 2026.</p>`, med (FOT13):s kryssrad. Kryssraderna klistras in
 utan att namnet syns: byggaren ersätter det med `<namnet>` i redovisningen.
 
@@ -43215,6 +43223,11 @@ uppdateras varje gång ägarens lista hämtas. Den som inte är ägare skickar a
 
 (RV2) prövar `500`, fältfel och avvisat anrop efter stängd och öppnad vy, för båda korten. (RV3) prövar de två texterna ovan och läser `overflow-wrap: anywhere` i regeln för `#review-own p, .review-row p`. Mutationerna som tar bort texterna, regeln eller utskriften efter omhämtningen ska ge `EXIT=1`.
 
+**Listans eget fel (rättat efter granskningen av R3).** `isListError` säger att ägarens felrad gäller hämtningen av listan; bara den texten tas bort av nästa lyckade hämtning. (RV2) prövar två flöden. Båda börjar med ägaren, en väntande recension av Siv och `Godkänn`, vars svar hålls:
+
+1. **`500` och sedan två öppningar.** Listan ger `500` och Mitt konto stängs och öppnas: hämtningens fel visas. Listan hålls, avgörandet avvisas, och Mitt konto stängs och öppnas en gång till. Den äldre hämtningen av listan besvaras med `200`: `Recensionen av Siv: Det gick inte att nå appens server. Försök igen.` visas. Den nyare besvaras med `200`: texten står kvar och raden syns. Utan nollställningen i `reset` raderar det sista svaret texten.
+2. **`404` och sedan `200`.** Listan ger `404` och Mitt konto stängs och öppnas: `Kontot du är inloggad med godkänner inte recensioner. Ladda om sidan.` visas. Listan ger därefter `200` och avgörandet `204`, som hämtar om listan i samma öppning: felraden är tom och raden syns. Utan tilldelningen i grenen för `404` står texten kvar ovanför en lista som fungerar.
+
 ### Raden i hero (R3)
 
 `src/server/review-row.js` har `insertReviews(html, reviews)`. `serveStatic` anropar den för `/`, **efter** `renderPage` (en text med `{{BASE_URL}}` skulle annars fälla sidan) och före `sendCacheable`. Listan kommer ur lagret
@@ -43283,7 +43296,7 @@ uppdateras varje gång ägarens lista hämtas. Den som inte är ägare skickar a
 .roster-band {
   display: flex;
   width: max-content;
-  padding: 0 12vw 0 50vw;
+  padding: 0 12vw 0 58vw;
 }
 
 .roster-grupp {
@@ -43429,8 +43442,9 @@ uppdateras varje gång ägarens lista hämtas. Den som inte är ägare skickar a
 ```
 
 - **Lagren:** bergen `-2`, telefonen `-1`, därefter raden och sist vågen, genom ordningen i DOM. Raden får inget `z-index`.
-- **Rörelse** finns bara när den inte är avvald och webbläsaren kan `:has()`, eftersom kryssrutan annars inte pausar. I övriga fall står raden still, visar varje recension en gång och rullas i sidled, också med piltangenterna. Den börjar i vågens dal (`50vw`),
-  eftersom vågen annars täcker namnen på de första korten.
+- **Rörelse** finns bara när den inte är avvald och webbläsaren kan `:has()`, eftersom kryssrutan annars inte pausar. I övriga fall står raden still, visar varje recension en gång och rullas i sidled, också med piltangenterna. Den börjar i vågens dal (`58vw`),
+  eftersom vågen annars täcker namnen på de första korten. Granskaren mätte i Chrome 2027-01-02 hur många bildpunkter av bokstäverna i det första namnet, från överkanten till baslinjen, som vågen täcker: 0 från 390 till 3440 px och högst 1 på 320 px.
+  Det tidigare, mindre värdet täckte 7,8 px vid 1920 och 13,5 px vid 3440.
 - **`--roster-lyft`** ger plats för korten under telefonen under 960 px. Från 960 px behövs ingen: hero ser ut som i förhandsvisningen.
 - **Färgerna** är lika i ljust och mörkt läge, eftersom hero är det. En ny token i det ljusa blocket i `tema.css`: `--rost-guld: #b8862b;`. Guldet mot vitt räknades till ungefär 3,24:1 för hand; kravet är 3:1.
 - `tema.css` ingår i namnet i `sw.js`: sätt `CACHE` till det namn `tests/sw.test.js` väntar sig.
@@ -43464,7 +43478,7 @@ I `integritet.html`, ordagrant:
 | Hur länge sparas de, sist i stycket | ` En recension försvinner från startsidan när du tar bort den eller kontot.` |
 | Dina rättigheter, efter punkten om att byta e-postadress | `<li>Du kan ändra eller ta bort din recension under Mitt konto. En ändrad recension döljs tills vi har godkänt den igen.</li>` |
 
-Båda sidorna får `Senast uppdaterad` med dagen då R3 byggs. Blocket för `/villkor` och datumraden i del 12 ändras i samma paket.
+Båda sidorna har `Senast uppdaterad: 31 december 2026.` Blocket för `/villkor` och dess datumrad i del 12 ändrades 2027-01-02. Del 12 har inget block och ingen datumrad för `/integritet`.
 
 ### Befintliga tester som ändras
 
@@ -43513,12 +43527,12 @@ Varje mutation körs i en kopia i scratchpad, med `APPDATA` där och utan `DATAB
 | (RE9) R1 | `review-api.test.js` | ägarens egen: `PUT` ger `403` och ingen rad, också med en ogiltig kropp; en recension från före ägarskapet syns inte i ägarens lista eller i `waiting`, ger `403` för `approved`, `204` för `denied` och `waiting`, och går att ta bort; var den godkänd försvinner den ur minnet när kontot byter till ägarens adress; utan ägare visas alla godkända | `u.email <> ?` → `TRUE` med parametern kvar; prövningen av `user_id` borta; varje `403` borta, en i taget; `refreshPublished` borta efter adressbytet |
 | (RE8) R1 | `sakerhetskopior.test.js` | efter återställningen är ingen godkänd, nekade och väntande står kvar | satsen borta; `WHERE status = 'approved'` borta |
 | (RV1) R2 | `review-view.test.js` | varje status och text i tabellen; upplysningen är synlig före Spara; fältfel; `500`; avvisat anrop; borttagning med fråga, `204` och `404` | varje statustext bytt mot en annan; `isMissingDone` borta |
-| (RV2) R2 | `review-view.test.js` | det som skrivs under ett väntande svar står kvar; dubbelklick ger ett anrop; stängd och öppnad vy skriver inte över; svar till konto A skrivs inte hos B, också när kroppen dröjer | varje jämförelse av `opening` och `epoch()` borta, en i taget |
+| (RV2) R2 | `review-view.test.js` | det som skrivs under ett väntande svar står kvar; dubbelklick ger ett anrop; stängd och öppnad vy skriver inte över; svar till konto A skrivs inte hos B, också när kroppen dröjer; de två flödena under "Listans eget fel" | varje jämförelse av `opening` och `epoch()` borta, en i taget; `isListError = false;` borta ur `reset` (ankare: raden med fyra blanksteg först, eftersom deklarationen har samma text), fälls av flöde 1; `isListError = true;` borta ur grenen för `404` i `loadList`, fälls av flöde 2 |
 | (RV3) R2 | `review-view.test.js` | den som inte är ägare ser inget av ägarens delar och skickar inget `GET /api/recensioner`; knapparna per lista; unika namn med två Siv; HTML i namn och text visas som text; `409` hämtar om och texten står kvar; ägaren ser aldrig formuläret, inget kort utan egen recension, och med en bara texten och borttagningen | `reviewOwner === true` → `true`; formuläret visas för ägaren; numret borta ur namnet; `textContent` → `innerHTML` |
 | (RV4) R2 | `review-view.test.js` | `#review-waiting` vid 0, 1 och 2, efter ett avgörande, vid fel och efter utloggning | `1` → `<= 2` i valet av text; döljningen vid noll borta |
 | (RR1) R3 | `review-row.test.js` | tom lista ger samma sträng, och `GET /` är byte för byte som före; 1, 3, 11 och 12 recensioner ger minst 18 kort i varje grupp; bara de riktiga saknar `aria-hidden`; regionen heter exakt `Recensioner`; stjärnor som text och `rost-full` för 1 till 5 | `18` → `6`; `aria-hidden` borta på en kopia; `rost-full` på alla |
 | (RR2) R3 | `review-row.test.js` | `<script>`, `"`, `&`, `$&`, `{{BASE_URL}}` och `<svg class="hero-vag"` i namn och text visas som text; raden står före vågen och efter `hero-inre`; saknat ankare kastar | `escapeHtml` borta för namn och text, en i taget; `insertReviews` före `renderPage` |
-| (RR3) R3 | `review-row.test.js` | CSS-blocket ovan står ordagrant exakt en gång, och ingen selektor i det finns i en annan regel utanför blocket | `.roster:focus-visible .roster-band` borta; `:checked` borta; `overflow-x: auto` borta; `padding: 0 12vw 0 50vw;` borta; `-webkit-line-clamp: 3;` borta |
+| (RR3) R3 | `review-row.test.js` | CSS-blocket ovan står ordagrant exakt en gång, och ingen selektor i det finns i en annan regel utanför blocket | `.roster:focus-visible .roster-band` borta; `:checked` borta; `overflow-x: auto` borta; `padding: 0 12vw 0 58vw;` borta; `-webkit-line-clamp: 3;` borta |
 | (RR4) R3 | `review-row.test.js` | 100 `GET /` ger noll frågor (räknande databas); ny `ETag` när listan ändras och `304` när den är oförändrad; `br` och `gzip` | en fråga per besök |
 | (RR5) R3 | `review-row.test.js` | `tolv` i villkoren och i appens text är `REVIEWS_SHOWN`; ingen fil i `src/` innehåller en färdig recension: `insertReviews` får sin lista bara ur lagret | `REVIEWS_SHOWN = 12` → `10` |
 | (FOT6) R3 | `sidfot.test.js` | avgränsningen ovan; `5 stjärnor` tillagt i sidfoten, i `<h1>` i villkoren och före raden i hero fälls | borttagningen görs med ett mönster i stället för den exakta strängen |

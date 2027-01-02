@@ -7216,3 +7216,20 @@ Klar när för paket 11 i `PLAN.md` kräver dessutom "att varje räkning finns k
 **Vad gick fel:** `overflow-wrap: anywhere;` borttaget ur regeln för `#review-own p, .review-row p` gav `EXIT=0` med `review-view`, `design` och `tema`. Koden är rätt.
 **Varför:** Regeln provades bara i Chrome.
 **Regel framåt:** (RV3) läser regeln i `style.css`. Mutationen ovan ska ge `EXIT=1`.
+
+### 2027-01-02 — recensioner: på breda skärmar med minskad rörelse täcker vågen fortfarande namnet på det första kortet
+**Vad gick fel:** Återfall av posten 2026-12-31 ("med minskad rörelse syns aldrig namnet på de första korten"). Provat i Chrome med 1, 3 och 12 recensioner i den stillastående raden: av bokstäverna i det första namnet täcks 2,5 px vid 1440, 7,8 px vid 1920 (namnet går inte att läsa) och 13,5 px vid 3440, också när raden rullas. I rörelse syns alla namn. Koden följer specen.
+**Varför:** `padding: 0 12vw 0 50vw` godkändes när namnet "syntes", utan att mäta hur stor del av bokstäverna som låg ovanför vågen.
+**Regel framåt:** Använd `58vw` till vänster, först i `ARKITEKTUR.md`, sedan i `landning.css` och (RR3). Provat genom att byta värdet i webbläsaren: 0 px täckt från 390 till 3440 px, och högst 1 px på 320. Ett krav på att en text syns mäts som täckta bildpunkter mellan bokstävernas överkant och baslinjen, på varje bredd.
+
+### 2027-01-02 — dokumentation: del 12 saknar avsnittet Recensioner i blocket för /villkor, och datumraden är gammal
+**Vad gick fel:** Återfall av posten 2026-12-22 ("del 12:s ordagranna block saknar Räknare …"). `villkor.html` har fått sex stycken om recensioner, men blocket i del 12 i `ARKITEKTUR.md` har dem inte, och tabellraden för `/villkor` säger `30 december 2026` medan sidan säger `31 december 2026`. Specen kräver båda ändringarna i samma paket.
+**Varför:** (FOT13) jämför sidan med en konstant i testfilen, inte med dokumentet.
+**Regel framåt:** Innan paketet checkas in ska `grep -c -F 'id="recensioner">Recensioner' ARKITEKTUR.md` ge 2, och tabellraden ha sidans datum. Ett paket som ändrar ett ordagrant block ändrar blocket i dokumentet i samma omgång.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.
+
+### 2027-01-02 — test: nollställningen av isListError kan tas bort utan att något test faller
+**Vad gick fel:** Två mutationer i `src/web/recension.js` gav `EXIT=0` med `tests/review-view.test.js`: `isListError = false;` borttaget ur `reset`, och `isListError = true;` borttaget ur grenen för `404` i `loadList`. Med den första kan texten `Recensionen av <namn>: …` raderas av nästa lyckade hämtning, om listan gav ett fel i en tidigare öppning. Koden är rätt.
+**Varför:** Testet där vyn öppnas en gång till under omhämtningen börjar alltid utan ett tidigare fel på listan.
+**Regel framåt:** (RV2) ska ha ett fall där listan först ger `500`, vyn öppnas igen två gånger medan avgörandet misslyckas, och texten ska stå kvar. Ett fall till låter listan ge `404` och sedan `200`. Båda mutationerna ska ge `EXIT=1`.
+**⚠️ ÅTERKOMMANDE (3+):** gör om detta till ett automatiskt test.

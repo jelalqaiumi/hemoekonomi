@@ -10,6 +10,7 @@ import { GLOSSARY_LINK, createGlossaryStore, parseWord, renderGlossaryPage, word
 import { insertMailTexts } from '../../src/server/mail-texts.js';
 import { insertNewsletter, renderNewsletterPage } from '../../src/server/newsletter-pages.js';
 import { getArticleDir } from '../../src/server/paths.js';
+import { insertReviews } from '../../src/server/review-row.js';
 import { insertTip, parseTip } from '../../src/server/tips.js';
 
 // ARKITEKTUR.md del 12, "Testhjälpen tests/helpers/sidor.js". Sidorna väljs
@@ -182,12 +183,21 @@ export async function readChecklistPages() {
 
 const { item: PROVTIPS } = parseTip(PROVDAG.slice(5, 7), `---\ntitle: Ett provtips\n---\n${'Lägg undan en liten slant. '.repeat(4)}[Räkna](/rakna)`);
 
+// Provrecensioner som bara finns i testerna.
+export const PROVRECENSIONER = Object.freeze([
+  { stars: 5, name: 'Prov Ett', body: 'Exempeltext ett för testerna.' },
+  { stars: 3, name: 'Prov Två', body: 'Exempeltext två för testerna.' },
+  { stars: 1, name: 'Prov Tre', body: 'Exempeltext tre för testerna.' }
+]);
+export const RECENSIONSVARIANT = 'landning.html med recensioner';
+
 export async function readAllPages() {
   const pages = await readPublicPages();
   const prov = [provartikel('prov-allt', PROVARTIKEL_ALLT), provartikel('prov-utan', PROVARTIKEL_UTAN)];
   const landning = pages.find(({ file }) => file === 'landning.html');
   const medKort = { ...landning, file: 'landning.html med kort och tips', html: insertTip(insertArticles(landning.html, prov), [PROVTIPS], PROVDAG) };
-  return [...pages, medKort, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages(), ...await readChecklistPages(), ...await readNewsletterPages()];
+  const medRecensioner = { ...landning, file: RECENSIONSVARIANT, html: insertReviews(landning.html, PROVRECENSIONER) };
+  return [...pages, medKort, medRecensioner, ...await readCalculatorPages(), ...await readArticlePages(), ...await readGlossaryPages(), ...await readChecklistPages(), ...await readNewsletterPages()];
 }
 
 // ARKITEKTUR.md del 12, (FOT14): kommentarer läses inte bort, de förbjuds. Bara
